@@ -1,0 +1,101 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "embers/art/make.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "ember"
+  }
+ ],
+ "meshes": [
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     1.0,
+     0.55,
+     0.1,
+     1
+    ],
+    "metallicFactor": 0,
+    "roughnessFactor": 0.8
+   }
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC3",
+   "min": [
+    -0.25,
+    -0.25,
+    -0.25
+   ],
+   "max": [
+    0.25,
+    0.25,
+    0.25
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5123,
+   "count": 24,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 288
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 288,
+   "byteLength": 288
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 576,
+   "byteLength": 48
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 624,
+   "uri": "data:application/octet-stream;base64,AACAPgAAAAAAAAAAAAAAAAAAgD4AAAAAAAAAAAAAAAAAAIA+AACAPgAAAAAAAAAAAAAAAAAAAAAAAIC+AAAAAAAAgD4AAAAAAACAPgAAAAAAAAAAAAAAAAAAAAAAAIA+AAAAAAAAgL4AAAAAAACAPgAAAAAAAAAAAAAAAAAAgL4AAAAAAAAAAAAAAAAAAIC+AACAvgAAAAAAAAAAAAAAAAAAAAAAAIA+AAAAAAAAgD4AAAAAAACAvgAAAAAAAAAAAAAAAAAAgD4AAAAAAAAAAAAAAAAAAIC+AACAvgAAAAAAAAAAAAAAAAAAgL4AAAAAAAAAAAAAAAAAAIA+AACAvgAAAAAAAAAAAAAAAAAAAAAAAIC+AAAAAAAAgL4AAAAANs0TPzbNEz82zRM/Ns0TPzbNEz82zRM/Ns0TPzbNEz82zRM/Ns0TPzbNEz82zRO/Ns0TPzbNEz82zRO/Ns0TPzbNEz82zRO/Ns0TPzbNE782zRM/Ns0TPzbNE782zRM/Ns0TPzbNE782zRM/Ns0TPzbNE782zRO/Ns0TPzbNE782zRO/Ns0TPzbNE782zRO/Ns0TvzbNEz82zRM/Ns0TvzbNEz82zRM/Ns0TvzbNEz82zRM/Ns0TvzbNEz82zRO/Ns0TvzbNEz82zRO/Ns0TvzbNEz82zRO/Ns0TvzbNE782zRM/Ns0TvzbNE782zRM/Ns0TvzbNE782zRM/Ns0TvzbNE782zRO/Ns0TvzbNE782zRO/Ns0TvzbNE782zRO/AAABAAIAAwAEAAUABgAHAAgACQAKAAsADAANAA4ADwAQABEAEgATABQAFQAWABcA"
+  }
+ ]
+}

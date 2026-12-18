@@ -1,0 +1,50 @@
+# Bars at fixed angles, anticlockwise in degrees.
+[flat]
+Transform = { x = 50, y = 140 }
+Rect = { w = 60, h = 12, color = 0xf2364b }
+Rotation = {}
+
+[thirty]
+Transform = { x = 130, y = 140 }
+Rect = { w = 60, h = 12, color = 0xd9b98a }
+Rotation = { angle = 30 }
+
+[upright]
+Transform = { x = 200, y = 140 }
+Rect = { w = 60, h = 12, color = 0x6fb3ff }
+Rotation = { angle = 90 }
+
+[back]
+Transform = { x = 270, y = 140 }
+Rect = { w = 60, h = 12, color = 0x7fd6a4 }
+Rotation = { angle = -45 }
+
+# An arrow picture, pointing right as drawn: as it is, a quarter turn, and upside down.
+[east]
+Transform = { x = 50, y = 80 }
+Sprite = { image = "arrow.png", w = 32, h = 32 }
+
+[north]
+Transform = { x = 110, y = 80 }
+Sprite = { image = "arrow.png", w = 32, h = 32 }
+Rotation = { angle = 90 }
+
+[west]
+Transform = { x = 170, y = 80 }
+Sprite = { image = "arrow.png", w = 32, h = 32, tint = 0xffec27 }
+Rotation = { angle = 180 }
+
+# turn.luau spins this one and points the arrow below at the mark that circles it.
+[spinner]
+Transform = { x = 250, y = 80 }
+Rect = { w = 44, h = 44, color = 0xf2364b }
+Rotation = {}
+
+[mark]
+Transform = { x = 160, y = 30 }
+Rect = { w = 6, h = 6, color = 0xffffff }
+
+[aimer]
+Transform = { x = 100, y = 30 }
+Sprite = { image = "arrow.png", w = 32, h = 32 }
+Rotation = {}

@@ -1,0 +1,6 @@
+[post]
+Transform = { x = 1.0, y = 2.0 }
+Text = { text = "FIRST" }
+[stone]
+Transform = { x = 5.0, y = 5.0 }
+Mark = { n = 3.0 }

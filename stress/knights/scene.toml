@@ -1,0 +1,15 @@
+# The scene is the camera, the light, and one entity that says how many to make: the
+# script makes them as the game is loaded.
+[stress]
+Stress = {}
+
+[camera]
+Transform = { y = 22, z = 30, turn = { x = -40 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -30, x = -50 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 30 }

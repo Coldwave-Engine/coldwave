@@ -1,0 +1,89 @@
+[package]
+name = "frost_render"
+description = "Coldwave layer 3: draws a world."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# The graphics backend is `frost_gfx`'s choice to pass on: `wgpu` (the default) or, with
+# default features off, whichever one the binary turns on in `frost_gfx` itself.
+[features]
+# A player (no default features) asks for `order`, `masks` and `pixel` only for a game
+# that uses them, and never `asks`; the default has them so this crate's own tests do.
+default = ["wgpu", "3d", "order", "masks", "pixel", "asks", "terrain", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror"]
+# A 3D world (`space = "3d"`): its meshes, lights, sky and poses. Without it only a 2D
+# world is drawn and `Renderer::in_space` refuses a 3D one.
+3d = ["frost_gfx/3d"]
+wgpu = ["frost_gfx/wgpu"]
+# Text in a game's own TrueType and OpenType fonts. Compiles stb_truetype (stb/, see
+# stb/VENDORED) through src/ttf.c; without it only the built-in pixel font draws.
+fonts = ["dep:cc"]
+# A model's picture held in the device's own blocks (a KTX2 file's).
+basis = []
+# Pixel-perfect drawing (`[window] pixel`): without it the world is drawn as ever.
+pixel = ["frost_gfx/pixel"]
+# `Order` and groups: without it things are drawn by layer, height and slot alone, and
+# the code that ranks them is left out. `frost export` gives it to a game whose scenes
+# give a thing an `Order` (or a `Mask`, which sorts its things as a group).
+order = []
+# `Mask`: without it what is under a mask is drawn as if it had none. `frost export`
+# gives it to a game whose scenes give a thing a `Mask`.
+masks = ["order", "frost_gfx/masks"]
+# What only the protocol asks of a batch (`hit.rs`'s `Renderer::within_of`): where each
+# thing's quads are drawn, found once for a kept batch. A player is built without it, and
+# its draw keeps no index (`frost_remote`'s `protocol` turns it on).
+asks = []
+# Terrains: a tilemap's tile picked by the cells round it (`src/terrain.rs`). `frost export`
+# gives it to a game whose project has a `[terrains]` table; without it a map draws its
+# legend's tiles alone, as ever.
+terrain = []
+# 2D lights (`Light` in a 2D game, `src/lights2d.rs`): `frost export` gives it to a game whose
+# scenes give a thing a `Light`; without it no `Light` is declared in a 2D game.
+lights2d = ["frost_gfx/lights2d"]
+# 2D shadows (`Occluder`, `Light.shadows`, `src/lights2d/shadows.rs`): `frost export` gives it
+# to a game whose scenes give a thing an `Occluder`; without it no `Occluder` is declared and
+# no light casts a shadow (none can: there is nothing to cast one).
+shadows2d = ["lights2d", "frost_gfx/shadows2d"]
+# 2D normal maps (a picture's `NAME_n.png` beside it, `src/lights2d/normals.rs`): `frost export`
+# gives it to a lit game that loads one; without it a picture is lit flat.
+normals2d = ["lights2d", "frost_gfx/normals2d"]
+# Specks (`src/specks.rs`): an emitter's specks as quads in 2D and as squares, painted
+# squares and models in 3D. `frost export` gives it to a game whose texts name `Emitter` or
+# `Burst` (frost_remote's `speckled`); without it no speck is drawn, and no game that has one
+# is loaded (`E0607`).
+specks = ["frost_core/specks", "frost_gfx/specks"]
+# Baked light: the grid a 3D game with `[render] baked` is lit by (the tracer that bakes it
+# is `src/bake/`, which a player never calls).
+baked = ["3d", "frost_gfx/baked"]
+# A flat mirror (`[render] mirror`): which of a model's materials its parts are painted
+# with, for the mirror's parts to be told by them.
+mirror = ["3d", "frost_gfx/mirror"]
+# The timings a window shows (`[window] timings`, `src/timings.rs`): a few lines of frame and
+# step times over the game. `frost export` gives it to a game that asks; no other player has
+# its code. Not a default, so it is on exactly where `frost_remote`'s `timings` is.
+timings = ["frost_gfx/timings"]
+
+[dependencies]
+frost_profile = { path = "../frost_profile" }
+frost_core = { path = "../frost_core" }
+frost_gfx = { path = "../frost_gfx", default-features = false }
+# The cook's seams (`hull.rs`), worked out the same way for a mesh a script builds. With no
+# feature: a player links it already, for its pictures.
+frost_assets = { path = "../frost_assets", default-features = false }
+
+[build-dependencies]
+# Compiles src/ttf.c.
+cc = { version = "1", optional = true }
+
+# The workspace lints, with one difference: `unsafe_code` is denied instead of forbidden,
+# so that src/ttf.rs, and only it, can allow its calls into src/ttf.c.
+# A test in frost_cli keeps this table equal to the workspace's otherwise.
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

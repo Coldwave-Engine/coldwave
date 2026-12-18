@@ -1,0 +1,7 @@
+#!/bin/sh
+# Seconds: the format, file lengths, layers and banned words. See scripts/verify.
+# As in pre-push: the gate's tests run git in folders of their own, so none of git's own
+# hook variables may reach them.
+top="$(git rev-parse --show-toplevel)" || exit 1
+unset $(git rev-parse --local-env-vars)
+cd "$top" && exec scripts/verify fast

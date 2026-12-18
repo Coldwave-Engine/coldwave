@@ -1,0 +1,48 @@
+# A long list in a scroll view: the fixture that measures what a list of a thousand rows
+# (ten thousand with `--set tuning.rows=10000`) costs a step. The script makes the rows in
+# the first step; the list then sits still for a while (an idle list), scrolls down a
+# little every step (the view's `y`), and one row's words change twice a second, as a
+# row of a shop's prices would. `frost bench --draw` measures each stretch by its steps.
+#
+#   frost run --headless --steps 240 --shot list.png fixtures/longlist/game.toml
+#   frost bench --draw --steps 60 --warm 30 fixtures/longlist/game.toml
+
+scene = "scene.toml"
+scripts = ["list.luau"]
+shots = [{ name = "still", step = 40 }, { name = "scrolled", step = 240 }]
+replay = { steps = 240, checksum = "8123793b1859672a", engine = "0.5.0 r536" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 2498],
+]
+
+[tuning]
+rows = { value = 1000, min = 1, max = 10000 }
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[input]
+actions = ["move_x", "move_y", "accept", "back"]
+recording = [{ steps = 240 }]
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }]
+move_y = [{ negative = "Down", positive = "Up" }]
+accept = ["Enter", "Space"]
+back = ["Escape"]
+
+[ui]
+x = "move_x"
+y = "move_y"
+accept = "accept"
+back = "back"
+
+[ui.theme]
+normal = 0x2b3140
+focus = 0xf2a53b

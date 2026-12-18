@@ -1,0 +1,22 @@
+# The recorded walk: down to Settings, open it, the music slider right twice, the shake
+# switch off, Back, Play, the level and its HUD, then the shop: down its list to the
+# first row it cannot afford and Buy (refused: disabled), all by the default ui_* actions.
+recording = [
+    { steps = 20 },
+    { steps = 2, ui_y = -1 }, { steps = 10 },
+    { steps = 2, ui_accept = 1 }, { steps = 20 },
+    { steps = 2, ui_x = 1 }, { steps = 6 },
+    { steps = 2, ui_x = 1 }, { steps = 10 },
+    { steps = 2, ui_y = -1 }, { steps = 10 },
+    { steps = 2, ui_accept = 1 }, { steps = 20 },
+    { steps = 2, ui_y = -1 }, { steps = 10 },
+    { steps = 2, ui_accept = 1 }, { steps = 20 },
+    { steps = 2, ui_y = 1 }, { steps = 10 },
+    { steps = 2, ui_accept = 1 }, { steps = 400 },
+    { steps = 2, ui_y = 1 }, { steps = 8 },
+    { steps = 2, ui_y = 1 }, { steps = 8 },
+    { steps = 2, ui_y = 1 }, { steps = 8 },
+    { steps = 2, ui_y = 1 }, { steps = 8 },
+    { steps = 2, ui_y = 1 }, { steps = 8 },
+    { steps = 2, ui_accept = 1 }, { steps = 30 },
+]

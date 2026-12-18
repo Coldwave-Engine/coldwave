@@ -1,0 +1,32 @@
+# Marks on a dark field that the look moves past, a cross in the middle, and a menu that is
+# only seen while the game pauses itself (own.toml).
+
+[mark_a]
+Transform = { x = 60, y = 50 }
+Rect = { w = 6, h = 6, color = 0x6f8fb3 }
+
+[mark_b]
+Transform = { x = 150, y = 130 }
+Rect = { w = 6, h = 6, color = 0x6f8fb3 }
+
+[mark_c]
+Transform = { x = 250, y = 70 }
+Rect = { w = 6, h = 6, color = 0x6f8fb3 }
+
+[cross_h]
+Transform = { x = 160, y = 90 }
+Rect = { w = 12, h = 2, color = 0xeceae6, layer = 2 }
+
+[cross_v]
+Transform = { x = 160, y = 90 }
+Rect = { w = 2, h = 12, color = 0xeceae6, layer = 2 }
+
+[menu]
+Transform = { x = 160, y = 90 }
+Rect = { w = 180, h = 60, color = 0x0a0e14, layer = 3 }
+Opacity = { alpha = 0.0 }
+
+[menu_text]
+Transform = { x = 160, y = 90 }
+Text = { text = "PAUSED - CLICK TO PLAY", color = 0xffb454, layer = 4 }
+Opacity = { alpha = 0.0 }

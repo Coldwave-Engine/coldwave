@@ -1,0 +1,34 @@
+# A field style outlined and shadowed, with a run in another colour: the outline and the
+# shadow are the whole text's, in their own colours.
+[title]
+Transform = { x = 160, y = 152 }
+Text = { text = "Run <color=ffec27>2</> of 3", color = 0xfff1e8 }
+Font = { style = "title" }
+Outline = { color = 0x7e2553, width = 2 }
+Shadow = { color = 0x000000, x = 2, y = -2 }
+
+# Runs of another colour and of another style, the italic one slanted, one in another.
+[runs]
+Transform = { x = 10, y = 120 }
+Text = { text = "Plain, <color=ff004d>red</>, <style=italic>italic <color=29adff>blue</></> and back", align = 0.0, color = 0xfff1e8 }
+Font = { style = "body" }
+
+# An icon on the line, as high as the letters reach above the baseline; `<<>` writes a
+# `<` before what would be a mark, and a `<` that begins no mark is a letter.
+[icon]
+Transform = { x = 10, y = 96 }
+Text = { text = "<icon=coin.png> x 3, a <<>color=ff0000> and 1 < 2", align = 0.0, color = 0xfff1e8 }
+Font = { style = "body" }
+
+# A kicker spaced 0.3 em apart.
+[kicker]
+Transform = { x = 10, y = 74 }
+Text = { text = "ENDING · SHUTDOWN", align = 0.0, color = 0xffa300 }
+Font = { style = "kicker" }
+
+# A report wrapped, its lines 1.55 times the font's apart.
+[report]
+Transform = { x = 10, y = 38 }
+Text = { text = "The report wraps at its width, its lines further apart than the font sets them.", align = 0.0, color = 0xc2c3c7 }
+Font = { style = "report" }
+Wrap = { w = 220 }

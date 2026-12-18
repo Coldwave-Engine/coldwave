@@ -1,0 +1,16 @@
+# The valley an hour before sunset, the sun low across it. woods.luau makes everything else.
+
+[camera]
+Transform = { x = 0, y = 30, z = 200 }
+Camera = { fov = 50, far = 6000 }
+
+[sky]
+Sky = { look = "clear", time = 16.9, turn = -150, shadows = true, reach = 170, cloud_coverage = 0.42, cloud_density = 0.25, cirrus_coverage = 0.2, haze = 20, haze_far = 1100 }
+
+[fill]
+Light = { kind = "ambient", color = 0xbfd0ea, energy = 0.2 }
+
+[land]
+Transform = {}
+Ground = { file = "art/vale.ground.toml", color = 0x6f9a4a }
+Collider = { shape = "ground" }

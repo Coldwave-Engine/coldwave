@@ -1,0 +1,38 @@
+# The stream-cells example with its script in C#, played by `frost` with C# (the `-csharp` download).
+# A road of four cells that enter ahead of the hero and leave behind it, by one rule on
+# every machine. The hero walks right across them, then back.
+#
+#   frost dev game.toml
+#   frost test game.toml
+scene = "base.toml"
+scripts = ["main.cs"]
+seed = 1
+replay = { steps = 600, checksum = "17fa9e9e628b9ac2", engine = "0.0.1 r471" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "ef3be7e34b1b4e85"], [512, "c5e02ce5993d116b"],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+# Cells are scenes in `folder`, named by their grid place (X_Y in 2D), each `size`
+# units on a side. Those within `load` cells of a follower enter; those beyond `drop`
+# leave. At most `budget` things enter in a step.
+[stream]
+folder = "cells"
+cells = ["0_0.toml", "1_0.toml", "2_0.toml", "3_0.toml"]
+size = 160
+load = 1
+drop = 1
+followers = ["hero"]
+budget = 64
+
+[input]
+actions = ["move_x"]
+recording = [{ steps = 290, move_x = 1 }, { steps = 310, move_x = -1 }]
+
+[input.keys]
+move_x = { negative = "A", positive = "D" }

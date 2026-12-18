@@ -1,0 +1,21 @@
+# The sky's sun casting shadows: fixtures/ground's hill (its art/make.py, copied) with
+# pillars and crates on it (fixtures/sky's, copied), under a `Sky` that says
+# `shadows = true` and whose time a script moves from nine in the morning to five in the
+# afternoon. The pillars' and crates' shadows fall on the ground and swing round with the
+# sun, and the hill shades its own far side when the sun is low: the ground casts and
+# receives as any mesh. Shot at eleven and at four.
+#
+#   frost run --headless --steps 210 --shot evening.png fixtures/evening/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["day.luau"]
+shots = [{ name = "late_morning", step = 60 }, { name = "afternoon", step = 210 }]
+replay = { steps = 240, checksum = "196720d15b700ff0", engine = "0.0.1 r207" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x000000

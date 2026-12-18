@@ -1,0 +1,23 @@
+# Aseprite: the fixture for Aseprite files. art/hero.aseprite is a figure of nine frames
+# on four layers with three tags and a slice at its feet; art/panel.aseprite an indexed
+# panel whose slice has a nine-slice centre. Both are made by frost_assets' writer
+# (crates/frost_assets/src/aseprite/fixture.rs). The project writes no clip: each tag is
+# the clip `hero/TAG`, playing at the durations its frames have. The panel stands behind,
+# stretched by the borders its slice gives (`frost cook art/panel.aseprite` prints them).
+#
+#   frost run --headless --steps 150 --shot aseprite.png fixtures/aseprite/game.toml
+#   frost cook fixtures/aseprite/art/hero.aseprite
+
+scene = "scene.toml"
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "step_20", step = 20 }, { name = "step_75", step = 75 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 150, checksum = "da71868f97246dfb", engine = "0.5.0 r558" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [200, 112]
+background = 0x1b2030
+filter = "nearest"

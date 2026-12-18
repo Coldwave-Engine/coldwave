@@ -1,0 +1,14 @@
+[package]
+name = "frost_anim"
+description = "Coldwave layer 3: sprite clips that send events, and tweens of any number field."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+frost_core = { path = "../frost_core" }
+
+[lints]
+workspace = true

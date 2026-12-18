@@ -1,0 +1,20 @@
+# Sprites and text: the fixture for pictures and the built-in font. One 16 by 8 sheet of
+# two frames, drawn whole, in parts, larger, mirrored and tinted, and text at three sizes.
+# The script walks a sprite and counts steps in a text.
+#
+#   frost run --headless --steps 150 --shot sprites.png fixtures/sprites/game.toml
+
+scene = "scene.toml"
+scripts = ["walk.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "step_150", step = 150 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 150, checksum = "296d7e9f2dd88f45" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [480, 270]
+background = 0x15171c
+filter = "nearest"

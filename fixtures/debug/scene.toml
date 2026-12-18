@@ -1,0 +1,10 @@
+# The walker starts near the right edge, so it turns within the first few steps.
+
+[walker]
+Transform = { x = 130, y = 45 }
+Rect = { w = 12, h = 12, color = 0xf2364b, layer = 1 }
+Walker = {}
+
+[floor]
+Transform = { x = 80, y = 34 }
+Rect = { w = 140, h = 4, color = 0x3a3f4b }

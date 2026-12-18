@@ -1,0 +1,46 @@
+{
+ "assets_copied": [
+  "main/images/coin.png",
+  "main/images/hero.png",
+  "main/images/tiles.png"
+ ],
+ "converter": 1,
+ "counts": {
+  "bodies": 1,
+  "cameras": 0,
+  "colliders": 3,
+  "lights": 0,
+  "meshes": 0,
+  "movers": 0,
+  "not_converted": 3,
+  "parented": 2,
+  "rects": 0,
+  "script_components": 1,
+  "sprites": 3,
+  "tagged": 0,
+  "texts": 1,
+  "things": 6,
+  "tilemaps": 1,
+  "transforms": 6
+ },
+ "engine": "defold",
+ "not_converted": [
+  {
+   "source": "main/hero.go:collisionobject",
+   "todo": "if its script resolves its own collisions (a character), make it a Mover instead",
+   "what": "'hero' is kinematic: Coldwave moves it by Body.vx/vy"
+  },
+  {
+   "source": "main/main.collection:collisionobject",
+   "todo": "keep only the solid characters in TileCollider.solid",
+   "what": "collision from tilemap /main/ground.tilemap: every drawn tile is solid"
+  },
+  {
+   "source": "main/main.collection:label",
+   "todo": "add a [fonts] style for its font (frost reference ui)",
+   "what": "label on 'score' in Coldwave's pixel font"
+  }
+ ],
+ "scene": "scene.toml",
+ "space": "2d"
+}

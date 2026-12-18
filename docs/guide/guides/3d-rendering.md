@@ -1,0 +1,358 @@
+# 3D rendering
+
+Make a 3D game look the way you want: models and shapes, materials, lights and shadows,
+the sky, fog, ambient occlusion, bloom, smooth edges and effects. This page is the tour,
+with one scene you can copy; every field is in the reference ([3d](../../reference/3d.md)
+and [render](../../reference/render.md)).
+
+::: assumes
+A game made with `frost new` ([Your first game](../start/first-game.md)) and [things and components](../concepts/things.md).
+:::
+
+![Caravan at dawn: the sun low behind a mountain, long shadows over cracked earth. A Sky with shadows (its script moves Sky.time through one day), ambient occlusion, and a float frame graph: bloom, then the aces tone map and a grade effect](../../media/render/caravan-dawn.webp)
+
+That is [Caravan](../showcase.md), an open world made on the engine, and every picture on
+this page is the engine's own frame: no paint-over, no other renderer. Each section below
+says which settings made its picture.
+
+@@demo:sky@@
+
+The scene to copy is smaller: the lit-room sample,
+which `frost test` holds to the same checksum and this picture every run.
+
+![The lit-room sample at step 120](../../examples/lit-room/shots/dusk.png)
+
+Its project file:
+
+::: include examples/lit-room/game.toml
+
+## A 3D game
+
+`space = "3d"` in the project file makes the game 3D. Its `Transform` then has:
+
+| Part | Is |
+| --- | --- |
+| A place | `x`, `y`, `z` in metres, y up |
+| A turn | A quaternion, or `turn = { x, y, z }` in degrees in a scene |
+| A scale | `sx`, `sy`, `sz` |
+
+- A `Camera` looks along its own -z; the lowest thing with one sees.
+- With no `[render]` table the frame is the sky, then the meshes, then the 2D layers over
+  them (the interface, text).
+
+## Meshes and shapes
+
+| Write | Draws |
+| --- | --- |
+| `Mesh = { file = "art/hero.glb" }` | A glTF model (`.glb` or `.gltf`), cooked once into the engine's own format and kept in a cache |
+| `Mesh = { file = "box" }` | One of the engine's shapes with no file: `box`, `sphere`, `plane`, `capsule`, `cylinder`, each a metre across, so the thing's scale sizes it |
+
+A model only a script names goes in the project's `models`.
+
+## Materials
+
+A model's own glTF material is used as written: base colour, metal and roughness, normal,
+occlusion and glow pictures, alpha masks and blending. A thing can change its look like
+any value:
+
+| Field | Values | Does |
+| --- | --- | --- |
+| `Mesh.roughness`, `Mesh.metallic` | 0 to 1; below 0, the model's | How rough, how metal |
+| `Mesh.blend` | `"blend"`, `"add"`, `"premultiplied"`, `"opaque"` | How it covers what is behind it; `"add"` adds its light, for a beam or a flame |
+| `Tint` | a colour | Multiplies the colour of a thing and what is under it |
+| `Opacity` | 0 to 1 | Fades it |
+| `Emission = { color, strength }` | a colour, a number | A thing's own light, regardless of lighting; above 1 it saturates and, with bloom, glows |
+
+### Your own materials
+
+For a look no glTF material gives, `[render.materials]` declares up to eight of your own:
+
+- Each is one WGSL function for the vertex, the fragment, or both.
+- A `Material` component gives a thing its sixteen numbers: `p0` to `p7` handed to the
+  functions, `p8` to `p15` read by `more()`.
+- A material can name two pictures of its own, read as `picture_0` and `picture_1`.
+- It can read a model's second uvs as `uv2`, for a picture laid once over a whole model
+  whose first uvs tile.
+- Its clock, `clock()`, is the seconds of the step drawn, never the wall's: a frame put
+  back, a seek and a replay draw the same picture.
+
+> **Limit.** A browser with WebGL 2 has room for no more than two pictures beside the
+> engine's own: pack more into one picture's channels.
+
+A sea that scrolls its own foam by the clock and is lit by a shore picture through its
+second uvs. The project file names the material:
+
+```toml
+[render]
+materials = { sea = { fragment = "sea.wgsl", pictures = ["art/water.png", "art/shore.png"] } }
+```
+
+And `sea.wgsl` is its fragment function:
+
+```wgsl
+fn fragment(world: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, p: array<vec4<f32>, 2>) -> vec4<f32> {
+    let drift = vec2<f32>(more()[0].x, more()[0].y) * clock();
+    let foam = textureSample(picture_0, picture_sampler, uv + drift).r;
+    let shore = textureSample(picture_1, picture_sampler, uv2).r;
+    return vec4<f32>(mix(color.rgb, vec3<f32>(0.9), foam) * shore, color.a);
+}
+```
+
+## Lights
+
+`Light = { kind = ..., color, energy }`:
+
+| `kind` | Lights |
+| --- | --- |
+| `"ambient"` | Everything, evenly |
+| `"sun"` | Along its own -z, from infinitely far |
+| `"point"` | From its place, fading to nothing at `range` |
+| `"spot"` | A cone along its own -z: whole within `inner` degrees, nothing past `outer` |
+
+- Each frame lights every point and spot that reaches the view, up to 144 (`[render] lights`
+  caps it, a tier too), the most light first. Past the 16 strongest each pixel adds only the
+  lights whose reach meets its part of the view, so a street of lamps costs a pixel the few
+  near it. Only the 16 strongest cast shadows. With more than the cap, the last ones lit dim
+  toward the best left out, so none pops in or out.
+- A point or spot with `night = true` shines only once the Sky's sun is down, smoothly
+  over dusk.
+
+![Caravan at dusk: the Pass-Keeper, a stone golem, against the guard by a campfire in a cave. A point light at the fire, warm (0xff7a34) with night = true, over the Sky's dusk](../../media/render/caravan-keeper.webp)
+
+## Shadows
+
+Shadows are off by default and cost nothing until asked for.
+
+| Who | With `shadows = true` casts |
+| --- | --- |
+| A sun, or a `Sky` | A 2048-pixel shadow map of the ball `range` (the Sky's `reach`) metres round a point that far ahead of the camera, soft over one map pixel |
+| One spot | A 1024-pixel map of its cone; it can also project a picture (`cookie = "art/mask.png"`) |
+| Other points and spots | Into a shared shadow atlas: two points and one spot at most, the ones that give the view the most light |
+
+### Cascades
+
+A big outdoor scene splits the sun's map into cascades: `cascades = 4` on the sun (or the
+Sky) draws four maps of 1024 pixels, each reaching three times as far as the one before,
+out to the same `2 × reach` ahead (no further than the camera's `far`).
+
+| `cascades` | Draws |
+| --- | --- |
+| 1 (the default) | The one map |
+| 2, 3 or 4 | That many maps of 1024 pixels |
+
+- The nearest is a few metres deep, so a fence's slats cast slats; the last is the whole
+  distance, so a tree 200 metres off still has its shadow.
+- A point takes its shadow from the nearest cascade that holds it and fades into the next
+  over that one's outer tenth, so no line shows where one ends. Past the last the
+  shadows fade out.
+- Each cascade's size is the same whichever way the camera turns and its middle stands on
+  a whole pixel, so a shadow's edge does not crawl or shimmer as the camera moves.
+- It costs a few more draws (a thing is drawn into each cascade it is in) and more looks
+  into the map a pixel: nine texels in each of the two cascades a point reads, each read
+  at its middle and mixed by the shader itself, so the browsers draw the same shadows as
+  the desktop.
+
+A sky whose sun casts shadows in four cascades:
+
+```toml
+[sky]
+Sky = { time = 16, shadows = true, reach = 150, cascades = 4 }
+```
+
+![Caravan's town gate at late morning: blue domes, stalls and townspeople, every shadow from the Sky's sun. Sky = { shadows = true, reach = 80, haze = 300, haze_far = 42000 } with ambient occlusion](../../media/render/caravan-gate.webp)
+
+## The sky
+
+`Sky = { time = 15.5 }` is a day: the hour sets the sun's direction, colour and strength,
+the sky's colours and the ambient light, with no picture.
+
+| Hour | The sun |
+| --- | --- |
+| 6 | Rises along +x |
+| 12 | Stands 50 degrees up towards -z |
+| 18 | Sets along -x |
+| night | A dim moon shines from the other side |
+
+`turn` turns that path about y. `time` is a field like any other, so the sample's script
+moves it, and a recording, a seek and a checksum all see it:
+
+::: include examples/lit-room/dusk.luau
+::: include examples/lit-room-cs/dusk.cs
+
+- `haze` and `haze_far` fade meshes and ground into the horizon's colour between two
+  distances, melting the world's edge into the sky.
+- Metal mirrors the sky above it, blurred by its roughness (it reflects no other things; a flat
+  floor can, with `[render] mirror`).
+- Without a Sky, `Fog = { color, density }` fades lit meshes towards a colour instead.
+
+![Embers, a template: a ruined arena under a green aurora at blue hour. Sky = { picture = "art/sky.png", time = 19.3 } paints the aurora, and a spot light standing for the moon casts the arena's shadows](../../media/render/embers-aurora.webp)
+
+Three more kinds of sky:
+
+| Key | Values | Gives |
+| --- | --- | --- |
+| `model` | `"physical"` | A sky worked out from a real atmosphere: the sun's and the sky's colours from the air itself ([details](#a-physical-sky)) |
+| `look` | `clear`, `desert`, `alpine`, `overcast`, `storm` | A named physical sky |
+| `picture` | an equirectangular PNG | A sky of your own |
+
+A Sky with none of the three keeps its painted day, its picture and its checksums.
+
+### A physical sky
+
+It has twilight, stars, a moon with phases, two sheets of cloud with their shadows, and
+light and reflections from that same sky, on every backend:
+
+```toml
+Sky = { model = "physical", look = "desert", time = 17.75 }
+```
+
+## Ground
+
+`Ground = { file = "art/hill.ground.toml" }` is a height field from a grey PNG: drawn in
+tiles of 64 by 64 cells, each with only as much detail as its distance needs, in one
+colour or up to four pictures blended by slope and height. `ground.at(x, z)` gives the
+height, the slope and each picture's weight under a point, and `Collider = { shape =
+"ground" }` makes the physics walk on it.
+
+## Ambient occlusion
+
+`[render] ao = { radius = 1, strength = 1 }` darkens the ambient light and the sky's
+reflection where surfaces close a point in: corners, a crate on a floor. Sun, lamps,
+shadows and emission are untouched. Its sample pattern is fixed, so it never shimmers and
+every run draws one picture. It is screen-space: what is hidden or off screen shades
+nothing.
+
+## Baked light
+
+Light that bounces: a lamp's glow on the wall beside it, a red wall tinting the floor, a
+room lit only by a glowing panel, the corner a window does not see left dark.
+`[render.baked]` works it out once, from the meshes that stand still, into a grid of
+probes that the lit pass reads in place of the light that is everywhere. Things that move
+are lit by the grid as they go. Nothing is worked out while playing.
+
+1. Add the table to the project file:
+
+   ```toml
+   [render]
+   baked = { spacing = 0.5, moving = ["ball"] }
+   ```
+
+2. Run the game. The first load bakes and says how long it took (`baked the light of
+   scene.toml in 0.3 s: 2592 probes`). The grid is kept in the cook's cache under a key
+   of everything the bake read (the triangles, surfaces, lights, sky and settings, and the
+   bake's own code), so the next load takes it from there and an unchanged scene bakes
+   nothing. The same scene bakes to the same bytes on every machine.
+3. Export as always: `frost export` bakes every scene and writes each grid beside its
+   scene (`scene.toml.baked`), and the player reads it, on the desktop, in both browsers
+   and on a phone. A scene a script loads is lit by its own bake. `frost cook` bakes every
+   scene into the cache ahead of time.
+
+What a probe holds: the light the scene gives it (the sun's, every point and spot light's
+and the sky's light given back by what stands still, and the glow of emissive materials,
+`emissiveFactor` times `KHR_materials_emissive_strength`, and of `Emission`, which light
+what they face), and how much of the light that is everywhere and the Sky's it sees past
+what stands round it. The lit pass draws the Sky's light and the light that is everywhere
+as it always does, times that share (the sky's reflections too), and adds the scene's: so
+a surface in the open is lit as with no bake, one in a narrow street or under an awning sees less of the sky and more of
+what the street gives back. The sun, the lamps and their shadows are drawn each frame as
+before. `[render] ao` still darkens it. Past the grid's box the light is as with no bake.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `spacing` | `1` | Metres between probes, 0.05 to 100. Half a metre suits a room |
+| `rays` | `256` | Rays from each probe, 16 to 4096. More smooth out a grid's blotches; the bake takes as much longer |
+| `glows` | `256` | Points drawn on the glowing surfaces from each probe, 16 to 16384, each probe its own, chosen by how much light each glowing part could give that probe (its light over its distance squared, as it faces it: a light tree), so a small bright glow beside a probe is not lost beside a great dim one far off. A scene lit by many small glowing parts needs more; each costs a shadow ray |
+| `bounces` | `3` | How many times light bounces, 1 to 8 |
+| `from`, `to` | round the still meshes | The box the probes fill, `[x, y, z]` each: where the camera goes, in a large scene |
+| `boxes` | `[]` | Up to three denser grids where the camera goes, `{ from, to, spacing }` each: close up where it matters, coarse elsewhere. A surface near a box's edge mixes the two over one spacing of the whole grid |
+| `moving` | `[]` | Things that move, by name, with what is under them: left out of the bake. Posed models and bodies the physics moves are left out by themselves |
+
+`frame.at` names the grid's share of a pixel as `baked`. A grid of more than 256 probes
+along x or z, or 85 up y, is refused (`E0484`): give a larger `spacing` or a smaller box.
+`fixtures/bounce` is a room lit this way, and `flat.toml` beside it the same room without.
+
+::: limit
+What it does not do yet: a light that moves, or a sun that turns, keeps its bounce where
+it was baked (bake again for another time of day); a wall thinner than half the spacing
+may let light leak through to the other side; probes are irradiance only, so they do not
+give shiny reflections; see-through surfaces (but for glowing glass), posed models and
+grounds neither block nor bounce light; a picture is read at each triangle's corners and
+middle, so fine detail inside a triangle is lost; no per-probe guard is left against a
+wall: the card's filter mixes the eight probes round a point as they are.
+A glowing surface lights the room at its own strength (`KHR_materials_emissive_strength`):
+lamp glass made for looks, at a strength of a few, lights little round it at an evening's
+exposure; give a lamp the strength of a lamp.
+:::
+## A flat mirror
+
+`[render] mirror = { y = 0, materials = ["floor"] }` makes the parts painted with the
+models' material `floor` a mirror in the plane at height `y`: a polished floor, still
+water, ice. The world is drawn once more from the eye mirrored in that plane, into a
+target half the frame's size (`size = "frame"` for the whole), with what is under the plane
+cut away, and the floor adds what it shows to its light by its colour, metal and
+roughness, in place of the sky's reflection. It costs the meshes a second time at the
+mirror's size; a game with no `mirror` draws nothing more. `fixtures/mirror` is its game.
+
+## Bloom, float light and tone mapping
+
+`[render] bloom = { threshold = 0.85, strength = 1.5 }` spreads what is brighter than the
+threshold into a soft glow. For light above 1 kept through the frame, draw the sky and
+meshes into a float (`rgba16f`) target and read it with the `aces` effect, which tone
+maps it: the [render reference](../../reference/render.md) shows the passes.
+
+![Embers, a template: its embers glowing over the arena floor. The sky and meshes drawn into an rgba16f target, bright, one blur at a quarter of the frame's size and an add for the bloom, then the aces tone map; the interface is drawn last, over it all](../../media/render/embers-bloom.webp)
+
+## Smooth edges
+
+`[render] msaa = 4` takes four samples a pixel on the sky and meshes, with alpha to
+coverage on masked materials. `cull = true` and `samplers = true` follow a glTF's
+double-sided flags and its texture filters; both are off by default so older games draw
+as they did.
+
+## Your own frame graph and effects
+
+`[render]` can name targets and passes:
+
+| Kind | Names |
+| --- | --- |
+| What draws where | `layers`, `meshes`, `sky` |
+| Effects that read targets | `copy`, `bright`, `blur`, `add`, `aces`, `panini` |
+| Your own effects | Up to eight WGSL files with one function, `effect(at, size, threshold, strength)`, that returns a pixel's colour |
+
+- A `Pass` component sets a pass's numbers from a script each frame.
+- `render.passes` over the protocol lists the graph that is running.
+
+## Explain a pixel
+
+`frame.at` over the protocol says what is drawn at a pixel and how it is lit: the
+triangle of which mesh and material, then one line a light with its share and why.
+Asked of the lit-room sample at step 120, at a pixel of its floor:
+
+```json
+{"name": "floor", "mesh": "box", "material": "shape", "distance": 11.324,
+ "light": [
+  {"kind": "sky",   "name": "sky",        "share": 0.586, "why": "the sky's light, everywhere"},
+  {"kind": "sun",   "name": "sky",        "share": 0.0,   "why": "the sky's sun: in shadow"},
+  {"kind": "point", "name": "lamp_left",  "share": 0.414, "why": "3.123 away, 0.141 of its light left there"},
+  {"kind": "point", "name": "lamp_right", "share": 0.0,   "why": "out of its reach: 7.811 away, it reaches 4.5"},
+  {"kind": "haze",  "name": "sky",        "share": 0.0,   "why": "11.324 away, nearer than the haze begins (15)"}],
+ "unread": ["ambient occlusion (`[render] ao`) is not read; ..."]}
+```
+
+It needs no graphics device and changes nothing. `frost blame GAME.toml --pixel X,Y` asks
+the same of a 2D frame from the command line; [debugging](debugging.md) has more.
+
+## Every backend, one picture
+
+Native, WebGPU and WebGL2 draw the same picture, with two known exceptions:
+
+- A smoothed edge's pixel may be one level off in WebGL2.
+- Two surfaces at exactly one depth (a pillar standing exactly on a floor) may tie
+  differently, so sink a thing a hundredth of a unit into what it stands on.
+
+> **Limit.** Model pictures over 2048 on a side are halved for the web (`W0455` says
+> which). See [status and limits](../status.md) for what 3D does not do yet.
+
+For a whole lit 3D game to start from, [A first-person game, from its
+template](../walk/first-person.md) makes Flint: a walled yard under an afternoon sun, with
+cascaded shadows, ambient occlusion and a material of its own.

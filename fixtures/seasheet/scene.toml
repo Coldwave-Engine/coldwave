@@ -1,0 +1,24 @@
+# A square of sea twenty metres across under a morning sun, seen from a cliff: one model
+# with two uv sets, drawn with the material `sea` and its two pictures, and a rock in it.
+
+[camera]
+Transform = { x = 0, y = 9, z = 14, turn = { x = -32 } }
+Camera = { fov = 55 }
+
+[air]
+Light = { kind = "ambient", color = 0xdde8f4, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -30, x = -40 } }
+Light = { kind = "sun", color = 0xfff2dc, energy = 1.0 }
+
+[shading]
+Material = { of = "sea", p1 = 0.3, p8 = 0.04, p9 = 0.015, p10 = 0.9 }
+
+[sea]
+Transform = {}
+Mesh = { file = "art/sea.gltf", material = "sea" }
+
+[rock]
+Transform = { x = 2.5, y = 0.4, z = 3, turn = { y = 25, x = 10 }, sx = 1.6, sy = 1.2, sz = 1.3 }
+Mesh = { file = "box", tint = 0x8a8178 }

@@ -1,0 +1,44 @@
+[camera]
+Transform = { x = 0, y = 3.2, z = 9, turn = { x = -14, y = 0, z = 0 } }
+Camera = { fov = 55, near = 0.1, far = 80 }
+
+# The time of day sets the sun, the sky's colours and the ambient light; the script
+# moves it. Shadows from the sun reach 20 metres round what the camera sees.
+[sky]
+Sky = { time = 16.2, turn = 45, shadows = true, reach = 20, haze = 15, haze_far = 50 }
+
+[floor]
+Transform = { y = -0.5, sx = 40, sy = 1, sz = 40 }
+Mesh = { file = "box", tint = 0x8a8478, roughness = 0.9 }
+
+[back_wall]
+Transform = { y = 2, z = -4, sx = 12, sy = 5, sz = 0.5 }
+Mesh = { file = "box", tint = 0xc9bfae }
+
+[side_wall]
+Transform = { x = -5.5, y = 2, z = -1, sx = 0.5, sy = 5, sz = 6 }
+Mesh = { file = "box", tint = 0xc9bfae }
+
+[crate]
+Transform = { x = -3.6, y = 0.6, z = -2.6, sx = 1.2, sy = 1.2, sz = 1.2, turn = { x = 0, y = 20, z = 0 } }
+Mesh = { file = "box", tint = 0x9a6a3c }
+
+# Metal mirrors the sky above it, blurred by its roughness.
+[mirror_ball]
+Transform = { x = 1.6, y = 0.9, z = -1.2, sx = 1.8, sy = 1.8, sz = 1.8 }
+Mesh = { file = "sphere", tint = 0xe0e0e0, metallic = 1, roughness = 0.25 }
+
+# Its own light, above 1: the bloom spreads it into a halo.
+[orb]
+Transform = { x = -1.2, y = 0.45, z = 0.6, sx = 0.9, sy = 0.9, sz = 0.9 }
+Mesh = { file = "sphere", tint = 0x40220a }
+Emission = { color = 0xffa040, strength = 3 }
+
+# Two lamps. With `night = true` a lamp would shine only once the sun is down.
+[lamp_left]
+Transform = { x = -3, y = 2.6, z = -2.8 }
+Light = { kind = "point", color = 0xffc070, energy = 1.6, range = 5 }
+
+[lamp_right]
+Transform = { x = 3.5, y = 2.6, z = -2.8 }
+Light = { kind = "point", color = 0x80b0ff, energy = 1.2, range = 4.5 }

@@ -1,0 +1,16 @@
+[floor]
+Transform = { x = 160, y = 20 }
+Rect = { w = 320, h = 8, color = 0x3a4250 }
+
+[hero]
+Transform = { x = 60, y = 32 }
+Rect = { w = 16, h = 16, color = 0xf2364b, layer = 1 }
+
+# Where the pointer is.
+[aim]
+Transform = { x = 160, y = 90 }
+Shape = { kind = "ring", w = 10, h = 10, width = 2, color = 0xeceae6, layer = 2 }
+
+[hint]
+Transform = { x = 160, y = 164 }
+Text = { text = "", size = 1, color = 0xeceae6 }

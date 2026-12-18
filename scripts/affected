@@ -1,0 +1,1673 @@
+#!/usr/bin/env python3
+"""What a change can reach: the selection `scripts/verify` runs by, its proof and its record.
+
+  scripts/affected plan REV [--quick]   what the gate must run for the files changed since
+                                        REV (committed, uncommitted or new), as shell
+                                        variables `scripts/verify` reads
+  scripts/affected plan --files PATH... the same for a change to those files: ask it
+                                        what a file reaches before you change it
+  scripts/affected quick PATH...        the inner loop's tests (`scripts/verify quick`):
+                                        those of the crates the files are in and of the
+                                        test binaries they are, not of what is built from
+                                        them, and none that exports a player
+  scripts/affected check                the proof that the rules below cover what the
+                                        tests read (a stage of `scripts/verify fast`)
+  scripts/affected tree                 the tree hash of the checkout as it stands
+  scripts/affected covered TREE         the stages on record as passed for that tree
+  scripts/affected record TREE [--base TREE] STAGE=passed|inherit ...
+  scripts/affected passed-tests TREE [BASE]
+                                        the test binaries on record as passed on the same
+                                        inputs as TREE (of those the files changed since
+                                        BASE reach, the ones the plan would run), as shell
+                                        variables `scripts/verify` reads
+  scripts/affected environment          what of this environment differs from that of the
+                                        latest test results on record (the variables' names)
+  scripts/affected record-tests TREE JUNIT LIST
+                                        puts on record each test binary that ran whole and
+                                        passed (nextest's junit file and its list, as json)
+  scripts/affected whole FOLDER STAGE...
+                                        the stages whose output (FOLDER/STAGE.out) says
+                                        nothing was left unchecked (`UNCHECKED`)
+  scripts/affected asked                the variables of tests no mode of the gate asks for
+  scripts/affected took CHECK...        the seconds those checks took when they last ran
+                                        under this run's key, added up
+
+THE RULES. Every changed file is one kind, by its path (`kind_of`), first match:
+
+  gate     Cargo.toml, Cargo.lock, the toolchain, .cargo, .config, .githooks, the
+           gate's own programs (scripts/verify, scripts/affected, scripts/test-list),
+           budgets.toml, deny.toml, rustfmt.toml, git's own files: EVERYTHING runs.
+  test     crates/P/tests/...: the test binary that owns it (tests/B.rs and tests/B/),
+           or every integration test of P for a file they share; and whoever names it.
+  crate    anything else under crates/P: P changed. Every package that depends on P
+           (cargo's graph, development dependencies too) is built and tested again,
+           and whoever reads P's files with no cargo dependency (`READS`).
+  area     fixtures, demos, stress: whoever names the folder at all reads all of it
+           (games name each other's files, so the folder is one thing).
+  file     docs, tools, benches, .github, the rest of scripts and the top-level
+           documents: whoever names the file, by its name or the end of its path, or a
+           folder above it. A program in scripts/ that the gate runs is named by the
+           stage that runs it (`STAGE_READS`; `check` holds every one scripts/verify
+           names to it), so the site's builder, the release's and the benchmarks reach
+           what runs or names them, and not every test.
+  (none)   a path no rule knows: EVERYTHING runs.
+
+"Whoever names it" is read out of the source (`Texts`): each test binary, each crate's
+code, each program in scripts/ and each stage of the gate is a reader, and a path
+written in its code (Rust comments are not code; a crate's prose is not code) reaches a
+file when it is that file's path, the end of it, or a folder above it. A test binary
+that names a file runs; a crate's code that names it makes the crate changed, since
+what calls that code cannot be told apart; a script that names it passes the change on
+to whoever names the script.
+
+WHY IT IS SOUND. A test's result is taken to be a function of the files it is built
+from and the files it reads. What it is built from is cargo's graph, plus `READS`. What
+it reads it must spell: the top folder's name, or the file's, stands in its own code,
+in code it links (a crate it depends on, which then counts as changed) or in a script
+it runs (followed). What is left out is said in capitals by `scripts/verify`, never
+silently. What the rules cannot see: a path a test takes out of a document or a data
+file it reads (a link checker); a walk from the checkout's top that names no folder
+(`frost budgets` is one, with a rule of its own: `BUDGETS_READS`); a file reached by an
+absolute path or an environment variable; the tools outside the tree.
+
+THE PROOF (`check`). Every tracked file has a rule, and every package and test binary
+is where the rules look for it: a new top-level folder, or a crate outside crates/,
+fails it. The graph is held to cargo's own resolution. `READS` is held to every path
+one crate's code writes into another's folder, and `CRATES_WALKERS` to the code that
+walks `crates/`. And the readers' rules are held to ground truth found another way: a
+plain search of every line of the crates' code for every tracked path outside them (a
+game by its folder), and of each package's tests for the files beside them; whoever
+holds such a line must be among what the rules select for that path.
+
+THE RECORD (`covered`, `record`). A run that passes writes one line: the tree hash of
+what it checked, its key (the machine, the environment and the tools, as test results
+below: one key for every line), the stages that passed and those it left out with the
+tree they are inherited from. Only lines of this run's key count; one of this very tree
+under another key is said, with the variable or tool that differs (`missed`). A stage
+is covered for a tree when it passed on that
+tree, or was left out by the rules against a base tree for which it is covered, or is
+covered for another tree of the record's latest lines from which no file that differs
+reaches it by the rules above: what it builds and reads is that tree's, so its answer is
+too. So a landing of a branch that passed its push on an older main runs only the
+stages that the files main gained since reach. A tree hash is
+content: a commit message, an amend or a rebase that changes no file gives the same
+tree; any changed byte of a tracked or new file gives another. The record lives under
+target/ of the main checkout (shared by its worktrees), or where FROST_GATE_RECORD
+says, and is never committed.
+
+TEST RESULTS (`passed-tests`, `record-tests`). A run that reads the record (push, land,
+changed) also writes, by test binary, each one that ran whole (every test of it the filter
+names, none left out) and passed, under the tree, the tools and the environment it ran in.
+A later run leaves a test binary out, and says so in capitals, when the record has it passed
+on a tree from which no file that differs reaches it by the rules above, with the same tools
+and the same environment: so the gate does not run again what a builder's run of the same
+inputs passed. What makes a binary run whatever the record says: a file that reaches it, a
+gate file or a path no rule knows, any crate's Cargo.toml (cargo unifies features across the
+workspace, so one crate's manifest can change how another's dependency is built), another
+value of any environment variable but those in `NOISE` (a session's and a terminal's, and the
+runner's own knobs, which `check` holds no code to name), and another of the tools: the
+programs the crates' code runs by name, as found on PATH, Chrome, and `machine`'s.
+
+SAME-TESTS (the stage that proves nextest and `cargo test` see the same tests) runs only
+when a gate file changed, a crate's Cargo.toml did, or a file under crates/ was added or
+taken away: both runners list the tests of the same binaries, so only which binaries
+cargo makes can tell them apart.
+"""
+
+import functools
+import hashlib
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+GATE_FILES = {
+    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", "budgets.toml", "deny.toml",
+    ".gitignore", ".gitattributes",
+}
+GATE_FOLDERS = (".cargo/", ".config/", ".githooks/")
+# The gate's own programs: what runs, and how what runs is chosen. A change to one of them
+# runs everything; every other file in scripts/ is a `file`, reached by whoever names it.
+GATE_SCRIPTS = ("scripts/verify", "scripts/affected", "scripts/test-list")
+AREAS = ("fixtures", "demos", "stress")
+FILE_FOLDERS = ("docs/", "tools/", "benches/", ".github/", "scripts/")
+# Folders whose names, written alone in quotes, are a path to them. `scripts` and
+# `tools` are not here: they are words of every game ("scripts" is a project file's key,
+# a cache's folder; "tools" is MCP's), so those two folders are named with a `/`.
+TOP_FOLDERS = {"crates", "fixtures", "demos", "stress", "docs", "benches"}
+# Top-level files with no ending: named bare, like a word.
+TOP_FILES = {"LICENSE", "NOTICE"}
+
+# What one crate's code reads of another's files with no cargo dependency on it:
+# (the reader, the folder read, why). `check` fails on a path that is not here.
+READS = (
+    ("frost_cli", "crates/frost_player/", "`frost export` builds the player from the checkout"),
+    ("frost_remote", "crates/frost_cli/port/", "the reference's port pages are frost_cli's port skills"),
+    ("frost_assets", "crates/frost_cli/src/engine_source.rs", "the cook's code number is `frost --version`'s source number of fewer files"),
+    ("frost_cli", "crates/frost_remote/tests/fusion/", "the C# web tests play Fusion's growing heap with frost_remote's games of it"),
+)
+
+# The crates' code that walks `crates/` itself, each looked at by hand: none goes into
+# a `tests` folder, so a changed test file does not make these crates changed. The
+# number is how many times the file writes the folder's name; `check` fails when a file
+# not here walks it, or one here writes it once more, until it is looked at again.
+CRATES_WALKERS = {
+    "crates/frost_cli/src/budgets.rs": (1, "counts the crates"),
+    "crates/frost_cli/src/engine_source.rs": (4, "leaves every folder named `tests` out, of the number and of what the build script watches; its test walks a tree it makes"),
+    "crates/frost_cli/src/export/build.rs": (2, "lists the crates' names, for the compiler's path flags"),
+    "crates/frost_cli/src/export/key.rs": (2, "folds the folders of a player's crates to find one built before; leaves every folder named `tests` out"),
+    "crates/frost_cli/src/export/licences.rs": (1, "reads the vendored folders libraries.txt names"),
+    "crates/frost_cli/src/export/licences_tests.rs": (3, "looks in each folder of a crate for a LICENSE file: see `readers`"),
+}
+
+# The gate's stages that read files by themselves, and what each names (as a reader).
+# `public` and `shaders` are checks every run makes, whatever changed, and `facts` one every
+# push makes: they are here so that `check` knows which program of scripts/ each is.
+STAGE_READS = {
+    "csharp": ("fixtures", "demos", "demos/tools/parity.py"),
+    "exported": ("fixtures", "demos"),
+    "games": ("fixtures", "demos", "stress"),
+    "reference": ("scripts/reference",),
+    # Its players, the `android` stage's and the `player` stage's fullest are `scripts/release`'s
+    # list of what ships (`shipped_players`), the phones' in scripts/release_phones.py.
+    "player": ("scripts/release", "scripts/release_phones.py", "scripts/release_lists.py"),
+    "targets": ("scripts/release", "scripts/release_phones.py", "scripts/release_lists.py"),
+    "android": ("scripts/release", "scripts/release_phones.py", "scripts/release_lists.py"),
+    "public": ("scripts/public",),
+    "shaders": ("scripts/shaders",),
+    "facts": ("scripts/site_facts",),
+    # And scripts/scoreboard's rows that budgets.toml holds (`PERF_ROWS`), with the games
+    # they play and write from.
+    "perf": ("stress", "scripts/scoreboard", "fixtures/csharp/vigil", "fixtures/platformer", "fixtures/ui2",
+             "fixtures/pixel", "fixtures/shelves", "docs/examples/sprites-2d", "docs/examples/keepfall"),
+    "budgets": ("fixtures/empty", "fixtures/2d", "fixtures/csharp/again"),
+    # The site's builder and what it runs, the pages and the files its pages publish or cite
+    # (the templates and C# of fixtures/, benches/), and the top-level files it makes pages of.
+    "site": ("docs", "scripts/site", "scripts/site_lib", "scripts/site_phone", "scripts/site_preview", "fixtures",
+             "benches", "README.md", "CHANGES.md", "LICENSE"),
+    # The agent bench's tests: its runner, its tasks and runs, and the page its table is on.
+    "agentbench": ("benches/agents", "scripts/agent-bench", "docs/agents/benchmark.md"),
+}
+# `frost budgets` reads every file of these endings in the whole checkout for its line
+# count, from the top and with no folder's name: a walk the readers' rules cannot see.
+BUDGETS_READS = (".rs", ".luau", ".ts", ".tsx")
+# The packages the `csharp` stage builds with C#, and the test binaries it runs.
+CSHARP_PACKAGES = ("frost_script", "frost_remote", "frost_cli")
+CSHARP_TESTS = (
+    "csharp", "csharp_library", "csharp_kit", "csharp_names", "csharp_api", "csharp_one_nan", "csharp_aot", "dap",
+    "fusion", "fusion_native", "fusion_many", "web_csharp", "test", "restore",
+)
+# The test binaries of the gate's `texts` stage, which `scripts/verify land` runs too: the
+# tests that run no game and read what ships. `check` holds the stage's filter to these.
+TEXTS = (
+    ("frost_cli", "help"), ("frost_cli", "layering"), ("frost_cli", "reference"), ("frost_cli", "skills"),
+    ("frost_remote", "reference"), ("frost_remote", "skills"),
+)
+# What `scripts/verify land` must run (where the machine has the tools) and never runs.
+LAND_RUNS = ("fmt", "lengths", "layers", "banned", "selection", "clippy", "docs", "reference", "limits", "texts", "headless", "player")
+LAND_NEVER = ("port", "agentbench", "tests", "doctests", "same-tests", "csharp", "exported", "games", "perf", "perf-times", "csharp-dap", "web", "budgets", "site")
+# The nextest groups whose tests export a player or drive a phone: minutes each. The
+# quick loop (`scripts/verify changed`) leaves them to the push and says so.
+SLOW_GROUPS = ("web-players", "desktop-players", "phones")
+
+CODE = {
+    "rs", "c", "cc", "cpp", "h", "hpp", "inl", "inc", "cs", "csproj", "js", "mjs", "py", "sh", "toml", "html",
+    "wgsl", "json", "luau", "props", "targets",
+}
+PROSE = {"md", "txt"}
+TOKEN = re.compile(r"[A-Za-z0-9_.\-/]+")
+
+
+def run(*args, check=True):
+    done = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
+    if check and done.returncode != 0:
+        sys.exit("scripts/affected: `%s` failed:\n%s" % (" ".join(args), done.stderr.strip()))
+    return done.stdout
+
+
+def tracked():
+    return [line for line in run("git", "ls-files").split("\n") if line]
+
+
+class Graph:
+    """The workspace as cargo declares it: packages, their test binaries, who needs whom."""
+
+    def __init__(self):
+        meta = json.loads(run("cargo", "metadata", "--no-deps", "--format-version", "1", "--offline"))
+        self.packages = sorted(package["name"] for package in meta["packages"])
+        names = set(self.packages)
+        self.deps = {name: set() for name in names}
+        self.tests = {name: {} for name in names}
+        self.libs = set()
+        self.folder = {}
+        for package in meta["packages"]:
+            name = package["name"]
+            self.folder[name] = os.path.relpath(os.path.dirname(package["manifest_path"]), ROOT).replace(os.sep, "/")
+            self.deps[name] = {dep["name"] for dep in package["dependencies"] if dep["name"] in names}
+            for target in package["targets"]:
+                if "test" in target["kind"]:
+                    self.tests[name][target["name"]] = os.path.relpath(target["src_path"], ROOT).replace(os.sep, "/")
+                if "lib" in target["kind"] or "rlib" in target["kind"]:
+                    self.libs.add(name)
+
+    def needs(self, name):
+        """`name` and everything it depends on."""
+        seen, todo = {name}, [name]
+        while todo:
+            for dep in self.deps[todo.pop()]:
+                if dep not in seen:
+                    seen.add(dep)
+                    todo.append(dep)
+        return seen
+
+    def needed_by(self, changed):
+        """Every package built from one of `changed`, those included. A whole crate in
+        `READS` is built by its reader (the player by `frost export`), so it counts."""
+        seen = set(changed)
+        grew = True
+        while grew:
+            grew = False
+            for name in self.packages:
+                built = any(reader == name and folder[7:-1] in seen for reader, folder, _ in READS if folder.count("/") == 2)
+                if name not in seen and (self.deps[name] & seen or built):
+                    seen.add(name)
+                    grew = True
+        return seen
+
+    def crate_of(self, path):
+        parts = path.split("/")
+        return parts[1] if len(parts) > 2 and parts[0] == "crates" and parts[1] in self.deps else None
+
+    def owner(self, path):
+        """The test binary a file under crates/P/tests belongs to, or None for a shared one."""
+        parts = path.split("/")
+        package, inside = parts[1], parts[3:]
+        if not inside:
+            return None
+        name = inside[0][:-3] if len(inside) == 1 and inside[0].endswith(".rs") else inside[0] if len(inside) > 1 else None
+        return name if name in self.tests[package] else None
+
+
+def kind_of(path, graph):
+    """('gate',) ('test', P) ('crate', P) ('area', A) ('file',) or None: see the top."""
+    parts = path.split("/")
+    if path in GATE_FILES or path in GATE_SCRIPTS or path.startswith(GATE_FOLDERS):
+        return ("gate",)
+    if parts[0] == "crates":
+        package = graph.crate_of(path)
+        if package is None:
+            return None
+        return ("test", package) if parts[2] == "tests" else ("crate", package)
+    if parts[0] in AREAS and len(parts) > 1:
+        return ("area", parts[0])
+    if path.startswith(FILE_FOLDERS):
+        return ("file",)
+    if len(parts) == 1 and (path.endswith(".md") or path in TOP_FILES or path == "protocol.snap"):
+        return ("file",)
+    return None
+
+
+def uncommented(text, rust):
+    """`text` without its `//` comments. A quote in Rust is `"` alone ('a is a lifetime)."""
+    quotes = '"' if rust else "\"'`"
+    lines = []
+    for line in text.split("\n"):
+        if "//" in line:
+            inside, at = "", 0
+            while at < len(line):
+                char = line[at]
+                if inside:
+                    if char == "\\":
+                        at += 1
+                    elif char == inside:
+                        inside = ""
+                elif char in quotes:
+                    inside = char
+                elif char == "/" and line.startswith("//", at):
+                    line = line[:at]
+                    break
+                at += 1
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def read(path):
+    try:
+        with open(os.path.join(ROOT, path), encoding="utf-8") as file:
+            return file.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def code_of(path):
+    """A source file as its readers see it: text, comments of the C family taken off, and
+    the lines of a manifest, a Python or a shell program that are a `#` comment from their
+    start (as the proof's own search leaves them out: a comment reads no file)."""
+    text = read(path)
+    if text is None:
+        return None
+    ending = path.rsplit(".", 1)[-1] if "." in os.path.basename(path) else ""
+    if ending in ("rs", "c", "cc", "cpp", "h", "hpp", "cs", "js", "mjs", "inl", "inc", "wgsl"):
+        text = uncommented(text, ending == "rs")
+    elif ending in ("toml", "py", "sh") or (ending == "" and path.startswith("scripts/")):
+        text = "\n".join("" if line.lstrip().startswith("#") else line for line in text.split("\n"))
+    return text
+
+
+def tokens_of(path, text):
+    """Every path a text writes: each run of path characters that has a `/` or a `.`,
+    the `/`, `./` and `../` it starts with taken off; and a top folder's bare name, in quotes where the
+    language has them (a shell script writes it bare)."""
+    return set(each_token(path, text))
+
+
+def each_token(path, text):
+    ending = path.rsplit(".", 1)[-1] if "." in os.path.basename(path) else ""
+    quoted = ending != "" and ending != "sh"
+    for match in TOKEN.finditer(text):
+        token = match.group(0)
+        slashed = "/" in token
+        parts = token.split("/")
+        while parts and parts[0] in ("", ".", ".."):
+            parts.pop(0)
+        token = "/".join(parts).strip("/").rstrip(".")
+        if not token:
+            continue
+        if slashed or "." in token or token in TOP_FILES:
+            yield token
+        elif token in TOP_FOLDERS:
+            before = text[match.start() - 1] if match.start() else " "
+            if not quoted or before in "\"'`":
+                yield token
+
+
+class Texts:
+    """Every reader and the paths its code writes. A reader is ('crate', P), ('bin', P, B),
+    ('shared', P) (the files P's integration tests share), ('node', FILE) (a program in
+    scripts/, which passes what it reads on to whoever names it), ('area', A) or
+    ('stage', S)."""
+
+    def __init__(self, graph, files):
+        self.graph = graph
+        self.tokens = {}
+        self.code = {}
+        self.named = {}
+        vendored = tuple(os.path.dirname(path) + "/" for path in files if os.path.basename(path) == "VENDORED")
+        for path in files:
+            reader = self.reader_of(path)
+            if reader is None or path.startswith(vendored):
+                continue
+            ending = path.rsplit(".", 1)[-1] if "." in os.path.basename(path) else ""
+            if reader[0] in ("crate", "bin", "shared") and ending not in CODE:
+                continue
+            if reader[0] == "area" and ending not in CODE and ending not in PROSE:
+                continue
+            text = code_of(path)
+            if text is None:
+                continue
+            self.code[path] = text
+            found = tokens_of(path, text)
+            if reader[0] == "area":
+                found = {token for token in found if token.split("/")[0] in AREAS and token.split("/")[0] != reader[1]}
+            self.tokens.setdefault(reader, set()).update(found)
+        for stage, named in STAGE_READS.items():
+            self.tokens[("stage", stage)] = set(named)
+
+    def reader_of(self, path):
+        parts = path.split("/")
+        package = self.graph.crate_of(path)
+        if package is not None:
+            if parts[2] != "tests":
+                return ("crate", package)
+            owner = self.graph.owner(path)
+            return ("bin", package, owner) if owner else ("shared", package)
+        if parts[0] == "scripts" and (len(parts) == 2 and "." not in parts[1] or path.endswith((".py", ".sh"))):
+            return ("node", path)
+        if parts[0] in AREAS and len(parts) > 1:
+            return ("area", parts[0])
+        return None
+
+    def readers(self, path, kind):
+        """Every reader whose code names `path`: found once for each path, and once for
+        every file of a game folder (whoever names the folder)."""
+        key = kind if kind[0] == "area" else (path, kind)
+        if key not in self.named:
+            self.named[key] = self.naming(path, kind)
+        return self.named[key]
+
+    def naming(self, path, kind):
+        parts = path.split("/")
+        above = {"/".join(parts[:count]) for count in range(1, len(parts))}
+        ends = {"/".join(parts[count:]) for count in range(len(parts))}
+        own = kind[1] if kind[0] == "test" else None
+        found = set()
+        for reader, tokens in self.tokens.items():
+            if kind[0] == "area":
+                hit = any(token == kind[1] or token.startswith(kind[1] + "/") for token in tokens)
+            elif kind[0] == "test":
+                # Its own package may name it from where it stands; anyone else by its
+                # whole path or a folder above it, from the top.
+                near = reader[0] in ("crate", "bin", "shared") and reader[1] == own
+                hit = path in tokens or bool(above & tokens) or (near and bool(ends & tokens))
+                # A crate's code that only walks `crates/` was looked at (CRATES_WALKERS):
+                # it reads no test file, but for the name of a LICENSE.
+                if hit and reader[0] == "crate" and path not in tokens and not (near and ends & tokens):
+                    hit = (above & tokens) != {"crates"} or parts[-1].startswith("LICENSE")
+            else:
+                hit = bool(ends & tokens) or bool(above & tokens)
+            if hit:
+                found.add(reader)
+        return found
+
+
+class Selection:
+    def __init__(self, graph):
+        self.graph = graph
+        self.everything = []  # why, when everything runs
+        self.crates = {}  # package -> why
+        self.bins = {}  # (package, binary) -> why
+        self.shared = {}  # package -> why: every integration test of it
+        self.stages = {}  # stage -> why
+        self.unruled = []
+        self.compiled = False  # a file under crates/ changed itself
+
+    def packages(self):
+        return self.graph.needed_by(set(self.crates))
+
+
+def select(changed, graph, files=None, texts=None):
+    """What the changed paths reach."""
+    chosen = Selection(graph)
+    seen = set()
+    todo = [(path, kind_of(path, graph), path) for path in changed]
+    while todo:
+        path, kind, why = todo.pop()
+        if (path, kind) in seen:
+            continue
+        seen.add((path, kind))
+        if kind is None:
+            chosen.unruled.append(path)
+            chosen.everything.append(path + " (no rule knows it)")
+            continue
+        if kind[0] == "gate":
+            chosen.everything.append(path)
+            continue
+        if kind[0] in ("crate", "test") and why == path:
+            chosen.compiled = True
+        if kind[0] == "crate":
+            # (`budgets` runs for every changed crate: no need to say it reads the file.)
+            chosen.crates.setdefault(kind[1], why)
+            for reader, folder, _ in READS:
+                if path.startswith(folder):
+                    chosen.crates.setdefault(reader, why)
+            continue
+        if kind[0] == "test":
+            owner = graph.owner(path)
+            if owner:
+                chosen.bins.setdefault((kind[1], owner), why)
+            else:
+                chosen.shared.setdefault(kind[1], why)
+        if texts is None:
+            texts = Texts(graph, files if files is not None else tracked())
+        target = kind[1] if kind[0] == "area" else path
+        if path.endswith(BUDGETS_READS):
+            chosen.stages.setdefault("budgets", why)
+        for reader in texts.readers(path, kind):
+            if reader[0] == "crate":
+                chosen.crates.setdefault(reader[1], "%s (named by %s's code)" % (why, reader[1]))
+            elif reader[0] == "bin":
+                chosen.bins.setdefault((reader[1], reader[2]), why)
+            elif reader[0] == "shared":
+                chosen.shared.setdefault(reader[1], why)
+            elif reader[0] == "stage":
+                chosen.stages.setdefault(reader[1], why)
+            elif reader[0] == "node":
+                todo.append((reader[1], ("file",), "%s (through %s)" % (why, reader[1])))
+            elif reader[0] == "area" and reader[1] != target:
+                todo.append((reader[1] + "/", ("area", reader[1]), "%s (through %s)" % (why, reader[1])))
+    return chosen
+
+
+def slow_groups():
+    """nextest's filter of the tests in `SLOW_GROUPS`, out of .config/nextest.toml."""
+    import tomllib
+
+    with open(os.path.join(ROOT, ".config/nextest.toml"), "rb") as file:
+        config = tomllib.load(file)
+    filters = [
+        "(" + over["filter"] + ")"
+        for over in config["profile"]["default"]["overrides"]
+        if over.get("test-group") in SLOW_GROUPS
+    ]
+    return " | ".join(filters)
+
+
+def changed_since(base):
+    """Every file that differs from `base`: committed, uncommitted or new; and those of
+    them added or taken away. A file that was moved is both the one taken away and the
+    one added."""
+    listed = run("git", "diff", "--name-status", "--no-renames", base, "--").split("\n")
+    new = [line for line in run("git", "ls-files", "--others", "--exclude-standard").split("\n") if line]
+    changed = {line.split("\t", 1)[1] for line in listed if line} | set(new)
+    moved = {line.split("\t", 1)[1] for line in listed if line[:1] in ("A", "D")} | set(new)
+    return sorted(changed), moved
+
+
+def reach(changed, moved, graph, texts=None):
+    """What a change reaches: the selection, the packages built from it and each stage's
+    reason to run (empty when no changed file reaches it)."""
+    chosen = select(changed, graph, texts=texts)
+    every = bool(chosen.everything)
+    packages = set(graph.packages) if every else chosen.packages()
+    stages = {}
+
+    def stage(name, why):
+        stages[name] = why if not every else "a gate file changed"
+
+    in_crates = chosen.compiled or bool(chosen.crates)
+    csharp_test = next((b for (p, b) in chosen.bins if p in CSHARP_PACKAGES and b in CSHARP_TESTS), None)
+    csharp_shared = next((p for p in chosen.shared if p in CSHARP_PACKAGES), None)
+    first = lambda names: next((name for name in names if name in packages), None)
+    stage("clippy", "a file under crates/ changed" if in_crates else "")
+    stage("player", "frost_player is built from a changed crate" if "frost_player" in packages
+          else "it reads " + chosen.stages["player"] if "player" in chosen.stages else "")
+    stage("android", stages["player"] or ("it reads " + chosen.stages["android"] if "android" in chosen.stages else ""))
+    stage("targets", stages["player"] or ("it reads " + chosen.stages["targets"] if "targets" in chosen.stages else ""))
+    stage("headless", "frost_cli is built from a changed crate" if "frost_cli" in packages else "")
+    stage("doctests", "a crate's code changed" if packages & graph.libs else "")
+    stage("docs", "a crate's code changed" if chosen.crates else "")
+    stage(
+        "csharp",
+        "%s is built from a changed crate" % first(CSHARP_PACKAGES) if first(CSHARP_PACKAGES)
+        else "its test %s changed" % csharp_test if csharp_test
+        else "files %s's tests share changed" % csharp_shared if csharp_shared
+        else "it reads " + chosen.stages["csharp"] if "csharp" in chosen.stages
+        else "",
+    )
+    # Linted with C#: every target of frost_cli, its tests too.
+    cli_test = next((b for (p, b) in chosen.bins if p == "frost_cli"), None)
+    stage(
+        "csharp-lint",
+        "%s is built from a changed crate" % first(CSHARP_PACKAGES) if first(CSHARP_PACKAGES)
+        else "frost_cli's test %s changed" % cli_test if cli_test
+        else "files frost_cli's tests share changed" if "frost_cli" in chosen.shared
+        else "",
+    )
+    text = next((b for (p, b) in TEXTS if p in packages or p in chosen.shared or (p, b) in chosen.bins), None)
+    stage("texts", "a changed file reaches its test %s" % text if text else "")
+    for name in ("exported", "games", "reference", "perf", "budgets", "site"):
+        built = "frost_cli" in packages or (name == "budgets" and "frost_player" in packages)
+        stage(name, "frost is built from a changed crate" if built else "it reads " + chosen.stages[name] if name in chosen.stages else "")
+    stage("licences", "always: a second")
+    stage("tests", "a changed file reaches them" if packages or chosen.shared or chosen.bins else "")
+    # Both runners ask the same test binaries for their tests, so what can make their two
+    # lists differ is which binaries cargo makes: a crate's manifest, a file added or taken
+    # away (cargo finds targets by where files are), or a gate file (.config, scripts).
+    layout = next((path for path in changed if graph.crate_of(path) and (path.endswith("/Cargo.toml") or path in moved)), None)
+    stage("same-tests", "%s changed: maybe which test binaries cargo makes" % layout if layout else "")
+    return chosen, packages, stages
+
+
+def plan(changed, moved, base, quick):
+    graph = Graph()
+    chosen, packages, stages = reach(changed, moved, graph)
+    every = bool(chosen.everything)
+    out = {}
+
+    # The tests: whole packages, a package's integration tests, single binaries.
+    terms, said, binaries = [], [], 0
+    total = sum(len(tests) + 1 for tests in graph.tests.values())
+    for name in sorted(packages):
+        terms.append("package(=%s)" % name)
+        binaries += len(graph.tests[name]) + 1
+    for name in sorted(set(chosen.shared) - packages):
+        terms.append("(package(=%s) & kind(test))" % name)
+        said.append("%s's integration tests" % name)
+        binaries += len(graph.tests[name])
+    for package, binary in sorted(chosen.bins):
+        if package not in packages and package not in chosen.shared:
+            terms.append("(package(=%s) & binary(=%s))" % (package, binary))
+            said.append("%s::%s" % (package, binary))
+            binaries += 1
+    whole = every or packages == set(graph.packages)
+    filter_ = "" if whole else " | ".join(terms)
+    if quick and stages["tests"]:
+        slow = slow_groups()
+        filter_ = "not (%s)" % slow if whole else "(%s) and not (%s)" % (filter_, slow)
+    out["plan_tests_filter"] = filter_
+
+    lines = []
+    shown = changed[:12] + (["and %d more" % (len(changed) - 12)] if len(changed) > 12 else [])
+    lines.append("== AFFECTED ONLY: %d files changed since %s: %s" % (len(changed), base, ", ".join(shown) or "none"))
+    if every:
+        lines.append("== EVERYTHING RUNS: " + ", ".join(chosen.everything[:6]))
+    else:
+        for name, why in sorted(chosen.crates.items()):
+            lines.append("== crate %s changed: %s" % (name, why))
+        if terms:
+            ran = sorted(packages) + said
+            lines.append("== tests: %d of %d test binaries run: %s" % (binaries, total, ", ".join(ran)))
+            left = []
+            for name in graph.packages:
+                if name in packages:
+                    continue
+                kept = len(graph.tests[name]) + 1
+                if name in chosen.shared:
+                    kept = 1
+                else:
+                    kept -= sum(1 for package, _ in chosen.bins if package == name)
+                if kept:
+                    left.append("%s (%d)" % (name, kept))
+            if left:
+                lines.append("== TESTS LEFT OUT, no changed file reaches them: " + ", ".join(left))
+        else:
+            lines.append("== TESTS LEFT OUT: ALL %d TEST BINARIES, no changed file reaches one" % total)
+    if quick and stages["tests"]:
+        lines.append(
+            "== QUICK: THE TESTS THAT EXPORT A PLAYER OR DRIVE A PHONE (%s) ARE LEFT TO THE PUSH" % ", ".join(SLOW_GROUPS)
+        )
+    out["plan_report"] = "\n".join(lines)
+    out["plan_everything"] = "1" if every else ""
+    for name, why in stages.items():
+        out["plan_" + name.replace("-", "_")] = why
+    for name, value in out.items():
+        print("%s=%s" % (name, shlex.quote(value)))
+
+
+def quick(changed):
+    """What `scripts/verify quick` runs for a change to `changed`: the tests of the crates
+    the files are in (a crate's own, not those of what is built from it), of the test
+    binaries they are or name, and none in `SLOW_GROUPS`. The push runs the rest, by
+    `plan`."""
+    graph = Graph()
+    chosen = select(changed, graph)
+    crates, shared = set(chosen.crates), set(chosen.shared) - set(chosen.crates)
+    bins = sorted((package, binary) for package, binary in chosen.bins if package not in crates | shared)
+    terms = ["package(=%s)" % name for name in sorted(crates)]
+    terms += ["(package(=%s) & kind(test))" % name for name in sorted(shared)]
+    terms += ["(package(=%s) & binary(=%s))" % pair for pair in bins]
+    if chosen.everything:
+        said = "== QUICK: a gate file changed (%s): the push runs everything" % ", ".join(chosen.everything[:3])
+        terms = []
+    elif terms:
+        said = "== QUICK: the tests of %s; not those of what is built from them, nor those that export a player or drive a phone (%s): THE PUSH RUNS THEM" % (
+            ", ".join(sorted(crates) + ["%s's integration tests" % name for name in sorted(shared)] + ["%s::%s" % pair for pair in bins]),
+            ", ".join(SLOW_GROUPS),
+        )
+    else:
+        said = "== QUICK: no test is in a changed crate or names a changed file"
+    out = {
+        "plan_report": said,
+        "plan_tests_filter": "(%s) and not (%s)" % (" | ".join(terms), slow_groups()) if terms else "",
+    }
+    for name, value in out.items():
+        print("%s=%s" % (name, shlex.quote(value)))
+
+
+# ---------------------------------------------------------------------------------------
+# The proof.
+
+
+def check():
+    started = time.time()
+    graph = Graph()
+    files = tracked()
+    bad = []
+
+    # 1. Every tracked file has a rule; every package and test binary is where the
+    #    rules look for it.
+    for path in files:
+        if kind_of(path, graph) is None:
+            bad.append("%s: no rule in scripts/affected knows this path (kind_of): until one does, a change to it runs everything" % path)
+    bare = {path for path in files if "/" not in path and "." not in path}
+    if bare != TOP_FILES:
+        bad.append("TOP_FILES in scripts/affected is not the top-level files with no ending: %s" % sorted(bare ^ TOP_FILES))
+    for name in graph.packages:
+        if graph.folder[name] != "crates/" + name:
+            bad.append("%s: the package is not in crates/%s, where the rules look for it" % (graph.folder[name], name))
+        for binary, source in graph.tests[name].items():
+            if source != "crates/%s/tests/%s.rs" % (name, binary):
+                bad.append("%s: the test binary %s::%s is not crates/%s/tests/%s.rs, where the rules look for it" % (source, name, binary, name, binary))
+    for folder in sorted({path.split("/")[1] for path in files if path.startswith("crates/")}):
+        if folder not in graph.deps:
+            bad.append("crates/%s: not a package of the workspace" % folder)
+
+    # 2. The graph is cargo's own: what the rules take from each package's declared
+    #    dependencies is what cargo resolved.
+    resolved = json.loads(run("cargo", "metadata", "--format-version", "1", "--offline"))
+    by_id = {package["id"]: package["name"] for package in resolved["packages"]}
+    members = {by_id[member] for member in resolved["workspace_members"]}
+    for node in resolved["resolve"]["nodes"]:
+        name = by_id[node["id"]]
+        if name in members:
+            cargo_says = {by_id[dep] for dep in node["dependencies"] if by_id[dep] in members}
+            if cargo_says - graph.deps[name]:
+                bad.append("%s: cargo resolves a dependency on %s that the rules' graph lacks" % (name, sorted(cargo_says - graph.deps[name])))
+
+    # 3. No crate's code writes a path into another crate's folder unless it is built
+    #    from that crate or `READS` says so.
+    texts = Texts(graph, files)
+    crossing = re.compile(r"(?:crates/|\.\./)(frost_[a-z0-9_]+)((?:/[A-Za-z0-9_.\-]+)*)")
+    for path, text in texts.code.items():
+        package = graph.crate_of(path)
+        if package is None or not path.endswith((".rs", ".toml")):
+            continue
+        reach = graph.needs(package)
+        for match in crossing.finditer(text):
+            other, rest = match.group(1), "crates/" + match.group(1) + match.group(2)
+            if other not in graph.deps or other in reach:
+                continue
+            if not any(reader == package and (rest + "/").startswith(folder) for reader, folder, _ in READS):
+                bad.append("%s: names %s, a crate %s is not built from: add it to READS in scripts/affected" % (path, rest, package))
+
+    # 4. The crates' code that walks `crates/` is the code that was looked at.
+    for path, text in texts.code.items():
+        if graph.crate_of(path) is None or "/tests/" in path:
+            continue
+        count = sum(1 for token in each_token(path, text) if token == "crates")
+        known = CRATES_WALKERS.get(path, (0, ""))[0]
+        if count > known:
+            bad.append("%s: walks crates/ %d times, %d looked at: see CRATES_WALKERS in scripts/affected (does it read a `tests` folder?)" % (path, count, known))
+    for path in CRATES_WALKERS:
+        if path not in texts.code:
+            bad.append("%s: in CRATES_WALKERS and gone" % path)
+
+    # 5. What the gate's own stages read is what STAGE_READS says, and the C# stage's
+    #    tests are CSHARP_TESTS.
+    verify = "\n".join(line for line in (read("scripts/verify") or "").split("\n") if not line.lstrip().startswith("#"))
+    for token in sorted(tokens_of("scripts/verify", verify)):
+        top = token.split("/")[0]
+        if top in AREAS or (top in ("docs", "tools", "benches", "scripts") and "/" in token and token not in GATE_SCRIPTS):
+            said = {name for names in STAGE_READS.values() for name in names}
+            if not any(token == name or token.startswith(name + "/") or name.startswith(token + "/") for name in said):
+                bad.append("scripts/verify names %s, which no stage of STAGE_READS reads" % token)
+    in_csharp = set(re.findall(r"--test ([a-z0-9_]+)", verify.split("\ncsharp_build() {", 1)[-1].split("\n}", 1)[0]))
+    if in_csharp != set(CSHARP_TESTS):
+        bad.append("the csharp stage's tests differ from CSHARP_TESTS: %s" % sorted(in_csharp ^ set(CSHARP_TESTS)))
+    # The `csharp-dap` stage's test, which `csharp` skips by its name: a test of tests/dap.rs.
+    dap_test = re.search(r"^csharp_dap_test=([a-z0-9_]+)$", verify, re.M)
+    if not dap_test or "fn %s(" % dap_test.group(1) not in (read("crates/frost_cli/tests/dap.rs") or ""):
+        bad.append("scripts/verify's csharp_dap_test names no test of crates/frost_cli/tests/dap.rs")
+    for binary in CSHARP_TESTS:
+        if not any(binary in graph.tests[package] for package in CSHARP_PACKAGES):
+            bad.append("CSHARP_TESTS names %s, which is no test binary" % binary)
+    # The `texts` stage runs the binaries of TEXTS and no other: each a test binary, so
+    # what it runs is among what `tests` runs.
+    texts_filter = re.search(r"^texts_filter='([^']*)'", verify, re.M)
+    named = set(re.findall(r"binary\(=([a-z0-9_]+)\)", texts_filter.group(1) if texts_filter else ""))
+    built = set(re.findall(r"--test ([a-z0-9_]+)", verify.split("\ntexts() {", 1)[-1].split("\n}", 1)[0]))
+    if not (named == built == {binary for _, binary in TEXTS}):
+        bad.append("the texts stage's binaries differ from TEXTS: its filter names %s and it builds %s" % (sorted(named), sorted(built)))
+    for package, binary in TEXTS:
+        if binary not in graph.tests[package]:
+            bad.append("TEXTS names %s::%s, which is no test binary" % (package, binary))
+    for test in re.findall(r"test\(=([a-z0-9_]+)\)", texts_filter.group(1) if texts_filter else ""):
+        if not any("fn %s(" % test in (read(graph.tests[package][binary]) or "") for package, binary in TEXTS if binary in graph.tests[package]):
+            bad.append("the texts stage names the test %s, which no binary of TEXTS has" % test)
+    # `scripts/verify land` runs nothing the whole gate does not: both say what they would
+    # run, each check with its command, and every line of the first is a line of the second.
+    def would(*words, refused=False):
+        said = subprocess.run(
+            ["scripts/verify", *words], cwd=ROOT, capture_output=True, text=True, env=dict(os.environ, FROST_GATE_LIST="1")
+        )
+        lines = [line for line in said.stdout.split("\n") if line.startswith("would run ")]
+        if refused:
+            if said.returncode != 2 or lines:
+                bad.append("scripts/verify %s was not refused (status %d, %d checks listed)" % (" ".join(words), said.returncode, len(lines)))
+        elif said.returncode != 0 or not lines:
+            bad.append("FROST_GATE_LIST=1 scripts/verify %s listed nothing: %s" % (" ".join(words), said.stderr.strip()[-300:]))
+        return lines
+    land, listed = would("land"), would("full")
+    gate = set(listed)
+    # `scripts/verify stage NAME` runs the one check of the gate by that name, with the
+    # gate's own command (its first and its last here), and refuses a name it has not.
+    for line in listed[:1] + listed[-1:]:
+        name = line[len("would run "):].split(":", 1)[0]
+        if would("stage", name) != [line]:
+            bad.append("scripts/verify stage %s does not run exactly the gate's check %s" % (name, name))
+    would("stage", "no-such-stage", refused=True)
+    would("stage", refused=True)
+    for line in land:
+        if line not in gate:
+            bad.append("scripts/verify land runs what the gate does not: %s" % line[:160])
+    land_names = {line[len("would run "):].split(":", 1)[0] for line in land}
+    for name in LAND_RUNS:
+        if land and name not in land_names:
+            bad.append("scripts/verify land does not run %s" % name)
+    for name in LAND_NEVER:
+        if name in land_names:
+            bad.append("scripts/verify land runs %s, a test suite or a stage that needs one" % name)
+    slow = slow_groups()
+    for binary in re.findall(r"binary\(=([a-z0-9_]+)\)", slow):
+        if binary not in graph.tests["frost_cli"]:
+            bad.append(".config/nextest.toml names frost_cli::%s, which is no test binary" % binary)
+    if not slow:
+        bad.append(".config/nextest.toml has none of the groups %s" % (SLOW_GROUPS,))
+
+    # 6. Ground truth, found another way than the rules find it: a plain search of every
+    #    line of the crates' code for every tracked path outside the crates (a game by
+    #    its folder), and of each package's own tests for the files beside them. Whoever
+    #    holds such a line must be among what the rules select for that path.
+    def selected(path):
+        chosen = select([path], graph, files, texts)
+        if chosen.everything:
+            return None
+        return chosen, chosen.packages()
+
+    def reached(result, reader):
+        if result is None:
+            return True
+        chosen, packages = result
+        if reader[1] in packages:
+            return True
+        if reader[0] == "shared":
+            return reader[1] in chosen.shared
+        if reader[0] == "bin":
+            return reader[1] in chosen.shared or (reader[1], reader[2]) in chosen.bins
+        return False
+
+    truths = {}
+    for path in files:
+        kind = kind_of(path, graph)
+        if kind and kind[0] == "area":
+            parts = path.split("/")
+            truths["/".join(parts[:2])] = path
+        elif kind and kind[0] == "file":
+            truths[path] = path
+    names = sorted(truths, key=len, reverse=True)
+    finder = re.compile("|".join(re.escape(name) for name in names))
+    held = {}
+    for path in texts.code:
+        reader = texts.reader_of(path)
+        if reader is None or reader[0] not in ("crate", "bin", "shared"):
+            continue
+        # The file as written, less the lines that are a comment from their start.
+        text = "\n".join(line for line in read(path).split("\n") if not line.lstrip().startswith(("//", "#")))
+        for match in finder.finditer(text):
+            end, start = match.end(), match.start()
+            if end < len(text) and (text[end].isalnum() or text[end] in "_-" or (text[end] == "." and text[end + 1:end + 2].isalnum())):
+                continue  # a longer name: `LICENSE.TXT` is not `LICENSE`
+            while start and TOKEN.fullmatch(text[start - 1]):
+                start -= 1
+            if text[start:match.start()].replace("../", "").replace("./", "").strip("/"):
+                continue  # the end of a longer path: another file
+            held.setdefault(truths[match.group(0)], {}).setdefault(reader, path)
+    results = {}
+    for path, readers in sorted(held.items()):
+        kind = kind_of(path, graph)
+        key = kind if kind[0] == "area" else path
+        if key not in results:
+            results[key] = selected(path)
+        for reader, where in sorted(readers.items()):
+            if not reached(results[key], reader):
+                bad.append("%s names %s, and a change to it does not select %s" % (where, path, "::".join(reader[1:])))
+    # A test file: its own binary (cargo's word for which that is), and every file of
+    # the same package's tests that names it by the end of its path.
+    proved_tests = 0
+    for name in graph.packages:
+        mine = [path for path in files if path.startswith("crates/%s/tests/" % name)]
+        for path in mine:
+            result = selected(path)
+            proved_tests += 1
+            owner = graph.owner(path)
+            wanted = {("bin", name, owner)} if owner else {("bin", name, binary) for binary in graph.tests[name]}
+            tail = path.split("/tests/", 1)[1]
+            for other in mine:
+                text = texts.code.get(other)
+                if other != path and text and "/" in tail and re.search(r'"(\./)?%s"' % re.escape(tail), text):
+                    wanted.add(texts.reader_of(other))
+            for reader in wanted:
+                if not reached(result, reader):
+                    bad.append("%s: a change to it does not select %s" % (path, "::".join(str(part) for part in reader[1:])))
+    # A crate's file: every package cargo builds from it.
+    for name in graph.packages:
+        result = selected("crates/%s/Cargo.toml" % name)
+        for other in graph.packages:
+            if name in graph.needs(other) and not reached(result, ("crate", other)):
+                bad.append("crates/%s: a change to it does not select %s, which is built from it" % (name, other))
+
+    # 7. No code of the crates names a variable that test results are kept without (`NOISE`),
+    #    and a test binary's result is used again on its inputs alone.
+    for path, text in texts.code.items():
+        if graph.crate_of(path) is None:
+            continue
+        for name in re.findall(r'"([A-Za-z_][A-Za-z0-9_]*)"', text):
+            if len(name) > 1 and noise(name) and name != "PATH" and (name.isupper() or name in NOISE):
+                bad.append("%s names %s, which test results are kept without (NOISE in scripts/affected)" % (path, name))
+    bad.extend(prove_test_results(graph, texts))
+    bad.extend(prove_the_record_file())
+    bad.extend(prove_one_key())
+    bad.extend(prove_skips())
+    bad.extend(prove_took())
+
+    if bad:
+        print("\n".join(bad))
+        print("%d problems: the selection would leave out a test that reads a changed file" % len(bad))
+        return 1
+    print(
+        "the selection covers what is read: %d tracked files each have a rule; %d packages as cargo resolves them; "
+        "%d paths named in the crates' code and %d test files each select whoever names them (%.1f s)"
+        % (len(files), len(graph.packages), len(held), proved_tests, time.time() - started)
+    )
+    print("scripts/verify land runs %d checks, each one the gate runs with the same command, and no test suite" % len(land))
+    print(
+        "a test binary's result is used again on its inputs and on no others: kept after a change to a crate it is not "
+        "built from, and not after one to a crate it is, to a crate's manifest, to Cargo.lock or to the environment"
+    )
+    print(
+        "not seen by this proof: a path a test takes out of a document or a data file it reads (a link checker); "
+        "a walk from the checkout's top that names no folder (`frost budgets` has a rule of its own); "
+        "a file read through an absolute path or an environment variable; tools outside the tree (the SDKs, Chrome); "
+        "a crates/ walker in CRATES_WALKERS that starts to read `tests`"
+    )
+    return 0
+
+
+# ---------------------------------------------------------------------------------------
+# The record.
+
+
+# The environment variables that are no input of a test: a session's, a terminal's and the
+# runner's own knobs (how many jobs, which lane, which base, where the record is). Every
+# other variable is in a test result's key, its value too. `check` fails when the crates'
+# code names one of these, but PATH, whose part in a result is what it finds (`tools`).
+NOISE = {
+    "_", "PWD", "OLDPWD", "SHLVL", "PATH", "MANPATH", "COLORTERM", "OSLogRateLimit", "GIT_EDITOR",
+    "SECURITYSESSIONID", "COMMAND_MODE", "LaunchInstanceID", "EMSDK_QUIET", "SCCACHE_CACHE_SIZE",
+    "CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "NEXTEST_TEST_THREADS", "HEAVY_FIRST", "HEAVY_SLOTS",
+    "FROST_CHANGED_FROM", "FROST_GATE_LIST", "FROST_GATE_RECORD",
+}
+NOISE_STARTS = ("CLAUDE", "AI_AGENT", "REX_", "OSC", "STARSHIP_", "XPC_", "__CF", "SSH_", "TERM", "ITERM", "LC_TERMINAL", "VSCODE_", "LAND_", "TMUX")
+
+
+def noise(name):
+    return name in NOISE or name.startswith(NOISE_STARTS)
+
+
+def environment():
+    """The environment a test runs in, but `NOISE`, as one short hash."""
+    said = "\n".join("%s=%s" % (name, value) for name, value in sorted(os.environ.items()) if not noise(name))
+    return hashlib.sha256(said.encode()).hexdigest()[:16]
+
+
+def environment_seen():
+    """Each variable of `environment` with a short hash of its value: what a record line
+    keeps so that `scripts/affected environment` can name what differs, and no value."""
+    return {name: hashlib.sha256(value.encode()).hexdigest()[:8] for name, value in os.environ.items() if not noise(name)}
+
+
+def environment_differs():
+    """What this environment and these tools have otherwise than the record's latest line
+    of test results: why the test binaries that line holds are not taken as passed here."""
+    lines = [line for line in lines_of_record() if line.get("bins") and line.get("seen")]
+    if not lines:
+        print("no line of test results on record says its environment")
+        return
+    latest = lines[-1]
+    print("the record's latest test results (%s, %s): %s"
+          % (latest["at"], latest["tree"][:12], ", ".join(differs_from(latest)) or "the same environment and tools"))
+
+
+def key():
+    """What a line of the record is kept under, beside its tree: the machine, the
+    environment but `NOISE` and the tools, each as one hash, with a short hash of each
+    variable's value and of each tool, so that a line that does not serve can say why."""
+    return {"machine": machine(), "env": environment(), "tools": tools(), "seen": environment_seen(), "tools_seen": tools_seen()}
+
+
+def same_key(line):
+    return line.get("machine") == machine() and line.get("env") == environment() and line.get("tools") == tools()
+
+
+def differs_from(line):
+    """What of this machine, environment and tools differs from the line's: the variables
+    and the tools by name, or the part the line did not keep."""
+    said = []
+    if line.get("machine") != machine():
+        said.append("the machine's compilers and SDKs")
+    if line.get("env") != environment():
+        here, there = environment_seen(), line.get("seen")
+        if there is None:
+            said.append("the environment (the line did not keep it)")
+        else:
+            said.extend("variable %s" % name for name in sorted(set(here) | set(there)) if here.get(name) != there.get(name))
+    if line.get("tools") != tools():
+        here, there = tools_seen(), line.get("tools_seen")
+        if there is None:
+            said.append("the tools (the line did not keep them one by one)")
+        else:
+            said.extend("tool %s" % name for name in sorted(set(here) | set(there)) if here.get(name) != there.get(name))
+    return said
+
+
+def missed(of, kind):
+    """A line, when the record has this very tree passed (stages, or test binaries: `kind`
+    is "passed" or "bins") in another machine, environment or tools: what differs, so a
+    run that is not served says why. Nothing when no such line is on record."""
+    others = [line for line in lines_of_record() if line["tree"] == of and line.get(kind) and not same_key(line)]
+    if not others:
+        return ""
+    what = "stages" if kind == "passed" else "test binaries"
+    return "== %s PASSED ON THIS TREE (%s) AT %s ARE NOT USED: THIS RUN DIFFERS IN %s" % (
+        what.upper(), of[:12], others[-1].get("at", "?"), ", ".join(differs_from(others[-1])) or "nothing it can name")
+
+
+@functools.lru_cache(maxsize=None)
+def tools_said():
+    """What a test runs outside the tree, one line a tool: `machine`'s tools, and each
+    program the crates' code runs by its name (`Command::new("node")`, `on_path("emcc")`) or
+    by a path it writes whole, as this machine has it now: the file PATH finds (by its device
+    and number, so that two links to one program are one), its size and time; and Chrome. A
+    program found by a name that is not written in the code is not seen."""
+    import shutil
+
+    listed = run("git", "grep", "-h", "-o", "-E", r'(Command::new|on_path)\("[^"]+"\)', "--", "crates", check=False)
+    names = sorted({match.split('"')[1] for match in listed.split("\n") if '"' in match})
+    said = [("machine", machine())]
+    for name in names:
+        found = name if name.startswith("/") else shutil.which(name)
+        try:
+            real = os.path.realpath(found) if found else None
+            stat = os.stat(real) if real else None
+            said.append((name, "%s %d:%d %d %d" % (name, stat.st_dev, stat.st_ino, stat.st_size, int(stat.st_mtime)) if stat else "%s none" % name))
+        except OSError:
+            said.append((name, "%s none" % name))
+    chrome = "/Applications/Google Chrome.app/Contents/Info.plist"
+    said.append(("chrome", "chrome %d" % int(os.stat(chrome).st_mtime) if os.path.exists(chrome) else "no chrome"))
+    return tuple(said)
+
+
+def tools():
+    """`tools_said` as one short hash."""
+    return hashlib.sha256("\n".join(line for _, line in tools_said()).encode()).hexdigest()[:16]
+
+
+def tools_seen():
+    """Each tool of `tools_said` with a short hash of what was found: what a line keeps so
+    that a line that does not serve can name the tool that differs."""
+    return {name: hashlib.sha256(line.encode()).hexdigest()[:8] for name, line in tools_said()}
+
+
+def record_path():
+    given = os.environ.get("FROST_GATE_RECORD")
+    if given:
+        return given
+    common = run("git", "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    top = os.path.dirname(common)
+    home = top if os.path.basename(common) == ".git" and os.path.isdir(os.path.join(top, "crates")) else ROOT
+    return os.path.join(home, "target", "gate", "passed.jsonl")
+
+
+@functools.lru_cache(maxsize=None)
+def machine():
+    """The tools outside the tree that a result depends on, as one short hash."""
+    said = []
+    for command in (("uname", "-sm"), ("rustc", "-V"), ("dotnet", "--version"), ("cargo", "nextest", "--version")):
+        try:
+            said.append(subprocess.run(command, cwd=ROOT, capture_output=True, text=True).stdout.strip())
+        except OSError:
+            said.append("none")
+    import shutil
+
+    said.append(shutil.which("emcc") or "no emcc")
+    return hashlib.sha256("\n".join(said).encode()).hexdigest()[:16]
+
+
+def tree():
+    """The tree hash of the checkout as it stands: HEAD's when nothing differs, else of
+    every tracked and new file as it is now (written with a copy of the index)."""
+    if not run("git", "status", "--porcelain").strip():
+        return run("git", "rev-parse", "HEAD^{tree}").strip()
+    import shutil
+    import tempfile
+
+    index = run("git", "rev-parse", "--path-format=absolute", "--git-path", "index").strip()
+    with tempfile.TemporaryDirectory() as folder:
+        copy = os.path.join(folder, "index")
+        if os.path.exists(index):
+            shutil.copy(index, copy)
+        env = dict(os.environ, GIT_INDEX_FILE=copy)
+        subprocess.run(["git", "add", "-A"], cwd=ROOT, env=env, check=True, capture_output=True)
+        return subprocess.run(["git", "write-tree"], cwd=ROOT, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+
+# How many of the record's latest lines another tree is looked for in.
+LOOKED_BACK = 200
+
+
+def lines_of_record():
+    """The record's lines. A line that is not one of ours (half written when a machine
+    stopped, or put there by something else) is left out and said on standard error: it
+    serves nothing, and it stops no gate."""
+    try:
+        with open(record_path(), encoding="utf-8", errors="replace") as file:
+            texts = [text for text in file if text.strip()]
+    except OSError:
+        return []
+    lines = []
+    for text in texts:
+        try:
+            line = json.loads(text)
+        except ValueError:
+            line = None
+        if isinstance(line, dict) and isinstance(line.get("tree"), str) and isinstance(line.get("machine"), str):
+            lines.append(line)
+    if len(lines) < len(texts):
+        print("== %d lines of the record (%s) are not the gate's and are left out" % (len(texts) - len(lines), record_path()), file=sys.stderr)
+    return lines
+
+
+def append_to_record(line):
+    """Puts one line at the end of the record in one write, so that two runs that end at
+    once never mix their lines (each `write` to a file opened to append is one piece)."""
+    path = record_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = (json.dumps(line, sort_keys=True) + "\n").encode()
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+
+
+def differences(of, others):
+    """For each tree of `others` the repository still has: the files that differ from `of`,
+    and those of them added or taken away."""
+
+    def git(args, given):
+        return subprocess.run(["git", *args], cwd=ROOT, input=given, capture_output=True, text=True).stdout
+
+    # Each tree the repository still has against this one, in one command: a line of the
+    # two trees, then a line a file that differs, with A or D for one added or taken away.
+    kept = {line.split(" ")[0] for line in git(["cat-file", "--batch-check"], "\n".join([of, *others]) + "\n").split("\n")
+            if line.split(" ")[1:2] == ["tree"]}
+    asked = "".join("%s %s\n" % (tree_, of) for tree_ in others if tree_ in kept) if of in kept else ""
+    differs = {}
+    for line in git(["diff-tree", "--stdin", "-r", "--name-status", "--no-renames"], asked).split("\n"):
+        if line and "\t" not in line:
+            changed, moved = differs.setdefault(line.split(" ")[0], ([], set()))
+        elif line:
+            how, path = line.split("\t", 1)
+            changed.append(path)
+            if how in ("A", "D"):
+                moved.add(path)
+    return differs
+
+
+def covered(of):
+    """The stages on record for `of`: those that passed on it, those the rules left out
+    against a base tree for which they are covered, and those covered for another tree of
+    the record's latest lines from which no file that differs reaches them (what they
+    build and read is that tree's, so their answer is too). Only lines of this machine,
+    environment and tools count, as for test binaries (`key`)."""
+    lines = [line for line in lines_of_record() if same_key(line)]
+    known = {}
+
+    def stages(tree_, seen):
+        if tree_ in known:
+            return known[tree_]
+        if tree_ in seen:
+            return set()
+        found = set()
+        for line in lines:
+            if line["tree"] != tree_:
+                continue
+            found.update(line.get("passed", []))
+            if line.get("inherit") and line.get("base"):
+                found.update(set(line["inherit"]) & stages(line["base"], seen | {tree_}))
+        known[tree_] = found
+        return found
+
+    found = stages(of, set())
+    # The record's names of stages that the plan calls otherwise.
+    planned_as = {"tests-noweb": "tests", "web": "tests", "limits": "budgets", "perf-times": "perf", "csharp-dap": "csharp"}
+    others = {line["tree"]: stages(line["tree"], set()) for line in lines[-LOOKED_BACK:] if line["tree"] != of}
+    others = {tree_: names - found for tree_, names in others.items() if names - found}
+    if not others:
+        return found
+
+    differs = differences(of, others)
+    graph = Graph()
+    texts = Texts(graph, tracked())
+    for tree_, (changed, moved) in sorted(differs.items(), key=lambda item: len(item[1][0])):
+        wanted = others[tree_] - found
+        if wanted:
+            reached = reach(changed, moved, graph, texts)[2]
+            found.update(name for name in wanted if not reached.get(planned_as.get(name, name), "not planned"))
+    return found
+
+
+def reaches(chosen, packages, binary):
+    """Whether a change whose selection is `chosen` (and `packages` built from it) reaches
+    the test binary nextest calls `binary`: `P` (P's library's tests), `P::bin/B`, or `P::T`
+    (the integration test tests/T.rs)."""
+    package, _, rest = binary.partition("::")
+    if chosen.everything or package in packages:
+        return True
+    if not rest or "/" in rest:
+        return False
+    return package in chosen.shared or (package, rest) in chosen.bins
+
+
+def passed_tests(of, graph=None, texts=None):
+    """The test binaries on record as passed on the same inputs as the tree `of`: on `of`,
+    or on a tree of the record's latest lines from which no file that differs reaches them,
+    and no crate's manifest differs; with these tools and this environment."""
+    lines = [line for line in lines_of_record()[-LOOKED_BACK:] if line.get("bins") and same_key(line)]
+    by_tree = {}
+    for line in lines:
+        by_tree.setdefault(line["tree"], set()).update(line["bins"])
+    found = by_tree.pop(of, set())
+    others = {tree_: bins - found for tree_, bins in by_tree.items() if bins - found}
+    if not others:
+        return found
+    graph = graph or Graph()
+    texts = texts or Texts(graph, tracked())
+    for tree_, (changed, _) in differences(of, others).items():
+        if any(path == "Cargo.toml" or path.endswith("/Cargo.toml") for path in changed):
+            continue
+        chosen = select(changed, graph, texts=texts)
+        packages = set(graph.packages) if chosen.everything else chosen.packages()
+        found.update(binary for binary in others[tree_] if not reaches(chosen, packages, binary))
+    return found
+
+
+def prove_test_results(graph, texts):
+    """The proof that a test binary's result is used again on its own inputs and on no
+    others, on trees made from HEAD's with one byte more in one file: what is wrong, said."""
+    import tempfile
+
+    head = run("git", "rev-parse", "HEAD^{tree}").strip()
+    near, far = "frost_anim", "frost_core"  # frost_anim is built from frost_core, not the other way
+    if not graph.tests.get(near) or not graph.tests.get(far) or far not in graph.needs(near):
+        return ["prove_test_results in scripts/affected: pick two other crates (%s, %s are gone or no longer one built from the other)" % (near, far)]
+    near_bin, far_bin = ("%s::%s" % (name, sorted(graph.tests[name])[0]) for name in (near, far))
+
+    def one_more(path):
+        mode, _, rest = run("git", "ls-tree", "HEAD", "--", path).partition(" ")
+        blob = subprocess.run(["git", "cat-file", "blob", "HEAD:" + path], cwd=ROOT, capture_output=True, check=True).stdout
+        with tempfile.TemporaryDirectory() as folder:
+            env = dict(os.environ, GIT_INDEX_FILE=os.path.join(folder, "index"))
+            git = lambda *words, given=None: subprocess.run(
+                ["git", *words], cwd=ROOT, env=env, input=given, capture_output=True, check=True).stdout.decode().strip()
+            git("read-tree", head)
+            made = git("hash-object", "-w", "--stdin", given=blob + b" ")
+            git("update-index", "--cacheinfo", "%s,%s,%s" % (mode, made, path))
+            return git("write-tree")
+
+    said = []
+    with tempfile.TemporaryDirectory() as folder:
+        was = os.environ.get("FROST_GATE_RECORD")
+        os.environ["FROST_GATE_RECORD"] = os.path.join(folder, "passed.jsonl")
+        try:
+            line = {"tree": head, "machine": machine(), "env": environment(), "tools": tools(), "bins": [near_bin, far_bin]}
+            with open(os.environ["FROST_GATE_RECORD"], "w", encoding="utf-8") as file:
+                file.write(json.dumps(line) + "\n")
+            cases = (
+                ("the same tree", head, {near_bin, far_bin}),
+                ("a byte more in crates/%s/src/lib.rs" % near, one_more("crates/%s/src/lib.rs" % near), {far_bin}),
+                ("a byte more in crates/%s/Cargo.toml" % near, one_more("crates/%s/Cargo.toml" % near), set()),
+                ("a byte more in Cargo.lock", one_more("Cargo.lock"), set()),
+            )
+            for what, tree_, wanted in cases:
+                found = passed_tests(tree_, graph, texts) & {near_bin, far_bin}
+                if found != wanted:
+                    said.append("test results: after %s, %s are on record as passed, not %s" % (what, sorted(found), sorted(wanted)))
+            os.environ["FROST_PROOF_OF_THE_RECORD"] = "another value"
+            if passed_tests(head, graph, texts):
+                said.append("test results: another environment still finds them on record as passed")
+        finally:
+            os.environ.pop("FROST_PROOF_OF_THE_RECORD", None)
+            if was is None:
+                os.environ.pop("FROST_GATE_RECORD", None)
+            else:
+                os.environ["FROST_GATE_RECORD"] = was
+    return said
+
+
+def prove_the_record_file():
+    """The proof that a line of the record that is not the gate's (half written, or
+    another program's) stops no gate and serves nothing: what is wrong, said."""
+    import contextlib
+    import io
+    import tempfile
+
+    head = run("git", "rev-parse", "HEAD^{tree}").strip()
+    said = []
+    with tempfile.TemporaryDirectory() as folder:
+        was = os.environ.get("FROST_GATE_RECORD")
+        os.environ["FROST_GATE_RECORD"] = os.path.join(folder, "passed.jsonl")
+        try:
+            whole = dict(key(), tree=head, at="now", passed=["docs"], inherit=[])
+            torn = json.dumps(dict(whole, passed=["clippy"]))
+            with open(os.environ["FROST_GATE_RECORD"], "w", encoding="utf-8") as file:
+                file.write(torn[: len(torn) // 2] + "\n")  # a line cut where a machine stopped
+                file.write('["not", "the gate\'s"]\n{"tree": 7, "machine": "m"}\nnot json at all\n')
+            append_to_record(whole)
+            with contextlib.redirect_stderr(io.StringIO()) as told:
+                lines = lines_of_record()
+            if lines != [whole]:
+                said.append("the record file: %d lines read where only the gate's whole line should be" % len(lines))
+            if "4 lines of the record" not in told.getvalue():
+                said.append("the record file: the lines left out were not said: %r" % told.getvalue())
+            with contextlib.redirect_stderr(io.StringIO()):
+                if covered(head) != {"docs"}:
+                    said.append("the record file: the whole line served %s, not docs alone" % sorted(covered(head)))
+        except Exception as error:  # the proof is that nothing here raises
+            said.append("the record file: a line that is not the gate's stopped it: %r" % error)
+        finally:
+            if was is None:
+                os.environ.pop("FROST_GATE_RECORD", None)
+            else:
+                os.environ["FROST_GATE_RECORD"] = was
+    return said
+
+
+def prove_one_key():
+    """The proof that a stage line serves only the machine, environment and tools it was
+    written in, as a test binary line does, and that a line that does not serve says
+    which variable or tool differs: what is wrong, said."""
+    import tempfile
+
+    head = run("git", "rev-parse", "HEAD^{tree}").strip()
+    said = []
+    saved = {name: os.environ.get(name) for name in ("FROST_GATE_RECORD", "FROST_NO_WEB")}
+
+    def put(name, value):
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+
+    with tempfile.TemporaryDirectory() as folder:
+        put("FROST_GATE_RECORD", os.path.join(folder, "passed.jsonl"))
+        try:
+            # A run with the C# web tests left out (FROST_NO_WEB=1) passes `csharp`...
+            put("FROST_NO_WEB", "1")
+            append_to_record(dict(key(), tree=head, at="then", passed=["csharp"], inherit=[]))
+            if "csharp" not in covered(head):
+                said.append("one key: a stage line does not serve the environment it was written in")
+            # ...and does not serve a run that runs them.
+            put("FROST_NO_WEB", None)
+            if "csharp" in covered(head):
+                said.append("one key: a stage passed with FROST_NO_WEB=1 serves a run without it")
+            if "variable FROST_NO_WEB" not in missed(head, "passed"):
+                said.append("one key: the line not used does not name FROST_NO_WEB: %r" % missed(head, "passed"))
+            # A line of before the key (no environment, no tools) serves nothing.
+            append_to_record({"tree": head, "machine": machine(), "at": "before", "passed": ["docs"], "inherit": []})
+            if "docs" in covered(head):
+                said.append("one key: a stage line with no environment or tools serves")
+            # A tool that differs is named.
+            other = dict(key(), tree=head, at="tools", passed=["games"], inherit=[])
+            other["tools"] = "0" * 16
+            other["tools_seen"] = dict(other["tools_seen"], node="00000000")
+            append_to_record(other)
+            if "games" in covered(head) or "tool node" not in missed(head, "passed"):
+                said.append("one key: a line of other tools serves, or does not name the tool: %r" % missed(head, "passed"))
+        finally:
+            for name, value in saved.items():
+                put(name, value)
+    return said
+
+
+def prove_skips():
+    """The proof that a pass that says it left something unchecked is never put on record,
+    for a stage (its output) and for a test binary (its tests' output in the junit file):
+    what is wrong, said."""
+    import contextlib
+    import io
+    import tempfile
+
+    said = []
+    markers = ("SKIPPED", "skipped", "NOT RUN", "NOT HELD", "NOT LINTED", "NOT JUDGED", "LEFT OUT")
+    with tempfile.TemporaryDirectory() as folder:
+        stages = []
+        for at, marker in enumerate(markers):
+            stages.append("s%d" % at)
+            with open(os.path.join(folder, "s%d.out" % at), "w", encoding="utf-8") as file:
+                file.write("built\n  %s: something: why\nok\n" % marker)
+        plain = {
+            "plain": "ok all\n",
+            "summary": "Summary [ 1.0s] 12 tests run: 12 passed, 3 skipped\n",
+            "asked": "SKIPPED a_window_test: it opens a window; set FROST_WINDOW_TESTS=1 to run it\n",
+        }
+        for name, text in plain.items():
+            with open(os.path.join(folder, name + ".out"), "w", encoding="utf-8") as file:
+                file.write(text)
+        with contextlib.redirect_stderr(io.StringIO()) as told:
+            found = whole(folder, stages + list(plain))
+        if found != list(plain):
+            said.append("skips: the stages put on record are %s, not %s" % (found, list(plain)))
+        for at, marker in enumerate(markers):
+            if "s%d passed and said '%s: something" % (at, marker) not in told.getvalue():
+                said.append("skips: a stage that printed %s is not said to be left off the record" % marker)
+
+        # Test binaries: one whose test printed SKIPPED (to its output or its errors) is not
+        # put on record; one whose tests printed nothing such, and one asked for, are.
+        junit, listing = os.path.join(folder, "junit.xml"), os.path.join(folder, "list.json")
+        suites = {"p::quiet": "ok", "p::stdout": "SKIPPED t: no Chrome", "p::stderr": "skipped: no netcoredbg on the path",
+                  "p::asked": "SKIPPED t: FROST_CSHARP_GAME names no game", "p::held": "NOT HELD: the times"}
+        with open(junit, "w", encoding="utf-8") as file:
+            file.write("<testsuites>")
+            for name, out in suites.items():
+                tag = "system-err" if name == "p::stderr" else "system-out"
+                file.write('<testsuite name="%s" failures="0" errors="0"><testcase name="t"><%s>%s</%s></testcase></testsuite>' % (name, tag, out, tag))
+            file.write("</testsuites>")
+        with open(listing, "w", encoding="utf-8") as file:
+            json.dump({"rust-suites": {name: {"testcases": {"t": {"filter-match": {"status": "matches"}}}} for name in suites}}, file)
+        was = os.environ.get("FROST_GATE_RECORD")
+        os.environ["FROST_GATE_RECORD"] = os.path.join(folder, "passed.jsonl")
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                record_tests([tree(), junit, listing])
+            kept = {binary for line in lines_of_record() for binary in line.get("bins", [])}
+        finally:
+            if was is None:
+                os.environ.pop("FROST_GATE_RECORD", None)
+            else:
+                os.environ["FROST_GATE_RECORD"] = was
+        if kept != {"p::quiet", "p::asked"}:
+            said.append("skips: the test binaries put on record are %s, not p::quiet and p::asked" % sorted(kept))
+    return said
+
+
+def prove_took():
+    """The proof that what a check took is kept and read back under the run's key alone:
+    what is wrong, said."""
+    import tempfile
+
+    said = []
+    with tempfile.TemporaryDirectory() as folder:
+        was = os.environ.get("FROST_GATE_RECORD")
+        os.environ["FROST_GATE_RECORD"] = os.path.join(folder, "passed.jsonl")
+        try:
+            record(["t1", "docs=passed:30", "tests=inherit:100"])
+            record(["t2", "docs=passed:20"])
+            other = dict(key(), tree="t3", at="x", passed=["docs"], inherit=[], took={"docs": 999})
+            other["env"] = "0" * 16
+            append_to_record(other)
+            append_to_record(dict(key(), tree="t4", at="x", bins=["p::b"], took={"p::b": 7.4}))
+            if took_of(["docs", "tests", "p::b", "never"]) != 127:
+                said.append("took: docs, tests and p::b came to %d s, not 20 + 100 + 7" % took_of(["docs", "tests", "p::b", "never"]))
+        finally:
+            if was is None:
+                os.environ.pop("FROST_GATE_RECORD", None)
+            else:
+                os.environ["FROST_GATE_RECORD"] = was
+    return said
+
+
+def passed_tests_said(of, base=None):
+    """`passed_tests` as `scripts/verify` reads it: a nextest filter of those binaries, and
+    the line that says, in capitals, that they are not run again. With `base`, only those
+    the files changed since it reach: the others the plan leaves out already."""
+    graph = Graph()
+    found = passed_tests(of, graph)
+    if base:
+        changed, _ = changed_since(base)
+        chosen = select(changed, graph)
+        packages = set(graph.packages) if chosen.everything else chosen.packages()
+        found = {binary for binary in found if reaches(chosen, packages, binary)}
+    found = sorted(found)
+    out = {
+        "kept_filter": " | ".join("binary_id(=%s)" % binary for binary in found),
+        "kept_report": "== %d TEST BINARIES PASSED BEFORE ON THESE INPUTS (THE SAME FILES, TOOLS AND ENVIRONMENT) AND ARE NOT RUN AGAIN: %s"
+        % (len(found), ", ".join(found)) if found else "",
+        "kept_count": str(len(found)),
+        "kept_took": str(took_of(found)),
+    }
+    for name, value in out.items():
+        print("%s=%s" % (name, shlex.quote(value)))
+
+
+# What a check prints when it passed having left something unchecked: a line that starts
+# with one of these words (`SKIPPED name: why`, `NOT HELD: ...`). Such a pass is never put
+# on record, so it never serves a later run. Lines that name a variable of `ASKED` are the
+# one exception: tests asked for by a variable no mode of the gate sets, which no run of
+# the gate ever runs (a run with one set has another environment, so another key).
+UNCHECKED = re.compile(r"^\s*(SKIPPED|skipped|NOT RUN|NOT HELD|NOT LINTED|NOT JUDGED|LEFT OUT)[ :]")
+ASKED = ("FROST_CSHARP_GAME", "FROST_WINDOW_TESTS")
+
+
+def unchecked(text):
+    """The lines of a check's output that say it left something unchecked."""
+    return [line.strip() for line in text.split("\n") if UNCHECKED.match(line) and not any(name in line for name in ASKED)]
+
+
+def whole(folder, names):
+    """The stages of `names` whose output (`folder/NAME.out`) leaves nothing unchecked; each
+    other is said, with its first such line, as not put on record."""
+    found = []
+    for name in names:
+        try:
+            with open(os.path.join(folder, name + ".out"), encoding="utf-8", errors="replace") as file:
+                said = unchecked(file.read())
+        except OSError:
+            said = []
+        if said:
+            print("== %s passed and said %r (%d such lines): NOT PUT ON RECORD" % (name, said[0][:120], len(said)), file=sys.stderr)
+        else:
+            found.append(name)
+    return found
+
+
+def record_tests(args):
+    """Puts on record, for the tree `args[0]`, each test binary that ran whole and passed:
+    every test of it that nextest's list (`args[2]`, json) has was named by the filter or is
+    one nobody runs (`#[ignore]`), and every one named passed in its junit file (`args[1]`,
+    written by this run)."""
+    import xml.etree.ElementTree as ElementTree
+
+    tree_, junit, listing = args
+    if tree() != tree_:
+        print("== a file changed while the tests ran: no test binary is put on record")
+        return
+    try:
+        listed = json.load(open(listing, encoding="utf-8"))["rust-suites"]
+        suites = {suite.get("name"): suite for suite in ElementTree.parse(junit).getroot().iter("testsuite")}
+    except (OSError, ValueError, KeyError, ElementTree.ParseError) as error:
+        print("== no test binary is put on record: %s" % error)
+        return
+    bad = ("failure", "error", "flakyFailure", "flakyError", "rerunFailure", "rerunError", "skipped")
+    bins, took = [], {}
+    for binary, suite in listed.items():
+        cases = suite.get("testcases", {})
+        named = {name for name, case in cases.items() if case["filter-match"]["status"] == "matches"}
+        whole = all(case["filter-match"]["status"] == "matches" or case["filter-match"].get("reason") == "ignored"
+                    for case in cases.values())
+        ran = suites.get(binary)
+        if not named or not whole or ran is None or ran.get("failures", "0") != "0" or ran.get("errors", "0") != "0":
+            continue
+        # A test that says it left something unchecked (`SKIPPED ...`) passed, to nextest,
+        # and is not put on record: its output is in the junit file (`store-success-output`).
+        fine = {case.get("name") for case in ran.iter("testcase")
+                if not any(child.tag in bad or (child.tag in ("system-out", "system-err") and unchecked(child.text or ""))
+                           for child in case)}
+        if named <= fine:
+            bins.append(binary)
+            took[binary] = round(sum(float(case.get("time") or 0) for case in ran.iter("testcase")), 1)
+    if bins:
+        line = dict(key(), tree=tree_, at=time.strftime("%Y-%m-%d %H:%M:%S"), bins=sorted(bins), took=took)
+        append_to_record(line)
+    print("== %d test binaries put on record as passed whole on these inputs" % len(bins))
+
+
+def record(args):
+    line = dict(key(), tree=args[0], at=time.strftime("%Y-%m-%d %H:%M:%S"), passed=[], inherit=[])
+    rest = args[1:]
+    if rest and rest[0] == "--base":
+        line["base"] = rest[1]
+        rest = rest[2:]
+    took = {}
+    for word in rest:
+        name, _, how = word.partition("=")
+        how, _, seconds = how.partition(":")
+        line["passed" if how == "passed" else "inherit"].append(name)
+        if seconds.isdigit():
+            took[name] = int(seconds)
+    line["took"] = took
+    append_to_record(line)
+
+
+def took_of(names):
+    """What the checks `names` (stages, test binaries) took when they last ran under this
+    run's key, in seconds, added up: what a run that did not run them again was spared."""
+    left, total = set(names), 0.0
+    for line in reversed(lines_of_record()):
+        if not left:
+            break
+        if same_key(line):
+            for name in left & set(line.get("took") or {}):
+                total += line["took"][name]
+                left.discard(name)
+    return int(round(total))
+
+
+def main(args):
+    if args[:2] == ["plan", "--files"]:
+        # A file not there now, or not tracked, is one the change adds or takes away.
+        known = set(tracked())
+        moved = {path for path in args[2:] if path not in known or not os.path.exists(os.path.join(ROOT, path))}
+        plan(args[2:], moved, "(the files given)", False)
+    elif args[:1] == ["quick"]:
+        quick(args[1:])
+    elif args[:1] == ["plan"] and len(args) >= 2:
+        short = run("git", "rev-parse", "--short", args[1] + "^{commit}").strip()
+        plan(*changed_since(args[1]), short, "--quick" in args[2:])
+    elif args == ["check"]:
+        sys.exit(check())
+    elif args == ["tree"]:
+        print(tree())
+    elif args[:1] == ["covered"] and len(args) == 2:
+        print(" ".join(sorted(covered(args[1]))))
+        said = missed(args[1], "passed")
+        if said:
+            print(said, file=sys.stderr)
+    elif args[:1] == ["record"] and len(args) >= 2:
+        record(args[1:])
+    elif args == ["environment"]:
+        environment_differs()
+    elif args[:1] == ["passed-tests"] and len(args) in (2, 3):
+        passed_tests_said(*args[1:])
+        said = missed(args[1], "bins")
+        if said:
+            print(said, file=sys.stderr)
+    elif args[:1] == ["whole"] and len(args) >= 2:
+        print(" ".join(whole(args[1], args[2:])))
+    elif args[:1] == ["took"]:
+        print(took_of(args[1:]))
+    elif args == ["asked"]:
+        print("|".join(ASKED))
+    elif args[:1] == ["record-tests"] and len(args) == 4:
+        record_tests(args[1:])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

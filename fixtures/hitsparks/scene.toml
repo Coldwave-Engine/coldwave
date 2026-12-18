@@ -1,0 +1,27 @@
+# The hit's three emitters stand together; hits.luau lets them go every 40 steps. The
+# flame and the swirl need no script: their `rate` lets specks go each step.
+
+# Textured sparks from a small disc: spun, slowed by drag, falling, along curves.
+[sparks]
+Transform = { x = 100, y = 96 }
+Emitter = { life = 0.6, speed = 150, spread = 180, drag = 4, gravity = -120, image = "art/spark.png", sizes = "6 8 4 0", colors = "0xffffff 0xffd060 0xff6020", alphas = "1 1 0", turn = 360, spin = 540, shape = "circle", w = 8, seed = 1 }
+
+# Streaks: small specks with a trail of where they were a tenth of a second before.
+[streaks]
+Transform = { x = 100, y = 96 }
+Emitter = { life = 0.4, speed = 220, spread = 180, drag = 6, trail = 0.1, size = 2, size_end = 1, color = 0xfff0c0, color_end = 0xff4000, seed = 2 }
+
+# A puff that plays the clip `puff` over its specks' lives, from a ring, turning.
+[puff]
+Transform = { x = 100, y = 96 }
+Emitter = { life = 0.5, speed = 24, spread = 0, clip = "puff", color = 0xffffff, color_end = 0xc0c8d8, size = 16, size_end = 16, add = 0, alphas = "0.9 0.9 0", shape = "ring", w = 12, vortex = 90, layer = 1, seed = 3 }
+
+# A flame from a box: rising, slowing along `speeds`, cooling along `colors`.
+[flame]
+Transform = { x = 240, y = 30 }
+Emitter = { rate = 40, life = 1, speed = 30, spread = 10, gravity = 40, speeds = "1 0.2", shape = "box", w = 24, h = 4, sizes = "3 5 2 0", colors = "0xffe080 0xff6010 0x401000", seed = 4 }
+
+# A swirl: specks from a ring, pulled in and turned about its middle, trailed.
+[swirl]
+Transform = { x = 240, y = 120 }
+Emitter = { rate = 30, life = 1.2, speed = 0, spread = 0, radial = -30, vortex = 120, trail = 0.15, shape = "ring", w = 60, size = 2, color = 0x80e0ff, color_end = 0x2040a0, seed = 5 }

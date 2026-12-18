@@ -1,0 +1,16 @@
+# The crowd arriving (late.toml): what stands before the figures come.
+# The figures are spawned by late.luau.
+
+[camera]
+Transform = { x = 0, y = 2.3, z = 5.2, turn = { x = -14 } }
+Camera = { fov = 50 }
+
+[floor]
+Transform = { y = -0.05, sx = 12, sy = 0.1, sz = 10 }
+Mesh = { file = "art/floor.gltf" }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -40, x = -35 } }

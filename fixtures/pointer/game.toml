@@ -1,0 +1,41 @@
+# The pointer: the fixture for a mouse or a finger. A cross follows the pointer, and each
+# press of its button (or of Space) leaves a mark where it is.
+#
+#   frost run --headless --steps 60 --shot pointer.png fixtures/pointer/game.toml
+
+scene = "scene.toml"
+scripts = ["point.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "marked", step = 60 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 60, checksum = "8802d6e0ff470341" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[components]
+Mark = {}
+
+[input]
+actions = ["aim_x", "aim_y", "fire"]
+# Where the pointer is, each from -1 to 1 across the frame.
+pointer = { x = "aim_x", y = "aim_y" }
+# A pointer that goes to three places and presses at each: what a hand did, as input.
+recording = [
+    { steps = 10 },
+    { steps = 8, aim_x = -0.5, aim_y = 0.5 },
+    { steps = 4, aim_x = -0.5, aim_y = 0.5, fire = 1 },
+    { steps = 8, aim_x = 0.25, aim_y = -0.5 },
+    { steps = 4, aim_x = 0.25, aim_y = -0.5, fire = 1 },
+    { steps = 8, aim_x = 1, aim_y = 1 },
+    { steps = 4, aim_x = 1, aim_y = 1, fire = 1 },
+    { steps = 14, aim_x = 0.5, aim_y = 0 },
+]
+
+[input.keys]
+# A finger on a touch screen is the left button.
+fire = ["MouseLeft", "Space"]

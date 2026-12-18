@@ -1,0 +1,30 @@
+# Switches: two `[tuning]` entries of 0 and 1, each with its one line. One changes what
+# the game does (the box turns twice as fast), one how it looks (a warm sun). `frost check
+# --tuning` lists them; `--set NAME=1` turns one on for a run, and the picture then says
+# so in its PNG text `frost set`; `--compare NAME=1` writes the shot beside the shot with
+# it on, and their difference.
+#
+#   frost run --headless --steps 60 --shot a.png --compare fast_spin=1 fixtures/switches/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["switches.luau"]
+seed = 1
+replay = { steps = 60, checksum = "afdf5fd007b6bfc9", engine = "0.0.1 r497" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 300],
+]
+shots = [{ name = "switches", step = 60 }]
+
+[tuning]
+fast_spin = { value = 0, min = 0, max = 1, step = 1, about = "the box turns twice as fast (1)" }
+warm_light = { value = 0, min = 0, max = 1, step = 1, about = "a warm sun (1) in place of the white one" }
+
+[window]
+size = [320, 180]
+background = 0x1c2230

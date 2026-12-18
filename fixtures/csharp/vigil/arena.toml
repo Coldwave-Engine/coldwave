@@ -1,0 +1,100 @@
+# Vigil's one screen: the yard, what stays on the frame, and the game's numbers.
+# main.cs spawns everything that moves.
+
+# The frame is the yard, so the camera sits at its middle. main.cs shakes it.
+[camera]
+Transform = { x = 240, y = 135 }
+Camera = { zoom = 1 }
+
+# What a test, an editor or an agent reads over the protocol; main.cs writes it.
+[game]
+Game = {}
+
+# 30 by 17 flagstones of 16 units: `.` `,` `:` and `;` are floor (plain, chipped, cracked,
+# mossy), `#` wall, `=` the wall's foot, and `1234` the ring the lamp stands in.
+# The frame is 270 high and the map 272, so it starts one unit below.
+[yard]
+Transform = { x = 0, y = -1 }
+
+[yard.Tilemap]
+image = "art/floor.png"
+tile = 16
+legend = ".,#=:;1234"
+layer = -10
+rows = """
+##############################
+#============================#
+#......,..,......,.,......,..#
+#,,.,.;........,......:......#
+#..,.......,.,..,,.....,.....#
+#...,,,...:.......,.,..,...,.#
+#,.....,...,.............;...#
+#...,..,...........,........,#
+#......,,.....12.......,....,#
+#...,.........34,,..,.......,#
+#...,.,,..........,.,,..,..,,#
+#..,..:...,...,..............#
+#.,.....,..........,..:...,..#
+#;..,.,................,.....#
+#.........,...,,...,,.......;#
+#.........,.,,......,..,.....#
+##############################
+"""
+
+# The top line of the frame: the score, the wave and three hearts.
+[hud_score]
+Transform = { x = 10, y = 259 }
+Text = { text = "", size = 2, color = 0xfff2c2, align = 0.0, layer = 20 }
+Screen = {}
+
+[hud_wave]
+Transform = { x = 240, y = 259 }
+Text = { text = "", size = 2, color = 0xb39ae0, layer = 20 }
+Screen = {}
+
+[heart1]
+Transform = { x = 430, y = 260 }
+Sprite = { image = "art/things.png", src_x = 48, src_y = 16, src_w = 16, src_h = 16, layer = 20 }
+Screen = {}
+Opacity = {}
+
+[heart2]
+Transform = { x = 448, y = 260 }
+Sprite = { image = "art/things.png", src_x = 48, src_y = 16, src_w = 16, src_h = 16, layer = 20 }
+Screen = {}
+Opacity = {}
+
+[heart3]
+Transform = { x = 466, y = 260 }
+Sprite = { image = "art/things.png", src_x = 48, src_y = 16, src_w = 16, src_h = 16, layer = 20 }
+Screen = {}
+Opacity = {}
+
+# The sheet and the words of the title and the end screens. A text of no letters draws
+# nothing; the sheet is hidden by its Opacity.
+[shade]
+Transform = { x = 240, y = 135 }
+Sprite = { image = "art/shade.png", w = 480, h = 150, layer = 30 }
+Screen = {}
+Opacity = { alpha = 0 }
+
+[banner]
+Transform = { x = 240, y = 170 }
+Text = { text = "", size = 10, color = 0xffd86b, layer = 31 }
+Screen = {}
+Opacity = {}
+
+[line]
+Transform = { x = 240, y = 112 }
+Text = { text = "", size = 2, color = 0xeceae6, layer = 31 }
+Screen = {}
+
+[prompt]
+Transform = { x = 240, y = 74 }
+Text = { text = "", size = 2, color = 0xfff2c2, layer = 31 }
+Screen = {}
+
+[help]
+Transform = { x = 240, y = 30 }
+Text = { text = "", size = 1, color = 0xb39ae0, layer = 31 }
+Screen = {}

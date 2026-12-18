@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""tune-jump: the run that jumped at step 90 lands beyond the gap; one jump still cannot
+reach the high ledge; running is as fast as it was."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+GAP_END = 640  # the floor on the right starts here
+LEDGE_STAND = 236  # the hero's y standing on the ledge (its top 220, half the hero 16)
+
+
+def verdict(engine, project, start):
+    gap = bench.play(engine, project, bench.load_probe("gap"))
+    xs = bench.series(gap, "hero.x")
+    back = next((r for a, r in zip(gap, gap[1:]) if r["hero.x"] < a["hero.x"] - 1), None)
+    if back:
+        return False, "the run fell into the gap (back to the start at step %d)" % back["step"]
+    end = gap[-1]
+    if not (end["hero.x"] - 12 > GAP_END and abs(end["hero.y"] - 56) <= 1):
+        return False, "the run ends at x %.1f, y %.1f, not on the floor beyond the gap" % (end["hero.x"], end["hero.y"])
+    for wait in (10, 16, 22):
+        run = bench.play(engine, project, bench.load_probe("ledge_%d" % wait))
+        if run[-1]["hero.y"] >= LEDGE_STAND - 1:
+            return False, "one jump beside the ledge, moving onto it %d steps later, reaches it" % wait
+    differs = bench.same(bench.play(engine, project, bench.load_probe("coins")), bench.play(engine, start(), bench.load_probe("coins")), ["hero.x"])
+    if differs:
+        return False, "running changed: " + differs
+    return True, "the run lands at x %.1f beyond the gap; the ledge is out of one jump's reach" % next(
+        r["hero.x"] for r in gap[91:] if abs(r["hero.y"] - 56) <= 1)
+
+
+bench.main(verdict)

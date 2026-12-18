@@ -1,0 +1,25 @@
+# The fixture of a 3D game's one Transform: a script places 1,000 things every step with
+# `place`, each turned by `quat.turn` made that step, as Particle Rush places its racers
+# and its track. No physics. The renderer draws 3D from the side for now: each thing a
+# square at its `x` and `y`. Its checksum holds every place and turn, so it is the test
+# that placing is the same bits natively and in a browser, and `frost bench` measures it.
+#
+#   frost run --headless --steps 240 --shot placed.png fixtures/placed/game.toml
+#   frost bench fixtures/placed/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["main.luau"]
+seed = 1
+shots = [{ name = "placed", step = 240 }]
+replay = { steps = 240, checksum = "585b233392f98cec", engine = "0.0.1 r114" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x111d35
+
+[components]
+Thing = {}

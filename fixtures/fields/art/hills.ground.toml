@@ -1,0 +1,12 @@
+# The fields: 128 metres each way, hills.png's heights from 0 to 24 metres, in three
+# layers: grass everywhere, rock where it is steeper than 25 degrees (all of it by 38), and
+# snow above 15 metres (all of it by 17).
+heights = "hills.png"
+size = [128, 128]
+low = 0
+high = 24
+layers = [
+    { image = "grass.png", tile = 4 },
+    { image = "rock.png", tile = 6, slope = [25, 38] },
+    { image = "snow.png", tile = 8, height = [15, 17] },
+]

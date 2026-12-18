@@ -1,0 +1,96 @@
+# The frame is 320 by 180, y up. A thing under a placed thing is placed from it.
+
+# The window: its picture is not shown but cuts where what is under it is seen.
+[window]
+Transform = { x = 80, y = 96 }
+Sprite = { image = "round.png", w = 96, h = 96, layer = 2 }
+Mask = {}
+
+[sky]
+Parent = { of = "window" }
+Transform = { x = 0, y = 0 }
+Rect = { w = 200, h = 200, color = 0x6ab4f0, layer = 1 }
+
+[sun]
+Parent = { of = "window" }
+Transform = { x = 18, y = 22 }
+Rect = { w = 20, h = 20, color = 0xf2c230, layer = 2 }
+
+[cloud]
+Parent = { of = "window" }
+Transform = { x = -60, y = 8 }
+Sprite = { image = "cloud.png", w = 48, h = 20, layer = 3 }
+
+[ground]
+Parent = { of = "window" }
+Transform = { x = 0, y = -38 }
+Rect = { w = 200, h = 40, color = 0x5aa83c, layer = 1 }
+Order = { at = 1 }
+
+# A pane in the window: a mask in the mask. Its band shows only where both cut.
+[pane]
+Parent = { of = "window" }
+Transform = { x = -12, y = 0 }
+Rect = { w = 28, h = 200, layer = 4 }
+Mask = {}
+
+[band]
+Parent = { of = "pane" }
+Transform = { x = 0, y = -4 }
+Rect = { w = 200, h = 24, color = 0xb04cd8, layer = 5 }
+
+# The window's frame, over it and under no mask.
+[rim]
+Transform = { x = 80, y = 96 }
+Shape = { kind = "ring", w = 100, h = 100, width = 6, color = 0x7a4f2e, layer = 6 }
+
+# Three cards in one layer, made first to last and drawn last to first by `Order`.
+[card1]
+Transform = { x = 168, y = 96 }
+Rect = { w = 40, h = 56, color = 0xd8423c, layer = 2 }
+Order = { at = 3 }
+
+[card2]
+Transform = { x = 180, y = 92 }
+Rect = { w = 40, h = 56, color = 0xf2c230, layer = 2 }
+Order = { at = 2 }
+
+[card3]
+Transform = { x = 192, y = 88 }
+Rect = { w = 40, h = 56, color = 0x3c5ad8, layer = 2 }
+Order = { at = 1 }
+
+# Two knights: a body with its shield behind it and its arm before it, each a group.
+[knight1]
+Transform = { x = 262, y = 70 }
+Rect = { w = 16, h = 28, color = 0x9aa0b4, layer = 2 }
+Order = { group = true }
+
+[knight2]
+Transform = { x = 300, y = 74 }
+Rect = { w = 16, h = 28, color = 0xc8a070, layer = 2 }
+Order = { group = true }
+
+[arm1]
+Parent = { of = "knight1" }
+Transform = { x = 8, y = 0 }
+Rect = { w = 6, h = 20, color = 0x5c6274, layer = 2 }
+Order = { at = 1 }
+
+[arm2]
+Parent = { of = "knight2" }
+Transform = { x = 8, y = 0 }
+Rect = { w = 6, h = 20, color = 0x7a5c34, layer = 2 }
+Order = { at = 1 }
+
+[shield1]
+Parent = { of = "knight1" }
+Transform = { x = -8, y = -2 }
+Rect = { w = 18, h = 22, color = 0x3c5ad8, layer = 2 }
+Order = { at = -1 }
+
+[shield2]
+Parent = { of = "knight2" }
+Transform = { x = -8, y = -2 }
+Rect = { w = 18, h = 22, color = 0xd8423c, layer = 2 }
+Order = { at = -1 }

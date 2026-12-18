@@ -1,0 +1,68 @@
+# Meadow hop: a little level in 2D, drawn from one atlas. Every tile, creature and coin is a
+# frame of art/hop.atlas.toml (Atlas v2: trimmed and packed onto pages), and what moves is
+# a flipbook: a clip that plays frames by their names (the hero's walk, the bees, the
+# slimes, the fish, the flag, the torches, the water, the coins turning). The sky and the
+# hills are pictures that repeat and drift at their own speeds behind. All of it is cooked
+# into blocks (`[pictures] sprites = "blocks"`), a quarter of the graphics memory.
+# hop.luau lays the level out from a few lines of text, makes it solid, and runs the hero
+# across it: he jumps where the ground ends, where a wall stands and over what walks.
+# The pictures are Kenney's New Platformer Pack (CC0), each with its source note in art/.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 300 --shot hop.png game.toml
+
+title = "Meadow hop"
+scene = "meadow.toml"
+scripts = ["hop.luau"]
+seed = 5
+images = ["art/hop.atlas.toml"]
+shots = [{ name = "pond", step = 150 }, { name = "flag", step = 440 }]
+replay = { steps = 480, checksum = "b94bcff792d6c2b1", engine = "0.0.1 r484" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "740c757097dc9349"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 73963], [480, 138836],
+]
+
+[window]
+size = [960, 540]
+background = 0xc3e3ff
+filter = "linear"
+
+[pictures]
+sprites = "blocks"
+
+# The ground, the ledge, the blocks and the bridge are solid (a `Collider` each run of
+# tiles), and the hero and everything that walks are capsules the physics walks (`Mover`):
+# they stand on the tiles, stop at what is solid and fall where there is none.
+[physics]
+gravity = [0, -1800]
+
+[components]
+# A creature that walks to and fro (a `Mover`: it turns at a wall, a drop or the end of
+# its stretch), or flies or swims about its home: how far each way, how fast, which way
+# it faces, where it began, and how far a flier or a fish bobs about its level.
+Pacer = { reach = 96.0, speed = 40.0, way = 1.0, home = 0.0, level = 0.0, bob = 0.0 }
+# Something that bobs up and down in place (a coin, a gem): how far, and its own moment.
+Bob = { reach = 6.0, at = 0.0, home = 0.0 }
+
+[clips]
+walk = { image = "art/hop.atlas.toml", frames = "character_green_walk_*", fps = 9 }
+stroll = { image = "art/hop.atlas.toml", frames = "character_pink_walk_*", fps = 6 }
+bee = { image = "art/hop.atlas.toml", frames = "bee_*", fps = 12 }
+fly = { image = "art/hop.atlas.toml", frames = "fly_*", fps = 14 }
+slime = { image = "art/hop.atlas.toml", frames = "slime_normal_walk_*", fps = 4 }
+snail = { image = "art/hop.atlas.toml", frames = "snail_walk_*", fps = 3 }
+ladybug = { image = "art/hop.atlas.toml", frames = "ladybug_walk_*", fps = 6 }
+mouse = { image = "art/hop.atlas.toml", frames = "mouse_walk_*", fps = 8 }
+fish = { image = "art/hop.atlas.toml", frames = "fish_blue_swim_*", fps = 6 }
+frog = { image = "art/hop.atlas.toml", frames = ["frog_idle", "frog_idle", "frog_idle", "frog_jump"], fps = 3 }
+flag = { image = "art/hop.atlas.toml", frames = "flag_green_*", fps = 5 }
+torch = { image = "art/hop.atlas.toml", frames = "torch_on_*", fps = 8 }
+water = { image = "art/hop.atlas.toml", frames = ["water_top", "water_top_low"], fps = 2 }
+coin = { image = "art/hop.atlas.toml", frames = ["coin_gold", "coin_gold_side"], fps = 5 }

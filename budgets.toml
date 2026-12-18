@@ -1,0 +1,77 @@
+# Budgets enforced by `frost budgets`. Targets until Phase 0 measures them.
+# Changed by maintainers only, in a pull request of their own (DISCIPLINE 3).
+
+[structure]
+crates_max = 16
+file_lines_max = 1000
+
+[size]
+native_empty_game_mb = 5
+web_empty_game_gzip_mb = 2
+# A small game in C# (fixtures/csharp/again) exported for the web, the larger of its two
+# downloads with gzip: the maintainers' number, 4.0 on 7 Dec 2026, raised to 4.25 by
+# the maintainers on 9 Dec 2026: main stood at 3.999, so any addition to the web player failed the
+# gate. The download is to be brought back under 4.0.
+web_csharp_game_gzip_mb = 4.25
+editor_download_mb = 40
+
+[time]
+editor_cold_start_s = 2
+reload_ms = 200
+rust_reload_s = 3
+clean_build_s = 90
+panel_open_ms = 50
+palette_ms = 120
+typing_p95_ms = 20
+
+[api]
+script_reference_core_tokens = 3500
+script_reference_page_tokens = 8000
+
+[perf]
+# Instructions retired (scripts/scoreboard, `/usr/bin/time -l`), the median of three counts,
+# held at any load by the gate's `perf` stage. Each key is the limit itself, its room in it:
+# twice the spread seen at loads of 15 to 29 on an Apple M4 Max, 5 % at least. A frame drawn
+# waits for the card, which moves its count by up to 16 %: those rows hold their draw calls
+# exactly and their instructions loosely. The maintainers' to keep or change.
+step_vigil_dotnet_instructions = 230000
+step_vigil_fusion_instructions = 240000
+draw2d_plain_instructions = 1400000
+draw2d_plain_draw_calls = 1
+draw2d_one_size_instructions = 1400000
+draw2d_one_size_draw_calls = 1
+draw2d_lit_instructions = 1494708
+draw2d_lit_draw_calls = 1
+draw2d_lit_shadows_instructions = 1649510
+draw2d_lit_shadows_draw_calls = 2
+draw2d_lit_normals_instructions = 1508900
+draw2d_lit_normals_draw_calls = 1
+# 3D reference scenes (scripts/scoreboard draw3d_*): a drawn frame and a step, medians of
+# three, and a frame's draw calls exactly. Today's values with a tenth of room for a frame
+# and a twentieth for a step, measured on an Apple M4 Max at loads of 25 to 86 (16 Dec
+# 2026). Kept on the maintainers' word of 16 Dec 2026.
+draw3d_street_instructions = 8900000
+draw3d_street_draw_calls = 48
+draw3d_street_step_instructions = 765000
+draw3d_knights_instructions = 23400000
+draw3d_knights_draw_calls = 6
+draw3d_knights_step_instructions = 4830000
+draw3d_built_instructions = 33500000
+draw3d_built_draw_calls = 35
+draw3d_built_step_instructions = 14230000
+# A full set of shadowed lights with shadow maps kept (stress/lamps), measured 16 Dec 2026:
+# 12.34 to 12.44 M and 72 draw calls; with no keeping it was 21.2 M and 160.
+draw3d_lamps_instructions = 13700000
+draw3d_lamps_draw_calls = 72
+draw3d_avenue_instructions = 10010000
+draw3d_avenue_draw_calls = 36
+draw3d_avenue_step_instructions = 1329000
+# The two sleeping rows under .NET are measured and printed but hold no key: their counts
+# move with how busy the machine is (the runtime's own background work), 0.8 M to 1.8 M on
+# the same build, so no limit there can be both tight and true.
+sleep_coroutines_fusion_instructions = 610000
+sleep_jobs_fusion_instructions = 710000
+load_100k_instructions = 2720000000
+page_100k_instructions = 2100000
+export_desktop_warm_instructions = 1750000000
+tsx_cold_ui2_instructions = 6450000

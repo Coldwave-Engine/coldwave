@@ -1,0 +1,19 @@
+extends Node2D
+## The slime walks back and forth between two markers, turning round at each.
+
+@export var mark_a: Node2D
+@export var mark_b: Node2D
+@export var speed := 60.0
+var dir := 1.0
+
+
+func _physics_process(delta: float) -> void:
+	var left := minf(mark_a.position.x, mark_b.position.x)
+	var right := maxf(mark_a.position.x, mark_b.position.x)
+	position.x += dir * speed * delta
+	if position.x >= right:
+		position.x = right
+		dir = -1.0
+	elif position.x <= left:
+		position.x = left
+		dir = 1.0

@@ -1,0 +1,149 @@
+# Flint's interface in TSX (UI 2): the HUD, the title, the pause panel and the end in each
+# outcome, written to move onto the first-person template unchanged. A stand-in script
+# (main.luau) keeps the names Flint keeps (mode, score, shots, hits, wave, between, clock,
+# rounds, reloading, marker, view.kick) and writes them into `Round` each step, and sends
+# `fired`, `hit` and `dry`; the screen reads only those. The yard is 3D: on the front end the
+# camera frames the mannequin at the right of the frame, and in play it settles to the eye.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 600 --shot shot.png game.toml
+title = "Flint"
+space = "3d"
+images = ["art/pistol.png", "art/light.png", "art/range.png", "art/practice.png", "art/mannequin.png"]
+scene = "yard.toml"
+scripts = ["main.luau"]
+seed = 7
+replay = { steps = 6618, checksum = "f750f32c5e223375", engine = "0.5.0 r520" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "22eb46d8ee324ca0"], [512, "b8a5d7e81804fc61"], [768, "bf53f7f9121f634d"],
+    [1024, "03605c0e5ee97eb3"], [1280, "a60a5631238c3276"], [1536, "5c2cb1b74f2f428e"],
+    [1792, "82adf779b2fdfa0d"], [2048, "d0f96f34b5dee102"], [2304, "e70bdd14d387620e"],
+    [2560, "8263d399f99b2149"], [2816, "1e692e223937deca"], [3072, "f139dc797b60911f"],
+    [3328, "549009e95aae5026"], [3584, "c77b821fd2dfadc6"], [3840, "ca722280cb370656"],
+    [4096, "d1fa159ce3b8de8f"], [4352, "7f1d6d7fa8e5b2e7"], [4608, "a7701e83425c5b4e"],
+    [4864, "3138c4547092b2f6"], [5120, "b53ef6f7eeeed143"], [5376, "82f922b29a0a715b"],
+    [5632, "b08e0ddb4113a4f7"], [5888, "11142061f4ad7bf0"], [6144, "eb98bd2523864568"],
+    [6400, "a6b434007f6e9fff"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 18274], [512, 36460], [768, 54156], [1024, 70540],
+    [1280, 88394], [1536, 107082], [1792, 125770], [2048, 144458],
+    [2304, 163146], [2560, 181834], [2816, 200522], [3072, 219210],
+    [3328, 237898], [3584, 256586], [3840, 275274], [4096, 293962],
+    [4352, 312650], [4608, 331338], [4864, 350026], [5120, 368714],
+    [5376, 387402], [5632, 406090], [5888, 424778], [6144, 443466],
+    [6400, 462154], [6618, 477162],
+]
+shots = [{ name = "title", step = 58 }, { name = "hit", step = 106 }, { name = "reloading", step = 330 }, { name = "paused", step = 430 }, { name = "wave", step = 480 }, { name = "clear", step = 800 }, { name = "hurry", step = 6250 }, { name = "timeup", step = 6600 }]
+
+[window]
+size = [960, 540]
+background = 0x2b3546
+
+[ui]
+fit = 540
+accept = "start"
+press = "click"
+
+[fonts]
+# IBM Plex Sans (fonts/OFL.txt): its digits are all one width, so a number that ticks holds
+# still; Light for the numerals, ExtraLight for the title, Regular for the small spaced labels.
+num = { files = ["fonts/IBMPlexSans-Light.ttf"], size = 40, field = 8 }
+body = { files = ["fonts/IBMPlexSans-Light.ttf"], size = 15, field = 6 }
+label = { files = ["fonts/IBMPlexSans-Regular.ttf"], size = 11, field = 6, spacing = 0.18 }
+display = { files = ["fonts/IBMPlexSans-ExtraLight.ttf"], size = 96, field = 12, spacing = 0.12 }
+# Barlow Condensed (fonts/Barlow-OFL.txt): the heavy condensed face of titles and card names.
+heading = { files = ["fonts/BarlowCondensed-Bold.ttf"], size = 84, field = 10, spacing = 0.02 }
+card = { files = ["fonts/BarlowCondensed-SemiBold.ttf"], size = 24, field = 6, spacing = 0.04 }
+
+[components]
+# What Flint's main.luau keeps on its `state`, written here each step for the screen.
+Round = { mode = "title", score = 0, shots = 0, hits = 0, wave = 1, waves = 3, between = 0.0, clock = 0.0, round = 90.0, rounds = 10, magazine = 10, reloading = 0.0, reload = 1.1, marker = 0.0, kick = 0.0, held = true, bonus = 0, cleared = false, best = 0, last = 0 }
+
+[tuning]
+round = { value = 90, min = 10, max = 600, step = 10, about = "seconds to clear the waves, as Flint's" }
+magazine = 10
+reload = 1.1
+rate = 6
+
+[input]
+actions = ["fire", "reload", "pause", "start", "point_x", "point_y", "click", "ui_prev", "ui_next"]
+pointer = { x = "point_x", y = "point_y" }
+recording = "run.toml"
+
+[input.keys]
+fire = ["MouseLeft", "F", "PadR2"]
+reload = ["R", "PadX"]
+pause = ["Escape", "P", "PadStart"]
+start = ["Enter", "PadA"]
+click = ["MouseLeft"]
+ui_prev = ["Q", "PadL1"]
+ui_next = ["E", "PadR1"]
+
+[render]
+msaa = 4
+
+# The stage behind the front end: the mannequin standing at ease with its pistol, played
+# from the animation library through the rig map below (copied from fixtures/mannequin).
+[poses]
+Pistol_Idle_Loop = { seconds = 1.6667, from = "art/clips.glb" }
+
+# The library's joints by the mannequin's names.
+[rigs."art/clips.glb"]
+root = "root"
+"DEF-hips" = "pelvis"
+"DEF-spine.001" = "spine_01"
+"DEF-spine.002" = "spine_02"
+"DEF-spine.003" = "spine_03"
+"DEF-neck" = "neck_01"
+"DEF-head" = "Head"
+"DEF-shoulder.L" = "clavicle_l"
+"DEF-upper_arm.L" = "upperarm_l"
+"DEF-forearm.L" = "lowerarm_l"
+"DEF-hand.L" = "hand_l"
+"DEF-f_index.01.L" = "index_01_l"
+"DEF-f_index.02.L" = "index_02_l"
+"DEF-f_index.03.L" = "index_03_l"
+"DEF-f_middle.01.L" = "middle_01_l"
+"DEF-f_middle.02.L" = "middle_02_l"
+"DEF-f_middle.03.L" = "middle_03_l"
+"DEF-f_ring.01.L" = "ring_01_l"
+"DEF-f_ring.02.L" = "ring_02_l"
+"DEF-f_ring.03.L" = "ring_03_l"
+"DEF-f_pinky.01.L" = "pinky_01_l"
+"DEF-f_pinky.02.L" = "pinky_02_l"
+"DEF-f_pinky.03.L" = "pinky_03_l"
+"DEF-thumb.01.L" = "thumb_01_l"
+"DEF-thumb.02.L" = "thumb_02_l"
+"DEF-thumb.03.L" = "thumb_03_l"
+"DEF-thigh.L" = "thigh_l"
+"DEF-shin.L" = "calf_l"
+"DEF-foot.L" = "foot_l"
+"DEF-toe.L" = "ball_l"
+"DEF-shoulder.R" = "clavicle_r"
+"DEF-upper_arm.R" = "upperarm_r"
+"DEF-forearm.R" = "lowerarm_r"
+"DEF-hand.R" = "hand_r"
+"DEF-f_index.01.R" = "index_01_r"
+"DEF-f_index.02.R" = "index_02_r"
+"DEF-f_index.03.R" = "index_03_r"
+"DEF-f_middle.01.R" = "middle_01_r"
+"DEF-f_middle.02.R" = "middle_02_r"
+"DEF-f_middle.03.R" = "middle_03_r"
+"DEF-f_ring.01.R" = "ring_01_r"
+"DEF-f_ring.02.R" = "ring_02_r"
+"DEF-f_ring.03.R" = "ring_03_r"
+"DEF-f_pinky.01.R" = "pinky_01_r"
+"DEF-f_pinky.02.R" = "pinky_02_r"
+"DEF-f_pinky.03.R" = "pinky_03_r"
+"DEF-thumb.01.R" = "thumb_01_r"
+"DEF-thumb.02.R" = "thumb_02_r"
+"DEF-thumb.03.R" = "thumb_03_r"
+"DEF-thigh.R" = "thigh_r"
+"DEF-shin.R" = "calf_r"
+"DEF-foot.R" = "foot_r"
+"DEF-toe.R" = "ball_r"

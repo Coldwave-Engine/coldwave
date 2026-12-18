@@ -1,0 +1,60 @@
+# Two robots in a group. Each part is placed on its parent: a body 14 up the root's hips,
+# a head 12 up the body and a lamp beside the head. A group (`robots`) adds nothing.
+
+[robots]
+
+[red]
+Transform = { x = 90, y = 50 }
+Scale = {}
+Parent = { of = "robots" }
+
+[red_legs]
+Transform = { x = 0, y = 6 }
+Rect = { w = 12, h = 12, color = 0x5f574f, layer = 1 }
+Parent = { of = "red" }
+
+[red_body]
+Transform = { x = 0, y = 14 }
+Rotation = {}
+Pivot = { y = -8 }
+Rect = { w = 18, h = 16, color = 0xab5236, layer = 2 }
+Parent = { of = "red" }
+
+[red_head]
+Transform = { x = 2, y = 12 }
+Rect = { w = 12, h = 10, color = 0xc2c3c7, layer = 3 }
+Parent = { of = "red_body" }
+
+[red_lamp]
+Transform = { x = 9, y = 3 }
+Rect = { w = 4, h = 4, color = 0xffec27, layer = 4 }
+Blend = { add = 1 }
+Parent = { of = "red_head" }
+
+[blue]
+Transform = { x = 220, y = 50 }
+Scale = {}
+Parent = { of = "robots" }
+
+[blue_legs]
+Transform = { x = 0, y = 6 }
+Rect = { w = 12, h = 12, color = 0x5f574f, layer = 1 }
+Parent = { of = "blue" }
+
+[blue_body]
+Transform = { x = 0, y = 14 }
+Rotation = {}
+Pivot = { y = -8 }
+Rect = { w = 18, h = 16, color = 0x29adff, layer = 2 }
+Parent = { of = "blue" }
+
+[blue_head]
+Transform = { x = 2, y = 12 }
+Rect = { w = 12, h = 10, color = 0xc2c3c7, layer = 3 }
+Parent = { of = "blue_body" }
+
+[blue_lamp]
+Transform = { x = 9, y = 3 }
+Rect = { w = 4, h = 4, color = 0xffec27, layer = 4 }
+Blend = { add = 1 }
+Parent = { of = "blue_head" }

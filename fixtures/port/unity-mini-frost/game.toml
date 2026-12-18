@@ -1,0 +1,30 @@
+# Converted from Unity (Assets/Scenes/Level.unity) by port-from-unity/unity_scene.py.
+# 1 Unity unit = 18 units. Edit freely.
+title = "Mini Unity"
+scene = "scene.toml"
+scripts = []
+# The converted scene as it stands, no script yet: the crates fall and settle.
+replay = { steps = 90, checksum = "ee5a846e1c94b9ff", engine = "0.0.1 r289" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [{ name = "settled", step = 90 }]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[physics]
+gravity = [0, -176.58]
+
+# One component for each script the source attached, with the values it was given.
+[components]
+# from Assets/Scripts/Hero.cs
+Hero = { speed = 4.0, lives = 3, canJump = true }
+
+[input]
+actions = ["horizontal", "jump"]
+
+[input.keys]
+horizontal = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }]
+jump = "Space"

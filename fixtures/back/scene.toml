@@ -1,0 +1,5 @@
+# The square that moves while the game is not paused.
+
+[square]
+Transform = { x = 40, y = 90 }
+Rect = { w = 16, h = 16, color = 0x5d8cff, layer = 3 }

@@ -1,0 +1,58 @@
+# Duel with a menu of its own: HOST, JOIN or PLAY ALONE (menu.toml, menu.luau). The menu
+# asks the network with net.host() and net.join(), which the program that plays the game
+# does after the step; until every player is in, the menu runs on each machine alone and
+# says what it waits for (net.state()). Then every peer loads the game again at the court,
+# step 0, and plays Duel's recording (run.toml), so its checksum at every confirmed step
+# is Duel's own (crates/frost_cli/tests/net_export.rs). host.toml and join.toml walk the
+# menu to host and to join.
+#
+#   frost dev fixtures/duel/lobby.toml
+
+scene = "menu.toml"
+scenes = ["court.toml"]
+scripts = ["duel.luau", "menu.luau"]
+sounds = ["sounds/hit.wav", "sounds/point.wav"]
+seed = 3
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Paddle = { player = 0, across = false }
+Match = { score0 = 0, score1 = 0, serves = 0, travel = 0.0 }
+
+[physics]
+gravity = [0, 0]
+
+# Every peer starts at the court. The menu hosts and joins at this address when it names
+# none: a test writes a free port here.
+[net]
+delay = 2
+window = 8
+sync_every = 30
+start = "court.toml"
+address = "127.0.0.1:7170"
+
+[input]
+actions = ["move", "accept"]
+players = 2
+recording = "run.toml"
+
+[input.keys]
+move = [
+    { negative = "S", positive = "W" },
+    { player = 1, negative = "Down", positive = "Up" },
+]
+accept = ["Enter", "Space"]
+
+# The menu is walked with the first player's move (up and down) and accept.
+[ui]
+y = "move"
+accept = "accept"
+start = "host"
+
+[ui.theme]
+normal = 0x8a8f98
+focus = 0xf2a53b
+pressed = 0xffffff

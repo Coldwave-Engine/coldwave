@@ -1,0 +1,22 @@
+# Swirl, the C# guide's live sample: six thousand motes, every one moved each step by C#
+# (swirl.cs). On the desktop that is .NET; exported for the web it is Fusion, the engine's
+# own C# compiler, and the guide plays it in the page. setup.luau places the motes once,
+# from the seed. Played by `frost` with C# (the `-csharp` download).
+#
+#   frost dev game.toml
+#   frost export web game.toml --out site
+title = "Swirl"
+scene = "scene.toml"
+scripts = ["setup.luau", "swirl.cs"]
+images = ["art/dot.png"]
+seed = 7
+
+[window]
+size = [960, 540]
+background = 0x0b0e13
+
+[tuning]
+count = { value = 6000, min = 100, max = 20000, step = 100 }
+
+[components]
+Mote = { spin = 0.0 }

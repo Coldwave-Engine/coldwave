@@ -1,0 +1,7 @@
+/* ui/theme.css */
+@theme {
+  --color-ink: #15171c;
+  --color-paper: #eceae6;
+  --color-accent: #f2a53b;
+  --spacing: 1;
+}

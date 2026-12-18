@@ -1,0 +1,18 @@
+{
+ "place": {
+  "hero": {
+   "x": 200,
+   "y": 166
+  }
+ },
+ "segments": [
+  {
+   "steps": 240
+  }
+ ],
+ "read": [
+  "hero.x",
+  "hero.y",
+  "lift.x"
+ ]
+}

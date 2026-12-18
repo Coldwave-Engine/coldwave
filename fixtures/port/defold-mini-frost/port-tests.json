@@ -1,0 +1,14 @@
+[
+ {"row": "BH1", "name": "the hero walks at its speed; right wins over left; the touched coin is taken, the coin with no collision object is not",
+  "from": "hero.script on_input/update/on_message; main.collection hero speed = 100; coins.collection coin2 has no collisionobject",
+  "game": "game.toml", "steps": 120, "expect": {"main.luau.coins": 1, "main.luau.x": ">240"}},
+ {"row": "IN2", "name": "left walks left at 100 a second",
+  "from": "game.input_binding KEY_LEFT, KEY_A -> left; hero.script velocity.x = -self.speed. One step later than Defold: physics steps before scripts",
+  "game": "game.toml", "input": "tests/left.toml", "steps": 40, "expect": {"main.luau.x": "~11.67"}},
+ {"row": "IN3", "name": "right wins when both are held",
+  "from": "game.input_binding KEY_RIGHT, KEY_D -> right; hero.script checks left, then right",
+  "game": "game.toml", "input": "tests/both.toml", "steps": 30, "expect": {"main.luau.x": ">100"}},
+ {"row": "PH1", "name": "no gravity moves the kinematic hero; it stays at its height",
+  "from": "game.project gravity_y = -600 pulls dynamic bodies only; hero.go COLLISION_OBJECT_TYPE_KINEMATIC",
+  "game": "game.toml", "input": "tests/still.toml", "steps": 60, "expect": {"main.luau.y": 40, "main.luau.x": 60}}
+]

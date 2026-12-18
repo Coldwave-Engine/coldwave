@@ -1,0 +1,9 @@
+@theme {
+  --color-ink: #0d1016;
+  --color-panel: #181c25;
+  --color-paper: #e9e4d8;
+  --color-accent: #f2a53b;
+  --color-good: #7fc97a;
+  --color-danger: #e0503c;
+  --spacing: 1;
+}

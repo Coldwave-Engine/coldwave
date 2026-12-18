@@ -1,0 +1,19 @@
+# Lamps that follow the Sky: fixtures/evening's hill, pillars and crates (its art, copied)
+# with two lamps that say `night = true`, under a Sky whose time a script moves from five
+# to eight in the evening. The lamps are out while the sun is up and come on as it goes
+# down, by the Sky alone: their `energy` stays as written. Shot at five and at eight.
+#
+#   frost run --headless --steps 180 --shot lamps.png fixtures/lamps/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["day.luau"]
+shots = [{ name = "day", step = 0 }, { name = "night", step = 180 }]
+replay = { steps = 180, checksum = "342394540184b9ce", engine = "0.0.1 r215" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x000000

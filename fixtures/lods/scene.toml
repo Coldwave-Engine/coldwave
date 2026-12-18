@@ -1,0 +1,113 @@
+# Posts along a road receding from the eye, each drawn at the level of detail its size in
+# the picture asks for, the far ones fading out past `[lods] far`; a lamp with one level.
+
+[camera]
+Transform = { x = 1.5, y = 1.6, z = 6 }
+Camera = { fov = 50 }
+
+[floor]
+Transform = { y = -0.05, z = -45, sx = 14, sy = 0.1, sz = 110 }
+Mesh = { file = "box", tint = 0x8a8478 }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.45 }
+
+[sun]
+Transform = { turn = { y = -35, x = -40 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.0, shadows = true, range = 20 }
+
+[post0]
+Transform = { x = -1.2, z = 0.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp0]
+Transform = { x = 4.0, z = -4.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post1]
+Transform = { x = -1.2, z = -8.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp1]
+Transform = { x = 4.0, z = -12.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post2]
+Transform = { x = -1.2, z = -16.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp2]
+Transform = { x = 4.0, z = -20.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post3]
+Transform = { x = -1.2, z = -24.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp3]
+Transform = { x = 4.0, z = -28.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post4]
+Transform = { x = -1.2, z = -32.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp4]
+Transform = { x = 4.0, z = -36.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post5]
+Transform = { x = -1.2, z = -40.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp5]
+Transform = { x = 4.0, z = -44.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post6]
+Transform = { x = -1.2, z = -48.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp6]
+Transform = { x = 4.0, z = -52.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post7]
+Transform = { x = -1.2, z = -56.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp7]
+Transform = { x = 4.0, z = -60.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post8]
+Transform = { x = -1.2, z = -64.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp8]
+Transform = { x = 4.0, z = -68.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post9]
+Transform = { x = -1.2, z = -72.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp9]
+Transform = { x = 4.0, z = -76.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post10]
+Transform = { x = -1.2, z = -80.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp10]
+Transform = { x = 4.0, z = -84.0 }
+Mesh = { file = "art/lamp.gltf" }
+
+[post11]
+Transform = { x = -1.2, z = -88.0 }
+Mesh = { file = "art/post.gltf" }
+
+[lamp11]
+Transform = { x = 4.0, z = -92.0 }
+Mesh = { file = "art/lamp.gltf" }

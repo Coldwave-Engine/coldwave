@@ -1,0 +1,20 @@
+# Spot lights: a dark floor with crates and pillars under three spots (a warm wide one
+# straight down, a cool narrow one from the side, a red one low across the floor) and
+# one point light, with almost no light that is everywhere, so each cone's edge, whole
+# within `inner` degrees and fading out by `outer`, is what the picture shows. The crate
+# and the pillar are fixtures/room's (written by its art/make.py), copied. Held natively
+# and in both web builds to the lit bound.
+#
+#   frost run --headless --steps 1 --shot spot.png fixtures/spot/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "lit", step = 0 }]
+replay = { steps = 60, checksum = "ab72eddfe3a3358d", engine = "0.0.1 r198" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x05060a

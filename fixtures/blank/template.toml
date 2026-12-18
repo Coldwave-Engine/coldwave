@@ -1,0 +1,2 @@
+# Makes this fixture a template of `frost new`. Not part of the game and not copied.
+about = "An empty game to start from: one square that moves with the arrow keys, and a project file with every key written out."

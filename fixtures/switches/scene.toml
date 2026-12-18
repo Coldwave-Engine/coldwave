@@ -1,0 +1,17 @@
+# A box turning under a sun, seen from the front and a little above.
+
+[camera]
+Transform = { x = 0, y = 1, z = 4, turn = { x = -12 } }
+Camera = { fov = 40 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = 30, x = -35 } }
+Light = { kind = "sun", color = 0xffffff, energy = 1 }
+
+[box]
+Transform = { x = 0, y = 0.5 }
+Mesh = { file = "box" }
+Spin = { rate = 45, axis_x = 0, axis_y = 1, axis_z = 0 }

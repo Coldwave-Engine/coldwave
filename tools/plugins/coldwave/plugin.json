@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "author": {
+    "name": "The Coldwave maintainers"
+  },
+  "description": "Make, play, test and export Coldwave games with frost: the engine's reference as skills.",
+  "homepage": "https://coldwave.sh",
+  "name": "coldwave",
+  "version": "0.5.0"
+}

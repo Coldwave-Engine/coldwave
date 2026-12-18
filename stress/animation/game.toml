@@ -1,0 +1,22 @@
+# Stress: 10,000 tweens and nothing else: each drives the x of an entity that has only a
+# `Transform`, so nothing is drawn and no script runs after the scene is made. What it
+# loads: the animation stage alone, which says what a tween costs apart from a sprite.
+#
+#   frost bench stress/animation/game.toml
+
+scene = "scene.toml"
+scripts = ["animation.luau"]
+# What the recorded game comes to: `frost test stress` plays it and requires this checksum.
+replay = { steps = 300, checksum = "90c70327fbc3cd62" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "96adf52839d87e6d"],
+]
+
+[window]
+size = [960, 540]
+background = 0x15171c
+
+[components]
+Stress = { count = 10000 }

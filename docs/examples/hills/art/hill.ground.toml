@@ -1,0 +1,6 @@
+# The yard's ground: hill.png's samples, 128 metres across x and z, black at `low` and
+# white at `high` metres above the Ground thing's own Transform y.
+heights = "hill.png"
+size = [128, 128]
+low = 0
+high = 6

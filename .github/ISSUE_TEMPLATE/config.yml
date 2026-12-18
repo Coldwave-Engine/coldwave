@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A security problem
+    url: https://github.com/Coldwave-Engine/coldwave/security/advisories/new
+    about: "Report it privately, never in a public issue (SECURITY.md)."
+  - name: The editor
+    url: https://github.com/Coldwave-Engine/coldwave-editor/issues
+    about: "A problem in Coldwave's editor goes to its own repository."

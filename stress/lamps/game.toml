@@ -1,0 +1,38 @@
+# Stress: shadows, the fourth of the 3D reference scenes. The street's houses (Kenney's
+# Fantasy Town Kit, CC0, kept in docs/examples/keepfall) on both sides of a road out to the far
+# plane under a low sun whose map is split into four cascades, two lanterns and a spot that
+# cast shadows into the atlas, and a cart that rolls past the first lantern. The camera stands
+# still for the first 150 steps, then walks down the road. What is measured is what the
+# shadows cost: the sun's cascades to the far end, the atlas, and what is kept from one
+# frame to the next while nothing moves in a light's reach (`frost_gfx`'s `kept.rs`).
+#
+#   frost bench --draw stress/lamps/game.toml
+#   python3 -I scripts/scoreboard --rows draw3d_lamps
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["lamps.luau"]
+models = [
+    "../../docs/examples/keepfall/art/town/wall.glb", "../../docs/examples/keepfall/art/town/wall-door.glb",
+    "../../docs/examples/keepfall/art/town/wall-window-shutters.glb", "../../docs/examples/keepfall/art/town/wall-wood.glb",
+    "../../docs/examples/keepfall/art/town/wall-wood-window-shutters.glb", "../../docs/examples/keepfall/art/town/roof-gable.glb",
+    "../../docs/examples/keepfall/art/town/tree.glb", "../../docs/examples/keepfall/art/town/tree-high.glb",
+    "../../docs/examples/keepfall/art/town/lantern.glb", "../../docs/examples/keepfall/art/town/cart.glb", "plane",
+]
+seed = 1
+replay = { steps = 300, checksum = "b0ab2805c6af5557", engine = "0.5.0 r559" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "d877d37f00d0742d"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1448], [300, 1800],
+]
+shots = [{ name = "still", step = 100 }, { name = "walking", step = 280 }]
+
+[window]
+size = [960, 540]
+background = 0x1a2230

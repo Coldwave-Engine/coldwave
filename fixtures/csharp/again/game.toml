@@ -1,0 +1,24 @@
+# A game loaded again in a program that does not start again: a web page's
+# `frost.reset()` and `frost.seek(0)`, or `frost` with the game's scripts compiled ahead of
+# time beside it. The script's static field is then what the game before left, where a
+# script compiled now starts anew, so the engine calls its `OnRestore` first, as after a put
+# back. `shown` is a cache of what the world shows, emptied only there: without that call
+# the game loaded again never sets the mark's width in its first 20 steps
+# (`crates/frost_cli/tests/web_csharp.rs` and `csharp_aot.rs` play it again to step 10).
+#
+#   frost run --headless --steps 70 --state fixtures/csharp/again/game.toml
+
+scene = "scene.toml"
+scripts = ["main.cs"]
+seed = 3
+replay = { steps = 70, checksum = "2776acfda723efdb", engine = "0.0.1 r452" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+
+[input]
+actions = ["none"]
+recording = [{ steps = 70 }]

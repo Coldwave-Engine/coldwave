@@ -1,0 +1,30 @@
+# The menus walked with keys: every action is all the way down or not at all. Down to
+# SETTINGS and in; the music up twice; the quality on twice; the sound off; the back
+# action, which leaves the focus on SETTINGS, where it was; up to PLAY.
+recording = [
+    { steps = 10 },
+    { steps = 2, move_y = -1 },
+    { steps = 8 },
+    { steps = 2, accept = 1 },
+    { steps = 8 },
+    { steps = 2, move_x = 1 },
+    { steps = 8 },
+    { steps = 2, move_x = 1 },
+    { steps = 8 },
+    { steps = 2, move_y = -1 },
+    { steps = 8 },
+    { steps = 2, move_x = 1 },
+    { steps = 8 },
+    { steps = 2, move_x = 1 },
+    { steps = 8 },
+    { steps = 2, move_y = -1 },
+    { steps = 8 },
+    { steps = 2, accept = 1 },
+    { steps = 8 },
+    { steps = 2, back = 1 },
+    { steps = 8 },
+    { steps = 2, move_y = 1 },
+    { steps = 8 },
+    { steps = 2, accept = 1 },
+    { steps = 10 },
+]

@@ -1,0 +1,49 @@
+#!/bin/bash
+# scripts/perf FROST OUT: the Performance page's measurements, into the folder OUT, which
+# `scripts/site_facts --perf OUT` reads into docs/site/facts.json.
+#
+# FROST is a release build (cargo build --release -p frost_cli). Before each run it waits
+# until the 1-minute load average is under 8 and writes the load beside the run: a busy
+# machine's numbers lie. Each scene three times with `frost bench --draw --json`, at the
+# game's own frame (960x540) and, for the 3D scenes, from a copy at 1920x1080 made beside
+# the game (so its paths to other games' files resolve) and removed after; then the time to
+# the first frame of the empty game, Cinder and Embers, five times each, cold (an empty
+# cook cache) and warm (the cache that run left). A minute or two on a quiet Mac.
+set -u
+F=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); OUT=$2
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p "$OUT"; T=$(mktemp -d)
+"$F" --version > "$OUT/version.txt"
+# The wall clock of one command, to the tenth of a millisecond: `real SECONDS`.
+WALL='import subprocess, sys, time; t = time.perf_counter(); subprocess.run(sys.argv[1:], capture_output=True); print(f"real {time.perf_counter() - t:.4f}")'
+# The 1-minute load average, as `uptime` prints it on macOS and Linux (scripts/verify's).
+load() { uptime | sed -e 's/.*load averages\{0,1\}: *//' -e 's/[ ,].*//'; }
+quiet() { while awk -v l="$(load)" 'BEGIN { exit !(l >= 8) }'; do echo "$(date +%T) waiting, load $(load)" >> "$OUT/waits.log"; sleep 20; done; }
+bench() {  # NAME GAME.toml
+    for i in 1 2 3; do
+        quiet; load > "$OUT/$1.$i.load"
+        "$F" bench --draw --json "$2" > "$OUT/$1.$i.json" 2> "$OUT/$1.$i.err"
+    done
+}
+for g in stress/meshes stress/office stress/figures stress/bodies stress/game stress/sprites stress/tilemap \
+         stress/interface demos/bunnymark demos/boids demos/pyramid fixtures/embers fixtures/platformer fixtures/crowd; do
+    bench "$(echo $g | tr / _)" $g/game.toml
+done
+for g in stress/meshes stress/office demos/pyramid fixtures/embers; do
+    c=$g-1080tmp; rm -rf "$c"; cp -R $g "$c"
+    # Not `sed -i`, whose argument BSD's sed and GNU's read differently.
+    sed -E 's/^size = \[960, 540\]/size = [1920, 1080]/' "$g/game.toml" > "$c/game.toml"
+    bench "$(echo $g | tr / _)_1080" "$c/game.toml"
+    rm -rf "$c"
+done
+for g in fixtures/empty/scene.toml fixtures/platformer/game.toml fixtures/embers/game.toml; do
+    n=$(dirname $g | tr / _)
+    for i in 1 2 3 4 5; do
+        quiet; c=$T/cache-$n-$i; mkdir -p "$c"
+        for k in cold warm; do
+            FROST_CACHE="$c" python3 -I -c "$WALL" "$F" run --headless --steps 1 --shot "$T/shot.png" $g >> "$OUT/$n.start.$k"
+        done
+        load >> "$OUT/$n.start.load"
+    done
+done
+rm -rf "$T"

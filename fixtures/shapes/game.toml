@@ -1,0 +1,17 @@
+# Shapes: rings, discs and lines drawn inside their rectangles with smooth edges. A
+# telegraph of a blast on a squashed floor (an ellipse ring, dashed), a pie wedge, a
+# fuse arc, dashed and turned kick lines, a ring grown by Scale, see-through and added
+# shapes, and a Rect drawn between two shapes on one layer to show the order holds.
+#
+#   frost run --headless --steps 1 --shot shapes.png fixtures/shapes/game.toml
+
+scene = "scene.toml"
+shots = [{ name = "shapes", step = 1 }]
+replay = { steps = 1, checksum = "7c9358e4e9bc1085", engine = "0.0.1 r100" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c

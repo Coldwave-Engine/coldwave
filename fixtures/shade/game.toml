@@ -1,0 +1,19 @@
+# The sun's shadows: crates and pillars on a floor under a low sun that says
+# `shadows = true`, one cascade around what the camera looks at, with a little light that
+# is everywhere so a shadow is dark and not black. The crate and the pillar are
+# fixtures/room's (written by its art/make.py), copied. Held natively and in both web
+# builds to the lit bound; every other game casts none and draws as it did.
+#
+#   frost run --headless --steps 1 --shot shade.png fixtures/shade/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "cast", step = 0 }]
+replay = { steps = 60, checksum = "23adbe6db491a91f", engine = "0.0.1 r198" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8

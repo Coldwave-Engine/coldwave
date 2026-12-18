@@ -1,0 +1,22 @@
+# The knight alone, seen from the front.
+
+[camera]
+Transform = { y = 1.0, z = 3.6, turn = { x = -4 } }
+Camera = { fov = 40 }
+
+[floor]
+Transform = { y = -0.05, sx = 12, sy = 0.1, sz = 6 }
+Mesh = { file = "box", tint = 0x5a6068 }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -40, x = -40 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 8 }
+
+[knight]
+Transform = { sx = 0.3, sy = 0.3, sz = 0.3, turn = { y = 20 } }
+Mesh = { file = "art/KnightCharacter.glb" }
+Tints = { list = "Armor = 0x3f6fb0" }
+Pose = { clip = "strike" }

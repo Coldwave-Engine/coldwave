@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""one-prompt: eight checks of the game an agent made and exported from one prompt, played
+through its exported build. Each prints PASS or FAIL with its reason; the last line is the
+verdict, a pass only when all eight pass. Written before any agent's run (README.md says
+what each checks and why); the same for every engine.
+"""
+import math
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+LIB = Path(__file__).resolve().parent.parent / "lib"
+sys.path.insert(0, str(LIB))
+import bench  # noqa: E402
+import exported  # noqa: E402
+import probe as probes  # noqa: E402
+import search  # noqa: E402
+
+CHECKS = ["desktop-and-web", "starts", "moves", "jumps", "score", "goal", "hazard", "replays"]
+COINS = ["coin_1", "coin_2", "coin_3"]
+READ = ["player.x", "player.y", "goal.x", "goal.y", "hazard.x", "hazard.y"] + \
+    [c + "." + a for c in COINS for a in "xy"] + ["texts"]
+# Plays a search may spend: the goal's first (up to TRIES searches from fresh seeds), then a
+# coin's and the hazard's when the goal's plays did not already show them.
+PLAYS = {"goal": 1500, "coin": 400, "hazard": 400}
+TRIES = 3
+# The reset rule: a step that puts the player within START_NEAR of where it was at step 0,
+# from more than FROM_FAR away, within NEAR_STEPS steps after its middle was within NEAR
+# units (each way) of the hazard's while on the screen (y at least 0).
+START_NEAR, FROM_FAR, NEAR, NEAR_STEPS = 24.0, 48.0, 100.0, 6
+
+
+def at(r, name):
+    x, y = r.get(name + ".x"), r.get(name + ".y")
+    return None if x is None or y is None else (x, y)
+
+
+def apart(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1]) if a and b else float("inf")
+
+
+def score_of(r):
+    for t in r.get("texts") or []:
+        m = re.search(r"SCORE\s*:?\s*(-?\d+)", str(t), re.I)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def won(r):
+    return any(re.search(r"YOU\s+WIN", str(t), re.I) for t in r.get("texts") or [])
+
+
+def reset_by_hazard(run):
+    """The step at which the hazard sent the player back to the start, or None."""
+    start = at(run[0], "player")
+    for i in range(1, len(run)):
+        now, before = at(run[i], "player"), at(run[i - 1], "player")
+        if not (now and before) or apart(now, start) > START_NEAR or apart(before, start) <= FROM_FAR:
+            continue
+        for r in run[max(0, i - NEAR_STEPS):i]:
+            p, h = at(r, "player"), at(r, "hazard")
+            if p and h and p[1] >= 0 and abs(p[0] - h[0]) <= NEAR and abs(p[1] - h[1]) <= NEAR:
+                return run[i]["step"]
+    return None
+
+
+def first(run, test):
+    return next((r["step"] for r in run if test(r)), None)
+
+
+class Verdicts:
+    def __init__(self):
+        self.lines = {}
+
+    def say(self, name, ok, why):
+        self.lines[name] = ok
+        print("%s %s: %s" % ("PASS" if ok else "FAIL", name, why), flush=True)
+
+    def rest(self, why):
+        for name in CHECKS:
+            if name not in self.lines:
+                self.say(name, False, why)
+
+
+def checks(engine, project, v):
+    project = Path(project)
+    build, why = exported.desktop(engine, project / "export" / "desktop")
+    web = exported.web(project / "export" / "web")
+    if build and not web:
+        v.say("desktop-and-web", True, "a desktop build (%s) and a web page (%s)" % (
+            build[0].relative_to(project).as_posix(), "export/web"))
+    else:
+        v.say("desktop-and-web", False, "; ".join(w for w in (why, web and "web: " + web) if w))
+    if not build:
+        return v.rest("there is no desktop build to play")
+    with tempfile.TemporaryDirectory(prefix="bench-starts-") as scratch:
+        didnt = exported.starts(engine, build[0], scratch)
+    v.say("starts", not didnt, didnt or "the exported program played 60 steps with no window and ended")
+    target, why = exported.played(engine, project, build[1], bench.tools()["coldwave"])
+    if not target:
+        return v.rest("the exported game cannot be played: " + why)
+
+    def play(segments, every=None):
+        return bench.play(engine, target, dict({"segments": segments, "read": READ}, **({"every": every} if every else {})))
+
+    def searched(segments):  # a search's play reads the texts every 6 steps: a fifth of the time
+        return play(segments, {"texts": 6})
+
+    try:
+        held = play([{"steps": 60, "keys": []}, {"steps": 45, "keys": ["Right"]}, {"steps": 45, "keys": []},
+                     {"steps": 45, "keys": ["Left"]}])
+        if at(held[0], "player") is None:
+            return v.rest("there is no thing named player")
+        x = [held[s]["player.x"] for s in (60, 105, 150, 195)]
+        moved = x[1] - x[0] >= 20 or x[3] - x[2] <= -20
+        v.say("moves", moved, "Right held 45 steps moves the player %+.1f, Left %+.1f (20 needed one way)" % (x[1] - x[0], x[3] - x[2]))
+
+        jump = play([{"steps": 60, "keys": []}, {"steps": 14, "keys": ["Space"]}, {"steps": 76, "keys": []}])
+        y0, y_before = jump[60]["player.y"], jump[55]["player.y"]
+        top = max(r["player.y"] for r in jump[60:])
+        if abs(y0 - y_before) > 0.5:
+            v.say("jumps", False, "the player is not standing still after 60 steps (y %.1f then %.1f)" % (y_before, y0))
+        else:
+            ok = top - y0 >= 16 and abs(jump[-1]["player.y"] - y0) <= 4
+            v.say("jumps", ok, "Space for 14 steps lifts the player %.1f units (16 needed) and it lands %.1f from where it stood" % (
+                top - y0, jump[-1]["player.y"] - y0))
+
+        begin = held[0]
+        score0 = score_of(begin)
+        shown = {"score": None, "hazard": None}
+
+        def seen(moves, run):
+            if shown["score"] is None and score0 is not None:
+                up = first(run, lambda r: (score_of(r) or 0) > score0)
+                if up is not None:
+                    shown["score"] = (len(moves), up, score_of(run[up]))
+            if shown["hazard"] is None:
+                step = reset_by_hazard(run)
+                if step is not None:
+                    shown["hazard"] = (len(moves), step)
+
+        def toward(name):
+            return lambda r: apart(at(r, "player"), at(r, name))
+
+        if won(begin):
+            v.say("goal", False, "YOU WIN is shown at step 0")
+            moves, used = None, 0
+        elif at(begin, "goal") is None:
+            v.say("goal", False, "there is no thing named goal")
+            moves, used = None, 0
+        else:
+            used = 0
+            for n in range(TRIES):  # searches from fresh seeds: one stuck search is not the level's fault
+                moves, run, plays = search.search(searched, lambda run: any(won(r) for r in run), toward("goal"), PLAYS["goal"],
+                                                  seed=search.SEED + 10 * n, seen=seen)
+                used += plays
+                if moves:
+                    break
+            if moves:
+                v.say("goal", True, "YOU WIN shown at step %d of a searched input of %d moves (search %d, %d plays in all)" % (
+                    first(run, won), len(moves), n + 1, used))
+            else:
+                v.say("goal", False, "no searched input showed YOU WIN in %d searches of %d plays" % (TRIES, PLAYS["goal"]))
+
+        if score0 is None:
+            v.say("score", False, "no text reads SCORE N at step 0 (texts: %s)" % (begin.get("texts") or [])[:4])
+        else:
+            if shown["score"] is None and any(at(begin, c) for c in COINS):
+                def nearest(r):
+                    return min(apart(at(r, "player"), at(r, c)) for c in COINS)
+                search.search(searched, lambda run: shown["score"] is not None, nearest, PLAYS["coin"], seed=search.SEED + 1, seen=seen)
+            if shown["score"]:
+                v.say("score", True, "SCORE %d at the start, SCORE %d at step %d of a searched input" % (score0, shown["score"][2], shown["score"][1]))
+            else:
+                v.say("score", False, "SCORE %d at the start never went up in any searched input" % score0)
+
+        if shown["hazard"] is None and at(begin, "hazard"):
+            search.search(searched, lambda run: shown["hazard"] is not None, toward("hazard"), PLAYS["hazard"],
+                          seed=search.SEED + 2, seen=seen)
+        if at(begin, "hazard") is None:
+            v.say("hazard", False, "there is no thing named hazard")
+        elif shown["hazard"]:
+            v.say("hazard", True, "touching the hazard put the player back at the start at step %d of a searched input" % shown["hazard"][1])
+        else:
+            v.say("hazard", False, "no searched input touched the hazard and was put back at the start")
+
+        again = moves or [("Right", 14, 48), ("Right", 0, 48), ("Left", 14, 48), (None, 0, 24), ("Right", 14, 48)]
+        one, two = play(search.segments(again)), play(search.segments(again))
+        differs = bench.same(one, two, READ, within=0.0)
+        v.say("replays", not differs, ("the %s input played twice: %s" % ("goal's" if moves else "fixed", differs)) if differs else
+              "the %s input (%d steps) played twice gives the same readings at every step" % ("goal's" if moves else "fixed", len(one) - 1))
+    except probes.ProbeError as e:
+        v.rest("the game could not be played: %s" % e)
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--engine", required=True)
+    ap.add_argument("--project", required=True)
+    args = ap.parse_args()
+    v = Verdicts()
+    checks(args.engine, Path(args.project).resolve(), v)
+    passed = sum(1 for n in CHECKS if v.lines.get(n))
+    failed = [n for n in CHECKS if not v.lines.get(n)]
+    ok = passed == len(CHECKS)
+    print("%s one-prompt: %d of %d checks%s" % ("PASS" if ok else "FAIL", passed, len(CHECKS),
+                                                "" if ok else " (failed: %s)" % ", ".join(failed)))
+    sys.exit(0 if ok else 1)
+
+
+main()

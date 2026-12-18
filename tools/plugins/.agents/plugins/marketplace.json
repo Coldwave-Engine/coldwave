@@ -1,0 +1,20 @@
+{
+  "interface": {
+    "displayName": "Coldwave"
+  },
+  "name": "coldwave",
+  "plugins": [
+    {
+      "category": "Productivity",
+      "name": "coldwave",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./coldwave",
+        "source": "local"
+      }
+    }
+  ]
+}

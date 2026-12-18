@@ -1,0 +1,26 @@
+[package]
+name = "frost_ui"
+description = "Coldwave layer 3: menus and controls as entities, laid out and driven by actions."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[features]
+# A game's screens (UI 2) run by the engine: `screens/`.
+screens = []
+# The screens' errors in whole sentences, for the tools (`frost`): a shipped player says
+# which screen stopped and leaves the why to `frost`, which computes the same game.
+sentences = ["screens"]
+# What only the protocol asks of the interface (`Ui::under`: the node a press of the
+# pointer is on, for `blame.input`). A player is built without it, so its code is the same
+# bytes with or without these functions (`frost_remote`'s `protocol` turns it on).
+asks = []
+
+[dependencies]
+frost_core = { path = "../frost_core" }
+frost_profile = { path = "../frost_profile" }
+
+[lints]
+workspace = true

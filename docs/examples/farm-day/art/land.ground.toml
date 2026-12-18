@@ -1,0 +1,7 @@
+# The farm's ground: 320 metres a side, a level yard in the middle and hills behind it.
+# art/make.py writes the heights and the two pictures it is drawn in.
+heights = "land.png"
+size = [320, 320]
+low = 0
+high = 24
+layers = [{ image = "meadow.png", tile = 37 }, { image = "ridge.png", tile = 29, slope = [7, 16] }]

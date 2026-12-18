@@ -1,0 +1,135 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.5.0"
+edition = "2021"
+license-file = "LICENSE"
+publish = false
+repository = "https://github.com/Coldwave-Engine/coldwave"
+
+# winit 0.30.13 and two iOS commits, in our fork: a new window is made in the connected scene,
+# without which iOS 27 starts no game (rust-windowing/winit#4723, not yet released) and
+# a game on its side is told an upright phone's safe area.
+# Drop this when a winit release has both. DEPS.md has the assessment.
+[patch.crates-io]
+# android-activity 0.6.1 with one fix to its GameActivity glue: a Java callback that waits for
+# android_main when it returns no longer waits for ever, so a game that ends is finished
+# (rust-mobile/android-activity#261). Drop this when a release has it.
+android-activity = { git = "https://github.com/joydle/android-activity", rev = "9b77b9df95f42b1a03660bba492da59df0260658" }
+winit = { git = "https://github.com/joydle/winit", rev = "6cba6f7fb5ba1b0fec5581937b9ea0c64249e9fa" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Our code builds unoptimised with line tables; dependencies build optimised (DISCIPLINE 11).
+# Our crates at opt-level 1, with debug assertions and overflow checks as ever: measured on
+# 8 Dec 2026 (M4 Max), Cinder's 3,509 recorded steps took 1.52 s at 0 and 0.46 s at 1 (0.47
+# at 2); the gate's replay-heavy tests (every fixture played, put back, shot, paged)
+# 2,412 s of test time at 0 and 197 s at 1; and the tests built again after a one-line
+# change to frost_ui in 84 and 94 s at 0, 33 and 30 s at 1 (less code to write and link).
+# Every recorded game comes to the same checksum: floating point is the same bits at any
+# level, in Rust and in the C and C++ (built with no fused multiply-add, at 1 now where
+# their build scripts raised 0 to 2).
+# And with no debug info: a panic still says its file and line, a backtrace names its
+# functions without theirs (`CARGO_PROFILE_DEV_DEBUG=line-tables-only` gives them back for
+# one build). With line tables, macOS keeps every object file of every compile beside what
+# it made (cargo's split-debuginfo "unpacked"), a folder of hundreds of thousands that every
+# rustc reads (`tidy` in scripts/verify); with none it keeps none. Measured on 9 Dec 2026 in
+# two new build folders: the workspace's tests built in 336 s with line tables and 166 s
+# without, then again after a one-line change to frost_render, four times, in 81, 73, 88
+# and 82 s against 73, 61, 72 and 32 s, the first folder 35,919 objects larger by then; in
+# a worktree's folder of 173,907, 138 to 176 s.
+[profile.dev]
+opt-level = 1
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+# The mixer works out 48,000 moments for each second of sound, and `frost test` listens
+# to every recorded game: unoptimised, that was a sixth of the time `frost test` takes.
+# It is built as the dependencies above are.
+[profile.dev.package.frost_audio]
+opt-level = 3
+
+# What a game ships as, on every target (`frost export`): smallest first. It unwinds: an
+# engine call's error crosses Rust frames on its way to a script's `pcall`, and with
+# `panic = "abort"` Rust ends the program there. The player aborts on a panic itself.
+[profile.ship]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# What a game with no Luau ships as (no script, or every script C#): `ship`, the packages
+# below too, with panics aborting. Only Luau's errors cross Rust frames, and the player
+# aborts on a panic of its own after its hook has said it, so nothing else unwinds. The
+# tables and landing pads unwinding needs, measured 13 Dec 2026 on the empty game: 149 kB
+# of its WebGL2 player with gzip (9 %), 60 kB of its WebGPU one (7 %), 713 kB of its macOS
+# player (16 %). `frost export` and `scripts/release` choose it by the player's features:
+# one without `script`.
+[profile.ship-abort]
+inherits = "ship"
+panic = "abort"
+
+# But for what draws: the world's columns, the renderer and the graphics device are where
+# a frame's time on the processor goes, and built smallest they take nearly twice as long.
+# Night City (87,329 things) in a page, 300 recorded frames: the draw 40.2 ms with all
+# of it smallest, 23.3 ms with these three at 2, 22.4 ms with everything at 3; these three
+# cost 65 kB of the WebGPU player's download with gzip and 84 kB of the WebGL2 one's,
+# everything at 3 would cost 320 and 610. Level 3 for the three measured the same as 2.
+[profile.ship.package.frost_core]
+opt-level = 2
+
+[profile.ship.package.frost_gfx]
+opt-level = 2
+
+[profile.ship.package.frost_render]
+opt-level = 2
+
+# And for what reads a game's pictures: a shipped game's are packed as PNG, and a page
+# unpacks every one in its first frame on one thread. A large 3D game's first picture in a page
+# waited 5.5 s less with these two at 2 (18.7 s to 13.2 s), for 2 kB of the download.
+[profile.ship.package.frost_assets]
+opt-level = 2
+
+[profile.ship.package.miniz_oxide]
+opt-level = 2
+
+# And for what steps a game: Luau's interpreter (built by `mlua-sys`), the binding and
+# the host its every call goes through, the animator, the interface and the physics.
+# Built smallest, a shipped game stepped at half the speed `frost bench` (a release
+# build) says it has. `frost` built with this profile, cycles a step with nothing drawn
+# (`/usr/bin/time -l`, M4 Max), all smallest and with these six at 2: stress/scripted
+# 23.6M and 10.9M, stress/game 2.38M and 1.05M, demos/bunnymark 1.38M and 0.52M,
+# stress/sprites/50k.toml (tweens alone) 6.78M and 4.54M, stress/interface 0.256M and
+# 0.183M, stress/bodies 3.66M and 3.26M: what a release build takes, within a tenth. A
+# game with a script pays 436 kB of its native player (5.60 MB to 6.04) and 112 kB of
+# its WebGPU download with gzip (1.214 MB to 1.326; WebGL2 114 kB); the physics 64 kB
+# and 21 kB more, the interface 33 kB and 4 kB. The empty game, which the size budgets
+# hold, has none of the six and is the same to the byte.
+[profile.ship.package.mlua-sys]
+opt-level = 2
+
+[profile.ship.package.mlua]
+opt-level = 2
+
+[profile.ship.package.frost_script]
+opt-level = 2
+
+[profile.ship.package.frost_anim]
+opt-level = 2
+
+[profile.ship.package.frost_ui]
+opt-level = 2
+
+[profile.ship.package.frost_physics]
+opt-level = 2

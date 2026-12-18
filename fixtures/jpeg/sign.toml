@@ -1,0 +1,16 @@
+# A JPEG picture as a sprite: art/sign.jpeg, a grey JPEG (light bars on dark, a white
+# block in its top left corner), drawn once as it is and once at twice its size, tinted.
+#
+#   frost run --headless --steps 1 --shot sign.png fixtures/jpeg/sign.toml
+
+scene = "sign-scene.toml"
+seed = 1
+shots = [{ name = "sign", step = 1 }]
+replay = { steps = 1, checksum = "78513ca424df5c6d", engine = "0.0.1 r291" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x202838

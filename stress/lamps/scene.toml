@@ -1,0 +1,35 @@
+# The scene is the camera, a low sun with four cascades, the light that is everywhere, the
+# ground, the lights that cast into the atlas and the cart that moves; the script makes the
+# houses, the trees and the lanterns' posts as the game is loaded.
+[camera]
+Transform = { x = 0, y = 3.2, z = 8, turn = { x = -6 } }
+Camera = { fov = 65, far = 300 }
+
+[sun]
+Transform = { turn = { y = 35, x = -28 } }
+Light = { kind = "sun", color = 0xffe2b8, energy = 1.1, shadows = true, range = 40, cascades = 4 }
+
+[air]
+Light = { kind = "ambient", color = 0x5a6c96, energy = 0.3 }
+
+[ground]
+Transform = { z = -120, sx = 60, sz = 300 }
+Mesh = { file = "plane", tint = 0x6f6a5e }
+
+# Two lanterns' lamps and a spot over the road, each casting into the atlas.
+[lamp_west]
+Transform = { x = -3.2, y = 2.9, z = -2 }
+Light = { kind = "point", color = 0xffc070, energy = 2.5, range = 9, shadows = true }
+
+[lamp_east]
+Transform = { x = 3.2, y = 2.9, z = -14 }
+Light = { kind = "point", color = 0xffc070, energy = 2.5, range = 9, shadows = true }
+
+[spot]
+Transform = { x = 0, y = 6, z = -24, turn = { x = -70 } }
+Light = { kind = "spot", color = 0xd8e4ff, energy = 4, range = 14, inner = 20, outer = 32, shadows = true }
+
+# Rolls along the road past the west lantern, there and back.
+[cart]
+Transform = { x = -1.5, y = 0, z = 4, sx = 2, sy = 2, sz = 2 }
+Mesh = { file = "../../docs/examples/keepfall/art/town/cart.glb" }

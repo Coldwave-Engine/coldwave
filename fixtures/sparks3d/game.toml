@@ -1,0 +1,19 @@
+# The particles fixture in 3D: a fountain of specks beside a pillar and a ring that bursts
+# behind it. A speck is the engine's `speck`, a square turned to face the camera, drawn
+# unlit in its colour with the meshes, so the pillar hides the specks behind it. The
+# specks are drawn from each Burst's seed and age and are in no world.
+#
+#   frost run --headless --steps 60 --shot sparks3d.png fixtures/sparks3d/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["sparks.luau"]
+shots = [{ name = "flying", step = 40 }, { name = "falling", step = 100 }]
+replay = { steps = 180, checksum = "e6fbac3748b65cfb", engine = "0.0.1 r210" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x101420

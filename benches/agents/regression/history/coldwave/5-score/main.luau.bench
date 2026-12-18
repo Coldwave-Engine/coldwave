@@ -1,0 +1,118 @@
+-- Hop's rules: the lift slides, the hero runs and jumps against the level's boxes, and
+-- coins are taken. What the game remembers is in components and in `state`.
+
+local RUN = 240 -- units a second
+local JUMP = 540 -- the jump's starting speed, units a second
+local GRAVITY = 1400 -- units a second, each second
+local START_X, START_Y = 80, 56
+
+state.score = state.score or 0
+state.elapsed = state.elapsed or 0
+
+-- A box's middle and half sizes.
+local function box(e)
+    return get(e, "Transform", "x"), get(e, "Transform", "y"), get(e, "Rect", "w") / 2, get(e, "Rect", "h") / 2
+end
+
+local function overlaps(ax, ay, aw, ah, bx, by, bw, bh)
+    return math.abs(ax - bx) < aw + bw and math.abs(ay - by) < ah + bh
+end
+
+local function slide_lifts(dt)
+    for _, lift in each("Lift", "Transform") do
+        local from, to = get(lift, "Lift", "from"), get(lift, "Lift", "to")
+        local dir = get(lift, "Lift", "dir")
+        local x = get(lift, "Transform", "x") + dir * get(lift, "Lift", "speed") * dt
+        if x >= to then
+            x, dir = to, -1
+        elseif x <= from then
+            x, dir = from, 1
+        end
+        set(lift, "Lift", "dir", dir)
+        set(lift, "Transform", "x", x)
+    end
+end
+
+-- Whether feet that were at `before` and are now at `after` came down onto `top`.
+local function comes_down_on(top, before, after)
+    return before > top and after <= top
+end
+
+local function move_hero(hero, dt)
+    local x, y, hw, hh = box(hero)
+    local vy = get(hero, "Hero", "vy")
+    local grounded = get(hero, "Hero", "grounded") == 1
+
+    if grounded and input.just_pressed("jump") then
+        vy = JUMP
+    end
+
+    -- Across, then stopped by solid boxes.
+    x = math.clamp(x + input.get("move_x") * RUN * dt, hw, 960 - hw)
+    for _, solid in each("Solid") do
+        local sx, sy, sw, sh = box(solid)
+        if overlaps(x, y, hw, hh, sx, sy, sw, sh) then
+            x = if x < sx then sx - sw - hw else sx + sw + hw
+        end
+    end
+
+    -- Up and down, then stopped by solid boxes and caught by one-way platforms.
+    vy -= GRAVITY * dt
+    local was_bottom = y - hh
+    y += vy * dt
+    grounded = false
+    for _, solid in each("Solid") do
+        local sx, sy, sw, sh = box(solid)
+        if overlaps(x, y, hw, hh, sx, sy, sw, sh) then
+            local top, bottom = sy + sh, sy - sh
+            y, grounded = if vy <= 0 then top + hh else bottom - hh, vy <= 0
+            vy = 0
+        end
+    end
+    for _, platform in each("OneWay") do
+        local px, py, pw, ph = box(platform)
+        local top = py + ph
+        if vy <= 0 and math.abs(x - px) < hw + pw and comes_down_on(top, was_bottom, y - hh) then
+            y, vy, grounded = top + hh, 0, true
+        end
+    end
+
+    -- Fallen off the screen: back to the start.
+    if y < -100 then
+        x, y, vy = START_X, START_Y, 0
+    end
+
+    set(hero, "Transform", "x", x)
+    set(hero, "Transform", "y", y)
+    set(hero, "Hero", "vy", vy)
+    set(hero, "Hero", "grounded", if grounded then 1 else 0)
+end
+
+local function take_coins(hero)
+    local x, y, hw, hh = box(hero)
+    for _, coin in each("Coin") do
+        local cx, cy, cw, ch = box(coin)
+        if overlaps(x, y, hw, hh, cx, cy, cw, ch) then
+            state.score += 1
+            despawn(coin)
+        end
+    end
+end
+
+local function show_score()
+    local text = find("score_text")
+    if text then
+        set(text, "Text", "text", "SCORE " .. state.score)
+    end
+end
+
+function step(dt)
+    state.elapsed += 1
+    slide_lifts(dt)
+    local hero = find("hero")
+    if hero then
+        move_hero(hero, dt)
+        take_coins(hero)
+    end
+    show_score()
+end

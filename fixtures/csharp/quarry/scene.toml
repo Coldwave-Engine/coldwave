@@ -1,0 +1,26 @@
+# A bowl 16 across with a wall in it, seen from above one side; the rocks are spawned by
+# Quarry.cs.
+
+[camera]
+Transform = { x = 0, y = 11, z = 14, turn = { x = -38 } }
+Camera = { fov = 60 }
+
+[tally]
+Tally = {}
+
+[bowl]
+Transform = {}
+Mesh = { file = "art/bowl.gltf" }
+Collider = { shape = "mesh" }
+
+# A sensor over the middle: the questions do not see it.
+[zone]
+Transform = { x = 0, y = 1, z = 0 }
+Collider = { w = 2, h = 2, d = 2, sensor = true }
+
+[air]
+Light = { kind = "ambient", color = 0x5a6478, energy = 0.4 }
+
+[sun]
+Transform = { turn = { y = 30, x = -50 } }
+Light = { kind = "sun", color = 0xffe2b0, energy = 0.9 }

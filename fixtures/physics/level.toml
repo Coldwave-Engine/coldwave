@@ -1,0 +1,84 @@
+# The physics fixture's one scene, on a 640 by 360 frame. The ground, the walls, the
+# ledge and the platform are one tilemap: `#` and `=` are solid and `-` is a platform that
+# is solid from above only. main.luau drops 200 crates into the bin on the right.
+
+[level]
+Transform = { x = 0, y = 0 }
+TileCollider = { solid = "#=", one_way = "-" }
+
+[level.Tilemap]
+image = "art/tiles.png"
+legend = "#-="
+rows = """
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#......................................#
+#....-----.......========..............#
+#................########..............#
+#................########..............#
+#================########==============#
+########################################
+"""
+
+# The way up to the ledge: a triangle 96 along and 48 up, and a bar drawn along its face.
+[ramp]
+Transform = { x = 176, y = 32 }
+Collider = { shape = "polygon", points = "0,0 96,0 96,48" }
+
+[ramp_face]
+Transform = { x = 224.9, y = 54.2 }
+Rotation = { angle = 26.565 }
+Rect = { w = 107.3, h = 4, color = 0x8b93a7 }
+
+# The character: a capsule that main.luau walks by the recorded input.
+[hero]
+Transform = { x = 40, y = 52.5 }
+Rect = { w = 12, h = 24, color = 0xf2364b, layer = 2 }
+Collider = { shape = "capsule", w = 12, h = 24 }
+Mover = {}
+Hero = {}
+
+# What the hero starts on: a cart that goes from side to side and carries it.
+[cart]
+Transform = { x = 40, y = 36 }
+Rect = { w = 32, h = 8, color = 0x29adff, layer = 1 }
+Collider = { w = 32, h = 8 }
+Body = { kind = "kinematic", vx = 30.0 }
+
+# Seen by the hero as it passes along the ledge.
+[gate]
+Transform = { x = 336, y = 104 }
+Rect = { w = 4, h = 48, color = 0xffec27 }
+Collider = { sensor = true, w = 4, h = 48 }
+
+# Seen by every crate that reaches the bottom of the bin. It looks at layer 2 only,
+# which the crates are on.
+[pit]
+Transform = { x = 512, y = 40 }
+Collider = { sensor = true, w = 224, h = 16, mask = 2 }
+
+# A bar that goes from side to side through the crates. Kinematic: it moves by the
+# velocity main.luau gives it and nothing pushes it back.
+[paddle]
+Transform = { x = 512, y = 100 }
+Rect = { w = 48, h = 8, color = 0x29adff, layer = 1 }
+Collider = { w = 48, h = 8 }
+Body = { kind = "kinematic", vx = 40.0 }
+
+# What the script counts, for a test, an editor or an agent to read.
+[tally]
+Tally = {}

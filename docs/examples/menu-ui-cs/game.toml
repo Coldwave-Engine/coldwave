@@ -1,0 +1,54 @@
+# The menu-ui example with its script in C#, played by `frost` with C# (the `-csharp` download).
+# The interface guide's game: a menu laid out by the engine (a stack of a button, a
+# slider, a choice and a toggle), a health bar, and a line cut short with an ellipsis,
+# all at a design height of 180 that is drawn at the frame's height.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 120 --shot shot.png game.toml
+scene = "menu.toml"
+scripts = ["menu.cs"]
+seed = 1
+shots = [{ name = "menu", step = 120 }]
+replay = { steps = 120, checksum = "708454886b7e2d5a", engine = "0.0.1 r498" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[input]
+actions = ["move_x", "move_y", "accept", "back"]
+# Down to the slider, right twice, down to the choice, accept, up to the top, accept.
+recording = [
+    { steps = 20 },
+    { steps = 2, move_y = -1 }, { steps = 10 },
+    { steps = 2, move_x = 1 }, { steps = 10 },
+    { steps = 2, move_x = 1 }, { steps = 10 },
+    { steps = 2, move_y = -1 }, { steps = 10 },
+    { steps = 2, accept = 1 }, { steps = 10 },
+    { steps = 2, move_y = 1 }, { steps = 4 }, { steps = 2, move_y = 1 }, { steps = 10 },
+    { steps = 2, accept = 1 }, { steps = 20 },
+]
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, "PadLeftX"]
+move_y = [{ negative = "Down", positive = "Up" }, "PadLeftY"]
+accept = ["Enter", "Space", "PadA"]
+back = ["Escape", "PadB"]
+
+# The actions that drive the interface, the node a menu opens on, and the design height:
+# every node and text with Screen is laid out in units of a 180-high frame.
+[ui]
+fit = 180
+x = "move_x"
+y = "move_y"
+accept = "accept"
+back = "back"
+start = "play"
+
+[ui.theme]
+normal = 0x8a8f98
+focus = 0xf2a53b
+pressed = 0xffffff

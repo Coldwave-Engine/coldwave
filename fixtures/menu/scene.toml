@@ -1,0 +1,106 @@
+# A title menu and a settings menu. Every entity here is a node: the engine lays them
+# out, so no Transform says where anything is. A text is as big as its words and a
+# menu as big as its buttons: only the buttons have a size written.
+
+[title]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 1, dy = -6 }
+Text = { text = "LANTERN", size = 2, color = 0xe8e6e3 }
+# A rule under the title, from side to side of the frame less 16 units at each end.
+[rule]
+Transform = {}
+Screen = {}
+Node = { h = 2 }
+Anchor = { stretch_x = true, dx = 16, y = 1, dy = -30 }
+Rect = { color = 0x2b3140 }
+[status]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 0, dy = 8 }
+Text = { text = "", color = 0x8a8f98 }
+
+# The title menu. PLAY is where the focus starts, as the project file says. A button
+# reads what its own `Text` says.
+[main]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { dy = -8 }
+Stack = { gap = 4, pad = 4 }
+Rect = { color = 0x1c1f27, layer = 9 }
+[play]
+Transform = {}
+Screen = {}
+Node = { parent = "main", order = 1, w = 120, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "PLAY", color = 0x15171c, layer = 11 }
+Button = { event = "play" }
+[open]
+Transform = {}
+Screen = {}
+Node = { parent = "main", order = 2, w = 120, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "SETTINGS", color = 0x15171c, layer = 11 }
+Button = { event = "open" }
+[quit]
+Transform = {}
+Screen = {}
+Node = { parent = "main", order = 3, w = 120, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "QUIT", color = 0x15171c, layer = 11 }
+Button = { event = "quit", off = true }
+
+# The settings menu, hidden until SETTINGS is used. The back action anywhere in it
+# sends `done`, which is also what its BACK button sends.
+[settings]
+Transform = {}
+Screen = {}
+Node = { shown = false, back = "done" }
+Anchor = { dy = -8 }
+Stack = { gap = 4, pad = 4 }
+Rect = { color = 0x1c1f27, layer = 9 }
+[music]
+Transform = {}
+Screen = {}
+Node = { parent = "settings", order = 1, w = 120, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "MUSIC", color = 0x15171c, layer = 11 }
+Slider = { value = 0.5, step = 0.1, event = "music", fill = "music_fill" }
+# The fill: from the slider's left, two units clear at each end and under the word.
+[music_fill]
+Transform = {}
+Screen = {}
+Node = { parent = "music", h = 3 }
+Anchor = { x = 0, y = 0, dx = 2, dy = 2 }
+Rect = { color = 0x15171c, layer = 11 }
+# A choice writes the option it stands on into its own text.
+[quality]
+Transform = {}
+Screen = {}
+Node = { parent = "settings", order = 2, w = 120, h = 24 }
+Rect = { layer = 10 }
+Text = { color = 0x15171c, layer = 11 }
+Choice = { options = "LOW|MEDIUM|HIGH", event = "quality" }
+[sound]
+Transform = {}
+Screen = {}
+Node = { parent = "settings", order = 3, w = 120, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "SOUND", color = 0x15171c, layer = 11 }
+Toggle = { on = true, event = "sound", mark = "sound_tick" }
+[sound_tick]
+Transform = {}
+Screen = {}
+Node = { parent = "sound", w = 8, h = 8 }
+Anchor = { x = 1, dx = -8 }
+Rect = { color = 0x15171c, layer = 11 }
+[done]
+Transform = {}
+Screen = {}
+Node = { parent = "settings", order = 4, w = 120, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "BACK", color = 0x15171c, layer = 11 }
+Button = { event = "done" }

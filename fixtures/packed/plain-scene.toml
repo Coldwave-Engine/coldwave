@@ -1,0 +1,14 @@
+[camera]
+Transform = { x = 0, y = 2.2, z = 3.6, turn = { x = -24 } }
+Camera = { fov = 50 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.45 }
+
+[sun]
+Transform = { turn = { y = 35, x = -50 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 0.8 }
+
+[box]
+Transform = { turn = { y = -18 } }
+Mesh = { file = "art/both.gltf" }

@@ -1,0 +1,41 @@
+# The 3D physics fixture: 160 boxes, balls, capsules and cylinders of the 3D simulation
+# (Jolt) drop into a pit, turned at random, tumble and stack, while a lift rises through
+# the pile and a sensor counts what falls past it. The renderer knows only 2D, so it
+# draws the pit from the side: each thing a rectangle at its `Transform.x` and `.y`,
+# whatever its `z` and its turn. Its replay checksum holds every body's place, turn
+# and speed in 3D, so it is the test that 3D physics is the same on every run, on every
+# machine and in a browser.
+#
+#   frost dev fixtures/space/game.toml
+#   frost run --headless --steps 600 --shot space.png fixtures/space/game.toml
+
+space = "3d"
+scene = "level.toml"
+scripts = ["main.luau"]
+seed = 3
+shots = [{ name = "falling", step = 40 }, { name = "end", step = 600 }]
+replay = { steps = 600, checksum = "9b3a96c8c4590166", engine = "0.0.1 r127" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "0b43cfd3f01388a3"], [512, "fb356a7d9c9889dc"],
+]
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Thing = {}
+# What main.luau counts: contacts begun so far, things that fell past the sensor, and
+# how many times the lift turned round; and what a ray down the middle of the pit met
+# last: how high, and the up part of the way its surface faces.
+Tally = { contacts = 0, past = 0, turns = 0, top = 0.0, facing = 0.0 }
+
+# A 3D game's physics: a world unit is a metre, gravity has three sides (y is up, z
+# towards the viewer), and collisions are looked for once a step: all as written, and
+# all as a 3D game has them when the table leaves them out.
+[physics]
+gravity = [0, -9.81, 0]
+unit = 1
+substeps = 1

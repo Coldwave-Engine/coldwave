@@ -1,0 +1,71 @@
+# The yard of scene.toml with shadows: the lamp and the torch cast them, from a crate's
+# collider (a box), a barrel's picture where it is not clear (its alpha, round at its ends)
+# and a brick wall's solid tiles (its TileCollider, joined into long edges). A thing lights
+# its own pixels; its shadow starts where the light leaves it.
+
+[yard]
+Transform = { x = 0, y = 0 }
+
+[yard.Tilemap]
+image = "art/tiles.png"
+tile = 16
+legend = "fcb"
+layer = 0
+rows = """
+bbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbb
+ffffffffffffffffffff
+ffffccccffffffffffff
+ffffccccffffffcccfff
+ffffffffffffffcccfff
+fffffffffffffffffff.
+ffffffffffffffffffff
+ffccccffffffffffffff
+ffccccffffffffffffff
+ffffffffffffffffffff
+ffffffffffffffffffff
+"""
+
+[wall]
+Transform = { x = 224, y = 32 }
+TileCollider = { solid = "b" }
+Occluder = {}
+
+[wall.Tilemap]
+image = "art/tiles.png"
+tile = 16
+legend = "fcb"
+layer = 1
+rows = """
+b...
+b...
+b...
+bbbb
+"""
+
+[crate]
+Transform = { x = 120, y = 72 }
+Sprite = { image = "art/crate.png", w = 24, h = 24, layer = 1 }
+Collider = { shape = "box", w = 24, h = 24 }
+Occluder = {}
+
+[barrel]
+Transform = { x = 210, y = 110 }
+Sprite = { image = "art/barrel.png", w = 20, h = 24, layer = 1 }
+Occluder = { shape = "alpha" }
+
+[lamp]
+Transform = { x = 100, y = 100 }
+Light = { color = 0xffc070, energy = 1.6, range = 96, to = 1, shadows = true }
+
+[torch]
+Transform = { x = 300, y = 168 }
+Rotation = { angle = 225 }
+Light = { kind = "spot", color = 0xa0c0ff, energy = 2, range = 200, inner = 10, outer = 24, to = 1, shadows = true }
+
+[night]
+Light = { kind = "ambient", color = 0x283048, to = 1 }
+
+[title]
+Transform = { x = 160, y = 182 }
+Text = { text = "SHADOWS", size = 1, color = 0xf0e8d0, layer = 9 }

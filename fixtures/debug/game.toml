@@ -1,0 +1,27 @@
+# The debugger's fixture: a walker that crosses the frame and turns at its edges, with
+# something of everything a debugger shows: locals, an upvalue, a table to open, a
+# function to step into and a library to stop in. It plays itself, so the same thirty
+# steps can be run with a debugger and without and held to one checksum.
+#
+#   frost dev fixtures/debug/game.toml
+#   frost run --headless --steps 30 fixtures/debug/game.toml
+#
+# Over the protocol: debug.attach, debug.breakpoints {"file":"walk.luau","lines":[26]},
+# then debug.state, debug.stack, debug.scope, debug.step and debug.continue.
+
+scene = "scene.toml"
+scripts = ["walk.luau"]
+libraries = ["tally.luau"]
+shots = [{ name = "walked", step = 30 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 30, checksum = "2a278cd54e794d66", engine = "0.0.1 r48" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[components]
+Walker = { speed = 6.0, turns = 0, far = 0.0 }
+
+[window]
+size = [160, 90]
+background = 0x15171c

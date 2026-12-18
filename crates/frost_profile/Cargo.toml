@@ -1,0 +1,19 @@
+[package]
+name = "frost_profile"
+description = "Coldwave layer 1: timed spans and counters, aggregated per frame."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[features]
+# The counts of work only the tools read (`frost bench --draw`'s texts laid, quads built,
+# bytes sent, passes): [`work`]. A player is built without it, and they cost it nothing.
+work = []
+# [`glance`] and [`end_frame_unkept`]: what a window's timings show (`frost_remote`'s
+# `timings`). A program that shows none is compiled without them, to the byte.
+glance = []
+
+[lints]
+workspace = true

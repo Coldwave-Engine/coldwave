@@ -1,0 +1,106 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "flint/art/make.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "flash"
+  }
+ ],
+ "meshes": [
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     1.0,
+     0.69387,
+     0.35153,
+     1.0
+    ],
+    "metallicFactor": 0,
+    "roughnessFactor": 1.0
+   },
+   "emissiveFactor": [
+    1.0,
+    0.7,
+    0.3
+   ]
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 32,
+   "type": "VEC3",
+   "min": [
+    -0.06,
+    -0.06,
+    0
+   ],
+   "max": [
+    0.06,
+    0.06,
+    0
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 32,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5123,
+   "count": 48,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 384
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 384,
+   "byteLength": 384
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 768,
+   "byteLength": 96
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 864,
+   "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAWthTPPCir7sAAAAAj8J1PQAAAAAAAAAAWthTPPCirzsAAAAAAAAAAAAAAAAAAAAAWthTPPCirzsAAAAAg8DKPIPAyjwAAAAA8KKvO1rYUzwAAAAAAAAAAAAAAAAAAAAA8KKvO1rYUzwAAAAAAAAAAI/CdT0AAAAA8KKvu1rYUzwAAAAAAAAAAAAAAAAAAAAA8KKvu1rYUzwAAAAAg8DKvIPAyjwAAAAAWthTvPCirzsAAAAAAAAAAAAAAAAAAAAAWthTvPCirzsAAAAAj8J1vQAAAAAAAAAAWthTvPCir7sAAAAAAAAAAAAAAAAAAAAAWthTvPCir7sAAAAAg8DKvIPAyrwAAAAA8KKvu1rYU7wAAAAAAAAAAAAAAAAAAAAA8KKvu1rYU7wAAAAAAAAAgI/Cdb0AAAAA8KKvO1rYU7wAAAAAAAAAAAAAAAAAAAAA8KKvO1rYU7wAAAAAg8DKPIPAyrwAAAAAWthTPPCir7sAAAAAAAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAgAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAABAAIAAAACAAMABAAFAAYABAAGAAcACAAJAAoACAAKAAsADAANAA4ADAAOAA8AEAARABIAEAASABMAFAAVABYAFAAWABcAGAAZABoAGAAaABsAHAAdAB4AHAAeAB8A"
+  }
+ ]
+}

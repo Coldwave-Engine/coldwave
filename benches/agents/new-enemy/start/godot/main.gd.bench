@@ -1,0 +1,37 @@
+extends Node2D
+## Hop's rules beside the bodies: the score, the step counter, the coins and the lift.
+
+const BOUNCE := 300.0 ## the hero's speed up after landing on an enemy
+
+var score := 0
+var elapsed := 0
+
+
+func _ready() -> void:
+	for coin in get_tree().get_nodes_in_group("coins"):
+		coin.body_entered.connect(_on_coin_body_entered.bind(coin))
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		enemy.body_entered.connect(_on_enemy_body_entered.bind(enemy))
+
+
+func _physics_process(_delta: float) -> void:
+	elapsed += 1
+
+
+func _on_coin_body_entered(body: Node2D, coin: Area2D) -> void:
+	if body.name == "hero":
+		score += 1
+		coin.queue_free()
+
+
+## Landing on an enemy from above (falling, the hero's middle above the enemy's) defeats it
+## and bounces the hero; touching one any other way sends the hero back to the start.
+func _on_enemy_body_entered(body: Node2D, enemy: Area2D) -> void:
+	if body.name != "hero":
+		return
+	if body.velocity.y > 0 and body.position.y < enemy.position.y:
+		enemy.queue_free()
+		body.velocity.y = -BOUNCE
+	else:
+		body.position = body.START
+		body.velocity = Vector2.ZERO

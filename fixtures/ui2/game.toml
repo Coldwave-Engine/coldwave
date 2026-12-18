@@ -1,0 +1,49 @@
+# UI 2's fixture: the guide's three screens (docs/guide/guides/ui2.md) in one game, each
+# compiled from TSX as the game loads. A title menu with a settings dialog, a level with
+# a HUD bound to game data, and a shop whose list scrolls.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 600 --shot shot.png game.toml
+title = "Ice Run"
+scene = "title.toml"
+scenes = ["level1.toml", "shop.toml"]
+scripts = ["main.luau"]
+seed = 1
+replay = { steps = 660, checksum = "82c8d1e2437dc90e", engine = "0.5.0 r520" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [155, "a03f5b10196ee033"], [256, "69cfcedd679b4126"], [485, "3b511d6fe2b6828f"],
+    [512, "2dbe8172b9661713"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [155, 776], [256, 1585], [485, 3420], [512, 3555],
+    [660, 4296],
+]
+shots = [{ name = "title", step = 30 }, { name = "settings", step = 100 }, { name = "hud", step = 200 }, { name = "shop", step = 640 }]
+
+[window]
+size = [320, 180]
+background = 0x0f1116
+
+[ui]
+fit = 180
+
+# The styles the theme names (ui/theme.css): Fraunces, cut to Latin-1 (fonts/OFL.txt).
+[fonts]
+body = { files = ["fonts/Fraunces-Text.ttf"], size = 10, field = 10 }
+title = { files = ["fonts/Fraunces-Display.ttf"], size = 26, field = 8 }
+
+[components]
+Health = { value = 100.0, max = 100.0 }
+Wallet = { coins = 0 }
+Settings = { music = 0.8, shake = true }
+
+[input]
+actions = ["pause"]
+recording = "walk.toml"
+
+[input.keys]
+pause = ["P", "PadStart"]

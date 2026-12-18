@@ -1,0 +1,19 @@
+# Three independent loops, silence and revival, pitch changes, and a music crossfade.
+scene = "scene.toml"
+scenes = ["next.toml"]
+scripts = ["loops.luau"]
+sounds = ["low.wav", "mid.wav", "high.wav"]
+shots = [{ name = "loops", step = 120 }]
+replay = { steps = 240, checksum = "61afca8ad5dc0eb9", engine = "0.0.1 r374" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [180, "eb97b16141cc0d13"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [180, 1438], [240, 1499],
+]
+[window]
+size = [320, 180]

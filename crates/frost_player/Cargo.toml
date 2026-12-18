@@ -1,0 +1,132 @@
+[package]
+name = "frost_player"
+description = "Coldwave layer 5: the program a game ships as. It plays one project and carries no tools."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# One feature per subsystem: a game that does not use one does not ship it.
+#   script  The Luau script host. `frost export` leaves it out of a game with no scripts,
+#           and of one whose scripts are all C#.
+#   render  The renderer. Without it the window shows the background only.
+#   physics 2D physics. `frost export` leaves it out of a game with no colliders.
+#   physics3d  3D physics, on Jolt: what `frost export` asks for in place of `physics` for a
+#           3D game (`space = "3d"`) with a [physics] table.
+#   nav3d   Paths in a 3D game, on Recast and Detour: what `frost export` adds for a 3D
+#           game with a [navigation] table. No other game ships it.
+#   3d      A 3D game's drawing (meshes, lights, shadows, skins, the sky and their
+#           shaders): what `frost export` asks for a game with `space = "3d"` or a frame
+#           graph of meshes, a sky or ambient occlusion. A 2D game's player is built
+#           without it.
+#   audio   Sound through the machine's device. `frost export` leaves it out of a game
+#           with no sounds.
+#   webaudio  Sound through the browser's own audio, for the web player.
+# And the graphics backend, exactly one:
+#   wgpu    Metal, Vulkan or Direct3D 12 on a desktop; WebGL2 on the web.
+#   webgpu  The browser's own WebGPU. Web only, and only with `wgpu` off.
+[features]
+default = ["script", "render", "physics", "audio", "ogg", "anim", "ui", "fonts", "terrain", "aseprite", "lights2d", "shadows2d", "normals2d", "basis", "wgpu", "3d", "reader", "specks", "baked", "mirror", "adapt"]
+script = ["frost_remote/luau"]
+render = ["frost_remote/render"]
+physics = ["frost_remote/physics"]
+3d = ["frost_remote/3d"]
+physics3d = ["frost_remote/physics3d", "dep:frost_physics"]
+# The threaded web player of a game with 3D physics on threads: nothing in the code, but
+# what `frost export` (and `scripts/release`) build with WebAssembly's atomics and a
+# standard library compiled for them (`frost_cli`'s `export/build.rs`), which the build
+# scripts of `frost_platform` and `frost_physics` take `-pthread` from.
+threads = []
+nav3d = ["physics3d", "frost_remote/nav3d"]
+audio = ["frost_remote/device"]
+anim = ["frost_remote/anim"]
+# Menus and controls. `frost export` leaves it out of a game with no interface.
+ui = ["frost_remote/ui"]
+# A game's screens compiled from TSX (UI 2), run by the engine from their form. `frost export`
+# asks for it for a game with screens.
+screens = ["frost_remote/screens"]
+fonts = ["frost_remote/fonts"]
+# Pixel-perfect 2D (`[window] pixel`). `frost export` asks for it for a game that says so.
+pixel = ["frost_remote/pixel"]
+# Masks (`Mask`). `frost export` asks for it for a game whose scenes have one.
+masks = ["frost_remote/masks"]
+# `Order` and groups. `frost export` asks for it for a game whose scenes have one.
+order = ["frost_remote/order"]
+# Terrains: a map's tiles picked by the cells round them (`[terrains]`).
+terrain = ["frost_remote/terrain"]
+# Aseprite files taken as atlases by name: the player reads the atlas `frost export`
+# cooked from one (NAME.vatl) and its tags' clips from the shipped project, as any. `frost
+# export` asks for it for a game that names one.
+aseprite = ["frost_remote/aseprite"]
+# 2D lights (`Light` in a 2D game): the lit quads.
+lights2d = ["frost_remote/lights2d"]
+# 2D shadows (`Occluder`). `frost export` asks for it for a lit game whose scenes have one.
+shadows2d = ["lights2d", "frost_remote/shadows2d"]
+# 2D normal maps (a picture's `NAME_n.png`). `frost export` asks for it for a lit game that loads one.
+normals2d = ["lights2d", "frost_remote/normals2d"]
+# Specks: a game whose texts name `Emitter` or `Burst` (`frost export`'s `Session::speckled`).
+specks = ["frost_remote/specks"]
+# Baked light (`[render] baked`): the grid a 3D game is lit by, read beside each scene.
+# `frost export` asks for it for a game whose project file has it.
+baked = ["3d", "frost_remote/baked"]
+# A flat mirror (`[render] mirror`): the world reflected in a floor's parts.
+# `frost export` asks for it for a game whose project file has it.
+mirror = ["3d", "frost_remote/mirror"]
+# The scene reader: large scenes read straight from their bytes, the general TOML parser
+# where it is unsure. `frost export` asks for it for a game whose scenes are large.
+reader = ["frost_remote/reader"]
+# Sounds in Ogg Vorbis files. `frost export` leaves it out of a game with none.
+ogg = ["frost_remote/ogg"]
+# KTX2 pictures. `frost export` leaves it out of a game with none.
+basis = ["frost_remote/basis"]
+webaudio = ["frost_remote/webaudio"]
+wgpu = ["frost_remote/wgpu"]
+webgpu = ["frost_remote/webgpu"]
+# Playing with other players by rollback (`--host`, `--join`): what `frost export` asks
+# for for a desktop game with a `[net]` table. Not a default.
+net = ["frost_remote/net"]
+# A test's flags for the network (`--keys`, `--sums`, `--condition`, `--menu`): what
+# `frost export` asks for only when FROST_NET_TEST=1, as the engine's export tests set it. A
+# shipped game has none of them: `--condition` makes a real player's link worse.
+net-test = ["net"]
+# Quality that adapts (`[tiers] adapt`): the pixel budget's ladder goes on through the game's
+# own tiers while the card is behind (`src/budget.rs`). `frost export` asks for it for a game
+# that writes the key.
+adapt = ["frost_remote/adapt"]
+# The timings over the window (`[window] timings`): frame, step and graphics card times
+# and draw calls. Not a default: `frost export` asks for it when the game says so.
+timings = ["frost_remote/timings"]
+# Gamepads on a desktop. Not a default: `frost export` asks for it when the game binds one.
+pads = ["frost_platform/pads"]
+# C# scripts compiled ahead of time (`csharp/` beside the game), with no .NET: what
+# `frost export desktop` asks for a game in C#.
+csharp = ["frost_remote/csharp"]
+# A game in C# on the web with a .NET runtime beside the player: what `frost export web`
+# asks for a game in C# that is not marked for Fusion (docs/web-page.md).
+csweb = ["csharp", "frost_remote/csweb"]
+fusion = ["frost_remote/fusion"]
+# A game's C# compiled by Fusion to machine code (`csharp/fusion.dylib` beside the game,
+# or the app's own library on a phone): what `frost export desktop`, `ios` and `android`
+# ask for a game whose every C# script is marked for Fusion (docs/fusion-native.md).
+fusion-native = ["frost_remote/fusion-native"]
+# The web player with none of the engine's names in it: its exports are `player_…` only
+# and its lines start with `player: `. What `frost export web --player-name` asks for.
+neutral = ["frost_platform/neutral"]
+
+[dependencies]
+# Named for build.rs, which reads the link arguments these three publish for the web.
+frost_gfx = { path = "../frost_gfx", default-features = false }
+frost_platform = { path = "../frost_platform" }
+frost_physics = { path = "../frost_physics", optional = true }
+# What a page reads as its timings (`frost.frames`): taken when it asks, never kept.
+frost_profile = { path = "../frost_profile" }
+# Without the protocol: no command catalogue, no servers, no JSON, no PNG.
+frost_remote = { path = "../frost_remote", default-features = false }
+
+[dev-dependencies]
+# The PNG reader, to read back the picture `--picture-at` writes.
+frost_assets = { path = "../frost_assets", default-features = false, features = ["png"] }
+
+[lints]
+workspace = true

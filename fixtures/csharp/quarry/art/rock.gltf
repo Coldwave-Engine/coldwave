@@ -1,0 +1,100 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "fixtures/quarry/art/make.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "rock"
+  }
+ ],
+ "meshes": [
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.55,
+     0.5,
+     0.45,
+     1
+    ],
+    "metallicFactor": 0
+   }
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC3",
+   "min": [
+    -0.45,
+    -0.3,
+    -0.4
+   ],
+   "max": [
+    0.5,
+    0.4,
+    0.55
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 24,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5123,
+   "count": 24,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 288
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 288,
+   "byteLength": 288
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 576,
+   "byteLength": 48
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 624,
+   "uri": "data:application/octet-stream;base64,AAAAP83MTD3NzMw9AAAAAM3MzD7NzMy9zczMPQAAAADNzAw/AAAAAM3MzD7NzMy9Zmbmvs3MTL0AAAAAzczMPQAAAADNzAw/Zmbmvs3MTL0AAAAAzcxMPZqZmb7NzEw9zczMPQAAAADNzAw/zcxMPZqZmb7NzEw9AAAAP83MTD3NzMw9zczMPQAAAADNzAw/AAAAAM3MzD7NzMy9AAAAP83MTD3NzMw9zcxMvc3MzD3NzMy+Zmbmvs3MTL0AAAAAAAAAAM3MzD7NzMy9zcxMvc3MzD3NzMy+zcxMPZqZmb7NzEw9Zmbmvs3MTL0AAAAAzcxMvc3MzD3NzMy+AAAAP83MTD3NzMw9zcxMPZqZmb7NzEw9zcxMvc3MzD3NzMy+rmfIPr4yTz+ILuA+rmfIPr4yTz+ILuA+rmfIPr4yTz+ILuA+NnUOv9KqKj+s4v0+NnUOv9KqKj+s4v0+NnUOv9KqKj+s4v0+Ft3avsB1Qb/dCf4+Ft3avsB1Qb/dCf4+Ft3avsB1Qb/dCf4+ol0JPz4GP7+Uwck+ol0JPz4GP7+Uwck+ol0JPz4GP7+Uwck+X1waPxL5Aj8csxy/X1waPxL5Aj8csxy/X1waPxL5Aj8csxy/yjEtv+TzEj+hLOy+yjEtv+TzEj+hLOy+yjEtv+TzEj+hLOy+IAigvt9OPr+ZYRe/IAigvt9OPr+ZYRe/IAigvt9OPr+ZYRe/i/4EP8L6E7+DFyG/i/4EP8L6E7+DFyG/i/4EP8L6E7+DFyG/AAABAAIAAwAEAAUABgAHAAgACQAKAAsADAANAA4ADwAQABEAEgATABQAFQAWABcA"
+  }
+ ]
+}

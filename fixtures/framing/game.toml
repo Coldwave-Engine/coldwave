@@ -1,0 +1,23 @@
+# 2D camera framing: a runner crosses a level wider and taller than the frame. The camera
+# lets it wander a dead zone before it moves, never lets it out of the soft zone, leads
+# it by a third of a second of its run, eases slower up and down than across, and keeps
+# the frame inside the level's outline, a polygon collider. Two landings shake it, seeded.
+#
+#   frost run --headless --steps 240 --shot framing.png fixtures/framing/game.toml
+
+scene = "scene.toml"
+scripts = ["run.luau"]
+shots = [{ name = "start", step = 1 }, { name = "running", step = 70 }, { name = "shaken", step = 124 }, { name = "corner", step = 230 }]
+replay = { steps = 240, checksum = "5bed3df1e91c047f", engine = "0.0.1 r507" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 1448],
+]
+
+[window]
+size = [320, 180]
+background = 0x141821

@@ -1,0 +1,27 @@
+# region room
+[camera]
+Transform = { x = 4.6, y = 2.6, z = 5.4, turn = { x = -16, y = 40, z = 0 } }
+Camera = { fov = 50, near = 0.1, far = 80 }
+
+[sky]
+Sky = { time = 16.5, turn = 30, shadows = true, reach = 20 }
+
+# A Collider takes its thing's scale: this box is 30 by 1 by 30 metres, and with no Body
+# it never moves.
+[floor]
+Transform = { y = -0.5, sx = 30, sy = 1, sz = 30 }
+Mesh = { file = "box", tint = 0x8a8478, roughness = 0.9 }
+Collider = { shape = "box", w = 1, h = 1, d = 1 }
+
+[lamp]
+Transform = { x = -2, y = 3, z = 2 }
+Light = { kind = "point", color = 0xffc070, energy = 1.4, range = 7 }
+# endregion
+
+# region ball
+[ball]
+Transform = { x = 0, y = 0.5, z = 8, sx = 1, sy = 1, sz = 1 }
+Mesh = { file = "sphere", tint = 0xe0e0e0, metallic = 1, roughness = 0.25 }
+Body = {}
+Collider = { shape = "sphere", w = 1, density = 4 }
+# endregion

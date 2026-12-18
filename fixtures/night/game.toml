@@ -1,0 +1,25 @@
+# Night in a travellers' camp, lit by what casts shadows: two braziers and the lamp a
+# walking guard carries (art/figure.gltf, posed; a point light under it), each a point
+# light with `shadows = true`. Crates and the guard himself cast into the shadow atlas;
+# the atlas holds two points' six faces each, so of the three the one that gives the view
+# least light is left out, its shadow faded as it nears the second. Shot as the guard
+# walks past the crates, four shots a few steps apart: the shadows move and do not shimmer.
+# The figure, floor and crate are the engine's own, from fixtures/figure and fixtures/lamps.
+#
+#   frost run --headless --steps 90 --shot night.png fixtures/night/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["guard.luau"]
+shots = [{ name = "a", step = 60 }, { name = "b", step = 63 }, { name = "c", step = 66 }, { name = "d", step = 69 }]
+replay = { steps = 90, checksum = "6151abb627551906", engine = "0.0.1 r287" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x06080e
+
+[poses]
+walk = { seconds = 1.0 }

@@ -1,0 +1,25 @@
+# Play the column variant. tools/columns.py verifies it under the scalar script name.
+# Use --set tuning.count=N with frost run.
+scene = "scene.toml"
+scripts = ["columns.luau"]
+images = ["art/bunny.png"]
+seed = 17
+
+[window]
+size = [960, 540]
+background = 0x101b2b
+
+[tuning]
+count = { value = 100, min = 1, max = 10000, step = 100 }
+add = { value = 10, min = 1, max = 100, step = 1 }
+
+[components]
+Bunny = { vx = 0.0, vy = 0.0 }
+
+[input]
+actions = ["add", "reset"]
+recording = [{ steps = 39 }, { steps = 5, add = 1 }]
+
+[input.keys]
+add = ["Space", "MouseLeft"]
+reset = "R"

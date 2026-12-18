@@ -1,0 +1,8 @@
+; Whole module: bytes, FNV-1a of bytes, loops widened. Taken from the untouched prototype;
+; each module two bytes longer since its stop export is frost_stopped (was ven_stopped).
+sim 477 a4e125adb6e40370 1
+sim2 856 2f844bf0c2d1ff0e 0
+all 3135 40ac06e705227040 0
+step 366 e866bf8e72fddaaa 1
+wide 949 315d0db1a0986d43 1
+sim3 4996 e5929b4260b070fd 4

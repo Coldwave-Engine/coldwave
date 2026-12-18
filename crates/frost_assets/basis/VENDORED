@@ -1,0 +1,24 @@
+Basis Universal's transcoder, by Binomial LLC. Apache-2.0: see LICENSE in this folder. The
+copy this came from has no NOTICE file, and so there is none here.
+Zstandard (zstd/), by Facebook, Inc. and contributors. BSD-3-Clause: see zstd/LICENSE.
+
+From:     the copy kept in the maintainers' asset tool (a private repository), at its
+          commit 95133ab866aa2ef6bda595b94af9a66e78b1def8
+Upstream: https://github.com/BinomialLLC/basis_universal, whose encoder in that copy says it
+          is 1.16; the copy does not say which commit. Zstandard 1.4.9, as one file.
+
+What is here: LICENSE, transcoder/, encoder/ and zstd/ of that folder, byte for byte; and
+LICENSE-ZSTD, a copy of zstd/LICENSE where scripts/release finds a library's licences.
+../build.rs compiles transcoder/basisu_transcoder.cpp, zstd/zstd.c and ../src/basis.cpp, the
+only code of ours that includes them, and only with the crate's `basis` feature. The
+outputs the engine never asks for (BC1 to BC5, PVRTC, ATC, FXT1, EAC RG11) are compiled out
+there. encoder/ (added 7 Dec 2026, issue 511) is compiled only with the crate's `cook`
+feature, which tools have and a player never does, with ../src/encode.cpp the only code of
+ours that includes it: the cook makes a 2D picture into UASTC blocks with it. OpenCL and
+the SSE kernels are compiled out (BASISU_SUPPORT_OPENCL=0, BASISU_SUPPORT_SSE=0).
+
+The transcoder reads the pictures a game ships, and the encoder the pictures a game's
+author gives the tools. Never give either a file from a player or a server.
+
+To move to another version: replace the four (they must be of one version), update the lines above, and run the crate's
+tests.

@@ -1,0 +1,84 @@
+## Example 1
+
+```toml
+# Optional: the page a web export shows while the player downloads. The page opened with
+# `?mute` plays no sound at all and the game runs the same.
+[web]
+# "default" is the engine's mark over a thin line of real progress and the size of the
+# download; "none" shows nothing of the engine's at all.
+loader = "default"
+# The title stands in place of the mark and names the browser tab.
+title = "Night Signal"
+# The page's colour, as 0xRRGGBB, also around a frame that does not fill the window (left
+# out: the window's background).
+background = 0x1d2b53
+# The progress line's colour, as 0xRRGGBB (left out: 0xd3e5ee, the mark's ice): also the
+# page's controls' and its Resume's.
+accent = 0xffec27
+# Who pauses the game on its page: "page" (left out) stops the step clock on Esc, when the
+# window is left or on P, and says why on a panel with Resume; "game" draws nothing over a
+# game with a pause of its own, which hears the pointer let go (`input.captured`) and the
+# window left (`events("away")`) and pauses itself. Never recorded: no step runs while the
+# page pauses. A game with [net] is never stopped.
+pause = "page"
+# The page's controls over the game: "stack" (left out), a mark in the top right corner
+# that opens into pause, restart, sound and fullscreen; "bar", the same along the bottom;
+# "none". F, M, P and Esc are the page's only when the game binds none of them.
+controls = "stack"
+```
+
+## Example 2
+
+```toml
+# Optional: what `frost export` writes beside the game. A file of the game may have a
+# source note beside it (`art/slime.png.from.toml`, and the service's terms as
+# `art/slime.png.terms.txt`), which the editor writes; the export always writes
+# `credits.txt` from them. `title` names the app.
+[export]
+# "file" (the default) leaves the notes out of the game; "full" copies each note and
+# terms file beside its file too.
+credits = "file"
+# "pack" (the default) seals the game's files in one, game/game.pack, which the player
+# checks whole before it loads anything (E0803 for one changed by a byte); "loose" writes
+# each file as it is, for a game that is to be read or modded. `--files` on the command
+# line wins. Not copy protection: no key is hidden.
+files = "pack"
+# A square PNG for the app `frost export ios` and `frost export android` make, 1024 pixels a
+# side for the stores (on Android also an adaptive icon, its background the picture's edge
+# colour); left out, one made from the title's initials, and W0463.
+icon = "art/icon.png"
+# The colour behind the icon in Android's adaptive icon, 0xRRGGBB; left out, the colour
+# the picture's edge has most.
+icon_background = 0x2b8a3e
+# The version the stores show, one to three whole numbers with dots between; left out,
+# "1.0".
+version = "1.2.0"
+# The build number a store knows an upload by, from 1; raise it before each upload, for
+# both stores at once. Left out, 1.
+build = 7
+# Whether a phone backs the game's saves up and brings them to a new phone: on Android
+# the saves alone, never its pictures; false, nothing of the game. An iPhone backs its
+# saves up whatever this says. Left out, true.
+backup = true
+# Whether the game's window shows its frame times: picture to picture and a frame's step
+# time (now, median and most of two seconds), steps and draw calls, and a line naming the
+# C#'s route, the graphics and the engine, in the top-right corner. For a build to measure
+# with, not one to ship (the export says so); never in a checksum or a picture the engine
+# takes. `--timings` on the command line does the same. Left out, false.
+timings = false
+```
+
+## Example 3
+
+```toml
+# Optional: what only an iOS app says. `local_network` is the sentence iOS shows when a
+# game with [net] first reaches another device on the local network
+# (NSLocalNetworkUsageDescription); left out, "NAME plays with other players on your
+# network.". `icon` is a layered icon made with Icon Composer, the `.icon` folder it saves,
+# which the iPhone shows in place of [export] icon, in each of its looks; Android still
+# shows [export] icon.
+[ios]
+local_network = "Find a friend's phone on this Wi-Fi to duel."
+icon = "art/AppIcon.icon"
+```
+

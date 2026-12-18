@@ -1,0 +1,50 @@
+# Four parents, each turned close to an awkward angle, and a child under each turned a
+# hair further. The fourth parent is flipped along x.
+
+[tally]
+Tally = {}
+
+[half]
+Transform = { x = 40, y = 90 }
+Rotation = { angle = 179.99998 }
+Rect = { w = 30, h = 4, color = 0x29adff }
+
+[half_child]
+Transform = { x = 20, y = 0 }
+Rotation = { angle = 1e-05 }
+Rect = { w = 10, h = 10, color = 0xff004d }
+Parent = { of = "half" }
+
+[under]
+Transform = { x = 120, y = 90 }
+Rotation = { angle = -179.99998 }
+Rect = { w = 30, h = 4, color = 0x29adff }
+
+[under_child]
+Transform = { x = 20, y = 0 }
+Rotation = { angle = -3e-05 }
+Rect = { w = 10, h = 10, color = 0xff004d }
+Parent = { of = "under" }
+
+[none]
+Transform = { x = 200, y = 90 }
+Rotation = { angle = 1e-06 }
+Rect = { w = 30, h = 4, color = 0x29adff }
+
+[none_child]
+Transform = { x = 20, y = 0 }
+Rotation = { angle = -1e-06 }
+Rect = { w = 10, h = 10, color = 0xff004d }
+Parent = { of = "none" }
+
+[flipped]
+Transform = { x = 280, y = 90 }
+Rotation = { angle = 90.0 }
+Scale = { x = -1 }
+Rect = { w = 30, h = 4, color = 0x29adff }
+
+[flipped_child]
+Transform = { x = 20, y = 0 }
+Rotation = { angle = -1e-07 }
+Rect = { w = 10, h = 10, color = 0xff004d }
+Parent = { of = "flipped" }

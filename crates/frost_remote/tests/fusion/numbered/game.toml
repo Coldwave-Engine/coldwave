@@ -1,0 +1,6 @@
+scene = "scene.toml"
+libraries = ["moods.cs", "minds.cs"]
+scripts = ["first.cs", "second.cs"]
+seed = 7
+[components]
+Mote = { seen = 0.0 }

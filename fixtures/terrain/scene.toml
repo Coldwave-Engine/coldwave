@@ -1,0 +1,72 @@
+# The frame is 320 by 192, y up, twelve rows of 16-unit cells. A map's place is its
+# bottom-left corner.
+
+# The lake: every cell sand or water, drawn on the points between them.
+[lake]
+Transform = { x = 0, y = 0 }
+
+[lake.Tilemap]
+image = "art/shore.png"
+tile = 16
+rows = """
+ssssssssssssssssssss
+sssssssssswwwwssssss
+ssssssssswwwwwwsssss
+sssssssswwwwwwwwssss
+sssssssswwwwwwwwssss
+ssssssssswwwswwwssss
+sssssssswwwwwwwwssss
+ssssssssswwwwwwsssss
+sssssssssswwwwssssss
+ssssssssssssssssssss
+ssssssssssssssssssss
+ssssssssssssssssssss
+"""
+
+# The meadows over it: a block with a hole, a lone cell, a line, a ring, a strip that
+# runs off the map's right edge, and stones from the legend.
+[meadow]
+Transform = { x = 0, y = 0 }
+TileCollider = { solid = "g#" }
+
+[meadow.Tilemap]
+image = "art/meadow.png"
+tile = 16
+legend = "#"
+layer = 1
+rows = """
+....................
+.ggggg..............
+.ggggg...........ggg
+.gg.gg...........g.g
+.ggggg...........ggg
+...g.............#..
+...g................
+.gggggg.....#.......
+.g....g.............
+.gggggg..g..........
+............gggggggg
+#...................
+"""
+
+# A round window, a mask, with a pond under it: a corner set drawn through a cut.
+[window]
+Transform = { x = 264, y = 40 }
+Sprite = { image = "art/round.png", w = 48, h = 48, layer = 3 }
+Mask = {}
+
+[pond]
+Parent = { of = "window" }
+Transform = { x = -32, y = -32 }
+Order = { at = 1 }
+
+[pond.Tilemap]
+image = "art/shore.png"
+tile = 16
+layer = 3
+rows = """
+ssss
+swws
+swss
+ssss
+"""

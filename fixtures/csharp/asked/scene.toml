@@ -1,0 +1,17 @@
+[camera]
+Transform = { x = 0, y = 3, z = 0 }
+Camera = { zoom = 30 }
+
+[tally]
+Tally = {}
+
+[floor]
+Transform = { x = 0, y = -0.5, z = 0 }
+Rect = { w = 16, h = 1, color = 0x5f574f }
+Collider = { w = 16, h = 1, d = 6 }
+
+# A sensor over the middle: the questions do not see it.
+[zone]
+Transform = { x = 0, y = 1, z = 0 }
+Rect = { w = 2, h = 2, color = 0x1d2b53 }
+Collider = { w = 2, h = 2, d = 2, sensor = true }

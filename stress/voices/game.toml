@@ -1,0 +1,23 @@
+# Stress: 64 sounds asked for at once, again every half second, over a music track.
+# The mixer plays 32 voices at most, so half of each burst is the test of what it does
+# with the rest. What it loads: with `--sound`, the mixing of every step's sound.
+#
+#   frost bench --sound stress/voices/game.toml
+
+scene = "scene.toml"
+scripts = ["voices.luau"]
+sounds = ["../../fixtures/music/blip.wav", "../../fixtures/music/theme.ogg"]
+# What the recorded game comes to: `frost test stress` plays it and requires this checksum.
+replay = { steps = 300, checksum = "46e791e4f6a9d0da" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "7f7f0a77b164bb32"],
+]
+
+[window]
+size = [960, 540]
+background = 0x15171c
+
+[components]
+Stress = { count = 64 }

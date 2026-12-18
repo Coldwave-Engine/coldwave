@@ -1,0 +1,280 @@
+/* Coldwave's design system, in one file: the docs and the front page are built from it.
+
+   The idea. Coldwave's own cold night: a blue-black ground, frost-white words, the mark's
+   ice blue for links, focus and "you are here", and the horizon: one thin line that runs
+   into the picture. The game's picture carries the colour. Dark first; light is the same
+   system, as careful.
+
+   Type. One family, Instrument Sans (SIL Open Font License, docs/site/fonts/), for words
+   and headings, at calm sizes; the system's monospace only for code, commands and
+   checksums. Scale: 13, 14, 16, 18.5 (a lede), 22, 28, 38 (a front-page section), 47 (the front page's headline). Tight tracking on headings; tabular figures for every number. Sentence case
+   everywhere; no labels in capitals.
+
+   Space. A 4-pixel step: 4, 8, 12, 16, 24, 32, 48, 64. One rhythm for every band of the
+   front page and the docs' wide pages (--band and the three gaps below it): 56 above a
+   band's rule and 56 below it on a desktop, 36 on a phone; inside, 9 from a label to its
+   heading, 15 from the heading to its lede, 30 from the lede to what it introduces; the
+   docs' blocks 8 to 24.
+
+   Shape. Radius 6 for controls, 10 for panels and code, 18 for a film. Panels are one step
+   lighter than the page, with a hairline and a faint inner highlight; no drop shadows
+   except a menu floating over the page, no gradients except the hero's fade.
+
+   Motion. Only what answers the reader or shows the engine working: 120 ms for a state,
+   240 ms for something that opens. A film plays muted and loops; with reduced motion it
+   rests on its first frame and nothing moves.
+
+   Colour roles (each pair meets WCAG AA on its ground):
+     --bg         the page            --bg-2      sunk areas: inputs, table heads, inline code
+     --panel      raised areas         --line      hairlines   --line-2  a hairline on a panel
+     --text       words                --muted     secondary words   --faint  captions, labels
+     --lede       a section's opening line
+     --accent     the mark's ice blue: links, focus, the current page, what changed
+     --ok --bad   what passed, what failed
+     --code-*     code blocks and terminals, dark in both themes: they are screens */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans.woff") format("woff");
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+:root {
+  --bg: #0a0e13;
+  --bg-2: #0b1118;
+  --panel: #10161d;
+  --line: #232c38;
+  --line-2: #2f3a48;
+  --text: #e5e9f0;
+  --lede: #c3d0da;
+  --muted: #a0b2c0;
+  --faint: #8f9bab;
+  --accent: #88c0d0;
+  --accent-soft: rgba(136, 192, 208, 0.10);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --ok: #93c7a2;
+  --bad: #e3a08f;
+  --cta: #ffffff;
+  --cta-ink: #0a0e13;
+  --scrim: rgba(6, 8, 12, 0.88);
+
+  --code-bg: #0b1118;
+  --code-line: #18232f;
+  --code-text: #e5e9f0;
+  --code-label: #a3acb9;
+  --tok-c: #7b8697;
+  --tok-s: #a9c28f;
+  --tok-k: #81a1c1;
+  --tok-n: #b48ead;
+  --tok-f: #88c0d0;
+  --tok-t: #8fbcbb;
+  --tok-p: #b59ac8;
+  --tok-v: #d8dee9;
+  --tok-u: #8a95a5;
+
+  --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --t-xs: 13px; --t-s: 14px; --t-m: 16px; --t-l: 17px; --t-xl: 19px;
+  --t-h3: 19px; --t-h2: 22px; --t-h1: 32px; --t-hero: 40px;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  --r-control: 6px; --r-panel: 10px; --r-film: 14px;
+  --quick: 120ms; --open: 240ms; --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --band: clamp(36px, 22px + 2.4vw, 56px);
+  --gap-label: 9px; --gap-lede: 15px; --gap-content: 30px;
+  --wrap: 1400px;
+  /* the outer gutter of every page, the header's too: 20px on a phone, growing with the window to 80px;
+     wider than the column, the column centres, so every page is one balanced container */
+  --gutter: clamp(20px, 5.56vw, 80px);
+  /* the one column every page and the header share: the content between two gutters */
+  --shell: calc(var(--wrap) + 2 * var(--gutter));
+  --top: 56px;
+  --measure: 70ch;
+  color-scheme: dark;
+}
+:root {
+  /* the names the front page and the hand-made parts were written with */
+  --cw-bg: #0a0e13; --cw-bg-2: #0b1118; --cw-panel: #10161d; --cw-line: #232c38; --cw-line-2: #2f3a48;
+  --cw-text: #e5e9f0; --cw-muted: #93a9b9; --cw-faint: #8f9bab; --cw-ice: #d3e5ee; --cw-blue: #88c0d0;
+  --cw-violet: #c4a3bf; --cw-white: #ffffff; --cw-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; --cw-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --cw-wrap: 1400px; --cw-radius: 8px;
+}
+:root[data-theme="light"] {
+  --bg: #eef2f4;
+  --bg-2: #e5e9f0;
+  --panel: #f5f7fa;
+  --line: #d8dee9;
+  --line-2: #c0c8d4;
+  --text: #0a0e13;
+  --lede: #2e3440;
+  --muted: #4c566a;
+  --faint: #5c667a;
+  --accent: #2e6b85;
+  --accent-soft: rgba(46, 107, 133, 0.08);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --ok: #2b7650;
+  --bad: #a3442f;
+  --cta: #0a0e13;
+  --cta-ink: #ffffff;
+  --scrim: rgba(10, 14, 19, 0.72);
+  color-scheme: light;
+}
+
+/* The pieces the docs, the front page and the hand-made parts share. */
+.cw-eyebrow { font: 500 11px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
+.cw-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-control); font: 500 12.5px/1 var(--mono); color: var(--text); background: transparent; }
+.cw-button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font: 580 15px/1 var(--sans); text-decoration: none; white-space: nowrap; }
+.cw-button:hover { border-color: var(--text); text-decoration: none; }
+.cw-button.primary { background: var(--cta); border-color: var(--cta); color: var(--cta-ink); }
+.cw-button.primary:hover { opacity: 0.88; }
+.cw-panel { border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
+/* What a picture does when pressed, in its corner: a film opens ("Film · 0:10"), a game plays
+   ("Play in your browser · 2.2 MB"). Mono, small, over a soft scrim so it holds on bright
+   footage; brighter when its tile is pointed at or focused. Never a filled pill. */
+.cw-press { position: relative; display: block; overflow: hidden; padding: 0; border: 0; background: #000; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cw-press::after { content: ""; position: absolute; inset: auto 0 0 auto; width: min(70%, 420px); height: min(46%, 150px); background: radial-gradient(farthest-side at 100% 100%, rgba(5, 7, 10, 0.72), rgba(5, 7, 10, 0) 100%); pointer-events: none; }
+.cw-press > img, .cw-press > video { transition: filter var(--open) var(--ease); }
+.cw-press:hover > img, .cw-press:hover > video, .cw-press:focus-visible > img, .cw-press:focus-visible > video { filter: brightness(1.08); }
+.cw-mark { position: absolute; z-index: 1; right: 14px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; font: 500 11px/1.4 var(--mono); letter-spacing: 0.02em; color: rgba(229, 233, 240, 0.8); text-shadow: 0 1px 8px rgba(5, 7, 10, 0.9); white-space: nowrap; pointer-events: none; transition: color var(--quick) ease; }
+.cw-mark svg { flex: none; width: 9px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+.cw-mark i { font-style: normal; opacity: 0.6; }
+/* A film with its own words burned into that corner carries the mark at the top instead. */
+.cw-press.mark-top::after { inset: 0 0 auto auto; background: radial-gradient(farthest-side at 100% 0, rgba(5, 7, 10, 0.72), rgba(5, 7, 10, 0) 100%); }
+.cw-press.mark-top .cw-mark { top: 12px; bottom: auto; }
+.cw-press:hover .cw-mark, .cw-press:focus-visible .cw-mark { color: #fff; }
+.cw-press:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .cw-press > img, .cw-press > video, .cw-mark { transition: none; } }
+
+/* ===== The header, one for every page (scripts/site_lib/page.py, top()): the name, five
+   doors, Luau or C# where there is code, search, places outside, light or dark. It sits in
+   the column the page beneath sits in (--shell), its hairline across the whole window, one
+   height (--top) everywhere; the front page, night only, keeps the theme button's place
+   empty so nothing moves between pages. ===== */
+.top { position: sticky; top: 0; z-index: 30; height: var(--top); font: 400 var(--t-m)/1.6 var(--sans); color: var(--text); background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: saturate(1.3) blur(12px); -webkit-backdrop-filter: saturate(1.3) blur(12px); border-bottom: 1px solid var(--line); }
+.top-in { display: flex; align-items: center; gap: 28px; height: 100%; max-width: var(--shell); margin-inline: auto; padding-left: calc(var(--gutter) + env(safe-area-inset-left)); padding-right: calc(var(--gutter) + env(safe-area-inset-right)); }
+.top a, .top a:hover { text-decoration: none; }
+.brand { display: flex; align-items: center; color: var(--text); font: 600 16px/1 var(--sans); letter-spacing: -0.01em; }
+.brand:hover { text-decoration: none; }
+.wordmark b { font-weight: inherit; color: var(--accent); }
+.wordmark.drawn { display: inline-flex; align-items: center; color: var(--text); }
+.wordmark.drawn .logo-header { display: block; height: 24px; width: auto; }
+.site-foot .wordmark.drawn .logo-header { height: 18px; }
+.wordmark.lower { text-transform: lowercase; }
+.wordmark.upper, .wordmark.caps { text-transform: uppercase; letter-spacing: 0.06em; font-size: 14px; }
+.wordmark.heavy { font-weight: 700; }
+.doors { display: flex; flex: 1; gap: 22px; }
+.doors a { padding: 8px 0; color: var(--muted); font-size: 14.5px; white-space: nowrap; }
+.doors a:hover { color: var(--text); text-decoration: none; }
+.search { position: relative; flex: 0 1 auto; width: min(360px, 30vw); min-width: 200px; }
+.search input { width: 100%; height: 34px; padding: 0 36px 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg-2); color: var(--text); font: 14px var(--sans); }
+.search input::placeholder { color: var(--faint); }
+.search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.search kbd { position: absolute; right: 9px; top: 8px; font: 11.5px/16px var(--mono); color: var(--faint); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; }
+.results { position: absolute; right: 0; top: 42px; width: min(580px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; margin: 0; padding: 6px; list-style: none; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-panel); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35); }
+.results li a { display: block; padding: 8px 12px; border-radius: 6px; color: var(--text); }
+.results li a:hover, .results li a.on { background: var(--accent-soft); text-decoration: none; }
+.results b { display: block; font-weight: 580; font-size: 14.5px; }
+.results small { color: var(--muted); font-size: 13px; }
+.results .none { padding: 10px 12px; color: var(--muted); font-size: 14px; }
+.menu, .theme { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 8px; background: transparent; color: var(--text); font-size: 15px; cursor: pointer; }
+.menu { display: none; }
+.top-in .search ~ .theme { margin-left: -14px; }
+.top-in a.out { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: -14px; border-radius: 8px; color: var(--muted); transition: color var(--quick); }
+.top-in a.out:hover { color: var(--text); }
+body.landing .top-in > .theme { visibility: hidden; }
+.find-open, .nav-theme { display: none; }
+.find-open { flex: none; width: 44px; height: 44px; place-items: center; margin-left: auto; border: 1px solid var(--line-2); border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+
+/* Under 1100 pixels the doors fold into the menu of pages; under 860 so do search's field,
+   Luau or C# and light or dark. */
+@media (max-width: 1100px) {
+  .top .doors { display: none; }
+  .top .brand { margin-right: auto; }
+  .menu { display: grid; }
+}
+@media (max-width: 860px) {
+  .top-in { gap: 10px; }
+  .menu, .find-open { width: 44px; height: 44px; }
+  .top .lang-switch { display: none; }
+  /* the header holds the menu, the name and a search button; the field opens across it */
+  .top .search { display: none; }
+  .find-open { display: grid; }
+  .top-in > .theme { display: none; }
+  .top.finding .search { display: block; position: absolute; left: var(--gutter); right: calc(var(--gutter) + 54px); top: 6px; width: auto; z-index: 2; }
+  .top.finding .search input { height: 44px; background: var(--bg); }
+  .top.finding .results { top: 50px; left: 0; right: auto; width: calc(100vw - 2 * var(--gutter)); }
+  .top-in a.out { display: none; }
+}
+@media (max-width: 420px) { .top-in { gap: 8px; } }
+@media (pointer: coarse) { .menu, .theme { min-width: 44px; min-height: 44px; } }
+
+/* A game played in the page (play.js; scripts/site makes each figure.play from docs/site.toml's
+   `demo`): the front page's and the docs' are one component. Its control sits on the game's
+   dark picture, so its colours are the same in both themes. */
+.play { --play-dim: var(--mist, var(--faint)); --play-hi: var(--white, var(--text)); }
+.play-box { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #05070a; }
+.play-go { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+.play-go > video, .play-go > img { width: 100%; height: 100%; object-fit: cover; }
+.play .play-go .play-mark { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); padding: 14px 20px 14px 16px; border-radius: 999px; background: rgba(7, 9, 12, 0.62); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #f4f7f9; text-shadow: none; font-size: 13px; gap: 10px; }
+.play .play-go .play-mark svg { fill: #a6d1dd; stroke: none; }
+.play .play-go:hover .play-mark, .play .play-go:focus-visible .play-mark { border-color: rgba(166, 209, 221, 0.6); }
+/* A game whose picture has its crosshair in the middle has its control low, off the aim. */
+.play.mark-low .play-mark { top: auto; bottom: 7%; transform: translate(-50%, 0); }
+.play-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity var(--open) var(--ease); }
+.play.playing .play-frame { opacity: 1; }
+.play.playing .play-go { visibility: hidden; }
+.play-line { position: absolute; left: 0; bottom: 0; height: 1px; width: 0; background: var(--ice, var(--accent)); opacity: 0; transition: width 0.3s linear, opacity 0.3s; pointer-events: none; }
+.play.loading .play-line { opacity: 0.9; }
+.play .film-say { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; margin-top: 14px; font-size: 14.5px; color: var(--play-dim); }
+.play .film-say b { color: var(--play-hi); font-weight: 500; margin-right: 10px; }
+.play-stop { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--play-dim); font: 500 11px/1 var(--mono); cursor: pointer; }
+.play-stop[hidden], .play-keys[hidden] { display: none; }
+.play-stop svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.play-stop:hover, .play-stop:focus-visible { color: var(--play-hi); }
+@media (pointer: coarse) { .play-stop { min-height: 44px; } }
+.play-go[disabled] { cursor: default; }
+.play-go[disabled] > video, .play-go[disabled] > img { filter: saturate(0.7) brightness(0.8); }
+.play-keys { font: 500 11px/1.6 var(--mono); color: var(--play-dim); }
+.play-keys i { opacity: 0.5; padding: 0 2px; }
+.play-keys .by-touch { display: none; }
+.play.touch .play-keys .by-touch { display: inline; }
+.play.touch .play-keys .by-keys { display: none; }
+.play.playing .play-say { display: none; }
+@media (prefers-reduced-motion: reduce) { .play-frame, .play-line { transition: none; } }
+/* Larger (play.js): the playing game raised over the dimmed page in its own frame's shape, as
+   large as fits the window, the lightbox's backdrop and close. The frame stays where it is in
+   the page, so the game goes on: an iframe moved in the document loads again. */
+html.game-large, html.game-large body { overflow: hidden; }
+.play-large { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--play-dim); font: 500 11px/1 var(--mono); cursor: pointer; }
+.play-large:not([hidden]) + .play-stop { margin-left: 18px; }
+.play-large[hidden], .play-full[hidden] { display: none; }
+.play-large svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.play-large:hover, .play-large:focus-visible { color: var(--play-hi); }
+@media (pointer: coarse) { .play-large { min-height: 44px; } }
+.play.large::before { content: ""; position: fixed; inset: 0; z-index: 90; background: rgba(8, 9, 11, 0.92); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.play.large .play-box { position: fixed; z-index: 91; left: 50%; top: 50%; transform: translate(-50%, -50%); aspect-ratio: var(--ratio, 16 / 9); width: min(calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)), calc((100dvh - 2 * var(--rim)) * var(--ratio, 1.7778))); border-radius: 6px; }
+.play.large { --rim: calc(76px + env(safe-area-inset-top)); }
+.play.large .film-say { position: fixed; z-index: 91; left: 16px; right: 16px; bottom: calc(10px + env(safe-area-inset-bottom)); margin: 0; justify-content: center; gap: 4px 16px; color: #c9cacd; }
+.play.large .film-say b { color: #f4f4f2; margin-right: 0; }
+.play.large .play-keys { color: #a9aaaf; }
+.play.large .play-full { font: 500 11px/1.6 var(--mono); color: #a9aaaf; }
+.play.large .play-stop { margin-left: 0; color: #c9cacd; }
+/* The lightbox's buttons, which the large game's close is one of. */
+.lb-btn { display: inline-grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid rgba(236, 235, 232, 0.2); border-radius: 50%; background: rgba(236, 235, 232, 0.06); color: #ecebe8; cursor: pointer; }
+.lb-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lb-btn:hover { background: rgba(236, 235, 232, 0.16); }
+.lb-btn[hidden] { display: none; }
+.lb-close { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); border-radius: 8px; }
+.lb-close:focus-visible { outline: 2px solid #8cc4d4; outline-offset: 2px; }
+.play-close { position: fixed; z-index: 92; }
+@media (max-width: 700px) { .lb-close { width: 56px; height: 56px; } }
+@media (max-width: 759px) {
+  .play-box { border-radius: 12px; }
+  .play .play-go .play-mark { padding: 10px 14px 10px 12px; font-size: 12px; }
+}
+/* Games side by side; an odd one at the end takes the whole row, not half of it. */
+.plays { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 28px; }
+@media (max-width: 759px) { .plays { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+@media (min-width: 760px) { .plays > .play:last-child:nth-child(odd) { grid-column: 1 / -1; } }

@@ -1,0 +1,47 @@
+# Stress: a game of an ordinary size with everything in it at once: 2,000 sprites (a
+# quarter of them tweened), 300 bodies, 200 units a script drives, 100 interface nodes
+# and a tilemap of 256 by 64 under a camera that pans. The number a studio asks for:
+# what a whole step and a whole frame cost when no one system is pushed to its cliff.
+#
+#   frost bench --draw stress/game/game.toml
+
+scene = "scene.toml"
+scripts = ["game.luau"]
+images = ["../../fixtures/platformer/art/things.png", "../../fixtures/platformer/art/tiles.png"]
+# What the recorded game comes to: `frost test stress` plays it and requires this checksum.
+replay = { steps = 600, checksum = "b810882099096574", engine = "0.0.1 r375" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "122c6c66d46ef9a5"], [512, "f3ba5c0cc7f4f96c"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 465507], [512, 931001], [600, 1091015],
+]
+
+[window]
+size = [960, 540]
+background = 0x15171c
+
+[components]
+Stress = { sprites = 2000, bodies = 300, units = 200, nodes = 100 }
+Unit = { speed = 0.0, heading = 0.0 }
+
+[input]
+actions = ["move_x", "move_y", "accept", "back"]
+recording = "run.toml"
+
+[ui]
+x = "move_x"
+y = "move_y"
+accept = "accept"
+back = "back"
+start = "button0"
+
+[ui.theme]
+normal = 0x8a8f98
+focus = 0xf2a53b
+pressed = 0xffffff
+off = 0x2b3140

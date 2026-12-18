@@ -1,0 +1,6 @@
+/// # Safety
+/// Every column is its part's row count long and, with what the script keeps, alive and lent to nobody else.
+#[export_name = "$export"]
+pub unsafe extern "C" fn entry_$name($params)$returns {
+    $name($args)
+}

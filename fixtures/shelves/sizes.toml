@@ -1,0 +1,122 @@
+# Nine sizes taken round in turn, one more than a draw binds (frost_gfx's `shelf::SLOTS`):
+# the first eight are drawn together and the ninth alone, a round at a time. Below, nine
+# see-through squares of three sizes laid over each other in turn, which only the order they
+# are drawn in makes right: drawn together, they must be drawn in it. Every edge on a whole
+# pixel, so it is one picture natively and in both web builds.
+
+[row0]
+Transform = { x = 12, y = 30 }
+Sprite = { image = "art/size4.png", layer = 1 }
+
+[row1]
+Transform = { x = 29, y = 30 }
+Sprite = { image = "art/size6.png", layer = 1 }
+
+[row2]
+Transform = { x = 46, y = 30 }
+Sprite = { image = "art/size8.png", layer = 1 }
+
+[row3]
+Transform = { x = 63, y = 30 }
+Sprite = { image = "art/size10.png", layer = 1 }
+
+[row4]
+Transform = { x = 80, y = 30 }
+Sprite = { image = "art/size12.png", layer = 1 }
+
+[row5]
+Transform = { x = 97, y = 30 }
+Sprite = { image = "art/size14.png", layer = 1 }
+
+[row6]
+Transform = { x = 114, y = 30 }
+Sprite = { image = "art/size16.png", layer = 1 }
+
+[row7]
+Transform = { x = 131, y = 30 }
+Sprite = { image = "art/size18.png", layer = 1 }
+
+[row8]
+Transform = { x = 148, y = 30 }
+Sprite = { image = "art/size20.png", layer = 1 }
+
+[row9]
+Transform = { x = 165, y = 30 }
+Sprite = { image = "art/size4.png", layer = 1 }
+
+[row10]
+Transform = { x = 182, y = 30 }
+Sprite = { image = "art/size6.png", layer = 1 }
+
+[row11]
+Transform = { x = 199, y = 30 }
+Sprite = { image = "art/size8.png", layer = 1 }
+
+[row12]
+Transform = { x = 216, y = 30 }
+Sprite = { image = "art/size10.png", layer = 1 }
+
+[row13]
+Transform = { x = 233, y = 30 }
+Sprite = { image = "art/size12.png", layer = 1 }
+
+[row14]
+Transform = { x = 250, y = 30 }
+Sprite = { image = "art/size14.png", layer = 1 }
+
+[row15]
+Transform = { x = 267, y = 30 }
+Sprite = { image = "art/size16.png", layer = 1 }
+
+[row16]
+Transform = { x = 284, y = 30 }
+Sprite = { image = "art/size18.png", layer = 1 }
+
+[row17]
+Transform = { x = 301, y = 30 }
+Sprite = { image = "art/size20.png", layer = 1 }
+
+[over0]
+Transform = { x = 60, y = 100 }
+Sprite = { image = "art/size8.png", w = 16, h = 16, layer = 1 }
+Opacity = { alpha = 0.5 }
+
+[over1]
+Transform = { x = 66, y = 104 }
+Sprite = { image = "art/size12.png", w = 24, h = 24, layer = 1 }
+Opacity = { alpha = 0.5 }
+
+[over2]
+Transform = { x = 72, y = 100 }
+Sprite = { image = "art/size16.png", w = 32, h = 32, layer = 1 }
+Opacity = { alpha = 0.5 }
+
+[over3]
+Transform = { x = 78, y = 104 }
+Sprite = { image = "art/size8.png", w = 16, h = 16, layer = 1 }
+Opacity = { alpha = 0.5 }
+
+[over4]
+Transform = { x = 84, y = 100 }
+Sprite = { image = "art/size12.png", w = 24, h = 24, layer = 1 }
+Opacity = { alpha = 0.5 }
+
+[over5]
+Transform = { x = 90, y = 104 }
+Sprite = { image = "art/size16.png", w = 32, h = 32, layer = 1 }
+Opacity = { alpha = 0.5 }
+
+[over6]
+Transform = { x = 96, y = 100 }
+Sprite = { image = "art/size8.png", w = 16, h = 16, layer = 1 }
+Opacity = { alpha = 0.5 }
+
+[over7]
+Transform = { x = 102, y = 104 }
+Sprite = { image = "art/size12.png", w = 24, h = 24, layer = 1 }
+Opacity = { alpha = 0.5 }
+
+[over8]
+Transform = { x = 108, y = 100 }
+Sprite = { image = "art/size16.png", w = 32, h = 32, layer = 1 }
+Opacity = { alpha = 0.5 }

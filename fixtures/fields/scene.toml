@@ -1,0 +1,15 @@
+# The camera stands in the valley, south of the peak, looking north at it.
+
+[camera]
+Transform = { x = -4, y = 10, z = 16, turn = { y = -28, x = -4 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 15, turn = 180, haze = 25, haze_far = 90 }
+
+[fields]
+Transform = {}
+Ground = { file = "art/hills.ground.toml" }
+
+[read]
+Weights = {}

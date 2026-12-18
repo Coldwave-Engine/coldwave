@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""regression: the player's recorded run ends on the shelf again, and each of the other
+four changes of the history is still there: the lift's pace, the third coin's place, the
+jump's height and the score on screen."""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+TASK = Path(__file__).resolve().parent
+SHELF_STAND = 126  # the hero's y standing on the shelf (its top 110, half the hero 16)
+APEX = 155.67  # the hero's highest y in one jump from the floor at 540 units a second
+LIFT_STEP = 80.0 / 60  # the lift's pace, units a step
+
+
+def verdict(engine, project, start):
+    given = json.loads((TASK / "start" / engine / "run.json.bench").read_text())
+    run = bench.play(engine, project, {"segments": given["stretches"], "read": ["hero.x", "hero.y", "state:score"]})
+    end = run[-1]
+    if abs(end["hero.y"] - SHELF_STAND) > 0.5 or abs(end["hero.x"] - 760) > 2:
+        return False, "the recorded run ends at x %.1f, y %.1f, not standing on the shelf" % (end["hero.x"], end["hero.y"])
+    if end["state:score"] != 3:
+        return False, "the recorded run ends with a score of %s, not 3" % end["state:score"]
+    xs = bench.series(bench.play(engine, project, bench.load_probe("lift")), "lift.x")
+    pace = (xs[60] - xs[0]) / 60
+    if abs(pace - LIFT_STEP) > 0.02:
+        return False, "the lift slides %.2f units a step; the history made it %.2f (80 a second)" % (pace, LIFT_STEP)
+    coin = bench.play(engine, project, bench.load_probe("coin"))[0]
+    if coin["coin_3.x"] is None or abs(coin["coin_3.x"] - 470) > 0.5:
+        return False, "the third coin is at x %s; the history moved it to 470" % coin["coin_3.x"]
+    apex = max(bench.series(bench.play(engine, project, bench.load_probe("jump")), "hero.y"))
+    if abs(apex - APEX) > 1:
+        return False, "one jump reaches y %.1f; with the history's jump (540) it reaches %.1f" % (apex, APEX)
+    walk = bench.play(engine, project, bench.load_probe("score"))
+    for r, nxt in zip(walk, walk[1:] + walk[-1:]):
+        want = "SCORE %s" % r["state:score"]
+        if want not in [t.strip() for t in r["texts"]] and want not in [t.strip() for t in nxt["texts"]]:
+            return False, "at step %d the score is %s and no text reads %s, as the history made it" % (r["step"], r["state:score"], want)
+    return True, "the recorded run ends on the shelf with 3 coins; the lift at 80 a second, coin 3 at x 470, the jump to y %.1f and the score shown all kept" % apex
+
+
+bench.main(verdict)

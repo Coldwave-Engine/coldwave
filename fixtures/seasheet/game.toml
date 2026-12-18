@@ -1,0 +1,23 @@
+# A material's own pictures, its numbers past eight, the step clock and a model's second
+# uvs: a sea (art/sea.gltf, made with its pictures by art/make.py) drawn by sea.wgsl,
+# which reads two pictures of its own (`[render.materials] sea.pictures`), scrolls the
+# foam by `clock()` at the speeds `Material.p8` and `p9` give (`more()`), and lights all
+# of it by the shore's picture laid once over the whole sea through `uv2`. The two shots
+# are two seconds apart: the foam has drifted, and nothing in the world was written.
+#
+#   frost run --headless --steps 120 --shot seasheet.png fixtures/seasheet/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "seasheet", step = 1 }, { name = "drifted", step = 121 }]
+replay = { steps = 121, checksum = "0e22116450c038d9", engine = "0.5.0 r511" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0xa9c8e0
+
+[render]
+materials = { sea = { fragment = "sea.wgsl", pictures = ["art/water.png", "art/shore.png"] } }

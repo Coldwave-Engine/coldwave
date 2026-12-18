@@ -1,0 +1,29 @@
+# A wide 3D view bent by the Panini projection: rows of crates seen 114 degrees across,
+# drawn into a target, then bent by a `panini` pass into the frame, the middle kept and the
+# edges pulled in, and a line of text over it all. The script turns the pass's distance up
+# from none to 0.6 through its `Pass` part, as a game does with speed.
+#
+#   frost run --headless --steps 60 --shot lens.png fixtures/lens/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["lens.luau"]
+models = ["art/crate.gltf"]
+seed = 1
+shots = [{ name = "lens", step = 60 }]
+replay = { steps = 60, checksum = "62ee17e7fe293fdb", engine = "0.0.1 r139" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 240]
+background = 0x1a2230
+
+[render]
+targets = { world = {}, depth = { format = "depth" } }
+passes = [
+    { name = "meshes", draw = "meshes", into = "world", depth = "depth" },
+    { name = "lens", effect = "panini", read = ["world"], strength = 0 },
+    { name = "words", draw = "layers" },
+]

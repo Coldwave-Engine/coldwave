@@ -1,0 +1,136 @@
+# Flint: a first-person target range in a walled yard. Three waves of targets rise from
+# the floor and the walkway; hit them all before the time runs out, with one pistol.
+# The mouse looks (held by the game while you play; Escape lets it go), WASD or the arrows walk,
+# Space jumps, the left button fires and R reloads. A gamepad: the left stick walks, the
+# right one looks, the right trigger fires, X reloads, A jumps, Start pauses.
+#
+#   frost dev game.toml
+#   frost check game.toml
+#   frost run --headless --steps 600 --shot shot.png game.toml
+#   python3 tools/bot.py    (plays the game over the protocol and writes run.toml again)
+#
+# The yard is the engine's one-metre cube scaled into walls, floor and cover (yard.toml),
+# drawn by yard.wgsl. art/make.py writes the pistol, the targets and the muzzle's flash,
+# sounds/make.py the sounds. The rules are main.luau; fp.luau is the first-person kit it
+# uses (looking, walking, the pistol), and the numbers to tune are [tuning] below.
+
+# The game's name, on its window and its exported program, and what its saves are kept
+# under on a player's machine (`frost new` makes the id from the new game's folder name).
+title = "Flint"
+id = "com.example.flint"
+
+space = "3d"
+scene = "yard.toml"
+scripts = ["main.luau"]
+libraries = ["fp.luau"]
+seed = 11
+# The frames the game is judged by, kept in shots/: the title, the first shot (its flash and
+# the hit), a sliding target in the second wave, the walkway in the third, the end.
+shots = [{ name = "title", step = 30 }, { name = "first-shot", step = 84 }, { name = "second-wave", step = 349 }, { name = "walkway", step = 1000 }, { name = "end", step = 1300 }]
+replay = { steps = 1380, checksum = "445bdbc6fcd4a8f7", engine = "0.5.0 r526" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "d04c38d0aba7f196"], [512, "450077c15f433daf"], [768, "edbbb340a8cba360"],
+    [1024, "083b416582a72f57"], [1280, "1e0bfba8691d0544"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 54937], [512, 116804], [768, 185221], [1024, 257091],
+    [1280, 305949], [1380, 306449],
+]
+sounds = ["sounds/shot.wav", "sounds/dry.wav", "sounds/reload.wav", "sounds/ring.wav", "sounds/bull.wav", "sounds/rise.wav", "sounds/wave.wav", "sounds/start.wav", "sounds/end.wav", "sounds/step.wav", "sounds/land.wav"]
+
+[window]
+size = [960, 540]
+background = 0x1a1612
+
+# The feel of the game, read by main.luau and fp.luau. Change one here, or while the game
+# runs with `frost run --set speed=7` and the protocol's `tuning.set`.
+[tuning]
+speed = { value = 5.5, min = 2, max = 12, step = 0.5, about = "walking speed, metres a second" }
+accel = { value = 60, min = 10, max = 200, step = 10, about = "how fast you reach it on the ground, metres a second squared" }
+air = { value = 12, min = 0, max = 100, step = 2, about = "how much you can steer in the air, the same" }
+jump = { value = 5.2, min = 2, max = 10, step = 0.2, about = "the speed a jump leaves the ground at: 5.2 rises about 0.85 m" }
+gravity = { value = 16, min = 5, max = 40, step = 1, about = "metres a second squared down: more than the world's 9.8, which feels floaty in a game" }
+sensitivity = { value = 0.11, min = 0.02, max = 0.5, step = 0.01, about = "degrees the view turns for each pixel the mouse moves" }
+stick = { value = 170, min = 60, max = 400, step = 10, about = "degrees a second the view turns with the right stick held over" }
+fov = { value = 70, min = 50, max = 100, step = 5, about = "the eye's field of view, degrees from the bottom of the picture to its top" }
+rate = { value = 6, min = 1, max = 20, step = 1, about = "the most shots a second" }
+magazine = { value = 10, min = 1, max = 50, step = 1, about = "rounds in the pistol" }
+reload = { value = 1.1, min = 0.2, max = 4, step = 0.1, about = "seconds a reload takes" }
+spread = { value = 0.6, min = 0, max = 5, step = 0.1, about = "degrees a shot may stray from the middle, standing still" }
+moving_spread = { value = 1.6, min = 0, max = 8, step = 0.2, about = "more degrees it may stray at full walking speed or in the air" }
+recoil = { value = 2.2, min = 0, max = 10, step = 0.2, about = "degrees a shot kicks the view up" }
+recover = { value = 9, min = 1, max = 40, step = 1, about = "how quickly the kick settles back, in a second's shares" }
+range = { value = 80, min = 10, max = 300, step = 10, about = "metres a shot reaches" }
+round = { value = 90, min = 10, max = 600, step = 10, about = "seconds to clear the three waves" }
+
+[components]
+# A target: the wave it rises in; the way it faces (degrees, 0 south); a slide either side of where it stands (`rail` metres,
+# at `speed`); and what main.luau keeps on it as it plays: where it stands (`home_*`),
+# how far up it is (0 under the floor, 1 standing), whether it was hit and when.
+Target = { wave = 1, yaw = 0.0, rail = 0.0, speed = 0.0, home_x = 0.0, home_y = 0.0, up = 0.0, hit = false, fall = 0.0, t = 0.0 }
+
+# Soft shade where things meet, sun shadows from the sky, four samples a pixel so the
+# pistol's and the walls' edges do not crawl as you turn, and the ACES curve over the
+# light; the words are drawn after it, untouched.
+[render]
+msaa = 4
+ao = { radius = 1.0, strength = 0.75 }
+materials = { yard = { fragment = "yard.wgsl" } }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "present", effect = "aces", read = ["radiance"], strength = 1.0 },
+    { name = "ui", draw = "layers" },
+]
+
+# The sounds of a target are heard from where it is: full within 6 metres, gone past 40.
+[sound]
+near = 6
+far = 40
+
+[physics]
+
+[input]
+actions = ["walk_x", "walk_z", "look_x", "look_y", "turn_x", "turn_y", "jump", "fire", "trigger", "reload", "pause", "start", "point_x", "point_y", "click"]
+# The pointer's place, so a click on the panel's button presses it: `[ui] press` below.
+pointer = { x = "point_x", y = "point_y" }
+recording = "run.toml"
+
+[input.keys]
+# Keys are bound by where they are on the keyboard (a browser's KeyboardEvent.code), so on
+# any layout these are the four keys where W, A, S and D are on a US one; the arrows too.
+walk_x = [{ negative = "A", positive = "D" }, { negative = "Left", positive = "Right" }, "PadLeftX"]
+walk_z = [{ negative = "S", positive = "W" }, { negative = "Down", positive = "Up" }, "PadLeftY"]
+# The mouse's motion (pixels this step) and the right stick (a rate) are two kinds of
+# look, so each has its own action and main.luau adds them: see fp.look.
+look_x = "MouseDeltaX"
+look_y = "MouseDeltaY"
+turn_x = "PadRightX"
+turn_y = "PadRightY"
+jump = ["Space", "PadA"]
+# The mouse fires only while the game holds it (fp.luau says why); the pad's trigger and
+# a key always do.
+fire = "MouseLeft"
+trigger = ["PadR2", "PadR1", "F"]
+reload = ["R", "PadX"]
+pause = ["Escape", "P", "PadStart"]
+start = ["Enter", "PadA", "PadStart"]
+click = "MouseLeft"
+
+[ui]
+accept = "start"
+press = "click"
+fit = 540
+
+# On a web page Flint pauses itself: Escape lets the pointer go, the game shows its own PAUSED
+# panel, and its RESUME takes the pointer back (docs/web-page.md, "Around the game"). The
+# page's controls, shown while the pointer is free, run along the bottom, clear of the score,
+# the wave and the clock along the top.
+[web]
+pause = "game"
+controls = "bar"

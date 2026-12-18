@@ -1,0 +1,62 @@
+# region ground
+# A thing's Transform is its middle. A Collider with no Body is solid and never moves.
+[ground]
+Transform = { x = 480, y = 20 }
+Rect = { w = 960, h = 40, color = 0x1f2733 }
+Collider = { w = 960, h = 40 }
+
+[ledge_1]
+Transform = { x = 330, y = 130 }
+Rect = { w = 160, h = 16, color = 0x2f3a48 }
+Collider = { w = 160, h = 16, one_way = true }
+
+[ledge_2]
+Transform = { x = 560, y = 220 }
+Rect = { w = 140, h = 16, color = 0x2f3a48 }
+Collider = { w = 140, h = 16, one_way = true }
+
+[ledge_3]
+Transform = { x = 790, y = 310 }
+Rect = { w = 140, h = 16, color = 0x2f3a48 }
+Collider = { w = 140, h = 16, one_way = true }
+# endregion
+
+# region hero
+# A Mover goes where the script says and is stopped by what is solid.
+[hero]
+Transform = { x = 80, y = 60 }
+Rect = { w = 24, h = 40, color = 0xe5e9f0, layer = 2 }
+Collider = { shape = "capsule", w = 24, h = 40 }
+Mover = {}
+# endregion
+
+# region lanterns
+# A sensor stops nothing and says what comes into it.
+[lantern_1]
+Transform = { x = 200, y = 64 }
+Shape = { kind = "ring", w = 20, h = 20, width = 4, color = 0xf5c542, layer = 1 }
+Collider = { w = 20, h = 20, sensor = true }
+Lantern = {}
+
+[lantern_2]
+Transform = { x = 330, y = 164 }
+Shape = { kind = "ring", w = 20, h = 20, width = 4, color = 0xf5c542, layer = 1 }
+Collider = { w = 20, h = 20, sensor = true }
+Lantern = {}
+
+[lantern_3]
+Transform = { x = 560, y = 254 }
+Shape = { kind = "ring", w = 20, h = 20, width = 4, color = 0xf5c542, layer = 1 }
+Collider = { w = 20, h = 20, sensor = true }
+Lantern = {}
+
+[lantern_4]
+Transform = { x = 820, y = 344 }
+Shape = { kind = "ring", w = 20, h = 20, width = 4, color = 0xf5c542, layer = 1 }
+Collider = { w = 20, h = 20, sensor = true }
+Lantern = {}
+
+[score]
+Transform = { x = 24, y = 500 }
+Text = { text = "0 OF 4 LIT", size = 3, color = 0xe5e9f0, align = 0, layer = 9 }
+# endregion

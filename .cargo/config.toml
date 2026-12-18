@@ -1,0 +1,25 @@
+# Luau is C++, and on arm64 a C++ compiler may fuse `a * b + c` into one instruction
+# that rounds once instead of twice. Luau's `%`, `math.lerp`, `math.noise` and vector
+# arithmetic are written that way, so without this flag they give other bits on an
+# Apple or arm64 Linux machine than on x64 or in a browser, and a recording would not
+# replay across them (measured: fixtures/math). luau0-src reads this variable.
+[env]
+# The define does nothing in Luau. luau0-src builds again only when this variable
+# changes, so its number is raised whenever a flag Luau gets by another way changes
+# (the one below, for the web), and no build folder keeps a Luau made without it.
+LUAU_CXXFLAGS = "-ffp-contract=off -DVEN_LUAU_FLAGS=2"
+# For the web only (the `cc` crate gives a variable with a target in its name to that
+# target's compiler alone, so GCC, which does not know this flag, never sees it). Luau
+# turns a number into a 32-bit whole one to see whether it is one, which C++ leaves
+# undefined for a number too large; the web's compiler then takes every whole number for
+# a small one, and a table loses what was stored under a large key, such as the number
+# of an entity whose slot was used before. This flag gives the conversion a meaning.
+# Measured: without it `keys` in fixtures/math is 0 in a browser and 8320 natively, and
+# the web parity test fails. `frost_script` refuses to build for the web without it.
+CXXFLAGS_wasm32_unknown_emscripten = "-fno-strict-float-cast-overflow"
+# What `cargo test`, `cargo run` and `scripts/verify` run keeps its cooked assets here, in
+# the build folder, and never in the system's folder for caches (~/Library/Caches and the
+# like), which is for the games a person plays with an installed `frost`. A test holds it:
+# `crates/frost_cli/tests/cook.rs`, a run that writes there fails. Set FROST_CACHE yourself to
+# choose another folder.
+FROST_CACHE = { value = "target/frost-cache", relative = true }

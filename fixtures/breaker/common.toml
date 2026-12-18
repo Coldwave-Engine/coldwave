@@ -1,0 +1,30 @@
+# What every level of Breaker starts with; each level file includes this one.
+#
+# The camera shows 320 by 180 of the world at three times its size on a 960 by 540 frame.
+# The field is x 8..216, y 0..172. Everything that moves (paddle, balls, capsules, the
+# HUD) is spawned by main.luau.
+
+[camera]
+Transform = { x = 160, y = 90 }
+Camera = { zoom = 3.0 }
+
+# What the protocol, a test or a bot reads. main.luau writes it every step.
+[game]
+Game = { mode = "" }
+
+[field]
+Transform = { x = 112, y = 90 }
+Sprite = { image = "art/field.png", layer = -10 }
+
+[panel]
+Transform = { x = 816, y = 270 }
+Sprite = { image = "art/panel.png", w = 288, h = 540, layer = 15 }
+Screen = {}
+
+# A level ends and the next begins behind a dark curtain that main.luau draws across and
+# back: a fade, eight steps each way.
+[curtain]
+Transform = { x = 480, y = 270 }
+Rect = { w = 960, h = 540, color = 0x101216, layer = 40 }
+Screen = {}
+Opacity = { alpha = 1.0 }

@@ -1,0 +1,476 @@
+# The yard: a walled courtyard 30 metres by 24 inside, x to the right, y up, z towards
+# where you start (south). A raised walkway runs along the far (north) wall, 2.6 up, with
+# a ramp to it along the east wall; low walls, pillars and blocks are the cover. Every
+# solid is the engine's own one-metre cube (`Mesh = { file = "box" }`), scaled by its
+# Transform, with a one-metre Collider scaled with it, drawn by yard.wgsl (`p0` picks the
+# stone). What stands on the floor goes a little into it: a face level with another is a
+# tie for depth that each graphics device may break its own way.
+
+# --- You -------------------------------------------------------------------------------
+
+# A capsule 1.8 high and 0.7 across, walked by main.luau through its Mover. Its feet are
+# 0.9 below its middle.
+[player]
+Transform = { x = 0, y = 0.9, z = 9.5 }
+Collider = { shape = "capsule", w = 0.7, h = 1.8 }
+Mover = { step = 0.35, slope = 46 }
+
+# The eye, 0.7 above the capsule's middle (1.6 from the floor), turned by the mouse or the
+# right stick. It is the camera, so whatever is under it is drawn as it turns.
+[eye]
+Parent = { of = "player" }
+Transform = { y = 0.7 }
+Camera = { fov = 70, near = 0.05, far = 150 }
+
+# The pistol, held under the eye. Drawn at half its size and half as far away, which looks
+# the same through the eye: so its farthest point is 0.26 m from the eye, inside the
+# capsule's 0.35 m, and it can never reach into a wall. The engine has no separate pass
+# for a held thing yet (an open engine issue); when it has, this goes back to full size.
+# `cast = false`: it throws no shadow on the yard.
+[gun]
+Parent = { of = "eye" }
+Transform = { x = 0.085, y = -0.082, z = -0.16, sx = 0.5, sy = 0.5, sz = 0.5 }
+Mesh = { file = "art/pistol.gltf", cast = false }
+
+# Its slide, which runs back as it fires (main.luau) and stays back when it is empty.
+[slide]
+Parent = { of = "gun" }
+Transform = {}
+Mesh = { file = "art/slide.gltf", cast = false }
+
+# The muzzle's flash and its light, shown for two steps a shot by main.luau.
+[flash]
+Parent = { of = "gun" }
+Transform = { y = 0.0165, z = -0.185, sx = 0.7, sy = 0.7, sz = 0.7 }
+Mesh = { file = "art/flash.gltf", blend = "add", cast = false }
+Emission = { color = 0xffc070, strength = 3 }
+Opacity = { alpha = 0 }
+
+[flash_light]
+Parent = { of = "gun" }
+Transform = { y = 0.02, z = -0.3 }
+Light = { kind = "point", color = 0xffb060, energy = 0, range = 9 }
+
+# --- Light ---------------------------------------------------------------------------
+
+# Late afternoon: the sun low in the west-south-west, so the west wall throws a long
+# shadow across the yard and every block is lit on one side and shaded on the other.
+[sky]
+Sky = { model = "physical", look = "clear", time = 14.2, turn = 115, cloud_coverage = 0, cirrus_coverage = 0, shadows = true, reach = 20, cascades = 3 }
+
+# --- The yard ------------------------------------------------------------------------
+
+[floor]
+Transform = { y = -0.5, sx = 32, sy = 1, sz = 26 }
+Mesh = { file = "box", tint = 0xa8a296, material = "yard", p0 = 0 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[wall_west]
+Transform = { x = -15.5, y = 2.24, sx = 1, sy = 4.5, sz = 26 }
+Mesh = { file = "box", tint = 0xd9c9aa, material = "yard", p0 = 1 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[wall_east]
+Transform = { x = 15.5, y = 2.24, sx = 1, sy = 4.5, sz = 26 }
+Mesh = { file = "box", tint = 0xd9c9aa, material = "yard", p0 = 1 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[wall_north]
+Transform = { z = -12.5, y = 2.24, sx = 30, sy = 4.5, sz = 1 }
+Mesh = { file = "box", tint = 0xd9c9aa, material = "yard", p0 = 1 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[wall_south]
+Transform = { z = 12.5, y = 2.24, sx = 30, sy = 4.5, sz = 1 }
+Mesh = { file = "box", tint = 0xd9c9aa, material = "yard", p0 = 1 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+# The walkway: 3 deep along the north wall, its top 2.6 up, flagged like the floor.
+[walkway]
+Transform = { z = -10.5, y = 1.29, sx = 30, sy = 2.62, sz = 3 }
+Mesh = { file = "box", tint = 0xc4b597, material = "yard", p0 = 0 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+# Its parapet, half a metre high, open at the east end where the ramp comes up.
+[parapet]
+Transform = { x = -1.5, z = -9.15, y = 2.85, sx = 27, sy = 0.5, sz = 0.3 }
+Mesh = { file = "box", tint = 0xd9c9aa, material = "yard", p0 = 1 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+# The ramp up the east side, 3 wide, rising 2.6 over 10 metres (about 15 degrees), from
+# the floor at z = 1 to the walkway at z = -9. A slab 3 thick, so its underside is in the
+# floor and the walkway and only its top and sides show.
+[ramp]
+Transform = { x = 13.5, y = -0.152, z = -4.377, turn = { x = 14.57 }, sx = 3, sy = 3, sz = 10.33 }
+Mesh = { file = "box", tint = 0x9a9a90, material = "yard", p0 = 2 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+# Cover: two low walls you crouch-peek over (1.1 high), two pillars, and a stack of blocks.
+[cover_a]
+Transform = { x = -6, y = 0.54, z = 2.5, sx = 4, sy = 1.1, sz = 0.5 }
+Mesh = { file = "box", tint = 0x7d8c84, material = "yard", p0 = 2 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[cover_b]
+Transform = { x = 5, y = 0.54, z = -1.5, sx = 3.5, sy = 1.1, sz = 0.5 }
+Mesh = { file = "box", tint = 0x7d8c84, material = "yard", p0 = 2 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[cover_c]
+Transform = { x = -11.5, y = 0.54, z = -4, sx = 0.5, sy = 1.1, sz = 3 }
+Mesh = { file = "box", tint = 0x7d8c84, material = "yard", p0 = 2 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[pillar_west]
+Transform = { x = -4, y = 1.99, z = -4.5, sx = 1, sy = 4, sz = 1 }
+Mesh = { file = "box", tint = 0xd9c9aa, material = "yard", p0 = 1 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[pillar_east]
+Transform = { x = 8, y = 1.99, z = 3.5, sx = 1, sy = 4, sz = 1 }
+Mesh = { file = "box", tint = 0xd9c9aa, material = "yard", p0 = 1 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[block_a]
+Transform = { x = -11.2, y = 0.59, z = 6.5, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "box", tint = 0x9c7f5e, material = "yard", p0 = 2 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[block_b]
+Transform = { x = -10, y = 0.59, z = 7.1, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "box", tint = 0x9c7f5e, material = "yard", p0 = 2 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+[block_c]
+Transform = { x = -10.9, y = 1.79, z = 6.8, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "box", tint = 0x9c7f5e, material = "yard", p0 = 2 }
+Collider = { w = 1, h = 1, d = 1, layer = 2 }
+
+# The rails the sliding targets run on, a strip of dark steel set into the floor and the
+# walkway.
+[rail_yard]
+Transform = { x = 0, y = 0.0, z = -6.5, sx = 16, sy = 0.04, sz = 0.3 }
+Mesh = { file = "box", tint = 0x34373c, roughness = 0.5 }
+
+[rail_walk]
+Transform = { x = -4, y = 2.6, z = -10.6, sx = 16, sy = 0.04, sz = 0.3 }
+Mesh = { file = "box", tint = 0x34373c, roughness = 0.5 }
+
+# --- Targets -------------------------------------------------------------------------
+
+# Each target is the foot of its post, where it stands when up; until its wave it waits
+# under the floor (or the walkway), and main.luau raises it. Its plate is a thing of its
+# own under it, the one a shot hits.
+# `wave` is the wave it stands up in; one with a `rail` slides that far either side of
+# where it stands, at `speed` metres a second. The first two waves face south, towards the
+# start; the third faces north (`yaw = 180`), towards the walkway: you go up to it.
+[target_1]
+Transform = { x = -7, y = -0.02, z = -6 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 1 }
+
+[target_2]
+Transform = { x = 1.5, y = -0.02, z = -7.5 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 1 }
+
+[target_3]
+Transform = { x = 10, y = -0.02, z = -2 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 1 }
+
+[target_4]
+Transform = { x = -9, y = 2.58, z = -10.6 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 1 }
+
+[target_5]
+Transform = { x = 3, y = 2.58, z = -10.6 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 1 }
+
+[target_6]
+Transform = { x = 0, y = -0.02, z = -6.5 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 2, rail = 7, speed = 2.5 }
+
+[target_7]
+Transform = { x = -4, y = 2.58, z = -10.6 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 2, rail = 7, speed = 3 }
+
+[target_8]
+Transform = { x = -13, y = -0.02, z = 1 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 2 }
+
+[target_9]
+Transform = { x = 6.5, y = -0.02, z = -5 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 2 }
+
+[target_10]
+Transform = { x = -3, y = -0.02, z = 4 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 3, yaw = 180 }
+
+[target_11]
+Transform = { x = 0, y = -0.02, z = -6.5 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 3, rail = 7, speed = 3.5, yaw = 180 }
+
+[target_12]
+Transform = { x = -9, y = -0.02, z = 8.5 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 3, yaw = 180 }
+
+[target_13]
+Transform = { x = 5, y = -0.02, z = 9 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 3, yaw = 180 }
+
+[target_14]
+Transform = { x = -12.5, y = -0.02, z = 0 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 3, yaw = 180 }
+
+[target_15]
+Transform = { x = 11, y = -0.02, z = 6 }
+Mesh = { file = "art/target.gltf" }
+Target = { wave = 3, yaw = 180 }
+
+# The plates: one a target, 0.9 by 0.9 and 4 cm thick, 1.45 up its post.
+[target_1_plate]
+Parent = { of = "target_1" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_2_plate]
+Parent = { of = "target_2" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_3_plate]
+Parent = { of = "target_3" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_4_plate]
+Parent = { of = "target_4" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_5_plate]
+Parent = { of = "target_5" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_6_plate]
+Parent = { of = "target_6" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_7_plate]
+Parent = { of = "target_7" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_8_plate]
+Parent = { of = "target_8" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_9_plate]
+Parent = { of = "target_9" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_10_plate]
+Parent = { of = "target_10" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_11_plate]
+Parent = { of = "target_11" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_12_plate]
+Parent = { of = "target_12" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_13_plate]
+Parent = { of = "target_13" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_14_plate]
+Parent = { of = "target_14" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+[target_15_plate]
+Parent = { of = "target_15" }
+Transform = { y = 1.45 }
+Collider = { w = 0.9, h = 0.9, d = 0.04 }
+
+# --- Specks --------------------------------------------------------------------------
+
+# Dust where a shot meets stone: main.luau moves it to the hit, turns its up to the
+# surface, and lets a burst go.
+[dust]
+Transform = {}
+Emitter = { life = 0.55, speed = 2.6, spread = 45, gravity = -7, size = 0.11, size_end = 0.02, add = 0, fade = 1, soft = 1, color = 0xd8ccb4, color_end = 0xb0a48c, drag = 3, seed = 3 }
+
+# Chips off a target's face, red and cream.
+[chips]
+Transform = {}
+Emitter = { life = 0.6, speed = 3.0, spread = 60, gravity = -9, size = 0.14, size_end = 0.04, add = 0, fade = 0.6, color = 0xf2e8d6, color_end = 0xc73b26, drag = 1.5, seed = 5 }
+
+# --- What is written over the yard ---------------------------------------------------
+
+# The crosshair: four short strokes round the middle, each over a darker one a unit larger
+# so it reads on the pale stone and on the sky. main.luau opens them out with the spread.
+[cross_up_back]
+Transform = {}
+Screen = {}
+Node = { w = 4, h = 12, focus = false, pointer = false }
+Anchor = { dy = 12 }
+Rect = { color = 0x1a1612, layer = 4 }
+Opacity = { alpha = 0.55 }
+
+[cross_down_back]
+Transform = {}
+Screen = {}
+Node = { w = 4, h = 12, focus = false, pointer = false }
+Anchor = { dy = -12 }
+Rect = { color = 0x1a1612, layer = 4 }
+Opacity = { alpha = 0.55 }
+
+[cross_left_back]
+Transform = {}
+Screen = {}
+Node = { w = 12, h = 4, focus = false, pointer = false }
+Anchor = { dx = -12 }
+Rect = { color = 0x1a1612, layer = 4 }
+Opacity = { alpha = 0.55 }
+
+[cross_right_back]
+Transform = {}
+Screen = {}
+Node = { w = 12, h = 4, focus = false, pointer = false }
+Anchor = { dx = 12 }
+Rect = { color = 0x1a1612, layer = 4 }
+Opacity = { alpha = 0.55 }
+
+[cross_up]
+Transform = {}
+Screen = {}
+Node = { w = 2, h = 10, focus = false, pointer = false }
+Anchor = { dy = 12 }
+Rect = { color = 0xffffff, layer = 5 }
+
+[cross_down]
+Transform = {}
+Screen = {}
+Node = { w = 2, h = 10, focus = false, pointer = false }
+Anchor = { dy = -12 }
+Rect = { color = 0xffffff, layer = 5 }
+
+[cross_left]
+Transform = {}
+Screen = {}
+Node = { w = 10, h = 2, focus = false, pointer = false }
+Anchor = { dx = -12 }
+Rect = { color = 0xffffff, layer = 5 }
+
+[cross_right]
+Transform = {}
+Screen = {}
+Node = { w = 10, h = 2, focus = false, pointer = false }
+Anchor = { dx = 12 }
+Rect = { color = 0xffffff, layer = 5 }
+
+# The score, the wave and the time along the top, the rounds in the pistol bottom right,
+# and a word in the middle below the crosshair when there is something to say.
+[score]
+Transform = {}
+Screen = {}
+Node = { focus = false, pointer = false }
+Anchor = { x = 0, y = 1, dx = 20, dy = -18 }
+Text = { text = "SCORE 0", size = 3, color = 0xfff4e0, align = 0, layer = 5 }
+Shadow = {}
+
+[wave]
+Transform = {}
+Screen = {}
+Node = { focus = false, pointer = false }
+Anchor = { y = 1, dy = -18 }
+Text = { text = "WAVE 1/3", size = 3, color = 0xfff4e0, layer = 5 }
+Shadow = {}
+
+[clock]
+Transform = {}
+Screen = {}
+Node = { focus = false, pointer = false }
+Anchor = { x = 1, y = 1, dx = -20, dy = -18 }
+Text = { text = "1:30", size = 3, color = 0xfff4e0, align = 1, layer = 5 }
+Shadow = {}
+
+[ammo]
+Transform = {}
+Screen = {}
+Node = { focus = false, pointer = false }
+Anchor = { x = 1, y = 0, dx = -24, dy = 20 }
+Text = { text = "10 / 10", size = 4, color = 0xfff4e0, align = 1, layer = 5 }
+Shadow = {}
+
+[say]
+Transform = {}
+Screen = {}
+Node = { focus = false, pointer = false, shown = false }
+Anchor = { dy = -56 }
+Text = { text = "", size = 2, color = 0xfff4e0, layer = 5 }
+Shadow = {}
+
+# The panel the title, the pause and the end share: a name, a line and one button.
+[panel]
+Transform = {}
+Screen = {}
+Node = { w = 600, h = 0, modal = true }
+Anchor = {}
+Stack = { gap = 16, pad = 26 }
+Rect = { color = 0x14110e, layer = 8 }
+Opacity = { alpha = 0.82 }
+
+[panel_title]
+Transform = {}
+Screen = {}
+Node = { parent = "panel", order = 1, focus = false }
+Text = { text = "FLINT", size = 8, color = 0xff8a2a, layer = 9 }
+Shadow = {}
+
+[panel_line]
+Transform = {}
+Screen = {}
+Node = { parent = "panel", order = 2, focus = false }
+Text = { text = "", size = 2, color = 0xe8dcc6, layer = 9 }
+# Wider than the panel inside its padding (600 less 26 each side), it starts a new line.
+Wrap = { w = 548 }
+
+[panel_go]
+Transform = {}
+Screen = {}
+Node = { parent = "panel", order = 3, w = 220, h = 42 }
+Rect = { color = 0xc8621e, layer = 9 }
+Text = { text = "START", size = 3, color = 0xfff4e8, layer = 10 }
+Button = { event = "go" }
+
+[panel_keys]
+Transform = {}
+Screen = {}
+Node = { parent = "panel", order = 4, focus = false }
+Text = { text = "", size = 2, color = 0x9d927f, layer = 9 }
+# Wider than the panel inside its padding (600 less 26 each side), it starts a new line.
+Wrap = { w = 548 }

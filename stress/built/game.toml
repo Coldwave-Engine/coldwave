@@ -1,0 +1,31 @@
+# Stress: what a script builds, the third of the 3D reference scenes. Sixteen
+# tiles of hills the script makes once with `mesh.make`, a pool whose surface it writes
+# again every step with `mesh.rewrite`, and six fires of 3D particles (sparks and smoke)
+# under a sun that casts shadows; the camera circles. What is measured is the draw of
+# meshes no file holds, a mesh's corners sent to the card each step, and the specks.
+#
+#   frost bench --draw stress/built/game.toml
+#   python3 -I scripts/scoreboard --rows draw3d_built
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["built.luau"]
+seed = 1
+replay = { steps = 300, checksum = "0200044e4da8fc43", engine = "0.5.0 r553" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "13f84d6ab9f67a44"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 3707144], [300, 4344300],
+]
+
+[window]
+size = [960, 540]
+background = 0x1a2230
+
+[components]
+Built = { tiles = 4, corners = 33, pool = 49 }

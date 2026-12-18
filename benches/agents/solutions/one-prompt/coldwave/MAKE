@@ -1,0 +1,3 @@
+# The reference's export, as a person would make it.
+frost export desktop game.toml --out export/desktop
+frost export web game.toml --out export/web

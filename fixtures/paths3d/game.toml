@@ -1,0 +1,55 @@
+# The 3D navigation fixture: four walkers ask for paths over a ground floor and two
+# storeys joined by stairs, and walk them. The mesh they are found on is baked from the
+# colliders that stand still (Recast), and searched by Detour. A gate shuts the way to
+# the second stairs until main.luau despawns it at step 300 (the tiles under it are
+# baked again, and the next paths go up); until then a path to the second storey is
+# partial: it ends at the nearest place that can be reached. main.luau fails the step if
+# a path it is given crosses a collider. The renderer draws the level from the side, as
+# fixtures/space is drawn. Its replay checksum holds every path asked for and found, so
+# it is the test that a path in 3D is the same on every run, on every machine and in a
+# browser.
+#
+#   frost dev fixtures/paths3d/game.toml
+#   frost run --headless --steps 900 --shot paths3d.png fixtures/paths3d/game.toml
+
+space = "3d"
+scene = "level.toml"
+scripts = ["main.luau"]
+seed = 1
+shots = [{ name = "shut", step = 280 }, { name = "open", step = 700 }]
+replay = { steps = 900, checksum = "9f0e274d1b87b808", engine = "0.0.1 r442" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "d7b92bf8d7925722"], [512, "7b77737214b8ba1b"], [768, "334c9b6cf68b52c4"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 15253], [512, 30779], [768, 46677], [900, 54711],
+]
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+# A walker: where it is going (`goal` counts through its list in main.luau), the path it
+# waits for (0: none), and what it has seen: paths found, partial ones, and how far it
+# has walked.
+Walker = { goal = 1, asked = 0, paths = 0, partial = 0, walked = 0.0 }
+
+[physics]
+
+# A 3D game finds paths because it has this table. What it sets is as written here,
+# which is also what an empty table gives: a cell of the mesh's grid is 0.2 across, an
+# agent is 0.3 wide from its middle and 1.8 tall, climbs a step of 0.45 and walks
+# ground up to 40 degrees steep, and the searches of one step look at 4096 polygons at
+# most.
+[navigation]
+cell = 0.2
+radius = 0.3
+height = 1.8
+climb = 0.45
+slope = 40
+budget = 4096

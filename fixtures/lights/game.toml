@@ -1,0 +1,19 @@
+# Twelve lamps, which lamps a picture lights: eight bright ones behind the camera, made
+# first, whose reach meets nothing in view, then four over a floor, the nearest made
+# last. A picture lights the point and spot lights that give what the eye sees the most
+# light, so the four pools are lit; by the old rule (the first eight by slot) the floor
+# was black and the nearest lamp's pool with it.
+#
+#   frost run --headless --steps 1 --shot lights.png fixtures/lights/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "lights", step = 1 }]
+replay = { steps = 60, checksum = "0a6792febb370a07", engine = "0.0.1 r282" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x101418

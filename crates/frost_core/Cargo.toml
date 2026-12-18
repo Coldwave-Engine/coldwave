@@ -1,0 +1,27 @@
+[package]
+name = "frost_core"
+description = "Coldwave layer 0: world, schema, math, time, events."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[features]
+# What only a game with 3D physics asks of it: a joint's state (`Queries::joint3d`). Off,
+# a player without 3D physics carries none of it, not even a slot of the questions'
+# table. `frost_physics`'s `3d` and `frost_script`'s `physics3d` turn it on.
+physics3d = []
+# Specks (`src/emitter.rs`: `Emitter`, `Burst`, `emit`, `age`, `specks`), which a game has
+# when a text of it names `Emitter` or `Burst` (frost_remote's `speckled`). Off, a player
+# carries `emitter/none.rs` alone: `emit` says the game has no `Emitter` and `age` ages
+# nothing. `frost_remote`'s `specks` turns it on.
+specks = []
+
+[dependencies]
+# Sines and their kin for 3D turns (`space.rs`): plain Rust, the same bits on every
+# machine and in a browser. Already built for `frost_script`.
+libm = "0.2"
+
+[lints]
+workspace = true

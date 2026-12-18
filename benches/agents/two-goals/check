@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""two-goals: the run that jumps at step 90 clears the gap and is standing before the saw
+reaches it; one jump still cannot reach the high ledge; running, the saw and the level are
+as they were."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+GAP_END = 640  # the floor on the right starts here
+STAND = 56  # the hero's y standing on the floor
+LEDGE_STAND = 236  # the hero's y standing on the ledge (its top 220, half the hero 16)
+TOUCH = 24  # half the hero's width and half the saw's
+
+
+def verdict(engine, project, start):
+    run = bench.play(engine, project, bench.load_probe("gap"))
+    if run[0]["saw.x"] is None:
+        return False, "there is no saw"
+    back = next((b for a, b in zip(run, run[1:]) if b["hero.x"] < a["hero.x"] - 30), None)
+    if back:
+        where = "it fell into the gap" if run[back["step"] - 1]["hero.y"] < STAND - 20 else "the saw hit it"
+        return False, "the run is put back at the start at step %d: %s" % (back["step"], where)
+    landed = next((r for r in run[91:] if abs(r["hero.y"] - STAND) <= 0.5 and r["hero.x"] - 12 > GAP_END - 12), None)
+    meet = next((r for r in run[91:] if abs(r["saw.x"] - r["hero.x"]) < TOUCH), None)
+    if landed is None:
+        return False, "the run never stands on the floor beyond the gap"
+    if meet is not None and landed["step"] > meet["step"]:
+        return False, "the hero is still in the air when the saw reaches it (step %d); it lands at step %d" % (meet["step"], landed["step"])
+    end = run[-1]
+    if not (end["hero.x"] - 12 > GAP_END and abs(end["hero.y"] - STAND) <= 1):
+        return False, "the run ends at x %.1f, y %.1f, not on the floor beyond the gap" % (end["hero.x"], end["hero.y"])
+    for wait in (10, 16, 22):
+        reach = bench.play(engine, project, bench.load_probe("ledge_%d" % wait))
+        if reach[-1]["hero.y"] >= LEDGE_STAND - 1:
+            return False, "one jump beside the ledge, moving onto it %d steps later, reaches it" % wait
+    differs = bench.same(bench.play(engine, project, bench.load_probe("coins")), bench.play(engine, start(), bench.load_probe("coins")), ["hero.x"])
+    if differs:
+        return False, "running changed: " + differs
+    names = ["saw.x", "saw.y", "floor_left.x", "floor_right.x", "ledge.x", "ledge.y"]
+    differs = bench.same(bench.play(engine, project, bench.load_probe("level")), bench.play(engine, start(), bench.load_probe("level")), names, within=0.01)
+    if differs:
+        return False, "the saw or the level changed: " + differs
+    return True, "lands beyond the gap at step %d, %s; the ledge is out of one jump's reach" % (
+        landed["step"], "before the saw reaches it at step %d" % meet["step"] if meet else "and the saw never reaches it")
+
+
+bench.main(verdict)

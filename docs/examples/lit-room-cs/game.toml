@@ -1,0 +1,26 @@
+# The lit-room example with its script in C#, played by `frost` with C# (the `-csharp` download).
+# The 3D rendering guide's scene: a courtyard at dusk under the engine's Sky, lit by its
+# sun with shadows, two lamps that come on as the sun sets, a glowing orb that blooms,
+# ambient occlusion in the corners and smoothed edges. The script moves the time of day.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 120 --shot shot.png game.toml
+space = "3d"
+scene = "court.toml"
+scripts = ["dusk.cs"]
+seed = 1
+shots = [{ name = "dusk", step = 120 }]
+replay = { steps = 120, checksum = "6614dbbec930932f", engine = "0.0.1 r289" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x101318
+
+# Four samples a pixel on edges, a soft glow above the threshold, and darker corners.
+[render]
+msaa = 4
+bloom = { threshold = 0.9, strength = 0.8 }
+ao = { radius = 1.0, strength = 0.9 }

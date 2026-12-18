@@ -1,0 +1,546 @@
+# A long road under a low afternoon sun whose map is split into four cascades. Nearest the
+# camera a fence of thin slats; down the road two rows of trees, one every ten metres, out
+# to 280 metres. Each tree is written out so the scene needs no script.
+
+[camera]
+Transform = { x = 0.65, y = 1.7, z = 0, turn = { x = -7, y = 4.3 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 16.2, turn = -10, shadows = true, reach = 150, cascades = 4, haze = 120, haze_far = 900 }
+
+[field]
+Transform = { y = -0.05, z = -300, sx = 400, sy = 0.1, sz = 640 }
+Mesh = { file = "box", tint = 0x7f9a56 }
+
+[road]
+Transform = { y = 0.0, z = -300, sx = 6, sy = 0.02, sz = 640 }
+Mesh = { file = "box", tint = 0x9a948c }
+
+# A fence of slats six centimetres wide, six apart, along the road's left edge: the sun
+# casts their stripes across the road.
+
+[slat_00]
+Transform = { x = -3.4, y = 0.6, z = -3.00, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_01]
+Transform = { x = -3.4, y = 0.6, z = -3.12, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_02]
+Transform = { x = -3.4, y = 0.6, z = -3.24, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_03]
+Transform = { x = -3.4, y = 0.6, z = -3.36, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_04]
+Transform = { x = -3.4, y = 0.6, z = -3.48, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_05]
+Transform = { x = -3.4, y = 0.6, z = -3.60, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_06]
+Transform = { x = -3.4, y = 0.6, z = -3.72, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_07]
+Transform = { x = -3.4, y = 0.6, z = -3.84, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_08]
+Transform = { x = -3.4, y = 0.6, z = -3.96, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_09]
+Transform = { x = -3.4, y = 0.6, z = -4.08, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_10]
+Transform = { x = -3.4, y = 0.6, z = -4.20, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_11]
+Transform = { x = -3.4, y = 0.6, z = -4.32, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_12]
+Transform = { x = -3.4, y = 0.6, z = -4.44, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_13]
+Transform = { x = -3.4, y = 0.6, z = -4.56, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_14]
+Transform = { x = -3.4, y = 0.6, z = -4.68, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[slat_15]
+Transform = { x = -3.4, y = 0.6, z = -4.80, sx = 0.06, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+[rail]
+Transform = { x = -3.4, y = 1.1, z = -3.9, sx = 0.05, sy = 0.05, sz = 2.0 }
+Mesh = { file = "box", tint = 0xb08050 }
+
+# A crate on the verge, and a post on the right whose shadow falls across the field.
+[crate]
+Transform = { x = 4.2, y = 0.4, z = -7, turn = { y = 30 }, sx = 0.8, sy = 0.8, sz = 0.8 }
+Mesh = { file = "box", tint = 0xc89a5a }
+
+[post]
+Transform = { x = 5.0, y = 1.0, z = -12, sx = 0.12, sy = 2.0, sz = 0.12 }
+Mesh = { file = "box", tint = 0xd8d0c0 }
+
+[left_trunk_00]
+Transform = { x = -6.0, y = 2.0, z = -10, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_00]
+Transform = { x = -6.0, y = 5.2, z = -10, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_01]
+Transform = { x = -7.2, y = 2.0, z = -20, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_01]
+Transform = { x = -7.2, y = 5.2, z = -20, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_02]
+Transform = { x = -6.0, y = 2.0, z = -30, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_02]
+Transform = { x = -6.0, y = 5.2, z = -30, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_03]
+Transform = { x = -7.2, y = 2.0, z = -40, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_03]
+Transform = { x = -7.2, y = 5.2, z = -40, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_04]
+Transform = { x = -6.0, y = 2.0, z = -50, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_04]
+Transform = { x = -6.0, y = 5.2, z = -50, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_05]
+Transform = { x = -7.2, y = 2.0, z = -60, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_05]
+Transform = { x = -7.2, y = 5.2, z = -60, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_06]
+Transform = { x = -6.0, y = 2.0, z = -70, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_06]
+Transform = { x = -6.0, y = 5.2, z = -70, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_07]
+Transform = { x = -7.2, y = 2.0, z = -80, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_07]
+Transform = { x = -7.2, y = 5.2, z = -80, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_08]
+Transform = { x = -6.0, y = 2.0, z = -90, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_08]
+Transform = { x = -6.0, y = 5.2, z = -90, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_09]
+Transform = { x = -7.2, y = 2.0, z = -100, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_09]
+Transform = { x = -7.2, y = 5.2, z = -100, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_10]
+Transform = { x = -6.0, y = 2.0, z = -110, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_10]
+Transform = { x = -6.0, y = 5.2, z = -110, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_11]
+Transform = { x = -7.2, y = 2.0, z = -120, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_11]
+Transform = { x = -7.2, y = 5.2, z = -120, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_12]
+Transform = { x = -6.0, y = 2.0, z = -130, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_12]
+Transform = { x = -6.0, y = 5.2, z = -130, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_13]
+Transform = { x = -7.2, y = 2.0, z = -140, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_13]
+Transform = { x = -7.2, y = 5.2, z = -140, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_14]
+Transform = { x = -6.0, y = 2.0, z = -150, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_14]
+Transform = { x = -6.0, y = 5.2, z = -150, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_15]
+Transform = { x = -7.2, y = 2.0, z = -160, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_15]
+Transform = { x = -7.2, y = 5.2, z = -160, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_16]
+Transform = { x = -6.0, y = 2.0, z = -170, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_16]
+Transform = { x = -6.0, y = 5.2, z = -170, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_17]
+Transform = { x = -7.2, y = 2.0, z = -180, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_17]
+Transform = { x = -7.2, y = 5.2, z = -180, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_18]
+Transform = { x = -6.0, y = 2.0, z = -190, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_18]
+Transform = { x = -6.0, y = 5.2, z = -190, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_19]
+Transform = { x = -7.2, y = 2.0, z = -200, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_19]
+Transform = { x = -7.2, y = 5.2, z = -200, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_20]
+Transform = { x = -6.0, y = 2.0, z = -210, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_20]
+Transform = { x = -6.0, y = 5.2, z = -210, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_21]
+Transform = { x = -7.2, y = 2.0, z = -220, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_21]
+Transform = { x = -7.2, y = 5.2, z = -220, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_22]
+Transform = { x = -6.0, y = 2.0, z = -230, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_22]
+Transform = { x = -6.0, y = 5.2, z = -230, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_23]
+Transform = { x = -7.2, y = 2.0, z = -240, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_23]
+Transform = { x = -7.2, y = 5.2, z = -240, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_24]
+Transform = { x = -6.0, y = 2.0, z = -250, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_24]
+Transform = { x = -6.0, y = 5.2, z = -250, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_25]
+Transform = { x = -7.2, y = 2.0, z = -260, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_25]
+Transform = { x = -7.2, y = 5.2, z = -260, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_26]
+Transform = { x = -6.0, y = 2.0, z = -270, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_26]
+Transform = { x = -6.0, y = 5.2, z = -270, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[left_trunk_27]
+Transform = { x = -7.2, y = 2.0, z = -280, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[left_crown_27]
+Transform = { x = -7.2, y = 5.2, z = -280, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_00]
+Transform = { x = 6.0, y = 2.0, z = -10, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_00]
+Transform = { x = 6.0, y = 5.2, z = -10, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_01]
+Transform = { x = 7.2, y = 2.0, z = -20, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_01]
+Transform = { x = 7.2, y = 5.2, z = -20, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_02]
+Transform = { x = 6.0, y = 2.0, z = -30, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_02]
+Transform = { x = 6.0, y = 5.2, z = -30, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_03]
+Transform = { x = 7.2, y = 2.0, z = -40, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_03]
+Transform = { x = 7.2, y = 5.2, z = -40, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_04]
+Transform = { x = 6.0, y = 2.0, z = -50, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_04]
+Transform = { x = 6.0, y = 5.2, z = -50, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_05]
+Transform = { x = 7.2, y = 2.0, z = -60, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_05]
+Transform = { x = 7.2, y = 5.2, z = -60, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_06]
+Transform = { x = 6.0, y = 2.0, z = -70, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_06]
+Transform = { x = 6.0, y = 5.2, z = -70, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_07]
+Transform = { x = 7.2, y = 2.0, z = -80, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_07]
+Transform = { x = 7.2, y = 5.2, z = -80, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_08]
+Transform = { x = 6.0, y = 2.0, z = -90, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_08]
+Transform = { x = 6.0, y = 5.2, z = -90, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_09]
+Transform = { x = 7.2, y = 2.0, z = -100, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_09]
+Transform = { x = 7.2, y = 5.2, z = -100, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_10]
+Transform = { x = 6.0, y = 2.0, z = -110, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_10]
+Transform = { x = 6.0, y = 5.2, z = -110, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_11]
+Transform = { x = 7.2, y = 2.0, z = -120, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_11]
+Transform = { x = 7.2, y = 5.2, z = -120, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_12]
+Transform = { x = 6.0, y = 2.0, z = -130, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_12]
+Transform = { x = 6.0, y = 5.2, z = -130, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_13]
+Transform = { x = 7.2, y = 2.0, z = -140, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_13]
+Transform = { x = 7.2, y = 5.2, z = -140, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_14]
+Transform = { x = 6.0, y = 2.0, z = -150, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_14]
+Transform = { x = 6.0, y = 5.2, z = -150, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_15]
+Transform = { x = 7.2, y = 2.0, z = -160, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_15]
+Transform = { x = 7.2, y = 5.2, z = -160, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_16]
+Transform = { x = 6.0, y = 2.0, z = -170, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_16]
+Transform = { x = 6.0, y = 5.2, z = -170, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_17]
+Transform = { x = 7.2, y = 2.0, z = -180, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_17]
+Transform = { x = 7.2, y = 5.2, z = -180, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_18]
+Transform = { x = 6.0, y = 2.0, z = -190, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_18]
+Transform = { x = 6.0, y = 5.2, z = -190, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_19]
+Transform = { x = 7.2, y = 2.0, z = -200, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_19]
+Transform = { x = 7.2, y = 5.2, z = -200, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_20]
+Transform = { x = 6.0, y = 2.0, z = -210, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_20]
+Transform = { x = 6.0, y = 5.2, z = -210, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_21]
+Transform = { x = 7.2, y = 2.0, z = -220, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_21]
+Transform = { x = 7.2, y = 5.2, z = -220, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_22]
+Transform = { x = 6.0, y = 2.0, z = -230, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_22]
+Transform = { x = 6.0, y = 5.2, z = -230, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_23]
+Transform = { x = 7.2, y = 2.0, z = -240, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_23]
+Transform = { x = 7.2, y = 5.2, z = -240, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_24]
+Transform = { x = 6.0, y = 2.0, z = -250, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_24]
+Transform = { x = 6.0, y = 5.2, z = -250, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_25]
+Transform = { x = 7.2, y = 2.0, z = -260, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_25]
+Transform = { x = 7.2, y = 5.2, z = -260, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_26]
+Transform = { x = 6.0, y = 2.0, z = -270, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_26]
+Transform = { x = 6.0, y = 5.2, z = -270, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }
+
+[right_trunk_27]
+Transform = { x = 7.2, y = 2.0, z = -280, sx = 0.4, sy = 4.0, sz = 0.4 }
+Mesh = { file = "cylinder", tint = 0x6b4a32 }
+
+[right_crown_27]
+Transform = { x = 7.2, y = 5.2, z = -280, sx = 3.2, sy = 3.6, sz = 3.2 }
+Mesh = { file = "sphere", tint = 0x4f7a3a }

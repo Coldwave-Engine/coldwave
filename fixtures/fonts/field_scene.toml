@@ -1,0 +1,36 @@
+# Outlined, with a soft shadow down and to the right.
+[title]
+Transform = { x = 160, y = 142 }
+Text = { text = "Coldwave", color = 0xffec27 }
+Font = { style = "title" }
+Outline = { color = 0x7e2553, width = 3 }
+Shadow = { color = 0x000000, x = 3, y = -4, blur = 6 }
+
+# A glow: a shadow that is not moved, soft over 12 units.
+[glow]
+Transform = { x = 160, y = 92 }
+Text = { text = "glow", color = 0xfff1e8 }
+Font = { style = "title" }
+Shadow = { color = 0x29adff, x = 0, y = 0, blur = 12 }
+
+# A thin outline on small letters, two lines; the outlines of neighbours lie under
+# every letter.
+[small]
+Transform = { x = 12, y = 44 }
+Text = { text = "AVATAR Tomato, façade\noutlined, kerned", align = 0.0, color = 0xeceae6 }
+Font = { style = "body" }
+Outline = { width = 1.5 }
+
+# A field with nothing asked of it is the letters alone.
+[bare]
+Transform = { x = 308, y = 52 }
+Text = { text = "a field, bare", align = 1.0, color = 0x00e436 }
+Font = { style = "body" }
+
+# No field: the outline draws nothing and the shadow is sharp, as it always was.
+[plain]
+Transform = { x = 308, y = 30 }
+Text = { text = "no field", align = 1.0, color = 0xff77a8 }
+Font = { style = "plain" }
+Outline = { color = 0xffffff, width = 2 }
+Shadow = { color = 0x000000, x = 1, y = -1, blur = 4 }

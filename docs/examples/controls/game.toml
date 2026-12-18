@@ -1,0 +1,39 @@
+# The input guide's game: one set of actions driven by keys, a gamepad, the pointer and
+# fingers on a touch screen, and a hint that names the keys of the device last used.
+# The script reads actions only, so the recording below drives it the same way.
+#
+#   frost dev game.toml
+#   frost test game.toml
+scene = "scene.toml"
+scripts = ["controls.luau"]
+seed = 1
+replay = { steps = 150, checksum = "d734d0ac6e707474", engine = "0.0.1 r280" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x1b2030
+
+[input]
+actions = ["move_x", "move_y", "touching", "jump", "aim_x", "aim_y"]
+# Where the mouse, or the first finger, is: each -1 to 1 across the frame.
+pointer = { x = "aim_x", y = "aim_y" }
+# On a touch screen: a stick on the left half (a stick slot has both axes and a press;
+# this game reads only move_x) and a jump button on the right half.
+fingers = [
+    { region = { x = -1, y = -1, w = 1, h = 2 }, x = "move_x", y = "move_y", press = "touching", stick = 0.15, shown = true },
+    { region = { x = 0, y = -1, w = 1, h = 2 }, press = "jump", shown = true, label = "JUMP" },
+]
+# What `frost test` plays: rest, aim at the top right, walk right, jump, walk left.
+recording = [
+    { steps = 20, aim_x = 0.8, aim_y = 0.6 },
+    { steps = 60, move_x = 1, aim_x = 0.8, aim_y = 0.6 },
+    { steps = 1, move_x = 1, jump = 1 },
+    { steps = 69, move_x = -0.5 },
+]
+
+[input.keys]
+move_x = [{ negative = "A", positive = "D" }, { negative = "Left", positive = "Right" }, "PadLeftX"]
+jump = ["Space", "PadA"]

@@ -1,0 +1,5 @@
+include = ["common.toml"]
+
+[floor]
+Transform = { x = 160, y = 40 }
+Rect = { w = 320, h = 8, color = 0x3a4250 }

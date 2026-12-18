@@ -1,0 +1,35 @@
+[camera]
+Transform = { y = 5, z = 11, turn = { x = -22 } }
+Camera = { fov = 55 }
+
+[floor]
+Transform = {}
+Ground = { file = "art/floor.ground.toml", color = 0x90909a }
+
+[back]
+Transform = { y = 3, z = -6, sx = 14, sy = 6, sz = 0.2 }
+Mesh = { file = "box", tint = 0xa3a8ae }
+
+[left_wall]
+Transform = { x = -7, y = 3, sx = 0.2, sy = 6, sz = 12 }
+Mesh = { file = "box", tint = 0x7b8590 }
+
+[right_wall]
+Transform = { x = 7, y = 3, sx = 0.2, sy = 6, sz = 12 }
+Mesh = { file = "box", tint = 0x7b8590 }
+
+[pillar]
+Transform = { y = 1.5, z = -1, sx = 0.8, sy = 3, sz = 0.8 }
+Mesh = { file = "box", tint = 0xc0c0c0 }
+
+[arm]
+Transform = { x = 2, z = -1 }
+Mesh = { file = "art/arm.gltf" }
+Pose = { clip = "wave" }
+
+[air]
+Light = { kind = "ambient", energy = 0.015, color = 0x9098ad }
+
+[torch]
+Transform = { x = -3, y = 3, z = 4, turn = { y = -20, x = -18 } }
+Light = { kind = "spot", shadows = true, color = 0xffedd2, energy = 4, range = 20, inner = 22, outer = 32 }

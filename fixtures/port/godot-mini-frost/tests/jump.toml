@@ -1,0 +1,2 @@
+# Jump in place once grounded.
+recording = [{ steps = 20 }, { steps = 3, jump = 1 }, { steps = 20 }]

@@ -1,0 +1,35 @@
+# The scene: each table is an entity, by name, with its components.
+
+[player]
+Transform = { x = 480, y = 270 }
+Rect = { w = 40, h = 40, color = 0xf2364b, layer = 1 }
+Rotation = {}
+Player = {}
+
+# Its light: discs added to what is behind, each a little brighter than the one round it,
+# under the square (`Parent`), so they follow it with no line of script.
+[glow]
+Parent = { of = "player" }
+Transform = { x = 0, y = 0 }
+Shape = { kind = "disc", w = 260, h = 260, color = 0xf2364b }
+Blend = {}
+Opacity = { alpha = 0.03 }
+
+[glow_mid]
+Parent = { of = "player" }
+Transform = { x = 0, y = 0 }
+Shape = { kind = "disc", w = 160, h = 160, color = 0xf2364b }
+Blend = {}
+Opacity = { alpha = 0.04 }
+
+[glow_core]
+Parent = { of = "player" }
+Transform = { x = 0, y = 0 }
+Shape = { kind = "disc", w = 90, h = 90, color = 0xff6a5c }
+Blend = {}
+Opacity = { alpha = 0.07 }
+
+# A line of help under it, in the engine's own letters: delete it when you start.
+[hint]
+Transform = { x = 480, y = 56 }
+Text = { text = "ARROWS OR WASD TO MOVE", size = 2, color = 0x6c7a8c, align = 0.5 }

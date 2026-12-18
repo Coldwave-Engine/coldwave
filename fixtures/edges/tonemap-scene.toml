@@ -1,0 +1,19 @@
+include = ["scene.toml"]
+
+[sky]
+Sky = { time = 12 }
+
+[bright]
+Transform = { x = -2.5, y = -0.6 }
+Mesh = { file = "art/single.gltf" }
+Emission = { color = 0xff5030, strength = 8 }
+
+[label]
+Transform = { x = 18, y = 18 }
+Screen = {}
+Text = { text = "MSAA 4 / ACES 1.45 / UI unchanged", color = 0xe0e8f0, size = 2 }
+
+[swatch]
+Transform = { x = 24, y = 52 }
+Screen = {}
+Rect = { w = 16, h = 16, color = 0x808080 }

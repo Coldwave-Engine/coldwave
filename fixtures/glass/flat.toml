@@ -1,0 +1,23 @@
+# The interface of game.toml, frosted glass and all, over a moving 2D scene: bright
+# shapes that turn (`Spin`) under it. `make.py` writes the scene.
+#
+#   frost run --headless --steps 60 --size 1280x720 --shot flat.png fixtures/glass/flat.toml
+
+scene = "flat_scene.toml"
+replay = { steps = 60, checksum = "4abd5ee21092f846", engine = "0.5.0 r518" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [{ name = "flat", step = 60 }]
+
+[window]
+size = [640, 360]
+background = 0x0b0d14
+
+[ui]
+fit = 360
+
+# Fraunces (fonts/OFL.txt), kept as distance fields.
+[fonts]
+body = { files = ["fonts/Fraunces-Text.ttf"], size = 13, field = 6 }
+title = { files = ["fonts/Fraunces-Display.ttf"], size = 24, field = 6 }

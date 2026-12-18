@@ -1,0 +1,13 @@
+/* Lantern Road: night blues, lantern amber */
+@theme {
+  --color-night: #0d1220;
+  --color-panel: #161d2e;
+  --color-ink: #1f2940;
+  --color-paper: #e8e1d0;
+  --color-accent: #f2b04a;
+  --color-dim: #6b7390;
+  --color-good: #7fc97f;
+  --color-bad: #d9442f;
+  --color-stamina: #5aa9d6;
+  --spacing: 1;
+}

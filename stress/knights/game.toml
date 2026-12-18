@@ -1,0 +1,49 @@
+# Stress: knights that act. `Stress.count` of fixtures/act's knight walk circles of their
+# own at speeds of their own, each through its acts (a blend of idle, walking and run by
+# its speed, a jump now and then on an event), half of them with a sword swing laid over
+# them from the torso up, under a sun that casts shadows; the camera stands still over
+# them. No two share a pose, so each is worked out on its own every picture. What is
+# measured is the step (the acts, the blends' points and times) and posing every knight on
+# the CPU with its blend and its layer, then the corners sent to the device and the draws.
+#
+#   frost bench --draw stress/knights/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["knights.luau"]
+models = ["../../fixtures/act/art/KnightCharacter.glb"]
+replay = { steps = 120, checksum = "ae3d5c20a2807509", engine = "0.0.1 r506" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 156363],
+]
+
+[window]
+size = [960, 540]
+background = 0x2a2d33
+
+[components]
+Stress = { count = 100 }
+Hero = { swinging = false }
+
+[poses]
+idle = { seconds = 3.375 }
+walking = { seconds = 1.2917 }
+run = { seconds = 0.875 }
+jump = { seconds = 1.25, loop = false }
+run_swordattack = { seconds = 0.875 }
+move = { by = "Gait.speed", clips = { idle = 0, walking = 1.25, run = 4.0 } }
+
+[acts.knight]
+start = "move"
+states.move = { go = [{ to = "jump", when = "on jump", fade = 0.15 }] }
+states.jump = { go = [{ to = "move", when = "done", fade = 0.3 }] }
+
+[acts.arms]
+start = "rest"
+states.rest = { clip = "", go = [{ to = "swing", when = "Hero.swinging", fade = 0.25 }] }
+states.swing = { clip = "run_swordattack", go = [{ to = "rest", when = "not Hero.swinging", fade = 0.25 }] }

@@ -1,0 +1,77 @@
+# The yard: a floor, two walls and four posts under a sun, and eight emitters whose `rate`
+# the script sets from `tuning.specks` as the scene loads.
+
+[camera]
+Transform = { x = 0, y = 5, z = 16, turn = { x = -14 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = 30, x = -50 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 0.9 }
+
+[floor]
+Transform = { sx = 30, sz = 30 }
+Mesh = { file = "plane", tint = 0x50586a }
+
+[wall_back]
+Transform = { y = 2.5, z = -7, sx = 18, sy = 5, sz = 0.4 }
+Mesh = { file = "box", tint = 0xb8b0a0 }
+
+[wall_side]
+Transform = { x = -8, y = 1.5, sx = 0.4, sy = 3, sz = 12 }
+Mesh = { file = "box", tint = 0x9a9080 }
+
+[post_0]
+Transform = { x = -3, y = 1.5, z = 2, sx = 0.4, sy = 3, sz = 0.4 }
+Mesh = { file = "box", tint = 0x6a5038 }
+
+[post_1]
+Transform = { x = 3, y = 1.5, z = 2, sx = 0.4, sy = 3, sz = 0.4 }
+Mesh = { file = "box", tint = 0x6a5038 }
+
+[post_2]
+Transform = { x = -3, y = 1.5, z = -3, sx = 0.4, sy = 3, sz = 0.4 }
+Mesh = { file = "box", tint = 0x6a5038 }
+
+[post_3]
+Transform = { x = 3, y = 1.5, z = -3, sx = 0.4, sy = 3, sz = 0.4 }
+Mesh = { file = "box", tint = 0x6a5038 }
+
+# Smoke: the speck square painted with the sheet, played over each life, covering, soft,
+# and faded out over the last half unit before the floor and the walls.
+[smoke_0]
+Transform = { x = -5, y = 0.3, z = -4 }
+Emitter = { life = 2.4, speed = 0.9, spread = 25, gravity = 0.35, size = 0.5, size_end = 1.6, add = 0, fade = 1, soft = 1, depth_fade = 0.5, image = "../../fixtures/soft3d/art/smoke.png", cells_across = 4, cells_down = 2, spin = 40, turn = 360, color = 0x707078, color_end = 0xa0a0a8, seed = 1 }
+
+[smoke_1]
+Transform = { x = 0, y = 0.3, z = -1 }
+Emitter = { life = 2.4, speed = 0.9, spread = 25, gravity = 0.35, size = 0.5, size_end = 1.6, add = 0, fade = 1, soft = 1, depth_fade = 0.5, image = "../../fixtures/soft3d/art/smoke.png", cells_across = 4, cells_down = 2, spin = 40, turn = 360, color = 0x707078, color_end = 0xa0a0a8, seed = 2 }
+
+[smoke_2]
+Transform = { x = 5, y = 0.3, z = -5 }
+Emitter = { life = 2.4, speed = 0.9, spread = 25, gravity = 0.35, size = 0.5, size_end = 1.6, add = 0, fade = 1, soft = 1, depth_fade = 0.5, image = "../../fixtures/soft3d/art/smoke.png", cells_across = 4, cells_down = 2, spin = 40, turn = 360, color = 0x707078, color_end = 0xa0a0a8, seed = 3 }
+
+# Dust: plain round specks that drift low over the floor and cover.
+[dust_0]
+Transform = { x = -2, y = 0.1, z = 4 }
+Emitter = { life = 2.4, speed = 0.6, spread = 80, gravity = -0.05, drag = 0.5, size = 0.12, size_end = 0.2, add = 0, fade = 1, soft = 1, color = 0xc8b48c, color_end = 0x8c7c60, shape = "box", w = 6, h = 3, seed = 4 }
+
+[dust_1]
+Transform = { x = 3, y = 0.1, z = 0 }
+Emitter = { life = 2.4, speed = 0.6, spread = 80, gravity = -0.05, drag = 0.5, size = 0.12, size_end = 0.2, add = 0, fade = 1, soft = 1, color = 0xc8b48c, color_end = 0x8c7c60, shape = "box", w = 6, h = 3, seed = 5 }
+
+# Sparks: small squares that add their light and fall.
+[sparks_0]
+Transform = { x = -5, y = 0.4, z = -4 }
+Emitter = { life = 1.2, speed = 3, spread = 30, gravity = -2.5, drag = 0.6, size = 0.08, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 6 }
+
+[sparks_1]
+Transform = { x = 0, y = 0.4, z = -1 }
+Emitter = { life = 1.2, speed = 3, spread = 30, gravity = -2.5, drag = 0.6, size = 0.08, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 7 }
+
+[sparks_2]
+Transform = { x = 5, y = 0.4, z = -5 }
+Emitter = { life = 1.2, speed = 3, spread = 30, gravity = -2.5, drag = 0.6, size = 0.08, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 8 }

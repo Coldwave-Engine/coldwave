@@ -1,0 +1,28 @@
+/*.wasm
+  Content-Type: application/wasm
+/*.luau
+  Content-Type: text/plain; charset=utf-8
+/*.toml
+  Content-Type: text/plain; charset=utf-8
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+/*.mp4
+  Cache-Control: public, max-age=14400, stale-while-revalidate=604800
+/*.webm
+  Cache-Control: public, max-age=14400, stale-while-revalidate=604800
+/*.webp
+  Cache-Control: public, max-age=14400, stale-while-revalidate=604800
+/*.jpg
+  Cache-Control: public, max-age=14400, stale-while-revalidate=604800
+/*.png
+  Cache-Control: public, max-age=14400, stale-while-revalidate=604800
+/*.woff
+  Cache-Control: public, max-age=14400, stale-while-revalidate=604800

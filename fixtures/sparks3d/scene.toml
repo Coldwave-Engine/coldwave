@@ -1,0 +1,28 @@
+# A floor, a pillar in front of the ring, and a fountain beside it, seen from in front.
+
+[eye]
+Transform = { x = 0, y = 2, z = 7, turn = { x = -10 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = 30, x = -50 } }
+Light = { kind = "sun", energy = 0.8 }
+
+[floor]
+Transform = { sx = 12, sz = 8 }
+Mesh = { file = "plane", tint = 0x404858 }
+
+[pillar]
+Transform = { x = 0.5, y = 1.25, z = 1, sx = 0.8, sy = 2.5, sz = 0.8 }
+Mesh = { file = "box", tint = 0x8a7a68 }
+
+[fountain]
+Transform = { x = -2.5, y = 0.1, z = 1 }
+Emitter = { life = 1.5, speed = 5, spread = 15, gravity = -7, size = 0.18, size_end = 0.06, color = 0x80e0ff, color_end = 0x002040, seed = 1 }
+
+[ring]
+Transform = { x = 1, y = 1.5, z = -1.5 }
+Emitter = { life = 0.8, speed = 3, spread = 180, size = 0.22, size_end = 0, color = 0xffd060, color_end = 0x401000, seed = 2 }

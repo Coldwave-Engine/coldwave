@@ -1,0 +1,66 @@
+# The frame is 160 by 90, y up. tiles.png's first tile is grass, its second brick.
+
+[camera]
+Transform = { x = 80, y = 45 }
+Camera = {}
+
+[ground]
+Transform = { x = 0, y = 0 }
+
+[ground.Tilemap]
+image = "tiles.png"
+tile = 8
+legend = "#="
+rows = """
+......................==.......................
+.........=====.......====...........====.......
+###############################################
+###############################################
+"""
+
+[hero]
+Transform = { x = 40, y = 40 }
+Sprite = { image = "hero.png", layer = 3 }
+
+[coin]
+Transform = { x = 92, y = 46 }
+Sprite = { image = "coin.png", layer = 2 }
+Rotation = {}
+
+[crate]
+Transform = { x = 130, y = 46.5 }
+Sprite = { image = "tiles.png", src_x = 8, src_w = 8, layer = 2 }
+Scale = { x = 1.5, y = 1.5 }
+
+[sign]
+Transform = { x = 60.5, y = 70.25 }
+Text = { text = "pixel", color = 0xf4f4f4, layer = 4 }
+
+[score]
+Transform = { x = 4.5, y = 83.25 }
+Text = { text = "coins 0", color = 0xf2c230, align = 0, layer = 9 }
+Screen = {}
+
+[bar]
+Transform = { x = 120.25, y = 84.5 }
+Rect = { w = 30.5, h = 3, color = 0xd8423c, layer = 9 }
+Screen = {}
+
+# A porthole: the coin's picture at two and a half times, turned and between frame pixels,
+# is a mask; the bands under it are seen where it cuts, its edge stepped at frame pixels.
+[porthole]
+Transform = { x = 112.3, y = 64.6 }
+Sprite = { image = "coin.png", layer = 5 }
+Scale = { x = 2.5, y = 2.5 }
+Rotation = { angle = 30 }
+Mask = {}
+
+[sea]
+Parent = { of = "porthole" }
+Transform = { x = 0, y = 0 }
+Rect = { w = 24, h = 24, color = 0x6ab4f0, layer = 5 }
+
+[wave]
+Parent = { of = "porthole" }
+Transform = { x = 0, y = -3 }
+Rect = { w = 24, h = 3, color = 0xf4f4f4, layer = 6 }

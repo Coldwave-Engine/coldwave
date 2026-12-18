@@ -1,0 +1,57 @@
+# The yard with normal maps: a floor of stones (art/stones.png, its normal map beside it as
+# art/stones_n.png) and three shields (art/shield.png and art/shield_n.png), one as drawn,
+# one mirrored across and up and one turned a quarter, lit by the lamp that goes round, the
+# torch whose cone sweeps and the dim night. The normals are the picture's: nothing in the
+# scene names them.
+
+[yard]
+Transform = { x = 0, y = 0 }
+
+[yard.Tilemap]
+image = "art/stones.png"
+tile = 16
+legend = "bcs"
+layer = 0
+rows = """
+bbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbb
+ssssssssssssssssssss
+sscccccsssssscccccss
+sscccccsssssscccccss
+ssssssssssssssssssss
+ssssssssssssssssssss
+sssscccccccsssssssss
+sssscccccccsssssssss
+ssssssssssssssssssss
+bbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbb
+"""
+
+[shield]
+Transform = { x = 96, y = 96 }
+Sprite = { image = "art/shield.png", w = 24, h = 24, layer = 1 }
+
+[mirrored]
+Transform = { x = 160, y = 96 }
+Sprite = { image = "art/shield.png", w = 24, h = 24, flip_x = true, flip_y = true, layer = 1 }
+
+[turned]
+Transform = { x = 224, y = 96 }
+Rotation = { angle = 90 }
+Sprite = { image = "art/shield.png", w = 24, h = 24, layer = 1 }
+
+[lamp]
+Transform = { x = 100, y = 100 }
+Light = { color = 0xffc070, energy = 1.6, range = 96, height = 24, to = 1 }
+
+[torch]
+Transform = { x = 300, y = 168 }
+Rotation = { angle = 225 }
+Light = { kind = "spot", color = 0xa0c0ff, energy = 2, range = 200, inner = 10, outer = 24, height = 48, to = 1 }
+
+[night]
+Light = { kind = "ambient", color = 0x283048, to = 1 }
+
+[title]
+Transform = { x = 160, y = 182 }
+Text = { text = "NORMALS", size = 1, color = 0xf0e8d0, layer = 9 }

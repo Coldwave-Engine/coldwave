@@ -1,0 +1,16 @@
+# One moving hand torch in a dark room. The pillar and waving skin cast onto the
+# back wall and chunked floor. Shots are declared but intentionally not captured:
+# a person must inspect PCF edges, contact bias, animation and both web backends.
+space = "3d"
+scene = "scene.toml"
+scripts = ["torch.luau"]
+shots = [{ name = "left", step = 0 }, { name = "sweep", step = 60 }, { name = "right", step = 120 }]
+
+replay = { steps = 180, checksum = "4b7514fa00571f9f", engine = "0.0.1 r262" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x020203

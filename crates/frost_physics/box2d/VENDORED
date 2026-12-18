@@ -1,0 +1,16 @@
+Box2D, by Erin Catto. MIT licence: see LICENSE in this folder.
+
+Source:   https://github.com/erincatto/box2d
+Release:  v3.2.0
+Commit:   178495ba35695aefe9c321e569d2277f06db3b90
+
+What is here: LICENSE, include/ and src/ of that commit, byte for byte (the .c, .h and
+.inl files of src/; its CMakeLists.txt, box2d.natvis and box2d.pc.in are left out).
+Nothing else of the repository is: no samples, tests, benchmarks, docs or build files.
+No file is changed. ../build.rs compiles src/*.c; ../src/shim.c is the only code that
+includes these headers.
+
+To move to another release: replace include/ and src/ with that release's, update the
+three lines above, and run the crate's tests and the parity test (native against both
+web builds). A new release changes the simulation's bits, so every recorded checksum of
+a game with physics moves with it: that is a maintainer's change.

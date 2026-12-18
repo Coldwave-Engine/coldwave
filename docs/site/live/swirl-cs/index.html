@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Swirl</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e13; }
+body { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 100dvh;
+       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body.under { padding: 0; }
+#safe { position: fixed; visibility: hidden; pointer-events: none;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+canvas { display: block; outline: none; touch-action: none; }
+#loader { position: fixed; inset: 0; background: #0b0e13; color: #d3e5ee; transition: opacity .3s; }
+#loader svg, #loader b { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); }
+#loader svg { width: 44px; height: 44px; }
+#loader b { top: 40%; font: 600 22px system-ui, sans-serif; letter-spacing: .12em; white-space: nowrap; }
+#loader i { position: absolute; left: 50%; top: 62%; width: 120px; height: 1px; margin-left: -60px; background: color-mix(in srgb, #d3e5ee 16%, #0b0e13); }
+#loader u { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #d3e5ee; }
+#loader span { position: absolute; left: 0; right: 0; top: 66%; text-align: center; font: 11px ui-monospace, monospace; opacity: .45; }
+</style>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="loader"><b>Swirl</b><i><u></u></i><span></span></div>
+<script src="page.js"></script>
+</html>

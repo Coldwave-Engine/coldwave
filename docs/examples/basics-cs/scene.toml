@@ -1,0 +1,16 @@
+# Every thing the game starts with, by name, and its components.
+[hero]
+Transform = { x = 40, y = 90 }
+Rect = { w = 12, h = 12, color = 0xf2364b }
+Spinner = { speed = 0.0 }
+
+[coin]
+Transform = { x = 200, y = 90 }
+Rect = { w = 8, h = 8, color = 0xf5c542 }
+Rotation = { angle = 0 }
+Spinner = { speed = 180.0 }
+Coin = { value = 5 }
+
+[score]
+Transform = { x = 8, y = 168 }
+Text = { text = "SCORE 0", size = 1, color = 0xeceae6 }

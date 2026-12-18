@@ -1,0 +1,18 @@
+[camera]
+Transform = { y = 1.6, z = 2, turn = { x = -8 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = 30, x = -45 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 0.9 }
+
+[bend]
+Pass = { of = "lens" }
+
+[title]
+Transform = { x = 320, y = 222 }
+Screen = {}
+Text = { text = "PANINI", size = 2, color = 0xeceae6 }

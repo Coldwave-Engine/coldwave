@@ -1,0 +1,31 @@
+# The menus walked with the pointer. A click on the bare frame, which is the game's;
+# then a click on SETTINGS; the music slider pressed at its middle and dragged to seven
+# tenths; the quality clicked twice; the sound clicked off; BACK; PLAY.
+recording = [
+    { steps = 10, aim_x = 0.875, aim_y = 0.8889 },
+    { steps = 3, aim_x = 0.875, aim_y = 0.8889, click = 1 },
+    { steps = 5, aim_x = 0.875, aim_y = 0.8889 },
+    { steps = 4, aim_x = 0.0, aim_y = -0.0889 },
+    { steps = 3, aim_x = 0.0, aim_y = -0.0889, click = 1 },
+    { steps = 6, aim_x = 0.0, aim_y = -0.0889 },
+    { steps = 4, aim_x = 0.0, aim_y = 0.3778 },
+    { steps = 2, aim_x = 0.0, aim_y = 0.3778, click = 1 },
+    { steps = 4, aim_x = 0.075, aim_y = 0.4, click = 1 },
+    { steps = 4, aim_x = 0.15, aim_y = 0.3778, click = 1 },
+    { steps = 6, aim_x = 0.15, aim_y = 0.3778 },
+    { steps = 4, aim_x = 0.0, aim_y = 0.0667 },
+    { steps = 3, aim_x = 0.0, aim_y = 0.0667, click = 1 },
+    { steps = 6, aim_x = 0.0, aim_y = 0.0667 },
+    { steps = 4, aim_x = 0.0, aim_y = 0.0667 },
+    { steps = 3, aim_x = 0.0, aim_y = 0.0667, click = 1 },
+    { steps = 6, aim_x = 0.0, aim_y = 0.0667 },
+    { steps = 4, aim_x = 0.0, aim_y = -0.2444 },
+    { steps = 3, aim_x = 0.0, aim_y = -0.2444, click = 1 },
+    { steps = 6, aim_x = 0.0, aim_y = -0.2444 },
+    { steps = 4, aim_x = 0.0, aim_y = -0.5556 },
+    { steps = 3, aim_x = 0.0, aim_y = -0.5556, click = 1 },
+    { steps = 6, aim_x = 0.0, aim_y = -0.5556 },
+    { steps = 4, aim_x = 0.0, aim_y = 0.2222 },
+    { steps = 3, aim_x = 0.0, aim_y = 0.2222, click = 1 },
+    { steps = 20, aim_x = 0.0, aim_y = 0.2222 },
+]

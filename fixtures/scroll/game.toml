@@ -1,0 +1,47 @@
+# A scroll view's fixture. A list of 200 buttons, made by the script, in a
+# view that shows six. The recording walks the focus down past the bottom of the view,
+# which follows it; then the script sets the view's `y` past the end, which keeps it to
+# the last row. Only the rows in sight are drawn.
+#
+#   frost run --headless --steps 120 --shot scroll.png fixtures/scroll/game.toml
+#   frost bench --draw fixtures/scroll/game.toml
+
+scene = "scene.toml"
+scripts = ["list.luau"]
+shots = [{ name = "top", step = 8 }, { name = "followed", step = 80 }, { name = "end", step = 120 }]
+replay = { steps = 120, checksum = "309083b2662efa85", engine = "0.0.1 r489" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 766],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[input]
+actions = ["move_x", "move_y", "accept", "back", "aim_x", "aim_y", "click"]
+pointer = { x = "aim_x", y = "aim_y" }
+recording = "keys.toml"
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }]
+move_y = [{ negative = "Down", positive = "Up" }]
+accept = ["Enter", "Space"]
+back = ["Escape"]
+click = "MouseLeft"
+
+[ui]
+x = "move_x"
+y = "move_y"
+accept = "accept"
+back = "back"
+press = "click"
+
+[ui.theme]
+normal = 0x2b3140
+focus = 0xf2a53b

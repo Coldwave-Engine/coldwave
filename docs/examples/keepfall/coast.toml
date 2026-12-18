@@ -1,0 +1,294 @@
+# The coast at the end of the day: the siege camp on its hill, the sea channel, the castle
+# on its rock across it, the town under its walls, the mountains far behind.
+
+[camera]
+Transform = { x = 4, y = 26, z = 74, turn = { y = 3, x = -14 } }
+Camera = { fov = 27, near = 0.3, far = 900 }
+
+# Low gold sun from the right and behind the camera's shoulder: long shadows across the
+# courtyard, the towers' west faces in blue shade.
+[sky]
+Sky = { model = "physical", look = "clear", time = 17.0, turn = 5, shadows = true, reach = 70, turbidity = 2.0, cloud_coverage = 0.0, cirrus_coverage = 0.3, cirrus_density = 0.5, haze = 30, haze_far = 420 }
+
+[fill]
+Light = { kind = "ambient", color = 0x5a6c96, energy = 0.12 }
+
+[land]
+Transform = { x = 0, y = 0, z = -120 }
+Ground = { file = "land/land.ground.toml", color = 0x6e8f4a }
+Collider = { shape = "ground", friction = 0.8 }
+
+# ---- Specks ----
+
+[dust]
+Transform = {}
+Emitter = { seed = 3, life = 2.4, speed = 3.4, spread = 90, gravity = 0.2, size = 1.4, size_end = 5.0, add = 0, fade = 1, soft = 1, color = 0xb8a68c, color_end = 0x6e665e }
+
+[chips]
+Transform = {}
+Emitter = { seed = 9, life = 1.2, speed = 8, spread = 70, gravity = -14, size = 0.28, size_end = 0.1, add = 0, soft = 0, color = 0xd6c2a4, color_end = 0x6f6358 }
+
+[sparks]
+Transform = {}
+Emitter = { seed = 5, life = 0.6, speed = 11, spread = 90, gravity = -9, size = 0.16, size_end = 0, add = 1, soft = 1, color = 0xffc070, color_end = 0x401000 }
+
+[trail]
+Transform = {}
+Emitter = { seed = 7, life = 0.7, speed = 0.4, spread = 180, gravity = 0.4, size = 0.7, size_end = 1.6, add = 0, fade = 1, soft = 1, color = 0xe8dccb, color_end = 0xb0a8a0 }
+
+[smoke]
+Transform = {}
+Emitter = { seed = 11, life = 4.0, speed = 0.9, spread = 14, gravity = 0.25, size = 0.8, size_end = 3.4, add = 0, fade = 1, soft = 1, color = 0x9a948e, color_end = 0x6c6c74 }
+
+[embers]
+Transform = {}
+Emitter = { seed = 13, life = 1.6, speed = 1.4, spread = 25, gravity = 1.2, size = 0.12, size_end = 0, add = 1, soft = 1, color = 0xffb050, color_end = 0x601000 }
+
+[splash]
+Transform = {}
+Emitter = { seed = 17, life = 1.1, speed = 7, spread = 25, gravity = -12, size = 0.5, size_end = 1.2, add = 0, fade = 1, soft = 1, color = 0xf4f8ff, color_end = 0x9cc0d0 }
+
+# The aim: beads along the arc the stone will fly, and the mark where it lands. Made by
+# main.luau (the beads); the mark is here.
+[mark]
+Transform = { y = -80, sx = 1.4, sy = 1.4, sz = 1.4 }
+Mesh = { file = "sphere", tint = 0xffd890, cast = false, blend = "add" }
+Emission = { color = 0xffb050, strength = 3 }
+
+# ---- What is written over it ----
+
+# A soft dark band at the top, so the numbers read over a bright sky.
+[veil_top]
+Transform = {}
+Screen = {}
+Node = { h = 120, pointer = false, focus = false }
+Anchor = { y = 1, stretch_x = true, bleed = true }
+Rect = { color = 0x0a0c14, layer = 4 }
+Opacity = { alpha = 0.0 }
+
+[score]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { x = 0, y = 1, dx = 36, dy = -22 }
+Text = { text = "0", color = 0xfff6e8, align = 0, layer = 6 }
+Font = { style = "big" }
+Shadow = { color = 0x1a0c00, x = 0, y = -2, blur = 10 }
+
+[chain]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { x = 0, y = 1, dx = 38, dy = -100 }
+Text = { text = "", color = 0xffc46a, align = 0, layer = 6 }
+Font = { style = "num" }
+Shadow = { color = 0x1a0c00, x = 0, y = -2, blur = 8 }
+
+[stones_n]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { x = 1, y = 1, dx = -36, dy = -22 }
+Text = { text = "8", color = 0xfff6e8, align = 1, layer = 6 }
+Font = { style = "big" }
+Shadow = { color = 0x1a0c00, x = 0, y = -2, blur = 10 }
+
+# One mark a stone: whole while it is in hand, a ring once it is loosed.
+[pips]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { x = 1, y = 1, dx = -38, dy = -124 }
+Stack = { dir = "left", gap = 7 }
+
+[stones_l]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { x = 1, y = 1, dx = -38, dy = -94 }
+Text = { text = "STONES", color = 0xe8d8c0, align = 1, layer = 6 }
+Font = { style = "small" }
+Shadow = { color = 0x1a0c00, x = 0, y = -1, blur = 6 }
+
+# The castle's standing part: a bar across the top, a notch where it is taken.
+[keep_l]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { x = 0.5, y = 1, dy = -24 }
+Text = { text = "THE CASTLE STANDS  100%", color = 0xf4ead8, layer = 6 }
+Font = { style = "small" }
+Shadow = { color = 0x1a0c00, x = 0, y = -1, blur = 6 }
+
+[bar_back]
+Transform = {}
+Screen = {}
+Node = { w = 360, h = 6, pointer = false, focus = false }
+Anchor = { x = 0.5, y = 1, dy = -58 }
+Rect = { color = 0x2a2420, layer = 6 }
+Opacity = { alpha = 0.7 }
+
+[bar]
+Transform = {}
+Screen = {}
+Node = { parent = "bar_back", w = 360, h = 6, pointer = false, focus = false }
+Anchor = { x = 0, y = 0.5 }
+Rect = { color = 0xffc46a, layer = 7 }
+
+[bar_goal]
+Transform = {}
+Screen = {}
+Node = { parent = "bar_back", w = 3, h = 16, pointer = false, focus = false }
+Anchor = { x = 0.4, y = 0.5 }
+Rect = { color = 0xfff6e8, layer = 8 }
+
+[say]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Opacity = { alpha = 1 }
+Anchor = { x = 0.5, y = 1, dy = -96 }
+Text = { text = "", color = 0xffd08a, layer = 6 }
+Font = { style = "num" }
+Shadow = { color = 0x1a0c00, x = 0, y = -3, blur = 14 }
+
+[hint]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { x = 0.5, y = 0, dy = 44 }
+Text = { text = "", color = 0xfff2dc, layer = 6 }
+Font = { style = "body" }
+Shadow = { color = 0x1a0c00, x = 0, y = -2, blur = 10 }
+Wrap = { w = 900 }
+
+# ---- The cards ----
+
+[dim]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { stretch_x = true, stretch_y = true, bleed = true }
+Rect = { color = 0x0c0810, layer = 7 }
+Opacity = { alpha = 0.25 }
+
+[card]
+Transform = {}
+Screen = {}
+Node = { modal = true }
+Anchor = { x = 0.29, y = 0.56 }
+Stack = { gap = 14, pad = 24 }
+Opacity = { alpha = 1 }
+
+[card_kicker]
+Transform = {}
+Screen = {}
+Node = { parent = "card", order = 1, focus = false }
+Text = { text = "A SIEGE AT SUNDOWN", color = 0xffd08a, layer = 9 }
+Font = { style = "small" }
+Shadow = { color = 0x140800, x = 0, y = -1, blur = 8 }
+
+[card_title]
+Transform = {}
+Screen = {}
+Node = { parent = "card", order = 2, focus = false }
+Text = { text = "Keepfall", color = 0xfff8ec, layer = 9 }
+Font = { style = "title" }
+Shadow = { color = 0x140800, x = 0, y = -4, blur = 22 }
+
+[card_line]
+Transform = {}
+Screen = {}
+Node = { parent = "card", order = 3, focus = false }
+Text = { text = "", color = 0xf6e6d0, layer = 9 }
+Font = { style = "body" }
+Shadow = { color = 0x140800, x = 0, y = -2, blur = 10 }
+Wrap = { w = 480 }
+
+[figs]
+Transform = {}
+Screen = {}
+Node = { parent = "card", order = 4, focus = false, shown = false }
+Stack = { dir = "right", gap = 48, pad = 10 }
+
+[fig_a]
+Transform = {}
+Screen = {}
+Node = { parent = "figs", order = 1, focus = false }
+Stack = { gap = 2 }
+
+[fig_a_n]
+Transform = {}
+Screen = {}
+Node = { parent = "fig_a", order = 1, focus = false }
+Text = { text = "", color = 0xfff6e8, layer = 9 }
+Font = { style = "num" }
+Shadow = { color = 0x140800, x = 0, y = -2, blur = 10 }
+
+[fig_a_l]
+Transform = {}
+Screen = {}
+Node = { parent = "fig_a", order = 2, focus = false }
+Text = { text = "BEST CHAIN", color = 0xe6cfae, layer = 9 }
+Font = { style = "small" }
+
+[fig_b]
+Transform = {}
+Screen = {}
+Node = { parent = "figs", order = 2, focus = false }
+Stack = { gap = 2 }
+
+[fig_b_n]
+Transform = {}
+Screen = {}
+Node = { parent = "fig_b", order = 1, focus = false }
+Text = { text = "", color = 0xfff6e8, layer = 9 }
+Font = { style = "num" }
+Shadow = { color = 0x140800, x = 0, y = -2, blur = 10 }
+
+[fig_b_l]
+Transform = {}
+Screen = {}
+Node = { parent = "fig_b", order = 2, focus = false }
+Text = { text = "BODIES SIMULATED", color = 0xe6cfae, layer = 9 }
+Font = { style = "small" }
+
+[fig_c]
+Transform = {}
+Screen = {}
+Node = { parent = "figs", order = 3, focus = false }
+Stack = { gap = 2 }
+
+[fig_c_n]
+Transform = {}
+Screen = {}
+Node = { parent = "fig_c", order = 1, focus = false }
+Text = { text = "", color = 0xfff6e8, layer = 9 }
+Font = { style = "num" }
+Shadow = { color = 0x140800, x = 0, y = -2, blur = 10 }
+
+[fig_c_l]
+Transform = {}
+Screen = {}
+Node = { parent = "fig_c", order = 2, focus = false }
+Text = { text = "MOVING AT ONCE", color = 0xe6cfae, layer = 9 }
+Font = { style = "small" }
+
+[go]
+Transform = {}
+Screen = {}
+Node = { parent = "card", order = 5, w = 260, h = 62 }
+Rect = { color = 0xe8a03c, layer = 9 }
+Text = { text = "Lay siege", color = 0x1c0e02, layer = 10 }
+Font = { style = "num" }
+Button = { event = "go" }
+
+[credits]
+Transform = {}
+Screen = {}
+Node = { pointer = false, focus = false }
+Anchor = { x = 0.5, y = 0, dy = 22 }
+Text = { text = "", color = 0xf0dcc0, layer = 9 }
+Font = { style = "small" }
+Shadow = { color = 0x140800, x = 0, y = -1, blur = 6 }
+Wrap = { w = 1200 }

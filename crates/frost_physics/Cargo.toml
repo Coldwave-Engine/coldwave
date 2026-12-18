@@ -1,0 +1,69 @@
+[package]
+name = "frost_physics"
+description = "Coldwave layer 3: 2D rigid bodies, colliders, a character mover and queries, on Box2D."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+# So that the player's build script is told the link arguments this one asks for.
+links = "frost_physics"
+# Box2D's own sources and licence are in box2d/; see box2d/VENDORED. Jolt's are in jolt/;
+# see jolt/VENDORED. Recast's and Detour's are in recast/; see recast/VENDORED.
+
+[features]
+# 3D physics, on Jolt: built only when asked for, so a 2D game carries none of it. Its
+# step's jobs run on the program's pool of workers (`frost_platform::workers`) when the
+# project asks for threads.
+3d = ["dep:frost_platform", "frost_core/physics3d"]
+# 3D navigation, on Recast and Detour: built only when asked for, so a game that asks for
+# no path in 3D carries none of it.
+nav3d = ["3d"]
+# Box2D's parts of a step on the program's pool of workers (`frost_platform::workers`)
+# when `set_workers` asks for more than one thread. `frost` has it; a web build (which has
+# no threads, and links no platform crate for physics) and a player (which never asks) do
+# not, and step on one thread.
+workers = ["dep:frost_platform"]
+
+[dependencies]
+frost_profile = { path = "../frost_profile" }
+frost_core = { path = "../frost_core" }
+frost_platform = { path = "../frost_platform", optional = true }
+
+[build-dependencies]
+# Compiles box2d/src/*.c and src/shim.c.
+cc = "1"
+
+# The workspace lints, with one difference: `unsafe_code` is denied instead of forbidden,
+# so that src/ffi.rs, and only it, can allow its calls into src/shim.c.
+# A test in frost_cli keeps this table equal to the workspace's otherwise.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[[example]]
+name = "fall"
+required-features = ["3d"]
+
+[[example]]
+name = "mesh"
+required-features = ["nav3d"]
+
+[[example]]
+name = "workers"
+required-features = ["3d"]
+
+[[example]]
+name = "workers2d"
+required-features = ["workers"]
+
+[[example]]
+name = "quarry"
+required-features = ["3d"]
+
+[[test]]
+name = "workers"
+required-features = ["workers"]

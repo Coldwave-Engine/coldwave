@@ -1,0 +1,152 @@
+# What works today
+
+This page describes `frost` {{facts:engine.version}} {{facts:engine.revision}}, its {{facts:template_count}} templates and its {{facts:protocol_commands}} protocol commands.
+
+Coldwave is pre-release. This page says plainly what works and what is not built yet, so
+you can decide whether it fits your game and plan around the gaps. When something here
+ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
+
+## Where your game runs
+
+| Where | How well it works today |
+| --- | --- |
+| macOS on Apple silicon | Fully tested: this is where the engine is built and checked |
+| The web (Chrome) | Tested: WebGPU and WebGL2 builds, playing a recorded run to the same checksums as the desktop |
+| iPhone | Played on real iPhones by hand, which no test does; tested in the simulator; `--device --play` signs and plays on your own iPhone; builds the `.ipa` for the App Store ([details](#iphone)) |
+| Android | Played on real phones by hand, which no test does; tested in the emulator; builds what Google Play takes ([details](#android)) |
+| Linux | Tested on Ubuntu 24.04 on arm64 with no graphics card; no download, built from source ([details](#linux)) |
+| Windows, x64 | Unproven: nothing has run there yet. Reports are welcome |
+| Consoles | Planned: a port needs an agreement with each platform holder first |
+
+### The download and the licence
+
+- Coldwave 0.5 is its first public version.
+- Its download is for macOS on Apple silicon. It is not signed yet, so macOS needs its
+  download mark taken off once ([install](start/install.md)).
+- Coldwave is source available, under [the Coldwave License](../../LICENSE): free for any
+  game, commercial included.
+- What changed lately, version by version, is in the [changelog](../../CHANGES.md).
+
+### iPhone
+
+- `frost export ios` makes an app for the simulator. It is tested there.
+- With `--device --play` it signs the app with your own development identity and plays it
+  on your iPhone. The maintainers play games so; no test runs that.
+- `frost store build ios` writes the `.ipa` for the App Store, signed with your
+  distribution identity.
+- `frost store check ios --ipa` reads it back item by item.
+
+> **Note.** The upload to the App Store is yours.
+
+### Android
+
+- `frost export android` makes an apk for arm64, signed with a debug key. It is tested in
+  the emulator, and played on real phones by hand.
+- `frost store build android` writes what Google Play takes: the `.aab` and an apk signed
+  with your release key.
+
+> **Note.** The upload to Google Play is yours.
+
+### Linux
+
+- Built from a fresh clone and tested on Ubuntu 24.04 on arm64, in a virtual machine with
+  no graphics card.
+- With no graphics adapter all 2,666 tests pass, the fixtures' and templates' recorded runs
+  to their checksums among them (268 skip what they draw, 139 what needs a browser).
+- With Mesa's software Vulkan (llvmpipe) the drawing tests run too, and 2,658 of 2,664
+  passed: the 6 that fail compare pictures, kept on Apple's GPUs, that a software
+  rasteriser draws a few pixels apart (71 of 138 games hold every picture).
+- The assets cook to the same bytes as on macOS, and an exported desktop player runs.
+- x86-64: every fixture's recorded run holds its checksum, run under Rosetta, and a moment
+  saved on one of arm64 and x86-64 plays on to the same checksums on the other.
+
+> **Not yet.** A real GPU, a window, sound from a device, the web export. There is no
+> download for Linux: [build it from source](start/install.md#or-build-it-from-source).
+> Reports are welcome.
+
+### Windows and consoles
+
+- **Windows, x64:** nothing has run there yet.
+- **Consoles:** planned. A port needs an agreement with each platform holder first. The
+  engine is built for it: no JIT, portable C and C++ only.
+
+## Coming next
+
+Being built now, and not in `frost` yet:
+
+- The rest of the engine's effects: cards, flipbooks and `Mesh.shadows`.
+- The profiler's next parts: a performance bisect, export to trace viewers, numbers from
+  browsers and phones.
+- Real-time drawing of the largest scenes ([performance](performance.md#what-is-not-fast-yet)).
+
+## Rendering
+
+- Each frame lights up to 144 points and spots that reach the view (`[render] lights`), the
+  most light first; more are left out, fading as they near the best left out. Only the 16
+  strongest cast shadows; a light cannot yet be baked only.
+- At most two points and one spot, besides the spot with its own map, cast shadows.
+- Light that bounces is [baked before play](guides/3d-rendering.md#baked-light), from what
+  stands still; none is worked out while playing. No reflection probes and no screen-space
+  reflections: metal mirrors the sky, and one flat floor can mirror what stands on it.
+- No water, no vegetation or scatter system, no decals. Text in the built-in font has no outline or soft shadow:
+  a font style kept as distance fields has both.
+- Of glTF, these are not read: a third UV set and colour sets, morph targets, lines and
+  points, eight joints a corner, material extensions but emissive strength, lights and
+  cameras. `frost check` says each (`W0460`), with what the game will look like for it.
+- A KTX2 picture is read; the engine does not write one for a model's pictures itself.
+- The graphics card's time per pass is read where the device has timers: not on WebGL2
+  or in the iOS simulator.
+
+## Animation
+
+- A model's node cannot be hidden.
+
+## Physics
+
+- A `"mesh"` collider is for level geometry (static or kinematic); a body that moves
+  takes a `"hull"`, the convex hull of its model.
+- A collider cannot be offset from its thing's `Transform` (put it on a child thing).
+- Of 3D joints, a `"wheel"` joint (a `Vehicle` is the car), a weld's `spring` and a
+  distance joint's `power` are refused, and a `"ball"` joint has no limits.
+
+## Input and sound
+
+- A sound played once has no handle. A sound that must be stopped is a `sound.loop`,
+  which has one (32 at once).
+- Placing a sound in 3D is a left-to-right pan and a fade with distance, nothing more.
+- One music track at a time.
+
+## C#
+
+- C# runs on the desktop, on phones (compiled ahead of time with Native AOT) and on the web
+  (with .NET's runtime beside the player).
+- A small game in C# is a {{facts:csharp_web.webgpu.gzip|mb}} download with gzip on WebGPU.
+- A game whose every script is marked for [Fusion](guides/fusion.md), the engine's own
+  compiler, ships with no .NET. Fusion does not compile every call yet.
+- Multiplayer refuses a game in C# (`E0543`).
+- Libraries are compiled into each script, so in practice one script is the root that
+  composes the rest. A library's compile errors are reported at the script.
+- `[State]` holds only these:
+  - `bool`, `int`, `uint`, `float`, `double`, `Thing`, `SoundLoop`
+  - lists of the first five
+  - structs of public fields of those five
+- A spawned thing is seen the next step, and a script cannot read an event it sent.
+- `World.Spawn` takes at most 8 component names.
+
+> **Warning.** `HashCode` and `GetHashCode` differ from run to run: never let them decide
+> anything in your game.
+
+## Tools
+
+- Cooked assets and runs are written to your user cache folder unless you set
+  `FROST_CACHE`.
+- Luau scripts have no unit tests yet: you test such a game by its recorded runs. A game
+  in C# can have xUnit tests too (`frost add tests`, [testing C#](guides/csharp-testing.md)).
+- `frost bench` counts no allocations.
+
+## Multiplayer
+
+Rollback multiplayer between players over UDP is built.
+
+> **Not yet.** Taking back the seat of a host who left, a relay, a lobby that finds games,
+> multiplayer in the web player, C# games, and a network view in the editor.

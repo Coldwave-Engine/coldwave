@@ -1,0 +1,19 @@
+// The site as a Worker with static assets, written into the built site by scripts/site.
+// From the built folder: `npx wrangler versions upload` for a preview, `npx wrangler
+// deploy` to go live (the maintainers' call). Served at coldwave.sh and www.coldwave.sh (custom domains); workers.dev and preview URLs are off.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "coldwave-site",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": ".",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "coldwave.sh", "custom_domain": true },
+    { "pattern": "www.coldwave.sh", "custom_domain": true }
+  ]
+}

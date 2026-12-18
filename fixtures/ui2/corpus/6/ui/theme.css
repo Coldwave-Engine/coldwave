@@ -1,0 +1,10 @@
+/* ui/theme.css: a lantern-lit road at night */
+@theme {
+  --color-ink: #0d0f14;
+  --color-panel: #1a1d26;
+  --color-paper: #e9e4d8;
+  --color-accent: #f0a844;
+  --color-good: #8fcf6b;
+  --color-bad: #d9432f;
+  --spacing: 1;
+}

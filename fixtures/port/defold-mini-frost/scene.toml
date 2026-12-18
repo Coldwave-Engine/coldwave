@@ -1,0 +1,31 @@
+# Converted from Defold (main/main.collection) by port-from-defold/defold_scene.py. Edit freely.
+
+[hero]
+Transform = { x = 60, y = 40 }
+Sprite = { image = "main/images/hero.png", layer = 5 }
+Body = { kind = "kinematic" }
+Collider = { shape = "box", w = 10, h = 14, friction = 0.1, layer = 4, mask = 3 }
+Hero = { speed = 100.0 }
+
+[ground]
+Transform = { x = 0, y = 0 }
+Tilemap = { image = "main/images/tiles.png", tile = 16, legend = "ab", rows = "......b.............\n....................\naaaaaaaaaaaaaaaaaaaa\n" }
+TileCollider = { solid = "ab", layer = 2, mask = 4 }
+
+[score]
+Transform = { x = 8, y = 166 }
+Text = { text = "Coins: 0", color = 0xffec27, align = 0, size = 2 }
+
+[coins]
+Transform = { x = 120, y = 30 }
+
+["coins/coin1"]
+Transform = { x = 0, y = 0 }
+Parent = { of = "coins" }
+Sprite = { image = "main/images/coin.png" }
+Collider = { shape = "circle", w = 8, sensor = true, friction = 0.1, layer = 1, mask = 4 }
+
+["coins/coin2"]
+Transform = { x = 80, y = 0 }
+Parent = { of = "coins" }
+Sprite = { image = "main/images/coin.png" }

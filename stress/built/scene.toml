@@ -1,0 +1,63 @@
+# The scene is the camera, the lights, the six fires' emitters and one entity that says how
+# much to build: the script builds the hills and the pool as the game is loaded.
+[built]
+Built = {}
+
+[camera]
+Transform = { x = 0, y = 14, z = 34, turn = { x = -22 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.45 }
+
+[sun]
+Transform = { turn = { y = 30, x = -45 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.0, shadows = true, range = 40 }
+
+[sparks_0]
+Transform = { x = -12, y = 2.2, z = -6 }
+Emitter = { life = 0.9, speed = 2.5, spread = 25, gravity = -1, size = 0.12, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 1 }
+
+[smoke_0]
+Transform = { x = -12, y = 2.5, z = -6 }
+Emitter = { life = 2.5, speed = 0.8, spread = 20, gravity = 0.3, size = 0.35, size_end = 1.4, add = 0, fade = 1, color = 0x3a3a40, color_end = 0x707078, seed = 2 }
+
+[sparks_1]
+Transform = { x = 0, y = 2.2, z = -12 }
+Emitter = { life = 0.9, speed = 2.5, spread = 25, gravity = -1, size = 0.12, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 3 }
+
+[smoke_1]
+Transform = { x = 0, y = 2.5, z = -12 }
+Emitter = { life = 2.5, speed = 0.8, spread = 20, gravity = 0.3, size = 0.35, size_end = 1.4, add = 0, fade = 1, color = 0x3a3a40, color_end = 0x707078, seed = 4 }
+
+[sparks_2]
+Transform = { x = 12, y = 2.2, z = -6 }
+Emitter = { life = 0.9, speed = 2.5, spread = 25, gravity = -1, size = 0.12, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 5 }
+
+[smoke_2]
+Transform = { x = 12, y = 2.5, z = -6 }
+Emitter = { life = 2.5, speed = 0.8, spread = 20, gravity = 0.3, size = 0.35, size_end = 1.4, add = 0, fade = 1, color = 0x3a3a40, color_end = 0x707078, seed = 6 }
+
+[sparks_3]
+Transform = { x = -12, y = 2.2, z = 8 }
+Emitter = { life = 0.9, speed = 2.5, spread = 25, gravity = -1, size = 0.12, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 7 }
+
+[smoke_3]
+Transform = { x = -12, y = 2.5, z = 8 }
+Emitter = { life = 2.5, speed = 0.8, spread = 20, gravity = 0.3, size = 0.35, size_end = 1.4, add = 0, fade = 1, color = 0x3a3a40, color_end = 0x707078, seed = 8 }
+
+[sparks_4]
+Transform = { x = 12, y = 2.2, z = 8 }
+Emitter = { life = 0.9, speed = 2.5, spread = 25, gravity = -1, size = 0.12, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 9 }
+
+[smoke_4]
+Transform = { x = 12, y = 2.5, z = 8 }
+Emitter = { life = 2.5, speed = 0.8, spread = 20, gravity = 0.3, size = 0.35, size_end = 1.4, add = 0, fade = 1, color = 0x3a3a40, color_end = 0x707078, seed = 10 }
+
+[sparks_5]
+Transform = { x = 0, y = 2.2, z = 14 }
+Emitter = { life = 0.9, speed = 2.5, spread = 25, gravity = -1, size = 0.12, size_end = 0.02, color = 0xffc060, color_end = 0x401000, seed = 11 }
+
+[smoke_5]
+Transform = { x = 0, y = 2.5, z = 14 }
+Emitter = { life = 2.5, speed = 0.8, spread = 20, gravity = 0.3, size = 0.35, size_end = 1.4, add = 0, fade = 1, color = 0x3a3a40, color_end = 0x707078, seed = 12 }

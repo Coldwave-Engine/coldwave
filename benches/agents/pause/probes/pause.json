@@ -1,0 +1,41 @@
+{
+ "segments": [
+  {
+   "steps": 20,
+   "input": {
+    "move_x": 1
+   }
+  },
+  {
+   "steps": 1,
+   "input": {
+    "move_x": 1,
+    "pause": 1
+   }
+  },
+  {
+   "steps": 61,
+   "input": {
+    "move_x": 1
+   }
+  },
+  {
+   "steps": 1,
+   "input": {
+    "move_x": 1,
+    "pause": 1
+   }
+  },
+  {
+   "steps": 30,
+   "input": {
+    "move_x": 1
+   }
+  }
+ ],
+ "read": [
+  "hero.x",
+  "lift.x",
+  "state:elapsed"
+ ]
+}

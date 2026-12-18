@@ -1,0 +1,7 @@
+# What the screens read, in every scene.
+[hero]
+Health = {}
+Wallet = { coins = 40 }
+
+[settings]
+Settings = {}

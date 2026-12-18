@@ -1,0 +1,49 @@
+# The navigation fixture, seen from above: four walkers ask for paths round what stands
+# still and walk them. A wall of tiles splits the room, with a gap at its foot and a door
+# higher up that opens at step 300 (the tiles under it are baked again, and the next
+# paths go through it); a turned box, a pillar, a wedge and a capsule stand in the way;
+# and a closed room on the right opens at step 420 when its gate is despawned (until then
+# the path into it is partial: it ends at the nearest place that can be reached).
+# main.luau fails the step if a path it is given crosses a collider. Its replay checksum
+# holds every path asked for and found, so it is the test that a path is the same on
+# every run, on every machine and in a browser.
+#
+#   frost dev fixtures/paths/game.toml
+#   frost run --headless --steps 900 --shot paths.png fixtures/paths/game.toml
+
+scene = "room.toml"
+scripts = ["main.luau"]
+seed = 1
+shots = [{ name = "shut", step = 280 }, { name = "open", step = 600 }, { name = "overlay", step = 600, overlay = "physics" }]
+replay = { steps = 900, checksum = "ebf54a0c609af69e", engine = "0.0.1 r419" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "6208a276889658cc"], [512, "eecf2f7a6551ff00"], [768, "f854c3bebc7e1916"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 13615], [512, 28687], [768, 42769], [900, 49817],
+]
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+# A walker: where it is going (`goal` counts through its list in main.luau), the path it
+# waits for (0: none), and what it has seen: paths found, partial ones, and how far it
+# has walked.
+Walker = { goal = 1, asked = 0, paths = 0, partial = 0, walked = 0.0 }
+
+# Seen from above: nothing falls.
+[physics]
+gravity = [0, 0]
+
+# The defaults, written out: a cell of the grid is 8 units, a walker's middle stays 8
+# from a collider, and the searches of one step look at 4096 cells at most.
+[navigation]
+cell = 8
+radius = 8
+budget = 4096

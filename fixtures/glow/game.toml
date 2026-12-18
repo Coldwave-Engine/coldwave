@@ -1,0 +1,20 @@
+# Blend and Pivot: the fixture for things added to what is behind them (lights, a beam)
+# and for things held and turned by a point other than their centre (an arm, a door).
+#
+#   frost run --headless --steps 45 --shot glow.png fixtures/glow/game.toml
+
+scene = "scene.toml"
+scripts = ["glow.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "start", step = 0 }, { name = "swung", step = 45 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 45, checksum = "b8d0905869183493" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+# The light is a small soft picture drawn large.
+filter = "linear"

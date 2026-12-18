@@ -1,0 +1,50 @@
+# Hop: one screen of a small platformer, the game the agent bench's 2D tasks change
+# (benches/agents/README.md). Run, jump, take the three coins.
+title = "Hop"
+id = "com.example.hop"
+
+scene = "level.toml"
+scripts = ["main.luau"]
+seed = 1
+
+# What the recorded run comes to: `frost test` plays it and holds the game to it.
+replay = { steps = 200, checksum = "902b66a9f2b72c2f", engine = "0.5.0 r556" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [200, 27010],
+]
+
+[window]
+size = [960, 540]
+background = 0x14161c
+
+[components]
+# The one the player steers: its fall speed and whether it stands on something.
+Hero = { vy = 0.0, grounded = 0 }
+# What the hero cannot pass through, from any side.
+Solid = {}
+# What the hero lands on from above and jumps through from below.
+OneWay = {}
+# A platform that slides between two places.
+Lift = { from = 200.0, to = 400.0, speed = 60.0, dir = 1.0 }
+Coin = {}
+Slime = { dir = 1.0 }
+Mark = {}
+
+[input]
+actions = ["move_x", "jump"]
+recording = [
+    { steps = 20 },
+    { steps = 100, move_x = 1 },
+    { steps = 1, move_x = 1, jump = 1 },
+    { steps = 40, move_x = 1 },
+    { steps = 39 },
+]
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }]
+jump = ["Space", "Up", "W"]

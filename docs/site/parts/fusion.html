@@ -1,0 +1,196 @@
+<!-- Fusion's page: the headline, then what `frost fusion inspect` printed for the benchmark
+     game (benches/fusion; run it again and paste, never write it by hand), what the
+     compiler is, the pipeline as a drawing, how it gets fast, the numbers as
+     docs/fusion-native.md keeps them with their caveat, how to ask for it, and what it
+     does not do yet. Every block names its source; no game is named. -->
+<div class="fz">
+  <section class="fz-hero" data-src="docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record">
+    <p class="cw-eyebrow">Coldwave's own C# compiler, an opt-in preview</p>
+    <p class="fz-lead">A game in C# ships compiled ahead of time by .NET. Fusion is a preview a game asks for, with <code>[FusionCompile]</code> on a class or <code>[csharp] fusion = "native"</code> in its project: it compiles the C# to machine code for desktops and phones and to one WebAssembly module for the web, with the same results to the bit on every route, and no .NET in the game.</p>
+    <div class="fz-note"><p data-src="docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/fusion-native.md#vigil-against-net-over-its-whole-recording-17-dec-2026 benches/fusion/README.md#fusion-against-net docs/guide/guides/csharp.md#shipping-a-c-game">What is measured: ahead of both .NET routes on six of the nine benchmarked loops; against .NET ahead of time, a single engine read costs more, 290 instructions against 123, and a whole game's step, Vigil's, is level.</p></div>
+    <ul class="fz-chips" data-src="docs/fusion-native.md#four-rows-at-a-time docs/fusion-native.md#what-we-learned-from-burst docs/fusion-native.md#decision-record">
+      <li class="cw-chip">Opt-in preview</li>
+      <li class="cw-chip">Loops four rows at a time</li>
+      <li class="cw-chip">Proved, never promised</li>
+      <li class="cw-chip">The same bits everywhere</li>
+      <li class="cw-chip">No JIT</li>
+    </ul>
+    <figure class="fz-shot" data-src="docs/fusion-native.md#the-inspector benches/fusion/README.md#fusion-against-net">
+      <div class="code terminal still"><div class="code-head"><span>Terminal</span></div><pre><code><span class="line cmd"><span class="prompt">$ </span>frost fusion inspect benches/fusion/game.toml</span><span class="line out">Fusion compiles integrate.cs, bounds.cs, branchy.cs, nested.cs, table.cs, text.cs, maths.cs, fill.cs, arrays.cs: a module of 37,184 bytes; 8 of 14 loops over rows go four rows at a time.</span><span class="line out loop">  <span class="hash">arrays.cs:14</span>    arrays_step     <span class="way"><span class="ok">four rows at a time</span></span></span><span class="line out loop">  <span class="hash">arrays.cs:19</span>    arrays_step     <span class="way"><span class="ok">four rows at a time</span></span></span><span class="line out loop">  <span class="hash">arrays.cs:26</span>    arrays_step     <span class="way"><span class="ok">four rows at a time</span></span></span><span class="line out loop">  <span class="hash">bounds.cs:8</span>     bounds_step     <span class="way"><span class="ok">four rows at a time</span></span></span><span class="line out loop">  <span class="hash">branchy.cs:10</span>   branchy_step    <span class="way"><span class="ok">four rows at a time</span></span></span><span class="line out loop">  <span class="hash">fill.cs:14</span>      fill_step       <span class="way"><span class="ok">four rows at a time</span></span></span><span class="line out loop">  <span class="hash">integrate.cs:8</span>  integrate_step  <span class="way"><span class="ok">four rows at a time</span></span></span><span class="line out loop">  <span class="hash">maths.cs:11</span>     swung_step      <span class="way"><span class="one">one row at a time</span>: it reads a number&#x27;s bits, as a sine, an exponential and a power do to take a way of their own by their number&#x27;s size, which four rows at once cannot</span></span><span class="line out loop">  <span class="hash">nested.cs:10</span>    nested_step     <span class="way"><span class="one">one row at a time</span>: a loop inside it</span></span><span class="line out loop">  <span class="hash">nested.cs:14</span>    nested_step     <span class="way"><span class="ok">four rows at a time</span></span></span><span class="line out loop">  <span class="hash">table.cs:13</span>     squares_step    <span class="way"><span class="one">one row at a time</span>: it calls a method that gives back or changes more than a number of the row</span></span><span class="line out loop">  <span class="hash">table.cs:20</span>     squares_step    <span class="way"><span class="one">one row at a time</span>: `dict` is a struct, an object or an array, which has no lanes</span></span><span class="line out loop">  <span class="hash">text.cs:14</span>      lines_step      <span class="way"><span class="one">one row at a time</span>: it calls a method that gives back or changes more than a number of the row</span></span><span class="line out loop">  <span class="hash">text.cs:23</span>      lines_step      <span class="way"><span class="one">one row at a time</span>: `mark` is carried from one row to the next</span></span></code></pre></div>
+      <figcaption>What <code>frost fusion inspect</code> printed for the engine's nine benchmark kernels. Every loop over rows goes four rows at a time, or says the first thing in its way, in the author's own terms.</figcaption>
+    </figure>
+    <p class="fz-act" data-claim="none"><a class="cw-button" href="#use">How to use it</a><a class="sc-more" href="#numbers">What is measured, and where it is behind</a></p>
+  </section>
+
+  <section id="what" data-src="docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#why">
+    <h2>What it is, and why.</h2>
+    <p>Fusion is the engine's own compiler for the C# you already write for your game. It tries every method of every script and of the libraries they use. A game it compiles whole can ship Fusion's code on every export: desktop, iOS, Android and the web.</p>
+    <ul class="fz-cells three">
+      <li data-src="docs/fusion-native.md#decision-record docs/fusion-native.md#the-default-and-why"><b>On a desktop and a phone</b><span>Machine code, in one library beside the player. Nothing is compiled while the game plays, so it runs where a JIT is not allowed.</span></li>
+      <li data-src="docs/guide/guides/fusion.md#exporting"><b>On the web</b><span>One WebAssembly module that the page runs beside the player. The browser downloads no .NET.</span></li>
+      <li data-src="docs/guide/guides/fusion.md#while-you-work"><b>While you work</b><span><code>frost dev</code>, <code>frost run</code> and <code>frost test</code> go on running your C# under .NET, so live reload and the debugger work as for any C# script.</span></li>
+    </ul>
+    <ul class="fz-cells three">
+      <li data-src="facts docs/fusion-native.md#why"><b>No .NET in the game</b><span>A game compiled ahead of time by .NET carries .NET's runtime in its library: {{facts:fusion.dotnet_bytes|n}} bytes for the engine's small test game, exported for the desktop. Fusion's library of the same game is {{facts:fusion.fusion_bytes|n}} bytes.</span></li>
+      <li><b>One compiler's code everywhere</b><span>The module a browser runs and the machine code a desktop runs are made from the same bytes, so the web and the desktop cannot differ because two compilers read your C# two ways.</span></li>
+      <li><b>Plain C at the end</b><span>What is compiled for the target is C11 with no runtime library beside it, which every platform with a C compiler takes. Consoles are the reason; none has been tried yet.</span></li>
+    </ul>
+    <p>.NET stays. It is the way that always works: any C# your game has, on any target. Fusion takes only what it compiles whole, and a game is never stopped by Fusion.</p>
+  </section>
+
+  <section id="pipeline" data-src="docs/fusion-native.md#the-pipeline-stage-by-stage docs/fusion-native.md#the-optimiser">
+    <h2>From C# to machine code.</h2>
+    <figure class="fz-flow">
+      <svg class="long" viewBox="0 0 1280 292" role="img" aria-label="The pipeline: your C# becomes trees, the optimiser's passes run, loops are written four rows at a time, and one module comes out. A browser runs the module as it is; for a desktop or a phone it becomes C and then machine code.">
+        <defs><marker id="fz-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0.5 8 4 0 7.500z"/></marker></defs>
+        <path class="span" d="M186 96v-8h708v8"/>
+        <text class="m" x="540" y="76">FUSION</text>
+        <rect x="0.5" y="109.5" width="150" height="72" rx="8"/><text x="75" y="142">Your C#</text><text class="s" x="75" y="162">the game's scripts</text>
+        <rect class="own" x="186.5" y="109.5" width="150" height="72" rx="8"/><text x="261" y="142">Trees</text><text class="s" x="261" y="162">one function a method</text>
+        <rect class="own" x="372.5" y="109.5" width="150" height="72" rx="8"/><text x="447" y="142">Optimiser</text><text class="s" x="447" y="162">checks proved away</text>
+        <rect class="own" x="558.5" y="109.5" width="150" height="72" rx="8"/><text x="633" y="142">Wide loops</text><text class="s" x="633" y="162">four rows at a time</text>
+        <rect class="own" x="744.5" y="109.5" width="150" height="72" rx="8"/><text x="819" y="142">One module</text><text class="s" x="819" y="162">the same bytes everywhere</text>
+        <path class="way" marker-end="url(#fz-a)" d="M154 145.500h28"/>
+        <path class="way" marker-end="url(#fz-a)" d="M340 145.500h28"/>
+        <path class="way" marker-end="url(#fz-a)" d="M526 145.500h28"/>
+        <path class="way" marker-end="url(#fz-a)" d="M712 145.500h28"/>
+        <path class="way" marker-end="url(#fz-a)" d="M898 145.500h29.500v-91h28.5"/>
+        <path class="way" marker-end="url(#fz-a)" d="M927.5 145.500v91h28.5"/>
+        <rect x="960.5" y="18.5" width="319" height="72" rx="8"/><text x="1120" y="51">In a browser</text><text class="s" x="1120" y="71">the page runs the module as it is</text>
+        <rect x="960.5" y="200.5" width="130" height="72" rx="8"/><text x="1025.5" y="233">C</text><text class="s" x="1025.5" y="253">every load checked</text>
+        <path class="way" marker-end="url(#fz-a)" d="M1094 236.500h28"/>
+        <rect x="1126.5" y="200.5" width="153" height="72" rx="8"/><text x="1203" y="233">Machine code</text><text class="s" x="1203" y="253">desktops and phones</text>
+      </svg>
+      <svg class="tall" viewBox="0 0 340 544" aria-hidden="true">
+        <defs><marker id="fz-b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0.5 8 4 0 7.500z"/></marker></defs>
+        <rect x="0.5" y="0.5" width="339" height="56" rx="8"/><text x="170" y="25">Your C#</text><text class="s" x="170" y="43">the game's scripts</text>
+        <path class="way" marker-end="url(#fz-b)" d="M170 60v16"/>
+        <rect class="own" x="0.5" y="80.5" width="339" height="56" rx="8"/><text x="170" y="105">Trees</text><text class="s" x="170" y="123">one function a method</text>
+        <path class="way" marker-end="url(#fz-b)" d="M170 140v16"/>
+        <rect class="own" x="0.5" y="160.5" width="339" height="56" rx="8"/><text x="170" y="185">Optimiser</text><text class="s" x="170" y="203">checks proved away</text>
+        <path class="way" marker-end="url(#fz-b)" d="M170 220v16"/>
+        <rect class="own" x="0.5" y="240.5" width="339" height="56" rx="8"/><text x="170" y="265">Wide loops</text><text class="s" x="170" y="283">four rows at a time</text>
+        <path class="way" marker-end="url(#fz-b)" d="M170 300v16"/>
+        <rect class="own" x="0.5" y="320.5" width="339" height="56" rx="8"/><text x="170" y="345">One module</text><text class="s" x="170" y="363">the same bytes everywhere</text>
+        <path class="way" marker-end="url(#fz-b)" d="M170 380v12h-90v12"/>
+        <path class="way" marker-end="url(#fz-b)" d="M170 392h90v12"/>
+        <rect x="0.5" y="408.5" width="159" height="56" rx="8"/><text x="80" y="433">In a browser</text><text class="s" x="80" y="451">runs the module</text>
+        <rect x="180.5" y="408.5" width="159" height="56" rx="8"/><text x="260" y="433">C</text><text class="s" x="260" y="451">every load checked</text>
+        <path class="way" marker-end="url(#fz-b)" d="M260 468v16"/>
+        <rect x="180.5" y="487.5" width="159" height="56" rx="8"/><text x="260" y="512">Machine code</text><text class="s" x="260" y="530">desktops and phones</text>
+      </svg>
+      <figcaption>Fusion's own stages are outlined. They make one module from your C#, the same bytes for every target. A page runs it as it is; for a desktop or a phone, wasm2c writes it out as plain C and the target's own C compiler makes the library the player calls each step.</figcaption>
+    </figure>
+  </section>
+
+  <section id="fast">
+    <h2 data-claim="none">How its loops go wide.</h2>
+    <ul class="fz-cells">
+      <li data-src="docs/fusion-native.md#four-rows-at-a-time"><b>Loops four rows at a time</b><span>A counted loop over a part's rows, an array or a list is written twice: four rows at a time with 128-bit instructions (NEON on Arm, SSE on x86, WebAssembly's own in a page), then one row at a time for the rows a four does not cover. <code>if</code>s, small methods folded in, sums and conversions all go wide. Each four-row instruction gives what the one-row instruction gives, to the bit, so there is no fast-maths switch.</span></li>
+      <li data-src="docs/fusion-native.md#what-we-learned-from-burst docs/fusion-native.md#four-rows-at-a-time"><b>Proved, never promised</b><span>In C, a loop that stores through one pointer and reads through another is only made wide when its author swears they do not overlap: a promise nothing checks. Fusion derives it. A wide loop touches one part's columns at one row, and arrays, their lengths and fields are laid out apart. There is no attribute and no keyword to get wrong; where the proof fails, the loop stays one row at a time and the inspector says why.</span></li>
+      <li data-src="docs/fusion-native.md#maths-in-the-module"><b>Maths compiled into the game</b><span>Sine, cosine, tangent, arc tangent, exponential, logarithm and power are musl's routines written in C# and compiled into the game's own module. <code>Math.Sin</code> in your C# is that one routine on every route, so a sine is the same bits on arm64, on x86-64 and in a browser.</span></li>
+      <li data-src="docs/fusion-native.md#the-door docs/fusion-native.md#the-pipeline-stage-by-stage docs/guide/guides/fusion.md#what-fusion-compiles"><b>Bounds-checked</b><span>The machine code works inside one buffer the player owns, and is compiled with a check before every load and store, so compiled game code cannot leave its buffer. An index out of range stops the game with the script's name and its C# line, as .NET would.</span></li>
+    </ul>
+    <div class="fz-pair" data-src="docs/fusion-native.md#four-rows-at-a-time docs/fusion-native.md#the-inspector">
+      <div class="code"><div class="code-head"><span>fill.cs</span></div><pre><code>public class Bag
+{
+    public int[] Items;
+    public int Count;
+    public Bag(int room) { Items = new int[room]; Count = room; }
+    public void Fill(int value)
+    {
+        for (int i = 0; i &lt; Count; i++) Items[i] = value;
+    }
+}</code></pre></div>
+      <p>An array filled through a member whose count is a field beside it. A C compiler leaves this loop one element at a time unless its author promises the store cannot reach the count. Fusion proves it cannot, and the inspector's line for it above reads <code>four rows at a time</code>.</p>
+    </div>
+  </section>
+
+  <section id="inspector" data-src="docs/fusion-native.md#the-inspector">
+    <h2>The inspector.</h2>
+    <p>Performance you can read, not guess. <code>frost fusion inspect game.toml</code> names the scripts Fusion compiles, the module's size, and each loop over rows or over an array with the way it went. A refusal gives the first thing in the loop's way: the name of what is carried from one row to the next, the method that stayed a call, the column that belongs to another part.</p>
+    <p>The output is the same for the same game, so two runs diff clean, and <code>--json</code> gives the same facts to a tool. There is no switch for fast maths, by rule; the JSON says <code>"fast_math": false</code>.</p>
+    <p>Not built yet: every method with its verdict, the stages side by side from your C# to the machine code, what the optimiser proved at each place, and the size and time of each method.</p>
+  </section>
+
+  <section id="numbers" data-src="docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net">
+    <h2>Numbers, honestly.</h2>
+    <div class="fz-note"><p><b>These numbers are rough.</b> They were measured on 9 December 2026 on an Apple M4 Max, on a busy machine; treat them as rough. Five rounds of 240 steps a route, the median. Read the ratios within a row, not a number across two runs. On every route every kernel ended on the same world.</p></div>
+    <figure class="fz-table">
+      <div class="table"><table>
+        <thead><tr><th>Kernel</th><th>.NET runtime (JIT)</th><th>.NET ahead of time</th><th>Fusion</th></tr></thead>
+        <tbody>
+          <tr><td><code>integrate.cs</code><small>every row moved by its speed</small></td><td>0.1760</td><td>0.2177</td><td><b>0.1391</b></td></tr>
+          <tr><td><code>bounds.cs</code><small>kept inside the field, turned at its edges</small></td><td>0.2109</td><td>0.4223</td><td><b>0.1634</b></td></tr>
+          <tr><td><code>branchy.cs</code><small>a column loop of <code>if</code>s</small></td><td>0.1771</td><td>0.1804</td><td><b>0.1626</b></td></tr>
+          <tr><td><code>nested.cs</code><small>768 rows each looking at the 768</small></td><td>0.3876</td><td>0.4197</td><td><b>0.1866</b></td></tr>
+          <tr><td><code>fill.cs</code><small>an array of 32,768 filled sixteen times</small></td><td>1.0222</td><td>1.1121</td><td><b>0.4648</b></td></tr>
+          <tr><td><code>arrays.cs</code><small>two arrays added into a third, a list scaled</small></td><td>3.7071</td><td>3.9987</td><td><b>1.1105</b></td></tr>
+          <tr><td><code>maths.cs</code><small>a sine, a cosine and a square root a row</small></td><td><b>0.2211</b></td><td>0.3528</td><td>0.2374</td></tr>
+          <tr><td><code>table.cs</code><small>a dictionary filled and read 20,000 times</small></td><td>0.5502</td><td><b>0.2691</b></td><td>0.3388</td></tr>
+          <tr><td><code>text.cs</code><small>64 lines of text built, then hashed</small></td><td><b>0.0749</b></td><td>0.0782</td><td>0.0848</td></tr>
+        </tbody>
+      </table></div>
+      <figcaption>Milliseconds a step through the engine, the lowest of a row in bold: one script's whole span, with what the player does for it (lending its columns, the copies, the write-back), the same on each route. Each kernel is one script of a game of 100,000 rows. Measured once the maths was compiled into the game and a <code>StringBuilder</code> became a buffer that grows.</figcaption>
+    </figure>
+    <p>Fusion is ahead of both .NET routes on six of the nine kernels, level with .NET's JIT on one (<code>maths.cs</code>, inside the spread) and behind on two.</p>
+    <figure class="fz-table" data-src="docs/fusion-native.md#the-benchmark-set-before-and-after-the-loops-of-9-dec-2026">
+      <div class="table"><table>
+        <thead><tr><th>Kernel</th><th>Before</th><th>After</th><th>Wide loops</th></tr></thead>
+        <tbody>
+          <tr><td><code>branchy.cs</code></td><td>0.098</td><td><b>0.062</b></td><td>0 to 1</td></tr>
+          <tr><td><code>nested.cs</code></td><td>0.324</td><td><b>0.113</b></td><td>0 to 1</td></tr>
+          <tr><td><code>fill.cs</code></td><td>0.308</td><td><b>0.097</b></td><td>0 to 1</td></tr>
+          <tr><td><code>arrays.cs</code></td><td>0.194</td><td><b>0.049</b></td><td>0 to 4</td></tr>
+          <tr><td><code>integrate.cs</code></td><td>0.025</td><td>0.020</td><td>1, as before</td></tr>
+          <tr><td><code>bounds.cs</code></td><td>0.030</td><td>0.031</td><td>1, as before</td></tr>
+          <tr><td><code>table.cs</code></td><td>0.278</td><td>0.254</td><td>none</td></tr>
+          <tr><td><code>text.cs</code></td><td>0.161</td><td>0.149</td><td>none</td></tr>
+        </tbody>
+      </table></div>
+      <figcaption>The step alone on arm64, in milliseconds: Fusion's machine code and nothing of the player, before and after its loops learnt <code>if</code>s, sums and arrays on 9 December. The last four kernels are the same code in both runs; how far they moved, up to a fifth, is how far a busy machine moves a number here.</figcaption>
+    </figure>
+
+    <p data-src="docs/fusion-native.md#vigil-against-net-over-its-whole-recording-17-dec-2026">A whole game's step is level: Vigil as played over its whole recording, 207,162 instructions a step against 206,024 for .NET ahead of time.</p>
+
+    <h3 data-claim="none">Where it is behind today</h3>
+    <ul class="fz-list">
+      <li data-src="docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/fusion-native.md#calls-into-the-engine"><b>A call of the engine.</b> A single read of a number, <code>World.Get</code> by its site's key, costs 290 instructions against 123 for .NET ahead of time.</li>
+      <li data-src="docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#why-the-table-kernel-is-behind-9-dec-2026-read-from-its-machine-code"><b>A dictionary.</b> 0.339 ms against 0.269 for .NET ahead of time (and ahead of .NET's JIT at 0.550). Since this table, Fusion's dictionary keeps its slots in one array of entries, as .NET does, which took a tenth off its own code; it is still behind through the engine. What is left is the check before every load, about a quarter of its step, and the player's work around the step.</li>
+      <li data-src="docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#the-same-object"><b>Text.</b> 0.085 ms against .NET's JIT at 0.075. Fusion's own code for it is now 0.007 ms of that: the rest is the player's fixed work around a step.</li>
+      <li data-src="docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#maths-in-the-module"><b>Maths.</b> Level: 0.237 ms against .NET's JIT at 0.221, inside the spread, and ahead of .NET ahead of time at 0.353. A loop that asks a sine still goes one row at a time.</li>
+      <li data-src="docs/fusion-native.md#the-open-worlds-library-after-the-size-cuts-10-dec-2026 docs/fusion-native.md#checks-proved-away-never-dropped-10-dec-2026 docs/fusion-native.md#why"><b>The size of a large game's code.</b> For one 3D game written in C#, Fusion's desktop library is 3.25 MB (3,254,136 bytes; 1.19 MB with gzip) against 2.81 MB (2,810,864 bytes; 1.25 MB with gzip) for .NET ahead of time: about 16% larger as it is, and about 5% smaller with gzip. The checks before loads and stores are much of the difference; work is under way to prove them unnecessary where they are, never to drop one that is not. For a small game it is the other way round: 53,680 bytes against 887,264.</li>
+      <li data-src="docs/fusion-native.md#the-open-world-fusion-against-net-9-dec-2026 docs/fusion-native.md#the-benchmark-set-before-and-after-the-loops-of-9-dec-2026"><b>Not measured yet.</b> A whole game's start to its first frame and its median step, .NET in a browser, a phone, and allocations. And we have measured Fusion against .NET only: this page compares it with no other engine's compiler.</li>
+    </ul>
+  </section>
+
+  <section id="use" data-src="docs/fusion-native.md#what-an-author-types-and-sees">
+    <h2>How to use it.</h2>
+    <p>One line in the project file, for a game whose every C# script Fusion compiles whole. Every export of the game, desktop, iOS, Android and the web, then has Fusion's code and no .NET.</p>
+    <div class="code"><div class="code-head"><span>game.toml</span></div><pre><code>[csharp]
+fusion = "native"</code></pre></div>
+    <p><code>frost check</code> says each script's way before any export. Here are its lines about the C# of two of the engine's test games. In the first, every script is whole:</p>
+    <div class="code terminal still"><div class="code-head"><span>Terminal</span></div><pre><code><span class="line cmd"><span class="prompt">$ </span>frost check game.toml</span><span class="line out"><span class="hash">main.cs</span>: <span class="ok">whole</span>: Fusion compiles all of it, so it could ship Fusion&#x27;s code (`[csharp] fusion = &quot;native&quot;`); .NET&#x27;s by default until Fusion&#x27;s speed is measured</span><span class="line out"><span class="hash">sway.cs</span>: <span class="ok">whole</span>: Fusion compiles all of it, so it could ship Fusion&#x27;s code (`[csharp] fusion = &quot;native&quot;`); .NET&#x27;s by default until Fusion&#x27;s speed is measured</span><span class="line out">checked 5 files: no problems (it loads and plays its first second; `frost test` plays the whole recording)</span></code></pre></div>
+    <p>In the second, one script reads events with a <code>foreach</code>, which Fusion does not compile yet. The line names the method, the line and the reason, and the whole game stays .NET's:</p>
+    <div class="code terminal still"><div class="code-head"><span>Terminal</span></div><pre><code><span class="line cmd"><span class="prompt">$ </span>frost check game.toml</span><span class="line out"><span class="hash">spawn.cs</span>: <span class="one">.NET&#x27;s</span>: Fusion compiles all of it, and not all of the game&#x27;s other C#</span><span class="line out"><span class="hash">judge.cs</span>: <span class="one">.NET&#x27;s</span>: Fusion does not compile all of it: 194 of 195 methods compile; `Judge.Step` (judge.cs line 16) has judge.cs line 18: `foreach` is not in Fusion, the part of C# that runs with no .NET under it: `foreach (Event fired in Events.Read(&quot;fired&quot;))`</span><span class="line out"><span class="hash">tally.cs</span>: <span class="one">.NET&#x27;s</span>: Fusion compiles all of it, and not all of the game&#x27;s other C#</span><span class="line out">checked 6 files: no problems (it loads and plays its first second; `frost test` plays the whole recording)</span></code></pre></div>
+    <ul class="fz-cells">
+      <li><b>Whole means whole</b><span>Fusion tries every method of the script and of the libraries it is compiled with, marked <code>[FusionCompile]</code> or not, and each one compiles. A game needs no mark to be whole.</span></li>
+      <li><b>A game that is not whole ships .NET</b><span>One method Fusion does not compile, for any reason, leaves the game to .NET, as it always was. The export and <code>frost check</code> say which method and why. Nothing is lost and nothing is silent.</span></li>
+      <li data-src="docs/fusion-native.md#when-it-falls-back-to-net-and-how-you-know"><b>A machine that cannot make the code</b><span>With no C compiler on the exporting machine, or on Windows, the export prints one line with the reason and compiles the game with .NET exactly as before.</span></li>
+      <li><b>Ask for .NET</b><span><code>fusion = "dotnet"</code> exports the game with .NET on every target. An exported game says which it is: <code>frost run</code> prints a line a script.</span></li>
+    </ul>
+    <p data-src="docs/guide/guides/fusion.md#exporting docs/fusion-native.md#when-it-falls-back-to-net-and-how-you-know">Exporting C# needs <code>frost</code> with C# and the .NET SDK, version 10 or later, on the machine you export from; Fusion's machine code also needs a C compiler there. The people who play your game need none of them.</p>
+  </section>
+
+  <section id="not-yet" data-src="docs/fusion-native.md#not-done-in-the-order-it-should-be">
+    <h2>What it does not do yet.</h2>
+    <ul class="fz-list">
+      <li data-src="docs/fusion-native.md#the-default-and-why"><b>It is a preview, not the default.</b> A game in C# ships compiled ahead of time by .NET, also a game Fusion compiles whole, unless it asks for Fusion.</li>
+      <li><b>Some of the engine's calls.</b> Calls that give a list back, <code>Events.Read</code>, <code>Save</code>, multiplayer, the rest of <code>Ui</code> and of <code>Physics</code>, and <code>Sound.Loop</code> are not Fusion's yet. A game that uses one is not whole, and ships .NET.</li>
+      <li data-src="docs/fusion-native.md#four-rows-at-a-time"><b>Some loops stay one row at a time.</b> A column or an array of <code>double</code>s, a <code>long</code>, a span, a call that was not folded in, a whole number divided, <code>break</code>, <code>continue</code> and <code>throw</code>. The inspector names which.</li>
+      <li data-src="docs/fusion-native.md#built-and-not-run"><b>Where it has run.</b> macOS on Apple silicon is where it is built and tested. The iPhone simulator and an Android emulator have played a game to the desktop's checksums; no phone has been used yet. x86-64 is held under Rosetta, with no Intel or AMD processor used. Linux is written and never ran; Windows exports with .NET; no console has been tried.</li>
+      <li data-src="docs/fusion-native.md#which-games"><b>Games of both kinds.</b> A game with some scripts whole and some not is .NET's whole by default.</li>
+    </ul>
+    <p class="fz-on" data-claim="none"><a class="sc-more" href="guides/fusion">The Fusion guide</a><a class="sc-more" href="guides/csharp">Gameplay in C#</a><a class="sc-more" href="performance">The engine's performance</a><a class="sc-more" href="status">What works today</a></p>
+  </section>
+</div>

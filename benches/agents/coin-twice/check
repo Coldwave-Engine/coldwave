@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""coin-twice: each coin adds exactly 1, walking either way; nothing else changed."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+COINS = ["exists:coin_1", "exists:coin_2", "exists:coin_3"]
+
+
+def verdict(engine, project, start):
+    for name in ("coins", "coins_left"):
+        run = bench.play(engine, project, bench.load_probe(name))
+        end = run[-1]
+        if any(end[c] for c in COINS):
+            return False, "walking over the coins (%s) left %s" % (name, [c[7:] for c in COINS if end[c]])
+        if end["state:score"] != 3:
+            return False, "walking over the three coins (%s) ends with a score of %s" % (name, end["state:score"])
+    differs = bench.same(bench.play(engine, project, bench.load_probe("jump")), bench.play(engine, start(), bench.load_probe("jump")), ["hero.x", "hero.y"])
+    if differs:
+        return False, "the jump changed: " + differs
+    return True, "three coins, a score of 3 walking either way, the jump unchanged"
+
+
+bench.main(verdict)

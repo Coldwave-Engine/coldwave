@@ -1,0 +1,8 @@
+# What both levels have: the hero and the line at the top. Each level includes this.
+[hero]
+Transform = { x = 20, y = 60 }
+Rect = { w = 10, h = 10, color = 0xf2364b }
+
+[title]
+Transform = { x = 8, y = 168 }
+Text = { text = "", size = 1, color = 0xeceae6 }

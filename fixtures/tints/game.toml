@@ -1,0 +1,25 @@
+# `Tints`: one named material of a thing's model multiplied by a colour, the rest as they
+# were. Three of Embers' hero (art/hero.gltf, whose three materials have no names, so
+# they are named by place): as drawn, its `#0` tinted, its `#1` and `#2`. Four of the
+# figure (art/figure.gltf, posed, walking; its materials are `slate` and `pale`): as
+# drawn, `slate` tinted, `pale` tinted, and one whose seal of rank a script tints grey,
+# then blue at step 30, then purple at step 60, as a game tints loot by its rarity.
+# Both models' copies are the engine's own, from fixtures/embers and fixtures/figure.
+#
+#   frost run --headless --steps 60 --shot tints.png fixtures/tints/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["rank.luau"]
+shots = [{ name = "common", step = 1 }, { name = "rare", step = 40 }, { name = "epic", step = 70 }]
+replay = { steps = 70, checksum = "1786df7f65da9d73", engine = "0.0.1 r284" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x2a2d33
+
+[poses]
+walk = { seconds = 1.0 }

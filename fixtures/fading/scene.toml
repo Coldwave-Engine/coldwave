@@ -1,0 +1,25 @@
+# The fading box is written first, so drawn in the order written it would hide the ball.
+
+[camera]
+Transform = { x = 0, y = 0, z = 4 }
+Camera = { fov = 40 }
+
+[air]
+Light = { kind = "ambient", color = 0xffffff, energy = 0.6 }
+
+[sun]
+Transform = { turn = { y = 25, x = -40 } }
+Light = { kind = "sun", color = 0xffffff, energy = 0.8 }
+
+[front]
+Transform = { x = 0, y = 0, z = 1 }
+Mesh = { file = "box", tint = 0xe04030 }
+Opacity = {}
+
+[behind]
+Transform = { x = 0, y = 0, z = -1, sx = 1.6, sy = 1.6, sz = 1.6 }
+Mesh = { file = "sphere", tint = 0x3070ff }
+
+[whole]
+Transform = { x = -2.2, y = 0, z = 0 }
+Mesh = { file = "box", tint = 0xe04030 }

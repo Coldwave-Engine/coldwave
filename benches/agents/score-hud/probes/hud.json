@@ -1,0 +1,20 @@
+{
+ "segments": [
+  {
+   "steps": 20
+  },
+  {
+   "steps": 110,
+   "input": {
+    "move_x": 1
+   }
+  },
+  {
+   "steps": 10
+  }
+ ],
+ "read": [
+  "state:score",
+  "texts"
+ ]
+}

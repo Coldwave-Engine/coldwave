@@ -1,0 +1,3 @@
+# Six loops, selected only by the step count. scripts/csharp-interop measures them.
+scene = "scene.toml"
+scripts = ["interop.cs"]

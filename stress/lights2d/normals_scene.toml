@@ -1,0 +1,21 @@
+# The map of scene.toml drawn with stones.png, whose normal map is beside it (stones_n.png).
+# The scene says how much to make; the script makes the map's rows and the lamps as the
+# game is loaded (`on_scene`). The night names `Light`, so the game has 2D lights.
+[stress]
+Stress = {}
+
+[eye]
+Transform = { x = 2048, y = 2048 }
+Camera = {}
+
+[ground]
+Transform = { x = 0, y = 0 }
+
+[ground.Tilemap]
+image = "../../fixtures/lights2d/art/stones.png"
+tile = 16
+legend = "fcb"
+rows = "f"
+
+[night]
+Light = { kind = "ambient", color = 0x202838 }

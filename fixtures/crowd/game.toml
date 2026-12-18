@@ -1,0 +1,17 @@
+# The crowd: sixteen posed figures the size of bought ones (art/figure.glb, written by
+# art/make.py: 65 joints, 29,952 triangles in 13 meshes), each at its own moment of a clip,
+# under a sun that casts shadows. What is measured is posing them and drawing them:
+#
+#   frost bench --draw fixtures/crowd/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "crowd", step = 30 }]
+replay = { steps = 60, checksum = "51b45c03456bbb44", engine = "0.0.1 r274" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x2a2d33

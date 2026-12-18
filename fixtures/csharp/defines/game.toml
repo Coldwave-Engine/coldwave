@@ -1,0 +1,25 @@
+# Code under `#if` on a symbol the .NET SDK defines: `NET5_0_OR_GREATER` adds to each
+# tally, and the state keeps a bit for each of `NET5_0_OR_GREATER`, `NET`, `NETCOREAPP`,
+# `NETCOREAPP3_1_OR_GREATER`, `RELEASE`, `TRACE` and `DEBUG` (63: all but `DEBUG`). `frost`
+# compiles the script with what every export's project defines, so `frost test` and
+# `frost test --exported` (a desktop's Native AOT, a page's .NET and Fusion) hold one run.
+#
+#   frost run --headless --steps 120 --state fixtures/csharp/defines/game.toml
+
+scene = "scene.toml"
+scripts = ["main.cs"]
+seed = 7
+replay = { steps = 120, checksum = "1d1b5e02c0622e61", engine = "0.0.1 r464" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+
+[components]
+Tally = { count = 0, step = 0 }
+
+[input]
+actions = ["none"]
+recording = [{ steps = 120 }]

@@ -1,0 +1,29 @@
+# Bleed: a frame that is the whole of a phone's screen. Its backdrop is stretched to
+# frame.size() and runs under the island and the home bar; the plate anchored to the top
+# left keeps clear of them by the frame's safe part, which frame.safe() says and the
+# interface's anchors use. Its recording was made on an iPhone on its side, whose island
+# and home bar cover 62, 62, 0 and 21 units of a 1434 by 660 frame: `[input] safe`.
+#
+#   frost run --headless --steps 2 --shot bleed.png fixtures/bleed/game.toml
+#   frost run --headless --steps 2 --safe 0,0,0,0 --shot flat.png fixtures/bleed/game.toml
+
+title = "Bleed"
+scene = "scene.toml"
+profile = "phone"
+scripts = ["bleed.luau"]
+shots = [{ name = "bleed", step = 2 }]
+replay = { steps = 2, checksum = "b3a53e084ba64735", engine = "0.0.1 r299" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [1434, 660]
+background = 0xff00ff
+
+[input]
+actions = []
+safe = [62, 62, 0, 21]
+recording = [
+    { steps = 2 },
+]

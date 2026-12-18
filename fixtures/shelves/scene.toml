@@ -1,0 +1,131 @@
+# Pictures of two sizes taken round in turn: three of 16 by 16, which share a shelf, and
+# two of 24 by 12, which share another (shelf.rs); every sprite drawn twice its size at
+# whole pixels, so it is one picture natively and in both web builds.
+
+[s0]
+Transform = { x = 24, y = 30 }
+Sprite = { image = "art/red.png", w = 32, h = 32, layer = 1 }
+
+[s1]
+Transform = { x = 62, y = 30 }
+Sprite = { image = "art/gold.png", w = 48, h = 24, layer = 1 }
+
+[s2]
+Transform = { x = 100, y = 30 }
+Sprite = { image = "art/green.png", w = 32, h = 32, layer = 1 }
+
+[s3]
+Transform = { x = 138, y = 30 }
+Sprite = { image = "art/plum.png", w = 48, h = 24, layer = 1 }
+
+[s4]
+Transform = { x = 176, y = 30 }
+Sprite = { image = "art/blue.png", w = 32, h = 32, layer = 1 }
+
+[s5]
+Transform = { x = 214, y = 30 }
+Sprite = { image = "art/red.png", w = 32, h = 32, layer = 1 }
+
+[s6]
+Transform = { x = 252, y = 30 }
+Sprite = { image = "art/gold.png", w = 48, h = 24, layer = 1 }
+
+[s7]
+Transform = { x = 290, y = 30 }
+Sprite = { image = "art/green.png", w = 32, h = 32, layer = 1 }
+
+[s8]
+Transform = { x = 24, y = 70 }
+Sprite = { image = "art/plum.png", w = 48, h = 24, layer = 1 }
+
+[s9]
+Transform = { x = 62, y = 70 }
+Sprite = { image = "art/blue.png", w = 32, h = 32, layer = 1 }
+
+[s10]
+Transform = { x = 100, y = 70 }
+Sprite = { image = "art/red.png", w = 32, h = 32, layer = 1 }
+
+[s11]
+Transform = { x = 138, y = 70 }
+Sprite = { image = "art/gold.png", w = 48, h = 24, layer = 1 }
+
+[s12]
+Transform = { x = 176, y = 70 }
+Sprite = { image = "art/green.png", w = 32, h = 32, layer = 1 }
+
+[s13]
+Transform = { x = 214, y = 70 }
+Sprite = { image = "art/plum.png", w = 48, h = 24, layer = 1 }
+
+[s14]
+Transform = { x = 252, y = 70 }
+Sprite = { image = "art/blue.png", w = 32, h = 32, layer = 1 }
+
+[s15]
+Transform = { x = 290, y = 70 }
+Sprite = { image = "art/red.png", w = 32, h = 32, layer = 1 }
+
+[s16]
+Transform = { x = 24, y = 110 }
+Sprite = { image = "art/gold.png", w = 48, h = 24, layer = 1 }
+
+[s17]
+Transform = { x = 62, y = 110 }
+Sprite = { image = "art/green.png", w = 32, h = 32, layer = 1 }
+
+[s18]
+Transform = { x = 100, y = 110 }
+Sprite = { image = "art/plum.png", w = 48, h = 24, layer = 1 }
+
+[s19]
+Transform = { x = 138, y = 110 }
+Sprite = { image = "art/blue.png", w = 32, h = 32, layer = 1 }
+
+[s20]
+Transform = { x = 176, y = 110 }
+Sprite = { image = "art/red.png", w = 32, h = 32, layer = 1 }
+
+[s21]
+Transform = { x = 214, y = 110 }
+Sprite = { image = "art/gold.png", w = 48, h = 24, layer = 1 }
+
+[s22]
+Transform = { x = 252, y = 110 }
+Sprite = { image = "art/green.png", w = 32, h = 32, layer = 1 }
+
+[s23]
+Transform = { x = 290, y = 110 }
+Sprite = { image = "art/plum.png", w = 48, h = 24, layer = 1 }
+
+[s24]
+Transform = { x = 24, y = 150 }
+Sprite = { image = "art/blue.png", w = 32, h = 32, layer = 1 }
+
+[s25]
+Transform = { x = 62, y = 150 }
+Sprite = { image = "art/red.png", w = 32, h = 32, layer = 1 }
+
+[s26]
+Transform = { x = 100, y = 150 }
+Sprite = { image = "art/gold.png", w = 48, h = 24, layer = 1 }
+
+[s27]
+Transform = { x = 138, y = 150 }
+Sprite = { image = "art/green.png", w = 32, h = 32, layer = 1 }
+
+[s28]
+Transform = { x = 176, y = 150 }
+Sprite = { image = "art/plum.png", w = 48, h = 24, layer = 1 }
+
+[s29]
+Transform = { x = 214, y = 150 }
+Sprite = { image = "art/blue.png", w = 32, h = 32, layer = 1 }
+
+[s30]
+Transform = { x = 252, y = 150 }
+Sprite = { image = "art/red.png", w = 32, h = 32, layer = 1 }
+
+[s31]
+Transform = { x = 290, y = 150 }
+Sprite = { image = "art/gold.png", w = 48, h = 24, layer = 1 }

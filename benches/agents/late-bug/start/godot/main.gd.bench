@@ -1,0 +1,41 @@
+extends Node2D
+## Hop's rules beside the bodies: the score, the step counter, the coins and the lift.
+
+const DAY := 1200 ## steps the sun takes to cross the sky, then it rises again
+const ROUND := 360 ## steps the bridge takes to go across the gap and back
+const BRIDGE_FROM := 510.0
+const BRIDGE_TO := 690.0
+
+var score := 0
+var elapsed := 0
+var clock := 0 ## the sky's clock, from 0 to DAY - 1
+
+
+func _ready() -> void:
+	for coin in get_tree().get_nodes_in_group("coins"):
+		coin.body_entered.connect(_on_coin_body_entered.bind(coin))
+
+
+func _physics_process(_delta: float) -> void:
+	elapsed += 1
+	_tick_sky()
+	_slide_bridge()
+
+
+## The sky's clock goes round once a day, and the sun with it.
+func _tick_sky() -> void:
+	clock = (clock + 1) % DAY
+	$sun.position.x = 40.0 + 880.0 * clock / DAY
+
+
+## The bridge goes across the gap and back once a round, on the game's clock.
+func _slide_bridge() -> void:
+	var t := clock % ROUND
+	var across := t if t < ROUND / 2 else ROUND - t
+	$bridge.position.x = BRIDGE_FROM + (BRIDGE_TO - BRIDGE_FROM) * across / (ROUND / 2.0)
+
+
+func _on_coin_body_entered(body: Node2D, coin: Area2D) -> void:
+	if body.name == "hero":
+		score += 1
+		coin.queue_free()

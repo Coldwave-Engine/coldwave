@@ -1,0 +1,26 @@
+# The yard with normal maps (normals_scene.toml): stones and shields whose pictures have a
+# normal map beside them (art/NAME_n.png), lit by the lamp, the torch and the night. A
+# shield mirrored and one turned show the normal mirrored and turned with them.
+#
+#   frost run --headless --steps 240 --shot normals.png fixtures/lights2d/normals.toml
+
+scene = "normals_scene.toml"
+scripts = ["lights.luau"]
+replay = { steps = 240, checksum = "356ece61e9004c97", engine = "0.5.0 r563" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 2160],
+]
+shots = [
+    { name = "normals_1", step = 1 },
+    { name = "normals_120", step = 120 },
+    { name = "normals_240", step = 240 },
+]
+
+[window]
+size = [320, 192]
+background = 0x101018

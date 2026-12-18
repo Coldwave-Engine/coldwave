@@ -1,0 +1,37 @@
+# The hill's middle is the origin, its top 2.5 metres up; the camera stands south of it,
+# up, looking down at it. Each pillar and crate is sunk a hundredth into the ground.
+
+[camera]
+Transform = { x = 0, y = 9, z = 26, turn = { x = -18 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 17, turn = 20 }
+
+[field]
+Transform = {}
+Ground = { file = "art/hill.ground.toml" }
+
+[pillar_a]
+Transform = { x = -6, y = 1.417, z = 2 }
+Mesh = { file = "art/pillar.gltf" }
+
+[pillar_b]
+Transform = { x = 5, y = 1.723, z = -1 }
+Mesh = { file = "art/pillar.gltf" }
+
+[crate_a]
+Transform = { x = -2, y = 1.872, z = 4, turn = { y = 25 } }
+Mesh = { file = "art/crate.gltf" }
+
+[crate_b]
+Transform = { x = 9, y = 0.489, z = 6, turn = { y = -10 } }
+Mesh = { file = "art/crate.gltf" }
+
+[lamp_a]
+Transform = { x = -4, y = 3, z = 3 }
+Light = { kind = "point", color = 0xffb060, energy = 2.5, range = 10, night = true }
+
+[lamp_b]
+Transform = { x = 6, y = 3, z = 3 }
+Light = { kind = "point", color = 0xffd090, energy = 2.0, range = 10, night = true }

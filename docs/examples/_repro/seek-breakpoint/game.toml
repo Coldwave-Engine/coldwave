@@ -1,0 +1,9 @@
+# Repro: a breakpoint does not stop the script while game.seek plays the recording to a
+# step, though it does under game.step. Not a sample: the site neither shows nor runs it.
+# Run: ./run.sh (from this folder). Expected and seen: README.md.
+scene = "scene.toml"
+scripts = ["main.luau"]
+
+[input]
+actions = ["go"]
+recording = [{ steps = 120, go = 1 }]

@@ -1,0 +1,32 @@
+# The 3D vehicle fixture: a car of the 3D simulation (Jolt) driven by a script, with no
+# key held: it pulls away, weaves between four cones, goes up a ramp and off its end, so
+# that its wheels are in the air, lands and brakes. Seen from the side. Its replay
+# checksum holds the car's place, turn and speed, its engine and what `physics.wheels`
+# answers each step, so it is the test that a vehicle is the same on every run, in a
+# snapshot put back with the wheels in the air, on worker threads and in a browser.
+#
+#   frost run --headless --steps 600 --shot wheels.png fixtures/wheels/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["drive.luau"]
+seed = 9
+shots = [{ name = "end", step = 600 }]
+replay = { steps = 600, checksum = "f003dbc06a1a2046", engine = "0.0.1 r180" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "bb446404fb22514e"], [512, "35721a86c5d60698"],
+]
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Cone = {}
+# What drive.luau keeps: the step, the fewest wheels that were on the ground at once and
+# for how many steps none was, and a sum of how high the wheels' middles were.
+Tally = { step = 0, least = 4, flown = 0, heights = 0.0 }
+
+[physics]

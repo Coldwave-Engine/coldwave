@@ -1,0 +1,31 @@
+# Breaker, level 1 of 3: FIRST BLOOD. Written by tools/levels.py; change the layout there.
+#
+# The camera, the field, the panel and the curtain are in common.toml. Here: what this
+# level says about itself, and its bricks, 13 across, each a tile 16 units wide and 8 high.
+include = ["common.toml"]
+
+[level]
+Level = { number = 1, name = "FIRST BLOOD", speed = 116 }
+
+[bricks]
+Transform = { x = 8, y = 68 }
+
+[bricks.Tilemap]
+image = "art/bricks.png"
+tile = 16
+tile_h = 8
+legend = "rgwscxe"
+rows = """
+.............
+r.....e.....r
+rr.wwwwwww.rr
+grr.wwwww.rrg
+.grr.sss.rrg.
+..grr.w.rrg..
+...grr.rrg...
+....grerg....
+.....grg.....
+......g......
+.............
+.............
+"""

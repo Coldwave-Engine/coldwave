@@ -1,0 +1,490 @@
+//! Baked light: a grid of probes, each the light that reaches its point from every way,
+//! made once by `frost_render::bake` and read by the lit pass in place of the light that is
+//! everywhere (`shaders/baked.wgsl`, `const BAKED` in the module). This file owns the grid,
+//! its bytes in the cache (`VBAK`), the 3D texture the device filters, and the CPU twin of
+//! `baked_light`.
+//!
+//! A probe holds two things. The light the scene gives it (what surfaces give back of the
+//! sun, the lights and the sky, and what glows), in red, green and blue, each as first-order
+//! spherical harmonics already convolved with the cosine and divided by pi, four numbers
+//! `[a, bx, by, bz]` (`a + bx * n.x + by * n.y + bz * n.z` for a surface facing `n`). And how
+//! much of the light that is everywhere and the sky's it sees past what stands round it, as
+//! the sky's own brightness weighs each way: six shares from 0 to 1, of a surface facing +x,
+//! -x, +y, -y, +z and -z, each the cosine-weighted light it sees over the same with nothing
+//! in the way, mixed for a surface between by the squares of its normal's parts (an ambient
+//! cube). First order cannot hold such a share: its cosine is `1 + 2 cos` over 4 pi, which
+//! counts what is at a surface's horizon as a third of what is overhead, and gives a street
+//! floor's sky (open along the street, a strip overhead) half as much again as it sees. The
+//! lit pass draws the sky's and the everywhere light as it always does (second order,
+//! `sky_ambient`, and the sky's reflection) times that share, and adds the scene's: so where
+//! nothing stands in the way the bake is the realtime light exactly.
+//! The device holds the grid as a 3D texture of half floats, four a texel: the red, green,
+//! blue grids and the two of the shares one above another along y, five filtered reads a
+//! pixel, the card's own trilinear filter mixing the eight probes round the point. Every
+//! backend filters half floats in 3D (Metal, Vulkan, Direct3D 12, WebGPU and WebGL2 alike),
+//! so there is one way.
+
+/// The most probes along any side: WebGL2 promises 3D textures of 256 a side, and a grid's
+/// five slabs stand along y, so y holds a fifth of that and less.
+pub const BAKED_SIDE: [u32; 3] = [256, 64, 256];
+/// Grids stand one above another along y: red, green, blue and the sky's shares in two.
+const SLABS: usize = 5;
+/// How far along the surface's normal the grid is read, in spacings: off the surface, so a
+/// probe behind a wall counts less than those in front of it.
+pub const NORMAL_OFFSET: f32 = 0.25;
+
+/// `f32` to the nearest half float (ties to even), held to the largest one; nothing for NaN.
+fn half(v: f32) -> u16 {
+    let v = if v.is_nan() { 0.0 } else { v.clamp(-65504.0, 65504.0) };
+    let x = v.to_bits();
+    let sign = ((x >> 16) & 0x8000) as u16;
+    let (exp, man) = (((x >> 23) & 0xff) as i32 - 127 + 15, x & 0x7f_ffff);
+    let round = |kept: u32, rest: u32, halfway: u32| {
+        kept + u32::from(rest > halfway || (rest == halfway && kept & 1 == 1))
+    };
+    if exp <= 0 {
+        if exp < -10 {
+            return sign;
+        }
+        let (m, shift) = (man | 0x80_0000, (14 - exp) as u32);
+        return sign | round(m >> shift, m & ((1 << shift) - 1), 1 << (shift - 1)) as u16;
+    }
+    sign | round(((exp as u32) << 10) | (man >> 13), man & 0x1fff, 0x1000) as u16
+}
+
+/// A half float as `f32`, exactly.
+fn unhalf(h: u16) -> f32 {
+    let sign = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let (exp, man) = (i32::from((h >> 10) & 0x1f), f32::from(h & 0x3ff));
+    sign * match exp {
+        0 => man / 1024.0 / 16384.0,
+        31 => f32::INFINITY,
+        _ => (1.0 + man / 1024.0) * 2f32.powi(exp - 15),
+    }
+}
+
+const MAGIC: &[u8; 4] = b"VBAK";
+const VERSION: u32 = 5;
+
+/// The most denser boxes a bake may have inside its whole grid.
+pub const BAKED_BOXES: usize = 3;
+/// The vectors the view's uniform block gives the baked light: two a grid.
+pub const HEAD: usize = 2 * (1 + BAKED_BOXES);
+
+/// One probe: irradiance by channel, `[a, bx, by, bz]` each (half floats, once in a grid),
+/// and whether it lies outside every wall.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Probe {
+    /// The light the scene gives it, red, green and blue: `a + bx * n.x + by * n.y + bz * n.z`.
+    pub sh: [[f32; 4]; 3],
+    /// How much of the light that is everywhere and the sky's a surface here facing +x, -x,
+    /// +y, -y, +z and -z sees past what stands round it, from 0 to 1, then two 0s.
+    pub sky: [f32; 8],
+    /// Outside every wall: inside one, the bake gives it the mean of its open neighbours.
+    pub open: bool,
+}
+
+/// One grid of probes: `counts` along x, y and z from `origin`, `spacing` apart, x fastest.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grid {
+    /// The corner of the grid with the lowest x, y and z: probe 0.
+    pub origin: [f32; 3],
+    /// The distance between neighbouring probes, in metres.
+    pub spacing: f32,
+    /// How many probes along x, y and z, each at least 1.
+    pub counts: [u32; 3],
+    /// Every probe, x fastest, then y, then z.
+    pub probes: Vec<Probe>,
+}
+
+impl Grid {
+    /// Whether the counts match the probes, none is 0, and the spacing is more than 0.
+    fn sound(&self) -> bool {
+        let total = self.counts.iter().try_fold(1usize, |n, &c| n.checked_mul(c as usize));
+        !self.counts.contains(&0) && total == Some(self.probes.len()) && self.spacing > 0.0
+    }
+
+    /// Where the grid is read for a surface at `world` facing `n`: a quarter spacing off it,
+    /// in probes from the corner, held to the grid.
+    fn place(&self, world: [f32; 3], n: [f32; 3]) -> [f32; 3] {
+        [0, 1, 2].map(|k| {
+            let at = (world[k] + n[k] * (self.spacing * NORMAL_OFFSET) - self.origin[k]) / self.spacing;
+            at.clamp(0.0, (self.counts[k] - 1) as f32)
+        })
+    }
+
+    /// How far inside this grid a surface at `world` is, in spacings of `whole` from its
+    /// nearest edge, from 0 to 1: how much a denser box counts over the whole grid there.
+    fn inside(&self, world: [f32; 3], whole: f32) -> f32 {
+        (0..3)
+            .map(|k| {
+                let low = world[k] - self.origin[k];
+                let high = self.origin[k] + (self.counts[k] - 1) as f32 * self.spacing - world[k];
+                low.min(high) / whole
+            })
+            .fold(1.0f32, f32::min)
+            .clamp(0.0, 1.0)
+    }
+
+    /// The eight probes round the point, mixed by how near each is, as the card's trilinear
+    /// filter mixes them: red, green, blue and the sky's shares, as the texels hold them.
+    fn mixed(&self, world: [f32; 3], n: [f32; 3]) -> [[f32; 4]; SLABS] {
+        let p = self.place(world, n);
+        let base = [0, 1, 2].map(|k| (p[k].floor() as u32).min(self.counts[k].saturating_sub(2)));
+        let f = [0, 1, 2].map(|k| p[k] - base[k] as f32);
+        let mut sh = [[0.0f32; 4]; SLABS];
+        for c in 0u32..8 {
+            let o = [c & 1, (c >> 1) & 1, (c >> 2) & 1];
+            let cell = [0, 1, 2].map(|k| (base[k] + o[k]).min(self.counts[k] - 1));
+            let i = cell[0] + self.counts[0] * (cell[1] + self.counts[1] * cell[2]);
+            let near = [0, 1, 2].map(|k| if o[k] == 1 { f[k] } else { 1.0 - f[k] });
+            let w = near[0] * near[1] * near[2];
+            let probe = &self.probes[i as usize];
+            for (out, own) in sh.iter_mut().zip(probe.slabs()) {
+                (0..4).for_each(|k| out[k] += own[k] * w);
+            }
+        }
+        sh
+    }
+
+    /// How far outside this grid's box a surface at `world` is, in its own spacings: 0 up to
+    /// half a spacing past its outer probes, which is the box it was asked for.
+    fn outside(&self, world: [f32; 3]) -> f32 {
+        (0..3)
+            .map(|k| {
+                let low = self.origin[k] - world[k];
+                let high = world[k] - (self.origin[k] + (self.counts[k] - 1) as f32 * self.spacing);
+                (low.max(high) / self.spacing - 0.5).max(0.0)
+            })
+            .fold(0.0f32, f32::max)
+    }
+}
+
+impl Probe {
+    /// Its texels: red, green, blue, then its shares in two.
+    fn slabs(&self) -> [[f32; 4]; SLABS] {
+        let [r, g, b] = self.sh;
+        let s = self.sky;
+        [r, g, b, [s[0], s[1], s[2], s[3]], [s[4], s[5], s[6], s[7]]]
+    }
+}
+
+/// `a + bx * n.x + by * n.y + bz * n.z`.
+fn at(c: [f32; 4], n: [f32; 3]) -> f32 {
+    c[0] + c[1] * n[0] + c[2] * n[1] + c[3] * n[2]
+}
+
+/// The share of the sky a surface facing `n` sees, of the shares `[+x, -x, +y, -y]` and
+/// `[+z, -z, _, _]` facing each way: each weighed by the square of `n`'s part along it.
+fn cube(a: [f32; 4], b: [f32; 4], n: [f32; 3]) -> f32 {
+    let side = |k: usize, plus: f32, minus: f32| n[k] * n[k] * if n[k] >= 0.0 { plus } else { minus };
+    (side(0, a[0], a[1]) + side(1, a[2], a[3]) + side(2, b[0], b[1])).clamp(0.0, 1.0)
+}
+
+/// The game's baked light: its whole grid first, then up to [`BAKED_BOXES`] denser ones in
+/// boxes where it is looked at closely.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Baked {
+    /// The grids, the whole one first.
+    pub grids: Vec<Grid>,
+    /// The texels the device reads, made once: shared by the upload and every view group.
+    packed: std::sync::Arc<Vec<u8>>,
+}
+
+impl Baked {
+    /// The grids made ready to upload, their numbers as the device reads them (half floats).
+    /// None when one does not match its probes, there are none or more than one and
+    /// [`BAKED_BOXES`], or they do not fit [`BAKED_SIDE`] (side by side along z).
+    pub fn new(grids: Vec<Grid>) -> Option<Self> {
+        if grids.is_empty() || grids.len() > 1 + BAKED_BOXES || !grids.iter().all(Grid::sound) {
+            return None;
+        }
+        let grids: Vec<Grid> = grids
+            .into_iter()
+            .map(|grid| Grid {
+                probes: grid
+                    .probes
+                    .into_iter()
+                    .map(|probe| Probe {
+                        sh: probe.sh.map(|c| c.map(|v| unhalf(half(v)))),
+                        sky: probe.sky.map(|v| unhalf(half(v))),
+                        ..probe
+                    })
+                    .collect(),
+                ..grid
+            })
+            .collect();
+        let mut baked = Self { grids, packed: Default::default() };
+        let [x, y, z] = baked.size();
+        if x > BAKED_SIDE[0] || y > SLABS as u32 * BAKED_SIDE[1] || z > BAKED_SIDE[2] {
+            return None;
+        }
+        let texels = baked.texels();
+        let mut packed = Vec::with_capacity(texels.len() * 8);
+        for texel in &texels {
+            texel.iter().for_each(|value| packed.extend(value.to_le_bytes()));
+        }
+        baked.packed = std::sync::Arc::new(packed);
+        Some(baked)
+    }
+
+    /// How many probes in all.
+    pub fn probes(&self) -> usize {
+        self.grids.iter().map(|grid| grid.probes.len()).sum()
+    }
+
+    /// The texture's width, height and depth in texels: the grids side by side along z, as
+    /// wide and five times as tall as the widest and tallest.
+    pub fn size(&self) -> [u32; 3] {
+        let most = |k: usize| self.grids.iter().map(|grid| grid.counts[k]).max().unwrap_or(1);
+        [most(0), SLABS as u32 * most(1), self.grids.iter().map(|grid| grid.counts[2]).sum()]
+    }
+
+    /// The texels, x fastest, then y, then z: four half floats each. Each grid from its own
+    /// depth on, red's probes, then green's above them, then blue's, then the two of the
+    /// shares, a fifth of the height apart.
+    pub fn texels(&self) -> Vec<[u16; 4]> {
+        let [width, height, depth] = self.size().map(|n| n as usize);
+        let slab = height / SLABS;
+        let mut texels = vec![[0u16; 4]; width * height * depth];
+        let mut deep = 0;
+        for grid in &self.grids {
+            let [x, y, _] = grid.counts.map(|c| c as usize);
+            for (i, probe) in grid.probes.iter().enumerate() {
+                let (px, py, pz) = (i % x, i / x % y, i / (x * y));
+                for (c, sh) in probe.slabs().iter().enumerate() {
+                    texels[px + width * (py + c * slab + height * (deep + pz))] = sh.map(half);
+                }
+            }
+            deep += grid.counts[2] as usize;
+        }
+        texels
+    }
+
+    /// What the view's uniform block gives the shader, two vectors a grid (nothing for a
+    /// grid there is not): its corner and spacing, then the depth it starts at and its counts.
+    pub fn head(&self) -> [[f32; 4]; HEAD] {
+        let mut head = [[0.0; 4]; HEAD];
+        let mut deep = 0;
+        for (at, grid) in self.grids.iter().enumerate() {
+            let [x, y, z] = grid.origin;
+            head[2 * at] = [x, y, z, grid.spacing];
+            let [cx, cy, cz] = grid.counts;
+            head[2 * at + 1] = [deep as f32, cx as f32, cy as f32, cz as f32];
+            deep += cz;
+        }
+        head
+    }
+
+    /// The texels as the device takes them: four little-endian half floats each.
+    #[cfg(feature = "webgpu")]
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.packed
+    }
+
+    /// [`Self::bytes`], to be held: the device keeps what its texture has.
+    #[cfg(feature = "wgpu")]
+    pub(crate) fn shared(&self) -> std::sync::Arc<Vec<u8>> {
+        std::sync::Arc::clone(&self.packed)
+    }
+
+    /// Whether two grids are the same upload.
+    pub fn same_texture(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.packed, &other.packed)
+    }
+
+    /// The bytes kept in the cache and shipped beside an exported game: `VBAK`, a version,
+    /// how many grids, then each grid's corner, spacing and counts and its probes, its five
+    /// texels two half floats a 32-bit word and whether it is open (44 bytes a probe), all
+    /// little-endian.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(12 + self.grids.len() * 28 + self.probes() * 44);
+        out.extend(MAGIC);
+        out.extend(VERSION.to_le_bytes());
+        out.extend((self.grids.len() as u32).to_le_bytes());
+        let two = |a: f32, b: f32| u32::from(half(a)) | (u32::from(half(b)) << 16);
+        for grid in &self.grids {
+            grid.origin.iter().chain([&grid.spacing]).for_each(|v| out.extend(v.to_le_bytes()));
+            grid.counts.iter().for_each(|c| out.extend(c.to_le_bytes()));
+            for probe in &grid.probes {
+                for texel in probe.slabs() {
+                    [two(texel[0], texel[1]), two(texel[2], texel[3])]
+                        .iter()
+                        .for_each(|w| out.extend(w.to_le_bytes()));
+                }
+                out.extend(u32::from(probe.open).to_le_bytes());
+            }
+        }
+        out
+    }
+
+    /// Reads [`Self::to_bytes`]'s bytes back; why not, in words, when they are not a grid.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let words: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+        if !bytes.len().is_multiple_of(4) || words.len() < 3 || bytes[..4] != MAGIC[..] {
+            return Err("it is not baked light (VBAK)".to_owned());
+        }
+        if words[1] != VERSION {
+            return Err(format!("it is baked light of version {}; bake it again", words[1]));
+        }
+        let short = || "its probes are cut short".to_owned();
+        let two = |word: u32| [unhalf(word as u16), unhalf((word >> 16) as u16)];
+        let four = |a: u32, b: u32| {
+            let ([x, y], [z, w]) = (two(a), two(b));
+            [x, y, z, w]
+        };
+        let mut at = 3;
+        let mut grids = Vec::new();
+        for _ in 0..words[2].min(1 + BAKED_BOXES as u32) {
+            let head = words.get(at..at + 7).ok_or_else(short)?;
+            let float = |k: usize| f32::from_bits(head[k]);
+            let (origin, spacing, counts) =
+                ([float(0), float(1), float(2)], float(3), [head[4], head[5], head[6]]);
+            let total = counts.iter().map(|c| *c as usize).product::<usize>();
+            at += 7;
+            let body = words.get(at..at + total * 11).ok_or_else(short)?;
+            at += total * 11;
+            let probes = body
+                .as_chunks::<11>()
+                .0
+                .iter()
+                .map(|p| {
+                    let ([a, b, c, d], [e, f, g, h]) = (four(p[6], p[7]), four(p[8], p[9]));
+                    Probe {
+                        sh: [four(p[0], p[1]), four(p[2], p[3]), four(p[4], p[5])],
+                        sky: [a, b, c, d, e, f, g, h],
+                        open: p[10] == 1,
+                    }
+                })
+                .collect();
+            grids.push(Grid { origin, spacing, counts, probes });
+        }
+        if at != words.len() {
+            return Err("it has more than its grids".to_owned());
+        }
+        Self::new(grids).ok_or_else(|| "its grids do not match their probes".to_owned())
+    }
+
+    /// What the grids say for a surface at `world` facing `n` (one long): `shaders/baked.wgsl`'s
+    /// `baked_light`. The light the scene gives it, and the share of the light that is
+    /// everywhere and the sky's it sees (from 0 to 1). The first denser box the point is
+    /// inside answers, mixed into the whole grid over the box's outer spacing of the whole
+    /// grid; elsewhere the whole grid; and past the whole grid's box, over one of its spacings,
+    /// nothing of the scene's and all of the sky: the light as it is with no bake.
+    pub fn light(&self, world: [f32; 3], n: [f32; 3]) -> ([f32; 3], f32) {
+        let (scene, share, _) = self.light_toward(world, n, n);
+        (scene, share)
+    }
+
+    /// [`Baked::light`], and beside it the scene's light the same probes give facing `r`: a
+    /// glossy surface's reflected way (`baked.wgsl`'s second).
+    pub fn light_toward(&self, world: [f32; 3], n: [f32; 3], r: [f32; 3]) -> ([f32; 3], f32, [f32; 3]) {
+        let whole = &self.grids[0];
+        let found = self.grids[1..]
+            .iter()
+            .map(|grid| (grid, grid.inside(world, whole.spacing)))
+            .find(|(_, w)| *w > 0.0);
+        let mix = match found {
+            Some((grid, w)) if w >= 1.0 => grid.mixed(world, n),
+            Some((grid, w)) => {
+                let (fine, coarse) = (grid.mixed(world, n), whole.mixed(world, n));
+                std::array::from_fn(|c| {
+                    std::array::from_fn(|k| coarse[c][k] + (fine[c][k] - coarse[c][k]) * w)
+                })
+            }
+            None => whole.mixed(world, n),
+        };
+        let seen = cube(mix[3], mix[4], n);
+        let inside = (1.0 - whole.outside(world)).clamp(0.0, 1.0);
+        let scene = [0, 1, 2].map(|c| at(mix[c], n).max(0.0) * inside);
+        let toward = [0, 1, 2].map(|c| at(mix[c], r).max(0.0) * inside);
+        (scene, 1.0 - (1.0 - seen) * inside, toward)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grid(origin: [f32; 3], spacing: f32, counts: [u32; 3], value: f32) -> Grid {
+        let total = counts.iter().product::<u32>() as usize;
+        let probes = (0..total)
+            .map(|i| Probe {
+                sh: [[value + 0.01 * i as f32, 0.05, 0.0, -0.02], [0.2, 0.0, 0.1, 0.0], [0.3, 0.0, 0.0, 0.1]],
+                sky: [0.25, 0.5, 0.75, 1.0, 0.125, 0.375, 0.0, 0.0],
+                open: i != 5,
+            })
+            .collect();
+        Grid { origin, spacing, counts, probes }
+    }
+
+    #[test]
+    fn bytes_come_back_as_the_same_grids_and_each_stands_at_its_own_depth() {
+        let grids = vec![grid([-1.0, 0.0, 2.0], 0.5, [3, 2, 2], 0.1), grid([0.0; 3], 0.25, [2, 3, 4], 0.5)];
+        let baked = Baked::new(grids).unwrap();
+        assert_eq!(Baked::from_bytes(&baked.to_bytes()).unwrap(), baked);
+        assert_eq!(baked.size(), [3, 15, 6]);
+        assert_eq!(baked.probes(), 12 + 24);
+        // The first grid's probe 4 (x 1, y 1, z 0): its blue numbers two fifths up, its
+        // shares above.
+        assert_eq!(baked.texels()[1 + 3 * (1 + 2 * 3)], [0.3, 0.0, 0.0, 0.1].map(half));
+        assert_eq!(baked.texels()[1 + 3 * (1 + 3 * 3)], [0.25, 0.5, 0.75, 1.0].map(half));
+        assert_eq!(baked.texels()[1 + 3 * (1 + 4 * 3)], [0.125, 0.375, 0.0, 0.0].map(half));
+        // The second grid starts at depth 2.
+        assert_eq!(baked.head()[3][0], 2.0);
+        assert!(!Baked::from_bytes(&baked.to_bytes()).unwrap().grids[0].probes[5].open);
+        assert!(Baked::from_bytes(b"VBAK").is_err());
+        let short = Grid { probes: vec![Probe::default(); 7], ..grid([0.0; 3], 1.0, [2, 2, 2], 0.0) };
+        assert!(Baked::new(vec![short]).is_none());
+        assert!(Baked::new(vec![grid([0.0; 3], 1.0, [257, 1, 1], 0.0)]).is_none());
+        let deep = vec![grid([0.0; 3], 1.0, [1, 1, 200], 0.0), grid([0.0; 3], 1.0, [1, 1, 100], 0.0)];
+        assert!(Baked::new(deep).is_none());
+    }
+
+    #[test]
+    fn half_floats_round_to_the_nearest_and_come_back_exactly() {
+        for v in [0.0f32, 1.0, -2.5, 0.1, 65504.0, 1e-6, 3.0e-5, 1234.567] {
+            let back = unhalf(half(v));
+            assert!((back - v).abs() <= v.abs() / 1024.0 + 6.0e-8, "{v} {back}");
+            assert_eq!(half(back), half(v));
+        }
+        assert_eq!(half(1.0), 0x3c00);
+        assert_eq!(half(-2.0), 0xc000);
+        assert_eq!(half(1e9), 0x7bff);
+        assert_eq!(unhalf(0x0001), 2f32.powi(-24));
+    }
+
+    /// A grid of one value, seeing `seen` of the open sky every way.
+    fn flat(value: f32, seen: f32, counts: [u32; 3], origin: [f32; 3], spacing: f32) -> Grid {
+        let total = counts.iter().product::<u32>() as usize;
+        let probe = Probe {
+            sh: [[value, 0.0, 0.0, 0.0]; 3],
+            sky: [seen, seen, seen, seen, seen, seen, 0.0, 0.0],
+            open: true,
+        };
+        Grid { origin, spacing, counts, probes: vec![probe; total] }
+    }
+
+    #[test]
+    fn a_grid_gives_its_light_and_its_share_of_the_sky_and_a_box_takes_over_inside_it() {
+        let whole = flat(0.4, 0.5, [5, 5, 5], [0.0; 3], 1.0);
+        let baked = Baked::new(vec![whole.clone()]).unwrap();
+        let (light, seen) = baked.light([0.3, 0.6, 0.2], [0.0, 1.0, 0.0]);
+        assert!(
+            light.iter().all(|c| (c - 0.4).abs() < 1e-3) && (seen - 0.5).abs() < 1e-3,
+            "{light:?} {seen}"
+        );
+        // A box from 1 to 3 at 0.25 m, lit 0.8: whole inside it, from one metre in; mixed nearer its edge.
+        let baked = Baked::new(vec![whole, flat(0.8, 1.0, [9, 9, 9], [1.0; 3], 0.25)]).unwrap();
+        assert!((baked.light([2.0; 3], [0.0, 1.0, 0.0]).0[0] - 0.8).abs() < 1e-3);
+        let edge = baked.light([1.5, 2.0, 2.0], [1.0, 0.0, 0.0]).0[0];
+        assert!(edge > 0.45 && edge < 0.75, "{edge}");
+        assert!((baked.light([3.5, 2.0, 2.0], [0.0, 1.0, 0.0]).0[0] - 0.4).abs() < 1e-3);
+        // Past the whole grid's box (half a spacing past its outer probes), over one spacing,
+        // the bake gives way to the light as it is.
+        assert_eq!(baked.light([4.5, 2.0, 2.0], [0.0, 1.0, 0.0]).1, 0.5);
+        let (light, seen) = baked.light([5.0, 2.0, 2.0], [0.0, 1.0, 0.0]);
+        assert!((light[0] - 0.2).abs() < 1e-3 && (seen - 0.75).abs() < 1e-3, "{light:?} {seen}");
+        assert_eq!(baked.light([9.0, 2.0, 2.0], [0.0, 1.0, 0.0]), ([0.0; 3], 1.0));
+    }
+}

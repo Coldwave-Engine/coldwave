@@ -1,0 +1,1 @@
+{"place": {"hero": {"x": 720, "y": 95}}, "segments": [{"steps": 40}, {"steps": 1, "input": {"jump": 1}}, {"steps": 315}, {"steps": 1, "input": {"jump": 1}}, {"steps": 80}], "read": ["hero.x", "hero.y", "exists:bat", "exists:slime", "texts"]}

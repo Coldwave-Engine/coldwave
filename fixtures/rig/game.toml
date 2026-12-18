@@ -1,0 +1,19 @@
+# Parent: the fixture for things drawn where their parents put them. Two robots, each a
+# root with a body on its hips and a head and a lamp on the body, are put in a group;
+# the script walks each root, bobs and leans each body, and turns the second robot round
+# (its root's Scale.x goes to -1) halfway, so its body, head and lamp are drawn mirrored
+# with it. The parts are never moved by the script: only the roots and the lean.
+#
+#   frost run --headless --steps 60 --shot rig.png fixtures/rig/game.toml
+
+scene = "scene.toml"
+scripts = ["rig.luau"]
+shots = [{ name = "start", step = 0 }, { name = "turned", step = 60 }]
+replay = { steps = 60, checksum = "cada73210c78993d", engine = "0.0.1 r117" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c

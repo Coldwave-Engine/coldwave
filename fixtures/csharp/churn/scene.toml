@@ -1,0 +1,14 @@
+[raft0]
+Transform = { x = 3.5, y = 7.25 }
+Drift = { vx = 1.25, vy = -0.5, load = 0 }
+
+[raft1]
+Transform = { x = 11.0, y = 2.5 }
+Drift = { vx = -0.75, vy = 2.0, load = 1 }
+
+[raft2]
+Transform = { x = 6.75, y = 13.0 }
+Drift = { vx = 0.5, vy = 0.25, load = 2 }
+
+[buoy]
+Transform = { x = 10.0, y = 10.0 }

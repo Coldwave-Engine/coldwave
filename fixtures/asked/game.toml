@@ -1,0 +1,30 @@
+# The 3D questions a script asks each step: a box cast across a floor where crates fall
+# and roll, and an overlap of a box over the middle. What each answers is kept in `Tally`,
+# so the run's checksum holds every answer: the same natively and in both web builds.
+#
+#   frost run --headless --steps 300 --shot asked.png fixtures/asked/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["asked.luau"]
+seed = 5
+shots = [{ name = "end", step = 300 }]
+replay = { steps = 300, checksum = "670fdb27f5d89709", engine = "0.0.1 r152" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "bacff7bd2c491163"],
+]
+
+[window]
+size = [640, 360]
+background = 0x111d35
+
+[components]
+Crate = {}
+# What the questions answered at the last step: how far the cast went before it met
+# something (1 for nothing), its surface's up part, how many touched the middle box, and
+# sums of all of them so far.
+Tally = { fraction = 1.0, facing = 0.0, touching = 0, fractions = 0.0, touched = 0 }
+
+[physics]

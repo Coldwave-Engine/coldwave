@@ -1,0 +1,77 @@
+include = ["common.toml"]
+# Room 3, the gauntlet. A launcher shoots a dart along the floor every second and a
+# half: push the shield ahead and stay behind it, climb from it onto the block, and ride
+# the platform over the gap to the last door.
+
+[room]
+Transform = { x = 0, y = 0 }
+TileCollider = { solid = "#=%", one_way = "-" }
+
+[room.Tilemap]
+image = "art/tiles.png"
+legend = "#=%-^"
+rows = """
+##############################
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#.................====.....==#
+#.................####.....###
+#.................####^^^^^###
+#=================############
+"""
+
+# A character: a capsule the script walks. See "A character" in `frost reference`. It is on
+# collider layer 2, so that what should not meet it (a chain, a dart) can leave it out.
+[hero]
+Transform = { x = 40, y = 28 }
+Sprite = { image = "art/hero.png", src_w = 16, src_h = 24, layer = 3 }
+Collider = { shape = "capsule", w = 12, h = 24, layer = 2 }
+Mover = { push = 2.0 }
+Hero = {}
+
+# A steel plate to hide behind. The darts are `bullet` bodies (main.luau spawns them),
+# checked along their whole path: without that a dart going 15 units a step could pass
+# through a plate 16 thick between two steps.
+[shield]
+Transform = { x = 84, y = 28 }
+Sprite = { image = "art/things.png", src_x = 56, src_y = 0, src_w = 16, src_h = 24, layer = 2 }
+Collider = { w = 16, h = 24, friction = 0.4, density = 2 }
+Body = { fixed = true }
+Crate = {}
+
+[launcher]
+Transform = { x = 280, y = 24 }
+Sprite = { image = "art/things.png", src_x = 128, src_y = 0, src_w = 16, src_h = 16, layer = 1 }
+Collider = { w = 16, h = 16 }
+
+# The platform: kinematic, like the lift, and it carries what stands on it sideways.
+[platform]
+Transform = { x = 372, y = 61 }
+Sprite = { image = "art/things.png", src_x = 0, src_y = 32, src_w = 40, src_h = 6, layer = 2 }
+Collider = { w = 40, h = 6 }
+Body = { kind = "kinematic" }
+
+[pit]
+Transform = { x = 392, y = 26 }
+Collider = { sensor = true, w = 68, h = 12 }
+
+# The way out: a sensor. Its light is a picture added over what is behind it.
+[door]
+Transform = { x = 448, y = 80 }
+Sprite = { image = "art/things.png", src_x = 208, src_y = 0, src_w = 16, src_h = 32, layer = 1 }
+Collider = { sensor = true, w = 8, h = 28 }
+
+[door_glow]
+Transform = { x = 448, y = 80 }
+Sprite = { image = "art/glow.png", w = 72, h = 72, layer = 4 }
+Blend = {}

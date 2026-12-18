@@ -1,0 +1,91 @@
+# The joints fixture's one scene, in metres, seen from the side by a camera that makes a
+# metre 30 pixels.
+
+[camera]
+Transform = { x = 0, y = 4 }
+Camera = { zoom = 30 }
+
+[floor]
+Transform = { x = 0, y = -0.5 }
+Rect = { w = 20, h = 1, color = 0x3a4152 }
+Collider = { w = 20, h = 1, d = 10 }
+
+# A chain of five balls from a point of the world at (-8, 8), each on a ball joint to the
+# one before, a metre apart; the last pushed towards the viewer, so it swings every way.
+[link0]
+Transform = { x = -7, y = 8 }
+Rect = { w = 0.3, h = 0.3, color = 0xffa300, layer = 1 }
+Collider = { shape = "sphere", w = 0.3 }
+Body = {}
+Joint = { kind = "ball", x = -1 }
+
+[link1]
+Transform = { x = -6, y = 8 }
+Rect = { w = 0.3, h = 0.3, color = 0xffa300, layer = 1 }
+Collider = { shape = "sphere", w = 0.3 }
+Body = {}
+Joint = { kind = "ball", to = "link0", x = -1 }
+
+[link2]
+Transform = { x = -5, y = 8 }
+Rect = { w = 0.3, h = 0.3, color = 0xffa300, layer = 1 }
+Collider = { shape = "sphere", w = 0.3 }
+Body = {}
+Joint = { kind = "ball", to = "link1", x = -1 }
+
+[link3]
+Transform = { x = -4, y = 8 }
+Rect = { w = 0.3, h = 0.3, color = 0xffa300, layer = 1 }
+Collider = { shape = "sphere", w = 0.3 }
+Body = {}
+Joint = { kind = "ball", to = "link2", x = -1 }
+
+[link4]
+Transform = { x = -3, y = 8 }
+Rect = { w = 0.3, h = 0.3, color = 0xffa300, layer = 1 }
+Collider = { shape = "sphere", w = 0.3 }
+Body = { vz = 3 }
+Joint = { kind = "ball", to = "link3", x = -1 }
+
+# A door on a post, turning about y under its motor at 60 degrees a second, up to 120.
+[post]
+Transform = { x = 0, y = 1.1 }
+Rect = { w = 0.1, h = 2.2, color = 0x8b93a7 }
+Collider = { w = 0.1, h = 2.2, d = 0.1 }
+
+[door]
+Transform = { x = 0.6, y = 1.1 }
+Rect = { w = 1, h = 2, color = 0xab5236, layer = 1 }
+Collider = { w = 1, h = 2, d = 0.1 }
+Body = {}
+Joint = { to = "post", x = -0.5, axis_y = 1, speed = 60, power = 5, limit = true, max = 120 }
+
+# A block on a slider towards the viewer, sprung back to where it was made, thrown off it.
+[block]
+Transform = { x = 3, y = 3 }
+Rect = { w = 0.5, h = 0.5, color = 0x29adff, layer = 1 }
+Collider = { w = 0.5, h = 0.5, d = 0.5 }
+Body = { vz = 3 }
+Joint = { kind = "prismatic", axis_z = 1, spring = 1, damping = 0.05 }
+
+# A bob on a rod 1.5 long from a point of the world, let go level with it.
+[bob]
+Transform = { x = 6.5, y = 6 }
+Rect = { w = 0.4, h = 0.4, color = 0xff77a8, layer = 1 }
+Collider = { w = 0.4, h = 0.4, d = 0.4 }
+Body = {}
+Joint = { kind = "distance", to_x = 5, to_y = 6 }
+
+# Two boxes welded into one, the upper hanging off the lower's edge: they fall and land as one.
+[lower]
+Transform = { x = 8, y = 3 }
+Rect = { w = 0.6, h = 0.6, color = 0x00e436, layer = 1 }
+Collider = { w = 0.6, h = 0.6, d = 0.6 }
+Body = {}
+
+[upper]
+Transform = { x = 8.4, y = 3.6 }
+Rect = { w = 0.4, h = 0.6, color = 0x00e436, layer = 1 }
+Collider = { w = 0.4, h = 0.6, d = 0.4 }
+Body = {}
+Joint = { kind = "weld", to = "lower" }

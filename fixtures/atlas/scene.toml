@@ -1,0 +1,30 @@
+# One runner that runs, one that stands, a pose from its own file beside the same pose
+# from the atlas, and three coins turning a frame apart.
+
+[runner]
+Transform = { x = 60, y = 70 }
+Sprite = { image = "art/hero.atlas.toml", frame = "run_0", w = 36, h = 48, layer = 1 }
+
+[standing]
+Transform = { x = 110, y = 70 }
+Sprite = { image = "art/hero.atlas.toml", frame = "idle", w = 36, h = 48, layer = 1 }
+
+[pose_file]
+Transform = { x = 160, y = 70 }
+Sprite = { image = "art/hero/run_2.png", w = 24, h = 32, layer = 1 }
+
+[pose_atlas]
+Transform = { x = 190, y = 70 }
+Sprite = { image = "art/hero.atlas.toml", frame = "run_2", w = 24, h = 32, layer = 1 }
+
+[coin_a]
+Transform = { x = 80, y = 25 }
+Sprite = { image = "art/coins.atlas.toml", frame = "turn_0", w = 16, h = 16, layer = 2 }
+
+[coin_b]
+Transform = { x = 120, y = 25 }
+Sprite = { image = "art/coins.atlas.toml", frame = "turn_1", w = 16, h = 16, layer = 2 }
+
+[coin_c]
+Transform = { x = 160, y = 25 }
+Sprite = { image = "art/coins.atlas.toml", frame = "turn_2", w = 16, h = 16, layer = 2 }

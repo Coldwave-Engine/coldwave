@@ -1,0 +1,199 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="main"]
+[ext_resource type="Script" path="res://hero.gd" id="hero"]
+[ext_resource type="Script" path="res://lift.gd" id="lift"]
+
+[sub_resource type="RectangleShape2D" id="s1"]
+size = Vector2(560, 40)
+
+[sub_resource type="RectangleShape2D" id="s2"]
+size = Vector2(320, 40)
+
+[sub_resource type="RectangleShape2D" id="s3"]
+size = Vector2(100, 20)
+
+[sub_resource type="RectangleShape2D" id="s4"]
+size = Vector2(120, 6)
+
+[sub_resource type="RectangleShape2D" id="s5"]
+size = Vector2(80, 12)
+
+[sub_resource type="RectangleShape2D" id="s6"]
+size = Vector2(16, 16)
+
+[sub_resource type="RectangleShape2D" id="s7"]
+size = Vector2(16, 16)
+
+[sub_resource type="RectangleShape2D" id="s8"]
+size = Vector2(16, 16)
+
+[sub_resource type="RectangleShape2D" id="s12"]
+size = Vector2(24, 32)
+
+[node name="main" type="Node2D"]
+script = ExtResource("main")
+
+[node name="title" type="Label" parent="."]
+offset_left = 456.0
+offset_top = 18.0
+text = "HOP"
+
+[node name="floor_left" type="StaticBody2D" parent="."]
+position = Vector2(280, 520)
+
+[node name="look" type="ColorRect" parent="floor_left"]
+offset_left = -280
+offset_top = -20
+offset_right = 280
+offset_bottom = 20
+color = Color(0.23,0.26,0.32, 1)
+
+[node name="shape" type="CollisionShape2D" parent="floor_left"]
+shape = SubResource("s1")
+
+[node name="floor_right" type="StaticBody2D" parent="."]
+position = Vector2(800, 520)
+
+[node name="look" type="ColorRect" parent="floor_right"]
+offset_left = -160
+offset_top = -20
+offset_right = 160
+offset_bottom = 20
+color = Color(0.23,0.26,0.32, 1)
+
+[node name="shape" type="CollisionShape2D" parent="floor_right"]
+shape = SubResource("s2")
+
+[node name="ledge" type="StaticBody2D" parent="."]
+position = Vector2(910, 330)
+
+[node name="look" type="ColorRect" parent="ledge"]
+offset_left = -50
+offset_top = -10
+offset_right = 50
+offset_bottom = 10
+color = Color(0.23,0.26,0.32, 1)
+
+[node name="shape" type="CollisionShape2D" parent="ledge"]
+shape = SubResource("s3")
+
+[node name="shelf" type="StaticBody2D" parent="."]
+position = Vector2(760, 433)
+
+[node name="look" type="ColorRect" parent="shelf"]
+offset_left = -60
+offset_top = -3
+offset_right = 60
+offset_bottom = 3
+color = Color(0.51,0.63,0.76, 1)
+
+[node name="shape" type="CollisionShape2D" parent="shelf"]
+shape = SubResource("s4")
+one_way_collision = true
+one_way_collision_margin = 0.1
+
+[node name="lift" type="StaticBody2D" parent="."]
+position = Vector2(200, 396)
+script = ExtResource("lift")
+
+[node name="look" type="ColorRect" parent="lift"]
+offset_left = -40
+offset_top = -6
+offset_right = 40
+offset_bottom = 6
+color = Color(0.92,0.8,0.55, 1)
+
+[node name="shape" type="CollisionShape2D" parent="lift"]
+shape = SubResource("s5")
+one_way_collision = true
+
+[node name="coin_1" type="Area2D" parent="." groups=["coins"]]
+position = Vector2(150, 470)
+collision_layer = 4
+collision_mask = 2
+
+[node name="look" type="ColorRect" parent="coin_1"]
+offset_left = -8
+offset_top = -8
+offset_right = 8
+offset_bottom = 8
+color = Color(0.95,0.76,0.31, 1)
+
+[node name="shape" type="CollisionShape2D" parent="coin_1"]
+shape = SubResource("s6")
+
+[node name="coin_2" type="Area2D" parent="." groups=["coins"]]
+position = Vector2(300, 470)
+collision_layer = 4
+collision_mask = 2
+
+[node name="look" type="ColorRect" parent="coin_2"]
+offset_left = -8
+offset_top = -8
+offset_right = 8
+offset_bottom = 8
+color = Color(0.95,0.76,0.31, 1)
+
+[node name="shape" type="CollisionShape2D" parent="coin_2"]
+shape = SubResource("s7")
+
+[node name="coin_3" type="Area2D" parent="." groups=["coins"]]
+position = Vector2(450, 470)
+collision_layer = 4
+collision_mask = 2
+
+[node name="look" type="ColorRect" parent="coin_3"]
+offset_left = -8
+offset_top = -8
+offset_right = 8
+offset_bottom = 8
+color = Color(0.95,0.76,0.31, 1)
+
+[node name="shape" type="CollisionShape2D" parent="coin_3"]
+shape = SubResource("s8")
+
+[node name="mark_a" type="Node2D" parent="."]
+position = Vector2(680, 492)
+
+[node name="look" type="ColorRect" parent="mark_a"]
+offset_left = -2
+offset_top = -8
+offset_right = 2
+offset_bottom = 8
+color = Color(0.37,0.4,0.46, 1)
+
+[node name="mark_b" type="Node2D" parent="."]
+position = Vector2(900, 492)
+
+[node name="look" type="ColorRect" parent="mark_b"]
+offset_left = -2
+offset_top = -8
+offset_right = 2
+offset_bottom = 8
+color = Color(0.37,0.4,0.46, 1)
+
+[node name="slime" type="Node2D" parent="."]
+position = Vector2(720, 488)
+
+[node name="look" type="ColorRect" parent="slime"]
+offset_left = -14
+offset_top = -12
+offset_right = 14
+offset_bottom = 12
+color = Color(0.56,0.75,0.42, 1)
+
+[node name="hero" type="CharacterBody2D" parent="."]
+position = Vector2(80, 484)
+collision_layer = 2
+script = ExtResource("hero")
+
+[node name="look" type="ColorRect" parent="hero"]
+offset_left = -12
+offset_top = -16
+offset_right = 12
+offset_bottom = 16
+color = Color(0.95,0.21,0.29, 1)
+
+[node name="shape" type="CollisionShape2D" parent="hero"]
+shape = SubResource("s12")

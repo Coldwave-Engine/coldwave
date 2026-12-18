@@ -1,0 +1,26 @@
+# The yard of game.toml drawn pixel-perfect (`[window] pixel`): each frame pixel lit at
+# its middle, so the light steps at the frame's pixels as the art does.
+#
+#   frost run --headless --steps 240 --shot pixel.png fixtures/lights2d/pixel.toml
+
+scene = "scene.toml"
+scripts = ["lights.luau"]
+replay = { steps = 240, checksum = "dbb6d2c4ef1c3494", engine = "0.5.0 r559" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 2160],
+]
+shots = [
+    { name = "pixel_1", step = 1 },
+    { name = "pixel_120", step = 120 },
+    { name = "pixel_240", step = 240 },
+]
+
+[window]
+size = [320, 192]
+background = 0x101018
+pixel = true

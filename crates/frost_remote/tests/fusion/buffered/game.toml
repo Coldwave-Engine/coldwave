@@ -1,0 +1,5 @@
+scene = "scene.toml"
+scripts = ["buffered.cs"]
+seed = 7
+[components]
+Spot = { x = 0.0, wide = 0.0, count = 0, on = false, seen = 0.0, text = "" }

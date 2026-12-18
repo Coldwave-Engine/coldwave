@@ -1,0 +1,37 @@
+# Vault: one small 3D room, the game the agent bench's 3D task changes
+# (benches/agents/README.md). Walk the player about; a plate on the floor, a door ahead.
+space = "3d"
+title = "Vault"
+id = "com.example.vault"
+
+scene = "room.toml"
+scripts = ["main.luau"]
+seed = 1
+
+# What the recorded run comes to: `frost test` plays it and holds the game to it.
+replay = { steps = 280, checksum = "e555fb619e3d5ab1", engine = "0.5.0 r556" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "5a9132d469066ff1"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 2816], [280, 3080],
+]
+
+[window]
+size = [960, 540]
+background = 0x101318
+
+[components]
+Player = { speed = 3.0 }
+
+[input]
+actions = ["move_x", "move_z"]
+recording = [{ steps = 30 }, { steps = 80, move_x = 1 }, { steps = 60 }, { steps = 80, move_x = -1 }, { steps = 30 }]
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }]
+move_z = [{ negative = "Up", positive = "Down" }, { negative = "W", positive = "S" }]

@@ -1,0 +1,11 @@
+scene = "scene.toml"
+scripts = ["loads.cs"]
+# Read when the game loads; `Data.Get` hands each to the script, which reads its tables.
+data = ["data/stalls.toml", "data/broken.toml", "data/empty.toml"]
+seed = 59
+replay = { steps = 240, checksum = "f68decbfc8664bfa", engine = "0.0.1 r440" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+[components]
+Stall = { stock = 0, price = 0.0, lean = 0.0, open = false }

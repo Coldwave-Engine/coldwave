@@ -1,0 +1,30 @@
+[camera]
+Transform = { x = 0, y = 2.2, z = 11, turn = { x = 4 } }
+Camera = { fov = 65, far = 100000 }
+
+[sky]
+Sky = { model = "physical", look = "desert", time = 0, turn = -70, cloud_coverage = 0.45, shadows = true, reach = 60 }
+
+[field]
+Transform = { sx = 30, sz = 30 }
+Mesh = { file = "art/field.gltf" }
+
+[building]
+Transform = { x = 8, z = -22, sx = 2, sy = 2, sz = 2 }
+Mesh = { file = "art/house.gltf" }
+
+[ball_0]
+Transform = { x = -3.75, y = 1.2, z = -1, sx = 2, sy = 2, sz = 2 }
+Mesh = { file = "art/sphere.gltf", metallic = 0, roughness = 0.7 }
+
+[ball_1]
+Transform = { x = -1.25, y = 1.2, z = -1, sx = 2, sy = 2, sz = 2 }
+Mesh = { file = "art/sphere.gltf", metallic = 1, roughness = 0.05 }
+
+[ball_2]
+Transform = { x = 1.25, y = 1.2, z = -1, sx = 2, sy = 2, sz = 2 }
+Mesh = { file = "art/sphere.gltf", metallic = 1, roughness = 0.4 }
+
+[ball_3]
+Transform = { x = 3.75, y = 1.2, z = -1, sx = 2, sy = 2, sz = 2 }
+Mesh = { file = "art/sphere.gltf", metallic = 1, roughness = 0.9 }

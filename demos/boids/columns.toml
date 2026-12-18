@@ -1,0 +1,23 @@
+# Play the column variant. tools/columns.py verifies it under the scalar script name.
+scene = "scene.toml"
+scripts = ["columns.luau"]
+images = ["art/boid.png"]
+seed = 23
+
+[window]
+size = [960, 540]
+background = 0x101b2b
+
+[tuning]
+count = { value = 64, min = 1, max = 2048, step = 64 }
+
+[components]
+Boid = { vx = 0.0, vy = 0.0 }
+
+[input]
+actions = ["gather", "reset"]
+recording = [{ steps = 89 }, { steps = 60, gather = 1 }]
+
+[input.keys]
+gather = ["Space", "MouseLeft"]
+reset = "R"

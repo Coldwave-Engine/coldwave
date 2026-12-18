@@ -1,0 +1,21 @@
+# Stress: 50,000 sprites, each moved by a tween of its own (the engine's animation, no
+# script after the scene is made). What it loads: the tweens, and with `--draw` the
+# renderer's build and the device.
+#
+#   frost bench --draw stress/sprites/50k.toml
+
+scene = "scene.toml"
+scripts = ["sprites.luau"]
+images = ["../../fixtures/platformer/art/things.png"]
+# What the recorded game comes to: `frost test stress` plays it and requires this checksum.
+replay = { steps = 120, checksum = "3bf83ea9935301f7" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x15171c
+
+[components]
+Stress = { count = 50000 }

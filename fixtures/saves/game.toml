@@ -1,0 +1,44 @@
+# Saves: the fixture for what a game keeps from one run to the next. Tally counts how
+# often it was launched, keeps the best count a player reached and one setting, in two
+# slots. Hold Space to count; M switches the sound setting.
+#
+#   frost run --headless --steps 40 --shot tally.png fixtures/saves/game.toml
+#
+# `frost dev` keeps the slots in saves/ beside this file; a shipped game keeps them in the
+# player's own data folder, under the id below.
+
+scene = "scene.toml"
+scripts = ["tally.luau"]
+id = "frost.fixtures.tally"
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "tally", step = 40 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 40, checksum = "ea16241d39c9266d" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[components]
+Board = { launches = 0, best = 0, score = 0, loud = true }
+
+[input]
+actions = ["count", "mute"]
+# What the recording starts from: saves are input, so a recorded run says which. This
+# one is a third launch, with a best of 12 and the sound off. Without this key a run
+# that is not given a folder starts from no saves at all.
+saves = { profile = { launches = 2, best = 12 }, settings = { loud = false, keys = ["Space", "M"] } }
+# Counts to 20, past the best of 12, then switches the sound on.
+recording = [
+    { steps = 10 },
+    { steps = 20, count = 1 },
+    { steps = 2, mute = 1 },
+    { steps = 8 },
+]
+
+[input.keys]
+count = ["Space"]
+mute = ["M"]

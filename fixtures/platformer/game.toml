@@ -1,0 +1,233 @@
+# Cinder: a small platformer. Carry the last ember
+# through the ruins, light the lanterns on the way and set the beacon burning.
+# Left and Right (or A and D) to run; Space (or Up, or W) to jump: hold it to jump higher.
+#
+#   frost dev fixtures/platformer/game.toml
+#   frost run --headless --steps 600 --shot cinder.png fixtures/platformer/game.toml
+#   frost check fixtures/platformer/game.toml
+#
+# Everything here is made with what a game's author has: this file, the level
+# (level.toml), one script (main.luau), a library of helpers to copy and change
+# (kit.luau), and pictures and sounds made by art/make.py and sounds/make.py.
+
+# The game's name, on its window and its exported program, and what its saves are kept
+# under on a player's machine (`frost new` makes the id from the new game's folder name).
+title = "Cinder"
+id = "com.example.platformer"
+
+scene = "level.toml"
+scripts = ["main.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "title", step = 60 }, { name = "mid-level", step = 1960 }, { name = "beacon", step = 3509 }]
+libraries = ["kit.luau"]
+# The scene names the tileset and the backdrop; these are the pictures of what the script
+# spawns.
+images = ["art/hero.png", "art/things.png", "art/glow.png"]
+sounds = [
+    "sounds/jump.wav",
+    "sounds/ember.wav",
+    "sounds/hurt.wav",
+    "sounds/stomp.wav",
+    "sounds/lantern.wav",
+    "sounds/win.wav",
+    "sounds/theme.wav",
+]
+seed = 1
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 3509, checksum = "a1c8d2c55f03d320", engine = "0.0.1 r353" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "05fdf7df7ccdf0eb"], [512, "0602f5fe5cf70738"], [768, "ec599a20333e2a61"],
+    [1024, "711562c5daf7fd76"], [1280, "9cd9e0b3bbc568c8"], [1536, "577460cd7bbf7708"],
+    [1792, "68791ca4a6c4cf9f"], [2048, "0d6778a78c63d80d"], [2304, "0378427e6fff5c36"],
+    [2560, "8905db6f0ae5d3bc"], [2816, "001cd663903dc2de"], [3072, "6cd4c076b6728673"],
+    [3328, "95e899a4dd9ed4ec"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 238802], [512, 500312], [768, 753894], [1024, 1013890],
+    [1280, 1255882], [1536, 1501441], [1792, 1732525], [2048, 1962022],
+    [2304, 2185523], [2560, 2389477], [2816, 2581485], [3072, 2781770],
+    [3328, 2965817], [3509, 3063222],
+]
+
+[window]
+size = [960, 540]
+background = 0x0e1015
+filter = "nearest"
+
+# The look: bright things (embers, flames, the moon, the beacon) bleed light.
+[render]
+# The bloom, in whole numbers (bloom.wgsl), so the picture is the same to the byte
+# natively and in both web builds: what is brighter than the threshold, kept at a quarter
+# of the frame, softened across and down, and added back over it.
+targets = { scene = {}, kept = { size = "frame/4" }, wide = { size = "frame/4" }, soft = { size = "frame/4" } }
+effects = { bloom = { file = "bloom.wgsl", reads = 2 } }
+passes = [
+    { name = "world", draw = "layers", into = "scene" },
+    { name = "bright", effect = "bloom", read = ["scene", "scene"], into = "kept", threshold = 0.5 },
+    { name = "across", effect = "bloom", read = ["kept", "kept"], into = "wide", threshold = -1 },
+    { name = "down", effect = "bloom", read = ["wide", "wide"], into = "soft", threshold = -2 },
+    { name = "bloom", effect = "bloom", read = ["scene", "soft"], threshold = -3, strength = 1 },
+]
+
+[components]
+# What a test, an editor or an agent reads over the protocol. main.luau writes it every
+# step; what the game itself runs on is in the script's state.
+Game = { mode = "", embers = 0, total = 0, lives = 3, deaths = 0, steps = 0, score = 0 }
+Hero = { vx = 0.0, vy = 0.0, grounded = false }
+# What each kind of thing main.luau spawns is. They hold nothing: an editor groups the
+# level's entities by them, and a test counts embers with them.
+Ember = {}
+Crawler = {}
+Lantern = {}
+Platform = {}
+Glow = {}
+Heart = {}
+Speck = {}
+
+[input]
+actions = ["move", "jump"]
+# A whole game from the title to the burning beacon, played by a bot over the protocol and
+# saved with input.history: 3509 steps, 33 of 59 embers, no falls. `frost run` replays it.
+recording = [
+    { steps = 101 },
+    { steps = 3, jump = 1 },
+    { steps = 49, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 44, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 78, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 36, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 60, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 113, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 44, move = 1 },
+    { steps = 90 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 7, move = 1 },
+    { steps = 4 },
+    { steps = 1, move = 1 },
+    { steps = 1, move = -1 },
+    { steps = 1, move = 1 },
+    { steps = 61 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 13, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 82, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 130, move = 1 },
+    { steps = 82 },
+    { steps = 17, move = 1 },
+    { steps = 62 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 39, move = 1 },
+    { steps = 1 },
+    { steps = 6, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 78, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 17, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 10, move = 1 },
+    { steps = 1 },
+    { steps = 6, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 25, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 46, move = 1 },
+    { steps = 30 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 7, move = 1 },
+    { steps = 4 },
+    { steps = 1, move = 1 },
+    { steps = 1, move = -1 },
+    { steps = 1, move = 1 },
+    { steps = 55 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 2, move = 1 },
+    { steps = 2 },
+    { steps = 1, move = 1 },
+    { steps = 1, move = -1 },
+    { steps = 1 },
+    { steps = 1, move = -1 },
+    { steps = 1 },
+    { steps = 4, move = -1 },
+    { steps = 11 },
+    { steps = 1, move = 1 },
+    { steps = 29 },
+    { steps = 1, move = 1 },
+    { steps = 7 },
+    { steps = 1, move = 1 },
+    { steps = 4 },
+    { steps = 1, move = 1 },
+    { steps = 6 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 80, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 45, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 88, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 9, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 14, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 17, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 46, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 17, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 86, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 48, move = 1 },
+    { steps = 136 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 3, move = 1 },
+    { steps = 1 },
+    { steps = 1, move = 1 },
+    { steps = 2 },
+    { steps = 1, move = -1 },
+    { steps = 1 },
+    { steps = 4, move = -1 },
+    { steps = 1, move = 1 },
+    { steps = 2 },
+    { steps = 1, move = 1 },
+    { steps = 3 },
+    { steps = 1, move = 1 },
+    { steps = 25 },
+    { steps = 1, move = 1 },
+    { steps = 7 },
+    { steps = 1, move = 1 },
+    { steps = 4 },
+    { steps = 1, move = 1 },
+    { steps = 13 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 16, move = 1 },
+    { steps = 1 },
+    { steps = 4, move = 1 },
+    { steps = 10 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 151, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 70, move = 1 },
+    { steps = 25 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 9, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 192, move = 1 },
+    { steps = 18, move = 1, jump = 1 },
+    { steps = 4, move = 1 },
+    { steps = 17, move = 1, jump = 1 },
+    { steps = 240 },
+]
+
+[input.keys]
+move = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }]
+jump = ["Space", "Up", "W"]

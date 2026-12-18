@@ -1,0 +1,15 @@
+[ground0]
+Transform = { x = 32, y = -0.5, z = 32, sx = 64, sz = 64 }
+Mesh = { file = "box", tint = 0x607a53 }
+Collider = { w = 1, h = 1, d = 1 }
+
+[prop0]
+Transform = { x = 40, y = 2, z = 20, sx = 2, sy = 4, sz = 2 }
+Mesh = { file = "box", tint = 0xc98c52 }
+Collider = { w = 1, h = 1, d = 1 }
+
+[body0]
+Transform = { x = 32, y = 2, z = 32 }
+Mesh = { file = "box", tint = 0xd7dbe2 }
+Collider = { w = 1, h = 1, d = 1 }
+Body = { fixed = true }

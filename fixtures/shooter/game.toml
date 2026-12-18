@@ -1,0 +1,129 @@
+# The Last Lamplighter: a top-down arena shooter at dusk. Hold the yard through four
+# waves of what comes for the light, then face the Dusk itself.
+# WASD to walk, the pointer to aim, the mouse button to fire. P pauses; Space starts.
+#
+#   frost dev fixtures/shooter/game.toml
+#   frost check fixtures/shooter/game.toml
+#   frost run --headless --steps 600 --shot shot.png fixtures/shooter/game.toml
+#   python3 tools/bot.py    (plays the game over the protocol and writes run.toml again)
+#
+# Started from `frost new shooter --template arena`. The pictures are drawn by art/make.py
+# and the sounds by sounds/make.py; the rules are main.luau. The three scenes (title.toml,
+# yard.toml, dusk.toml) each include common.toml: the camera, the floor and the HUD.
+
+# The game's name, on its window and its exported program, and what its saves are kept
+# under on a player's machine (`frost new` makes the id from the new game's folder name).
+title = "The Last Lamplighter"
+id = "com.example.shooter"
+
+scene = "title.toml"
+scenes = ["yard.toml", "dusk.toml"]
+scripts = ["main.luau"]
+# The scenes name the sheet, the floor and the shade; these only the script puts on a sprite.
+images = ["art/glow.png", "art/bolt.png"]
+sounds = [
+    "sounds/shot.wav",
+    "sounds/hit.wav",
+    "sounds/pop.wav",
+    "sounds/hurt.wav",
+    "sounds/pick.wav",
+    "sounds/charge.wav",
+    "sounds/orb.wav",
+    "sounds/wave.wav",
+    "sounds/phase.wav",
+    "sounds/boom.wav",
+    "sounds/over.wav",
+    "sounds/dawn.wav",
+    "sounds/theme.wav",
+]
+seed = 23
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [
+    { name = "title", step = 30 },
+    { name = "paused", step = 1170 },
+    { name = "wave-3-ram", step = 1692 },
+    { name = "gifts", step = 2329 },
+    { name = "dusk-1", step = 2962 },
+    { name = "dusk-3", step = 3756 },
+    { name = "morning", step = 4058 },
+]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 4098, checksum = "b8e07237badb3262", engine = "0.0.1 r423" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [82, "f848dffc02d943a2"], [256, "bdcd6d911a991922"], [512, "2e01e6d8ca01e183"],
+    [768, "8c8fff5d4a58e4cb"], [1024, "4ad18aca6b40a5ad"], [1280, "0b40072d5d23e73c"],
+    [1536, "50c348528e0f0bb6"], [1792, "e30d26feae695b27"], [2048, "1808b1a2c8725291"],
+    [2304, "3410984903701082"], [2560, "5b25589bf34a3350"], [2701, "048d9cc27905fb51"],
+    [2816, "fe48ab5d3034652c"], [3072, "d4bdcfd911367970"], [3328, "c218af03da9f5f54"],
+    [3584, "b5601c5568db2d06"], [3840, "bc8d1d5be578c0d9"], [4096, "0665001e90a34c76"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [82, 5231], [256, 42950], [512, 125457], [768, 198033],
+    [1024, 282324], [1280, 353382], [1536, 417455], [1792, 532076],
+    [2048, 614724], [2304, 724805], [2560, 906506], [2701, 948396],
+    [2816, 976503], [3072, 1081557], [3328, 1182607], [3584, 1309066],
+    [3840, 1454871], [4096, 1546907], [4098, 1547148],
+]
+
+[window]
+size = [960, 540]
+background = 0x07080d
+filter = "nearest"
+
+# The look: the lamp, its bolts, the embers and the Dusk's eye bleed light.
+[render]
+# A threshold of 0.5 or 0.75 and a strength of 1 or 2 keep the bloom's sums exact. Its
+# last step reads between pixels, which a browser may round a level apart; Breaker's
+# bloom.wgsl does the whole of it in whole numbers.
+bloom = { threshold = 0.5, strength = 1 }
+
+[components]
+# What a test, an editor or a bot reads over the protocol; main.luau writes it every step.
+# mode is title, play, over or win.
+Game = { mode = "", wave = 0, score = 0, best = 0, hp = 0, foes = 0, boss_hp = 0, phase = 0, paused = false }
+# What a scene says it is: title, yard or dusk.
+Place = { kind = "" }
+# What each kind of thing main.luau spawns is.
+Hero = {}
+Barrel = {}
+Moth = {}
+Wisp = {}
+Ram = {}
+Dusk = {}
+Bolt = {}
+Orb = {}
+Pickup = {}
+Glow = {}
+Speck = {}
+Heart = {}
+
+[input]
+actions = ["move_x", "move_y", "aim_x", "aim_y", "fire", "pause", "start"]
+# Where the pointer is, each from -1 to 1 across the frame.
+pointer = { x = "aim_x", y = "aim_y" }
+# A whole game from the title to morning, played by tools/bot.py over the protocol and
+# saved from input.history. `frost run` and `frost test` replay it; a player never reads it.
+recording = "run.toml"
+
+[input.keys]
+move_x = [{ negative = "A", positive = "D" }, { negative = "Left", positive = "Right" }]
+move_y = [{ negative = "S", positive = "W" }, { negative = "Down", positive = "Up" }]
+fire = "MouseLeft"
+pause = ["P", "Escape"]
+start = ["Space", "Enter"]
+
+# On a touch screen the title is left by START, which the engine leaves out of the
+# controls it makes (a menu's action is noise in play): this brings it back as a button
+# in a top corner.
+[input.touch]
+start = "corner"
+
+# On a web page the page's controls run along the bottom: the score and the best are in the
+# top right, the pointer that aims keeps the controls awake, and a touch screen's START is in
+# a top corner (docs/web-page.md, "Around the game").
+[web]
+controls = "bar"

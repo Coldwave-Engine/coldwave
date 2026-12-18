@@ -1,0 +1,56 @@
+# A 3D room a person can walk in: the arrow keys walk (left and right; up and down away
+# from and towards the viewer), space jumps, C crouches. It is drawn from the side, each
+# thing a rectangle at its x and y. The hero is a `Mover` on Jolt: it is stopped by a
+# slope too steep, pushes a crate, climbs stairs, walks down a ramp, waits while another
+# mover walks through it, rides a lift up and down, crouches under a roof and stands up
+# past it, and is put back at the start when it falls into the pit. Its recording walks
+# all of it; `Tally` keeps what it met, which a test reads.
+#
+#   frost dev fixtures/walk/game.toml
+#   frost run --headless --steps 1500 --shot walk.png fixtures/walk/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["walk.luau"]
+shots = [{ name = "waiting", step = 600 }, { name = "riding", step = 830 }, { name = "end", step = 1500 }]
+replay = { steps = 1500, checksum = "e58f804c67997f4b", engine = "0.0.1 r138" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "58f66aff141c6882"], [512, "a293d1d29348f602"], [768, "0c6fb4f7f8009db6"],
+    [1024, "bbed41134d4f735f"], [1280, "cd918d9700bb6273"],
+]
+
+[window]
+size = [640, 360]
+background = 0x111d35
+
+[components]
+# What the walk met: the highest the lift took the hero, the steps it spent under the
+# roof, the steps it stood where the ghost was, how often it fell into the pit, and how
+# far right and left it got.
+Tally = { ridden = 0.0, under_roof = 0, passed = 0, respawns = 0, furthest = 0.0, leftmost = 0.0 }
+
+[physics]
+
+[input]
+actions = ["move_x", "move_z", "jump", "crouch"]
+recording = [
+    { steps = 30, move_x = -1.0 },
+    { steps = 120, move_x = 1.0 },
+    { steps = 40, move_z = 1.0 },
+    { steps = 120, move_x = 1.0 },
+    { steps = 40, move_z = -1.0 },
+    { steps = 112, move_x = 1.0 },
+    { steps = 203 },
+    { steps = 38, move_x = 1.0 },
+    { steps = 330 },
+    { steps = 180, move_x = 1.0, crouch = 1.0 },
+    { steps = 287, move_x = 1.0 },
+]
+
+[input.keys]
+move_x = { positive = "Right", negative = "Left" }
+move_z = { positive = "Down", negative = "Up" }
+jump = "Space"
+crouch = "C"

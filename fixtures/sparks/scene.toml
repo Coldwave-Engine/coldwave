@@ -1,0 +1,13 @@
+# Three emitters across the frame; sparks.luau lets them go.
+
+[fountain]
+Transform = { x = 60, y = 30 }
+Emitter = { life = 1.5, speed = 120, spread = 15, gravity = -160, size = 3, size_end = 1, color = 0x80e0ff, color_end = 0x002040, seed = 1 }
+
+[ring]
+Transform = { x = 160, y = 100 }
+Emitter = { life = 0.8, speed = 70, spread = 180, size = 4, size_end = 0, color = 0xffd060, color_end = 0x401000, seed = 2 }
+
+[puff]
+Transform = { x = 260, y = 40 }
+Emitter = { life = 2, speed = 20, spread = 40, gravity = 10, size = 6, size_end = 14, color = 0x9098a8, color_end = 0x303440, add = 0, layer = 1, seed = 3 }

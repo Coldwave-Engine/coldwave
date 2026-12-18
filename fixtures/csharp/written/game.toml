@@ -1,0 +1,16 @@
+# What a step writes down and the engine refuses later (`written.cs`, README.md). Fusion
+# has it whole. The tests hold its run to `frost run`'s on every route.
+#
+#   frost run --headless --steps 120 --state fixtures/csharp/written/game.toml
+scene = "scene.toml"
+scripts = ["written.cs"]
+seed = 41
+replay = { steps = 120, checksum = "cfe62630db183e81", engine = "0.0.1 r469" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+[components]
+Mote = { seen = 0.0 }
+Tally = { caught = 0, after = 0.0, whole = 0, trail = 0.0 }
+[tuning]
+fail = 0

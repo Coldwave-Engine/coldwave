@@ -1,0 +1,30 @@
+# The slider, seen from above: a carriage on a rail along x, driven by its spring to a
+# place, along a ramp and to another. Built-in boxes scaled to their sizes.
+
+[camera]
+Transform = { x = 0, y = 0, z = 5.2 }
+Camera = { fov = 45 }
+
+[air]
+Light = { kind = "ambient", energy = 0.55 }
+
+[sun]
+Transform = { turn = { x = -50, y = 25 } }
+Light = { kind = "sun", energy = 0.8 }
+
+[rail]
+Transform = { x = 0, y = -0.2, sx = 6, sy = 0.06, sz = 0.3 }
+Mesh = { file = "box", tint = 0x8b93a7 }
+Collider = {}
+
+[carriage]
+Transform = { x = 0, y = 0, sx = 0.4, sy = 0.3, sz = 0.3 }
+Mesh = { file = "box", tint = 0x00e436 }
+Collider = { density = 200 }
+Body = {}
+Joint = { kind = "prismatic", to = "rail", axis_x = 1, limit = true, min = -2.5, max = 2.5, spring = 2, damping = 1, power = 400 }
+
+[read]
+Transform = { x = 12, y = 344 }
+Screen = {}
+Text = { text = "", size = 2, color = 0xd8e6f4, align = 0, layer = 5 }

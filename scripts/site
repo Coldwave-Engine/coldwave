@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Build the documentation site from docs/ into site/, or check it (Python's standard
+library only; no network).
+
+  scripts/site                 build site/ from docs/ with target/debug/ven
+  scripts/site --check         build it twice in a temporary folder and fail on a broken
+                               link, a page over its token budget, two builds that differ,
+                               a page that says how the engine is made (an issue of its
+                               tracker, a word of docs/site.toml's `internal`),
+                               or a sample in docs/examples/ that `ven check` or `ven test`
+                               refuses: what scripts/verify runs. Where node 22 or later
+                               and Chrome are, it also opens every page as a phone
+                               does (scripts/site_phone: 360, 390 and 430 pixels wide)
+                               and fails on one that scrolls sideways or a menu that
+                               does not open and close; where they are not, it says
+                               the phones were not measured
+  scripts/site --plan          print the site's pages, the planned ones marked
+  --ven PATH                   the ven to generate from (default: target/debug/ven)
+  --out DIR                    where to build (default: site/)
+  --base URL                   make llms.txt's links absolute, for the published site
+  --brand NAME --cli NAME      build under another product and command name than
+                               site.toml's `brand` and `cli` (a name test); the
+                               sources keep theirs
+  --wordmark SPLIT[,CASE]      the header's wordmark: the name's first SPLIT letters
+                               in the text colour and the rest in the accent; CASE is
+                               lower, upper, caps or heavy
+  --accent #RRGGBB             another accent colour than the brass, for a name test
+  --public-source              name and link the source's repository (site.toml's
+                               `repository`): the clone command, the issues and the
+                               source links; without it the build refuses any of them
+
+The reference pages, the protocol, the error index and the changelog are made from the
+engine (docs/reference/ as scripts/reference wrote it, `ven protocol`, CHANGES.md);
+every other page is a Markdown file under docs/, listed in docs/site.toml.
+"""
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_lib.build import Site, digest  # noqa: E402
+from site_lib import install  # noqa: E402
+
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("--check", action="store_true")
+parser.add_argument("--plan", action="store_true")
+parser.add_argument("--ven", default=str(ROOT / "target/debug/frost"))
+parser.add_argument("--ven-csharp", help="ven with C#, for the examples whose scripts are C# (--check)")
+parser.add_argument("--out", default=str(ROOT / "site"))
+parser.add_argument("--base", default="")
+parser.add_argument("--brand")
+parser.add_argument("--cli")
+parser.add_argument("--wordmark")
+parser.add_argument("--accent", help="an accent colour in place of the brass, as #rrggbb (a name test)")
+parser.add_argument("--public-source", action="store_true",
+                    help="name and link the source's repository (docs/site.toml `repository`): the build for after launch")
+args = parser.parse_args()
+
+
+def build(out):
+    site = Site(ROOT, args.ven, args.base, brand=args.brand, cli=args.cli, wordmark=args.wordmark,
+                accent=args.accent, public_source=args.public_source)
+    site.read()
+    site.render()
+    if not args.check:  # a check writes nothing in the tree: docs/site/CLAIMS.md is a build's
+        site.write_claims()
+    site.write(out)
+    install.write(site, out)
+    site.problems += install.check(site, out)
+    return site
+
+
+def plan():
+    site = Site(ROOT, args.ven, args.base)
+    planned = {}
+    for section in site.config["section"]:
+        print(f"{section['title']} ({section['audience']}{', coming next' if section.get('soon') else ''})")
+        for entry in section["pages"]:
+            what = entry.get("src") or f"generated: {entry['generated']}"
+            mark = "  [planned]" if entry.get("planned") else ""
+            print(f"  {entry['url']:<34} {what}{mark}")
+            planned[entry["url"]] = bool(entry.get("planned"))
+    done = sum(1 for v in planned.values() if not v)
+    print(f"\n{done} pages written or generated, {len(planned) - done} planned")
+
+
+def examples(site):
+    """Every sample project under docs/examples/: `ven check` passes each, `ven test` holds
+    each one with a recorded run to it, and a page shows each."""
+    folder = ROOT / "docs/examples"
+    problems = []
+    # docs/examples/_repro/ holds engine bug repros: never shown, never held to a run.
+    games = sorted(g for g in folder.glob("*/game.toml") if not g.parent.name.startswith("_"))
+    shown = "\n".join(p.text for p in site.pages)
+    def csharp(game):
+        return any(s.endswith('.cs"') for s in re.findall(r'"[^"]+"', re.search(r"^scripts = \[(.*)\]", game.read_text(), re.M).group(1)))
+    plain = [g for g in games if not csharp(g)]
+    sharp = [g for g in games if csharp(g)]
+    if sharp and not args.ven_csharp:
+        problems.append(f"{len(sharp)} examples are in C#: pass --ven-csharp (ven with C#) to check them")
+    for game in games:
+        name = game.parent.name
+        ven = args.ven_csharp if game in sharp else args.ven
+        if not ven:
+            continue
+        checked = subprocess.run([ven, "check", str(game)], capture_output=True, text=True)
+        if checked.returncode != 0:
+            problems.append(f"docs/examples/{name}: ven check failed:\n{checked.stdout}{checked.stderr}")
+        if f"examples/{name}/" not in shown and f"example: {name}/" not in shown:
+            problems.append(f"docs/examples/{name}: no page includes or links it")
+    for ven, group in ((args.ven, plain), (args.ven_csharp, sharp)):
+        if not ven or not group:
+            continue
+        tested = subprocess.run([ven, "test", "--json", *map(str, group)], capture_output=True, text=True)
+        try:
+            answer = json.loads(tested.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            problems.append(f"ven test docs/examples said:\n{tested.stdout}{tested.stderr}")
+            continue
+        for run in answer["runs"]:
+            if run["state"] == "failed":
+                problems.append(f"{run['run']}: ven test failed: {run['said']}")
+            elif run["state"] == "no_replay":
+                problems.append(f"{run['run']}: has no recorded run (`replay`) for ven test to hold")
+    return problems, len(games)
+
+
+def phone(out):
+    """Every built page opened as a phone does (scripts/site_phone): its problems, and the
+    line to say when there are none. A machine with no node 22 or no Chrome measures nothing
+    and says so, as the gate says of a check it could not run."""
+    node = shutil.which("node")
+    version = subprocess.run([node, "--version"], capture_output=True, text=True).stdout if node else ""
+    if not re.match(r"v(2[2-9]|[3-9]\d)\.", version):
+        return [], "phones: NOT MEASURED (scripts/site_phone needs node 22 or later and Chrome)"
+    ran = subprocess.run([node, str(ROOT / "scripts/site_phone"), str(out), "--menu"], capture_output=True, text=True)
+    lines = (ran.stdout + ran.stderr).strip().splitlines()
+    if ran.returncode == 2:
+        return [], f"phones: NOT MEASURED ({lines[-1] if lines else 'scripts/site_phone did not run'})"
+    return (lines if ran.returncode else []), (lines[-1] if lines else "")
+
+
+if args.plan:
+    plan()
+    sys.exit(0)
+if not Path(args.ven).is_file():
+    sys.exit(f"scripts/site: no ven at {args.ven}: build it (cargo build -p frost_cli) or pass --ven")
+if not args.check:
+    site = build(args.out)
+    for problem in site.problems:
+        print(problem, file=sys.stderr)
+    pairs = sum(n for _, n, _ in site.languages)
+    only = sum(n for _, _, n in site.languages)
+    print(f"code samples on pages for people: {pairs} in Luau and C#, {only} in Luau only (C# coming)")
+    print(f"site written to {args.out}: {len(site.pages)} pages, {len(site.planned)} planned"
+          + (f", {len(site.problems)} problems" if site.problems else ""))
+    sys.exit(1 if site.problems else 0)
+with tempfile.TemporaryDirectory() as temp:
+    first = build(Path(temp) / "a")
+    second = build(Path(temp) / "b")
+    problems = list(first.problems)
+    if digest(Path(temp) / "a") != digest(Path(temp) / "b"):
+        problems.append("two builds of the same sources differ: the build is not deterministic")
+    found, games = examples(first)
+    problems += found
+    phones = phone(Path(temp) / "a")
+for problem in problems + phones[0]:
+    print(problem)
+if problems or phones[0]:
+    sys.exit(1)
+print(f"site checks: {len(first.pages)} pages, links, budgets and {games} examples pass; two builds equal")
+print(phones[1])

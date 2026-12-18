@@ -1,0 +1,38 @@
+# The reference scene (README.md) moved by C#: `motion.cs`, a column at a time, under .NET
+# (`frost` built with `--features dotnet`) or as Fusion's machine code in a desktop export.
+# main.luau makes the critters; `still = 1` keeps it from moving them.
+scene = "scene.toml"
+scripts = ["main.luau", "motion.cs"]
+images = ["art/sheet.png", "art/page1.png", "art/page2.png", "art/page3.png", "art/page4.png"]
+seed = 542
+replay = { steps = 120, checksum = "5279d61f227bc1e7", engine = "0.5.0 r541" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 120],
+]
+
+[window]
+size = [960, 540]
+background = 0x101b2b
+
+[tuning]
+count = { value = 200, min = 1, max = 1000000, step = 1000 }
+# 1: every critter from one page, 4: from four pages taken round in turn (the same pixels).
+pages = { value = 1, min = 1, max = 4, step = 3 }
+# 1: every critter half see-through (`Opacity`).
+see = { value = 0, min = 0, max = 1, step = 1 }
+# How many layers the critters are put on, taken round in turn.
+layers = { value = 1, min = 1, max = 4, step = 1 }
+# 1: each layer drawn ordered by height (`YSort`).
+ysort = { value = 0, min = 0, max = 1, step = 1 }
+# 1: nothing moves (what drawing costs when nothing changed).
+still = { value = 1, min = 0, max = 1, step = 1 }
+# 1: moved by the engine's tweens, no script after they are made.
+tween = { value = 0, min = 0, max = 1, step = 1 }
+
+[components]
+Critter = { vx = 0.0, vy = 0.0 }

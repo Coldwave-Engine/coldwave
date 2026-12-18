@@ -1,0 +1,11 @@
+# The scene is one entity that says how much to make: the script makes the rest as the
+# game is loaded (`on_scene`), so no scene of a megabyte is kept here.
+[stress]
+Stress = {}
+
+[root]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { stretch_x = true, stretch_y = true, dx = 8, dy = 8 }
+Stack = { dir = "right", gap = 8 }

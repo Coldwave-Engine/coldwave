@@ -1,0 +1,11 @@
+# Still; then the right button held and the mouse moved right and a little up, 12 and 3 of
+# the frame's pixels a step, with the pointer captured; let go; then the wheel turned away
+# from the person, two notches a step for two steps, which brings the camera nearer:
+# four notches, more than an axis of keys could say in one step.
+recording = [
+    { steps = 20 },
+    { player = { id = 0, device = "keys", captured = true }, steps = 30, hold = 1, turn = 12, tilt = 3 },
+    { steps = 10 },
+    { steps = 2, zoom = 2 },
+    { steps = 28 },
+]

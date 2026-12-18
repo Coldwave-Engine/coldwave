@@ -1,0 +1,101 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "embers/art/make.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "mesh": 0,
+   "name": "warden_eyes"
+  }
+ ],
+ "meshes": [
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "metallicFactor": 0,
+    "roughnessFactor": 0.8
+   }
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 48,
+   "type": "VEC3",
+   "min": [
+    -0.2,
+    0.46,
+    0.285
+   ],
+   "max": [
+    0.2,
+    0.53,
+    0.32
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 48,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5123,
+   "count": 72,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 576
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 576,
+   "byteLength": 576
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1152,
+   "byteLength": 144
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 1296,
+   "uri": "data:application/octet-stream;base64,KVyPvR+F6z4K16M+KVyPvR+F6z6F65E+KVyPvRSuBz+F65E+KVyPvRSuBz8K16M+zcxMvh+F6z6F65E+zcxMvh+F6z4K16M+zcxMvhSuBz8K16M+zcxMvhSuBz+F65E+zcxMvhSuBz8K16M+KVyPvRSuBz8K16M+KVyPvRSuBz+F65E+zcxMvhSuBz+F65E+zcxMvh+F6z6F65E+KVyPvR+F6z6F65E+KVyPvR+F6z4K16M+zcxMvh+F6z4K16M+zcxMvh+F6z4K16M+KVyPvR+F6z4K16M+KVyPvRSuBz8K16M+zcxMvhSuBz8K16M+KVyPvR+F6z6F65E+zcxMvh+F6z6F65E+zcxMvhSuBz+F65E+KVyPvRSuBz+F65E+zcxMPh+F6z4K16M+zcxMPh+F6z6F65E+zcxMPhSuBz+F65E+zcxMPhSuBz8K16M+KVyPPR+F6z6F65E+KVyPPR+F6z4K16M+KVyPPRSuBz8K16M+KVyPPRSuBz+F65E+KVyPPRSuBz8K16M+zcxMPhSuBz8K16M+zcxMPhSuBz+F65E+KVyPPRSuBz+F65E+KVyPPR+F6z6F65E+zcxMPh+F6z6F65E+zcxMPh+F6z4K16M+KVyPPR+F6z4K16M+KVyPPR+F6z4K16M+zcxMPh+F6z4K16M+zcxMPhSuBz8K16M+KVyPPRSuBz8K16M+zcxMPh+F6z6F65E+KVyPPR+F6z6F65E+KVyPPRSuBz+F65E+zcxMPhSuBz+F65E+AACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAABAAIAAAACAAMABAAFAAYABAAGAAcACAAJAAoACAAKAAsADAANAA4ADAAOAA8AEAARABIAEAASABMAFAAVABYAFAAWABcAGAAZABoAGAAaABsAHAAdAB4AHAAeAB8AIAAhACIAIAAiACMAJAAlACYAJAAmACcAKAApACoAKAAqACsALAAtAC4ALAAuAC8A"
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+# Pixel-perfect mode (`[window] pixel = true`): a frame of 160 by 90 drawn at a whole
+# number of a screen's pixels to each of its own. A figure walks a third of a unit a step
+# and the camera follows it by fractions; a coin turns and a crate is scaled by 1.5: each
+# is drawn as at the frame's own pixels, stepped, never between them, and so is the edge
+# of a porthole, a mask of the coin's picture turned and scaled. The score and its
+# bar have `Screen` and are drawn at the screen's pixels. make.py draws the pictures.
+#
+#   frost run --headless --steps 90 --size 640x360 --shot pixel.png fixtures/pixel/game.toml
+
+scene = "scene.toml"
+scripts = ["walk.luau"]
+shots = [{ name = "step_30", step = 30 }, { name = "step_90", step = 90 }]
+replay = { steps = 90, checksum = "bffdf5b3bd640a82", engine = "0.5.0 r539" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [90, 810],
+]
+
+[window]
+size = [160, 90]
+background = 0x1d2030
+pixel = true

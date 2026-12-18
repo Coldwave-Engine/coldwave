@@ -1,0 +1,13 @@
+scene = "scene.toml"
+scripts = ["control.luau", "main.cs", "sway.cs"]
+seed = 17
+replay = { steps = 60, checksum = "91112d07b43d36d8", engine = "0.0.1 r298" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+[components]
+Mote = { vx = 0.0, hits = 0, awake = true }
+Drive = { speed = 0.0 }
+[input]
+actions = ["left", "replace"]
+recording = [{ steps = 9 }, { steps = 13, left = 1 }, { steps = 1, replace = 1 }, { steps = 37 }]

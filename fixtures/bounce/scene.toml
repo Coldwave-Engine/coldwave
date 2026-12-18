@@ -1,0 +1,22 @@
+# The room is 8 metres square and 3 high (art/make.py): a red wall at -x, a window at +x
+# the sun comes in by, a glowing panel on the back wall. The ball rolls along the room.
+
+[camera]
+Transform = { x = 3.2, y = 1.7, z = 3.6, turn = { y = 38, x = -12 } }
+Camera = { fov = 70 }
+
+[room]
+Transform = {}
+Mesh = { file = "art/room.gltf" }
+
+[ball]
+Transform = { x = -2.5, y = 0.4, z = 0.5, sx = 0.8, sy = 0.8, sz = 0.8 }
+Mesh = { file = "sphere" }
+
+# What comes in by the window from the open sky.
+[air]
+Light = { kind = "ambient", color = 0x9fb4d8, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = 90, x = -28 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 1.4, shadows = true }

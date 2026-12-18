@@ -1,0 +1,25 @@
+# The torch's cookie (cookie.toml) cooked into blocks: a picture on a shelf that a mesh
+# binds. WebGL2 cannot copy blocks on the device, so there the picture is put on a texture
+# of its own too, from its bytes, as it goes on its shelf (frost_gfx's gfx/shelves.rs); the
+# web test holds the three pictures to the bound for pictures in blocks.
+space = "3d"
+scene = "scene.toml"
+scripts = ["torch.luau", "cookie.luau"]
+images = ["art/cookie.png"]
+shots = [{ name = "cookie-blocks", step = 60 }]
+replay = { steps = 60, checksum = "5866e87eb0778b38", engine = "0.5.0 r540" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 360],
+]
+
+[pictures]
+ktx2 = ["art/cookie.png"]
+
+[window]
+size = [640, 360]
+background = 0x020203

@@ -1,0 +1,2 @@
+# Hold left and right together: the script lets right win.
+recording = [{ steps = 30, left = 1, right = 1 }]

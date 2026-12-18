@@ -1,0 +1,53 @@
+# Three heroes in front, four walking figures behind, seen from the front and above.
+
+[camera]
+Transform = { x = 0, y = 4.2, z = 8.5, turn = { x = -22 } }
+Camera = { fov = 45 }
+
+[floor]
+Transform = { y = -0.05, sx = 14, sy = 0.1, sz = 8 }
+Mesh = { file = "art/floor.gltf" }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.45 }
+
+[sun]
+Transform = { turn = { y = -40, x = -35 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1 }
+
+[hero_plain]
+Transform = { x = -2.4, z = 1.5 }
+Mesh = { file = "art/hero.gltf" }
+
+[hero_first]
+Transform = { x = 0.0, z = 1.5 }
+Mesh = { file = "art/hero.gltf" }
+Tints = { list = "#0 = 0x30c060" }
+
+[hero_rest]
+Transform = { x = 2.4, z = 1.5 }
+Mesh = { file = "art/hero.gltf" }
+Tints = { list = "#1 = 0xffb030, #2 = 0x3070ff," }
+
+[figure_plain]
+Transform = { x = -3.0, z = -1.0, turn = { y = 15 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "walk" }
+
+[figure_slate]
+Transform = { x = -1.0, z = -1.0, turn = { y = 15 } }
+Mesh = { file = "art/figure.gltf" }
+Tints = { list = "slate = 0xd04030" }
+Pose = { clip = "walk" }
+
+[figure_pale]
+Transform = { x = 1.0, z = -1.0, turn = { y = 15 } }
+Mesh = { file = "art/figure.gltf" }
+Tints = { list = '"pale" = 0x60e0a0' }
+Pose = { clip = "walk" }
+
+[ranked]
+Transform = { x = 3.0, z = -1.0, turn = { y = 15 } }
+Mesh = { file = "art/figure.gltf" }
+Tints = { list = "slate = 0x9a9a9a" }
+Pose = { clip = "walk" }

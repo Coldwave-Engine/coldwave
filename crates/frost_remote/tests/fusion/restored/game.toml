@@ -1,0 +1,5 @@
+scene = "scene.toml"
+scripts = ["restored.cs"]
+seed = 7
+[components]
+Mote = { steps = 0.0, cache = 0.0, restored = 0.0 }

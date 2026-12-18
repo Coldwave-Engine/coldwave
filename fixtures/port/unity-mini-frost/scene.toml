@@ -1,0 +1,42 @@
+# Converted from Unity (Assets/Scenes/Level.unity) by port-from-unity/unity_scene.py.
+# 1 Unity unit = 18 units. Edit freely.
+
+["Main Camera"]
+Transform = { x = 0, y = 0 }
+Camera = { zoom = 1 }
+Tags = { list = "MainCamera" }
+
+[Hero]
+Transform = { x = -36, y = -18 }
+Sprite = { image = "Assets/Art/hero.png", w = 18, h = 18, flip_x = true, layer = 5 }
+Body = { kind = "dynamic", fixed = true }
+Collider = { shape = "capsule", w = 10.8, h = 16.2, layer = 2 }
+Tags = { list = "Player" }
+Hero = { speed = 6.0 }
+
+[Feet]
+Transform = { x = 0, y = -9 }
+Parent = { of = "Hero" }
+Opacity = { alpha = 0 }
+
+[Ground]
+Transform = { x = 0, y = -63 }
+Sprite = { image = "Assets/Art/tiles.png", src_x = 0, src_y = 0, src_w = 256, src_h = 16, w = 288, h = 18, tint = 0xcccccc }
+Collider = { shape = "box", w = 288, h = 18, layer = 4 }
+Repeat = {}
+
+["Crate A"]
+Transform = { x = 36, y = 18 }
+Pivot = { x = 0, y = -9 }
+Sprite = { image = "Assets/Art/tiles.png", src_x = 16, src_y = 0, src_w = 16, src_h = 16, w = 18, h = 18, layer = 2 }
+Body = { kind = "dynamic" }
+Collider = { shape = "box", w = 18, h = 18 }
+Tags = { list = "Pushable" }
+
+[Crate]
+Transform = { x = 54, y = 0 }
+Pivot = { x = 0, y = -9 }
+Sprite = { image = "Assets/Art/tiles.png", src_x = 16, src_y = 0, src_w = 16, src_h = 16, w = 18, h = 18, layer = 3 }
+Body = { kind = "dynamic" }
+Collider = { shape = "box", w = 18, h = 18 }
+Tags = { list = "Pushable" }

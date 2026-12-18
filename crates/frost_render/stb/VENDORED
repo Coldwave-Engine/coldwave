@@ -1,0 +1,19 @@
+stb_truetype, by Sean Barrett and contributors. Public domain or MIT, as you prefer: see
+LICENSE in this folder (the engine takes it under MIT).
+
+Source:   https://github.com/nothings/stb
+File:     stb_truetype.h, v1.28
+Commit:   6b5799bae8a1fe3792691ef4b72ae26434c3e799 (the file last changed in 9f755b60)
+Git blob: ff5d70ce57a504ee62184b5f13d9f3472561b564
+
+What is here: that one file and the repository's LICENSE, byte for byte. Nothing else of
+the repository is. ../build.rs compiles ../src/ttf.c, the only code that includes it.
+
+Its own first lines say: no security guarantee, do not use it on untrusted font files.
+The engine therefore reads only fonts a game's project file names, which ship with the
+game like its scripts; nothing a player supplies is ever given to it.
+
+To move to another version: replace stb_truetype.h, update the lines above, and run the
+crate's tests and the parity test (native against both web builds). A new version may
+change a glyph's pixels, so the recorded pictures of a game with fonts move with it:
+that is a maintainer's change.

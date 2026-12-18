@@ -1,0 +1,30 @@
+# The field's middle is the origin, the hill's top 2.5 metres up there. The car starts on
+# the flat at x = -24, its front towards +x, and drives over the top. The camera stands
+# off to the side, up, looking at the hill.
+
+[camera]
+Transform = { x = 0, y = 7, z = 34, turn = { x = -10 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 15.5, turn = -40 }
+
+[tally]
+Tally = {}
+
+[field]
+Transform = {}
+Ground = { file = "art/hill.ground.toml" }
+Collider = { shape = "ground" }
+
+[car]
+Transform = { x = -24, y = 0.9, turn = { y = 90 } }
+Collider = { w = 1.8, h = 0.6, d = 4, density = 280 }
+Body = {}
+Vehicle = {}
+
+# The car's body as drawn: a box the collider's size, under the car.
+[body]
+Transform = { y = -0.3, sx = 1.8, sy = 0.6, sz = 4 }
+Parent = { of = "car" }
+Mesh = { file = "art/crate.gltf", tint = 0xff004d }

@@ -1,0 +1,24 @@
+# The engine's own font in a picture half the size its interface is designed for: a
+# window 480 by 270 with `[ui] fit = 540`, so a text of size 2 is drawn one picture pixel
+# to a font pixel. Its letters are moved onto whole pixels, wherever the text was put (an
+# odd place is half a pixel in), so every stroke is drawn once: none dropped, none twice.
+# The second and third lines are the same words one design unit along and one down.
+# Sizes 3 and 4 (a pixel and a half, and two) are beside them. Size 1 is half a picture
+# pixel to a font pixel, which no picture can hold: the last line shows what is left of it.
+#
+#   frost run --headless --steps 1 --shot halftext.png fixtures/halftext/game.toml
+
+scene = "scene.toml"
+seed = 1
+shots = [{ name = "halftext", step = 1 }]
+replay = { steps = 1, checksum = "603e4c7457e08a39", engine = "0.0.1 r302" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [480, 270]
+background = 0x141820
+
+[ui]
+fit = 540

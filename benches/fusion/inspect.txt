@@ -1,0 +1,19 @@
+Fusion compiles integrate.cs, bounds.cs, branchy.cs, nested.cs, table.cs, text.cs, maths.cs, fill.cs, arrays.cs, vectors.cs, sums.cs: a module of 46,489 bytes; 13 of 18 loops over rows go four rows at a time.
+  arrays.cs:14    arrays_step     four rows at a time
+  arrays.cs:19    arrays_step     four rows at a time
+  arrays.cs:26    arrays_step     four rows at a time, on threads in chunks of 4,096 rows
+  bounds.cs:8     bounds_step     four rows at a time, on threads in chunks of 4,096 rows
+  branchy.cs:10   branchy_step    four rows at a time, on threads in chunks of 4,096 rows
+  fill.cs:14      fill_step       four rows at a time
+  integrate.cs:8  integrate_step  four rows at a time, on threads in chunks of 4,096 rows
+  maths.cs:11     swung_step      four rows at a time
+  nested.cs:10    nested_step     one row at a time: a loop inside it
+  nested.cs:14    nested_step     four rows at a time
+  sums.cs:14      sums_step       written by hand with vectors, four rows at a time
+  sums.cs:16      sums_step       four rows at a time
+  table.cs:13     squares_step    one row at a time: it calls a method that gives back or changes more than a number of the row
+  table.cs:20     squares_step    one row at a time: `squares` is a struct, an object or an array, which has no lanes
+  text.cs:14      lines_step      one row at a time: it calls a method that gives back or changes more than a number of the row
+  text.cs:23      lines_step      one row at a time: `mark` is carried from one row to the next
+  vectors.cs:14   vectors_step    written by hand with vectors, four rows at a time
+  vectors.cs:27   vectors_step    four rows at a time, on threads in chunks of 4,096 rows

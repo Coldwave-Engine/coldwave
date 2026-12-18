@@ -1,0 +1,14 @@
+# A number's bits, read the same on every machine (`nans.cs`, README.md). Fusion has it
+# whole. The tests hold its run, step by step, to `frost run`'s: compiled ahead of time for
+# a desktop (`crates/frost_cli/tests/csharp_aot.rs`), as Fusion's machine code, also as
+# x86-64 (`tests/fusion_native.rs`), and in a browser as .NET and as Fusion's module
+# (`tests/web_csharp.rs`).
+#
+#   frost run --headless --steps 60 --state fixtures/csharp/nans/game.toml
+scene = "scene.toml"
+scripts = ["nans.cs"]
+seed = 47
+replay = { steps = 60, checksum = "60600cad7d1992b2", engine = "0.0.1 r474" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []

@@ -1,0 +1,162 @@
+//! What each kind of browser downloads from a folder `frost export web` wrote, and the
+//! lines that say it.
+
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+
+use flate2::write::GzEncoder;
+use flate2::Compression;
+
+use super::{build_of, Download, BUILDS, THREADED};
+use crate::run::RunError;
+
+/// What each kind of browser downloads from an exported folder, the two plain builds and
+/// then the two threaded ones when the folder has them: the page (with `page`),
+/// one build of the player, for a game in C# .NET's runtime and the scripts beside it
+/// (`dotnet/_framework/`), and everything under `game/`.
+pub(crate) fn measure(out: &Path, page: bool) -> Result<Vec<Download>, RunError> {
+    let unread = |path: &Path| {
+        let path = path.to_owned();
+        move |error: std::io::Error| {
+            RunError::Game(frost_remote::RemoteError::Read { path, reason: error.to_string() })
+        }
+    };
+    let mut game = Vec::new();
+    let mut folders = vec!["game".to_owned()];
+    while let Some(folder) = folders.pop() {
+        let entries = fs::read_dir(out.join(&folder)).map_err(unread(&out.join(&folder)))?;
+        for entry in entries.flatten() {
+            let path = format!("{folder}/{}", entry.file_name().to_string_lossy());
+            // Source notes and terms go along with `[export] credits = "full"`; the page
+            // fetches only the files the game loads, so they are no part of a download.
+            let noted = path.ends_with(".from.toml") || path.ends_with(".terms.txt");
+            // Nor is a file written again packed beside itself (`--compressed`).
+            let packed = super::packed::ENDINGS
+                .iter()
+                .any(|ending| path.strip_suffix(ending).is_some_and(|plain| out.join(plain).is_file()));
+            let noted = noted || packed;
+            match entry.path().is_dir() {
+                true => folders.push(path),
+                false if noted => {}
+                false => game.push(path),
+            }
+        }
+    }
+    game.sort();
+    // .NET's files, when the game has them: every one is fetched before the first step.
+    let framework = out.join("dotnet/_framework");
+    let mut dotnet: Vec<String> = (fs::read_dir(&framework).into_iter().flatten().flatten())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.ends_with(".br") && !name.ends_with(".gz"))
+        .map(|name| format!("dotnet/_framework/{name}"))
+        .collect();
+    dotnet.sort();
+
+    let mut downloads = Vec::new();
+    let threaded = THREADED.iter().filter(|build| out.join(build.folder).is_dir());
+    for build in BUILDS.iter().chain(threaded) {
+        // The player's two files, whatever the export named them.
+        let folder = out.join(build.folder);
+        let entries = fs::read_dir(&folder).map_err(unread(&folder))?.flatten();
+        let mut player: Vec<String> = entries
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".js") || name.ends_with(".wasm"))
+            .map(|name| format!("{}/{name}", build.folder))
+            .collect();
+        player.sort();
+        let mut files = Vec::new();
+        let page = page.then(|| "index.html".to_owned());
+        for path in page.into_iter().chain(player).chain(dotnet.iter().cloned()).chain(game.iter().cloned()) {
+            let bytes = fs::read(out.join(&path)).map_err(unread(&out.join(&path)))?;
+            files.push((path, bytes.len() as u64, gzip(&bytes)));
+        }
+        downloads.push(Download { build: build.folder, files });
+    }
+    Ok(downloads)
+}
+
+/// The size of `bytes` compressed with gzip at its best level, as a web host would.
+pub(crate) fn gzip(bytes: &[u8]) -> u64 {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    let done = encoder.write_all(bytes).and_then(|()| encoder.finish());
+    done.expect("compressing into memory cannot fail").len() as u64
+}
+
+/// Whether the export says everything it did (`--verbose`): which player it took and
+/// why, every file with its size, the licences and what the game's files cost. Without
+/// it, one line says what was made, where and how large, and `frost dev --web`, which
+/// exports to serve, says nothing of it.
+pub(crate) static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Says `line` on standard error when the export was asked to say everything ([`VERBOSE`]).
+pub(crate) fn tell(line: String) {
+    if verbose() {
+        eprintln!("{line}");
+    }
+}
+
+/// A size as a person reads it: `1.5 MB`, `640 KB`.
+pub(crate) fn size(bytes: u64) -> String {
+    match bytes {
+        0..1_000_000 => format!("{} KB", bytes.div_ceil(1_000)),
+        _ => format!("{:.1} MB", bytes as f64 / 1_000_000.0),
+    }
+}
+
+/// Whether the export was asked to say everything ([`VERBOSE`]).
+pub(crate) fn verbose() -> bool {
+    VERBOSE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What a browser downloads, in the words of the one line an export prints without
+/// `--verbose`: gzip's sizes, which is what a web host sends.
+pub(crate) fn briefly(downloads: &[Download]) -> String {
+    let gzipped = |build: &str| downloads.iter().find(|d| d.build == build).map(|d| size(d.total().1));
+    match (gzipped("gpu"), gzipped("gl")) {
+        (Some(gpu), Some(gl)) => {
+            format!(": a web page a browser downloads in {gpu} ({gl} where it has no WebGPU)")
+        }
+        (Some(one), None) | (None, Some(one)) => format!(": a web page a browser downloads in {one}"),
+        (None, None) => String::new(),
+    }
+}
+
+/// A desktop or phone export's folder: its size as a person reads it, and the lines
+/// `--verbose` prints, each file with its bytes.
+pub(crate) fn folder(files: &[(String, u64)]) -> (String, String) {
+    let total: u64 = files.iter().map(|(_, bytes)| bytes).sum();
+    let mut lines = format!("the folder is {} bytes:", grouped(total));
+    for (path, bytes) in files {
+        lines += &format!("\n  {path:<24} {:>11}", grouped(*bytes));
+    }
+    (size(total), lines)
+}
+
+/// The sizes as the lines `frost export` prints.
+pub(crate) fn report(downloads: &[Download]) -> String {
+    let mut text = String::new();
+    for download in downloads {
+        let build = build_of(download.build);
+        let (raw, gzip) = download.total();
+        text +=
+            &format!("{} downloads {} bytes, {} with gzip:\n", build.browser, grouped(raw), grouped(gzip));
+        for (path, raw, gzip) in &download.files {
+            text += &format!("  {path:<24} {:>11} {:>11}\n", grouped(*raw), grouped(*gzip));
+        }
+    }
+    text
+}
+
+/// A number with a comma between each three digits.
+pub(crate) fn grouped(number: u64) -> String {
+    let digits = number.to_string();
+    let mut out = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}

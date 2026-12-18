@@ -1,0 +1,4 @@
+scene = "scene.toml"
+scripts = ["toomuch.cs"]
+[components]
+Mote = { seen = 0.0 }

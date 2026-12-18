@@ -1,0 +1,22 @@
+# The animation guide's game: a clip that plays a walk from a sheet and sends an event on
+# each footfall, tweens that carry a thing and fade a banner in, and specks from an
+# Emitter on each footfall. The script decides when; the animation stage moves things.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 180 --state game.toml
+scene = "scene.toml"
+scripts = ["walk.luau"]
+seed = 1
+replay = { steps = 180, checksum = "fdc8b0822819e33f", engine = "0.0.1 r280" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+# Four frames of 16 by 16 pixels from the left of hero.png, ten a second. Frames 1 and
+# 3 send `footstep` about the thing as they come up.
+[clips]
+walk = { image = "hero.png", frame = [16, 16], count = 4, fps = 10, events = [{ frame = 1, name = "footstep" }, { frame = 3, name = "footstep" }] }
+
+[window]
+size = [320, 180]
+background = 0x1b2030

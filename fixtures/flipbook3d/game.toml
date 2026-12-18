@@ -1,0 +1,29 @@
+# 3D specks with pictures: a fireball that is a game's model whose uvs cover one cell of a
+# sheet of eight (`cells_across = 4`, `cells_down = 2`; art/puff.gltf and art/puff.png, made
+# by art/make.py); smoke that is the engine's speck square painted with the same sheet
+# (`image`), turning (`spin`); puffs that play a project clip of its first row (`clip`);
+# and sparks with trails. Each shows the cell its life has come to. Held natively and in
+# both web builds to the lit bound.
+#
+#   frost run --headless --steps 90 --shot flipbook3d.png fixtures/flipbook3d/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["fire.luau"]
+shots = [{ name = "burning", step = 60 }, { name = "later", step = 90 }]
+replay = { steps = 120, checksum = "fbd1749c4108bc60", engine = "0.5.0 r512" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 150],
+]
+
+[clips]
+puff = { image = "art/puff.png", frame = [16, 16], count = 4, fps = 5, loop = false }
+
+[window]
+size = [320, 180]
+background = 0x101420

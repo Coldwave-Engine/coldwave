@@ -1,0 +1,45 @@
+# Duel for four: each side of the court is a player's, with no walls. A ball out of
+# the court on any side is served again from the middle.
+
+[paddle_0]
+Transform = { x = 24, y = 180 }
+Rect = { w = 10, h = 64, color = 0x29adff, layer = 2 }
+Collider = { w = 10, h = 64, friction = 0, bounce = 1 }
+Body = { kind = "kinematic" }
+Paddle = { player = 0 }
+
+[paddle_1]
+Transform = { x = 616, y = 180 }
+Rect = { w = 10, h = 64, color = 0xff004d, layer = 2 }
+Collider = { w = 10, h = 64, friction = 0, bounce = 1 }
+Body = { kind = "kinematic" }
+Paddle = { player = 1 }
+
+[paddle_2]
+Transform = { x = 320, y = 12 }
+Rect = { w = 64, h = 10, color = 0x00e436, layer = 2 }
+Collider = { w = 64, h = 10, friction = 0, bounce = 1 }
+Body = { kind = "kinematic" }
+Paddle = { player = 2, across = true }
+
+[paddle_3]
+Transform = { x = 320, y = 348 }
+Rect = { w = 64, h = 10, color = 0xffec27, layer = 2 }
+Collider = { w = 64, h = 10, friction = 0, bounce = 1 }
+Body = { kind = "kinematic" }
+Paddle = { player = 3, across = true }
+
+[crate]
+Transform = { x = 320, y = 180 }
+Rect = { w = 36, h = 36, color = 0xd9b98a, layer = 2 }
+Collider = { w = 36, h = 36, friction = 0.2, bounce = 0.5, density = 2 }
+Body = { gravity = 0, damping = 1.5 }
+
+[ball]
+Transform = { x = 320, y = 290 }
+Rect = { w = 10, h = 10, color = 0xeceae6, layer = 3 }
+Collider = { shape = "circle", w = 10, friction = 0, bounce = 1, density = 0.5 }
+Body = { gravity = 0, fixed = true, bullet = true, vx = -240, vy = -90 }
+
+[match]
+Match = {}

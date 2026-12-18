@@ -1,0 +1,27 @@
+# 2D lights (`Light` in a 2D game): a lamp, a torch's cone and a dim night lighting a tile
+# floor, a crate and a barrel; a title on a layer no light names, drawn as it is.
+# pixel.toml is the same yard drawn pixel-perfect, lit at the frame's pixels.
+# make.py draws the pictures.
+#
+#   frost run --headless --steps 240 --shot lights2d.png fixtures/lights2d/game.toml
+
+scene = "scene.toml"
+scripts = ["lights.luau"]
+replay = { steps = 240, checksum = "dbb6d2c4ef1c3494", engine = "0.5.0 r559" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 2160],
+]
+shots = [
+    { name = "step_1", step = 1 },
+    { name = "step_120", step = 120 },
+    { name = "step_240", step = 240 },
+]
+
+[window]
+size = [320, 192]
+background = 0x101018

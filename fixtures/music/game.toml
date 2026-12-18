@@ -1,0 +1,21 @@
+# Music: the fixture for Ogg Vorbis sounds and for holding the music, letting it go on,
+# fading its own volume and fading it out to a stop, with sounds played over it. Nothing is drawn but a line of text.
+#
+#   frost run --headless --steps 60 --sounds fixtures/music/game.toml
+
+scene = "scene.toml"
+scripts = ["music.luau"]
+# theme.ogg is eleven seconds, so it is decoded as it plays; tune.ogg is one second and
+# is decoded whole when the game loads. make.py says where they come from.
+sounds = ["theme.ogg", "tune.ogg", "blip.wav"]
+# The frame the game is judged by, kept in shots/. `frost check --shots` takes it again.
+shots = [{ name = "full", step = 60 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 60, checksum = "499a5e16cb83ca77" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c

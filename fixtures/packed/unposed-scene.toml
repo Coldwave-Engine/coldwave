@@ -1,0 +1,19 @@
+[camera]
+Transform = { x = 0, y = 1.1, z = 3.4, turn = { x = -6 } }
+Camera = { fov = 50 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.45 }
+
+[sun]
+Transform = { turn = { y = 35, x = -50 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 0.8, shadows = true, range = 4 }
+
+[unposed]
+Transform = { x = -0.7, turn = { y = 20 } }
+Mesh = { file = "art/figure.glb" }
+
+[rest]
+Transform = { x = 0.7, turn = { y = 20 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "" }

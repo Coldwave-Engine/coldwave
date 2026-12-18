@@ -1,0 +1,14 @@
+# A square that walks and jumps, a floor, and a lamp the pause button lights.
+
+[hero]
+Transform = { x = 80, y = 40 }
+Rect = { w = 16, h = 16, color = 0x5d8cff, layer = 3 }
+
+[floor]
+Transform = { x = 160, y = 16 }
+Rect = { w = 320, h = 16, color = 0x2a2d38, layer = 0 }
+
+[lamp]
+Transform = { x = 304, y = 144 }
+Rect = { w = 8, h = 8, color = 0xffc63d, layer = 2 }
+Opacity = { alpha = 0.25 }

@@ -1,0 +1,36 @@
+# Stress: 3D particles, the specks small teams ship. A yard of a floor, walls and posts
+# with eight emitters in it: smoke painted with a sheet of eight cells (fixtures/soft3d's
+# art/smoke.png) that covers what is behind it and fades out before the floor and the
+# walls (`depth_fade`), dust of plain round specks that covers too, and sparks that add
+# their light. `tuning.specks` is how many are alive at once once the first lives are
+# over: 10,000 (the bench takes `--set tuning.specks=1000`, or up to 16,384, the most a
+# game has). The camera circles. What is measured is a frame of specks: working them out,
+# putting them in order (farthest first, since smoke covers), drawing them (one instanced
+# draw a picture and a thousand specks) and fading them where they meet a surface.
+#
+#   frost bench --draw stress/specks/game.toml
+#   frost bench --draw --set tuning.specks=1000 stress/specks/game.toml
+#   python3 -I scripts/scoreboard --rows draw3d_specks
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["specks.luau"]
+seed = 1
+replay = { steps = 300, checksum = "f57318f0d3106b3c", engine = "0.5.0 r566" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "0cd6218eee14a3f4"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1792], [300, 2100],
+]
+
+[tuning]
+specks = { value = 10000, min = 8, max = 16384 }
+
+[window]
+size = [960, 540]
+background = 0x1a2230

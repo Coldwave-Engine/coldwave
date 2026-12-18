@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""pause: a press of `pause` stops everything, a second goes on; nothing else changed."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+def verdict(engine, project, start):
+    run = bench.play(engine, project, bench.load_probe("pause"))
+    names = ["hero.x", "lift.x", "state:elapsed"]
+    held = run[22:82]
+    for n in names:
+        if len({round(r[n], 3) for r in held}) != 1:
+            return False, "while paused, %s went from %s to %s" % (n, held[0][n], held[-1][n])
+    if run[-1]["hero.x"] < held[-1]["hero.x"] + 60:
+        return False, "after the second press the hero did not run on (x %.1f to %.1f)" % (held[-1]["hero.x"], run[-1]["hero.x"])
+    differs = bench.same(bench.play(engine, project, bench.load_probe("coins")), bench.play(engine, start(), bench.load_probe("coins")), ["hero.x", "hero.y", "state:score"])
+    if differs:
+        return False, "the game changed when not paused: " + differs
+    return True, "paused for 60 steps with right held: nothing moved, elapsed held at %s; then on" % held[0]["state:elapsed"]
+
+bench.main(verdict)

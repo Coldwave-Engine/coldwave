@@ -1,0 +1,55 @@
+[title]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 1, dy = -64 }
+Text = { text = "COLDWAVE / INTERFACE", size = 2, color = 0xf8d797 }
+
+[panel]
+Transform = {}
+Screen = {}
+Node = { w = 640, h = 360 }
+Anchor = {}
+Sprite = { image = "panel.png", w = 640, h = 360, layer = 1 }
+Slice = { left = 4, right = 4, top = 4, bottom = 4 }
+
+[heading]
+Transform = {}
+Screen = {}
+Node = { parent = "panel" }
+Anchor = { y = 1, dy = -48 }
+Text = { text = "One style, every screen", color = 0xffffff, layer = 2 }
+Font = { style = "body" }
+
+[wrapped]
+Transform = {}
+Screen = {}
+Node = { parent = "panel" }
+Anchor = { dy = 30 }
+Text = { text = "A long description wraps within the same design width at either resolution.", color = 0xffffff, layer = 2 }
+Font = { style = "body" }
+Wrap = { w = 480 }
+
+[short]
+Transform = {}
+Screen = {}
+Node = { parent = "panel" }
+Anchor = { dy = -65 }
+Text = { text = "This long label ends with an ellipsis and keeps its height.", color = 0xf8d797, layer = 2 }
+Font = { style = "body" }
+Wrap = { w = 480, ellipsis = true }
+
+[ring]
+Transform = {}
+Screen = {}
+Node = { w = 48, h = 48 }
+Anchor = { x = 0, y = 0, dx = 72, dy = 72 }
+Shape = { kind = "ring", w = 48, h = 48, width = 4, dash = 8, color = 0xf8d797 }
+
+[hint]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 0, dy = 60 }
+Text = { text = "", color = 0xffffff }
+Font = { style = "body" }

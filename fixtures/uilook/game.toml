@@ -1,0 +1,51 @@
+# How a box looks and how text drawn larger than its style stays sharp: the fixture for
+# `Corners`, `Border`, `Halo` (a shadow, a glow, an inset shadow and a focus ring) and
+# `Gradient`, and for text in styles kept as fields. A HUD, a settings panel and an
+# inventory of cards in a view whose corners are rounded; a recording walks the focus
+# through them, the node with the focus wearing its ring. `make.py` writes the scene and
+# the pictures. `big.toml` is this game at twice the frame, `phone.toml` on a phone's.
+#
+#   frost run --headless --steps 150 --shot uilook.png fixtures/uilook/game.toml
+
+title = "uilook"
+scene = "scene.toml"
+replay = { steps = 150, checksum = "497068361fe3211b", engine = "0.5.0 r518" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [150, 477],
+]
+scripts = ["main.luau"]
+shots = [{ name = "start", step = 4 }, { name = "settings", step = 46 }, { name = "cards", step = 150 }]
+
+[window]
+size = [640, 360]
+background = 0x0b0d12
+
+[input]
+actions = ["move_x", "move_y", "accept", "back"]
+recording = "walk.toml"
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, { negative = "PadLeft", positive = "PadRight" }]
+move_y = [{ negative = "Down", positive = "Up" }, { negative = "PadDown", positive = "PadUp" }]
+accept = ["Enter", "Space", "PadA"]
+back = ["Escape", "PadB"]
+
+# The interface is laid out in a frame 360 high, whatever the frame's pixels.
+[ui]
+x = "move_x"
+y = "move_y"
+accept = "accept"
+back = "back"
+start = "music"
+fit = 360
+
+# Fraunces (fonts/OFL.txt), kept as distance fields.
+[fonts]
+body = { files = ["fonts/Fraunces-Text.ttf"], size = 13, field = 6 }
+small = { files = ["fonts/Fraunces-Text.ttf"], size = 11, field = 6 }
+title = { files = ["fonts/Fraunces-Display.ttf"], size = 22, field = 6 }

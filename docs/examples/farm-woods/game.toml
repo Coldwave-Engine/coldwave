@@ -1,0 +1,72 @@
+# The wood beyond the farm, from the air at the end of the day: nine thousand trees on the
+# hills of a winding valley, a column of three hundred soldiers marching up its road, a
+# herd of horses running in the meadow and sheep on the slopes. woods.luau makes them all
+# as the game loads, from the game's seed. Things of one model are drawn together in one
+# draw however many there are, and walkers at the same moment of the same clip share one
+# pose, so the count is the wood's, not the frame's. Every walker is a capsule the
+# physics walks on the ground, and the trees by the road are solid. Models: Quaternius (CC0), each with
+# its source note in art/; art/make.py writes the ground.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 240 --shot woods.png game.toml
+#   frost bench --draw game.toml
+
+title = "The wood"
+space = "3d"
+scene = "vale.toml"
+scripts = ["woods.luau"]
+libraries = ["walk.luau"]
+seed = 21
+models = [
+    "art/CommonTree_1.glb", "art/CommonTree_2.glb", "art/CommonTree_3.glb", "art/CommonTree_4.glb",
+    "art/CommonTree_5.glb", "art/BirchTree_1.glb", "art/BirchTree_2.glb",
+    "art/PineTree_1.glb", "art/PineTree_2.glb", "art/PineTree_3.glb", "art/PineTree_4.glb", "art/PineTree_5.glb",
+    "art/CommonTree_Autumn_2.glb", "art/BirchTree_Autumn_1.glb", "art/Bush_1.glb", "art/Rock_Moss_4.glb",
+    "art/KnightCharacter.glb", "art/Horse.glb", "art/Sheep.glb", "capsule", "sphere", "cylinder", "box",
+]
+shots = [{ name = "valley", step = 120 }, { name = "column", step = 420 }]
+replay = { steps = 480, checksum = "cdc409c8f6939933", engine = "0.0.1 r484" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "97b1a29c48cfbf9f"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 6612490], [480, 12395946],
+]
+
+[window]
+size = [960, 540]
+background = 0x000000
+
+[components]
+# One of the column: its place along the road and across it.
+Soldier = { n = 0, along = 0.0, across = 0.0 }
+# One of the herd: how far out it runs round the meadow, and how far round it has come.
+Runner = { n = 0, reach = 20.0, around = 0.0 }
+
+# The ground is solid, and so is every tree that stands near the road, the meadow or the
+# flock (its trunk a cylinder), each bush and stone by the road and each sheep. The
+# soldiers and the horses are capsules the physics walks (`Mover`): they stand on the
+# ground as it rises and falls, and nothing of them goes through a trunk.
+[physics]
+
+# 1 draws every collider as a see-through shape; 2 does so from straight above; 3 and 4
+# put the camera low beside a walker's feet.
+[tuning]
+proof = 0
+
+[render]
+msaa = 4
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, lit = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 1.0 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "lit", strength = 0.6 },
+    { name = "present", effect = "aces", read = ["lit"], strength = 1.25 },
+    { name = "ui", draw = "layers" },
+]

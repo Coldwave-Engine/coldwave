@@ -1,0 +1,29 @@
+scene = "scene.toml"
+scripts = ["main.luau"]
+images = ["art/boid.png"]
+seed = 23
+replay = { steps = 360, checksum = "a2245aefd06c65de", engine = "0.0.1 r262" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "bfb18067c30b1a39"],
+]
+shots = [{ name = "flock", step = 300 }]
+
+[window]
+size = [960, 540]
+background = 0x101b2b
+
+[tuning]
+count = { value = 64, min = 1, max = 2048, step = 64 }
+
+[components]
+Boid = { vx = 0.0, vy = 0.0 }
+
+[input]
+actions = ["gather", "reset"]
+recording = [{ steps = 89 }, { steps = 60, gather = 1 }]
+
+[input.keys]
+gather = ["Space", "MouseLeft"]
+reset = "R"

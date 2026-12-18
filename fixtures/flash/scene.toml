@@ -1,0 +1,21 @@
+# Two wardens, the right one able to flash.
+
+[camera]
+Transform = { x = 0, y = 0.2, z = 4 }
+Camera = { fov = 40 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = 30, x = -35 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 0.9 }
+
+[calm]
+Transform = { x = -1, y = 0 }
+Mesh = { file = "art/warden.gltf" }
+
+[flashing]
+Transform = { x = 1, y = 0 }
+Mesh = { file = "art/warden.gltf" }
+Emission = { color = 0xff5030 }

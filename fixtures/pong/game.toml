@@ -1,0 +1,124 @@
+# Two-player Pong. Player 0 is the left paddle (W and S), player 1
+# the right one (Up and Down). First to five points wins.
+#
+#   frost run --headless --steps 2124 --shot end.png fixtures/pong/game.toml
+#   frost run --headless --steps 2124 --sounds fixtures/pong/game.toml
+#   frost dev fixtures/pong/game.toml
+#   frost serve fixtures/pong/game.toml --port 0
+
+# The game's name, on its window and its exported program, and what its saves are kept
+# under on a player's machine (`frost new` makes the id from the new game's folder name).
+title = "Pong"
+id = "com.example.pong"
+
+scene = "court.toml"
+scripts = ["pong.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "rally", step = 300 }, { name = "won", step = 2124 }]
+# Made by sounds/make.py. Sound is output only: the checksum is the same without it.
+sounds = ["sounds/hit.wav", "sounds/wall.wav", "sounds/point.wav", "sounds/win.wav"]
+seed = 7
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 2124, checksum = "6647a5b3f2657606", engine = "0.0.1 r423" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "bf6f4ea8d14fdbc1"], [512, "cf404c87778dff10"], [768, "58df5c65caed47b1"],
+    [1024, "b4411d163418bb35"], [1280, "059e1804597a2af9"], [1536, "3235bd5f57c76de1"],
+    [1792, "1a6ee64efe600fc7"], [2048, "5075503676b1ac57"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 45211], [512, 86610], [768, 129172], [1024, 170602],
+    [1280, 212001], [1536, 253400], [1792, 295336], [2048, 337357],
+    [2124, 348885],
+]
+
+[window]
+size = [960, 540]
+background = 0x0a0c16
+
+# Bright things bleed a soft light: the paddles, the ball, its trail and the sparks.
+[render]
+# A threshold of 0.5 or 0.75 and a strength of 1 or 2 keep the bloom's sums exact. Its
+# last step reads between pixels, which a browser may round a level apart; Breaker's
+# bloom.wgsl does the whole of it in whole numbers.
+bloom = { threshold = 0.5, strength = 2 }
+
+[components]
+Paddle = { player = 0 }
+# dx, dy: unit direction of travel. rally: paddle hits since the serve.
+Ball = { dx = 0.0, dy = 0.0, rally = 0 }
+# The score lives in the world so that the protocol can read it (world.get match).
+# winner is -1 until a player reaches 5. serve_in counts steps down to the next serve;
+# serve_to is the player the ball will be served toward.
+Match = { score0 = 0, score1 = 0, winner = -1, serve_in = 45, serve_to = -1 }
+
+[input]
+actions = ["move"]
+players = 2
+# A whole match, played by two bots over the protocol and saved with input.history:
+# 2124 steps (35 seconds); the left paddle wins 5 to 1. `frost run` replays it.
+recording = [
+    { steps = 60 },
+    { steps = 12, move = -1 },
+    { steps = 12 },
+    { steps = 12, move = -1 },
+    { steps = 12 },
+    { steps = 12, move = -1 },
+    { steps = 276 },
+    { steps = 60, move = 1 },
+    { steps = 24 },
+    { steps = 12, move = -1 },
+    { steps = 12 },
+    { steps = 12, move = -1 },
+    { steps = 144 },
+    { steps = 36, move = 1 },
+    { steps = 12 },
+    { steps = 60, move = -1 },
+    { steps = 12 },
+    { steps = 12, move = -1 },
+    { steps = 228 },
+    { steps = 72, move = 1 },
+    { steps = 24 },
+    { steps = 36, move = -1 },
+    { steps = 12 },
+    { steps = 12, move = -1 },
+    { steps = 48 },
+    { steps = 12, move = 1 },
+    { steps = 288 },
+    { steps = 12, move = -1 },
+    { steps = 408 },
+    { steps = 12, move = -1 },
+    { steps = 24 },
+    { steps = 12, move = -1 },
+    { steps = 132 },
+    { player = 1, steps = 252 },
+    { player = 1, steps = 24, move = 1 },
+    { player = 1, steps = 12, move = -1 },
+    { player = 1, steps = 84 },
+    { player = 1, steps = 12, move = 1 },
+    { player = 1, steps = 264 },
+    { player = 1, steps = 12, move = -1 },
+    { player = 1, steps = 240 },
+    { player = 1, steps = 24, move = -1 },
+    { player = 1, steps = 84 },
+    { player = 1, steps = 12, move = 1 },
+    { player = 1, steps = 372 },
+    { player = 1, steps = 24, move = -1 },
+    { player = 1, steps = 96 },
+    { player = 1, steps = 12, move = 1 },
+    { player = 1, steps = 228 },
+    { player = 1, steps = 24, move = 1 },
+    { player = 1, steps = 84 },
+    { player = 1, steps = 12, move = -1 },
+    { player = 1, steps = 228 },
+    { player = 1, steps = 24, move = -1 },
+]
+
+[input.keys]
+move = [
+    { negative = "S", positive = "W" },
+    { player = 1, negative = "Down", positive = "Up" },
+]

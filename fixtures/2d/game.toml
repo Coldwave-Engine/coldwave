@@ -1,0 +1,45 @@
+# The first 2D fixture as a project: a scene, one Luau script, the game's components and
+# the recorded input that plays it. Nothing about this game is written in Rust.
+#
+# Run it with no window (the format is described in crates/frost_remote/src/project.rs):
+#   frost run --headless --steps 360 --shot demo.png fixtures/2d/game.toml
+
+scene = "demo.toml"
+scripts = ["demo.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "early", step = 150 }, { name = "end", step = 360 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 150, checksum = "561ca72350315e95" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[components]
+Player = { vy = 0.0, grounded = false }
+Solid = {}
+Note = {}
+
+[input]
+actions = ["move_x", "jump"]
+# Six seconds: run right, jump for the note in the air, jump onto the platform, jump off
+# it for the high note, land by the last one, walk back and hop up onto the platform.
+recording = [
+    { steps = 20 },
+    { steps = 55, move_x = 1.0 },
+    { steps = 2, move_x = 1.0, jump = 1.0 },
+    { steps = 44, move_x = 1.0 },
+    { steps = 2, move_x = 1.0, jump = 1.0 },
+    { steps = 33, move_x = 1.0 },
+    { steps = 2, move_x = 1.0, jump = 1.0 },
+    { steps = 58, move_x = 1.0 },
+    { steps = 30 },
+    { steps = 50, move_x = -1.0 },
+    { steps = 14 },
+    { steps = 2, jump = 1.0 },
+    { steps = 48 },
+]
+
+# The keys that play it in a window (`frost dev`): A and D run, Space jumps.
+[input.keys]
+move_x = { negative = "A", positive = "D" }
+jump = "Space"

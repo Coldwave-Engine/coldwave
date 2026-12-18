@@ -1,0 +1,32 @@
+# Converted from Defold (main/main.collection) by port-from-defold/defold_scene.py. Edit freely.
+title = "Mini Defold"
+scene = "scene.toml"
+scripts = ["main.luau"]
+# Played by `frost test`: still, then right past both coins.
+replay = { steps = 120, checksum = "4c7eb9297a0b422d", engine = "0.0.1 r289" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [{ name = "start", step = 1 }, { name = "coin", step = 100 }]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[physics]
+gravity = [0, -600]
+
+# One component for each script the source attached, with the values it was given.
+[components]
+# from main/hero.script
+Hero = { speed = 90.0, jump_speed = 240.0, lives = 3.0 }
+
+[input]
+recording = [{ steps = 10 }, { steps = 110, right = 1 }]
+actions = ["left", "right", "jump", "touch"]
+
+[input.keys]
+left = ["Left", "A"]
+right = ["Right", "D"]
+jump = "Space"
+touch = "MouseLeft"

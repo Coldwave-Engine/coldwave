@@ -1,0 +1,47 @@
+# The field: the camera stands at its middle looking along -z, a little up. The sky's path
+# is turned 70 degrees back about +y, so the sun sets ahead of the camera, left of the
+# house.
+
+[camera]
+Transform = { x = 0, y = 1.7, z = 8, turn = { x = 6 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 5, turn = -70 }
+
+[field]
+Transform = {}
+Mesh = { file = "art/field.gltf" }
+
+[house]
+Transform = { x = 3, z = -12, turn = { y = -15 } }
+Mesh = { file = "art/house.gltf" }
+
+[crate_a]
+Transform = { x = -2.5, z = -4, turn = { y = 20 } }
+Mesh = { file = "art/crate.gltf" }
+
+[crate_b]
+Transform = { x = -1.4, z = -4.6, turn = { y = -10 } }
+Mesh = { file = "art/crate.gltf" }
+
+[crate_c]
+Transform = { x = -2, y = 1.05, z = -4.3, turn = { y = 40 }, sx = 0.8, sy = 0.8, sz = 0.8 }
+Mesh = { file = "art/crate.gltf" }
+
+[pillar_a]
+Transform = { x = -7, z = -10 }
+Mesh = { file = "art/pillar.gltf" }
+
+[pillar_b]
+Transform = { x = -4, z = -16 }
+Mesh = { file = "art/pillar.gltf" }
+
+[pillar_c]
+Transform = { x = 9, z = -6 }
+Mesh = { file = "art/pillar.gltf" }
+
+[clock]
+Transform = { x = 12, y = 346 }
+Screen = {}
+Text = { text = "05:00", size = 2, color = 0xeceae6, align = 0, layer = 100 }

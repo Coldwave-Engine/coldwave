@@ -1,0 +1,47 @@
+# The 3D walkthrough's game: a lit room, a tower of crates with bodies, and a ball one
+# script sends into it. The recorded run is the tower falling the same way every time.
+#
+#   frost dev game.toml
+#   frost test game.toml
+# region project
+space = "3d"
+title = "Tumble"
+id = "com.example.tumble"
+scene = "room.toml"
+scripts = ["throw.luau"]
+seed = 1
+# endregion
+# region test
+replay = { steps = 240, checksum = "e5fbf414d95bff0a", engine = "0.0.1 r505" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 9602],
+]
+shots = [{ name = "standing", step = 30 }, { name = "rolling", step = 70 }, { name = "down", step = 240 }]
+# endregion
+
+# region settings
+[window]
+size = [960, 540]
+background = 0x101318
+
+[render]
+msaa = 4
+bloom = { threshold = 0.9, strength = 0.8 }
+
+[physics]
+
+[components]
+Crate = {}
+
+[input]
+actions = ["throw"]
+recording = [{ steps = 30 }, { steps = 1, throw = 1 }, { steps = 209 }]
+
+[input.keys]
+throw = ["Space", "PadA"]
+# endregion

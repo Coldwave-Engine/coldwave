@@ -1,0 +1,97 @@
+step	function step(dt) state.seconds = (state.seconds or 0) + dt end
+state	state.score = 0
+keeps_things	keeps_things({ "hero" }) -- at the script's top level
+on_restore	function on_restore() cache = nil end
+on_scene	function on_scene(name) state.hero = find("hero") end
+find	local hero = find("hero")
+get	local x = get(find("hero"), "Transform", "x")
+set	set(find("hero"), "Transform", "x", 40)
+has	if has(find("hero"), "Rect") then print("rectangle") end
+each	for _, e in each("Transform", "Rect") do set(e, "Rect", "color", 0xffffff) end
+spawn	local e = find("spark") or spawn({ name = "spark", Transform = { x = 40, y = 20 }, Rect = { w = 2, h = 2 } })
+despawn	local e = find("spark"); if e then despawn(e) end
+emit	local burst = emit(find("sparks"), 8)
+input.get	local move = input.get("move")
+input.held	local jumping = input.held("jump")
+input.just_pressed	if input.just_pressed("jump") then state.jumps = (state.jumps or 0) + 1 end
+input.just_released	if input.just_released("jump") then state.let_go = true end
+math.random	local die = math.random(1, 6)
+math.pow	local value = math.pow(2, 1.5)
+math.roundeven	local value = math.roundeven(2.5) -- 2
+bit32.mul	local word = bit32.mul(0xffffffff, 2)
+send	send("hit", find("hero"), 1)
+events	for _, event in events("hit") do print(event.entity, event.value) end
+sound.loop	state.hum = sound.loop("hum.wav", { volume = 0.3 }); state.hum:set{ pitch = 1.2 }; state.hum:stop()
+sound.play	sound.play("hit.wav", { volume = 0.5, pitch = 1 })
+sound.volume	sound.volume(0.8)
+sound.effects	sound.effects(0.5)
+sound.mono	sound.mono(true)
+music.play	music.play("theme.ogg", { volume = 0.5 })
+music.stop	music.stop(1)
+music.pause	music.pause()
+music.resume	music.resume()
+music.volume	music.volume(0.5, 1)
+net.host	net.host()
+net.join	net.join("127.0.0.1:4000")
+net.cancel	net.cancel()
+net.state	local status = net.state()
+net.player	local player = net.player()
+scene.load	scene.load("level2.toml")
+scene.name	local name = scene.name()
+tween	local t = tween(find("hero"), "Transform", "x", 100, 0.5, { ease = "out_quad" })
+timer	if not state.spawner then state.spawner = timer(2, "spawn", nil, { loop = true }) end
+play	play(find("hero"), "run")
+tagged	for _, foe in tagged("enemy") do despawn(foe) end
+frame.size	local width, height = frame.size()
+frame.safe	local left, right, top, bottom = frame.safe()
+frame.background	frame.background(0x101820)
+frame.fps	local asked = frame.fps(30)
+frame.scale	local asked = frame.scale(0.75)
+frame.tier	local tier = frame.tier()
+save.get	local profile = save.get("profile")
+save.set	save.set("profile", { best = 120 })
+save.delete	save.delete("profile")
+save.slots	local slots = save.slots()
+tuning	local jump = tuning.jump
+library	local kit = library("kit.luau")
+require	local kit = require("kit.luau")
+data	local level = data("levels/one.toml")
+print	print("score", state.score)
+place	place(find("hero"), 0, 1, 0, quat.turn(90, 0, 0))	3d
+placed	local x, y, z = placed(find("hero"))
+quat.turn	local x, y, z, w = quat.turn(90, 0, 0)
+quat.look	local x, y, z, w = quat.look(1, 0, 0)
+quat.mul	local x, y, z, w = quat.mul(0, 0, 0, 1, 0, 0, 0, 1)
+quat.slerp	local x, y, z, w = quat.slerp(0, 0, 0, 1, 0, 1, 0, 0, 0.5)
+quat.rotate	local x, y, z = quat.rotate(0, 0, 0, 1, 1, 0, 0)
+physics.wheels	local wheels = physics.wheels(find("car"))	3d
+physics.joint	local hinge = physics.joint(find("hero")) -- nil: the hero has no Joint	3d
+ground.at	local ground = ground.at(0, 0)
+mesh.make	mesh.make("tri", { points = { 0, 0, 0, 1, 0, 0, 0, 1, 0 }, triangles = { 1, 2, 3 } }) -- a Mesh with file = "tri" draws it	3d
+mesh.rewrite	mesh.make("tri", { points = { 0, 0, 0, 1, 0, 0, 0, 1, 0 }, triangles = { 1, 2, 3 } }); mesh.rewrite("tri", { 0, 0, 0, 1, 0, 0, 0, 2, 0 })	3d
+physics.linecast	local hit = physics.linecast(0, 100, 0, 0) -- 2D
+physics.raycast	local hit = physics.raycast(0, 100, 0, -1, 200) -- 2D: down 200 from (0, 100)
+physics.ray	local hit = physics.ray(0, 100, 0, 0) -- the name before physics.linecast (W0314)
+physics.cast	local hit = physics.cast(0, 100, 16, 16, 0, -50) -- 2D
+physics.overlap	local things = physics.overlap(40, 40, 16, 16) -- 2D
+physics.ground	local floor = physics.ground(find("hero"))
+physics.mass	local mass = physics.mass(find("crate"))
+physics.impulse	physics.impulse(find("crate"), 0, 10) -- 2D
+physics.force	physics.force(find("crate"), 0, 10) -- every step, 2D
+physics.pause	physics.pause(true)
+physics.paused	local paused = physics.paused()
+nav.request	state.asked = nav.request(40, 40, 600, 320)
+nav.path	state.asked = state.asked or nav.request(40, 40, 600, 320); local points, partial = nav.path(state.asked); if points then state.asked = nil end -- nil until found, then handed over once
+nav.cancel	local gone = nav.cancel(nav.request(40, 40, 600, 320)) -- true: the ask was there
+ui.focus	ui.focus(find("start"))
+ui.focused	local lit = ui.focused() == find("start")
+bone	local x, y, z, qx, qy, qz, qw = bone(find("hero"), "hand")	not run: needs a thing with a skinned `Mesh`
+screen.project	local x, y, depth = screen.project(find("camera"), 0, 1, 0)	3d
+screen.ray	local x, y, z, dx, dy, dz = screen.ray(find("camera"), input.get("aim_x"), -input.get("aim_y"))	3d
+stream.loaded	local ready = stream.loaded(32, 32)
+stream.hold	stream.hold(32, 32, true)	not run: needs a `[stream]` grid of cells
+ui.measure	local width, height = ui.measure("Hello", "body")
+input.keys	local labels = input.keys("jump")
+input.capture	input.capture(0, input.held("look")) -- hidden and held while the button is
+input.captured	if input.captured(0) then state.yaw = state.yaw - input.get("turn") * 0.25 end
+world.checksum	function step(dt) print(world.checksum()) end

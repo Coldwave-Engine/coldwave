@@ -1,0 +1,59 @@
+[package]
+name = "frost_cli"
+description = "Coldwave layer 5: the `frost` command."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "frost"
+path = "src/main.rs"
+
+# What `frost` is built without unless asked:
+#   dotnet  C# scripts, for trying out: a script whose name ends in `.cs`, compiled by the
+#           .NET SDK on the machine and run by its runtime inside `frost`.
+[features]
+default = ["devices"]
+# The machine's sound device and its gamepads. Without them `frost` still tests, runs
+# headless, exports and serves: a build for a server or a container, which needs no
+# sound card's or udev's headers to compile (`--no-default-features`).
+devices = ["frost_platform/pads", "frost_remote/device"]
+# Plays C# compiled ahead of time (a game exported with it) and compiles none: what a
+# `frost` is for a machine with no .NET SDK, such as the x86_64 witness of a game in C#.
+# And a game's C# that Fusion compiled to machine code at export (`fusion-native`).
+csharp = ["frost_remote/csharp", "frost_remote/fusion-native"]
+dotnet = ["csharp", "frost_remote/dotnet", "dep:wasmprinter"]
+# For measuring a party only: `FROST_KEPT_COPIES` sets how many copies a session keeps.
+party-test = ["frost_remote/party-test"]
+
+[dependencies]
+frost_core = { path = "../frost_core" }
+# With gamepads: `frost dev` plays any game, and some bind one.
+frost_platform = { path = "../frost_platform" }
+frost_anim = { path = "../frost_anim" }
+frost_ui = { path = "../frost_ui" }
+frost_profile = { path = "../frost_profile" }
+frost_remote = { path = "../frost_remote", default-features = false, features = ["protocol", "luau", "render", "physics", "physics3d", "nav3d", "wgpu", "tape", "ogg", "anim", "ui", "fonts", "terrain", "debug", "show", "tsx", "timings"] }
+frost_assets = { path = "../frost_assets" }
+# What `frost doctor` says of the graphics adapter (its wgpu is frost_remote's, through `wgpu`).
+frost_gfx = { path = "../frost_gfx", default-features = false }
+# The two texts `frost reference` prints, each kept beside the code it describes. With 3D
+# physics, so that the workspace's own build and tests build and test Jolt too.
+frost_physics = { path = "../frost_physics", features = ["3d", "workers"] }
+frost_render = { path = "../frost_render" }
+frost_script = { path = "../frost_script" }
+# Measures what a web host's gzip makes of an exported game. Already built for `png`.
+flate2 = "1"
+
+# Writes the messages `frost dev --web` sends to a tab. Already built for `frost_remote`.
+serde_json = { version = "1", default-features = false, features = ["std"] }
+# The WebAssembly text of a game's Fusion module, for `frost fusion inspect --functions`.
+wasmprinter = { version = "0.258", default-features = false, optional = true }
+
+[dev-dependencies]
+png = "0.18"
+
+[lints]
+workspace = true

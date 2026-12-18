@@ -1,0 +1,21 @@
+# showcase.toml for the web parity test alone: its sun casts no shadows (web.luau says why).
+space = "3d"
+scene = "showcase.scene.toml"
+scripts = ["day.luau", "web.luau"]
+replay = { steps = 5, checksum = "991e0f5c92a6ee03", engine = "0.0.1 r280" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [1920, 1080]
+background = 0x000000
+[render]
+# Bloom (bright, blur, add into its own target, then aces) draws flat grey on main too: a separate engine fix.
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "present", effect = "aces", read = ["radiance"], strength = 1 },
+    { name = "ui", draw = "layers" },
+]

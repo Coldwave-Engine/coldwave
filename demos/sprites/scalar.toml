@@ -1,0 +1,29 @@
+# The reference scene for sprite throughput (README.md): `tuning.count` critters bounce
+# about a 960 by 540 frame, moved by a script that crosses into the engine for each field of each. The
+# other tuning values pick the variant; `frost bench --draw --set tuning.count=N` measures one.
+scene = "scene.toml"
+scripts = ["scalar.luau"]
+images = ["art/sheet.png", "art/page1.png", "art/page2.png", "art/page3.png", "art/page4.png"]
+seed = 542
+
+[window]
+size = [960, 540]
+background = 0x101b2b
+
+[tuning]
+count = { value = 200, min = 1, max = 1000000, step = 1000 }
+# 1: every critter from one page, 4: from four pages taken round in turn (the same pixels).
+pages = { value = 1, min = 1, max = 4, step = 3 }
+# 1: every critter half see-through (`Opacity`).
+see = { value = 0, min = 0, max = 1, step = 1 }
+# How many layers the critters are put on, taken round in turn.
+layers = { value = 1, min = 1, max = 4, step = 1 }
+# 1: each layer drawn ordered by height (`YSort`).
+ysort = { value = 0, min = 0, max = 1, step = 1 }
+# 1: nothing moves (what drawing costs when nothing changed).
+still = { value = 0, min = 0, max = 1, step = 1 }
+# 1: moved by the engine's tweens, no script after they are made.
+tween = { value = 0, min = 0, max = 1, step = 1 }
+
+[components]
+Critter = { vx = 0.0, vy = 0.0 }

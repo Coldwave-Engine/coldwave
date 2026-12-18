@@ -1,0 +1,87 @@
+include = ["ui/flint.tsx"]
+
+# A stand-in for Flint's yard: a sandstone range under a low evening sun, targets down
+# the lane, and on the front end's stage the mannequin at ease with its pistol, lit by a
+# warm key and a cool rim. main.luau moves the camera between the stage and the eye.
+
+[camera]
+Transform = { y = 1.1, z = 4.0 }
+Camera = { fov = 40 }
+
+[air]
+Light = { kind = "ambient", color = 0x9fb0c8, energy = 0.28 }
+
+[sun]
+Transform = { turn = { y = -35, x = -18 } }
+Light = { kind = "sun", color = 0xffd9b0, energy = 1.2, shadows = true, range = 30 }
+
+[floor]
+Transform = { y = -0.05, z = -10, sx = 24, sy = 0.1, sz = 40 }
+Mesh = { file = "box", tint = 0x5c5046 }
+
+[back_wall]
+Transform = { y = 2, z = -24, sx = 24, sy = 4, sz = 0.6 }
+Mesh = { file = "box", tint = 0xb49a78 }
+
+[left_wall]
+Transform = { x = -9, y = 1.5, z = -10, sx = 0.6, sy = 3, sz = 28 }
+Mesh = { file = "box", tint = 0xa08868 }
+
+[right_wall]
+Transform = { x = 9, y = 1.5, z = -10, sx = 0.6, sy = 3, sz = 28 }
+Mesh = { file = "box", tint = 0xa08868 }
+
+[cover_a]
+Transform = { x = -3.5, y = 0.5, z = -8, sx = 2.4, sy = 1, sz = 0.8 }
+Mesh = { file = "box", tint = 0x6f7d78 }
+
+[cover_b]
+Transform = { x = 3, y = 0.5, z = -12, sx = 2.4, sy = 1, sz = 0.8 }
+Mesh = { file = "box", tint = 0x6f7d78 }
+
+[target_a]
+Transform = { x = -1.5, y = 1.3, z = -14, sx = 0.8, sy = 0.8, sz = 0.06 }
+Mesh = { file = "box", tint = 0xe8e0d2 }
+
+[target_a_eye]
+Transform = { x = -1.5, y = 1.3, z = -13.96, sx = 0.3, sy = 0.3, sz = 0.04 }
+Mesh = { file = "box", tint = 0xb0392b }
+
+[target_b]
+Transform = { x = 1.8, y = 1.3, z = -18, sx = 0.8, sy = 0.8, sz = 0.06 }
+Mesh = { file = "box", tint = 0xe8e0d2 }
+
+[target_b_eye]
+Transform = { x = 1.8, y = 1.3, z = -17.96, sx = 0.3, sy = 0.3, sz = 0.04 }
+Mesh = { file = "box", tint = 0xb0392b }
+
+[target_c]
+Transform = { x = -4.5, y = 1.3, z = -20, sx = 0.8, sy = 0.8, sz = 0.06 }
+Mesh = { file = "box", tint = 0xe8e0d2 }
+
+[target_c_eye]
+Transform = { x = -4.5, y = 1.3, z = -19.96, sx = 0.3, sy = 0.3, sz = 0.04 }
+Mesh = { file = "box", tint = 0xb0392b }
+
+# The front end's subject: the mannequin, standing at the right of the frame.
+[stage]
+Transform = { x = 2.4, z = -1.5, turn = { y = -20 } }
+Mesh = { file = "art/mannequin.glb" }
+Pose = { clip = "Pistol_Idle_Loop" }
+
+[stage_pistol]
+Parent = { of = "stage", joint = "hand_r" }
+Transform = { x = -0.0273, y = 0.0518, z = 0.0185, qx = 0.7028, qy = 0.0678, qz = 0.0516, qw = 0.7062 }
+Mesh = { file = "art/pistol.glb" }
+
+# A warm key from the front left and a cool rim from behind, for the subject alone.
+[key]
+Transform = { x = 0.9, y = 2.2, z = 0.6 }
+Light = { kind = "point", color = 0xffd6a8, energy = 6.0, range = 5 }
+
+[rim]
+Transform = { x = 3.4, y = 2.0, z = -3.2 }
+Light = { kind = "point", color = 0x9cc4ff, energy = 7.0, range = 4 }
+
+[round]
+Round = {}

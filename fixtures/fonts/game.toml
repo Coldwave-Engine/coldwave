@@ -1,0 +1,26 @@
+# Text in a game's own fonts: the fixture for text styles. Two styles of one font at
+# two sizes, a second font behind the first for a character it lacks, kerning, lines,
+# alignment, a shadow, the built-in pixel font beside them, and a panel the interface
+# lays out from the letters' widths. Nothing moves.
+#
+#   frost run --headless --steps 2 --shot fonts.png fixtures/fonts/game.toml
+
+scene = "scene.toml"
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "page", step = 2 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 2, checksum = "676cd711e9de4649", engine = "0.0.1 r335" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+# DejaVu Sans is the DejaVu project's (its licence is DejaVu-LICENSE here). Block.ttf
+# is ours, drawn by make.py: one square, for `A` and for U+E000, which DejaVu lacks.
+[fonts]
+body = { files = ["DejaVuSans.ttf", "Block.ttf"], size = 16 }
+title = { files = ["DejaVuSans.ttf"], size = 40 }
+small = { files = ["DejaVuSans.ttf"], size = 10 }
+
+[window]
+size = [320, 180]
+background = 0x15171c

@@ -1,0 +1,83 @@
+# Terrains (`[terrains]`): maps written in terrain characters, each tile picked by the
+# cells round it. A lake of water `w` in sand `s` drawn by a 16-tile corner set on the
+# points between cells; meadows of grass `g` over it drawn by a 47-tile set, with stones
+# `#` from the same picture's legend; a pond seen through a round mask. A script digs and
+# fills cells as it plays, and the tiles round each change follow. Drawn pixel-perfect;
+# the grass is solid, and the last shot shows its colliders on the cells' edges.
+# make.py draws the pictures and prints the keys (`python3 make.py keys`).
+#
+#   frost run --headless --steps 150 --shot terrain.png fixtures/terrain/game.toml
+
+scene = "scene.toml"
+scripts = ["dig.luau"]
+shots = [
+    { name = "step_1", step = 1 },
+    { name = "step_150", step = 150 },
+    { name = "colliders", step = 150, overlay = "physics" },
+]
+replay = { steps = 150, checksum = "004a6200d2925e09", engine = "0.5.0 r554" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [150, 204],
+]
+
+[window]
+size = [320, 192]
+background = 0x1d2030
+pixel = true
+
+[physics]
+
+# The meadow's grass: cell 0 of the picture is the legend's stone, then a tile for each of
+# the 47 arrangements of a cell's neighbours (make.py says their order).
+[terrains.meadow]
+image = "art/meadow.png"
+match = "both"
+keys = """
+--- ... .g. ... .g. gg. ... .g.
+--- .g. .g. gg. gg. gg. .gg .gg
+--- ... ... ... ... ... ... ...
+
+.gg ... .g. gg. .gg ggg ... .g.
+.gg ggg ggg ggg ggg ggg .g. .g.
+... ... ... ... ... ... .g. .g.
+
+... .g. gg. ... .g. .gg ... .g.
+gg. gg. gg. .gg .gg .gg ggg ggg
+.g. .g. .g. .g. .g. .g. .g. .g.
+
+gg. .gg ggg ... .g. gg. ... .g.
+ggg ggg ggg gg. gg. gg. ggg ggg
+.g. .g. .g. gg. gg. gg. gg. gg.
+
+gg. .gg ggg ... .g. .gg ... .g.
+ggg ggg ggg .gg .gg .gg ggg ggg
+gg. gg. gg. .gg .gg .gg .gg .gg
+
+gg. .gg ggg ... .g. gg. .gg ggg
+ggg ggg ggg ggg ggg ggg ggg ggg
+.gg .gg .gg ggg ggg ggg ggg ggg
+"""
+
+# Sand and water meeting at the points between cells: a tile for each of the 16 ways
+# four corners can be one or the other.
+[terrains.shore]
+image = "art/shore.png"
+match = "corners"
+keys = """
+ss ss ss ss
+ss sw ws ww
+
+sw sw sw sw
+ss sw ws ww
+
+ws ws ws ws
+ss sw ws ww
+
+ww ww ww ww
+ss sw ws ww
+"""

@@ -1,0 +1,2 @@
+# The runner's five poses packed onto one page; each frame is named by its file.
+pictures = ["hero/*.png"]

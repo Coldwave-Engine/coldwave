@@ -1,0 +1,2 @@
+Critter vx:f32 vy:f32 seen:i32
+Transform x:f32 y:f32 hits:i32

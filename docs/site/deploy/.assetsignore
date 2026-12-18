@@ -1,0 +1,10 @@
+# Not uploaded: the Worker's own configuration.
+wrangler.jsonc
+.assetsignore
+.wrangler
+.wrangler/**
+node_modules
+.DS_Store
+wrangler.offline.jsonc
+# Backstop: no dotfile is ever uploaded, but this file itself is read by wrangler.
+.*

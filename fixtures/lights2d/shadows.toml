@@ -1,0 +1,25 @@
+# The yard with shadows (shadows_scene.toml): a crate's collider, a barrel's
+# alpha and a brick wall's solid tiles cast the lamp's and the torch's shadows.
+#
+#   frost run --headless --steps 240 --shot shadows.png fixtures/lights2d/shadows.toml
+
+scene = "shadows_scene.toml"
+scripts = ["lights.luau"]
+replay = { steps = 240, checksum = "ac511f1413ebcbf8", engine = "0.5.0 r562" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 2160],
+]
+shots = [
+    { name = "shadows_1", step = 1 },
+    { name = "shadows_120", step = 120 },
+    { name = "shadows_240", step = 240 },
+]
+
+[window]
+size = [320, 192]
+background = 0x101018

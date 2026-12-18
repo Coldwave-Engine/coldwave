@@ -1,0 +1,28 @@
+[board]
+Transform = { x = 4.0, y = 4.0 }
+Text = { text = "" }
+
+[stall_0]
+Transform = { x = 10.0, y = 8.0 }
+Stall = { stock = 1 }
+Text = { text = "" }
+
+[stall_1]
+Transform = { x = 20.0, y = 8.0 }
+Stall = { stock = 2 }
+Text = { text = "" }
+
+[stall_2]
+Transform = { x = 30.0, y = 8.0 }
+Stall = { stock = 3 }
+Text = { text = "" }
+
+[stall_3]
+Transform = { x = 40.0, y = 8.0 }
+Stall = { stock = 4 }
+Text = { text = "" }
+
+[stall_4]
+Transform = { x = 50.0, y = 8.0 }
+Stall = { stock = 5 }
+Text = { text = "" }

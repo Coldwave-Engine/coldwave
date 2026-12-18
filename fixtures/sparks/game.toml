@@ -1,0 +1,28 @@
+# The particles fixture in 2D: three emitters let their specks go from a script, a
+# fountain that falls back, a ring that bursts every way and a puff that is not added
+# but covers, all bloomed. Each `emit` is one Burst; the specks are drawn from its seed and its age
+# and are in no world, so the shots are held after the game is put back as well.
+#
+#   frost run --headless --steps 90 --shot sparks.png fixtures/sparks/game.toml
+
+scene = "scene.toml"
+scripts = ["sparks.luau"]
+shots = [{ name = "flying", step = 40 }, { name = "falling", step = 100 }]
+replay = { steps = 180, checksum = "c2d67e97c1bec61e", engine = "0.0.1 r423" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [180, 314],
+]
+
+[window]
+size = [320, 180]
+background = 0x101420
+
+# What is brighter than 0.6 glows: the sparks, not the puff (the bloom of the graph the
+# engine makes, in one line).
+[render]
+bloom = { threshold = 0.6 }

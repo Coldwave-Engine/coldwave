@@ -1,0 +1,175 @@
+include = ["common.toml"]
+# Room 2, the crossing. A cart to stand on, gratings to climb through (one-way
+# platforms), and a drawbridge held up by a chain until the switch at the top lets it go.
+
+[room]
+Transform = { x = 0, y = 0 }
+TileCollider = { solid = "#=%", one_way = "-" }
+
+[room.Tilemap]
+image = "art/tiles.png"
+legend = "#=%-^"
+rows = """
+##############################
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#.......---..................#
+#............................#
+#.......---..................#
+#............................#
+#.......====........=========#
+#.......####........##########
+#.......####^^^^^^^^##########
+#=======######################
+"""
+
+# A character: a capsule the script walks. See "A character" in `frost reference`. It is on
+# collider layer 2, so that what should not meet it (a chain, a dart) can leave it out.
+[hero]
+Transform = { x = 36, y = 28 }
+Sprite = { image = "art/hero.png", src_w = 16, src_h = 24, layer = 3 }
+Collider = { shape = "capsule", w = 12, h = 24, layer = 2 }
+Mover = { push = 2.0 }
+Hero = {}
+
+# ---- The cart: a body on two wheels, each on an axle with a spring ----
+
+[cart]
+Transform = { x = 80, y = 27 }
+Sprite = { image = "art/things.png", src_x = 72, src_y = 0, src_w = 28, src_h = 10, layer = 2 }
+Collider = { w = 28, h = 10, friction = 0.8 }
+Body = {}
+Crate = {}
+
+[wheel_back]
+Transform = { x = 71, y = 21 }
+Sprite = { image = "art/things.png", src_x = 100, src_y = 0, src_w = 10, src_h = 10, layer = 3 }
+Collider = { shape = "circle", w = 10, friction = 0.9 }
+Body = {}
+Joint = { kind = "wheel", to = "cart", angle = 90, spring = 8, damping = 0.8 }
+
+[wheel_front]
+Transform = { x = 89, y = 21 }
+Sprite = { image = "art/things.png", src_x = 100, src_y = 0, src_w = 10, src_h = 10, layer = 3 }
+Collider = { shape = "circle", w = 10, friction = 0.9 }
+Body = {}
+Joint = { kind = "wheel", to = "cart", angle = 90, spring = 8, damping = 0.8 }
+
+# ---- The drawbridge: a board on a hinge at the right bank's corner ----
+
+# It starts leaning ten degrees past upright and may turn 80 more, which lays it level
+# across the gap, its top flush with both banks: the hinge's limit holds it there.
+[bridge]
+Transform = { x = 305.08, y = 120.09 }
+Rotation = { angle = 100.0 }
+Sprite = { image = "art/things.png", src_x = 0, src_y = 48, src_w = 126, src_h = 6, layer = 2 }
+Collider = { w = 126, h = 6, friction = 0.9 }
+Body = {}
+Joint = { kind = "revolute", x = -60, limit = true, min = 0, max = 80 }
+
+# ---- The chain: six links, and seven joints that are entities of their own ----
+
+# A link has two joints (one at each end), so no joint is on a link: each `pin` names
+# the two things it joins. The links are on collider layer 4 and meet layer 1 only: the
+# room and the bridge, not the hero. main.luau despawns `pin6` to let the chain go.
+[hook]
+Transform = { x = 385.95, y = 213.20 }
+Sprite = { image = "art/things.png", src_x = 112, src_y = 0, src_w = 12, src_h = 12, layer = 1 }
+Collider = { w = 12, h = 6 }
+
+# What the hook hangs from: a picture only.
+[hook_rod]
+Transform = { x = 385.95, y = 236.10 }
+Sprite = { image = "art/things.png", src_x = 240, src_y = 0, src_w = 6, src_h = 40, layer = 1 }
+
+[link1]
+Transform = { x = 301.79, y = 184.47 }
+Rotation = { angle = 17.0 }
+Sprite = { image = "art/things.png", src_x = 144, src_y = 4, src_w = 16, src_h = 4, layer = 2 }
+Collider = { shape = "capsule", w = 16, h = 4, layer = 4, mask = 1 }
+Body = {}
+
+[pin0]
+Joint = { kind = "revolute", from = "link1", to = "bridge", x = -8 }
+
+[link2]
+Transform = { x = 317.09, y = 189.15 }
+Rotation = { angle = 17.0 }
+Sprite = { image = "art/things.png", src_x = 144, src_y = 4, src_w = 16, src_h = 4, layer = 2 }
+Collider = { shape = "capsule", w = 16, h = 4, layer = 4, mask = 1 }
+Body = {}
+
+[pin1]
+Joint = { kind = "revolute", from = "link2", to = "link1", x = -8 }
+
+[link3]
+Transform = { x = 332.39, y = 193.83 }
+Rotation = { angle = 17.0 }
+Sprite = { image = "art/things.png", src_x = 144, src_y = 4, src_w = 16, src_h = 4, layer = 2 }
+Collider = { shape = "capsule", w = 16, h = 4, layer = 4, mask = 1 }
+Body = {}
+
+[pin2]
+Joint = { kind = "revolute", from = "link3", to = "link2", x = -8 }
+
+[link4]
+Transform = { x = 347.69, y = 198.50 }
+Rotation = { angle = 17.0 }
+Sprite = { image = "art/things.png", src_x = 144, src_y = 4, src_w = 16, src_h = 4, layer = 2 }
+Collider = { shape = "capsule", w = 16, h = 4, layer = 4, mask = 1 }
+Body = {}
+
+[pin3]
+Joint = { kind = "revolute", from = "link4", to = "link3", x = -8 }
+
+[link5]
+Transform = { x = 363.00, y = 203.18 }
+Rotation = { angle = 17.0 }
+Sprite = { image = "art/things.png", src_x = 144, src_y = 4, src_w = 16, src_h = 4, layer = 2 }
+Collider = { shape = "capsule", w = 16, h = 4, layer = 4, mask = 1 }
+Body = {}
+
+[pin4]
+Joint = { kind = "revolute", from = "link5", to = "link4", x = -8 }
+
+[link6]
+Transform = { x = 378.30, y = 207.86 }
+Rotation = { angle = 17.0 }
+Sprite = { image = "art/things.png", src_x = 144, src_y = 4, src_w = 16, src_h = 4, layer = 2 }
+Collider = { shape = "capsule", w = 16, h = 4, layer = 4, mask = 1 }
+Body = {}
+
+[pin5]
+Joint = { kind = "revolute", from = "link6", to = "link5", x = -8 }
+
+[pin6]
+Joint = { kind = "revolute", from = "link6", to = "hook", x = 8 }
+
+# ---- The switch, the gap and the door: sensors ----
+
+[switch_c]
+Transform = { x = 152, y = 131 }
+Sprite = { image = "art/things.png", src_x = 160, src_y = 0, src_w = 28, src_h = 6, layer = 1 }
+Collider = { sensor = true, w = 20, h = 6 }
+
+# Falling in puts the hero back at the start.
+[pit]
+Transform = { x = 256, y = 26 }
+Collider = { sensor = true, w = 116, h = 12 }
+
+# The way out: a sensor. Its light is a picture added over what is behind it.
+[door]
+Transform = { x = 440, y = 80 }
+Sprite = { image = "art/things.png", src_x = 208, src_y = 0, src_w = 16, src_h = 32, layer = 1 }
+Collider = { sensor = true, w = 8, h = 28 }
+
+[door_glow]
+Transform = { x = 440, y = 80 }
+Sprite = { image = "art/glow.png", w = 72, h = 72, layer = 4 }
+Blend = {}

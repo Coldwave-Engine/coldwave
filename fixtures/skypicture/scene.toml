@@ -1,0 +1,14 @@
+[camera]
+Transform = { x = 0, y = 1.6, z = 6, turn = { x = 6 } }
+Camera = { fov = 50 }
+
+[sky]
+Sky = { picture = "art/sky.png", time = 12 }
+
+[floor]
+Transform = { y = -0.05, sx = 30, sy = 0.1, sz = 30 }
+Mesh = { file = "box", tint = 0x50545c }
+
+[ball]
+Transform = { x = 0, y = 1, z = 0, sx = 2, sy = 2, sz = 2 }
+Mesh = { file = "sphere", tint = 0xd0d0d0, roughness = 0.2, metallic = 1 }

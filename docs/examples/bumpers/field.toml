@@ -1,0 +1,78 @@
+[floor]
+Transform = { x = 480, y = 20 }
+Rect = { w = 960, h = 40, color = 0x1f2733 }
+Collider = { w = 960, h = 40 }
+
+[wall_left]
+Transform = { x = 250, y = 220 }
+Rect = { w = 12, h = 440, color = 0x1f2733 }
+Collider = { w = 12, h = 440 }
+
+[wall_right]
+Transform = { x = 710, y = 220 }
+Rect = { w = 12, h = 440, color = 0x1f2733 }
+Collider = { w = 12, h = 440 }
+
+# region cup
+# A sensor stops nothing: it says what comes into it and what leaves.
+[cup]
+Transform = { x = 480, y = 60 }
+Rect = { w = 160, h = 40, color = 0x16324a }
+Collider = { w = 160, h = 40, sensor = true }
+# endregion
+
+[rim_left]
+Transform = { x = 394, y = 70 }
+Rect = { w = 12, h = 60, color = 0x2f3a48 }
+Collider = { w = 12, h = 60 }
+
+[rim_right]
+Transform = { x = 566, y = 70 }
+Rect = { w = 12, h = 60, color = 0x2f3a48 }
+Collider = { w = 12, h = 60 }
+
+# region bumpers
+# A bumper is a static circle (no Body), with the game's own Bumper component.
+[bumper_1]
+Transform = { x = 480, y = 380 }
+Shape = { kind = "ring", w = 40, h = 40, width = 4, color = 0x88c0d0, layer = 1 }
+Collider = { shape = "circle", w = 40, bounce = 0.6 }
+Bumper = {}
+
+[bumper_2]
+Transform = { x = 390, y = 260 }
+Shape = { kind = "ring", w = 40, h = 40, width = 4, color = 0x88c0d0, layer = 1 }
+Collider = { shape = "circle", w = 40, bounce = 0.6 }
+Bumper = {}
+
+[bumper_3]
+Transform = { x = 570, y = 260 }
+Shape = { kind = "ring", w = 40, h = 40, width = 4, color = 0x88c0d0, layer = 1 }
+Collider = { shape = "circle", w = 40, bounce = 0.6 }
+Bumper = {}
+# endregion
+
+# region balls
+# A ball has a Body, so gravity moves it and what it hits pushes it back.
+[ball_1]
+Transform = { x = 470, y = 520 }
+Shape = { kind = "disc", w = 20, h = 20, color = 0xe5e9f0, layer = 2 }
+Body = {}
+Collider = { shape = "circle", w = 20, bounce = 0.5 }
+
+[ball_2]
+Transform = { x = 420, y = 470 }
+Shape = { kind = "disc", w = 20, h = 20, color = 0xe5e9f0, layer = 2 }
+Body = {}
+Collider = { shape = "circle", w = 20, bounce = 0.5 }
+
+[ball_3]
+Transform = { x = 530, y = 430 }
+Shape = { kind = "disc", w = 20, h = 20, color = 0xe5e9f0, layer = 2 }
+Body = {}
+Collider = { shape = "circle", w = 20, bounce = 0.5 }
+# endregion
+
+[score]
+Transform = { x = 24, y = 500 }
+Text = { text = "", size = 3, color = 0xe5e9f0, align = 0, layer = 9 }

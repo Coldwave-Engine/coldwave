@@ -1,0 +1,35 @@
+# Models. A glTF 2.0 file (.glb, or .gltf with its buffers inside it or beside it) becomes
+# a VMSH model: every mesh the default scene draws, placed by its nodes' transforms and
+# welded (a triangle that then has a vertex twice left out), normals and tangents made
+# where the file has none, its materials, and the pictures inside it cooked as textures
+# with every level (VTEX 2), halved first to 2048 on the longest side for the web and
+# phone profiles, and there packed: level 0 as a PNG file, the levels made again on
+# reading. One level of the mesh: the whole mesh.
+name = "model"
+# Raised by hand whenever the cooked bytes of any source would change.
+# 2: its pictures inside have every level, and a cap for the web and phone profiles; a
+#    triangle with a vertex twice (after welding) is left out.
+# 3: for the web and phone profiles its pictures inside are packed: level 0 as a PNG file
+#    (VTEX format 2), the levels made again on reading.
+# 4: a skinned primitive keeps each vertex's JOINTS_0 and WEIGHTS_0 among its extras, for a
+#    picture of the model posed (assets.picture).
+# 5: a model with a skin or a clip keeps its nodes, skins and clips (its rig, VMSH 3), which
+#    a game's `Pose` plays.
+# 6: each material keeps its base colour picture's texture transform (KHR_texture_transform),
+#    which every picture of it is read through (VMSH 4, which says whether a rig follows).
+# 7: refuse unread embedded pictures; keep each texture sampler (VMSH 5).
+# 8: a clip goes round when each channel's last key is within a millimetre (a place), two
+#    degrees (a turn) or a thousandth (a size) of its first (rig.rs LOOP_SLACK), not 1e-4.
+#    Such a clip is bent so each channel's last key is its first (Clip::go_round).
+# 9: a JPEG picture inside the model is cooked like a PNG one (the model was refused).
+# 10: a KTX2 picture inside the model (KHR_texture_basisu) is kept as it is (VTEX format
+#    3), and read in place of the other picture its texture names, if it names one.
+#    Buffer views packed with EXT_meshopt_compression are read (the model was refused).
+# 11: each primitive keeps its seams: the vertices whose smoothed normal, which an outline
+#    is pushed out along, is not their own (VMSH 6, hull.rs).
+# 12: a skinned mesh is placed where its skin binds it at rest, not where its node is
+#    (rig.rs Rig::placed): a packed one's quantized corners were drawn unposed as they were.
+# 13: a primitive's second uvs (TEXCOORD_1) are kept, as the extra `TEXCOORD_1`, for a
+#    material's `uv2`; they were dropped (and said by W0460).
+version = 13
+extensions = ["glb", "gltf"]

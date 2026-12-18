@@ -1,0 +1,9 @@
+[hero]
+Transform = { x = 40.0, y = 20.0 }
+[board]
+Transform = { x = 4.0, y = 4.0 }
+Score = { points = 0 }
+Text = { text = "FIRED 0 GONE 0" }
+[old]
+Transform = { x = 12.0, y = 8.0 }
+Shot = { vx = 15.0, age = 30 }

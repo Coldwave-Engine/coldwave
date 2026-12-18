@@ -1,0 +1,248 @@
+# The site's films and pictures, each drawn by the engine from a game in this repository:
+# `scripts/site_films [NAME...]` makes them (docs/site/MEDIA.md is the record of each file).
+#
+# [film.NAME]
+#   game       the project file, from the repository's top
+#   steps      the first and last step drawn; every = 2 draws every second step (30 a second)
+#   size       what the engine draws, WxH
+#   orbit      a camera that circles: { at, radius, height, from (degrees), speed (degrees a second) }
+#   chase      a camera beside a thing: { of, back, up, side, lead, aim }
+#   hide       interface nodes hidden; blank: texts emptied
+#   no_recording  the copy plays with no recorded input
+#   reload     { step, file, find, replace }: the file with one change swapped in before that step
+#   crop       an ffmpeg crop of each frame before it is scaled
+#   encode     H.264 films made: { out, width, crf }
+#   poster     pictures made: { out, width, at (0.0 to 1.0 of the way through, or a frame) }
+# [stack.NAME] films side by side: { films, encode, poster }
+
+# ---------------------------------------------------------------- the front page
+
+# Embers' arena under its aurora, the camera circling it as its title does, with no title,
+# count or lives over it and no input, so it circles for ever: a tile on the front page.
+[film.can-embers]
+game = "fixtures/embers/game.toml"
+steps = [1, 720]
+every = 2
+size = "1920x1080"
+no_recording = true
+hide = ["panel", "count", "lives"]
+encode = [
+  { out = "docs/site/landing/home/assets/can/embers.mp4", width = 1280, crf = 25 },
+  { out = "docs/site/landing/home/assets/can/embers-1080p.mp4", width = 1920, crf = 25 },
+]
+poster = [
+  { out = "docs/site/landing/home/assets/can/embers.jpg", width = 1280, at = 0 },
+  { out = "docs/media/render/embers-aurora.webp", width = 1600, at = 0 },
+  { out = "docs/media/render/embers-bloom.webp", width = 1600, at = 0.55 },
+]
+
+# Flint's round as its recording plays it: the second wave, the view turning by the
+# mouse's recorded motion, shots and hits, then the walk across the yard; the crosshair and
+# the pistol kept, the score, clock, wave and rounds hidden: the front page's Play card.
+[film.can-flint]
+game = "fixtures/flint/game.toml"
+steps = [60, 300]
+every = 2
+size = "1920x1080"
+hide = ["score", "wave", "clock", "ammo", "say", "cross_up", "cross_down", "cross_left", "cross_right", "cross_up_back", "cross_down_back", "cross_left_back", "cross_right_back"]
+encode = [
+  { out = "docs/site/landing/home/assets/can/flint.mp4", width = 1280, crf = 25 },
+  { out = "docs/site/landing/home/assets/can/flint-1080p.mp4", width = 1920, crf = 25 },
+]
+poster = [
+  { out = "docs/site/landing/home/assets/can/flint.jpg", width = 1280, at = 12 },
+]
+
+# The farm: four examples made for the site from one family of free models (their
+# credits are on the Credits page and beside each model). Each has its own camera, so the
+# film is the example as it plays. One drawing at 1920x1080 makes every size of each.
+
+# A day on the farm, from dawn to night: the Showcase's strip and the guide's 3D page.
+[film.can-sky]
+game = "docs/examples/farm-day/game.toml"
+steps = [1, 480]
+every = 2
+size = "1920x1080"
+encode = [
+  { out = "docs/media/showcase/demos/sky.mp4", width = 640, crf = 27 },
+  { out = "docs/media/demos/sky.mp4", width = 1280, crf = 28 },
+]
+poster = [
+  { out = "docs/media/showcase/demos/sky.webp", width = 640, at = 0.72 },
+  { out = "docs/media/demos/sky.webp", width = 1280, at = 0.72 },
+]
+
+# Ink: the ranger at sword practice, every thing with a line round it.
+[film.can-outline]
+game = "docs/examples/farm-ink/game.toml"
+steps = [1, 480]
+every = 2
+size = "1920x1080"
+encode = [
+  { out = "docs/media/showcase/demos/ink.mp4", width = 640, crf = 26 },
+]
+poster = [
+  { out = "docs/media/showcase/demos/ink.webp", width = 640, at = 0.455 },
+]
+
+# The camp at night: the fire, the lantern and the guard's lamp, each casting shadows.
+[film.can-night]
+game = "docs/examples/farm-camp/game.toml"
+steps = [1, 480]
+every = 2
+size = "1920x1080"
+encode = [
+  { out = "docs/media/showcase/demos/camp.mp4", width = 640, crf = 26 },
+]
+poster = [
+  { out = "docs/media/showcase/demos/camp.webp", width = 640, at = 0.42 },
+]
+
+# The wood from the air: nine thousand trees and a marching column.
+[film.can-woods]
+game = "docs/examples/farm-woods/game.toml"
+steps = [1, 480]
+every = 2
+size = "1920x1080"
+encode = [
+  { out = "docs/media/showcase/demos/woods.mp4", width = 640, crf = 28 },
+]
+poster = [
+  { out = "docs/media/showcase/demos/woods.webp", width = 640, at = 0.66 },
+]
+
+# Meadow hop: a 2D level from one atlas, its creatures flipbooks, cooked into blocks.
+[film.can-hop]
+game = "docs/examples/meadow-hop/game.toml"
+steps = [1, 480]
+every = 2
+size = "1920x1080"
+encode = [
+  { out = "docs/media/showcase/demos/hop.mp4", width = 640, crf = 26 },
+]
+poster = [
+  { out = "docs/media/showcase/demos/hop.webp", width = 640, at = 0.3 },
+]
+
+# ---------------------------------------------------------------- the guide's films
+
+[film.ballast]
+game = "fixtures/ballast/game.toml"
+steps = [1001, 1300]
+every = 2
+size = "1280x720"
+encode = [{ out = "docs/media/demos/ballast.mp4", crf = 24 }]
+poster = [{ out = "docs/media/demos/ballast.webp", at = 0 }]
+
+[film.cinder]
+game = "fixtures/platformer/game.toml"
+steps = [2301, 2600]
+every = 2
+size = "1280x720"
+encode = [{ out = "docs/media/demos/cinder.mp4", crf = 24 }]
+poster = [{ out = "docs/media/demos/cinder.webp", at = 0 }]
+
+[film.motes]
+game = "docs/examples/motes/game.toml"
+steps = [1, 240]
+every = 2
+size = "960x540"
+encode = [{ out = "docs/media/demos/motes.mp4", crf = 24 }]
+poster = [{ out = "docs/media/demos/motes.webp", at = 1.0 }]
+
+# ---------------------------------------------------------------- the stress scenes
+
+[film.stress-meshes]
+game = "stress/meshes/game.toml"
+steps = [1, 300]
+every = 2
+size = "1280x720"
+encode = [{ out = "docs/media/perf/meshes.mp4", crf = 28 }]
+poster = [{ out = "docs/media/perf/meshes.webp", at = 0.5 }]
+
+[film.stress-bodies]
+game = "stress/bodies/game.toml"
+steps = [1, 300]
+every = 2
+size = "1280x720"
+encode = [{ out = "docs/media/perf/bodies.mp4", crf = 28 }]
+poster = [{ out = "docs/media/perf/bodies.webp", at = 0.7 }]
+
+[film.stress-office]
+game = "stress/office/game.toml"
+steps = [1, 300]
+every = 2
+size = "1280x720"
+encode = [{ out = "docs/media/perf/office.mp4", crf = 28 }]
+poster = [{ out = "docs/media/perf/office.webp", at = 0.5 }]
+
+[film.stress-game]
+game = "stress/game/game.toml"
+steps = [1, 600]
+every = 2
+size = "1280x720"
+encode = [{ out = "docs/media/perf/game.mp4", crf = 28 }]
+poster = [{ out = "docs/media/perf/game.webp", at = 0.5 }]
+
+[film.bunnymark]
+game = "demos/bunnymark/game.toml"
+steps = [1, 360]
+every = 2
+size = "1280x720"
+encode = [{ out = "docs/media/perf/bunnymark.mp4", crf = 28 }]
+poster = [{ out = "docs/media/perf/bunnymark.webp", at = 1.0 }]
+
+[film.pyramid]
+game = "demos/pyramid/game.toml"
+steps = [1, 600]
+every = 2
+size = "1280x720"
+encode = [{ out = "docs/media/perf/pyramid.mp4", crf = 28 }]
+poster = [{ out = "docs/media/perf/pyramid.webp", at = 0.5 }]
+
+# ---------------------------------------------------------------- the showcase
+
+# The templates, square: the middle of each frame (Breaker's playfield, at its left).
+# A still for each template's card where its game is played in the page (docs/site.toml's
+# `demo`): a moment of its recorded run at the size the card shows it.
+[film.play-pong]
+game = "fixtures/pong/game.toml"
+steps = [720, 720]
+size = "1280x720"
+poster = [{ out = "docs/site/landing/home/assets/can/play-pong.jpg", width = 1280, at = 0 }]
+
+[film.play-platformer]
+game = "fixtures/platformer/game.toml"
+steps = [2440, 2440]
+size = "1280x720"
+poster = [{ out = "docs/site/landing/home/assets/can/play-platformer.jpg", width = 1280, at = 0 }]
+
+[film.play-arena]
+game = "fixtures/arena/game.toml"
+steps = [1620, 1620]
+size = "1280x720"
+poster = [{ out = "docs/site/landing/home/assets/can/play-arena.jpg", width = 1280, at = 0 }]
+
+[film.play-breaker]
+game = "fixtures/breaker/game.toml"
+steps = [2120, 2120]
+size = "1280x720"
+poster = [{ out = "docs/site/landing/home/assets/can/play-breaker.jpg", width = 1280, at = 0 }]
+
+[film.play-shooter]
+game = "fixtures/shooter/game.toml"
+steps = [2120, 2120]
+size = "1280x720"
+poster = [{ out = "docs/site/landing/home/assets/can/play-shooter.jpg", width = 1280, at = 0 }]
+
+[film.play-ballast]
+game = "fixtures/ballast/game.toml"
+steps = [1160, 1160]
+size = "1280x720"
+poster = [{ out = "docs/site/landing/home/assets/can/play-ballast.jpg", width = 1280, at = 0 }]
+
+[film.play-blank]
+game = "fixtures/blank/game.toml"
+steps = [60, 60]
+size = "1280x720"
+poster = [{ out = "docs/site/landing/home/assets/can/play-blank.jpg", width = 1280, at = 0 }]

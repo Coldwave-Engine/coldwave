@@ -1,0 +1,22 @@
+# A ship that flies from buoy to buoy, a moon under it that goes round it, and a lamp
+# whose colour follows how far the ship has come. Seen from above by nothing: the game is
+# its numbers.
+
+[camera]
+Transform = { x = 0, y = 30, z = 0, turn = { x = -90 } }
+Camera = {}
+
+[ship]
+Transform = { x = 0, y = 1, z = 0 }
+Rect = { w = 2, h = 1, color = 0xffffff }
+Opacity = {}
+
+[moon]
+Parent = { of = "ship" }
+Transform = { x = 3, y = 0, z = 0 }
+Rect = { w = 0.5, h = 0.5, color = 0x8899aa }
+Opacity = {}
+
+[lamp]
+Transform = { x = -8, y = 0, z = -8 }
+Rect = { w = 1, h = 1, color = 0x000000 }

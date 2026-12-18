@@ -1,0 +1,23 @@
+[
+ {"row": "PH1", "name": "gravity pulls the player onto the ground, which holds it",
+  "from": "project.godot 2d/default_gravity=600; main.tscn Ground RectangleShape2D 320x16; player.gd velocity.y += 600 * delta",
+  "game": "game.toml", "input": "tests/still.toml", "steps": 60,
+  "expect": {"main.luau.y": "~23", "main.luau.coins": 0}},
+ {"row": "BH2", "name": "the player walks at its speed and jumps only from the floor",
+  "from": "player.gd _physics_process; main.tscn Player speed = 100",
+  "game": "game.toml", "input": "tests/jump.toml", "steps": 43,
+  "expect": {"main.luau.top": ">60", "main.luau.x": 60}},
+ {"row": "IN1", "name": "move_left walks left at 100 a second",
+  "from": "project.godot move_left (A, Left); player.gd Input.get_axis. Coldwave steps physics before scripts, so the walk starts one step later than Godot's: 29 steps of 100/60",
+  "game": "game.toml", "input": "tests/left.toml", "steps": 50,
+  "expect": {"main.luau.x": "~11.67"}},
+ {"row": "IN2", "name": "move_right walks right through both coins",
+  "from": "project.godot move_right (D, Right)",
+  "game": "game.toml", "steps": 110, "expect": {"main.luau.x": ">200"}},
+ {"row": "IN3", "name": "jump lifts the player off the floor",
+  "from": "project.godot jump (Space, pad A)",
+  "game": "game.toml", "input": "tests/jump.toml", "steps": 30, "expect": {"main.luau.y": ">30"}},
+ {"row": "BH1", "name": "touching a coin takes it: one coin each, two in all",
+  "from": "coin.gd _on_body_entered; player.gd collect",
+  "game": "game.toml", "steps": 110, "expect": {"main.luau.coins": 2}}
+]

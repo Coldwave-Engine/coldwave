@@ -1,0 +1,25 @@
+# Levels of detail (art/make.py): posts and lamps along a road, each drawn at the level its
+# size in the picture asks for (`[lods] sizes`), the two levels of a band both drawn through
+# a screen door, and nothing past `far` (faded out over its last tenth). The eye walks down
+# the road and back (road.luau): a level's band crossed both ways is the same picture.
+#
+#   frost run --headless --steps 90 --shot lods.png fixtures/lods/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["road.luau"]
+shots = [{ name = "near", step = 0 }, { name = "walked", step = 120 }, { name = "back", step = 300 }]
+replay = { steps = 360, checksum = "21343ac3408ca7dc", engine = "0.0.1 r284" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "bb74bcbc54aa614b"],
+]
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8
+
+[lods]
+sizes = [0.3, 0.12]
+far = 70

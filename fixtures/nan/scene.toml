@@ -1,0 +1,4 @@
+[odd]
+Odd = {}
+Transform = { x = 32, y = 18 }
+Rect = { w = 24, h = 12, color = 0x36b2f2 }

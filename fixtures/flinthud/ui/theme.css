@@ -1,0 +1,18 @@
+/* ui/theme.css: Flint. Near-monochrome: warm off-white and soft greys; one muted warning
+   colour for what needs the eye now (a hit, low time, a nearly empty pistol). */
+@theme {
+  --color-ink: #0c0d10;
+  --color-sheet: #14161a;
+  --color-line: #2b2f36;
+  --color-paper: #ece8df;
+  --color-mist: #a9adb5;
+  --color-dim: #686d76;
+  --color-warn: #c9a256;
+  --font-sans: body;
+  --font-num: num;
+  --font-label: label;
+  --font-display: display;
+  --font-heading: heading;
+  --font-card: card;
+  --spacing: 4;
+}

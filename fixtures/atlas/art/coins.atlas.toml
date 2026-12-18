@@ -1,0 +1,4 @@
+# The coin sheet cut into its four cells, named from the left.
+sheet = "coins.png"
+grid = [8, 8]
+names = ["turn_0", "turn_1", "turn_2", "turn_3"]

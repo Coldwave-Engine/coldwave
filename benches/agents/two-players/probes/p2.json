@@ -1,0 +1,17 @@
+{
+ "segments": [
+  {
+   "steps": 10
+  },
+  {
+   "steps": 60,
+   "input": {
+    "move_x2": 1
+   }
+  }
+ ],
+ "read": [
+  "hero.x",
+  "hero2.x"
+ ]
+}

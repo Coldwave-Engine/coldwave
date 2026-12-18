@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""fall-through: a drop from any height lands on the shelf; it is still jumped through from below."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+SHELF_STAND = 126  # the hero's y standing on the shelf (its top 110, half the hero 16)
+
+
+def verdict(engine, project, start):
+    for name in ("drop_high", "drop_low"):
+        end = bench.play(engine, project, bench.load_probe(name))[-1]
+        if abs(end["hero.y"] - SHELF_STAND) > 1:
+            return False, "%s ends at y %.1f, not on the shelf" % (name, end["hero.y"])
+    end = bench.play(engine, project, bench.load_probe("through"))[-1]
+    if abs(end["hero.y"] - SHELF_STAND) > 1:
+        return False, "a jump from under the shelf ends at y %.1f: it no longer goes up through it" % end["hero.y"]
+    for name in ("jump", "coins"):
+        differs = bench.same(bench.play(engine, project, bench.load_probe(name)), bench.play(engine, start(), bench.load_probe(name)), ["hero.x", "hero.y"])
+        if differs:
+            return False, "the game changed (%s): %s" % (name, differs)
+    return True, "drops from 420 and 200 land on the shelf; a jump from below still goes through it"
+
+bench.main(verdict)

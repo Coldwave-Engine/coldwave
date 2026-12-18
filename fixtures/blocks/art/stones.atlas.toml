@@ -1,0 +1,3 @@
+# Three painted stones of odd sizes packed onto one page, which the cook pads to whole
+# blocks with clear pixels and makes into blocks with the game's other pictures.
+pictures = ["stones/*.png"]

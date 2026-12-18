@@ -1,0 +1,5 @@
+# The yard: four waves. main.luau spawns the lamplighter and everything that comes for him.
+include = ["common.toml"]
+
+[place]
+Place = { kind = "yard" }

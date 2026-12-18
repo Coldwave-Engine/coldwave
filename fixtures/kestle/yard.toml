@@ -1,0 +1,132 @@
+include = ["ui/hud.tsx", "ui/proof.tsx", "proof_things.toml"]
+
+# The yard: concrete slabs in the late afternoon, a plastered wall with a window and a door
+# behind three sorting trays (crates, cans, scrap), shelves in the corner, a bench, and the
+# dock the robot starts from. The robot and the things to tidy are made by main.luau when
+# the scene starts; the camera is moved by camera.luau.
+
+[camera]
+Transform = { x = -1.4, y = 0.7, z = 1.6, turn = { y = -40, x = -12 } }
+Camera = { fov = 38, near = 0.03, far = 60 }
+
+# Low sun from the front right, behind the camera's usual shoulder: long soft shadows run
+# toward the wall, warm light on the robot's face.
+[sky]
+Sky = { model = "physical", look = "clear", time = 16.2, turn = 115, shadows = true, reach = 3, cascades = 4, turbidity = 2.6, cloud_coverage = 0.0, cirrus_coverage = 0.25, haze = 30, haze_far = 140 }
+
+[fill]
+Light = { kind = "ambient", color = 0x8a9bb0, energy = 0.06 }
+
+# The floor's slabs are a model; what the physics stands on is one box under them.
+[floor]
+Transform = { x = 0, y = 0, z = 0 }
+Mesh = { file = "art/floor.glb" }
+
+[ground]
+Transform = { x = 0, y = -0.5, z = 0 }
+Collider = { w = 30, h = 1, d = 30, friction = 0.8 }
+
+[ground_far]
+Transform = { x = 0, y = -0.04, z = 0, sx = 40, sy = 0.02, sz = 40 }
+Mesh = { file = "box", tint = 0xa9a294, roughness = 0.95 }
+
+[lines]
+Transform = { x = 0, y = 0, z = 0 }
+Mesh = { file = "art/lines.glb", cast = false }
+
+[wall]
+Transform = { x = 0, y = 0, z = -2.2 }
+Mesh = { file = "art/wall.glb" }
+
+[wall_body]
+Transform = { x = 0, y = 0.8, z = -2.3 }
+Collider = { w = 7, h = 1.6, d = 0.2 }
+
+[wall_left]
+Transform = { x = -3.6, y = 0.8, z = -0.6, sx = 0.2, sy = 1.6, sz = 3.4 }
+Mesh = { file = "box", tint = 0xdcd2c0, roughness = 0.95 }
+Collider = { w = 1, h = 1, d = 1 }
+
+[wall_left_cap]
+Transform = { x = -3.6, y = 1.625, z = -0.6, sx = 0.26, sy = 0.05, sz = 3.46 }
+Mesh = { file = "box", tint = 0x8f877b, roughness = 0.9 }
+
+[wall_left_plinth]
+Transform = { x = -3.49, y = 0.06, z = -0.6, sx = 0.025, sy = 0.12, sz = 3.4 }
+Mesh = { file = "box", tint = 0x8f877b, roughness = 0.9 }
+
+[wall_right]
+Transform = { x = 3.6, y = 0.8, z = -1.2, sx = 0.2, sy = 1.6, sz = 2.2 }
+Mesh = { file = "box", tint = 0xdcd2c0, roughness = 0.95 }
+Collider = { w = 1, h = 1, d = 1 }
+
+[wall_right_cap]
+Transform = { x = 3.6, y = 1.625, z = -1.2, sx = 0.26, sy = 0.05, sz = 2.26 }
+Mesh = { file = "box", tint = 0x8f877b, roughness = 0.9 }
+
+[shelves]
+Transform = { x = -2.75, y = 0, z = -2.2 }
+Mesh = { file = "art/shelves.glb" }
+
+[bench]
+Transform = { x = 3.05, y = 0, z = -0.9, turn = { y = -90 } }
+Mesh = { file = "art/bench.glb" }
+
+[plant_corner]
+Transform = { x = -3.1, y = 0, z = 0.85 }
+Mesh = { file = "art/plant_a.glb" }
+
+[plant_door]
+Transform = { x = 3.25, y = 0, z = -1.95, sx = 0.85, sy = 0.85, sz = 0.85 }
+Mesh = { file = "art/plant_b.glb" }
+
+[plant_window]
+Transform = { x = -1.65, y = 0, z = -1.98, sx = 0.7, sy = 0.7, sz = 0.7 }
+Mesh = { file = "art/plant_b.glb" }
+
+# Where the robot starts and ends: its charging dock against the left wall.
+[dock]
+Transform = { x = -2.75, y = 0, z = 0.0, turn = { y = 90 } }
+Mesh = { file = "art/dock.glb" }
+
+# The three trays: crates on the left, cans in the middle, scrap on the right. Their
+# floors and rims are made for the physics by main.luau. Each has its mark painted inside
+# at the back and a band of the same colour along its front rim.
+[bay_crates]
+Transform = { x = -1.2, y = 0.006, z = -1.6 }
+Mesh = { file = "art/bay.glb", tint = 0xe6dccb }
+
+[bay_cans]
+Transform = { x = 0.0, y = 0.006, z = -1.6 }
+Mesh = { file = "art/bay.glb", tint = 0xdfe0dc }
+
+[bay_scrap]
+Transform = { x = 1.2, y = 0.006, z = -1.6 }
+Mesh = { file = "art/bay.glb", tint = 0xe3d3c6 }
+
+[icon_crates]
+Transform = { x = -1.2, y = 0.013, z = -1.78 }
+Mesh = { file = "art/icon_crate.glb", cast = false }
+
+[icon_cans]
+Transform = { x = 0.0, y = 0.013, z = -1.78 }
+Mesh = { file = "art/icon_can.glb", cast = false }
+
+[icon_scrap]
+Transform = { x = 1.2, y = 0.013, z = -1.78 }
+Mesh = { file = "art/icon_scrap.glb", cast = false }
+
+[mark_crates]
+Transform = { x = -1.2, y = 0.068, z = -1.255, sx = 0.5, sy = 0.008, sz = 0.03 }
+Mesh = { file = "box", tint = 0xc28a4e, roughness = 0.6, cast = false }
+
+[mark_cans]
+Transform = { x = 0.0, y = 0.068, z = -1.255, sx = 0.5, sy = 0.008, sz = 0.03 }
+Mesh = { file = "box", tint = 0xb4553f, roughness = 0.6, cast = false }
+
+[mark_scrap]
+Transform = { x = 1.2, y = 0.068, z = -1.255, sx = 0.5, sy = 0.008, sz = 0.03 }
+Mesh = { file = "box", tint = 0x8a6a58, roughness = 0.6, cast = false }
+
+[cell]
+Cell = {}

@@ -1,0 +1,29 @@
+# The room is 10 metres square and 3 high (art/make.py): a polished floor, three boxes on it
+# that glow red, green and blue, and a ball that rolls between them and the eye.
+
+[camera]
+Transform = { x = 0.6, y = 1.25, z = 4.4, turn = { y = 4, x = -9 } }
+Camera = { fov = 66 }
+
+[room]
+Transform = {}
+Mesh = { file = "art/room.gltf" }
+
+[ball]
+Transform = { x = -3.0, y = 0.5, z = -0.8 }
+Mesh = { file = "sphere" }
+
+[air]
+Light = { kind = "ambient", color = 0xc8ccd8, energy = 0.35 }
+
+[lamp]
+Transform = { x = 0.0, y = 2.7, z = 0.5 }
+Light = { kind = "point", color = 0xfff0e0, energy = 1.6, range = 9 }
+
+[red]
+Transform = { x = -2.7, y = 1.0, z = -1.8 }
+Light = { kind = "point", color = 0xff3020, energy = 1.2, range = 4 }
+
+[blue]
+Transform = { x = 2.3, y = 1.2, z = -1.4 }
+Light = { kind = "point", color = 0x3060ff, energy = 1.2, range = 4 }

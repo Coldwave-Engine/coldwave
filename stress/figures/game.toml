@@ -1,0 +1,22 @@
+# Stress: posed figures. `Stress.count` of fixtures/figure's person on a grid, each playing
+# one of its six moving clips from its own moment, so no two share a pose, under a sun that
+# casts shadows; the camera stands still over them. What is measured is posing every
+# figure on the CPU each picture, the corners sent to the device, and the draws.
+#
+#   frost bench --draw stress/figures/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["figures.luau"]
+models = ["../../fixtures/figure/art/figure.gltf"]
+replay = { steps = 120, checksum = "068a409dba6ec786", engine = "0.0.1 r203" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x2a2d33
+
+[components]
+Stress = { count = 300 }

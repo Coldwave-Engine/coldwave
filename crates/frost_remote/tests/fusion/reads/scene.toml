@@ -1,0 +1,12 @@
+[a]
+Transform = { x = 0.0, y = 0.0 }
+Spot = { x = 1.5, count = 2, wide = 0.25 }
+[mote_0]
+Transform = { x = 10.0, y = 8.0 }
+Mote = { seen = 1.0 }
+[mote_1]
+Transform = { x = 20.0, y = 8.0 }
+Mote = { seen = 2.0 }
+[mote_2]
+Transform = { x = 30.0, y = 8.0 }
+Mote = { seen = 3.0 }

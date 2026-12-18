@@ -1,0 +1,32 @@
+# Pictures in blocks whose sides are no whole number of 4 pixels: the second game of this
+# fixture. A device holds a picture in whole blocks of 4 by 4, so such a picture's last
+# blocks run past it, holding its edge again, and a sprite or a tilemap reads no further
+# than the picture: a part of it, a tile of it and its size are counted on its own pixels.
+# A `Repeat` may run past a side that is whole blocks (the belt's 64) and not past one
+# that is not (E0557).
+#
+#   frost run --headless --steps 30 --shot odd.png fixtures/blocks/odd.toml
+
+scene = "odd.scene.toml"
+scripts = ["odd.luau"]
+seed = 1
+# The frame the game is judged by, kept in shots/. `frost check --shots` takes it again.
+shots = [{ name = "odd_30", step = 30 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 30, checksum = "69bac68d84d288dd", engine = "0.0.1 r485" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [30, 120],
+]
+
+[pictures]
+sprites = "blocks"
+
+[window]
+size = [320, 180]
+background = 0x15171c
+filter = "linear"

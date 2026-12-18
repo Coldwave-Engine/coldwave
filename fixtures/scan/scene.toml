@@ -1,0 +1,24 @@
+# Three bars and a disc to be lined and ghosted, and words drawn after the effects.
+
+[bar_red]
+Transform = { x = 160, y = 130 }
+Rect = { w = 180, h = 24, color = 0xf2364b }
+
+[bar_sand]
+Transform = { x = 160, y = 90 }
+Rect = { w = 180, h = 24, color = 0xd9b98a }
+
+[bar_blue]
+Transform = { x = 160, y = 50 }
+Rect = { w = 180, h = 24, color = 0x4b8af2 }
+
+[sun]
+Transform = { x = 60, y = 90 }
+Shape = { kind = "disc", w = 40, h = 40, color = 0xf2e14b, layer = 1 }
+
+[crt]
+Pass = { of = "lines", strength = 0, threshold = 0 }
+
+[title]
+Transform = { x = 160, y = 165 }
+Text = { text = "LINES", size = 2, color = 0xffffff, layer = 100 }

@@ -1,0 +1,20 @@
+# A 3D thing fading out by its `Opacity` (a script turns its alpha from 1 down to a quarter
+# over a second), in front of a ball that shows through it as it fades: a thing below 1 is
+# drawn after everything whole, the farthest first, as a see-through model is. A third
+# box beside them stays whole.
+#
+#   frost run --headless --steps 60 --shot faded.png fixtures/fading/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["fade.luau"]
+seed = 1
+shots = [{ name = "whole", step = 0 }, { name = "faded", step = 60 }]
+replay = { steps = 60, checksum = "c289ff8887764370", engine = "0.0.1 r221" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x1c2230

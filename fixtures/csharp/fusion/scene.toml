@@ -1,0 +1,10 @@
+[only_transform]
+Transform = { x = 99.0, y = 31.0 }
+[drive]
+Drive = { speed = 1.0 }
+[one]
+Transform = { x = 1.0, y = 2.0 }
+Mote = { vx = 120.0 }
+[two]
+Transform = { x = 19.0, y = 7.0 }
+Mote = { vx = -90.0 }

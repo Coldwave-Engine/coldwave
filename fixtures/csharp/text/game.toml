@@ -1,0 +1,80 @@
+# Text where C# names no rule: where one text is in another, which is first, its
+# case, words sorted, a number and a date written and read, a culture asked for. `frost
+# run` starts .NET with invariant globalization, as every export compiles a game's C#, so
+# each answer is one on every route: `main.cs` writes them into `Said`, and
+# `crates/frost_cli/tests/csharp_aot.rs` holds the game exported to the desktop to this
+# run and to each answer by name.
+#
+#   frost run --headless --steps 4 fixtures/csharp/text/game.toml
+
+scene = "scene.toml"
+scripts = ["main.cs"]
+seed = 5
+replay = { steps = 4, checksum = "96d79fe32c3aabf4", engine = "0.0.1 r444" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+
+# A number no answer is, and no text, until the script has said each.
+[components.Said]
+starts = -9.5
+ends = -9.5
+index = -9.5
+index_soft = -9.5
+last = -9.5
+contains = -9.5
+starts_accent = -9.5
+compare_to = -9.5
+compare = -9.5
+compare_case = -9.5
+compare_ignoring = -9.5
+compare_hyphen = -9.5
+equals_invariant = -9.5
+equals_ignoring = -9.5
+ignoring_marks = -9.5
+comparer = -9.5
+culture_comparer = -9.5
+upper = ""
+lower = ""
+upper_invariant = ""
+lower_invariant = ""
+dotless_upper = -9.5
+dotted_lower = -9.5
+i_upper = -9.5
+capital_i_lower = -9.5
+long_s_upper = -9.5
+title = ""
+normalized_length = -9.5
+sorted = ""
+sorted_as_ordinal = -9.5
+array_sorted = ""
+ordered = ""
+set_first = ""
+number = ""
+single = ""
+interpolated = ""
+grouped = ""
+currency = ""
+percent = ""
+money = ""
+formatted = ""
+date = ""
+date_long = ""
+date_named = ""
+span = ""
+parsed_comma = -9.5
+parsed_point = -9.5
+tried_comma = -9.5
+whole_comma = -9.5
+converted = -9.5
+parsed_date = -9.5
+culture_named = -9.5
+turkish = -9.5
+turkish_upper = ""
+
+[input]
+actions = ["none"]
+recording = [{ steps = 4 }]

@@ -1,0 +1,50 @@
+[camera]
+Transform = { y = 0.1, z = 6.1 }
+Camera = { fov = 38 }
+
+[air]
+Light = { kind = "ambient", color = 0xffffff, energy = 0.6 }
+
+[sun]
+Transform = { turn = { x = -25, y = 20 } }
+Light = { kind = "sun", energy = 0.6, shadows = true }
+
+[spot]
+Transform = { x = 1, y = 2, z = 4, turn = { x = -20 } }
+Light = { kind = "spot", range = 12, inner = 15, outer = 40, shadows = true }
+
+[front]
+Transform = { x = -2.5, y = 0.6, turn = { z = 17 } }
+Mesh = { file = "art/single.gltf" }
+
+[back]
+Transform = { x = -1.5, y = 0.6, turn = { y = 180 } }
+Mesh = { file = "art/single.gltf" }
+
+[both]
+Transform = { x = -0.5, y = 0.6, turn = { y = 180 } }
+Mesh = { file = "art/double.gltf" }
+
+[mirrored]
+Transform = { x = 0.5, y = 0.6, sx = -1 }
+Mesh = { file = "art/single.gltf" }
+
+[cutout]
+Transform = { x = 1.5, y = 0.6, turn = { z = 13 } }
+Mesh = { file = "art/mask.gltf" }
+
+[thin]
+Transform = { x = 2.5, y = 0.6, sx = 0.035, turn = { z = -28 } }
+Mesh = { file = "art/single.gltf" }
+
+[repeat]
+Transform = { x = -1.4, y = -0.6, turn = { x = -55 } }
+Mesh = { file = "art/repeat.gltf" }
+
+[mirror]
+Transform = { y = -0.6, turn = { x = -55 } }
+Mesh = { file = "art/mirror.gltf" }
+
+[clamp]
+Transform = { x = 1.4, y = -0.6, turn = { x = -55 } }
+Mesh = { file = "art/clamp.gltf" }

@@ -1,0 +1,15 @@
+# Which of two texts is first, and by how much (`compare.cs`): `string.Compare` and
+# `CompareTo` of 24 texts each with each, every number folded into what is kept. Fusion has
+# it whole. The tests hold its run, step by step, to `frost run`'s: compiled ahead of time
+# for a desktop (`crates/frost_cli/tests/csharp_aot.rs`), as Fusion's machine code
+# (`tests/fusion_native.rs`), and in a browser as .NET and as Fusion's module
+# (`tests/web_csharp.rs`).
+#
+#   frost run --headless --steps 48 --state fixtures/csharp/compare/game.toml
+scene = "scene.toml"
+scripts = ["compare.cs"]
+seed = 3
+replay = { steps = 48, checksum = "18183ae255bc1644", engine = "0.0.1 r467" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []

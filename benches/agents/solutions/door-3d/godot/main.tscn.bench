@@ -1,0 +1,68 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://player.gd" id="player"]
+[ext_resource type="Script" path="res://door.gd" id="door"]
+
+[sub_resource type="BoxMesh" id="floor_mesh"]
+size = Vector3(14, 0.1, 8)
+
+[sub_resource type="BoxMesh" id="plate_mesh"]
+size = Vector3(2, 0.04, 2)
+
+[sub_resource type="BoxShape3D" id="plate_shape"]
+size = Vector3(2, 0.5, 2)
+
+[sub_resource type="BoxMesh" id="door_mesh"]
+size = Vector3(0.4, 3, 2)
+
+[sub_resource type="BoxShape3D" id="door_shape"]
+size = Vector3(0.4, 3, 2)
+
+[sub_resource type="BoxMesh" id="player_mesh"]
+size = Vector3(0.6, 1, 0.6)
+
+[sub_resource type="BoxShape3D" id="player_shape"]
+size = Vector3(0.6, 1, 0.6)
+
+[node name="main" type="Node3D"]
+
+[node name="eye" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.819152, 0.573576, 0, -0.573576, 0.819152, 4, 7, 9)
+fov = 55.0
+
+[node name="sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.409576, 0.286788, 0, 0.573576, 0.819152, -0.5, -0.709406, 0.496732, 0, 6, 0)
+
+[node name="floor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, -0.05, 0)
+mesh = SubResource("floor_mesh")
+
+[node name="plate" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.02, 0)
+
+[node name="look" type="MeshInstance3D" parent="plate"]
+mesh = SubResource("plate_mesh")
+
+[node name="shape" type="CollisionShape3D" parent="plate"]
+shape = SubResource("plate_shape")
+
+[node name="door" type="AnimatableBody3D" parent="." node_paths=PackedStringArray("plate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1.5, 0)
+script = ExtResource("door")
+plate = NodePath("../plate")
+
+[node name="look" type="MeshInstance3D" parent="door"]
+mesh = SubResource("door_mesh")
+
+[node name="shape" type="CollisionShape3D" parent="door"]
+shape = SubResource("door_shape")
+
+[node name="player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+script = ExtResource("player")
+
+[node name="look" type="MeshInstance3D" parent="player"]
+mesh = SubResource("player_mesh")
+
+[node name="shape" type="CollisionShape3D" parent="player"]
+shape = SubResource("player_shape")

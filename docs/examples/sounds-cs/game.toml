@@ -1,0 +1,20 @@
+# The sounds example with its script in C#, played by `frost` with C# (the `-csharp` download).
+# The sound guide's game: a looping music track, and a blip each time the ball bounces,
+# panned to where the ball is and a little different in pitch each time. Sound is output:
+# nothing here changes the world, and `frost run --sounds` lists what was asked for.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 240 --sounds game.toml
+#   frost run --headless --steps 240 --wav out.wav game.toml
+scene = "scene.toml"
+scripts = ["bounce.cs"]
+seed = 1
+sounds = ["sounds/blip.wav", "sounds/hum.wav"]
+replay = { steps = 240, checksum = "503b2193a265f0ee", engine = "0.0.1 r289" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c

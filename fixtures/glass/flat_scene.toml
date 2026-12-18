@@ -1,0 +1,449 @@
+# Written by make.py: bright shapes that turn, and the interface over them.
+
+[shape_0]
+Transform = { x = 358.3, y = 332.7 }
+Screen = {}
+Rect = { w = 98.8, h = 67.1, color = 0x06d6a0, layer = 0 }
+Corners = { r = 43.7 }
+Gradient = { to = 0xffb703, angle = 94 }
+Spin = { rate = 40 }
+
+[shape_1]
+Transform = { x = 507.5, y = 33.9 }
+Screen = {}
+Rect = { w = 121.9, h = 70.9, color = 0xff4d6d, layer = 0 }
+Corners = { r = 38.5 }
+Gradient = { to = 0xfb5607, angle = 324 }
+Spin = { rate = -40 }
+
+[shape_2]
+Transform = { x = 253.5, y = 163.1 }
+Screen = {}
+Rect = { w = 117.4, h = 99.0, color = 0xfb5607, layer = 0 }
+Corners = { r = 19.1 }
+Gradient = { to = 0xff4d6d, angle = 270 }
+Spin = { rate = -40 }
+
+[shape_3]
+Transform = { x = 121.7, y = 87.1 }
+Screen = {}
+Rect = { w = 47.7, h = 20.0, color = 0x8338ec, layer = 0 }
+Corners = { r = 11.0 }
+Gradient = { to = 0x06d6a0, angle = 100 }
+Spin = { rate = -20 }
+
+[shape_4]
+Transform = { x = 319.9, y = 238.5 }
+Screen = {}
+Rect = { w = 123.2, h = 83.1, color = 0x3a86ff, layer = 0 }
+Corners = { r = 32.4 }
+Gradient = { to = 0x06d6a0, angle = 42 }
+Spin = { rate = 20 }
+
+[shape_5]
+Transform = { x = 147.0, y = 104.1 }
+Screen = {}
+Rect = { w = 81.0, h = 35.8, color = 0xffffff, layer = 0 }
+Corners = { r = 11.6 }
+Gradient = { to = 0xff4d6d, angle = 148 }
+Spin = { rate = 40 }
+
+[shape_6]
+Transform = { x = 10.8, y = 246.6 }
+Screen = {}
+Rect = { w = 48.7, h = 25.7, color = 0xff4d6d, layer = 0 }
+Corners = { r = 14.0 }
+Gradient = { to = 0xfb5607, angle = 203 }
+Spin = { rate = 40 }
+
+[shape_7]
+Transform = { x = 402.9, y = 280.3 }
+Screen = {}
+Rect = { w = 49.5, h = 27.8, color = 0xff4d6d, layer = 0 }
+Corners = { r = 11.1 }
+Gradient = { to = 0xff4d6d, angle = 209 }
+Spin = { rate = -40 }
+
+[shape_8]
+Transform = { x = 452.5, y = 3.9 }
+Screen = {}
+Rect = { w = 57.5, h = 39.0, color = 0x8338ec, layer = 0 }
+Corners = { r = 9.8 }
+Gradient = { to = 0x06d6a0, angle = 96 }
+Spin = { rate = 40 }
+
+[shape_9]
+Transform = { x = 630.6, y = 277.0 }
+Screen = {}
+Rect = { w = 106.2, h = 69.2, color = 0x8338ec, layer = 0 }
+Corners = { r = 15.6 }
+Gradient = { to = 0x8338ec, angle = 108 }
+Spin = { rate = -40 }
+
+[shape_10]
+Transform = { x = 621.4, y = 289.2 }
+Screen = {}
+Rect = { w = 75.1, h = 43.7, color = 0xff4d6d, layer = 0 }
+Corners = { r = 13.8 }
+Gradient = { to = 0x8338ec, angle = 308 }
+Spin = { rate = -40 }
+
+[shape_11]
+Transform = { x = 93.7, y = 159.0 }
+Screen = {}
+Rect = { w = 45.5, h = 18.5, color = 0x06d6a0, layer = 0 }
+Corners = { r = 10.5 }
+Gradient = { to = 0x3a86ff, angle = 197 }
+Spin = { rate = -40 }
+
+[shape_12]
+Transform = { x = 133.6, y = 229.2 }
+Screen = {}
+Rect = { w = 49.7, h = 20.3, color = 0x3a86ff, layer = 0 }
+Corners = { r = 12.3 }
+Gradient = { to = 0x8338ec, angle = 65 }
+Spin = { rate = 40 }
+
+[shape_13]
+Transform = { x = 86.9, y = 139.0 }
+Screen = {}
+Rect = { w = 148.2, h = 115.1, color = 0x3a86ff, layer = 0 }
+Corners = { r = 68.7 }
+Gradient = { to = 0xffffff, angle = 312 }
+Spin = { rate = -20 }
+
+[shape_14]
+Transform = { x = 101.4, y = 226.4 }
+Screen = {}
+Rect = { w = 134.3, h = 98.4, color = 0xfb5607, layer = 0 }
+Corners = { r = 64.5 }
+Gradient = { to = 0x8338ec, angle = 309 }
+Spin = { rate = -40 }
+
+[shape_15]
+Transform = { x = 66.5, y = 13.9 }
+Screen = {}
+Rect = { w = 94.8, h = 92.7, color = 0xffb703, layer = 0 }
+Corners = { r = 37.5 }
+Gradient = { to = 0x8338ec, angle = 131 }
+Spin = { rate = 40 }
+
+[shape_16]
+Transform = { x = 381.7, y = 105.6 }
+Screen = {}
+Rect = { w = 147.1, h = 74.3, color = 0xfb5607, layer = 0 }
+Corners = { r = 72.2 }
+Gradient = { to = 0xffb703, angle = 116 }
+Spin = { rate = 40 }
+
+[shape_17]
+Transform = { x = 545.5, y = 221.1 }
+Screen = {}
+Rect = { w = 112.7, h = 64.0, color = 0xffb703, layer = 0 }
+Corners = { r = 45.0 }
+Gradient = { to = 0xff4d6d, angle = 137 }
+Spin = { rate = 40 }
+
+[shape_18]
+Transform = { x = 38.7, y = 63.5 }
+Screen = {}
+Rect = { w = 97.9, h = 60.8, color = 0x06d6a0, layer = 0 }
+Corners = { r = 47.9 }
+Gradient = { to = 0xff4d6d, angle = 185 }
+Spin = { rate = -20 }
+
+[shape_19]
+Transform = { x = 627.5, y = 236.5 }
+Screen = {}
+Rect = { w = 155.8, h = 127.0, color = 0x06d6a0, layer = 0 }
+Corners = { r = 74.6 }
+Gradient = { to = 0x06d6a0, angle = 17 }
+Spin = { rate = -40 }
+
+[shape_20]
+Transform = { x = 228.8, y = 112.2 }
+Screen = {}
+Rect = { w = 101.7, h = 42.7, color = 0x06d6a0, layer = 0 }
+Corners = { r = 36.1 }
+Gradient = { to = 0x8338ec, angle = 34 }
+Spin = { rate = 20 }
+
+[shape_21]
+Transform = { x = 639.6, y = 27.1 }
+Screen = {}
+Rect = { w = 81.5, h = 59.3, color = 0xfb5607, layer = 0 }
+Corners = { r = 9.6 }
+Gradient = { to = 0xfb5607, angle = 66 }
+Spin = { rate = 20 }
+
+[shape_22]
+Transform = { x = 438.5, y = 324.3 }
+Screen = {}
+Rect = { w = 85.7, h = 79.1, color = 0x8338ec, layer = 0 }
+Corners = { r = 41.0 }
+Gradient = { to = 0xff4d6d, angle = 255 }
+Spin = { rate = -40 }
+
+[shape_23]
+Transform = { x = 244.7, y = 209.8 }
+Screen = {}
+Rect = { w = 121.2, h = 92.8, color = 0xff4d6d, layer = 0 }
+Corners = { r = 16.5 }
+Gradient = { to = 0xff4d6d, angle = 131 }
+Spin = { rate = 40 }
+
+[shape_24]
+Transform = { x = 248.6, y = 264.6 }
+Screen = {}
+Rect = { w = 134.7, h = 100.8, color = 0x8338ec, layer = 0 }
+Corners = { r = 38.4 }
+Gradient = { to = 0x06d6a0, angle = 42 }
+Spin = { rate = -40 }
+
+[shape_25]
+Transform = { x = 56.1, y = 8.0 }
+Screen = {}
+Rect = { w = 80.3, h = 78.3, color = 0xff4d6d, layer = 0 }
+Corners = { r = 24.0 }
+Gradient = { to = 0x06d6a0, angle = 337 }
+Spin = { rate = 40 }
+
+[shape_26]
+Transform = { x = 7.2, y = 108.4 }
+Screen = {}
+Rect = { w = 73.3, h = 59.1, color = 0xffb703, layer = 0 }
+Corners = { r = 22.5 }
+Gradient = { to = 0xffffff, angle = 175 }
+Spin = { rate = 40 }
+
+[shape_27]
+Transform = { x = 154.5, y = 145.7 }
+Screen = {}
+Rect = { w = 104.8, h = 57.7, color = 0xfb5607, layer = 0 }
+Corners = { r = 28.5 }
+Gradient = { to = 0xffffff, angle = 102 }
+Spin = { rate = -20 }
+
+[shape_28]
+Transform = { x = 373.2, y = 113.9 }
+Screen = {}
+Rect = { w = 90.0, h = 43.3, color = 0x8338ec, layer = 0 }
+Corners = { r = 21.6 }
+Gradient = { to = 0xffffff, angle = 20 }
+Spin = { rate = -40 }
+
+[shape_29]
+Transform = { x = 177.1, y = 60.9 }
+Screen = {}
+Rect = { w = 163.5, h = 109.6, color = 0x3a86ff, layer = 0 }
+Corners = { r = 76.9 }
+Gradient = { to = 0xffffff, angle = 211 }
+Spin = { rate = 40 }
+
+[shape_30]
+Transform = { x = 316.1, y = 113.5 }
+Screen = {}
+Rect = { w = 121.3, h = 109.6, color = 0x06d6a0, layer = 0 }
+Corners = { r = 34.1 }
+Gradient = { to = 0xff4d6d, angle = 16 }
+Spin = { rate = 20 }
+
+[shape_31]
+Transform = { x = 26.6, y = 255.1 }
+Screen = {}
+Rect = { w = 153.5, h = 113.9, color = 0x3a86ff, layer = 0 }
+Corners = { r = 55.2 }
+Gradient = { to = 0x06d6a0, angle = 9 }
+Spin = { rate = -20 }
+
+[shape_32]
+Transform = { x = 121.5, y = 276.9 }
+Screen = {}
+Rect = { w = 92.7, h = 51.9, color = 0xffffff, layer = 0 }
+Corners = { r = 14.5 }
+Gradient = { to = 0xff4d6d, angle = 322 }
+Spin = { rate = -40 }
+
+[shape_33]
+Transform = { x = 403.2, y = 235.8 }
+Screen = {}
+Rect = { w = 98.0, h = 86.7, color = 0xff4d6d, layer = 0 }
+Corners = { r = 36.6 }
+Gradient = { to = 0xffb703, angle = 243 }
+Spin = { rate = 20 }
+
+[glow_a]
+Transform = { x = 170, y = 250 }
+Screen = {}
+Rect = { w = 300, h = 300, color = 0x7c5cff, alpha = 0.55, layer = 5 }
+Gradient = { to = 0x7c5cff, alpha = 0, radial = true, r = 0.7 }
+Blend = { add = 1 }
+
+[glow_b]
+Transform = { x = 520, y = 110 }
+Screen = {}
+Rect = { w = 300, h = 300, color = 0x00d1ff, alpha = 0.55, layer = 5 }
+Gradient = { to = 0x00d1ff, alpha = 0, radial = true, r = 0.7 }
+Blend = { add = 1 }
+
+[panel]
+Transform = { x = 160, y = 190 }
+Screen = {}
+Rect = { w = 250, h = 250, color = 0xffffff, alpha = 0.1, layer = 10 }
+Corners = { r = 22 }
+Border = { color = 0xffffff, alpha = 0.28, light = 0.55 }
+Halo = { y = -10, blur = 30, alpha = 0.4 }
+Backdrop = { blur = 16, saturate = 1.6 }
+
+[panel_title]
+Transform = { x = 160, y = 280 }
+Screen = {}
+Text = { text = "Glass", color = 0xffffff, layer = 12 }
+Font = { style = "title" }
+
+[row_0]
+Transform = { x = 160, y = 230 }
+Screen = {}
+Rect = { w = 220, h = 36, color = 0xffffff, alpha = 0.08, layer = 11 }
+Corners = { r = 12 }
+
+[row_0_label]
+Transform = { x = 70, y = 230 }
+Screen = {}
+Text = { text = "Music", color = 0xffffff, layer = 13, align = 0 }
+Font = { style = "body" }
+
+[row_0_track]
+Transform = { x = 205, y = 230 }
+Screen = {}
+Rect = { w = 100, h = 8, color = 0x000000, alpha = 0.3, layer = 12 }
+Corners = { r = 4 }
+
+[row_0_fill]
+Transform = { x = 190.0, y = 230 }
+Screen = {}
+Rect = { w = 70.0, h = 8, color = 0xffffff, layer = 13 }
+Corners = { r = 4 }
+Halo = { color = 0xffffff, alpha = 0.5, y = 0, blur = 8 }
+
+[row_1]
+Transform = { x = 160, y = 186 }
+Screen = {}
+Rect = { w = 220, h = 36, color = 0xffffff, alpha = 0.08, layer = 11 }
+Corners = { r = 12 }
+
+[row_1_label]
+Transform = { x = 70, y = 186 }
+Screen = {}
+Text = { text = "Effects", color = 0xffffff, layer = 13, align = 0 }
+Font = { style = "body" }
+
+[row_1_track]
+Transform = { x = 205, y = 186 }
+Screen = {}
+Rect = { w = 100, h = 8, color = 0x000000, alpha = 0.3, layer = 12 }
+Corners = { r = 4 }
+
+[row_1_fill]
+Transform = { x = 177.5, y = 186 }
+Screen = {}
+Rect = { w = 45.0, h = 8, color = 0xffffff, layer = 13 }
+Corners = { r = 4 }
+Halo = { color = 0xffffff, alpha = 0.5, y = 0, blur = 8 }
+
+[row_2]
+Transform = { x = 160, y = 142 }
+Screen = {}
+Rect = { w = 220, h = 36, color = 0xffffff, alpha = 0.08, layer = 11 }
+Corners = { r = 12 }
+
+[row_2_label]
+Transform = { x = 70, y = 142 }
+Screen = {}
+Text = { text = "Shake", color = 0xffffff, layer = 13, align = 0 }
+Font = { style = "body" }
+
+[row_2_track]
+Transform = { x = 205, y = 142 }
+Screen = {}
+Rect = { w = 100, h = 8, color = 0x000000, alpha = 0.3, layer = 12 }
+Corners = { r = 4 }
+
+[row_2_fill]
+Transform = { x = 200.0, y = 142 }
+Screen = {}
+Rect = { w = 90.0, h = 8, color = 0xffffff, layer = 13 }
+Corners = { r = 4 }
+Halo = { color = 0xffffff, alpha = 0.5, y = 0, blur = 8 }
+
+[card]
+Transform = { x = 480, y = 220 }
+Screen = {}
+Rect = { w = 230, h = 150, color = 0x0b0d14, alpha = 0.42, layer = 10 }
+Corners = { r = 18 }
+Border = { color = 0xffffff, alpha = 0.16, light = 0.3 }
+Halo = { y = -8, blur = 24, alpha = 0.45 }
+Backdrop = { blur = 24, saturate = 1.3 }
+
+[card_title]
+Transform = { x = 480, y = 260 }
+Screen = {}
+Text = { text = "Wave 3", color = 0xffffff, layer = 12 }
+Font = { style = "title" }
+
+[card_line]
+Transform = { x = 480, y = 220 }
+Screen = {}
+Text = { text = "Hold the gate until the bell.", color = 0xd9dbe6, layer = 12 }
+Font = { style = "body" }
+
+[card_go]
+Transform = { x = 480, y = 178 }
+Screen = {}
+Rect = { w = 150, h = 30, color = 0xff7a59, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xff3d71, angle = 0 }
+Halo = { color = 0xff5a6e, alpha = 0.5, y = 0, blur = 14 }
+
+[card_go_label]
+Transform = { x = 480, y = 178 }
+Screen = {}
+Text = { text = "Ready", color = 0xffffff, layer = 12 }
+Font = { style = "body" }
+
+[bar]
+Transform = { x = 480, y = 60 }
+Screen = {}
+Rect = { w = 260, h = 46, color = 0xffffff, alpha = 0.12, layer = 10 }
+Corners = { r = 23 }
+Border = { color = 0xffffff, alpha = 0.3, light = 0.5 }
+Halo = { y = -6, blur = 18, alpha = 0.35 }
+Backdrop = { blur = 12, saturate = 1.8 }
+
+[bar_0]
+Transform = { x = 405, y = 60 }
+Screen = {}
+Rect = { w = 30, h = 30, color = 0xffd166, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xffffff, alpha = 0.9, radial = true, x = 0.35, y = 0.7, r = 1.1 }
+
+[bar_1]
+Transform = { x = 455, y = 60 }
+Screen = {}
+Rect = { w = 30, h = 30, color = 0x06d6a0, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xffffff, alpha = 0.9, radial = true, x = 0.35, y = 0.7, r = 1.1 }
+
+[bar_2]
+Transform = { x = 505, y = 60 }
+Screen = {}
+Rect = { w = 30, h = 30, color = 0x118ab2, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xffffff, alpha = 0.9, radial = true, x = 0.35, y = 0.7, r = 1.1 }
+
+[bar_3]
+Transform = { x = 555, y = 60 }
+Screen = {}
+Rect = { w = 30, h = 30, color = 0xef476f, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xffffff, alpha = 0.9, radial = true, x = 0.35, y = 0.7, r = 1.1 }

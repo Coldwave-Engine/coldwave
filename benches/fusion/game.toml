@@ -1,0 +1,12 @@
+# Fusion's benchmark set (docs/fusion-native.md, "What was measured"; `scripts/fusion-bench`).
+# One part of `tuning.count` rows and one script a kernel: `frost bench` times each as
+# `script NAME.cs`. No replay is kept: the routes are held to one another by the runner.
+scene = "scene.toml"
+scripts = ["setup.luau", "integrate.cs", "bounds.cs", "branchy.cs", "nested.cs", "table.cs", "text.cs", "maths.cs", "fill.cs", "arrays.cs", "vectors.cs", "sums.cs"]
+seed = 29
+
+[tuning]
+count = { value = 100000, min = 4, max = 1000000, step = 1000 }
+
+[components]
+Body = { x = 0.0, y = 0.0, vx = 0.0, vy = 0.0, heat = 0.0, hp = 0, cell = 0 }

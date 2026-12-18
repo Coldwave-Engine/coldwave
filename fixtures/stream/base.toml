@@ -1,0 +1,10 @@
+[traveller]
+Transform = { x = 32, y = 0, z = 32 }
+
+[camera]
+Transform = { x = 32, y = 30, z = 60, turn = { x = -30 } }
+Camera = { fov = 65 }
+
+[light]
+Transform = { turn = { x = -45, y = 30 } }
+Light = { kind = "sun", energy = 2 }

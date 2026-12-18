@@ -1,0 +1,218 @@
+# Vigil, the arena template (fixtures/arena), written again in C#: the same yard, the
+# same pictures and sounds, the same recorded game, and one script, main.cs, in place of
+# main.luau and kit.luau. It needs a `frost` built with C# (`--features dotnet`) and the
+# .NET SDK; any other `frost` passes it over in `frost test`. Played on the recording, every
+# step's world is the Luau game's to the bit, but for what each script keeps (Luau's
+# `state`, C#'s [State] struct and the Mote component): `frost_cli/tests/csharp.rs` holds
+# the two to each other step by step.
+#
+#   frost dev fixtures/csharp/vigil/game.toml
+#   frost test fixtures/csharp/vigil/game.toml
+
+scene = "arena.toml"
+scripts = ["main.cs"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "title", step = 60 }, { name = "wave-4", step = 2600 }, { name = "dawn", step = 3732 }]
+# The scene names the floor, the hearts and the sheet; these are the lamp's light and
+# the moths and wasps, which only the script puts on a sprite.
+images = ["art/glow.png", "art/foes.png"]
+sounds = [
+    "sounds/spark.wav",
+    "sounds/pop.wav",
+    "sounds/buzz.wav",
+    "sounds/hurt.wav",
+    "sounds/ember.wav",
+    "sounds/wave.wav",
+    "sounds/over.wav",
+    "sounds/dawn.wav",
+    "sounds/theme.wav",
+]
+seed = 7
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 3732, checksum = "f17753dfd5475a42", engine = "0.0.1 r294" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "2d379038ee7bde58"], [512, "263443d72d2ac048"], [768, "e70bf1c2f4277712"],
+    [1024, "4173df4ba53739d2"], [1280, "1a9f5874e7c2576f"], [1536, "d67e415908104da4"],
+    [1792, "a2dc2629fb061b07"], [2048, "e498203603afa462"], [2304, "bbbcc3b1eb1e3bb3"],
+    [2560, "a83f55ce24d19960"], [2816, "dcd839db1f62141b"], [3072, "57664f3083e7f516"],
+    [3328, "40c8f0b2ddf82047"], [3584, "1992627d020454d2"],
+]
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+
+[window]
+size = [480, 270]
+background = 0x0b0d14
+filter = "nearest"
+
+[components]
+# What a test, an editor or an agent reads over the protocol. main.luau writes it every
+# step; what the game itself runs on is in the script's state.
+Game = { mode = "", wave = 0, score = 0, lives = 3, foes = 0, steps = 0 }
+# What each kind of thing main.luau spawns is. They hold nothing: an editor groups the
+# yard's entities by them, and a test counts moths with them.
+Moth = {}
+Wasp = {}
+Spark = {}
+Ember = {}
+Speck = {}
+Puff = {}
+# What main.cs keeps of each thing that moves, beside the thing: Luau's Vigil keeps the
+# same in lists in `state`. A position is a 64-bit number in Luau, kept here to the bit
+# as two whole numbers (`x_hi`, `x_lo`), so the two games play the same to the bit.
+Mote = { order = 0, kind = 0, mode = 0, hp = 0, flash = 0, t = 0, life = 0, whole = 0, x_hi = 0, x_lo = 0, y_hi = 0, y_lo = 0, dx_hi = 0, dx_lo = 0, dy_hi = 0, dy_lo = 0 }
+
+[input]
+actions = ["move_x", "move_y", "shine"]
+# A whole game from the title to dawn, played by a bot over the protocol and saved with
+# input.history: 3732 steps, five waves, score 3500, never stung. `frost run` replays it.
+recording = [
+    { steps = 90 },
+    { steps = 91, shine = 1 },
+    { steps = 1, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 79, shine = 1 },
+    { steps = 1, move_x = -1, move_y = 1, shine = 1 },
+    { steps = 161, shine = 1 },
+    { steps = 1, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 400, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 669, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 230, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 106, shine = 1 },
+    { steps = 1, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 64, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 184, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 153, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 16, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 11, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 10, shine = 1 },
+    { steps = 3, move_x = -1, shine = 1 },
+    { steps = 16, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 108, shine = 1 },
+    { steps = 2, move_x = 1, shine = 1 },
+    { steps = 45, shine = 1 },
+    { steps = 37, move_x = 1, move_y = -1, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 1, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 1, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 4, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 10, move_y = 1, shine = 1 },
+    { steps = 19, move_x = -1, move_y = 1, shine = 1 },
+    { steps = 2, move_x = -1, shine = 1 },
+    { steps = 2, shine = 1 },
+    { steps = 1, move_x = -1, move_y = 1, shine = 1 },
+    { steps = 1, shine = 1 },
+    { steps = 5, move_x = -1, shine = 1 },
+    { steps = 12, shine = 1 },
+    { steps = 5, move_x = -1, shine = 1 },
+    { steps = 6, shine = 1 },
+    { steps = 5, move_x = -1, shine = 1 },
+    { steps = 143, shine = 1 },
+    { steps = 5, move_x = 1, shine = 1 },
+    { steps = 2, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 6, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 2, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 30, shine = 1 },
+    { steps = 2, move_x = -1, shine = 1 },
+    { steps = 187, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 15, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 41, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 5, shine = 1 },
+    { steps = 1, move_x = -1, move_y = -1, shine = 1 },
+    { steps = 57, shine = 1 },
+    { steps = 2, move_x = -1, move_y = 1, shine = 1 },
+    { steps = 2, move_x = -1, shine = 1 },
+    { steps = 5, shine = 1 },
+    { steps = 7, move_y = -1, shine = 1 },
+    { steps = 19, move_x = -1, move_y = -1, shine = 1 },
+    { steps = 9, move_y = 1, shine = 1 },
+    { steps = 8, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 5, shine = 1 },
+    { steps = 3, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 19, shine = 1 },
+    { steps = 6, move_x = 1, shine = 1 },
+    { steps = 27, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 46, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 6, shine = 1 },
+    { steps = 2, move_x = -1, shine = 1 },
+    { steps = 28, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 17, shine = 1 },
+    { steps = 2, move_x = 1, shine = 1 },
+    { steps = 14, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 4, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 4, shine = 1 },
+    { steps = 3, move_x = 1, shine = 1 },
+    { steps = 1, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 54, shine = 1 },
+    { steps = 5, move_x = -1, shine = 1 },
+    { steps = 3, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 8, shine = 1 },
+    { steps = 6, move_y = 1, shine = 1 },
+    { steps = 3, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 1, move_y = 1, shine = 1 },
+    { steps = 9, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 1, move_y = 1, shine = 1 },
+    { steps = 3, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 1, move_y = 1, shine = 1 },
+    { steps = 2, move_x = -1, move_y = 1, shine = 1 },
+    { steps = 1, move_x = 1, move_y = 1, shine = 1 },
+    { steps = 1, shine = 1 },
+    { steps = 1, move_x = -1, move_y = 1, shine = 1 },
+    { steps = 2, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 1, move_x = -1, move_y = 1, shine = 1 },
+    { steps = 1, move_x = 1, shine = 1 },
+    { steps = 1, shine = 1 },
+    { steps = 2, move_x = 1, shine = 1 },
+    { steps = 1, shine = 1 },
+    { steps = 3, move_x = 1, move_y = -1, shine = 1 },
+    { steps = 20, move_y = -1, shine = 1 },
+    { steps = 2, move_x = -1, shine = 1 },
+    { steps = 1, move_x = -1, move_y = -1, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 1, move_x = -1, move_y = -1, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 2, move_x = -1, move_y = -1, shine = 1 },
+    { steps = 1, shine = 1 },
+    { steps = 1, move_x = -1, shine = 1 },
+    { steps = 3, shine = 1 },
+    { steps = 1, move_x = -1, move_y = -1, shine = 1 },
+    { steps = 1, shine = 1 },
+    { steps = 15, move_x = -1, shine = 1 },
+    { steps = 1, move_x = -1, move_y = 1, shine = 1 },
+    { steps = 11, shine = 1 },
+    { steps = 4, move_x = 1, shine = 1 },
+    { steps = 17, shine = 1 },
+    { steps = 6, move_x = 1, shine = 1 },
+    { steps = 40, shine = 1 },
+    { steps = 180 },
+]
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }]
+move_y = [{ negative = "Down", positive = "Up" }, { negative = "S", positive = "W" }]
+shine = "Space"

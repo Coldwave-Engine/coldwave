@@ -1,0 +1,9 @@
+scene = "scene.toml"
+scripts = ["shapes.cs"]
+seed = 29
+replay = { steps = 120, checksum = "5a71fc87029045bf", engine = "0.0.1 r442" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+[components]
+Mote = { vx = 0.0, vy = 0.0, kind = 0, score = 0 }

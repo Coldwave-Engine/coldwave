@@ -1,0 +1,48 @@
+# The interface: the fixture for menus. A title menu opens a settings menu with a
+# slider that is the music's volume, a choice and a toggle, and comes back. Three
+# recordings walk it: keys.toml (the one named here), pad.toml and pointer.toml.
+#
+#   frost run --headless --steps 150 --shot menu.png fixtures/menu/game.toml
+
+scene = "scene.toml"
+scripts = ["menu.luau"]
+sounds = ["tune.ogg"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "title", step = 16 }, { name = "settings", step = 96 }, { name = "back", step = 150 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 150, checksum = "383583a68611f6d2", engine = "0.0.1 r341" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[input]
+actions = ["move_x", "move_y", "accept", "back", "aim_x", "aim_y", "click"]
+pointer = { x = "aim_x", y = "aim_y" }
+recording = "keys.toml"
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, "PadLeftX", { negative = "PadLeft", positive = "PadRight" }]
+move_y = [{ negative = "Down", positive = "Up" }, "PadLeftY", { negative = "PadDown", positive = "PadUp" }]
+accept = ["Enter", "Space", "PadA"]
+back = ["Escape", "PadB"]
+click = "MouseLeft"
+
+# The actions that drive the interface, and the colours a node takes as it is used.
+[ui]
+x = "move_x"
+y = "move_y"
+accept = "accept"
+back = "back"
+press = "click"
+# The node that has the focus when a menu opens, if it is in that menu.
+start = "play"
+
+[ui.theme]
+normal = 0x8a8f98
+focus = 0xf2a53b
+pressed = 0xffffff
+off = 0x2b3140

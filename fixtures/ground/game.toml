@@ -1,0 +1,32 @@
+# The ground fixture: a height field (art/hill.ground.toml, a 16-bit grey picture of a hill
+# and a ridge, made by art/make.py) that the 3D physics collides with. fixtures/wheels' car,
+# driven by a script with no key held, pulls away, climbs the hill, goes over its top and
+# down the far side, and brakes. Its replay checksum holds the car's place, turn and speed
+# and what `physics.wheels` answers each step, so it is the test that a ground is the same
+# natively, in a snapshot put back and in both web players. The ground is drawn in one
+# colour under an afternoon sky.
+#
+#   frost run --headless --steps 600 --shot ground.png fixtures/ground/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["drive.luau"]
+seed = 9
+shots = [{ name = "climb", step = 260 }, { name = "end", step = 600 }, { name = "colliders", step = 260, overlay = "physics" }]
+replay = { steps = 600, checksum = "8cd045b928bf6e6f", engine = "0.0.1 r200" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "94c2a98a2340a80d"], [512, "b789392bfb3fbe1b"],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+# What drive.luau keeps: the step, the fewest wheels on the ground at once, and a sum of
+# how high the wheels' middles were.
+Tally = { step = 0, least = 4, heights = 0.0, top = 0.0 }
+
+[physics]

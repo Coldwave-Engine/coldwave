@@ -1,0 +1,90 @@
+# What every scene of The Last Lamplighter starts with; title.toml, yard.toml and dusk.toml
+# include this file.
+#
+# The camera shows the 320 by 180 yard at three times its size on a 960 by 540 frame. The HUD
+# and the words of the screens stand on the frame (Screen), in frame units.
+
+[camera]
+Transform = { x = 160, y = 90 }
+Camera = { zoom = 3.0 }
+
+# What the protocol, a test or a bot reads. main.luau writes it every step.
+[game]
+Game = { mode = "" }
+
+[floor]
+Transform = { x = 160, y = 90 }
+Sprite = { image = "art/floor.png", layer = -10 }
+
+# The pointer, in the yard.
+[cross]
+Transform = { x = 160, y = -500 }
+Sprite = { image = "art/things.png", src_x = 32, src_y = 0, src_w = 10, src_h = 10, layer = 25 }
+
+[hud_score]
+Transform = { x = 944, y = 512 }
+Text = { text = "", size = 3, color = 0xeceae6, align = 1.0, layer = 20 }
+Shadow = { color = 0x07080d, x = 3, y = -3 }
+Screen = {}
+
+[hud_best]
+Transform = { x = 944, y = 482 }
+Text = { text = "", size = 2, color = 0xd9b98a, align = 1.0, layer = 20 }
+Shadow = { color = 0x07080d }
+Screen = {}
+
+[hud_wave]
+Transform = { x = 480, y = 516 }
+Text = { text = "", size = 2, color = 0xd9b98a, layer = 20 }
+Shadow = { color = 0x07080d }
+Screen = {}
+
+[hud_power]
+Transform = { x = 56, y = 26 }
+Text = { text = "", size = 2, color = 0xfbe6b8, align = 0.0, layer = 20 }
+Shadow = { color = 0x07080d }
+Screen = {}
+
+# The sheet and the words of the title, the pause, the wave calls and the two endings.
+[shade]
+Transform = { x = 480, y = -2000 }
+Sprite = { image = "art/shade.png", w = 960, h = 540, layer = 30 }
+Screen = {}
+
+[banner]
+Transform = { x = 480, y = -2000 }
+Text = { text = "", size = 8, color = 0xf2364b, layer = 31 }
+Shadow = { color = 0x5e1222, x = 4, y = -4 }
+Screen = {}
+
+[line]
+Transform = { x = 480, y = -2000 }
+Text = { text = "", size = 3, color = 0xd9b98a, layer = 31 }
+Shadow = { color = 0x07080d, x = 3, y = -3 }
+Screen = {}
+
+[stats]
+Transform = { x = 480, y = -2000 }
+Text = { text = "", size = 2, color = 0xeceae6, layer = 31 }
+Shadow = { color = 0x07080d }
+Screen = {}
+
+[prompt]
+Transform = { x = 480, y = -2000 }
+Text = { text = "", size = 3, color = 0xeceae6, layer = 31 }
+Shadow = { color = 0x07080d, x = 3, y = -3 }
+Screen = {}
+
+# The look. Motes of lamplight that drift up off the stones: main.luau lets one go every
+# few steps, somewhere in the yard. They add light, and the bloom makes them burn.
+[motes]
+Transform = { x = 160, y = -50 }
+Emitter = { seed = 11, life = 4.0, speed = 8.0, spread = 40.0, gravity = 1.5, size = 1.0, size_end = 0.0, color = 0xfbe6b8, color_end = 0x000000, layer = 8 }
+
+# A red wash over the frame when the lamplighter is hurt, faded out by main.luau.
+[hurt_flash]
+Transform = { x = 480, y = 270 }
+Rect = { w = 960, h = 540, color = 0xf2364b, layer = 21 }
+Screen = {}
+Blend = {}
+Opacity = { alpha = 0 }

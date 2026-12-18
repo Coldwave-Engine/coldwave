@@ -1,0 +1,2 @@
+# Stand still: the player falls to the ground and stays.
+recording = [{ steps = 60 }]

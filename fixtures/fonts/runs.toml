@@ -1,0 +1,24 @@
+# Markup in a text, and a style's slant, spacing and line: the third game of this fixture.
+# Runs of another colour and of another style, an icon on a line, an italic drawn by
+# slanting the font's own outlines, letter spacing and line height. Every glyph is at its
+# style's own size and every icon at its picture's, on whole pixels. Nothing moves.
+#
+#   frost run --headless --steps 2 --shot runs.png fixtures/fonts/runs.toml
+
+scene = "runs_scene.toml"
+shots = [{ name = "runs", step = 2 }]
+replay = { steps = 2, checksum = "4ae91bdacd3d844d", engine = "0.0.1 r489" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[fonts]
+body = { files = ["DejaVuSans.ttf"], size = 16 }
+italic = { files = ["DejaVuSans.ttf"], size = 16, slant = 0.2 }
+title = { files = ["DejaVuSans.ttf"], size = 24, field = 6 }
+kicker = { files = ["DejaVuSans.ttf"], size = 10, spacing = 0.3 }
+report = { files = ["DejaVuSans.ttf"], size = 10, line = 1.55 }
+
+[window]
+size = [320, 180]
+background = 0x1d2b53

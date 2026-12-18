@@ -1,0 +1,117 @@
+# Embers: a third-person arena in 3D. Gather the eight embers before the two wardens
+# catch you three times. A and D (or Left and Right) turn, W and S (Up and Down) walk,
+# Space jumps; Enter or Space starts.
+#
+#   frost dev game.toml
+#   frost check game.toml
+#   frost run --headless --steps 900 --shot shot.png game.toml
+#   python3 tools/bot.py    (plays the game over the protocol and writes run.toml again)
+#
+# The arena is the engine's own one-metre cube (`Mesh = { file = "box" }`), scaled by
+# each block's Transform, with a one-metre Collider that is scaled with it, and drawn in
+# stone, iron and wood by stone.wgsl, which works the blocks out from where each pixel
+# is. art/make.py writes the hero's, the wardens' and the embers' models, the paving and
+# the sky (blue hour, an aurora in the north), and sounds/make.py the sounds. In play the
+# camera is the engine's: `Follow` in arena.toml. The rules are main.luau.
+
+# The game's name, on its window and its exported program, and what its saves are kept
+# under on a player's machine (`frost new` makes the id from the new game's folder name).
+title = "Embers"
+id = "com.example.embers"
+
+space = "3d"
+scene = "arena.toml"
+# Made for a phone: the frame fills the screen (its 540 units of height kept, its width the
+# screen's), and an export makes an icon from the title. The recorded run was made at 960
+# by 540 and replays there; phone.toml is a run made at an iPhone's shape.
+profile = "phone"
+scripts = ["main.luau"]
+seed = 7
+shots = [{ name = "title", step = 30 }, { name = "chase", step = 1300 }, { name = "rise", step = 2100 }, { name = "won", step = 2653 }]
+replay = { steps = 2653, checksum = "8837e2296bf76c1f", engine = "0.0.1 r500" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "72c3c01511c07e7c"], [512, "c28a1764f67a4238"], [768, "d3e8c30327ae3043"],
+    [1024, "ff191dde8b97ea9b"], [1280, "02b0ef33fd0ac7c5"], [1536, "b046cbf5406f8eaa"],
+    [1792, "a287e28f707f7836"], [2048, "d76be68eba92f010"], [2304, "fad50e441ad8fe21"],
+    [2560, "4e1d121cd9937d51"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 28998], [512, 58619], [768, 86843], [1024, 113461],
+    [1280, 139931], [1536, 165267], [1792, 190081], [2048, 213912],
+    [2304, 237589], [2560, 259084], [2653, 263099],
+]
+sounds = ["sounds/ember.wav", "sounds/jump.wav", "sounds/hurt.wav", "sounds/start.wav", "sounds/win.wav", "sounds/lose.wav", "sounds/growl.wav", "sounds/dusk.wav"]
+
+[window]
+size = [960, 540]
+background = 0x0d1018
+
+[components]
+# One of the eight things to gather: a sensor.
+Ember = {}
+# Its glowing stone, under it, which the script turns.
+Glow = {}
+# What chases you, where it starts, and whether it sees you (a growl when it first does).
+Warden = { home_x = 0.0, home_z = 0.0, sees = false }
+# Visual footstep history, restored with the world; never changes the mover or rules.
+Footfall = { grounded = true, wait = 0.0 }
+
+# Soft shade where things meet, the arena's stone, iron and wood (stone.wgsl), and the
+# light kept above white: the sky and the meshes drawn into a float target, what is
+# brighter than 0.75 (the embers, the wardens' eyes, the aurora) softened and added
+# back, and the ACES curve over it all at an exposure of 1.1; the words are drawn after,
+# untouched. No msaa: WebGL2 resolves four samples its own way, and the halo would
+# then look different in a browser without WebGPU.
+[render]
+ao = { radius = 1.2, strength = 0.8 }
+materials = { stone = { fragment = "stone.wgsl" } }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, lit = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 0.75 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "lit", strength = 1.0 },
+    { name = "present", effect = "aces", read = ["lit"], strength = 1.1 },
+    { name = "ui", draw = "layers" },
+]
+
+# The camera follows six metres behind: nearby pickups stay clear; far growls recede.
+[sound]
+near = 7
+far = 26
+
+[physics]
+
+[input]
+actions = ["turn", "walk", "jump", "start", "thumb", "point_x", "point_y", "click"]
+# The pointer's place, so a click (or a tap) on START presses it: `[ui] press` below.
+pointer = { x = "point_x", y = "point_y" }
+recording = "run.toml"
+# Its own touch controls, in place of those the engine would make from the actions: a
+# stick on the left half (turn across, walk up) and a jump button on the right, drawn
+# over the game while the panel is hidden; while it is shown (the title, the
+# end) its START is pressed by a finger on it, drawn by the game itself. The script reads
+# the same actions the keys drive, and a recording made by touch replays anywhere.
+fingers = [
+    { region = { x = -1, y = -1, w = 1, h = 2 }, x = "turn", y = "walk", press = "thumb", stick = 0.15, shown = true, while_hidden = "panel" },
+    { region = { x = 0.4, y = -1, w = 0.6, h = 1.2 }, press = "jump", shown = true, while_hidden = "panel" },
+    { region = { x = -0.21, y = -0.8, w = 0.42, h = 0.22 }, press = "start", while_shown = "panel" },
+]
+
+[input.keys]
+turn = [{ negative = "A", positive = "D" }, { negative = "Left", positive = "Right" }]
+walk = [{ negative = "S", positive = "W" }, { negative = "Down", positive = "Up" }]
+jump = "Space"
+start = ["Enter", "Space"]
+click = "MouseLeft"
+
+[ui]
+accept = "start"
+press = "click"
+# The interface is laid out 540 units high, and drawn at the frame's height.
+fit = 540

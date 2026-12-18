@@ -1,0 +1,22 @@
+[package]
+name = "frost_scene"
+description = "Coldwave layer 2: text scenes."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[features]
+default = ["reader"]
+# The scene reader (`src/read.rs`): the forms scenes are almost always written in, read
+# straight from the bytes, the general parser where it is unsure. Without it every scene is
+# read by the parser, to the same world and the same messages, more slowly.
+reader = []
+
+[dependencies]
+frost_core = { path = "../frost_core" }
+toml = { version = "1.2", default-features = false, features = ["parse"] }
+
+[lints]
+workspace = true

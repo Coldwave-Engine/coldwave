@@ -1,0 +1,2 @@
+{"segments": [{"steps": 20}, {"steps": 110, "input": {"move_x": 1}}, {"steps": 60}],
+ "read": ["hero.x", "hero.y", "state:score", "exists:coin_1", "exists:coin_2", "exists:coin_3"]}

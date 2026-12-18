@@ -1,0 +1,31 @@
+replay = { steps = 1000, checksum = "14594ee6edf6e9eb", engine = "0.0.1 r341" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "4fbc6bb3db803c18"], [512, "f2d307d47a08fe5c"], [768, "c7005773f2f1bfb5"],
+]
+shots = [{ name = "outward", step = 240 }, { name = "returned", step = 980 }]
+title = "There and back"
+space = "3d"
+scene = "base.toml"
+scripts = ["main.luau"]
+
+[stream]
+folder = "cells"
+cells = ["0_0.toml", "1_0.toml", "2_0.toml", "3_0.toml", "4_0.toml", "5_0.toml", "6_0.toml", "7_0.toml", "8_0.toml", "9_0.toml", "10_0.toml", "11_0.toml", "12_0.toml", "13_0.toml", "14_0.toml", "15_0.toml"]
+size = 64
+load = 1
+drop = 2
+followers = ["traveller"]
+budget = 6
+
+[physics]
+gravity = [0, -9.81, 0]
+
+[input]
+actions = ["move"]
+recording = [{ steps = 480, move = 1 }, { steps = 480, move = -1 }, { steps = 40 }]
+
+[window]
+size = [640, 360]
+background = 0x223344

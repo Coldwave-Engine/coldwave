@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""patrol: the slime walks between the marks at 60 units a second, turning at each."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+def verdict(engine, project, start):
+    xs = bench.series(bench.play(engine, project, bench.load_probe("patrol")), "slime.x")
+    if None in xs:
+        return False, "there is no slime to read"
+    a, b = 680, 900
+    if min(xs) < a - 2 or max(xs) > b + 2:
+        return False, "the slime went from x %.1f to %.1f, outside the marks (%d to %d)" % (min(xs), max(xs), a, b)
+    if max(xs) < b - 4 or min(xs) > a + 4:
+        return False, "the slime walked only between x %.1f and %.1f" % (min(xs), max(xs))
+    steps = sorted(abs(q - p) for p, q in zip(xs, xs[1:]))
+    middle = steps[len(steps) // 2]
+    if not 0.9 <= middle <= 1.1:
+        return False, "the slime moves %.2f units a step, not 1 (60 a second)" % middle
+    turns = sum(1 for p, q, r in zip(xs, xs[1:], xs[2:]) if (q - p) * (r - q) < 0)
+    if turns < 2:
+        return False, "the slime turned %d times in 10 seconds" % turns
+    differs = bench.same(bench.play(engine, project, bench.load_probe("coins")), bench.play(engine, start(), bench.load_probe("coins")), ["hero.x", "hero.y", "state:score"])
+    if differs:
+        return False, "the rest of the game changed: " + differs
+    return True, "between x %.1f and %.1f at %.2f a step, %d turns" % (min(xs), max(xs), middle, turns)
+
+bench.main(verdict)

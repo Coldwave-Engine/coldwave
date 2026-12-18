@@ -1,0 +1,56 @@
+[gd_scene load_steps=8 format=3 uid="uid://cmini0main"]
+
+[ext_resource type="Script" path="res://player.gd" id="1_player"]
+[ext_resource type="Texture2D" path="res://art/hero.png" id="2_hero"]
+[ext_resource type="Texture2D" path="res://art/tiles.png" id="3_tiles"]
+[ext_resource type="PackedScene" path="res://coin.tscn" id="4_coin"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_p"]
+size = Vector2(10, 14)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_g"]
+size = Vector2(320, 16)
+
+[node name="Main" type="Node2D"]
+
+[node name="Ground" type="StaticBody2D" parent="."]
+position = Vector2(160, 172)
+
+[node name="Sprite2D" type="Sprite2D" parent="Ground"]
+texture = ExtResource("3_tiles")
+region_enabled = true
+region_rect = Rect2(0, 0, 16, 16)
+scale = Vector2(20, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
+shape = SubResource("RectangleShape2D_g")
+
+[node name="Player" type="CharacterBody2D" parent="." groups=["player"]]
+position = Vector2(60, 140)
+script = ExtResource("1_player")
+speed = 100.0
+
+[node name="Sprite2D" type="Sprite2D" parent="Player"]
+texture = ExtResource("2_hero")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Player"]
+shape = SubResource("RectangleShape2D_p")
+
+[node name="Coin" parent="." instance=ExtResource("4_coin")]
+position = Vector2(120, 150)
+
+[node name="Coin2" parent="." instance=ExtResource("4_coin")]
+position = Vector2(200, 150)
+value = 5
+
+[node name="Score" type="Label" parent="."]
+offset_left = 8.0
+offset_top = 6.0
+offset_right = 120.0
+offset_bottom = 22.0
+text = "Coins: 0"
+theme_override_colors/font_color = Color(1, 0.92549, 0.152941, 1)
+theme_override_font_sizes/font_size = 16
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(160, 90)

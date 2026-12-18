@@ -1,0 +1,7 @@
+[plain]
+Transform = { x = 72, y = 132 }
+Sprite = { image = "art/crate.ktx2" }
+
+[large]
+Transform = { x = 208, y = 90 }
+Sprite = { image = "art/crate.ktx2", w = 128, h = 128, tint = 0xffd080 }

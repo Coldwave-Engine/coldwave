@@ -1,0 +1,33 @@
+# The frame is 320 by 180, y up. Each picture at its own size, and the sky twice as large.
+
+[sky]
+Transform = { x = 160, y = 116 }
+Sprite = { image = "art/sky.png", w = 320, h = 128, layer = 0 }
+
+[hill]
+Transform = { x = 96, y = 64 }
+Sprite = { image = "art/hill.png", layer = 1 }
+
+[big_stone]
+Transform = { x = 220, y = 40 }
+Sprite = { image = "art/stones.atlas.toml", frame = "big", layer = 2 }
+
+[flat_stone]
+Transform = { x = 270, y = 24 }
+Sprite = { image = "art/stones.atlas.toml", frame = "flat", layer = 2 }
+
+[small_stone]
+Transform = { x = 180, y = 22 }
+Sprite = { image = "art/stones.atlas.toml", frame = "small", layer = 2 }
+
+[pixels]
+Transform = { x = 32, y = 150 }
+Sprite = { image = "art/pixels.png", w = 48, h = 48, layer = 3 }
+
+[odd]
+Transform = { x = 100, y = 160 }
+Sprite = { image = "art/odd.png", layer = 3 }
+
+[sign]
+Transform = { x = 270, y = 150 }
+Sprite = { image = "art/sign.png", layer = 3 }

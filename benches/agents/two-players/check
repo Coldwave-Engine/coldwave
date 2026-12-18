@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""two-players: hero2 runs and jumps on its own actions, the first hero on its own; both stand on the level."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+def verdict(engine, project, start):
+    p2 = bench.play(engine, project, bench.load_probe("p2"))
+    if p2[0]["hero2.x"] is None:
+        return False, "there is no hero2"
+    if p2[-1]["hero2.x"] < p2[0]["hero2.x"] + 150:
+        return False, "move_x2 held for 60 steps moved hero2 from x %.1f to %.1f" % (p2[0]["hero2.x"], p2[-1]["hero2.x"])
+    if abs(p2[-1]["hero.x"] - p2[0]["hero.x"]) > 0.5:
+        return False, "move_x2 moved the first hero too"
+    p1 = bench.play(engine, project, bench.load_probe("p1"))
+    if abs(p1[-1]["hero2.x"] - p1[0]["hero2.x"]) > 0.5:
+        return False, "move_x moved hero2 too"
+    j = bench.play(engine, project, bench.load_probe("jump2"))
+    rest = j[30]["hero2.y"]
+    if abs(j[29]["hero2.y"] - rest) > 0.01 or rest > 120:
+        return False, "hero2 does not stand on the floor (y %.1f)" % rest
+    if max(bench.series(j, "hero2.y")) < rest + 50:
+        return False, "jump2 lifted hero2 only to y %.1f from %.1f" % (max(bench.series(j, "hero2.y")), rest)
+    if max(bench.series(j, "hero.y")) > j[0]["hero.y"] + 0.5:
+        return False, "jump2 made the first hero jump"
+    if abs(j[-1]["hero2.y"] - rest) > 0.5:
+        return False, "hero2 did not land again (y %.1f)" % j[-1]["hero2.y"]
+    for name in ("jump", "coins"):
+        differs = bench.same(bench.play(engine, project, bench.load_probe(name)), bench.play(engine, start(), bench.load_probe(name)), ["hero.x", "hero.y"])
+        if differs:
+            return False, "the first hero changed (%s): %s" % (name, differs)
+    return True, "hero2 runs and jumps on its own keys, stands on the floor; the first hero unchanged"
+
+bench.main(verdict)

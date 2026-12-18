@@ -1,0 +1,50 @@
+{
+ "assets_copied": [
+  "Assets/Art/hero.png",
+  "Assets/Art/tiles.png"
+ ],
+ "converter": 1,
+ "counts": {
+  "bodies": 3,
+  "cameras": 1,
+  "colliders": 4,
+  "lights": 0,
+  "meshes": 0,
+  "movers": 0,
+  "not_converted": 4,
+  "parented": 1,
+  "rects": 0,
+  "script_components": 1,
+  "sprites": 4,
+  "tagged": 4,
+  "texts": 0,
+  "things": 6,
+  "tilemaps": 0,
+  "transforms": 6
+ },
+ "engine": "unity",
+ "not_converted": [
+  {
+   "source": "Assets/Scenes/Level.unity:20",
+   "todo": "find them by name in OnScene, or keep them in data",
+   "what": "Hero.spawnPoint on 'Hero' reference objects or lists"
+  },
+  {
+   "source": "Assets/Scenes/Level.unity:30",
+   "todo": "a script shows it when the game would activate it",
+   "what": "'Feet' is inactive in Unity: converted hidden (Opacity 0)"
+  },
+  {
+   "source": "Assets/Scenes/Level.unity:40",
+   "todo": "cut the tile into a picture of its own",
+   "what": "a tiled sprite on 'Ground' repeats the whole of Assets/Art/tiles.png, not its frame"
+  },
+  {
+   "source": "Assets/Scenes/Level.unity:70",
+   "todo": "rebuild it with Coldwave UI nodes (frost reference ui)",
+   "what": "UI canvas 'HUD' (1 objects) not converted"
+  }
+ ],
+ "scene": "scene.toml",
+ "space": "2d"
+}

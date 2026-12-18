@@ -1,0 +1,17 @@
+# The frame times `scripts/frame_times` holds a game to, in milliseconds, on a large screen:
+# a window of 2400 by 1300 points at two pixels a point (a canvas of 4800 by 2600 in a
+# page), and 4096 by 2218 on the desktop. Set by the maintainers on 11 Dec 2026: 60 pictures
+# a second in a page, where the pixel budget keeps a 3D scene within a frame
+# (docs/display.md, "The pixel budget"), with a little room for a busy machine;
+# and no more than one frame in a hundred later than a missed refresh. Measured that day on
+# an M4 Max: Embers 16.7 at the median by both players, 21.6 and 18.9 at the 99th
+# percentile by WebGPU and WebGL2.
+#
+# The desktop is measured by `frost bench --draw`, which draws off-screen at every pixel, with
+# no pixel budget, so its numbers are printed and held to nothing until the maintainers set
+# them.
+
+web_gpu_p50_ms = 17.5
+web_gpu_p99_ms = 34
+web_gl_p50_ms = 17.5
+web_gl_p99_ms = 34

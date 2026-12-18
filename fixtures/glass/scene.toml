@@ -1,0 +1,294 @@
+# Written by make.py: boxes that turn under coloured lamps, and the interface over them.
+
+[camera]
+Transform = { x = 0, y = 4.5, z = 10, turn = { x = -20 } }
+Camera = { fov = 55 }
+
+[air]
+Light = { kind = "ambient", color = 0xffffff, energy = 0.12 }
+
+[sun]
+Transform = { turn = { x = -50, y = 30 } }
+Light = { kind = "sun", color = 0xfff1dd, energy = 1.2 }
+
+[floor]
+Transform = { y = -0.1, sx = 30, sy = 0.2, sz = 30 }
+Mesh = { file = "box", tint = 0x1d2030 }
+
+[box_0]
+Transform = { x = -2.47, y = 0.8, z = -4.64, sx = 1.38, sy = 1.38, sz = 1.38 }
+Mesh = { file = "box", tint = 0x06d6a0 }
+Spin = { rate = -60, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_1]
+Transform = { x = -1.88, y = 0.66, z = -5.48, sx = 1.21, sy = 1.21, sz = 1.21 }
+Mesh = { file = "box", tint = 0x8338ec }
+Spin = { rate = 60, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_2]
+Transform = { x = -6.02, y = 1.79, z = -5.18, sx = 1.11, sy = 1.11, sz = 1.11 }
+Mesh = { file = "box", tint = 0xff4d6d }
+Spin = { rate = -35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_3]
+Transform = { x = 1.83, y = 1.22, z = -0.75, sx = 0.67, sy = 0.67, sz = 0.67 }
+Mesh = { file = "box", tint = 0xff4d6d }
+Spin = { rate = -35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_4]
+Transform = { x = -6.35, y = 0.69, z = 1.73, sx = 0.95, sy = 0.95, sz = 0.95 }
+Mesh = { file = "box", tint = 0xff4d6d }
+Spin = { rate = 35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_5]
+Transform = { x = 0.84, y = 1.22, z = 0.14, sx = 0.72, sy = 0.72, sz = 0.72 }
+Mesh = { file = "box", tint = 0xffb703 }
+Spin = { rate = 35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_6]
+Transform = { x = -5.64, y = 1.57, z = 0.41, sx = 1.28, sy = 1.28, sz = 1.28 }
+Mesh = { file = "box", tint = 0x8338ec }
+Spin = { rate = 60, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_7]
+Transform = { x = 3.88, y = 1.4, z = -1.81, sx = 1.71, sy = 1.71, sz = 1.71 }
+Mesh = { file = "box", tint = 0xffb703 }
+Spin = { rate = -35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_8]
+Transform = { x = 2.79, y = 1.43, z = -3.8, sx = 1.29, sy = 1.29, sz = 1.29 }
+Mesh = { file = "box", tint = 0x3a86ff }
+Spin = { rate = 60, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_9]
+Transform = { x = -2.97, y = 1.0, z = 2.82, sx = 0.74, sy = 0.74, sz = 0.74 }
+Mesh = { file = "box", tint = 0xf2f2f2 }
+Spin = { rate = 35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_10]
+Transform = { x = -4.87, y = 1.33, z = -1.6, sx = 0.65, sy = 0.65, sz = 0.65 }
+Mesh = { file = "box", tint = 0xf2f2f2 }
+Spin = { rate = 35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_11]
+Transform = { x = -2.24, y = 1.79, z = -2.85, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "box", tint = 0xff4d6d }
+Spin = { rate = -60, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_12]
+Transform = { x = 6.23, y = 0.79, z = -1.73, sx = 1.4, sy = 1.4, sz = 1.4 }
+Mesh = { file = "box", tint = 0xfb5607 }
+Spin = { rate = 35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_13]
+Transform = { x = 2.06, y = 1.22, z = 2.94, sx = 1.59, sy = 1.59, sz = 1.59 }
+Mesh = { file = "box", tint = 0x8338ec }
+Spin = { rate = 35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_14]
+Transform = { x = -6.68, y = 0.58, z = -1.84, sx = 0.8, sy = 0.8, sz = 0.8 }
+Mesh = { file = "box", tint = 0xff4d6d }
+Spin = { rate = -35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_15]
+Transform = { x = 3.76, y = 1.03, z = -4.84, sx = 0.9, sy = 0.9, sz = 0.9 }
+Mesh = { file = "box", tint = 0xf2f2f2 }
+Spin = { rate = 60, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_16]
+Transform = { x = -5.87, y = 1.95, z = -1.96, sx = 1.26, sy = 1.26, sz = 1.26 }
+Mesh = { file = "box", tint = 0xf2f2f2 }
+Spin = { rate = 60, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[box_17]
+Transform = { x = 5.1, y = 1.09, z = -3.49, sx = 1.1, sy = 1.1, sz = 1.1 }
+Mesh = { file = "box", tint = 0x8338ec }
+Spin = { rate = -35, axis_x = 0.3, axis_y = 1, axis_z = 0.2 }
+
+[lamp_0]
+Transform = { x = -5, y = 2.5, z = 1 }
+Light = { kind = "point", color = 0xff3d71, energy = 6, range = 9 }
+
+[lamp_1]
+Transform = { x = 0, y = 2.5, z = 1 }
+Light = { kind = "point", color = 0x00d1ff, energy = 6, range = 9 }
+
+[lamp_2]
+Transform = { x = 5, y = 2.5, z = 1 }
+Light = { kind = "point", color = 0xffd166, energy = 6, range = 9 }
+
+[glow_a]
+Transform = { x = 170, y = 250 }
+Screen = {}
+Rect = { w = 300, h = 300, color = 0x7c5cff, alpha = 0.55, layer = 5 }
+Gradient = { to = 0x7c5cff, alpha = 0, radial = true, r = 0.7 }
+Blend = { add = 1 }
+
+[glow_b]
+Transform = { x = 520, y = 110 }
+Screen = {}
+Rect = { w = 300, h = 300, color = 0x00d1ff, alpha = 0.55, layer = 5 }
+Gradient = { to = 0x00d1ff, alpha = 0, radial = true, r = 0.7 }
+Blend = { add = 1 }
+
+[panel]
+Transform = { x = 160, y = 190 }
+Screen = {}
+Rect = { w = 250, h = 250, color = 0xffffff, alpha = 0.1, layer = 10 }
+Corners = { r = 22 }
+Border = { color = 0xffffff, alpha = 0.28, light = 0.55 }
+Halo = { y = -10, blur = 30, alpha = 0.4 }
+Backdrop = { blur = 16, saturate = 1.6 }
+
+[panel_title]
+Transform = { x = 160, y = 280 }
+Screen = {}
+Text = { text = "Glass", color = 0xffffff, layer = 12 }
+Font = { style = "title" }
+
+[row_0]
+Transform = { x = 160, y = 230 }
+Screen = {}
+Rect = { w = 220, h = 36, color = 0xffffff, alpha = 0.08, layer = 11 }
+Corners = { r = 12 }
+
+[row_0_label]
+Transform = { x = 70, y = 230 }
+Screen = {}
+Text = { text = "Music", color = 0xffffff, layer = 13, align = 0 }
+Font = { style = "body" }
+
+[row_0_track]
+Transform = { x = 205, y = 230 }
+Screen = {}
+Rect = { w = 100, h = 8, color = 0x000000, alpha = 0.3, layer = 12 }
+Corners = { r = 4 }
+
+[row_0_fill]
+Transform = { x = 190.0, y = 230 }
+Screen = {}
+Rect = { w = 70.0, h = 8, color = 0xffffff, layer = 13 }
+Corners = { r = 4 }
+Halo = { color = 0xffffff, alpha = 0.5, y = 0, blur = 8 }
+
+[row_1]
+Transform = { x = 160, y = 186 }
+Screen = {}
+Rect = { w = 220, h = 36, color = 0xffffff, alpha = 0.08, layer = 11 }
+Corners = { r = 12 }
+
+[row_1_label]
+Transform = { x = 70, y = 186 }
+Screen = {}
+Text = { text = "Effects", color = 0xffffff, layer = 13, align = 0 }
+Font = { style = "body" }
+
+[row_1_track]
+Transform = { x = 205, y = 186 }
+Screen = {}
+Rect = { w = 100, h = 8, color = 0x000000, alpha = 0.3, layer = 12 }
+Corners = { r = 4 }
+
+[row_1_fill]
+Transform = { x = 177.5, y = 186 }
+Screen = {}
+Rect = { w = 45.0, h = 8, color = 0xffffff, layer = 13 }
+Corners = { r = 4 }
+Halo = { color = 0xffffff, alpha = 0.5, y = 0, blur = 8 }
+
+[row_2]
+Transform = { x = 160, y = 142 }
+Screen = {}
+Rect = { w = 220, h = 36, color = 0xffffff, alpha = 0.08, layer = 11 }
+Corners = { r = 12 }
+
+[row_2_label]
+Transform = { x = 70, y = 142 }
+Screen = {}
+Text = { text = "Shake", color = 0xffffff, layer = 13, align = 0 }
+Font = { style = "body" }
+
+[row_2_track]
+Transform = { x = 205, y = 142 }
+Screen = {}
+Rect = { w = 100, h = 8, color = 0x000000, alpha = 0.3, layer = 12 }
+Corners = { r = 4 }
+
+[row_2_fill]
+Transform = { x = 200.0, y = 142 }
+Screen = {}
+Rect = { w = 90.0, h = 8, color = 0xffffff, layer = 13 }
+Corners = { r = 4 }
+Halo = { color = 0xffffff, alpha = 0.5, y = 0, blur = 8 }
+
+[card]
+Transform = { x = 480, y = 220 }
+Screen = {}
+Rect = { w = 230, h = 150, color = 0x0b0d14, alpha = 0.42, layer = 10 }
+Corners = { r = 18 }
+Border = { color = 0xffffff, alpha = 0.16, light = 0.3 }
+Halo = { y = -8, blur = 24, alpha = 0.45 }
+Backdrop = { blur = 24, saturate = 1.3 }
+
+[card_title]
+Transform = { x = 480, y = 260 }
+Screen = {}
+Text = { text = "Wave 3", color = 0xffffff, layer = 12 }
+Font = { style = "title" }
+
+[card_line]
+Transform = { x = 480, y = 220 }
+Screen = {}
+Text = { text = "Hold the gate until the bell.", color = 0xd9dbe6, layer = 12 }
+Font = { style = "body" }
+
+[card_go]
+Transform = { x = 480, y = 178 }
+Screen = {}
+Rect = { w = 150, h = 30, color = 0xff7a59, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xff3d71, angle = 0 }
+Halo = { color = 0xff5a6e, alpha = 0.5, y = 0, blur = 14 }
+
+[card_go_label]
+Transform = { x = 480, y = 178 }
+Screen = {}
+Text = { text = "Ready", color = 0xffffff, layer = 12 }
+Font = { style = "body" }
+
+[bar]
+Transform = { x = 480, y = 60 }
+Screen = {}
+Rect = { w = 260, h = 46, color = 0xffffff, alpha = 0.12, layer = 10 }
+Corners = { r = 23 }
+Border = { color = 0xffffff, alpha = 0.3, light = 0.5 }
+Halo = { y = -6, blur = 18, alpha = 0.35 }
+Backdrop = { blur = 12, saturate = 1.8 }
+
+[bar_0]
+Transform = { x = 405, y = 60 }
+Screen = {}
+Rect = { w = 30, h = 30, color = 0xffd166, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xffffff, alpha = 0.9, radial = true, x = 0.35, y = 0.7, r = 1.1 }
+
+[bar_1]
+Transform = { x = 455, y = 60 }
+Screen = {}
+Rect = { w = 30, h = 30, color = 0x06d6a0, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xffffff, alpha = 0.9, radial = true, x = 0.35, y = 0.7, r = 1.1 }
+
+[bar_2]
+Transform = { x = 505, y = 60 }
+Screen = {}
+Rect = { w = 30, h = 30, color = 0x118ab2, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xffffff, alpha = 0.9, radial = true, x = 0.35, y = 0.7, r = 1.1 }
+
+[bar_3]
+Transform = { x = 555, y = 60 }
+Screen = {}
+Rect = { w = 30, h = 30, color = 0xef476f, layer = 11 }
+Corners = { r = 15 }
+Gradient = { to = 0xffffff, alpha = 0.9, radial = true, x = 0.35, y = 0.7, r = 1.1 }

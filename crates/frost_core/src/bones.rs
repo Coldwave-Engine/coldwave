@@ -1,0 +1,71 @@
+//! A joint override is an ordinary component, so every client writes the same state.
+use crate::{Entity, Place, Schema, Value, World, Written};
+
+/// One joint's absolute local rotation and optional absolute local translation.
+/// Removing the component returns that joint to the clip (or rest).
+pub fn bone_schema() -> Schema {
+    Schema::new("Bone")
+        .entity("of", "")
+        .field("joint", Value::Str(String::new()))
+        .field("qx", Value::F32(0.0))
+        .field("qy", Value::F32(0.0))
+        .field("qz", Value::F32(0.0))
+        .field("qw", Value::F32(1.0))
+        .field("translation", Value::Bool(false))
+        .field("x", Value::F32(0.0))
+        .field("y", Value::F32(0.0))
+        .field("z", Value::F32(0.0))
+}
+
+/// Immutable model data supplied by the loader, shared by snapshots. All mutable pose
+/// data stays in components; the core knows neither an asset format nor a renderer.
+pub trait Skeleton: std::fmt::Debug + Send + Sync {
+    /// A named node's current pose in the model, before its entity's world placement,
+    /// with the values of `written` read in place of their columns ([`Written`]).
+    fn joint(&self, world: &World, entity: Entity, name: &str, written: &[Written]) -> Result<Place, String>;
+}
+
+impl World {
+    /// Installs the immutable skeleton of a loaded model. This is file data, not state.
+    pub fn set_skeleton(&mut self, file: &str, skeleton: std::sync::Arc<dyn Skeleton>) {
+        self.skeletons.insert(file.to_owned(), skeleton);
+    }
+
+    /// The joint in its model's coordinates, sampled from the live components.
+    pub fn joint_local(&self, entity: Entity, name: &str) -> Result<Place, String> {
+        self.joint_local_with(entity, name, &[])
+    }
+
+    /// [`World::joint_local`] with values not yet in their columns ([`Written`]), which
+    /// the skeleton reads. The model's file is read from its column.
+    pub fn joint_local_with(&self, entity: Entity, name: &str, written: &[Written]) -> Result<Place, String> {
+        let bad = || "E0574: a joint needs a loaded skinned Mesh; give the thing one".to_owned();
+        let mesh = self.component("Mesh").ok_or_else(bad)?;
+        let Value::Str(file) = self.get(entity, mesh, "file").map_err(|_| bad())? else {
+            return Err(bad());
+        };
+        self.skeletons.get(&file).ok_or_else(bad)?.joint(self, entity, name, written)
+    }
+
+    /// A named joint's position, rotation and scale in the world, without drawing.
+    pub fn joint(&self, entity: Entity, name: &str) -> Result<Place, String> {
+        self.joint_with(entity, name, &[])
+    }
+
+    /// [`World::joint`] with values not yet in their columns ([`Written`]).
+    pub fn joint_with(&self, entity: Entity, name: &str, written: &[Written]) -> Result<Place, String> {
+        let joint = self.joint_local_with(entity, name, written)?;
+        let owner = self
+            .place_with(entity, written)
+            .ok_or("E0574: a joint's thing needs a Transform; give it one")?;
+        Ok(owner.compose(&joint))
+    }
+
+    /// The joint named by an entity's Parent, or empty for ordinary parenting.
+    pub fn parent_joint(&self, entity: Entity) -> &str {
+        let Some(part) = self.component("Parent") else { return "" };
+        self.row(entity, part)
+            .and_then(|row| self.column_str(part, "joint").map(|v| v[row].as_str()))
+            .unwrap_or("")
+    }
+}

@@ -1,0 +1,158 @@
+-- Hop's rules: the lift slides, the hero runs and jumps against the level's boxes, and
+-- coins are taken. What the game remembers is in components and in `state`.
+
+local RUN = 240 -- units a second
+local JUMP = 520 -- the jump's starting speed, units a second
+local GRAVITY = 1400 -- units a second, each second
+local START_X, START_Y = 80, 56
+local BOUNCE = 300 -- the hero's speed up after landing on an enemy
+
+state.score = state.score or 0
+state.elapsed = state.elapsed or 0
+
+-- A box's middle and half sizes.
+local function box(e)
+    return get(e, "Transform", "x"), get(e, "Transform", "y"), get(e, "Rect", "w") / 2, get(e, "Rect", "h") / 2
+end
+
+local function overlaps(ax, ay, aw, ah, bx, by, bw, bh)
+    return math.abs(ax - bx) < aw + bw and math.abs(ay - by) < ah + bh
+end
+
+local function slide_lifts(dt)
+    for _, lift in each("Lift", "Transform") do
+        local from, to = get(lift, "Lift", "from"), get(lift, "Lift", "to")
+        local dir = get(lift, "Lift", "dir")
+        local x = get(lift, "Transform", "x") + dir * get(lift, "Lift", "speed") * dt
+        if x >= to then
+            x, dir = to, -1
+        elseif x <= from then
+            x, dir = from, 1
+        end
+        set(lift, "Lift", "dir", dir)
+        set(lift, "Transform", "x", x)
+    end
+end
+
+local function move_hero(hero, dt)
+    local x, y, hw, hh = box(hero)
+    local vy = get(hero, "Hero", "vy")
+    local grounded = get(hero, "Hero", "grounded") == 1
+
+    if grounded and input.just_pressed("jump") then
+        vy = JUMP
+    end
+
+    -- Across, then stopped by solid boxes.
+    x = math.clamp(x + input.get("move_x") * RUN * dt, hw, 960 - hw)
+    for _, solid in each("Solid") do
+        local sx, sy, sw, sh = box(solid)
+        if overlaps(x, y, hw, hh, sx, sy, sw, sh) then
+            x = if x < sx then sx - sw - hw else sx + sw + hw
+        end
+    end
+
+    -- Up and down, then stopped by solid boxes and caught by one-way platforms.
+    vy -= GRAVITY * dt
+    local was_bottom = y - hh
+    y += vy * dt
+    grounded = false
+    for _, solid in each("Solid") do
+        local sx, sy, sw, sh = box(solid)
+        if overlaps(x, y, hw, hh, sx, sy, sw, sh) then
+            if vy <= 0 then
+                y, grounded = sy + sh + hh, true
+            else
+                y = sy - sh - hh
+            end
+            vy = 0
+        end
+    end
+    for _, platform in each("OneWay") do
+        local px, py, pw, ph = box(platform)
+        local top = py + ph
+        if vy <= 0 and math.abs(x - px) < hw + pw and was_bottom >= top and y - hh <= top then
+            y, vy, grounded = top + hh, 0, true
+        end
+    end
+
+    -- Fallen off the screen: back to the start.
+    if y < -100 then
+        x, y, vy = START_X, START_Y, 0
+    end
+
+    set(hero, "Transform", "x", x)
+    set(hero, "Transform", "y", y)
+    set(hero, "Hero", "vy", vy)
+    set(hero, "Hero", "grounded", if grounded then 1 else 0)
+end
+
+local function take_coins(hero)
+    local x, y, hw, hh = box(hero)
+    for _, coin in each("Coin") do
+        local cx, cy, cw, ch = box(coin)
+        if overlaps(x, y, hw, hh, cx, cy, cw, ch) then
+            state.score += 1
+            despawn(coin)
+        end
+    end
+end
+
+-- Landing on an enemy from above (falling, the hero's middle above the enemy's) defeats
+-- it and bounces the hero; touching one any other way sends the hero back to the start.
+local function meet_enemies(hero)
+    local x, y, hw, hh = box(hero)
+    for _, enemy in each("Enemy") do
+        local ex, ey, ew, eh = box(enemy)
+        if overlaps(x, y, hw, hh, ex, ey, ew, eh) then
+            if get(hero, "Hero", "vy") < 0 and y > ey then
+                despawn(enemy)
+                set(hero, "Hero", "vy", BOUNCE)
+            else
+                set(hero, "Transform", "x", START_X)
+                set(hero, "Transform", "y", START_Y)
+                set(hero, "Hero", "vy", 0)
+            end
+            return
+        end
+    end
+end
+
+local function fly_bats(dt)
+    for _, bat in each("Bat", "Transform") do
+        local from, to = get(bat, "Bat", "from"), get(bat, "Bat", "to")
+        local dir = get(bat, "Bat", "dir")
+        local x = get(bat, "Transform", "x") + dir * get(bat, "Bat", "speed") * dt
+        if x >= to then
+            x, dir = to, -1
+        elseif x <= from then
+            x, dir = from, 1
+        end
+        set(bat, "Bat", "dir", dir)
+        set(bat, "Transform", "x", x)
+    end
+end
+
+local function show_enemies_left()
+    local left = 0
+    for _ in each("Enemy") do
+        left += 1
+    end
+    local hud = find("enemies_left")
+    if hud then
+        set(hud, "Text", "text", "ENEMIES " .. left)
+    end
+end
+
+function step(dt)
+    state.elapsed += 1
+    slide_lifts(dt)
+    fly_bats(dt)
+    local hero = find("hero")
+    if hero then
+        move_hero(hero, dt)
+        take_coins(hero)
+        meet_enemies(hero)
+    end
+    show_enemies_left()
+end

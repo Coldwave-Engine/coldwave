@@ -1,0 +1,11 @@
+scene = "scene.toml"
+scripts = ["main.luau"]
+shots = [{ name = "away", step = 8 }]
+replay = { steps = 8, checksum = "911d004bbf671065", engine = "0.0.1 r335" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[input]
+recording = [{ steps = 8 }]
+activity = [{ step = 2, event = "away" }, { step = 5, event = "back" }]

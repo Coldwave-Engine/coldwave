@@ -1,0 +1,36 @@
+# See-through meshes: what crosses what, and how each is blended.
+#
+# Left: two panes of glass that cross. Each is seen through the other on both sides of
+# where they meet: a see-through thing tests depth and writes none, so the one drawn first
+# cuts no notch into the other. Their cover is their material's own say, the alpha its
+# `fragment` returns (glass.wgsl: clearer towards the top).
+# Middle: the same two panes with `depth = "write"`: the notch, as every see-through
+# thing was drawn before.
+# Right: two beams of light that cross, `blend = "add"`: their light is added to what is
+# behind them and to each other, above white where they meet, in linear light (a 16-bit
+# float target shown through `aces`).
+# The post in front is whole and hides what is behind it, see-through or not.
+#
+#   frost run --headless --steps 1 --shot beams.png fixtures/beams/game.toml
+
+space = "3d"
+scene = "scene.toml"
+seed = 1
+shots = [{ name = "beams", step = 1 }]
+replay = { steps = 1, checksum = "49b1c22de9bec33d", engine = "0.0.1 r299" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x0b0d14
+
+[render]
+materials = { glass = { fragment = "glass.wgsl" } }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" } }
+passes = [
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "present", effect = "aces", read = ["radiance"], strength = 1 },
+    { name = "ui", draw = "layers" },
+]

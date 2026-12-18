@@ -1,0 +1,21 @@
+# The model fixture with a skin and clips: an arm (art/arm.gltf, written by art/make.py), an
+# upper arm and a forearm skinned to a shoulder and an elbow, and a hand under the elbow,
+# with two clips. The game plays them by the arm's `Pose`: it waves, its script has it lift
+# (faded in over a quarter second) and wave again, and reads which clip plays.
+# `assets.picture` draws the model alone at a moment of a clip, with its skeleton over it,
+# and its test keeps that picture in pictures/ (shots/ holds the game's own shots only).
+#
+#   frost run --headless --steps 97 --shot arm.png fixtures/arm/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["arm.luau"]
+shots = [{ name = "rest", step = 0 }, { name = "waving", step = 45 }, { name = "fading", step = 97 }, { name = "lifted", step = 150 }]
+replay = { steps = 240, checksum = "d468d776be656b50", engine = "0.0.1 r200" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 360]
+background = 0x1d2027

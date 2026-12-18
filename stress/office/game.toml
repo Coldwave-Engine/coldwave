@@ -1,0 +1,24 @@
+# Stress: an office of 300 of fixtures/figure's person. Half type at desks, a quarter sit,
+# some stand idle or wave, and thirty walk round the room on their own paths, their clip
+# picked by their `Gait`; each from a moment of its own. The camera sees the whole room, so
+# nothing is left out for being out of the picture: what is measured is posing (one pose for
+# every figure that shows it), the corners sent to the device, and the draws.
+#
+#   frost bench --draw stress/office/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["office.luau"]
+models = ["../../fixtures/figure/art/figure.gltf"]
+replay = { steps = 120, checksum = "13573d0621685181", engine = "0.0.1 r203" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x2a2d33
+
+[components]
+Stress = { count = 300 }
+Walk = { around = 0.0, reach = 1.0, x = 0.0, z = 0.0 }

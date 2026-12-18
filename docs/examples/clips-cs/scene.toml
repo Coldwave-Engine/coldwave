@@ -1,0 +1,15 @@
+[hero]
+Transform = { x = 40, y = 40 }
+Sprite = { image = "hero.png", w = 32, h = 32, layer = 2 }
+Clip = { name = "walk" }
+
+# Dust where the feet fall: a small puff that rises and fades.
+[dust]
+Transform = { x = 40, y = 26 }
+Emitter = { life = 0.5, speed = 25, spread = 60, gravity = -20, size = 3, size_end = 0, color = 0xc8b89a, color_end = 0x1b2030, add = 0, layer = 1, seed = 4 }
+
+# Opacity must be in the scene for a tween to fade it later.
+[banner]
+Transform = { x = 160, y = 140 }
+Text = { text = "ACROSS", size = 2, color = 0xf5c542 }
+Opacity = { alpha = 0 }

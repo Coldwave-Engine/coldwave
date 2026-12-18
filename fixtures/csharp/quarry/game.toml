@@ -1,0 +1,50 @@
+# The colliders-from-models fixture (fixtures/quarry), written again in C# (Quarry.cs in place of
+# quarry.luau; art/ copied from there): played on the same input, every step's world is the
+# Luau game's to the bit, but for what each script keeps. It needs a `frost` built with C#;
+# any other passes it over in `frost test`.
+
+# Colliders made from models, and questions asked with a ball and a capsule: a bowl whose
+# collider is the triangles of its model ("mesh"), with a wall standing in it, and 40 rocks,
+# each the convex hull of its model's corners ("hull"), turned and scaled at random and
+# some mirrored, dropped into it. Each step a ball is cast across the bowl, a capsule down
+# into it and a box along it, and a ball, a capsule and a box are asked what touches them.
+# What each answers is kept in `Tally`, so the run's checksum holds every answer and every
+# rock's place: the same on arm64, x86-64 and in a browser (the physics crate's `quarry`
+# example holds Jolt to that, `frost_cli`'s web_node test).
+#
+#   frost dev fixtures/quarry/game.toml
+#   frost run --headless --steps 480 --shot quarry.png fixtures/quarry/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["Quarry.cs"]
+models = ["art/rock.gltf"]
+seed = 494
+shots = [{ name = "rest", step = 480 }]
+replay = { steps = 480, checksum = "63f472dfb59115f1", engine = "0.0.1 r468" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "9b88c97b1e08dce3"],
+]
+
+[window]
+size = [640, 360]
+background = 0x1a1c22
+
+[render]
+targets = { depth = { format = "depth" } }
+passes = [
+    { name = "world", draw = "meshes", depth = "depth" },
+    { name = "ui", draw = "layers" },
+]
+
+[components]
+Rock = {}
+# What the questions answered at the last step: how far the ball across, the capsule down
+# and the box along went before they met something (1 for nothing), the up part of the way
+# the capsule's surface faced, how many touched the ball, the capsule and the box placed,
+# and sums of all of them so far.
+Tally = { across = 1.0, down = 1.0, along = 1.0, facing = 0.0, ball = 0, capsule = 0, box = 0, went = 0.0, touched = 0 }
+
+[physics]

@@ -1,0 +1,86 @@
+# A room to walk in, seen from the side: x to the right, y up, z towards the viewer.
+# Everything a mover meets is here: a slope too steep to walk up, a crate to push, stairs,
+# a ramp it walks down, a lift, another mover, a low roof to crouch under, and a pit.
+
+[camera]
+Transform = { x = 8, y = 3, z = 0 }
+Camera = { zoom = 24 }
+
+[tally]
+Tally = {}
+
+[hero]
+Transform = { x = 0, y = 0.9, z = 0 }
+Rect = { w = 0.6, h = 1.8, color = 0xffec27, layer = 3 }
+Collider = { shape = "capsule", w = 0.6, h = 1.8 }
+Mover = { step = 0.35 }
+
+# Another mover, walking to and fro across the hero's way: they pass through each other.
+[ghost]
+Transform = { x = 14, y = 0.9, z = 0 }
+Rect = { w = 0.6, h = 1.8, color = 0x83769c, layer = 2 }
+Collider = { shape = "capsule", w = 0.6, h = 1.8 }
+Mover = {}
+
+[floor]
+Transform = { x = 12, y = -0.5, z = 0 }
+Rect = { w = 30, h = 1, color = 0x5f574f }
+Collider = { w = 30, h = 1, d = 8 }
+
+[far_floor]
+Transform = { x = 36, y = -0.5, z = 0 }
+Rect = { w = 10, h = 1, color = 0x5f574f }
+Collider = { w = 10, h = 1, d = 8 }
+
+[crate]
+Transform = { x = 3, y = 0.5, z = 0 }
+Rect = { w = 1, h = 1, color = 0xab5236, layer = 1 }
+Collider = { w = 1, h = 1, d = 1 }
+Body = {}
+
+[step1]
+Transform = { x = 8.25, y = 0.15, z = 0 }
+Rect = { w = 0.5, h = 0.3, color = 0xc2c3c7 }
+Collider = { w = 0.5, h = 0.3, d = 8 }
+
+[step2]
+Transform = { x = 8.75, y = 0.3, z = 0 }
+Rect = { w = 0.5, h = 0.6, color = 0xc2c3c7 }
+Collider = { w = 0.5, h = 0.6, d = 8 }
+
+[step3]
+Transform = { x = 9.25, y = 0.45, z = 0 }
+Rect = { w = 0.5, h = 0.9, color = 0xc2c3c7 }
+Collider = { w = 0.5, h = 0.9, d = 8 }
+
+[landing]
+Transform = { x = 10.5, y = 0.6, z = 0 }
+Rect = { w = 2, h = 1.2, color = 0xc2c3c7 }
+Collider = { w = 2, h = 1.2, d = 8 }
+
+# Down from the landing at 30 degrees: ground to walk on.
+[ramp]
+Transform = { x = 12.5, y = 0.5, z = 0, turn = { z = -30 } }
+Rect = { w = 2.4, h = 0.2, color = 0x29adff }
+Collider = { w = 2.4, h = 0.2, d = 8 }
+
+# A lift that goes up and down by the script.
+[lift]
+Transform = { x = 17, y = 0.15, z = 0 }
+Rect = { w = 2, h = 0.3, color = 0x00e436, layer = 1 }
+Collider = { w = 2, h = 0.3, d = 3 }
+Body = { kind = "kinematic" }
+
+# A roof whose underside is 1.3 up: a mover must crouch to go under.
+[roof]
+Transform = { x = 22, y = 1.8, z = 0 }
+Rect = { w = 4, h = 1, color = 0x7e2553 }
+Collider = { w = 4, h = 1, d = 8 }
+
+# A gap from x = 27 to 31 with nothing under it: what falls in is put back at the start.
+
+# A slope of 60 degrees at the left end: steeper than a mover walks up.
+[cliff]
+Transform = { x = -2.6, y = 1.4, z = 0, turn = { z = -60 } }
+Rect = { w = 3.4, h = 0.3, color = 0xff004d }
+Collider = { w = 3.4, h = 0.3, d = 8 }

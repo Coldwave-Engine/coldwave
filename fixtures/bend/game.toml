@@ -1,0 +1,24 @@
+# A material's stage: a road of crates bent off to one side ahead by a vertex function,
+# over a floor painted in bands by a fragment function. Each is fed its material's eight
+# numbers, which the script writes every step from how far the road has come: a shader has
+# no clock, so a frame put back is the same picture. The road bends with `sin` on the GPU,
+# so this is also the fixture that says whether that is the same picture on every backend.
+#
+#   frost run --headless --steps 60 --shot bend.png fixtures/bend/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["main.luau"]
+seed = 1
+shots = [{ name = "bend", step = 60 }]
+replay = { steps = 60, checksum = "1ab960657651b16a", engine = "0.0.1 r132" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x1a1420
+
+[render]
+materials = { road = { vertex = "road.wgsl" }, sea = { fragment = "sea.wgsl" } }

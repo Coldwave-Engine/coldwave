@@ -1,0 +1,4 @@
+# Nothing but the frame: the script makes the critters as the scene loads (`on_scene`).
+[floor]
+Transform = { x = 480, y = 2 }
+Rect = { w = 960, h = 4, color = 0x36526b, layer = -1 }

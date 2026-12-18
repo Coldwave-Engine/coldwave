@@ -1,0 +1,10 @@
+{"about": "A player's input from the game's start, 60 steps a second: each stretch holds the actions it names for its steps, every other action released. move_x is -1 for left and 1 for right; jump is 1 while held.",
+ "steps": 321,
+ "stretches": [
+  {"steps": 105, "input": {"move_x": 1}},
+  {"steps": 1, "input": {"move_x": 1, "jump": 1}},
+  {"steps": 64, "input": {"move_x": 1}},
+  {"steps": 10, "input": {}},
+  {"steps": 1, "input": {"jump": 1}},
+  {"steps": 140, "input": {}}
+ ]}

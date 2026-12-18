@@ -1,0 +1,49 @@
+[package]
+name = "frost_platform"
+description = "Coldwave layer 1: the window, the event loop, keys as input, watched files. The only crate that touches winit, or knows which system it runs on."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+# Not a native library: the name under which `build.rs` tells the binary what to link.
+links = "frost_platform"
+
+[features]
+# Reads gamepads on a desktop. Off unless asked for: a game that binds no pad ships
+# without it. On the web the page reads pads and this changes nothing.
+pads = ["dep:gilrs"]
+# The web player without the names its exports had before (`frost_…`): only `player_…`.
+# What `frost export web --player-name` builds.
+neutral = []
+
+[dependencies]
+frost_core = { path = "../frost_core" }
+
+# Every desktop: the window. The web has a canvas instead (src/web.rs).
+# No client-side decorations: that feature pulls in a font rasteriser. On Wayland
+# compositors that draw no title bar themselves (GNOME), the window has none.
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+# Gamepads. Without its default features: no serde, and on Windows XInput only.
+gilrs = { version = "0.11.2", default-features = false, features = ["xinput"], optional = true }
+
+# Android: the app is androidx's GameActivity, whose C glue this builds into the player
+# (`src/android.rs`); its Java is the export's (`frost_cli`'s `export/game_activity.rs`).
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "android-game-activity"] }
+
+# The web: the handle traits by which the canvas reaches the graphics crate. On a
+# desktop winit re-exports the same crate.
+[target.'cfg(target_os = "emscripten")'.dependencies]
+raw-window-handle = "0.6"
+
+# The workspace lints, with one difference: `unsafe_code` is denied instead of forbidden,
+# so that src/web.rs, and only it, can allow the foreign function boundary of the web.
+# A test in frost_cli keeps this table equal to the workspace's otherwise.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -1,0 +1,9 @@
+scene = "scene.toml"
+scripts = ["overflow.cs"]
+sounds = ["sounds/hit.wav"]
+seed = 11
+[components]
+Mote = { seen = 0.0, got = 0.0 }
+[input]
+actions = ["move"]
+recording = [{ steps = 30 }, { steps = 30, move = 1 }]

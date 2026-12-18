@@ -1,0 +1,22 @@
+# Cast shadows with a toon look, and a thing that casts none. A road and the grass beside
+# it, a kart and a figure on it, all cel-shaded by toon.wgsl under a sun that casts
+# shadows: the kart's and the figure's shadows on the road end in the band's own edge. A
+# canopy over the road on two posts says `cast = false`: the posts' shadows are there, the
+# canopy's is not, and the road under it is lit (`frost reference render`, Lights).
+#
+#   frost run --headless --steps 1 --shot toonshadow.png fixtures/toonshadow/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "toonshadow", step = 1 }]
+replay = { steps = 2, checksum = "d8581630a9f70fe5", engine = "0.0.1 r487" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x9fc6e0
+
+[render]
+materials = { toon = { light = "toon.wgsl" } }

@@ -1,0 +1,15 @@
+-- Vault's rules: the player walks on the floor, kept inside the room and out of the door.
+
+local ROOM = { left = -2.5, right = 7.5, back = -3.5, front = 3.5 }
+
+function step(dt)
+    local player = find("player")
+    if not player then
+        return
+    end
+    local speed = get(player, "Player", "speed")
+    local x = get(player, "Transform", "x") + input.get("move_x") * speed * dt
+    local z = get(player, "Transform", "z") + input.get("move_z") * speed * dt
+    set(player, "Transform", "x", math.clamp(x, ROOM.left, ROOM.right))
+    set(player, "Transform", "z", math.clamp(z, ROOM.back, ROOM.front))
+end

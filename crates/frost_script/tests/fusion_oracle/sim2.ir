@@ -1,0 +1,32 @@
+; What the walk would hand over for csharp/tier2/sim2.cs, written by hand.
+(struct Game (Turns i32) (Travelled f64))
+(struct Moving (At f32) (Speed f32))
+
+(fn Sim.Wrap (params (value v f32) (value width f32)) (returns f32)
+  (let 24 left f32 (bin rem f32 (local v) (local width)))
+  (return 25 (if f32 (bin lt f32 (local left) (f32 0)) (bin add f32 (local left) (local width)) (local left))))
+
+(fn Sim.Advance (params (value thing Moving) (value dt f32) (value width f32)) (returns Moving)
+  (set 30 (field (local thing) At)
+    (call Sim.Wrap (bin add f32 (field (local thing) At) (bin mul f32 (field (local thing) Speed) (local dt))) (local width)))
+  (return 31 (local thing)))
+
+(fn Sim.Count (params (state game Game) (value by i32)) (returns)
+  (set 36 (kept game Turns) (bin add i32 (kept game Turns) (local by))))
+
+(fn Sim.Move (params (value dt f32) (columns body (X f32 mut) (Vx f32))) (returns)
+  (for 41 i (i32 0) (rows body)
+    (set 42 (at body X (local i))
+      (bin add f32 (at body X (local i)) (bin mul f32 (at body Vx (local i)) (local dt))))))
+
+(fn Sim.Step entry (params (value dt f32) (state game Game) (columns body (X f32 mut) (Vx f32))) (returns)
+  (for 47 i (i32 0) (rows body)
+    (let 49 thing Moving (new Moving (At (at body X (local i))) (Speed (at body Vx (local i)))))
+    (let 50 next Moving (call Sim.Advance (local thing) (local dt) (f32 320)))
+    (if 52 (andalso (bin ne bool (bin gt f32 (field (local thing) Speed) (f32 0))
+                                 (bin gt f32 (field (local next) At) (field (local thing) At)))
+                    (bin ne f32 (field (local thing) Speed) (f32 0)))
+      ((do 52 (call Sim.Count (ref game) (i32 1))))
+      ())
+    (set 53 (at body X (local i)) (field (local next) At)))
+  (set 55 (kept game Travelled) (bin add f64 (kept game Travelled) (bin mul f64 (f64 120) (conv f32 f64 (local dt))))))

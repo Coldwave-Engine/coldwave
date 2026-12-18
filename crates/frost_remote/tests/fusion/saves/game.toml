@@ -1,0 +1,5 @@
+scene = "scene.toml"
+scripts = ["saves.cs"]
+seed = 45
+[components]
+Mote = { seen = 0.0 }

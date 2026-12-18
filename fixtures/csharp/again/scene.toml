@@ -1,0 +1,3 @@
+[mark]
+Transform = { x = 160, y = 90 }
+Rect = { w = 2, h = 12, color = 0xffec27 }

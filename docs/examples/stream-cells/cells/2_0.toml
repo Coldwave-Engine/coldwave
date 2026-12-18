@@ -1,0 +1,8 @@
+# Cell 2 of the road: world coordinates, names unique across every cell.
+[road2]
+Transform = { x = 400, y = 40 }
+Rect = { w = 160, h = 8, color = 0x646e50 }
+
+[post2]
+Transform = { x = 440, y = 64 }
+Rect = { w = 6, h = 40, color = 0xc9bfae }

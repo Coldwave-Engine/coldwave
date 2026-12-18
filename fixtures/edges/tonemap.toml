@@ -1,0 +1,25 @@
+# Four-sample linear light resolves before ACES; UI remains single-sample sRGB.
+# Shot declared only: its first picture is taken after a review on a GPU.
+space = "3d"
+scene = "tonemap-scene.toml"
+shots = [{ name = "tonemap", step = 1 }]
+replay = { steps = 1, checksum = "915939bf13cdf201", engine = "0.0.1 r274" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x18202c
+
+[render]
+msaa = 4
+cull = true
+samplers = true
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "present", effect = "aces", read = ["radiance"], strength = 1.45 },
+    { name = "ui", draw = "layers" },
+]

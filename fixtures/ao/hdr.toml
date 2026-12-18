@@ -1,0 +1,23 @@
+# `game.toml`'s scene with ambient occlusion in a game's own passes: its meshes lit in
+# 16-bit float light, presented through ACES. The occlusion's passes go before `world`.
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "hdr", step = 1 }]
+replay = { steps = 60, checksum = "fc51b211af6aaf55", engine = "0.0.1 r279" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8
+
+[render]
+ao = { radius = 1.0, strength = 1.0 }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" } }
+passes = [
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "present", effect = "aces", read = ["radiance"], strength = 1.0 },
+    { name = "ui", draw = "layers" },
+]

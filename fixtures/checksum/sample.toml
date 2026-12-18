@@ -1,0 +1,4 @@
+scene = "scene.toml"
+scripts = ["probe.luau", "after.luau"]
+[components]
+Probe = { n = 0.0 }

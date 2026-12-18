@@ -1,0 +1,151 @@
+# Keepfall: a castle on a sea cliff at sundown, a trebuchet across the water, and ten stones.
+# Every wall, tower, roof and house of the castle is a body of the physics (443 of them, 475 in
+# the second castle): Kenney's kit pieces, the walls and towers cut into chunks that each fall
+# on their own. Point and click (or tap) to loose a stone where the arc lands; bring what stands
+# under the mark on the bar and the castle is taken, and the next one stands later in the evening.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 600 --shot shot.png game.toml
+#   frost test game.toml
+#
+# The rules are main.luau, the castle castle.luau (and chunks.luau, made by tools/chunks.sh), the
+# setting dress.luau, the sea and the flags sea.wgsl, sea-v.wgsl and cloth.wgsl. README.md says
+# what it shows; CREDITS.md where every file came from.
+
+title = "Keepfall"
+id = "sh.coldwave.keepfall"
+
+space = "3d"
+scene = "coast.toml"
+profile = "web"
+scripts = ["main.luau"]
+libraries = ["castle.luau", "dress.luau", "chunks.luau"]
+models = [
+    "box", "sphere", "plane",
+    "art/castle/tower-base.0.glb", "art/castle/tower-base.1.glb", "art/castle/tower-base.2.glb", "art/castle/tower-base.3.glb", "art/castle/tower-base.4.glb", "art/castle/tower-base.5.glb", "art/castle/tower-base.6.glb", "art/castle/tower-base.7.glb", "art/castle/tower-square-base.0.glb", "art/castle/tower-square-base.1.glb", "art/castle/tower-square-base.2.glb", "art/castle/tower-square-base.3.glb", "art/castle/tower-square-mid.0.glb", "art/castle/tower-square-mid.1.glb", "art/castle/tower-square-mid.2.glb", "art/castle/tower-square-mid.3.glb", "art/castle/tower-square-mid.4.glb", "art/castle/tower-square-mid.5.glb", "art/castle/tower-square-mid.6.glb", "art/castle/tower-square-mid.7.glb", "art/castle/tower-square-mid-windows.0.glb", "art/castle/tower-square-mid-windows.1.glb", "art/castle/tower-square-mid-windows.2.glb", "art/castle/tower-square-mid-windows.3.glb", "art/castle/tower-square-mid-windows.4.glb", "art/castle/tower-square-mid-windows.5.glb", "art/castle/tower-square-mid-windows.6.glb", "art/castle/tower-square-mid-windows.7.glb", "art/castle/wall.0.glb", "art/castle/wall.1.glb", "art/castle/wall.2.glb", "art/castle/wall.3.glb", "art/castle/wall.4.glb", "art/castle/wall.5.glb", "art/castle/wall-doorway.0.glb", "art/castle/wall-doorway.1.glb", "art/castle/wall-doorway.2.glb", "art/castle/tower-top.glb", "art/castle/tower-slant-roof.glb",
+    "art/castle/tower-square-top-roof-high-windows.glb",
+    "art/castle/tower-square-top-roof.glb",
+    "art/castle/flag.glb", "art/castle/flag-wide.glb",
+    "art/castle/trebuchet-frame.glb", "art/castle/trebuchet-arm.glb", "art/castle/siege-catapult.glb", "art/castle/siege-ballista.glb", "art/castle/siege-tower.glb",
+    "art/castle/rocks-large.glb",
+    "art/town/wall.glb", "art/town/wall-window-shutters.glb", "art/town/wall-door.glb", "art/town/wall-wood.glb", "art/town/wall-wood-window-shutters.glb",
+    "art/town/roof-gable.glb", "art/town/roof-high-gable.glb",
+    "art/town/tree.glb", "art/town/tree-high.glb", "art/town/tree-crooked.glb", "art/town/tree-high-round.glb",
+    "art/town/lantern.glb", "art/town/stall-red.glb", "art/town/stall-green.glb", "art/town/cart.glb",
+    "art/town/chimney.glb", "art/town/windmill.glb",
+    "art/pirate/ship-large.glb", "art/pirate/ship-medium.glb", "art/pirate/ship-small.glb", "art/pirate/boat-row-small.glb",
+    "art/pirate/rocks-a.glb", "art/pirate/rocks-b.glb", "art/pirate/rocks-c.glb",
+    "art/pirate/barrel.glb", "art/pirate/crate.glb",
+    "art/folk/character-knight.glb", "art/folk/character-soldier.glb",
+]
+seed = 7
+replay = { steps = 2588, checksum = "3f1eb0947db48a8a", engine = "0.0.1 r505" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "ad27fa397b2c38ff"], [512, "810a588b616628d7"], [768, "2323c17c33c3ae22"],
+    [1024, "9346e943ed26a447"], [1223, "38098a87e96dffe3"], [1280, "53e78a079edf55ae"],
+    [1536, "c05ee98c987f36b6"], [1792, "f6b32691080b8960"], [2048, "57dd28a982e51358"],
+    [2304, "3909b7fe069dac4f"], [2560, "0d9b7f47a842fe91"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1451703], [512, 2970426], [768, 4508250], [1024, 5969427],
+    [1223, 7219270], [1280, 7574992], [1536, 9188914], [1792, 10840913],
+    [2048, 12418691], [2304, 13832150], [2560, 15184838], [2588, 15332531],
+]
+shots = [{ name = "title", step = 90 }, { name = "fall", step = 450 }]
+sounds = [
+    "sounds/cloth2.ogg",
+    "sounds/confirmation_002.ogg",
+    "sounds/creak1.ogg",
+    "sounds/explosionCrunch_000.ogg",
+    "sounds/impactMining_000.ogg",
+    "sounds/impactMining_003.ogg",
+    "sounds/impactPunch_heavy_000.ogg",
+    "sounds/impactSoft_heavy_001.ogg",
+    "sounds/impactWood_heavy_001.ogg",
+    "sounds/lowFrequency_explosion_000.ogg",
+    "sounds/maximize_006.ogg",
+    "sounds/wave_1.ogg",
+    "sounds/wave_2.ogg",
+    "sounds/wave_3.ogg",
+    "sounds/wave_4.ogg",
+]
+
+# The castle a game starts at (each later one is bigger, and later in the evening).
+[tuning]
+start_level = { value = 1, min = 1, max = 4, step = 1 }
+
+[window]
+size = [1280, 720]
+background = 0x1a2230
+
+[fonts]
+title = { files = ["fonts/Fraunces-Display.ttf"], size = 120, field = 10 }
+big = { files = ["fonts/Fraunces-Display.ttf"], size = 64, field = 8 }
+num = { files = ["fonts/Fraunces-Text.ttf"], size = 36, field = 8 }
+body = { files = ["fonts/Fraunces-Text.ttf"], size = 24, field = 6 }
+small = { files = ["fonts/Fraunces-Text.ttf"], size = 18, field = 6 }
+
+[components]
+Piece = { x0 = 0.0, y0 = 0.0, z0 = 0.0, reach = 1.0, down = 0, still = 0.0, worth = 1 }
+Wave = { phase = 0.0, amp = 1.0 }
+Stone = { age = 0.0, speed = 0.0, wet = 0, burst = 0 }
+Flash = { age = 0.0, energy = 0.0 }
+# A ring of dust and heat that spreads from a blow.
+Ring = { age = 0.0 }
+Chimney = {}
+Flag = {}
+Lamp = {}
+# A defender on the walls: 0 standing, 1 running from a blow, 2 falling, 3 down; how long in it.
+Defender = { mode = 0, t = 0.0 }
+# Points that rise from a fall and fade.
+Pop = { t = 0.0, x = 0.0, y = 0.0 }
+
+[physics]
+gravity = [0, -9.81, 0]
+unit = 1
+substeps = 1
+
+[input]
+actions = ["aim_x", "aim_y", "throw", "start"]
+pointer = { x = "aim_x", y = "aim_y" }
+fingers = []
+recording = "run.toml"
+
+[input.keys]
+throw = ["MouseLeft", "Space", "PadA"]
+start = ["Enter", "Space", "PadA", "PadStart"]
+
+[ui]
+accept = "start"
+press = "throw"
+fit = 720
+
+[render]
+ao = { radius = 1.5, strength = 0.6 }
+msaa = 4
+materials = { sea = { vertex = "sea-v.wgsl", fragment = "sea.wgsl" }, cloth = { vertex = "cloth.wgsl" } }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, lit = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 1.0 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "lit", strength = 0.7 },
+    { name = "present", effect = "aces", read = ["lit"], strength = 1.0 },
+    { name = "ui", draw = "layers" },
+]
+
+[sound]
+near = 15
+far = 120
+limit = 0.8
+
+# On a web page the page's controls run along the bottom: the stones and the score are along
+# the top, and the pointer, always moving here, would keep a corner's controls awake over them
+# (docs/web-page.md, "Around the game").
+[web]
+controls = "bar"

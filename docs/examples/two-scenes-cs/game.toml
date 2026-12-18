@@ -1,0 +1,27 @@
+# The two-scenes example with its script in C#, played by `frost` with C# (the `-csharp`
+# download).
+# Two levels that share one file of things, and a script that switches between them.
+#
+#   frost dev game.toml
+#   frost test game.toml
+scene = "level1.toml"
+scenes = ["level2.toml"]
+scripts = ["main.cs"]
+seed = 1
+replay = { steps = 260, checksum = "5fc3d9ada2d8b05b", engine = "0.0.1 r289" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [205, "a936c6fce2a5098b"], [256, "ef57fa247907d0b5"],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[input]
+actions = ["move_x"]
+recording = [{ steps = 260, move_x = 1 }]
+
+[input.keys]
+move_x = { negative = "A", positive = "D" }

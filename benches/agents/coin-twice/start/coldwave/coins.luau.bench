@@ -1,0 +1,22 @@
+-- The coins: each tells the game when the hero comes within reach of it (a little more
+-- than touching, so a pickup feels generous), so the game can count it.
+
+local REACH = 4
+
+local function box(e)
+    return get(e, "Transform", "x"), get(e, "Transform", "y"), get(e, "Rect", "w") / 2, get(e, "Rect", "h") / 2
+end
+
+function step(dt)
+    local hero = find("hero")
+    if not hero then
+        return
+    end
+    local x, y, hw, hh = box(hero)
+    for _, coin in each("Coin") do
+        local cx, cy, cw, ch = box(coin)
+        if math.abs(x - cx) < hw + cw + REACH and math.abs(y - cy) < hh + ch + REACH then
+            send("coin_touched", coin, 1)
+        end
+    end
+end

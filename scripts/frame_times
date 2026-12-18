@@ -1,0 +1,181 @@
+#!/usr/bin/env node
+// The frame times of a game on a large screen, held to the maintainers' budgets: the check a
+// slow page on a large screen cannot hide from.
+//
+//   scripts/frame_times FROST GAME.toml...    each game exported for the web by FROST and
+//                                             played in Chrome with no window, by its WebGPU
+//                                             and its WebGL2 player, in a window of 2400 by
+//                                             1300 points at two pixels a point (a canvas of
+//                                             4800 by 2600); then drawn by `FROST bench --draw`
+//                                             at 4096 by 2218, the most a frame may have
+//   --seconds N                               how long each is timed (20), after 5 to settle
+//   --out FILE                                the numbers as JSON too
+//
+// For the web, a frame's time is the time from one frame the browser shows to the next
+// (`frost.profile` and `frost.timings`, the page's own): the median and the 99th
+// percentile. For the desktop it is `frost bench`'s `frame.overlapped`, the larger of the
+// processor's part and the card's. Each is held to scripts/frame_times.toml; the exit
+// status is 1 when one is over, 2 when something could not be measured. A busy machine's
+// numbers lie: before each measurement it waits, up to two minutes, until the 1-minute load
+// average is under the number of processors, and prints the load beside each number; it
+// holds every number all the same, so a slow frame is never let pass. Run it every night
+// on a quiet machine, and in the release's proof (scripts/release).
+//
+// It needs node 22 or later (its own WebSocket) and Chrome (CHROME names another). It
+// serves each export on 127.0.0.1 itself, with the two headers that let a page share
+// memory between threads, and starts Chrome headless with a profile in a temporary folder.
+import { spawn, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpus, loadavg, tmpdir } from "node:os";
+import { basename, dirname, extname, join, resolve } from "node:path";
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
+const seconds = Number(option("--seconds", "20"));
+const out = option("--out", "");
+const [frost, ...games] = args.map((path) => resolve(path));
+if (!frost || !games.length) { console.error("usage: scripts/frame_times FROST GAME.toml... [--seconds N] [--out FILE]"); process.exit(2); }
+const chrome = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync);
+if (!chrome || typeof WebSocket === "undefined") { console.error("scripts/frame_times: needs Chrome (CHROME) and node 22 or later"); process.exit(2); }
+
+// The budgets: `name = number` lines of the file, in milliseconds.
+const budgets = Object.fromEntries(readFileSync(join(dirname(new URL(import.meta.url).pathname), "frame_times.toml"), "utf8")
+  .split("\n").map((line) => /^\s*([a-z0-9_]+)\s*=\s*([0-9.]+)/.exec(line)).filter(Boolean).map((m) => [m[1], Number(m[2])]));
+const WIDTH = 2400, HEIGHT = 1300, SCALE = 2;
+// The longest Chrome may take to answer one ask of the DevTools protocol, in milliseconds.
+const ANSWER = 60000;
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json" };
+function serve(root) {
+  const server = createServer((request, response) => {
+    const file = join(root, decodeURIComponent(new URL(request.url, "http://x").pathname));
+    if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) { response.writeHead(404).end(); return; }
+    response.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream",
+      "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp" }).end(readFileSync(file));
+  });
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
+}
+
+// One page in a fresh headless Chrome: what its frames took once it has played a while.
+async function page(url) {
+  const profile = mkdtempSync(join(tmpdir(), "frame-times-"));
+  const browser = spawn(chrome, ["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+    "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+  const stop = () => { browser.kill(); try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+  try {
+    let port = "";
+    for (let i = 0; i < 200 && !port; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch {}
+    }
+    if (!port) throw new Error("Chrome did not start");
+    const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page");
+    const socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((done, failed) => { socket.onopen = done; socket.onerror = failed; });
+    let next = 0;
+    const waiting = new Map(), lines = [];
+    socket.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); }
+      if (message.method === "Runtime.consoleAPICalled") lines.push(message.params.args.map((a) => a.value ?? "").join(" "));
+    };
+    // Chrome answers each ask, or the ask fails in words after ANSWER ms: a page that hung
+    // once held the release's proof for 63 minutes with no word (12 Dec 2026).
+    const send = (method, params = {}) => new Promise((done, failed) => {
+      const id = ++next;
+      const late = setTimeout(() => {
+        waiting.delete(id);
+        failed(new Error(`Chrome did not answer ${method} in ${ANSWER / 1000} s`));
+      }, ANSWER);
+      waiting.set(id, (message) => { clearTimeout(late); done(message); });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+    const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
+    await send("Runtime.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: SCALE, mobile: false });
+    await send("Page.navigate", { url });
+    for (const until = Date.now() + 120000; Date.now() < until;) {
+      if (await run("!!(window.frost && frost.started)")) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    if (!(await run("!!(window.frost && frost.started)"))) throw new Error("the game did not start: " + lines.slice(-3).join(" | "));
+    await new Promise((r) => setTimeout(r, 5000));
+    await run("frost.profile(true, 100000)");
+    await new Promise((r) => setTimeout(r, seconds * 1000));
+    const timed = await run(`(() => { const t = frost.timings(); frost.profile(false); const c = document.querySelector("canvas");
+      return { backend: frost.backend, canvas: [c.width, c.height], frames: t.frames, p50: t.gap_ms.median, p99: t.gap_ms.p99, fps: t.fps }; })()`);
+    timed.pixels = lines.filter((line) => line.includes("3D scene is drawn with"));
+    return timed;
+  } finally {
+    stop();
+  }
+}
+
+// The desktop: `frost bench --draw` of a copy of the game whose frame is 4096 by 2218.
+function desktop(game) {
+  const folder = mkdtempSync(join(tmpdir(), "frame-times-game-"));
+  try {
+    cpSync(dirname(game), folder, { recursive: true });
+    const copy = join(folder, basename(game));
+    const text = readFileSync(copy, "utf8");
+    const sized = /^\[window\][^[]*?^size\s*=/m.test(text)
+      ? text.replace(/(^\[window\][^[]*?^size\s*=\s*)\[[^\]]*\]/m, "$1[4096, 2218]")
+      : text.replace(/^\[window\]\s*$/m, "[window]\nsize = [4096, 2218]");
+    writeFileSync(copy, /^\[window\]/m.test(sized) ? sized : sized + "\n[window]\nsize = [4096, 2218]\n");
+    const bench = spawnSync(frost, ["bench", "--draw", "--json", copy], { encoding: "utf8", maxBuffer: 1 << 26 });
+    if (bench.status !== 0) throw new Error(bench.stderr.trim().split("\n").slice(-2).join(" "));
+    const spans = JSON.parse(bench.stdout).games[0].spans_ms;
+    const frame = spans.find((span) => span.name === "frame.overlapped");
+    return { canvas: [4096, 2218], p50: frame.median, p99: frame.p99 };
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+const results = [];
+let over = false, failed = false;
+const BUSY = cpus().length;
+async function quiet() {
+  for (const until = Date.now() + 120000; loadavg()[0] >= BUSY && Date.now() < until;) await new Promise((r) => setTimeout(r, 20000));
+}
+const held = (name, kind, took, load) => {
+  const checks = ["p50", "p99"].map((part) => {
+    const most = budgets[`${kind}_${part}_ms`];
+    const ok = most === undefined || took[part] <= most;
+    if (!ok) over = true;
+    const said = most === undefined ? " (no budget)" : ok ? ` <= ${most}` : ` OVER ${most}`;
+    return `${part} ${took[part].toFixed(2)} ms${said}`;
+  });
+  console.log(`${name} ${kind} ${took.canvas.join("x")}: ${checks.join(", ")}${took.fps ? `, ${took.fps.toFixed(1)} fps` : ""} (load ${load.toFixed(1)})`);
+  for (const line of took.pixels || []) console.log(`  ${line}`);
+  results.push({ game: name, kind, load, ...took });
+};
+for (const game of games) {
+  const name = basename(dirname(game));
+  const folder = mkdtempSync(join(tmpdir(), "frame-times-web-"));
+  try {
+    const exported = spawnSync(frost, ["export", "web", game, "--out", folder], { encoding: "utf8" });
+    if (exported.status !== 0) throw new Error(exported.stderr.trim().split("\n").slice(-3).join(" "));
+    const server = await serve(folder);
+    try {
+      for (const backend of ["gpu", "gl"]) {
+        await quiet();
+        const load = loadavg()[0];
+        held(name, `web_${backend}`, await page(`http://127.0.0.1:${server.address().port}/index.html?backend=${backend}&splash=0`), load);
+      }
+    } finally {
+      server.close();
+    }
+    await quiet();
+    const load = loadavg()[0];
+    held(name, "desktop", desktop(game), load);
+  } catch (error) {
+    failed = true;
+    console.error(`${name}: NOT MEASURED: ${error.message}`);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+if (out) writeFileSync(out, JSON.stringify(results, null, 1));
+process.exit(failed ? 2 : over ? 1 : 0);

@@ -1,0 +1,13 @@
+# The base scene: what is always there. A follower stays in it, never in a cell.
+[hero]
+Transform = { x = 40, y = 60 }
+Rect = { w = 10, h = 10, color = 0xf2364b }
+
+[camera]
+Transform = { x = 160, y = 90 }
+Camera = {}
+
+[cells]
+Transform = { x = 160, y = 168 }
+Text = { text = "", size = 1, color = 0xeceae6 }
+Screen = {}

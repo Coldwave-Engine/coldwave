@@ -1,0 +1,300 @@
+# What every room of Ballast starts with: each room's file names this one on its first
+# line. The frame is 960 by 540; the camera shows 480 by 270 of the world at twice its
+# size, so one pixel of the art is two of the frame.
+
+[camera]
+Transform = { x = 240, y = 135 }
+Camera = { zoom = 2.0 }
+
+# What a test, an editor or a bot reads over the protocol. main.luau writes it.
+[game]
+Game = {}
+
+[hold]
+Transform = { x = 240, y = 135 }
+Sprite = { image = "art/hold.png", layer = -10 }
+
+# ---- Words and screens: placed on the frame (`Screen`), not in the room ----
+
+[hud_room]
+Transform = { x = 44, y = 498 }
+Text = { text = "", size = 2, color = 0x8b9bb4, align = 0.0, layer = 20 }
+Shadow = { color = 0x0b0d12 }
+Screen = {}
+
+[hud_time]
+Transform = { x = 916, y = 498 }
+Text = { text = "", size = 2, color = 0x8b9bb4, align = 1.0, layer = 20 }
+Shadow = { color = 0x0b0d12 }
+Screen = {}
+
+[shade]
+Transform = { x = 480, y = 270 }
+Sprite = { image = "art/shade.png", w = 960, h = 540, layer = 28 }
+Opacity = { alpha = 0.0 }
+Screen = {}
+
+# A card behind the name and the lines under it, dark enough to read them on and
+# see-through enough that the room shows (the script sets how much).
+[plate]
+Transform = { x = 480, y = 262 }
+Rect = { w = 680, h = 270, color = 0x0b0d12, layer = 29 }
+Opacity = { alpha = 0.0 }
+Screen = {}
+
+[logo]
+Transform = { x = 480, y = 350 }
+Sprite = { image = "art/logo.png", w = 536, h = 104, layer = 30 }
+Opacity = { alpha = 0.0 }
+Screen = {}
+
+[title]
+Transform = { x = 480, y = 350 }
+Text = { text = "", size = 8, color = 0xfbe6b8, align = 0.5, layer = 30 }
+Shadow = { color = 0x0b0d12, x = 1, y = -1 }
+Screen = {}
+
+[hint]
+Transform = { x = 480, y = 232 }
+Text = { text = "", size = 2, color = 0xeceae6, align = 0.5, layer = 30 }
+Shadow = { color = 0x0b0d12 }
+Screen = {}
+
+[small]
+Transform = { x = 480, y = 190 }
+Text = { text = "", size = 2, color = 0x8b9bb4, align = 0.5, layer = 30 }
+Shadow = { color = 0x0b0d12 }
+Screen = {}
+
+[foot]
+Transform = { x = 480, y = 156 }
+Text = { text = "", size = 2, color = 0x8b9bb4, align = 0.5, layer = 30 }
+Shadow = { color = 0x0b0d12 }
+Screen = {}
+
+# ---- The pause menu: nodes the engine lays out and drives (see Interface) ----
+# Hidden until main.luau shows it. `modal` gives it every key while it is up, and the
+# back action anywhere in it sends `resume`, as its first button does. The buttons take
+# their colours from `[ui.theme]` in game.toml.
+
+[pause]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { w = 272, h = 204, shown = false, modal = true, back = "resume" }
+Anchor = {}
+Stack = { gap = 8, pad = 16 }
+Rect = { color = 0x0b0d12, layer = 40 }
+
+[pause_name]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { parent = "pause", order = 1, w = 240, h = 40 }
+
+[pause_name_text]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { parent = "pause_name" }
+Anchor = { dy = 8 }
+Text = { text = "PAUSED", size = 4, color = 0xfbe6b8, layer = 42 }
+
+[resume]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { parent = "pause", order = 2, w = 240, h = 36 }
+Rect = { layer = 41 }
+Button = { event = "resume" }
+
+[resume_text]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { parent = "resume" }
+Anchor = { dy = 1 }
+Text = { text = "RESUME", size = 2, color = 0x0b0d12, layer = 42 }
+
+[again]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { parent = "pause", order = 3, w = 240, h = 36 }
+Rect = { layer = 41 }
+Button = { event = "again" }
+
+[again_text]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { parent = "again" }
+Anchor = { dy = 1 }
+Text = { text = "RESTART ROOM", size = 2, color = 0x0b0d12, layer = 42 }
+
+[quit]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { parent = "pause", order = 4, w = 240, h = 36 }
+Rect = { layer = 41 }
+Button = { event = "quit" }
+
+[quit_text]
+Transform = {}
+Screen = {}
+Opacity = {}
+Node = { parent = "quit" }
+Anchor = { dy = 1 }
+Text = { text = "QUIT TO TITLE", size = 2, color = 0x0b0d12, layer = 42 }
+
+# ---- The look: only seen, moved by main.luau's look ----
+# Sea light falling from the three portholes art/make.py draws (a wide faint shaft round a
+# narrow one), the two lamps' glow, dust turning in the light, a red flash for a fall and
+# warm light behind the name on the title. Nothing here has a Collider or a Body.
+
+[beam1_34]
+Transform = { x = 123, y = 160 }
+Rotation = { angle = 8 }
+Pivot = { y = 70 }
+Rect = { w = 34, h = 140, color = 0x6f9cc4, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.06 }
+
+[beam1_14]
+Transform = { x = 123, y = 160 }
+Rotation = { angle = 8 }
+Pivot = { y = 70 }
+Rect = { w = 14, h = 140, color = 0x6f9cc4, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.06 }
+
+[beam2_34]
+Transform = { x = 283, y = 160 }
+Rotation = { angle = 8 }
+Pivot = { y = 70 }
+Rect = { w = 34, h = 140, color = 0x6f9cc4, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.06 }
+
+[beam2_14]
+Transform = { x = 283, y = 160 }
+Rotation = { angle = 8 }
+Pivot = { y = 70 }
+Rect = { w = 14, h = 140, color = 0x6f9cc4, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.06 }
+
+[beam3_34]
+Transform = { x = 443, y = 160 }
+Rotation = { angle = 8 }
+Pivot = { y = 70 }
+Rect = { w = 34, h = 140, color = 0x6f9cc4, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.06 }
+
+[beam3_14]
+Transform = { x = 443, y = 160 }
+Rotation = { angle = 8 }
+Pivot = { y = 70 }
+Rect = { w = 14, h = 140, color = 0x6f9cc4, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.06 }
+
+[lamp1]
+Transform = { x = 203, y = 210 }
+Sprite = { image = "art/glow.png", w = 56, h = 56, layer = -9 }
+Blend = {}
+Opacity = {}
+
+[lamp2]
+Transform = { x = 363, y = 210 }
+Sprite = { image = "art/glow.png", w = 56, h = 56, layer = -9 }
+Blend = {}
+Opacity = {}
+
+[mote1]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote2]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote3]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote4]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote5]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote6]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote7]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote8]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote9]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote10]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote11]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[mote12]
+Transform = {}
+Rect = { color = 0x9fc0e0, layer = -9 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+
+[flash]
+Transform = { x = 480, y = 270 }
+Rect = { w = 960, h = 540, color = 0xf2364b, layer = 27 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+Screen = {}
+
+[halo]
+Transform = { x = 480, y = 350 }
+Sprite = { image = "art/glow.png", w = 640, h = 220, layer = 29 }
+Blend = {}
+Opacity = { alpha = 0.0 }
+Screen = {}

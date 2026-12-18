@@ -1,0 +1,22 @@
+# The arm stands at the origin, two units high, seen from the front.
+
+[camera]
+Transform = { x = 0, y = 1.15, z = 5 }
+Camera = { fov = 40 }
+
+[arm]
+Transform = {}
+Mesh = { file = "art/arm.gltf" }
+Pose = { clip = "wave" }
+
+# The floor it stands on, to take its shadow.
+[floor]
+Transform = { sx = 4, sy = 0.1, sz = 3 }
+Mesh = { file = "art/floor.gltf" }
+
+[air]
+Light = { kind = "ambient", energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -30, x = -40 } }
+Light = { kind = "sun", shadows = true, range = 4 }

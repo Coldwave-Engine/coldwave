@@ -1,0 +1,2 @@
+scene = "scene.toml"
+scripts = ["interop.luau"]

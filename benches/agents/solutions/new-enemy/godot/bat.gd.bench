@@ -1,0 +1,18 @@
+extends Area2D
+## The bat: flies left and right between two places at a height, turning at each end.
+
+@export var from_x := 660.0
+@export var to_x := 860.0
+@export var speed := 50.0
+var dir := 1.0
+
+
+func _physics_process(delta: float) -> void:
+	var x := position.x + dir * speed * delta
+	if x >= to_x:
+		x = to_x
+		dir = -1.0
+	elif x <= from_x:
+		x = from_x
+		dir = 1.0
+	position.x = x

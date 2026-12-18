@@ -1,0 +1,61 @@
+# A card turned 20 degrees anticlockwise about its middle. Only the card says `turn`:
+# the stack in it, with a heading, a button and a slider with its fill, is laid out as
+# in any card and drawn, and pressed, turned with it.
+
+[status]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 0, dy = 8 }
+Text = { text = "", color = 0x8a8f98 }
+
+[card]
+Transform = {}
+Screen = {}
+Node = { w = 156, h = 104, turn = 20 }
+Anchor = {}
+Rect = { color = 0x1c1f27, layer = 9 }
+[rows]
+Transform = {}
+Screen = {}
+Node = { parent = "card" }
+Anchor = {}
+Stack = { gap = 6 }
+[heading]
+Transform = {}
+Screen = {}
+Node = { parent = "rows", order = 1 }
+Text = { text = "PAUSED", size = 2, color = 0xe8e6e3, layer = 11 }
+[play]
+Transform = {}
+Screen = {}
+Node = { parent = "rows", order = 2, w = 120, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "RESUME", color = 0x15171c, layer = 11 }
+Button = { event = "play" }
+[music]
+Transform = {}
+Screen = {}
+Node = { parent = "rows", order = 3, w = 120, h = 12 }
+Rect = { layer = 10 }
+Slider = { value = 0.5, step = 0.1, event = "music", fill = "music_fill" }
+[music_fill]
+Transform = {}
+Screen = {}
+Node = { parent = "music", focus = false, pointer = false, h = 12 }
+Anchor = { x = 0 }
+Rect = { color = 0xe8e6e3, layer = 11 }
+
+# A stamp on the card's corner, turned 25 degrees more than the card is.
+[stamp]
+Transform = {}
+Screen = {}
+Node = { parent = "card", focus = false, pointer = false, w = 34, h = 14, turn = 25 }
+Anchor = { x = 1, y = 1, dx = 6, dy = 4 }
+Rect = { color = 0xb3402f, layer = 12 }
+[stamp_word]
+Transform = {}
+Screen = {}
+Node = { parent = "stamp" }
+Anchor = {}
+Text = { text = "NEW", color = 0xffffff, layer = 13 }

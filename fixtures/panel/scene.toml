@@ -1,0 +1,82 @@
+# One 16 by 16 picture of a frame, with a red notch in its top-left corner.
+
+# As it is, for comparison: stretched whole, its rim grows with it.
+[stretched]
+Transform = { x = 50, y = 150 }
+Sprite = { image = "frame.png", w = 80, h = 40, layer = 1 }
+
+# Cut in nine: the rim keeps its width at every size.
+[wide]
+Transform = { x = 150, y = 150 }
+Sprite = { image = "frame.png", w = 80, h = 40, layer = 1 }
+Slice = { left = 5, right = 5, top = 5, bottom = 5 }
+
+[tall]
+Transform = { x = 220, y = 135 }
+Sprite = { image = "frame.png", w = 24, h = 70, layer = 1 }
+Slice = { left = 5, right = 5, top = 5, bottom = 5 }
+
+[flipped]
+Transform = { x = 275, y = 150 }
+Sprite = { image = "frame.png", w = 50, h = 40, flip_x = true, layer = 1 }
+Slice = { left = 5, right = 5, top = 5, bottom = 5 }
+
+# Smaller than its borders: they share what room there is.
+[tiny]
+Transform = { x = 275, y = 112 }
+Sprite = { image = "frame.png", w = 8, h = 8, layer = 1 }
+Slice = { left = 5, right = 5, top = 5, bottom = 5 }
+
+# Turned about its left end, which the script swings.
+[sign]
+Transform = { x = 20, y = 92 }
+Sprite = { image = "frame.png", w = 60, h = 20, layer = 1 }
+Slice = { left = 5, right = 5, top = 5, bottom = 5 }
+Pivot = { x = -30 }
+Rotation = { angle = -10 }
+
+# A bar across the top only.
+[bar]
+Transform = { x = 150, y = 108 }
+Sprite = { image = "frame.png", w = 80, h = 12, layer = 1 }
+Slice = { left = 5, right = 5 }
+
+# Scale: the same frame mirrored and half as tall again, a word three times its size,
+# and a figure the script makes breathe.
+[mirrored]
+Transform = { x = 40, y = 30 }
+Sprite = { image = "frame.png", w = 40, h = 16, layer = 3 }
+Slice = { left = 5, right = 5, top = 5, bottom = 5 }
+Scale = { x = -1, y = 1.5 }
+
+[word]
+Transform = { x = 232, y = 22 }
+Text = { text = "OK", color = 0xeceae6, layer = 3 }
+Scale = { x = 3, y = 3 }
+
+[breather]
+Transform = { x = 290, y = 40 }
+Sprite = { image = "figure.png", w = 16, h = 32, tint = 0xd9b98a, layer = 3 }
+Pivot = { y = -16 }
+Scale = {}
+
+# Seen from above: a floor, a post, and two figures. The walker starts behind the post
+# and the other figure and ends in front of both.
+[floor]
+Transform = { x = 160, y = 40 }
+Rect = { w = 300, h = 60, color = 0x21242c, layer = 2 }
+
+[post]
+Transform = { x = 150, y = 46 }
+Rect = { w = 10, h = 40, color = 0xd9b98a, layer = 2 }
+YSort = { foot = -20 }
+
+[stander]
+Transform = { x = 170, y = 44 }
+Sprite = { image = "figure.png", w = 16, h = 32, tint = 0x7fd6a4, layer = 2 }
+YSort = { foot = -16 }
+
+[walker]
+Transform = { x = 160, y = 62 }
+Sprite = { image = "figure.png", w = 16, h = 32, tint = 0xf2364b, layer = 2 }
+YSort = { foot = -16 }

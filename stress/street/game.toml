@@ -1,0 +1,47 @@
+# Stress: a street, the first of the 3D reference scenes. Houses of a few
+# pieces of Kenney's Fantasy Town Kit (CC0, kept in docs/examples/keepfall) many times over
+# on both sides of a road, trees between them, carts and stalls, sixteen lanterns that each
+# light the street, and the physical sky whose sun casts shadows; the camera walks down the
+# street at one height under a sun that stands still. What is measured is the draw of many
+# copies of few models under a sun's shadows, lamps, the sky, ambient occlusion and four
+# samples a pixel, and the step that moves only the camera.
+#
+#   frost bench --draw stress/street/game.toml
+#   python3 -I scripts/scoreboard --rows draw3d_street
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["street.luau"]
+models = [
+    "../../docs/examples/keepfall/art/town/wall.glb", "../../docs/examples/keepfall/art/town/wall-door.glb",
+    "../../docs/examples/keepfall/art/town/wall-window-shutters.glb", "../../docs/examples/keepfall/art/town/wall-wood.glb",
+    "../../docs/examples/keepfall/art/town/wall-wood-window-shutters.glb", "../../docs/examples/keepfall/art/town/roof-gable.glb",
+    "../../docs/examples/keepfall/art/town/chimney.glb", "../../docs/examples/keepfall/art/town/tree.glb",
+    "../../docs/examples/keepfall/art/town/tree-high.glb", "../../docs/examples/keepfall/art/town/lantern.glb",
+    "../../docs/examples/keepfall/art/town/cart.glb", "../../docs/examples/keepfall/art/town/stall-red.glb",
+    "../../docs/examples/keepfall/art/town/stall-green.glb", "plane",
+]
+seed = 1
+replay = { steps = 300, checksum = "73cd4149883ae225", engine = "0.5.0 r553" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "6a53d1e71737bb63"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1280], [300, 1500],
+]
+
+[window]
+size = [960, 540]
+background = 0x1a2230
+
+[render]
+msaa = 4
+ao = { radius = 1, strength = 0.8 }
+bloom = { threshold = 0.85, strength = 1 }
+
+[components]
+Street = { houses = 40 }

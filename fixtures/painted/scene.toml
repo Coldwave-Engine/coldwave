@@ -1,0 +1,22 @@
+[camera]
+Transform = { x = 0, y = 2.4, z = 4, turn = { x = -24 } }
+Camera = { fov = 55 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.45 }
+
+[sun]
+Transform = { turn = { y = 35, x = -50 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 0.8 }
+
+[left]
+Transform = { x = -1.6, turn = { y = 20 } }
+Mesh = { file = "art/box.gltf" }
+
+[middle]
+Transform = { turn = { y = -10 } }
+Mesh = { file = "art/box.gltf" }
+
+[right]
+Transform = { x = 1.6, sx = 0.7, sy = 1.4, sz = 0.7 }
+Mesh = { file = "art/box.gltf", tint = 0x9fd0ff }

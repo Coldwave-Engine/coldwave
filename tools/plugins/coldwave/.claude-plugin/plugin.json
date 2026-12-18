@@ -1,0 +1,8 @@
+{
+  "author": {
+    "name": "The Coldwave maintainers"
+  },
+  "description": "Make, play, test and export Coldwave games with frost: the engine's reference as skills.",
+  "homepage": "https://coldwave.sh",
+  "name": "coldwave"
+}

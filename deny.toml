@@ -1,0 +1,23 @@
+# Checked by `cargo deny check licenses` in CI (DISCIPLINE 4 and 12): every crate in the
+# tree, on every target, direct or pulled in by another, has one of these licences.
+# No copyleft, MPL-2.0 included. A crate that offers a choice passes if one choice is here.
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "ISC",
+    "Zlib",
+    "Unlicense",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# The engine's own crates carry the workspace's licence, the Coldwave License (LICENSE),
+# which has no SPDX name: they are never published, and their licence is not a dependency's.
+ignore = true

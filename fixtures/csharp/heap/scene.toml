@@ -1,0 +1,58 @@
+[fish0]
+Transform = { x = 12.46, y = 14.84 }
+Swarm = { vx = 5.31, vy = 7.96, rank = 0 }
+
+[fish1]
+Transform = { x = 14.8, y = 18.45 }
+Swarm = { vx = -8.48, vy = -0.62, rank = 1 }
+
+[fish2]
+Transform = { x = 18.87, y = 12.98 }
+Swarm = { vx = 7.22, vy = -6.96, rank = 2 }
+
+[fish3]
+Transform = { x = 9.38, y = 4.93 }
+Swarm = { vx = 0.79, vy = 1.33, rank = 3 }
+
+[fish4]
+Transform = { x = 0.26, y = 4.33 }
+Swarm = { vx = -3.97, vy = 7.49, rank = 4 }
+
+[fish5]
+Transform = { x = 15.31, y = 3.19 }
+Swarm = { vx = 5.35, vy = -6.5, rank = 0 }
+
+[fish6]
+Transform = { x = 12.35, y = 2.53 }
+Swarm = { vx = -8.97, vy = 6.69, rank = 1 }
+
+[fish7]
+Transform = { x = 4.19, y = 4.31 }
+Swarm = { vx = 8.68, vy = 6.7, rank = 2 }
+
+[fish8]
+Transform = { x = 5.79, y = 19.23 }
+Swarm = { vx = 0.71, vy = 3.2, rank = 3 }
+
+[fish9]
+Transform = { x = 4.1, y = 18.82 }
+Swarm = { vx = 3.43, vy = 8.4, rank = 4 }
+
+[fish10]
+Transform = { x = 17.87, y = 5.98 }
+Swarm = { vx = -2.5, vy = -6.01, rank = 0 }
+
+[fish11]
+Transform = { x = 2.91, y = 1.3 }
+Swarm = { vx = -3.58, vy = 1.86, rank = 1 }
+
+[fish12]
+Transform = { x = 0.07, y = 13.56 }
+Swarm = { vx = -2.92, vy = -3.42, rank = 2 }
+
+[fish13]
+Transform = { x = 16.37, y = 9.61 }
+Swarm = { vx = -3.32, vy = -0.34, rank = 3 }
+
+[rock]
+Transform = { x = 10.0, y = 10.0 }

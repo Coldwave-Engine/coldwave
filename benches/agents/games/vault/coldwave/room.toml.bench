@@ -1,0 +1,31 @@
+# The room, in metres, y up. A box mesh is 1 m each way before its scale.
+
+[eye]
+Transform = { x = 4, y = 7, z = 9, turn = { x = -35 } }
+Camera = { fov = 55, near = 0.1, far = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.5 }
+
+[sun]
+Transform = { turn = { x = -55, y = 30 } }
+Light = { kind = "sun", color = 0xfff2dd, energy = 2.5 }
+
+[floor]
+Transform = { x = 4, y = -0.05, z = 0, sx = 14, sy = 0.1, sz = 8 }
+Mesh = { file = "box", tint = 0x3b4252 }
+
+# The pressure plate: flat on the floor, 2 m square.
+[plate]
+Transform = { x = 4, y = 0.02, z = 0, sx = 2, sy = 0.04, sz = 2 }
+Mesh = { file = "box", tint = 0xd08770 }
+
+# The door: 3 m tall, its middle at 1.5 m.
+[door]
+Transform = { x = 8, y = 1.5, z = 0, sx = 0.4, sy = 3, sz = 2 }
+Mesh = { file = "box", tint = 0x81a1c1 }
+
+[player]
+Transform = { x = 0, y = 0.5, z = 0, sx = 0.6, sy = 1, sz = 0.6 }
+Mesh = { file = "box", tint = 0xf2364b }
+Player = {}

@@ -1,0 +1,459 @@
+{
+  "date": "2026-11-28T20:08:52.975408+00:00",
+  "machine": "macOS-26.5.1-arm64-arm-64bit-Mach-O",
+  "cpu": "arm",
+  "build": "release",
+  "frost": "target/release/ven",
+  "draw": false,
+  "csharp": false,
+  "columns": false,
+  "runs": [
+    {
+      "demo": "bunnymark",
+      "tuning": {
+        "count": 100
+      },
+      "command": [
+        "target/release/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-16amafa4/bunnymark/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "# Small replay for the gate. Use --set tuning.count=N with frost run.\nscene = \"scene.toml\"\nscripts = [\"main.luau\"]\nimages = [\"art/bunny.png\"]\nseed = 17\nreplay = { steps = 360, checksum = \"58bc179729535695\", engine = \"0.0.1 r262\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"dad38ea43e8726cf\"],\n]\nshots = [{ name = \"bounce\", step = 240 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 100, min = 1, max = 10000, step = 100 }\nadd = { value = 10, min = 1, max = 100, step = 1 }\n\n[components]\nBunny = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"add\", \"reset\"]\nrecording = []\n\n[input.keys]\nadd = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [
+              {
+                "median": 907.0,
+                "name": "script_work",
+                "p99": 914.0,
+                "worst": 915.0
+              },
+              {
+                "median": 907.0,
+                "name": "script_work main.luau",
+                "p99": 914.0,
+                "worst": 915.0
+              }
+            ],
+            "game": "$TMPDIR/ven-demo-16amafa4/bunnymark/game.toml",
+            "key": "bunnymark",
+            "load_average": 6.36,
+            "load_ms": 3.727167,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 555952,
+            "sizes": {
+              "bodies": 0,
+              "entities": 103,
+              "joints": 0,
+              "script_bytes": 555952
+            },
+            "slowest": {
+              "ms": 0.182875,
+              "span": "script main.luau",
+              "span_ms": 0.178917,
+              "stage": "scripts",
+              "stage_ms": 0.17975,
+              "step": 41
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 0.09825,
+                "name": "frame",
+                "p99": 0.175208,
+                "worst": 0.182875
+              },
+              {
+                "median": 0.098042,
+                "name": "step",
+                "p99": 0.173,
+                "worst": 0.181083
+              },
+              {
+                "median": 4.2e-05,
+                "name": "input",
+                "p99": 0.000125,
+                "worst": 0.000291
+              },
+              {
+                "median": 0.0,
+                "name": "ui",
+                "p99": 4.2e-05,
+                "worst": 8.4e-05
+              },
+              {
+                "median": 8.4e-05,
+                "name": "physics",
+                "p99": 0.000375,
+                "worst": 0.000542
+              },
+              {
+                "median": 0.09725,
+                "name": "scripts",
+                "p99": 0.171667,
+                "worst": 0.17975
+              },
+              {
+                "median": 0.00025,
+                "name": "animation",
+                "p99": 0.000584,
+                "worst": 0.001292
+              },
+              {
+                "median": 0.0,
+                "name": "layout",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 8.3e-05,
+                "name": "events",
+                "p99": 0.00025,
+                "worst": 0.000458
+              },
+              {
+                "median": 0.0,
+                "name": "sound",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 0.008542,
+                "name": "each",
+                "p99": 0.0205,
+                "worst": 0.025167
+              },
+              {
+                "median": 0.096667,
+                "name": "script main.luau",
+                "p99": 0.170792,
+                "worst": 0.178917
+              },
+              {
+                "median": 0.096583,
+                "name": "step()",
+                "p99": 0.170625,
+                "worst": 0.178791
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 9381.363069411425,
+            "warm": 30,
+            "world_checksum": "7345dc01d3f2f40e"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "demo": "bunnymark",
+      "tuning": {
+        "count": 1000
+      },
+      "command": [
+        "target/release/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-u2v8wudy/bunnymark/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "# Small replay for the gate. Use --set tuning.count=N with frost run.\nscene = \"scene.toml\"\nscripts = [\"main.luau\"]\nimages = [\"art/bunny.png\"]\nseed = 17\nreplay = { steps = 360, checksum = \"58bc179729535695\", engine = \"0.0.1 r262\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"dad38ea43e8726cf\"],\n]\nshots = [{ name = \"bounce\", step = 240 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 1000, min = 1, max = 10000, step = 100 }\nadd = { value = 10, min = 1, max = 100, step = 1 }\n\n[components]\nBunny = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"add\", \"reset\"]\nrecording = []\n\n[input.keys]\nadd = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [
+              {
+                "median": 9029.0,
+                "name": "script_work",
+                "p99": 9075.0,
+                "worst": 9088.0
+              },
+              {
+                "median": 9029.0,
+                "name": "script_work main.luau",
+                "p99": 9075.0,
+                "worst": 9088.0
+              }
+            ],
+            "game": "$TMPDIR/ven-demo-u2v8wudy/bunnymark/game.toml",
+            "key": "bunnymark",
+            "load_average": 6.36,
+            "load_ms": 2.950875,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 664952,
+            "sizes": {
+              "bodies": 0,
+              "entities": 1003,
+              "joints": 0,
+              "script_bytes": 664952
+            },
+            "slowest": {
+              "ms": 0.908291,
+              "span": "script main.luau",
+              "span_ms": 0.906667,
+              "stage": "scripts",
+              "stage_ms": 0.907292,
+              "step": 80
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 0.840833,
+                "name": "frame",
+                "p99": 0.897834,
+                "worst": 0.908291
+              },
+              {
+                "median": 0.840667,
+                "name": "step",
+                "p99": 0.896833,
+                "worst": 0.908083
+              },
+              {
+                "median": 4.1e-05,
+                "name": "input",
+                "p99": 0.000208,
+                "worst": 0.000416
+              },
+              {
+                "median": 0.0,
+                "name": "ui",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 8.3e-05,
+                "name": "physics",
+                "p99": 0.000291,
+                "worst": 0.000584
+              },
+              {
+                "median": 0.84,
+                "name": "scripts",
+                "p99": 0.893458,
+                "worst": 0.907292
+              },
+              {
+                "median": 0.000208,
+                "name": "animation",
+                "p99": 0.001209,
+                "worst": 0.001333
+              },
+              {
+                "median": 0.0,
+                "name": "layout",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 8.3e-05,
+                "name": "events",
+                "p99": 0.000375,
+                "worst": 0.000375
+              },
+              {
+                "median": 0.0,
+                "name": "sound",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 0.071333,
+                "name": "each",
+                "p99": 0.091792,
+                "worst": 0.101875
+              },
+              {
+                "median": 0.839583,
+                "name": "script main.luau",
+                "p99": 0.891625,
+                "worst": 0.906667
+              },
+              {
+                "median": 0.8395,
+                "name": "step()",
+                "p99": 0.891542,
+                "worst": 0.906583
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 1184.1625365708862,
+            "warm": 30,
+            "world_checksum": "49a8bc740e45148f"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "demo": "bunnymark",
+      "tuning": {
+        "count": 5000
+      },
+      "command": [
+        "target/release/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-nb4nt5o3/bunnymark/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "# Small replay for the gate. Use --set tuning.count=N with frost run.\nscene = \"scene.toml\"\nscripts = [\"main.luau\"]\nimages = [\"art/bunny.png\"]\nseed = 17\nreplay = { steps = 360, checksum = \"58bc179729535695\", engine = \"0.0.1 r262\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"dad38ea43e8726cf\"],\n]\nshots = [{ name = \"bounce\", step = 240 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 5000, min = 1, max = 10000, step = 100 }\nadd = { value = 10, min = 1, max = 100, step = 1 }\n\n[components]\nBunny = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"add\", \"reset\"]\nrecording = []\n\n[input.keys]\nadd = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [
+              {
+                "median": 45124.0,
+                "name": "script_work",
+                "p99": 45342.0,
+                "worst": 45382.0
+              },
+              {
+                "median": 45124.0,
+                "name": "script_work main.luau",
+                "p99": 45342.0,
+                "worst": 45382.0
+              }
+            ],
+            "game": "$TMPDIR/ven-demo-nb4nt5o3/bunnymark/game.toml",
+            "key": "bunnymark",
+            "load_average": 6.36,
+            "load_ms": 11.671583,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 680232,
+            "sizes": {
+              "bodies": 0,
+              "entities": 5003,
+              "joints": 0,
+              "script_bytes": 680232
+            },
+            "slowest": {
+              "ms": 4.418375,
+              "span": "script main.luau",
+              "span_ms": 4.415125,
+              "stage": "scripts",
+              "stage_ms": 4.415875,
+              "step": 218
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 4.288458,
+                "name": "frame",
+                "p99": 4.411458,
+                "worst": 4.418375
+              },
+              {
+                "median": 4.288292,
+                "name": "step",
+                "p99": 4.409333,
+                "worst": 4.417125
+              },
+              {
+                "median": 4.2e-05,
+                "name": "input",
+                "p99": 0.000125,
+                "worst": 0.000292
+              },
+              {
+                "median": 0.0,
+                "name": "ui",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 8.3e-05,
+                "name": "physics",
+                "p99": 0.000292,
+                "worst": 0.000417
+              },
+              {
+                "median": 4.285875,
+                "name": "scripts",
+                "p99": 4.408292,
+                "worst": 4.415875
+              },
+              {
+                "median": 0.00025,
+                "name": "animation",
+                "p99": 0.0015,
+                "worst": 0.006042
+              },
+              {
+                "median": 0.0,
+                "name": "layout",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 8.3e-05,
+                "name": "events",
+                "p99": 0.000417,
+                "worst": 0.000791
+              },
+              {
+                "median": 0.0,
+                "name": "sound",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 0.36175,
+                "name": "each",
+                "p99": 0.395917,
+                "worst": 0.409333
+              },
+              {
+                "median": 4.285458,
+                "name": "script main.luau",
+                "p99": 4.407417,
+                "worst": 4.415125
+              },
+              {
+                "median": 4.285375,
+                "name": "step()",
+                "p99": 4.407333,
+                "worst": 4.415042
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 233.3175881197897,
+            "warm": 30,
+            "world_checksum": "cf21a0161cd5116c"
+          }
+        ],
+        "passed": true
+      }
+    }
+  ]
+}

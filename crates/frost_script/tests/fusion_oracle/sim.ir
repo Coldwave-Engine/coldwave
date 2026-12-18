@@ -1,0 +1,19 @@
+; What the walk would hand over for csharp/tier2/sim.cs, written by hand until the walk
+; writes it. Every statement carries the script's line.
+(struct Game (Turns i32) (Travelled f64))
+
+(fn Sim.Move (params (value dt f32) (columns body (X f32 mut) (Vx f32))) (returns)
+  (for 19 i (i32 0) (rows body)
+    (set 20 (at body X (local i))
+      (bin add f32 (at body X (local i)) (bin mul f32 (at body Vx (local i)) (local dt))))))
+
+(fn Sim.Step entry (params (value dt f32) (state game Game) (columns body (X f32 mut) (Vx f32 mut))) (returns)
+  (for 25 i (i32 0) (rows body)
+    (set 26 (at body X (local i))
+      (bin add f32 (at body X (local i)) (bin mul f32 (at body Vx (local i)) (local dt)))))
+  (for 27 i (i32 0) (rows body)
+    (if 29 (orelse (bin lt f32 (at body X (local i)) (f32 0)) (bin gt f32 (at body X (local i)) (f32 320)))
+      ((set 31 (at body Vx (local i)) (neg f32 (at body Vx (local i))))
+       (set 32 (kept game Turns) (bin add i32 (kept game Turns) (i32 1))))
+      ()))
+  (set 35 (kept game Travelled) (bin add f64 (kept game Travelled) (bin mul f64 (f64 120) (conv f32 f64 (local dt))))))

@@ -1,0 +1,383 @@
+{
+  "date": "2026-11-28T14:59:40.333267+00:00",
+  "machine": "macOS-26.5.1-arm64-arm-64bit-Mach-O",
+  "cpu": "arm",
+  "build": "debug",
+  "frost": "target/debug/ven",
+  "draw": false,
+  "csharp": true,
+  "runs": [
+    {
+      "demo": "boids",
+      "tuning": {
+        "count": 64
+      },
+      "command": [
+        "target/debug/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-r8rqwn0z/boids/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "scene = \"scene.toml\"\nscripts = [\"main.cs\"]\nimages = [\"art/boid.png\"]\nseed = 23\nreplay = { steps = 360, checksum = \"a2245aefd06c65de\", engine = \"0.0.1 r261\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"bfb18067c30b1a39\"],\n]\nshots = [{ name = \"flock\", step = 300 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 64, min = 1, max = 2048, step = 64 }\n\n[components]\nBoid = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"gather\", \"reset\"]\nrecording = [{ steps = 89 }, { steps = 60, gather = 1 }]\n\n[input.keys]\ngather = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [],
+            "game": "$TMPDIR/ven-demo-r8rqwn0z/boids/game.toml",
+            "key": "boids",
+            "load_average": 11.28,
+            "load_ms": 20561.514084,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 436584,
+            "sizes": {
+              "bodies": 0,
+              "entities": 66,
+              "joints": 0,
+              "script_bytes": 436584
+            },
+            "slowest": {
+              "ms": 0.059417,
+              "span": null,
+              "span_ms": null,
+              "stage": "scripts",
+              "stage_ms": 0.040541,
+              "step": 353
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 0.026584,
+                "name": "frame",
+                "p99": 0.051625,
+                "worst": 0.059417
+              },
+              {
+                "median": 0.02525,
+                "name": "step",
+                "p99": 0.04775,
+                "worst": 0.0555
+              },
+              {
+                "median": 0.000209,
+                "name": "input",
+                "p99": 0.001042,
+                "worst": 0.00175
+              },
+              {
+                "median": 4.1e-05,
+                "name": "ui",
+                "p99": 4.2e-05,
+                "worst": 0.000167
+              },
+              {
+                "median": 0.000708,
+                "name": "physics",
+                "p99": 0.0015,
+                "worst": 0.0025
+              },
+              {
+                "median": 0.0185,
+                "name": "scripts",
+                "p99": 0.036083,
+                "worst": 0.040541
+              },
+              {
+                "median": 0.00325,
+                "name": "animation",
+                "p99": 0.004375,
+                "worst": 0.005875
+              },
+              {
+                "median": 4.1e-05,
+                "name": "layout",
+                "p99": 8.4e-05,
+                "worst": 0.000125
+              },
+              {
+                "median": 0.00075,
+                "name": "events",
+                "p99": 0.001458,
+                "worst": 0.002542
+              },
+              {
+                "median": 0.0,
+                "name": "sound",
+                "p99": 4.2e-05,
+                "worst": 8.4e-05
+              },
+              {
+                "median": 0.017792,
+                "name": "csharp",
+                "p99": 0.033958,
+                "worst": 0.037958
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 37827.75601280779,
+            "warm": 30,
+            "world_checksum": "a7e429a715baab12"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "demo": "boids",
+      "tuning": {
+        "count": 256
+      },
+      "command": [
+        "target/debug/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-jlygnnpq/boids/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "scene = \"scene.toml\"\nscripts = [\"main.cs\"]\nimages = [\"art/boid.png\"]\nseed = 23\nreplay = { steps = 360, checksum = \"a2245aefd06c65de\", engine = \"0.0.1 r261\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"bfb18067c30b1a39\"],\n]\nshots = [{ name = \"flock\", step = 300 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 256, min = 1, max = 2048, step = 64 }\n\n[components]\nBoid = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"gather\", \"reset\"]\nrecording = [{ steps = 89 }, { steps = 60, gather = 1 }]\n\n[input.keys]\ngather = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [],
+            "game": "$TMPDIR/ven-demo-jlygnnpq/boids/game.toml",
+            "key": "boids",
+            "load_average": 9.41,
+            "load_ms": 20438.850082999998,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 436584,
+            "sizes": {
+              "bodies": 0,
+              "entities": 258,
+              "joints": 0,
+              "script_bytes": 436584
+            },
+            "slowest": {
+              "ms": 0.45775,
+              "span": null,
+              "span_ms": null,
+              "stage": "scripts",
+              "stage_ms": 0.445542,
+              "step": 353
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 0.12525,
+                "name": "frame",
+                "p99": 0.435791,
+                "worst": 0.45775
+              },
+              {
+                "median": 0.123417,
+                "name": "step",
+                "p99": 0.433458,
+                "worst": 0.453958
+              },
+              {
+                "median": 0.000209,
+                "name": "input",
+                "p99": 0.000625,
+                "worst": 0.001292
+              },
+              {
+                "median": 4.1e-05,
+                "name": "ui",
+                "p99": 4.2e-05,
+                "worst": 0.000125
+              },
+              {
+                "median": 0.000709,
+                "name": "physics",
+                "p99": 0.00125,
+                "worst": 0.001958
+              },
+              {
+                "median": 0.116125,
+                "name": "scripts",
+                "p99": 0.426625,
+                "worst": 0.445542
+              },
+              {
+                "median": 0.003333,
+                "name": "animation",
+                "p99": 0.004459,
+                "worst": 0.005083
+              },
+              {
+                "median": 4.2e-05,
+                "name": "layout",
+                "p99": 8.4e-05,
+                "worst": 8.4e-05
+              },
+              {
+                "median": 0.000791,
+                "name": "events",
+                "p99": 0.001375,
+                "worst": 0.001958
+              },
+              {
+                "median": 0.0,
+                "name": "sound",
+                "p99": 4.2e-05,
+                "worst": 4.2e-05
+              },
+              {
+                "median": 0.115333,
+                "name": "csharp",
+                "p99": 0.425917,
+                "worst": 0.444625
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 5903.103032295233,
+            "warm": 30,
+            "world_checksum": "cdcad48aa4e92e8d"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "demo": "boids",
+      "tuning": {
+        "count": 1024
+      },
+      "command": [
+        "target/debug/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-szgatrke/boids/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "scene = \"scene.toml\"\nscripts = [\"main.cs\"]\nimages = [\"art/boid.png\"]\nseed = 23\nreplay = { steps = 360, checksum = \"a2245aefd06c65de\", engine = \"0.0.1 r261\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"bfb18067c30b1a39\"],\n]\nshots = [{ name = \"flock\", step = 300 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 1024, min = 1, max = 2048, step = 64 }\n\n[components]\nBoid = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"gather\", \"reset\"]\nrecording = [{ steps = 89 }, { steps = 60, gather = 1 }]\n\n[input.keys]\ngather = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [],
+            "game": "$TMPDIR/ven-demo-szgatrke/boids/game.toml",
+            "key": "boids",
+            "load_average": 7.93,
+            "load_ms": 20920.230540999997,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 436584,
+            "sizes": {
+              "bodies": 0,
+              "entities": 1026,
+              "joints": 0,
+              "script_bytes": 436584
+            },
+            "slowest": {
+              "ms": 23.057459,
+              "span": null,
+              "span_ms": null,
+              "stage": "scripts",
+              "stage_ms": 22.026792,
+              "step": 286
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 1.72425,
+                "name": "frame",
+                "p99": 9.824292,
+                "worst": 23.057459
+              },
+              {
+                "median": 1.719958,
+                "name": "step",
+                "p99": 9.80575,
+                "worst": 23.047291
+              },
+              {
+                "median": 0.001917,
+                "name": "input",
+                "p99": 0.030375,
+                "worst": 0.156916
+              },
+              {
+                "median": 8.4e-05,
+                "name": "ui",
+                "p99": 0.000291,
+                "worst": 0.000292
+              },
+              {
+                "median": 0.00175,
+                "name": "physics",
+                "p99": 0.032833,
+                "worst": 0.142875
+              },
+              {
+                "median": 1.689292,
+                "name": "scripts",
+                "p99": 9.760709,
+                "worst": 22.026792
+              },
+              {
+                "median": 0.008042,
+                "name": "animation",
+                "p99": 0.050666,
+                "worst": 0.990667
+              },
+              {
+                "median": 8.4e-05,
+                "name": "layout",
+                "p99": 0.000375,
+                "worst": 0.001375
+              },
+              {
+                "median": 0.003917,
+                "name": "events",
+                "p99": 0.040167,
+                "worst": 0.057666
+              },
+              {
+                "median": 4.2e-05,
+                "name": "sound",
+                "p99": 0.000208,
+                "worst": 0.00025
+              },
+              {
+                "median": 1.686459,
+                "name": "csharp",
+                "p99": 9.747584,
+                "worst": 22.020833
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 398.2144306272752,
+            "warm": 30,
+            "world_checksum": "6523ac5e2bab0929"
+          }
+        ],
+        "passed": true
+      }
+    }
+  ]
+}

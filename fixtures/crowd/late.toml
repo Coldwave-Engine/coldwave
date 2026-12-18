@@ -1,0 +1,19 @@
+# The crowd arriving: the floor and the sun at first, and at step 60 (late.luau) sixteen
+# posed figures. The model is the project's from the start (`models`), so its skinned
+# pipelines are made as the game loads, and the step they arrive at compiles nothing:
+#
+#   frost bench --draw --warm 0 fixtures/crowd/late.toml
+
+space = "3d"
+scene = "late-scene.toml"
+scripts = ["late.luau"]
+models = ["art/figure.glb"]
+shots = [{ name = "late", step = 70 }]
+replay = { steps = 90, checksum = "313d224df6edefc2", engine = "0.0.1 r281" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x2a2d33

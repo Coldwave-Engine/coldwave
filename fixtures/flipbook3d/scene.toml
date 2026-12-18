@@ -1,0 +1,34 @@
+# A floor and a dark wall; fireballs drawn as a model from one sheet of eight cells
+# (art/puff.png), smoke painted with the same sheet, puffs playing a clip of its first row,
+# and trailed sparks.
+
+[eye]
+Transform = { y = 1.4, z = 5, turn = { x = -8 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.6 }
+
+[floor]
+Transform = { sx = 10, sz = 8 }
+Mesh = { file = "plane", tint = 0x30343c }
+
+[wall]
+Transform = { y = 2, z = -2, sx = 8, sy = 4, sz = 0.2 }
+Mesh = { file = "box", tint = 0x404650 }
+
+[fire]
+Transform = { x = -1.6, y = 0.6 }
+Emitter = { life = 1.6, speed = 1.2, spread = 60, gravity = 0.4, size = 0.6, size_end = 1.2, add = 0, model = "art/puff.gltf", cells_across = 4, cells_down = 2, color = 0xffffff, color_end = 0xffffff, seed = 5 }
+
+[smoke]
+Transform = { x = 0, y = 0.6 }
+Emitter = { rate = 3, life = 1.6, speed = 0.8, spread = 40, gravity = 0.3, size = 0.7, size_end = 1.1, add = 0, image = "art/puff.png", cells_across = 4, cells_down = 2, spin = 120, turn = 360, color = 0xffffff, color_end = 0xc0c0c0, seed = 6 }
+
+[puffs]
+Transform = { x = 1.6, y = 0.8 }
+Emitter = { rate = 2, life = 0.8, speed = 0.6, spread = 30, size = 0.8, add = 0, clip = "puff", shape = "ring", w = 0.6, color = 0xffffff, color_end = 0xffffff, seed = 7 }
+
+[sparks]
+Transform = { x = 0, y = 0.2 }
+Emitter = { rate = 20, life = 0.9, speed = 3, spread = 50, drag = 2, gravity = -2, trail = 0.12, size = 0.06, color = 0xffe080, color_end = 0x802000, seed = 8 }

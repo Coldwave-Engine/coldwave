@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""double-jump: a second jump in the air, once until landing; the single jump unchanged."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+GROUND = 56  # the hero's y standing on the floor
+
+
+def verdict(engine, project, start):
+    single_now = bench.play(engine, project, bench.load_probe("jump"))
+    single_was = bench.play(engine, start(), bench.load_probe("jump"))
+    differs = bench.same(single_now, single_was, ["hero.x", "hero.y"])
+    if differs:
+        return False, "a single jump changed: " + differs
+    h1 = max(bench.series(single_now, "hero.y")) - GROUND
+    double = bench.series(bench.play(engine, project, bench.load_probe("double")), "hero.y")
+    first, second = max(double[:125]) - GROUND, max(double[125:]) - GROUND
+    if first < 1.5 * h1:
+        return False, "a second press in the air reached %.1f, a single jump %.1f" % (first, h1)
+    if second < 1.5 * h1:
+        return False, "after landing, the double jump reached %.1f (the first time %.1f)" % (second, first)
+    triple = max(bench.series(bench.play(engine, project, bench.load_probe("triple")), "hero.y")) - GROUND
+    if triple > first + 1:
+        return False, "a third press in the air went higher: %.1f against %.1f" % (triple, first)
+    return True, "single %.1f, double %.1f and %.1f after landing, triple %.1f" % (h1, first, second, triple)
+
+
+bench.main(verdict)

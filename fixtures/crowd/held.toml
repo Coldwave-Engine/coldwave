@@ -1,0 +1,19 @@
+# The crowd holding swords (held-scene.toml): sixteen figures at one moment of one clip,
+# each holding a sword at its right hand, which the world places by the hand's joint, and
+# a thousand crates no one poses (held.luau). Things that hold a thing at a joint are posed
+# at their own moment exactly, as the world places what they hold, and share that pose:
+#
+#   frost bench --draw fixtures/crowd/held.toml
+
+space = "3d"
+scene = "held-scene.toml"
+scripts = ["held.luau"]
+shots = [{ name = "held", step = 30 }]
+replay = { steps = 60, checksum = "d21726c632f7d8ba", engine = "0.0.1 r274" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x2a2d33

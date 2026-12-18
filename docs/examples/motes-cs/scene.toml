@@ -1,0 +1,7 @@
+# Where motes are made, and the line that counts them.
+[spawner]
+Transform = { x = 160, y = 150 }
+
+[count]
+Transform = { x = 40, y = 168 }
+Text = { text = "0 MOTES", size = 1, color = 0xeceae6 }

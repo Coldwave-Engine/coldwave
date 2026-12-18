@@ -1,0 +1,63 @@
+# The physics fixture: 200 crates fall into a bin and are stirred by a paddle, while a
+# character walks the recorded input: carried by a cart it starts on, onto a one-way platform and down through it, up a
+# ramp, through a sensor and off the ledge onto the crates. Its replay checksum holds
+# every body's place and speed, so it is the test that physics is the same on every run,
+# on every machine and in a browser.
+#
+#   frost dev fixtures/physics/game.toml
+#   frost run --headless --steps 900 --shot physics.png fixtures/physics/game.toml
+
+scene = "level.toml"
+scripts = ["main.luau"]
+seed = 1
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "cart", step = 29 }, { name = "platform", step = 110 }, { name = "pushing", step = 400 }, { name = "overlay", step = 400, overlay = "physics" }, { name = "end", step = 900 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 900, checksum = "0a9e0b74f1645595" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "712bd7576e909108"], [512, "e03ce2cb75dd6e20"], [768, "39fc818cfd0ca933"],
+]
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Hero = {}
+Crate = {}
+# What main.luau counts: times the hero went through the gate, crates in the pit now,
+# contacts begun so far, how far the hero sees to its right (to the ground, and to
+# anything; -1 for nothing), and how many crates are near it.
+Tally = { gate = 0, pit = 0, contacts = 0, wall = 0.0, first = 0.0, near = 0 }
+
+# The defaults, written out: gravity in units a second squared, how many units are a
+# metre to the simulation, and the solver's sub-steps in one fixed step.
+[physics]
+gravity = [0, -980]
+unit = 32
+substeps = 4
+
+[input]
+actions = ["move", "jump", "down"]
+recording = [
+    { steps = 30 },
+    { steps = 25, move = 1 },
+    { steps = 3, move = 1, jump = 1 },
+    { steps = 12, move = 1 },
+    { steps = 50 },
+    { steps = 12, down = 1 },
+    { steps = 30 },
+    { steps = 250, move = 1 },
+    { steps = 3, move = 1, jump = 1 },
+    { steps = 150, move = 1 },
+    { steps = 3, jump = 1 },
+    { steps = 100, move = -1 },
+    { steps = 232 },
+]
+
+[input.keys]
+move = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }]
+jump = ["Space", "Up", "W"]
+down = ["Down", "S"]

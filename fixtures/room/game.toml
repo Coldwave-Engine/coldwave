@@ -1,0 +1,29 @@
+# A room in three dimensions, lit: the first rung of the 3D renderer on the frame graph.
+# A floor, four walls with a doorway and a beam (one glTF file), crates and pillars placed
+# from two more, a light that is everywhere, a low sun through the doorway and three
+# lamps. The camera turns slowly from the doorway; a line of text is drawn over it all by
+# the same layers pass every 2D game draws with. The meshes are made by art/make.py and
+# drawn from what the cook makes of them (VMSH), as every 3D game's are.
+#
+#   frost dev fixtures/room/game.toml
+#   frost run --headless --steps 120 --shot room.png fixtures/room/game.toml
+
+space = "3d"
+scene = "room.toml"
+scripts = ["look.luau"]
+shots = [{ name = "door", step = 0 }, { name = "turned", step = 120 }]
+replay = { steps = 120, checksum = "9ebd65bada80ba4b", engine = "0.0.1 r132" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x0b0d12
+
+[render]
+targets = { depth = { format = "depth" } }
+passes = [
+    { name = "world", draw = "meshes", depth = "depth" },
+    { name = "ui", draw = "layers" },
+]

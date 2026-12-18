@@ -1,0 +1,38 @@
+# The stalls of the market, a table each, and the market's own rules. `loads.cs` reads
+# them in the order of the tables' names.
+[rules]
+pace = 0.35
+most = 6
+motto = "Buy dear, sell dearer — the road is long"
+tithe = 1e-7
+weight = 6.02214076e23
+
+[stall_figs]
+keeper = "Ada"
+price = 12.5
+stock = 3
+wares = ["figs", "dates", "dried apricots"]
+gains = [0.6, 0.3, 0.1]
+open = true
+
+[stall_lamps]
+keeper = "Béla Ő"
+price = 280
+stock = 1
+wares = ["lamp", "wick"]
+gains = [0.30000000000000004, 0.7]
+open = false
+
+[stall_maps]
+keeper = "地図屋 😀"
+price = 0.016666666666666666
+stock = 40
+wares = []
+open = true
+
+[stall_salt]
+keeper = "the \"old\" one, who has kept this stall for longer than the road has had a name and will tell you so"
+price = -0.0
+stock = 9007199254740991
+wares = ["salt", "", "brine", "rock salt", "sea salt", "smoked salt", "pink salt", "black salt", "grey salt", "coarse salt", "fine salt"]
+gains = [1.7976931348623157e308, 5e-324]

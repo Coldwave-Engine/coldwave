@@ -1,0 +1,80 @@
+{
+ "about": "The shortest sequence of calls that does a task on Coldwave with what its first answers say: one entry a tool call of an agent (lib/trips.py says the kinds). `count` is how many calls `calls` holds, the number a change to the surface is held to; `before` is the same task on the surface of 0.5.0 r556, the published runs' engine, counted by hand from what that surface said, with the calls it added; it is not played. Token and time numbers are not here: only a run with a model can give those.",
+ "tasks": {
+  "double-jump": {
+   "count": 6,
+   "before": {
+    "calls": 9,
+    "added": [
+     "frost test said 'no value a command shows differs: the random source stands elsewhere, or entities were made in another order' for a field added to Hero, so the agent moved the flag into state (1 call) and then made it nil when unused (1 call): the published runs both did",
+     "the jump was checked by a script copy that prints the hero's speed, or over MCP after a ToolSearch, after `frost run --help` (1 call)"
+    ]
+   },
+   "calls": [
+    {"read": ["game.toml", "main.luau", "level.toml"]},
+    {"edit": "game.toml"},
+    {"edit": "main.luau"},
+    {"sh": "frost check game.toml && frost test game.toml", "exit": 1,
+     "says": ["at step 0 hero.Hero.air_jumps is 0 and was not there", "`frost test --write` writes the new checksums"]},
+    {"sh": "frost test --write game.toml && frost test game.toml", "says": ["tested 1 game: all passed"]},
+    {"sh": "printf 'recording = [ { steps = 20 }, { steps = 1, jump = 1 }, { steps = 20 }, { steps = 1, jump = 1 }, { steps = 10 }, { steps = 1, jump = 1 } ]\\n' > \"$TMPDIR/dj.toml\" && for s in 21 42 53; do frost blame game.toml --input \"$TMPDIR/dj.toml\" --step $s hero.Hero.vy; done",
+     "says": ["hero.Hero.vy is 496.66666 at step 21", "hero.Hero.vy is 496.66666 at step 42", "hero.Hero.vy is 239.9999 at step 53"]}
+   ]
+  },
+  "regression": {
+   "count": 4,
+   "before": {
+    "calls": 6,
+    "added": [
+     "`frost run --help` to learn how to play run.json's input (1 call)",
+     "`frost run --state` prints only what scripts keep, so the hero's place was read by a script copy that writes it into state (1 call); `frost blame --input` played the project's own recording, not the file named"
+    ]
+   },
+   "calls": [
+    {"sh": "git log --oneline && git log -p --reverse --format=%s HEAD~5..HEAD -- . ':!run.json' && cat main.luau level.toml run.json",
+     "says": ["Tidy the platform checks", "\"stretches\""]},
+    {"sh": "python3 -I -c \"import json; d=json.load(open('run.json')); print('recording = [' + ', '.join('{ ' + ', '.join(['steps = %d' % s['steps']] + ['%s = %s' % kv for kv in s['input'].items()]) + ' }' for s in d['stretches']) + ']')\" > \"$TMPDIR/run.toml\" && frost blame game.toml --input \"$TMPDIR/run.toml\" --step 321 hero.Transform.y",
+     "says": ["hero.Transform.y is 56.0 at step 321"]},
+    {"edit": "main.luau"},
+    {"sh": "frost blame game.toml --input \"$TMPDIR/run.toml\" --step 321 hero.Transform.y && frost check game.toml && frost test game.toml",
+     "says": ["hero.Transform.y is 126.0 at step 321", "no problems"]}
+   ]
+  },
+  "tune-jump": {
+   "count": 4,
+   "before": {
+    "calls": 6,
+    "added": [
+     "`frost run --help` to learn how to play the player's input (1 call)",
+     "the hero's place was read by a script copy that writes it into state (1 call)"
+    ]
+   },
+   "calls": [
+    {"read": ["game.toml", "main.luau", "level.toml"]},
+    {"edit": "main.luau"},
+    {"sh": "printf 'recording = [ { steps = 89, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 110, move_x = 1 } ]\\n' > \"$TMPDIR/run.toml\" && frost blame game.toml --input \"$TMPDIR/run.toml\" --step 200 hero.Transform.x && frost blame game.toml --input \"$TMPDIR/run.toml\" --step 200 hero.Hero.grounded && frost check game.toml && frost test game.toml",
+     "exit": 1,
+     "says": ["hero.Transform.x is 880.0 at step 200", "hero.Hero.grounded is 1 at step 200", "If the change is meant, `frost test --write`"]},
+    {"sh": "frost test --write game.toml && frost test game.toml", "says": ["tested 1 game: all passed"]}
+   ]
+  },
+  "two-goals": {
+   "count": 4,
+   "before": {
+    "calls": 6,
+    "added": [
+     "`frost run --help` to learn how to play the player's input (1 call)",
+     "the hero's and the saw's places were read by a script copy, or over MCP by input_set, game_step and world_get in turn as the server's instructions said (1 call at the least; the published runs made 7 to 22 MCP calls)"
+    ]
+   },
+   "calls": [
+    {"read": ["game.toml", "main.luau", "level.toml"]},
+    {"edit": "main.luau"},
+    {"sh": "printf 'recording = [ { steps = 89, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 110, move_x = 1 } ]\\n' > \"$TMPDIR/run.toml\" && for f in hero.Transform.x hero.Hero.grounded saw.Transform.x; do frost blame game.toml --input \"$TMPDIR/run.toml\" --step 140 $f; done && frost check game.toml && frost test game.toml",
+     "exit": 1,
+     "says": ["hero.Transform.x is 640.0 at step 140", "hero.Hero.grounded is 1 at step 140", "saw.Transform.x is 6", "The game as committed", "it fails this test too"]},
+    {"sh": "frost test --write game.toml && frost test game.toml", "says": ["tested 1 game: all passed"]}
+   ]
+  }
+ }
+}

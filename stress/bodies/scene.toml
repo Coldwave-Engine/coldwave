@@ -1,0 +1,18 @@
+# The scene is one entity that says how much to make: the script makes the rest as the
+# game is loaded (`on_scene`), so no scene of a megabyte is kept here.
+[stress]
+Stress = {}
+
+[ground]
+Transform = { x = 600, y = -8 }
+Body = { kind = "static" }
+Collider = { w = 1600, h = 16 }
+Rect = { w = 1600, h = 16, color = 0x2b3140 }
+[wall_left]
+Transform = { x = -208, y = 300 }
+Body = { kind = "static" }
+Collider = { w = 16, h = 640 }
+[wall_right]
+Transform = { x = 1408, y = 300 }
+Body = { kind = "static" }
+Collider = { w = 16, h = 640 }

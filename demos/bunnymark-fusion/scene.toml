@@ -1,0 +1,14 @@
+[title]
+Transform = { x = 480, y = 512 }
+Text = { text = "BUNNYMARK / HOLD SPACE TO ADD / R TO RESET", size = 2, color = 0xf3ead7, layer = 10 }
+
+[count]
+Transform = { x = 480, y = 484 }
+Text = { text = "", size = 2, color = 0x76dfcc, layer = 10 }
+
+[floor]
+Transform = { x = 480, y = 12 }
+Rect = { w = 944, h = 2, color = 0x36526b, layer = -1 }
+
+[control]
+BunnyControl = { skip = false }

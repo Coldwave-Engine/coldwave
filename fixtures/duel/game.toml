@@ -1,0 +1,51 @@
+# Duel: the two-player fixture of multiplayer by rollback (docs/multiplayer.md). Each
+# player moves a paddle (W and S, Up and Down); the ball and the crate it knocks about
+# are bodies of the 2D physics. Its recording was played by two bots; two frost processes
+# playing it over loopback with latency, jitter and loss come to its checksum at every
+# step and to this recording (crates/frost_cli/tests/net.rs), which frost test holds like
+# any two-player recording.
+#
+#   frost dev fixtures/duel/game.toml
+#   frost run --headless --steps 1200 --shot duel.png fixtures/duel/game.toml
+
+scene = "court.toml"
+scripts = ["duel.luau"]
+sounds = ["sounds/hit.wav", "sounds/point.wav"]
+seed = 3
+shots = [{ name = "rally", step = 240 }, { name = "end", step = 1200 }]
+replay = { steps = 1200, checksum = "f28fac6205dd9301", engine = "0.0.1 r206" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "11fb0bdce660f9d6"], [512, "09e35acf2c041035"], [768, "7cf51b9f06b8d61d"],
+    [1024, "f2992f3c2a163a72"],
+]
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Paddle = { player = 0, across = false }
+Match = { score0 = 0, score1 = 0, serves = 0, travel = 0.0 }
+
+[physics]
+gravity = [0, 0]
+
+# How it is played over a network: two steps of input delay, eight of rollback, and the
+# world's checksum compared every thirty steps.
+[net]
+delay = 2
+window = 8
+sync_every = 30
+
+[input]
+actions = ["move"]
+players = 2
+recording = "run.toml"
+
+[input.keys]
+move = [
+    { negative = "S", positive = "W" },
+    { player = 1, negative = "Down", positive = "Up" },
+]

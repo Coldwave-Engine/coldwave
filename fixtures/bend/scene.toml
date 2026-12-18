@@ -1,0 +1,23 @@
+# The camera behind and above the start of the road, looking a little down it.
+
+[camera]
+Transform = { x = 0, y = 3, z = 6, turn = { x = -12 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x6a5a78, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = 150, x = -35 } }
+Light = { kind = "sun", color = 0xffe0b8, energy = 0.8 }
+
+# Each material's numbers, written by the script each step.
+[road_numbers]
+Material = { of = "road" }
+
+[sea_numbers]
+Material = { of = "sea", p1 = 8 }
+
+[floor]
+Transform = { y = -0.05, z = -100, sx = 60, sy = 0.05, sz = 220 }
+Mesh = { file = "art/crate.gltf", material = "sea" }

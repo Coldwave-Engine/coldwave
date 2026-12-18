@@ -1,0 +1,26 @@
+[camera]
+Transform = { x = 0, y = 3.2, z = 20, turn = { x = 7 } }
+Camera = { fov = 78, far = 60000 }
+[sky]
+Sky = { look = "desert", time = 0, turn = -70, shadows = true, reach = 120, haze = 100, haze_far = 16000 }
+[land]
+Transform = {}
+Ground = { file = "art/ridges.ground.toml", color = 0x92795c }
+[tower]
+Transform = { x = -35, z = -95 }
+Mesh = { file = "art/tower.gltf", roughness = 0.85 }
+[near_tree]
+Transform = { x = 24, z = -35, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "art/tree.gltf" }
+[far_tree]
+Transform = { x = 35, z = -58, sx = 0.8, sy = 0.8, sz = 0.8 }
+Mesh = { file = "art/tree.gltf" }
+[small_tree]
+Transform = { x = -22, z = -115, sx = 0.7, sy = 0.7, sz = 0.7 }
+Mesh = { file = "art/tree.gltf" }
+[pool]
+Transform = { x = 0, y = 0.12, z = -30 }
+Mesh = { file = "art/pool.gltf", metallic = 1, roughness = 0.08 }
+[silver]
+Transform = { x = 10, y = 2.4, z = -8, sx = 4, sy = 4, sz = 4 }
+Mesh = { file = "art/silver.gltf", metallic = 1, roughness = 0.10 }

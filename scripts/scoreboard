@@ -1,0 +1,1139 @@
+#!/usr/bin/env python3
+"""The speed scoreboard: every number the engine competes on, measured the same way each time.
+
+    scripts/scoreboard [--rows GROUP|ROW,...] [--repeat N] [--quick] [--check] [--propose]
+                       [--label NAME] [--baseline NAME] [--frost FROST] [--frost-dotnet FROST]
+
+One table on standard output and one JSON file (`--out`, else `runs/` beside the history).
+Each row is the value, its unit, how it was measured, the machine (model, cores, system),
+the engine's commit, the 1-minute load as the row began and ended, and whether it holds.
+
+TWO MEASURES. Instructions retired (`/usr/bin/time -l`), which a busy machine moves by a few
+percent, are taken by difference: a run of B steps less a run of A steps, K saves less none,
+so that what a process pays to start and load cancels. They hold at any load. Wall time holds
+only on a quiet machine: before each timed row the command waits, up to `--patience`
+seconds, for the 1-minute load to fall to `--quiet` (4, the gate's FROST_PERF_LOAD), and a
+row whose load at its start or end was above it is NOT QUIET: its time is kept in the file
+as such and never counted as a valid time. Each row is measured `--repeat` times (5); the
+spread is (most - least) / median of those, the number a limit must leave room for.
+
+3D. The rows `draw3d_NAME` measure the 3D reference scenes (stress/street, stress/knights,
+stress/built, stress/lamps, stress/avenue, stress/specks: `SCENES3D`) as the 2D rows `draw2d_*` measure a frame of sprites, so the
+numbers compare: `frost bench --draw` of 660 frames less 60, over 600, in instructions
+(the step's work is in it, as in 2D; `_step` is the step alone, `frost run` of 660 steps
+less 60, so the frame less the step is the draw), with the frame's draw calls and
+triangles as the bench counts them. `_gpu` is the card's own time by its timestamps, a
+time and so valid only on a quiet machine. `pipelines` is what the game's warm list asks
+the device for, which a desktop builds before its first picture (`game.warm`'s `of`, no
+browser; a page builds only the first picture's first, measured in Chrome by the web
+tests). Each scene is deterministic, held by its recording in `frost test stress`.
+
+A row whose tool is not in this checkout says so ("not measured yet: ...") and is measured
+once its tool lands; nothing is read from another branch.
+
+HISTORY. Each run is a line of the history file: FROST_SCOREBOARD_HISTORY, or else
+~/.local/share/coldwave/scoreboard.jsonl, outside every build folder so that no clean takes
+it. A row is compared with its last valid value and with the latest run labelled
+`--baseline`; a change within the larger spread of the two is no change. The first line is
+the verdict: how many rows got faster, got slower or held, and the largest changes.
+
+`--check` holds each instruction row to `perf.ID_instructions` in budgets.toml, the limit
+itself (and a frame's draw calls to `perf.ID_draw_calls`), and exits 1 when one is over or a row with a key failed to be measured; with no
+key the row is only reported. The gate's `perf` stage runs it on its rows (scripts/verify). `--propose` prints the keys this run would suggest. Building
+`frost` (`cargo build --release -p frost_cli`, as the gate's `perf` stage does) is the
+command's own unless `--frost` names one; the C# rows need `--frost-dotnet`, a release
+build with `--features dotnet`, or `--build-dotnet` to make one in target/scoreboard-dotnet.
+"""
+import argparse
+import datetime
+import json
+import os
+import platform
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+os.chdir(ROOT)
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument("--rows", help="the groups or row ids to measure, comma between (default all)")
+p.add_argument("--repeat", type=int, default=5, help="runs a row (default 5)")
+p.add_argument("--quick", action="store_true", help="two runs a row, no waiting for a quiet machine: proves the tool")
+p.add_argument("--quiet", type=float, default=float(os.environ.get("FROST_PERF_LOAD", 4)), help="the most 1-minute load a wall time holds at")
+p.add_argument("--patience", type=float, default=120, help="seconds to wait for that load before each timed row")
+p.add_argument("--frost", help="a release build of frost (default: built here)")
+p.add_argument("--frost-dotnet", help="a release build of frost with --features dotnet, for the C# rows")
+p.add_argument("--build-dotnet", action="store_true", help="build that one in target/scoreboard-dotnet")
+p.add_argument("--screens-speed", help="the screens compiler's measuring entry (examples/screens_speed), when not built here")
+p.add_argument("--label", help="a name for this run, for --baseline later")
+p.add_argument("--baseline", help="compare with the latest run of this label too")
+p.add_argument("--check", action="store_true", help="hold the instruction rows to budgets.toml's perf. keys")
+p.add_argument("--propose", action="store_true", help="print the perf. keys this run suggests")
+p.add_argument("--out", help="the JSON file of this run")
+p.add_argument("--list", action="store_true", help="list the rows and measure nothing")
+a = p.parse_args()
+if a.quick:
+    a.repeat, a.patience = min(a.repeat, 2), 0
+HISTORY = Path(os.environ.get("FROST_SCOREBOARD_HISTORY") or Path.home() / ".local/share/coldwave/scoreboard.jsonl")
+WORK = ROOT / "target/scoreboard"
+DARWIN = sys.platform == "darwin"
+
+
+class Failed(Exception):
+    pass
+
+
+def load():
+    return round(os.getloadavg()[0], 2)
+
+
+def ask(*argv):
+    return subprocess.run(argv, capture_output=True, text=True).stdout.strip()
+
+
+def machine():
+    """The machine by its model and cores, never its name."""
+    if DARWIN:
+        model, chip = ask("sysctl", "-n", "hw.model"), ask("sysctl", "-n", "machdep.cpu.brand_string")
+        system = "macOS " + ask("sw_vers", "-productVersion")
+        memory = int(ask("sysctl", "-n", "hw.memsize") or 0) // 2**30
+    else:
+        model, chip, system, memory = platform.machine(), platform.processor() or platform.machine(), platform.platform(), 0
+    return {"model": model, "chip": chip, "cores": os.cpu_count(), "memory_gb": memory, "system": system,
+            "said": f"{chip} ({model}), {os.cpu_count()} cores, {memory} GB, {system}"}
+
+
+def commit():
+    head = ask("git", "rev-parse", "--short=12", "HEAD")
+    dirty = subprocess.run(["git", "diff", "--quiet", "HEAD"]).returncode != 0
+    return head + ("+" if dirty else "")
+
+
+def counted(argv, env=None, cwd=None, timeout=3600):
+    """ARGV run once under /usr/bin/time -l: its instructions retired, its most resident bytes,
+    its wall seconds and what it printed. Fails with its last lines when it fails."""
+    started = time.perf_counter()
+    done = subprocess.run(["/usr/bin/time", "-l", *map(str, argv)] if DARWIN else list(map(str, argv)),
+                          capture_output=True, text=True, env={**os.environ, **(env or {})}, cwd=cwd, timeout=timeout)
+    wall = time.perf_counter() - started
+    if done.returncode != 0:
+        # What the command said, without the counts /usr/bin/time adds after it.
+        said = re.split(r"\n\s*[\d.]+ real ", "\n" + done.stderr)[0].strip() or done.stdout.strip()
+        raise Failed(f"{Path(str(argv[0])).name} {argv[1] if len(argv) > 1 else ''}: " + " | ".join(said.splitlines()[-3:]))
+    found = re.search(r"(\d+)\s+instructions retired", done.stderr)
+    rss = re.search(r"(\d+)\s+maximum resident set size", done.stderr)
+    return {"instructions": int(found.group(1)) if found else None, "rss": int(rss.group(1)) if rss else None,
+            "wall": wall, "out": done.stdout, "err": done.stderr}
+
+
+def fresh(name):
+    folder = WORK / "work" / name
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    return folder
+
+
+def copy_game(game, name):
+    """A copy of GAME's folder to write into: the checkout's files are never written."""
+    folder = fresh(name) / "game"
+    shutil.copytree(ROOT / Path(game).parent, folder, ignore=shutil.ignore_patterns(".frost", "shots"))
+    return folder / Path(game).name
+
+
+def comment(script):
+    return "//" if Path(script).suffix == ".cs" else "--"
+
+
+def generated(scripts):
+    """The C# game of SCRIPTS scripts benches/bigcs/make.py writes (the same bytes each time)."""
+    out = fresh(f"bigcs-{scripts}")
+    subprocess.run([sys.executable, "-I", ROOT / "benches/bigcs/make.py", out, "--scripts", str(scripts)], check=True, capture_output=True)
+    return next(out.glob("*.toml")) if not (out / "game.toml").is_file() else out / "game.toml"
+
+
+def first_script(game):
+    found = re.search(r'^scripts\s*=\s*\[\s*"([^"]+)"', Path(game).read_text(), re.M)
+    if not found:
+        raise Failed(f"{game} names no script")
+    return Path(game).parent / found.group(1)
+
+
+# ---- the measures. Each returns {"instructions": [...], "wall": [...]} or {"value": ...}.
+
+def per_step(frost, game, steps=(300, 1500), env=None):
+    """A step of GAME on its recording: a run of B steps less a run of A, over B - A."""
+    first, last = steps
+    out = {"instructions": [], "wall": [], "how": f"instructions: frost run --headless --steps {last} less --steps {first}, over "
+                                                  f"{last - first} steps of the recording; wall: frost bench --steps {last}, the step's median"}
+    for _ in range(a.repeat):
+        short = counted([frost, "run", "--headless", "--steps", first, game], env)
+        long = counted([frost, "run", "--headless", "--steps", last, game], env)
+        if short["instructions"] is not None:
+            out["instructions"].append((long["instructions"] - short["instructions"]) / (last - first))
+        said = counted([frost, "bench", "--json", "--steps", last, game], env)["out"]
+        spans = {s["name"]: s["median"] for s in json.loads(said[said.index("{"):])["games"][0]["spans_ms"]}
+        out["wall"].append(spans["step"])
+    return out
+
+
+def played(frost, game, steps=(100, 300)):
+    """A step of GAME as a player plays it, with no checksum of each world (which `frost run`
+    keeps, and which costs a C# game with large statics more than its step): `frost bench` of
+    B steps less A, over B - A."""
+    first, last = steps
+    out = {"instructions": [], "how": f"frost bench --warm 0 --steps {last} less --steps {first}, over {last - first} steps"}
+    for _ in range(a.repeat):
+        short = counted([frost, "bench", "--json", "--warm", 0, "--steps", first, game])
+        long = counted([frost, "bench", "--json", "--warm", 0, "--steps", last, game])
+        if short["instructions"] is not None:
+            out["instructions"].append((long["instructions"] - short["instructions"]) / (last - first))
+    return out
+
+
+def started(frost, game):
+    """The command to the first frame written: cold (an empty cook cache), then warm."""
+    how = "frost run --headless --steps 1 --shot FILE.png, the whole process; cold with an empty FROST_CACHE, warm with the cache it left"
+    out = {"cold": {"instructions": [], "wall": [], "how": how}, "warm": {"instructions": [], "wall": [], "how": how}}
+    for n in range(a.repeat):
+        cache = fresh(f"start-{Path(game).parent.name}-{n}")
+        for kind in ("cold", "warm"):
+            took = counted([frost, "run", "--headless", "--steps", 1, "--shot", cache / "shot.png", game], {"FROST_CACHE": str(cache)})
+            out[kind]["instructions"].append(took["instructions"])
+            out[kind]["wall"].append(took["wall"] * 1e3)
+    return out
+
+
+def checked(frost, game):
+    how = "frost check, the whole process; cold with an empty FROST_CACHE, warm with the cache it left"
+    out = {"cold": {"instructions": [], "wall": [], "how": how}, "warm": {"instructions": [], "wall": [], "how": how}}
+    for n in range(a.repeat):
+        cache = fresh(f"check-{Path(game).parent.name}-{n}")
+        for kind in ("cold", "warm"):
+            took = counted([frost, "check", game], {"FROST_CACHE": str(cache)})
+            out[kind]["instructions"].append(took["instructions"])
+            out[kind]["wall"].append(took["wall"] * 1e3)
+    return out
+
+
+def saves(frost, game, count=24):
+    """Save to running under `frost serve`: the script written with a line more, then
+    `game.step` asked until `script.reloads` has the save; the instructions of COUNT saves
+    and steps less those of COUNT steps alone, over COUNT. The wall time is from the write to
+    the answer that has the save running."""
+    out = {"instructions": [], "wall": [], "reload_ms": [], "how": f"frost serve on a copy, {count} saves (the frost process alone: a C# compiler server's own work is not counted) of its first script (a line more), each followed by game.step until script.reloads has it; instructions: the process with the saves less the process with the steps alone, over {count}; wall: from the write to the answer that ran it"}
+    for _ in range(a.repeat):
+        took = {}
+        for saving in (False, True):
+            copy = copy_game(game, "saves")
+            script = first_script(copy)
+            text = script.read_text()
+            server = subprocess.Popen(["/usr/bin/time", "-l", frost, "serve", copy] if DARWIN else [frost, "serve", copy],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            asked = [0]
+
+            def call(method, params=None):
+                asked[0] += 1
+                server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": asked[0], "method": method, "params": params or {}}) + "\n")
+                server.stdin.flush()
+                while True:
+                    line = server.stdout.readline()
+                    if not line:
+                        raise Failed(f"frost serve ended: {server.stderr.read()[-300:]}")
+                    said = json.loads(line)
+                    if said.get("id") == asked[0]:
+                        if "error" in said:
+                            raise Failed(f"{method}: {said['error'].get('message')}")
+                        return said["result"]
+
+            call("game.step", {"steps": 1})
+            walls = []
+            for n in range(count):
+                if saving:
+                    began = time.perf_counter()
+                    script.write_text(text + f"\n{comment(script)} scoreboard save {n}\n")
+                    for _ in range(500):
+                        call("game.step", {"steps": 1})
+                        listed = call("script.reloads")["reloads"]
+                        if len(listed) > n and (listed[-1]["ok"] is False or listed[-1]["ms_to_step"] is not None):
+                            break
+                    else:
+                        raise Failed("the save was never taken in")
+                    walls.append((time.perf_counter() - began) * 1e3)
+                    if not listed[-1]["ok"]:
+                        raise Failed(f"the save was refused: {listed[-1].get('error')}")
+                    out["reload_ms"].append(listed[-1]["ms_to_step"])
+                    if listed[-1].get("ms_compile") is not None:
+                        out.setdefault("compile_ms", []).append(listed[-1]["ms_compile"])
+                else:
+                    call("game.step", {"steps": 1})
+                    call("script.reloads")
+            server.stdin.close()
+            server.wait(timeout=60)
+            err = server.stderr.read()
+            found = re.search(r"(\d+)\s+instructions retired", err)
+            took[saving] = int(found.group(1)) if found else None
+            if saving:
+                out["wall"].append(statistics.median(walls))
+        if took[True] is not None and took[False] is not None:
+            out["instructions"].append((took[True] - took[False]) / count)
+    return out
+
+
+def fused(frost, game):
+    """GAME exported for the desktop with Fusion's machine code, its files loose: `frost run`
+    of the export's project file plays the library that lies beside it."""
+    out = fresh("fused")
+    counted([frost, "export", "desktop", game, "--files", "loose", "--out", out], {"FROST_FUSION_NATIVE": "1"})
+    said = counted([frost, "run", "--headless", "--steps", 1, out / "game/game.toml"])["err"]
+    if "as Fusion's machine code" not in said:
+        raise Failed("the export's scripts did not run as Fusion's machine code")
+    return out / "game/game.toml"
+
+
+def boids(frost, route):
+    """demos/boids with 1,024 boids (its C# project file's count, nothing else changed),
+    exported for the desktop with its files loose: ROUTE `fusion` (Fusion's machine code) or
+    `dotnet` (.NET ahead of time); `frost run` of the export plays the library beside it."""
+    game = copy_game("demos/boids/csharp.toml", f"boids-{route}")
+    text = game.read_text()
+    many = re.sub(r"count = \{ value = \d+,", "count = { value = 1024,", text, count=1)
+    if many == text:
+        raise Failed("demos/boids/csharp.toml has no `count = { value = N, ...}` to set to 1024")
+    game.write_text(many)
+    out = fresh(f"boids-{route}-out")
+    counted([frost, "export", "desktop", game, "--files", "loose", "--out", out],
+            {"FROST_FUSION_NATIVE": "1" if route == "fusion" else "0"})
+    said = counted([frost, "run", "--headless", "--steps", 1, out / "game/game.toml"])["err"]
+    if ("as Fusion's machine code" if route == "fusion" else "compiled ahead of time") not in said:
+        raise Failed(f"the export's scripts did not run as the {route} route: {said.strip()[-200:]}")
+    return out / "game/game.toml"
+
+
+def sprites(frost, route):
+    """demos/sprites' C# project file with 20,000 critters (its count, nothing else changed),
+    exported for the desktop with its files loose: ROUTE `fusion` (Fusion's machine code) or
+    `dotnet` (.NET ahead of time); `frost bench` of the export plays the library beside it."""
+    game = copy_game("demos/sprites/csharp.toml", f"sprites-{route}")
+    text = game.read_text()
+    many = re.sub(r"count = \{ value = \d+,", "count = { value = 20000,", text, count=1)
+    if many == text:
+        raise Failed("demos/sprites/csharp.toml has no `count = { value = N, ...}` to set to 20000")
+    game.write_text(many)
+    out = fresh(f"sprites-{route}-out")
+    counted([frost, "export", "desktop", game, "--files", "loose", "--out", out],
+            {"FROST_FUSION_NATIVE": "1" if route == "fusion" else "0"})
+    said = counted([frost, "run", "--headless", "--steps", 1, out / "game/game.toml"])["err"]
+    if ("as Fusion's machine code" if route == "fusion" else "compiled ahead of time") not in said:
+        raise Failed(f"the export's scripts did not run as the {route} route: {said.strip()[-200:]}")
+    return out / "game/game.toml"
+
+
+def peak(frost, game, steps=600):
+    out = {"value": [], "how": f"maximum resident set size of frost run --headless --steps {steps} (/usr/bin/time -l)"}
+    for _ in range(a.repeat):
+        out["value"].append(counted([frost, "run", "--headless", "--steps", steps, game])["rss"] / 1e6)
+    return out
+
+
+def exported(frost, game, target):
+    """`frost export TARGET` again, unchanged and after a script's change (a line more)."""
+    copy = copy_game(game, f"export-{target}")
+    out_dir = copy.parent.parent / "out"
+    counted([frost, "export", target, copy, "--out", out_dir])  # the players built, not counted
+    how = f"frost export {target} of a copy, its players already built; the frost process alone (not cargo's)"
+    out = {"warm": {"instructions": [], "wall": [], "how": how}, "changed": {"instructions": [], "wall": [], "how": how + ", after its first script got a line more"}}
+    script = first_script(copy)
+    for n in range(a.repeat):
+        for kind in ("warm", "changed"):
+            if kind == "changed":
+                script.write_text(script.read_text() + f"\n{comment(script)} scoreboard change {n}\n")
+            took = counted([frost, "export", target, copy, "--out", out_dir])
+            out[kind]["instructions"].append(took["instructions"])
+            out[kind]["wall"].append(took["wall"] * 1e3)
+    return out
+
+
+def benched(frost, game, large=False):
+    """`frost bench --draw` of a scene: the frame, the card's part and the step. LARGE is a
+    copy at 1920 by 1080, made beside the game as scripts/perf makes it (so its paths to
+    other games' files resolve) and removed after."""
+    how = "frost bench --draw --json, the median of the span over the run" + (", a copy at 1920x1080" if large else "")
+    out = {key: {"wall": [], "how": f"{how}: `{key}`"} for key in ("frame", "gpu", "draw", "step")}
+    folder = ROOT / Path(game).parent
+    copy = folder.with_name(folder.name + "-1080scoreboard")
+    try:
+        if large:
+            shutil.rmtree(copy, ignore_errors=True)
+            shutil.copytree(folder, copy)
+            text = (folder / "game.toml").read_text()
+            (copy / "game.toml").write_text(re.sub(r"^size = \[960, 540\]", "size = [1920, 1080]", text, flags=re.M))
+            game = copy / "game.toml"
+        for _ in range(a.repeat):
+            said = counted([frost, "bench", "--draw", "--json", game])["out"]
+            spans = {s["name"]: s["median"] for s in json.loads(said[said.index("{"):])["games"][0]["spans_ms"]}
+            for key in out:
+                if key in spans:
+                    out[key]["wall"].append(spans[key])
+    finally:
+        if large:
+            shutil.rmtree(copy, ignore_errors=True)
+    return out
+
+
+def layered(kind, count=960):
+    """A game of COUNT sprites, two pictures in turn, drawn every step, for the 2D pass's
+    rows: KIND "plain" as it is, "order" with an `Order` on every sprite (three places in
+    turn, so the pictures interleave as drawn), "mask" with every sprite under one `Mask`;
+    "one_size" as "plain" with two pictures of one size (fixtures/shelves' 16 by 16 red and
+    green under the same names), which share a shelf, as an atlas's pages do, where coin.png
+    (9 by 9) and hero.png (12 by 16) do not. Written into the work folder, the same bytes
+    each time."""
+    folder = fresh(f"layered-{kind}")
+    for picture, same in (("coin.png", "red.png"), ("hero.png", "green.png")):
+        source = ROOT / "fixtures/shelves/art" / same if kind == "one_size" else ROOT / "fixtures/pixel" / picture
+        shutil.copy(source, folder / picture)
+    (folder / "game.toml").write_text('scene = "scene.toml"\nscripts = []\n\n[window]\nsize = [960, 540]\n')
+    lines = []
+    if kind == "mask":
+        lines += ["[window]", "Transform = { x = 480, y = 270 }", "Rect = { w = 900, h = 480 }", "Mask = {}", ""]
+    for n in range(count):
+        x, y = 24 + (n % 40) * 23, 24 + (n // 40) * 20
+        lines += [f"[s{n}]", f"Transform = {{ x = {x - 480 if kind == 'mask' else x}, y = {y - 270 if kind == 'mask' else y} }}",
+                  f'Sprite = {{ image = "{("coin.png", "hero.png")[n % 2]}", layer = 1 }}']
+        if kind == "order":
+            lines.append(f"Order = {{ at = {n % 3} }}")
+        if kind == "mask":
+            lines.append('Parent = { of = "window" }')
+        lines.append("")
+    (folder / "scene.toml").write_text("\n".join(lines))
+    return folder / "game.toml"
+
+
+def tiled(kind, wide=60, high=34):
+    """A game of one map of WIDE by HIGH cells of 16 units, the whole frame of 960 by 540, drawn
+    every step, for the rows of a frame of tiles: KIND "tiles" with the legend's tile `#` on
+    about three cells in five and nothing on the rest, as a map with no terrain set draws;
+    "terrain" the same cells as the grass `g` of fixtures/terrain's 47-tile set, each tile
+    picked by the cells round it; "corners" every cell sand or water in the same pattern, its
+    16-tile corner set drawn on the points between cells. Written into the work folder, the
+    same bytes each time."""
+    folder = fresh(f"tiled-{kind}")
+    source = ROOT / "fixtures/terrain"
+    (folder / "art").mkdir()
+    for picture in ("meadow.png", "shore.png"):
+        shutil.copy(source / "art" / picture, folder / "art" / picture)
+    there = lambda x, y: (x * 7 + y * 13 + (x * y) % 3) % 5 < 3
+    mark = {"tiles": ("#", "."), "terrain": ("g", "."), "corners": ("w", "s")}[kind]
+    rows = "\n".join("".join(mark[0] if there(x, y) else mark[1] for x in range(wide)) for y in range(high))
+    project = source.joinpath("game.toml").read_text()
+    sets = project[project.index("[terrains.meadow]"):] if kind != "tiles" else ""
+    (folder / "game.toml").write_text(f'scene = "scene.toml"\nscripts = []\n\n[window]\nsize = [960, 540]\n\n{sets}')
+    image = "art/shore.png" if kind == "corners" else "art/meadow.png"
+    (folder / "scene.toml").write_text(f'[map]\nTransform = {{ x = 0, y = 0 }}\n\n[map.Tilemap]\nimage = "{image}"\ntile = 16\n'
+                                       f'legend = "#"\nrows = """\n{rows}\n"""\n')
+    return folder / "game.toml"
+
+
+def lit(lamps=32, shadowed=0, pillars=0, normals=False):
+    """The map of `tiled("tiles")` lit: a dim night and LAMPS point lights on a grid over the
+    frame, each reaching 120 units (2D lights, `Light` in a 2D game): every tile in view is a
+    lit quad, each reached by a few lamps. The first SHADOWED cast shadows, from PILLARS
+    rectangles of 12 by 12 units with an `Occluder` (four edges each) on a grid over the
+    frame. With NORMALS the map is drawn from fixtures/lights2d's stones.png, which has its
+    normal map beside it (2D normal maps). Written into the work folder, the same bytes each time."""
+    game = tiled("tiles")
+    scene = game.parent / "scene.toml"
+    text = scene.read_text() + '\n[night]\nLight = { kind = "ambient", color = 0x202838 }\n'
+    if normals:
+        for picture in ("stones.png", "stones_n.png"):
+            shutil.copy(ROOT / "fixtures/lights2d/art" / picture, game.parent / "art" / picture)
+        text = text.replace('image = "art/meadow.png"', 'image = "art/stones.png"')
+    for at in range(lamps):
+        x, y = 60 + (at % 8) * 120, 70 + (at // 8) * 130
+        shadows = ", shadows = true" if at < shadowed else ""
+        text += f'\n[lamp_{at}]\nTransform = {{ x = {x}, y = {y} }}\nLight = {{ color = 0xffc070, energy = 1.2, range = 120{shadows} }}\n'
+    across = max(1, int((pillars * 960 / 540) ** 0.5))
+    for at in range(pillars):
+        x, y = 20 + (at % across) * 920 // across, 20 + (at // across) * 500 * across // max(pillars, 1)
+        text += f'\n[pillar_{at}]\nTransform = {{ x = {x}, y = {y} }}\nRect = {{ w = 12, h = 12, color = 0x806040 }}\nOccluder = {{}}\n'
+    scene.write_text(text)
+    return game
+
+
+def drawn(frost, game, frames=(60, 660)):
+    """A frame of GAME drawn: `frost bench --draw` of B frames less A, over B - A, in
+    instructions; and its draw calls, as the bench counts them."""
+    first, last = frames
+    out = {"instructions": [], "wall": [], "draw_calls": [],
+           "how": f"instructions: frost bench --draw --steps {last} less --steps {first}, over {last - first} frames; "
+                  f"wall: the median `draw` span; draw calls: the bench's counter"}
+    for _ in range(a.repeat):
+        short = counted([frost, "bench", "--draw", "--json", "--warm", 0, "--steps", first, game])
+        long = counted([frost, "bench", "--draw", "--json", "--warm", 0, "--steps", last, game])
+        if short["instructions"] is not None:
+            out["instructions"].append((long["instructions"] - short["instructions"]) / (last - first))
+        said = json.loads(long["out"][long["out"].index("{"):])["games"][0]
+        spans = {s["name"]: s["median"] for s in said["spans_ms"]}
+        counters = {c["name"]: c["median"] for c in said["counters"]}
+        out["wall"].append(spans["draw"])
+        if "draw_calls" not in counters:
+            raise Failed("the bench counted no draw calls")
+        out["draw_calls"].append(counters["draw_calls"])
+    return out
+
+
+def drawn3d(frost, game, frames=(60, 660)):
+    """A frame of a 3D reference scene, in the 2D rows' own measure (`drawn`: `frost bench
+    --draw` of B frames less A, over B - A, the step's work in it too) and beside it the
+    step alone (`frost run` of B steps less A, so frame less step is the draw), the frame's
+    draw calls, triangles and lights as the bench counts them, the card's own time
+    (`gpu`, a time: valid only on a quiet machine) and the pipelines the game's warm list
+    asks for, which a desktop builds before its first picture (`game.warm`'s `of` under
+    `frost serve`; no browser)."""
+    first, last = frames
+    out = drawn(frost, game, frames)
+    out["how"] = (f"instructions: frost bench --draw --warm 0 --steps {last} less --steps {first}, over {last - first} frames "
+                  f"(the step in it); wall: the median `draw` span; draw calls and triangles: the bench's counters")
+    step = {"instructions": [], "how": f"frost run --headless --steps {last} less --steps {first}, over {last - first} steps"}
+    card = {"wall": [], "how": "frost bench --draw --json: the median `gpu` span, the card's own time by its timestamps"}
+    counts = {"triangles": [], "lights": [], "pipelines": []}
+    for _ in range(a.repeat):
+        short = counted([frost, "run", "--headless", "--steps", first, game])
+        long = counted([frost, "run", "--headless", "--steps", last, game])
+        if short["instructions"] is not None:
+            step["instructions"].append((long["instructions"] - short["instructions"]) / (last - first))
+        said = counted([frost, "bench", "--draw", "--json", "--steps", 300, game])["out"]
+        said = json.loads(said[said.index("{"):])["games"][0]
+        spans = {s["name"]: s["median"] for s in said["spans_ms"]}
+        counters = {c["name"]: c["median"] for c in said["counters"]}
+        if "gpu" in spans:
+            card["wall"].append(spans["gpu"])
+        counts["triangles"].append(counters.get("triangles"))
+        counts["lights"].append(counters.get("lights.used"))
+        warmed = subprocess.run([frost, "serve", Path(game).name], input=json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "method": "game.warm", "params": {}}) + "\n", capture_output=True, text=True,
+            cwd=Path(game).parent, timeout=600)
+        answers = [json.loads(line) for line in warmed.stdout.splitlines() if line.startswith("{")]
+        counts["pipelines"].append(answers[0]["result"]["of"] if answers and "result" in answers[0] else None)
+    out["triangles"] = counts["triangles"]
+    out["lights"] = counts["lights"]
+    out["pipelines"] = counts["pipelines"]
+    return {"": out, "_step": step, "_gpu": card}
+
+
+def sizes(frost):
+    """The sizes as the gate's budgets stage measures them: read from `frost budgets`."""
+    out = fresh("sizes")
+    for name, target, game in (("empty-desktop", "desktop", "fixtures/empty/scene.toml"), ("empty-web", "web", "fixtures/empty/scene.toml"),
+                               ("script-desktop", "desktop", "fixtures/2d/game.toml"), ("script-web", "web", "fixtures/2d/game.toml")):
+        counted([frost, "export", target, game, "--out", out / name])
+    said = counted([frost, "budgets", "--native", out / "empty-desktop", "--web", out / "empty-web",
+                    "--scripted-native", out / "script-desktop", "--scripted-web", out / "script-web"])["out"]
+    found = {}
+    # Each budget's value is the largest download it names (the web's two players: the larger).
+    for key, detail in re.findall(r"^(?:ok|FAIL)\s+size\.(\w+) <= [\d.]+: (.*)$", said, re.M):
+        found[key] = max(float(x) for x in re.findall(r"([\d.]+) MB", detail))
+    scripted = re.search(r"size of a game with a script, no budget: native ([\d.]+) MB.*?web (.*)$", said, re.M)
+    if scripted:
+        found["scripted_native"] = float(scripted.group(1))
+        web = re.findall(r"([\d.]+) MB", scripted.group(2))
+        if web:
+            found["scripted_web"] = max(float(x) for x in web)
+    return found
+
+
+def screens(entry, game, case):
+    """The screens compiler's case, counted by its measuring entry: 1 + N compiles less 1."""
+    n = 50 if case == "cold" and "sixty" in str(game) else 200
+    out = {"instructions": [], "wall": [], "how": f"examples/screens_speed {case}: {1 + n} compiles less 1, over {n}"}
+    for _ in range(a.repeat):
+        copy = copy_game(game, "screens")
+        one = counted([entry, copy.parent, case, 1])
+        many = counted([entry, copy.parent, case, 1 + n])
+        out["instructions"].append((many["instructions"] - one["instructions"]) / n)
+        out["wall"].append((many["wall"] - one["wall"]) / n * 1e3)
+    return out
+
+
+def sixty_screens(game, copies=15):
+    """A large screens project: each screen of GAME COPIES times, each copy's words varied."""
+    copy = copy_game(game, "sixty")
+    ui = copy.parent / "ui"
+    names = []
+    for screen in sorted(ui.glob("*.tsx")):
+        text = screen.read_text()
+        for n in range(copies):
+            (ui / f"{screen.stem}_{n}.tsx").write_text(re.sub(r">([A-Za-z][^<>{}\n]*)<", lambda m: f">{m.group(1)} {n}<", text))
+            names.append(f"ui/{screen.stem}_{n}.tsx")
+        screen.unlink()
+    for scene in copy.parent.glob("*.toml"):
+        text = scene.read_text()
+        if "ui/" in text and "include" in text:
+            scene.write_text(re.sub(r"include = \[[^\]]*\]", "include = [" + ", ".join(f'"{n}"' for n in names) + "]", text))
+    return copy
+
+
+def kernels(frost):
+    """Fusion's kernels (benches/fusion), the step alone in instructions, against the plain C
+    ceiling, as scripts/fusion-bench's `door` route takes them. Each kernel exported with
+    Fusion, its tape taken, its C built with the export's flags and the tape replayed with
+    and without the calls (the oracle's replay.c, its call made skippable)."""
+    work = fresh("kernels")
+    source = ROOT / "benches/fusion"
+    replay = (ROOT / "crates/frost_script/tests/fusion_oracle/replay.c").read_text()
+    call = "door(again, size, loan, &host);"
+    if replay.count(call) != 1:
+        raise Failed("replay.c's call is not where the counter looks for it")
+    (work / "count.c").write_text(replay.replace(call, 'if (!getenv("SKIP_CALL")) ' + call))
+    subprocess.run(["cc", "-O2", work / "count.c", "-o", work / "count"], check=True, capture_output=True)
+    machine_rs = (ROOT / "crates/frost_script/src/csharp/machine.rs").read_text()
+    flags = re.findall(r'"([^"]+)"', re.search(r"pub const FLAGS: \[&str; \d+\] = \[(.*?)\];", machine_rs, re.S).group(1))
+    if "Apple clang" in ask("cc", "--version"):
+        flags += re.findall(r'"([^"]+)"', re.search(r"const WHOLE: \[&str; \d+\] = \[(.*?)\];", machine_rs).group(1))
+    subprocess.run(["cc", "-O3", "-ffp-contract=off", "-fno-fast-math", source / "ceiling.c", "-o", work / "ceiling"], check=True, capture_output=True)
+    count = re.search(r"count = \{ value = (\d+)", (source / "game.toml").read_text()).group(1)
+    rows = {}
+    for kernel in re.findall(r'"([^"]+)\.cs"', (source / "game.toml").read_text()):
+        k = work / kernel
+        shutil.copytree(source, k / "src", ignore=shutil.ignore_patterns("*.md", "*.mjs"))
+        project = k / "src/game.toml"
+        project.write_text(re.sub(r"scripts = \[.*\]", f'scripts = ["setup.luau", "{kernel}.cs"]', project.read_text()))
+        said = counted([frost, "export", "desktop", project, "--files", "loose", "--out", k / "fusion"],
+                       {"FROST_FUSION_NATIVE": "1", "FROST_FUSION_C": str(k / "kept-c")})
+        c = Path(re.search(r"kept in (\S+)", said["out"] + said["err"]).group(1))
+        shutil.copytree(c, k / "c")
+        game = k / "fusion/game/game.toml"
+        counted([frost, "run", "--headless", "--steps", 12, game], {"FROST_FUSION_TAPE": str(k / "tape.bin")})
+        header = (k / "c/game.h").read_text()
+        asks = (["-DFROST_FUSION_ENGINE"] if "w2c_engine_call" in header else []) + (["-DFROST_FUSION_CHUNKS"] if "w2c_env_chunks" in header else [])
+        subprocess.run(["cc", *flags, *asks, "-shared", "-I.", "game.c", "door.c", "-o", k / "door.dylib"], cwd=k / "c", check=True, capture_output=True)
+        out = {"instructions": [], "ceiling": [], "how": "the tape replayed 20 times a step through the door, with the calls less without, over the calls; ceiling.c at -O3, 400 steps less 100"}
+        for _ in range(a.repeat):
+            with_calls = counted([work / "count", k / "door.dylib", k / "tape.bin", 20, 1])
+            calls = sum(int(n) for n in re.findall(r"\((\d+) calls\)", with_calls["out"]))
+            without = counted([work / "count", k / "door.dylib", k / "tape.bin", 20, 1], {"SKIP_CALL": "1"})
+            out["instructions"].append((with_calls["instructions"] - without["instructions"]) / max(calls, 1))
+            low = counted([work / "ceiling", kernel, count, 100])["instructions"]
+            high = counted([work / "ceiling", kernel, count, 400])["instructions"]
+            out["ceiling"].append((high - low) / 300)
+        rows[kernel] = out
+    return rows
+
+
+SLEEPERS = {"coroutines": ("using System.Collections;", "Coroutine.Start(Sleep(i))", "static IEnumerator Sleep(int i)",
+                           "yield return Wait.Steps(1000000);"),
+            "jobs": ("", "Sleep(i)", "static async Job Sleep(int i)", "await Wait.Steps(1000000);")}
+
+
+def sleepers(kind, count=10000):
+    """A C# game of COUNT coroutines (or jobs) started on the first step, each asleep for a
+    million steps: what the scheduler pays a step for those that are not due. Marked for Fusion,
+    so the same game is played by .NET (`frost run`) and as Fusion's machine code (`fused`)."""
+    using, start, head, wait = SLEEPERS[kind]
+    folder = fresh(f"sleeping-{kind}")
+    (folder / "game.toml").write_text('scene = "scene.toml"\nscripts = ["b.cs"]\nseed = 1\n')
+    (folder / "scene.toml").write_text("[one]\nTransform = { x = 1, y = 2 }\n")
+    (folder / "b.cs").write_text(f"""{using}
+using Coldwave;
+[State] public struct S {{ public int Steps; public int Sum; }}
+[FusionCompile]
+public static class B
+{{
+    const int N = {count};
+    static int done;
+    public static void Step(float dt, TransformColumns t, ref S s)
+    {{
+        s.Steps++;
+        if (s.Steps == 1) for (int i = 0; i < N; i++) {start};
+        s.Sum = done;
+    }}
+    {head}
+    {{
+        {wait}
+        done += i & 1;
+    }}
+}}
+""")
+    return folder / "game.toml"
+
+
+def things(count):
+    """A game of COUNT named things, each a sprite written in its scene file, on a grid; no
+    script. Written into the work folder, the same bytes each time."""
+    folder = fresh(f"things-{count}")
+    shutil.copy(ROOT / "docs/examples/sprites-2d/hero.png", folder / "hero.png")
+    (folder / "game.toml").write_text('scene = "scene.toml"\nseed = 1\n\n[window]\nsize = [960, 540]\n')
+    side = int(count ** 0.5) + 1
+    lines = ['[camera]\nTransform = { x = 480, y = 270 }\nCamera = { zoom = 1 }\n']
+    for i in range(count):
+        name, n = "", i
+        for _ in range(5):
+            name, n = chr(97 + n % 26) + name, n // 26
+        lines.append(f'[th_{name}]\nTransform = {{ x = {8 + (i % side) * 960 / side:.1f}, y = {8 + (i // side) * 540 / side:.1f} }}\n'
+                     f'Sprite = {{ image = "hero.png", src_w = 16, src_h = 16, w = 8, h = 8, layer = {i % 4} }}\n')
+    (folder / "scene.toml").write_text("\n".join(lines))
+    return folder / "game.toml"
+
+
+def served(frost, game, asks, base=(("world.query", {"limit": 0}),), many=0):
+    """`frost serve GAME` answering BASE then, MANY times, each of ASKS: the whole process."""
+    lines = [*base, *(asks * many)]
+    told = "".join(json.dumps({"jsonrpc": "2.0", "id": n, "method": m, "params": p}) + "\n" for n, (m, p) in enumerate(lines))
+    done = subprocess.run(["/usr/bin/time", "-l", frost, "serve", Path(game).name] if DARWIN else [frost, "serve", Path(game).name],
+                          input=told, capture_output=True, text=True, cwd=Path(game).parent, timeout=3600)
+    answers = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    if done.returncode != 0 or len(answers) != len(lines) or any("error" in x for x in answers):
+        raise Failed(f"frost serve: {done.stderr.strip()[-300:]}")
+    found = re.search(r"(\d+)\s+instructions retired", done.stderr)
+    return int(found.group(1)) if found else None
+
+
+def loaded(frost, count):
+    """Loading a scene of COUNT things: `frost serve` answering one count, the whole process."""
+    game = things(count)
+    out = {"instructions": [], "how": f"frost serve of {count:,} things answering world.query {{limit: 0}}, the whole process"}
+    for _ in range(a.repeat):
+        out["instructions"].append(served(frost, game, []))
+    return out
+
+
+def paged(frost, count, many=1000):
+    """A page of 50 things with their parts from the middle of COUNT, read again (what is read
+    once is kept): the process with MANY more pages less the one with one, over MANY."""
+    game = things(count)
+    page = ("world.entities", {"limit": 50, "parts": True, "after": f"e{count // 2}.0"})
+    base = (("world.query", {"limit": 0}), page)
+    out = {"instructions": [], "how": f"frost serve of {count:,} things: {many} more warm pages of 50 with parts from the middle, less none, over {many}"}
+    for _ in range(a.repeat):
+        out["instructions"].append((served(frost, game, [page], base, many) - served(frost, game, [], base)) / many)
+    return out
+
+
+def boxed(frost, count, many=1000):
+    """Where one thing of COUNT is drawn (`frame.in {entities}` over the whole frame, the
+    thing in the middle), asked again (the batch and where each thing's quads are drawn are
+    found once): the process with MANY more asks less the one with one, over MANY."""
+    game = things(count)
+    name, n = "", count // 2
+    for _ in range(5):
+        name, n = chr(97 + n % 26) + name, n // 26
+    box = ("frame.in", {"x": 0, "y": 0, "w": 960, "h": 540, "entities": [f"th_{name}"]})
+    base = (("world.query", {"limit": 0}), box)
+    out = {"instructions": [], "how": f"frost serve of {count:,} things: {many} more warm asks of frame.in {{entities}} for one thing, less none, over {many}"}
+    for _ in range(a.repeat):
+        out["instructions"].append((served(frost, game, [box], base, many) - served(frost, game, [], base)) / many)
+    return out
+
+
+# ---- the rows: (group, id, what, unit, how). A measure fills several rows at once.
+NOT_YET = {}  # id -> why it is not measured
+
+
+def needs_bigcs():
+    return None if (ROOT / "benches/bigcs/make.py").is_file() else "benches/bigcs/make.py (the generated C# game) is not in this checkout"
+
+
+def needs_dotnet():
+    return None if dotnet else "no frost with C# (--frost-dotnet or --build-dotnet)"
+
+
+def needs_screens():
+    return None if screens_entry else "the screens compiler's measuring entry (crates/frost_remote/examples/screens_speed.rs) is not in this checkout"
+
+
+LUAU_GAMES = [("cinder", "fixtures/platformer/game.toml"), ("vigil", "fixtures/arena/game.toml"),
+              ("ballast", "fixtures/ballast/game.toml"), ("embers", "fixtures/embers/game.toml")]
+SCENES = [("meshes", "stress/meshes"), ("office", "stress/office"), ("figures", "stress/figures"), ("bodies", "stress/bodies"),
+          ("game", "stress/game"), ("sprites", "stress/sprites"), ("tilemap", "stress/tilemap"), ("interface", "stress/interface"),
+          ("bunnymark", "demos/bunnymark"), ("boids", "demos/boids"), ("pyramid", "demos/pyramid"), ("embers", "fixtures/embers"),
+          ("platformer", "fixtures/platformer"), ("crowd", "fixtures/crowd")]
+LARGE = {"meshes", "office", "pyramid", "embers"}
+# The 3D reference scenes: what a stylised 3D game draws, each held by its
+# recording in `frost test stress`.
+SCENES3D = [("street", "stress/street", "houses of a few models many times over, a sun's shadows, 16 lamps, the physical sky, AO, MSAA 4"),
+            ("knights", "stress/knights", "100 skinned knights posed on the CPU, a sun's shadows"),
+            ("built", "stress/built", "meshes a script made, one rewritten every step, six fires of 3D particles, a sun's shadows"),
+            ("lamps", "stress/lamps", "houses to the far plane under a sun in four cascades, two lamps and a spot in the atlas, a cart past one lamp"),
+            ("avenue", "stress/avenue", "a long street of 200 lamps at dusk, far more than the 16 strongest, the physical sky's sun casting shadows, AO, MSAA 4"),
+            ("specks", "stress/specks", "10,000 3D specks alive: smoke of a sheet fading before the floor and walls, dust and sparks, farthest first")]
+STARTS = [("empty", "fixtures/empty/scene.toml"), ("platformer", "fixtures/platformer/game.toml"), ("embers", "fixtures/embers/game.toml")]
+KERNELS = re.findall(r'"([^"]+)\.cs"', (ROOT / "benches/fusion/game.toml").read_text()) if (ROOT / "benches/fusion/game.toml").is_file() else []
+
+
+def plan():
+    """Every row in order, each (group, id, title, measure) where measure is a function that
+    returns {id: result} for the rows it fills, or a string saying why it is not measured."""
+    rows = []
+
+    def row(group, rid, title, measure=None, why=None):
+        rows.append({"group": group, "id": rid, "title": title, "measure": measure, "why": why})
+
+    row("dev", "save_luau", "Luau save to running (Cinder), frost serve", lambda: {"save_luau": saves(frost, "fixtures/platformer/game.toml")})
+    for n in (3, 50, 300):
+        def csharp_saves(n=n):
+            game = generated(n)
+            return {f"save_csharp_{n}": saves(frost_dotnet, game), f"save_csharp_{n}_step": per_step(frost_dotnet, game, (30, 90))}
+        row("dev", f"save_csharp_{n}", f"C# save to running, {n} scripts (compile and reload; the game's own step as _step)", csharp_saves,
+            needs_bigcs() or needs_dotnet())
+    for name, label in (("ui2", "fixtures/ui2, 4 screens"), ("sixty", "60 screens made from ui2")):
+        for case in ("cold", "save", "nothing"):
+            def measure(name=name, case=case):
+                game = ROOT / "fixtures/ui2/game.toml" if name == "ui2" else sixty_screens("fixtures/ui2/game.toml")
+                return {f"tsx_{case}_{name}": screens(screens_entry, game, case)}
+            row("dev", f"tsx_{case}_{name}", f"TSX screens {case}, {label}", measure, needs_screens())
+    row("compile", "check_cinder", "frost check, Cinder (cold, warm)", lambda: split(checked(frost, "fixtures/platformer/game.toml"), "check_cinder"))
+    for n in (50, 300):
+        row("compile", f"check_csharp_{n}", f"frost check, {n} C# scripts (cold, warm)",
+            lambda n=n: split(checked(frost_dotnet, generated(n)), f"check_csharp_{n}"), needs_bigcs() or needs_dotnet())
+    row("compile", "export_desktop_first", "native export, first (the player built)", None, "needs a players folder of its own, so the first build is not the gate's")
+    row("compile", "export_desktop", "native export of Cinder (warm, one script changed)", lambda: split(exported(frost, "fixtures/platformer/game.toml", "desktop"), "export_desktop"))
+    row("compile", "export_web", "web export of fixtures/2d (warm, one script changed)", lambda: split(exported(frost, "fixtures/2d/game.toml", "web"), "export_web"))
+    for name, game in STARTS:
+        row("compile", f"start_{name}", f"start to first frame, {game} (cold, warm cook cache)", lambda game=game, name=name: split(started(frost, game), f"start_{name}"))
+    if KERNELS:
+        def fusion():
+            got = kernels(frost_dotnet)
+            return {f"kernel_{k}": v for k, v in got.items()}
+        row("runtime", "kernels", "Fusion kernels, the step alone against the C ceiling (" + ", ".join(KERNELS) + ")", fusion, needs_dotnet())
+    for name, game in LUAU_GAMES:
+        row("runtime", f"step_{name}", f"a step of {game} under Luau (steps 300 to 1500)", lambda game=game, name=name: {f"step_{name}": per_step(frost, game)})
+    row("runtime", "step_vigil_dotnet", "a step of fixtures/csharp/vigil under .NET (steps 300 to 3300: its compiler works on beside the game)",
+        lambda: {"step_vigil_dotnet": per_step(frost_dotnet, "fixtures/csharp/vigil/game.toml", (300, 3300))}, needs_dotnet())
+    row("runtime", "step_vigil_fusion", "a step of fixtures/csharp/vigil under Fusion's machine code (its desktop export, loose, played by frost run)",
+        lambda: {"step_vigil_fusion": per_step(frost_dotnet, fused(frost_dotnet, "fixtures/csharp/vigil/game.toml"))}, needs_dotnet())
+    for kind in SLEEPERS:
+        row("runtime", f"sleep_{kind}_dotnet", f"a step of 10,000 {kind} asleep, under .NET, as played (steps 100 to 300)",
+            lambda kind=kind: {f"sleep_{kind}_dotnet": played(frost_dotnet, sleepers(kind))}, needs_dotnet())
+        row("runtime", f"sleep_{kind}_fusion", f"a step of 10,000 {kind} asleep, as Fusion's machine code (steps 100 to 300)",
+            lambda kind=kind: {f"sleep_{kind}_fusion": played(frost_dotnet, fused(frost_dotnet, sleepers(kind)))}, needs_dotnet())
+    row("compile", "load_100k", "loading a scene of 100,000 things (frost serve, one count)", lambda: {"load_100k": loaded(frost, 100000)})
+    row("compile", "page_100k", "a page of 50 things with their parts from the middle of 100,000 (frost serve, warm)",
+        lambda: {"page_100k": paged(frost, 100000)})
+    row("compile", "box_100k", "where one thing of 100,000 is drawn, frame.in {entities} (frost serve, warm)",
+        lambda: {"box_100k": boxed(frost, 100000)})
+    for route, what in (("dotnet", ".NET ahead of time"), ("fusion", "Fusion's machine code")):
+        row("runtime", f"step_boids_{route}",
+            f"a step of demos/boids at 1,024 boids under {what} (its desktop export, loose; steps 100 to 360)",
+            lambda route=route: {f"step_boids_{route}": per_step(frost_dotnet, boids(frost_dotnet, route), (100, 360))},
+            needs_dotnet())
+    for route, what in (("dotnet", ".NET ahead of time"), ("fusion", "Fusion's machine code")):
+        row("runtime", f"step_sprites_{route}",
+            f"a step of demos/sprites' C# at 20,000 critters under {what} (its desktop export, loose; as played, steps 100 to 300)",
+            lambda route=route: {f"step_sprites_{route}": played(frost_dotnet, sprites(frost_dotnet, route))},
+            needs_dotnet())
+    for name, game in SCENES:
+        row("runtime", f"bench_{name}", f"frost bench --draw {game} (frame; the card, gpu; the processor, draw; step)", lambda game=game, name=name: split(benched(frost, f"{game}/game.toml"), f"bench_{name}"))
+        if name in LARGE:
+            row("runtime", f"bench_{name}_1080", f"frost bench --draw {game} at 1920x1080 (frame; the card, gpu; the processor, draw; step)",
+                lambda game=game, name=name: split(benched(frost, f"{game}/game.toml", True), f"bench_{name}_1080"))
+    for kind, what in (("plain", "as it is"), ("order", "with an Order on every sprite"), ("mask", "every sprite under one Mask"),
+                       ("one_size", "the two pictures of one size, as pages of an atlas are")):
+        row("runtime", f"draw2d_{kind}", f"a frame of 960 sprites of two pictures, {what} (instructions a frame; draw calls)",
+            lambda kind=kind: {f"draw2d_{kind}": drawn(frost, layered(kind))})
+    for kind, what in (("tiles", "the legend's tile on 1,224 cells, no terrain set"),
+                       ("terrain", "those cells grass of a 47-tile terrain set, picked by the cells round them"),
+                       ("corners", "every cell sand or water of a 16-tile corner set, on the 2,135 points between them")):
+        row("runtime", f"draw2d_{kind}", f"a frame of a 60 by 34 tilemap, {what} (instructions a frame; draw calls)",
+            lambda kind=kind: {f"draw2d_{kind}": drawn(frost, tiled(kind))})
+    row("runtime", "draw2d_lit", "a frame of that 60 by 34 tilemap lit by 32 lamps and a night: 2D lights (instructions a frame; draw calls)",
+        lambda: {"draw2d_lit": drawn(frost, lit())})
+    row("runtime", "draw2d_lit_shadows", "that lit tilemap, 16 of its lamps casting shadows from 240 pillars (960 edges): "
+        "2D shadows (instructions a frame; draw calls)",
+        lambda: {"draw2d_lit_shadows": drawn(frost, lit(shadowed=16, pillars=240))})
+    row("runtime", "draw2d_lit_normals", "that lit tilemap, its tiles' picture with a normal map: 2D normal maps "
+        "(instructions a frame; draw calls)",
+        lambda: {"draw2d_lit_normals": drawn(frost, lit(normals=True))})
+    for name, game, what in SCENES3D:
+        row("runtime", f"draw3d_{name}", f"a frame of {game}, {what} (instructions a frame, the step's alone as _step; "
+                                          "draw calls, triangles, pipelines; the card's time as _gpu)",
+            lambda game=game, name=name: {f"draw3d_{name}{part}": r for part, r in drawn3d(frost, f"{game}/game.toml").items()})
+    row("size", "sizes", "the empty and the scripted game, native and web (frost budgets)", lambda: {"sizes": {"sizes": sizes(frost)}})
+    row("memory", "peak_embers", "most resident memory of 600 steps of Embers (frost run)", lambda: {"peak_embers": peak(frost, "fixtures/embers/game.toml")})
+    return rows
+
+
+def split(results, rid):
+    """{"cold": r, "warm": r} as the rows RID_cold and RID_warm."""
+    return {f"{rid}_{kind}": r for kind, r in results.items()}
+
+
+def summed(values):
+    values = [v for v in values if v is not None]
+    if not values:
+        return None
+    middle = statistics.median(values)
+    return {"median": middle, "least": min(values), "most": max(values), "runs": len(values),
+            "spread_pct": round((max(values) - min(values)) / middle * 100, 2) if middle else 0.0}
+
+
+def wait_quiet():
+    until = time.time() + a.patience
+    while load() > a.quiet and time.time() < until:
+        time.sleep(10)
+
+
+def history():
+    if not HISTORY.is_file():
+        return []
+    return [json.loads(line) for line in HISTORY.read_text().splitlines() if line.strip()]
+
+
+def change(now, runs, rid, kind):
+    """This row's KIND against its last valid value in RUNS: (percent, then, within spread)."""
+    for run in reversed(runs):
+        then = run["rows"].get(rid, {}).get(kind)
+        if then and then.get("valid"):
+            pct = (now["median"] - then["median"]) / then["median"] * 100 if then["median"] else 0.0
+            room = max(now["spread_pct"], then["spread_pct"], 0.5)
+            return {"pct": round(pct, 2), "then": then["median"], "commit": run["commit"], "date": run["date"], "within": abs(pct) <= room}
+    return None
+
+
+def show(value, unit):
+    if value is None:
+        return "-"
+    if unit == "instructions":
+        return f"{value / 1e6:,.3f} M" if value >= 1e5 else f"{value:,.0f}"
+    return f"{value:,.3f} {unit}" if value < 100 else f"{value:,.1f} {unit}"
+
+
+def main():
+    global frost, frost_dotnet, dotnet, screens_entry
+    selected = set((a.rows or "").split(",")) - {""}
+    rows_planned = None
+    frost = frost_dotnet = dotnet = screens_entry = None
+    if a.list:
+        frost, dotnet, screens_entry = "frost", None, None
+        for r in plan():
+            print(f"{r['group']:8} {r['id']:24} {r['title']}" + (f"  [not measured yet: {r['why']}]" if r["why"] else ""))
+        return 0
+    started_at = datetime.datetime.now(datetime.timezone.utc)
+    if a.frost:
+        frost = str(Path(a.frost).resolve())
+    else:
+        subprocess.run(["nice", "-n", "10", "cargo", "build", "-q", "--release", "-j", "6", "-p", "frost_cli"], check=True)
+        frost = str(ROOT / "target/release/frost")
+    if a.frost_dotnet:
+        frost_dotnet = str(Path(a.frost_dotnet).resolve())
+    elif a.build_dotnet and shutil.which("dotnet"):
+        subprocess.run(["nice", "-n", "10", "cargo", "build", "-q", "--release", "-j", "6", "-p", "frost_cli", "--features", "dotnet",
+                        "--target-dir", "target/scoreboard-dotnet"], check=True)
+        frost_dotnet = str(ROOT / "target/scoreboard-dotnet/release/frost")
+    dotnet = frost_dotnet
+    if a.screens_speed:
+        screens_entry = str(Path(a.screens_speed).resolve())
+    elif (ROOT / "crates/frost_remote/examples/screens_speed.rs").is_file():
+        subprocess.run(["nice", "-n", "10", "cargo", "build", "-q", "--release", "-j", "6", "-p", "frost_remote", "--example", "screens_speed"], check=True)
+        screens_entry = str(ROOT / "target/release/examples/screens_speed")
+    where, head = machine(), commit()
+    version = ask(frost, "--version")
+    rows_planned = plan()
+    runs = history()
+    baseline = [r for r in runs if a.baseline and r.get("label") == a.baseline][-1:]
+    results = {}
+    for r in rows_planned:
+        if selected and r["group"] not in selected and r["id"] not in selected:
+            continue
+        if r["why"] or not r["measure"]:
+            results[r["id"]] = {"group": r["group"], "title": r["title"], "status": "not measured yet", "why": r["why"]}
+            continue
+        wait_quiet()
+        begin = load()
+        print(f"... {r['id']} (load {begin})", file=sys.stderr)
+        try:
+            got = r["measure"]()
+            error = None
+        except (Failed, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError, AttributeError) as failure:
+            got, error = {}, str(failure)[:300]
+        end = load()
+        quiet = begin <= a.quiet and end <= a.quiet
+        if error:
+            results[r["id"]] = {"group": r["group"], "title": r["title"], "status": "FAILED", "why": error, "load": [begin, end]}
+            continue
+        for rid, measured in got.items():
+            row = {"group": r["group"], "title": r["title"], "how": measured.get("how"), "machine": where["said"], "commit": head,
+                   "load": [begin, end], "status": "measured"}
+            if rid == "sizes":
+                for key, mb in measured["sizes"].items():
+                    results[f"size_{key}"] = {"group": "size", "title": f"frost budgets: {key}", "load": [begin, end],
+                                                                     "status": "measured", "read": {"median": mb, "least": mb, "most": mb,
+                                                                                                    "runs": 1, "spread_pct": 0.0, "unit": "MB", "valid": True}}
+                continue
+            if measured.get("instructions"):
+                row["instructions"] = {**summed(measured["instructions"]), "unit": "instructions", "valid": True}
+            if measured.get("ceiling"):
+                row["ceiling"] = {**summed(measured["ceiling"]), "unit": "instructions", "valid": True}
+                row["times_ceiling"] = round(row["instructions"]["median"] / row["ceiling"]["median"], 2)
+            if measured.get("wall"):
+                row["wall"] = {**summed(measured["wall"]), "unit": "ms", "valid": quiet}
+                if not quiet:
+                    row["status"] = "NOT QUIET"
+            if measured.get("value"):
+                row["read"] = {**summed(measured["value"]), "unit": "MB", "valid": True}
+            if measured.get("draw_calls"):
+                row["draw_calls"] = summed(measured["draw_calls"])
+            for part in ("reload_ms", "compile_ms", "triangles", "lights", "pipelines"):
+                if measured.get(part):
+                    row[part] = summed(measured[part])
+            results[rid] = row
+    for rid, row in results.items():
+        for kind in ("instructions", "wall", "read"):
+            if kind in row:
+                row[kind]["last"] = change(row[kind], runs, rid, kind)
+                row[kind]["baseline"] = change(row[kind], baseline, rid, kind) if baseline else None
+    run = {"date": started_at.strftime("%Y-%m-%d %H:%M UTC"), "commit": head, "frost": version, "machine": where,
+           "label": a.label, "quiet_limit": a.quiet, "repeat": a.repeat, "load": [load()], "rows": results}
+    report(run, baseline)
+    out = Path(a.out) if a.out else HISTORY.parent / "runs" / f"{started_at:%Y%m%d-%H%M%S}-{head}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(run, indent=1) + "\n")
+    HISTORY.parent.mkdir(parents=True, exist_ok=True)
+    with HISTORY.open("a") as kept:
+        kept.write(json.dumps(run) + "\n")
+    print(f"\nthis run: {out}\nhistory: {HISTORY} ({len(runs) + 1} runs)")
+    over = held(results) if a.check else False
+    if a.propose:
+        propose(results, run)
+    return 1 if over else 0
+
+
+def report(run, baseline):
+    rows = run["rows"]
+    faster, slower, same = [], [], 0
+    for rid, row in rows.items():
+        for kind in ("instructions", "wall", "read"):
+            last = row.get(kind, {}).get("last") if row.get(kind, {}).get("valid") else None
+            if not last:
+                continue
+            if last["within"]:
+                same += 1
+            else:
+                (slower if last["pct"] > 0 else faster).append((last["pct"], f"{rid} {kind}"))
+    slower.sort(reverse=True)
+    faster.sort()
+    told = lambda pairs: ", ".join(f"{name} {pct:+.1f}%" for pct, name in pairs[:3]) or "none"
+    verdict = f"since the last valid run: {len(faster)} faster, {len(slower)} slower, {same} within their spread"
+    print(("SLOWER BEYOND THEIR SPREAD: " + told(slower) + "; " if slower else "") + verdict + f"; most faster: {told(faster)}")
+    m = run["machine"]
+    print(f"scoreboard at {run['commit']} ({run['frost']}), {run['date']}, on {m['said']}; wall times hold at a 1-minute load "
+          f"of {run['quiet_limit']:g} or less; {run['repeat']} runs a row, medians; spread = (most - least) / median")
+    print()
+    print(f"| {'row':30} | {'instructions':>15} | {'spread':>6} | {'wall':>12} | {'load':>16} | {'status':16} | {'vs last':>8} | {'vs baseline':>11} |")
+    print("| " + " | ".join("-" * w for w in (30, 15, 6, 12, 16, 16, 8, 11)) + " |")
+    group = None
+    for rid, row in rows.items():
+        if row["group"] != group:
+            group = row["group"]
+            print(f"| **{group}** |" + " |" * 7)
+        ins, wall, read = row.get("instructions"), row.get("wall"), row.get("read")
+        first = ins or read
+        value = show(ins["median"], "instructions") if ins else (show(read["median"], read["unit"]) if read else "-")
+        if "times_ceiling" in row:
+            value += f" ({row['times_ceiling']}x C)"
+        spread = f"{first['spread_pct']:.1f}%" if first else (f"{wall['spread_pct']:.1f}%" if wall else "-")
+        timed = "-" if not wall else (show(wall["median"], "ms") if wall["valid"] else f"({show(wall['median'], 'ms')})")
+        loads = "-" if "load" not in row else f"{row['load'][0]:g} to {row['load'][1]:g}"
+        status = row["status"] if row["status"] != "not measured yet" else "not measured yet"
+        key = ins or read or wall
+        last = (key or {}).get("last")
+        base = (key or {}).get("baseline")
+        moved = [f"{c['pct']:+.1f}%" if c else "-" for c in (last, base)]
+        print(f"| {rid:30} | {value:>15} | {spread:>6} | {timed:>12} | {loads:>16} | {status:16} | {moved[0]:>8} | {moved[1]:>11} |")
+    for rid, row in rows.items():
+        if row.get("draw_calls"):
+            print(f"- {rid}: {row['draw_calls']['median']:g} draw calls a frame"
+                  + (f", {row['triangles']['median']:,.0f} triangles" if row.get("triangles") else "")
+                  + (f", {row['lights']['median']:g} lights" if row.get("lights") else "")
+                  + (f", {row['pipelines']['median']:g} pipelines before the first picture" if row.get("pipelines") else ""))
+        if row.get("reload_ms"):
+            compiled = f"the compile {row['compile_ms']['median']:.1f} ms of it, " if row.get("compile_ms") else ""
+            print(f"- {rid}: the save to a step that ran it, as the engine timed it: {row['reload_ms']['median']:.1f} ms "
+                  f"({compiled}median of {row['reload_ms']['runs']} saves, at a load of {row['load'][0]:g})")
+    notes = [(rid, row["why"]) for rid, row in rows.items() if row.get("why")]
+    if notes:
+        print()
+        for rid, why in notes:
+            print(f"- {rid}: {rows[rid]['status']}: {why}")
+    print("\nA wall time in brackets was taken above the load limit: NOT QUIET, kept but never a valid time.")
+
+
+def budgets():
+    keys, section = {}, ""
+    for line in (ROOT / "budgets.toml").read_text().splitlines():
+        line = line.split("#")[0].strip()
+        if line.startswith("["):
+            section = line.strip("[]")
+        elif "=" in line:
+            key, value = line.split("=", 1)
+            try:
+                keys[f"{section}.{key.strip()}"] = float(value)
+            except ValueError:
+                pass
+    return keys
+
+
+def held(rows):
+    """Each instruction row against its key, which is the limit itself (its room is in it;
+    `perf.tolerance_percent` is the time keys' alone). A row with a key that failed to be
+    measured fails: a missing run is no pass. One not measured for want of a tool is said."""
+    keys, over = budgets(), False
+    print()
+    for rid, row in rows.items():
+        # A frame's draw calls, exactly: what the 2D pass's merging of pictures won.
+        calls = keys.get(f"perf.{rid}_draw_calls")
+        if calls is not None and row.get("draw_calls"):
+            now = row["draw_calls"]["median"]
+            over = over or now > calls
+            print(f"{'ok  ' if now <= calls else 'FAIL'}  perf.{rid}_draw_calls <= {calls:g}: {now:g}")
+        most = keys.get(f"perf.{rid}_instructions")
+        if "instructions" not in row:
+            keyed = [key for key in keys if key.startswith(f"perf.{rid}") and key.endswith("_instructions")]
+            if keyed and row.get("status") == "FAILED":
+                over = True
+                print(f"FAIL  {', '.join(keyed)}: not measured: {row.get('why')}")
+            elif keyed:
+                # On a system with no counts (Linux: `/usr/bin/time` has none, and `perf stat`
+                # is not read yet) the key is said NOT HELD, never passed.
+                why = row.get("why") or ("this system gives no count of instructions: /usr/bin/time -l is macOS's"
+                                         if not DARWIN else "no count of instructions came")
+                print(f"NOT HELD  {', '.join(keyed)}: {why}")
+            continue
+        now = row["instructions"]["median"]
+        if most is None:
+            print(f"--    perf.{rid}_instructions: {now:,.0f} (no key)")
+        elif now <= most:
+            print(f"ok    perf.{rid}_instructions <= {most:,.0f}: {now:,.0f} ({(now / most - 1) * 100:+.1f}%)")
+        else:
+            over = True
+            print(f"FAIL  perf.{rid}_instructions <= {most:,.0f}: {now:,.0f} ({(now / most - 1) * 100:+.1f}%)")
+    return over
+
+
+def propose(rows, run):
+    """A limit for each instruction row, from every run in the history of the same build on
+    the same machine, measured the same way (so the spread is seen at whatever loads those
+    runs met), this one among them:
+    the median and room of twice the whole spread, 3% at least."""
+    same = [r for r in history() if r["frost"] == run["frost"] and r["machine"]["model"] == run["machine"]["model"]]
+    print("\n# proposed perf. keys (not set: the maintainers' to set), each a count a unit of what the row measures:")
+    print("# the median, and room of max(2 x the spread over every run of this build, 3%)")
+    for rid, row in rows.items():
+        if "instructions" not in row:
+            continue
+        seen = [r["rows"][rid] for r in same if "instructions" in r["rows"].get(rid, {}) and r["rows"][rid].get("how") == row.get("how")]
+        least = min(x["instructions"]["least"] for x in seen)
+        most = max(x["instructions"]["most"] for x in seen)
+        middle = row["instructions"]["median"]
+        loads = [v for x in seen for v in x["load"]]
+        spread = (most - least) / middle * 100
+        room = max(2 * spread, 3.0)
+        print(f"{rid}_instructions = {middle * (1 + room / 100):.0f}  # median {middle:,.0f}; spread {spread:.1f}% over "
+              f"{sum(x['instructions']['runs'] for x in seen)} counts in {len(seen)} runs at loads {min(loads):g} to {max(loads):g}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

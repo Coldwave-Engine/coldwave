@@ -1,0 +1,459 @@
+{
+  "date": "2026-11-28T20:07:33.648806+00:00",
+  "machine": "macOS-26.5.1-arm64-arm-64bit-Mach-O",
+  "cpu": "arm",
+  "build": "debug",
+  "frost": "target/debug/ven",
+  "draw": false,
+  "csharp": false,
+  "columns": true,
+  "runs": [
+    {
+      "demo": "boids",
+      "tuning": {
+        "count": 64
+      },
+      "command": [
+        "target/debug/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-bxd7ltwp/boids/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "scene = \"scene.toml\"\nscripts = [\"main.luau\"]\nimages = [\"art/boid.png\"]\nseed = 23\nreplay = { steps = 360, checksum = \"a2245aefd06c65de\", engine = \"0.0.1 r262\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"bfb18067c30b1a39\"],\n]\nshots = [{ name = \"flock\", step = 300 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 64, min = 1, max = 2048, step = 64 }\n\n[components]\nBoid = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"gather\", \"reset\"]\nrecording = [{ steps = 89 }, { steps = 60, gather = 1 }]\n\n[input.keys]\ngather = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [
+              {
+                "median": 6564.0,
+                "name": "script_work",
+                "p99": 7356.0,
+                "worst": 7392.0
+              },
+              {
+                "median": 6564.0,
+                "name": "script_work main.luau",
+                "p99": 7356.0,
+                "worst": 7392.0
+              }
+            ],
+            "game": "$TMPDIR/ven-demo-bxd7ltwp/boids/game.toml",
+            "key": "boids",
+            "load_average": 4.6,
+            "load_ms": 2.000083,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 570116,
+            "sizes": {
+              "bodies": 0,
+              "entities": 66,
+              "joints": 0,
+              "script_bytes": 570116
+            },
+            "slowest": {
+              "ms": 0.600583,
+              "span": "script main.luau",
+              "span_ms": 0.585083,
+              "stage": "scripts",
+              "stage_ms": 0.58675,
+              "step": 357
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 0.450667,
+                "name": "frame",
+                "p99": 0.570292,
+                "worst": 0.600583
+              },
+              {
+                "median": 0.449084,
+                "name": "step",
+                "p99": 0.565792,
+                "worst": 0.594584
+              },
+              {
+                "median": 0.000375,
+                "name": "input",
+                "p99": 0.001583,
+                "worst": 0.002792
+              },
+              {
+                "median": 4.1e-05,
+                "name": "ui",
+                "p99": 8.4e-05,
+                "worst": 0.000125
+              },
+              {
+                "median": 0.000792,
+                "name": "physics",
+                "p99": 0.002917,
+                "worst": 0.003917
+              },
+              {
+                "median": 0.440541,
+                "name": "scripts",
+                "p99": 0.558458,
+                "worst": 0.58675
+              },
+              {
+                "median": 0.003625,
+                "name": "animation",
+                "p99": 0.007375,
+                "worst": 0.029709
+              },
+              {
+                "median": 4.2e-05,
+                "name": "layout",
+                "p99": 8.4e-05,
+                "worst": 0.000334
+              },
+              {
+                "median": 0.000958,
+                "name": "events",
+                "p99": 0.005166,
+                "worst": 0.021125
+              },
+              {
+                "median": 0.0,
+                "name": "sound",
+                "p99": 4.2e-05,
+                "worst": 8.4e-05
+              },
+              {
+                "median": 0.049833,
+                "name": "each",
+                "p99": 0.069084,
+                "worst": 0.154125
+              },
+              {
+                "median": 0.438208,
+                "name": "script main.luau",
+                "p99": 0.556917,
+                "worst": 0.585083
+              },
+              {
+                "median": 0.438,
+                "name": "step()",
+                "p99": 0.55675,
+                "worst": 0.584917
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 2194.4297618991172,
+            "warm": 30,
+            "world_checksum": "a7e429a715baab12"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "demo": "boids",
+      "tuning": {
+        "count": 256
+      },
+      "command": [
+        "target/debug/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-o5dfo2z2/boids/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "scene = \"scene.toml\"\nscripts = [\"main.luau\"]\nimages = [\"art/boid.png\"]\nseed = 23\nreplay = { steps = 360, checksum = \"a2245aefd06c65de\", engine = \"0.0.1 r262\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"bfb18067c30b1a39\"],\n]\nshots = [{ name = \"flock\", step = 300 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 256, min = 1, max = 2048, step = 64 }\n\n[components]\nBoid = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"gather\", \"reset\"]\nrecording = [{ steps = 89 }, { steps = 60, gather = 1 }]\n\n[input.keys]\ngather = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [
+              {
+                "median": 29576.0,
+                "name": "script_work",
+                "p99": 62568.0,
+                "worst": 63232.0
+              },
+              {
+                "median": 29576.0,
+                "name": "script_work main.luau",
+                "p99": 62568.0,
+                "worst": 63232.0
+              }
+            ],
+            "game": "$TMPDIR/ven-demo-o5dfo2z2/boids/game.toml",
+            "key": "boids",
+            "load_average": 4.6,
+            "load_ms": 4.082917,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 570740,
+            "sizes": {
+              "bodies": 0,
+              "entities": 258,
+              "joints": 0,
+              "script_bytes": 570740
+            },
+            "slowest": {
+              "ms": 5.56425,
+              "span": "script main.luau",
+              "span_ms": 5.537375,
+              "stage": "scripts",
+              "stage_ms": 5.541833,
+              "step": 358
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 1.932375,
+                "name": "frame",
+                "p99": 5.292667,
+                "worst": 5.56425
+              },
+              {
+                "median": 1.92875,
+                "name": "step",
+                "p99": 5.288125,
+                "worst": 5.557917
+              },
+              {
+                "median": 0.000459,
+                "name": "input",
+                "p99": 0.001833,
+                "worst": 0.002875
+              },
+              {
+                "median": 4.1e-05,
+                "name": "ui",
+                "p99": 0.000166,
+                "worst": 0.000208
+              },
+              {
+                "median": 0.000833,
+                "name": "physics",
+                "p99": 0.001834,
+                "worst": 0.002666
+              },
+              {
+                "median": 1.920417,
+                "name": "scripts",
+                "p99": 5.277958,
+                "worst": 5.541833
+              },
+              {
+                "median": 0.004,
+                "name": "animation",
+                "p99": 0.00925,
+                "worst": 0.010458
+              },
+              {
+                "median": 4.2e-05,
+                "name": "layout",
+                "p99": 0.000125,
+                "worst": 0.000209
+              },
+              {
+                "median": 0.001084,
+                "name": "events",
+                "p99": 0.00325,
+                "worst": 0.003916
+              },
+              {
+                "median": 4.1e-05,
+                "name": "sound",
+                "p99": 8.4e-05,
+                "worst": 0.000125
+              },
+              {
+                "median": 0.1745,
+                "name": "each",
+                "p99": 0.198792,
+                "worst": 0.205625
+              },
+              {
+                "median": 1.917833,
+                "name": "script main.luau",
+                "p99": 5.27525,
+                "worst": 5.537375
+              },
+              {
+                "median": 1.917583,
+                "name": "step()",
+                "p99": 5.275,
+                "worst": 5.537167
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 404.24066736645466,
+            "warm": 30,
+            "world_checksum": "cdcad48aa4e92e8d"
+          }
+        ],
+        "passed": true
+      }
+    },
+    {
+      "demo": "boids",
+      "tuning": {
+        "count": 1024
+      },
+      "command": [
+        "target/debug/ven",
+        "bench",
+        "--json",
+        "--steps",
+        "360",
+        "--warm",
+        "30",
+        "$TMPDIR/ven-demo-4f8h5thq/boids/game.toml"
+      ],
+      "exit_code": 0,
+      "stderr": "",
+      "project": "scene = \"scene.toml\"\nscripts = [\"main.luau\"]\nimages = [\"art/boid.png\"]\nseed = 23\nreplay = { steps = 360, checksum = \"a2245aefd06c65de\", engine = \"0.0.1 r262\" }\n# The run's checksum on the way there, written by `frost test --write`: a test that\n# fails says between which two of these steps the game first went another way.\ncheckpoints = [\n    [256, \"bfb18067c30b1a39\"],\n]\nshots = [{ name = \"flock\", step = 300 }]\n\n[window]\nsize = [960, 540]\nbackground = 0x101b2b\n\n[tuning]\ncount = { value = 1024, min = 1, max = 2048, step = 64 }\n\n[components]\nBoid = { vx = 0.0, vy = 0.0 }\n\n[input]\nactions = [\"gather\", \"reset\"]\nrecording = [{ steps = 89 }, { steps = 60, gather = 1 }]\n\n[input.keys]\ngather = [\"Space\", \"MouseLeft\"]\nreset = \"R\"\n",
+      "bench": {
+        "checked": [],
+        "games": [
+          {
+            "allocations": null,
+            "counters": [
+              {
+                "median": 164766.0,
+                "name": "script_work",
+                "p99": 477330.0,
+                "worst": 478012.0
+              },
+              {
+                "median": 164766.0,
+                "name": "script_work main.luau",
+                "p99": 477330.0,
+                "worst": 478012.0
+              }
+            ],
+            "game": "$TMPDIR/ven-demo-4f8h5thq/boids/game.toml",
+            "key": "boids",
+            "load_average": 4.6,
+            "load_ms": 12.224499999999999,
+            "memory_bytes": null,
+            "memory_loaded_bytes": null,
+            "memory_looks": null,
+            "script_bytes": 687356,
+            "sizes": {
+              "bodies": 0,
+              "entities": 1026,
+              "joints": 0,
+              "script_bytes": 687356
+            },
+            "slowest": {
+              "ms": 41.291375,
+              "span": "script main.luau",
+              "span_ms": 41.274541,
+              "stage": "scripts",
+              "stage_ms": 41.276792,
+              "step": 350
+            },
+            "sound_peak": null,
+            "spans_ms": [
+              {
+                "median": 12.008792,
+                "name": "frame",
+                "p99": 41.106834,
+                "worst": 41.291375
+              },
+              {
+                "median": 12.004583,
+                "name": "step",
+                "p99": 41.096083,
+                "worst": 41.286709
+              },
+              {
+                "median": 0.000708,
+                "name": "input",
+                "p99": 0.003666,
+                "worst": 0.004959
+              },
+              {
+                "median": 4.2e-05,
+                "name": "ui",
+                "p99": 0.000208,
+                "worst": 0.000209
+              },
+              {
+                "median": 0.000958,
+                "name": "physics",
+                "p99": 0.002542,
+                "worst": 0.003916
+              },
+              {
+                "median": 11.993167,
+                "name": "scripts",
+                "p99": 41.074375,
+                "worst": 41.276792
+              },
+              {
+                "median": 0.004458,
+                "name": "animation",
+                "p99": 0.013875,
+                "worst": 0.016958
+              },
+              {
+                "median": 4.2e-05,
+                "name": "layout",
+                "p99": 0.000208,
+                "worst": 0.00025
+              },
+              {
+                "median": 0.00125,
+                "name": "events",
+                "p99": 0.005792,
+                "worst": 0.006167
+              },
+              {
+                "median": 4.1e-05,
+                "name": "sound",
+                "p99": 0.000125,
+                "worst": 0.000208
+              },
+              {
+                "median": 0.663792,
+                "name": "each",
+                "p99": 0.769084,
+                "worst": 0.811542
+              },
+              {
+                "median": 11.990708,
+                "name": "script main.luau",
+                "p99": 41.068542,
+                "worst": 41.274541
+              },
+              {
+                "median": 11.990291,
+                "name": "step()",
+                "p99": 41.068041,
+                "worst": 41.274334
+              }
+            ],
+            "steps": 360,
+            "steps_per_second": 56.071132278822176,
+            "warm": 30,
+            "world_checksum": "6523ac5e2bab0929"
+          }
+        ],
+        "passed": true
+      }
+    }
+  ]
+}

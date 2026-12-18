@@ -1,0 +1,17 @@
+# The scene is one entity that says how much to make: the script makes the rest as the
+# game is loaded (`on_scene`), so no scene of a megabyte is kept here.
+[stress]
+Stress = {}
+
+[eye]
+Transform = { x = 480, y = 270 }
+Camera = {}
+
+[ground]
+Transform = { x = 0, y = 0 }
+
+[ground.Tilemap]
+image = "../../fixtures/platformer/art/tiles.png"
+tile = 16
+legend = "#=^~"
+rows = "#"

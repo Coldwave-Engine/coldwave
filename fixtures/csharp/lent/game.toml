@@ -1,0 +1,29 @@
+# Reads by a handle while the same columns are lent: what a step's spans wrote is what a
+# `World.Get` of that step gives, for each kind of number, for another thing than the one
+# written, beside a component the step is not lent, and after a presence test. The script
+# throws at a read that is wrong, so a run to the end is the test; in a browser, where the
+# columns are copied (`frost_platform`'s `web/csharp.js`), it comes to the desktop's checksums
+# (`crates/frost_cli/tests/web_csharp.rs`).
+#
+#   frost run --headless --steps 120 fixtures/csharp/lent/game.toml
+
+scene = "scene.toml"
+scripts = ["main.cs"]
+seed = 5
+replay = { steps = 120, checksum = "14ce9f472a0771d2", engine = "0.0.1 r381" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+
+[components]
+Cell = { near = 0.0, far = { f64 = 0.0 }, whole = 0, plain = { u32 = 0 }, name = "" }
+Twin = { near = 0.0, whole = 0 }
+Aside = { near = 1.5 }
+Sum = { total = { f64 = 0.0 }, reads = 0 }
+
+[input]
+actions = ["none"]
+recording = [{ steps = 120 }]

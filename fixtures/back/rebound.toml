@@ -1,0 +1,16 @@
+# The same game with its own pause keys and no Back, as a 2D port binds them: the
+# engine adds Back to `pause`, so the apk takes Back for the game and a phone's Back pauses
+# it as in game.toml. The phone tests (crates/frost_cli/tests/mobile/store.rs) press Back.
+
+scene = "scene.toml"
+scripts = ["back.luau"]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[input]
+actions = ["pause"]
+
+[input.keys]
+pause = ["Escape", "P", "PadStart"]

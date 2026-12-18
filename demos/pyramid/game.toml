@@ -1,0 +1,37 @@
+space = "3d"
+scene = "scene.toml"
+scripts = ["main.luau"]
+models = ["box", "sphere"]
+seed = 29
+replay = { steps = 900, checksum = "f439420236d55393", engine = "0.0.1 r262" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "37561a395e833f2e"], [512, "c12053dacf544098"], [768, "e18bc0ccfa50fe77"],
+]
+shots = [{ name = "stack", step = 100 }, { name = "impact", step = 150 }, { name = "settled", step = 900 }]
+
+[window]
+size = [960, 540]
+background = 0x101b2b
+
+[tuning]
+layers = { value = 4, min = 1, max = 16, step = 1 }
+speed = { value = 26, min = 5, max = 60, step = 1 }
+
+[physics]
+gravity = [0, -9.81, 0]
+unit = 1
+substeps = 1
+
+[components]
+Crate = { start_y = 0.0 }
+Ball = {}
+
+[input]
+actions = ["fire", "reset"]
+recording = [{ steps = 119 }, { steps = 1, fire = 1 }]
+
+[input.keys]
+fire = ["Space", "MouseLeft"]
+reset = "R"

@@ -1,0 +1,59 @@
+# The 2D walkthrough's game: a runner and jumper on three ledges, four lanterns to light,
+# a score and a sound. Every step of the walkthrough is a region of these files.
+#
+#   frost dev game.toml
+#   frost test game.toml
+title = "Lanterns"
+id = "com.example.lanterns"
+scene = "scene.toml"
+scripts = ["main.luau"]
+# region shots
+replay = { steps = 285, checksum = "4ffc7e78ea4e929f", engine = "0.0.1 r505" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "7f3a4006279867e9"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 3616], [285, 4022],
+]
+shots = [{ name = "start", step = 1 }, { name = "lit", step = 285 }]
+# endregion
+# region sound
+sounds = ["sounds/point.wav"]
+# endregion
+seed = 1
+
+[window]
+size = [960, 540]
+background = 0x0d1117
+
+[render]
+bloom = { threshold = 0.5, strength = 1 }
+
+# region components
+[components]
+Lantern = { lit = false }
+# endregion
+
+# region input
+[input]
+actions = ["move_x", "jump"]
+# endregion
+# region recording
+# A recorded play: what was held, for how many steps. `frost test` plays it again.
+recording = [
+    { steps = 40, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 60, move_x = 0.4 },
+    { steps = 10, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 50, move_x = 0.6 },
+    { steps = 6, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 56, move_x = 1 },
+    { steps = 60 },
+]
+# endregion
+
+# region keys
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }, "PadLeftX"]
+jump = ["Space", "Up", "W", "PadA"]
+# endregion

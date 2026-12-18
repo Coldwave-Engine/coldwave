@@ -1,0 +1,16 @@
+# The same room, with an asymmetric coloured window projected by the torch.
+# New shots are deliberately untaken. game.toml and its kept shots stay unchanged.
+space = "3d"
+scene = "scene.toml"
+scripts = ["torch.luau", "cookie.luau"]
+images = ["art/cookie.png"]
+shots = [{ name = "cookie-left", step = 0 }, { name = "cookie-sweep", step = 60 }]
+
+replay = { steps = 180, checksum = "65c75ae8c30b3c1f", engine = "0.0.1 r262" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x020203

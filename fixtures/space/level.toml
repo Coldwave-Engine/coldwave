@@ -1,0 +1,45 @@
+# The 3D physics fixture's one scene, in metres, seen from the side by a camera that
+# makes a metre 30 pixels. Walls in front and behind are not drawn: they would hide it.
+
+[camera]
+Transform = { x = 0, y = 5 }
+Camera = { zoom = 30 }
+
+[tally]
+Tally = {}
+
+[floor]
+Transform = { x = 0, y = -0.5 }
+Rect = { w = 14, h = 1, color = 0x3a4152 }
+Collider = { w = 14, h = 1, d = 14 }
+
+[wall_left]
+Transform = { x = -6.5, y = 5 }
+Rect = { w = 1, h = 10, color = 0x3a4152 }
+Collider = { w = 1, h = 10, d = 14 }
+
+[wall_right]
+Transform = { x = 6.5, y = 5 }
+Rect = { w = 1, h = 10, color = 0x3a4152 }
+Collider = { w = 1, h = 10, d = 14 }
+
+[wall_back]
+Transform = { x = 0, y = 5, z = -6.5 }
+Collider = { w = 14, h = 10, d = 1 }
+
+[wall_front]
+Transform = { x = 0, y = 5, z = 6.5 }
+Collider = { w = 14, h = 10, d = 1 }
+
+# A lift in the middle of the pit, which main.luau sends up and down.
+[lift]
+Transform = { x = 0, y = 0.2 }
+Rect = { w = 3, h = 0.4, color = 0x8b93a7, layer = 2 }
+Collider = { w = 3, h = 0.4, d = 3 }
+Body = { kind = "kinematic", vy = 0.5 }
+
+# A sensor across the right of the pit near the floor: it stops nothing.
+[past]
+Transform = { x = 4, y = 1 }
+Rect = { w = 4, h = 0.1, color = 0x29adff }
+Collider = { w = 4, h = 0.1, d = 12, sensor = true }

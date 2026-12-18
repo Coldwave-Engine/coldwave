@@ -1,0 +1,44 @@
+# Retargeting: one clip, three models. The CC0 Quaternius ranger (art/Ranger.glb) plays its
+# own `strike`; the woodsman beside it has no strike, and plays the ranger's, bound to its
+# joints by their names (the same skeleton, other proportions); the knight has other
+# joints altogether (two spine joints for three, axes of its own), and plays it through
+# the names [rigs] maps. Each joint turns in its model as the ranger's does from its rest.
+#
+#   frost run --headless --steps 45 --shot retarget.png fixtures/retarget/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "start", step = 10 }, { name = "swing", step = 45 }, { name = "end", step = 85 }]
+replay = { steps = 90, checksum = "b94ba2b0addca5b7", engine = "0.5.0 r512" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [720, 360]
+background = 0x2a2d33
+
+[poses]
+strike = { seconds = 1.5, loop = false, from = "art/Ranger.glb" }
+
+# The ranger's joints by the knight's names; those not named (the third spine joint, the
+# fingers) bind to nothing, and the knight's own joints between follow from the rest.
+[rigs."art/Ranger.glb"]
+pelvis = "Hips"
+spine_01 = "Abdomen"
+spine_03 = "Torso"
+neck_01 = "Neck"
+clavicle_l = "Shoulder.L"
+upperarm_l = "UpperArm.L"
+lowerarm_l = "LowerArm.L"
+hand_l = "Palm.L"
+clavicle_r = "Shoulder.R"
+upperarm_r = "UpperArm.R"
+lowerarm_r = "LowerArm.R"
+hand_r = "Palm.R"
+thigh_l = "UpperLeg.L"
+calf_l = "LowerLeg.L"
+foot_l = "Foot.L"
+thigh_r = "UpperLeg.R"
+calf_r = "LowerLeg.R"
+foot_r = "Foot.R"

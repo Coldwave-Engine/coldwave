@@ -1,0 +1,18 @@
+# First shots must be taken and reviewed on a GPU; no kept legacy sky is replaced.
+space = "3d"
+scene = "alpine.scene.toml"
+scripts = ["day.luau"]
+shots = [
+    { name = "alpine-night", step = 0 },
+    { name = "alpine-dawn", step = 1 },
+    { name = "alpine-morning", step = 2 },
+    { name = "alpine-noon", step = 3 },
+    { name = "alpine-sunset", step = 4 },
+    { name = "alpine-dusk", step = 5 },
+]
+replay = { steps = 5, checksum = "1a0fa8421f718642", engine = "0.0.1 r273" }
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x000000

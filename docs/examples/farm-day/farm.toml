@@ -1,0 +1,310 @@
+# The yard, seen from the lane to the south: the big barn and its silo on the left, the
+# windmill on its knoll to the right behind, the paddock before it, the well between. The
+# sky's path is turned so the sun comes up behind the camera, crosses on the right and
+# goes down behind the windmill. land.luau scatters the rest.
+
+[camera]
+Transform = { x = 3, y = 1.6, z = 36 }
+Camera = { fov = 46, far = 4000 }
+
+[sky]
+Sky = { look = "clear", time = 5, turn = -107, shadows = true, reach = 70, cloud_coverage = 0.42, cloud_density = 0.25, cirrus_coverage = 0.2, haze = 12, haze_far = 700, moon_phase = 0.12 }
+
+# A little light from everywhere, cool, over the sky's own: the shade stays readable.
+[fill]
+Light = { kind = "ambient", color = 0xbfd0ea, energy = 0.16 }
+
+# The exposure of the picture, which day.luau lowers as night falls.
+[exposure]
+Pass = { of = "present", strength = 1 }
+
+[land]
+Transform = {}
+Ground = { file = "art/land.ground.toml", color = 0x6f9a4a }
+Collider = { shape = "ground" }
+
+# ---- the buildings
+
+[barn]
+Transform = { x = -13, z = -4, turn = { y = 28 } }
+Mesh = { file = "art/BigBarn.glb" }
+Collider = { shape = "mesh" }
+
+# The barn's two loft windows, lit from inside at night.
+[window_a]
+Parent = { of = "barn" }
+Transform = { x = 0.99, y = 3.94, z = 4.09, sx = 0.5, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0x2a2420 }
+Emission = { color = 0xffb450, strength = 0 }
+Lamp = { glow = 2.2 }
+
+[window_b]
+Parent = { of = "barn" }
+Transform = { x = -0.4, y = 3.94, z = 4.09, sx = 0.5, sy = 1.2, sz = 0.06 }
+Mesh = { file = "box", tint = 0x2a2420 }
+Emission = { color = 0xffb450, strength = 0 }
+Lamp = { glow = 2.2 }
+
+[barn_light]
+Transform = { x = -9.6, y = 2.6, z = 1.2 }
+Light = { kind = "point", color = 0xffa850, energy = 4, range = 10, night = true }
+
+[silo]
+Transform = { x = -22.5, z = -9, turn = { y = 28 } }
+Mesh = { file = "art/Silo.glb" }
+Collider = { shape = "mesh" }
+
+[shed]
+Transform = { x = -3.5, z = -17, turn = { y = -8 } }
+Mesh = { file = "art/OpenBarn.glb" }
+Collider = { shape = "mesh" }
+
+[coop]
+Transform = { x = -6.5, z = 3.5, turn = { y = 60 } }
+Mesh = { file = "art/ChickenCoop.glb" }
+Collider = { shape = "mesh" }
+
+[well]
+Transform = { x = 1.5, z = 7.5, turn = { y = 20 } }
+Mesh = { file = "art/Well.glb" }
+Collider = { shape = "mesh" }
+
+[mill]
+Transform = { x = 17, y = 2.45, z = -24, turn = { y = -24 } }
+Mesh = { file = "art/TowerWindmill.glb" }
+Collider = { shape = "mesh" }
+
+[sails]
+Parent = { of = "mill" }
+Transform = { y = 7.44, z = 1.81 }
+Mesh = { file = "art/TowerWindmill_Blades.glb" }
+Spin = { rate = 16, axis_z = 1 }
+
+[tank]
+Transform = { x = 30, y = 0.6, z = -6, turn = { y = 15 } }
+Mesh = { file = "art/WaterTower.glb" }
+Collider = { shape = "mesh" }
+
+# ---- the trees that frame the picture, placed by hand
+
+[oak]
+Transform = { x = -9.5, z = 25.5, turn = { y = 40 }, sx = 3.4, sy = 3.4, sz = 3.4 }
+Mesh = { file = "art/Willow_4.glb" }
+Collider = { shape = "cylinder", w = 0.2, h = 2.4 }
+
+[birch]
+Transform = { x = 12.5, z = 21, turn = { y = 200 }, sx = 2.3, sy = 2.3, sz = 2.3 }
+Mesh = { file = "art/BirchTree_1.glb" }
+Collider = { shape = "cylinder", w = 0.16, h = 2.4 }
+
+[yard_tree]
+Transform = { x = 5.5, z = -8, turn = { y = 100 }, sx = 3.0, sy = 3.0, sz = 3.0 }
+Mesh = { file = "art/CommonTree_2.glb" }
+Collider = { shape = "cylinder", w = 0.2, h = 2.4 }
+
+[barn_tree]
+Transform = { x = -27, z = 2, turn = { y = 10 }, sx = 3.2, sy = 3.2, sz = 3.2 }
+Mesh = { file = "art/Willow_2.glb" }
+Collider = { shape = "cylinder", w = 0.2, h = 2.4 }
+
+[stump]
+Transform = { x = 6.4, z = 27.2, turn = { y = 30 }, sx = 0.9, sy = 0.9, sz = 0.9 }
+Mesh = { file = "art/TreeStump.glb" }
+Collider = { shape = "hull" }
+
+[log]
+Transform = { x = -3.6, y = 0.05, z = 28.4, turn = { y = 70 } }
+Mesh = { file = "art/WoodLog_Moss.glb" }
+Collider = { shape = "hull" }
+
+# ---- the animals. Each is a capsule (a `Collider`) with its model under it. The two cows
+# and the horse walk their rounds in the paddock (a `Mover`, which the physics walks and
+# day.luau steers); the sheep, the pig and the dog stand, solid, where they are.
+
+[cow_a]
+Transform = { x = 12, y = 1.2, z = 8 }
+Collider = { shape = "capsule", w = 1.3, h = 1.6 }
+Mover = { step = 0.3 }
+Walker = { id = 2, round = 2, to = 1, speed = 0.5 }
+
+[cow_a_body]
+Parent = { of = "cow_a" }
+Transform = { y = -0.8, sx = 0.27, sy = 0.27, sz = 0.27 }
+Mesh = { file = "art/Cow.glb" }
+Pose = { clip = "idle" }
+Gait = { walk = "walkslow", walk_at = 0.1, walk_speed = 0.55, run_at = 9 }
+
+[cow_b]
+Transform = { x = 18, y = 1.15, z = 11 }
+Collider = { shape = "capsule", w = 1.2, h = 1.5 }
+Mover = { step = 0.3 }
+Walker = { id = 3, round = 3, to = 2, speed = 0.45 }
+
+[cow_b_body]
+Parent = { of = "cow_b" }
+Transform = { y = -0.75, sx = 0.25, sy = 0.25, sz = 0.25 }
+Mesh = { file = "art/Cow.glb" }
+Pose = { clip = "idle", time = 2.1 }
+Gait = { walk = "walkslow", walk_at = 0.1, walk_speed = 0.55, run_at = 9 }
+
+[horse]
+Transform = { x = 10.5, y = 1.30, z = 16.5 }
+Collider = { shape = "capsule", w = 1.4, h = 1.9 }
+Mover = { step = 0.3 }
+Walker = { id = 4, round = 4, to = 1, speed = 0.9 }
+
+[horse_body]
+Parent = { of = "horse" }
+Transform = { y = -0.95, sx = 0.27, sy = 0.27, sz = 0.27 }
+Mesh = { file = "art/Horse.glb" }
+Pose = { clip = "idle" }
+Gait = { walk = "walk", walk_at = 0.1, walk_speed = 1.1, run_at = 9 }
+
+[sheep_a]
+Transform = { x = 15.5, y = 0.50, z = 5.5 }
+Collider = { shape = "capsule", w = 1.0, h = 1.0 }
+
+[sheep_a_body]
+Parent = { of = "sheep_a" }
+Transform = { y = -0.5, turn = { y = 130 }, sx = 0.2, sy = 0.2, sz = 0.2 }
+Mesh = { file = "art/Sheep.glb" }
+Pose = { clip = "idle", time = 1.3 }
+
+[sheep_b]
+Transform = { x = 17.4, y = 0.45, z = 6.6 }
+Collider = { shape = "capsule", w = 0.9, h = 0.9 }
+
+[sheep_b_body]
+Parent = { of = "sheep_b" }
+Transform = { y = -0.45, turn = { y = 200 }, sx = 0.18, sy = 0.18, sz = 0.18 }
+Mesh = { file = "art/Sheep.glb" }
+Pose = { clip = "idle", time = 3.9 }
+
+[pig]
+Transform = { x = -4.5, y = 0.35, z = 5.5 }
+Collider = { shape = "capsule", w = 0.9, h = 0.7 }
+
+[pig_body]
+Parent = { of = "pig" }
+Transform = { y = -0.35, turn = { y = 100 }, sx = 0.12, sy = 0.12, sz = 0.12 }
+Mesh = { file = "art/Pig.glb" }
+Pose = { clip = "idle", time = 0.7 }
+
+[dog]
+Transform = { x = 3.4, y = 0.25, z = 8.6 }
+Collider = { shape = "capsule", w = 0.5, h = 0.5 }
+
+[dog_body]
+Parent = { of = "dog" }
+Transform = { y = -0.25, turn = { y = 150 }, sx = 0.17, sy = 0.17, sz = 0.17 }
+Mesh = { file = "art/Pug.glb" }
+Pose = { clip = "idle", time = 2.2 }
+
+# ---- the people far off: the knight's figure in a farmer's colours (Tints), each a
+# capsule the physics walks on its round
+
+[farmer]
+Transform = { x = -9, y = 1.25, z = 2.2 }
+Collider = { shape = "capsule", w = 0.6, h = 1.7 }
+Mover = { step = 0.3 }
+Walker = { id = 1, round = 1, to = 1, speed = 1.25 }
+
+[farmer_body]
+Parent = { of = "farmer" }
+Transform = { y = -0.85, sx = 0.3, sy = 0.3, sz = 0.3 }
+Mesh = { file = "art/KnightCharacter.glb" }
+Tints = { list = "Armor = 0x3f6fb0" }
+Pose = { clip = "idle" }
+Gait = { walk = "walking", walk_at = 0.2, walk_speed = 1.25, run_at = 9 }
+
+# The farmhand at the paddock's fence, near the camera's last place: a woodsman of the
+# outfits kit, talking to the cows.
+[hand]
+Transform = { x = 7.2, y = 0.90, z = 17.0 }
+Collider = { shape = "capsule", w = 0.6, h = 1.8 }
+
+[hand_body]
+Parent = { of = "hand" }
+Transform = { y = -0.9, turn = { y = 110 } }
+Mesh = { file = "art/Woodsman.glb" }
+Tints = { list = "MI_Ranger = 0xf0b890" }
+Pose = { clip = "talk" }
+
+[miller]
+Transform = { x = 14, y = 1.28, z = -14 }
+Collider = { shape = "capsule", w = 0.6, h = 1.76 }
+Mover = { step = 0.3 }
+Walker = { id = 5, round = 5, to = 1, speed = 1.2 }
+
+[miller_body]
+Parent = { of = "miller" }
+Transform = { y = -0.88, sx = 0.31, sy = 0.31, sz = 0.31 }
+Mesh = { file = "art/KnightCharacter.glb" }
+Tints = { list = "Armor = 0xc9713a" }
+Pose = { clip = "idle", time = 1.0 }
+Gait = { walk = "walking", walk_at = 0.2, walk_speed = 1.25, run_at = 9 }
+
+# ---- the lamps: a post, a glass that glows, and a light that comes on as the sun goes
+
+[post_a]
+Transform = { x = 6.2, y = 1.1, z = 15, sx = 0.14, sy = 2.2, sz = 0.14 }
+Mesh = { file = "cylinder", tint = 0x4a3324 }
+Collider = { shape = "cylinder", w = 1, h = 1 }
+
+[glass_a]
+Transform = { x = 6.2, y = 2.35, z = 15, sx = 0.34, sy = 0.4, sz = 0.34 }
+Mesh = { file = "box", tint = 0x3a2a18 }
+Emission = { color = 0xff9a30, strength = 0 }
+Lamp = { glow = 1.7 }
+
+[light_a]
+Transform = { x = 5.8, y = 2.4, z = 15.3 }
+Light = { kind = "point", color = 0xffb060, energy = 5, range = 13, night = true, shadows = true }
+
+[post_b]
+Transform = { x = -4.2, y = 1.3, z = 2.0, sx = 0.14, sy = 2.6, sz = 0.14 }
+Mesh = { file = "cylinder", tint = 0x4a3324 }
+Collider = { shape = "cylinder", w = 1, h = 1 }
+
+[glass_b]
+Transform = { x = -4.2, y = 2.75, z = 2.0, sx = 0.34, sy = 0.4, sz = 0.34 }
+Mesh = { file = "box", tint = 0x3a2a18 }
+Emission = { color = 0xff9a30, strength = 0 }
+Lamp = {}
+
+[light_b]
+Transform = { x = -4.2, y = 2.8, z = 2.4 }
+Light = { kind = "point", color = 0xffb060, energy = 5, range = 13, night = true, shadows = true }
+
+[post_c]
+Transform = { x = 9.5, y = 1.6, z = -11, sx = 0.14, sy = 2.6, sz = 0.14 }
+Mesh = { file = "cylinder", tint = 0x4a3324 }
+Collider = { shape = "cylinder", w = 1, h = 1 }
+
+[glass_c]
+Transform = { x = 9.5, y = 3.05, z = -11, sx = 0.34, sy = 0.4, sz = 0.34 }
+Mesh = { file = "box", tint = 0x3a2a18 }
+Emission = { color = 0xff9a30, strength = 0 }
+Lamp = {}
+
+[light_c]
+Transform = { x = 9.5, y = 3.1, z = -10.6 }
+Light = { kind = "point", color = 0xffb060, energy = 5, range = 13, night = true }
+
+# The light inside the open shed and at the mill's door.
+[shed_light]
+Transform = { x = -3.5, y = 2.4, z = -16 }
+Light = { kind = "point", color = 0xffa040, energy = 6, range = 12, night = true }
+
+[mill_light]
+Transform = { x = 16.2, y = 4.2, z = -21.2 }
+Light = { kind = "point", color = 0xffb060, energy = 4, range = 9, night = true }
+
+# Fireflies over the grass by the log and the well, let go by day.luau at dusk.
+[flies_a]
+Transform = { x = -3, y = 0.8, z = 26 }
+Emitter = { life = 4, speed = 0.5, spread = 180, gravity = 0.03, size = 0.07, size_end = 0.02, color = 0xd8ff60, color_end = 0x182400, seed = 3 }
+
+[flies_b]
+Transform = { x = 6, y = 0.9, z = 22 }
+Emitter = { life = 4, speed = 0.5, spread = 180, gravity = 0.03, size = 0.07, size_end = 0.02, color = 0xd8ff60, color_end = 0x182400, seed = 5 }

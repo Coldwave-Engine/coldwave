@@ -1,0 +1,56 @@
+//! Interior fog: no sky, sun or ambient contribution. Lowest entity wins, like Sky.
+use frost_core::{ComponentId, Schema, Value, World};
+
+pub(crate) fn schema() -> Schema {
+    Schema::new("Fog").color("color", 0).field("density", Value::F32(0.0))
+}
+
+pub(crate) fn read(world: &World, fog: ComponentId) -> Option<[f32; 4]> {
+    let (row, _) = world.entities(fog).enumerate().min_by_key(|(_, entity)| entity.index())?;
+    let density = world.column_f32(fog, "density")?[row];
+    if !density.is_finite() || density <= 0.0 {
+        return None;
+    }
+    let color = world.column_i32(fog, "color")?[row] as u32;
+    let channel = |shift: u32| ((color >> shift) & 255_u32) as f32 / 255.0;
+    Some([channel(16), channel(8), channel(0), density])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use frost_gfx::Camera;
+
+    #[test]
+    fn lowest_fog_wins_and_sky_suppresses_it_even_when_sky_has_no_haze() {
+        let mut world = World::new();
+        let mut renderer = crate::Renderer::in_space(&mut world, false, frost_core::Space::Three).unwrap();
+        let fog = world.component("Fog").unwrap();
+        let a = world.spawn();
+        let b = world.spawn();
+        // Rows are deliberately in the opposite order to entities.
+        for (entity, density) in [(b, 0.5), (a, 0.058)] {
+            world.insert(entity, fog).unwrap();
+            world.set(entity, fog, "color", Value::I32(0x336699)).unwrap();
+            world.set(entity, fog, "density", Value::F32(density)).unwrap();
+        }
+        let camera = Camera::pixels(64.0, 64.0);
+        let view = renderer.frame_lighting(&world, camera).unwrap();
+        assert_eq!(view.fog, Some([0.2, 0.4, 0.6, 0.058]));
+        assert!(view.sky.is_none() && view.haze.is_none());
+        assert_eq!(view.sun_color, [0.0; 3]);
+        assert_eq!(view.ambient, [0.0; 3]);
+        world.set(a, fog, "density", Value::F32(0.0)).unwrap();
+        assert!(renderer.frame_lighting(&world, camera).unwrap().fog.is_none());
+        world.set(a, fog, "density", Value::F32(0.058)).unwrap();
+        let sky = world.component("Sky").unwrap();
+        let day = world.spawn();
+        world.insert(day, sky).unwrap();
+        let view = renderer.frame_lighting(&world, camera).unwrap();
+        assert!(view.sky.is_some() && view.haze.is_none() && view.fog.is_none());
+        world.set(day, sky, "haze_far", Value::F32(20.0)).unwrap();
+        let view = renderer.frame_lighting(&world, camera).unwrap();
+        assert_eq!(view.haze, Some([0.0, 20.0]));
+        assert!(view.fog.is_none());
+    }
+}

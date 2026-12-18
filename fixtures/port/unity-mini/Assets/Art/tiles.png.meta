@@ -1,0 +1,33 @@
+fileFormatVersion: 2
+guid: 1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a02
+TextureImporter:
+  serializedVersion: 13
+  spriteMode: 2
+  spritePixelsToUnits: 16
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: tiles_ground
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 16
+        height: 16
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      internalID: 1001
+    - serializedVersion: 2
+      name: tiles_crate
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+        width: 16
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      internalID: 1002

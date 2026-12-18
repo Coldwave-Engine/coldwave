@@ -1,0 +1,8 @@
+[post]
+Transform = { x = 7.0, y = 1.0 }
+Text = { text = "SECOND" }
+[tree]
+Transform = { x = 9.0, y = 4.0 }
+Mark = { n = 8.0 }
+[well]
+Transform = { x = 2.0, y = 8.0 }

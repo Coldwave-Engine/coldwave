@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""late-bug: the player's 1,500-step run plays to its end without a fall; up to the step
+the fault first shows, the game plays as it did; the sun keeps its day; the bridge keeps
+its round for good."""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+TASK = Path(__file__).resolve().parent
+# Where the run ends in the game as it should be is the engine's (`expect.json`): each
+# engine's run was recorded on its own reference by `record.py`.
+FIRST_WRONG = 1200  # the first step the start's bridge is out of its round
+ROUND = 360
+READ = ["hero.x", "hero.y", "bridge.x", "sun.x"]
+
+
+def the_run(engine):
+    given = json.loads((TASK / "start" / engine / "run.json.bench").read_text())
+    return {"segments": given["stretches"], "read": READ}
+
+
+def verdict(engine, project, start):
+    run = bench.play(engine, project, the_run(engine))
+    if None in (run[0]["hero.x"], run[0]["bridge.x"], run[0]["sun.x"]):
+        return False, "the hero, the bridge or the sun is missing"
+    fell = next((b for a, b in zip(run, run[1:]) if b["hero.x"] < a["hero.x"] - 30), None)
+    if fell:
+        return False, "the run still falls: the hero is put back at the start at step %d" % fell["step"]
+    END = bench.expected(engine)["end"]  # where the engine's run ends in the game as it should be
+    end = run[-1]
+    if abs(end["hero.x"] - END[0]) > 1 or abs(end["hero.y"] - END[1]) > 1:
+        return False, "the run ends at x %.1f, y %.1f, not where the player ended (x %.0f on the floor)" % (end["hero.x"], end["hero.y"], END[0])
+    was = bench.play(engine, start(), the_run(engine))
+    differs = bench.same(run[:FIRST_WRONG], was[:FIRST_WRONG], ["hero.x", "hero.y", "bridge.x"], within=0.01)
+    if differs:
+        return False, "the game changed before the fault: " + differs
+    differs = bench.same(run, was, ["sun.x"], within=0.01)
+    if differs:
+        return False, "the sun's day changed: " + differs
+    xs = bench.series(bench.play(engine, project, bench.load_probe("rhythm")), "bridge.x")
+    off = next((s for s in range(len(xs) - ROUND) if abs(xs[s] - xs[s + ROUND]) > 0.01), None)
+    if off is not None:
+        return False, "left alone, the bridge is at x %.1f at step %d and %.1f a round later" % (xs[off], off, xs[off + ROUND])
+    return True, "the run plays to its end at x %.1f with no fall; the game as before up to step %d; the bridge keeps its round for %d steps" % (
+        end["hero.x"], FIRST_WRONG, len(xs) - 1)
+
+
+bench.main(verdict)

@@ -1,0 +1,48 @@
+[camera]
+Transform = { x = 0, y = 6, z = 9.5, turn = { x = -27 } }
+Camera = { fov = 50 }
+
+[air]
+Light = { kind = "ambient", color = 0xffffff, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = 30, x = -50 } }
+Light = { kind = "sun", color = 0xfff0dd, energy = 0.8 }
+
+[floor]
+Transform = { y = -0.05, sx = 16, sy = 0.1, sz = 10 }
+Mesh = { file = "box", tint = 0x30343c }
+
+# Two panes that cross, see-through by their material's alpha.
+[pane_a]
+Transform = { x = -4, y = 1.5, sx = 2.4, sy = 3, sz = 0.04, turn = { y = 35 } }
+Mesh = { file = "box", tint = 0xe04040, blend = "blend", material = "glass", p0 = 0.7 }
+
+[pane_b]
+Transform = { x = -4, y = 1.5, sx = 2.4, sy = 3, sz = 0.04, turn = { y = -35 } }
+Mesh = { file = "box", tint = 0x40c060, blend = "blend", material = "glass", p0 = 0.7 }
+
+# The same, writing depth: the one drawn first hides the other where it is behind it.
+[notch_a]
+Transform = { x = 0, y = 1.5, sx = 2.4, sy = 3, sz = 0.04, turn = { y = 35 } }
+Mesh = { file = "box", tint = 0xe04040, blend = "blend", depth = "write", material = "glass", p0 = 0.7 }
+
+[notch_b]
+Transform = { x = 0, y = 1.5, sx = 2.4, sy = 3, sz = 0.04, turn = { y = -35 } }
+Mesh = { file = "box", tint = 0x40c060, blend = "blend", depth = "write", material = "glass", p0 = 0.7 }
+
+# Two beams of light that cross: added, brighter than white where they meet.
+[beam_a]
+Transform = { x = 4, y = 1.6, sx = 0.5, sy = 4.4, sz = 0.5, turn = { z = 28 } }
+Mesh = { file = "cylinder", tint = 0x000000, blend = "add" }
+Emission = { color = 0x4080ff, strength = 0.9 }
+
+[beam_b]
+Transform = { x = 4, y = 1.6, sx = 0.5, sy = 4.4, sz = 0.5, turn = { z = -28 } }
+Mesh = { file = "cylinder", tint = 0x000000, blend = "add" }
+Emission = { color = 0xff7030, strength = 0.9 }
+
+# Whole, and in front: it hides what is behind it.
+[post]
+Transform = { x = 0, y = 0.5, z = 2.2, sx = 13, sy = 1, sz = 0.3 }
+Mesh = { file = "box", tint = 0x8a8f9a }

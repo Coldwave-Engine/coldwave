@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Fusion against .NET, route by route: `scripts/fusion-bench` (benches/fusion/README.md).
+
+Each game is exported twice (Fusion's machine code; .NET ahead of time) and played by
+`frost bench`, with the .NET runtime's own compiler as the third route. A kernel is one
+script, played as a game of its own (the benchmark game with that script alone), so
+`frost bench`'s `csharp` span is the kernel: the engine's clock around the script's whole
+step (lending, copies and the write-back with it), the same on every route. The step alone, through the door, is timed from a tape of the exported game
+(`FROST_FUSION_TAPE`, `tests/fusion_oracle/replay.c`): on this processor, as x86-64 under
+Rosetta, and in node as the module a page runs. Medians of `--rounds` processes, the
+routes taken in turn. Nothing is downloaded.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument('--rounds', type=int, default=5, help='processes a route (default 5)')
+p.add_argument('--steps', type=int, default=240, help='steps a process (default 240, the first 30 not counted)')
+p.add_argument('--out', default='target/fusion-bench', help='where exports, tapes and results.json go')
+p.add_argument('--game', action='append', default=[], help='another game.toml (also: FROST_BENCH_GAME)')
+p.add_argument('--only', help='measure only the routes named, comma between: jit,aot,fusion,door,x86,node,ceiling')
+p.add_argument('--most-load', type=float, default=8.0, help='the load average above which a table is marked ROUGH')
+p.add_argument('--threads', type=int, default=1, help="the door's and x86's threads for a loop's chunks (default 1)")
+p.add_argument('--no-build', action='store_true', help='use target/release/frost as it is')
+a = p.parse_args()
+routes = set((a.only or 'jit,aot,fusion,door,x86,node,ceiling').split(','))
+os.environ.update(CARGO_NET_OFFLINE='true')
+os.environ.pop('DOTNET_ROOT', None)
+os.environ.setdefault('FROST_CACHE', str(root / 'target/frost-cache'))
+out = (root / a.out).resolve()
+out.mkdir(parents=True, exist_ok=True)
+frost = root / 'target/release/frost'
+oracle = root / 'crates/frost_script/tests/fusion_oracle'
+
+
+def run(args, **more):
+    return subprocess.run([str(x) for x in args], check=True, text=True, **more)
+
+
+def said(args, env=None):
+    """What a command printed, on both streams; None when it failed."""
+    done = subprocess.run([str(x) for x in args], text=True, capture_output=True, env=env)
+    return done.stdout + done.stderr if done.returncode == 0 else None
+
+
+if not a.no_build:
+    run(['nice', '-n', '10', 'cargo', 'build', '--offline', '-j', '6', '--release', '-p', 'frost_cli', '--features', 'dotnet'])
+
+# The kernels: the benchmark game once a script, each a game of its own under `out`.
+source = root / 'benches/fusion'
+kernels = re.findall(r'"([^"]+\.cs)"', (source / 'game.toml').read_text())
+games = []
+for kernel in kernels:
+    folder = out / 'src' / kernel[:-3]
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.copytree(source, folder, ignore=shutil.ignore_patterns('*.md', '*.mjs'))
+    project = folder / 'game.toml'
+    project.write_text(re.sub(r'scripts = \[.*\]', f'scripts = ["setup.luau", "{kernel}"]', project.read_text()))
+    games.append((kernel, project))
+outside = [Path(g).resolve() for g in a.game]
+if os.environ.get('FROST_BENCH_GAME'):
+    outside.append(Path(os.environ['FROST_BENCH_GAME']).resolve())
+# A game outside the repository is never named: it is `game 1`, `game 2`.
+games += [(f'game {at + 1}', game) for at, game in enumerate(outside)]
+rosetta = subprocess.run(['arch', '-x86_64', '/usr/bin/true'], capture_output=True).returncode == 0
+machine = (root / 'crates/frost_script/src/csharp/machine.rs').read_text()
+flags = re.search(r'pub const FLAGS: \[&str; \d+\] = \[(.*?)\];', machine, re.S)
+flags = re.findall(r'"([^"]+)"', flags.group(1))
+# Apple's clang keeps a function whole in the export (`WHOLE` in machine.rs): so here.
+if 'Apple clang' in subprocess.run(['cc', '--version'], capture_output=True, text=True).stdout:
+    flags += re.findall(r'"([^"]+)"', re.search(r'const WHOLE: \[&str; \d+\] = \[(.*?)\];', machine).group(1))
+results = {'load_before': os.getloadavg()[0], 'rounds': a.rounds, 'steps': a.steps, 'games': {}}
+
+
+def bench(game):
+    line = said([frost, 'bench', '--json', '--steps', a.steps, game])
+    if line is None:
+        return None
+    report = json.loads(line[line.index('{'):])['games'][0]
+    spans = {row['name']: row['median'] for row in report['spans_ms']}
+    return {'checksum': report['world_checksum'], 'load': report['load_average'], 'spans': spans}
+
+
+for name, game in games:
+    work = out / name.replace(' ', '-')
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    kept = {'sizes': {}, 'runs': {}, 'notes': []}
+    exported = {}
+    for route, native in (('fusion', '1'), ('aot', '0')):
+        if route not in routes and not (route == 'fusion' and routes & {'door', 'x86', 'node'}):
+            continue
+        # The C kept in a folder of this run's: the cache's is any export's on the machine.
+        told = said([frost, 'export', 'desktop', game, '--files', 'loose', '--out', work / route],
+                    env={**os.environ, 'FROST_FUSION_NATIVE': native, 'FROST_FUSION_C': str(work / 'kept-c')})
+        if told is None:
+            kept['notes'].append(f'{route}: the export failed, not run')
+            continue
+        # Loose, its project file is `game/game.toml`, whatever the game's own is called:
+        # `frost run` and `frost bench` read a game's files, never a pack.
+        exported[route] = work / route / 'game' / 'game.toml'
+        for library in (work / route / 'game' / 'csharp').glob('*'):
+            if library.suffix in ('.dylib', '.so'):
+                kept['sizes'][f'{route} {library.name}'] = library.stat().st_size
+        found = re.search(r'from a module of ([\d,]+) bytes with (\d+) widened loops', told)
+        if route == 'fusion' and found:
+            kept['sizes']['fusion module'] = int(found.group(1).replace(',', ''))
+            kept['widened'] = int(found.group(2))
+            c = re.search(r'kept in (\S+)', told)
+            if c:
+                shutil.copytree(c.group(1), work / 'c')
+    places = {'jit': game, **exported}
+    for _ in range(a.rounds):
+        for route in ('jit', 'aot', 'fusion'):
+            if route in routes and route in places:
+                one = bench(places[route])
+                if one is None:
+                    kept['notes'].append(f'{route}: `frost bench` failed, not run')
+                    places.pop(route)
+                    continue
+                kept['runs'].setdefault(route, []).append(one)
+    # The step alone, from a tape of the exported game's own calls.
+    tape, c = work / 'tape.bin', work / 'c'
+    if routes & {'door', 'x86', 'node'} and 'fusion' in exported and c.is_dir():
+        done = subprocess.run([str(frost), 'run', '--headless', '--steps', '12', str(exported['fusion'])],
+                              env={**os.environ, 'FROST_FUSION_TAPE': str(tape)}, capture_output=True, text=True)
+        descriptions = sorted((exported['fusion'].parent).glob('*.cs'))
+        # A tape's steps past the scripts' own are the door's (static fields handed out to
+        # be kept): the player's work, not the kernel's.
+        own = len(descriptions)
+        for route, arch in (('door', []), ('x86', ['-arch', 'x86_64'])):
+            if route not in routes or done.returncode != 0 or not tape.is_file():
+                continue
+            if route == 'x86' and not rosetta:
+                kept['notes'].append('x86: Rosetta is not installed, not run')
+                continue
+            library, replay = work / f'{route}.dylib', work / f'replay-{route}'
+            header = (c / 'game.h').read_text()
+            asks = ['-DFROST_FUSION_ENGINE'] if 'w2c_engine_call' in header else []
+            asks += ['-DFROST_FUSION_CHUNKS'] if 'w2c_env_chunks' in header else []
+            made = subprocess.run(['cc', *arch, *flags, *asks, '-shared', '-I.', 'game.c', 'door.c', '-o', str(library)], cwd=c, capture_output=True, text=True)
+            tool = subprocess.run(['cc', *arch, '-O2', str(oracle / 'replay.c'), '-o', str(replay)], capture_output=True, text=True)
+            if made.returncode or tool.returncode:
+                kept['notes'].append(f'{route}: the C did not compile, not run')
+                continue
+            kept['sizes'][f'{route} library'] = library.stat().st_size
+            for _ in range(a.rounds):
+                ran = subprocess.run([str(replay), str(library), str(tape), '8', str(a.threads)], capture_output=True, text=True)
+                times = {int(m.group(1)): int(m.group(2)) / 1e6 for m in re.finditer(r'script (\d+): (\d+) ns', ran.stdout) if int(m.group(1)) < own}
+                if ran.returncode != 0 and 'w2c_engine_call' in header:
+                    kept['notes'].append(f'{route}: the step asks the engine, which a tape cannot answer; not run')
+                    break
+                kept['runs'].setdefault(route, []).append({'scripts': times, 'same': ran.returncode == 0, 'load': os.getloadavg()[0]})
+        if 'node' in routes and tape.is_file() and shutil.which('node') and (c / 'game.wasm').is_file():
+            for _ in range(a.rounds):
+                ran = subprocess.run(['node', str(root / 'benches/fusion/replay.mjs'), str(c / 'game.wasm'), str(tape), '8'], capture_output=True, text=True)
+                if ran.returncode != 0:
+                    kept['notes'].append('node: the module did not replay the tape to the same bytes, not run: ' + ran.stderr.strip()[:200])
+                    break
+                times = {int(m.group(1)): int(m.group(2)) / 1e6 for m in re.finditer(r'script (\d+): (\d+) ns', ran.stdout) if int(m.group(1)) < own}
+                kept['runs'].setdefault('node', []).append({'scripts': times, 'same': True, 'load': os.getloadavg()[0]})
+    results['games'][name] = kept
+
+# The ceiling: each kernel by hand in plain C (`benches/fusion/ceiling.c`), clang at -O3 for
+# this processor, with no fast-math and no fused multiply-add, on the same rows.
+if 'ceiling' in routes:
+    ceiling = out / 'ceiling'
+    made = subprocess.run(['cc', '-O3', '-ffp-contract=off', '-fno-fast-math', str(source / 'ceiling.c'), '-o', str(ceiling)],
+                          capture_output=True, text=True)
+    count = re.search(r'count = \{ value = (\d+)', (source / 'game.toml').read_text()).group(1)
+    for name, kept in results['games'].items():
+        if made.returncode or not name.endswith('.cs'):
+            continue
+        for _ in range(a.rounds):
+            ran = said([ceiling, name[:-3], count, a.steps])
+            if ran is None:
+                kept['notes'].append('ceiling: did not run')
+                break
+            took = int(re.search(r': (\d+) ns a step', ran).group(1)) / 1e6
+            kept['runs'].setdefault('ceiling', []).append({'scripts': {0: took}, 'load': os.getloadavg()[0]})
+
+results['load_after'] = os.getloadavg()[0]
+(out / 'results.json').write_text(json.dumps(results, indent=1) + '\n')
+
+# The table: a row a game (a kernel), a column a route; milliseconds a step, the median of
+# the rounds. Through the engine it is the `csharp` span; from a tape, the step alone,
+# every C# script of the game added up.
+load = max(results['load_before'], results['load_after'])
+print(f"\nLoad average {results['load_before']:.1f} before, {results['load_after']:.1f} after"
+      + (f': ROUGH (over {a.most_load:g})' if load > a.most_load else '') + f"; {a.rounds} rounds of {a.steps} steps.")
+names = {'jit': '.NET runtime (JIT)', 'aot': '.NET ahead of time', 'fusion': 'Fusion native', 'door': 'Fusion, the step alone',
+         'x86': 'Fusion x86-64 (Rosetta), the step alone', 'node': 'Fusion in node (V8), the step alone',
+         'ceiling': 'plain C, clang -O3 (the ceiling)'}
+order = [r for r in names if any(r in kept['runs'] for kept in results['games'].values())]
+# Of Fusion through the engine, how much is the machine code and how much the player's copies.
+inside = any('fusion.native' in run['spans'] for kept in results['games'].values() for run in kept['runs'].get('fusion', []))
+print('\n| ms a step | ' + ' | '.join(names[r] + (' (of which its machine code)' if r == 'fusion' and inside else '') for r in order)
+      + ' | Fusion module, library; .NET library (bytes) | loops four rows at a time |')
+print('| --- |' + ' ---: |' * (len(order) + 2))
+notes = []
+for name, kept in results['games'].items():
+    cells = []
+    for route in order:
+        runs = kept['runs'].get(route, [])
+        if not runs:
+            cells.append('')
+        elif 'spans' in runs[0]:
+            # .NET's scripts are the `csharp` span; Fusion's, `fusion` (its copies with it).
+            cells.append(f"{statistics.median(run['spans'].get('csharp', 0.0) + run['spans'].get('fusion', 0.0) for run in runs):.4f}")
+        else:
+            cells.append(f"{statistics.median(sum(run['scripts'].values()) for run in runs):.4f}")
+        if route == 'fusion' and inside and runs:
+            cells[-1] += f" ({statistics.median(run['spans'].get('fusion.native', 0.0) for run in runs):.4f})"
+    sums = {r: sorted({run['checksum'] for run in kept['runs'][r]}) for r in ('jit', 'aot', 'fusion') if r in kept['runs']}
+    if len({tuple(v) for v in sums.values()}) > 1:
+        notes.append(f'{name}: THE ROUTES END ON DIFFERENT WORLDS: {sums}')
+    if any(not run.get('same', True) for runs in kept['runs'].values() for run in runs):
+        notes.append(f'{name}: A REPLAY LEFT OTHER BYTES THAN THE TAPE')
+    sizes = kept['sizes']
+    size = ', '.join(f"{sizes[key]:,}" if key in sizes else '?' for key in ('fusion module', 'fusion fusion.dylib')) \
+        + '; ' + (f"{sizes['aot scripts.dylib']:,}" if 'aot scripts.dylib' in sizes else '?')
+    print(f"| {name} | " + ' | '.join(cells) + f" | {size} | {kept.get('widened', '')} |")
+    notes += [f'{name}: {note}' for note in dict.fromkeys(kept['notes'])]
+for note in notes:
+    print(f'- {note}')
+# Each route against the ceiling: 1.00x is as fast as optimised C; 2.00x takes twice as long.
+if any('ceiling' in kept['runs'] for kept in results['games'].values()):
+    against = [r for r in order if r != 'ceiling']
+    print('\n| times the ceiling | ' + ' | '.join(names[r] for r in against) + ' |')
+    print('| --- |' + ' ---: |' * len(against))
+    for name, kept in results['games'].items():
+        if 'ceiling' not in kept['runs']:
+            continue
+        top = statistics.median(sum(run['scripts'].values()) for run in kept['runs']['ceiling'])
+        cells = []
+        for route in against:
+            runs = kept['runs'].get(route, [])
+            if not runs or not top:
+                cells.append('')
+                continue
+            took = statistics.median(run['spans'].get('csharp', 0.0) + run['spans'].get('fusion', 0.0) if 'spans' in run
+                                     else sum(run['scripts'].values()) for run in runs)
+            cells.append(f'{took / top:.2f}x')
+        print(f'| {name} | ' + ' | '.join(cells) + ' |')
+    print('\nThe ceiling\'s sine and cosine are the system\'s, not musl\'s; it checks no bound.')
+print(f'\nRaw numbers: {out / "results.json"}')

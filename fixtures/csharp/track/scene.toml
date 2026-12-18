@@ -1,0 +1,39 @@
+# The track fixture's one scene, in metres. The road and the tether are meshes the script
+# builds (track.luau): `Mesh.file` names each by the name the script gave it.
+
+[camera]
+Transform = { x = 0, y = 10, z = 32, turn = { x = -18 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 15.5, turn = -40 }
+
+[tally]
+Tally = {}
+
+# The road: its triangles are drawn, and they are its collider.
+[road]
+Transform = {}
+Mesh = { file = "road" }
+Collider = { shape = "mesh" }
+
+# The post the tether is tied to, and the tether, a ribbon written again every step.
+[post]
+Transform = { x = -28, y = 1.5, z = -6, sx = 0.3, sy = 3, sz = 0.3 }
+Mesh = { file = "box", tint = 0x8a6a4a }
+
+[tether]
+Transform = {}
+Mesh = { file = "tether", tint = 0xffd040 }
+
+[car]
+Transform = { x = -24, y = 0.9, turn = { y = 90 } }
+Collider = { w = 1.8, h = 0.6, d = 4, density = 280 }
+Body = {}
+Vehicle = {}
+
+# The car's body as drawn: a box the collider's size, under the car.
+[body]
+Transform = { y = -0.3, sx = 1.8, sy = 0.6, sz = 4 }
+Parent = { of = "car" }
+Mesh = { file = "box", tint = 0xff004d }

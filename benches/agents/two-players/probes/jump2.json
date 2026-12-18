@@ -1,0 +1,20 @@
+{
+ "segments": [
+  {
+   "steps": 30
+  },
+  {
+   "steps": 1,
+   "input": {
+    "jump2": 1
+   }
+  },
+  {
+   "steps": 89
+  }
+ ],
+ "read": [
+  "hero.y",
+  "hero2.y"
+ ]
+}

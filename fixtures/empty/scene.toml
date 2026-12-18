@@ -1,0 +1,7 @@
+# The empty game: a scene with nothing in it, no scripts, no input.
+#
+# It is what the size budgets for an "empty game" are measured on. Exported for the web
+# it carries the engine, the renderer and the page, and no script host:
+#
+#   frost export web fixtures/empty/scene.toml --out DIR
+#   frost budgets --web DIR

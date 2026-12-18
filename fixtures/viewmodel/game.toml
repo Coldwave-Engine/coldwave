@@ -1,0 +1,51 @@
+# A view model (`ViewModel`): first-person arms and a pistol under the eye
+# at their true size, drawn over the world with a field of view of their own (55 degrees,
+# whatever the world's), lit by the world's sun, sky and lamp and shaded by its shadows, and
+# never reaching into a wall. The script walks a tour by the step (no input): to a wall
+# nose first, along it at an angle, into a corner and looking down, back to the middle with
+# the world's field of view at 100 and then 60 (the arms keep their shape), through a pane
+# of glass, and fires (the flash blooms). `crates/frost_remote/tests/viewmodel.rs` holds
+# that no wall or corner is ever drawn in front of the rig. The art is the mannequin's
+# (CC0; each file's source note beside it, `art/CC0-LICENSE.txt`).
+#
+#   frost run --headless --steps 620 --shot wall.png fixtures/viewmodel/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["tour.luau"]
+shots = [
+    { name = "middle", step = 40 },
+    { name = "wall", step = 160 },
+    { name = "angled", step = 220 },
+    { name = "corner", step = 330 },
+    { name = "down", step = 380 },
+    { name = "wide", step = 450 },
+    { name = "narrow", step = 500 },
+    { name = "glass", step = 540 },
+    { name = "fire", step = 582 },
+]
+replay = { steps = 600, checksum = "8d8f793f32dbaec6", engine = "0.5.0 r524" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "490219642a55e01f"], [512, "914d7ad90b573001"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 5314], [512, 12345], [600, 14635],
+]
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8
+
+[poses]
+FP_Fire = { seconds = 0.3, loop = false }
+Fire = { seconds = 0.2, loop = false }
+
+# Four samples a pixel, soft shade where things meet, and a bloom the flash shows in.
+[render]
+msaa = 4
+ao = { radius = 1.0, strength = 0.8 }
+bloom = { threshold = 0.9, strength = 1 }

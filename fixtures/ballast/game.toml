@@ -1,0 +1,144 @@
+# Ballast: a physics puzzle in three rooms, and the template that starts from physics.
+# Room 1: push the crate onto the floor switch to start the lift, ride it to the ledge,
+# tread on the second switch to drop a weight on the seesaw, and walk up it to the door.
+# Room 2: push the cart to the bank and climb from it, go up through the gratings to
+# the switch that lets the chain go, and cross the drawbridge it held up. Room 3: push
+# the shield ahead of you against the darts, climb from it, and ride the platform over.
+# Left and Right (or A and D) to walk; Space (or Up, or W) to jump; Down (or S) to drop
+# through a grating; R to start the room again; Escape (or P) for the pause menu. Do not
+# stand under the lift.
+#
+#   frost dev fixtures/ballast/game.toml
+#   frost run --headless --steps 600 --shot ballast.png fixtures/ballast/game.toml
+#   frost check fixtures/ballast/game.toml
+#
+# Everything that moves is the physics': the hero is a `Mover`; the crates, the cart, the
+# chain and the darts are bodies; the lift, the hatch and the platform are kinematic
+# bodies; the seesaw, the drawbridge, the cart's wheels and the chain are held by
+# `Joint`s; the switches, the pits and the doors are sensors. main.luau is the rules,
+# room1.toml to room3.toml are the rooms (each starts from common.toml), kit.luau is a
+# library of helpers to copy and change, and the pictures and sounds are made by
+# art/make.py and sounds/make.py.
+
+# The game's name, on its window and its exported program, and what its saves are kept
+# under on a player's machine (`frost new` makes the id from the new game's folder name).
+title = "Ballast"
+id = "com.example.ballast"
+
+scene = "room1.toml"
+scenes = ["room2.toml", "room3.toml"]
+scripts = ["main.luau"]
+libraries = ["kit.luau"]
+# The rooms name the pictures their sprites show; this is what only the script shows.
+images = ["art/things.png"]
+sounds = [
+    "sounds/jump.wav",
+    "sounds/land.wav",
+    "sounds/switch.wav",
+    "sounds/motor.wav",
+    "sounds/thud.wav",
+    "sounds/snap.wav",
+    "sounds/dart.wav",
+    "sounds/clang.wav",
+    "sounds/hurt.wav",
+    "sounds/door.wav",
+    "sounds/win.wav",
+    "sounds/theme.wav",
+]
+seed = 1
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+# `chain` has the physics drawn over it: what collides, and every joint of the chain.
+# `pause` is the pause menu, 20 steps into the 40 the recorded game holds still for.
+shots = [
+    { name = "title", step = 30 },
+    { name = "lift", step = 470 },
+    { name = "seesaw", step = 770 },
+    { name = "pause", step = 880 },
+    { name = "cart", step = 940 },
+    { name = "chain", step = 1005, overlay = "physics" },
+    { name = "bridge", step = 1180 },
+    { name = "darts", step = 1430 },
+    { name = "platform", step = 1730 },
+    { name = "out", step = 2009 },
+]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 2009, checksum = "f05c66b028d35c28", engine = "0.0.1 r500" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "dd767043074cc506"], [512, "343f52a629b68b43"], [768, "a0128cbf4f776d63"],
+    [815, "d4a6800f3065a118"], [1024, "1c8f1ef2cdef2228"], [1280, "5e95b16401da57bd"],
+    [1333, "59aefa1c11b79249"], [1536, "c217d6f4b5b91c5a"], [1792, "44d2fac9aee1d250"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 99338], [512, 199437], [768, 302144], [815, 320778],
+    [1024, 387684], [1280, 487273], [1333, 507471], [1536, 588501],
+    [1792, 692013], [2009, 777580],
+]
+
+[window]
+size = [960, 540]
+background = 0x15171c
+filter = "nearest"
+
+# What is bright glows a little: the doors, the lamps, the sea light, sparks. glow.toml
+# is the engine's own bloom written out as a frame graph, to copy and change.
+[render]
+# The bloom, in whole numbers (bloom.wgsl), so the picture is the same to the byte
+# natively and in both web builds: what is brighter than the threshold, kept at a quarter
+# of the frame, softened across and down, and added back over it.
+targets = { scene = {}, kept = { size = "frame/4" }, wide = { size = "frame/4" }, soft = { size = "frame/4" } }
+effects = { bloom = { file = "bloom.wgsl", reads = 2 } }
+passes = [
+    { name = "world", draw = "layers", into = "scene" },
+    { name = "bright", effect = "bloom", read = ["scene", "scene"], into = "kept", threshold = 0.5 },
+    { name = "across", effect = "bloom", read = ["kept", "kept"], into = "wide", threshold = -1 },
+    { name = "down", effect = "bloom", read = ["wide", "wide"], into = "soft", threshold = -2 },
+    { name = "bloom", effect = "bloom", read = ["scene", "soft"], threshold = -3, strength = 1 },
+]
+
+[components]
+# What a test, an editor or a bot reads over the protocol; main.luau writes it every step.
+# `mode` is "title", "play", "pause" or "win"; `a`, `b` and `c` are whether each switch is
+# down.
+Game = { mode = "", room = 1, steps = 0, falls = 0, a = false, b = false, c = false }
+# What each kind of thing is. They hold nothing: an editor groups the rooms' entities by
+# them, and a test counts darts with one.
+Hero = {}
+Crate = {}
+Dart = {}
+Speck = {}
+
+[input]
+actions = ["move", "jump", "down", "restart", "pause", "menu", "accept", "point_x", "point_y", "click"]
+# The pointer's place, so a click (or a tap) on a button of the pause menu uses it.
+pointer = { x = "point_x", y = "point_y" }
+# A whole game from the title to the last door, played by tools/bot.py over the protocol:
+# `FROST=path/to/frost python3 tools/bot.py` plays it again and writes this file.
+recording = "run.toml"
+
+[input.keys]
+move = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }, "PadLeftX"]
+jump = ["Space", "Up", "W", "PadA"]
+down = ["Down", "S", "PadB"]
+restart = ["R", "PadY"]
+pause = ["Escape", "P", "PadStart"]
+# The pause menu's own: up and down its buttons, and the one that uses a button.
+menu = [{ negative = "Down", positive = "Up" }, { negative = "S", positive = "W" }, "PadLeftY"]
+accept = ["Enter", "Space", "PadA"]
+click = "MouseLeft"
+
+# The pause menu (common.toml) is driven by these. The key that opens it goes back out.
+[ui]
+y = "menu"
+accept = "accept"
+press = "click"
+back = "pause"
+start = "resume"
+
+[ui.theme]
+normal = 0x566a8a
+focus = 0xfbe6b8
+pressed = 0xffffff

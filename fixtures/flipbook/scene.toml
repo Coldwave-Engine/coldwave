@@ -1,0 +1,51 @@
+# Four figures on one line of feet, each playing a clip; one turned and grown; the banner
+# from its own file over the same banner from the atlas; and a pole.
+
+[runner]
+Transform = { x = 40, y = 70 }
+Sprite = { image = "art/hero.atlas.toml", frame = "run_0", layer = 1 }
+Scale = { x = 2, y = 2 }
+Clip = { name = "run" }
+
+[backwards]
+Transform = { x = 80, y = 70 }
+Sprite = { image = "art/hero.atlas.toml", frame = "run_5", flip_x = true, layer = 1 }
+Scale = { x = 2, y = 2 }
+Clip = { name = "back" }
+
+[waver]
+Transform = { x = 120, y = 70 }
+Sprite = { image = "art/hero.atlas.toml", frame = "wave_0", layer = 1 }
+Scale = { x = 2, y = 2 }
+Clip = { name = "wave" }
+
+[greeter]
+Transform = { x = 160, y = 70 }
+Sprite = { image = "art/hero.atlas.toml", frame = "wave_0", layer = 1 }
+Scale = { x = 2, y = 2 }
+Clip = { name = "hello" }
+
+[tumbler]
+Transform = { x = 200, y = 70 }
+Sprite = { image = "art/hero.atlas.toml", frame = "run_4", layer = 1 }
+Rotation = { angle = 90 }
+Scale = { x = 1.5, y = 1.5 }
+
+[banner_file]
+Transform = { x = 60, y = 112 }
+Sprite = { image = "art/hero/banner.png", layer = 2 }
+
+[banner_atlas]
+Transform = { x = 120, y = 112 }
+Sprite = { image = "art/hero.atlas.toml", frame = "banner", layer = 2 }
+
+[banner_flipped]
+Transform = { x = 180, y = 112 }
+Sprite = { image = "art/hero.atlas.toml", frame = "banner", flip_y = true, w = 72, h = 18, layer = 2 }
+
+[pole]
+Transform = { x = 225, y = 30 }
+Sprite = { image = "art/hero.atlas.toml", frame = "pole", layer = 1 }
+
+[ears]
+Heard = {}

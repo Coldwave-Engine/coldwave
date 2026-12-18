@@ -1,0 +1,23 @@
+# A pictured sky seen at its own size. `Sky.picture` is an equirectangular picture, 2048
+# by 1024 here; what is seen of it is kept in a square 512 texels a side (the default of
+# `[render.sky] size`), so the towers on its horizon and its small stars are in the frame.
+# coarse.toml is the same game with `size = 64`, as every pictured sky was drawn before:
+# the towers are a smear. The light the sky gives the ball and the floor is worked out
+# from 64 texels a side in both, so they are lit alike.
+#
+#   frost run --headless --steps 1 --shot sky.png fixtures/skypicture/game.toml
+
+space = "3d"
+scene = "scene.toml"
+seed = 1
+shots = [{ name = "coarse", step = 1 }]
+replay = { steps = 1, checksum = "341909064010d8bd", engine = "0.0.1 r302" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+
+[render.sky]
+size = 64

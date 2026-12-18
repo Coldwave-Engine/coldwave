@@ -1,0 +1,40 @@
+# The camera is the engine's: Follow keeps it behind the hero and in front of walls.
+[camera]
+Transform = {}
+Camera = { fov = 60, near = 0.1, far = 120 }
+Follow = { of = "hero", back = 6, up = 2.5 }
+
+# The afternoon sun, with shadows, and a haze that melts the far edge into the sky.
+[sky]
+Sky = { time = 15.5, shadows = true, reach = 30, haze = 20, haze_far = 60 }
+
+[floor]
+Transform = { y = -0.5, sx = 200, sy = 1, sz = 200 }
+Mesh = { file = "box", tint = 0x6f8a55 }
+Collider = { w = 1, h = 1, d = 1 }
+
+[crate_a]
+Transform = { x = 2, y = 0.5, z = 6 }
+Mesh = { file = "box", tint = 0xb07a45 }
+Collider = { w = 1, h = 1, d = 1 }
+
+[crate_b]
+Transform = { x = -3, y = 1, z = 9, sx = 2, sy = 2, sz = 2 }
+Mesh = { file = "box", tint = 0x9a6a3c }
+Collider = { w = 1, h = 1, d = 1 }
+
+[pillar]
+Transform = { x = 4, y = 2, z = 14, sx = 1, sy = 4, sz = 1 }
+Mesh = { file = "cylinder", tint = 0xd8d2c4 }
+Collider = { shape = "cylinder", w = 1, h = 1 }
+
+# The hero is a capsule the physics walks (Mover); what is drawn is a child of it.
+[hero]
+Transform = { y = 0.8 }
+Collider = { shape = "capsule", w = 0.6, h = 1.6 }
+Mover = { step = 0.3 }
+
+[hero_look]
+Parent = { of = "hero" }
+Transform = { sx = 0.6, sy = 0.8, sz = 0.6 }
+Mesh = { file = "capsule", tint = 0xf2364b }

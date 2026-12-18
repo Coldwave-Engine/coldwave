@@ -1,0 +1,88 @@
+# An empty game to start from. Every key a project file can hold is here: the ones this
+# game uses are set, and the rest are commented out with what they do. `frost reference`
+# describes each one in full.
+#
+#   frost dev fixtures/blank/game.toml
+#   frost run --headless --steps 60 --shot shot.png fixtures/blank/game.toml
+
+# The game's name, on its window and its exported program, and what its saves are kept
+# under on a player's machine (`frost new` makes the id from the new game's folder name).
+title = "My Game"
+id = "com.example.blank"
+
+# The scene the game starts in, and the scripts that run it, in this order.
+scene = "scene.toml"
+scripts = ["main.luau"]
+
+# More scenes, which a script starts with scene.load("level2.toml").
+# scenes = ["level2.toml"]
+
+# Luau files the scripts share: local kit = library("kit.luau").
+# libraries = ["kit.luau"]
+
+# Where math.random starts. The same seed plays the same game.
+# seed = 0
+
+# Pictures only a script names (the scene's own sprites are loaded without this).
+# images = ["art/coin.png"]
+
+# The sounds scripts play: sound.play("sounds/hit.wav").
+# sounds = ["sounds/hit.wav"]
+
+# The frames the game is judged by, kept in shots/: `frost check --shots` takes them again.
+shots = [{ name = "moved", step = 60 }]
+
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 60, checksum = "dc2e67a5bceaa44d", engine = "0.0.1 r352" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 113400],
+]
+
+[window]
+# The frame, in pixels: one world unit is one pixel, the origin is the bottom-left corner.
+size = [960, 540]
+background = 0x0d1117
+# "nearest" keeps pixels sharp, for pixel art; "linear" blends them.
+# filter = "nearest"
+
+# How the frame is drawn. Bloom lets what is bright bleed a soft light; `frost reference
+# render` has the passes, materials and effects this table can also hold.
+[render]
+# A threshold of 0.5 or 0.75 and a strength of 1 or 2 keep the bloom's sums exact. Its
+# last step reads between pixels, which a browser may round a level apart; Breaker's
+# bloom.wgsl does the whole of it in whole numbers.
+bloom = { threshold = 0.5, strength = 1 }
+
+# The page a web export shows while the player downloads.
+# [web]
+# loader = "default"
+# title = "My Game"
+# background = 0x15171c
+# accent = 0xf2364b
+
+# The game's own components: a name and its fields with their defaults.
+[components]
+Player = { speed = 300.0 }
+# A dot of the grid behind the square.
+Dot = {}
+
+[input]
+# The names scripts read input by: input.get("move_x").
+actions = ["move_x", "move_y"]
+# How many players have input.
+# players = 1
+# The two actions that are told where the mouse or a finger is, each -1 to 1.
+# pointer = { x = "aim_x", y = "aim_y" }
+# A recorded game: `frost run --headless` and `frost test` play it. Here, a second to the
+# right. A long one belongs in a file of its own: recording = "run.toml".
+recording = [{ steps = 60, move_x = 1 }]
+
+# The keys, mouse buttons and gamepad that drive the actions in a window or a browser.
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }, "PadLeftX"]
+move_y = [{ negative = "Down", positive = "Up" }, { negative = "S", positive = "W" }, "PadLeftY"]

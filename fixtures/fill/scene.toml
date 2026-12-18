@@ -1,0 +1,20 @@
+# A floor across the whole frame, a square that runs along it, and a label held to the
+# top right corner by the interface, wherever that corner is.
+
+[floor]
+Transform = {}
+Screen = {}
+Node = { h = 6 }
+Anchor = { stretch_x = true, y = 0, dy = 20 }
+Rect = { color = 0x2b3140 }
+
+[square]
+Transform = { x = 8, y = 32 }
+Rect = { w = 12, h = 12, color = 0xf2364b }
+
+[label]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { x = 1, y = 1, dx = -8, dy = -8 }
+Text = { text = "FILL", size = 2, color = 0xe8e6e3, align = 1 }

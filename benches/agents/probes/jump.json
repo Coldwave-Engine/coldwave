@@ -1,0 +1,2 @@
+{"segments": [{"steps": 10}, {"steps": 1, "input": {"jump": 1}}, {"steps": 70}],
+ "read": ["hero.x", "hero.y"]}

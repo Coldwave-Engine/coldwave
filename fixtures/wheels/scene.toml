@@ -1,0 +1,56 @@
+# The vehicle fixture's one scene, in metres, seen from the side by a camera that makes a
+# metre 7 pixels. The car is turned a quarter round, so its front is towards +x.
+
+[camera]
+Transform = { x = 44, y = 10 }
+Camera = { zoom = 7 }
+
+[tally]
+Tally = {}
+
+[floor]
+Transform = { x = 30, y = -0.5 }
+Rect = { w = 140, h = 1, color = 0x3a4152 }
+Collider = { w = 140, h = 1, d = 60 }
+
+[car]
+Transform = { x = 0, y = 0.8, turn = { y = 90 } }
+Rect = { w = 4, h = 0.6, color = 0xff004d, layer = 2 }
+Collider = { w = 1.8, h = 0.6, d = 4, density = 280 }
+Body = {}
+Vehicle = {}
+
+# Up at 12 degrees to a metre and a quarter, and nothing after its end.
+[ramp]
+Transform = { x = 45, y = 0.55, turn = { z = 12 } }
+Rect = { w = 6, h = 0.2, color = 0x29adff, layer = 1 }
+Collider = { w = 6, h = 0.2, d = 60 }
+
+# Four cones the car weaves between: it passes each on the other side from the last.
+[cone0]
+Transform = { x = 6, y = 0.35, z = 1.7 }
+Rect = { w = 0.4, h = 0.7, color = 0xffa300, layer = 1 }
+Collider = { shape = "cylinder", w = 0.4, h = 0.7 }
+Body = {}
+Cone = {}
+
+[cone1]
+Transform = { x = 14, y = 0.35, z = 0.5 }
+Rect = { w = 0.4, h = 0.7, color = 0xffa300, layer = 1 }
+Collider = { shape = "cylinder", w = 0.4, h = 0.7 }
+Body = {}
+Cone = {}
+
+[cone2]
+Transform = { x = 24, y = 0.35, z = 1.9 }
+Rect = { w = 0.4, h = 0.7, color = 0xffa300, layer = 1 }
+Collider = { shape = "cylinder", w = 0.4, h = 0.7 }
+Body = {}
+Cone = {}
+
+[cone3]
+Transform = { x = 35, y = 0.35, z = 0.2 }
+Rect = { w = 0.4, h = 0.7, color = 0xffa300, layer = 1 }
+Collider = { shape = "cylinder", w = 0.4, h = 0.7 }
+Body = {}
+Cone = {}

@@ -1,0 +1,19 @@
+extends CharacterBody2D
+## The hero: runs and jumps. Godot's y grows down; the numbers are Hop's (units a second).
+
+const RUN := 240.0
+const JUMP := 520.0
+const GRAVITY := 1400.0
+const START := Vector2(80, 484)
+
+
+func _physics_process(delta: float) -> void:
+	if is_on_floor() and Input.is_action_just_pressed("jump"):
+		velocity.y = -JUMP
+	velocity.y += GRAVITY * delta
+	velocity.x = Input.get_axis("move_left", "move_right") * RUN
+	move_and_slide()
+	position.x = clampf(position.x, 12, 948)
+	if position.y > 640:
+		position = START
+		velocity = Vector2.ZERO

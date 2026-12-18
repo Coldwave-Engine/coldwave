@@ -1,0 +1,38 @@
+# The joints fixture: a pendulum on a rod, a bridge of planks hinged end to end, a
+# windmill on a motor, a ram on a slider, two boxes welded into one, and a cart on two
+# sprung wheels that drives under it all, feeling ahead with a box cast. A gun fires
+# pellets at a hanging flap, every other one a `bullet`: those hit it, and the plain
+# ones fly through. No input: it plays itself, and its replay checksum holds every body.
+#
+#   frost dev fixtures/machines/game.toml
+#   frost run --headless --steps 600 --shot machines.png fixtures/machines/game.toml
+
+scene = "level.toml"
+scripts = ["main.luau"]
+seed = 1
+# `overlay` is the same frame with what `physics.read` answers drawn over it: every
+# collider (grey static, green dynamic), every joint (white) and every contact (red).
+# It is the reference for an editor that draws them itself.
+shots = [
+    { name = "start", step = 60 },
+    { name = "running", step = 300 },
+    { name = "overlay", step = 300, overlay = "physics" },
+    { name = "end", step = 600 },
+]
+replay = { steps = 600, checksum = "83c1e957be37897f" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "7235846667a838c0"], [512, "64709ea19713da36"],
+]
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Pellet = { bullet = false }
+# What main.luau counts: pellets fired, bullets that hit the flap, plain pellets that
+# hit it, pellets that reached the far wall, and how far ahead of the cart the way is
+# clear (-1: further than it looks).
+Tally = { fired = 0, hits = 0, plain_hits = 0, through = 0, ahead = 0.0 }

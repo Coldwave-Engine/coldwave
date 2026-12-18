@@ -1,0 +1,24 @@
+# The same yard as night falls: the Dusk and its three phases. Its bar is here; main.luau
+# spawns the rest and turns the floor colder.
+include = ["common.toml"]
+
+[place]
+Place = { kind = "dusk" }
+
+[boss_name]
+Transform = { x = 480, y = 516 }
+Text = { text = "THE DUSK", size = 2, color = 0xf2364b, layer = 20 }
+Shadow = { color = 0x07080d }
+Screen = {}
+
+[boss_bar_back]
+Transform = { x = 480, y = 496 }
+Rect = { w = 408, h = 12, color = 0x21242e, layer = 19 }
+Screen = {}
+
+# Held by its left end, so that main.luau only changes its width.
+[boss_bar]
+Transform = { x = 280, y = 496 }
+Rect = { w = 400, h = 8, color = 0xf2364b, layer = 20 }
+Pivot = { x = -200 }
+Screen = {}

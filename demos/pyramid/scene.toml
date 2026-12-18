@@ -1,0 +1,25 @@
+[camera]
+Transform = { x = 15, y = 13, z = 23, turn = { x = -24, y = 33 } }
+Camera = { fov = 55 }
+
+[ground]
+Transform = { y = -0.5, sx = 100, sy = 1, sz = 100 }
+Mesh = { file = "box", tint = 0x24374a }
+Collider = { w = 1, h = 1, d = 1 }
+
+[ambient]
+Light = { kind = "ambient", color = 0xa8c9ee, energy = 0.5 }
+
+[sun]
+Transform = { turn = { x = -50, y = -30 } }
+Light = { kind = "sun", color = 0xffe0aa, energy = 1.4 }
+
+[title]
+Transform = { x = 480, y = 512 }
+Screen = {}
+Text = { text = "PYRAMID / SPACE TO LAUNCH / R TO REBUILD", size = 2, color = 0xf3ead7, layer = 10 }
+
+[count]
+Transform = { x = 480, y = 484 }
+Screen = {}
+Text = { text = "", size = 2, color = 0x76dfcc, layer = 10 }

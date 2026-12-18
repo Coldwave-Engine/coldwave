@@ -1,0 +1,11 @@
+# Aseprite files. An .aseprite or .ase file becomes an atlas with clips (VASE, the tools'
+# alone): every frame, its visible layers flattened by normal blending, a frame named by
+# its number from 0, trimmed and packed tightly, the same pixels packed once; every slice a
+# frame named by the slice, its pivot that of the frames its keys cover, its nine-slice
+# centre kept as borders; every tag a clip, each frame listed once for each unit of whole
+# steps of 1/60 s it lasts. `frost export` gives a player the atlas (VATL) and the clips
+# in the shipped project file, as it reads any.
+name = "aseprite"
+# Raised by hand whenever the cooked bytes of any source would change.
+version = 2
+extensions = ["aseprite", "ase"]

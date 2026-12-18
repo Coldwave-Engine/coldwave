@@ -1,0 +1,7 @@
+[plain]
+Transform = { x = 72, y = 132 }
+Sprite = { image = "art/sign.jpeg" }
+
+[large]
+Transform = { x = 208, y = 68 }
+Sprite = { image = "art/sign.jpeg", w = 192, h = 96, tint = 0xffd080 }

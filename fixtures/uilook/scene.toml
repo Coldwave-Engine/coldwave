@@ -1,0 +1,572 @@
+# Written by make.py: the uilook fixture's one screen.
+
+[backdrop]
+Transform = {}
+Screen = {}
+Node = { focus = false, pointer = false }
+Anchor = { stretch_x = true, stretch_y = true, bleed = true }
+Rect = { color = 0x1b2240, layer = 0 }
+Gradient = { via = 0x14182a, to = 0x0b0d12, angle = 270 }
+
+[hp_chip]
+Transform = {}
+Screen = {}
+Node = { w = 196, h = 30, focus = false }
+Anchor = { x = 0, y = 1, dx = 14, dy = -14 }
+Rect = { color = 0x121620, layer = 1 }
+Border = { color = 0x2b3242 }
+Corners = { r = 15 }
+Halo = { y = -4, blur = 14, alpha = 0.55 }
+
+[hp_label]
+Transform = {}
+Screen = {}
+Node = { parent = "hp_chip" }
+Anchor = { x = 0, dx = 12 }
+Text = { text = "HP", color = 0x8d96a8, layer = 6 }
+Font = { style = "small" }
+
+[hp_bar]
+Transform = {}
+Screen = {}
+Node = { parent = "hp_chip", w = 112, h = 10, focus = false }
+Anchor = { x = 0, dx = 36 }
+Rect = { color = 0x0b0e14, layer = 2 }
+Corners = { r = 5 }
+Halo = { inset = true, y = -1, blur = 4, alpha = 0.9 }
+Bar = { value = 0.72, fill = "hp_fill" }
+
+[hp_fill]
+Transform = {}
+Screen = {}
+Node = { parent = "hp_bar", h = 10, focus = false }
+Anchor = { x = 0 }
+Rect = { color = 0xff5a4e, layer = 3 }
+Gradient = { to = 0xffa84a, angle = 0 }
+Corners = { r = 5 }
+Halo = { color = 0xff5a4e, y = 0, blur = 10, alpha = 0.5 }
+
+[hp_value]
+Transform = {}
+Screen = {}
+Node = { parent = "hp_chip" }
+Anchor = { x = 1, dx = -12 }
+Text = { text = "72", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[coins]
+Transform = {}
+Screen = {}
+Node = { w = 108, h = 30, focus = false }
+Anchor = { x = 1, y = 1, dx = -14, dy = -14 }
+Rect = { color = 0xffd36b, layer = 1 }
+Gradient = { to = 0xe9962e, angle = 270 }
+Border = { color = 0xfff0c0, alpha = 0.7 }
+Corners = { r = 15 }
+Halo = { y = -4, blur = 14, alpha = 0.55 }
+
+[coin]
+Transform = {}
+Screen = {}
+Node = { parent = "coins", w = 16, h = 16, focus = false }
+Anchor = { x = 0, dx = 9 }
+Rect = { color = 0xfff1c4, layer = 2 }
+Corners = { r = 8 }
+Gradient = { to = 0xc7771c, angle = 315 }
+Border = { color = 0x8a5313, alpha = 0.6 }
+
+[coin_count]
+Transform = {}
+Screen = {}
+Node = { parent = "coins" }
+Anchor = { x = 1, dx = -12 }
+Text = { text = "1,240", color = 0x3a2208, layer = 6 }
+Font = { style = "body" }
+
+[settings]
+Transform = {}
+Screen = {}
+Node = { w = 268, h = 254 }
+Anchor = { x = 0, dx = 24, dy = -16 }
+Rect = { color = 0x151922, layer = 1 }
+Corners = { r = 18 }
+Border = { color = 0x283040 }
+Halo = { y = -10, blur = 34, alpha = 0.6 }
+[settings_title]
+Transform = {}
+Screen = {}
+Node = { parent = "settings" }
+Anchor = { x = 0, y = 1, dx = 18, dy = -12 }
+Text = { text = "Settings", color = 0xf2c46b, layer = 6 }
+Font = { style = "title" }
+[settings_rule]
+Transform = {}
+Screen = {}
+Node = { parent = "settings", h = 1 }
+Anchor = { y = 1, dy = -44, dx = 18, stretch_x = true }
+Rect = { color = 2501947, layer = 2 }
+
+[rows]
+Transform = {}
+Screen = {}
+Node = { parent = "settings", w = 232 }
+Anchor = { y = 1, dy = -58 }
+Stack = { gap = 10 }
+
+[music_row]
+Transform = {}
+Screen = {}
+Node = { parent = "rows", w = 232, h = 26, order = 1, focus = false }
+
+[music_label]
+Transform = {}
+Screen = {}
+Node = { parent = "music_row" }
+Anchor = { x = 0 }
+Text = { text = "Music", color = 0xeae6de, layer = 6 }
+Font = { style = "body" }
+
+[music]
+Transform = {}
+Screen = {}
+Node = { parent = "music_row", w = 120, h = 10 }
+Anchor = { x = 1, dx = -4 }
+Rect = { color = 0x0b0e14, layer = 3 }
+Corners = { r = 5 }
+Halo = { inset = true, y = -1, blur = 4, alpha = 0.9, ring_width = 0, ring_color = 0xf2c46b }
+Slider = { value = 0.7, step = 0.05, event = "music", fill = "music_fill" }
+
+[music_fill]
+Transform = {}
+Screen = {}
+Node = { parent = "music", h = 10, focus = false, pointer = false }
+Anchor = { x = 0 }
+Rect = { color = 0x7c9cff, layer = 4 }
+Corners = { r = 5 }
+Gradient = { to = 0xb48cff, angle = 0 }
+Halo = { color = 0x7c9cff, y = 0, blur = 8, alpha = 0.45 }
+
+[shake_row]
+Transform = {}
+Screen = {}
+Node = { parent = "rows", w = 232, h = 26, order = 2, focus = false }
+
+[shake_label]
+Transform = {}
+Screen = {}
+Node = { parent = "shake_row" }
+Anchor = { x = 0 }
+Text = { text = "Shake", color = 0xeae6de, layer = 6 }
+Font = { style = "body" }
+
+[shake]
+Transform = {}
+Screen = {}
+Node = { parent = "shake_row", w = 44, h = 22 }
+Anchor = { x = 1, dx = -4 }
+Rect = { color = 0x3a7d5c, layer = 3 }
+Gradient = { to = 0x2c5f47, angle = 270 }
+Corners = { r = 11 }
+Border = { color = 0x5fb88a, alpha = 0.6 }
+Halo = { inset = true, y = -1, blur = 4, alpha = 0.5, ring_width = 0, ring_color = 0xf2c46b }
+Toggle = { on = true, event = "shake", mark = "shake_knob" }
+
+[shake_knob]
+Transform = {}
+Screen = {}
+Node = { parent = "shake", w = 16, h = 16, focus = false, pointer = false }
+Anchor = { x = 1, dx = -3 }
+Rect = { color = 0xffffff, layer = 4 }
+Corners = { r = 8 }
+Halo = { y = -1, blur = 4, alpha = 0.45 }
+
+[quality_row]
+Transform = {}
+Screen = {}
+Node = { parent = "rows", w = 232, h = 26, order = 3, focus = false }
+
+[quality_label]
+Transform = {}
+Screen = {}
+Node = { parent = "quality_row" }
+Anchor = { x = 0 }
+Text = { text = "Quality", color = 0xeae6de, layer = 6 }
+Font = { style = "body" }
+
+[quality]
+Transform = {}
+Screen = {}
+Node = { parent = "quality_row", w = 120, h = 24 }
+Anchor = { x = 1, dx = -4 }
+Rect = { color = 0x232a37, layer = 3 }
+Corners = { r = 12 }
+Border = { color = 0x323b4d }
+Halo = { alpha = 0, ring_width = 0, ring_color = 0xf2c46b }
+Text = { text = "", color = 0xeae6de, layer = 6 }
+Font = { style = "body" }
+Choice = { options = "Low|Medium|High|Ultra", index = 2, event = "quality" }
+
+[light_row]
+Transform = {}
+Screen = {}
+Node = { parent = "rows", w = 232, h = 26, order = 4, focus = false }
+
+[light_label]
+Transform = {}
+Screen = {}
+Node = { parent = "light_row" }
+Anchor = { x = 0 }
+Text = { text = "Brightness", color = 0xeae6de, layer = 6 }
+Font = { style = "body" }
+
+[light]
+Transform = {}
+Screen = {}
+Node = { parent = "light_row", w = 120, h = 10 }
+Anchor = { x = 1, dx = -4 }
+Rect = { color = 0x0b0e14, layer = 3 }
+Corners = { r = 5 }
+Halo = { inset = true, y = -1, blur = 4, alpha = 0.9, ring_width = 0, ring_color = 0xf2c46b }
+Slider = { value = 0.55, step = 0.05, event = "light", fill = "light_fill" }
+
+[light_fill]
+Transform = {}
+Screen = {}
+Node = { parent = "light", h = 10, focus = false, pointer = false }
+Anchor = { x = 0 }
+Rect = { color = 0x3ad0ff, layer = 4 }
+Corners = { r = 5 }
+Gradient = { to = 0xff7ad9, angle = 0, via = 0x7c9cff }
+Halo = { color = 0x3ad0ff, y = 0, blur = 8, alpha = 0.45 }
+
+[buttons]
+Transform = {}
+Screen = {}
+Node = { parent = "settings" }
+Anchor = { y = 0, dy = 18 }
+Stack = { dir = "right", gap = 10 }
+
+[back]
+Transform = {}
+Screen = {}
+Node = { parent = "buttons", w = 104, h = 30, order = 1 }
+Rect = { color = 0x2f3644, layer = 3 }
+Gradient = { to = 0x20252f, angle = 270 }
+Corners = { r = 10 }
+Border = { color = 0x3a4254, alpha = 0.8 }
+Halo = { y = -3, blur = 10, alpha = 0.5, ring_width = 0, ring_color = 0xf2c46b }
+Text = { text = "Back", color = 0xeae6de, layer = 6 }
+Font = { style = "body" }
+Button = { event = "back" }
+
+[apply]
+Transform = {}
+Screen = {}
+Node = { parent = "buttons", w = 104, h = 30, order = 2 }
+Rect = { color = 0xf7b955, layer = 3 }
+Gradient = { to = 0xe5782e, angle = 270 }
+Corners = { r = 10 }
+Border = { color = 0xffd690, alpha = 0.8 }
+Halo = { y = -3, blur = 10, alpha = 0.5, ring_width = 0, ring_color = 0xf2c46b }
+Text = { text = "Apply", color = 0x2a1606, layer = 6 }
+Font = { style = "body" }
+Button = { event = "apply" }
+
+[bag]
+Transform = {}
+Screen = {}
+Node = { w = 300, h = 266 }
+Anchor = { x = 1, dx = -24, dy = -16 }
+Rect = { color = 0x151922, layer = 1 }
+Corners = { r = 18 }
+Border = { color = 0x283040 }
+Halo = { y = -10, blur = 34, alpha = 0.6 }
+[bag_title]
+Transform = {}
+Screen = {}
+Node = { parent = "bag" }
+Anchor = { x = 0, y = 1, dx = 18, dy = -12 }
+Text = { text = "Inventory", color = 0xf2c46b, layer = 6 }
+Font = { style = "title" }
+[bag_rule]
+Transform = {}
+Screen = {}
+Node = { parent = "bag", h = 1 }
+Anchor = { y = 1, dy = -44, dx = 18, stretch_x = true }
+Rect = { color = 2501947, layer = 2 }
+[bag_count]
+Transform = {}
+Screen = {}
+Node = { parent = "bag" }
+Anchor = { x = 1, y = 1, dx = -18, dy = -20 }
+Text = { text = "9 / 24", color = 0x8d96a8, layer = 6 }
+Font = { style = "small" }
+
+[view]
+Transform = {}
+Screen = {}
+Node = { parent = "bag", w = 272, h = 196, focus = false }
+Anchor = { y = 0, dy = 14 }
+Rect = { color = 0x0e1118, layer = 2 }
+Corners = { r = 14 }
+Halo = { inset = true, y = -2, blur = 10, alpha = 0.8 }
+Scroll = {}
+
+[cards]
+Transform = {}
+Screen = {}
+Node = { parent = "view", w = 272, focus = false }
+Anchor = { y = 1 }
+Grid = { columns = 3, row = 100, gap = 8, pad = 8 }
+
+[card_lantern]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 1, w = 80, h = 100 }
+Rect = { color = 0x2c323e, layer = 3 }
+Gradient = { to = 0x1d222b, angle = 270 }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0x8d96a8, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_lantern_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_lantern", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/lantern.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_lantern_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_lantern" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Lantern", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[card_rope]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 2, w = 80, h = 100 }
+Rect = { color = 0x2c323e, layer = 3 }
+Gradient = { to = 0x1d222b, angle = 270 }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0x8d96a8, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_rope_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_rope", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/rope.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_rope_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_rope" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Rope", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[card_potion]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 3, w = 80, h = 100 }
+Rect = { color = 0x2b4a7a, layer = 3 }
+Gradient = { to = 0x18233b, angle = 270 }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0x6fa3ff, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_potion_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_potion", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/potion.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_potion_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_potion" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Tonic", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[card_compass]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 4, w = 80, h = 100 }
+Rect = { color = 0x2b4a7a, layer = 3 }
+Gradient = { to = 0x18233b, angle = 270 }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0x6fa3ff, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_compass_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_compass", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/compass.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_compass_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_compass" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Compass", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[card_gem]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 5, w = 80, h = 100 }
+Rect = { color = 0x5a2f7a, layer = 3 }
+Gradient = { to = 0x1b1a33, angle = 270, via = 0x3a2a6a }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0xc08cff, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_gem_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_gem", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/gem.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_gem_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_gem" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Ice gem", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[card_bell]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 6, w = 80, h = 100 }
+Rect = { color = 0x2c323e, layer = 3 }
+Gradient = { to = 0x1d222b, angle = 270 }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0x8d96a8, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_bell_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_bell", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/bell.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_bell_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_bell" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Bell", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[card_map]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 7, w = 80, h = 100 }
+Rect = { color = 0x2b4a7a, layer = 3 }
+Gradient = { to = 0x18233b, angle = 270 }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0x6fa3ff, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_map_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_map", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/map.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_map_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_map" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Old map", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[card_crown]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 8, w = 80, h = 100 }
+Rect = { color = 0x9a6420, layer = 3 }
+Gradient = { to = 0x2a1c0e, angle = 270, via = 0x5a3a14 }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0xffc86b, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_crown_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_crown", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/crown.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_crown_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_crown" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Crown", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }
+
+[card_key]
+Transform = {}
+Screen = {}
+Node = { parent = "cards", order = 9, w = 80, h = 100 }
+Rect = { color = 0x5a2f7a, layer = 3 }
+Gradient = { to = 0x1b1a33, angle = 270, via = 0x3a2a6a }
+Corners = { r = 4, tl = 14, br = 14 }
+Border = { color = 0xc08cff, alpha = 0.55 }
+Halo = { y = -3, blur = 8, alpha = 0.45, ring_width = 0, ring_color = 0xf2c46b }
+Button = { event = "pick" }
+
+[card_key_picture]
+Transform = {}
+Screen = {}
+Node = { parent = "card_key", w = 52, h = 52, focus = false, pointer = false }
+Anchor = { y = 1, dy = -10 }
+Sprite = { image = "art/key.png", layer = 4 }
+Corners = { r = 12 }
+Border = { color = 0xffffff, alpha = 0.18 }
+
+[card_key_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card_key" }
+Anchor = { y = 0, dy = 9 }
+Text = { text = "Key", color = 0xeae6de, layer = 6 }
+Font = { style = "small" }

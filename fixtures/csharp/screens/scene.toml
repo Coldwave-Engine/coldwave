@@ -1,0 +1,4 @@
+include = ["ui/hud.tsx"]
+
+[counter]
+Count = {}

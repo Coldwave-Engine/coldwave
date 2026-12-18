@@ -1,0 +1,52 @@
+# Duel's menu: three buttons and a line that says what the network is doing. Every
+# entity here is a node, laid out by the engine.
+
+[menu]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 1, dy = -40 }
+Text = { text = "DUEL", size = 4, color = 0xeceae6 }
+
+[status]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 0, dy = 24 }
+Text = { text = "", color = 0x8a8f98 }
+
+[buttons]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { dy = -10 }
+Stack = { gap = 4, pad = 4 }
+Rect = { color = 0x1c1f27, layer = 9 }
+[host]
+Transform = {}
+Screen = {}
+Node = { parent = "buttons", order = 1, w = 160, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "HOST", color = 0x15171c, layer = 11 }
+Button = { event = "host" }
+[join]
+Transform = {}
+Screen = {}
+Node = { parent = "buttons", order = 2, w = 160, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "JOIN", color = 0x15171c, layer = 11 }
+Button = { event = "join" }
+[alone]
+Transform = {}
+Screen = {}
+Node = { parent = "buttons", order = 3, w = 160, h = 24 }
+Rect = { layer = 10 }
+Text = { text = "PLAY ALONE", color = 0x15171c, layer = 11 }
+Button = { event = "alone" }
+[cancel]
+Transform = {}
+Screen = {}
+Node = { parent = "buttons", order = 4, w = 160, h = 24, shown = false }
+Rect = { layer = 10 }
+Text = { text = "CANCEL", color = 0x15171c, layer = 11 }
+Button = { event = "cancel" }

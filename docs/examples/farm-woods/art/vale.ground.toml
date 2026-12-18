@@ -1,0 +1,7 @@
+# The valley: 720 metres a side, its floor winding between hills. art/make.py writes the
+# heights and the two pictures it is drawn in.
+heights = "vale.png"
+size = [720, 720]
+low = 0
+high = 44
+layers = [{ image = "meadow.png", tile = 41 }, { image = "ridge.png", tile = 33, slope = [6, 14] }]

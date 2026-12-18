@@ -1,0 +1,26 @@
+# A limiter on the mix and a low-pass on a loop: a kart's engine note, heard through a
+# filter the script opens as the kart speeds up, with three hits at once over it that
+# would sum past full scale. `[sound] limit` holds the sum under 0.8 instead of cutting
+# it off at 1.
+#
+#   frost run --headless --steps 180 --wav limiter.wav fixtures/limiter/game.toml
+
+scene = "scene.toml"
+scripts = ["limiter.luau"]
+sounds = ["engine.wav", "hit.wav"]
+shots = [{ name = "limiter", step = 60 }]
+replay = { steps = 180, checksum = "de3b962039784bfb", engine = "0.0.1 r486" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [180, 553],
+]
+
+[window]
+size = [320, 180]
+
+[sound]
+limit = 0.8

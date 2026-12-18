@@ -1,0 +1,184 @@
+# Every model of art/, a row of eight at a time in name order, under the light that is
+# everywhere and a low sun: what the engine draws of each thing a glTF export carries
+# (art/make.py says what each is). The pane `one_sided` is seen from its back, which the
+# renderer draws (it draws both faces); `lines` and `morph` are drawn without what
+# `frost check` says they lose.
+
+[camera]
+Transform = { x = 0, y = -0.3, z = 11 }
+Camera = { fov = 40 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = 30, x = -35 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 0.9 }
+
+[base_absent]
+Transform = { x = -4.2, y = 3 }
+Mesh = { file = "art/base_absent.gltf" }
+
+[base_zero]
+Transform = { x = -3, y = 3 }
+Mesh = { file = "art/base_zero.gltf" }
+
+[blend_half]
+Transform = { x = -1.8, y = 3 }
+Mesh = { file = "art/blend_half.gltf" }
+
+[bumps_zero]
+Transform = { x = -0.6, y = 3 }
+Mesh = { file = "art/bumps_zero.gltf" }
+
+[centimetres]
+Transform = { x = 0.6, y = 3 }
+Mesh = { file = "art/centimetres.gltf" }
+
+[colour_byte4]
+Transform = { x = 1.8, y = 3 }
+Mesh = { file = "art/colour_byte4.gltf" }
+
+[colour_float3]
+Transform = { x = 3, y = 3 }
+Mesh = { file = "art/colour_float3.gltf" }
+
+[colour_short4]
+Transform = { x = 4.2, y = 3 }
+Mesh = { file = "art/colour_short4.gltf" }
+
+[colour_two]
+Transform = { x = -4.2, y = 1.8 }
+Mesh = { file = "art/colour_two.gltf" }
+
+[ext_clearcoat]
+Transform = { x = -3, y = 1.8 }
+Mesh = { file = "art/ext_clearcoat.gltf" }
+
+[ext_emissive_strength]
+Transform = { x = -1.8, y = 1.8 }
+Mesh = { file = "art/ext_emissive_strength.gltf" }
+
+[ext_ior]
+Transform = { x = -0.6, y = 1.8 }
+Mesh = { file = "art/ext_ior.gltf" }
+
+[ext_sheen]
+Transform = { x = 0.6, y = 1.8 }
+Mesh = { file = "art/ext_sheen.gltf" }
+
+[ext_specular]
+Transform = { x = 1.8, y = 1.8 }
+Mesh = { file = "art/ext_specular.gltf" }
+
+[ext_texture_transform]
+Transform = { x = 3, y = 1.8 }
+Mesh = { file = "art/ext_texture_transform.gltf" }
+
+[ext_transmission]
+Transform = { x = 4.2, y = 1.8 }
+Mesh = { file = "art/ext_transmission.gltf" }
+
+[ext_unlit]
+Transform = { x = -4.2, y = 0.6 }
+Mesh = { file = "art/ext_unlit.gltf" }
+
+[ext_volume]
+Transform = { x = -3, y = 0.6 }
+Mesh = { file = "art/ext_volume.gltf" }
+
+[glow_one]
+Transform = { x = -1.8, y = 0.6 }
+Mesh = { file = "art/glow_one.gltf" }
+
+[glow_strength_five]
+Transform = { x = -0.6, y = 0.6 }
+Mesh = { file = "art/glow_strength_five.gltf" }
+
+[glow_strength_zero]
+Transform = { x = 0.6, y = 0.6 }
+Mesh = { file = "art/glow_strength_zero.gltf" }
+
+[glow_zero]
+Transform = { x = 1.8, y = 0.6 }
+Mesh = { file = "art/glow_zero.gltf" }
+
+[held]
+Transform = { x = 3, y = 0.6 }
+Mesh = { file = "art/held.gltf" }
+
+[lines]
+Transform = { x = 4.2, y = 0.6 }
+Mesh = { file = "art/lines.gltf" }
+
+[mask_absent]
+Transform = { x = -4.2, y = -0.6 }
+Mesh = { file = "art/mask_absent.gltf" }
+
+[mask_zero]
+Transform = { x = -3, y = -0.6 }
+Mesh = { file = "art/mask_zero.gltf" }
+
+[matrix]
+Transform = { x = -1.8, y = -0.6 }
+Mesh = { file = "art/matrix.gltf" }
+
+[metal_absent]
+Transform = { x = -0.6, y = -0.6 }
+Mesh = { file = "art/metal_absent.gltf" }
+
+[metal_one]
+Transform = { x = 0.6, y = -0.6 }
+Mesh = { file = "art/metal_one.gltf" }
+
+[metal_zero]
+Transform = { x = 1.8, y = -0.6 }
+Mesh = { file = "art/metal_zero.gltf" }
+
+[metal_zero_picture]
+Transform = { x = 3, y = -0.6 }
+Mesh = { file = "art/metal_zero_picture.gltf" }
+
+[mirrored]
+Transform = { x = 4.2, y = -0.6 }
+Mesh = { file = "art/mirrored.gltf" }
+
+[morph]
+Transform = { x = -4.2, y = -1.8 }
+Mesh = { file = "art/morph.gltf" }
+
+[one_sided]
+Transform = { x = -3, y = -1.8 }
+Mesh = { file = "art/one_sided.gltf" }
+
+[opaque_half]
+Transform = { x = -1.8, y = -1.8 }
+Mesh = { file = "art/opaque_half.gltf" }
+
+[rough_absent]
+Transform = { x = -0.6, y = -1.8 }
+Mesh = { file = "art/rough_absent.gltf" }
+
+[rough_zero]
+Transform = { x = 0.6, y = -1.8 }
+Mesh = { file = "art/rough_zero.gltf" }
+
+[second_uv]
+Transform = { x = 1.8, y = -1.8 }
+Mesh = { file = "art/second_uv.gltf" }
+
+[shade_zero]
+Transform = { x = 3, y = -1.8 }
+Mesh = { file = "art/shade_zero.gltf" }
+
+[skinned]
+Transform = { x = 4.2, y = -1.8 }
+Mesh = { file = "art/skinned.gltf" }
+
+[stretched]
+Transform = { x = -4.2, y = -3 }
+Mesh = { file = "art/stretched.gltf" }
+
+[two_sided]
+Transform = { x = -3, y = -3 }
+Mesh = { file = "art/two_sided.gltf" }

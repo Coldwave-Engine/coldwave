@@ -1,0 +1,74 @@
+# The level: a floor with a gap at x 560 to 640, a lift, a thin shelf, a high ledge,
+# three coins, a slime between two marks. y grows up; a Transform is a box's centre.
+
+[title]
+Transform = { x = 480, y = 510 }
+Text = { text = "HOP", size = 3, color = 0x8f939d, align = 0.5 }
+
+[floor_left]
+Transform = { x = 280, y = 20 }
+Rect = { w = 560, h = 40, color = 0x3b4252 }
+Solid = {}
+
+[floor_right]
+Transform = { x = 800, y = 20 }
+Rect = { w = 320, h = 40, color = 0x3b4252 }
+Solid = {}
+
+[ledge]
+Transform = { x = 910, y = 210 }
+Rect = { w = 100, h = 20, color = 0x4c566a }
+Solid = {}
+
+[shelf]
+Transform = { x = 760, y = 107 }
+Rect = { w = 120, h = 6, color = 0x81a1c1 }
+OneWay = {}
+
+[lift]
+Transform = { x = 200, y = 144 }
+Rect = { w = 80, h = 12, color = 0xebcb8b }
+OneWay = {}
+Lift = {}
+
+[coin_1]
+Transform = { x = 150, y = 70 }
+Rect = { w = 16, h = 16, color = 0xf2c14e }
+Coin = {}
+
+[coin_2]
+Transform = { x = 300, y = 70 }
+Rect = { w = 16, h = 16, color = 0xf2c14e }
+Coin = {}
+
+[coin_3]
+Transform = { x = 450, y = 70 }
+Rect = { w = 16, h = 16, color = 0xf2c14e }
+Coin = {}
+
+[mark_a]
+Transform = { x = 680, y = 48 }
+Rect = { w = 4, h = 16, color = 0x5e6675 }
+Mark = {}
+
+[mark_b]
+Transform = { x = 900, y = 48 }
+Rect = { w = 4, h = 16, color = 0x5e6675 }
+Mark = {}
+
+[slime]
+Transform = { x = 720, y = 52 }
+Rect = { w = 28, h = 24, color = 0x8fbf6a }
+Slime = {}
+
+[hero]
+Transform = { x = 80, y = 56 }
+Rect = { w = 24, h = 32, color = 0xf2364b, layer = 1 }
+Hero = {}
+
+# The saw: it flies back and forth just above the floor right of the gap, low enough to
+# hit a hero still coming down and high enough to pass over one standing.
+[saw]
+Transform = { x = 880, y = 92 }
+Rect = { w = 24, h = 24, color = 0xbf616a }
+Saw = {}

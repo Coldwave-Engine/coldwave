@@ -1,0 +1,48 @@
+# A turned card: the menu fixture's second game. A card stands 20 degrees off the level
+# with all that is in it, a heading, a button, a slider and a stamp turned again on the
+# card, and the recorded pointer presses each where it is drawn.
+#
+#   frost run --headless --steps 60 --shot card.png fixtures/menu/card.toml
+
+scene = "card_scene.toml"
+scripts = ["menu.luau"]
+sounds = ["tune.ogg"]
+shots = [{ name = "card", step = 60 }]
+replay = { steps = 60, checksum = "382a8e4b60e85997", engine = "0.0.1 r482" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 973],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[input]
+actions = ["move_x", "move_y", "accept", "back", "aim_x", "aim_y", "click"]
+pointer = { x = "aim_x", y = "aim_y" }
+recording = "card_pointer.toml"
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }]
+move_y = [{ negative = "Down", positive = "Up" }]
+accept = ["Enter", "Space"]
+back = ["Escape"]
+click = "MouseLeft"
+
+[ui]
+x = "move_x"
+y = "move_y"
+accept = "accept"
+back = "back"
+press = "click"
+start = "play"
+
+[ui.theme]
+normal = 0x8a8f98
+focus = 0xf2a53b
+pressed = 0xffffff

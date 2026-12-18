@@ -1,0 +1,26 @@
+# A game in C# with a screen (UI 2): the engine runs the screen, so the game ships no Luau.
+# The script counts steps into `Count.value`; the screen shows the count and, every 30
+# steps, says so for a moment (a timeout on the step clock).
+#
+#   frost run --headless --steps 120 fixtures/csharp/screens/game.toml
+
+scene = "scene.toml"
+scripts = ["main.cs"]
+seed = 5
+replay = { steps = 120, checksum = "0d6751d5e194cd24", engine = "0.5.0 r536" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+
+[ui]
+fit = 180
+
+[components]
+Count = { value = 0 }
+
+[input]
+actions = ["none"]
+recording = [{ steps = 120 }]

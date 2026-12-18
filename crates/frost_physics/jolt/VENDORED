@@ -1,0 +1,21 @@
+Jolt Physics, by Jorrit Rouwe. MIT licence: see LICENSE in this folder.
+
+Source:   https://github.com/jrouwe/JoltPhysics
+Release:  v5.7.0
+Commit:   cf16769bb0ede9c45d57d06068ff0689e9702f5c
+
+What is here: LICENSE and the Jolt/ folder of that commit, byte for byte, less what no
+build of ours compiles: the GPU compute backends (Jolt/Compute/CPU, DX12, MTL and VK),
+the compute shaders (Jolt/Shaders/*.hlsl and the two *Wrapper.cpp files that wrap them
+for the CPU backend), the CMake list (Jolt/Jolt.cmake), the debugger's view of its types
+(Jolt/Jolt.natvis) and one drawing (TaperedCapsuleShape.gliffy). Nothing else of the
+repository is: no samples, tests, viewer, docs or build files. No file is changed.
+../build.rs compiles every Jolt/**/*.cpp but ObjectStream/ (its serialisation, off in
+our build; SerializableObject.cpp is the one file of it the rest needs), and
+../src/jolt.cpp is the only code that includes these headers.
+
+To move to another release: replace Jolt/ with that release's, less the same parts,
+update the three lines above, and run the crate's tests with the `3d` feature and the
+parity test (native against the web build). A new release changes the simulation's bits,
+so every recorded checksum of a game with 3D physics moves with it: that is a
+maintainer's change.

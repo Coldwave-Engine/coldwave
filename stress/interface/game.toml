@@ -1,0 +1,44 @@
+# Stress: 501 interface nodes, a row of four panels, each a stack of a heading and a
+# grid of 122 buttons, with the focus moved by the recorded input every other step.
+# What it loads: the layout and the focus search.
+#
+#   frost bench --draw stress/interface/game.toml
+
+scene = "scene.toml"
+scripts = ["interface.luau"]
+# What the recorded game comes to: `frost test stress` plays it and requires this checksum.
+replay = { steps = 600, checksum = "06fe3462dd6aac33", engine = "0.0.1 r375" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "17de4dce23be19c2"], [512, "33ece39af590b414"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 775], [512, 1549], [600, 1815],
+]
+
+[window]
+size = [960, 540]
+background = 0x15171c
+
+[components]
+Stress = { panels = 4, buttons = 122 }
+
+[input]
+actions = ["move_x", "move_y", "accept", "back"]
+recording = "run.toml"
+
+[ui]
+x = "move_x"
+y = "move_y"
+accept = "accept"
+back = "back"
+start = "button0_0"
+
+[ui.theme]
+normal = 0x8a8f98
+focus = 0xf2a53b
+pressed = 0xffffff
+off = 0x2b3140

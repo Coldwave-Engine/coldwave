@@ -1,0 +1,99 @@
+# The navigation fixture's one scene, on a 640 by 360 frame, seen from above. `#` is a
+# wall and `D` the door, both solid; main.luau opens the door by writing `.` over it.
+
+[walls]
+Transform = { x = 0, y = 4 }
+TileCollider = { solid = "#D" }
+
+[walls.Tilemap]
+image = "art/tiles.png"
+legend = "#-D"
+rows = """
+########################################
+#..................#...................#
+#..................#...................#
+#..................#...................#
+#..................D...................#
+#..................D...................#
+#..................#...................#
+#..................#...................#
+#..................#......#######......#
+#..................#......#.....#......#
+#..................#......#.....#......#
+#..................#............#......#
+#..................#............#......#
+#..................#......#.....#......#
+#..................#......#######......#
+#..................#...................#
+#..................#...................#
+#..................#...................#
+#......................................#
+#......................................#
+#......................................#
+########################################
+"""
+
+# What closes the room on the right until main.luau despawns it.
+[gate]
+Transform = { x = 424, y = 164 }
+Rect = { w = 16, h = 32, color = 0xffec27, layer = 1 }
+Collider = { w = 16, h = 32 }
+
+# A box turned a third of a quarter turn.
+[slab]
+Transform = { x = 110, y = 250 }
+Rotation = { angle = 30 }
+Rect = { w = 96, h = 16, color = 0x8b93a7, layer = 1 }
+Collider = { w = 96, h = 16 }
+
+# A round pillar (drawn as the square round it).
+[pillar]
+Transform = { x = 210, y = 150 }
+Rect = { w = 40, h = 40, color = 0x5f574f, layer = 1 }
+Collider = { shape = "circle", w = 40 }
+
+# A wedge.
+[wedge]
+Transform = { x = 60, y = 100 }
+Collider = { shape = "polygon", points = "0,0 80,0 0,60" }
+
+[wedge_mark]
+Transform = { x = 84, y = 118 }
+Rect = { w = 28, h = 28, color = 0x8b93a7, layer = 1 }
+
+# A capsule lying on its side.
+[rail]
+Transform = { x = 480, y = 300 }
+Rect = { w = 120, h = 12, color = 0x8b93a7, layer = 1 }
+Collider = { shape = "capsule", w = 120, h = 12 }
+
+# A sensor and a moving body: neither is in the grid, and paths go through both.
+[trigger]
+Transform = { x = 150, y = 60 }
+Collider = { sensor = true, w = 60, h = 60 }
+
+[drifter]
+Transform = { x = 520, y = 60 }
+Rect = { w = 16, h = 16, color = 0x29adff, layer = 1 }
+Collider = { w = 16, h = 16 }
+Body = { kind = "kinematic", vx = -20.0 }
+
+[ada]
+Transform = { x = 40, y = 40 }
+Rect = { w = 12, h = 12, color = 0xff004d, layer = 3 }
+Walker = {}
+
+[ben]
+Transform = { x = 40, y = 320 }
+Rect = { w = 12, h = 12, color = 0x00e436, layer = 3 }
+Walker = {}
+
+[cy]
+Transform = { x = 280, y = 200 }
+Rect = { w = 12, h = 12, color = 0xffa300, layer = 3 }
+Walker = {}
+
+[dot]
+Transform = { x = 600, y = 40 }
+Rect = { w = 12, h = 12, color = 0xff77a8, layer = 3 }
+Walker = {}

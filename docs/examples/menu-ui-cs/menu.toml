@@ -1,0 +1,79 @@
+# Every thing here is a node: the engine lays them out, so no Transform says where.
+[menu]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { dy = 6 }
+Stack = { gap = 4, pad = 4 }
+Rect = { color = 0x1c1f27, layer = 9 }
+
+[play]
+Transform = {}
+Screen = {}
+Node = { parent = "menu", order = 1, w = 110, h = 20 }
+Rect = { layer = 10 }
+Text = { text = "PLAY", color = 0x15171c, layer = 11 }
+Button = { event = "play" }
+
+[volume]
+Transform = {}
+Screen = {}
+Node = { parent = "menu", order = 2, w = 110, h = 20 }
+Rect = { layer = 10 }
+Text = { text = "VOLUME", color = 0x15171c, layer = 11 }
+Slider = { value = 0.5, step = 0.1, event = "volume", fill = "volume_fill" }
+
+[volume_fill]
+Transform = {}
+Screen = {}
+Node = { parent = "volume", h = 3 }
+Anchor = { x = 0, y = 0, dx = 2, dy = 2 }
+Rect = { color = 0x15171c, layer = 11 }
+
+[quality]
+Transform = {}
+Screen = {}
+Node = { parent = "menu", order = 3, w = 110, h = 20 }
+Rect = { layer = 10 }
+Text = { text = "", color = 0x15171c, layer = 11 }
+Choice = { options = "LOW|MEDIUM|HIGH", index = 1, event = "quality" }
+
+[sound]
+Transform = {}
+Screen = {}
+Node = { parent = "menu", order = 4, w = 110, h = 20 }
+Rect = { layer = 10 }
+Text = { text = "SOUND", color = 0x15171c, layer = 11 }
+Toggle = { on = true, event = "sound" }
+
+# A bar nobody moves: the script sets its value and the fill follows.
+[health]
+Transform = {}
+Screen = {}
+Node = { w = 100, h = 8 }
+Anchor = { x = 0, y = 1, dx = 6, dy = -6 }
+Rect = { color = 0x2b3140, layer = 9 }
+Bar = { value = 1, fill = "health_fill" }
+
+[health_fill]
+Transform = {}
+Screen = {}
+Node = { parent = "health", h = 4 }
+Anchor = { x = 0, dx = 2 }
+Rect = { color = 0x6fd16f, layer = 10 }
+
+# One line cut to the width with "..." rather than wrapped.
+[news]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 0, dy = 6 }
+Text = { text = "THE CONVOY LEAVES AT DAWN FROM THE EASTERN GATE", color = 0xeceae6 }
+Wrap = { w = 150, ellipsis = true }
+
+[said]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { x = 1, y = 1, dx = -6, dy = -6 }
+Text = { text = "", color = 0x8a8f98 }

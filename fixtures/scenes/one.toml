@@ -1,0 +1,4 @@
+# The first scene: one word. show.luau leaves it at step 30.
+[word]
+Transform = { x = 160, y = 90 }
+Text = { text = "ONE", size = 6, color = 0xf2364b }

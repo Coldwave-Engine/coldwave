@@ -1,0 +1,21 @@
+# Stress: 5,000 dynamic boxes dropped in a hundred piles, and 500 hinges in ten hanging
+# chains. What it loads: the physics, most of all while the piles settle.
+#
+#   frost bench stress/bodies/game.toml
+
+scene = "scene.toml"
+scripts = ["bodies.luau"]
+# What the recorded game comes to: `frost test stress` plays it and requires this checksum.
+replay = { steps = 300, checksum = "0009f06b40977920" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "03c38fe574429641"],
+]
+
+[window]
+size = [960, 540]
+background = 0x15171c
+
+[components]
+Stress = { count = 5000, joints = 500 }

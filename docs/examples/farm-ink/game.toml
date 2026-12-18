@@ -1,0 +1,58 @@
+# Ink: the farm drawn as a cel-shaded game draws it. A ranger at sword practice against a
+# straw man in the yard, the barn behind her; every thing has an `Outline`, a line round it
+# the same width however near, and the light is two flat tones: a bright light from
+# everywhere and one soft sun. No sky is drawn: the frame's own colour is the sky, and
+# `Fog` fades the far trees into it. ink.luau has her guard, strike and guard again, walks
+# the woodsman to and fro behind her and the camera round her. Models: Quaternius (CC0), each with its source note in art/.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 200 --shot ink.png game.toml
+
+title = "Ink"
+space = "3d"
+scene = "yard.toml"
+scripts = ["ink.luau"]
+libraries = ["walk.luau"]
+seed = 3
+models = ["art/Grass_Short.glb", "art/Flowers.glb", "capsule", "sphere", "cylinder"]
+shots = [{ name = "guard", step = 40 }, { name = "strike", step = 138 }]
+replay = { steps = 480, checksum = "cf207fef39e41afa", engine = "0.0.1 r484" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "c14d8afd7e22e5f6"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 12549], [480, 22273],
+]
+
+[window]
+size = [960, 540]
+background = 0xf6dc9c
+
+[components]
+# Someone who walks a round of places: which one next, how fast, a wait there, and the
+# number of the path asked for (walk.luau keeps the path itself in `state` under `id`).
+Walker = { id = 1, to = 1, speed = 1.2, wait = 0.0, asked = 0 }
+
+# What stands in the yard is solid: the barn and the well (the triangles of their models),
+# the fences and the stone (their hulls), the trees' trunks, the straw man, the ranger and
+# the dog. The woodsman is a capsule the physics walks (`Mover`) on paths the navigation
+# finds round them.
+[physics]
+
+[navigation]
+radius = 0.45
+
+# 1 draws every collider as a see-through shape; 2 does so from straight above; 3 and 4
+# put the camera low beside a walker's feet.
+[tuning]
+proof = 0
+
+[render]
+msaa = 4
+
+[poses]
+strike = { seconds = 1.5, loop = false }

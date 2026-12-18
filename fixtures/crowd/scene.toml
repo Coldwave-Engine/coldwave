@@ -1,0 +1,97 @@
+# Sixteen of art/figure.glb (65 joints, 29,952 triangles, 13 meshes) on a grid, each at
+# a moment of its own clip, so no two share a pose, under a sun that casts shadows.
+
+[camera]
+Transform = { x = 0, y = 2.3, z = 5.2, turn = { x = -14 } }
+Camera = { fov = 50 }
+
+[floor]
+Transform = { y = -0.05, sx = 12, sy = 0.1, sz = 10 }
+Mesh = { file = "art/floor.gltf" }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -40, x = -35 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 9 }
+
+[figure0]
+Transform = { x = -3.0, z = 0.0, turn = { y = -30 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.0 }
+
+[figure1]
+Transform = { x = -1.0, z = 0.0, turn = { y = 7 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "idle", time = 0.137 }
+
+[figure2]
+Transform = { x = 1.0, z = 0.0, turn = { y = -16 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.274 }
+
+[figure3]
+Transform = { x = 3.0, z = 0.0, turn = { y = 21 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "idle", time = 0.411 }
+
+[figure4]
+Transform = { x = -3.0, z = -1.8, turn = { y = -2 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.548 }
+
+[figure5]
+Transform = { x = -1.0, z = -1.8, turn = { y = -25 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "idle", time = 0.685 }
+
+[figure6]
+Transform = { x = 1.0, z = -1.8, turn = { y = 12 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.822 }
+
+[figure7]
+Transform = { x = 3.0, z = -1.8, turn = { y = -11 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "idle", time = 0.959 }
+
+[figure8]
+Transform = { x = -3.0, z = -3.6, turn = { y = 26 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 1.096 }
+
+[figure9]
+Transform = { x = -1.0, z = -3.6, turn = { y = 3 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "idle", time = 1.233 }
+
+[figure10]
+Transform = { x = 1.0, z = -3.6, turn = { y = -20 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 1.37 }
+
+[figure11]
+Transform = { x = 3.0, z = -3.6, turn = { y = 17 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "idle", time = 1.507 }
+
+[figure12]
+Transform = { x = -3.0, z = -5.4, turn = { y = -6 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 1.644 }
+
+[figure13]
+Transform = { x = -1.0, z = -5.4, turn = { y = -29 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "idle", time = 1.781 }
+
+[figure14]
+Transform = { x = 1.0, z = -5.4, turn = { y = 8 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 1.918 }
+
+[figure15]
+Transform = { x = 3.0, z = -5.4, turn = { y = -15 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "idle", time = 0.055 }

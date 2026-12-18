@@ -1,0 +1,13 @@
+/* ui/theme.css: Lantern Road, a lantern-lit road at night */
+@theme {
+  --color-night: #0d0f17;    /* sky and road */
+  --color-panel: #181a24;    /* panels */
+  --color-dim: #2f303c;      /* disabled controls, empty bars */
+  --color-paper: #efe3c8;    /* text, warm parchment */
+  --color-lamp: #f2b04a;     /* lantern flame: focus, highlights */
+  --color-ember: #c8642c;    /* pressed */
+  --color-health: #8fbf5a;   /* healthy bar */
+  --color-danger: #d4402f;   /* low health */
+  --color-stamina: #6fa7b0;  /* cold blue-green */
+  --spacing: 1;
+}

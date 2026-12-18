@@ -1,0 +1,11 @@
+@theme {
+  --color-ink: #12100f;
+  --color-panel: #1b1714;
+  --color-dim: #3a2f26;
+  --color-paper: #e9dcc3;
+  --color-accent: #f2a53b;
+  --color-good: #8cc26a;
+  --color-bad: #d9503a;
+  --color-sky: #1d2a44;
+  --spacing: 1;
+}

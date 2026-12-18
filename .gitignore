@@ -1,0 +1,15 @@
+target/
+node_modules/
+dist/
+.DS_Store
+/.claude/
+__pycache__/
+# Where `frost dev` keeps a game's saves while it is worked on.
+/fixtures/*/saves/
+# The game as `frost test --write` last accepted it, kept beside each game: the engine's
+# own record of a fixture is its project file's checksum, and git HEAD is the fallback.
+/fixtures/**/.frost/
+/stress/**/.frost/
+# What `frost test --write` keeps beside each sample, and the built site.
+/docs/examples/**/.frost/
+/site/

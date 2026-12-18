@@ -1,0 +1,42 @@
+# A road of four cells that enter ahead of the hero and leave behind it, by one rule on
+# every machine. The hero walks right across them, then back.
+#
+#   frost dev game.toml
+#   frost test game.toml
+scene = "base.toml"
+scripts = ["main.luau"]
+seed = 1
+replay = { steps = 600, checksum = "0b30b2089229f8d5", engine = "0.0.1 r471" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "0e6ac68209f79310"], [512, "1174a2b76d64728e"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 4102], [512, 8201], [600, 9610],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+# Cells are scenes in `folder`, named by their grid place (X_Y in 2D), each `size`
+# units on a side. Those within `load` cells of a follower enter; those beyond `drop`
+# leave. At most `budget` things enter in a step.
+[stream]
+folder = "cells"
+cells = ["0_0.toml", "1_0.toml", "2_0.toml", "3_0.toml"]
+size = 160
+load = 1
+drop = 1
+followers = ["hero"]
+budget = 64
+
+[input]
+actions = ["move_x"]
+recording = [{ steps = 290, move_x = 1 }, { steps = 310, move_x = -1 }]
+
+[input.keys]
+move_x = { negative = "A", positive = "D" }

@@ -1,0 +1,20 @@
+# A model's picture on its faces: three boxes whose material's base colour is a picture
+# beside the model (art/boards.png), seen from above and to one side, turning, lit by a
+# sun and the light that is everywhere. The red square marks each face's top left
+# corner. The model and its picture are made by art/make.py.
+#
+#   frost run --headless --steps 60 --shot painted.png fixtures/painted/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["turn.luau"]
+seed = 1
+shots = [{ name = "painted", step = 60 }]
+replay = { steps = 60, checksum = "4b28a48c8cc8de31", engine = "0.0.1 r133" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [480, 270]
+background = 0x1c2230

@@ -1,0 +1,18 @@
+checkpoints = []
+replay = { steps = 1, checksum = "c744eddab6ba10b5" }
+shots = [{ name = "bloom", step = 1 }]
+space = "3d"
+scene = "scene.toml"
+[window]
+size = [960, 540]
+[render]
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, combined = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 1 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "combined", strength = 0.12 },
+    { name = "present", effect = "aces", read = ["combined"], strength = 1 },
+    { name = "ui", draw = "layers" },
+]

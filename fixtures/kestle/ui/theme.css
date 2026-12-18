@@ -1,0 +1,16 @@
+/* ui/theme.css: Kestle's readouts. Dark glass over a light yard, warm paper text, the
+   lamp's colours for what the robot is doing. */
+@theme {
+  --color-ink: #1b1f24;
+  --color-paper: #f3efe8;
+  --color-dim: #b9bdc3;
+  --color-calm: #9fd8cf;
+  --color-warm: #f2b45a;
+  --color-coral: #e07a5f;
+  --color-done: #9ccc7a;
+  --font-sans: body;
+  --font-light: light;
+  --font-num: num;
+  --font-title: title;
+  --spacing: 1;
+}

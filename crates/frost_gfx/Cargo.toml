@@ -1,0 +1,100 @@
+[package]
+name = "frost_gfx"
+description = "Coldwave layer 2: the only crate that touches wgpu."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+# Not a native library: the name under which `build.rs` tells the binary what to link.
+links = "frost_gfx"
+
+# One backend is compiled in.
+#   wgpu    Metal, Vulkan and Direct3D 12 on a desktop; WebGL2 on the web. The default.
+#   webgpu  The browser's own WebGPU, through Emscripten's webgpu.h. Web only, and only
+#           when `wgpu` is off: a build with both draws with wgpu.
+[features]
+default = ["wgpu", "3d", "pixel", "masks", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror"]
+#   3d      What draws a 3D game: meshes and their lights, shadows, skins and sky, and
+#           their shaders. Without it only a 2D game's graph is drawn, and the code and
+#           shader text of the rest are not linked: what a player of a 2D game is built
+#           without (`frost export`).
+3d = []
+#   pixel   Pixel-perfect 2D (`[window] pixel`): the shader text of the pipeline that draws
+#           the world as at the frame's own pixels (src/pixel.wgsl). `frost export` gives
+#           it to a game that asks for it and to no other.
+pixel = []
+#   masks   A `Mask`'s cut (src/mask.wgsl): the shader text a 2D game with a mask ships and
+#           no other (`frost export`).
+masks = []
+#   lights2d  2D lights (src/lit.wgsl, src/lit2d.rs): the lit quads' pipeline, which only a
+#           2D game with a `Light` ships (`frost export`).
+lights2d = []
+#   shadows2d  2D shadows (src/lit2d/shadows.rs, src/shadows2d.wgsl): the shadow maps' picture and
+#           what reads it, which only a 2D game with an `Occluder` ships (`frost export`).
+shadows2d = ["lights2d"]
+#   normals2d  2D normal maps (src/lit2d/normals.rs, src/normals2d.wgsl): shelves of pairs, a
+#           picture beside its normal map, and the lit quads that read them, which only a lit
+#           game with a normal map ships (`frost export`).
+normals2d = ["lights2d"]
+#   specks  A 3D game's specks (src/shaders/specks.wgsl): their pipeline beside each one
+#           that draws meshes, and its fragment, which only a game whose texts name an
+#           `Emitter` or a `Burst` ships (`frost export`, frost_remote's `speckled`).
+specks = []
+#   baked   Baked light (src/baked.rs, src/shaders/baked.wgsl): the grid's texture, the view
+#           that binds it and the lit modules that read it, which only a 3D game with
+#           `[render] baked` ships (`frost export`).
+baked = ["3d"]
+#   mirror  A flat mirror (src/mirror.rs, src/run/mirror.rs, src/shaders/mirror.wgsl): its
+#           pass, its view, the reader hooked into the lit modules and the WebGPU C that
+#           binds its target (src/browser_mirror.h), which only a 3D game with
+#           `[render] mirror` ships (`frost export`).
+mirror = ["3d"]
+#   timings `Gfx::backend`, the graphics interface a window's timings name (`frost_render`'s
+#           `timings`). A player that shows none has none of it.
+timings = []
+wgpu = ["dep:wgpu", "dep:naga"]
+webgpu = ["dep:cc"]
+#   shared  Frames shared with another program on this machine (`frame.show`): IOSurfaces
+#           on macOS (src/iosurface.rs), refused elsewhere. For tools; a player never has it.
+shared = ["wgpu", "dep:objc2-core-foundation", "dep:objc2-io-surface", "dep:objc2-metal"]
+
+[dependencies]
+frost_profile = { path = "../frost_profile" }
+# The window handle traits wgpu and every windowing library already share. No code of its
+# own beyond the trait definitions; it was in the tree through wgpu.
+raw-window-handle = "0.6"
+# Desktop backends: Metal, Vulkan and Direct3D 12.
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"], optional = true }
+# The shader translator wgpu already holds, at its version, with only its WGSL reader: a
+# game's own WGSL is checked with no device (`stage::check_effect`), its line taken from
+# the error's own place (no report printer, so nothing more is built).
+naga = { version = "30.0.2", default-features = false, features = ["wgsl-in"], optional = true }
+
+# The web adds wgpu's GLES backend, which is WebGL2 there. A manifest cannot ask the
+# platform crate which system this is, so the question is asked here.
+[target.'cfg(target_os = "emscripten")'.dependencies]
+wgpu = { version = "30.0.2", default-features = false, features = ["gles"], optional = true }
+
+# The pictures `shared` makes (src/iosurface.rs): the bindings wgpu's Metal backend is built
+# on, at its versions, so nothing new is compiled; and the IOSurface framework's, which the
+# tree already builds for winit.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFDictionary", "CFNumber", "CFString"], optional = true }
+objc2-io-surface = { version = "0.3.2", default-features = false, features = ["std", "IOSurfaceRef", "IOSurfaceTypes", "libc", "objc2-core-foundation"], optional = true }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice", "MTLPixelFormat", "MTLResource", "MTLTexture", "MTLTypes", "objc2-io-surface"], optional = true }
+
+[build-dependencies]
+# Compiles src/browser.c for the `webgpu` backend.
+cc = { version = "1", optional = true }
+
+# The workspace lints, with one difference: `unsafe_code` is denied instead of forbidden,
+# so that src/browser.rs can allow its three calls into src/browser.c, and src/iosurface.rs
+# its calls that make the pictures `frame.show` shares.
+# A test in frost_cli keeps this table equal to the workspace's otherwise.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

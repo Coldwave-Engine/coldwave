@@ -1,0 +1,104 @@
+# What a hosted run does. No event starts it: it runs only when someone with write access
+# starts it by hand (Actions, "ci", "Run workflow"). To run it on every change, the two
+# lines under `on:` become
+#     push: { branches: [main] }
+#     pull_request:
+# It has never run on a hosted machine. CONTRIBUTING.md ("Linux") says what a Linux run
+# needs; Windows is expected to fail as written (the tests that fake programs as
+# `#!/bin/sh` scripts).
+name: ci
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # The sound device of a Linux desktop is reached through ALSA and its gamepads through
+      # udev, whose headers are not on the runner. `frost` links both, for `frost dev`.
+      - name: Install the ALSA and udev headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev-dev
+      - run: rustup show
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo run -q -p frost_cli -- budgets
+      # Says in the log whether this runner has a graphics adapter (GOLDEN) or not
+      # (SKIPPED), and how far its picture is from the one that is checked in.
+      - name: Draw the sprites fixture and compare it with the checked-in picture
+        run: cargo test -q -p frost_cli --test run the_sprites_fixture -- --nocapture
+      - name: Check every fixture without running it
+        shell: bash
+        run: |
+          for game in 2d/game.toml pong/game.toml sprites/game.toml platformer/game.toml empty/scene.toml; do
+            cargo run -q -p frost_cli -- check "fixtures/$game"
+          done
+      - name: Export the empty game for this system and hold it to the native budget
+        shell: bash
+        run: |
+          cargo run -q -p frost_cli -- export desktop fixtures/empty/scene.toml --out "$RUNNER_TEMP/empty-desktop"
+          cargo run -q -p frost_cli -- budgets --native "$RUNNER_TEMP/empty-desktop"
+
+  # Every crate in the tree, on every target, has a licence on the list in deny.toml.
+  licences:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check licenses
+
+  # The web build. The engine's one web target is wasm32-unknown-emscripten: it is the
+  # only one that builds Luau, and the player is one module for it. This job replaces the
+  # earlier check of frost_core and frost_scene on wasm32-unknown-unknown, a target nothing
+  # ships on; both crates are compiled here as part of the player.
+  web:
+    runs-on: ubuntu-latest
+    env:
+      # Pins the compiler, and with it the WebGPU port: emsdk 7.0.1 names emdawnwebgpu
+      # v20261105.214757 with its checksum (tools/ports/emdawnwebgpu.py).
+      EMSDK_VERSION: 7.0.1
+    steps:
+      - uses: actions/checkout@v4
+      # The sound device of a Linux desktop is reached through ALSA and its gamepads through
+      # udev, whose headers are not on the runner. `frost` links both, for `frost dev`.
+      - name: Install the ALSA and udev headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev-dev
+      - run: rustup target add wasm32-unknown-emscripten
+      - name: Install the Emscripten SDK
+        run: |
+          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+      - name: A player with one subsystem left out still builds
+        run: |
+          cargo check -p frost_player --no-default-features --features wgpu
+          cargo check -p frost_player --no-default-features --features wgpu,render
+          cargo check -p frost_player --no-default-features --features wgpu,render,script,audio
+          cargo test -q -p frost_remote --no-default-features --features wgpu,protocol,script,render --lib a_program_built_without_sound
+      - name: Export the empty game, both builds, and hold it to the web budget
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cargo run -q -p frost_cli -- export web fixtures/empty/scene.toml --out "$RUNNER_TEMP/empty"
+          cargo run -q -p frost_cli -- budgets --web "$RUNNER_TEMP/empty"
+      - name: Export the 2D fixture, both builds, and report its sizes
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cargo run -q -p frost_cli -- export web fixtures/2d/game.toml --out "$RUNNER_TEMP/fixture-2d"
+      - name: Export Pong, the sprites fixture and the platformer, both builds, and report their sizes
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cargo run -q -p frost_cli -- export web fixtures/pong/game.toml --out "$RUNNER_TEMP/fixture-pong"
+          cargo run -q -p frost_cli -- export web fixtures/sprites/game.toml --out "$RUNNER_TEMP/fixture-sprites"
+          cargo run -q -p frost_cli -- export web fixtures/platformer/game.toml --out "$RUNNER_TEMP/fixture-platformer"

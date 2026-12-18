@@ -1,0 +1,40 @@
+# The level: an outline the frame stays inside, floors and markers to see the camera move
+# against, the runner, and the camera.
+
+[level]
+Transform = { x = 400, y = 150 }
+Collider = { shape = "polygon", points = "-400,-150 400,-150 400,90 160,150 -400,150", sensor = true, mask = 0 }
+
+[floor]
+Transform = { x = 400, y = 8 }
+Rect = { w = 800, h = 16, color = 0x3a4458 }
+
+[ledge]
+Transform = { x = 520, y = 120 }
+Rect = { w = 120, h = 10, color = 0x3a4458 }
+
+[post1]
+Transform = { x = 100, y = 40 }
+Rect = { w = 6, h = 48, color = 0xd08040 }
+
+[post2]
+Transform = { x = 300, y = 40 }
+Rect = { w = 6, h = 48, color = 0x40a0d0 }
+
+[post3]
+Transform = { x = 500, y = 40 }
+Rect = { w = 6, h = 48, color = 0x80d040 }
+
+[post4]
+Transform = { x = 700, y = 40 }
+Rect = { w = 6, h = 48, color = 0xd04080 }
+
+[runner]
+Transform = { x = 60, y = 24 }
+Rect = { w = 12, h = 16, color = 0xf0e0c0, layer = 1 }
+
+[camera]
+Transform = { x = 60, y = 90 }
+Camera = {}
+Follow = { of = "runner", speed = 6, speed_y = 2, y = 40, dead_w = 40, dead_h = 30, soft_w = 220, soft_h = 150, ahead = 0.3, within = "level" }
+Shake = { most = 6, rate = 18, recover = 1.5, seed = 4 }

@@ -1,0 +1,29 @@
+# A tower on a floor, with a box and a ball beside it, under a sun: what the camera turns
+# round. The camera is placed by orbit.luau.
+
+[camera]
+Transform = {}
+Camera = { fov = 50 }
+
+[sun]
+Transform = { turn = { x = -50, y = 30 } }
+Light = { kind = "sun", energy = 1.2, shadows = true }
+
+[sky_light]
+Light = { kind = "ambient", color = 0x9fb4c8, energy = 0.5 }
+
+[floor]
+Transform = { y = -0.1, sx = 16, sy = 0.2, sz = 16 }
+Mesh = { file = "box", tint = 0xcfc8ba }
+
+[tower]
+Transform = { y = 1.5, sx = 1.2, sy = 3, sz = 1.2 }
+Mesh = { file = "box", tint = 0xb5654a }
+
+[box]
+Transform = { x = 2.5, y = 0.5, z = 1, turn = { y = 20 } }
+Mesh = { file = "box", tint = 0x6f8fb0 }
+
+[ball]
+Transform = { x = -2, y = 0.6, z = -1.5, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "sphere", tint = 0x7fa66a }

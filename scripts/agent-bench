@@ -1,0 +1,567 @@
+#!/usr/bin/env python3
+"""The agent bench: the same agent on the same small game tasks, engine by engine.
+
+    scripts/agent-bench list
+    scripts/agent-bench run TASK --engine coldwave --coldwave DIR --out DIR --dry
+    scripts/agent-bench run TASK --engine coldwave --coldwave DIR --out DIR [--runs N] [--model M] --yes [--budget USD]
+    scripts/agent-bench matrix --engines coldwave,godot --runs 5 --coldwave DIR [--godot DIR] --out DIR --yes [--budget USD]
+    scripts/agent-bench table --runs FILE.jsonl... (or --out DIR)
+
+A run copies the task's starting project for the engine (`benches/agents/TASK/start/ENGINE`
+over its game in `benches/agents/games/`) into a fresh folder, puts a copy of the engine
+beside it, starts `claude -p` there with the task's prompt and the engine's tool
+configuration, holds it to its caps (turns, tokens, wall time), runs the task's check on a
+copy of what it left, and appends one JSON line to `OUT/runs.jsonl`; the transcript and the
+final project are kept under `OUT/RUN_ID/`, scrubbed of the user's, the machine's and the
+home folder's names (`lib/record.py`). `--dry` prints the plan and its estimated cost (the
+median cost of the runs already recorded for each task and engine, in OUT and `--history`)
+and runs each task's reference solution (`benches/agents/solutions/`) through the same path
+in place of the agent: no tokens. A run with the agent needs `--yes`; `--budget USD` stops
+a batch before a run whose estimate would take it past that, and says what was left.
+
+The method and why it is fair: benches/agents/README.md. Standard library only. The agent
+is used as its CLI is configured; this program reads no credentials and passes none.
+"""
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import random
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+AGENTS = ROOT / "benches" / "agents"
+sys.path.insert(0, str(AGENTS / "lib"))
+import bench  # noqa: E402
+import record  # noqa: E402
+
+NOT_TASKS = {"games", "lib", "probes", "solutions", "tests"}
+# Tasks only a deterministic engine can check by machine: run apart, never in the headline.
+APART = {"keep-state"}
+
+# What of each engine's folder the agent is given: the program and the documentation it ships.
+# Coldwave: the whole download, as a new user has it (its players are what `frost export`
+# copies). Until 16 Dec 2026 its runs were given only frost, templates and the documents.
+ENGINE_FILES = {
+    "coldwave": None,
+    "godot": ["Godot.app", "godot"],  # the macOS app (or a `godot` program) from the folder the maintainers name
+}
+
+# What a run puts beside the game for each engine, as the user of that engine would have it:
+# Coldwave's from `frost skills --here` (its MCP server, skills and AGENTS.md); Godot's an
+# AGENTS.md of how to run the game headless and where the class reference is.
+GODOT_AGENTS = AGENTS / "lib" / "godot-AGENTS.md"
+
+# One sentence for each engine, appended to the agent's system prompt: where the engine and
+# its documentation are. Nothing about how to do any task.
+SAYS = {
+    "coldwave": "This game is made with the Coldwave engine. Its program `frost` is on PATH (in {engine}); "
+    "`frost reference` is its documentation, and {engine} holds its README and AGENTS.md.",
+    "godot": "This game is made with the Godot engine (4.5, GDScript). Its program `godot` is on PATH (in {engine}); "
+    "{engine}/reference/doc/classes holds its class reference, one XML file a class, and AGENTS.md here says how to run the game headless.",
+}
+
+# For a task whose start is an empty folder: the same sentence, said of making a game.
+SAYS_EMPTY = {
+    "coldwave": "Make the game with the Coldwave engine. Its program `frost` is on PATH (in {engine}); "
+    "`frost reference` is its documentation, and {engine} holds its README and AGENTS.md.",
+    "godot": "Make the game with the Godot engine (4.5, GDScript). Its program `godot` is on PATH (in {engine}); "
+    "{engine}/reference/doc/classes holds its class reference, one XML file a class, and AGENTS.md here says how to run a project headless.",
+}
+
+CAPS = {"turns": 60, "wall_s": 1800, "input_tokens": 3_000_000, "output_tokens": 60_000, "check_s": 600}
+HARNESS = "claude-code"
+
+
+def caps_for(task):
+    """The caps, with a task's own (`TASK/caps.json`) over them."""
+    own = AGENTS / task / "caps.json"
+    return dict(CAPS, **(json.loads(own.read_text()) if own.exists() else {}))
+
+
+def empty_start(task, engine):
+    return (AGENTS / task / "start" / engine / "EMPTY").exists()
+
+
+def tasks():
+    return sorted(p.name for p in AGENTS.iterdir() if p.is_dir() and p.name not in NOT_TASKS and (p / "check").exists())
+
+
+def engines_of(task):
+    return sorted(p.name for p in (AGENTS / task / "start").iterdir() if p.is_dir())
+
+
+def godot_program(engine_dir):
+    """The godot program in a folder: `godot`, else the macOS app's."""
+    for rel in ("godot", "Godot.app/Contents/MacOS/Godot"):
+        if (Path(engine_dir) / rel).is_file():
+            return Path(engine_dir) / rel
+    return Path(engine_dir) / "godot"
+
+
+def engine_version(engine, engine_dir):
+    if engine == "coldwave":
+        done = subprocess.run([str(Path(engine_dir) / "frost"), "--version"], capture_output=True, text=True)
+        return done.stdout.strip()
+    if engine == "godot":
+        done = subprocess.run([str(godot_program(engine_dir)), "--version"], capture_output=True, text=True)
+        return "godot " + done.stdout.strip()
+    return None
+
+
+def clone(src, dest):
+    """A copy that shares blocks where the file system can (APFS clones), else a plain copy."""
+    if subprocess.run(["cp", "-cR", str(src), str(dest)], capture_output=True).returncode != 0:
+        if Path(src).is_dir():
+            shutil.copytree(src, dest, symlinks=True)
+        else:
+            shutil.copy2(src, dest)
+
+
+def give_engine(engine, engine_dir, dest):
+    dest.mkdir(parents=True)
+    names = ENGINE_FILES.get(engine)
+    for name in names if names else [p.name for p in Path(engine_dir).iterdir()]:
+        if (Path(engine_dir) / name).exists():
+            clone(Path(engine_dir) / name, dest / name)
+    if engine == "godot":
+        # `godot` on PATH, as a Godot user has it, and the class reference the program writes.
+        if not (dest / "godot").exists():
+            (dest / "godot").write_text('#!/bin/sh\nexec "$(dirname "$0")/Godot.app/Contents/MacOS/Godot" "$@"\n')
+            (dest / "godot").chmod(0o755)
+        (dest / "reference").mkdir()
+        subprocess.run([str(dest / "godot"), "--headless", "--doctool", str(dest / "reference")], capture_output=True,
+                       stdin=subprocess.DEVNULL, timeout=300)
+
+
+def settings_for(run_dir):
+    """Every engine's run gets the same rules: nothing is asked (what is not allowed is
+    refused), no web tools, no reads outside the run's folders, and Bash in the CLI's own
+    sandbox with no network."""
+    return {
+        "permissions": {
+            "defaultMode": "dontAsk",
+            "allow": ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "TodoWrite", "mcp__frost"],
+            "deny": ["WebFetch", "WebSearch"],
+            "blockReadsOutsideWorkingDirectories": True,
+        },
+        "sandbox": {
+            "enabled": True,
+            "autoAllowBashIfSandboxed": True,
+            "allowUnsandboxedCommands": False,
+            "network": {"allowedDomains": []},
+            "filesystem": {"allowWrite": [str(run_dir)]},
+        },
+    }
+
+
+def git_baseline(game):
+    """A repository with the start committed, as `frost new` or a Godot user would have. A
+    start that is a history (regression) is a repository already: what the run put beside it
+    (the engine's agent files) is left out of git there, so its log is the task's alone."""
+    quiet = dict(capture_output=True, cwd=game)
+    if (game / ".git").exists():
+        added = subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], text=True, **quiet).stdout.split()
+        tops = sorted({name.split("/")[0] + ("/" if "/" in name else "") for name in added})
+        with open(game / ".git" / "info" / "exclude", "a") as f:
+            f.write("".join("/%s\n" % top for top in tops))
+        return
+    subprocess.run(["git", "init", "-q"], **quiet)
+    subprocess.run(["git", "add", "-A"], **quiet)
+    subprocess.run(["git", "-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-q", "-m", "start"], **quiet)
+
+
+# The file tools' path arguments: each is resolved and must lie in the run's folders.
+FILE_TOOLS = {"Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Glob", "Grep", "LS"}
+PATH_KEYS = ("file_path", "path", "notebook_path")
+
+
+def outside(transcript, allowed, cwd):
+    """Paths the agent's tool calls named outside its folders, for a run to be marked.
+
+    A file tool's path (relative ones from the game's folder, `~` expanded, links and `..`
+    followed) is resolved and compared with the allowed folders, resolved too. A shell
+    command is not parsed: any word in it that reads as a path into a home folder or the
+    system's temporary folders is resolved and compared the same way."""
+    roots = [os.path.realpath(a) for a in allowed]
+
+    def out(path):
+        path = os.path.realpath(os.path.join(cwd, os.path.expanduser(path)))
+        return not any(path == r or path.startswith(r + os.sep) for r in roots)
+
+    found = set()
+    for line in transcript.read_text(errors="replace").splitlines():
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        if msg.get("type") != "assistant":
+            continue
+        for block in msg.get("message", {}).get("content") or []:
+            if block.get("type") != "tool_use":
+                continue
+            given = block.get("input") or {}
+            if block.get("name") in FILE_TOOLS:
+                for key in PATH_KEYS:
+                    if isinstance(given.get(key), str) and given[key] and out(given[key]):
+                        found.add(given[key][:120])
+            text = json.dumps(given)
+            for word in text.replace('"', " ").replace("'", " ").replace("=", " ").split():
+                if word.startswith(("/Users/", "/home/", "~", "/private/", "/var/", "/tmp/", "../")) and out(word):
+                    found.add(word[:120])
+    return sorted(found)
+
+
+def run_agent(args, run_dir, game, engine_copy, prompt, caps, says):
+    settings = run_dir / "settings.json"
+    settings.write_text(json.dumps(settings_for(run_dir), indent=2))
+    cmd = [
+        args.claude, "-p", prompt,
+        "--output-format", "stream-json", "--verbose",
+        "--max-turns", str(caps["turns"]),
+        "--setting-sources", "project,local",
+        "--settings", str(settings),
+        "--add-dir", str(engine_copy),
+        "--no-session-persistence",
+        "--append-system-prompt", says,
+        "--strict-mcp-config",
+    ]
+    if args.model:
+        cmd += ["--model", args.model]
+    if (game / ".mcp.json").exists():
+        cmd += ["--mcp-config", str(game / ".mcp.json")]
+    env = dict(os.environ)
+    env["PATH"] = str(engine_copy) + os.pathsep + env.get("PATH", "")
+    env["FROST_CACHE"] = str(run_dir / "cache")
+    transcript = run_dir / "transcript.jsonl"
+    stream = record.Stream()
+    failure = None
+    started = time.monotonic()
+    with open(transcript, "w") as out:
+        proc = subprocess.Popen(cmd, cwd=game, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=open(run_dir / "stderr.txt", "w"), text=True, start_new_session=True)
+        deadline = started + caps["wall_s"]
+
+        def stop(why):
+            # The process group is the one this program made for the run (start_new_session):
+            # the CLI and what it started (the MCP server, shells), nothing else.
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            return why
+
+        import selectors
+        sel = selectors.DefaultSelector()
+        sel.register(proc.stdout, selectors.EVENT_READ)
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                failure = stop("cap:wall")
+                break
+            if not sel.select(timeout=min(left, 5)):
+                if proc.poll() is not None:
+                    break
+                continue
+            line = proc.stdout.readline()
+            if not line:
+                break
+            out.write(line)
+            out.flush()
+            try:
+                stream.take(json.loads(line))
+            except ValueError:
+                continue
+            if stream.inputs > caps["input_tokens"]:
+                failure = stop("cap:tokens")
+                break
+            if stream.outputs > caps["output_tokens"]:
+                failure = stop("cap:tokens")
+                break
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+    seconds = time.monotonic() - started
+    r = stream.result or {}
+    if failure is None:
+        if r.get("subtype") == "error_max_turns":
+            failure = "cap:turns"
+        elif not r or r.get("is_error"):
+            failure = "error"
+    usage = r.get("usage") or {}
+    return {
+        "seconds": round(seconds, 1),
+        "model": stream.model,
+        "cli": stream.cli,
+        "tokens": {
+            "input": usage.get("input_tokens", 0),
+            "cache_creation": usage.get("cache_creation_input_tokens", 0),
+            "cache_read": usage.get("cache_read_input_tokens", 0),
+            "output": usage.get("output_tokens", 0),
+        } if usage else {"input_total_seen": stream.inputs, "output_seen": stream.outputs},
+        "cost_usd": r.get("total_cost_usd"),
+        "turns": r.get("num_turns"),
+        "tool_calls": stream.calls,
+        "tools": stream.tools,
+        "breakdown": stream.breakdown(),
+        "result_subtype": r.get("subtype"),
+        "transcript": str(transcript),
+        "failure": failure,
+    }
+
+
+def check(task, engine, project, engine_dir, timeout=600):
+    env = dict(os.environ)
+    if engine == "coldwave":
+        env["FROST"] = str(Path(engine_dir) / "frost")  # the engine as given, never the agent's copy
+    if engine == "godot":
+        env["GODOT"] = str(godot_program(engine_dir))  # the engine as given, never the agent's copy
+    env["FROST_CACHE"] = str(Path(project).parent / "check-cache")
+    try:
+        done = subprocess.run([str(AGENTS / task / "check"), "--engine", engine, "--project", str(project)],
+                              capture_output=True, text=True, env=env, timeout=timeout)
+        lines = done.stdout.strip().splitlines()
+        said = [l for l in lines if l.startswith(("PASS ", "FAIL "))]
+        return done.returncode == 0, (lines[-1] if lines else done.stderr.strip()[-300:]), said
+    except subprocess.TimeoutExpired:
+        return False, "FAIL %s: the check took over %d s" % (task, timeout), []
+
+
+def one_run(args, task, n):
+    engine = args.engine
+    engine_dir = Path(args.coldwave if engine == "coldwave" else args.godot or "")
+    caps = caps_for(task)
+    caps.update({k: v for k, v in (("turns", args.max_turns), ("wall_s", args.wall)) if v})
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S")
+    run_id = "%s-%s-%s-%d%s" % (stamp, task, engine, n, "-dry" if args.dry else "")
+    work = Path(tempfile.mkdtemp(prefix="agentbench-"))
+    run_dir = work / run_id
+    game = run_dir / "game"
+    engine_copy = run_dir / "engine"
+    bench.assemble(AGENTS / task, engine, game)
+    give_engine(engine, engine_dir, engine_copy)
+    empty = empty_start(task, engine)
+    if engine == "coldwave" and not empty:
+        subprocess.run([str(engine_copy / "frost"), "skills", "--here"], cwd=game, capture_output=True,
+                       env=dict(os.environ, FROST_CACHE=str(run_dir / "cache")))
+    if engine == "godot":
+        shutil.copyfile(GODOT_AGENTS, game / "AGENTS.md")
+    git_baseline(game)
+    prompt = (AGENTS / task / "prompt.md").read_text()
+    (run_dir / "prompt.md").write_text(prompt)
+    says = (SAYS_EMPTY if empty else SAYS)[engine].format(engine=engine_copy)
+    rec = {
+        "id": run_id,
+        "task": task,
+        "engine": engine,
+        "engine_version": engine_version(engine, engine_dir),
+        "engine_files": sorted(p.name for p in engine_copy.iterdir()),
+        "harness": HARNESS,
+        "prompt": "prompt.md",
+        "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
+        "system_line": says,
+        "started": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "load": round(os.getloadavg()[0], 1),
+        "dry": bool(args.dry),
+        "caps": caps,
+    }
+    if args.dry:
+        t0 = time.monotonic()
+        bench.solve(task, engine, game, path=str(engine_copy))
+        rec.update(seconds=round(time.monotonic() - t0, 1), model=None, tokens=None, turns=0, tool_calls=0, failure=None)
+    else:
+        rec.update(run_agent(args, run_dir, game, engine_copy, prompt, caps, says))
+    checked = run_dir / "checked"
+    shutil.copytree(game, checked, symlinks=True, ignore=shutil.ignore_patterns(".git", ".frost-cache", ".frost"))
+    passed, line, said = check(task, engine, checked, engine_dir, caps["check_s"])
+    rec["pass"] = passed
+    rec["check"] = line
+    rec["checks"] = said
+    if not passed and rec.get("failure") is None:
+        rec["failure"] = "broken" if "could not be played" in line else "check"
+    if not args.dry:
+        rec["outside"] = outside(run_dir / "transcript.jsonl", [str(run_dir)], game)
+    # Keep everything but the engine's copy and the caches, with no name of who ran it.
+    shutil.rmtree(engine_copy, ignore_errors=True)
+    for cache in ("cache", "check-cache", ".probe-cache"):
+        shutil.rmtree(run_dir / cache, ignore_errors=True)
+    return finish(args, rec, run_dir, work, out)
+
+
+def finish(args, rec, run_dir, work, out):
+    """Scrubs the run's folder and its record, moves the folder under OUT and appends the record."""
+    pairs = record.scrubs(run_dir)
+    left = record.scrub_tree(run_dir, pairs)
+    rec = json.loads(record.scrub_text(json.dumps(rec), pairs))
+    rec["scrubbed"] = {"left": [record.scrub_text(p, pairs) for p in left]}
+    kept = out / rec["id"]
+    shutil.move(str(run_dir), str(kept))
+    shutil.rmtree(work, ignore_errors=True)
+    if not args.dry:
+        rec["transcript"] = rec["id"] + "/transcript.jsonl"
+    rec["project"] = rec["id"] + "/game"
+    with open(out / "runs.jsonl", "a") as f:
+        f.write(json.dumps(rec) + "\n")
+    print(json.dumps({k: rec.get(k) for k in ("id", "pass", "check", "seconds", "turns", "tool_calls", "cost_usd", "failure")}), flush=True)
+    return rec
+
+
+def history(args):
+    rows = []
+    for f in [Path(args.out) / "runs.jsonl"] + [Path(h) for h in (args.history or [])]:
+        if f.exists():
+            rows += [json.loads(l) for l in f.read_text().splitlines() if l.strip()]
+    return [r for r in rows if not r.get("dry") and r.get("cost_usd") is not None]
+
+
+def estimate(task, engine, rows):
+    """(USD, basis) for one run: the median cost of this task's runs on this engine so far,
+    else of this engine's runs times the task's own `estimate_factor` (caps.json), else none."""
+    same = [r["cost_usd"] for r in rows if r["task"] == task and r["engine"] == engine]
+    if same:
+        return statistics.median(same), "median of %d recorded runs" % len(same)
+    factor = caps_for(task).get("estimate_factor")
+    mine = [r["cost_usd"] for r in rows if r["engine"] == engine] or [r["cost_usd"] for r in rows]
+    if mine and factor:
+        return statistics.median(mine) * factor, "%g times the median of %d recorded runs of other tasks" % (factor, len(mine))
+    if mine:
+        return statistics.median(mine), "the median of %d recorded runs of other tasks" % len(mine)
+    return None, "no recorded run to estimate from"
+
+
+def batch(args, cells):
+    """Plans the runs, prints the plan and its cost, and plays them when asked (`--yes`),
+    within `--budget`; with `--dry` it plays each reference solution instead, for nothing."""
+    rows = history(args)
+    total = 0.0
+    print("plan: %d runs" % len(cells))
+    for t, e, n in cells:
+        usd, basis = estimate(t, e, rows)
+        total += usd or 0
+        print("  %s on %s, run %d: about %s USD (%s)" % (t, e, n, "%.2f" % usd if usd is not None else "?", basis))
+    print("estimated: %.2f USD in all%s" % (total, "" if args.budget is None else ", budget %.2f USD" % args.budget))
+    if not args.dry and not args.yes:
+        print("not started: a run spends the maintainers' tokens; add --yes once they agreed")
+        return
+    spent, done = 0.0, 0
+    for t, e, n in cells:
+        usd, _ = estimate(t, e, rows)
+        if not args.dry and args.budget is not None and spent + (usd or 0) > args.budget:
+            left = cells[done:]
+            print("budget: stopped at %.2f USD spent; left unrun: %s" % (spent, ", ".join("%s/%s/%d" % c for c in left)))
+            return
+        args.engine = e
+        rec = one_run(args, t, n)
+        spent += rec.get("cost_usd") or 0
+        done += 1
+        rows.append(rec) if rec.get("cost_usd") is not None else None
+    print("spent: %.2f USD on %d runs" % (spent, done))
+
+
+def cmd_run(args):
+    batch(args, [(args.task, args.engine, n) for n in range(1, args.runs + 1)])
+
+
+def cmd_matrix(args):
+    engines = args.engines.split(",")
+    chosen = args.tasks.split(",") if args.tasks else [t for t in tasks() if t not in APART]
+    cells = [(t, e, n) for t in chosen for e in engines if e in engines_of(t) for n in range(1, args.runs + 1)]
+    seed = args.seed if args.seed is not None else int(time.time())
+    random.Random(seed).shuffle(cells)
+    print("order seed %d" % seed)
+    batch(args, cells)
+
+
+METHOD = """Method. Each run: one task's prompt (benches/agents/TASK/prompt.md, the same words for
+every engine) given to Claude Code (`claude -p`, the model and CLI version in each record)
+in a fresh copy of the task's start, with the engine's download beside it and one sentence
+saying where it is; WebFetch and WebSearch denied, Bash in the CLI's sandbox with no
+network, no reads outside the run's folder, no user settings. Caps per run: turns, wall
+time, input and output tokens (caps.json; a run that reaches one is a failure of kind cap).
+The clock runs from the prompt to the agent's last message. The check (TASK/check), which
+the agent never sees, plays the result through the engine's adapter after the agent
+stopped. Every run is kept, failures included. Medians, with the lowest and highest in
+brackets; n is the number of runs. Tokens are all input kinds (uncached, cache writes,
+cache reads) plus output, as the CLI reports them; cost is the CLI's own figure. Rows
+"all tasks both ran" count only tasks run on both engines. Runs of a task made before a
+change to its prompt or check are not mixed in (FAIRNESS.md lists each change)."""
+
+
+def cmd_table(args):
+    files = [Path(f) for f in args.runs] if args.runs else [Path(args.out) / "runs.jsonl"]
+    rows = [json.loads(l) for f in files for l in f.read_text().splitlines() if l.strip()]
+    print(record.table(rows, frozenset(APART)))
+    for task in sorted({r["task"] for r in rows if r.get("checks") and len(r["checks"]) > 1}):
+        print("\nChecks of %s:\n" % task)
+        print(record.checks_table(rows, task))
+    print("\nWhere the input tokens went (all kinds; tasks both engines ran):\n")
+    print(record.breakdown_table(rows, frozenset(APART)))
+    gone = record.superseded(rows)
+    if gone:
+        print("\nKept and not counted (superseded):\n")
+        print("\n".join(gone))
+    print()
+    print(METHOD)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list", help="the tasks and the engines each has a start for")
+
+    def common(p):
+        p.add_argument("--coldwave", help="a Coldwave download's folder (frost, players, templates)")
+        p.add_argument("--godot", help="a folder with the godot program or Godot.app (Godot 4.5.1)")
+        p.add_argument("--out", required=True, help="where runs.jsonl and each run's folder go")
+        p.add_argument("--runs", type=int, default=1)
+        p.add_argument("--model", help="the model, as the CLI's --model takes it")
+        p.add_argument("--claude", default=shutil.which("claude") or "claude")
+        p.add_argument("--max-turns", type=int, help="over the task's own cap")
+        p.add_argument("--wall", type=int, help="seconds, over the task's own cap")
+        p.add_argument("--dry", action="store_true", help="print the plan and its cost; run the reference solution in place of the agent")
+        p.add_argument("--yes", action="store_true", help="run the agent: it spends tokens")
+        p.add_argument("--budget", type=float, help="USD: stop before a run that would pass it")
+        p.add_argument("--history", nargs="*", help="more runs.jsonl files to estimate costs from")
+
+    r = sub.add_parser("run", help="runs of one task on one engine")
+    r.add_argument("task")
+    r.add_argument("--engine", required=True)
+    common(r)
+    m = sub.add_parser("matrix", help="every task on every engine, in a shuffled order")
+    m.add_argument("--engines", default="coldwave")
+    m.add_argument("--tasks")
+    m.add_argument("--seed", type=int)
+    common(m)
+    t = sub.add_parser("table", help="the table of recorded runs, with the method, in one page")
+    t.add_argument("--out", help="a folder with runs.jsonl")
+    t.add_argument("--runs", nargs="*", help="runs.jsonl files")
+    args = ap.parse_args()
+    if args.cmd == "list":
+        for task in tasks():
+            print(task + "\t" + ",".join(engines_of(task)))
+    elif args.cmd == "run":
+        cmd_run(args)
+    elif args.cmd == "matrix":
+        cmd_matrix(args)
+    elif args.cmd == "table":
+        cmd_table(args)
+
+
+if __name__ == "__main__":
+    main()

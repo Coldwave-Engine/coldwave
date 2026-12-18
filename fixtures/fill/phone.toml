@@ -1,0 +1,22 @@
+# The fill fixture at a phone's shape: the game of game.toml with its recording made in a
+# frame 390 by 180 (an iPhone on its side, kept to the frame's 180 units of height). The
+# `frame` beside the recording is that shape; replaying it there is what holds this
+# checksum, and a recording with no `frame` replays at `[window] size`.
+
+scene = "scene.toml"
+scripts = ["fill.luau"]
+shots = [{ name = "phone", step = 120 }]
+replay = { steps = 120, checksum = "77e1f528f67c35ea", engine = "0.0.1 r215" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+fit = "fill"
+
+[input]
+actions = ["go"]
+frame = [390, 180]
+recording = [{ steps = 120 }]

@@ -1,0 +1,65 @@
+# Seven figures a metre and a half apart, each playing one clip, seen from the front.
+
+[camera]
+Transform = { x = 0, y = 5, z = 10, turn = { x = -24 } }
+Camera = { fov = 40 }
+
+[floor]
+Transform = { y = -0.05, sx = 26, sy = 0.1, sz = 8 }
+Mesh = { file = "art/floor.gltf" }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -60, x = -20 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 9 }
+
+[idle]
+Transform = { x = -4.5, turn = { y = 20 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "idle" }
+
+[walk]
+Transform = { x = -3.0, turn = { y = 20 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "walk" }
+
+[run]
+Transform = { x = -1.5, turn = { y = 20 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "run" }
+
+[sit]
+Transform = { x = 0.0, turn = { y = 20 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "sit" }
+
+[type]
+Transform = { x = 1.5, turn = { y = 0 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "type" }
+
+[carry]
+Transform = { x = 3.0, turn = { y = 20 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "carry" }
+
+[wave]
+Transform = { x = 4.5, turn = { y = 20 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "wave" }
+
+# Moved by walker.luau from the left; its Gait plays idle, walk or run.
+[walker]
+Transform = { x = -5, z = 2.2, turn = { y = 90 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "idle" }
+Gait = {}
+
+# Out of the picture to the left, waving: only its shadow falls into the picture, and it
+# waves too (a thing the sun's shadow map sees is posed, in the picture or not).
+[outside]
+Transform = { x = -10, z = 1.5, turn = { y = 60 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "wave" }

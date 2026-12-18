@@ -1,0 +1,38 @@
+# The script-built mesh fixture (fixtures/track), written again in C# (Track.cs in place of
+# track.luau): played on the same input, every step's world is the Luau game's to the bit,
+# but for what each script keeps. It needs a `frost` built with C#; any other passes it
+# over in `frost test`.
+
+# The script-built mesh fixture: a road a script builds at load (track.luau's `mesh.make`),
+# drawn from its triangles and collided with as them (`Collider.shape = "mesh"`), which
+# fixtures/wheels' car drives along, over a hump, and brakes on; three wedges whose
+# colliders are the hulls of a mesh the script built drop on the verge; and a tether from
+# a post to the car, a ribbon the script writes again every step (`mesh.rewrite`). The
+# meshes are the world's, so the replay checksum holds them with the car's place, turn and
+# speed and what `physics.wheels` answers each step: the same natively, in a snapshot put
+# back and in both web players.
+#
+#   frost run --headless --steps 600 --shot track.png fixtures/csharp/track/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["Track.cs"]
+seed = 493
+shots = [{ name = "hump", step = 280 }, { name = "end", step = 600 }]
+replay = { steps = 600, checksum = "7034b5f69e5f5503", engine = "0.0.1 r468" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "caa175bff0cd101b"], [512, "3782b774f6340122"],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+# What Track.cs keeps: the step, the fewest wheels on the ground at once, a sum of how
+# high the wheels' middles were, and the highest the car went.
+Tally = { step = 0, least = 4, heights = 0.0, top = 0.0 }
+
+[physics]

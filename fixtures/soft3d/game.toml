@@ -1,0 +1,21 @@
+# Soft 3D specks: smoke painted with a sheet of eight cells (art/smoke.png, made by
+# art/make.py) rising from the floor against a wall, in two columns alike but for one
+# number. The left one cuts a hard line where its puffs pass into the floor and the wall;
+# the right one fades each puff out over the last 0.6 units before the surface behind it
+# (`Emitter.depth_fade`), read from how far ahead each surface is (a `distance` pass the
+# graph draws for such a game), so it meets them softly. Dust on the floor fades so too,
+# and sparks that add their light. Held natively and in both web builds to the lit bound.
+#
+#   frost run --headless --steps 90 --shot soft3d.png fixtures/soft3d/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "rising", step = 60 }, { name = "thick", step = 120 }]
+replay = { steps = 120, checksum = "76696f7af9842d2e", engine = "0.5.0 r566" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x101420

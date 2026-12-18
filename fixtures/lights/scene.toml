@@ -1,0 +1,68 @@
+# The floor's top is at y = 0; the camera stands south of it and looks down on it.
+
+[camera]
+Transform = { x = 0, y = 4, z = 9, turn = { x = -22 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0xffffff, energy = 0.04 }
+
+[floor]
+Transform = { y = -0.1, sx = 16, sy = 0.2, sz = 16 }
+Mesh = { file = "box", tint = 0xd8d2c6 }
+
+[crate]
+Transform = { x = 0.6, y = 0.4, z = 1.2, turn = { y = 20 }, sx = 0.8, sy = 0.8, sz = 0.8 }
+Mesh = { file = "box", tint = 0xb5654a }
+
+# Eight bright lamps 30 metres behind the camera: they light nothing it sees.
+
+[behind_0]
+Transform = { x = -7, y = 2, z = 40 }
+Light = { kind = "point", color = 0xffffff, energy = 3, range = 4 }
+
+[behind_1]
+Transform = { x = -5, y = 2, z = 40 }
+Light = { kind = "point", color = 0xffffff, energy = 3, range = 4 }
+
+[behind_2]
+Transform = { x = -3, y = 2, z = 40 }
+Light = { kind = "point", color = 0xffffff, energy = 3, range = 4 }
+
+[behind_3]
+Transform = { x = -1, y = 2, z = 40 }
+Light = { kind = "point", color = 0xffffff, energy = 3, range = 4 }
+
+[behind_4]
+Transform = { x = 1, y = 2, z = 40 }
+Light = { kind = "point", color = 0xffffff, energy = 3, range = 4 }
+
+[behind_5]
+Transform = { x = 3, y = 2, z = 40 }
+Light = { kind = "point", color = 0xffffff, energy = 3, range = 4 }
+
+[behind_6]
+Transform = { x = 5, y = 2, z = 40 }
+Light = { kind = "point", color = 0xffffff, energy = 3, range = 4 }
+
+[behind_7]
+Transform = { x = 7, y = 2, z = 40 }
+Light = { kind = "point", color = 0xffffff, energy = 3, range = 4 }
+
+# Four over the floor, the nearest made last.
+
+[far_left]
+Transform = { x = -3.5, y = 1.2, z = -3 }
+Light = { kind = "point", color = 0x60a0ff, energy = 2, range = 4.5 }
+
+[far_right]
+Transform = { x = 3.5, y = 1.2, z = -3 }
+Light = { kind = "point", color = 0x80ff90, energy = 2, range = 4.5 }
+
+[middle]
+Transform = { x = -1.5, y = 1.2, z = 0 }
+Light = { kind = "point", color = 0xffd070, energy = 2, range = 4.5 }
+
+[nearest]
+Transform = { x = 1.5, y = 1.2, z = 3 }
+Light = { kind = "point", color = 0xff7060, energy = 2, range = 4.5 }

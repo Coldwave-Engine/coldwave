@@ -1,0 +1,64 @@
+# The levers `optimize.levers` offers an agent that wants a game faster, ranked by what
+# the profile of the game shows. Data, not code: a lever is added here.
+#
+# addresses: what it lowers, as the profile names it: "gpu" (the card's time when it
+# bounds the frame), "pass:NAME" (a pass whose name starts so), "triangles", "draw_calls",
+# "script" (the scripts' time and work, at their lines), "physics" (spans physics.*),
+# "lights" (lights left out over the cap), "texture_bytes".
+# picture: "same" when the game's pictures cannot change (optimize.try must find the run
+# identical and every shot as it was), "trade" when they may (a quality trade, shown with
+# its shots, for the game's maker to say yes to).
+
+[[lever]]
+name = "cull back faces and use the files' samplers"
+addresses = ["gpu", "triangles"]
+picture = "same"
+how = "[render] cull = true and samplers = true in the project file: a glTF that is not doubleSided draws its back faces no more (Bistro: 60 % of its GPU time)"
+
+[[lever]]
+name = "levels of detail and a far cut"
+addresses = ["triangles", "gpu", "pass:meshes", "pass:world"]
+picture = "trade"
+how = "[lods] sizes, far and band in the project file, with `x.lod1.glb` and `x.lod2.glb` beside a model, made by a simplifier such as gltfpack's `-si`: fewer triangles far off"
+
+[[lever]]
+name = "a lower MSAA"
+addresses = ["gpu", "pass:meshes", "pass:world"]
+picture = "trade"
+how = "[render] msaa = 1 (or 2) in the project file"
+
+[[lever]]
+name = "lighter ambient occlusion or bloom"
+addresses = ["gpu", "pass:ao", "pass:bloom"]
+picture = "trade"
+how = "[render.ao] and [render.bloom]: a smaller radius or strength, or the pass left out of the graph"
+
+[[lever]]
+name = "a smaller sun or spot shadow map"
+addresses = ["pass:shadow"]
+picture = "trade"
+how = "the light's Shadow size in the scene, or fewer casters (a thing's Shadow casts = false)"
+
+[[lever]]
+name = "fewer lights reaching the view"
+addresses = ["lights", "pass:meshes", "pass:world"]
+picture = "trade"
+how = "lights with a smaller range, or fewer of them: past 16 that reach the view the rest are left out anyway"
+
+[[lever]]
+name = "smaller or compressed textures"
+addresses = ["texture_bytes", "gpu"]
+picture = "trade"
+how = "the models packed with KTX2 pictures (gltfpack's `-tc`) and are held in blocks, a quarter of the memory (assets.pictures says which are and what the rest would save; `frost reference optimize`, Graphics memory, has the commands), or the pictures themselves smaller"
+
+[[lever]]
+name = "a script's hot loop"
+addresses = ["script"]
+picture = "same"
+how = "at the lines profile.flame names: a find or each cached out of the loop, work done once and kept in state, a physics query per frame made per change"
+
+[[lever]]
+name = "physics: sleeping bodies and static colliders"
+addresses = ["physics"]
+picture = "same"
+how = "bodies that rest are let sleep, scenery made static (no Body), fewer contacts between things that never meet"

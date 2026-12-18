@@ -1,0 +1,210 @@
+#!/usr/bin/env node
+// Open every page of a built site as a phone does and fail on one that scrolls sideways.
+//
+//   scripts/site_phone DIR                  every .html page of DIR (what `scripts/site --out DIR`
+//                                           wrote) at 360, 390 and 430 pixels wide, portrait:
+//                                           exit 1 and a line a page whose document is wider
+//                                           than its window, with the elements that reach past it
+//   --widths 360,390                        other widths
+//   --pages index.html,fusion.html          only these pages
+//   --taps                                  also list links and buttons smaller than 44 pixels
+//                                           and body text under 16 (a report; it fails nothing)
+//   --shots OUT --pages A,B [--name TAG]    write OUT/TAG-PAGE-WIDTH.png of each instead
+//     [--open]                              (with its menu open: the first screenful)
+//   --menu                                  open and close the pages menu by tap and by keyboard
+//                                           on index.html, the first other page, showcase.html
+//                                           and fusion.html, and fail
+//                                           when it does not
+//
+// It needs node 22 or later (its own WebSocket) and Chrome (CHROME names another), and
+// nothing else: it serves DIR on 127.0.0.1 itself, starts Chrome headless with a profile
+// in a temporary folder and speaks the DevTools protocol to it. The window is the phone's:
+// `Emulation.setDeviceMetricsOverride` with `mobile: true`, since a desktop Chrome window
+// is never narrower than 500 pixels and a screenshot of one cuts the page instead of
+// laying it out. `scripts/site --check` runs it when node and Chrome are here.
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join, relative, resolve } from "node:path";
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
+const flag = (name) => { const i = args.indexOf(name); if (i >= 0) args.splice(i, 1); return i >= 0; };
+const widths = option("--widths", "360,390,430").split(",").map(Number);
+const only = option("--pages", "");
+const shots = option("--shots", "");
+const tag = option("--name", "phone");
+const taps = flag("--taps");
+const menu = flag("--menu");
+const opened = flag("--open");
+const root = resolve(args[0] || "site");
+if (!existsSync(join(root, "index.html"))) { console.error(`scripts/site_phone: no site at ${root}`); process.exit(2); }
+const chrome = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync);
+if (!chrome || typeof WebSocket === "undefined") { console.error("scripts/site_phone: needs Chrome (CHROME) and node 22 or later"); process.exit(2); }
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff": "font/woff", ".wasm": "application/wasm", ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8" };
+const server = createServer((request, response) => {
+  let path = decodeURIComponent(new URL(request.url, "http://x").pathname);
+  let file = join(root, path);
+  if (!file.startsWith(root)) { response.writeHead(403).end(); return; }
+  if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+  if (!existsSync(file) && existsSync(file + ".html")) file += ".html";
+  // Films are not what is measured: a page is laid out by their width and height.
+  if (!existsSync(file) || /\.(mp4|webm)$/.test(file)) { response.writeHead(404).end(); return; }
+  response.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" }).end(readFileSync(file));
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+function pages(folder) {
+  const found = [];
+  for (const name of readdirSync(folder).sort()) {
+    const path = join(folder, name), rel = relative(root, path);
+    // A game played in a page is an export, and the front page's own folder holds no page.
+    if (statSync(path).isDirectory()) { if (!/^(live|home|files|play)$/.test(rel)) found.push(...pages(path)); }
+    else if (name.endsWith(".html")) found.push(rel);
+  }
+  return found;
+}
+const list = only ? only.split(",") : pages(root);
+
+const profile = mkdtempSync(join(tmpdir(), "site-phone-"));
+const browser = spawn(chrome, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const stop = (code) => { browser.kill(); server.close(); try { rmSync(profile, { recursive: true, force: true }); } catch {} process.exit(code); };
+let port = "";
+for (let i = 0; i < 200 && !port; i++) {
+  await new Promise((r) => setTimeout(r, 50));
+  try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch {}
+}
+if (!port) { console.error("scripts/site_phone: Chrome did not start"); stop(2); }
+
+async function tab() {
+  const made = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
+  const socket = new WebSocket(made.webSocketDebuggerUrl);
+  await new Promise((done, failed) => { socket.onopen = done; socket.onerror = failed; });
+  let next = 0;
+  const waiting = new Map();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && waiting.has(message.id)) { waiting.get(message.id)(message); waiting.delete(message.id); }
+  };
+  // An ask Chrome does not answer in five seconds is answered with nothing, and the page fails by that.
+  const send = (method, params = {}) => new Promise((done) => {
+    const id = ++next;
+    const late = setTimeout(() => { waiting.delete(id); done({}); }, 5000);
+    waiting.set(id, (message) => { clearTimeout(late); done(message); });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  // (A tab that is not in front is given no animation frames, so nothing here waits for one.)
+  const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
+  await send("Page.enable");
+  const open = async (page, width, scale = 1) => {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: scale, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await send("Page.navigate", { url: `${origin}/${page}` });
+    for (const until = Date.now() + 15000; Date.now() < until;) {
+      if (await run("document.readyState === 'complete' && location.href !== 'about:blank'")) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    await run("document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 30))).then(() => 1)");
+  };
+  return { send, run, open };
+}
+
+// What a page is asked: how wide the document is against its window, and which elements
+// reach past the window's right edge without a scrolling box around them.
+const WIDE = `(() => {
+  const d = document.documentElement, w = d.clientWidth, past = [];
+  if (d.scrollWidth > w) for (const e of document.querySelectorAll("body *")) {
+    const r = e.getBoundingClientRect();
+    if (r.width === 0 || r.right <= w + 0.5) continue;
+    let p = e.parentElement, inside = false;
+    for (; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === "auto" || o === "scroll" || o === "hidden") { inside = true; break; } }
+    if (!inside || getComputedStyle(e).position === "fixed") past.push(e.tagName.toLowerCase() + (e.className && e.className.baseVal === undefined ? "." + String(e.className).trim().split(/\\s+/).join(".") : "") + " to " + Math.round(r.right));
+  }
+  return { wide: d.scrollWidth, window: w, past: past.slice(0, 6) };
+})()`;
+const TAPS = `(() => {
+  const small = [], seen = new Set();
+  for (const e of document.querySelectorAll("a[href], button, input, [role=tab], summary")) {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    if (r.width === 0 || s.visibility === "hidden" || s.display === "inline") continue;   // a link in a sentence is a word, not a target
+    if (r.height < 43.5 || r.width < 43.5) { const k = e.tagName.toLowerCase() + "." + String(e.className).split(/\\s+/)[0] + " " + Math.round(r.width) + "x" + Math.round(r.height); if (!seen.has(k)) { seen.add(k); small.push(k); } }
+  }
+  const text = new Map();
+  for (const e of document.querySelectorAll("main p, main li, main dd")) {
+    const s = parseFloat(getComputedStyle(e).fontSize); if (s < 16 && e.getBoundingClientRect().width) { const k = e.tagName.toLowerCase() + "." + String(e.className).split(/\\s+/)[0] + " " + s; text.set(k, (text.get(k) || 0) + 1); }
+  }
+  return { small: small.slice(0, 40), text: [...text].map(([k, n]) => k + " x" + n).slice(0, 40) };
+})()`;
+
+let failed = 0;
+if (shots) {
+  mkdirSync(shots, { recursive: true });
+  const t = await tab();
+  for (const page of list) for (const width of widths) {
+    await t.open(page, width, 2);
+    await t.run("document.querySelectorAll('img[loading=lazy]').forEach((i) => i.loading = 'eager'), 1");
+    if (opened) await t.run("document.querySelector('button.menu, button.top-menu').click(), 1");
+    const high = opened ? 844 : Math.min(await t.run("document.documentElement.scrollHeight"), 9000);
+    await new Promise((r) => setTimeout(r, 400));
+    const shot = await t.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height: high, scale: 1 } });
+    const file = join(shots, `${tag}-${page.replace(/\.html$/, "").replace(/\//g, "-")}-${width}.png`);
+    writeFileSync(file, Buffer.from(shot.result.data, "base64"));
+    console.log(file);
+  }
+  stop(0);
+}
+if (menu) {
+  const t = await tab();
+  // The front page, the first page with the docs' frame, and the pages without one.
+  const first = list.find((p) => p !== "index.html" && !p.includes("/"));
+  for (const page of new Set(["index.html", first, "showcase.html", "fusion.html"].filter((p) => list.includes(p)))) {
+    await t.open(page, 390);
+    const said = await t.run(`(async () => {
+      const b = document.querySelector("button.menu, button.top-menu, [aria-controls][aria-expanded]");
+      if (!b || !b.getBoundingClientRect().width) return "no menu button is shown";
+      const open = () => b.getAttribute("aria-expanded") === "true";
+      const box = b.getBoundingClientRect();
+      if (box.width < 43.5 || box.height < 43.5) return "the menu button is " + Math.round(box.width) + " by " + Math.round(box.height);
+      b.click(); await new Promise((r) => setTimeout(r, 30)); if (!open()) return "a tap does not open the menu";
+      const links = [...document.querySelectorAll("nav a[href], aside a[href]")].filter((a) => { const r = a.getBoundingClientRect(); return r.width && r.top >= 0 && r.top < innerHeight && /fusion/.test(a.getAttribute("href")); });
+      if (!links.length) return "the open menu shows no link to the Fusion page";
+      const head = document.querySelector("header .top-in").getBoundingClientRect().bottom, first = links[0].parentElement.querySelector("a").getBoundingClientRect();
+      if (first.top < head - 0.5) return "the open menu's first link is under the header";
+      b.click(); await new Promise((r) => setTimeout(r, 30)); if (open()) return "a second tap does not close it";
+      b.focus(); b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); b.click(); await new Promise((r) => setTimeout(r, 30)); if (!open()) return "the keyboard does not open it";
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await new Promise((r) => setTimeout(r, 30)); if (open()) return "Escape does not close it";
+      return "";
+    })()`);
+    if (said) { failed++; console.log(`${page}: ${said}`); }
+  }
+}
+// The pages, a few tabs at once.
+const queue = list.flatMap((page) => widths.map((width) => [page, width]));
+const notes = new Map();
+await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
+  let t = await tab();
+  for (let job; (job = queue.shift());) {
+    const [page, width] = job;
+    // A page that gives no answer (a busy machine, a tab that stopped answering) is opened
+    // again in a new tab, four times at most.
+    let said;
+    for (let tries = 0; tries < 5 && !said; tries++) {
+      if (tries) t = await tab();
+      await t.open(page, width);
+      said = await t.run(WIDE);
+    }
+    if (!said || said.wide > said.window) { failed++; console.log(`${page} at ${width}: the page is ${said ? said.wide : "?"} wide${said && said.past.length ? ": " + said.past.join("; ") : ""}`); }
+    if (taps && width === 390) notes.set(page, await t.run(TAPS));
+  }
+}));
+if (taps) {
+  const small = new Map(), text = new Map();
+  for (const [page, note] of notes) { for (const k of note.small) small.set(k, [...(small.get(k) || []), page]); for (const k of note.text) text.set(k, [...(text.get(k) || []), page]); }
+  for (const [k, where] of small) console.log(`tap target under 44: ${k} (${where.length} pages, ${where[0]})`);
+  for (const [k, where] of text) console.log(`text under 16: ${k} (${where.length} pages, ${where[0]})`);
+}
+console.log(failed ? `scripts/site_phone: ${failed} problems` : `scripts/site_phone: ${list.length} pages at ${widths.join(", ")} wide: none scrolls sideways${menu ? "; the menu opens and closes by tap and by keyboard" : ""}`);
+stop(failed ? 1 : 0);

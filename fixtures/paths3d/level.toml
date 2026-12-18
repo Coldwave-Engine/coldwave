@@ -1,0 +1,176 @@
+# The 3D navigation fixture's one scene, drawn from the side as fixtures/space is: each
+# thing a rectangle at its `Transform.x` and `.y`, whatever its `z`. A ground floor and
+# two storeys, each 8 deep (z from -4 to 4); stairs from the ground to the first storey
+# along the near side and from the first to the second along the far side, each step 0.3
+# high where an agent climbs 0.45; and a gate on the first storey before the second
+# stairs, which main.luau despawns at step 300.
+
+[camera]
+Transform = { x = 0, y = 3.6 }
+Camera = { zoom = 24 }
+
+[ground]
+Transform = { x = 0, y = -0.5 }
+Rect = { w = 24, h = 1, color = 0x3a4152 }
+Collider = { w = 24, h = 1, d = 8 }
+
+[first]
+Transform = { x = -4, y = 2.8 }
+Rect = { w = 16, h = 0.4, color = 0x3a4152 }
+Collider = { w = 16, h = 0.4, d = 8 }
+
+[second]
+Transform = { x = 4, y = 5.8 }
+Rect = { w = 16, h = 0.4, color = 0x3a4152 }
+Collider = { w = 16, h = 0.4, d = 8 }
+
+# In the way on the ground: a pillar and a ball. On the second storey: a box turned.
+[pillar]
+Transform = { x = 2, y = 1.3, z = 1 }
+Rect = { w = 1.2, h = 2.6, color = 0x5f574f }
+Collider = { shape = "cylinder", w = 1.2, h = 2.6 }
+
+[ball]
+Transform = { x = -6, y = 0.4, z = -1 }
+Rect = { w = 2, h = 1.4, color = 0x5f574f }
+Collider = { shape = "sphere", w = 2 }
+
+[block]
+Transform = { x = 6, y = 6.4, z = 0, turn = { y = 30 } }
+Rect = { w = 3, h = 0.8, color = 0x5f574f }
+Collider = { w = 3, h = 0.8, d = 1 }
+
+# What shuts the way to the second stairs until step 300.
+[gate]
+Transform = { x = -10.6, y = 4, z = 0.8 }
+Rect = { w = 2.8, h = 2, color = 0xab5236, layer = 1 }
+Collider = { w = 2.8, h = 2, d = 0.4 }
+
+# What moves is not in the mesh: a crate that falls onto the ground and lies there.
+[crate]
+Transform = { x = -2, y = 2, z = -2 }
+Rect = { w = 0.8, h = 0.8, color = 0xd9b98a, layer = 1 }
+Collider = { w = 0.8, h = 0.8, d = 0.8 }
+Body = {}
+
+[ada]
+Transform = { x = -11, y = 0.9, z = -3 }
+Rect = { w = 0.5, h = 1.8, color = 0xffa300, layer = 2 }
+Walker = {}
+
+[ben]
+Transform = { x = 11, y = 0.9, z = 3 }
+Rect = { w = 0.5, h = 1.8, color = 0x00e436, layer = 2 }
+Walker = {}
+
+[cy]
+Transform = { x = -11, y = 3.9, z = -3 }
+Rect = { w = 0.5, h = 1.8, color = 0x29adff, layer = 2 }
+Walker = {}
+
+[dot]
+Transform = { x = 0, y = 0.9, z = 0 }
+Rect = { w = 0.5, h = 1.8, color = 0xff77a8, layer = 2 }
+Walker = {}
+
+# The stairs from the ground up to the first storey, on the near side (z from -4 to -1).
+[up_0]
+Transform = { x = 9.7, y = 0.15, z = -2.5 }
+Rect = { w = 0.6, h = 0.3, color = 0x4a5368 }
+Collider = { w = 0.6, h = 0.3, d = 3 }
+
+[up_1]
+Transform = { x = 9.1, y = 0.3, z = -2.5 }
+Rect = { w = 0.6, h = 0.6, color = 0x4a5368 }
+Collider = { w = 0.6, h = 0.6, d = 3 }
+
+[up_2]
+Transform = { x = 8.5, y = 0.45, z = -2.5 }
+Rect = { w = 0.6, h = 0.9, color = 0x4a5368 }
+Collider = { w = 0.6, h = 0.9, d = 3 }
+
+[up_3]
+Transform = { x = 7.9, y = 0.6, z = -2.5 }
+Rect = { w = 0.6, h = 1.2, color = 0x4a5368 }
+Collider = { w = 0.6, h = 1.2, d = 3 }
+
+[up_4]
+Transform = { x = 7.3, y = 0.75, z = -2.5 }
+Rect = { w = 0.6, h = 1.5, color = 0x4a5368 }
+Collider = { w = 0.6, h = 1.5, d = 3 }
+
+[up_5]
+Transform = { x = 6.7, y = 0.9, z = -2.5 }
+Rect = { w = 0.6, h = 1.8, color = 0x4a5368 }
+Collider = { w = 0.6, h = 1.8, d = 3 }
+
+[up_6]
+Transform = { x = 6.1, y = 1.05, z = -2.5 }
+Rect = { w = 0.6, h = 2.1, color = 0x4a5368 }
+Collider = { w = 0.6, h = 2.1, d = 3 }
+
+[up_7]
+Transform = { x = 5.5, y = 1.2, z = -2.5 }
+Rect = { w = 0.6, h = 2.4, color = 0x4a5368 }
+Collider = { w = 0.6, h = 2.4, d = 3 }
+
+[up_8]
+Transform = { x = 4.9, y = 1.35, z = -2.5 }
+Rect = { w = 0.6, h = 2.7, color = 0x4a5368 }
+Collider = { w = 0.6, h = 2.7, d = 3 }
+
+[up_9]
+Transform = { x = 4.3, y = 1.5, z = -2.5 }
+Rect = { w = 0.6, h = 3.0, color = 0x4a5368 }
+Collider = { w = 0.6, h = 3.0, d = 3 }
+
+# And from the first storey up to the second, on the far side (z from 1 to 4).
+[over_0]
+Transform = { x = -9.7, y = 3.15, z = 2.5 }
+Rect = { w = 0.6, h = 0.3, color = 0x4a5368 }
+Collider = { w = 0.6, h = 0.3, d = 3 }
+
+[over_1]
+Transform = { x = -9.1, y = 3.3, z = 2.5 }
+Rect = { w = 0.6, h = 0.6, color = 0x4a5368 }
+Collider = { w = 0.6, h = 0.6, d = 3 }
+
+[over_2]
+Transform = { x = -8.5, y = 3.45, z = 2.5 }
+Rect = { w = 0.6, h = 0.9, color = 0x4a5368 }
+Collider = { w = 0.6, h = 0.9, d = 3 }
+
+[over_3]
+Transform = { x = -7.9, y = 3.6, z = 2.5 }
+Rect = { w = 0.6, h = 1.2, color = 0x4a5368 }
+Collider = { w = 0.6, h = 1.2, d = 3 }
+
+[over_4]
+Transform = { x = -7.3, y = 3.75, z = 2.5 }
+Rect = { w = 0.6, h = 1.5, color = 0x4a5368 }
+Collider = { w = 0.6, h = 1.5, d = 3 }
+
+[over_5]
+Transform = { x = -6.7, y = 3.9, z = 2.5 }
+Rect = { w = 0.6, h = 1.8, color = 0x4a5368 }
+Collider = { w = 0.6, h = 1.8, d = 3 }
+
+[over_6]
+Transform = { x = -6.1, y = 4.05, z = 2.5 }
+Rect = { w = 0.6, h = 2.1, color = 0x4a5368 }
+Collider = { w = 0.6, h = 2.1, d = 3 }
+
+[over_7]
+Transform = { x = -5.5, y = 4.2, z = 2.5 }
+Rect = { w = 0.6, h = 2.4, color = 0x4a5368 }
+Collider = { w = 0.6, h = 2.4, d = 3 }
+
+[over_8]
+Transform = { x = -4.9, y = 4.35, z = 2.5 }
+Rect = { w = 0.6, h = 2.7, color = 0x4a5368 }
+Collider = { w = 0.6, h = 2.7, d = 3 }
+
+[over_9]
+Transform = { x = -4.3, y = 4.5, z = 2.5 }
+Rect = { w = 0.6, h = 3.0, color = 0x4a5368 }
+Collider = { w = 0.6, h = 3.0, d = 3 }

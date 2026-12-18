@@ -1,0 +1,28 @@
+# A low, wide view: distant Ground ridges, silhouettes and two reflective surfaces.
+# These six shots are declared for GPU review; no kept pictures are supplied.
+space = "3d"
+scene = "showcase.scene.toml"
+scripts = ["day.luau"]
+shots = [
+    { name = "showcase-night", step = 0 },
+    { name = "showcase-dawn", step = 1 },
+    { name = "showcase-morning", step = 2 },
+    { name = "showcase-noon", step = 3 },
+    { name = "showcase-sunset", step = 4 },
+    { name = "showcase-dusk", step = 5 },
+]
+replay = { steps = 5, checksum = "51c5fc0959955017", engine = "0.0.1 r273" }
+checkpoints = []
+
+[window]
+size = [1920, 1080]
+background = 0x000000
+[render]
+# Bloom (bright, blur, add into its own target, then aces) draws flat grey on main too: a separate engine fix.
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "present", effect = "aces", read = ["radiance"], strength = 1 },
+    { name = "ui", draw = "layers" },
+]

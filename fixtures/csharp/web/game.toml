@@ -1,0 +1,36 @@
+# The smallest game in C# that is not Fusion's, for the web: one script that moves things
+# through its columns, keeps a struct, and uses what Fusion has not: text, a List, a
+# lambda, the engine's calls (spawn, set, get, random, input, print) and its maths.
+# Played on its recording it comes to one run checksum under .NET on a desktop and under
+# the .NET runtime beside the web player (`crates/frost_cli/tests/web_csharp.rs`).
+#
+#   frost run --headless --steps 600 fixtures/csharp/web/game.toml
+
+scene = "scene.toml"
+scripts = ["main.cs"]
+seed = 7
+replay = { steps = 600, checksum = "252fb15ed99bbd3c", engine = "0.0.1 r379" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "bfec689d4a2ab4e3"], [512, "57d585c6f44f0087"],
+]
+
+[window]
+size = [320, 180]
+background = 0x1d2b53
+
+[components]
+Drifter = { vx = 0.0, vy = 0.0, bounces = 0, awake = true, heat = { f64 = 0.0 } }
+Tally = { letters = 0, sum = 0.0, name = "" }
+
+[input]
+actions = ["left", "right", "more"]
+recording = [
+    { steps = 100 },
+    { steps = 120, right = 1 },
+    { steps = 1, more = 1 },
+    { steps = 79, left = 1 },
+    { steps = 1, more = 1 },
+    { steps = 299 },
+]

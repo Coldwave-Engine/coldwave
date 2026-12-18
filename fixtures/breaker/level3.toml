@@ -1,0 +1,31 @@
+# Breaker, level 3 of 3: LAST WORD. Written by tools/levels.py; change the layout there.
+#
+# The camera, the field, the panel and the curtain are in common.toml. Here: what this
+# level says about itself, and its bricks, 13 across, each a tile 16 units wide and 8 high.
+include = ["common.toml"]
+
+[level]
+Level = { number = 3, name = "LAST WORD", speed = 136 }
+
+[bricks]
+Transform = { x = 8, y = 68 }
+
+[bricks.Tilemap]
+image = "art/bricks.png"
+tile = 16
+tile_h = 8
+legend = "rgwscxe"
+rows = """
+.............
+...wwwwwww...
+..wwwwwwwww..
+.wwrrwwwrrww.
+.wwrewwwerww.
+.wwwww.wwwww.
+...s.s.s.s...
+...sssssss...
+.............
+x.g.g...g.g.x
+.............
+.............
+"""

@@ -1,0 +1,23 @@
+# A toon look: a material that says what each light gives its surface. A kart of boxes, a
+# ball, a drum and a post stand on a floor under a sun that casts shadows and beside one
+# lamp; toon.wgsl cuts each light into two flat bands, the light and how much of it gets
+# past what casts shadows banded together, so a cast shadow has a band's own edge. A second
+# ball beside the first is lit by the engine's own, to tell them apart. Outlined, as such a
+# game is. Held natively and in both web builds to the lit bound.
+#
+#   frost run --headless --steps 1 --shot toon.png fixtures/toon/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "toon", step = 1 }]
+replay = { steps = 2, checksum = "db88dc7cd552ae1c", engine = "0.0.1 r482" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x9fc6e0
+
+[render]
+materials = { toon = { light = "toon.wgsl" } }

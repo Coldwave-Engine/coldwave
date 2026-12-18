@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Make the Showcase's pictures and films from captures taken elsewhere (screenshots and
+recordings of work the engine draws): what each card of docs/site/showcase.toml with a
+`make` table shows, under docs/media/showcase/new/.
+
+  scripts/site_captures --captures DIR [--captures DIR] [ID...]
+                                    make them (every item with `make` when no ID)
+  scripts/site_captures --list                   print each item's captures and files
+
+DIR is the folder the captures are kept in; `make` names each capture from there, and
+`path@WxH+X+Y` is a crop of it. To use a better capture, change its name in showcase.toml
+and run this for that ID. Each file is a small derivative, never the capture itself:
+WebP stills by cwebp, H.264 films by ffmpeg (`yuv420p`, `+faststart`, no sound). The rows
+it prints go into docs/site/MEDIA.md, the record of where every file came from. Needs
+ffmpeg with libx264 and cwebp.
+"""
+import argparse
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = "media/showcase/new"
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("ids", nargs="*")
+parser.add_argument("--captures", action="append", default=[], help="a folder captures are kept in (more than one: looked through in order)")
+parser.add_argument("--list", action="store_true")
+args = parser.parse_args()
+
+items = [i for i in tomllib.loads((ROOT / "docs/site/showcase.toml").read_text())["item"] if "make" in i]
+if args.ids:
+    unknown = set(args.ids) - {i["id"] for i in items}
+    if unknown:
+        sys.exit(f"scripts/site_captures: no item with `make` called {', '.join(sorted(unknown))}")
+    items = [i for i in items if i["id"] in args.ids]
+
+
+def plan(item):
+    """[(file under docs/, how it is made, the capture)] for one item."""
+    make, stem = item["make"], f"{OUT}/{item['id']}"
+    still = lambda width, q, at=None: {"kind": "still", "width": width, "q": q, "at": at}
+    if "film" in make:
+        # A film's poster is a card's picture (960 wide, `poster_width` for more), a frame of the
+        # film at `poster_at` seconds (after the engine's splash) unless `poster` names a picture.
+        # Its card plays 8 s from `clip_at`, muted; the player opens the whole film, with its sound
+        # when the capture has one; the strip's first film plays `loop` seconds from `clip_at`,
+        # muted and larger. A detailed scene's films take a higher `crf`; `full` makes the film the
+        # player opens 1920 wide at sixty pictures a second, in place of 1280 at thirty, and its
+        # card plays the whole film, 960 wide, which is also what a phone's player opens.
+        start = make.get("clip_at", 0)
+        film = lambda width, crf, length=0, sound=False, at=0, fps=30: {
+            "kind": "film", "width": width, "crf": crf, "start": at, "length": length, "sound": sound, "fps": fps}
+        wide, fps, tall = (1920, 60, "1080p") if make.get("full") else (1280, 30, "720p")
+        files = [(f"{stem}.webp", still(make.get("poster_width", 960), 76, None if "poster" in make else make.get("poster_at", start + 1)),
+                  make.get("poster", make["film"])),
+                 (f"{stem}-whole.mp4", film(960, 27), make["film"]) if make.get("full") else
+                 (f"{stem}.mp4", film(640, 28, 8, at=start), make["film"]),
+                 (f"{stem}-{tall}.mp4", film(wide, make.get("crf", 26), sound=True, fps=fps), make["film"])]
+        if make.get("loop"):
+            files.append((f"{stem}-loop.mp4", film(1280, 28, make["loop"], at=start), make["film"]))
+        return files
+    if "pairs" in make:
+        return [f for n, (before, after, _) in enumerate(make["pairs"], 1)
+                for f in ((f"{stem}-{n}-before.webp", still(1280, 88), before),
+                          (f"{stem}-{n}-after.webp", still(1280, 88), after))]
+    files = [(f"{stem}.webp", still(960, 78), make["picture"]),
+             (f"{stem}-large.webp", still(1920, 82), make["picture"])]
+    files += [(f"{stem}-{n}.webp", still(1920, 82), s) for n, (s, _) in enumerate(make.get("stills", []), 1)]
+    return files
+
+
+def source(name):
+    """A capture's path and its ffmpeg crop, from `path` or `path@WxH+X+Y`."""
+    m = re.fullmatch(r"(.+?)(?:@(\d+)x(\d+)\+(\d+)\+(\d+))?", name)
+    path = next((p for p in (Path(d).expanduser() / m.group(1) for d in args.captures) if p.is_file()), None)
+    if not path:
+        sys.exit(f"scripts/site_captures: no capture {m.group(1)} in {', '.join(args.captures)}")
+    crop = f"crop={m.group(2)}:{m.group(3)}:{m.group(4)}:{m.group(5)}," if m.group(2) else ""
+    return path, crop
+
+
+def run(argv):
+    done = subprocess.run([str(a) for a in argv], capture_output=True, text=True)
+    if done.returncode:
+        sys.exit(f"scripts/site_captures: `{' '.join(map(str, argv))}` failed:\n{done.stdout}{done.stderr}")
+
+
+def make(dest, how, capture, work):
+    path, crop = source(capture)
+    out = ROOT / "docs" / dest
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # Never larger than the capture: a narrower one keeps its own width.
+    scale = f"scale='min({how['width']},iw)':-2:flags=lanczos"
+    if how["kind"] == "still":
+        png = work / "still.png"
+        at = ["-ss", how["at"]] if how["at"] is not None else []
+        run(["ffmpeg", "-v", "error", "-y", *at, "-i", path, "-vf", crop + scale, "-frames:v", "1", "-update", "1", png])
+        run(["cwebp", "-quiet", "-q", how["q"], "-m", 6, png, "-o", out])
+    else:
+        cut = (["-ss", how["start"]] if how["start"] else []) + (["-t", how["length"]] if how["length"] else [])
+        sound = ["-c:a", "aac", "-b:a", "96k"] if how["sound"] else ["-an"]
+        run(["ffmpeg", "-v", "error", "-y", *cut, "-i", path, "-vf", crop + scale + f",fps={how['fps']}", "-c:v", "libx264",
+             "-preset", "slow", "-crf", how["crf"], "-pix_fmt", "yuv420p", "-movflags", "+faststart", *sound, out])
+    return out.stat().st_size
+
+
+def said(how):
+    """What a file is, for its row in MEDIA.md."""
+    if how["kind"] == "still":
+        return f"{how['width']} wide" + (f", the frame at {how['at']} s" if how["at"] is not None else "")
+    span = f", {how['length']} s from {how['start']} s" if how["length"] else ", whole"
+    return f"{how['width']} wide{span}" + (", with its sound" if how["sound"] else "")
+
+
+if args.list:
+    for item in items:
+        for dest, how, capture in plan(item):
+            print(f"{item['id']}: docs/{dest} from {capture}")
+    sys.exit(0)
+if not args.captures:
+    sys.exit("scripts/site_captures: say where the captures are (--captures DIR)")
+with tempfile.TemporaryDirectory(prefix="site-captures-") as temp:
+    for item in items:
+        for dest, how, capture in plan(item):
+            size = make(dest, how, capture, Path(temp))
+            print(f"| `docs/{dest}` | {size / 1e3:,.0f} kB | {item['title']}: {said(how)} | `{capture}` |")

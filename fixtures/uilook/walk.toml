@@ -1,0 +1,19 @@
+# The focus walked down the settings, across to the buttons, into the cards and down
+# them, the view following: one press of a direction every ten steps.
+recording = [
+    { steps = 10 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 1, move_x = 1 }, { steps = 9 },
+    { steps = 1, move_x = 1 }, { steps = 9 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 1, move_x = 1 }, { steps = 9 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 1, move_x = -1 }, { steps = 9 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 1, move_y = -1 }, { steps = 9 },
+    { steps = 10 },
+]

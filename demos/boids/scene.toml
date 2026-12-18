@@ -1,0 +1,7 @@
+[title]
+Transform = { x = 480, y = 516 }
+Text = { text = "BOIDS / HOLD SPACE TO GATHER / R TO RESET", size = 2, color = 0xf3ead7, layer = 10 }
+
+[count]
+Transform = { x = 480, y = 490 }
+Text = { text = "", size = 2, color = 0x76dfcc, layer = 10 }

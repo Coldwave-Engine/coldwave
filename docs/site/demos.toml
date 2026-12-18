@@ -1,0 +1,192 @@
+# The recorded runs and films a page shows with `@@demo:NAME@@` on a line of its own: a
+# poster with a button, and the film played in place (docs/site/site.js). The film and the
+# poster are under docs/; `start` and `steps` are the stretch of the recorded run the film
+# shows (steps = 0: a film that is not a stretch of a run), `checksum` the run's.
+
+[demo."scrap-boss"]
+film = "media/demos/boss.mp4"
+poster = "media/demos/boss.webp"
+width = 960
+height = 540
+ar = "960 / 540"
+start = 5281
+steps = 300
+rate = 60
+label = "Watch the recorded run: Scrap Riot, the Head Press"
+cue = "Watch the recorded run"
+alt = "Scrap Riot's fight with the Head Press on the fourth floor: the press over the line, robots lit, the factory's interface and the touch sticks"
+say = "Scrap Riot, the Head Press · steps 5,281–5,580 of a recorded run of 8,200"
+checksum = "5e168264b4d860db"
+
+[demo.ballast]
+film = "media/demos/ballast.mp4"
+poster = "media/demos/ballast.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 1001
+steps = 300
+rate = 60
+label = "Watch the recorded run: Ballast, the physics template"
+cue = "Watch the recorded run"
+alt = "Ballast's second room: a crate, a lift, a seesaw and a drawbridge on a chain"
+say = "Ballast, the physics template · steps 1,001–1,300 of a recorded run of 2,009"
+checksum = "f05c66b028d35c28"
+
+[demo.cinder]
+film = "media/demos/cinder.mp4"
+poster = "media/demos/cinder.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 2301
+steps = 300
+rate = 60
+label = "Watch the recorded run: Cinder, the platformer template"
+cue = "Watch the recorded run"
+alt = "Cinder at night: the hero jumps between ledges of a tilemap level under a crescent moon, embers to gather"
+say = "Cinder, the platformer template · steps 2,301–2,600 of a recorded run of 3,509"
+checksum = "a1c8d2c55f03d320"
+
+[demo.sky]
+film = "media/demos/sky.mp4"
+poster = "media/demos/sky.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 1
+steps = 0
+rate = 60
+label = "Watch: a day on the farm"
+cue = "Watch"
+alt = "A farm from dawn to night: a red barn and a windmill beyond a lane, a paddock with cows, the sun crossing and the lamps coming on at dusk"
+say = "A day on the farm · steps 1 to 480 of the farm-day example, every second step drawn"
+
+[demo."scrap-touch"]
+film = "media/demos/touch.mp4"
+poster = "media/demos/touch.webp"
+width = 960
+height = 540
+ar = "960 / 540"
+start = 1201
+steps = 300
+rate = 60
+label = "Watch the recorded run: Scrap Riot, played by touch"
+cue = "Watch the recorded run"
+alt = "Scrap Riot on the first floor, played by touch: both sticks, a chain of lit robots going up, the factory's interface"
+say = "Scrap Riot, played by touch · steps 1,201–1,500 of a recorded run of 2,400"
+checksum = "703bc75bb2122098"
+
+[demo."stress-meshes"]
+film = "media/perf/meshes.mp4"
+poster = "media/perf/meshes.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 1
+steps = 300
+rate = 60
+label = "Watch the recorded run: Stress: meshes"
+cue = "Watch the recorded run"
+alt = "3,000 crates and pillars on a grid, half of them swayed by a material, eight lamps and a camera circling them"
+say = "Stress: meshes · a recorded run of 300 steps"
+checksum = "f6d87dbfccf19ecb"
+
+[demo."stress-bodies"]
+film = "media/perf/bodies.mp4"
+poster = "media/perf/bodies.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 1
+steps = 300
+rate = 60
+label = "Watch the recorded run: Stress: bodies"
+cue = "Watch the recorded run"
+alt = "5,000 boxes dropped in a hundred piles and 500 hinges in ten hanging chains, drawn from the side"
+say = "Stress: bodies · a recorded run of 300 steps"
+checksum = "0009f06b40977920"
+
+[demo."stress-office"]
+film = "media/perf/office.mp4"
+poster = "media/perf/office.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 1
+steps = 0
+rate = 60
+label = "Watch: Stress: office"
+cue = "Watch"
+alt = "An office of 300 posed figures: typing at desks, sitting, waving, thirty walking their own paths"
+say = "Stress: office · steps 1 to 300, every second step drawn"
+
+[demo."stress-game"]
+film = "media/perf/game.mp4"
+poster = "media/perf/game.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 1
+steps = 600
+rate = 60
+label = "Watch the recorded run: Stress: a whole game"
+cue = "Watch the recorded run"
+alt = "2,000 sprites, 300 bodies, 200 units a script drives, 100 interface nodes and a tilemap under a panning camera"
+say = "Stress: a whole game · a recorded run of 600 steps"
+checksum = "b810882099096574"
+
+[demo.bunnymark]
+film = "media/perf/bunnymark.mp4"
+poster = "media/perf/bunnymark.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 1
+steps = 360
+rate = 60
+label = "Watch the recorded run: Bunnymark"
+cue = "Watch the recorded run"
+alt = "The bunnymark at its gate size: 100 sprites bouncing round the frame and 50 more added by the recording, one sprite batch"
+say = "Bunnymark · a recorded run of 360 steps"
+checksum = "abe4c35f50c83280"
+
+[demo.pyramid]
+film = "media/perf/pyramid.mp4"
+poster = "media/perf/pyramid.webp"
+width = 1280
+height = 720
+ar = "1280 / 720"
+start = 1
+steps = 0
+rate = 60
+label = "Watch: Pyramid"
+cue = "Watch"
+alt = "A four-layer pyramid of 30 boxes on Jolt struck by a ball, the boxes falling and coming to rest"
+say = "Pyramid · steps 1 to 600, every second step drawn"
+
+[demo.motes]
+film = "media/demos/motes.mp4"
+poster = "media/demos/motes.webp"
+small = true
+width = 960
+height = 540
+ar = "960 / 540"
+start = 1
+steps = 240
+rate = 60
+label = "Watch the recorded run: Motes, the Luau run"
+cue = "Watch the recorded run"
+alt = "The motes example at step 240: pale motes falling from the spawner, the count of them at the top"
+say = "Motes, the Luau run · a recorded run of 240 steps"
+checksum = "d953beba9aa60481"
+
+# A game played in the page with `@@live:NAME@@`: the export under docs/site/live/NAME/
+# (copied to /live/NAME/ as it is), started from its poster, looping every `loop` steps.
+[live."swirl-cs"]
+poster = "poster.png"
+width = 960
+height = 540
+loop = 360
+alt = "Six thousand motes in three arms of a small galaxy, frost blue at the heart and lilac further out"
+caption = "Live in your browser: six thousand motes, each moved every step by the C# below, compiled for the web by Fusion. The run starts again every six seconds from the same seed, and every step comes to the same checksum it came to the time before."

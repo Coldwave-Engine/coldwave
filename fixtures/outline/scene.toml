@@ -1,0 +1,70 @@
+# Flat colours under a bright sky light and a soft sun, every thing but the floor outlined.
+
+[camera]
+Transform = { x = 0, y = 3.2, z = 8.5, turn = { x = -17 } }
+Camera = { fov = 45 }
+
+[floor]
+Transform = { y = -0.05, sx = 20, sy = 0.1, sz = 12 }
+Mesh = { file = "box", tint = 0x9cc47a, roughness = 1, metallic = 0 }
+
+[air]
+Light = { kind = "ambient", color = 0xe8eef8, energy = 0.55 }
+
+[sun]
+Transform = { turn = { y = -35, x = -50 } }
+Light = { kind = "sun", color = 0xfff4e0, energy = 1.0, shadows = true, range = 10 }
+
+[crate]
+Transform = { x = -3.2, y = 0.5, z = 0.6, turn = { y = 30 } }
+Mesh = { file = "box", tint = 0xf0a040, roughness = 1, metallic = 0 }
+Outline = {}
+
+# A hair above the floor: where its line goes into the floor, no pixel is a tie of depths that
+# WebGL2 rounds its own way (see the 3d reference, two surfaces at one depth).
+[ball]
+Transform = { x = -1.6, y = 0.52, z = 2.0 }
+Mesh = { file = "sphere", tint = 0x40b8c8, roughness = 1, metallic = 0 }
+Outline = { color = 0x203040 }
+
+[drum]
+Transform = { x = 1.6, y = 0.5, z = 2.2, sx = 0.9, sz = 0.9 }
+Mesh = { file = "cylinder", tint = 0xe05a6a, roughness = 1, metallic = 0 }
+Outline = { width = 3 }
+
+[pill]
+Transform = { x = 3.4, y = 1.0, z = 0.4, turn = { z = 20 }, sx = 0.5, sy = 0.5, sz = 0.5 }
+Mesh = { file = "capsule", tint = 0xb090e0, roughness = 1, metallic = 0 }
+Outline = { color = 0x40306a, width = 1.5 }
+
+# A cart of three parts, outlined whole by the Outline of the thing they are under.
+[cart]
+Transform = { x = 0.3, y = 0.0, z = -1.6, turn = { y = -20 } }
+Outline = {}
+
+[cart_body]
+Parent = { of = "cart" }
+Transform = { y = 0.55, sx = 1.6, sy = 0.5, sz = 0.9 }
+Mesh = { file = "box", tint = 0xf2d050, roughness = 1, metallic = 0 }
+
+[cart_wheel_left]
+Parent = { of = "cart" }
+Transform = { x = -0.55, y = 0.25, z = 0.5, turn = { x = 90 }, sx = 0.5, sy = 0.12, sz = 0.5 }
+Mesh = { file = "cylinder", tint = 0x505868, roughness = 1, metallic = 0 }
+
+[cart_wheel_right]
+Parent = { of = "cart" }
+Transform = { x = 0.55, y = 0.25, z = 0.5, turn = { x = 90 }, sx = 0.5, sy = 0.12, sz = 0.5 }
+Mesh = { file = "cylinder", tint = 0x505868, roughness = 1, metallic = 0 }
+
+# Mirrored: its faces wind the other way, and its outline is drawn all the same.
+[mirrored]
+Transform = { x = 2.6, y = 0.35, z = -1.8, turn = { y = 15 }, sx = -0.7, sy = 0.7, sz = 0.7 }
+Mesh = { file = "box", tint = 0x6aa0f0, roughness = 1, metallic = 0 }
+Outline = {}
+
+[walker]
+Transform = { x = -0.2, z = 0.9, turn = { y = 30 } }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "walk" }
+Outline = { color = 0x101018 }

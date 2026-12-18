@@ -1,0 +1,38 @@
+# The script-built mesh fixture: a road a script builds at load (track.luau's `mesh.make`),
+# drawn from its triangles and collided with as them (`Collider.shape = "mesh"`), which
+# fixtures/wheels' car drives along, over a hump, and brakes on; three wedges whose
+# colliders are the hulls of a mesh the script built drop on the verge; and a tether from
+# a post to the car, a ribbon the script writes again every step (`mesh.rewrite`). The
+# meshes are the world's, so the replay checksum holds them with the car's place, turn and
+# speed and what `physics.wheels` answers each step: the same natively, in a snapshot put
+# back and in both web players.
+#
+#   frost run --headless --steps 600 --shot track.png fixtures/track/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["track.luau"]
+seed = 493
+shots = [{ name = "hump", step = 280 }, { name = "end", step = 600 }]
+replay = { steps = 600, checksum = "7034b5f69e5f5503", engine = "0.0.1 r468" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "caa175bff0cd101b"], [512, "3782b774f6340122"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 41188], [512, 82407], [600, 96575],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+# What track.luau keeps: the step, the fewest wheels on the ground at once, a sum of how
+# high the wheels' middles were, and the highest the car went.
+Tally = { step = 0, least = 4, heights = 0.0, top = 0.0 }
+
+[physics]

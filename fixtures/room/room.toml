@@ -1,0 +1,57 @@
+# The room: 16 units across, 12 deep and 5 high, its doorway in the near wall at z = 0.
+
+[camera]
+Transform = { x = 0, y = 1.7, z = 2.5, turn = { x = -6 } }
+Camera = { fov = 70 }
+
+[room]
+Transform = {}
+Mesh = { file = "art/room.gltf" }
+
+[crate_a]
+Transform = { x = -5, z = -9, turn = { y = 12 } }
+Mesh = { file = "art/crate.gltf" }
+
+[crate_b]
+Transform = { x = -3.8, z = -9.6, turn = { y = -20 } }
+Mesh = { file = "art/crate.gltf" }
+
+[crate_c]
+Transform = { x = -4.4, y = 1.05, z = -9.2, turn = { y = 40 }, sx = 0.8, sy = 0.8, sz = 0.8 }
+Mesh = { file = "art/crate.gltf" }
+
+[crate_d]
+Transform = { x = 5.5, z = -3, turn = { y = 5 }, sx = 1.4, sy = 1.4, sz = 1.4 }
+Mesh = { file = "art/crate.gltf" }
+
+[pillar_a]
+Transform = { x = -3, z = -6 }
+Mesh = { file = "art/pillar.gltf" }
+
+[pillar_b]
+Transform = { x = 3, z = -6 }
+Mesh = { file = "art/pillar.gltf" }
+
+[air]
+Light = { kind = "ambient", color = 0x5a6478, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = 160, x = -25 } }
+Light = { kind = "sun", color = 0xffe2b0, energy = 0.6 }
+
+[lamp_left]
+Transform = { x = -5, y = 3.6, z = -7 }
+Light = { kind = "point", color = 0xffa050, energy = 1.6, range = 9 }
+
+[lamp_right]
+Transform = { x = 5, y = 3.6, z = -7 }
+Light = { kind = "point", color = 0x7fb0ff, energy = 1.2, range = 9 }
+
+[lamp_door]
+Transform = { x = 0, y = 2.5, z = -1.5 }
+Light = { kind = "point", color = 0xffffff, energy = 0.5, range = 6 }
+
+[title]
+Transform = { x = 480, y = 510 }
+Screen = {}
+Text = { text = "THE ROOM", size = 3, color = 0xeceae6, layer = 100 }

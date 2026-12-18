@@ -1,0 +1,120 @@
+# Breaker: a brick breaker with a grudge. Three short levels, three kinds of capsule,
+# a combo that pays for keeping the bricks falling.
+# A and D (or Left and Right) move the paddle; Space launches the ball and moves on.
+#
+#   frost check fixtures/breaker/game.toml
+#   frost run --headless --steps 7236 --state fixtures/breaker/game.toml
+#   frost dev fixtures/breaker/game.toml
+#
+# The pictures are drawn by art/make.py, the sounds by sounds/make.py and the three level
+# scenes are written by tools/levels.py. The rules are main.luau; kit.luau is the helper
+# library every template shares.
+
+# The game's name, on its window and its exported program, and what its saves are kept
+# under on a player's machine (`frost new` makes the id from the new game's folder name).
+title = "Breaker"
+id = "com.example.breaker"
+
+scene = "level1.toml"
+scenes = ["level2.toml", "level3.toml"]
+scripts = ["main.luau"]
+libraries = ["kit.luau"]
+images = ["art/things.png", "art/shade.png"]
+sounds = [
+    "sounds/brick.wav",
+    "sounds/steel.wav",
+    "sounds/iron.wav",
+    "sounds/paddle.wav",
+    "sounds/wall.wav",
+    "sounds/boom.wav",
+    "sounds/power.wav",
+    "sounds/launch.wav",
+    "sounds/lose.wav",
+    "sounds/clear.wav",
+    "sounds/over.wav",
+    "sounds/theme.wav",
+]
+seed = 11
+shots = [
+    { name = "title", step = 60 },
+    { name = "level_1", step = 900 },
+    { name = "level_3", step = 6000 },
+    { name = "settled", step = 7236 },
+]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 7236, checksum = "f1a8d6f76dd3f4d0", engine = "0.0.1 r353" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "3dfdf2f3fa8660d5"], [512, "25fac7c1e16f072a"], [768, "563ae619515edc26"],
+    [1024, "e813ca41a024e1f2"], [1280, "515acb2d8a9f2a1c"], [1536, "f8adc12440d23a18"],
+    [1792, "9509382fe27bbfa2"], [2048, "c7fe68d12a1fcef9"], [2304, "5594fa81627a2461"],
+    [2560, "0a1575895fe191d3"], [2816, "64715387b2c28de5"], [3072, "047fe2b732c959b1"],
+    [3328, "856875d43cbae269"], [3489, "b5d94570f7aa6035"], [3584, "4bca061e20641cb1"],
+    [3840, "763518e14ed36159"], [4096, "151b30ac1c743e96"], [4352, "8de611f1a8304c55"],
+    [4608, "064f6968413edf85"], [4864, "a4ed6fd9910c9753"], [5071, "1931fc68059d64e2"],
+    [5120, "697ee277dba590f3"], [5376, "cffd32ecba74336c"], [5632, "cd40ee25116db417"],
+    [5888, "ec2fe69910159993"], [6144, "4fd2f42c18be6a29"], [6400, "1566f99b5b7f53e4"],
+    [6656, "25137a2699233864"], [6912, "60f5e3636478b7f2"], [7168, "1bfd662bd15af3eb"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 62684], [512, 160321], [768, 271130], [1024, 364650],
+    [1280, 462010], [1536, 560469], [1792, 652110], [2048, 743982],
+    [2304, 843825], [2560, 954214], [2816, 1055541], [3072, 1160557],
+    [3328, 1321853], [3489, 1369597], [3584, 1401267], [3840, 1520609],
+    [4096, 1625349], [4352, 1825313], [4608, 2150187], [4864, 2469868],
+    [5071, 2581998], [5120, 2594138], [5376, 2694121], [5632, 2806505],
+    [5888, 2906537], [6144, 3000912], [6400, 3095310], [6656, 3221042],
+    [6912, 3437148], [7168, 3736268], [7236, 3744982],
+]
+
+[window]
+size = [960, 540]
+background = 0x101216
+filter = "nearest"
+
+[components]
+# What a test, an editor or a bot reads over the protocol; main.luau writes it every step.
+# mode is title, serve, play, clear, over or win.
+Game = { mode = "", level = 1, score = 0, lives = 3, combo = 0, left = 0, balls = 0 }
+# What a level scene says about itself. speed is the ball's, in units a second.
+Level = { number = 1, name = "", speed = 110 }
+# What each kind of thing main.luau spawns is. They hold nothing: an editor groups the
+# entities by them.
+Ball = {}
+Trail = {}
+Capsule = {}
+Chip = {}
+Flash = {}
+Ring = {}
+Word = {}
+Mark = {}
+
+[input]
+actions = ["move", "launch"]
+# A whole game from the title to the last brick of level 3, played by a bot over the
+# protocol and saved with input.history: 7236 steps, score 24440, no life lost. `frost run` replays it;
+# a window, a web page and an exported game never read it.
+recording = "run.toml"
+
+[input.keys]
+move = [{ negative = "A", positive = "D" }, { negative = "Left", positive = "Right" }]
+launch = ["Space", "Enter"]
+
+# What is bright (the ball, white bricks, a struck brick's flash, the words) spills soft
+# light round itself.
+[render]
+# The bloom, in whole numbers (bloom.wgsl), so the picture is the same to the byte
+# natively and in both web builds: what is brighter than the threshold, kept at a quarter
+# of the frame, softened across and down, and added back over it.
+targets = { scene = {}, kept = { size = "frame/4" }, wide = { size = "frame/4" }, soft = { size = "frame/4" } }
+effects = { bloom = { file = "bloom.wgsl", reads = 2 } }
+passes = [
+    { name = "world", draw = "layers", into = "scene" },
+    { name = "bright", effect = "bloom", read = ["scene", "scene"], into = "kept", threshold = 0.75 },
+    { name = "across", effect = "bloom", read = ["kept", "kept"], into = "wide", threshold = -1 },
+    { name = "down", effect = "bloom", read = ["wide", "wide"], into = "soft", threshold = -2 },
+    { name = "bloom", effect = "bloom", read = ["scene", "soft"], threshold = -3, strength = 1 },
+]

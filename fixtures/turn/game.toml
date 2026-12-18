@@ -1,0 +1,18 @@
+# Rotation: the fixture for rectangles and sprites turned about their centres, some as
+# the scene wrote them and two turned by the script, one of which aims at the other.
+#
+#   frost run --headless --steps 40 --shot turn.png fixtures/turn/game.toml
+
+scene = "scene.toml"
+scripts = ["turn.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "start", step = 0 }, { name = "turned", step = 40 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 40, checksum = "d8c2fef42da394fe" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c

@@ -1,0 +1,16 @@
+# Every sprite of the level, each its own PNG in sprites/ (Kenney's New Platformer Pack,
+# CC0: a source note beside each), packed onto pages of 1024 with their clear borders cut
+# off. A frame keeps its first size, so a tile is 64 across and a character 128.
+pictures = ["sprites/*.png"]
+trim = true
+page = 1024
+
+# The point of a frame that stands on its thing's place. A walker's place is the middle of
+# its capsule, so its frame's point is that far above its feet (the bottom of the frame).
+[pivots]
+"character_*" = [64, 84]
+"slime_*" = [32, 42]
+"snail_*" = [32, 42]
+"ladybug_*" = [32, 42]
+"mouse_*" = [32, 42]
+"frog_*" = [32, 44]

@@ -1,0 +1,26 @@
+# A face sheet: one model whose uvs cover the top left cell of a sheet of four faces
+# (art/faces.png, made with the model by art/make.py), shown four times, each thing moved
+# to its own cell by `Mesh.u` and `Mesh.v` (half the sheet across, half down): happy,
+# sad, surprised, asleep. At step 30 a script writes one number, the first card's `v`,
+# and its face turns surprised; no model is loaded and nothing else changes. Held
+# natively and in both web builds to the lit bound.
+#
+#   frost run --headless --steps 40 --shot faces.png fixtures/faces/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["face.luau"]
+shots = [{ name = "faces", step = 1 }, { name = "swapped", step = 40 }]
+replay = { steps = 40, checksum = "774886b0f3c348b2", engine = "0.0.1 r487" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [40, 42],
+]
+
+[window]
+size = [480, 270]
+background = 0x2a2d33

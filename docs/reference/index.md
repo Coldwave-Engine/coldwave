@@ -1,0 +1,26 @@
+## Pages
+
+- `scripts`: Use when writing Luau gameplay, spawning or finding entities, reading or changing fields, sharing libraries, loading data or switching scenes. Calls: bit32.mul, data, despawn, each, find, get, has, library, math.pow, math.random, math.roundeven, on_scene, play, print, require, scene.load, scene.name, set, spawn, step, tagged, timer, tuning.
+- `drawing`: Use when drawing 2D sprites, rectangles or tilemaps, moving a camera, changing colour, layers, rotation or scale. Calls: frame.background, frame.safe, frame.size, placed.
+- `3d`: Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky, ground or a following camera. Calls: ground.at, place, quat.look, quat.mul, quat.rotate, quat.slerp, quat.turn, screen.project, screen.ray.
+- `physics`: Use when making a player jump, move or collide, adding bodies or sensors, casting rays or pushing objects in 2D or 3D. Calls: physics.cast, physics.force, physics.ground, physics.impulse, physics.linecast, physics.mass, physics.overlap, physics.pause, physics.paused, physics.ray, physics.raycast.
+- `navigation`: Use when finding a path round walls and obstacles in 2D or 3D, walking it, or setting how large an agent is. Calls: nav.cancel, nav.path, nav.request.
+- `joints`: Use when connecting bodies with joints, building wheels, vehicles, ropes, hinges or 3D constraints. Calls: physics.joint, physics.wheels.
+- `animation`: Use when animating sprites or models, playing clips and poses, tweening fields, emitting particles or handling animation events. Calls: bone, emit, tween.
+- `sound`: Use when playing a sound on hit, adding sound effects or music, adjusting volume, fading or positioning audio. Calls: music.pause, music.play, music.resume, music.stop, music.volume, sound.effects, sound.loop, sound.mono, sound.play, sound.volume.
+- `input`: Use when binding keyboard, mouse, touch or gamepad controls, reading player actions or setting up multiplayer input. Calls: input.capture, input.captured, input.get, input.held, input.just_pressed, input.just_released, input.keys, net.cancel, net.host, net.join, net.player, net.state.
+- `ui`: Use when building menus, buttons, sliders or HUD layout, or changing focus. Calls: ui.focus, ui.focused, ui.measure.
+- `text`: Use when displaying text, loading fonts, wrapping, outlining or shadowing words.
+- `looks`: Use when giving a box rounded corners, a border, a shadow, a ring, a gradient or glass.
+- `state`: Use when saving progress, keeping script state, recording a playthrough, restoring snapshots or checking replay determinism. Calls: keeps_things, on_restore, save.delete, save.get, save.set, save.slots, state, world.checksum.
+- `event-flow`: Use when sending or reading gameplay events, handling contacts, sensors or the order events reach scripts. Calls: events, send.
+- `ecs`: Use when deciding where game data lives, walking many entities, spawning and despawning, or asking when a write or an event lands and what the checksum covers.
+- `project`: Use when editing game.toml or scene files, declaring custom components, loading assets or sharing scene content. Calls: stream.hold, stream.loaded.
+- `render`: Use when configuring bloom, materials, outlines, see-through meshes, frame graphs, effects or quality tiers. Calls: frame.fps, frame.scale, frame.tier, mesh.make, mesh.rewrite.
+- `csharp`: Use when writing gameplay in C#, checking Luau API parity or preparing the .NET tools and platform build.
+- `csharp-flow`: Use when a C# write must land before a read, a C# script waits across steps (yield return, Wait.Seconds, StartCoroutine, async, await, Task) or runs a loop on threads (Parallel.For).
+- `kit`: Use when porting C# from another engine.
+- `export`: Use when shipping a game to desktop or browser, choosing export settings or customising the web loader.
+- `words`: Use when a word of the engine is unclear, such as entity or thing, component or part, recording, run, replay, test, accept, or the two meanings of player.
+- `protocol`: Use when inspecting or driving a running game through MCP or JSON-RPC, debugging a dark pixel, profiling, or testing agent edits.
+- `optimize`: Use when making a game faster or lighter on graphics memory (KTX2 pictures), profiling it, or keeping only the changes the engine's verdict proves the same game and faster.

@@ -1,0 +1,20 @@
+# What the engine draws of every thing a model brought from a modelling program carries:
+# each model of art/ (written by art/make.py) one factor, attribute, transform, extension,
+# skin or morph target. `crates/frost_assets/tests/imports.rs` holds each cooked model to
+# its file, and `frost check` says (W0460) what each loses and what the game looks like
+# for it.
+#
+#   frost run --headless --steps 1 --shot imports.png fixtures/imports/game.toml
+
+space = "3d"
+scene = "scene.toml"
+seed = 1
+replay = { steps = 1, checksum = "1bfa23cb651927e1", engine = "0.0.1 r497" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [{ name = "imports", step = 1 }]
+
+[window]
+size = [960, 540]
+background = 0x1c2230

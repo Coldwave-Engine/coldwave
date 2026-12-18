@@ -1,0 +1,14 @@
+# The square the stick moves, and the button on the right half that counts its taps.
+
+[square]
+Transform = { x = 80, y = 90 }
+Rect = { w = 16, h = 16, color = 0x5d8cff, layer = 3 }
+
+[button]
+Transform = {}
+Screen = {}
+Node = { w = 100, h = 60 }
+Anchor = { x = 0.75, y = 0.5 }
+Rect = { layer = 10 }
+Text = { text = "TAP", color = 0x15171c, layer = 11 }
+Button = { event = "tapped" }

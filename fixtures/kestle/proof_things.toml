@@ -1,0 +1,197 @@
+# What the film's proof cards read: filled by main.luau from sweep/results.toml when the
+# game is run with `--set film=1`; otherwise they stay at these defaults, unseen.
+
+[proof]
+Proof = {}
+
+[v1]
+Variant = {}
+
+[v2]
+Variant = {}
+
+[v3]
+Variant = {}
+
+[v4]
+Variant = {}
+
+[v5]
+Variant = {}
+
+[v6]
+Variant = {}
+
+[v7]
+Variant = {}
+
+[v8]
+Variant = {}
+
+[v9]
+Variant = {}
+
+[v10]
+Variant = {}
+
+[v11]
+Variant = {}
+
+[v12]
+Variant = {}
+
+[v13]
+Variant = {}
+
+[v14]
+Variant = {}
+
+[v15]
+Variant = {}
+
+[v16]
+Variant = {}
+
+[v17]
+Variant = {}
+
+[v18]
+Variant = {}
+
+[v19]
+Variant = {}
+
+[v20]
+Variant = {}
+
+[v21]
+Variant = {}
+
+[v22]
+Variant = {}
+
+[v23]
+Variant = {}
+
+[v24]
+Variant = {}
+
+[v25]
+Variant = {}
+
+[v26]
+Variant = {}
+
+[v27]
+Variant = {}
+
+[v28]
+Variant = {}
+
+[v29]
+Variant = {}
+
+[v30]
+Variant = {}
+
+[v31]
+Variant = {}
+
+[v32]
+Variant = {}
+
+[v33]
+Variant = {}
+
+[v34]
+Variant = {}
+
+[v35]
+Variant = {}
+
+[v36]
+Variant = {}
+
+[v37]
+Variant = {}
+
+[v38]
+Variant = {}
+
+[v39]
+Variant = {}
+
+[v40]
+Variant = {}
+
+[v41]
+Variant = {}
+
+[v42]
+Variant = {}
+
+[v43]
+Variant = {}
+
+[v44]
+Variant = {}
+
+[v45]
+Variant = {}
+
+[v46]
+Variant = {}
+
+[v47]
+Variant = {}
+
+[v48]
+Variant = {}
+
+[v49]
+Variant = {}
+
+[v50]
+Variant = {}
+
+[v51]
+Variant = {}
+
+[v52]
+Variant = {}
+
+[v53]
+Variant = {}
+
+[v54]
+Variant = {}
+
+[v55]
+Variant = {}
+
+[v56]
+Variant = {}
+
+[v57]
+Variant = {}
+
+[v58]
+Variant = {}
+
+[v59]
+Variant = {}
+
+[v60]
+Variant = {}
+
+[v61]
+Variant = {}
+
+[v62]
+Variant = {}
+
+[v63]
+Variant = {}
+
+[v64]
+Variant = {}

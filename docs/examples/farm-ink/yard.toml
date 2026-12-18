@@ -1,0 +1,167 @@
+# Flat colours under a bright light from everywhere and a soft sun; a line round every thing.
+
+[camera]
+Transform = { x = 0, y = 1.25, z = 5.2 }
+Camera = { fov = 38 }
+
+[air]
+Light = { kind = "ambient", color = 0xfff2dc, energy = 0.72 }
+
+[sun]
+Transform = { turn = { y = -140, x = -38 } }
+Light = { kind = "sun", color = 0xfff0d0, energy = 1.0, shadows = true, range = 14 }
+
+[fog]
+Fog = { color = 0xf6dc9c, density = 0.016 }
+
+[floor]
+Transform = { y = -0.05, sx = 300, sy = 0.1, sz = 300 }
+Mesh = { file = "box", tint = 0xe9b44c, roughness = 1 }
+
+# The ground that is walked on.
+[ground]
+Transform = { y = -0.25, sx = 60, sy = 0.5, sz = 60 }
+Collider = { w = 1, h = 1, d = 1 }
+
+# ---- the ranger, her sword in her right hand
+
+[ranger]
+Transform = { x = -0.8, y = 0.9, z = 0 }
+Collider = { shape = "capsule", w = 0.6, h = 1.8 }
+
+[ranger_body]
+Parent = { of = "ranger" }
+Transform = { y = -0.9, turn = { y = 78 } }
+Mesh = { file = "art/Ranger.glb", roughness = 1 }
+Pose = { clip = "guard", fade = 0.15 }
+Outline = { color = 0x1c1626, width = 2.6 }
+
+[sword]
+Parent = { of = "ranger_body", joint = "hand_r" }
+Transform = { sx = 0.26, sy = 0.26, sz = 0.26 }
+Mesh = { file = "art/Sword.glb", roughness = 1 }
+Outline = { color = 0x1c1626, width = 2 }
+
+# ---- the straw man: a post and a bar, a round shield, a helmet on top
+
+[straw_man]
+Transform = { x = 1.3, z = 0.05, turn = { y = -80 } }
+Outline = { color = 0x1c1626, width = 2.4 }
+
+# What is solid of him: his post and his body. The sword may reach it; nobody walks through it.
+[man_solid]
+Transform = { x = 1.3, y = 0.9, z = 0.05 }
+Collider = { shape = "capsule", w = 0.6, h = 1.8 }
+
+[man_post]
+Parent = { of = "straw_man" }
+Transform = { y = 0.8, sx = 0.16, sy = 1.6, sz = 0.16 }
+Mesh = { file = "cylinder", tint = 0x9a6a3c, roughness = 1 }
+
+[man_bar]
+Parent = { of = "straw_man" }
+Transform = { y = 1.3, turn = { z = 90 }, sx = 0.11, sy = 1.3, sz = 0.11 }
+Mesh = { file = "cylinder", tint = 0x9a6a3c, roughness = 1 }
+
+[man_body]
+Parent = { of = "straw_man" }
+Transform = { y = 1.05, sx = 0.52, sy = 0.7, sz = 0.4 }
+Mesh = { file = "sphere", tint = 0xe6c66a, roughness = 1 }
+
+[man_shield]
+Parent = { of = "straw_man" }
+Transform = { x = -0.42, y = 1.12, z = 0.22, turn = { y = -12 }, sx = 0.36, sy = 0.36, sz = 0.36 }
+Mesh = { file = "art/Shield_Round.glb", roughness = 1 }
+
+[man_helmet]
+Parent = { of = "straw_man" }
+Transform = { y = 1.72, sx = 0.3, sy = 0.3, sz = 0.3 }
+Mesh = { file = "art/Helmet2.glb", roughness = 1 }
+
+# ---- the yard behind: the barn, a fence, a cart of things, trees, the dog
+
+[barn]
+Transform = { x = -5.5, z = -11, turn = { y = 24 } }
+Mesh = { file = "art/Barn.glb", roughness = 1 }
+Collider = { shape = "mesh" }
+Outline = { color = 0x2a1620, width = 2 }
+
+[well]
+Transform = { x = 4.6, z = -6.5, turn = { y = -20 } }
+Mesh = { file = "art/Well.glb", roughness = 1 }
+Collider = { shape = "mesh" }
+Outline = { color = 0x2a1620, width = 2 }
+
+[fence_a]
+Transform = { x = 2.2, z = -3.4, turn = { y = 8 } }
+Mesh = { file = "art/Fence.glb", roughness = 1 }
+Collider = { shape = "hull" }
+Outline = { color = 0x2a1620, width = 2 }
+
+[fence_b]
+Transform = { x = 8, z = -4.4, turn = { y = 12 } }
+Mesh = { file = "art/Fence.glb", roughness = 1 }
+Collider = { shape = "hull" }
+Outline = { color = 0x2a1620, width = 2 }
+
+[tree_a]
+Transform = { x = 5.5, z = -12, sx = 3.2, sy = 3.2, sz = 3.2 }
+Mesh = { file = "art/CommonTree_2.glb", roughness = 1, tint = 0xa8e8cc }
+Collider = { shape = "cylinder", w = 0.2, h = 2.4 }
+Outline = { color = 0x16283a, width = 2 }
+
+[tree_b]
+Transform = { x = -11.5, z = -7, turn = { y = 80 }, sx = 3.4, sy = 3.4, sz = 3.4 }
+Mesh = { file = "art/CommonTree_1.glb", roughness = 1, tint = 0xa8e8cc }
+Collider = { shape = "cylinder", w = 0.2, h = 2.4 }
+Outline = { color = 0x16283a, width = 2 }
+
+[tree_c]
+Transform = { x = 11, z = -9, turn = { y = 200 }, sx = 2.6, sy = 2.6, sz = 2.6 }
+Mesh = { file = "art/BirchTree_1.glb", roughness = 1, tint = 0xa8e8cc }
+Collider = { shape = "cylinder", w = 0.16, h = 2.4 }
+Outline = { color = 0x16283a, width = 2 }
+
+[tree_d]
+Transform = { x = -2.5, z = -19, turn = { y = 20 }, sx = 3.6, sy = 3.6, sz = 3.6 }
+Mesh = { file = "art/CommonTree_3.glb", roughness = 1, tint = 0xa8e8cc }
+Collider = { shape = "cylinder", w = 0.2, h = 2.4 }
+Outline = { color = 0x16283a, width = 2 }
+
+[rock]
+Transform = { x = -2.6, z = -1.4, turn = { y = 40 }, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "art/Rock_Moss_4.glb", roughness = 1 }
+Collider = { shape = "hull" }
+Outline = { color = 0x2a1620, width = 2 }
+
+[spear]
+Transform = { x = -2.75, y = 0.5, z = -1.1, turn = { z = -14, x = 8 }, sx = 0.26, sy = 0.26, sz = 0.26 }
+Mesh = { file = "art/Spear.glb", roughness = 1 }
+Outline = { color = 0x2a1620, width = 2 }
+
+[dog]
+Transform = { x = -1.8, y = 0.25, z = 0.6 }
+Collider = { shape = "capsule", w = 0.45, h = 0.5 }
+
+[dog_body]
+Parent = { of = "dog" }
+Transform = { y = -0.25, turn = { y = 60 }, sx = 0.17, sy = 0.17, sz = 0.17 }
+Mesh = { file = "art/Pug.glb", roughness = 1 }
+Pose = { clip = "idle" }
+Outline = { color = 0x2a1620, width = 2 }
+
+# The woodsman walks to and fro behind her, a capsule the physics walks (`Mover`).
+[woodsman]
+Transform = { x = 4.0, y = 1.3, z = -2.6 }
+Collider = { shape = "capsule", w = 0.6, h = 1.8 }
+Mover = { step = 0.3 }
+Walker = { id = 1, to = 1, speed = 1.1 }
+
+[woodsman_body]
+Parent = { of = "woodsman" }
+Transform = { y = -0.9, turn = { y = -55 } }
+Mesh = { file = "art/Woodsman.glb", roughness = 1 }
+Tints = { list = "MI_Ranger = 0xf0a890" }
+Pose = { clip = "idle", time = 1.2, fade = 0.2 }
+Gait = { walk = "walk", walk_at = 0.2, walk_speed = 1.3, run_at = 9 }
+Outline = { color = 0x1c1626, width = 2.2 }

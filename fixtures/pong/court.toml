@@ -1,0 +1,160 @@
+# The Pong court: 960 by 540, the origin at the bottom-left, y up. The colour behind it
+# and the frame size are in game.toml under [window].
+
+[centre_line]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "line", w = 540, width = 3, dash = 14, color = 0x2e3868, layer = 1 }
+Rotation = { angle = 90 }
+
+[paddle_0]
+Transform = { x = 40, y = 270 }
+Rect = { w = 14, h = 90, color = 0x4fe3ff, layer = 2 }
+Paddle = { player = 0 }
+
+[paddle_1]
+Transform = { x = 920, y = 270 }
+Rect = { w = 14, h = 90, color = 0xff5fa8, layer = 2 }
+Paddle = { player = 1 }
+
+[ball]
+Transform = { x = 480, y = 270 }
+Rect = { w = 14, h = 14, color = 0xfff4dc, layer = 3 }
+Ball = {}
+
+[match]
+Match = {}
+
+# The score, in the built-in font. The script writes the digits.
+[score_0]
+Transform = { x = 400, y = 490 }
+Text = { text = "0", size = 6, color = 0x4fe3ff, layer = 2 }
+
+[score_1]
+Transform = { x = 560, y = 490 }
+Text = { text = "0", size = 6, color = 0xff5fa8, layer = 2 }
+
+# Empty until a player wins.
+[banner]
+Transform = { x = 480, y = 300 }
+Text = { size = 4, color = 0xfff4dc, layer = 4 }
+Shadow = { color = 0x05060c, x = 3, y = -3 }
+
+# A rule along the top and the bottom of the court.
+[rule_top]
+Transform = { x = 480, y = 537 }
+Rect = { w = 960, h = 6, color = 0x2e3868, layer = 1 }
+
+[rule_bottom]
+Transform = { x = 480, y = 3 }
+Rect = { w = 960, h = 6, color = 0x2e3868, layer = 1 }
+
+# The title moment: the game's name over the court and each side's keys under its
+# paddle, faded out by the script once play is under way.
+[title]
+Transform = { x = 480, y = 372 }
+Text = { text = "PONG", size = 16, color = 0xfff4dc, layer = 4 }
+Shadow = { color = 0xff3d8f, x = 4, y = -4 }
+Opacity = {}
+
+[title_line]
+Transform = { x = 480, y = 304 }
+Text = { text = "FIRST TO FIVE", size = 3, color = 0x4fe3ff, layer = 4 }
+Opacity = {}
+
+[keys_0]
+Transform = { x = 120, y = 40 }
+Text = { text = "W  S", size = 3, color = 0x6f7aa8, layer = 4 }
+Opacity = {}
+
+[keys_1]
+Transform = { x = 840, y = 40 }
+Text = { text = "UP  DOWN", size = 3, color = 0x6f7aa8, layer = 4 }
+Opacity = {}
+
+# The look: light and motion only. The rules never read anything below, so the match
+# goes the same with all of it deleted. `Blend` adds light; [render] bloom softens it.
+
+# The camera stands still at the court's middle until a point shakes it.
+[camera]
+Transform = { x = 480, y = 270 }
+Camera = {}
+
+[centre_ring]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "ring", w = 150, h = 150, width = 3, color = 0x2e3868, layer = 1 }
+
+# A soft light round each paddle and the ball, brighter for a moment after a hit.
+[glow_0]
+Transform = { x = 40, y = 270 }
+Shape = { kind = "disc", w = 56, h = 150, color = 0x4fe3ff, layer = 1 }
+Blend = {}
+Opacity = { alpha = 0.04 }
+
+[glow_1]
+Transform = { x = 920, y = 270 }
+Shape = { kind = "disc", w = 56, h = 150, color = 0xff5fa8, layer = 1 }
+Blend = {}
+Opacity = { alpha = 0.04 }
+
+[ball_glow]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "disc", w = 40, h = 40, color = 0xffd9a8, layer = 2 }
+Blend = {}
+Opacity = { alpha = 0.14 }
+
+# The trail: each step every dot takes the place of the one ahead of it.
+[trail_1]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "disc", w = 12, h = 12, color = 0xfff4dc, layer = 2 }
+Blend = {}
+Opacity = { alpha = 0 }
+
+[trail_2]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "disc", w = 11, h = 11, color = 0xfff4dc, layer = 2 }
+Blend = {}
+Opacity = { alpha = 0 }
+
+[trail_3]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "disc", w = 10, h = 10, color = 0xfff4dc, layer = 2 }
+Blend = {}
+Opacity = { alpha = 0 }
+
+[trail_4]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "disc", w = 9, h = 9, color = 0xfff4dc, layer = 2 }
+Blend = {}
+Opacity = { alpha = 0 }
+
+[trail_5]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "disc", w = 8, h = 8, color = 0xfff4dc, layer = 2 }
+Blend = {}
+Opacity = { alpha = 0 }
+
+[trail_6]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "disc", w = 7, h = 7, color = 0xfff4dc, layer = 2 }
+Blend = {}
+Opacity = { alpha = 0 }
+
+# A ring that opens where the ball meets a paddle, and sparks thrown back into play.
+[ring]
+Transform = { x = 480, y = 270 }
+Shape = { kind = "ring", w = 40, h = 40, width = 3, color = 0xfff4dc, layer = 3 }
+Blend = {}
+Scale = {}
+Opacity = { alpha = 0 }
+
+[sparks]
+Transform = { x = 480, y = 270 }
+Rotation = {}
+Emitter = { life = 0.45, speed = 420, spread = 55, size = 6, size_end = 0, color = 0xfff4dc, color_end = 0x000000, layer = 3 }
+
+# The whole court lights in the scorer's colour for a moment after a point.
+[wash]
+Transform = { x = 480, y = 270 }
+Rect = { w = 1000, h = 600, color = 0x4fe3ff, layer = 0 }
+Blend = {}
+Opacity = { alpha = 0 }

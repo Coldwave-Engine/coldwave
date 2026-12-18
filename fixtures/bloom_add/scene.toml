@@ -1,0 +1,8 @@
+[camera]
+Transform = { x = 0, y = 3.2, z = 20, turn = { x = 7 } }
+Camera = { fov = 78 }
+[sky]
+Sky = { time = 12 }
+[tower]
+Transform = { x = -5, z = -20 }
+Mesh = { file = "art/tower.gltf" }

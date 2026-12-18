@@ -1,0 +1,41 @@
+# Android's Back as a key: the fixture a phone's Back is held to. The game binds its
+# `pause` action to the key named "Back" (and to Escape, a desktop's nearest thing), so
+# the Android player takes Back for itself and the exported apk says the app is sent the
+# key (`android:enableOnBackInvokedCallback="false"`). Each press pauses or goes on and
+# prints a line; the square moves while the game is not paused. The tests in
+# crates/frost_cli/tests/mobile press Back on an emulator and read the lines.
+#
+#   frost run --headless --steps 60 --shot back.png fixtures/back/game.toml
+
+scene = "scene.toml"
+scripts = ["back.luau"]
+# The frame the game is judged by, kept in shots/. `frost check --shots` takes it again.
+shots = [{ name = "paused", step = 30 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 60, checksum = "9d6497677e737a62", engine = "0.0.1 r388" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 244],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[input]
+actions = ["pause"]
+# Paused for a while, then on again.
+recording = [
+    { steps = 20 },
+    { steps = 4, pause = 1 },
+    { steps = 16 },
+    { steps = 4, pause = 1 },
+    { steps = 16 },
+]
+
+[input.keys]
+pause = ["Escape", "Back"]

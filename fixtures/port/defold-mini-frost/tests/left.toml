@@ -1,0 +1,2 @@
+# Walk left from the start.
+recording = [{ steps = 10 }, { steps = 30, left = 1 }]

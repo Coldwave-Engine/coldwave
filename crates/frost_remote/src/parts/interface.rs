@@ -1,0 +1,233 @@
+//! The game's interface behind one small type: its nodes laid out and driven, in a
+//! program built with it, and nothing in one built without.
+
+use std::path::Path;
+
+use frost_core::{InputFrame, InputMap, World};
+
+#[cfg(feature = "ui")]
+use super::has_node;
+use super::Painter;
+use crate::error::RemoteError;
+use crate::project::Project;
+
+/// The game's interface: its nodes, laid out and driven by the actions the project names.
+/// It is there only in a game that has one, so a game without sees none of its components.
+pub(crate) struct Interface {
+    #[cfg(feature = "ui")]
+    ui: Option<frost_ui::Ui>,
+    #[cfg(feature = "ui")]
+    made: Option<(frost_ui::Controls, frost_ui::Theme, String)>,
+    /// The interface's units to one of the frame's (`[ui] fit`; 1 with none).
+    #[cfg(feature = "ui")]
+    scale: f32,
+    /// Whether `Look` is declared.
+    #[cfg(feature = "ui")]
+    looks: bool,
+    /// Whether the last step's interface took the pointer's press, and the node it is on
+    /// (`Ui::under`): what `blame.input` is told after each step.
+    #[cfg(all(feature = "ui", feature = "protocol"))]
+    took: Option<Option<frost_core::Entity>>,
+}
+
+impl Interface {
+    /// The interface of a project, not yet in any world: the actions its `[ui]` table
+    /// names in `map`. A program built without the interface takes a project that has no
+    /// such table.
+    pub(crate) fn new(project: &Project, map: &InputMap, path: &Path) -> Result<Self, RemoteError> {
+        #[cfg(feature = "ui")]
+        {
+            let _ = path;
+            let spec = project.ui.clone().unwrap_or_default();
+            let action = |name: &String| map.action(name);
+            // The pointer's place is the interface's when it is player 0's.
+            let pointer = project.pointer.as_ref().filter(|pointer| pointer.player == 0);
+            let controls = frost_ui::Controls {
+                x: action(&spec.x),
+                y: action(&spec.y),
+                accept: action(&spec.accept),
+                back: action(&spec.back),
+                press: action(&spec.press),
+                pointer: pointer.and_then(|pointer| Some((map.action(&pointer.x)?, map.action(&pointer.y)?))),
+            };
+            let [normal, focus, pressed, off, locked] = spec.theme;
+            let theme = frost_ui::Theme { normal, focus, pressed, off, locked };
+            Ok(Self {
+                ui: None,
+                made: Some((controls, theme, spec.start)),
+                scale: 1.0,
+                looks: false,
+                #[cfg(feature = "protocol")]
+                took: None,
+            })
+        }
+        #[cfg(not(feature = "ui"))]
+        {
+            let _ = map;
+            match project.ui {
+                None => Ok(Self {}),
+                Some(_) => Err(RemoteError::NoUi { path: path.to_owned() }),
+            }
+        }
+    }
+
+    /// Declares the interface's components in `world`, once, if the project has a
+    /// `[ui]` table or one of these scene texts gives an entity a `Node`. Called before
+    /// each scene is loaded, so a scene that uses them finds them.
+    pub(crate) fn declare<'a>(
+        &mut self,
+        world: &mut World,
+        project: &Project,
+        #[cfg_attr(feature = "ui", allow(unused_mut))] mut texts: impl Iterator<Item = &'a String>,
+    ) -> Result<(), frost_core::WorldError> {
+        #[cfg(feature = "ui")]
+        let texts: Vec<&String> = texts.collect();
+        #[cfg(feature = "ui")]
+        if self.ui.is_none() && (project.ui.is_some() || texts.iter().any(|text| has_node(text))) {
+            if let Some((controls, theme, start)) = self.made.take() {
+                let mut frame = (project.size.0 as f32, project.size.1 as f32);
+                if let Some(fit) = project.ui.as_ref().map(|ui| ui.fit).filter(|fit| *fit > 0) {
+                    // The interface's own units: its design height, the insets with it.
+                    self.scale = fit as f32 / frame.1;
+                    frame = (frame.0 * self.scale, fit as f32);
+                }
+                let mut ui = frost_ui::Ui::new(world, frame, controls, theme)?;
+                ui.start_at(&start);
+                self.ui = Some(ui);
+                self.set_safe(project.safe);
+            }
+        }
+        // A control's own colours (UI 2's state classes): only in a game whose scenes give one.
+        #[cfg(feature = "ui")]
+        if let Some(ui) = &mut self.ui {
+            if !self.looks && texts.iter().any(|text| crate::parts::has_key(text, "Look")) {
+                ui.declare_look(world)?;
+                self.looks = true;
+            }
+        }
+        #[cfg(not(feature = "ui"))]
+        let _ = (world, project, texts.next());
+        Ok(())
+    }
+
+    /// Says how far in from the frame's left, right, top and bottom its safe part begins,
+    /// in the frame's units: anchored nodes keep clear of it, laid out again at the next
+    /// pass when it changed.
+    pub(crate) fn set_safe(&mut self, safe: [f32; 4]) {
+        #[cfg(feature = "ui")]
+        if let Some(ui) = &mut self.ui {
+            ui.set_safe(safe.map(|inset| inset * self.scale));
+        }
+        #[cfg(not(feature = "ui"))]
+        let _ = safe;
+    }
+
+    /// The interface stage of a step. A press of the pointer that began on the
+    /// interface is taken out of `input`, so the scripts that run next do not read it.
+    pub(crate) fn step(
+        &mut self,
+        world: &mut World,
+        input: &mut InputFrame,
+        painter: &mut Painter,
+    ) -> Result<(), RemoteError> {
+        #[cfg(feature = "ui")]
+        if let Some(ui) = &mut self.ui {
+            let measure = &mut |world: &World, entity| painter.measure(world, entity);
+            let taken = ui.step(world, input, measure).map_err(RemoteError::Ui)?;
+            #[cfg(feature = "protocol")]
+            {
+                self.took = taken.then(|| ui.under(world, input));
+            }
+            if let Some(press) = ui.press().filter(|_| taken) {
+                input.set(frost_core::PlayerId(0), press, 0.0);
+            }
+        }
+        #[cfg(not(feature = "ui"))]
+        let _ = (world, input, painter);
+        Ok(())
+    }
+
+    /// Whether the interface took the pointer's press in the step that just ran, and the
+    /// node it is on: told once, so a step whose interface did not run tells nothing.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn took(&mut self) -> Option<Option<frost_core::Entity>> {
+        #[cfg(feature = "ui")]
+        return self.took.take();
+        #[cfg(not(feature = "ui"))]
+        None
+    }
+
+    /// The action whose press of the pointer the interface takes, when it has one.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn press(&self) -> Option<frost_core::ActionId> {
+        #[cfg(feature = "ui")]
+        return self.ui.as_ref().and_then(frost_ui::Ui::press);
+        #[cfg(not(feature = "ui"))]
+        None
+    }
+
+    /// Lays out a world whose entities were just made or changed, and gives the focus
+    /// to the node that should have it, so that the next picture has both; refuses a
+    /// world whose nodes cannot be laid out. The painter says how big a text is drawn.
+    pub(crate) fn settle(&mut self, world: &mut World, painter: &mut Painter) -> Result<(), RemoteError> {
+        #[cfg(feature = "ui")]
+        if let Some(ui) = &mut self.ui {
+            world.writing(crate::blame::of_stage(crate::schedule::Stage::Ui));
+            let measure = &mut |world: &World, entity| painter.measure(world, entity);
+            ui.settle(world, measure).map_err(RemoteError::Ui)?;
+        }
+        #[cfg(not(feature = "ui"))]
+        let _ = (world, painter);
+        Ok(())
+    }
+
+    /// Every node as it is laid out now, for `ui.tree`, and the modal node that has
+    /// the interface when one does.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn tree(
+        &mut self,
+        world: &World,
+        painter: &mut Painter,
+    ) -> Result<(Vec<Leaf>, Option<frost_core::Entity>), RemoteError> {
+        #[cfg(feature = "ui")]
+        if let Some(ui) = &mut self.ui {
+            let measure = &mut |world: &World, entity| painter.measure(world, entity);
+            let branches = ui.tree(world, measure).map_err(RemoteError::Ui)?;
+            let leaf = |branch: frost_ui::Branch| Leaf {
+                entity: branch.entity,
+                parent: branch.parent,
+                at: branch.at,
+                size: branch.size,
+                turn: branch.turn,
+                shown: branch.shown,
+                kind: branch.kind,
+                value: branch.value,
+                focused: branch.focused,
+                off: branch.off,
+                locked: branch.locked,
+                text: branch.text,
+            };
+            return Ok((branches.into_iter().map(leaf).collect(), ui.modal(world)));
+        }
+        let _ = (world, painter);
+        Ok((Vec::new(), None))
+    }
+}
+
+/// A node as `ui.tree` answers it: `frost_ui`'s own report, kept out of the rest of this
+/// crate so that a program built without the interface answers an empty tree.
+#[cfg(feature = "protocol")]
+pub(crate) struct Leaf {
+    pub(crate) entity: frost_core::Entity,
+    pub(crate) parent: Option<frost_core::Entity>,
+    pub(crate) at: (f32, f32),
+    pub(crate) size: (f32, f32),
+    pub(crate) turn: f32,
+    pub(crate) shown: bool,
+    pub(crate) kind: &'static str,
+    pub(crate) value: Option<frost_core::Value>,
+    pub(crate) focused: bool,
+    pub(crate) off: bool,
+    pub(crate) locked: bool,
+    pub(crate) text: Option<String>,
+}

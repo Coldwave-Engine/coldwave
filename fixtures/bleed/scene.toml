@@ -1,0 +1,20 @@
+# The backdrop, which the script stretches to the whole frame, and a plate the interface
+# anchors to the top left, 8 units in from the frame's safe part.
+
+[back]
+Transform = { x = 717, y = 330 }
+Rect = { w = 16, h = 16, color = 0x1d2b53, layer = 0 }
+
+[plate]
+Transform = {}
+Screen = {}
+Node = { w = 160, h = 48 }
+Anchor = { x = 0, y = 1, dx = 8, dy = -8 }
+Rect = { color = 0xffec27, layer = 10 }
+
+[glass]
+Transform = {}
+Screen = {}
+Node = { w = 24, h = 24 }
+Anchor = { x = 1, y = 1, bleed = true }
+Rect = { color = 0x29adff, layer = 10 }

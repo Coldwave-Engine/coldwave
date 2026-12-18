@@ -1,0 +1,14 @@
+# The scene is the camera, the light that is everywhere, the sway's numbers and one
+# entity that says how much to make: the script makes the rest as the game is loaded.
+[stress]
+Stress = {}
+
+[camera]
+Transform = { y = 14 }
+Camera = { fov = 70 }
+
+[air]
+Light = { kind = "ambient", color = 0x5a6478, energy = 0.4 }
+
+[sway]
+Material = { of = "sway" }

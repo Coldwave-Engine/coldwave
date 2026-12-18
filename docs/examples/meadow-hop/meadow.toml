@@ -1,0 +1,33 @@
+# The camera, the sky behind everything, and the hero. hop.luau lays out the rest.
+
+[camera]
+Transform = { x = 480, y = 270 }
+Camera = { zoom = 1 }
+
+# The sky, in three bands as the pack draws them: hills at the bottom, a bank of clouds
+# over their white haze, clear blue above (the frame's own colour). Each is a picture
+# that repeats sideways, drawn at half its size; hop.luau keeps them on the camera and
+# slides each one's picture at its own speed: far things slower.
+[clouds]
+Transform = { x = 480, y = 512 }
+Sprite = { image = "art/sky/background_clouds.png", w = 1024, h = 256, src_w = 2048, src_h = 512, layer = -29 }
+Repeat = {}
+
+[hills]
+Transform = { x = 480, y = 256 }
+Sprite = { image = "art/sky/background_color_hills.png", w = 1024, h = 256, src_w = 2048, src_h = 512, layer = -28 }
+Repeat = {}
+
+# Under the hills the meadow's green goes on down behind the level.
+[green]
+Transform = { x = 480, y = 64 }
+Screen = {}
+Rect = { w = 960, h = 130, color = 0x2ecc71, layer = -27 }
+
+# The hero: a capsule the physics walks, his frames standing on its foot.
+[hero]
+Transform = { x = 96, y = 176 }
+Sprite = { image = "art/hop.atlas.toml", frame = "character_green_walk_a", layer = 5 }
+Clip = { name = "walk" }
+Collider = { shape = "capsule", w = 44, h = 88 }
+Mover = { step = 6 }

@@ -1,0 +1,50 @@
+# Duel's court: 640 by 360, the origin at the bottom-left, y up. Two walls, two paddles
+# the players move, a crate in the middle that the ball knocks about, and the ball.
+
+[top]
+Transform = { x = 320, y = 356 }
+Rect = { w = 640, h = 8, color = 0x2b2f38, layer = 1 }
+Collider = { w = 640, h = 8, friction = 0, bounce = 1 }
+
+[bottom]
+Transform = { x = 320, y = 4 }
+Rect = { w = 640, h = 8, color = 0x2b2f38, layer = 1 }
+Collider = { w = 640, h = 8, friction = 0, bounce = 1 }
+
+[paddle_0]
+Transform = { x = 24, y = 180 }
+Rect = { w = 10, h = 64, color = 0x29adff, layer = 2 }
+Collider = { w = 10, h = 64, friction = 0, bounce = 1 }
+Body = { kind = "kinematic" }
+Paddle = { player = 0 }
+
+[paddle_1]
+Transform = { x = 616, y = 180 }
+Rect = { w = 10, h = 64, color = 0xff004d, layer = 2 }
+Collider = { w = 10, h = 64, friction = 0, bounce = 1 }
+Body = { kind = "kinematic" }
+Paddle = { player = 1 }
+
+# Heavy enough that the ball turns it rather than throws it.
+[crate]
+Transform = { x = 320, y = 180 }
+Rect = { w = 36, h = 36, color = 0xd9b98a, layer = 2 }
+Collider = { w = 36, h = 36, friction = 0.2, bounce = 0.5, density = 2 }
+Body = { gravity = 0, damping = 1.5 }
+
+[ball]
+Transform = { x = 320, y = 290 }
+Rect = { w = 10, h = 10, color = 0xeceae6, layer = 3 }
+Collider = { shape = "circle", w = 10, friction = 0, bounce = 1, density = 0.5 }
+Body = { gravity = 0, fixed = true, bullet = true, vx = -240, vy = -90 }
+
+[match]
+Match = {}
+
+[score_0]
+Transform = { x = 280, y = 320 }
+Text = { text = "0", size = 4, color = 0x29adff, layer = 4 }
+
+[score_1]
+Transform = { x = 360, y = 320 }
+Text = { text = "0", size = 4, color = 0xff004d, layer = 4 }

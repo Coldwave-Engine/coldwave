@@ -1,0 +1,46 @@
+{
+ "assets_copied": [
+  "art/coin.png",
+  "art/hero.png",
+  "art/tiles.png"
+ ],
+ "converter": 1,
+ "counts": {
+  "bodies": 0,
+  "cameras": 1,
+  "colliders": 4,
+  "lights": 0,
+  "meshes": 0,
+  "movers": 1,
+  "not_converted": 3,
+  "parented": 9,
+  "rects": 0,
+  "script_components": 3,
+  "sprites": 4,
+  "tagged": 3,
+  "texts": 1,
+  "things": 11,
+  "tilemaps": 0,
+  "transforms": 11
+ },
+ "engine": "godot",
+ "not_converted": [
+  {
+   "source": "coin.tscn",
+   "todo": "an event: events(\"contact\"/\"sensor\") or send()/events() between scripts",
+   "what": "signal body_entered from . to .._on_body_entered"
+  },
+  {
+   "source": "main.tscn:Player",
+   "todo": "a body cannot be under a placed thing; move it with its old parent in a script if it must",
+   "what": "'Player' has a body under 'Main': placed in the world, no longer under it"
+  },
+  {
+   "source": "main.tscn:Player",
+   "todo": "check it still fits the picture",
+   "what": "'Player' walks (a Mover): its box collider became an upright capsule 10 by 14"
+  }
+ ],
+ "scene": "scene.toml",
+ "space": "2d"
+}

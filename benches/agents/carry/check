@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""carry: the hero standing on the lift moves with it, both ways; nothing else changed."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+def verdict(engine, project, start):
+    run = bench.play(engine, project, bench.load_probe("carry"))
+    for r in run[1:]:
+        if abs(r["hero.y"] - 166) > 1:
+            return False, "the hero left the lift at step %d (y %.1f)" % (r["step"], r["hero.y"])
+        if abs(r["hero.x"] - r["lift.x"]) > 2:
+            return False, "at step %d the lift is at x %.1f and the hero at %.1f" % (r["step"], r["lift.x"], r["hero.x"])
+    for name in ("jump", "coins"):
+        differs = bench.same(bench.play(engine, project, bench.load_probe(name)), bench.play(engine, start(), bench.load_probe(name)), ["hero.x", "hero.y"])
+        if differs:
+            return False, "the game changed off the lift (%s): %s" % (name, differs)
+    return True, "carried for 240 steps, there and back, never more than 2 units off"
+
+bench.main(verdict)

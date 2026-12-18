@@ -1,0 +1,15 @@
+# A night a game makes darker: the desert of game.toml at midnight with `night_light = 0.3`
+# and a lamp, beside its own night at 1 (shots/desert-night.png).
+#
+#   frost run --headless --steps 1 --shot night-lamp.png fixtures/sky/physical/night.toml
+space = "3d"
+scene = "night.scene.toml"
+shots = [{ name = "night-lamp", step = 0 }]
+replay = { steps = 1, checksum = "a668d4f7422ad6e5", engine = "0.0.1 r488" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x000000

@@ -1,0 +1,13 @@
+# The secret scan of the public tree (tools/public_tree/public_tree): gitleaks' own rules,
+# less the made-up values below. Each was read where it is written; none is a secret.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "A WebSocket handshake's nonce (any 16 bytes, sent in the clear), the FNV-1a offset basis, and a test's made-up session token"
+regexTarget = "line"
+regexes = [
+    '''Sec-WebSocket-Key: [A-Za-z0-9+/]{22}==''',
+    '''0xcbf2_9ce4_8422_2325''',
+    '''token: 0x1234_5678_9abc''',
+]

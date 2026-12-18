@@ -1,0 +1,409 @@
+//! The project's frame graph as the painter keeps it: what `[render]` declares (or the
+//! implicit graph: one pass of layers in 2D, meshes then layers in 3D, with the sky first
+//! when a scene gives a thing a `Sky`), and whether the graphics device draws with it yet.
+
+use std::path::{Path, PathBuf};
+
+use frost_gfx::graph::Graph;
+use frost_gfx::{Gfx, GfxError};
+use toml::de::{DeTable, DeValue};
+
+use crate::error::RemoteError;
+use crate::project::Project;
+
+/// What decides whether a step of a load goes on: see `Painter::load_models`.
+type Keep<'a> = &'a mut dyn FnMut(Result<(), RemoteError>) -> Result<(), RemoteError>;
+
+/// The painter's frame graph.
+#[derive(Debug)]
+pub(crate) struct Drawing {
+    pub(crate) graph: Graph,
+    /// The graph compiled, and whether the project declares it: for `render.passes` and
+    /// what a pixel says of the passes.
+    #[cfg(feature = "protocol")]
+    pub(crate) compiled: frost_gfx::graph::Compiled,
+    #[cfg(feature = "protocol")]
+    pub(crate) declared: bool,
+    /// Whether the device draws with it: false for a new device, until its first frame.
+    pub(crate) ready: bool,
+    /// Whether a scene of the game gives a thing a `Sky`: what the implicit 3D graph
+    /// draws first, kept for a graph made again from a project file saved since.
+    pub(crate) sky: bool,
+    /// How large the scene is drawn, of the frame each way (`[render] scale`,
+    /// `frame.scale`): under 1, the device draws through [`Graph::scaled`].
+    pub(crate) scale: f32,
+    /// The most of the window's frame each way its pixel budget lets a scene be drawn
+    /// with ([`crate::Session::set_scene_pixels`]): 1 with no budget, or a window within it.
+    /// The scene is drawn at the smaller of this and `scale`; the game reads only `scale`.
+    pub(crate) fit: f32,
+    /// Whether the game can outline a thing: then its graph reads how far ahead each
+    /// surface is, which an outline's hull is drawn by ([`Graph::outlined`]).
+    pub(crate) outlined: bool,
+    /// The lowest layer a scene puts a `Backdrop` on: from there up boxes of glass show what
+    /// is under it, blurred ([`Graph::glassed`]). None: no glass, the graph as it was.
+    pub(crate) glass: Option<i32>,
+    /// Whether a scene gives a thing a 2D `Light`: then the graph is lit (`lit2d.rs`).
+    #[cfg(feature = "lights2d")]
+    pub(crate) lit: bool,
+}
+impl Drawing {
+    pub(crate) fn new(project: &Project, sky: bool) -> Self {
+        let implicit = match (project.space, sky) {
+            (frost_core::Space::Three, true) => Graph::implicit_sky,
+            (frost_core::Space::Three, false) => Graph::implicit_3d,
+            (frost_core::Space::Two, _) => Graph::implicit,
+        };
+        let mut graph = project.render.clone().unwrap_or_else(implicit);
+        // A `[render]` of materials alone, or a bloom alone, draws with the implicit passes.
+        if graph.passes.is_empty() {
+            graph = Graph { materials: graph.materials, raster: graph.raster, ..implicit() };
+            if let Some((threshold, strength)) = project.bloom {
+                graph = graph.bloomed(threshold, strength, project.space == frost_core::Space::Two);
+            }
+        }
+        // Ambient occlusion, before the passes that draw meshes, the engine's or the game's.
+        if let Some((radius, strength)) = project.ao {
+            graph = graph.occluded(radius, strength);
+        }
+        // A flat mirror, before them and after the occlusion, whose passes it leaves alone.
+        #[cfg(feature = "mirror")]
+        if let Some((y, materials, size)) = project.mirror.clone() {
+            graph = graph.mirrored(y, materials, size);
+        }
+        #[cfg(feature = "pixel")]
+        {
+            graph.raster.pixel = project.pixel;
+        }
+        Self {
+            // The project's graph was compiled when it was read, so this one compiles.
+            #[cfg(feature = "protocol")]
+            compiled: graph
+                .compile()
+                .unwrap_or_else(|_| Graph::implicit().compile().expect("the implicit graph compiles")),
+            #[cfg(feature = "protocol")]
+            declared: project.render.is_some(),
+            graph,
+            ready: false,
+            sky,
+            scale: 1.0,
+            fit: 1.0,
+            outlined: false,
+            glass: None,
+            #[cfg(feature = "lights2d")]
+            lit: false,
+        }
+    }
+    /// Draws with a backdrop for glass on `layer` and above ([`Graph::glassed`]): as the
+    /// game loads when its scenes give a thing a `Backdrop`.
+    pub(crate) fn glass(&mut self, layer: i32) {
+        self.glass = Some(layer);
+        self.graph = self.graph.clone().glassed(layer);
+        self.ready = false;
+        #[cfg(feature = "protocol")]
+        if let Ok(compiled) = self.drawn().compile() {
+            self.compiled = compiled;
+        }
+    }
+    /// The lowest layer of the things the scenes `named` give a `Backdrop`: its `Rect`'s or
+    /// its `Sprite`'s `layer`, a number or a name of `layers`; None when no thing has one.
+    /// Scripts are not read to decide it, as for the sky.
+    pub(crate) fn glass_layer(named: &[String], layers: &[(String, i32)]) -> Option<i32> {
+        fn field<'a>(table: &DeTable<'a>, key: &str) -> Option<DeValue<'a>> {
+            table.iter().find(|(name, _)| name.get_ref() == key).map(|(_, value)| value.get_ref().clone())
+        }
+        let mut lowest = None::<i32>;
+        for text in named.iter().filter(|text| crate::parts::has_key(text, "Backdrop")) {
+            let Ok(scene) = DeTable::parse(text) else { continue };
+            for (_, thing) in scene.get_ref().iter() {
+                let DeValue::Table(thing) = thing.get_ref() else { continue };
+                if field(thing, "Backdrop").is_none() {
+                    continue;
+                }
+                let drawn = ["Rect", "Sprite"].iter().find_map(|part| match field(thing, part)? {
+                    DeValue::Table(part) => field(&part, "layer"),
+                    _ => None,
+                });
+                let layer = match drawn {
+                    Some(DeValue::Integer(layer)) => layer.as_str().parse::<i32>().unwrap_or(0),
+                    Some(DeValue::String(name)) => {
+                        layers.iter().find(|(known, _)| *known == *name).map_or(0, |(_, at)| *at)
+                    }
+                    _ => 0,
+                };
+                lowest = Some(lowest.map_or(layer, |low| low.min(layer)));
+            }
+        }
+        lowest
+    }
+    /// Draws with what an outline needs from the next picture on ([`Graph::outlined`]): as
+    /// the game loads when its scenes or scripts name `Outline`, else the first picture that
+    /// outlines a thing, which then makes the graph again, once.
+    pub(crate) fn outline(&mut self) {
+        if std::mem::replace(&mut self.outlined, true) {
+            return;
+        }
+        self.graph = self.graph.clone().outlined();
+        self.ready = false;
+        #[cfg(feature = "protocol")]
+        if let Ok(compiled) = self.drawn().compile() {
+            self.compiled = compiled;
+        }
+    }
+    /// The graph the device draws with: the game's, or, for a scene drawn smaller than
+    /// the frame, the game's scaled. A graph with nothing to scale (every 2D game's own)
+    /// is the game's at any scale.
+    pub(crate) fn drawn(&self) -> std::borrow::Cow<'_, Graph> {
+        let scaled = if self.drawn_scale() < 1.0 { self.graph.scaled() } else { None };
+        scaled.map_or(std::borrow::Cow::Borrowed(&self.graph), std::borrow::Cow::Owned)
+    }
+
+    /// How large the scene is drawn, of the frame each way: the game's scale, or less in a
+    /// window whose pixel budget it would pass.
+    fn drawn_scale(&self) -> f32 {
+        self.scale.min(self.fit)
+    }
+
+    /// Draws the scene at `scale` of the frame each way from the next picture on.
+    pub(crate) fn set_scale(&mut self, scale: f32) {
+        self.rescale(|drawing| drawing.scale = scale);
+    }
+
+    /// Draws the scene at most `fit` of the frame each way from the next picture on.
+    pub(crate) fn set_fit(&mut self, fit: f32) {
+        if fit != self.fit {
+            self.rescale(|drawing| drawing.fit = fit);
+        }
+    }
+
+    /// Changes the scale the scene is drawn at by `change`.
+    fn rescale(&mut self, change: impl FnOnce(&mut Self)) {
+        let was = self.drawn_scale() < 1.0;
+        change(self);
+        // Only to or from the frame's own size is another graph: its pipelines are made
+        // then, once, and no other change of scale compiles anything.
+        if (self.drawn_scale() < 1.0) != was {
+            self.ready = false;
+        }
+        #[cfg(feature = "protocol")]
+        if let Ok(compiled) = self.drawn().compile() {
+            self.compiled = compiled;
+        }
+    }
+
+    /// Reads the WGSL file of each of the graph's materials and effects and compiles it with no
+    /// device, so one that does not compile is refused at its file and line in naga's words
+    /// (`E0456`) wherever the game is loaded natively: a check, a run, a served game taking in
+    /// a save, an export for the browser. Not in a page, whose game an export or `frost dev`
+    /// checked so: a second parse before the first picture. `project` is the project file, for
+    /// the error. Each file read is put in `files`; each outcome goes through `keep`.
+    pub(crate) fn read_stages(
+        &mut self,
+        project: &Path,
+        read: (&crate::source::Source, &Path),
+        files: &mut Vec<PathBuf>,
+        keep: Keep<'_>,
+    ) -> Result<(), RemoteError> {
+        read_stages(&mut self.graph, project, read, files, keep)?;
+        self.ready = false;
+        Ok(())
+    }
+
+    /// Makes the graph the one `gfx` draws with, once for each device: its pipelines are
+    /// built before the first frame it draws.
+    pub(crate) fn ready(&mut self, gfx: &mut Gfx) -> Result<(), GfxError> {
+        if !self.ready {
+            gfx.use_graph(&self.drawn())?;
+            self.ready = true;
+        }
+        // A graph that is not scaled keeps its targets the frame's size.
+        let scale = self.drawn_scale();
+        let scaled = scale < 1.0 && self.graph.scaled().is_some();
+        gfx.set_scale(if scaled { scale } else { 1.0 });
+        Ok(())
+    }
+}
+
+/// [`Drawing::read_stages`] of a graph that is not drawn yet: one a served game is about
+/// to take in place of its own, kept only when every stage compiles.
+pub(crate) fn read_stages(
+    graph: &mut Graph,
+    project: &Path,
+    (source, folder): (&crate::source::Source, &Path),
+    files: &mut Vec<PathBuf>,
+    keep: Keep<'_>,
+) -> Result<(), RemoteError> {
+    let materials = &mut graph.materials;
+    for stage in materials.iter_mut().flat_map(frost_gfx::graph::MaterialSpec::stages_mut) {
+        let Some(stage) = stage else { continue };
+        let file = folder.join(&stage.file);
+        if let Some(wgsl) = super::load::keep_read(keep, source.read(&file))? {
+            stage.wgsl = wgsl;
+        }
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    let refused = |reason| RemoteError::Material { code: "E0456", path: project.to_owned(), reason };
+    #[cfg(all(feature = "wgpu", not(target_family = "wasm")))]
+    for material in &graph.materials {
+        keep(frost_gfx::graph::check_material(&graph.materials, &material.name).map_err(refused))?;
+    }
+    for at in 0..graph.effects.len() {
+        let file = folder.join(&graph.effects[at].stage.file);
+        if let Some(wgsl) = super::load::keep_read(keep, source.read(&file))? {
+            graph.effects[at].stage.wgsl = wgsl;
+            #[cfg(all(feature = "wgpu", not(target_family = "wasm")))]
+            {
+                let effects = &graph.effects;
+                keep(frost_gfx::graph::check_effect(effects, &effects[at].name).map_err(refused))?;
+            }
+        }
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    #[cfg(any(not(feature = "wgpu"), target_family = "wasm"))]
+    let _ = refused;
+    Ok(())
+}
+
+/// The scales a window's scene is drawn at under a pixel budget, largest first: exact
+/// ratios, so the scene's pixels land on the window's evenly when it is brought up (at
+/// 0.5 each is two by two of the window's), where a scale such as 0.54 lays them unevenly
+/// and a small bright highlight shimmers as things move. The last is the renderer's
+/// least ([`frost_core::SCALE_LEAST`]): no budget draws fewer.
+pub const SCENE_SCALES: [f32; 3] = [1.0, 0.75, frost_core::SCALE_LEAST];
+
+/// The scale a window of `window` pixels draws its scene at within `budget` of them (0:
+/// all of them): the largest of [`SCENE_SCALES`] that fits, else the least.
+pub fn scene_scale(window: u64, budget: u64) -> f32 {
+    let fits = |scale: &&f32| budget == 0 || (window as f64 * f64::from(**scale).powi(2)) <= budget as f64;
+    SCENE_SCALES.iter().find(fits).copied().unwrap_or(frost_core::SCALE_LEAST)
+}
+
+impl super::Painter {
+    /// Draws the game's scene at `scale` of the frame each way from the next picture on
+    /// (`[render] scale`, `frame.scale`): nothing of the world, and no pick, follows it.
+    pub(crate) fn set_scale(&mut self, scale: f32) {
+        self.drawing.set_scale(scale);
+    }
+
+    /// The game's step clock, which a material reads as `clock()`: the seconds of the step
+    /// it is at, so a frame put back draws the same.
+    pub(crate) fn set_clock(&mut self, time: &frost_core::FixedTime) {
+        self.set_clock_back(time, 0.0);
+    }
+
+    /// The same `back` of a step before it: a picture drawn between two steps
+    /// (`session/screen/between.rs`) reads the clock of its moment.
+    pub(crate) fn set_clock_back(&mut self, time: &frost_core::FixedTime, back: f32) {
+        #[cfg(feature = "render")]
+        self.renderer
+            .set_clock(((time.steps() as f64 - f64::from(back)) * f64::from(time.step_seconds())) as f32);
+        #[cfg(not(feature = "render"))]
+        let _ = (time, back);
+    }
+
+    /// Draws the scene of a window `width` by `height` pixels with at most `budget` of
+    /// them from the next picture on, as a smaller scale would (0: with all of them). Only
+    /// the picture changes: the game's `frame.scale` reads what it asked.
+    pub(crate) fn fit_window(&mut self, (width, height): (u32, u32), budget: u64) {
+        self.drawing.set_fit(scene_scale(u64::from(width) * u64::from(height), budget));
+    }
+
+    /// The pictures a second the game asks for (0: as many as the display shows), which a
+    /// `Text` whose `source` is `"fps"` shows where none is measured: in a picture taken
+    /// off-screen, the same on every machine. For 0, the steps' 60.
+    pub(crate) fn set_rate(&mut self, fps: u16) {
+        #[cfg(feature = "render")]
+        self.renderer.set_rate(if fps > 0 { u32::from(fps) } else { crate::game::STEP_HZ });
+        #[cfg(not(feature = "render"))]
+        let _ = fps;
+    }
+
+    /// The line a `Text` whose `source` is `"error"` shows (`fatal`).
+    pub(crate) fn set_error(&mut self, line: &str) {
+        #[cfg(feature = "render")]
+        self.renderer.set_error(line);
+        #[cfg(not(feature = "render"))]
+        let _ = line;
+    }
+
+    /// Has `gfx` begin every pipeline the game is drawn with, and draws nothing: they are
+    /// built beside the caller, so one who asks before the first picture is asked for
+    /// (`frost serve`) has them ready, or nearly, when it is.
+    pub(crate) fn warm(&mut self, gfx: &mut Gfx) -> Result<(), GfxError> {
+        self.drawing.ready(gfx)?;
+        #[cfg(feature = "render")]
+        self.warm_variants(gfx);
+        Ok(())
+    }
+
+    /// Works a physical sky out whole for this moment, as a picture read back must have it;
+    /// a frame drawn as a window draws it builds the sky again only when it changed.
+    pub(crate) fn settle_sky(&mut self, world: &frost_core::World) {
+        #[cfg(feature = "render")]
+        self.renderer.settle_sky(world, self.camera);
+        #[cfg(not(feature = "render"))]
+        let _ = world;
+    }
+}
+
+/// What a 3D game's scene (`scene`) or script `text` says it can draw that is drawn with
+/// variants of the lit pipelines, which the device makes as the game loads
+/// ([`frost_gfx::Warm`]; `Painter::warm_variants`): an outline, a physical sky, a thing
+/// blended; and a speck that fades before a surface, whose graph reads how far ahead each is. A scene says it exactly, by its keys; a script by naming the component or the
+/// value, which it must do to give a thing one. A script that builds such a name from parts
+/// is not seen: its first frame that draws it makes them then, which a profile names
+/// (`pipeline.late`).
+#[cfg(feature = "render")]
+pub(crate) fn drawn_with(text: &str, scene: bool) -> frost_gfx::Warm {
+    let blended = ["blend", "add", "premultiplied"].iter().any(|word| text.contains(&format!("\"{word}\"")));
+    let physical = text.contains("\"physical\"") || text.contains("look") || text.contains("picture");
+    frost_gfx::Warm {
+        outline: if scene { super::has_key(text, "Outline") } else { text.contains("Outline") },
+        sky: if scene { super::has_key(text, "Sky") && physical } else { text.contains("Sky") },
+        over: blended,
+        #[cfg(feature = "3d")]
+        fades: text.contains("depth_fade"),
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_past_its_pixel_budget_draws_its_scene_smaller_and_the_game_s_scale_stays() {
+        let project = Project { space: frost_core::Space::Three, ..Project::default() };
+        let mut drawing = Drawing::new(&project, false);
+        drawing.set_scale(0.8);
+        drawing.ready = true;
+        // 4800 by 2600 within 2560 by 1440: 0.5 each way (0.54 fits, but is no even
+        // ratio), under the game's 0.8.
+        drawing.set_fit(scene_scale(4800 * 2600, 2560 * 1440));
+        assert_eq!(drawing.drawn_scale(), 0.5);
+        assert_eq!(drawing.scale, 0.8, "the game reads what it asked");
+        assert!(drawing.ready, "from one scale under 1 to another compiles nothing");
+        // A window within its budget is drawn at the game's own scale.
+        drawing.set_fit(1.0);
+        assert_eq!(drawing.drawn_scale(), 0.8);
+        // At the game's 1, a budget is what makes the scaled graph, once.
+        drawing.set_scale(1.0);
+        assert!(!drawing.ready);
+        assert!(drawing.drawn().passes.iter().all(|pass| pass.name != "frame.scale"));
+        drawing.set_fit(0.6);
+        assert!(drawing.drawn().passes.iter().any(|pass| pass.name == "frame.scale"));
+    }
+
+    #[test]
+    fn a_budget_draws_a_scene_at_an_even_ratio_and_never_under_the_least() {
+        let window = 4800 * 2600;
+        assert_eq!(scene_scale(window, 0), 1.0, "no budget");
+        assert_eq!(scene_scale(window, window), 1.0);
+        assert_eq!(scene_scale(window, window * 9 / 16), 0.75);
+        assert_eq!(scene_scale(window, window * 9 / 16 - 1), 0.5);
+        assert_eq!(scene_scale(window, 1280 * 720), 0.5, "the renderer draws no fewer");
+    }
+}

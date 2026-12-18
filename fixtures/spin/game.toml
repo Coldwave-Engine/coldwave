@@ -1,0 +1,19 @@
+# Spin in 2D: a pinwheel that turns 120 degrees a second with two blades under it, which
+# ride round with it; a needle that turns back the other way, whose angle the script sets
+# to 0 at step 40 (as a pooled thing is set once on reuse) and leaves to its Spin after;
+# and the pinwheel's hub moved along by the script, its blades following. The script
+# writes no turn of a spinning thing but that one reset.
+#
+#   frost run --headless --steps 90 --shot spin.png fixtures/spin/game.toml
+
+scene = "scene.toml"
+scripts = ["spin.luau"]
+shots = [{ name = "start", step = 0 }, { name = "turned", step = 90 }]
+replay = { steps = 90, checksum = "75d4590a46b24824", engine = "0.0.1 r135" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c

@@ -1,0 +1,140 @@
+# Cinder's one level. The frame is 960 by 540; the camera shows 320 by 180 of the world at
+# three times its size, so one pixel of the art is three of the frame.
+#
+# The level is the text under [ground.Tilemap]: a line is a row of 16-unit tiles, the last
+# line the bottom row. What the characters mean is decided in two places. The legend draws
+# `#` (stone), `^` (spikes) and `,` (a tuft); main.luau gives the stone a lit top where
+# nothing is above it (`=`) and a cracked block here and there (`%`), and puts a thing
+# where it finds one of these:
+#
+#   P  where the hero starts          o  an ember to collect
+#   e  a crawler                      L  a lantern (a checkpoint)
+#   h  a platform that goes sideways  v  one that goes up and down
+#   G  the beacon (the goal)
+#
+# A jump clears 2 tiles up and 3 across.
+
+[camera]
+Transform = { x = 160, y = 90 }
+Camera = { zoom = 3.0 }
+
+# The score the protocol and the tests read. mode is title, play, dead, over or win.
+[game]
+Game = { mode = "" }
+
+[sky]
+Transform = { x = 480, y = 270 }
+Sprite = { image = "art/sky.png", w = 960, h = 540, layer = -10 }
+Screen = {}
+
+# Ruins far behind. main.luau slides them along at a quarter of the camera's speed. The
+# first five characters of the legend stand for the five cells of the tileset the ground
+# uses; nothing in these rows is one of them.
+[far]
+Transform = { x = 0, y = 0 }
+
+[far.Tilemap]
+image = "art/tiles.png"
+legend = "12345ITnbd"
+layer = -5
+rows = """
+........................................................................................................................
+........................................................................................................................
+....TnnnT...................................TnnnT...................................TnnnT...............................
+....I...I..........TnnT.....................I...I..........TnnT.....................I...I..........TnnT.................
+....I...I..........I..I......I..............I...I..........I..I......I..............I...I..........I..I......I..........
+....I...I...T......I..I......I....bb........I...I...T......I..I......I....bb........I...I...T......I..I......I....bb....
+....I...I...I......I..I..bbb.I....bbbb......I...I...I......I..I..bbb.I....bbbb......I...I...I......I..I..bbb.I....bbbb..
+.T..I...I...I..bb..I..I..bbb.I....bbbb...T..I...I...I..bb..I..I..bbb.I....bbbb...T..I...I...I..bb..I..I..bbb.I....bbbb..
+.I..I...I...I..bbb.I..I..bbb.I..T.bbbb...I..I...I...I..bbb.I..I..bbb.I..T.bbbb...I..I...I...I..bbb.I..I..bbb.I..T.bbbb..
+.I..I...I...I..bdb.I..I..bdb.I..I.bdbb...I..I...I...I..bdb.I..I..bdb.I..I.bdbb...I..I...I...I..bdb.I..I..bdb.I..I.bdbb..
+.I..I...I...I..bdb.I..I..bdb.I..I.bdbb...I..I...I...I..bdb.I..I..bdb.I..I.bdbb...I..I...I...I..bdb.I..I..bdb.I..I.bdbb..
+"""
+
+[ground]
+Transform = { x = 0, y = 0 }
+
+[ground.Tilemap]
+image = "art/tiles.png"
+legend = "#%=^,"
+rows = """
+............................................................................................................................................................................................................................................................................................................
+............................................................................................................................................................................................................................................................................................................
+............................................................................................................................................................................................................................................................ooo.............................................
+...........................................................................................................oooo............................................................................................................................................#####............................................
+.....................................................ooo..................................................######................oo.............................................................................oooooooo.....................................................o...............................
+....................................................#####...................................................................oo.......oo..........o......o.................................o...o...o...........##########..........o.....o..............##.............................................G.....
+............ooo............oo...................o..................o..o..o............o.......o.................................##.....................................oooo............................................................................o.........................ooo.................###....
+...........#####...............................###...................................o.o.....o.o........v...................##..##...##..................................e.................................##......................................##...........................#####.............o.#####...
+...P...oo.,......,....L..,.......e...,..,..^^.............^^..,..............,...L....e.........e.,..,.......^^^^^^^..,.,...##..##...##...,..L.................,,.....######....e.,.,....##..##..##........##....e....e...,..L...................,............^^.....L.,.................,.....o...#######,.
+###########################..####################################....h....#################################################^##^^##^^^##^^######....h.....h...##############################^^##^^##^^###########################....h....v..############################..v...##############################
+###########################..####################################.........#####################################################################..............###################################################################............############################......##############################
+"""
+
+# What stays on the screen: the count of embers, the lives and the clock, then the sheet
+# and the words of the title and the end screens. main.luau fills them in, and hides what
+# is not showing by its Opacity.
+[hud_ember]
+Transform = { x = 36, y = 504 }
+Sprite = { image = "art/things.png", src_w = 16, src_h = 16, w = 48, h = 48, layer = 20 }
+Screen = {}
+Opacity = {}
+
+[hud_count]
+Transform = { x = 62, y = 504 }
+Text = { text = "", size = 3, color = 0xfbe6b8, align = 0.0, layer = 20 }
+Screen = {}
+
+[hud_time]
+Transform = { x = 936, y = 504 }
+Text = { text = "", size = 3, color = 0xeceae6, align = 1.0, layer = 20 }
+Screen = {}
+
+[shade]
+Transform = { x = 480, y = 270 }
+Sprite = { image = "art/shade.png", w = 960, h = 540, layer = 30 }
+Screen = {}
+Opacity = { alpha = 0 }
+
+[banner]
+Transform = { x = 480, y = 270 }
+Text = { text = "", size = 14, color = 0xf2364b, layer = 31 }
+Screen = {}
+Shadow = { color = 0x4a1020, x = 6, y = -6 }
+
+[line]
+Transform = { x = 480, y = 270 }
+Text = { text = "", size = 3, color = 0xd9b98a, layer = 31 }
+Screen = {}
+
+[stats]
+Transform = { x = 480, y = 270 }
+Text = { text = "", size = 3, color = 0xeceae6, layer = 31 }
+Screen = {}
+
+[prompt]
+Transform = { x = 480, y = 270 }
+Text = { text = "", size = 3, color = 0xeceae6, layer = 31 }
+Screen = {}
+
+# The look: none of these is the game, and none is touched by what decides it.
+# A warm haze along the horizon, behind the ruins and in front of the sky.
+[haze]
+Transform = { x = 480, y = 120 }
+Sprite = { image = "art/glow.png", w = 1500, h = 260, layer = -8 }
+Blend = {}
+Screen = {}
+
+# Ash that drifts up out of the ruins: main.luau moves this along the bottom of the view
+# and lets one speck go every few steps. Specks add light; bloom makes them burn.
+[ash]
+Transform = { x = 160, y = 0 }
+Emitter = { seed = 7, life = 5.0, speed = 14.0, spread = 35.0, gravity = 2.0, size = 1.5, size_end = 0.0, color = 0xffb35c, color_end = 0x000000, layer = -4 }
+
+# A red wash over the frame when the hero is hurt, faded out by main.luau.
+[hurt_flash]
+Transform = { x = 480, y = 270 }
+Rect = { w = 960, h = 540, color = 0xf2364b, layer = 25 }
+Screen = {}
+Blend = {}
+Opacity = { alpha = 0 }

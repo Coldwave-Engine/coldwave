@@ -1,0 +1,7 @@
+Coldwave
+Copyright 2026 JOYDLE INTERACTIVE LTD
+
+Licensed under the Coldwave License, Version 1.0 (LICENSE, and https://coldwave.sh/license).
+
+The libraries kept in this repository under crates/ keep their own licences, beside
+each in its folder; DEPS.md lists every one.

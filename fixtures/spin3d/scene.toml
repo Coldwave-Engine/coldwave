@@ -1,0 +1,75 @@
+# A camera making a metre 30 pixels, and two hoops with collars.
+
+[camera]
+Transform = { x = 0, y = 0 }
+Camera = { zoom = 30 }
+
+[hoop_z]
+Transform = { x = -5, y = 0 }
+Rect = { w = 0.6, h = 0.6, color = 0xc2c3c7 }
+Spin = { rate = 90 }
+
+[hoop_y]
+Transform = { x = 5, y = 0, turn = { x = 20 } }
+Rect = { w = 0.6, h = 0.6, color = 0xc2c3c7 }
+Spin = { rate = 60, axis_x = 0, axis_y = 1, axis_z = 0 }
+
+[hoop_z_collar0]
+Transform = { x = 3.0, y = 0.0 }
+Rect = { w = 0.4, h = 0.4, color = 0xff77a8 }
+Parent = { of = "hoop_z" }
+
+[hoop_z_collar1]
+Transform = { x = 1.5, y = 2.5981 }
+Rect = { w = 0.4, h = 0.4, color = 0xff77a8 }
+Parent = { of = "hoop_z" }
+
+[hoop_z_collar2]
+Transform = { x = -1.5, y = 2.5981 }
+Rect = { w = 0.4, h = 0.4, color = 0xff77a8 }
+Parent = { of = "hoop_z" }
+
+[hoop_z_collar3]
+Transform = { x = -3.0, y = 0.0 }
+Rect = { w = 0.4, h = 0.4, color = 0xff77a8 }
+Parent = { of = "hoop_z" }
+
+[hoop_z_collar4]
+Transform = { x = -1.5, y = -2.5981 }
+Rect = { w = 0.4, h = 0.4, color = 0xff77a8 }
+Parent = { of = "hoop_z" }
+
+[hoop_z_collar5]
+Transform = { x = 1.5, y = -2.5981 }
+Rect = { w = 0.4, h = 0.4, color = 0xff77a8 }
+Parent = { of = "hoop_z" }
+
+[hoop_y_collar0]
+Transform = { x = 3.0, y = 0.0 }
+Rect = { w = 0.4, h = 0.4, color = 0xe436 }
+Parent = { of = "hoop_y" }
+
+[hoop_y_collar1]
+Transform = { x = 1.5, y = 2.5981 }
+Rect = { w = 0.4, h = 0.4, color = 0xe436 }
+Parent = { of = "hoop_y" }
+
+[hoop_y_collar2]
+Transform = { x = -1.5, y = 2.5981 }
+Rect = { w = 0.4, h = 0.4, color = 0xe436 }
+Parent = { of = "hoop_y" }
+
+[hoop_y_collar3]
+Transform = { x = -3.0, y = 0.0 }
+Rect = { w = 0.4, h = 0.4, color = 0xe436 }
+Parent = { of = "hoop_y" }
+
+[hoop_y_collar4]
+Transform = { x = -1.5, y = -2.5981 }
+Rect = { w = 0.4, h = 0.4, color = 0xe436 }
+Parent = { of = "hoop_y" }
+
+[hoop_y_collar5]
+Transform = { x = 1.5, y = -2.5981 }
+Rect = { w = 0.4, h = 0.4, color = 0xe436 }
+Parent = { of = "hoop_y" }

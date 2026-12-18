@@ -1,0 +1,6 @@
+# The ground: a field 64 metres each way whose heights are hill.png (made by make.py),
+# black at 0 and white at 4 metres.
+heights = "hill.png"
+size = [64, 64]
+low = 0
+high = 4

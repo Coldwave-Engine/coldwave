@@ -1,0 +1,59 @@
+# y grows up; a Transform is a box's centre.
+
+[score]
+Transform = { x = 16, y = 516 }
+Text = { text = "SCORE 0", size = 2, color = 0xe5e9f0 }
+
+[message]
+Transform = { x = 480, y = 470 }
+Text = { text = "", size = 4, color = 0xf2c14e, align = 0.5 }
+
+[floor]
+Transform = { x = 480, y = 20 }
+Rect = { w = 960, h = 40, color = 0x3b4252 }
+Solid = {}
+
+[platform_1]
+Transform = { x = 600, y = 132 }
+Rect = { w = 160, h = 16, color = 0x4c566a }
+Solid = {}
+
+[platform_2]
+Transform = { x = 380, y = 232 }
+Rect = { w = 160, h = 16, color = 0x4c566a }
+Solid = {}
+
+[platform_3]
+Transform = { x = 160, y = 332 }
+Rect = { w = 160, h = 16, color = 0x4c566a }
+Solid = {}
+
+[goal]
+Transform = { x = 130, y = 356 }
+Rect = { w = 20, h = 32, color = 0x8fbf6a }
+Goal = {}
+
+[hazard]
+Transform = { x = 330, y = 48 }
+Rect = { w = 60, h = 16, color = 0xbf3b3b }
+Hazard = {}
+
+[coin_1]
+Transform = { x = 200, y = 64 }
+Rect = { w = 16, h = 16, color = 0xf2c14e }
+Coin = {}
+
+[coin_2]
+Transform = { x = 640, y = 164 }
+Rect = { w = 16, h = 16, color = 0xf2c14e }
+Coin = {}
+
+[coin_3]
+Transform = { x = 400, y = 264 }
+Rect = { w = 16, h = 16, color = 0xf2c14e }
+Coin = {}
+
+[player]
+Transform = { x = 80, y = 56 }
+Rect = { w = 24, h = 32, color = 0xf2364b, layer = 1 }
+Player = {}

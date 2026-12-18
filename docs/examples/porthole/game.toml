@@ -1,0 +1,30 @@
+# The 2D guide's porthole: a pixel-perfect frame (`[window] pixel`), a round window that
+# is a `Mask` with the sea and a fish seen through it, and three cards stacked by `Order`.
+# The fish swims a third of a unit a step and the window is scaled and between frame
+# pixels: what is under it, and its edge, step at the frame's pixels. make.py draws
+# window.png.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 120 --size 640x360 --shot shot.png game.toml
+# region project
+scene = "scene.toml"
+scripts = ["swim.luau"]
+seed = 1
+shots = [{ name = "swim", step = 120 }]
+replay = { steps = 120, checksum = "3135ae257cc0fb70", engine = "0.5.0 r539" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 360],
+]
+# endregion
+
+# region window
+[window]
+size = [160, 90]
+background = 0x1b2030
+pixel = true
+# endregion

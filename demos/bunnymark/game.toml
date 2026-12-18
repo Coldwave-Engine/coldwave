@@ -1,0 +1,31 @@
+# Small replay for the gate. Use --set tuning.count=N with frost run.
+scene = "scene.toml"
+scripts = ["main.luau"]
+images = ["art/bunny.png"]
+seed = 17
+replay = { steps = 360, checksum = "abe4c35f50c83280", engine = "0.0.1 r335" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "9e67cfccc179b2a6"],
+]
+shots = [{ name = "bounce", step = 240 }]
+
+[window]
+size = [960, 540]
+background = 0x101b2b
+
+[tuning]
+count = { value = 100, min = 1, max = 10000, step = 100 }
+add = { value = 10, min = 1, max = 100, step = 1 }
+
+[components]
+Bunny = { vx = 0.0, vy = 0.0 }
+
+[input]
+actions = ["add", "reset"]
+recording = [{ steps = 39 }, { steps = 5, add = 1 }]
+
+[input.keys]
+add = ["Space", "MouseLeft"]
+reset = "R"

@@ -1,0 +1,25 @@
+# Soft and textured specks in 3D: round smoke whose edge fades (`soft = 1`), sparks that
+# are round and soft at their rim (`soft = 0.6`), and leaves drawn as a game's model with
+# its picture (`model = "art/leaf.gltf"`, made by art/make.py), each facing the eye; a far
+# chimney's smoke fades into the haze, what it covers to the haze's colour. Held natively
+# and in both web builds to the lit bound.
+#
+#   frost run --headless --steps 120 --shot specks3d.png fixtures/specks3d/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["specks.luau"]
+shots = [{ name = "rising", step = 45 }, { name = "drifting", step = 120 }]
+replay = { steps = 180, checksum = "45bc746138607db6", engine = "0.0.1 r494" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [180, 636],
+]
+
+[window]
+size = [320, 180]
+background = 0x101420

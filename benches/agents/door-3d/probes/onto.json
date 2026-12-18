@@ -1,0 +1,30 @@
+{
+ "segments": [
+  {
+   "steps": 10
+  },
+  {
+   "steps": 80,
+   "input": {
+    "move_x": 1
+   }
+  },
+  {
+   "steps": 60
+  },
+  {
+   "steps": 80,
+   "input": {
+    "move_x": -1
+   }
+  },
+  {
+   "steps": 90
+  }
+ ],
+ "read": [
+  "door.y",
+  "player.x",
+  "player.z"
+ ]
+}

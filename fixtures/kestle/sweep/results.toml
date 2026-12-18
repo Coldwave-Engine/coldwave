@@ -1,0 +1,391 @@
+# Written by sweep.py: the grip sweep from one snapshot of the recorded run.
+at = 2340
+snapshot = "137d8f6a18d71eeb"
+again = true
+steps = 12400
+run = "1c98255b13a46b3b"
+sums = [[2048, "7577910dc5c2bb11"], [6144, "e2a6340a83bed6eb"], [10240, "b8732090eceb3566"], [12400, "0815fff3709580c9"]]
+[[variant]]
+grip = 0.5
+sorted = 1
+dropped = 1
+seconds = -1
+checksum = "36eb5560722fa9b0"
+[[variant]]
+grip = 0.534
+sorted = 2
+dropped = 2
+seconds = -1
+checksum = "6d3c9993b8cb31bf"
+[[variant]]
+grip = 0.571
+sorted = 1
+dropped = 1
+seconds = -1
+checksum = "d31de2a8a02a790c"
+[[variant]]
+grip = 0.61
+sorted = 1
+dropped = 1
+seconds = -1
+checksum = "f6ad71327bdbb52c"
+[[variant]]
+grip = 0.651
+sorted = 2
+dropped = 1
+seconds = 180.75
+checksum = "3408c60152f023c9"
+[[variant]]
+grip = 0.696
+sorted = 2
+dropped = 1
+seconds = 170.98
+checksum = "c2582d92d619de99"
+[[variant]]
+grip = 0.743
+sorted = 3
+dropped = 1
+seconds = 185.03
+checksum = "7d019b05a2b4027a"
+[[variant]]
+grip = 0.794
+sorted = 2
+dropped = 1
+seconds = -1
+checksum = "366a3a94ea743a4f"
+[[variant]]
+grip = 0.848
+sorted = 2
+dropped = 0
+seconds = -1
+checksum = "ed98fcebb7dcce08"
+[[variant]]
+grip = 0.906
+sorted = 3
+dropped = 1
+seconds = -1
+checksum = "78cfde8409078b56"
+[[variant]]
+grip = 0.968
+sorted = 4
+dropped = 0
+seconds = -1
+checksum = "0d490b6380e75879"
+[[variant]]
+grip = 1.034
+sorted = 4
+dropped = 0
+seconds = -1
+checksum = "d20aa2cc01776c0b"
+[[variant]]
+grip = 1.104
+sorted = 5
+dropped = 0
+seconds = -1
+checksum = "3e0c6623ec1c40bf"
+[[variant]]
+grip = 1.179
+sorted = 5
+dropped = 0
+seconds = -1
+checksum = "7a534a5a99aba1b8"
+[[variant]]
+grip = 1.26
+sorted = 5
+dropped = 0
+seconds = 170.12
+checksum = "fe58ae149791d98d"
+[[variant]]
+grip = 1.346
+sorted = 5
+dropped = 0
+seconds = 171.98
+checksum = "6659773adf84571a"
+[[variant]]
+grip = 1.438
+sorted = 5
+dropped = 0
+seconds = 171.95
+checksum = "73eda90e1743019d"
+[[variant]]
+grip = 1.536
+sorted = 5
+dropped = 0
+seconds = 171.9
+checksum = "1b38982703738eae"
+[[variant]]
+grip = 1.641
+sorted = 6
+dropped = 0
+seconds = 172.5
+checksum = "2eec86638588b573"
+[[variant]]
+grip = 1.753
+sorted = 6
+dropped = 0
+seconds = 172.53
+checksum = "9e30da842e89df70"
+[[variant]]
+grip = 1.872
+sorted = 5
+dropped = 0
+seconds = 171.93
+checksum = "ef5f51ac0cbf0873"
+[[variant]]
+grip = 2.0
+sorted = 6
+dropped = 0
+seconds = 170.53
+checksum = "5b4dc1e3d84c81ce"
+[[variant]]
+grip = 2.136
+sorted = 6
+dropped = 0
+seconds = 170.6
+checksum = "b63466c13387e7ff"
+[[variant]]
+grip = 2.282
+sorted = 6
+dropped = 0
+seconds = 170.53
+checksum = "4f1c91485443136c"
+[[variant]]
+grip = 2.438
+sorted = 6
+dropped = 0
+seconds = 172.45
+checksum = "fcaf6e006c2d37c5"
+[[variant]]
+grip = 2.604
+sorted = 6
+dropped = 0
+seconds = 170.53
+checksum = "ed2eff82db23e8be"
+[[variant]]
+grip = 2.782
+sorted = 6
+dropped = 0
+seconds = 170.42
+checksum = "332ede9af31bb1e8"
+[[variant]]
+grip = 2.972
+sorted = 6
+dropped = 0
+seconds = 172.35
+checksum = "8772577a2b68a6af"
+[[variant]]
+grip = 3.175
+sorted = 6
+dropped = 0
+seconds = 170.5
+checksum = "720dba1691325712"
+[[variant]]
+grip = 3.391
+sorted = 6
+dropped = 0
+seconds = 172.55
+checksum = "1cffdcebc999f56e"
+[[variant]]
+grip = 3.623
+sorted = 6
+dropped = 0
+seconds = 172.37
+checksum = "0c3964e822133c98"
+[[variant]]
+grip = 3.87
+sorted = 6
+dropped = 0
+seconds = 172.47
+checksum = "00c5390a5be0990e"
+[[variant]]
+grip = 4.134
+sorted = 6
+dropped = 0
+seconds = 170.78
+checksum = "eb7838813bc07065"
+[[variant]]
+grip = 4.416
+sorted = 6
+dropped = 0
+seconds = 172.45
+checksum = "366ffbefb13bea48"
+[[variant]]
+grip = 4.718
+sorted = 6
+dropped = 0
+seconds = 170.62
+checksum = "f5f5abeb2ee6e594"
+[[variant]]
+grip = 5.04
+sorted = 6
+dropped = 0
+seconds = 172.53
+checksum = "5f28ab3066ea6fc9"
+[[variant]]
+grip = 5.384
+sorted = 6
+dropped = 0
+seconds = 170.62
+checksum = "569d27738d9f83bd"
+[[variant]]
+grip = 5.751
+sorted = 6
+dropped = 0
+seconds = 170.75
+checksum = "2a590a052fcdaec4"
+[[variant]]
+grip = 6.143
+sorted = 6
+dropped = 0
+seconds = 170.57
+checksum = "ac9c21413bc6fb98"
+[[variant]]
+grip = 6.563
+sorted = 6
+dropped = 0
+seconds = 170.53
+checksum = "e054842eda192f1c"
+[[variant]]
+grip = 7.011
+sorted = 6
+dropped = 0
+seconds = 172.43
+checksum = "b70d81b51e170ed0"
+[[variant]]
+grip = 7.489
+sorted = 6
+dropped = 0
+seconds = 172.5
+checksum = "9971571db86160df"
+[[variant]]
+grip = 8.0
+sorted = 6
+dropped = 0
+seconds = 172.57
+checksum = "2f9e3327a91dc005"
+[[variant]]
+grip = 8.546
+sorted = 6
+dropped = 0
+seconds = 172.4
+checksum = "4f0959863fa41bfa"
+[[variant]]
+grip = 9.129
+sorted = 6
+dropped = 0
+seconds = 172.52
+checksum = "fb0cfe3f3df8842e"
+[[variant]]
+grip = 9.752
+sorted = 6
+dropped = 0
+seconds = 172.42
+checksum = "63c2a4b57dd72e9a"
+[[variant]]
+grip = 10.418
+sorted = 6
+dropped = 0
+seconds = 172.55
+checksum = "36d69bc01e41a586"
+[[variant]]
+grip = 11.129
+sorted = 6
+dropped = 0
+seconds = 172.5
+checksum = "bf094231018ac5e9"
+[[variant]]
+grip = 11.888
+sorted = 6
+dropped = 0
+seconds = 172.53
+checksum = "3966af67af8df99f"
+[[variant]]
+grip = 12.699
+sorted = 6
+dropped = 0
+seconds = 172.43
+checksum = "c06d31a13304be16"
+[[variant]]
+grip = 13.566
+sorted = 6
+dropped = 0
+seconds = 170.8
+checksum = "b137c1b8a71c7646"
+[[variant]]
+grip = 14.492
+sorted = 6
+dropped = 0
+seconds = 170.63
+checksum = "154045568e4bc6eb"
+[[variant]]
+grip = 15.481
+sorted = 5
+dropped = 0
+seconds = 172.92
+checksum = "fee7564b54cb294a"
+[[variant]]
+grip = 16.537
+sorted = 5
+dropped = 0
+seconds = 170.18
+checksum = "abc0aae9c6ee48cf"
+[[variant]]
+grip = 17.665
+sorted = 4
+dropped = 0
+seconds = 171.92
+checksum = "12c85563eae45aae"
+[[variant]]
+grip = 18.871
+sorted = 4
+dropped = 0
+seconds = 171.97
+checksum = "76bceeddb793fd06"
+[[variant]]
+grip = 20.159
+sorted = 4
+dropped = 0
+seconds = -1
+checksum = "2d0878852fded4a9"
+[[variant]]
+grip = 21.534
+sorted = 5
+dropped = 0
+seconds = -1
+checksum = "3e53fe30f32346ef"
+[[variant]]
+grip = 23.004
+sorted = 5
+dropped = 0
+seconds = 172.0
+checksum = "8d341df4d65d593e"
+[[variant]]
+grip = 24.574
+sorted = 5
+dropped = 0
+seconds = 171.95
+checksum = "56ba78320eb626c8"
+[[variant]]
+grip = 26.251
+sorted = 6
+dropped = 0
+seconds = 172.35
+checksum = "0f8a236c5bedbac1"
+[[variant]]
+grip = 28.042
+sorted = 5
+dropped = 0
+seconds = 172.05
+checksum = "f76fc699900d9a06"
+[[variant]]
+grip = 29.956
+sorted = 6
+dropped = 0
+seconds = 170.62
+checksum = "4a492976520f9436"
+[[variant]]
+grip = 32.0
+sorted = 6
+dropped = 0
+seconds = 170.45
+checksum = "716bc492f015e8fc"

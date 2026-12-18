@@ -1,0 +1,31 @@
+# The ECS page's game: a spawner makes a mote every ten steps, each mote falls and loses a
+# step of life, and one with none left sends `faded` and is removed. Its recorded run is a
+# test: `frost test` holds it to one checksum.
+#
+#   frost dev game.toml
+#   frost test game.toml
+scene = "scene.toml"
+scripts = ["main.luau"]
+seed = 1
+replay = { steps = 240, checksum = "d953beba9aa60481", engine = "0.0.1 r471" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 10650],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+# The game's own component: a mote and the steps it has left.
+[components]
+Mote = { life = 90 }
+
+[input]
+actions = []
+# Nothing pressed: the game plays by itself for four seconds.
+recording = [{ steps = 240 }]

@@ -1,0 +1,77 @@
+-- Run, jump, take coins, keep off the hazard, reach the goal.
+
+local RUN = 240
+local JUMP = 600
+local GRAVITY = 1400
+local START_X, START_Y = 80, 56
+
+state.score = state.score or 0
+state.won = state.won or false
+
+local function box(e)
+    return get(e, "Transform", "x"), get(e, "Transform", "y"), get(e, "Rect", "w") / 2, get(e, "Rect", "h") / 2
+end
+
+local function overlaps(ax, ay, aw, ah, bx, by, bw, bh)
+    return math.abs(ax - bx) < aw + bw and math.abs(ay - by) < ah + bh
+end
+
+local function move(p, dt)
+    local x, y, hw, hh = box(p)
+    local vy = get(p, "Player", "vy")
+    if get(p, "Player", "grounded") == 1 and input.just_pressed("jump") then
+        vy = JUMP
+    end
+    x = math.clamp(x + input.get("move_x") * RUN * dt, hw, 960 - hw)
+    for _, s in each("Solid") do
+        local sx, sy, sw, sh = box(s)
+        if overlaps(x, y, hw, hh, sx, sy, sw, sh) then
+            x = if x < sx then sx - sw - hw else sx + sw + hw
+        end
+    end
+    vy -= GRAVITY * dt
+    y += vy * dt
+    local grounded = false
+    for _, s in each("Solid") do
+        local sx, sy, sw, sh = box(s)
+        if overlaps(x, y, hw, hh, sx, sy, sw, sh) then
+            if vy <= 0 then
+                y, grounded = sy + sh + hh, true
+            else
+                y = sy - sh - hh
+            end
+            vy = 0
+        end
+    end
+    for _, h in each("Hazard") do
+        if overlaps(x, y, hw, hh, box(h)) then
+            x, y, vy = START_X, START_Y, 0
+        end
+    end
+    set(p, "Transform", "x", x)
+    set(p, "Transform", "y", y)
+    set(p, "Player", "vy", vy)
+    set(p, "Player", "grounded", if grounded then 1 else 0)
+end
+
+function step(dt)
+    local p = find("player")
+    if not p or state.won then
+        return
+    end
+    move(p, dt)
+    local x, y, hw, hh = box(p)
+    for _, c in each("Coin") do
+        if overlaps(x, y, hw, hh, box(c)) then
+            state.score += 1
+            despawn(c)
+            set(find("score"), "Text", "text", "SCORE " .. state.score)
+        end
+    end
+    for _, g in each("Goal") do
+        if overlaps(x, y, hw, hh, box(g)) then
+            state.won = true
+            set(find("message"), "Text", "text", "YOU WIN")
+        end
+    end
+end

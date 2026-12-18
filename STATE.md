@@ -1,0 +1,1217 @@
+# Coldwave: where things stand
+
+What each crate does today, in detail, for people and agents changing the engine. It is long:
+read the part for the crate you touch, not the whole file. `AGENTS.md` points here.
+
+Fifteen crates exist:
+
+- `frost_core`: entities, run-time component schemas, packed columns, queries, change
+  detection, events, fixed time, seeded random, input records, snapshots and a checksum.
+  And `Space` (`space.rs`): a game is 2D, or 3D when its project file says `space = "3d"`,
+  which gives its one `Transform` ten fields (`x`, `y`, `z`, a quaternion `qx` to `qw`, a
+  scale `sx` to `sz`; right-handed, y up, metres) where a 2D game keeps `{ x, y }` and every
+  2D checksum stays as it was; and `quat`, the turns scenes (`turn = { x, y, z }` in
+  degrees) and scripts (`quat`, `place`) make, the same bits everywhere (`libm`).
+  `fixtures/placed` places 1,000 things a step that way. And the meshes scripts build
+  (`built.rs`, `world/meshes.rs`; `mesh.make`, `mesh.rewrite`): kept by name beside
+  the scripts' `state`, shared copy-on-write by snapshots, in the checksum by a hash of
+  each worked out once a write, and in the world's bytes; `frost_render` draws them as
+  models and writes a rewrite over the mesh's own device buffers (`built.rs`,
+  `Gfx::rewrite`), and the 3D physics makes "mesh" and "hull" colliders of them, a body
+  finding its model by that hash (`sim3d/models.rs`). `fixtures/track` (and its C# twin)
+  drives a car on a road a script builds. And `Parent = { of = "name" }`
+  (`parent.rs`), in every game, 2D and 3D: what a thing is under, for the Things tree
+  (`world.entities` answers each thing's `parent`) and for places (under a thing with a
+  `Transform` a Transform is local to it, composed by `World::place`; under a group, a named
+  entity with no Transform, it is in the world, so grouping moves nothing). Despawning a
+  thing despawns what is under it, and an author's despawn of a UI node the nodes in it (`Node.parent`; `World::despawn_with_nodes`, which a scene that starts does not use, so it frees slots in the order it did). The loader refuses (E0455, `frost_remote/src/parents.rs`)
+  a thing under itself, a loop, more than 32 deep, and a `Body` or `Mover` under a thing
+  with a Transform; `world.spawn {under}` and `world.move {entity, under, keep}` change it.
+  A `Collider` with no `Body` under a placed parent is held by the physics, 2D and 3D, where
+  `World::place` puts it, looked at again every step (`Sim::pose`, `Sim::led`). Any
+  collider's shape is its written size times its thing's scale in the world, read with it
+  and made again when it changes (`read::scale` in `frost_physics`); a round shape scaled
+  unevenly, or any scaled by 0, is `E0471` (`read::fits`), which `world.set` refuses
+  before it writes (`Physics::scaled`).
+- `frost_platform`: the window and its event loop, keys mapped to input actions, and a file
+  watch that polls modification times. The only crate that touches `winit`. On the web it
+  is the browser side: the canvas, the frame callback, key events, the page
+  (`src/web/index.html`) and the link arguments. On iOS the desktop's window code runs
+  as it is (a finger is the pointer and fills the finger slots). Android has its own
+  window and loop, `src/android_window.rs`, over the `android-activity` crate `winit` is
+  built on there and hands on, with no `winit` loop: that one does not pass on an
+  activity destroyed, and this one ends the run for it, saves finished, and the next
+  activity starts the program again in the same process (`src/life.rs` is what the app
+  is told for each thing the system says, tested on any machine). Android also has
+  `src/android.rs`: the `android_main` GameActivity's glue calls (written into
+  the player by its `android_main!` macro), the apk's assets handed over as the game's files,
+  standard output and error sent to the system's log, the arguments from the app's own
+  system property (`debug.frost.args.` and its id), and the process ended when the program's `main` returns because the game ended (when
+  it returns for a destroyed activity the process is left for the next). Its
+  parts that ask nothing of the system are `src/apk.rs`, tested on any machine.
+- `frost_profile`: timed spans and counters, added up per frame. Any crate times its work
+  with `frost_profile::span("name")`; the protocol's `profile.frame` returns the last frame that drew a picture (a read draws none), with its step, and `profile.frame {step}` a step's parts as it was played (`recorded`): the 16 slowest steps of a run keep theirs past the minute. It keeps the
+  last 600 frames too: `profile.frames` gives the median and the longest per span over
+  a range, which is the number to compare before and after a change (one slow frame
+  does not move a median). And it cuts the same numbers by step: `profile.steps` gives what
+  each step of the last hour took and names the slowest with where their time went (kept
+  for the last minute), whoever stepped the game: a tree from the step through its stages
+  and scripts down to each engine call a script made, by the line that made it, and with
+  `totals` the same tree added up over a stretch. Each frame also keeps a row: its
+  present-to-present time and missed refreshes, the graphics card's time for its work
+  (`frost_gfx/src/gfx/timing.rs`: timestamps at each pass's edges where the device has
+  them, resolved once the device is done and read a few frames later, never waited for;
+  none on WebGL2 or the iOS simulator), and its script work, draw calls and triangles.
+  Frames slower than their budget and twice the median are caught as spikes as they end
+  (`frost_profile/src/spikes.rs`), each with its frames around it and a cause.
+  `profile.summary` says in sentences what bounds the frames and ranks their costs by
+  script line or pass; `profile.spikes` lists the spikes with why (`wait_ms` long-polls
+  for the next); `profile.watch` sets what a spike is (`frost_remote/src/profiling.rs`).
+  Design and what comes next: `docs/design/profiling.md`.
+- `frost_assets`: a game's pictures and models read from their files, and the cook, which
+  makes each asset into what a player loads and keeps it in a cache under the SHA-256 of
+  everything that went into it (`frost cook`). Atlases: many pictures on one. An
+  Aseprite file is one too (`src/aseprite/`, the `aseprite` importer, tools only: a safe
+  reader from the format's public description, every size bounded; its tags clips
+  `STEM/TAG` given to the animator as a game loads, `frost_remote`'s `parts/atlases.rs`;
+  `frost export` ships the atlas and writes the clips into the shipped `[clips]`, and a
+  player has the `aseprite` feature, `is_atlas` taking the name, only for such a game).
+- `frost_scene`: TOML scenes, load and save. A scene is cut into runs of things (`cut.rs`), and each run
+  is read by the scene reader (`read.rs`: the few forms scenes are written in, straight from the bytes, no
+  tree), which gives up on anything it is not sure of before it makes anything, and the general `toml` parser
+  then reads that run, so every error is the parser's. `tests/reader.rs` and `frost_remote`'s
+  `tests/scene_reader.rs` load texts both ways (`parser_only`) and compare; run them after a `toml` upgrade.
+  The reader is the `reader` feature: every program with the protocol has it, and `frost export` gives it to the
+  player of a game that loads 64 KB of scene text or more at once (a scene with what it includes, or every streamed
+  cell: `Session::large_scenes`), where it saves more than its 2.4 KB (WebGPU) and 3.2 KB (WebGL2) with gzip cost a download (the empty game's web players with it against without); a smaller
+  scene loads in microseconds either way (`tests/shipped.rs`, `tests/web/three.rs`).
+- `frost_script`: a sandboxed Luau host. Scripts define `step(dt)`, read and write the world
+  and input records, keep a `state` table, and can be reloaded while the game runs. A
+  script that never ends or allocates without bound is stopped with an error. No JIT. With its `dotnet` feature, C# too: Luau's whole API as calls that write when the step returns (`docs/csharp.md`; the parity table is `parity.tsv`, held by `tests/csharp_parity.rs` and printed as the C# side of each call's reference entry and by `frost reference csharp.calls`; a `[State]` struct keeps numbers, truths, things and a `List<>` of numbers or truths, which crosses apart from the numbers: asked for by `KeptList` calls and written back as one record of the write buffer, `csharp/calls/kept.rs`, and kept in the world as a Luau list by `lent.rs`'s `Keeping`; `fixtures/csharp/vigil` is Vigil in C#, the Luau one's world to the bit; `E0482` where there is no C#; a static class marked `[FusionCompile]` is held to what Fusion, the compiler `frost export web` uses, compiles, and `[Fifth]`, its obsolete old name, still marks it until the next release with warning `W0314`, `csharp/renamed.rs`); its `csharp` feature alone loads a script compiled ahead of time (`frost export desktop` of a game in C#, Native AOT, `csharp/ship.rs`; `E0311` names the package an SDK lacks), which is what a player of a game in C# has; on a phone the same library is compiled for the phone and put into the app (`frost export ios` and `android`, `csharp/phone.rs`: an iOS framework, an Android `libvenscripts.so`), which the player opens by the names in `csharp::PHONE`; the phone's runtime is a package fetched once with `--fetch`, of the one version `phone::NATIVE_AOT`. `frost export web` of a game in C# Fusion does not compile whole puts Microsoft's .NET runtime for a browser beside the player (a game it compiles whole, every method of every script, goes to every export as Fusion's code when it asks, `[csharp] fusion = "native"`; the default stays .NET's until Fusion's speed is measured: docs/fusion-native.md) (`FROST_CSHARP_WEB=0`: Fusion only; `csharp/web.rs`, `dotnet/Web.cs`, `frost_platform`'s `web/csharp.js`; three packages read from a download's `csharp-web/` or the folder `FROST_CSHARP_WEB_PACKAGES` names, fetched only with `--fetch`; its licence and notices in `dotnet/`; `W0316` for files and sockets a page has not; `tests/web_csharp.rs`). On every one of these routes .NET runs with invariant globalization: `frost` starts it so (`csharp/sdk.rs`'s `GLOBALIZATION`), every export's project sets it (`ship.rs`'s `COMMON`), so text with no rule named is compared by code units everywhere; `fixtures/csharp/text` and `tests/csharp_aot.rs` hold `frost run` and a desktop export to one world. A game's C# libraries are compiled with each script and are not it: every route writes their paths into `libraries.txt` for the generator (`Generator.cs`), which takes `Step`, `OnScene` and `OnRestore` from the script's own file alone and refuses a second `Step` there; `compiled.rs` says every error of a compile (`sdk.rs`'s `errors`, in one order, ten at most: `ScriptError::CsharpSeveral`), and an error raised in a library carries the library (`ScriptError::Runtime`'s `library`, from the file `Host.cs` names); `frost_cli`'s `tests/csharp/libraries.rs` holds each. The kit for C# brought from another engine (`docs/kit.md`, `dotnet/kit/` with its design note in `README.md`) is such libraries, not the engine's API: `frost add kit` (`frost_cli`'s `add.rs`, `frost_remote::add_libraries`) writes `Vector2/3/4`, `Quaternion`, `Color`, `Mathf`, `Random`, `Clock`, `Sequence` and `ThingView` into a game's `kit/`; `tests/csharp_kit.rs` holds every member to a value by hand or by `System.Numerics`, `fixtures/csharp/kit` is a game on it whose `kit/` a test holds to the engine's byte for byte; a `[State]` struct keeps a struct of public numbers as a table under the field's name (`Generator.cs`'s `Numbers`, `lent.rs`'s `Keeping`); and a coroutine (a `static` method that returns `IEnumerator` with a `yield`) runs by the engine's `Coroutine` (`lib/Coroutine.cs`), kept in the world where it stopped on every route (`Fusion.Coroutines.cs` reads its slots and where each is live; under .NET `Kept.Dyn` reads the compiler's iterator, in Fusion `fusion/resume.rs` makes it a state machine; `CW108` refuses what neither can keep; `tests/csharp/coroutines.rs`, `tests/fusion_oracle/coroutines.cs`, `fixtures/csharp/coroutines`); loops on threads are the engine's `Parallel` (`lib/Parallel.cs`: chunks cut by the range alone, run on `frost_platform::workers` through the routine `Chunks`, `csharp/threads.rs`; `FROST_SCRIPT_THREADS`, `E0582`, which sets Fusion's machine code's chunks of rows too), each iteration held to writing only its own row or slot and .NET's `Task`, `async`, `Thread` and `Parallel` refused (`CW111`, `Scripts.Threads.cs`), Fusion writing `Parallel.For` as the loop it is (`Fusion.Parallel.cs`); `fixtures/csharp/parallel` plays its run at 1, 2, 4 and 8 threads.
+- `frost_gfx`: a graphics device that draws a batch of quads, each a flat colour or a part
+  of an image times a colour, into an off-screen target whose pixels can be read back, or
+  into a window with vsync. A picture quads draw is a layer of a 2D array texture of its
+  size, a shelf (`src/shelf.rs`, `gfx/shelves.rs`, `browser_shelf.h`; never rounded: a
+  scaled uv moved texels), its layer the instance's last word, so quads that follow each
+  other with pictures of one size are one draw call; short runs of up to eight one-level
+  shelves of one set are one draw too, by the quads' twin `mixed_fragment` that reads each
+  quad's shelf by the slot in its word's top three bits (`shelf::mix`, `MERGED_MOST` and
+  `BIG_PIXELS` say when, from the switch's measured cost against a draw's), never reordered; pictures handed over together share
+  a shelf with room for them exactly (no spare layer), and a class whose shelves are full
+  gets another twice as large (nothing copied; N pictures arriving one at a time lie on at
+  most ceil(log2(N + 1)) shelves: `shelf.rs`); a mesh binds a picture's plain copy, made when first asked
+  (WebGL2 has no 2D view of a layer; there a picture in blocks gets it from its bytes). Two backends behind one API, picked by a Cargo feature: `wgpu` (desktops,
+  and WebGL2 in a browser) and `webgpu` (the browser's own WebGPU through a small C file,
+  with no `wgpu` linked; it has no off-screen targets and says so with `E0206`).
+  The engine's own WGSL is carried without its comments, indentation and empty lines
+  (`src/shipped.rs`, `shipped!`, worked out as the crate compiles; the files keep theirs), held
+  to the same module by naga for every module the engine makes (`shipped_tests.rs`): what a
+  device says of the engine's own module quotes a line so stripped, at its line in that text.
+  A 3D part with no mask is drawn by a lit module with no `discard` in it (`const MASK`,
+  `run/masks.rs`): a card may shade a function that can discard by another road, and an
+  Apple card then reads a picture between its levels differently from frame to frame
+  (`tests/draw/repeats.rs` and `frost_cli`'s `tests/repeats.rs` draw a tree of
+  ribbons again and again). Only a masked part with one sample has the module that
+  discards, made when the first masked mesh is put on the device. Every such variant of the
+  lit pipelines (masked, posed, through a screen door, see-through, physical sky, outline,
+  many lights) is made as a game loads, by its warm list (`run/warm.rs`, `Gfx::warm`: what its models,
+  scenes and scripts say it can draw, `frost_remote`'s `drawn_with`); one a frame draws
+  that the list did not name is made then, under a `pipeline.late` span. An outline
+  (`outlines.rs`, `shaders/outline.wgsl`) is its thing's hull pushed out by a mitre, drawn
+  before the thing and after it, and hidden not by the depth test but by how far ahead
+  each surface is (`Graph::outlined`: a `distance` pass, `ao`'s when it has one), so the
+  line runs along a thing's foot; it asks no derivative, which backends take differently.
+  A frame lights up to 144 point and spot lights (`MOST_LIGHTS`; `[render] lights` and a
+  tier's `lights` cap it, `Raster::lights`; all of it is the `3d` feature's, so a 2D player is
+  the one it was before): `frost_render`'s `lamps.rs` ranks them, the 16
+  strongest go in the view's block as ever (they alone cast shadows) and the rest in
+  `View3::more`. A frame with any of those is drawn by the many-lights twin of each lit
+  pipeline (`many.rs`, `Mode::many`, `shaders/many.wgsl`): the plain module with a loop after
+  the strongest's over the lights of the pixel's cell, read from a tail of the view's own
+  uniform block (`grid.rs`: 16 by 8 tiles and 32 slices of depth, each a mask of the lights
+  whose reach can meet it, made on the CPU in `f64` with room, so a card that rounds a cell
+  otherwise still finds every light that reaches the point). No binding, texture or layout is
+  added (WebGL2's sixteen textures are the lit pass's whole), the view's buffer is made
+  longer once, when a frame first has more, and a frame with none draws with the plain
+  pipelines, so a game that never has more draws the bytes it drew before
+  (`shadow_tests/many.rs`). The twin `lit.rs` loops over every light, skipping those out of
+  reach, which is the same sum (`frost_remote`'s `tests/light.rs`, 40 lamps); `stress/avenue`
+  (200 lamps) measures it (`draw3d_avenue`). Not built: a tier's shadow budget, a light
+  baked only.
+  An outline pass (`draw = "outline"`, `Work::Outline`, `run/rings.rs`,
+  `effects/outline.wgsl`) is the 2D one: a range of layers' alpha drawn into a
+  target padded past the frame, then a ring round it laid over the pass's target in whole
+  levels, so it is one picture natively and in both browsers (`tests/draw/outlines.rs`
+  holds every pixel to the same arithmetic on the CPU); at strength 0 it draws nothing.
+  A picture that is read back (a capture, a shot, `--picture-at`) is drawn again, once the
+  card has finished it, when the frame held a pipeline's first draw of a mesh or a picture
+  (`Gfx::drew_anew`, `Session::draw_to_read`): on an Apple card such a draw read a
+  picture's levels otherwise at surfaces' edges, so a large game's first frame differed from
+  every later one (`tests/first_frame.rs`, `frost_cli`'s `tests/repeats.rs`).
+  With its `shared` feature (`frost_remote`'s `show`, which `frost` has and a player never
+  does) the protocol's `frame.show` copies the frame on the card into three IOSurfaces an
+  editor on the same Mac shows as they are, answering the one the call before filled so
+  the card is not waited for (`src/shared.rs`; `src/iosurface.rs`, the one file allowed
+  `unsafe` and `target_os` for it, 7 Dec 2026; `E0209` elsewhere; docs/editor-frames.md).
+- `frost_render`: draws a world. Entities with `Transform` and a `Rect`, a `Sprite` (a PNG
+  picture or a part of one, tinted, flipped), a `Text` (the one built-in pixel font,
+  printable ASCII, at a whole-number size) or a `Tilemap` (a grid of characters, each a
+  tile of one tileset picture; the map is a text field scripts can read and change)
+  become one quad batch, ordered by layer. With the `terrain` feature a character the
+  project's `[terrains]` gives a map's picture is a terrain, its tile picked from the cells
+  round it (`src/terrain.rs`: the keys, the rule; `src/picked.rs`: each map's tiles kept
+  and picked again only where its text changed; `fixtures/terrain`, W1206 to W1208). A `Camera` entity says which part of the world
+  is seen and at what zoom; an entity with `Screen` stays put on the frame. With the
+  `fonts` feature a `Text` beside a `Font = { style = "body" }` is written in one of the
+  project's text styles (`[fonts]`: a size and a chain of TrueType or OpenType files):
+  `src/faces.rs` lays it out and keeps each glyph, drawn once, on 512-pixel pages
+  (a style with `field = N` keeps them as distance fields, `src/field.rs`, drawn by
+  the shapes' pipeline as `ShapeKind::Field`: sharp at any size, with an `Outline`
+  and a `Shadow`'s `blur`, each one more drawing of the whole text);
+  `src/ttf.rs` is the one file that calls the C (`src/ttf.c`, which holds stb_truetype,
+  vendored in `stb/`). Never give it a font from a player or the network. A field style
+  drawn larger than its size is kept that many times finer (`Faces::fit`, to 128 pixels to
+  the em; `crisp_tests.rs` holds each glyph to stb_truetype's own picture at the drawn
+  size). And how a box looks (`src/boxes.rs`): `Corners`, `Border`, `Halo` and `Gradient`
+  make a `Rect`'s quad `ShapeKind::Box` with its `Shadow` before it or `Inset` after, all
+  in the shapes' pipeline (`quad.wgsl`, held to the same formulas on the CPU by
+  `frost_gfx`'s `tests/draw/boxes.rs`; a gradient in whole levels, exact everywhere), and
+  a rounded `Scroll` clips its quads as boxes (`Batch::clips`' radius, `Inherit.clip_r`).
+  A `Backdrop` makes a box frosted glass: the game's graph is `Graph::glassed` at the
+  lowest layer a scene puts one on (`frost_gfx/src/glass.rs`, `parts/graph.rs`'s
+  `glass_layer`), what is under it halved six times and brought up again in whole levels
+  (`effects/glass_down.wgsl`, `glass_up.wgsl`), and a glass box reads it as its picture
+  (`Device::picture`, `Command::Picture`; `quad.wgsl`'s `frosted`), byte for byte the CPU's
+  (`tests/draw/glass.rs`); how far the blur reaches is the `glass_up` passes' strength,
+  set each frame from the strongest `Backdrop.blur` (`boxes::glass_strengths`).
+  Baked light (`[render.baked]`, `src/bake/`): a 3D game's still meshes traced on the CPU
+  (a BVH, one fixed spiral of rays a probe, a pass a bounce, the engine's falloff and cones
+  with shadow rays, glowing materials, pictures read through the device's own transcoder)
+  into a grid: the light the scene gives back in first-order spherical harmonics, and the
+  share of the sky and the everywhere light each probe sees facing each of six ways, which
+  scales the realtime sky term and the sky's reflection (`tests/baked.rs`' white furnace;
+  `bake/trace.rs`' furnace tests: a sunlit wall's form factor, a room's geometric series,
+  a panel's light kept, a street canyon's sky)
+  (`frost_gfx::Baked`, `baked.rs`, which is also `shaders/baked.wgsl`'s twin); baked as the
+  game loads (`frost_remote`'s `parts/baking.rs`) or taken from the cook's cache under the
+  SHA-256 of the settings, the bake's own source (its tests left out) and every triangle,
+  surface and light, the
+  same bytes on any number of threads; a player reads the `SCENE.baked` `frost export`
+  writes for each scene (a scene a script loads is lit by its own). Its lit pipelines are
+  `Mode::baked` (`const BAKED`; a 3D texture of half floats the card filters, five reads a
+  pixel, bindings 9 and 10 of the view group; up to three denser `boxes`). Its reader is hooked into
+  the lit module (`stage::baked`, `OPEN_SKY`) and its bindings are in the view's layout (`baked_view_layout`)
+  of a game with the table alone, so a game without it compiles, binds and draws as before; all of it, the reader of a scene's grid and the WebGPU C's (`browser_baked.h`, `FROST_BAKED`) among it, is the `baked` feature of `frost_gfx`, `frost_render`, `frost_remote` and `frost_player`, which `frost export` gives a game with the table alone (`Session::bakes`), so a game without it ships the player it shipped before (a player without it refuses `[render] baked` as a key it does not know); `fixtures/bounce` is its game.
+- `frost_physics`: 2D physics on Box2D (C source in `crates/frost_physics/box2d`, built by
+  `build.rs`; `shim.c` is the only code that includes its headers and `ffi.rs` the only
+  `unsafe`). It keeps one Box2D world equal to five components (`Body`, `Collider`,
+  `TileCollider`, `Mover`, `Joint`), steps it before the scripts, writes places and velocities
+  back into the world (so the checksum covers them), sends `contact_enter`, `contact_exit`, `sensor_enter` and `sensor_exit` events
+  between two entities in slot order, and answers `physics.linecast`, `physics.raycast`, `physics.cast` and `physics.overlap`
+  through `frost_core::Queries`. Box2D steps on one thread unless the program asks for more
+  (`frost_physics::set_workers`; `FROST_PHYSICS_WORKERS=N` for every verb of `frost`, `E0524`
+  for a number not 1 to 16): its parts of a step then run on threads every world of the
+  program shares, behind Box2D's own task hooks (`enqueueTask`, `finishTask`), and the
+  results are the same bits on any number (every fixture and stress game holds its
+  checksums and its snapshots at 1, 2, 4 and 8; `tests/workers.rs`). An exported player
+  and a web build never ask, so they stay on one thread until the maintainers choose
+  otherwise. A feature of the player (`physics`), left out by
+  `frost export` for a game with no collider. A `Joint` names its two ends (`from`, `to`), so an entity can be
+  nothing but a joint; one whose end is despawned is removed with a warning (`W1112`,
+  in `Session::warnings`). `fixtures/physics` is its game, `fixtures/ballast` the template that starts from it
+  (Ballast, the sixth: three rooms, each a scene on `common.toml`, drawn and scored
+  like the other templates by `art/make.py` and `sounds/make.py`. A mover; a crate on a
+  sensor that is a switch; a kinematic lift that carries and crushes; a seesaw; a cart
+  on two wheel joints; one-way gratings; a drawbridge held by a chain whose joints are
+  entities, let go by despawning one; darts that are `bullet` bodies; a platform that
+  carries sideways. 1973 recorded steps played by `tools/bot.py`), and
+  `fixtures/machines` its joints; a shot with `overlay = "physics"`, like
+  `frame.capture` with the same, has the colliders, joints and contacts drawn over it.
+  Navigation is here too (`src/nav.rs`, `nav/flat.rs`, `sim/nav.rs`; the asks and answers
+  are a state of the world, `frost_core::nav`): a script's `nav.request` is answered in
+  the physics stage of a later step from a grid of cells baked in 32 by 32 tiles from
+  what stands still (`Sim::standing`; `Sim::stood` says when to look again), each search
+  whole in one step and counted in cells looked at against `[navigation] budget`, never
+  timed and on no thread, so an answer's step is the same on every machine;
+  `fixtures/paths` is its game and `crates/frost_remote/tests/nav.rs` holds the rule.
+  In 3D, with the `nav3d` feature (`nav/deep.rs`, `sim3d/nav.rs`; Recast and Detour 1.6.0,
+  C++ source in `crates/frost_physics/recast`, `recast.cpp` the only code that includes
+  their headers and `recast.rs` the third `unsafe` file, allowed on 6 Dec 2026, DISCIPLINE):
+  the same asks are answered by the same rule, counted in polygons, on a mesh baked from
+  the triangles of what stands still (`Sim::standing`; the triangles and which of them
+  are walked are made in Rust), every tile a collider reaches baked before the first
+  answer and the mesh put together again from all its tiles in the order of their places
+  after any changed, so it is a function of the colliders alone, never of what was baked
+  when. A 3D game has it when its project file has `[navigation]` (`Queries::paths3d`;
+  `frost export` adds `nav3d` to that game's player and no other); `fixtures/paths3d` is
+  its game. The `mesh` example bakes a level and asks 320 paths and prints one line of
+  sums, which an x86-64 build and the web build must print too: Recast is built with
+  `-ffp-contract=off`, with our stable sort in place of `qsort` and with the C
+  library's sine and cosine named out of reach (`build.rs`, `recast.cpp`).
+  With its `3d` feature it has 3D physics too, on Jolt (C++ source in
+  `crates/frost_physics/jolt`, built by `build.rs` with Jolt's cross-platform determinism
+  on; `jolt.cpp` is the only code that includes its headers and `jolt.rs` the other
+  `unsafe` file): `Physics3d` keeps one Jolt space equal to `Body` and `Collider` in 3D
+  (boxes, spheres, capsules, cylinders), placed and turned by the one `Transform`, which
+  in 3D has `x`, `y`, `z`, a quaternion `qx` to `qw` and a scale `sx` to `sz` (a
+  collider's size is multiplied by it; physics never writes it), and writes them back each step.
+  It sends the four events of 2D physics (a pair of bodies that both sleep still touches),
+  and a snapshot holds Jolt's saved state beside its bodies, which putting back makes
+  first, so it goes back into the same game, a later moment of it or another loaded from
+  the same files. A 3D game (`space = "3d"`) with a `[physics]` table has it (a unit is a
+  metre and gravity has three sides); `physics3d` is the feature of `frost_remote` and
+  `frost_player` that has it, and `frost export` gives a 3D game that in place of `physics`.
+  `physics.read` answers each 3D shape with its size, middle and turn. `fixtures/space`
+  is its game: 160 things of four shapes tumble into a pit, a lift and a sensor, drawn
+  from the side, one checksum and one picture natively and in both web builds. Its
+  `fall` example drops 640 boxes into a pit and prints the run's checksum, which the web
+  build run by Node must print too. A script asks `physics.linecast(x1, y1, z1, x2, y2, z2)`
+  (Jolt's own ray; of two met at once the lower body number, since a snapshot does not
+  keep Jolt's order of finding them). Not yet in 3D: joints, the mover, the other script
+  questions and pushes (each refused with a sentence), contacts and joints in
+  `physics.read`. The overlay in 3D is each collider as lines (`Physics3d::wires`,
+  `sim3d/wires.rs`: a ground by its heights, a mesh and a hull by their model's
+  triangles) drawn through the picture's matrix (`overlay::draw3d`); `fixtures/quarry`
+  and `fixtures/ground` keep a shot of it. Its joints and contacts are not drawn.
+- `frost_audio`: plays what a game asks to be heard. It reads WAV files and, with its `ogg`
+  feature (stb_vorbis, vendored in `crates/frost_audio/stb`), Ogg Vorbis files (and says what
+  is wrong with one that cannot be played), and has two outputs behind one API, picked by a
+  Cargo feature: the machine's sound device on a desktop, and the browser's own audio on
+  the web, where the engine tells the page what to play. Both do the same few things and
+  the script API offers nothing else: play a sound at a volume and a pitch, loop one
+  music track, stop it, hold it and let it go on, fade the music's own volume, set the
+  volume of the sounds played once (`sound.effects`) and a master volume, sum the whole mix
+  to one channel (`sound.mono`: both sides eased to their mean after the master gain,
+  before the cut at full scale; on the page a splitter, four gains and a merger made when
+  first asked); and effect loops
+  with a handle (`sound.loop`: set, stop, 32 at once, kept beside a snapshot at their
+  sample), which with `times` end by themselves (`times = 1` is the sound that can be cut
+  off; `LoopState::advance` ends it for the session at the mixer's moment).
+  At most 4 voices of one sound and 32 in all are heard; one more eases out the
+  quietest, the oldest on a tie, by the same rule in the mixer (`add` in `mixer.rs`)
+  and on the page. A played sound has a place left to right (`pan`, -1 to 1): the left
+  is heard at min(1, 1 - pan) and the right at min(1, 1 + pan), so the middle is the
+  sound as recorded; the page does it with a splitter and two gains, because the
+  browser's own panner has another law. `frost_script` works the pan out when the sound
+  is asked for, from `at = entity` or `x`, the camera and the frame's width, which
+  the host is told (`set_frame_width`); the request carries only the pan.
+  The page mixes with Web Audio nodes and is held to the mixer by tests. The first mixer
+  feature those nodes cannot match sample for sample (a limiter, a filter) reopens the
+  question of the page playing the mixer's own samples through an AudioWorklet.
+  It is reopened and decided, with measurements: the page is to play the mixer's
+  own samples. Until that module is built (it needs a file with `unsafe`, the maintainers' to
+  allow), the limiter and a loop's low-pass (`sound.loop`'s `cutoff`, `mixer/loops.rs`'s
+  `Low`, its tangent from `frost_core::low_pass` so every machine makes one filter) are
+  the mixer's alone: a desktop, a phone and `--wav` have them, a page plays without.
+  The mixer (`mixer.rs`, the `mixer` feature) names no device and builds for
+  `wasm32-unknown-unknown`: with a tape and the WAV reader it is 55,773 bytes there,
+  23,659 gzipped, built as the `ship` profile builds.
+- `frost_ui`: the game's interface, stepped before the scripts. An entity with a `Node` is
+  a box in a tree (`Anchor`, `Stack`, `Grid` place it), and a `Button`, `Slider`, `Choice`
+  or `Toggle` on it is used with the actions the project names under `[ui]`: directions
+  move the focus, accept uses it, back goes back, the pointer hovers, clicks and drags;
+  a `Bar` shows a number. A use sends the event the node names, which scripts read in
+  the same step, and a pointer press that began on a node is not the scripts' to read.
+  It writes `Transform`, `Rect`, `Sprite` and `Text` by name, and what a node takes from
+  the nodes it is in (hidden, faded, grown) into `Inherit`, a component of its own that
+  the renderer multiplies in by name and that a node is given when it needs one: a node's own `Opacity` and `Scale` are the author's. A node with a `Scroll` is a view (`src/scroll.rs`): it moves what it
+  places by its `x` and `y`, kept to how far that reaches, and gives each node in it its
+  views' clip in `Inherit`, by which the renderer leaves out what is out of sight
+  (`frost_render/src/clip.rs`) and draws the rest inside a scissor (`Batch::clips`). It keeps the
+  focus in the world's state (`frost_ui`), so a recording replays a menu. Its components
+  are declared only in a game with a `[ui]` table or a `Node` in a scene. The physics'
+  likewise: only in a game with a `[physics]` table or a scene that gives an entity one
+  (`physical` in `frost_remote/src/parts.rs`; scripts are not read to decide it, so a game
+  whose scripts alone make colliders writes the table), and `Font` only with `[fonts]` or a `Font` in a scene.
+  `Clip` and `Tween` are in every game. `ui.tree`
+  reads the laid-out tree over the protocol and `ui.focus` moves the focus, as a script's
+  `ui.focus(entity)` does by leaving the node in the world's state (`ui.focus`). The focus
+  rules (grids, stacks, what is remembered) are `src/focus.rs`. It knows no renderer: whoever
+  steps it hands it a `Measure`, which says how big a text is drawn (`frost_remote` gives the
+  renderer's `measure`), so a node with a `Text` and a stack with no size fit what they
+  hold. `E13xx`. `Stack.stretch` (CSS's `align-items: stretch`) and `pad_left` to
+  `pad_bottom` are `.added`, and `Look` (a control's own colours by state, in place of
+  `[ui.theme]`) is declared only in a game whose scene names one (`Ui::declare_look`), so
+  no game without them moves. UI 2 (docs/guide/guides/ui2.md): a scene's
+  `include` of `ui/NAME.tsx` is a screen in Preact TSX with Tailwind classes, compiled as
+  the game loads by `frost_remote/src/tsx/` (the `tsx` feature, the tools' alone: a
+  hand-written reader of the subset, no dependency) into `.frost/ui/NAME.toml` (the nodes)
+  and `.frost/ui/screens.form`, their logic in the engine's form, which `frost_ui::screens`
+  runs with no script machine, in a game in any language (hooks kept in the world under
+  the screens' name `.frost/ui/screens.luau`, kept for the checksums of recorded runs;
+  handlers; timeouts on the step clock; of a component, only the statements whose reads
+  changed run again, `screens/memo.rs`). `src/screens.rs` (the `screens` feature, which `frost
+  export` gives a player only for a game with screens, and which asks for no Luau) loads
+  it; it runs after the game's scripts and what it sends outlives its step. A saved screen
+  remakes the nodes that changed and swaps the form (`Session::screen_changed`).
+  `E0492`-`E0497`; `fixtures/ui2`; numbers as JavaScript makes them, held to node's answers
+  by `frost_remote`'s `tests/screens_numbers.rs`.
+- `frost_anim`: animation, stepped after the scripts. A `Clip` component plays a clip the
+  project declares under `[clips]` (equal frames on a picture, or an atlas's frames by
+  name, which `frost_remote` makes into names once the atlas loads, `E0453`; a rate; an
+  order, forward, reverse or ping-pong; events sent as frames come up) by writing the
+  `Sprite`'s part or its `frame`; a `Tween` entity, which a script
+  makes with `tween(...)`, takes one number field of an entity to a value over a time
+  with one of nine easings. It knows no other subsystem: it reads and writes components
+  by name. Everything it keeps is in the world, so the checksum covers it.
+- `frost_remote`: a session (one game loaded from files or from texts in memory, stepping),
+  the real-time loop that plays one from the keyboard (`Play`), and the protocol that
+  serves it: the command catalogue, JSON-RPC over standard streams or a local TCP port, and
+  the MCP adapter. And multiplayer by rollback (`src/net/`, `docs/multiplayer.md`): `Rollback`
+  plays ahead on predicted input and puts the world back when a real input differs; the
+  `net.` commands play it with peers over the standard library's UDP, inputs only, the
+  worlds' checksums compared and a difference named by part, thing and value; a `[net]`
+  table; `E0540`-`E0549` and `E0565`-`E0569`; `fixtures/duel` (2 and 4 players, and `lobby.toml`, Duel with a menu of its own that
+  hosts and joins by `net.host()` and `net.join()`, requests the program does after the step: `src/net/menu.rs`). Project parsing and loading live here once, for every program. Cargo
+  features (`protocol`, `script`, `render`, `anim`, `fonts`, `audio` with `device` or `webaudio`, `wgpu`,
+  `webgpu`) decide what is linked. A step runs its stages in one declared order
+  (`src/schedule.rs`): input, interface, physics, scripts, animation, layout (the interface
+  again, reading no input, so a menu a script showed is laid out and has its focus in that
+  step), events.
+- `frost_player`: the program a game ships as. `frost_player GAME.toml` plays a project in a
+  window; built for the web it is the module the exported page loads. One Cargo feature per
+  subsystem (`script`, `render`, `audio`, `anim`, `fonts`, `pads`), so a game without scripts ships no Luau,
+  one without sounds no sound output and one with no scripts, clips or tweens no animation (any script may call `tween`, so scripts bring it). A 2D game's player has no `3d` (meshes, lights, shadows, skins, the sky, ambient occlusion and their shaders: what `frost_gfx::Three`'s guards leave out), which `frost export` gives a game with `space = "3d"`, a `[render]` pass of meshes, their distance, a sky or ambient occlusion, or a cap on its lights (`[render] lights`, a tier's: a key only a `3d` player knows); without it such a game is refused as it loads (`E0605`). Specks likewise (`specks`): `Emitter` and `Burst` are declared, in their old place after `Spin`, only in a game whose project file, scenes (with includes and streamed cells) or scripts (Luau or C#) name one (`parts/animation.rs`'s `speckled`), so a game that names neither ships no speck code (`frost_core`'s `emitter/none.rs` stands in) and no speck shader (`shaders/specks.wgsl`), and a player without it refuses one that does (`E0607`); a name a script builds as it runs is not seen and is refused as any undeclared component is. It never links
+  `png`, `serde_json`, the protocol or the CLI (a test checks). On Android the same
+  `main.rs` is built as a library (`src/lib.rs`, a `cdylib` built by `cargo rustc`), which
+  is empty on every other system.
+- `frost_cli`: the `frost` binary, with `frost budgets`, `frost run --headless`, `frost dev`,
+  `frost export web`, `frost serve`, `frost mcp` and `frost protocol`. It reads arguments and writes files, and
+  `dev.rs` puts the window and the session together; it holds no gameplay and no protocol
+  code.
+
+`frost dev GAME.toml [--port N] [--exit-after SECONDS]` plays the game in a window: sixty
+fixed steps a second, drawn every display refresh, with the keys the project binds under
+`[input.keys]` (the fixture: A and D run, Space jumps; a binding may name a player, so
+two people share one keyboard, as in `fixtures/pong/`). The pointer's buttons are keys
+(`MouseLeft`, `MouseRight`, `MouseMiddle`; a finger on a touch screen is `MouseLeft`) and
+its place goes to the two actions the project names as `pointer = { x, y }` under
+`[input]`, each -1 to 1 across the frame (`fixtures/pointer/`). A gamepad is bound the
+same way: sixteen buttons that are keys (`PadA` to `PadRight`) and four stick directions
+that are axes by their names (`PadLeftX`), read from the pad with the player's number.
+In a browser the page reads pads; on a desktop `gilrs` does, behind `frost_platform`'s `pads`
+feature, which `frost` has and an exported player gets only when the game binds a pad. A pad
+keeps its player while it is plugged in; one taken out moves nobody. It serves the protocol on
+127.0.0.1 beside the window (the port is printed; any number of clients), so an agent can
+read, drive and capture the game while a person plays. It watches the game's files: a
+saved script is swapped in at once, keeping the world and the script's `state`, and the
+time from save to screen is printed and kept (`script.reloads`); a script that does not
+compile is refused and the old code keeps running; a script that fails while running
+pauses time until a save fixes it; a changed picture is shown as it is now without a
+restart, and what is only drawn or heard is taken in place, the game going on at its step
+with its world and checksum untouched (`Changed::Swapped`, `crates/frost_remote/src/parts/swap.rs`):
+a material's or an effect's WGSL (compiled with no device first: one that does not is
+refused at its file and line in naga's words, `E0456`, and the last good one is drawn), a
+model and the files it names beside itself (not a rigged one or a ground: their bones and
+shapes are the world's), a sound (not an Ogg file that becomes streamed or no longer is),
+and a project file that changes only its `[render]`, `bloom`, `ao`, `background`, `replay`
+or `shots`. A changed scene, font (it lays the interface out, which is in the world) or any
+other change of the project file restarts the game from its files. `frost serve` and
+`frost mcp` take a save in the same way before the next command (`Session::take_in`,
+`Server::taking_in`), each listed in `game.info`'s `taken_in`: the game's own text at once, its
+assets (what it read as bytes: pictures, sounds, fonts, models) once a watcher on a thread of
+its own has seen the save settle (within about two rests and a look: below), or at once for a command that names
+that asset (`assets.cooked`, `assets.from`, `assets.picture`), at any size of game
+(`src/watching.rs`, `tests/watched.rs`); a refused file is tried
+again once saved again, the game and the watch over its other files as they were
+(`crates/frost_remote/tests/take_in.rs`, `tests/swap.rs`). A save that says only what a client
+told the game already (`world.set`, `tuning.set`, `script.reload`) loads nothing; the session
+works that out from its own record, never from a client's word (`src/held.rs`, `tests/held.rs`). At a terminal
+it prints a two-line mark, the game's name, frame and players, `ready in N ms` with the
+protocol's address, and a line per reload (`crates/frost_cli/src/face.rs`), in colour unless
+`NO_COLOR` is set. Into a pipe or a file it prints plain sentences, and the lines programs
+read are fixed: the first line is `listening on 127.0.0.1:PORT token TOKEN` (`serving URL`
+with `--web`), the second is `process PID` (not with `--web`; `debug.state` answers the same
+number as `process`, for a debugger of the machine to attach to the engine), and reloads
+are `reloaded NAME at step N: ...`.
+`--exit-after` closes the window by itself, for scripts and tests. Window tests
+run only with `FROST_WINDOW_TESTS=1`, because a build machine has no display.
+A save is reported one look after it is first seen, once the file's time and size have
+stayed the same for two looks, by `frost_platform::Watcher` on a thread of its own under
+`frost dev`, `--web` and `frost serve` alike: it rests 10 ms after a look, or nine times the
+look's own time when that is longer, so its thread works a tenth of the time at most (a few
+files: within some 25 ms; 10,000, whose look takes some 10 ms: about 200 ms). Most
+programs empty a file and then write it, and a look in between would load a script of no
+lines (`crates/frost_platform/src/files.rs`).
+A window that is hidden, covered by another or minimised is given no frames by the
+system. That changes nothing but the picture: the game steps, the protocol answers and a
+reload is done when a step has run the new code (`ms_to_step` in `script.reloads`), which
+is when it is printed, with a note that the window is showing no frames. Only
+`ms_to_screen` waits for a picture, so a client or a test waits on `ms_to_step`.
+
+What a game asks of the display is two numbers and a tier (`frost_core::Display`, `docs/display.md`): the most pictures a second
+(`[window] fps`, 0 or left out for the display's own; `frame.fps` in Luau, `Frame.Fps` in C#) and how large a 3D scene is
+drawn (`[render] scale`, 0.5 to 1; `frame.scale`, `Frame.Scale`), with `[window] vsync = false` for pictures shown as
+drawn. Neither is the world's: the script hosts keep what was asked (`ScriptHost::displayed`), `Game::step` takes it
+after each step (`Game::show`) to the presenter's `Pace` (`crates/frost_remote/src/pace.rs`: the next picture's moment,
+kept from when the last was due, so 30 on a 60 Hz display is every second refresh) and to the painter
+(`Drawing::set_scale`, `crates/frost_remote/src/parts/graph.rs`), and a snapshot keeps it only so a script reads back
+what it read. A read answers what was asked, never what a screen did, which is why a script may read it in a step. A
+scaled scene is the game's graph through `Graph::scaled` (`crates/frost_gfx/src/scaled.rs`): what wrote `frame` before a
+last pass of layers writes `frame.scaled`, the `resample` effect brings it up, and `Gfx::set_scale` makes every
+frame-sized target that much smaller; a 2D game's graph has nothing to scale, and at scale 1 the graph is the game's own,
+so no picture moves. To or from 1 is another graph (its pipelines made once); any other scale compiles nothing. Under
+a cap the loop comes back when the next picture is due, a step's time at most (`App::turn`, `Session::turn`, `Pace::wait`):
+the platform's own sixtieth for a turn that drew nothing is too coarse for a 120 Hz display, where it put a picture refreshes late. `game.info` and `profile.summary` answer
+`display`, `frost profile` and `frost doctor` name it. A phone is told the project file's rate, 60 when it asks none
+(Android's `ask_frame_rate`, an iPhone export's `CADisableMinimumFrameDurationOnPhone` past 60), and the cap
+paces under it. An Android player tells the system a rate a script asks too, as it changes (`App::fps`). A quality tier (`[tiers.NAME]`, `crates/frost_remote/src/project/tiers.rs`; `frame.tier`, `Frame.Tier`) is a name for keys the file has without it (`fps`, `scale`, `msaa`, `bloom`, `ao`, `shadows`, `cascades`, `lights`, the last three `[render]`'s, which `Renderer::set_lighting` takes): `Display::tier` is its place among them by name, a script's ask sets the cap and scale with it, and `Game::show` has the painter draw through the graph of `Project::tiered` (`Painter::draw_as`, its pipelines made once at the switch); `frost profile --tier` measures in one and `display.tier` names it; `fixtures/tiers` is its game. `[tiers] adapt = ["medium", "low"]` lets a live player step down through them by itself (`frost_player`'s `budget.rs`: one ladder with the pixel budget, its pixels first, then the tiers in that order, up in reverse after the same wait and probe; `frost_remote/src/adapt.rs`: `Game::adapted`, drawn over what was asked and never the world's, a snapshot's or a script's; a tier the game asks ends it for good), only in a player with the `adapt` part, which `frost export` gives a game that writes the key; recordings, held steps, driven pages and pictures never adapt (`fixtures/tiers/adapt.toml`; tests: `frost_player`'s `budget/adapt_tests.rs`, `frost_remote`'s `tests/adapt.rs`). Not built: Fusion's three calls, a rate told to an iPhone when a script asks another, a tier's cap on cooked pictures. Tests: `crates/frost_remote/tests/display.rs`, `src/play/clock.rs` (a held clock), `crates/frost_gfx/tests/draw/scaled.rs`,
+`crates/frost_cli/tests/web/display.rs`. On a touch screen the pointer is the first finger down, but with fingers held on
+finger slots a finger no slot takes is the pointer (`Play::point`, `play/touch.rs`), its press lifted for a step as it
+passes over, so a button answers a third finger; a finger that lands on a shown `Button` no slot takes, written or made, in a game with a `pointer` (with none, a written slot keeps it). What the system says to a running game is input at a step (`crates/frost_remote/src/activity.rs`, `Said`; `[input] activity`): the window away and back, and a phone turned, whose new safe insets the player hands over as it sees them (`Session::turn_safe`, `crates/frost_player/src/insets.rs`) so the game goes on with `frame.safe()`, the interface's anchors and `events("reshaped")` right from its next step; `frost run --safe L,R,T,B@STEP` makes one. A phone's warning that memory is low is the same kind of thing: `frost_platform::App::low_memory` (Android's `LowMemory`, an iPhone's `memory_warning`) reaches `Session::low_memory`, which gives back at once the scripts' garbage (`ScriptHost::collect`), every glyph page but the first (`Faces::forget`) and the pool of poses, answers how much (`Freed`, which the player prints), and queues `events("memory")`. And a gamepad that comes or goes: a `frost_platform::Pad` says whether one is `there` (a web page says so in bit 16 of its buttons), `Play::input` says each change of a bound player's seat once (`Session::pad_said`), and scripts read `events("pad_came")` and `events("pad_gone")` with the player's number.
+
+`frost export desktop GAME.toml --out DIR` writes a game for the system it runs on: the
+player, named after the game's folder, and the game's files in `game/` beside it, sealed in
+one file, `game/game.pack` (`crates/frost_assets/src/pack.rs`: each file's SHA-256 and one
+over the list, text deflated; every export target does this, `[export] files = "loose"` or
+`--files loose` writes the files as they are, the project file as `game/game.toml`, and the
+pack holds those same bytes). A player started with no arguments plays that game, so
+it starts from a double click. It reads a pack through `Source::Pack`
+(`Session::from_pack_keeping`), the one loader every game has, after checking it whole: one
+changed by a byte is `E0803`. `frost pack list FILE` names what a pack holds and its sizes,
+never its contents; nothing extracts one. `frost dev`, `frost run`, `frost serve`, `frost
+test` and the editor read the game's own files, never a pack; `frost test --exported` plays
+the pack. `crates/frost_cli/tests/shipped/sealed.rs` holds every template's packed player to
+`frost run`'s checksum, loose to the pack's bytes, and a changed byte refused. No installer, no signing. Played live, every exported player
+first shows "Made with Coldwave" for 1.5 seconds (`[window] splash`, `frost_render/src/splash.rs`
+draws it, `frost_remote/src/splash.rs` times it), the game loaded but not stepped under it,
+so its step 0 and checksums are those of a game with none; `docs/export.md`, Made with Coldwave. Every exported player, native
+or web, is built with the `ship` profile in `Cargo.toml` (size first, fat LTO,
+stripped; `ship-abort`, the same with panics aborting, for a player with no Luau), with this machine's folders written short in the file names its panics and C's asserts keep (`home`, `cargo/registry/…`, `rust/library/…`: `export/build.rs`'s `remapped`, for Rust and for the C the build scripts compile; the checkout's own crates are named from it, `crates/…`), so no export carries the name of whoever built it (`tests/nameless/mod.rs` holds the shipped and web tests' exports to it, `scripts/nameless.py` the release's and the site's), each kind in its own folders under `target/players/`, and a built player is
+kept under a key of everything it was built from (`crates/frost_cli/src/export/key.rs`:
+the `cargo` command, the compilers, and every file of the crates in that player's graph),
+so exporting again with those unchanged builds and links nothing, whatever was exported
+between. What the empty game weighs on each target is `frost budgets`' to measure, against
+`budgets.toml`; `docs/site/facts.json` keeps the latest numbers.
+
+`frost export ios GAME.toml --out DIR [--device]` writes `NAME.app` for the iPhone simulator
+(`--device`: an iPhone, unsigned; with `--play`, or `frost play NAME.app`, signed with the person's development identity and profile and played there, `export/iphone.rs`) and `frost export android` an apk for arm64 Android 8.0
+and later, androidx's GameActivity (its Java fetched once with `--fetch`, pinned by `export/game_activity.lock`, `E0556`), signed with a debug key the export makes in
+`target/players/`. The apk targets Android 16 (API 36) and its libraries are linked for
+16 KB memory pages, which the export reads back and refuses otherwise (`export/pages.rs`,
+E0553); Android's Back is the key named `Back`, the game's when its project binds it and
+the system's when not, and the manifest's `enableOnBackInvokedCallback` follows that
+(`docs/export.md`, What Google Play asks, and Back). Both build the player from the checkout with the `ship` profile, or take a download's
+(`players/ios-sim`, `ios`, `android` and their `3d` twins, built by `scripts/release_phones.py`), and
+print the app's id; `docs/export.md` is the whole of it, with the commands a person runs
+for a real phone and a store. `frost devices` (`devices.rs`) lists phones, emulators and
+simulators and pairs a phone over Wi-Fi; `--play` (`export/play.rs`, and `frost play
+GAME.apk`) prefers a phone, `--device` picks one, and at a terminal it follows the game's log. A game in C# has its scripts compiled by Native AOT into a shared library
+the export puts into the app; the player is the one every game has (`docs/csharp.md`, On a phone). `FROST_IOS_TESTS=1` and `FROST_ANDROID_TESTS=1 cargo test -p
+frost_cli --test mobile` hold `fixtures/2d` and `fixtures/wheels` to `frost run`'s checksum in
+a simulator the test makes and in a running emulator, and the Android one taps
+`fixtures/fingers`' slots, holds the run's checksum and the player's own picture
+(`--picture-at`) of `fixtures/2d` and Embers, ends a game and starts it again, changes a
+setting under it, sends Embers away and back thirteen times, and (a second test,
+`tests/mobile/destroyed.rs`) destroys the activity under `fixtures/saves` and Embers, by
+the developer option that keeps none and by a setting the manifest does not name, and
+requires the save whole and the game started again (`docs/export.md`, Tests). A phone's adapter may offer less than wgpu's default limits
+(the simulator's Metal: 15 values between shader stages): `frost_gfx` asks for no more than
+the adapter has.
+
+The web target is `wasm32-unknown-emscripten`, and nothing else: it is the one web target
+that builds Luau. `frost export web GAME.toml --out DIR` writes the folder a static host
+serves: `index.html`, the game's files under `game/`, and two builds of the player, `gpu/`
+(WebGPU, 0.47 MB with gzip for the 2D fixture) and `gl/` (WebGL2, 1.20 MB). The page asks
+the browser for a WebGPU device and loads the build that fits. The command prints what
+each kind of browser downloads, raw and with gzip. It builds the players from the engine's
+source, so it needs a checkout, the Emscripten SDK on `PATH` (7.0.1 is the version the engine is tested with;
+`E0509` without it) and `rustup target add wasm32-unknown-emscripten`. `frost dev GAME.toml
+--web` serves that page on 127.0.0.1 and sends each saved script to the open tabs over a
+WebSocket at `/dev`, as the protocol's `script.reload` message; a script that does not
+compile is stopped at the server, and a saved scene or project file makes the tabs load
+the game again (a changed picture too). `frost play DIR` serves a folder the export wrote as
+it is, with the same server and no reload, so the export itself is what plays. The canvas keeps the shape of the project's frame
+(`[window] size`), as large as fits the window, with the page's colour around it. While the player downloads, the page shows a
+loader: the engine's mark, a one-pixel line of the bytes that have arrived, and the size
+of the download. It is markup inside the page and fetches nothing. The project's `[web]`
+table restyles it (`title`, `background`, `accent`) or removes it (`loader = "none"`,
+after which nothing of the engine's is shown). A game that cannot start (a file that did not arrive, no WebGPU or
+WebGL2, the program ended by an error: `seam_stopped`) says so over the page, with a button to try again. What the page does around its game (the pointer's lock on the press that asks, the page's pause that stops the step clock and its panel, Esc, focus, keys that never scroll the page, the corner's controls, fullscreen, sound, pads, touch) is `crates/frost_platform/src/web/controls.js`, from `[web] pause` and `[web] controls`; the table is `docs/web-page.md`'s "Around the game", `fixtures/look` its game and `crates/frost_cli/tests/web/around.rs` its rows in Chrome. A site's own script reads and drives the game through the page's `frost` object
+(`frost.checksum()`, `frost.drive(on)`, `frost.advance(n)`, `frost.replay(n)`, `frost.reset()`, `frost.seek(step)`, after `frost.ready`; `docs/web-page.md`), each a C export of the player that reaches the
+program as `frost_platform::Ask` (`App::asked`) between two frames; what the engine calls in the page are imported functions (`crates/frost_platform/src/web/seam.js`), never a script evaluated from text,
+so no page needs `'unsafe-eval'` (`crates/frost_cli/tests/web/driven.rs` holds both, under such a policy). The player's exports are `player_…`, with the names from before (`frost_…`, `crates/frost_platform/src/web/old.rs`) beside them;
+`frost export web --player-name NAME` builds the player with the `neutral` feature (no old export, lines that start `player: `, source paths written `engine/…`) and names its files and the page's object, so that nothing a browser is sent holds the engine's names (the same test says what remains). Page options, for tests: `?backend=gl|gpu`, `?size=WxH`, `?hold=N`,
+`?report=/path` (all described at the top of the page's script), and for a game with
+sounds `?gesture=1` (the page makes the first key press itself and waits for the sounds
+to be decoded; see `crates/frost_platform/src/web/audio.js`, which a page for a game with
+no sounds does not carry) and `?tape=STEPS` (the page posts what its audio makes of the
+requests so far, each at the step given for it).
+
+`frost run --headless --steps N [--shot [STEP=]FILE.png]... [--frames DIR [--from N] [--to M]
+[--every K]] [--overlay physics] [--input FILE.toml] [--reload STEP=FILE.luau] [--sounds] [--wav FILE.wav] [--state] [--record FILE.jsonl] GAME.toml` loads a game, runs N fixed steps at 60 Hz with no window on the project's
+recorded input (every player's), prints the step count and two numbers named apart (`world checksum`, the world after the last step, which is what the protocol's `checksum` field is; `run checksum`, every world from the start to there, which is what a project's `replay` holds), and can
+write the last frame, the frame after any step (`--shot 600=boss.png`, as often as wanted; step 0
+is the game before its first step) or a range of frames (`--frames out --from 300 --to 900
+--every 2`, for a video) as PNG files. `--input run.toml` plays another recording in place of
+the project's: a file holding the `recording = [...]` text that `input.history` returns, and
+nothing else. A project can keep its recording in such a file too (`recording = "run.toml"`
+under `[input]`): it is read when the game is first stepped on its recording and by `frost
+check`; a window, a web page and an exported player play live input and never read it, and
+`frost export` does not copy it. The checksum covers entities,
+components, each script's `state`, the random source and a scene a script asked for that
+the next step starts. **Adding a field to a component the engine declares** (a new
+`Sprite` or `Collider` field) moves every recorded game's checksum unless it is marked:
+declare it with `.added("name")` on its `Schema` (`crates/frost_core/src/schema.rs`), and the
+checksum leaves it out while every row holds its default (the old checksum, byte for byte;
+set and put back is as never set) and hashes it after a tag of its own name once any row
+holds something else, so recorded runs made on an older engine stay valid. Only a field
+whose default does exactly what the engine did before it existed may be marked: a field
+whose default changes behaviour moves the game, and its checksum must move too. Tests:
+`crates/frost_core/tests/world.rs`. Warnings, such as a script with
+no `step` function (`W0308`), are printed on standard error and do not fail the run; so is
+a script's `print`. Pictures need a graphics adapter (error `E0201` without one);
+the checksum does not. The lines printed are `steps: N`, `world checksum: X` and `run
+checksum: Y`, in that order, each a name, a colon and a value: read a line by its name, not
+by its place, since options add lines after them. `--state` adds a last line, `state: {"main.luau":{...}}`: what each script keeps in
+`state`, as JSON, the same as the protocol's `script.state` (a game that keeps its score
+or mode there is checked with one command). `--reload` swaps in new code for the script with that file name just
+before the given step, keeping the world and the script's state. `--record` writes the session
+record (`crates/frost_remote/src/record.rs`): JSON lines in the run format of a game
+bench of ours, with each step's changed input, sent events, sound requests and reloads, and a `sync`
+with the checksum every 60 steps, all on the game's clock, so the same run writes the same bytes.
+It is written out only: recorded input stays in the project file's `recording`.
+`--wav` writes what the run would sound like: the mixer that feeds a sound device
+(`crates/frost_audio/src/mixer.rs`), run with no device (`tape.rs`), into a WAV file of
+16-bit stereo at 48,000 moments a second. A step is 800 moments, and what step N asks
+for is heard from the first of its own: moment 800 × (N - 1). The same run writes the
+same bytes, so the file is a golden for sound (a test pins `fixtures/music`'s) and the
+one way to listen to a recording. It also prints `peak: `, the largest sample as the
+mixer summed it, where 1 is all a machine can play. Unless the game asks for one the mixer
+has no limiter: over 1 it cuts the sample off, which crackles. With `[sound] limit = 0.8`
+(`mixer/limit.rs`) the sum is held under that by a limiter that looks 5 ms ahead, so
+it is heard 5 ms late and `peak` is what the limiter left; `fixtures/limiter` is its game
+(`crates/frost_remote/tests/limit.rs`). No game of the engine's own may go over: the test of `frost test` on `fixtures/` fails on a `W0438`, every template's recorded game must peak under 0.95 (`tests/new.rs`), and `frost bench --sound` prints the peak. So `frost test` listens to each game's replay the
+same way and warns (`W0438`, it does not fail) of one that goes over, with how many
+moments, the first step and the peak; `frost run --wav` warns the same. A real device differs in two ways: it runs at its
+own rate, and it takes requests when it next asks for samples, a few milliseconds
+after the step.
+
+`frost sim GAME.toml --worlds N [--steps S] [--seed-from K] [--threads T] [--checksum step|every N|end|off] [--profile] [--json] [--speed]`
+plays N worlds of one game at once in one program, each a whole game of its own (world, Luau machine, physics) from
+seed K + i (the project's seed when K is left out, so world 0 is the game `frost run` plays and world i the game
+`game.reset {seed}` makes), all on the project's recording, with no window, sound or picture
+(`crates/frost_remote/src/sim.rs`, whose top says the whole of it; `crates/frost_cli/src/sim.rs`; the protocol's
+`sim.start`, `sim.step`, `sim.read` and `sim.drop`). A Luau machine may not leave the thread that made it, so the worlds
+are not handed to the worker pool: a batch has lanes, threads of its own, each loading a run of neighbouring worlds and
+stepping only them, nothing shared that a world writes and nothing locked in the step; `frost sim` puts every world's
+physics on one thread (`set_workers(1)`) and a lane measures nothing for the profiler unless `--profile`
+(`frost_profile::silence`). What a world sums is `--checksum`: `end` (the default: its world as the steps end), `step`
+(the run checksum `frost run` prints; a third of a small game's step), `every N`, or `off`. A game in C# is refused
+(`E0485`), a batch out of range or more worlds of a game with 2D physics than Box2D has room for (16,384 in `frost`,
+whose `workers` feature sets `B2_MAX_WORLDS`; 128 in a player) is `E0484`, and `sim.*` with no batch is `E0487`.
+`crates/frost_cli/tests/sim.rs` holds each world to its seed played alone at 1, 2, 4 and 8 threads; after a change to the
+batch, a session's load or what a world holds, run `cargo test --release -p frost_cli --test sim -- --ignored` (1,024
+worlds; minutes). The numbers are `docs/simulate.md`.
+
+`frost serve GAME.toml` makes the running game a server: JSON-RPC 2.0, one object per line,
+on standard input and output, or with `--port N` on a TCP socket bound to 127.0.0.1 (port
+0 picks a free one and prints it; one client at a time). `frost mcp GAME.toml` serves the
+same commands to an AI agent as MCP tools over standard input and output (MCP revision
+2026-07-28, and the `initialize` handshake of older clients). `frost mcp --join
+127.0.0.1:PORT --token-file PATH [--who NAME]` loads no game: it serves the same tools,
+with the same answers and refusals, for a session that runs already (an editor's
+`frost serve --port 0 --stdio`, or `frost dev`), so the agent and the person act on one game.
+The token is read from a file so that it is never on a command line. `frost serve GAME.toml --join-file PATH` (the port and standard streams both, port 0 unless `--port` says) writes PATH whole and for its user alone (mode 0600) before it says it listens: `{address, token, game, engine, pid}`, and removes it when the session ends; `frost mcp --join-file PATH [--who NAME] [--tag TAG] [--mode plan|ask|trial|free]` reads it, waiting up to ten seconds for it to be written, so an agent's arguments are the same at every start of the game and an editor's approval of them holds. A file whose session is gone is refused in a sentence (`E0521`). Every connection
+may say who it is (`session.hello`; for MCP the client's `initialize`, or `--who`), and
+each write then names that hand: blame answers `{kind: "client", trust, hand, who,
+agent}`, and `session.hands` lists who is connected, what each last changed (with the
+first changed line of a script's new code), what each last ran to the end of the
+recording and whether that run is the one the project records (`last_run`), the
+editor's own `tag` and `mode` for each, and who last moved the game's step (`clock`). A hand in mode
+`plan` (`session.hello {mode}`, `frost mcp --mode plan`) reads and does not change the game: each of its commands
+that is not read-only is refused (`E0447`) before anything is done, naming what was tried in the sentence and in `data` (`{command, tried: {step, entity, path, ...}}`, the parameters it was given), and it stays planning under any name its
+connection says next and under its name on a new connection, until the editor (the session's standard streams)
+changes it with `session.mode {hand, mode}` (`E0448` from anyone else); `session.writes` names each change's mode.
+A port has two tokens: `frost serve --join-file PATH --read-join-file PLANS` writes PLANS with the read-only one (as its
+`token`, with `read_only: true`; PATH has both, the second as `read_token`). A connection that sends it is planning
+under any name and mode it says, refused `E0447` on every change, until the editor's `session.mode` lets the hand it
+says it is; it never changes the mode of a hand it names. The editor gives an agent that plans PLANS, so an agent
+that opens its own connection is held as well (`Listener::read_token`, `crates/frost_remote/src/server.rs`).
+A name is only said, so the right to change the game is held per hand by a token of its own: the editor's
+`session.token {tag, mode?}` (its standard streams only, `E0448` from anyone else) makes the tag's hand and writes
+`PATH.handN` beside the session's join file (0600, removed with the session; `{address, token, game, engine, pid,
+read_only: false, tag, hand}`), which `frost mcp --join-file` takes as it takes the session's. A connection that sends
+that token is that hand before it says anything and under any name, tag or mode it says, and no name joins such a
+hand; `session.mode {hand, mode: "plan"}` then holds every connection that came by it, open or made later, to reads
+(`E0447`, the same sentence and `data.tried`), and another mode lets them write. It is the session's state, not the
+game's: a restore, a reload and a reset leave it. A hand's token sent to a session that never gave it is `E0458` at
+the port. The session's own token stays with the editor (`Came`, `Hands::enter`, `crates/frost_remote/src/hands.rs`;
+`tests/tokens.rs`). `graph.uses {kind, name, part?}` finds every place the game's text names a part, field, thing, event, input action, tuning key or clip (`kind: "clip"`: who plays it, where the name is written out), and `script.complete {file, source?, line, column}` offers the names of this game that fit at a place in a script; both read the text with `frost_script::syntax`, a lexer of Luau and a scanner of the calls to the engine's functions held to Luau's own compiler on every script the engine has (`tests/syntax.rs`), say `read: "text"` (a call through another name, `local f = get`, is not seen) and count columns in UTF-16 code units. `session.writes {hand?, since?}` lists every change of the hands since the ask before, oldest first (the latest 4,096 are kept). Two agents joined at once are two hands of one game:
+requests are carried out one at a time in the order they arrive, so the later of two
+`game.seek`s wins, whoever sent it, and `clock` says whose it was. When the session
+ends, a joined server says so on standard error (`E0522`) and exits. A served game moves only
+when `game.step` is called, with the input `input.set` holds. A step that fails (a script's error) is
+counted and leaves the world as it got that far: `game.info` says `failed_step` and `whole: false` until the game
+moves or is put back (`game.seek {step: failed_step - 1}` is the last good world; a snapshot keeps the failure). Its error's `data` says the `column` too and, for a nil indexed or called or given to an operator (arithmetic, a comparison, `..`, `#`: `how` and `op` say which, and Luau's message which side), `nil`: the name as written and, for a field of `state`, since which step and the line that last wrote it, `last_written: {file, line, step}` (`frost_script::fault` and `fault/operand.rs` read the line, `crates/frost_remote/src/nil.rs` plays the game's input again, and runs the step it went in a line at a time with the script debugger); `debug.state` says `column` and `nil` of a stop, `debug.stack` each frame's `column` (which `frost dap` sends). Where a clock runs the game
+(`frost dev`, a browser tab) `game.time` sets its rate: `{"rate":0}` pauses, `0.25` is slow
+motion, `1` plays, and `game.step` steps a paused game. `frost dev --web` takes those two
+requests as lines on its standard input and passes them to its tabs. Sound is never
+slowed or paused: what is playing plays on, and a paused game asks for nothing new. `game.seek {"step":N}` puts the game at step N of the project's recording, which is how
+an editor scrubs a recorded game and shows a change before and after on the same input: forwards it runs on
+from where it stands, backwards (or after anything but the recording moved the game) it loads the files again
+and replays from step 0. Measured on Cinder, M-series Mac, release build: about 8,000 steps a second, so step
+3,000 from cold is about 0.4 s and one more second of game time 7 ms; the debug build (our crates at opt-level 1) does about 7,500 steps a
+second. A seek that goes back does not pay that again: while a seek plays the recording the session keeps the game
+every 300 steps (a snapshot each, about 40 KB for Ballast and 140 KB for Plumb; 64 MiB at most, then every 600), and
+a later seek back puts the nearest one before the step back and plays on (`crates/frost_remote/src/keyframes.rs`). A
+drag of the scrub bar over Plumb's act 3 (23,872 steps), 30 seeks from its end to step 0: 36.4 s before, under 1 s
+now, a seek 20 ms where it was 1.2 s; Ballast's 2,009 steps: 1,030 ms to 130. It loads the files as before whenever that could make another game: a file of the game changed (a
+text by its contents, a picture by size and time), or a `script.reload`, `tuning.set` or `blame.on` came since the
+load, or a debugger is attached. The first keyframe used after a load is proven on the spot (put back, played to the
+next known moment, checksums compared); a game that keeps state in a `local` fails that, gets warning `W0445` once,
+and has its seeks loaded from step 0 for the rest of the session, which is right. Put back, a seek keeps the
+session's snapshots, `events.since` starts at the keyframe (`from` says so) and `log.since` has the lines up to it.
+`game.seek` answers `keyframes`: `{every, kept, bytes, most_bytes}`, what is kept now and what it holds.
+`world.series {entity, component, field, from?, to?, buckets?}` reads a field's value at every step of a stretch of
+the recording, or the least, most and last of N stretches, by playing it again aside from a proven keyframe (or from
+step 0 in a game loaded for it) and changing nothing of the game: a timeline's lane of a value over time. With
+`run: "tests/jump.toml"` (another project file of the game with a `replay`) it and `events.since` read that run instead,
+played aside from step 0 on its own recording, and `against: "accepted"` reads it (or the game) as accepted; both
+answers echo `run` (`crates/frost_remote/src/accepted.rs`, `witness`). The gate
+holds a seek back through each keyframe of every fixture's first 700 steps to the game a load makes; the same over
+the whole recording of every fixture and stress game is a test the gate leaves out for its time: after a change to
+seeking, snapshots or what a snapshot holds, run `cargo test --release -p frost_remote --test keyframes -- --ignored`
+(about 20 s).
+`game.restore` answers `edits_after` (the steps of a client's changes made after the snapshot, which stepping on does
+not make again; `input.history` lists the game's own as `edits`) and `code_changed` (scripts reloaded since, which run
+as they are now): an editor that scrubs says which of the person's changes the run on screen does not hold, and takes a
+snapshot after each change it makes. `changes` says each command that made them (step, what, hand, who, name; no line:
+none writes a file), and `game.restore {"id":N,"again":true}` brings them into the moment put back as one undo step:
+each command is made again there, as its hand, an entity it made named by its new id after; one refused refuses them
+all and leaves the game as it was (`crates/frost_remote/src/edits.rs`).
+`game.snapshot` keeps the game as it stands in the server's memory, `game.restore {"id":N}` puts it back and
+`game.forget` lets go of it, for a tool that tries many inputs from one moment (`crates/frost_remote/src/snapshot.rs`):
+the world, Box2D's own memory (its image of itself, which `frost_physics` asks it for), the clock and the input are put
+back, so the game goes on bit for bit as it did, in that game or in another loaded from the same files (the physics
+makes the body handles it keeps beside Box2D's image the new world's and checks each before Box2D is asked anything of
+it; `cargo test --release -p frost_remote --lib -- --ignored` holds every fixture and stress game to it, about 15 s).
+A script's own variables are not: a `local` outside its functions
+keeps, after a restore, the value it had in the future the game came back from (nothing is run again and nothing is set
+back to its value at load), and the game then goes on wrong with no error. `frost test --restore GAME.toml` finds it: at
+each checkpoint of the recording it takes a snapshot, plays to the next, puts it back and plays again, and a step whose
+world checksum differs fails the game with the step and the cure (move it into `state`, or empty a cache in `on_restore()`, which the host calls before a script next runs after a put back). Every fixture passes it.
+Plain `frost test` does this for one stretch, from the checkpoint nearest the middle of the run to the next, so a game
+that cannot be put back fails its test; a variable that first changes after that stretch is found by `--restore` only.
+A game with `seek`s only is not at risk: `game.seek` loads the game again unless only its recording moved it so far,
+in which case it plays on from where it is; it forgets every snapshot only when it loads.
+`game.try {"from":N,"inputs":[{"steps":30,"move":1}],"until":GOAL,"read":[{"command":"world.get","params":{"entity":"hero"}}],"keep":true}`
+is one branch of a search in one call; `game.step {"steps":600,"until":GOAL}` stops at the same kind of goal, which is
+`{"scene":NAME}`, `{"event":NAME}`, `{"field":"Component.field","op":">","value":1,"entity":NAME}` or
+`{"state":"key","op":">=","value":2}` (`crates/frost_remote/src/goal.rs`). `events.since {"step":N}` returns the events of
+every step after N, where `events.read` has only the last step's; each has a number `n`, and `{"after":MADE}` with the
+`made` of the last answer returns each event once, the cursor `log.since` has for lines.
+A client may write several requests before it reads a reply, while those not yet answered stay under 4 KB in all;
+past that it must read as it writes, or both ends stop with full pipes (the rule and its measurements are in the
+protocol reference, `crates/frost_remote/src/lib.rs`).
+The engine's **revision** is how many entries CHANGES.md has (an entry is only added, at the top, when a game may
+behave differently). `frost test --write` writes the version and the revision into the project file as
+`replay = { steps = 600, checksum = "...", engine = "0.0.1 r27" }`: a checksum that no longer holds then says whether
+the engine changed under the game, and `frost changes 27` prints the entries added since. Two branches that each add an entry
+both call themselves the next revision until they are merged: whoever merges keeps the entries in the order they
+landed, newest first, and `frost test --write` restamps a replay that still holds. `frost --version` prints
+`frost 0.0.1 r27 (commit 0123456789ab, source N)`: the commit too, with `+` after it when the build was of changes not committed. In a checkout that is the commit the engine's source was last changed on top of: `cargo` builds `frost` again when a file the engine is built from changes (`crates/frost_cli/build.rs` watches exactly the files the source number folds, so no test), not when a commit is made of the files as they are, which cost every push a build of `frost` and its fifty test programs; the source number tells two builds apart, and a build to be given away (`FROST_RELEASE`) names the very commit it is of.
+`[tuning]` in the project file holds the numbers a game is tuned by (`jump = { value = 280, min = 100, max = 500 }`);
+a script reads `tuning.jump`, and `tuning.set {"name":"jump","value":300}` or `frost run --set tuning.jump=300` sets one
+without touching a file. An entry is a number, or a table with `value` and any of `min`, `max` (a set outside them
+is `E0435`) and `step` (how far apart the values worth trying are); `game.info` lists them. It stays set through a reset
+and a seek, which load the game with it in place, so one recording plays once per value and a script that reads a value
+as it loads (`local JUMP = tuning.jump`) reads the one set; set while the game runs, such a `local` keeps its old copy.
+A name the project does not have is an error in a script, not `nil`, and a script cannot write one. The values are not
+in the checksum; `input.history` answers every one set, with its step (`crates/frost_remote/src/tuning.rs`).
+`frame.capture` takes an optional `width` and `height` and returns the frame shrunk to fit inside them, in its
+own shape and never larger; with `fill: true` they are the picture's size exactly and the game's camera fills it with
+no bars (the frame in the middle as large as fits, its interface laid out in it, the world drawn on beside it, in 3D
+the meshes held to the camera's field of view within the frame; `Renderer::fill_target`), the answer's `game_rect`
+saying where the frame stands, as `frame.view {fill}` does drawing nothing (960 by 540: 5.8 ms; fitted to 480 by 270: 4.2 ms, release build). With `fast: true` it
+trades size for time: the same pixels in a PNG a tenth to a fifth larger, written 25 to 35 times faster (a 2D game at
+1434 by 660: 98 ms to 2.7; the Paeth filter, `crates/frost_remote/src/picture.rs`). With `times: true` the answer adds `took: {draw, read, encode, text}` in ms, the capture's own clocks. For live pictures only; a picture kept is never fast. With
+`view: {left, bottom, right, top}` it draws that rectangle of a 2D world instead of the camera's, at the frame's pixels to
+a unit (the longer side at most 4096), for an editor that sees more than the camera: the batch is made as ever, in the
+frame's units, and only the rectangle drawn (and the tiles made for it) follow the view, so a `Screen` thing stays on
+the camera's rectangle at its scale (`Renderer::render_seeing`, `crates/frost_render/src/seeing.rs`); the answer's `view_size` is the size it was drawn at. `frame.at`, `frame.in` and
+`blame.pixel` take the same `view` and count that picture's pixels; the game and its checksum are untouched; a 3D game
+is not drawn from a view (`E0449`) but from an `eye`: `frame.capture`, `frame.at`, `frame.in` and `frame.view` take `eye: {at, turn, fov?, near?, far?, ortho?}` and draw, pick and measure a 3D game from there in place of its camera, for that answer only (`through_eye` in `crates/frost_remote/src/commands/frame.rs` sets `Renderer::look_from` and takes it back; the layers are left out; nothing of the game changes; an eye in a 2D game is `E0449`). With an eye, the command's `width` and `height` are the picture's size, exactly (`Painter::look_from` makes the frame that size for the answer, and `Session::draw` draws into a target of it), fov is held from bottom to top, `ortho` is a lens with no perspective (`flat_lens` in `crates/frost_render/src/meshes.rs`; `Seen::flat` in `commands/solid.rs` picks and measures through it), the capture's `view` is null, and an eye with a graph `target` is refused in words. `frame.at` in a 3D game answers `drawn`, what is drawn at the pixel: of every thing with a `Mesh`, the triangle the ray through the pixel's middle meets first, as drawn (its matrix and its pose's shapes, `Solid::model`), whatever colliders the game has (`solid::drawn` in `commands/solid.rs`, `Painter::met_drawn`), with part, mesh, primitive, triangle and material; its `hits` are still every collider and model box the ray meets, which can be in front of what is drawn. `drawn` also says how the pixel is lit: `light`, each light's share of its brightness with the frame's words for why, and `color`, from `frost_gfx::lit` (`crates/frost_gfx/src/lit.rs`), `mesh.wgsl`'s `lit()` line for line in `f32` with its haze (`lit::haze`, `hazed_pixel`: the Sky's haze an entry of `light` whose share is how far into the horizon), the sun's shadow map read where the pass reads it (`Gfx::shadow_map`: a depth map is copied out whole, 16 MB, so `Session::shadow_texels` keeps the copy while the step, the world's checksum, the edits, the map's matrix and a pose asked are the same: a held frame is copied once however many pixels are asked, `tests/shadow_held.rs`; 0.45 ms median a `frame.at` in stress/office, 8.3 ms the first) and the surface from the part's corners, the tint and the look (pictures and a material's functions are not read: `unread` names them); `crates/frost_remote/tests/light.rs` holds the twin's pixel to the device's within one level on a grid lit by every kind of light, so a change to the WGSL the twin does not follow fails there (and on a hazed grid); what the twin does not follow yet it names in `unread`, never a colour it did not work out. `blame.pixel` names that thing among its hits, with who made it and who placed it (`tests/pixel3d.rs`, which holds it against the device's picture; 0.34 ms in stress/office). A `frame.at` hit of kind `Mesh` says the `part` of the model the ray meets (`Painter::part_met` in `crates/frost_remote/src/parts/meshes.rs`: the nearest triangle, with the mesh, primitive and material names `keep_model` kept from the file). `render.passes` gives each pass's `draw_calls` in the last picture drawn (`Runner::drawn` in `crates/frost_gfx/src/run.rs`) and `cpu_ms`, the milliseconds the engine took on the CPU to record it and hand it to the device (`Runner::took`: a measurement, in no checksum or picture; the GPU's own time is not said). A 3D game's `frame.capture` and `frame.view` answer `view_projection`, the 16 numbers (column-major, world to clip) its meshes were drawn with (`Renderer::view_projection`, kept by each draw in `crates/frost_render/src/meshes.rs`); a 2D game's do not. A 3D game's `Sky = { time, turn }` gives the meshes' sun and the sky's light from its time of day (`crates/frost_render/src/sky.rs`, on the CPU in `f64` through `quat`) and is drawn by a pass `draw = "sky"` (`Work::Sky`, `crates/frost_gfx/src/sky.wgsl`, one triangle bound to the meshes' view block, which gained the sky's vectors at its end), first in the implicit graph of a game whose scene names a Sky; `fixtures/sky` is its day. For an editor of posed things, `frame.capture`, `frame.at` and `frame.in` take `pose: {entity, clip, time?}`, a thing drawn at that clip and time for the one answer with nothing of the world read or written for it (`Painter::ask_pose`, `with_pose` in `commands/frame.rs`); `frame.capture {overlay: "skeleton"}` draws the bones of every posed thing over the full frame before it is shrunk, as the pose drawn places them (`Painter::draw_skeletons` in `crates/frost_remote/src/parts/posing.rs`; refused in a game with no rigged model); `assets.cooked` says a model's `clips` and `bones`, and `game.info` the project's `poses`. `frame.capture {step}` draws the picture a `game.seek` to that step would show, without seeking: the run a seek winds through (the game loaded from its files, stepped on its recording, at rest past its end; not input held live), played aside from the keyframe at or before it (`Session::aside_from_keyframe`, this game put back after) or on a game loaded aside from the same files and drawn on this session's device (`Session::at_recorded_step` in `session/screen.rs`); refused past the furthest of the steps played, the recording and the replay. `frame.capture {from, inputs?, steps?}` draws what `game.try` of those inputs from snapshot `from` then a capture would, byte for byte, without moving the game (`search::capture_from`, `Session::aside_from_snapshot` in `snapshot.rs`: stepped by `Game::step` alone, so no save is written to the place and no sound is heard); refused when the game had a client's change at a step inside the stretch, naming it, or a script swapped since the snapshot. Both are tested in `crates/frost_remote/tests/recorded.rs`; step 600 costs about 10 to 30 ms. `input.history` returns the
+session's input as a project file's `recording`, which `frost run` replays to the same
+checksum; `script.state` reads what scripts keep. `frost protocol` lists the
+commands and `frost protocol NAME` describes one. Whoever connects may run every command,
+including `script.reload`; nothing listens beyond this machine. Two commands write the
+project's files: `project.add` (trusted class; `frost add scene|script NAME` on the command
+line) writes a new scene or script from the engine's stub and names it in the project file,
+editing that file in place (`crates/frost_remote/src/add.rs`; `E0446` when the name is taken,
+not a plain path, or outside the project; `from: SCENE` (`--from`) starts a scene as a copy of one
+the project file names, byte for byte, and `empty: true` (`--empty`) writes a script with nothing
+in it; over the protocol it is one change of the session's journal, answered as `change`, which
+one `project.undo` takes back), and `project.remove` (`frost remove`) takes that
+back while the file is still the stub and nothing else names it (`E0446` otherwise). `project.refs {file}` reads
+every place that names a file of the game, changing nothing: the project file's lists, the saved tests beside it, the
+scenes' fields, the files of values (`data`), and a script's `library`, `data`, `scene.load`, `sound.play` and
+`music.play` with a literal string and any other plain string that is the file's path (`frost_script::syntax::texts`),
+however the name is spelled (`./art/hero.png`; another case of its letters on a disk that takes both for one file);
+one whose argument is made as the script runs is listed with `followed: false`, never guessed
+(`crates/frost_remote/src/refs.rs`, `frost_script::syntax::files_named`). `project.remove {file}` removes any file of the
+game: out of every list of the project file that names it and moved into `.frost/removed/N/`, as one change of the
+session's journal that `project.undo` takes back (`rename::removed`), answering `{file, project, unlisted, wrote,
+maybe, change, kept}`; refused (`E0446`, nothing changed) while anything `project.refs` lists still names it once the
+lists do not. `unlist: true` takes it out of the project file's other keys and lists too (`taken_out` in `refs.rs`:
+a key's own line, a list's item; never `scene`, and never to a project file that no longer parses), and
+`maybe: true` removes it although only places with `followed: false` remain (`why: "made"` in `project.refs`),
+which the answer lists. `project.rename {from, to, dry?, force?}` moves one
+file (not a folder) and writes its new name over the old at each of those places, between its own quotes and in the
+spelling it had, with an atlas's `sheet` and the file's source note and terms; it answers `{from, to, rewrote: [{file,
+line, was, now}], left, moved, change, dry, reloaded, problem}` and is one change: `project.undo` puts every file
+back byte for byte and `project.redo` makes it again, each refused (`E0470`) when a file is no longer as the change
+left it. The session keeps its latest 64 changes in memory (there is no step of the game in this: `change` is the
+number, since `step` is the game's everywhere else) and loads the game again from its files after each, as
+`game.reset` does. Refused with nothing changed: `E0463` the name is taken, `E0464` no such file or a folder, `E0465`
+a path outside the game or not plain, `E0466` another ending, `E0467` a place that names the file and cannot be
+written over (a name a script makes as it runs, a string with an escape, an atlas's pattern, a model's `uri`, a line
+of C#; `force: true` renames and answers them as `left`), `E0468` the project file itself or a saved test into another
+folder, `E0469` a game with no files; a planning hand `E0447`, a dry run too. A game served by a bare file name (`frost serve game.toml`) has the empty path for its folder, read as the folder the program runs in (`refs::listed`). A renamed scene leaves a recorded
+checksum as it was. A renamed script keeps its runs (`runs`, `rename/runs.rs`): its `state` is under its file's name,
+which the checksum covers (leaving it out would move 37 of the engine's 53 recorded runs), so each run that plays it
+is summed once as is and with the new name (`World::checksum_renamed`) and, when it held, rewritten in the change with
+the game as accepted; renamed by hand, `frost test` says "the script was renamed from main.luau" naming both files
+(`Differs::Moved`). A renamed picture keeps its runs too, summed with the texts the rename writes over read as now (`World::checksum_retexted`), unless a place was `left`; every shot stays
+the same (`crates/frost_remote/src/rename.rs`, `tests/rename.rs`, `crates/frost_cli/tests/rename.rs`). Changesets a user
+accepts or rejects are not built yet.
+
+Each agent can play its own copy of the game in the same engine (`crates/frost_remote/src/copies.rs`). `copy.make {name?,
+for?, mode?, at?, about?}`, from the session's owner only (its standard streams or its own token; `E0474` otherwise),
+copies every file of the game into `.frost/copies/NAME/` beside the project file (a dot folder, so the game's own listing
+leaves it out) and loads that folder as a game of its own on a thread of its own (`copies/live.rs`), from the person's game
+as it stands (its moment put in as `game.restore` puts one back) or at step `at` of the recording; with `for: TAG` the
+tag's hand gets a token and a join file as `session.token` gives one, in mode `trial` unless `mode` says. The router
+(`copies::way`, called by `Server` where a request is taken in) sends every command of a connection that came by that
+token to the copy, with no new parameter; the owner names one with `copy: NAME` on any command, taken off before the
+command sees it; `copy.*`, `session.*` and `change.test` stay the session's. A file saved in the copy's folder is taken in
+at the copy's next command (`Source::changed`): a script swapped keeping its state, a picture shown, anything else the
+copy loaded again. `copy.list` answers each copy's hand, step, checksum, base, the files its folder changed from what was
+copied (`{path, line, added, removed}`), its last `change.test` (`says`, `test`), the last file it took in
+(`last_change`), its last run to the end of the recording (`last_run`) and `idle_s`; `change.test {copy}` plays the copy's
+changes alone (written afresh to its own `.frost/changes/`) over the served game, and `with: [{copy}]` another's under
+them. `copy.drop` stops it and removes its folder; its hand is refused from then on (`E0473`), never let into the
+person's game. `E0473` no such copy (naming the copies there are), `E0474` a hand in a copy naming another or anyone but
+the owner naming or making one, `E0475` the debugger in a copy, `E0476` a copy that cannot be made (a game handed to the
+program, a name taken or its folder there from before, a copy that does not load). A copy has no save place and no
+sound; when the session ends its game stops and its folder stays. Nothing a copy does moves the person's game or a byte
+of its files (`crates/frost_cli/tests/copies.rs`, which also holds four fixtures' copies to the game's checksum at every
+step with one physics worker and four). `copy.list` never waits for a copy's thread: a copy busy with a long command is
+listed as it last stood, with `busy: true`. A file a copy took away is taken away in its test (`Folders::gone`; `hands`
+lists it `gone: true`). The session's join files (its own and each hand's, tokens) are never copied into a copy.
+
+`change.prove {says, edits?, expect?, folder?, copy?, before?, with?, against?}` (`crates/frost_remote/src/prove.rs`, MCP `change_prove`) is a change and its proof in one ask: `edits` (`{path, find, replace}`, `find` there once, or `{path, text}`) are written into `.frost/prove/edits` and played as `change.test`'s `folder`, the game's files untouched; the test's verdict is followed by both games played to the end of the change's recording beside each other (skipped for a change that passes saying nothing), which gives `differs_all` (each part they differ in that was not said, `{part, first}`, a component narrowed to its named things, at most 12), `outcome` (how the two runs end where they differ: the fields of the project's own components on things paired by name or alone in having it, the plain values at the top of each script's `state`, the scene; at most 12) and `expect` (`{field|state, op?, value}` held on the change's run where it ends); `passes` is the test's and every expect's, `line` leads with the ending, and `next` is up to three `{tool, args, why}`. A test against a commit is not played to its end (`why_no_outcome`). `crates/frost_cli/tests/prove.rs`. An MCP client is listed the core of the loop first (`frost_remote::CORE`, 19 tools, 21 KB of descriptions where every tool's were 86 KB; each parameter's hint cut to its first sentence, the whole being `reference_read {name: "protocol.COMMAND"}`'s); `tools.more {group}` (a command name's part before its dot, or `all`) answers the group's tools, and over MCP its connection is listed them from then on and told so (`notifications/tools/list_changed`, after the reply; `initialize` says `listChanged`), kept per connection in `Hands::opened`, and by `frost mcp --join` itself; `frost mcp --tools all` lists every tool from the start; any tool can be called listed or not (`crates/frost_remote/src/tools.rs`). Every core answer, asked as an agent first asks it, is at most 4 KB of text on Cinder (`crates/frost_cli/tests/budget.rs`; the reference is held by budgets.toml, `profile.steps` by the profiler's own summary). The answers of the loop end with the ask to make next: `change.test`, `game.check`, `game.try`, `input.history`, `copy.make`, `copy.land`, `blame.value` and `blame.input` add `next`, up to three `{tool, args, why}` (`tool` the MCP tool with `args` ready to send, or null for a step outside the protocol), worked out from the command's parameters and answer in one place (`crates/frost_remote/src/next.rs`, applied in `catalogue::call`, the field declared as `next::NEXT`); a `game.try` whose `until` was not reached adds `at_end`, where the goal's field or key stood (`Goal::now`). `game.playtest {steps?, goals?, budget?}` gathers those answers into one report of a play on the recording, loaded aside: failed steps with file and line, sound over full scale (`W0438`) or silent, actions no binding reaches, and goals neither the recording nor a search of `game.try`s (nothing held, then each action held) reaches, each item with its step and one `next`; things that left the frame are not in it, as nothing the engine answers follows them (`crates/frost_remote/src/playtest.rs`).
+
+A copy lands (`crates/frost_remote/src/copies/land.rs`). A `change.test {copy}` of a copy's changes alone tests them as its landing does (what passes is accepted into the copy's `.frost/changes`, its saved tests played too), and a `copy.land` of the same change, said the same, on the landing the copy is based on, with nothing landed under it, reuses that passing answer (`test.reused: true`) and writes what it accepted instead of playing it again (`copies/proved.rs`; keyed by the says, the landing, the parts landed and the hash of each file the copy changed or took away; Cinder's landing went from 5.3 s to 30 ms). A game served by a bare file name (`frost mcp game.toml`, as `.mcp.json` starts it) has the empty path for its folder: `source::listed` reads it as the folder the program runs in, as `refs::listed` did (it was read as none, and `copy.make` refused `E0476`). `copy.land {copy?, says?}` merges what the copy changed since its
+base onto the game's files as they are now: a `.toml` (a scene, a project file) by thing, part and field (`copies/fields.rs`:
+a thing is a top table by its name, its parts its keys and its own tables, a part's fields an inline table's keys; other
+things, parts and fields all taken; things and parts added or taken away as a set, one added after the one it follows and
+after any the game added there; the order of things a list by name; a value over lines, a tilemap's `rows`, by lines; the
+run `replay`/`checkpoints` the game's, written again by the landing; every byte and comment neither side changed kept),
+any other text, or a `.toml` it cannot read so (`[[...]]`, a thing's tables apart), line by line (`copies/merge.rs`: a
+three-way merge by the longest run of lines both keep, every line's bytes and ending kept); the same field changed on both
+sides in two ways (or lines, or touching lines, of another text) is refused naming the file, the thing, part and field,
+the base's value and each side's, and the landing that changed it (`E0477`, `data.clashes`), nothing written. A part a
+change says may be one thing's (`mark_3.Rect.color`, `crates/frost_remote/src/sum.rs`): the test holds every other thing's
+field, and it overlaps no other thing's part, so two changes to two things of one scene each land with no rebase
+(`crates/frost_cli/tests/party.rs`: fifty hands on one scene, each landing on the one before). A part may be a whole thing
+(`added_7`: that it is there, its name, every part), and a test of a change compares the two games with things paired by
+name, not slot (`frost_remote::same_paired`): the named by name, the others in the order of their slots (by their slot when
+the change says `entities`), so a thing added to a scene, which moves every thing made after it to another slot, says
+only itself; a number a script keeps stays a number (never guessed to be a thing: a test must not pass a real difference),
+so a game that keeps a thing's number in `state` is held by an add that moves that thing, naming where it is kept, unless
+the script declares it: `keeps_things({ "bits.*.e" })` at a Luau script's top level, or a C# `Thing` field of `[State]`,
+both read by `Scripts::kinds` (`script.state`'s `kinds`); such a number is held to the same thing by name, declared in
+either game (a change that adds a thing and the declaration together lands: `sum::things`). A key below the top of a
+script's state is a part of its own (`state:main.luau:hero.e`): held or left out alone. The rule for
+agents: keep a thing's data on the thing (a part of it, found with `each`), or declare its kept number. `frost check` plays
+the run and says the line to add for a kept number that looks like a thing's (`W0312`, advice) and warns of a declared path
+that holds no thing (`W0313`, `crates/frost_remote/src/kept.rs`); the templates declare theirs. The engine's own kept menu
+focus is read as things where `frost_ui::kept_things` says. `world.checksum {paired}` is that
+checksum of one world. The merged files are put in
+the copy's own `.frost/landing/` and played over the game beside it on the recording by `change.test`'s own test, held to
+`says` (or what the copy's last test said). When a landing since the copy's base said a part this one says too
+(`Transform.x@362` and `Transform.x` overlap), a third game plays the copy alone, its whole folder, and that part must be
+in the merged game what it is there from its step on (`Sides::alone` in `frost_cli/src/says.rs`); if not the landing is
+held: "Not landed: on top of landing 1 (Ana, s.toml:6), at step 362 gate.Transform.x is 700.0 and was 1000.0 with the
+change alone ... copy.rebase puts this copy on landing 1". A change that passes is written as one change of the session's
+journal (`rename::landed`; a change's files are now bytes, made or taken away too, and `project.undo` takes it back byte
+for byte, folders it made with it), with the recorded run it now comes to written into the project file and each shot it
+changed as said into `shots/` (`frost test` passes after), and the game is loaded again. The owner
+lands any copy (`by: "the person"`); a copy's hand its own, in mode `free` only (`by: "itself"`), and otherwise gets
+`waits: "the person"` with the test, nothing written. Each landing and each one held is an entry of the session's log,
+`copy.landed {after?}` (`{n, landing, copy, who, about, files, says, first, verdict, line, by, at, tests, change,
+undone}`); `copy.list` adds `landing`, each copy's `base.landing`, `behind` (landings of other copies since its base) and
+`tests`; `change.test`'s `on.landing` is the landing number, 0 before any. After its own landing a copy's base is its
+folder (nothing left to land); other copies take a landing in only at their own `copy.rebase`,
+which merges the game's files onto the copy's folder the same way (`E0477` on a clash) and puts its base on the game and
+the last landing; its game takes the files in at its next command. `E0478`: nothing to land, or a file that could not be
+written. `crates/frost_cli/tests/landing.rs` holds it. Measured in a release build at a load of 12.7 (`landing_and_rebasing_are_within_three_times_their_budget`, ignored, run by hand): `copy.land` on Ballast, its whole 2,009-step recording tested, 680 ms with the pipe (budget 1 s); `copy.rebase` 8.2 ms (budget 25 ms).
+
+What a party does is a stream (`crates/frost_remote/src/copies/events.rs`): `copy.events {after?}` answers each copy made,
+working (its folder saved since last seen: the files, things and fields it changed, `fields::touched`), asked, tested,
+landed, held, refused (with its clashes), queued, rebased, parked, given and dropped, with who, numbered; the last 10,000,
+in memory: served again, the stream starts again from 0 with a later `started`, and a client lists afresh; an ask looks at folders for at most 20 ms and the next goes on from there. `copy.list {summary}` answers counts
+by state, behind, last test and group (a tag up to `/`, else `about`'s first word) from memory, `{group, after, limit}`
+pages the rows (`next`; 100 when no `limit` is asked, and `copy.events` 500, its `limit` up to 500), and each row's `files` are read again only when its folder or base changed. Measured with 200
+Ballast copies at a load of 27: summary 0.1 ms, a page of 50 10 ms, the whole list 41 ms (443 ms the first time, which
+reads every copy), `copy.events` 21 ms; before, the whole list took 0.7 to 1.7 s. Landings queue (`crates/frost_remote/src/copies/queue.rs`). `copy.queue {copy?, says?}` puts a landing at the end of the
+queue in the order asked (`E0550`: a hand not free, or a copy queued twice); `copy.flush {max?}` (the owner's) lands it:
+from its head, a batch is the longest run of landings, up to 64 (a chosen number: each flush answers its `runs` and `held`, so a real party's failure rate can set it), that merge with the game and each other and whose said
+parts overlap no other member's, merged in queue order and tested once (the union of what they say, the saved tests once);
+passing, a journal change and a landing per member, each with its own lines, in queue order (`project.undo` takes back the last); failing, cut in two and each half tried on the game as
+it is then, down to the one that fails, which is held (at most 1 + 2 log2 K runs). A landing that another since its base said
+a part of is played alone too, so it lands by itself as `copy.land` lands it. `crates/frost_cli/tests/party.rs` holds it.
+
+`project.undo {landing: N}` takes back one landing whose writes are still in this session's latest 64 journal changes
+(`copies/undo.rs`): its inverse is merged onto the current game by the same field/line rules as a landing, tested
+against the original landing's `says`, and written with its new replay sums and changed shots as a new journal change.
+Later independent changes stay; a clash, failed test, unknown/expired/already-undone landing or both `landing` and
+`change` is `E0470`, with no project files written. A game with shots needs a graphics adapter. Ordinary undo/redo of
+the new change takes back/makes again the inverse; `copy.landed` and `copy.diff` report the original landing's state,
+kept on its log entry (`Entry::undone`, set by every undo and redo) so it stays right after the journal lets the change go.
+A shot the landing added leaves with its project entry, and `.frost/undo-landing` is removed when the request ends.
+`copy.events` adds `undone` for the selective undo. The headless example and tests are `docs/party.md` and
+`crates/frost_cli/tests/unlanding.rs`. Plain undo retains its latest-first order.
+
+A first `copy.list` now compares a parked copy's in-memory file hashes before reading its record or any saved text:
+only files that differ fetch their old text, including old records with inline text (`keep::changed`). Its row cache
+still invalidates on folder/base changes. Tests count the shared-text reads without timing a busy machine.
+
+A copy is cheap: its files are copied with `std::fs::copy`, which clones on APFS (and reflinks where Linux can), blocks
+shared until one side writes, never a link, so a write to a copy's file is to that file alone (`party.rs` writes every file
+of one in place and holds the game and another copy byte for byte); its record keeps its base's texts by hash, each once in
+`.frost/copies/.texts` for every copy that has it, taken away when no record names it (`files::sweep` at `copy.drop`).
+Measured on an APFS volume of its own (df), 200 copies of Ballast: 20.8 KB a copy (3.2 KB of record), against 766 KB (a
+100 KB record) before; making one 24 ms against 18 at a load of 31.
+
+Who holds what (`crates/frost_remote/src/copies/claims.rs`): `copy.claim {copy?, things?, files?, about?, release?}` adds to
+a copy's light claim, seen by everyone (`copy.list`'s `claims`, the summary's count, `copy.events`' `claimed`); a landing
+that touches a thing or file another copy claims lands as ever and answers `claimed` (whose it was); nothing waits on one,
+so a party cannot deadlock; a claim ends when its copy lands what it claimed, is dropped, or releases it. In memory:
+served again, every claim is gone while the copies stay, and a client that sees `copy.events`' `started` change claims again.
+
+Copies made from one moment of the game share one parked moment (`copies::born`, an `Arc` kept while the game stands
+there): a copy that has not moved since it was made (no change taken in, no run, no test: its `n` 0, its step and checksum
+its base's) parks with it; one that moved parks with its own; the moment goes when the last copy holding it wakes, lands
+or is dropped; `copy.list`'s `shared` says how many share it. Measured (a `party-test` build, load 47 to 36, Ballast with 200
+marks): 1,024 kept copies 126 MB resident, malloc 65.9 MB allocated, against 337 MB and 261.5 MB with a moment each; a
+parked copy about 11 KB.
+
+`copy.diff {copy? | landing?, context?}` (`crates/frost_remote/src/copies/diff.rs`) answers what a copy changed against its
+base, or what a landing wrote against the files just before it, line by line (hunks of `+`, `-`, ` `), bounded to 400 lines
+and 400 characters a line (`cut`, `truncated`); a file that is not text gives its sizes. A landing keeps its writes' texts
+by hash in `.frost/copies/.texts` (`texts` in the landing log, swept with the copies' bases), so its diff is answered after
+the game is served again; the texts of the most recent 256 landings are kept (a chosen number, about 7 MB of Ballast's;
+older ones are let go as each lands, `diff::prune`, their entries staying), and one whose texts are gone is refused (`E0551`). Each `copy.landed` entry's files carry `added`
+and `removed`, and each entry the `stages` its test answered. Measured on Ballast: about 27 KB of texts a landing (the
+first 54 KB: before and after), and about 1.2 KB of log entry, 0.5 KB of it the stages.
+
+A together copy (`crates/frost_remote/src/copies/together.rs`): `copy.make {name?, of: [copies]}` makes the game as it stands
+with each named copy's changes merged on top as `copy.land` merges them (two that changed one field two ways: `E0477`),
+played on its own files to where the game stands, read with `copy: NAME`; it has no hand, is never landed, rebased, queued
+or given (`E0552`), is parked like any copy, keeps no record and goes with the session; when one of its copies changes it
+goes: each request looks (`together::sweep`), and a request for it is refused naming that copy (`E0552`).
+
+A copy is kept (`crates/frost_remote/src/copies/keep.rs`). It is parked when it has been idle ten minutes (looked at as each
+request is taken in, `keep::park_idle`), when a seventeenth would be live (the one idle longest that is not busy, named by
+`copy.make`'s `parked`), or at `copy.park {copy?}`: its thread hands back one moment of its game (`Ask::Park`) and ends,
+and the copy keeps its folder, its base with its texts let go (`Base::slim`, read back from its record when wanted) and
+what it knows of itself with a hash of each text (`Own::slim`): about 40 KB for Ballast at step 400 (`copy.list`'s `held`).
+The next command that reaches it wakes it (`keep::wake`, called by the router): its game loaded from its folder and the
+moment put back, as making one does, so it goes on as it would have; a file saved while it was parked is its
+`last_change`. 256 copies are kept at most, live and parked: another `copy.make` is refused naming the one idle longest
+(`E0479`; so is a seventeenth live copy when each of the sixteen is busy). `copy.give {copy, to, mode?}` (the owner's)
+gives a copy to the hand of a tag, made with a join file as `copy.make {for}` makes one (mode `trial` unless said); the
+hand it had is in no game from then on, every command it sends refused (`E0480`, naming who has the copy), and a hand in
+another copy is not given one, nor made one by `copy.make {for}` (`E0480`). `copy.drop` does not wait for a copy busy with a long command: the copy is gone
+from the list at once (`busy: true`), and its thread removes its folder when that command ends (`Seen::dropped`).
+
+What is kept on disk: each copy's record beside its folder, `.frost/copies/NAME.json` (its base, every file's hash and every
+text whole; what it is about; its last test; where it last stood), written as it is made, tested, landed, rebased,
+parked, given and when the session ends; and the landing log, `.frost/landings.json`, written after each entry. A game
+served again (`keep::look`, the first request of a session) finds every folder of `.frost/copies`: a copy with a record is
+listed parked, its base and behind as they were, and wakes at the step it stood at, played on the recording (it kept no
+moment: `moment: false`); the log goes on numbering its landings, an entry of an earlier session with `change` and
+`undone` null (the journal `project.undo` uses is the session's). A folder with no record (an older engine's, another
+program's) is listed with `base`, `files` and `behind` null and is never reused, woken, landed, rebased or given (`E0481`),
+and never removed but by `copy.drop`. A copy found again has no hand: tokens go with the session, and `copy.give` gives it
+one. No record, log or copy folder holds a token: a join file (any file that is a JSON object with an `address` and a
+`token`, `files::joins`, the session's or one an earlier session left) is never copied into a copy, landed or rebased
+(`crates/frost_cli/tests/keeping.rs` sweeps a copy's whole folder for every token after make, land, rebase, park, wake and
+give). A copy busy with a command is not parked (`E0481`).
+
+`change.test {copy | folder, with}` now adds `differs.comparison` for a first differing component field:
+`{window: 5, from, to, alone, together, extra_steps}`. The five samples are step N and up to four before it
+(`from = max(0, N - 4)`, `to = N`), each `{step, present, value, writer}`. Each run also gives its value,
+present and writer at N, and `error`; `alone` follows `hands`, with each folder or copy and who. Each alone is
+its own change on its own recording, never a prefix of `with`; a `with` alone uses
+`before` when supplied, otherwise the served game, and the final hand uses the served game plus `folder`; its own test's verdict
+still decides whether it passes. `was` stays the reference. Writers are blame's structured writers, null
+when unknown or absent. `present: false` is an absent thing/part/field; `present: null` with an error and no
+samples means that standalone could not load or reach N, or its own replay ends earlier. Passing tests retain no field snapshots and enable no writer tracking. On a field failure,
+each returned run is loaded once more, one at a time, with blame on, sampling only the reported field
+at the last five steps (`frost_cli/src/change_values.rs`, `Session::change_value`). `extra_steps` counts all attempted comparison steps, at most
+`(hands + 1) * to`. Storage is at most five samples and one final value/writer per returned run, plus
+one replay session with its usual bounded writer history per field. Nothing is cached between requests.
+No comparison is added for a
+non-field difference, a passing test or a test without `with`. See `docs/party.md` and `tests/change_values.rs`.
+
+`change.test {copy}` of a copy behind a landing that changed a file the copy changed too starts its line with "this copy
+is behind landing N", the landings, their copies and the files, and `copy.rebase` (`copies::behind_on`; the answer's
+`behind {base, landings, files}`; a warning when it passes): the test plays the copy's own files, which lack what landed.
+`copy.land` merges the copy's changes onto the game as it is, so a landing is not misread so.
+
+A part said by a test of a copy (`change.test {copy}`, `copy.land`) covers no value of a part said by another copy's landing
+since the copy's base (one it was made or rebased without), from the step it first differed in that landing's test on (`copies::landed_parts`, `Folders::landed`, `says.rs`,
+`written_over`, after the stage that plays the copy alone): where both differ, the test fails naming the value, the landing, its copy and its part, unless the
+change says it writes over it, `PART@STEP!` (the session's feel lane over the Queen's hint). A queued landing it could
+fire on is one `under` sends to land by itself as `copy.land` (the same landings and parts), so `copy.flush` holds it too.
+
+Where a test of a change finds no value a command shows differing outside the parts said, it asks every part
+(`frost_remote::parts_of`) and names what differs as a whole (`says.rs`, `unseen`): each thing made or taken away with its
+parts that differ and the line that made it (blame on, `Session::maker_of`), and what to say (`queen_bar@3552`, or its
+parts); the random source with how many more times the change drew it (`frost_core::Rng::apart` of the two sources'
+states) and the first line that drew otherwise (the world keeps who draws while tracking: `World::drawing`,
+`Session::drawn_at`), and `random@STEP`. A difference of a thing with no name, with `entities` said, adds that `entities`
+pairs such things by slot. A bare name said from a later step (`extra@40`) is a thing the change makes then.
+
+`change.test {folder | copy}` and `copy.land` add the stage `put_back` (`frost_cli/src/says.rs`, `put_back`): once the rest
+passes, the changed game is put back to the moment kept on the way at the first step a said part differs at (else the
+first checkpoint, 256), 60 steps played, the moment put back and the 60 played again, each step's world held to the same checksum
+("steps 362 to 422 played twice, put back at step 362 between: the same"); where it is not, the game as served is put
+back at the same step too, and only when it holds there does the test fail (a script that keeps part of the game in a
+`local`). `frost test --says` against a commit has no such stage. A landing accepts every saved test's run too: each other project file beside the game that records a run and is a test of it (`test_of`, or none)
+is held to what the copy said on its own recording (the stage `tests`, the test's `saved`; `over.rs`, `saved_tests`) and
+its new run written in the same change; one whose run did not hold before is left, one that moves unsaid holds it. Measured in a release build at a load of 13.6
+(`parking_and_waking_are_within_three_times_their_budget`, ignored, run by hand): `copy.park` of Ballast at step 400
+0.60 ms in the engine, waking it by a command 5.3 ms beyond the command itself (budget 25 ms each, as making one); a
+parked Ballast copy holds 41,757 bytes beyond its folder (budget 100 KB); `copy.land` with the put-back stage 429 ms. Not built yet: copies of
+a game too large to copy whole, `copy.read`/`copy.write`, one graphics device for all copies, the worst step's time in a
+test, and a step budget (the design's step 5).
+
+To learn why a value is what it is, ask: `blame.on`, then `blame.value {entity, component,
+field, history}` names the scene line, the script line and function, the system or the
+client that wrote it, in which steps, and what it was before (`old_step`: when that was written) (one run for a writer's writes in a row, a script's
+each step among them, but a client's every write is a run of its own, so a person's edit and its undo are two; a
+write numbered with the step the game stands at, also when blame came on mid-game); `blame.value {step}` answers so at any step of the recording, blame on or off, leaving the game where it was (from the keyframe before the step, else a game loaded aside: `crates/frost_remote/src/blame.rs`); `blame.entity` names who
+made an entity, `blame.gone {name}` who let the last thing of a name go and in which step (what a
+`find(name)` that gave nil was asking about; for a thing that went with its scene, the scenes and the line or client
+that loaded the next one, and `said` in words: "hero went with room1 at step 250, when main.luau:14 loaded room2"), and `blame.pixel {x, y}` names every entity drawn at a pixel of the frame, the
+one in front first, with who made it and who placed it; `blame.input {step?}`, with no blame on, says where each input
+that changed at a step went (an action and its keys, the interface's node and the events it sent, a captured pointer, a key
+bound to nothing, a paused clock: `crates/frost_remote/src/went.rs`). `frame.at {x, y}` answers what is drawn
+there with no blame on (entity, kind, tile, node, layer, alpha, coverage, fills, box, and
+`turned`, a turned thing's box along its own sides with its angle), `frame.in {x, y, w, h}`
+what is drawn inside a box: what an editor picks with, and `frame.view` the part of the
+world the frame shows. In a 3D game `frame.at` also answers each thing the ray through the
+pixel meets (by its collider as `physics.read` gives it, else the box around its mesh's
+model; nearest first, with `point`, `distance` and `projected`), and `frame.in` each thing
+whose projected box touches the box asked (`crates/frost_remote/src/commands/solid.rs`, on
+`Renderer::solids`); `blame.pixel` does not yet. It costs a game nothing unless it is on (about 8% of a step on Cinder
+when it is) and never changes a checksum.
+
+To learn where a file of the game came from, ask `assets.from {path}`: its source note (a
+`.from.toml` file beside it, `art/slime.png.from.toml`, which the editor writes when a
+person keeps a service's result or says where a brought file came from), the file's
+SHA-256 now, and `changed` when it is no longer the file the note recorded as it came.
+`assets.sources` lists every file the game loads with how it was made and its licence.
+`assets.cooked {path}` says what the cook makes of one of them, through the program's
+cache: a picture's `{width, height, levels, srgb}`, an atlas's `frames` (`{name, x, y, w,
+h, page, rotated, trim, pivot}`) and `pages`, a model's `parts` (`{mesh, part, vertices, triangles, left_out,
+material}`), and the cache `key`; every field always, null where it does not apply. A file
+the cook refuses is an answer with `problem` (its code first), not a failed command. `assets.picture {path, width, height, yaw, pitch, distance?, clip?, time?, skeleton?}` draws one model file alone for an asset viewer, in a world and on a device of its own (`crates/frost_remote/src/studio.rs`), so the game is untouched: framed to its box at rest, a fixed plain light, at a moment of a glTF clip (`frost_assets::rig`: nodes moved, a skin bent on the CPU; the cook keeps `JOINTS_0` and `WEIGHTS_0`, model importer 4), its bones over it; a picture or an atlas as itself. `fixtures/arm` is its model, `tests/picture.rs` keeps `pictures/wave.png`. A game plays a model's clips by `Pose` (`frost_core::pose` steps it in every 3D build; the cook keeps the rig in the model, VMSH 4; `Painter::pose_things` poses each thing on the CPU into a model of its own, `Renderer::set_posed` and `reshape_model`): `fixtures/arm` is a recorded game of it. `fixtures/figure` is the engine's person (`art/make.py`; a copy anywhere under `fixtures/` is held to it by `new.rs`), with a `Gait` (`frost_core::pose`, idle, walk or run by ground speed) and a clip's events (the project's `[poses]`); `Painter::pose_things` (`parts/posing.rs`) poses once a clip and step (4 steps under 64 pixels tall), only what the picture or the sun's shadow map sees, into a pool of posed models written in place (`Gfx::reshape`); `stress/figures` and `stress/office` measure it, `bench.rs` holds the office's counted work.
+`frost export` writes `credits.txt` beside the game from the notes, and `frost check` and `frost
+export` warn with `W1410` of a file a service made or a person brought with neither a
+licence in its note nor the service's terms saved (`NAME.EXT.terms.txt`), and `frost check`
+with `W1411` of a note whose file is gone; nothing is refused for a note or its lack.
+Every export also carries `licences.txt`: the engine's own licence and NOTICE, then the libraries in its
+player with their licences' texts, and what the toolchain compiled in for its target (the Rust standard
+library; Emscripten's runtime, musl and libc++ on the web; the NDK's libc++ on Android; .NET's runtime
+with C# compiled ahead of time), those texts kept in `scripts/licences/` and built into `frost`
+(`crates/frost_cli/src/export/licences.rs`): the crates named by `cargo tree` for the player's features and target
+when it is built from a checkout, read from `players/KIND/licences.txt` and `licences/` of a download,
+which `scripts/release` writes by the same rule; `scripts/licences/libraries.txt` is the one table both
+read for what `cargo` does not name (Luau, and the sources kept under `crates/`, each by the feature
+that compiles it: a new one needs a line there).
+The notes stay out of an exported game unless the project says `[export] credits = "full"`. The engine reads notes and never
+writes one, and has no service, account or key (`crates/frost_remote/src/sources.rs`).
+
+The protocol's reference is the top of `crates/frost_remote/src/lib.rs`. Its surface is
+`protocol.snap`: one line per command, compared with the catalogue by a test. Commands are
+declared once, each in the file of its family under `crates/frost_remote/src/catalogue/`, and
+ordered by the one list in `catalogue.rs`; after changing one, run `cargo run
+-q -p frost_cli -- protocol > protocol.snap` and commit the file with the change.
+
+`GAME.toml` is a project file: the scene, more scenes a script starts with
+`scene.load("level2.toml")` (`scenes`; loading the scene the game is in restarts it,
+scripts keep their `state`; `E0423` for a name that is no scene of the game), the Luau scripts, the libraries they share
+(`libraries`; a script takes one in with `library("lib/kit.luau")`), the seed, the game's
+components, the pictures only scripts name (`images`), the sounds (`sounds`), the frame size, background colour
+and picture filter (`[window]`), the web page's loader (`[web]`), the input actions, the
+number of players and optionally a recorded input for each. The format is described once, in
+`crates/frost_remote/reference.md`, which `frost reference project` describes. A bare scene file is accepted too and runs with no
+scripts. `fixtures/2d/` is the example: `game.toml`, `demo.toml` (scene) and `demo.luau`
+(rules). `fixtures/pong/` is the Phase 0 gate game: two players, and a recorded match
+that `frost run --headless --steps 2124` plays to a 5 to 1 win, with the score drawn as
+text. `fixtures/sprites/` has pictures, parts of them, flips, tints and text, and is the
+second fixture of the web parity test. `fixtures/arena/` is Vigil, the second template: a one-screen arcade game
+of five waves, with a recorded game of 3,732 steps that is a test. `fixtures/breaker/` is Breaker, the fourth
+template, first written by an outside agent from the docs alone: a brick breaker whose three levels are three scenes
+that include one shared scene, with bricks as tiles that are not square, a shadowed banner and a recorded game of
+7,236 steps kept in `run.toml`. `fixtures/shooter/` is The Last Lamplighter, the fifth, written the same way: a top-down shooter
+aimed with the pointer, four waves and a boss in three scenes, 4,098 recorded steps. Both keep the bot that played the recording
+(`tools/bot.py`, over `frost serve`; `FROST` names the program), so a changed game can be played again. `fixtures/embers/` is Embers, the seventh and the first in 3D, made from nothing with `frost` and the docs alone: a hero steered round a lit arena of the engine's scaled one-metre boxes on Jolt over a ground with two rises (`art/arena.ground.toml`), eight sensors to gather, two movers that chase, the camera the engine's `Follow`, 2,653 recorded steps by its own `tools/bot.py`; what making it found is its commits' and CHANGES.md's. `fixtures/flint/` is Flint, the eighth and the first in first person: a target range in a walled yard of scaled cubes (`yard.wgsl` shades the stone), the eye a `Camera` under the player's `Mover`, the mouse's motion held by `input.capture` (`MouseDeltaX`/`Y`, the right stick beside it), a pistol drawn at half size under the eye so it never reaches a wall (no pass of its own for a held thing yet), hitscan by `physics.raycast`, three waves of targets that rise from the floor, `fp.luau` the kit and `[tuning]` the feel, 1,380 recorded steps by its own `tools/bot.py`. `fixtures/menu/` is the fixture for the interface: two menus walked through by a recording.
+`fixtures/debug/` is the script debugger's fixture: the protocol's `debug.` commands (`frost protocol debug.attach`; the
+reference is the debugger section at the top of `crates/frost_remote/src/lib.rs`) stop its script part way through a step, and
+`crates/frost_remote/tests/debug.rs` names the lines of `walk.luau` it stops on, so a line added there moves them.
+The debugger is the `debug` feature of `frost_script` and `frost_remote`, which `frost_player` has no feature for:
+`crates/frost_cli/tests/shipped.rs` exports that fixture and looks in the player for the debugger's texts.
+`fixtures/music/` is the fixture for Ogg Vorbis sounds (one streamed, one decoded whole) and for
+music control (hold, go on, fade, fade out), compared in a browser request for request and sample for sample: what the page is handed is the decoder's own samples, and what the page's audio makes of the run (`?tape`, an `OfflineAudioContext` through the page's own code) is held to what `frost run --wav` writes, to 0.01 everywhere and 0.001 around the hold. `fixtures/fonts/` is the fixture for text styles: DejaVu Sans, and `Block.ttf`, a
+font of one square that `make.py` there writes, as the second of a chain. `fixtures/anim/` is the animation fixture: clips with events, tweens that end and one that
+goes on, and a script that only counts what it hears. `fixtures/scenes/` loads a second scene from its
+script and has see-through, hidden and script-named entities; it is the fourth. `fixtures/platformer/` is Cinder, the first
+template: a finished small platformer (a scrolling tilemap level written as text, a
+camera, a title and an end screen, sounds and music) made only with what a game's author
+has. Its `kit.luau` is the library of helpers to copy into a new game (move and collide
+against a tilemap, overlap, timers, key presses, easing, sprite frames, camera follow);
+its pictures and sounds are written by `art/make.py` and `sounds/make.py`; and `frost run
+--headless --steps 3509` replays a recorded game from the title to the win, which is a
+test and the third fixture of the web parity test. It starts a new game with `scene.load` and hides what is not showing with `Opacity`. A sprite's picture is a PNG or a JPEG file named by its path
+from the project file; it is loaded with the game when the scene names it or the project
+lists it under `images` (`E0401` missing, `E0409` not a PNG the engine reads, `E0534` a JPEG the cook cannot read, `E0420` a
+sprite that names a picture that was not loaded). In a 3D game a `Mesh` names a `.glb` or `.gltf` model the same way, cooked when the game loads (`E0436` one the cook cannot read, `E0537` a buffer view packed with `EXT_meshopt_compression` that does not unpack). A sound is a WAV or Ogg Vorbis file the project
+lists under `sounds`, and a script plays it by that path: `sound.play("sfx/hit.wav",
+{ volume = 0.8, pitch = 1.2, vary = 0.1 })` (`vary` draws the pitch around `pitch` from the game's random source, and the request carries the pitch drawn), `music.play(name)`, `music.stop()`, `sound.volume(0.5)`, `sound.effects(0.5)`
+(`E0901` not a WAV file, `E0902` a kind of WAV the engine does not play, `E0903` to `E0905` the same for an Ogg file, `E0430` `sound.play` of an Ogg file over ten seconds, which only `music.play` can play, `E0421` a script
+asked for a sound that was not loaded, `E0422` the program was built without sound).
+**Sound is output only.** It is never in the world or the checksum, and a game must not
+depend on it. A run with no window plays nothing and opens no device, and still writes
+down every request with its step: `Session::sound_requests`, the protocol's
+`audio.requests`, and `frost run --sounds` print them, which is how a test or an agent
+checks sound; `frost run --wav` writes the sound itself. A window opens the output; a machine with no sound device gets one line on
+standard error and the same game. In a browser nothing can sound until the person has
+pressed a key, clicked or touched: the page unlocks audio on the first of those, sounds
+asked for before it are dropped, and the music asked for last starts then. Pong
+(`fixtures/pong/sounds/`, made by `make.py` there) has four. The built-in components
+(`Transform`, `Rect`, `Sprite`, `Text`, `Tilemap`, `Camera`, `Screen`, `Opacity` (see-through, and how an entity is hidden): fields, axes, colour, order) are described at the top of
+`crates/frost_render/src/lib.rs`. A project may name its drawing layers (`[layers]`: `actors = 3`; `crates/frost_remote/src/project/layers.rs`): the names are kept on the `layer` field's schema of `Rect`, `Sprite`, `Text`, `Tilemap`, `Shape` and `Emitter` (`frost_core::Field::names`, set once the components are declared), a scene may write `layer = "actors"` for the number (`E0108` for a name the game has not; one number has one name, `E0408`), the world holds the number alone, so no checksum, snapshot or script knows a name, and `game.info`'s `layers` and each field's `names` in `world.components` list them, as `frost schema` does. A field can be marked as a colour: `Rect.color`,
+`Text.color` and `Sprite.tint` are, and a project marks its own by writing the default
+as `{ color = 0xRRGGBB }`. It stays a whole number everywhere; `world.components` reports
+`"role": "color"` for it (null for other fields) so an editor can show a colour. A text field can be
+marked as the name of an entity (`Schema::entity` in the engine: `Node.parent`, the four focus
+neighbours, `Slider.fill` and `label`, `Choice.label`, `Toggle.mark`, `Bar.fill`, `Joint.from` and
+`to`; `{ entity = "" }` in a project): `world.components` reports `"role": "entity"`, and `frost check`
+warns (`W0436`) about a scene where such a field holds a name no entity of that scene has. In the scene
+a game starts in, the warning waits while the interface or the physics refuses the scene, which is
+their error to say. A number field may
+say the range it is meant to stay in (`{ value, min, max, step }` in a project; `Opacity.alpha` and
+`Rotation.angle` do): `world.components` reports it as `range`, nothing enforces it, and `frost check`
+warns (`W0427`) about a scene value outside it. `world.components` also says where a project's
+component is declared (`declared`: file and line). The
+keys a project binds, and every key name the engine knows with the code a browser
+reports for it (`KeyboardEvent.code`), are read with `input.keys`: the keys `A` to `Z`,
+`0` to `9`, `Space`, `Enter`, `Tab`, `Escape`, `Left`, `Right`, `Up`, `Down`, the
+pointer's three buttons, a gamepad's sixteen and its four stick directions; its `pointer` is the project's pointer actions. The script API is listed at the top of `crates/frost_script/src/lib.rs`.
+
+The commands below are built unless their row says what is not.
+
+`frost check GAME.toml` lists what is wrong with a game: the project
+file, the scene, each script (it is compiled and its top level run, then `on_scene` is called for the scene the game starts in, in a game that is thrown away, as a load does; then, when it loaded, the game's first second is played on its recording and a step that fails is an error), each
+picture, the key names, and the warnings. One problem a line as `FILE:LINE: MESSAGE`,
+then a count; exit status 1 when the game would not load. The same list is the
+protocol's `game.check`, which checks the files as they are now and leaves the running
+game alone. A file is written with `/` between its parts on every system
+(`frost_platform::slashed` is the one place a path becomes text; a test refuses any other):
+the command line names it by its path as given, so a terminal can open it, and the
+protocol (`game.check`, the `file` of an error) by its path from the project file's
+folder, so a client sees one name for a file wherever the game was started. There is one implementation: the loader itself, told to note an error and
+go on (`crates/frost_remote/src/check.rs`). A project file and a scene file are each read
+up to their first mistake, and what fails only after the first second is not seen.
+
+The loop while editing is `scripts/verify quick [PATH...]`: it builds the workspace's tests and runs those of the crates the files are in (the uncommitted ones when none is named; `scripts/affected quick` says which), with a time for each step. One line changed in `frost_core` → 65 s to the verdict, in `frost_render` 39 s, in `frost_script` 40 s (the tests without C#; the push runs those with it), in `frost_cli` 79 s (9 Dec 2026, loads 55 to 102; `scripts/verify changed`, which adds the fast checks, clippy and the tests of all that is built from the change, took 379, 195, 174 and 108 s). The tests of what is built from the change and those that export a player are left to the push, which says so.
+The gate is `scripts/verify` (no hosted CI runs; `git config core.hooksPath .githooks` makes
+`pre-commit` run `scripts/verify fast` and `pre-push` run `scripts/verify push`; `scripts/verify` with no word runs everything). It prints one line a check
+with its time. With cargo-nextest installed its `tests` check is `cargo nextest run --profile gate` in the groups of
+`.config/nextest.toml` (three web exports with Chrome at once and three desktop ones, `frost export` building a web export's two players at once and up to three players of a kind at once, each in a build folder of its own with its lock (`target/players/KIND`, `KIND.1`, `KIND.2`: a player is linked whole on one thread, and a gate's players of a kind had taken turns at one folder); the phone tests one at a time; at most ten GPU devices),
+the web tests among them, and the doctests a check of their own; `scripts/test-list` proves nextest and `cargo test`
+see the same tests (`same-tests`, run when a gate file or a crate's `Cargo.toml` changed or a file under `crates/` was added or taken away: both runners list the same binaries' tests, so only which binaries cargo makes can tell them apart), and `FROST_TESTS=cargo` runs the old way.
+The tests and the doctests run beside `csharp`, `exported`, `games`, `budgets` and `site` (the site built and checked as its deploy builds it, `scripts/site --check --public-source`, so a page over its tokens or a fact the pages lack fails the gate, not a deploy), which build `frost` in a folder of their own, `target/beside` (`reference` and `limits` too): a build of `frost` puts the program where the tests run it from (`CARGO_BIN_EXE_frost`), anew even when nothing was compiled, and one of other features puts another program there, so in one folder a check run beside the tests would change the program under them. `same-tests`, `perf` and the web tests when nextest does not run them follow the tests.
+Before it builds, a run takes away the object files in `target/debug/deps` that no program or library of their compile names (`tidy`): on macOS a debug build keeps them for its line tables and an incremental compile names them anew each time, so the main checkout's folder had grown to 1,053,152 files, which every rustc lists (an empty crate compiled in 15.6 s against it at a load of 40, 0.45 s against an empty folder). A push runs what the pushed change can reach (`scripts/affected`, whose top says the rules): a branch is checked against the commit it left
+`origin/main` at, and a check, or within `tests` a test binary, is left out, saying `SKIPPED ... AFFECTED ONLY` and `TESTS LEFT OUT`, only when no file changed since then reaches it:
+a changed crate reaches every crate cargo builds from it (and `frost_cli` reads `frost_player`, which `frost export` builds); a file under `crates/P/tests` reaches its own test binary
+(`tests/B.rs`, `tests/B/`), or all of P's for a file they share; any other file reaches whoever names it in code, a game folder (`fixtures`, `demos`, `stress`) as one thing;
+`Cargo.toml`, `Cargo.lock`, the toolchain, `.cargo`, `.config`, `.githooks` and the gate's own programs (`scripts/verify`, `scripts/affected`, `scripts/test-list`) reach everything, and so does a path no rule knows; any other file in `scripts` (the site's builder, the release's, the benchmarks) reaches whoever names it and the stage that runs it (`STAGE_READS`). Since `frost_cli` is built from every crate, a change to any crate's code still runs all of
+`frost_cli`'s tests, the web tests among them: what a push saves is for documents, tests and the crates nothing else is built from. `scripts/affected plan --files PATH...` says what a file reaches before it is changed.
+`scripts/affected check` (the gate's `selection` check, in `fast` too) is the proof: every tracked file has a rule, the graph is cargo's own resolution, and every path the crates' code names, found by a plain search, selects whoever names it; it fails on a new top-level folder, a crate that reads another's files unlisted (`READS`), or new code that walks `crates/` (`CRATES_WALKERS`).
+It cannot see a path a test takes out of a document or a data file it reads, or a walk from the checkout's top that names no folder (`frost budgets` is one, and has a rule of its own).
+A push of main runs everything. Either way a check is not run again for a tree it is on record as passed for (`passed ... BEFORE`): a run that passes writes the tree hash of what it checked with the checks that passed
+and those it left out against which tree, in `target/gate/passed.jsonl` of the main checkout (its worktrees share it; `FROST_GATE_RECORD` names another file), so a landing of a tree that passed its branch's push, on a main this machine landed, takes seconds; and a check counts for a tree when it counts for another of the record's latest 200 lines from which no differing file reaches it, so a branch picked onto a later main (a landing's train) runs only what the files main gained reach. And by test binary: a run that reads the record (push, land, changed) puts on it each test binary that ran whole and passed, with the tools and the environment it ran in, and a later run leaves out, in capitals, one passed on a tree from which no differing file reaches it, when no crate's `Cargo.toml` differs and the tools and the environment (but a session's and the runner's own variables, `NOISE` in `scripts/affected`) are the same: so the gate does not run again what a builder's `scripts/verify changed` passed on the same inputs.
+`FROST_CHANGED_FROM=REV` (a landing passes the main it lands on) checks any run against REV by the same rules. Its `player` check lints the player without the protocol, smallest (a graphics backend alone, with no renderer; then with one, without and with `3d`) and fullest (a 2D game's with 2D physics and no `3d`, and a 3D game's with `3d` and 3D physics),
+with warnings denied: a field only a command reads is dead code there and wants `#[cfg(feature = "protocol")]`. Its `targets` check lints the same way every player built for another machine: the release's web players (read from `scripts/release`'s `PLAYERS` and KTX2 list) and `frost_gfx` with `webgpu` alone, and the iPhone's 2D and 3D players; `android` lints Android's two; and `csharp-lint` lints `frost_cli`'s every test target with `dotnet` and builds the docs of what only such a build has. These, `docs`, `reference`, `limits` (`frost budgets` with no sizes) and `texts` (the few tests that only read what ships) run before `tests`, all of them, and a failure among them ends the run there with `STOPPED BEFORE THE TESTS`. A target with no SDK or Rust target here is said `NOT LINTED`. Its `csharp` check runs the C# script tests (and `tests/csharp_api.rs`, the API against Luau's) with the `dotnet` feature on when the .NET SDK is on PATH, and says `skipped` when it is not (measured on a busy machine: 67 s when `frost_script` has to be built again with the feature, 18 to 35 s when nothing has). Its tests run in lanes at once, each a `cargo test` of one build: one for each binary of a minute or more (the two that play every fixture, the two that export a player with C# compiled ahead of time, Fusion's oracle) and one for the rest; with three lanes the stage's tests took 146 to 199 s on a built tree at loads of 90 to 300, with these 93 to 114 s. What `dotnet` makes of a game (its scripts compiled ahead of time for a desktop, a phone or a page; Fusion's trees and its machine code) is kept under a key of everything it is made from (`crates/frost_script/src/csharp/kept.rs`), so a game whose scripts and the engine's C# did not change is not compiled again: `csharp_aot` took 212 s and then 58 s, `fusion_native` 327 s and then 57 s. Our crates build at opt-level 1 (`Cargo.toml`, which has the measurements): the tests that play every fixture took a tenth of the time they took at 0, and a rebuild less. It runs on macOS on Apple silicon; Linux (Ubuntu 24.04 on arm64, the whole suite) and
+x86-64 (every fixture's checksum, under Rosetta) were tested by hand, Windows never, and
+no gate stage runs on any of them. By hand, verify with `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D
+warnings`, `cargo test --workspace`, `cargo run -q -p frost_cli -- budgets` and, for anything
+visible, `cargo run -q -p frost_cli -- run --headless --steps 360 --shot shot.png
+fixtures/2d/game.toml`, then look at the picture. Tests that draw skip themselves, and say
+`SKIPPED`, on a machine with no graphics adapter. A project lists the frames it is judged by
+under `shots` (a name and a step), their pictures are kept in `shots/` beside it, and
+`frost check --shots GAME.toml` takes them again on the recorded input and lists what
+changed, the most changed first, with a frame that is all one colour or blown out said
+so. One test does this for every fixture, with the machine's own adapter, and allows a
+channel to be off by one; the web test allows nothing. The pictures are golden files: `frost test --write` takes a shot's first picture when none is kept (and says `took shots/NAME.png`), and holds a kept one that changed: it is left, the frame now is written beside it as `shots/NAME.new.png`, the line says `HELD:` and names the flag, exit status 1 (an agent's `--write` once replaced one silently); `frost test --write --accept-shots` writes over it, writing beside it `shots/NAME.diff.png` (the new frame in grey, what changed in magenta) and saying `ACCEPTED: ... accepted the changed picture of shots/NAME.png (step N; what changed: shots/NAME.diff.png)`: passing `--write` is the author's act of accepting them, to be looked at before they are committed. `frost check --shots --write-shots` writes every picture. For anything on the web, run
+`FROST_WEB_TESTS=1 cargo test -p frost_cli --test web` with the Emscripten SDK on `PATH` and
+Chrome installed: it exports the fixture, runs both builds in headless Chrome (no window
+opens), and requires the native checksum and the native picture, pixel for pixel, from
+each (`fixtures/spot` holds spot lights so, `fixtures/shade` a sun's shadows: `Light.kind = "spot"` with `inner` and `outer`, and `shadows = true` on a sun, which draws a 2048 map first through `Device::shadow_pipeline` and a pass with no colour, `Dest::Nothing`; a game that asks for neither draws the same bytes as before, `crates/frost_remote/tests/shadows.rs`). A lit 3D fixture is held instead to the lit bound (`lit_pictures_three_ways`: the
+same checksum and draw list, at most one level on at most 0.01% of pixels), because each
+GPU's compiler rounds the lit pass's floating-point sum its own way; every other fixture
+stays exact, and the bound is never widened without the maintainers. The engine's bloom is exact by construction, not by measurement: between 8-bit targets `bright`, `blur` and `add` read whole pixels, sum whole levels in `i32` with fixed weights and round once (`crates/frost_gfx/src/bloom.rs` is the same arithmetic on the CPU and says why each step is one number on every GPU; `crates/frost_gfx/tests/draw/bloom.rs` holds the machine's device to it byte for byte, and the web tests of Vigil, `fixtures/sparks` and Breaker with `[render] bloom` hold the native picture and both browsers to it, `crates/frost_cli/tests/web/bloom.rs`). An effect that sums floats or reads between pixels (`one_soft`, `two_soft`) is not: a GPU may round it a level apart. A lit fixture with `[render] msaa = 4` has one more rule, for WebGL2 alone
+(`crates/frost_cli/tests/web/bound.rs`, which says why and holds the numbers): a pixel the resolve mixed (the native picture with four samples differs there from
+the native picture with one, both taken by the test) may be one level off, on at most a quarter of such pixels, because WebGL2 can only resolve with
+`blitFramebuffer`, which rounds its own way; everywhere else, and for WebGPU everywhere, the lit bound holds as it was. The web test also saves a script under `frost dev --web` and waits for the tab to swap it in.
+A known follow-up, not a bound: under ANGLE (WebGL2) a physical sun's penumbra is one level off along shadow edges more often than the lit bound allows (measured at `fixtures/sky/physical` step 2: 46 pixels of 230,400 against 23; WebGPU 1), so the physical skies' web test runs `fixtures/sky/physical/web-*.toml`, the same skies with no sun shadows (`web.luau`), while the native fixtures keep theirs; `crates/frost_cli/tests/web/space.rs` has the numbers and what was tried.
+A triangle edge that falls exactly on a pixel's centre is drawn to one side natively and the other by the browser's GL, so a geometry on exact pixel centres can differ between players by one pixel of any amount, past the bound (Embers' won shot did, at a wall's top):
+that is the scene's to fix, not the bound's: nudge what makes the edge (a height, a camera's place) by a hundredth, write the run again, and the pixel falls clear.
+`--test web_node` builds the physics crate's own examples for the web and runs them in
+Node: Box2D put back from a snapshot, Jolt's boxes, and a navigation mesh with its paths
+(`mesh`; with `FROST_X64_TESTS=1` also built for x86-64 and run under Rosetta) must print
+what a native build prints.
+`frost budgets --web DIR` measures the web download budget from an export of
+`fixtures/empty`, and `frost budgets --native DIR` the native size budget from a desktop
+export of it. For anything in the window, run
+`FROST_WINDOW_TESTS=1 cargo test -p frost_cli --test dev` on a machine with a display, or
+drive `frost dev` over its port and capture frames with `frame.capture`.
+
+A game keeps data between runs with `save.get`, `save.set`, `save.delete` and `save.slots`:
+named slots, each one table, stored as TOML (`frost_remote/src/saves.rs`; the writer of TOML
+is `saves/text.rs`, since the `toml` crate is built to parse only). Saves are input, like a
+key press: they are not in the world or the checksum. A session starts from the saves its
+recording declares (`saves` beside `recording`) or from none, and writes nowhere, unless it
+was loaded with a place (`Session::load_keeping`, `frost_platform::SavePlace`): `frost dev`
+gives `saves/` beside the project, `frost run --saves DIR` a folder, the exported player the
+system's folder for a person's data under the project's `id` (written to macOS, Windows
+and Linux conventions; only macOS has been run), and the web page `localStorage` under
+`frost.save.ID.SLOT`. A slot is written whole or not at all (a temporary file, then a
+rename), once after the step that changed it, by a thread the place owns.
+The codes are `E0450` (a save refused), `E0451` (a kept save left unread; said, not fatal),
+`W0452` (an export of a saving game with no `id`) and `E0604` (a write failed).
+`fixtures/saves/` is the fixture, Cinder keeps its best time this way, and `save.list` and
+`save.set` are the protocol's view.
+
+Error codes are stable and grouped by crate: `E00xx` `frost_core`, `E01xx` `frost_scene`,
+`E02xx` `frost_gfx`, `E03xx` `frost_script`, `E04xx` `frost_remote`, `E05xx` `frost_cli`, `E06xx`
+`frost_platform`, `E08xx` `frost_player`, `E09xx` `frost_audio`, `E10xx` `frost_anim`, `E11xx` `frost_physics` (and `E0471`, a scale a collider cannot take, which it finds for `frost_remote`), `E12xx` `frost_render` (text styles), `E13xx` `frost_ui`. `frost_profile` raises no errors; `E07xx` is kept for
+it. A code that starts with `W` is a warning: the game loaded, and something is probably
+a mistake (`W0308`; warnings share their crate's numbers). `frost check` alone gives `W0309`: a
+`local` declared outside a script's functions that a function writes, with the line of the
+write; a snapshot does not hold it (`frost test --restore` proves the same by running), so it
+belongs in `state`. Each crate's `error.rs` is the
+list (and `project.rs` for E0402 to E0405 and E0408); for the
+CLI, `run.rs` (E0500, E0529, E0534, E0535, E0553 and E0556 for `frost export ios` and `android`, E0501, E0503, E0508, E0509 to E0513, E0517 and E0518 for `frost export`,
+and E0514, E0515 and E0519 for `frost new`, E0516 for `frost dev --web`, E0520 for `frost play`,
+E0521 and E0522 for `frost mcp --join`, E0523 for `frost test --says`, E0524 for `FROST_PHYSICS_WORKERS`, E0582 for `FROST_SCRIPT_THREADS`); for the
+player, `main.rs` (E0801, E0802, E0803). E0502 and E0504 to E0507 were the CLI's file and project errors
+before they moved to `frost_remote` as E0401 to E0405; those numbers are retired and are not
+used again.

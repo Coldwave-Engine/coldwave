@@ -1,0 +1,11 @@
+# The land: made by tools/terrain.py from numbers, no outside art.
+heights = "land.png"
+size = [640.0, 640.0]
+low = -8.0
+high = 110.0
+layers = [
+    { image = "sand.png", tile = 7 },
+    { image = "grass.png", tile = 9, height = [0.6, 1.6] },
+    { image = "rock.png", tile = 6, slope = [28, 40] },
+    { image = "snow.png", tile = 13, height = [58, 70] },
+]

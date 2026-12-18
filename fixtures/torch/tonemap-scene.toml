@@ -1,0 +1,13 @@
+include = ["scene.toml"]
+
+[mist]
+Fog = { color = 0x183040, density = 0.035 }
+
+[warm_lamp]
+Transform = { x = 2, y = 3, z = -3 }
+Light = { kind = "point", color = 0xff982f, energy = 12, range = 14 }
+
+[label]
+Transform = { x = 18, y = 18 }
+Screen = {}
+Text = { text = "ACES 1.45 / UI unchanged", color = 0xe0e8f0, size = 2 }

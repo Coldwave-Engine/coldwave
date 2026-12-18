@@ -1,0 +1,74 @@
+# How `cargo nextest run` runs this workspace's tests: each test is a process of its own,
+# and the tests of every binary share the machine's cores, where `cargo test` runs the
+# binaries one after another. `scripts/verify` runs the `gate` profile when cargo-nextest
+# is installed; `scripts/test-list` proves both runners see the same tests. Doctests are
+# not nextest's: `scripts/verify` runs them as a stage of their own (`cargo test --doc`).
+
+[profile.default]
+retries = 0
+fail-fast = false
+# Says which tests are slow; nothing is ever ended for being slow.
+slow-timeout = { period = "60s" }
+# Some tests leave a child (`frost serve`) to end on its own: said, not failed.
+leak-timeout = "500ms"
+status-level = "fail"
+final-status-level = "slow"
+
+# The gate's: the default's settings and groups (a profile takes what it does not
+# set from the default), and a junit file with each test's time
+# (target/nextest/gate/junit.xml), the numbers a gate log otherwise lacks.
+[profile.gate]
+# 1 Dec: a network test hung for 71 minutes on a loaded machine (it passes alone in 6 s) and held the whole
+# gate. A test still running after 10 minutes is stopped and counted as failed.
+slow-timeout = { period = "120s", terminate-after = 5 }
+
+[profile.gate.junit]
+path = "junit.xml"
+# Each passing test's output too: `scripts/affected record-tests` puts no test binary on
+# record whose test said it left something unchecked (`SKIPPED ...`), which only its output
+# tells; nextest counts such a test as passed.
+store-success-output = true
+
+[test-groups]
+# The tests that export for the web: each builds its two players at once, when no export
+# before it built them, and opens Chrome. Three at once, and `frost export` builds three
+# players of a kind at once, each in a build folder of its own (`players/KIND`, `KIND.1`,
+# `KIND.2`, each with its lock: `AT_ONCE` in crates/frost_cli/src/export/build.rs).
+web-players = { max-threads = 3 }
+# The same for the desktop player.
+desktop-players = { max-threads = 3 }
+# The phone tests: their one lock is a `static`, which a process per test does not share.
+phones = { max-threads = 1 }
+# Tests that start many `frost` processes of their own.
+crowd = { max-threads = 2 }
+# Tests that open a GPU device: at most this many devices at once.
+gpu = { max-threads = 10 }
+
+# The first override that matches a test sets its group, so the most limited come first.
+[[profile.default.overrides]]
+filter = 'package(frost_cli) & (binary(=web) | binary(=web_node) | binary(=web_sound) | binary(=web_csharp) | binary(=csharp))'
+test-group = 'web-players'
+slow-timeout = { period = "300s" }
+priority = 100
+
+[[profile.default.overrides]]
+filter = 'package(frost_cli) & binary(=mobile)'
+test-group = 'phones'
+slow-timeout = { period = "300s" }
+priority = 90
+
+[[profile.default.overrides]]
+filter = 'package(frost_cli) & (binary(=csharp_aot) | binary(=exported) | binary(=net_export) | binary(=players) | binary(=saves) | binary(=shipped))'
+test-group = 'desktop-players'
+slow-timeout = { period = "300s" }
+priority = 90
+
+[[profile.default.overrides]]
+filter = 'package(frost_cli) & (binary(=party) | binary(=together) | binary(=landing) | binary(=copies))'
+test-group = 'crowd'
+threads-required = 2
+priority = 50
+
+[[profile.default.overrides]]
+filter = 'package(frost_gfx) | package(frost_render) | package(frost_player) | (package(frost_remote) & kind(test))'
+test-group = 'gpu'

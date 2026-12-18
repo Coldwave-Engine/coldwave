@@ -1,0 +1,1 @@
+{"segments": [{"steps": 20}, {"steps": 110, "input": {"move_x": 1}}, {"steps": 60}], "read": ["hero.x", "state:score", "texts"]}

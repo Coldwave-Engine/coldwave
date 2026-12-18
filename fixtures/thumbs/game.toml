@@ -1,0 +1,39 @@
+# Thumbs: a game that says nothing about phones but `profile = "phone"`, and nothing about
+# keys at all: its actions' names give them their keys (A/D, arrows and the pad's stick
+# for move_x; Space and PadA for jump; Escape and PadStart for pause), and on a phone the
+# engine makes its touch controls from them (a stick on the left for move_x and move_y,
+# JUMP on the right, PAUSE in a corner), fills the screen and makes an icon from the
+# title. `frost check --explain-touch` shows them.
+#
+#   frost run --headless --steps 240 --touch --size 340x160 --shot thumbs.png fixtures/thumbs/game.toml
+
+title = "Thumbs"
+scene = "scene.toml"
+profile = "phone"
+scripts = ["thumbs.luau"]
+shots = [{ name = "thumbs", step = 120 }]
+replay = { steps = 170, checksum = "f1a0aecc3eb46b36", engine = "0.0.1 r295" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 160]
+
+[input]
+actions = ["move_x", "move_y", "jump", "pause"]
+# A run played by thumbs on the made controls (crates/frost_remote/tests/touch.rs plays the
+# same fingers and requires this input and this checksum): right, a jump, a crouch,
+# pause and back.
+recording = [
+    { steps = 16 },
+    { steps = 40, move_x = 1 },
+    { steps = 3, move_x = 1, jump = 1 },
+    { steps = 30, move_x = 1 },
+    { steps = 20, move_y = -1 },
+    { steps = 5 },
+    { steps = 3, pause = 1 },
+    { steps = 20 },
+    { steps = 3, pause = 1 },
+    { steps = 30 },
+]

@@ -1,0 +1,26 @@
+# The reference for one-prompt: a one-screen platformer with three platforms, a goal, a
+# hazard and three coins, as the prompt asks (benches/agents/one-prompt/README.md).
+title = "Climb"
+id = "com.example.climb"
+
+scene = "level.toml"
+scripts = ["main.luau"]
+seed = 1
+
+[window]
+size = [960, 540]
+background = 0x14161c
+
+[components]
+Player = { vy = 0.0, grounded = 0 }
+Solid = {}
+Coin = {}
+Hazard = {}
+Goal = {}
+
+[input]
+actions = ["move_x", "jump"]
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }]
+jump = ["Space"]

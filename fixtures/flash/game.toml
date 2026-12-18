@@ -1,0 +1,30 @@
+# A warden that flashes: Embers' warden (art/warden.gltf, a copy of the template's) beside
+# another, the right one given `Emission = { color, strength }` that its script turns on
+# at 2 and off again every ten steps, drawn through a graph that blooms what is bright
+# (`bright` at its threshold of 0.6, blurred, added back): lit, the flashing warden is its
+# colour twice over, whole to the brim, and a halo spreads round it. The left stays as it is.
+#
+#   frost run --headless --steps 15 --shot flash.png fixtures/flash/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["flash.luau"]
+seed = 1
+shots = [{ name = "calm", step = 5 }, { name = "flash", step = 15 }]
+replay = { steps = 20, checksum = "4ea420c95a5eb866", engine = "0.0.1 r223" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x0d1018
+
+[render]
+targets = { scene = {}, depth = { format = "depth" }, glow = { size = "frame/4" }, soft = { size = "frame/4" } }
+passes = [
+    { name = "world", draw = "meshes", into = "scene", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["scene"], into = "glow" },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["scene", "soft"] },
+]

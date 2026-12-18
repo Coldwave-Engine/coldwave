@@ -1,0 +1,51 @@
+# The floor is 14 units across and 10 deep, its top at y = 0, seen from the front and above.
+
+[camera]
+Transform = { x = 0, y = 6, z = 9, turn = { x = -32 } }
+Camera = { fov = 55 }
+
+[floor]
+Transform = { y = -0.1, sx = 14, sy = 0.1, sz = 10 }
+Mesh = { file = "art/crate.gltf", tint = 0x8a8f99 }
+
+[crate_a]
+Transform = { x = -3, z = -1, turn = { y = 20 } }
+Mesh = { file = "art/crate.gltf" }
+
+[crate_b]
+Transform = { x = 2.5, z = 1, turn = { y = -35 }, sx = 1.3, sy = 1.3, sz = 1.3 }
+Mesh = { file = "art/crate.gltf" }
+
+[crate_c]
+Transform = { x = 0.5, z = -3 }
+Mesh = { file = "art/crate.gltf" }
+
+[pillar_a]
+Transform = { x = -1, z = 0.5, sy = 0.6 }
+Mesh = { file = "art/pillar.gltf" }
+
+[pillar_b]
+Transform = { x = 4.5, z = -2.5, sy = 0.6 }
+Mesh = { file = "art/pillar.gltf" }
+
+[air]
+Light = { kind = "ambient", energy = 0.06 }
+
+# Straight down over the first crate: whole within 15 degrees, out by 25.
+[warm]
+Transform = { x = -3, y = 5, z = -1, turn = { x = -90 } }
+Light = { kind = "spot", color = 0xffd9a0, energy = 3, range = 9, inner = 15, outer = 25 }
+
+# From the right and in front, narrow and hard.
+[cool]
+Transform = { x = 7, y = 3, z = 4, turn = { y = 50, x = -22 } }
+Light = { kind = "spot", color = 0x7fb2ff, energy = 4, range = 16, inner = 6, outer = 9 }
+
+# Low across the floor from the back left, its inner and outer cone one.
+[low]
+Transform = { x = -6, y = 0.8, z = -4, turn = { y = -120, x = -5 } }
+Light = { kind = "spot", color = 0xff4d4d, energy = 3, range = 12, inner = 18, outer = 18 }
+
+[lamp]
+Transform = { x = 1, y = 1.5, z = 3 }
+Light = { kind = "point", color = 0xb0ffb0, energy = 0.8, range = 4 }

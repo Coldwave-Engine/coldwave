@@ -1,0 +1,41 @@
+# Quality tiers: fixtures/shade's crates and pillars under its sun, drawn with four
+# samples, ambient occlusion and a bloom, and two tiers of it. The script asks for "low"
+# after 20 steps (a cap of 30, the scene at half the frame each way, one sample, no
+# occlusion, no bloom, no shadows) and for "high", which writes nothing, after 40: the
+# file's own picture again. No tier moves the world: the run's checksum is the script's
+# own count and what it read back.
+#
+#   frost run --headless --steps 60 --shot 30=low.png fixtures/tiers/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["tiers.luau"]
+replay = { steps = 60, checksum = "c478f0e4c00e1814", engine = "0.0.1 r484" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 242],
+]
+shots = [{ name = "written", step = 10 }, { name = "low", step = 30 }, { name = "high", step = 50 }]
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8
+
+[render]
+msaa = 4
+bloom = { threshold = 0.7 }
+ao = {}
+
+[tiers.low]
+fps = 30
+scale = 0.5
+msaa = 1
+bloom = false
+ao = false
+shadows = false
+
+[tiers.high]

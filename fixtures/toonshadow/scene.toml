@@ -1,0 +1,77 @@
+[camera]
+Transform = { x = 0.5, y = 8.5, z = 14, turn = { x = -32 } }
+Camera = { fov = 45 }
+
+[shading]
+Material = { of = "toon", p0 = 0.45, p1 = 0.35 }
+
+[air]
+Light = { kind = "ambient", color = 0xe8eef8, energy = 0.3 }
+
+[sun]
+Transform = { turn = { y = -140, x = -50 } }
+Light = { kind = "sun", color = 0xfff4e0, energy = 1.0, shadows = true, range = 12 }
+
+[grass]
+Transform = { y = -0.06, sx = 30, sy = 0.1, sz = 16 }
+Mesh = { file = "box", tint = 0x9cc47a, material = "toon" }
+
+[road]
+Transform = { y = -0.01, sx = 30, sy = 0.02, sz = 4.4 }
+Mesh = { file = "box", tint = 0xa8a4a0, material = "toon" }
+
+# Over the road, on two posts that cast; the roof says it casts nothing.
+[canopy]
+Transform = { x = 1.6, y = 2.6, sx = 2.6, sy = 0.2, sz = 6.2 }
+Mesh = { file = "box", tint = 0xd86a5a, material = "toon", cast = false }
+Outline = {}
+
+[post_near]
+Transform = { x = 1.6, y = 1.25, z = 2.9, sx = 0.25, sy = 2.5, sz = 0.25 }
+Mesh = { file = "box", tint = 0x806050, material = "toon" }
+Outline = {}
+
+[post_far]
+Transform = { x = 1.6, y = 1.25, z = -2.9, sx = 0.25, sy = 2.5, sz = 0.25 }
+Mesh = { file = "box", tint = 0x806050, material = "toon" }
+Outline = {}
+
+# A kart of four parts, outlined whole by the Outline of the thing they are under.
+[kart]
+Transform = { x = -3.0, y = 0.0, z = 0.6, turn = { y = -10 } }
+Outline = {}
+
+[kart_body]
+Parent = { of = "kart" }
+Transform = { y = 0.5, sx = 1.9, sy = 0.45, sz = 1.0 }
+Mesh = { file = "box", tint = 0xf2d050, material = "toon" }
+
+[kart_seat]
+Parent = { of = "kart" }
+Transform = { x = -0.45, y = 0.95, sx = 0.5, sy = 0.6, sz = 0.8 }
+Mesh = { file = "box", tint = 0xf0a040, material = "toon" }
+
+[kart_wheel_front]
+Parent = { of = "kart" }
+Transform = { x = 0.65, y = 0.31, z = 0.55, turn = { x = 90 }, sx = 0.6, sy = 0.25, sz = 0.6 }
+Mesh = { file = "cylinder", tint = 0x404858, material = "toon" }
+
+[kart_wheel_back]
+Parent = { of = "kart" }
+Transform = { x = -0.65, y = 0.31, z = 0.55, turn = { x = 90 }, sx = 0.6, sy = 0.25, sz = 0.6 }
+Mesh = { file = "cylinder", tint = 0x404858, material = "toon" }
+
+# A figure standing on the road: a body and a head.
+[figure]
+Transform = { x = 5.5, y = 0.0, z = 0.8 }
+Outline = {}
+
+[figure_body]
+Parent = { of = "figure" }
+Transform = { y = 0.7, sx = 0.6, sy = 1.4, sz = 0.6 }
+Mesh = { file = "cylinder", tint = 0x5a7ae0, material = "toon" }
+
+[figure_head]
+Parent = { of = "figure" }
+Transform = { y = 1.7, sx = 0.55, sy = 0.55, sz = 0.55 }
+Mesh = { file = "sphere", tint = 0xf0c8a0, material = "toon" }

@@ -1,0 +1,33 @@
+# An outline round what two ranges of layers draw: the High contrast of a 2D game. Robots
+# and bombs on layers 10 to 19, shots on 20 to 29, each ring drawn under its own range;
+# the floor, light on the left and dark on the right, shows the ink on one and the rim on
+# the other. A faint ghost is too faint to ring. The script turns the rings off at step
+# 60 by their `Pass` numbers, which leaves the frame as with no outline at all.
+#
+#   frost run --headless --steps 40 --shot rings.png fixtures/rings/game.toml
+
+scene = "scene.toml"
+scripts = ["rings.luau"]
+shots = [{ name = "ringed", step = 40 }, { name = "plain", step = 80 }]
+replay = { steps = 90, checksum = "984026e07f28a3f5", engine = "0.0.1 r479" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [90, 810],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[render]
+passes = [
+    { name = "floor", draw = "layers", to = 9 },
+    { name = "robot_rings", draw = "outline", from = 10, to = 19 },
+    { name = "robots", draw = "layers", from = 10, to = 19 },
+    { name = "shot_rings", draw = "outline", from = 20, to = 29, widths = [2, 3.5] },
+    { name = "above", draw = "layers", from = 20 },
+]

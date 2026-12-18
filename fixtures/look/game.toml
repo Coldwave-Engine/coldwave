@@ -1,0 +1,49 @@
+# A game played in a page that looks by the mouse, as a first-person game does: it asks for
+# the pointer whenever it plays (`input.capture`), turns by the mouse's motion while it
+# holds it, fires with the mouse's button and walks with W or the up arrow. The fixture for
+# what the page does around a game (`docs/web-page.md`, "Around the game"): its web tests
+# take the pointer on a press, let it go with Esc, pause, resume and leave the window.
+# `own.toml` is the same game with a pause of its own (`[web] pause = "game"`).
+#
+#   frost export web fixtures/look/game.toml --out site && frost play site
+
+scene = "scene.toml"
+scripts = ["look.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "looked", step = 40 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 120, checksum = "b0cdc307a11b32c1", engine = "0.5.0 r527" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 3636],
+]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[tuning]
+# 1: the game pauses itself (own.toml); 0: the page pauses it.
+own = 0
+
+[input]
+actions = ["look_x", "look_y", "fire", "walk", "pause"]
+# The pointer held from the first step; the mouse moved right and down for half a second,
+# a press, then W held for a second.
+recording = [
+    { steps = 2 },
+    { player = { id = 0, device = "keys", captured = true }, steps = 30, look_x = 4, look_y = 2 },
+    { player = { id = 0, device = "keys", captured = true }, steps = 4, fire = 1 },
+    { player = { id = 0, device = "keys", captured = true }, steps = 60, walk = 1 },
+    { player = { id = 0, device = "keys", captured = true }, steps = 24 },
+]
+
+[input.keys]
+look_x = "MouseDeltaX"
+look_y = "MouseDeltaY"
+fire = "MouseLeft"
+walk = ["W", "Up"]

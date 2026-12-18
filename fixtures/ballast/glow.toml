@@ -1,0 +1,70 @@
+# Ballast's title drawn through a frame graph of its own: the same game as game.toml, its
+# first 30 steps, with what is bright made to glow. The world is drawn into a target, the
+# bright part of it is taken at a quarter of the size, softened twice and added back
+# over the world in the frame. `glow` and `wide` are never alive at once, so they share
+# one texture: `render.passes` says so.
+#
+#   frost run --headless --steps 30 --shot glow.png fixtures/ballast/glow.toml
+
+scene = "room1.toml"
+scenes = ["room2.toml", "room3.toml"]
+scripts = ["main.luau"]
+libraries = ["kit.luau"]
+images = ["art/things.png"]
+sounds = [
+    "sounds/jump.wav",
+    "sounds/land.wav",
+    "sounds/switch.wav",
+    "sounds/motor.wav",
+    "sounds/thud.wav",
+    "sounds/snap.wav",
+    "sounds/dart.wav",
+    "sounds/clang.wav",
+    "sounds/hurt.wav",
+    "sounds/door.wav",
+    "sounds/win.wav",
+    "sounds/theme.wav",
+]
+seed = 1
+shots = [{ name = "glow", step = 30 }]
+replay = { steps = 30, checksum = "5562571785cb345b", engine = "0.0.1 r336" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x15171c
+filter = "nearest"
+
+[render]
+targets = { scene = {}, glow = { size = "frame/4" }, soft = { size = "frame/4" }, wide = { size = "frame/4" } }
+passes = [
+    { name = "world", draw = "layers", into = "scene" },
+    { name = "bright", effect = "bright", read = ["scene"], into = "glow", threshold = 0.75 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "widen", effect = "blur", read = ["soft"], into = "wide" },
+    { name = "bloom", effect = "add", read = ["scene", "wide"] },
+]
+
+[components]
+Game = { mode = "", room = 1, steps = 0, falls = 0, a = false, b = false, c = false }
+Hero = {}
+Crate = {}
+Dart = {}
+Speck = {}
+
+[input]
+actions = ["move", "jump", "down", "restart", "pause", "menu", "accept"]
+recording = "run.toml"
+
+[ui]
+y = "menu"
+accept = "accept"
+back = "pause"
+start = "resume"
+
+[ui.theme]
+normal = 0x566a8a
+focus = 0xfbe6b8
+pressed = 0xffffff

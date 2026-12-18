@@ -1,0 +1,20 @@
+# Spin in 3D: two hoops turning about axes of their own, each with collars under it that
+# ride round with it (Particle Rush's Ring Stack, without its script turning them). The
+# hoop that turns about its own z carries its collars round in the picture's plane; the
+# one that turns about y swings them towards and away from the viewer. The renderer draws
+# each as a square at its x and y, so the collars' places show the turns; the checksum
+# holds every quaternion.
+#
+#   frost run --headless --steps 120 --shot spin3d.png fixtures/spin3d/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "start", step = 0 }, { name = "turned", step = 120 }]
+replay = { steps = 120, checksum = "06d1281c6fa5da4f", engine = "0.0.1 r135" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x111d35

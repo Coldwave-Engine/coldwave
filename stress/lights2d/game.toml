@@ -1,0 +1,28 @@
+# Stress: 2D lights. A tilemap of 256 by 256 tiles lit by `Stress.lights` lamps (32, the
+# most a picture draws with) and a dim night, the lamps going round where the camera looks
+# and the camera drifting over them. What it loads: with `--draw`, the lights chosen and
+# each lit tile's word, and the lit quads' work on the card.
+#
+#   frost bench --draw stress/lights2d/game.toml
+
+scene = "scene.toml"
+scripts = ["lights2d.luau"]
+images = ["../../fixtures/lights2d/art/tiles.png"]
+replay = { steps = 300, checksum = "045cf5c64d4ab12b", engine = "0.5.0 r559" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "3a0157f4dc3a7bfa"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 41472], [300, 48600],
+]
+
+[window]
+size = [960, 540]
+background = 0x101018
+
+[components]
+Stress = { side = 256, lights = 32 }

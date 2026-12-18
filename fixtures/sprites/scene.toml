@@ -1,0 +1,53 @@
+# The frame is 480 by 270, y up. walker.png is 16 by 8: two 8 by 8 frames side by side.
+
+[floor]
+Transform = { x = 240, y = 40 }
+Rect = { w = 480, h = 8, color = 0x23262e }
+
+[title]
+Transform = { x = 240, y = 240 }
+Text = { text = "Sprites & text", size = 3, color = 0xd9b98a, layer = 5 }
+
+[letters]
+Transform = { x = 8, y = 196 }
+Text = { text = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNO\nPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", color = 0xe6e6e6, align = 0, layer = 5 }
+
+[counter]
+Transform = { x = 472, y = 20 }
+Text = { text = "step 0", size = 2, color = 0xf2364b, align = 1, layer = 5 }
+
+# The whole sheet, one unit to a pixel, then eight times its size.
+[sheet]
+Transform = { x = 24, y = 150 }
+Sprite = { image = "walker.png", layer = 2 }
+
+[sheet_large]
+Transform = { x = 104, y = 128 }
+Sprite = { image = "walker.png", w = 128, h = 64, layer = 2 }
+
+# One frame of it, walking; the script moves it and swaps the frame.
+[walker]
+Transform = { x = 40, y = 60 }
+Sprite = { image = "walker.png", src_w = 8, w = 32, h = 32, layer = 3 }
+
+# The second frame, mirrored, upside down, and tinted.
+[mirrored]
+Transform = { x = 240, y = 128 }
+Sprite = { image = "walker.png", src_x = 8, src_w = 8, w = 64, h = 64, flip_x = true, layer = 2 }
+
+[upside_down]
+Transform = { x = 320, y = 128 }
+Sprite = { image = "walker.png", src_x = 8, src_w = 8, w = 64, h = 64, flip_y = true, layer = 2 }
+
+[tinted]
+Transform = { x = 400, y = 128 }
+Sprite = { image = "walker.png", src_w = 8, w = 64, h = 64, tint = 0x6fb3ff, layer = 2 }
+
+# A rectangle over half of a sprite, and a text over the rectangle: layers order all three.
+[cover]
+Transform = { x = 416, y = 112 }
+Rect = { w = 32, h = 32, color = 0x23262e, layer = 3 }
+
+[cover_label]
+Transform = { x = 416, y = 112 }
+Text = { text = "top", color = 0xffffff, layer = 4 }

@@ -1,0 +1,23 @@
+# The second scene: three bars, a veil over their right halves, and a word.
+[red]
+Transform = { x = 160, y = 130 }
+Rect = { w = 240, h = 30, color = 0xf2364b }
+
+[sand]
+Transform = { x = 160, y = 90 }
+Rect = { w = 240, h = 30, color = 0xd9b98a }
+
+[blue]
+Transform = { x = 160, y = 50 }
+Rect = { w = 240, h = 30, color = 0x6fb3ff }
+
+# White over the bars: show.luau moves its alpha up and down in quarters.
+[veil]
+Transform = { x = 220, y = 90 }
+Rect = { w = 120, h = 130, color = 0xffffff, layer = 2 }
+Opacity = { alpha = 0.5 }
+
+[word]
+Transform = { x = 100, y = 90 }
+Text = { text = "TWO", size = 4, color = 0x15171c, layer = 3 }
+Opacity = { alpha = 0.75 }

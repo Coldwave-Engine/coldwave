@@ -1,0 +1,33 @@
+# Converted from Godot (main.tscn) by port-from-godot/godot_scene.py. Edit freely.
+title = "Mini Godot"
+scene = "scene.toml"
+scripts = ["main.luau"]
+# Played by `frost test`: 20 steps still, then right, a jump after the second coin.
+replay = { steps = 150, checksum = "831347050595410e", engine = "0.0.1 r289" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [{ name = "start", step = 1 }, { name = "coins", step = 110 }, { name = "jump", step = 130 }]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[physics]
+gravity = [0, -600]
+
+# One component for each script the source attached, with the values it was given.
+[components]
+# from coin.gd
+Coin = { value = 1 }
+# from player.gd
+Player = { speed = 90.0, jump_speed = 240.0, lives = 3 }
+
+[input]
+recording = [{ steps = 20 }, { steps = 92, move_right = 1 }, { steps = 4, move_right = 1, jump = 1 }, { steps = 34, move_right = 1 }]
+actions = ["move_left", "move_right", "jump"]
+
+[input.keys]
+move_left = ["A", "Left"]
+move_right = ["D", "Right"]
+jump = ["Space", "PadA"]

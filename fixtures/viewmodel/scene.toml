@@ -1,0 +1,72 @@
+# A walled room six metres square, three high, of the engine's one-metre box; a pane of
+# glass on a stand; a lamp; the sun low over the west wall.
+
+[eye]
+Transform = { y = 1.6 }
+Camera = { fov = 80, near = 0.1 }
+
+# The arms, at their true size: the rig's own eye point (1.76 up and 0.20 ahead in the
+# model, which faces +z) is the eye. `ViewModel` draws it and all under it over the world.
+[arms]
+Parent = { of = "eye" }
+Transform = { y = -1.76, z = 0.20, turn = { y = 180 } }
+Mesh = { file = "art/fparms.glb" }
+Pose = { clip = "FP_Idle" }
+ViewModel = { fov = 55 }
+
+# The pistol in the right hand (its offset from the mannequin's art/firstperson.py).
+[pistol]
+Parent = { of = "arms", joint = "hand_r" }
+Transform = { x = -0.0273, y = 0.0518, z = 0.0185, qx = 0.7028, qy = 0.0678, qz = 0.0516, qw = 0.7062 }
+Mesh = { file = "art/pistol.glb" }
+Pose = { clip = "" }
+
+# The muzzle's flash: shown for three steps a shot by tour.luau.
+[flash]
+Parent = { of = "pistol" }
+Transform = { y = 0.03, z = -0.19, sx = 0.06, sy = 0.06, sz = 0.12 }
+Mesh = { file = "sphere", blend = "add" }
+Emission = { color = 0xffc070, strength = 6 }
+Opacity = { alpha = 0 }
+
+[sky]
+Sky = { time = 16.5, turn = 70, shadows = true, reach = 12, haze = 4, haze_far = 40 }
+
+[lamp]
+Transform = { x = 2, y = 2.6, z = 1.5 }
+Light = { kind = "point", color = 0xffd9a0, energy = 3, range = 7 }
+
+[floor]
+Transform = { y = -0.05, sx = 6, sy = 0.1, sz = 6 }
+Mesh = { file = "box", tint = 0x8a8378 }
+
+[wall_n]
+Transform = { y = 1.5, z = -3.1, sx = 6.4, sy = 3, sz = 0.2 }
+Mesh = { file = "box", tint = 0xc9b79c }
+
+[wall_s]
+Transform = { y = 1.5, z = 3.1, sx = 6.4, sy = 3, sz = 0.2 }
+Mesh = { file = "box", tint = 0xc9b79c }
+
+[wall_w]
+Transform = { x = -3.1, y = 1.5, sx = 0.2, sy = 3, sz = 6 }
+Mesh = { file = "box", tint = 0xb8a88f }
+
+[wall_e]
+Transform = { x = 3.1, y = 1.5, sx = 0.2, sy = 3, sz = 6 }
+Mesh = { file = "box", tint = 0xb8a88f }
+
+# A dark stripe along the north wall at eye height, so a reach into it would show.
+[stripe]
+Transform = { y = 1.45, z = -2.995, sx = 6, sy = 0.08, sz = 0.01 }
+Mesh = { file = "box", tint = 0x2c3e50 }
+
+[crate]
+Transform = { x = 1.6, y = 0.4, z = -1.2, sx = 0.8, sy = 0.8, sz = 0.8, turn = { y = 25 } }
+Mesh = { file = "box", tint = 0x9a6b3f }
+
+# A see-through pane on the way back, which the tour stands close to.
+[glass]
+Transform = { x = -1.2, y = 1.4, z = 0.6, sx = 1.4, sy = 1.6, sz = 0.02 }
+Mesh = { file = "box", tint = 0x9fd0e0, blend = "blend" }
+Opacity = { alpha = 0.35 }

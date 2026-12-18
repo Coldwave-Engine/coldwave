@@ -1,0 +1,36 @@
+# Pictures in blocks: the fixture for `[pictures] sprites = "blocks"`. Every sprite's
+# picture and atlas is cooked into a KTX2 file of blocks and made into the device's own
+# (ASTC, BC7, ETC2) as the game loads, a quarter of the graphics memory, where blocks are
+# faithful to it: a painted sky and hill, an atlas of three stones of odd sizes (its page
+# padded to whole blocks) and a picture of 30 by 18 (its last blocks run past it; odd.toml
+# is the game of such pictures). Kept as their pixels: pixel art with a hard colour at
+# every pixel (blocks would change it too much), and one the project names in `plain`. The pictures are drawn by art/make.py; the script drifts
+# the hill and turns a stone.
+#
+#   frost run --headless --steps 90 --shot blocks.png fixtures/blocks/game.toml
+#   frost check --costs fixtures/blocks/game.toml
+
+scene = "scene.toml"
+scripts = ["drift.luau"]
+seed = 1
+# The frame the game is judged by, kept in shots/. `frost check --shots` takes it again.
+shots = [{ name = "step_90", step = 90 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 90, checksum = "1f65796b86c6fc52", engine = "0.0.1 r466" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [90, 540],
+]
+
+[pictures]
+sprites = "blocks"
+plain = ["art/sign.png"]
+
+[window]
+size = [320, 180]
+background = 0x15171c
+filter = "linear"

@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Ten authored discovery routes, with no model, network or graphics adapter.
+
+python3 scripts/harness-check [--frost target/debug/frost]
+Counts use frost's deterministic budget estimator, not a model tokenizer.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--frost", default=str(ROOT / "target/debug/frost"))
+args = parser.parse_args()
+FROST = str(Path(args.frost).resolve())
+
+
+def frost(*words):
+    return subprocess.check_output([FROST, *words], cwd=ROOT, text=True)
+
+
+def tokens(text):
+    count = run = 0
+    for char in text:
+        if char.isalnum():
+            run += 1
+        else:
+            count += (run + 3) // 4 + int(not char.isspace())
+            run = 0
+    return count + (run + 3) // 4
+
+
+# Curated trigger/query pairs: assertions verify reachability, not model selection.
+CASES = [
+    ("add a point light", "3d", "point light", "point light", "3d", "3d"),
+    ("make the player jump", "physics", "player jump", "jump", "physics", "physics"),
+    ("play a sound on hit", "sound", "sound on hit", "sound.play", "sound.play", "sound"),
+    ("why is this pixel dark", "protocol", "dark pixel", "dark pixel", "protocol.frame.at", "protocol"),
+    ("bind a gamepad button", "input", "gamepad", "input.held", "input.held", "input"),
+    ("save progress between runs", "state", "saving progress", "save.set", "save.set", "state"),
+    ("animate a sprite", "animation", "animating sprites", "Clip", "Clip.name", "animation"),
+    ("build a pause menu", "ui", "menus", "ui.focus", "ui.focus", "ui"),
+    ("add bloom", "render", "bloom", "bloom", "render", "render"),
+    ("ship the game to a browser", "export", "browser", "browser", "export", "export"),
+]
+
+with tempfile.TemporaryDirectory(prefix="frost-harness-check-") as tmp:
+    frost("skills", "--out", tmp)
+    folder = Path(tmp)
+    skills = {}
+    descriptions = []
+    for file in sorted(folder.glob("frost-*/SKILL.md")):
+        header, body = file.read_text().removeprefix("---\n").split("---\n\n", 1)
+        name, description = header.splitlines()
+        assert len(description.removeprefix("description: ")) <= 200
+        descriptions.append(header)
+        sibling = file.with_name("examples.md")
+        examples = sibling.read_text() if sibling.exists() else ""
+        skills[file.parent.name.removeprefix("frost-")] = (description, body, examples)
+    frost("new", str(folder / "game"), "--template", "blank")
+    agents = (folder / "game/AGENTS.md").read_text()
+    startup = tokens(agents) + tokens("\n".join(descriptions)) + tokens(skills["core"][1])
+    whole = tokens(frost("reference", "--all"))
+    print("Authored routes, not a model-selection benchmark. No model was called.")
+    print("Tokens are the engine budget estimate (alphanumeric runs / 4, punctuation each).")
+    print(f"Startup: game AGENTS.md + all skill metadata + core body = {startup}; whole reference = {whole}.")
+    print("Skill path = startup + selected body + all its examples (conservative).")
+    print("Search path = startup + complete search output + fetched entry; page is shown by the result.")
+    print()
+    print("| Task | Skill and description trigger | Query → result [page] | Skill tokens | Search tokens | Whole reference |")
+    print("| --- | --- | --- | ---: | ---: | ---: |")
+    for task, skill, trigger, query, entry, page in CASES:
+        description, body, examples = skills[skill]
+        assert trigger in description, (task, description)
+        found = frost("reference", "--search", query)
+        hit = f"{entry} [{page}]"
+        assert any(line.startswith(hit + " ") for line in found.splitlines()), (task, hit, found)
+        fetched = frost("reference", entry)
+        assert fetched
+        skill_cost = startup + tokens(body) + tokens(examples)
+        search_cost = startup + tokens(found) + tokens(fetched)
+        print(f"| {task} | frost-{skill}: {trigger} | `{query}` → `{hit}` | {skill_cost} | {search_cost} | {whole} |")
+
+# The actual MCP list is stable across fresh sessions; compare every description/schema.
+request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}) + "\n"
+
+
+def listing():
+    run = subprocess.run([FROST, "mcp", "fixtures/empty/scene.toml"], cwd=ROOT,
+                         input=request, text=True, capture_output=True, check=True)
+    return json.loads(run.stdout)["result"]["tools"]
+
+
+first = listing()
+assert first == listing(), "tool bytes or schemas vary across sessions"
+for tool in first:
+    description = tool["description"]
+    assert len(description.encode()) <= 280 and "\n" not in description
+    assert len(re.split(r"\. ", description)) <= 2
+    schema = tool["inputSchema"]
+    assert set(schema) == {"type", "properties", "required", "additionalProperties"}
+    assert schema["additionalProperties"] is False
+    assert all(len(field["description"].encode()) <= 500 for field in schema["properties"].values())
+print(f"\nAll {len(first)} MCP tools have stable bounded descriptions and declared-only input schemas.")

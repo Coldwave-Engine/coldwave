@@ -1,0 +1,15 @@
+# A KTX2 picture as a sprite: art/crate.ktx2, drawn once as it is and once at twice its size.
+#
+#   frost run --headless --steps 1 --shot sprite.png fixtures/packed/sprite.toml
+
+scene = "sprite-scene.toml"
+seed = 1
+shots = [{ name = "sprite", step = 1 }]
+replay = { steps = 1, checksum = "774e99629c66e63d", engine = "0.0.1 r380" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x202838

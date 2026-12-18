@@ -1,0 +1,122 @@
+; musl's sine and cosine of a `double` (`dotnet/lib/Musl.cs`), two lanes at a time, for a loop
+; four rows at a time that asks one (`emit/wide/musl.rs`): each pair of rows through
+; `musl_turns`, which gives both, so a loop that asks the sine and the cosine of one number
+; reduces it once. The emitter adds it to a module only when such a loop wants it
+; (`fusion/mod.rs`, `lanes`).
+;
+; Each lane gets the bits the one-lane routine gives it, by construction: the same operations
+; of IEEE doubles in the same order, lane by lane, and no fused multiply-add. Where the one-lane
+; routine takes one way or another by the number's size, each way some lane takes is worked out
+; for both lanes, and each lane keeps what its own way gives, picked whole by a mask; a way no
+; lane takes is not worked out, which changes nothing:
+;
+; - within a quarter of pi of 0: `KSin(x, 0.0, 0)` or `KCos(x, 0.0)`, or `x` (a cosine 1)
+;   when it is tiny;
+; - up to about nine quarters of pi: `Near`, one round with the multiple of half of pi known
+;   from the range, ±1 to ±4;
+; - up to 2^20 halves of pi: `Medium`, its second and third rounds where its own test asks;
+; - beyond that: `RemPio2` itself, the one-lane reduction (`Large`, the digits of 2/pi), on
+;   that lane alone, and then the polynomials as for any lane;
+; - what is not a number or is infinite: `x - x`, as the one-lane routine answers.
+;
+; A lane beyond `Medium` is made 0 for the two-lane reduction, so nothing there meets a number
+; it would not. `Near` is `Medium`'s first round with the multiple given: `x - n * Pio2_1`,
+; then `n * Pio2_1t` taken off, then the tail; so one round serves both, its multiple picked.
+; The multiple's low bits for `Medium` are the last bits of `x * 2/pi + ToInt`: that sum is
+; `ToInt` (1.5 * 2^52) and the multiple, a whole number of less than 2^21, so it lies between
+; 2^52 and 2^53, where a double's last bit is 1, and its last two bits are the multiple's, as
+; `(int)fn & 3` gives them.
+
+; What it gives: the two lanes' sines, then their cosines, as numbers. (A function's two
+; vectors given back would be a type of wasm2c's that its header does not have.)
+(struct musl_turned (S0 f64) (S1 f64) (C0 f64) (C1 f64))
+
+(fn musl_turns (params (value x f64x2)) (returns musl_turned)
+  ; A lane beyond `Medium` (`Large`, or not a number, or infinite) is 0 for the reduction here.
+  (let 0 high i64x2 (bin and i64x2 (vec shr i64x2 (bits f64x2 i64x2 (local x)) (i32 32)) (i64x2 2147483647)))
+  (let 0 slow i64x2 (bin ge i64x2 (local high) (i64x2 1094263291)))
+  (let 0 nan i64x2 (bin ge i64x2 (local high) (i64x2 2146435072)))
+  (let 0 a f64x2 (vec andnot f64x2 (local x) (local slow)))
+  ; `High(x)`, and it without the sign, each in its lane's 64 bits.
+  (let 0 hx i64x2 (vec shr i64x2 (bits f64x2 i64x2 (local a)) (i32 32)))
+  (let 0 ix i64x2 (bin and i64x2 (local hx) (i64x2 2147483647)))
+  (let 0 small i64x2 (vec andnot i64x2 (bin le i64x2 (local ix) (i64x2 1072243195)) (local slow)))
+  ; `RemPio2`'s ranges: `Medium` at the edges it names and beyond nine quarters of pi, `Near`
+  ; between, its multiple by the range and the sign.
+  (let 0 first i64x2 (bin le i64x2 (local ix) (i64x2 1074752122)))
+  (let 0 within i64x2 (bin le i64x2 (local ix) (i64x2 1075594811)))
+  (let 0 medium i64x2 (bin or i64x2 (bin and i64x2 (local first) (bin eq i64x2 (bin and i64x2 (local ix) (i64x2 1048575)) (i64x2 598523))) (bin or i64x2 (bitnot i64x2 (local within)) (bin or i64x2 (bin eq i64x2 (local ix) (i64x2 1074977148)) (bin eq i64x2 (local ix) (i64x2 1075388923))))))
+  (let 0 one i64x2 (bin le i64x2 (local ix) (i64x2 1073928572)))
+  (let 0 three i64x2 (bin le i64x2 (local ix) (i64x2 1075183036)))
+  (let 0 negative i64x2 (bin lt i64x2 (local hx) (i64x2 0)))
+  (let 0 k i64x2 (vec select i64x2 (local first) (vec select i64x2 (local one) (i64x2 1) (i64x2 2)) (vec select i64x2 (local three) (i64x2 3) (i64x2 4))))
+  (let 0 kf f64x2 (vec select f64x2 (local first) (vec select f64x2 (local one) (f64x2 0x3ff0000000000000) (f64x2 0x4000000000000000)) (vec select f64x2 (local three) (f64x2 0x4008000000000000) (f64x2 0x4010000000000000))))
+  ; `Medium`'s multiple: `(x * InvPio2 + ToInt) - ToInt`, and its low bits.
+  (let 0 shifted f64x2 (bin add f64x2 (bin mul f64x2 (local a) (f64x2 0x3fe45f306dc9c883)) (f64x2 0x4338000000000000)))
+  (let 0 fn f64x2 (vec select f64x2 (local medium) (bin sub f64x2 (local shifted) (f64x2 0x4338000000000000)) (vec select f64x2 (local negative) (neg f64x2 (local kf)) (local kf))))
+  (let 0 n i64x2 (vec select i64x2 (local medium) (bits f64x2 i64x2 (local shifted)) (vec select i64x2 (local negative) (bin sub i64x2 (i64x2 0) (local k)) (local k))))
+  ; The first round, `Near`'s and `Medium`'s.
+  (let 0 r f64x2 (bin sub f64x2 (local a) (bin mul f64x2 (local fn) (f64x2 0x3ff921fb54400000))))
+  (let 0 w f64x2 (bin mul f64x2 (local fn) (f64x2 0x3dd0b4611a626331)))
+  (let 0 y0 f64x2 (bin sub f64x2 (local r) (local w)))
+  ; `Medium`'s second round where `ex - (High(y0) >> 20 & 0x7ff) > 16`, its third where then
+  ; the same is over 49: worked out when a lane asks.
+  (let 0 ex i64x2 (vec shr i64x2 (local ix) (i32 20)))
+  (let 0 second i64x2 (bin and i64x2 (local medium) (bin gt i64x2 (bin sub i64x2 (local ex) (bin and i64x2 (vec shr i64x2 (bits f64x2 i64x2 (local y0)) (i32 52)) (i64x2 2047))) (i64x2 16))))
+  (if 0 (bin ne i64 (bin or i64 (vec get.0 i64x2 (local second)) (vec get.1 i64x2 (local second))) (i64 0))
+    ((let 0 w2 f64x2 (bin mul f64x2 (local fn) (f64x2 0x3dd0b4611a600000)))
+     (let 0 r2 f64x2 (bin sub f64x2 (local r) (local w2)))
+     (let 0 v2 f64x2 (bin sub f64x2 (bin mul f64x2 (local fn) (f64x2 0x3ba3198a2e037073)) (bin sub f64x2 (bin sub f64x2 (local r) (local r2)) (local w2))))
+     (let 0 y2 f64x2 (bin sub f64x2 (local r2) (local v2)))
+     (let 0 third i64x2 (bin and i64x2 (local second) (bin gt i64x2 (bin sub i64x2 (local ex) (bin and i64x2 (vec shr i64x2 (bits f64x2 i64x2 (local y2)) (i32 52)) (i64x2 2047))) (i64x2 49))))
+     (let 0 w3 f64x2 (bin mul f64x2 (local fn) (f64x2 0x3ba3198a2e000000)))
+     (let 0 r3 f64x2 (bin sub f64x2 (local r2) (local w3)))
+     (let 0 v3 f64x2 (bin sub f64x2 (bin mul f64x2 (local fn) (f64x2 0x397b839a252049c1)) (bin sub f64x2 (bin sub f64x2 (local r2) (local r3)) (local w3))))
+     (let 0 y3 f64x2 (bin sub f64x2 (local r3) (local v3)))
+     (set 0 (local r) (vec select f64x2 (local third) (local r3) (vec select f64x2 (local second) (local r2) (local r))))
+     (set 0 (local w) (vec select f64x2 (local third) (local v3) (vec select f64x2 (local second) (local v2) (local w))))
+     (set 0 (local y0) (vec select f64x2 (local third) (local y3) (vec select f64x2 (local second) (local y2) (local y0)))))
+    ())
+  ; The tail; within a quarter of pi, `x` itself and no tail.
+  (let 0 y1 f64x2 (vec select f64x2 (local small) (f64x2 0x0000000000000000) (bin sub f64x2 (bin sub f64x2 (local r) (local y0)) (local w))))
+  (set 0 (local y0) (vec select f64x2 (local small) (local a) (local y0)))
+  ; A lane `RemPio2` takes by `Large`: its own reduction, one lane at a time.
+  (if 0 (bin ne i64 (bin or i64 (vec get.0 i64x2 (local slow)) (vec get.1 i64x2 (local slow))) (i64 0))
+    ((let 0 large i64x2 (vec andnot i64x2 (local slow) (local nan)))
+     (if 0 (bin ne i64 (vec get.0 i64x2 (local large)) (i64 0))
+       ((let 0 got0 R.musl_rempio2 (call musl_rempio2 (vec get.0 f64x2 (local x))))
+        (set 0 (local n) (vec with.0 i64x2 (local n) (conv i32 i64 (field (local got0) R))))
+        (set 0 (local y0) (vec with.0 f64x2 (local y0) (field (local got0) O1)))
+        (set 0 (local y1) (vec with.0 f64x2 (local y1) (field (local got0) O2))))
+       ())
+     (if 0 (bin ne i64 (vec get.1 i64x2 (local large)) (i64 0))
+       ((let 0 got1 R.musl_rempio2 (call musl_rempio2 (vec get.1 f64x2 (local x))))
+        (set 0 (local n) (vec with.1 i64x2 (local n) (conv i32 i64 (field (local got1) R))))
+        (set 0 (local y0) (vec with.1 f64x2 (local y0) (field (local got1) O1)))
+        (set 0 (local y1) (vec with.1 f64x2 (local y1) (field (local got1) O2))))
+       ()))
+    ())
+  ; `KSin(y0, y1, 1)`, `KSin(y0, 0.0, 0)` and `KCos(y0, y1)`.
+  (let 0 z f64x2 (bin mul f64x2 (local y0) (local y0)))
+  (let 0 zz f64x2 (bin mul f64x2 (local z) (local z)))
+  (let 0 sr f64x2 (bin add f64x2 (bin add f64x2 (f64x2 0x3f8111111110f8a6) (bin mul f64x2 (local z) (bin add f64x2 (f64x2 0xbf2a01a019c161d5) (bin mul f64x2 (local z) (f64x2 0x3ec71de357b1fe7d))))) (bin mul f64x2 (bin mul f64x2 (local z) (local zz)) (bin add f64x2 (f64x2 0xbe5ae5e68a2b9ceb) (bin mul f64x2 (local z) (f64x2 0x3de5d93a5acfd57c))))))
+  (let 0 v f64x2 (bin mul f64x2 (local z) (local y0)))
+  (let 0 sine f64x2 (bin sub f64x2 (local y0) (bin sub f64x2 (bin sub f64x2 (bin mul f64x2 (local z) (bin sub f64x2 (bin mul f64x2 (f64x2 0x3fe0000000000000) (local y1)) (bin mul f64x2 (local v) (local sr)))) (local y1)) (bin mul f64x2 (local v) (f64x2 0xbfc5555555555549)))))
+  (let 0 near f64x2 (bin add f64x2 (local y0) (bin mul f64x2 (local v) (bin add f64x2 (f64x2 0xbfc5555555555549) (bin mul f64x2 (local z) (local sr))))))
+  (let 0 cr f64x2 (bin add f64x2 (bin mul f64x2 (local z) (bin add f64x2 (f64x2 0x3fa555555555554c) (bin mul f64x2 (local z) (bin add f64x2 (f64x2 0xbf56c16c16c15177) (bin mul f64x2 (local z) (f64x2 0x3efa01a019cb1590)))))) (bin mul f64x2 (bin mul f64x2 (local zz) (local zz)) (bin add f64x2 (f64x2 0xbe927e4f809c52ad) (bin mul f64x2 (local z) (bin add f64x2 (f64x2 0x3e21ee9ebdb4b1c4) (bin mul f64x2 (local z) (f64x2 0xbda8fae9be8838d4))))))))
+  (let 0 hz f64x2 (bin mul f64x2 (f64x2 0x3fe0000000000000) (local z)))
+  (let 0 less f64x2 (bin sub f64x2 (f64x2 0x3ff0000000000000) (local hz)))
+  (let 0 kc f64x2 (bin add f64x2 (local less) (bin add f64x2 (bin sub f64x2 (bin sub f64x2 (f64x2 0x3ff0000000000000) (local less)) (local hz)) (bin sub f64x2 (bin mul f64x2 (local z) (local cr)) (bin mul f64x2 (local y0) (local y1))))))
+  ; By the multiple's low bits, the sine's `KSin`, `KCos`, `-KSin`, `-KCos`, the cosine's a
+  ; quarter turn on; within a quarter of pi, the polynomials of `x` or `x` itself.
+  (let 0 odd i64x2 (bin eq i64x2 (bin and i64x2 (local n) (i64x2 1)) (i64x2 1)))
+  (let 0 sin f64x2 (vec select f64x2 (local odd) (local kc) (local sine)))
+  (let 0 cos f64x2 (vec select f64x2 (local odd) (local sine) (local kc)))
+  (set 0 (local sin) (vec select f64x2 (bin eq i64x2 (bin and i64x2 (local n) (i64x2 2)) (i64x2 2)) (neg f64x2 (local sin)) (local sin)))
+  (set 0 (local cos) (vec select f64x2 (bin eq i64x2 (bin and i64x2 (bin add i64x2 (local n) (i64x2 1)) (i64x2 2)) (i64x2 2)) (neg f64x2 (local cos)) (local cos)))
+  (set 0 (local sin) (vec select f64x2 (local small) (vec select f64x2 (bin lt i64x2 (local ix) (i64x2 1045430272)) (local a) (local near)) (local sin)))
+  (set 0 (local cos) (vec select f64x2 (local small) (vec select f64x2 (bin lt i64x2 (local ix) (i64x2 1044816030)) (f64x2 0x3ff0000000000000) (local kc)) (local cos)))
+  (let 0 none f64x2 (bin sub f64x2 (local x) (local x)))
+  (set 0 (local sin) (vec select f64x2 (local nan) (local none) (local sin)))
+  (set 0 (local cos) (vec select f64x2 (local nan) (local none) (local cos)))
+  (return 0 (new musl_turned (S0 (vec get.0 f64x2 (local sin))) (S1 (vec get.1 f64x2 (local sin))) (C0 (vec get.0 f64x2 (local cos))) (C1 (vec get.1 f64x2 (local cos))))))

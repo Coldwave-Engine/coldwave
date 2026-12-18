@@ -1,0 +1,28 @@
+# The frame is 320 by 180, y up. Pictures whose sides are no whole number of 4 pixels, each
+# held in whole blocks: what is drawn stops at the picture's own edge.
+
+# 30 by 18, at its own size and four times as large: its right and bottom edges are its own.
+[odd]
+Transform = { x = 40, y = 150 }
+Sprite = { image = "art/odd.png", layer = 1 }
+
+[odd_large]
+Transform = { x = 80, y = 80 }
+Sprite = { image = "art/odd.png", w = 120, h = 72, layer = 1 }
+
+# Its right half alone, mirrored.
+[odd_part]
+Transform = { x = 110, y = 150 }
+Sprite = { image = "art/odd.png", src_x = 15, src_w = 15, w = 60, h = 36, flip_x = true, layer = 1 }
+
+# A tileset of 50 by 18: three tiles of 16 by 18, counted on the picture's own size.
+[ground]
+Transform = { x = 160, y = 10 }
+Tilemap = { image = "art/tiles.png", tile = 16, tile_h = 18, legend = "abc", rows = "a.c.b\nabcab\n", layer = 1 }
+
+# 64 by 18, repeated along the side that is whole blocks, which is the only side a
+# `Repeat` may run past (E0557 for the other); the script scrolls it.
+[belt]
+Transform = { x = 240, y = 120 }
+Sprite = { image = "art/belt.png", w = 144, h = 36, src_w = 144, layer = 1 }
+Repeat = {}

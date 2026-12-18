@@ -1,0 +1,48 @@
+//! Multiplayer by rollback on recorded inputs: see `docs/multiplayer.md`.
+//!
+//! [`Rollback`] is the core, with no network (`rollback.rs`); `peer.rs` plays it with
+//! other peers over UDP (`link.rs`, `wire.rs`), and `parts.rs` says where two worlds
+//! differ. The protocol's `net.` commands are `commands.rs`.
+
+#[cfg(feature = "protocol")]
+mod blame;
+#[cfg(feature = "protocol")]
+mod commands;
+mod gone;
+mod join;
+mod link;
+mod live;
+mod menu;
+mod parts;
+mod peer;
+mod rollback;
+mod wire;
+
+#[cfg(feature = "protocol")]
+pub(crate) use commands::*;
+pub use live::{NetHands, NetReport};
+pub(crate) use menu::Menu;
+pub use rollback::{Counters, Rollback, MOST_WINDOW};
+
+use crate::error::RemoteError;
+use crate::session::Session;
+pub(crate) use peer::{files_hash, Net};
+
+/// A refusal of multiplayer's own, `E0540` to `E0549` and `E0565` to `E0569`.
+pub(crate) fn refused(code: &'static str, problem: String) -> RemoteError {
+    RemoteError::Net { code, problem }
+}
+
+impl Session {
+    /// Reads the recording the project keeps in a file of its own, when it is not read.
+    pub(crate) fn read_recording(&mut self) -> Result<(), RemoteError> {
+        if let Some(file) = self.game.recording_file.clone() {
+            let text = self.source.read(&file)?;
+            self.take_recording(&file, &text, true)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests;

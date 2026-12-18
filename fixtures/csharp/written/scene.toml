@@ -1,0 +1,9 @@
+[board]
+Transform = { x = 4.0, y = 4.0 }
+Text = { text = "STEP 0" }
+Tally = {}
+[bare]
+Transform = { x = 10.0, y = 8.0 }
+[mote_0]
+Transform = { x = 20.0, y = 8.0 }
+Mote = { seen = 1.0 }

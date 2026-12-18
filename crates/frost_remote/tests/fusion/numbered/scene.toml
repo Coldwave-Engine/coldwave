@@ -1,0 +1,3 @@
+[mote_0]
+Transform = { x = 10.0, y = 8.0 }
+Mote = { seen = 1.0 }

@@ -1,0 +1,26 @@
+# Fill: a frame that takes the shape of the screen it is played on (`fit = "fill"`), its
+# height kept and its width grown to the screen's, with its interface anchored to the
+# frame's edges. A square runs from side to side of whatever width the frame has, and a
+# label is held to the top right corner. phone.toml plays the same game at a phone's
+# shape (its recording says the frame it was made in), held to its own checksum.
+#
+#   frost run --headless --steps 120 --state fixtures/fill/game.toml
+
+scene = "scene.toml"
+scripts = ["fill.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "letterbox", step = 120 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 120, checksum = "fd19a09f8afa221f", engine = "0.0.1 r215" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+fit = "fill"
+
+[input]
+actions = ["go"]
+recording = [{ steps = 120 }]

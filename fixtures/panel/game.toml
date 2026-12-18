@@ -1,0 +1,19 @@
+# Slice, YSort and Scale: the fixture for one small frame drawn as panels of any size,
+# for figures seen from above, where the one standing lower is in front, and for things
+# drawn larger, smaller or mirrored.
+#
+#   frost run --headless --steps 60 --shot panel.png fixtures/panel/game.toml
+
+scene = "scene.toml"
+scripts = ["walk.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "start", step = 0 }, { name = "passed", step = 60 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 60, checksum = "09f558e500d0e3bc" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c

@@ -1,0 +1,45 @@
+# region window
+# The window: its picture is not drawn, but cuts where its alpha is half or more. What is
+# under it (`Parent`) is seen there and nowhere else.
+[window]
+Transform = { x = 52.3, y = 45.4 }
+Sprite = { image = "window.png", layer = 1 }
+Scale = { x = 2.5, y = 2.5 }
+Mask = {}
+
+[sea]
+Parent = { of = "window" }
+Transform = { x = 0, y = 0 }
+Rect = { w = 24, h = 24, color = 0x2a6fb0, layer = 1 }
+
+[fish]
+Parent = { of = "window" }
+Transform = { x = -14, y = 1 }
+Rect = { w = 4, h = 2, color = 0xf2a03c, layer = 2 }
+# endregion
+
+# region rim
+# The window's frame, round it and under no mask.
+[rim]
+Transform = { x = 52, y = 45 }
+Shape = { kind = "ring", w = 72, h = 72, width = 3, color = 0x9aa0b4, layer = 3 }
+# endregion
+
+# region cards
+# Three cards in one layer, made first to last and drawn by their `Order`: the last made
+# lowest.
+[ace]
+Transform = { x = 112, y = 50 }
+Rect = { w = 20, h = 28, color = 0xd8423c, layer = 1 }
+Order = { at = 3 }
+
+[king]
+Transform = { x = 120, y = 46 }
+Rect = { w = 20, h = 28, color = 0xf2c230, layer = 1 }
+Order = { at = 2 }
+
+[queen]
+Transform = { x = 128, y = 42 }
+Rect = { w = 20, h = 28, color = 0x3c5ad8, layer = 1 }
+Order = { at = 1 }
+# endregion

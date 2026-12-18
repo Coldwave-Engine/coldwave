@@ -1,0 +1,18 @@
+# What a script does as a scene starts (`scenes.cs`, README.md). Fusion has it whole. The
+# tests hold its run to `frost run`'s on every route.
+#
+#   frost run --headless --steps 120 --state fixtures/csharp/scenes/game.toml
+scene = "first.toml"
+scenes = ["second.toml"]
+scripts = ["scenes.cs"]
+seed = 43
+replay = { steps = 120, checksum = "0d1feaeb4035a8c9", engine = "0.0.1 r470" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [17, "2bcaf20300557ede"], [34, "29846f29dea52d96"], [51, "c98c5097595e8dfc"],
+    [68, "b100a9b17859c94e"], [85, "068d83a108c0c220"], [102, "8cf6995dc1cb7314"],
+    [119, "ad0e8222112cb0af"],
+]
+[components]
+Mark = { n = 0.0 }

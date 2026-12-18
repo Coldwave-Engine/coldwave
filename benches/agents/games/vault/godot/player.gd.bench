@@ -1,0 +1,12 @@
+extends CharacterBody3D
+## The player walks on the floor at 3 m a second, kept inside the room.
+
+const SPEED := 3.0
+
+
+func _physics_process(_delta: float) -> void:
+	var dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	velocity = Vector3(dir.x, 0, dir.y) * SPEED
+	move_and_slide()
+	position.x = clampf(position.x, -2.5, 7.5)
+	position.z = clampf(position.z, -3.5, 3.5)

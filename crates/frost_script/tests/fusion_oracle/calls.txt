@@ -1,0 +1,136 @@
+call 1 line 0 [] "hero" back 0 room 0
+call 2 line 0 [3 1] "Body" back 0 room 0
+call 3 line 0 [3 1] "Body" "x" back 0 room 0
+call 4 line 33 [3 1 0 4.210367746201974 0 0 0 0 0 0 0 0 0 1] "Body" "x" "" back 0 room 0
+call 3 line 0 [3 1] "Flag" "on" back 0 room 0
+call 4 line 35 [3 1 1 0 0 0 0 0 0 0 0 0 0 1] "Flag" "on" "" back 0 room 0
+call 4 line 36 [3 1 2 0 0 0 0 0 0 0 0 0 0 1] "Text" "text" "SCORE" back 0 room 0
+call 5 line 37 [] "shot" "Body" "Flag" back 0 room 0
+call 5 line 38 [] "" "Body" back 0 room 0
+call 7 line 39 [3 1 -1] "fired" "" back 0 room 0
+call 7 line 40 [3 1 0 2.5] "scored" "" back 0 room 0
+call 7 line 41 [0 0 1 1] "armed" "" back 0 room 0
+call 7 line 42 [3 1 2] "said" "hello" back 0 room 0
+call 6 line 43 [4 2]  back 0 room 0
+call 10 line 0 []  back 0 room 0
+call 10 line 0 [1 6]  back 0 room 0
+call 10 line 0 [2 2 4]  back 0 room 0
+call 52 line 45 [3 1 3]  back 0 room 0
+call 23 line 46 [3 1 4 0.5 0 1 1.5] "Body" "x" "linear" "" "landed" back 0 room 0
+call 23 line 47 [3 1 2 1] "Body" "vx" "linear" "" "" back 0 room 0
+call 69 line 48 [0 0 2 1] "ring" back 0 room 0
+call 70 line 49 [3 1] "run" back 0 room 0
+call 70 line 50 [3 1 1 0.25] "walk" back 0 room 0
+call 33 line 51 [3 1 1 2 3 0 0 0 1]  back 0 room 0
+call 26 line 0 [3 1]  back 0 room 0
+call 58 line 0 [3 1] "hand" back 0 room 0
+call 11 line 0 [] "move_x" back 0 room 0
+call 11 line 0 [1] "move_x" back 0 room 0
+call 12 line 0 [] "fire" back 0 room 0
+call 65 line 0 [0 1]  back 0 room 0
+call 66 line 0 []  back 0 room 0
+call 65 line 0 []  back 0 room 0
+call 25 line 0 [] "jump" back 0 room 0
+call 13 line 0 [1 1] "sounds/hit.wav" back 0 room 0
+call 13 line 0 [0.5 1.5 0.1 3 1 0 0 1 2] "sounds/hit.wav" back 0 room 0
+call 13 line 0 [1 1 0 0 0 1 2] "sounds/hit.wav" back 0 room 0
+call 14 line 0 [0.75]  back 0 room 0
+call 15 line 0 [0.5]  back 0 room 0
+call 91 line 0 [1]  back 0 room 0
+call 16 line 0 [1 2] "music/theme.ogg" back 0 room 0
+call 20 line 0 [0.5 1] "" back 0 room 0
+call 18 line 0 [] "" back 0 room 0
+call 19 line 0 [] "" back 0 room 0
+call 17 line 0 [0.5] "" back 0 room 0
+call 61 line 0 [2 3.5]  back 0 room 0
+call 62 line 68 [1 2]  back 0 room 0
+call 24 line 0 []  back 0 room 0
+call 73 line 0 []  back 0 room 0
+call 74 line 71 [1056816]  back 0 room 0
+call 59 line 0 [3 1 2 0.25 3.5]  back 0 room 0
+call 60 line 0 [3 1 3 1.25]  back 0 room 0
+call 35 line 0 [2 0 0 4 3 0 0 65535]  back 0 room 0
+call 35 line 0 [3 0 0 0 0.75 4 2.25 3 3 1]  back 0 room 0
+call 4 line 76 [0 3 0 16 0 0 0 0 0 0 0 0 0 1] "Body" "x" "" back 0 room 0
+math 15 8 0
+math 13 100 0
+step 1: turns 1 hero 3 1 drawn 3 x 84.11650085449219 87.61650085449219 91.11650085449219 94.61650085449219 98.11650085449219
+call 1 line 0 [] "hero" back 0 room 0
+call 2 line 0 [3 1] "Body" back 0 room 0
+call 3 line 0 [3 1] "Body" "x" back 0 room 0
+call 4 line 33 [3 1 0 4.22732435670642 0 0 0 0 0 0 0 0 0 1] "Body" "x" "" back 0 room 0
+call 3 line 0 [3 1] "Flag" "on" back 0 room 0
+call 4 line 35 [3 1 1 0 0 0 0 0 0 0 0 0 0 1] "Flag" "on" "" back 0 room 0
+call 4 line 36 [3 1 2 0 0 0 0 0 0 0 0 0 0 1] "Text" "text" "SCORE" back 0 room 0
+call 5 line 37 [] "shot" "Body" "Flag" back 0 room 0
+call 5 line 38 [] "" "Body" back 0 room 0
+call 7 line 39 [3 1 -1] "fired" "" back 0 room 0
+call 7 line 40 [3 1 0 2.5] "scored" "" back 0 room 0
+call 7 line 41 [0 0 1 1] "armed" "" back 0 room 0
+call 7 line 42 [3 1 2] "said" "hello" back 0 room 0
+call 6 line 43 [4 2]  back 0 room 0
+call 10 line 0 []  back 0 room 0
+call 10 line 0 [1 6]  back 0 room 0
+call 10 line 0 [2 2 4]  back 0 room 0
+call 52 line 45 [3 1 3]  back 0 room 0
+call 23 line 46 [3 1 4 0.5 0 1 1.5] "Body" "x" "linear" "" "landed" back 0 room 0
+call 23 line 47 [3 1 2 1] "Body" "vx" "linear" "" "" back 0 room 0
+call 69 line 48 [0 0 2 1] "ring" back 0 room 0
+step 2 stop 48: turns 2 hero 3 1 drawn 6 x 84.11650085449219 87.61650085449219 91.11650085449219 94.61650085449219 98.11650085449219
+call 1 line 0 [] "hero" back 0 room 0
+call 2 line 0 [3 1] "Body" back 0 room 0
+call 3 line 0 [3 1] "Body" "x" back 0 room 0
+call 4 line 33 [3 1 0 4.035280002014967 0 0 0 0 0 0 0 0 0 1] "Body" "x" "" back 0 room 0
+call 3 line 0 [3 1] "Flag" "on" back 0 room 0
+call 4 line 35 [3 1 1 0 0 0 0 0 0 0 0 0 0 1] "Flag" "on" "" back 0 room 0
+call 4 line 36 [3 1 2 0 0 0 0 0 0 0 0 0 0 1] "Text" "text" "SCORE" back 0 room 0
+call 5 line 37 [] "shot" "Body" "Flag" back 0 room 0
+call 5 line 38 [] "" "Body" back 0 room 0
+call 7 line 39 [3 1 -1] "fired" "" back 0 room 0
+call 7 line 40 [3 1 0 2.5] "scored" "" back 0 room 0
+call 7 line 41 [0 0 1 1] "armed" "" back 0 room 0
+call 7 line 42 [3 1 2] "said" "hello" back 0 room 0
+call 6 line 43 [4 2]  back 0 room 0
+call 10 line 0 []  back 0 room 0
+call 10 line 0 [1 6]  back 0 room 0
+call 10 line 0 [2 2 4]  back 0 room 0
+call 52 line 45 [3 1 3]  back 0 room 0
+call 23 line 46 [3 1 4 0.5 0 1 1.5] "Body" "x" "linear" "" "landed" back 0 room 0
+call 23 line 47 [3 1 2 1] "Body" "vx" "linear" "" "" back 0 room 0
+call 69 line 48 [0 0 2 1] "ring" back 0 room 0
+call 70 line 49 [3 1] "run" back 0 room 0
+call 70 line 50 [3 1 1 0.25] "walk" back 0 room 0
+call 33 line 51 [3 1 1 2 3 0 0 0 1]  back 0 room 0
+call 26 line 0 [3 1]  back 0 room 0
+call 58 line 0 [3 1] "hand" back 0 room 0
+call 11 line 0 [] "move_x" back 0 room 0
+call 11 line 0 [1] "move_x" back 0 room 0
+call 12 line 0 [] "fire" back 0 room 0
+call 65 line 0 [0 1]  back 0 room 0
+call 66 line 0 []  back 0 room 0
+call 65 line 0 []  back 0 room 0
+call 25 line 0 [] "jump" back 0 room 0
+call 13 line 0 [1 1] "sounds/hit.wav" back 0 room 0
+call 13 line 0 [0.5 1.5 0.1 3 1 0 0 1 2] "sounds/hit.wav" back 0 room 0
+call 13 line 0 [1 1 0 0 0 1 2] "sounds/hit.wav" back 0 room 0
+call 14 line 0 [0.75]  back 0 room 0
+call 15 line 0 [0.5]  back 0 room 0
+call 91 line 0 [1]  back 0 room 0
+call 16 line 0 [1 2] "music/theme.ogg" back 0 room 0
+call 20 line 0 [0.5 1] "" back 0 room 0
+call 18 line 0 [] "" back 0 room 0
+call 19 line 0 [] "" back 0 room 0
+call 17 line 0 [0.5] "" back 0 room 0
+call 61 line 0 [2 3.5]  back 0 room 0
+call 62 line 68 [1 2]  back 0 room 0
+call 24 line 0 []  back 0 room 0
+call 73 line 0 []  back 0 room 0
+call 74 line 71 [1056816]  back 0 room 0
+call 59 line 0 [3 1 2 0.25 3.5]  back 0 room 0
+call 60 line 0 [3 1 3 1.25]  back 0 room 0
+call 35 line 0 [2 0 0 4 3 0 0 65535]  back 0 room 0
+call 35 line 0 [3 0 0 0 0.75 4 2.25 3 3 1]  back 0 room 0
+call 4 line 76 [0 3 0 16 0 0 0 0 0 0 0 0 0 1] "Body" "x" "" back 0 room 0
+math 15 8 0
+math 13 100 0
+step 3: turns 3 hero 3 1 drawn 9 x 168.23300170898438 174.23300170898438 180.23300170898438 186.23300170898438 192.23300170898438

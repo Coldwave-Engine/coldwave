@@ -1,0 +1,1110 @@
+#!/usr/bin/env bash
+# The gate. There is no hosted CI: a change is checked on the machine it was made on, by
+# this script, which the git hooks in .githooks/ call and anyone can run by hand.
+#
+#   scripts/verify fast      what pre-commit runs: seconds, builds nothing
+#   scripts/verify quick [PATH...]  the inner loop while editing: the tests of the crates
+#                            the files are in (the uncommitted ones when none is named),
+#                            a time for each step; not those of what is built from them,
+#                            and no player exported (said; the push runs them)
+#   scripts/verify changed   the quick loop while working: fast, clippy and the tests the
+#                            uncommitted and unpushed changes reach, but those that
+#                            export a player (said; the push runs them)
+#   scripts/verify land      before a push, after a rebase: every check of the push that
+#                            compiles, lints, documents or reads text, and no test suite
+#   scripts/verify push      what pre-push runs: what the pushed change can reach
+#   scripts/verify stage NAME  one stage of the whole gate, as the whole gate runs it (its
+#                            name as its line prints it); refused for a name this machine's
+#                            gate does not run, and failed when the stage did not run
+#   scripts/verify           everything, whatever is on record: minutes
+#
+# THE ORDER. The checks that build and read (the lints of every build, the docs, the
+# reference, the limits, the few tests that only read the shipped text) run first, all
+# of them, and each failure of theirs is told; when one failed the run ends there, before
+# the tests: a failure that costs minutes to find is not found after the half hour the
+# tests take. `land` is those checks and nothing after them: the same lines of this
+# file, so it cannot run what a push does not (`scripts/affected check` holds it, from
+# what `FROST_GATE_LIST=1` makes both print). It puts what passed on record, so the
+# push that follows does not run it again. Then the tests and the doctests run beside
+# the C# tests, the exported games, the games and the sizes, which build `frost` in a
+# folder of their own (`beside`); then what must follow the tests: same-tests, perf
+# (on the machine the tests have left) and the web tests when nextest does not run them.
+#
+# WHAT A PUSH RUNS. A branch is checked against the commit it left the remote's main at
+# (`git merge-base`): a stage, and within `tests` a test binary, is left out only when no
+# file changed since then reaches it, by the rules of `scripts/affected` (the crates that
+# changed and every crate built from them, by cargo's graph; every test whose code, or
+# code it calls, names a changed file; a change to Cargo.toml, Cargo.lock, the
+# toolchain, .cargo, .config, .githooks or scripts runs everything). A push of main is
+# checked whole. What is left out is said in capitals, with why; nothing is left out
+# silently, and `scripts/verify` with no word runs everything.
+# `scripts/affected check`, the `selection` check of every run, proves that the rules
+# cover what the tests read.
+#
+# WHAT IS ON RECORD. No push runs a stage again for a tree it is on record as passed
+# for: a run that passes writes the tree hash of what it checked, with the stages that
+# passed and those it left out and against which tree (target/gate/ of the main
+# checkout, shared by its worktrees and never committed; FROST_GATE_RECORD names
+# another file). `scripts/verify` with no word reads no record. The record is sound
+# because its key is a tree hash: the content of every tracked and new file as the run
+# found it, so a commit message, an amend or a rebase that changes no file is the same
+# key and any changed byte is another; the run looks again when it ends and writes
+# nothing if a file moved under it. A stage counts for a tree when it passed on that
+# tree, or when the rules left it out against a base tree for which it counts, or when
+# it counts for another tree from which no file that differs reaches it: nothing it
+# builds or reads differs between the two, so its answer is the other's. A landing of a
+# tree that already passed its branch's push therefore runs only what that push left
+# out and its base never passed, and of a branch picked onto a later main, only what the
+# files main gained since reach.
+# Every line of the record is kept under the machine's compilers, the environment (but a
+# session's and the runner's own variables) and the tools the code runs, and a line
+# written under another counts for nothing, said with what differs. What it takes on trust: the tests give the
+# same answer twice on the same files (a flaky test can pass once and be kept), and
+# nothing outside the tree that a test reads has changed (Chrome, the SDKs' own files,
+# the time).
+#
+# Each check prints one line with its time; what a failed check said comes after the
+# summary. Exit status 1 when one failed. Set FROST_NO_WEB=1 to leave the web tests out;
+# they are left out anyway, and said to be, when the Emscripten SDK is not on PATH.
+# Set FROST_NO_PERF=1 to leave the performance checks out. Their counts of instructions
+# (`perf`) are held at any load; their times (`perf-times`) only on a quiet machine (a one-minute load average of
+# FROST_PERF_LOAD or less, 4 unless set), because a busy machine's clock says nothing about
+# the engine, and they are said to be left out on a busy one.
+# The C# tests run when the .NET SDK is on PATH, on that SDK, and are said to be left out
+# when it is not.
+# The tests run under cargo-nextest when it is installed (a process per test, every
+# binary's tests at once, in the groups of .config/nextest.toml), the web tests among
+# them, and the doctests as a stage of their own; FROST_TESTS=cargo runs `cargo test`.
+# With FROST_CHANGED_FROM=REV (a landing passes the main it lands on) any run
+# is checked against REV by the same rules, in place of the merge base.
+# Run on macOS arm64. Linux arm64 and x86-64 were tested by hand (CONTRIBUTING.md,
+# "Linux"); Windows never; no run of this script on them is on record.
+
+set -u
+cd "$(dirname "$0")/.."
+mode="${1:-full}"
+asked="$mode" only=
+case "$mode" in
+    fast | full | push | changed | land | quick) ;;
+    stage)
+        # ONE STAGE. The whole gate, every check but the one named left out (`check`,
+        # `check_aside` and `skip` pass over the others), so the stage runs with the
+        # gate's own functions, variables and order, and goes on record by the same rule.
+        # The names are those the whole gate lists on this machine (FROST_GATE_LIST=1).
+        only="${2:-}"
+        names="$(FROST_GATE_LIST=1 scripts/verify | sed -n 's/^would run \([^:]*\):.*/\1/p')"
+        if [ -z "$only" ] || ! grep -qxF -e "$only" <<<"$names"; then
+            echo "scripts/verify stage: no stage '$only' in this machine's gate; its stages: $(echo $names)" >&2
+            exit 2
+        fi
+        mode=full asked="stage $only"
+        ;;
+    *)
+        echo "scripts/verify: no mode '$mode': fast, quick, changed, land, push, stage NAME, or nothing for everything" >&2
+        exit 2
+        ;;
+esac
+began=$(date +%s)
+# THE INNER LOOP. The tests of the crates the files are in, and of the test binaries they
+# are or name (`scripts/affected quick`), run from the workspace's one build, the gate's
+# (a package built alone is another build of other features: measured, `-p frost_cli`
+# took 414 s cold and 192 s warm where the workspace's took 100). The tests of what is
+# built from them, and those that export a player, are the push's. Nothing is on record.
+if [ "$mode" = quick ]; then
+    shift
+    files=("$@")
+    [ ${#files[@]} -gt 0 ] || while IFS= read -r file; do files+=("$file"); done < <(
+        { git diff --name-only HEAD; git ls-files -o --exclude-standard; } | sort -u
+    )
+    planned="$(scripts/affected quick ${files[@]+"${files[@]}"})" || exit 2
+    eval "$planned"
+    echo "$plan_report"
+    [ -n "$plan_tests_filter" ] || exit 0
+    timed() {
+        local name="$1" started=$SECONDS status
+        shift
+        "$@"
+        status=$?
+        printf '%-7s %-6s %4ss\n' "$([ $status = 0 ] && echo ok || echo FAILED)" "$name" $((SECONDS - started))
+        return $status
+    }
+    timed build cargo nextest run --workspace --profile gate --cargo-quiet --no-run || exit 1
+    timed tests cargo nextest run --workspace --profile gate --cargo-quiet --no-tests=warn -E "$plan_tests_filter" || exit 1
+    echo "quick: in ${SECONDS}s. THE PUSH RUNS the tests of what is built from them, and those that export a player"
+    exit 0
+fi
+log="$(mktemp -d)"
+trap 'rm -rf "$log"' EXIT
+failed=()
+summary=()
+passed=()
+
+# FROST_GATE_LIST=1: nothing is run and every check that would be is printed with its
+# command (a function with its lines), whatever is on record and whatever changed.
+listing="${FROST_GATE_LIST:-}"
+listed() {
+    local name="$1" said
+    shift
+    said="$*"
+    [ "$(type -t "$1")" != function ] || said="$(declare -f "$1" | tr -s ' \n' ' ')"
+    echo "would run $name: $said"
+}
+
+check() {
+    local name="$1" started ended took status
+    [ -z "$only" ] || [ "$name" = "$only" ] || return 0
+    if [ -n "$listing" ]; then
+        listed "$@"
+        return
+    fi
+    shift
+    started=$(date +%s)
+    if "$@" >"$log/$name.out" 2>&1; then
+        status=ok
+        passed+=("$name")
+    else
+        status=FAILED
+        failed+=("$name")
+    fi
+    ended=$(date +%s)
+    took=$((ended - started))
+    echo "$took" >"$log/$name.took"
+    summary+=("$(printf '%-7s %-12s %4ss' "$status" "$name" "$took")")
+    printf '%-7s %-12s %4ss\n' "$status" "$name" "$took"
+}
+
+# A check run beside the checks that follow it: `gather` waits for it and tells it. cargo's
+# builds take turns at a build folder; what runs beside must not build `frost` in the
+# folder another runs it from (see `beside`).
+aside=()
+check_aside() {
+    local name="$1"
+    [ -z "$only" ] || [ "$name" = "$only" ] || return 0
+    if [ -n "$listing" ]; then
+        listed "$@"
+        return
+    fi
+    shift
+    (
+        started=$(date +%s)
+        "$@" >"$log/$name.out" 2>&1
+        echo "$? $(($(date +%s) - started))" >"$log/$name.done"
+    ) &
+    aside+=("$name:$!")
+}
+gather() {
+    local one name status took
+    for one in ${aside[@]+"${aside[@]}"}; do
+        name="${one%%:*}"
+        wait "${one##*:}"
+        read -r status took <"$log/$name.done"
+        echo "$took" >"$log/$name.took"
+        if [ "$status" = 0 ]; then
+            status=ok
+            passed+=("$name")
+        else
+            status=FAILED
+            failed+=("$name")
+        fi
+        summary+=("$(printf '%-7s %-12s %4ss' "$status" "$name" "$took")")
+        printf '%-7s %-12s %4ss\n' "$status" "$name" "$took"
+    done
+    aside=()
+}
+
+skip() {
+    [ -z "$only" ] || [ "$1" = "$only" ] || return 0
+    summary+=("$(printf '%-7s %-12s %s' skipped "$1" "$2")")
+    printf '%-7s %-12s %s\n' skipped "$1" "$2"
+}
+
+# What this run is checked against (`base`), whether it reads the record, and what the
+# rules say of each stage (`plan_NAME`: why it runs, or nothing when no changed file
+# reaches it). See the top of this file and of scripts/affected.
+base="${FROST_CHANGED_FROM:-}" record= quick= tree= covered=" " pushed=() left_out=() before=()
+if [ "$mode" = push ]; then
+    remote="${2:-origin}" to_main= gone=0
+    # Git writes a line for each ref pushed: local ref, its commit, remote ref, its commit.
+    if [ ! -t 0 ]; then
+        while read -r _ local_sha remote_ref _; do
+            case "$local_sha" in
+                *[!0]*) pushed+=("$local_sha") ;;
+                *)
+                    gone=$((gone + 1))
+                    continue
+                    ;;
+            esac
+            [ "$remote_ref" = refs/heads/main ] && to_main=1
+        done
+    fi
+    if [ ${#pushed[@]} = 0 ] && [ $gone -gt 0 ]; then
+        echo "scripts/verify push: only a branch is taken away: nothing to check"
+        exit 0
+    fi
+    # By hand, with nothing on standard input: as a push of the branch checked out.
+    [ ${#pushed[@]} -gt 0 ] || [ "$(git symbolic-ref -q --short HEAD)" != main ] || to_main=1
+    if [ -z "$base" ] && [ -z "$to_main" ]; then
+        base="$(git merge-base HEAD "refs/remotes/$remote/main" 2>/dev/null)" || base=
+        [ -n "$base" ] || echo "== no $remote/main to compare this branch with: EVERYTHING RUNS"
+    fi
+    [ -z "$to_main" ] || [ -n "$base" ] || echo "== a push of main: EVERYTHING RUNS that this tree is not on record as passed for"
+    record=1 mode=full
+elif [ "$mode" = land ]; then
+    # As a push of the branch checked out, by hand.
+    record=1
+    if [ -z "$base" ] && [ "$(git symbolic-ref -q --short HEAD)" != main ]; then
+        base="$(git merge-base HEAD refs/remotes/origin/main 2>/dev/null)" || base=
+        [ -n "$base" ] || echo "== no origin/main to compare this branch with: EVERYTHING RUNS"
+    fi
+elif [ "$mode" = changed ]; then
+    record=1 quick=1
+    if [ -z "$base" ]; then
+        upstream="$(git rev-parse -q --verify '@{upstream}' 2>/dev/null)" || upstream=
+        base="$(git merge-base HEAD "${upstream:-refs/remotes/origin/main}" 2>/dev/null)" || base=HEAD
+    fi
+fi
+[ -z "$listing" ] || base= record=
+if [ "$mode" != fast ]; then
+    if [ -n "$base" ]; then
+        git rev-parse -q --verify "$base^{commit}" >/dev/null || {
+            echo "scripts/verify: $base is not a commit (FROST_CHANGED_FROM)" >&2
+            exit 2
+        }
+        planned="$(scripts/affected plan "$base" ${quick:+--quick})" || exit 2
+        eval "$planned"
+        echo "$plan_report"
+        base_tree="$(git rev-parse "$base^{tree}")"
+    fi
+    tree="$(scripts/affected tree)" || exit 2
+    if [ -n "$record" ]; then
+        covered=" $(scripts/affected covered "$tree") "
+        # The tests with the web tests among them are the tests without, and the web's.
+        [[ "$covered" != *" tests "* ]] || covered+="tests-noweb web "
+        # The limits are what the budgets hold without the sizes; a record from before
+        # the stage had its name calls it `budgets-nosizes`.
+        [[ "$covered" != *" budgets "* ]] && [[ "$covered" != *" budgets-nosizes "* ]] || covered+="limits "
+        # The tests that read the shipped text are among the tests.
+        [[ "$covered" != *" tests-noweb "* ]] || covered+="texts "
+    fi
+    for sha in ${pushed[@]+"${pushed[@]}"}; do
+        [ "$(git rev-parse "$sha^{tree}")" = "$tree" ] ||
+            echo "== NOTE: THE GATE CHECKS THIS CHECKOUT AS IT STANDS (tree ${tree:0:12}), WHICH IS NOT COMMIT ${sha:0:12} BEING PUSHED: commit or put away what differs to check the commit itself"
+    done
+fi
+
+# Whether stage `$1` has to run (`$2`: its name in the plan, when that is another). Not
+# when this tree is on record as passed for it, and not when the rules say no changed
+# file reaches it: both are said, the second in capitals, and neither is silent.
+needs() {
+    local name="$1" var="plan_${2:-$1}" said
+    var="${var//-/_}"
+    [ -z "$listing" ] || return 0
+    if [[ "$covered" == *" $name "* ]]; then
+        before+=("$name")
+        said="$(printf '%-7s %-12s %s' passed "${2:-$1}" "BEFORE: on record as passed for this tree (${tree:0:12}), not run again")"
+    elif [ -n "$base" ] && [ -z "${!var-run}" ]; then
+        left_out+=("$name")
+        said="$(printf '%-7s %-12s %s' SKIPPED "${2:-$1}" "AFFECTED ONLY: no file changed since $(git rev-parse --short "$base") reaches it")"
+    else
+        return 0
+    fi
+    summary+=("$said")
+    echo "$said"
+    return 1
+}
+
+# Other projects' source, kept byte for byte (each folder has a VENDORED file that says
+# which release it is): its length and its authors' notes to themselves are not ours to
+# answer, so the checks below that read our own source leave these folders out.
+vendored=(':!crates/frost_physics/box2d' ':!crates/frost_physics/jolt' ':!crates/frost_physics/recast' ':!crates/frost_render/stb' ':!crates/frost_audio/stb' ':!crates/frost_assets/basis' ':!crates/frost_script/simde' ':!crates/frost_script/wasm2c')
+
+# No source file of 1,000 lines or more.
+lengths() {
+    git ls-files 'crates/**/*.rs' 'crates/**/*.c' 'crates/**/*.cpp' 'crates/**/*.wgsl' 'crates/**/*.html' 'crates/**/*.js' \
+        'crates/**/*.cs' \
+        "${vendored[@]}" |
+        xargs wc -l | awk '$2 != "total" && $1 >= 1000 { print $2 ": " $1 " lines"; bad = 1 } END { exit bad }'
+}
+
+# A crate depends only on lower layers; layer 3 crates never on each other.
+layers() {
+    cargo metadata --no-deps --format-version 1 --offline | python3 -c '
+import json, sys
+layer = {"frost_core": 0, "frost_platform": 1, "frost_profile": 1, "frost_gfx": 2, "frost_assets": 2, "frost_scene": 2,
+         "frost_script": 2, "frost_render": 3, "frost_physics": 3, "frost_audio": 3, "frost_ui": 3, "frost_anim": 3,
+         "frost_remote": 4, "frost_cli": 5, "frost_player": 5, "frost_editor": 5}
+bad = 0
+packages = json.load(sys.stdin)["packages"]
+for package in packages:
+    name = package["name"]
+    if name not in layer:
+        print(name + " has no layer: add it to DISCIPLINE.md and scripts/verify"); bad = 1; continue
+    for dep in package["dependencies"]:
+        if dep["name"] in layer and dep.get("kind") != "dev" and layer[dep["name"]] >= layer[name]:
+            print(name + " (layer %d) depends on %s (layer %d)" % (layer[name], dep["name"], layer[dep["name"]])); bad = 1
+if len(packages) > 16:
+    print("%d crates: the cap is 16" % len(packages)); bad = 1
+sys.exit(bad)'
+}
+
+# What may not be written, each with the one place it may.
+banned() {
+    local bad=0
+    if git grep -n '\.display()' -- 'crates/*/src/*'; then echo 'a path becomes text through frost_platform::slashed only'; bad=1; fi
+    # frost_gfx/src/iosurface.rs is the one exception, the maintainers' of 7 Dec 2026
+    # (DISCIPLINE.md): the pictures an editor shows are macOS's IOSurfaces, made by Metal.
+    if git grep -n 'cfg(target_os\|cfg!(target_os' -- 'crates/*/src/*' ':!crates/frost_platform/*' ':!crates/frost_gfx/src/iosurface.rs'; then echo 'target_os belongs in frost_platform (and frost_gfx/src/iosurface.rs)'; bad=1; fi
+    if git grep -n -w 'TODO\|FIXME\|XXX' -- crates scripts .githooks ':!scripts/verify' "${vendored[@]}"; then echo 'no TODO without an issue: do it or leave it out'; bad=1; fi
+    return $bad
+}
+
+web() {
+    FROST_WEB_TESTS=1 cargo test -q -p frost_cli --test web --test web_node -- --test-threads=1
+}
+
+# Every test but the doctests; the web tests too when `web_inside` is set (nextest only).
+# Under a plan, nextest runs the tests the plan's filter names (every binary is still
+# built, as one workspace with its features as ever, so a test is the same test), less the
+# test binaries on record as passed on these inputs (`kept_filter`, said before the run).
+# A run that reads the record puts on it each test binary that ran whole and passed
+# (`scripts/affected record-tests`), whatever became of the others.
+tests() {
+    local filter="${plan_tests_filter:-}" web=() status junit="${CARGO_TARGET_DIR:-target}/nextest/gate/junit.xml"
+    [ -z "${kept_filter:-}" ] || filter="${filter:+($filter) and }not ($kept_filter)"
+    local args=(--workspace --profile gate --cargo-quiet)
+    [ -z "$filter" ] || args+=(-E "$filter")
+    [ -z "${web_inside:-}" ] || web=(FROST_WEB_TESTS=1)
+    if [ -z "$nextest" ]; then
+        cargo test -q --workspace
+        return
+    fi
+    touch "$log/tests.began"
+    env ${web[@]+"${web[@]}"} cargo nextest run "${args[@]}" ${filter:+--no-tests=warn}
+    status=$?
+    if [ -n "$record" ] && [ -n "$tree" ] && [ "$junit" -nt "$log/tests.began" ] &&
+        env ${web[@]+"${web[@]}"} cargo nextest list "${args[@]}" --message-format json >"$log/tests.list" 2>/dev/null; then
+        env ${web[@]+"${web[@]}"} scripts/affected record-tests "$tree" "$junit" "$log/tests.list"
+    fi
+    return $status
+}
+
+# The player as a game ships it has no protocol, and code that only the protocol reads
+# is dead there. Its smallest and its fullest build, with warnings denied. The smallest
+# is a graphics backend alone, with no renderer (a window of the background colour):
+# the features allow it, so it must build.
+player() {
+    cargo clippy -q -p frost_player --no-default-features --features wgpu -- -D warnings &&
+        cargo clippy -q -p frost_player --no-default-features --features wgpu,render -- -D warnings &&
+        cargo clippy -q -p frost_player --no-default-features --features wgpu,render,3d -- -D warnings &&
+        # A game in C# with screens: no Luau at all (frost_script without its `luau`).
+        cargo clippy -q -p frost_player --no-default-features \
+            --features wgpu,render,csharp,anim,ui,screens -- -D warnings || return 1
+    # The fullest: the release's desktop players with the reader of KTX2 pictures, read from
+    # `scripts/release` (`shipped_players`), whose parts frost_cli's export/features_tests.rs
+    # holds to every feature of frost_player, so a feature added there is linted here. The
+    # 2D one without 3D drawing (`3d`), as `frost export` builds a 2D game's; the 3D one
+    # without 3D navigation (`nav3d`), which only a game with a [navigation] table adds; and
+    # with it.
+    local two three features
+    two="$(shipped_players - | awk '$1 == "desktop-ktx2" { print $2 }')"
+    three="$(shipped_players - | awk '$1 == "desktop3d-ktx2" { print $2 }')"
+    [ -n "$two" ] && [ -n "$three" ] || { echo "scripts/release lists no desktop-ktx2 or desktop3d-ktx2 player"; return 1; }
+    without() { tr , '\n' <<<"$2" | grep -vx "$1" | paste -sd , -; }
+    for features in "$(without 3d "$two")" "$(without nav3d "$three")" "$three"; do
+        echo "the fullest player: $features"
+        cargo clippy -q -p frost_player --no-default-features --features "$features" -- -D warnings || return 1
+    done
+}
+
+# The Android player, type-checked on this machine: its window (`android_window.rs`) and
+# everything under `cfg(target_os = "android")` are compiled by no other stage, so a call
+# the player makes that Android's window lacks stopped `frost export android` alone, with
+# the gate green. Needs the Rust target and the NDK's compilers (the scripts' and the
+# physics' C++ are compiled for the check).
+android_bin=
+# Why this machine cannot check the Android player, or nothing when it can (the NDK's
+# compilers are then in `android_bin`).
+android_lacks() {
+    rustup target list --installed 2>/dev/null | grep -qx aarch64-linux-android || {
+        echo "no Rust target aarch64-linux-android (rustup target add aarch64-linux-android)"
+        return
+    }
+    local sdk ndk
+    sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+    [ -d "$sdk" ] || sdk="$HOME/Android/Sdk"
+    ndk="${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/*/toolchains 2>/dev/null | sort -V | tail -1 | xargs -I{} dirname {})}"
+    android_bin="$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin 2>/dev/null | head -1)"
+    [ -x "$android_bin/aarch64-linux-android26-clang" ] ||
+        echo "no Android NDK with aarch64-linux-android26-clang (ANDROID_NDK_HOME, or the SDK's ndk folder)"
+}
+# Linted with warnings denied, the 2D and the 3D player as `scripts/release` builds them
+# (`shipped_players`): a field that only a desktop reads is dead code there.
+android() {
+    local name features
+    while read -r name features; do
+        echo "the $name player: $features"
+        CC_aarch64_linux_android="$android_bin/aarch64-linux-android26-clang" \
+            CXX_aarch64_linux_android="$android_bin/aarch64-linux-android26-clang++" \
+            AR_aarch64_linux_android="$android_bin/llvm-ar" CXXSTDLIB_aarch64_linux_android=c++_static \
+            cargo clippy -q -p frost_player --target aarch64-linux-android --no-default-features \
+            --features "$features" -- -D warnings || return 1
+    done < <(shipped_players aarch64-linux-android)
+}
+
+# Every player built for another target than this machine's, linted with warnings denied:
+# code under `cfg(target_family = "wasm")` or `cfg(target_os = "ios")`, and a feature
+# set only a browser's player has, are compiled by no other stage, so a field or a method
+# they leave unused stopped `scripts/release` and `frost export`, with the gate green. The
+# players are the release's own, read from `scripts/release` itself (one list of what
+# ships, which `frost_cli`'s export/features_tests.rs holds to every part an export asks
+# for): the web's `PLAYERS` and its KTX2 list, and `frost_gfx` with `webgpu` alone; iOS's,
+# its phone players for an iPhone. Android's are the `android` stage, by the same list.
+targets_lack=()
+# The players `scripts/release` builds for the target $1 (its `PLAYERS`, their KTX2 twins
+# and the phones'), a line each: the name, then the features. Read by scripts/release_lists.py,
+# which runs nothing of the release but its lists.
+shipped_players() {
+    python3 -I -B scripts/release_lists.py |
+        awk -v target="$1" '$4 == target && ($1 == "PLAYERS" || $1 == "KTX2_PLAYERS" || $1 == "PHONE_PLAYERS") { print $2, $3 }'
+}
+targets() {
+    local name features
+    [ ${#targets_lack[@]} = 0 ] || echo "NOT LINTED: the ${targets_lack[*]} players (no SDK or Rust target for them here)"
+    if [[ " ${targets_lack[*]:-} " != *" web "* ]]; then
+        cargo clippy -q -p frost_gfx --target wasm32-unknown-emscripten --no-default-features \
+            --features webgpu -- -D warnings || return 1
+        while read -r name features; do
+            echo "the $name player: $features"
+            cargo clippy -q -p frost_player --target wasm32-unknown-emscripten --no-default-features \
+                --features "$features" -- -D warnings || return 1
+        done < <(shipped_players wasm32-unknown-emscripten)
+    fi
+    if [[ " ${targets_lack[*]:-} " != *" ios "* ]]; then
+        while read -r name features; do
+            echo "the $name player: $features"
+            cargo clippy -q -p frost_player --target aarch64-apple-ios --no-default-features \
+                --features "$features" -- -D warnings || return 1
+        done < <(shipped_players aarch64-apple-ios)
+    fi
+}
+
+# The stress games in stress/: each still comes to its checksum. Then what budgets.toml
+# holds by instructions retired (`perf.ROW_instructions`, the rows of scripts/scoreboard
+# named in PERF_ROWS, each the median of three counts): a busy machine moves a count by a
+# few percent where it moves a time by any amount, so these are held at any load. The C#
+# rows want a `frost` with C#, built for them where the .NET SDK is on PATH and said to be
+# left out where it is not. The times are a stage of their own, `perf-times` (below), so
+# that this one goes on record on a busy machine too.
+PERF_ROWS=step_vigil_dotnet,step_vigil_fusion,draw2d_plain,draw2d_one_size,draw2d_lit,draw2d_lit_shadows,draw2d_lit_normals,sleep_coroutines_dotnet,sleep_coroutines_fusion,sleep_jobs_dotnet,sleep_jobs_fusion,load_100k,page_100k,export_desktop,tsx_cold_ui2,draw3d_street,draw3d_knights,draw3d_built,draw3d_lamps,draw3d_avenue
+perf() {
+    local dotnet=()
+    command -v dotnet >/dev/null && [ -n "$(dotnet --list-sdks 2>/dev/null)" ] && dotnet=(--build-dotnet)
+    cargo build -q --release -p frost_cli &&
+        target/release/frost test stress &&
+        FROST_SCOREBOARD_HISTORY="$log/scoreboard.jsonl" python3 -I scripts/scoreboard --rows "$PERF_ROWS" --repeat 3 \
+            --patience 0 --check --frost target/release/frost ${dotnet[@]+"${dotnet[@]}"} --out "$log/scoreboard.json"
+}
+# On a quiet machine only (a one-minute load average of FROST_PERF_LOAD or less, 4 unless
+# set), each stress game's step and draw in milliseconds against its `perf.NAME_step_ms` and
+# `perf.NAME_draw_ms` keys. On a busy one it says NOT HELD, builds nothing, and so is never
+# put on record: the next quiet run holds them.
+perf_times() {
+    if awk -v now="$(load_now)" -v most="${FROST_PERF_LOAD:-4}" 'BEGIN { exit !(now + 0 <= most + 0) }'; then
+        cargo build -q --release -p frost_cli && target/release/frost bench --check stress
+    else
+        echo "NOT HELD: the stress games' times (frost bench --check stress): the load average is $(load_now), above ${FROST_PERF_LOAD:-4}: a busy machine's clock says nothing about the engine"
+    fi
+}
+# On macOS a debug build keeps the object files of each compile beside what it made, in
+# target/debug/deps: a program's line tables stay in them (cargo's split-debuginfo
+# "unpacked"). An incremental compile names them anew each time and nothing takes the old
+# names away: the main checkout's deps folder held 1,053,152, and each rustc reads that
+# folder whole (an empty crate compiled in 15.6 s against it, at a load of 40, and in
+# 0.45 s against an empty one). Before a run builds, the objects no program names are
+# taken away (`nm`; a library's programs name the rlib's own copies), holding cargo's
+# own lock on the folder, so that no compile is under way; when a build holds it, the
+# folder is left for the next run. Our crates now build with no debug info (Cargo.toml),
+# so no compile leaves one: this takes away what builds before that left.
+tidy() {
+    python3 -I - target/debug <<'PY'
+import fcntl, os, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+
+folder = os.path.join(sys.argv[1], "deps")
+try:
+    lock = open(os.path.join(sys.argv[1], ".cargo-lock"), "a")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    objects = {}
+    for entry in os.scandir(folder):
+        if entry.name.endswith(".rcgu.o"):
+            objects.setdefault(entry.name.split(".", 1)[0], []).append(entry.name)
+except OSError:
+    sys.exit()
+
+
+def tidy(made):
+    named = set()
+    if os.path.exists(os.path.join(folder, made)):
+        # The objects of one compile alone (the name's last part before `.rcgu.o` is the
+        # compile's) are the program's own.
+        if len({name.split(".")[-3] for name in objects[made]}) == 1:
+            return
+        said = subprocess.run(["nm", "-ap", os.path.join(folder, made)], capture_output=True, text=True)
+        if said.returncode != 0:
+            return
+        named = {os.path.basename(line.rsplit(" ", 1)[-1]) for line in said.stdout.split("\n") if " OSO " in line}
+    for name in objects[made]:
+        if name not in named:
+            try:
+                os.remove(os.path.join(folder, name))
+            except OSError:
+                pass
+
+
+with ThreadPoolExecutor(8) as pool:
+    list(pool.map(tidy, objects))
+PY
+}
+
+load_now() {
+    uptime | sed -e 's/.*load averages\{0,1\}: *//' -e 's/[ ,].*//'
+}
+
+# The size budgets as a game ships: the empty game exported for a desktop and for the
+# web and held to budgets.toml, and a game with a script (fixtures/2d) printed beside it,
+# held to nothing, because the empty game's player has no Luau in it. It runs beside the
+# web tests, on the same players: a kind of player that one builds for this source the
+# other finds built (each build folder of a kind builds one at a time). An unchanged source
+# costs seconds.
+#
+# With the .NET SDK on PATH the smallest game in C# (fixtures/csharp/again) is exported for
+# the web too and its download (the larger of WebGPU's and WebGL2's, with gzip) held to
+# budgets.toml's `web_csharp_game_gzip_mb`, the maintainers' 4.25 MB of 9 Dec 2026 (4.0 before):
+# compiled ahead of time when .NET's tools for WebAssembly are where the export looks
+# (frost's cache, the SDK's workload, FROST_CSHARP_AOT_PACKS), interpreted otherwise; the
+# stage's log says which.
+sizes() {
+    local out=target/sizes frost=("${run_frost[@]}" --) csharp=()
+    rm -rf "$out" && mkdir -p "$out" || return 1
+    if command -v dotnet >/dev/null; then
+        frost=("${run_frost[@]}" --features dotnet --)
+        "${frost[@]}" export web fixtures/csharp/again/game.toml --out "$out/csharp-web" 2>"$out/csharp-web.log" ||
+            { cat "$out/csharp-web.log"; return 1; }
+        grep -m1 '^C# beside the web player' "$out/csharp-web.log"
+        csharp=(--csharp-web "$out/csharp-web")
+    fi
+    "${frost[@]}" export desktop fixtures/empty/scene.toml --out "$out/empty-desktop" &&
+        "${frost[@]}" export web fixtures/empty/scene.toml --out "$out/empty-web" &&
+        "${frost[@]}" export desktop fixtures/2d/game.toml --out "$out/script-desktop" &&
+        "${frost[@]}" export web fixtures/2d/game.toml --out "$out/script-web" &&
+        "${frost[@]}" budgets --native "$out/empty-desktop" --web "$out/empty-web" \
+            --scripted-native "$out/script-desktop" --scripted-web "$out/script-web" ${csharp[@]+"${csharp[@]}"}
+}
+
+# C# scripts are in no build a person is given (the `dotnet` feature is off), so `tests`
+# never builds them: without this a change that breaks them passes. On the .NET SDK the
+# machine has; what the scripts compile to goes under target/, not into the person's cache,
+# and a game's scripts compiled ahead of time, Fusion's trees and its machine code are kept
+# there by everything they are made from (crates/frost_script/src/csharp/kept.rs): a game
+# whose scripts and the engine's C# did not change is not compiled again.
+# `test` and `restore` play every fixture, and a `frost` with C# also plays fixtures/csharp:
+# they are run here too, or a C# fixture with no recorded run fails them unseen.
+# The tests are built once and run in lanes at once, each running test binaries of that one
+# build: a lane for each binary that takes a minute or more (the two that play every
+# fixture, the two that export a player with C# compiled ahead of time, Fusion's oracle),
+# and one for the rest; a last lane builds and runs Fusion native's, of other features and
+# no `frost`. The binaries of a lane run one after another: with three lanes the rest's
+# took 199 s and the two that export 163 s, at loads of 90 to 205, where alone each binary
+# took 111 s at most. A lane runs the binaries the build listed, from their package's
+# folder as `cargo test` does, and never `cargo test` itself: every cargo that builds
+# frost_cli's tests puts `frost` at $beside/debug/frost anew though it compiled nothing
+# (see `beside`), removing it first, so a lane's cargo starting while another's tests
+# ran left them no `frost` for a moment, and a `frost` starting .NET then, which looks
+# up its own program, was refused ("the .NET runtime did not start (0x80008089)"). The
+# lanes hold nothing else in common that the tests of one binary, which run at once as it
+# is, do not already share (the cook cache is by content, a script's compile folder is
+# taken by one `frost` at a time, a player's build folder by one export at a time).
+# A test that skips is not passed silently: every binary shows what its tests printed, and
+# each line that says SKIPPED or skipped is counted, with why, on the stage's summary line.
+# One that left a player, an export, a page or a picture untested fails the stage; one asked
+# for by a variable the gate never sets (an outside game, `FROST_CSHARP_GAME`; a window,
+# `FROST_WINDOW_TESTS`) is counted apart.
+# The C# web tests (`web_csharp`) run for real, in a lane of their own, one at a time
+# (measured on 15 Dec 2026: the stage took 40 minutes at a load of 24 to 50, its web lane
+# 2,382 s with a cold cache of compiled pages; 7.5 minutes without it): the Emscripten SDK,
+# Chrome, .NET's packages for a browser and its tools that compile ahead of time for
+# WebAssembly ([`csharp_web_packages`]) are required, and `FROST_CSHARP_WEB_REQUIRED=1`
+# makes a test that would skip fail. With FROST_NO_WEB=1 they are left out, said.
+csharp() {
+    local lanes=() lane held=0 count=0
+    local cache="$csharp_cache" lane_env=() lane_args=() packages
+    if [ -n "${FROST_NO_WEB:-}" ]; then
+        echo "NOT RUN: the C# web tests (web_csharp): FROST_NO_WEB is set" | tee "$log/csharp.skips"
+    elif [ -z "$web_on" ]; then
+        echo "the C# web tests (web_csharp) need the Emscripten SDK: emcc is not on PATH (FROST_NO_WEB=1 leaves them out, said)"
+        return 1
+    else
+        packages="$(csharp_web_packages "$cache")" || { echo "$packages"; return 1; }
+    fi
+    csharp_build || return 1
+    # A lane: the test binaries of the targets named, as the build listed them.
+    csharp_lane() {
+        count=$((count + 1))
+        local listed
+        listed=$(csharp_programs "$@") || return 1
+        {
+            local folder program failed=0
+            while IFS=$'\t' read -r folder program; do
+                (cd "$folder" && env FROST_CACHE="$cache" ${lane_env[@]+"${lane_env[@]}"} "$program" -q --show-output ${lane_args[@]+"${lane_args[@]}"}) || failed=1
+            done <<<"$listed"
+            exit $failed
+        } >"$log/csharp.lane$count" 2>&1 &
+        lanes+=($!)
+    }
+    csharp_lane test
+    csharp_lane restore
+    csharp_lane csharp_aot
+    csharp_lane fusion_native fusion_many
+    csharp_lane fusion
+    # The debugger's test that needs netcoredbg is the stage `csharp-dap`'s, after this one.
+    lane_args=(--skip "$csharp_dap_test")
+    csharp_lane csharp csharp_library csharp_kit csharp_names csharp_api csharp_one_nan dap frost_script
+    lane_args=()
+    if [ -n "${packages:-}" ]; then
+        lane_env=(FROST_WEB_TESTS=1 FROST_CSHARP_AOT_TESTS=1 FROST_CSHARP_WEB_REQUIRED=1 "FROST_CSHARP_WEB_PACKAGES=$packages")
+        lane_args=(--test-threads=1)
+        csharp_lane web_csharp
+        lane_env=() lane_args=()
+    fi
+    # With Fusion native (docs/fusion-native.md): the recorded games under .NET, under
+    # node and under the machine code an export makes, byte for byte at every step; and
+    # the door's own tests. The machine code wants wasm2c 1.0.42 (FROST_WASM2C, or on
+    # PATH), and those tests say so when there is none, which fails the stage (above).
+    count=$((count + 1))
+    {
+        FROST_CACHE="$cache" cargo test -q --target-dir "$beside" -p frost_remote --features dotnet,fusion-native --lib session::fusion -- --show-output &&
+            cargo test -q --target-dir "$beside" -p frost_script --features dotnet,fusion-native --test fusion_native -- --show-output &&
+            cargo test -q --target-dir "$beside" -p frost_script --features fusion --lib fusion_host -- --show-output
+    } >"$log/csharp.lane$count" 2>&1 &
+    lanes+=($!)
+    # What a lane that failed said comes last, where the summary's tail shows it.
+    local said=() failed=()
+    for lane in "${!lanes[@]}"; do
+        if wait "${lanes[$lane]}"; then said+=("$log/csharp.lane$((lane + 1))"); else failed+=("$log/csharp.lane$((lane + 1))") held=1; fi
+    done
+    cat ${said[@]+"${said[@]}"} ${failed[@]+"${failed[@]}"}
+    # What skipped, by why: asked for by a variable the gate never sets, or not tested.
+    local skipped asked
+    local skipped asked untested by
+    skipped="$(cat "$log"/csharp.lane* | grep -E '^ *(SKIPPED|skipped)[ :]' | sed 's/^ *//' | sort | uniq -c | sort -rn)"
+    by="$(scripts/affected asked)"
+    asked="$(grep -E "$by" <<<"$skipped")"
+    skipped="$(grep -v -E "$by" <<<"$skipped")"
+    untested="$(grep -i -E 'player|export|browser|page|picture' <<<"$skipped")"
+    told() { echo "csharp: $(awk '{n += $1} END {print n}' <<<"$2") tests $1: $(head -3 <<<"$2" | cut -c1-100 | sed 's/^ *[0-9]* //' | paste -sd ';' -)"; }
+    [ -z "$asked" ] || told "not asked for (a variable the gate does not set)" "$asked" >>"$log/csharp.skips"
+    [ -z "$skipped" ] || told "SKIPPED" "$skipped" >>"$log/csharp.skips"
+    if [ -n "$untested" ]; then
+        told "SKIPPED, so a player, an export or a page NOT TESTED, which fails the stage" "$untested"
+        held=1
+    fi
+    [ $held = 0 ] && python3 demos/tools/parity.py --frost "$beside/debug/frost"
+}
+
+# The csharp stage's one build: its test binaries with C#, in a folder of their own
+# ($beside), as cargo lists them (json) in $log/csharp.built; and the programs of the
+# targets named (a package's library by its name), a line each: the package's folder, a
+# tab, the program, which runs from that folder as `cargo test` runs it.
+csharp_cache="$PWD/target/csharp-cache"
+csharp_build() {
+    FROST_CACHE="$csharp_cache" cargo test -q --no-run --target-dir "$beside" -p frost_script -p frost_cli --features frost_script/dotnet,frost_cli/dotnet --test csharp --test csharp_library --test csharp_kit --test csharp_names --test csharp_api --test csharp_one_nan --test csharp_aot --test dap --test fusion --test fusion_native --test fusion_many --test web_csharp --test test --test restore --lib --message-format=json-render-diagnostics >"$log/csharp.built"
+}
+csharp_programs() {
+    python3 -I -c 'import json, os, sys
+for line in open(sys.argv[1]):
+    built = json.loads(line)
+    if built.get("reason") == "compiler-artifact" and built["profile"]["test"] and built["executable"] and built["target"]["name"] in sys.argv[2:]:
+        print(os.path.dirname(built["manifest_path"]) + "\t" + built["executable"])' "$log/csharp.built" "$@"
+}
+
+# The C# debugger's one test that needs netcoredbg (`frost dap` of a game in C#), a stage
+# of its own so that `csharp` goes on record on a machine without netcoredbg. Looked for
+# as the test looks (FROST_NETCOREDBG, or on PATH): without it the stage says NOT RUN,
+# builds and runs nothing, and so is never put on record. With it, it runs that test from
+# the build `csharp` made in this run (it follows `csharp`), or makes that build, the same
+# command, when this run took `csharp` from the record. `scripts/affected check` holds the
+# name to a test of tests/dap.rs.
+csharp_dap_test=an_editor_debugs_a_game_in_csharp_through_the_persons_own_netcoredbg
+csharp_dap() {
+    local folder program
+    if [ -z "${FROST_NETCOREDBG:-}" ] && ! command -v netcoredbg >/dev/null; then
+        echo "NOT RUN: $csharp_dap_test: no netcoredbg (FROST_NETCOREDBG, or on PATH)"
+        return 0
+    fi
+    [ -s "$log/csharp.built" ] || csharp_build || return 1
+    IFS=$'\t' read -r folder program < <(csharp_programs dap) && [ -n "$program" ] || { echo "no dap test program in the build"; return 1; }
+    (cd "$folder" && FROST_CACHE="$csharp_cache" "$program" -q --show-output --exact "$csharp_dap_test")
+}
+
+# The three packages of Microsoft's that .NET publishes a game's C# for a browser with
+# (frost_script's csharp/web.rs), for the C# web tests: the folder FROST_CSHARP_WEB_PACKAGES
+# names (a download with C# has them in its `csharp-web/`), or else where `frost export web
+# --fetch` of a game in C# keeps them in the cache given (`frost-csharp/web/packages`). The
+# folder, or the line that says what is missing and how to get it. Nothing is fetched here.
+csharp_web_packages() {
+    local folder name
+    for folder in "${FROST_CSHARP_WEB_PACKAGES:-}" "$1/frost-csharp/web/packages"; do
+        [ -n "$folder" ] && [ -d "$folder" ] || continue
+        for name in microsoft.net.sdk.webassembly.pack microsoft.netcore.app.runtime.mono.browser-wasm microsoft.net.illink.tasks; do
+            find "$folder" -iname "$name.[0-9]*.nupkg" | grep -q . || continue 2
+        done
+        # And the tools that compile ahead of time (csharp/ahead.rs): FROST_CSHARP_AOT_PACKS,
+        # the SDK's workload, or what `--fetch` kept in the cache.
+        if [ -n "${FROST_CSHARP_AOT_PACKS:-}" ] || dotnet workload list 2>/dev/null | grep -q '^wasm-tools' ||
+            ls -d "$1"/frost-csharp/web/tools/*/packs >/dev/null 2>&1; then
+            echo "$folder"
+            return 0
+        fi
+        folder=
+        break
+    done
+    local lacking=".NET's three packages for a browser (its WebAssembly SDK pack, its runtime for browser-wasm, its linker's tasks), which neither FROST_CSHARP_WEB_PACKAGES nor $1/frost-csharp/web/packages has"
+    [ -z "${folder-x}" ] && lacking=".NET's tools that compile C# ahead of time for WebAssembly, which neither FROST_CSHARP_AOT_PACKS, the SDK's wasm-tools workload nor $1/frost-csharp/web/tools has"
+    echo "the C# web tests need $lacking: fetch them once from nuget.org into the gate's cache with FROST_CACHE=$1 FROST_CSHARP_AOT=1 cargo run -q --target-dir $beside -p frost_cli --features dotnet -- export web fixtures/csharp/web/game.toml --out target/csharp-web-fetch --fetch (or name a folder of the packages, a download with C#'s csharp-web/)"
+    return 1
+}
+
+# What only a build with C# compiles, linted and documented: before the tests, since code
+# behind the feature that stopped compiling when two changes met was found only by the
+# `csharp` stage, after them. Every test target with C#: tests/mobile/csharp.rs is built
+# by no other stage (the phone tests run apart), and a call it made to a function that
+# was not its to call failed no stage. And the docs of what only such a build
+# has, which `docs` never builds.
+csharp_lint() {
+    cargo clippy -q -p frost_cli --all-targets --features dotnet -- -D warnings &&
+        RUSTDOCFLAGS="-D warnings" cargo doc -q --no-deps -p frost_script -p frost_remote -p frost_cli --features frost_cli/dotnet
+}
+
+# The tests that run no game: they read what ships (the skills, the reference and its
+# budgets, the help, the layers of the source) and fail on a word. They are among the
+# tests, by the same build, and run here first because a path of the source tree named in
+# a shipped page was found only when the tests ended (`TEXTS` in scripts/affected is the
+# same binaries; its check holds the two together).
+texts_filter='binary(=reference) | binary(=layering) | binary(=help) | (binary(=skills) & (package(=frost_remote) | test(=shipped_text_names_no_path_of_the_source_tree)))'
+texts() {
+    local binaries=(--test skills --test reference --test layering --test help)
+    if [ -z "$nextest" ]; then
+        cargo test -q --workspace "${binaries[@]}"
+    else
+        cargo nextest run --workspace --profile gate --cargo-quiet "${binaries[@]}" -E "$texts_filter"
+    fi
+}
+
+docs() {
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps -q
+}
+
+# What ships, held to the game `frost` plays (`frost test --exported`): every
+# fixture and demo that has a recorded run, its game exported for the desktop and played
+# there to the end, again after a reset and after seeks, each world the one `frost` has.
+# With C# where the machine has .NET (the `frost` the `csharp` stage built), so that the
+# games in C# are played with their scripts compiled ahead of time, which is where an
+# exported game has gone another way; without it the command says each one it skipped.
+# The stress games are not exported: most name another game's files, which no export
+# takes. The web route is in the web tests (two games and one in C#), not here.
+# An export of a game in C# takes its .NET load from the record of its last export when
+# nothing changed (docs/fusion-native.md, "What an export keeps"): here each such record
+# taken is held to a real load beside it (FROST_CSHARP_RECALL_CHECK), which fails the stage
+# on any difference, so a wrong record cannot pass the gate.
+exported() {
+    if command -v dotnet >/dev/null && [ -n "$(dotnet --list-sdks 2>/dev/null)" ]; then
+        FROST_CACHE="$PWD/target/csharp-cache" FROST_CSHARP_RECALL_CHECK=1 "${run_frost[@]}" --features dotnet -- test --exported fixtures demos
+    else
+        "${run_frost[@]}" -- test --exported fixtures demos
+    fi
+}
+
+# The site as its deploy builds and checks it (`scripts/site --check --public-source`, with
+# docs/site.toml's `site_url` for llms.txt's links): its links, each page and llms.txt within
+# their tokens, every fact a page names in docs/site/facts.json and of this engine, its
+# examples held by `frost check` and `frost test` (those in C# by a `frost` with C#), the
+# home page's games exported for the web, two builds the same, and its pages as a phone
+# opens them. A site that would not build was found only when a deploy was made by hand.
+# With the `frost` of $beside, plain (kept aside, so the next build leaves it) and with C#
+# (the one `exported` builds), in target/site, where its builds' scratch folders go too.
+# Nothing is fetched. A pass that opened no page as a phone (no node 22 or Chrome) says
+# NOT RUN, and is no whole pass. `frost` writes a hint on standard error for each command
+# page the site reads; it is left out here.
+site() {
+    local out=target/site said status
+    rm -rf "$out" && mkdir -p "$out/tmp" &&
+        cargo build -q --target-dir "$beside" -p frost_cli && cp "$beside/debug/frost" "$out/frost" &&
+        cargo build -q --target-dir "$beside" -p frost_cli --features dotnet || return 1
+    said="$(TMPDIR="$PWD/$out/tmp" python3 -I scripts/site --check --public-source \
+        --base "$(sed -n 's/^site_url = "\(.*\)"$/\1/p' docs/site.toml)" \
+        --ven "$out/frost" --ven-csharp "$beside/debug/frost" 2>&1)"
+    status=$?
+    grep -vx 'next: frost help' <<<"$said"
+    ! grep -q '^phones: NOT MEASURED' <<<"$said" || echo "NOT RUN: the site's pages at a phone's width (scripts/site_phone)"
+    return $status
+}
+
+# Every build of `frost` but the tests' own is made in a build folder of its own. A build
+# of `frost` puts the program at FOLDER/debug/frost, where the tests run it from (cargo's
+# CARGO_BIN_EXE_frost), anew even when it compiled nothing, and one with other features
+# (one package alone, or with C#) puts another program there: in one folder, a check
+# that ran beside the tests would change the program under them. The players a check
+# exports are the checkout's as ever (target/players).
+beside=target/beside
+run_frost=(cargo run -q --target-dir "$beside" -p frost_cli)
+
+nextest=
+if [ "${FROST_TESTS:-}" != cargo ] && command -v cargo-nextest >/dev/null; then nextest=1; fi
+web_on=
+if [ -z "${FROST_NO_WEB:-}" ] && command -v emcc >/dev/null; then web_on=1; fi
+
+check fmt cargo fmt --all --check
+check lengths lengths
+check shaders python3 scripts/shaders
+# The port skills' converters and tools on their hand-made projects (fixtures/port): a
+# test suite, seconds long, which `land` leaves to the commit and the push.
+[ "$mode" = land ] || check port python3 -I -m unittest discover -q -s crates/frost_cli/port/tests
+# The agent bench's own code with no model and no engine (benches/agents/tests/test_record.py):
+# recorded transcripts replayed through its accounting, the published table against the
+# recorded runs, no run without --yes. Seconds; never calls a model.
+[ "$mode" = land ] || check agentbench python3 -I -m unittest discover -q -s benches/agents/tests -p 'test_record.py'
+check layers layers
+check banned banned
+# Nothing private is written here: machine paths, private addresses, and the names listed
+# outside the repository (scripts/public says how), in the tree and each new commit; and
+# no issue of the tracker in the tree.
+check public python3 -I scripts/public
+# The proof that what a push leaves out reads no changed file (scripts/affected). It
+# builds nothing and takes the longest of these, so it runs beside what follows.
+if [ "$mode" = fast ]; then check selection scripts/affected check; else check_aside selection scripts/affected check; fi
+# What a push and `land` run before any test: see THE ORDER at the top.
+wide=
+if [ "$mode" = full ] || [ "$mode" = land ]; then wide=1; fi
+if [ -n "$wide" ]; then
+    if command -v cargo-deny >/dev/null; then check licences cargo deny check licenses; else skip licences 'cargo-deny is not installed'; fi
+    # The site's facts were measured from the engine this checkout builds: every entry of
+    # CHANGES.md moves the revision they carry, and a build of the site refuses facts of
+    # another engine. Said on the push that adds the entry, with the command; runs nothing.
+    check facts python3 -I scripts/site_facts --stale
+fi
+if [ "$mode" != fast ]; then
+    [ -n "$listing" ] || tidy
+    needs clippy && check clippy cargo clippy -q --workspace --all-targets -- -D warnings
+    gather
+fi
+if [ -n "$wide" ]; then
+    if ! command -v dotnet >/dev/null || [ -z "$(dotnet --list-sdks 2>/dev/null)" ]; then
+        skip csharp-lint 'no dotnet: the .NET SDK is not on PATH'
+    elif needs csharp-lint; then
+        check csharp-lint csharp_lint
+    fi
+    needs docs && check docs docs
+    # It runs the `frost` the games build (in $beside), built here when it is not.
+    needs reference && check reference bash -c "cargo build -q --target-dir $beside -p frost_cli && scripts/reference --check --frost $beside/debug/frost"
+    # The budgets that are no size of a shipped game: the core plus index and every
+    # reference page in tokens, the lines, the crates. The sizes are `budgets`, below,
+    # which needs the players the web tests build.
+    needs limits budgets && check limits "${run_frost[@]}" -- budgets
+    needs texts && check texts texts
+    # `frost` with no sound device and no gamepads: what builds on a server or in a container
+    # with no system library. Built here so that it cannot rot.
+    needs headless && check headless cargo clippy -q -p frost_cli --no-default-features -- -D warnings
+    needs player && check player player
+    # The players for browsers and the iPhone; a target this machine cannot build is left
+    # out LOUDLY, and the stage is skipped when it can build neither.
+    if needs targets; then
+        rustup target list --installed 2>/dev/null | grep -qx wasm32-unknown-emscripten && command -v emcc >/dev/null ||
+            targets_lack+=(web)
+        rustup target list --installed 2>/dev/null | grep -qx aarch64-apple-ios && xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 ||
+            targets_lack+=(ios)
+        if [ ${#targets_lack[@]} = 2 ]; then
+            skip targets "NOT CHECKED: no Emscripten SDK with wasm32-unknown-emscripten, and no Xcode iPhone SDK with aarch64-apple-ios (rustup target add). THE WEB AND IOS PLAYERS WERE NOT LINTED."
+        else
+            check targets targets
+            [ ${#targets_lack[@]} = 0 ] || [ ! -f "$log/targets.out" ] || summary+=("$(printf '%-7s %-12s %s' PARTLY targets "NOT LINTED: the ${targets_lack[*]} players (no SDK or Rust target for them here)")")
+        fi
+    fi
+    # Skipped LOUDLY when this machine cannot: the gate then did not see Android's code.
+    if needs android; then
+        android_lacks >"$log/android.why"
+        if [ -s "$log/android.why" ]; then
+            skip android "NOT CHECKED: $(cat "$log/android.why"). ANDROID'S WINDOW AND PLAYER WERE NOT COMPILED."
+        else
+            check android android
+        fi
+    fi
+fi
+# The tests and what follows them: not after a failure above (each was told), and never
+# in `land`.
+long="tests, doctests, same-tests, csharp, csharp-dap, exported, games, perf, perf-times, web, budgets and site"
+stopped=
+if [ "$mode" = land ]; then
+    stopped=land
+elif [ "$mode" = full ] && [ ${#failed[@]} -gt 0 ] && [ -z "$listing" ]; then
+    stopped=failed
+    summary+=("$(printf '%-7s %-12s %s' NOT-RUN "the rest" "STOPPED BEFORE THE TESTS: ${failed[*]} failed. Not run: $long")")
+fi
+if [ "$mode" != fast ] && [ -z "$stopped" ]; then
+    # Under nextest the web tests run with the others (one at a time, in their group), so
+    # that their player builds and Chrome overlap the rest instead of following them.
+    web_inside= tests_key=tests-noweb
+    if [ -n "$nextest" ] && [ -n "$web_on" ]; then web_inside=1 tests_key=tests; fi
+    # Without nextest there is no choosing among the tests: all of them or none.
+    [ -n "$nextest" ] || plan_tests_filter=
+    # The tests and the doctests run beside the checks that follow, which build in
+    # $beside (see there), up to `gather`. nextest runs no doctests; `cargo test` ran
+    # them with the rest. They are of the whole workspace or not run: one package alone
+    # is built with other features, which is another build (148 s where the
+    # workspace's took 13); they build no program, so they never swap the tests' `frost`.
+    [ -z "$nextest" ] || { needs doctests && check_aside doctests cargo test -q --workspace --doc; }
+    # The test binaries that passed before on these inputs, in this worktree or another of
+    # this machine (`scripts/affected passed-tests`): left out, and said in capitals.
+    kept_filter= kept_report=
+    if [ -n "$nextest" ] && [ -n "$record" ] && [ -z "$listing" ] && [ -n "$tree" ]; then
+        eval "$(env ${web_inside:+FROST_WEB_TESTS=1} scripts/affected passed-tests "$tree" ${base:+"$base"})" || kept_filter=
+        [ -z "$kept_report" ] || { echo "$kept_report"; summary+=("$kept_report"); }
+    fi
+    needs "$tests_key" tests && check_aside tests tests
+fi
+if [ "$mode" = full ] && [ -z "$stopped" ]; then
+    if ! command -v dotnet >/dev/null || [ -z "$(dotnet --list-sdks 2>/dev/null)" ]; then
+        skip csharp 'no dotnet: the .NET SDK is not on PATH'
+        skip csharp-dap 'no dotnet: the .NET SDK is not on PATH'
+    else
+        if needs csharp; then
+            check csharp csharp
+            # How many of its tests skipped and why, or that the C# web tests were left out.
+            [ ! -s "$log/csharp.skips" ] || while IFS= read -r line; do summary+=("        $line"); done <"$log/csharp.skips"
+        fi
+        needs csharp-dap csharp && check csharp-dap csharp_dap
+    fi
+    needs exported && check exported exported
+    needs games && check games "${run_frost[@]}" -- test fixtures demos stress
+    # The sizes need a web build, so without the Emscripten SDK they go unmeasured, and
+    # the summary says so; what the budgets hold beside the sizes is `limits`, above.
+    if [ -n "$web_on" ]; then
+        if needs budgets; then
+            check budgets sizes
+            [ ! -f "$log/budgets.out" ] || measured_sizes=1
+        fi
+    else
+        skip sizes 'the size budgets need the Emscripten SDK (emcc) on PATH'
+    fi
+    if [ -z "$web_on" ]; then
+        skip site 'the site exports its games for the web: the Emscripten SDK (emcc) is not on PATH'
+    elif ! command -v dotnet >/dev/null || [ -z "$(dotnet --list-sdks 2>/dev/null)" ]; then
+        skip site 'the site holds its examples in C# to a frost with C#: the .NET SDK is not on PATH'
+    elif needs site; then
+        check site site
+    fi
+fi
+if [ "$mode" != fast ] && [ -z "$stopped" ]; then
+    gather
+    # How many nextest ran and left out, in its own words.
+    [ -z "$nextest" ] || [ ! -f "$log/tests.out" ] || summary+=("        $(grep -E '^ *Summary|tests run:' "$log/tests.out" | tail -1 | sed 's/^ *//')")
+    # That nextest saw every test `cargo test` would have: seconds, on the binaries the
+    # tests built. After them: it builds in target/.
+    [ -z "$nextest" ] || [ -n "$quick" ] || { needs same-tests && check same-tests scripts/test-list; }
+fi
+if [ "$mode" = full ] && [ -z "$stopped" ]; then
+    if [ -n "${FROST_NO_PERF:-}" ]; then
+        skip perf 'FROST_NO_PERF is set'
+        skip perf-times 'FROST_NO_PERF is set'
+    else
+        needs perf && check perf perf
+        needs perf-times perf && check perf-times perf_times
+    fi
+    if [ -n "${FROST_NO_WEB:-}" ]; then
+        skip web 'FROST_NO_WEB is set'
+    elif [ -n "$web_inside" ]; then
+        [ "${only:-tests}" != tests ] || summary+=("$(printf '%-7s %-12s %s' inside web 'with the tests, in the web-players group (FROST_WEB_TESTS=1)')")
+    elif ! command -v emcc >/dev/null; then
+        skip web 'the Emscripten SDK (emcc) is not on PATH'
+    elif needs web tests; then
+        check web web
+    fi
+fi
+[ -z "$listing" ] || exit 0
+took=$(($(date +%s) - began))
+
+echo
+echo "scripts/verify $asked, at $(git rev-parse --short HEAD)$(git diff --quiet HEAD || echo ' with uncommitted changes'), in ${took}s:"
+printf '  %s\n' "${summary[@]}"
+if [ -n "${measured_sizes:-}" ]; then
+    echo
+    echo "== sizes measured (the empty game's are budgets; the game with a script's is not):"
+    grep -E '^(ok|FAIL|--) +size' "$log/budgets.out" | grep -v editor_download
+fi
+if [ -f "$log/perf.out" ] || [ -f "$log/perf-times.out" ]; then
+    echo
+    echo "== perf measured (instructions retired, medians of three; median, p99 and worst milliseconds a step):"
+    cat "$log/perf.out" "$log/perf-times.out" 2>/dev/null | grep -E 'steps a second|^  step  |perf\.|NOT HELD'
+fi
+# One stage asked for that did not run here (left out with why, on its summary line) is
+# no pass.
+if [ -n "$only" ] && [[ " ${passed[*]+"${passed[*]}"} ${failed[*]+"${failed[*]}"} " != *" $only "* ]]; then
+    echo "scripts/verify stage $only: THE STAGE DID NOT RUN (its line above says why): NOT PASSED"
+    exit 1
+fi
+# The record: what passed for this tree, and what the rules left out against the base's
+# tree, also when another stage failed: a stage's pass is its own, kept under the run's
+# key, so a run again after a flake runs what failed, and one after a fix what failed and
+# what the fix reaches. Not the quick loop's tests (it left some to the push), not a
+# stage that passed saying it left something unchecked (`SKIPPED`, `NOT HELD`:
+# `scripts/affected whole`), and nothing at all when a file changed while the run went on.
+if [ -n "$tree" ]; then
+    words=() whole=" $(scripts/affected whole "$log" ${passed[@]+"${passed[@]}"}) "
+    for name in ${passed[@]+"${passed[@]}"}; do
+        [[ "$whole" == *" $name "* ]] || continue
+        secs="$(cat "$log/$name.took" 2>/dev/null)"
+        case "$name" in
+            fmt | lengths | shaders | port | agentbench | layers | banned | public | selection) ;;
+            tests)
+                if [ -n "$quick" ]; then :; elif [ -n "${plan_tests_filter:-}" ] || [ -n "${kept_filter:-}" ]; then words+=("$tests_key=inherit:$secs"); else words+=("$tests_key=passed:$secs"); fi
+                ;;
+            *) words+=("$name=passed:$secs") ;;
+        esac
+    done
+    for name in ${left_out[@]+"${left_out[@]}"}; do words+=("$name=inherit"); done
+    if [ "$(scripts/affected tree)" != "$tree" ]; then
+        echo "== a file changed while this ran: nothing is put on record"
+    elif [ ${#words[@]} -gt 0 ]; then
+        scripts/affected record "$tree" ${base:+--base "$base_tree"} "${words[@]}"
+    fi
+fi
+# One line in every log: what the record served (the stages on record for this tree, and
+# the test binaries passed before on these inputs) with what they took when they last ran,
+# and what ran, each check its own time (the ones beside the tests overlap them).
+ran=0 ran_s=0
+for file in "$log"/*.took; do
+    [ -f "$file" ] || continue
+    ran=$((ran + 1)) ran_s=$((ran_s + $(cat "$file")))
+done
+served_s="$(scripts/affected took ${before[@]+"${before[@]}"})"
+echo "record: served $((${#before[@]} + ${kept_count:-0})) checks (${#before[@]} stages, ${kept_count:-0} test binaries), $((served_s + ${kept_took:-0})) s when they last ran; ran $ran checks, $ran_s s"
+if [ ${#failed[@]} -gt 0 ]; then
+    for name in "${failed[@]}"; do
+        echo
+        echo "== $name said (last 40 lines):"
+        tail -40 "$log/$name.out"
+    done
+    exit 1
+fi
+if [ ${#before[@]} -gt 0 ]; then
+    echo "${#before[@]} stages PASSED BEFORE for this tree and were not run again: ${before[*]}"
+fi
+if [ "$stopped" = land ]; then
+    echo "passed, the checks before a push: NO TEST SUITE WAS RUN (of the tests only those that read the shipped text, the reference and the help, in texts). THE PUSH STILL RUNS $long, where the change reaches them"
+    [ ${#left_out[@]} = 0 ] || echo "${#left_out[@]} stages LEFT OUT (no file changed since $(git rev-parse --short "$base") reaches them): ${left_out[*]}"
+elif [ -n "$quick" ]; then
+    echo "passed, the quick loop: THE PUSH STILL RUNS the tests that export a player and the stages licences, csharp-lint, docs, reference, limits, texts, headless, player, targets, android, csharp, exported, games, perf, budgets and site, where the change reaches them"
+elif [ ${#left_out[@]} -gt 0 ]; then
+    echo "passed, with ${#left_out[@]} stages LEFT OUT (no file changed since $(git rev-parse --short "$base") reaches them): ${left_out[*]}"
+else
+    echo "all passed"
+fi

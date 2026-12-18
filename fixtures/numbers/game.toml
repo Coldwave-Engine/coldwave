@@ -1,0 +1,14 @@
+# Run: frost run --headless --steps 180 fixtures/numbers/game.toml
+# Double accumulation and a uint32 LCG, as in a JavaScript simulation.
+scene = "scene.toml"
+scripts = ["main.luau"]
+seed = 7
+replay = { steps = 180, checksum = "bb4aaf960670a560", engine = "0.0.1 r262" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [{ name = "end", step = 179 }]
+
+[components.Sim]
+time = { f64 = 0.0 }
+word = { u32 = 4294967295 }

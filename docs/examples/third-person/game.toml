@@ -1,0 +1,41 @@
+# A hero to walk round a yard with the camera behind it: the third-person recipe's game.
+# A and D turn, W and S walk, Space jumps.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 140 --shot walk.png game.toml
+space = "3d"
+scene = "yard.toml"
+scripts = ["main.luau"]
+seed = 1
+shots = [{ name = "walk", step = 140 }]
+replay = { steps = 240, checksum = "da9834c571080c23", engine = "0.0.1 r471" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 4123],
+]
+
+[window]
+size = [640, 360]
+background = 0x1b2030
+
+# 3D physics on Jolt: the hero is a Mover, the floor and the crates are colliders.
+[physics]
+
+[input]
+actions = ["turn", "walk", "jump"]
+recording = [
+    { steps = 30 },
+    { steps = 80, walk = 1 },
+    { steps = 15, turn = -1, walk = 1 },
+    { steps = 1, walk = 1, jump = 1 },
+    { steps = 114, walk = 1 },
+]
+
+[input.keys]
+turn = { negative = "A", positive = "D" }
+walk = { negative = "S", positive = "W" }
+jump = "Space"

@@ -1,0 +1,13 @@
+# The turned card pressed with the pointer, each press where the card's turn puts the
+# node: RESUME near its top right corner, at a point a level button there would not
+# reach; then the slider pressed at its middle and dragged along its own slope to seven
+# tenths.
+recording = [
+    { steps = 6, aim_x = 0.2264, aim_y = 0.1938 },
+    { steps = 3, aim_x = 0.2264, aim_y = 0.1938, click = 1 },
+    { steps = 8, aim_x = 0.2264, aim_y = 0.1938 },
+    { steps = 4, aim_x = 0.0556, aim_y = -0.2714 },
+    { steps = 3, aim_x = 0.0556, aim_y = -0.2714, click = 1 },
+    { steps = 6, aim_x = 0.1965, aim_y = -0.1802, click = 1 },
+    { steps = 30, aim_x = 0.1965, aim_y = -0.1802 },
+]

@@ -1,0 +1,130 @@
+include = ["common.toml"]
+# Room 1, the counterweight. One unit is one pixel of the art and 0, 0 is the bottom
+# left; a tile is 16. The walls, the floor and the two ledges are the tilemap; what
+# moves, the switches and the door are entities of their own. A sprite's `layer` is the
+# order it is drawn in; a `Collider`'s `layer` is another thing (who meets whom).
+
+[room]
+Transform = { x = 0, y = 0 }
+TileCollider = { solid = "#=%", one_way = "-" }
+
+[room.Tilemap]
+image = "art/tiles.png"
+legend = "#=%-^"
+rows = """
+##############################
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#............................#
+#...........................=#
+#............========.......##
+#............########.......##
+#............########.......##
+#............########.......##
+#............########.......##
+#============########=======##
+"""
+
+# ---- Switches and the door: sensors ----
+
+# Down while anything is on it: the crate, or the hero.
+[switch_a]
+Transform = { x = 44, y = 19 }
+Sprite = { image = "art/things.png", src_x = 160, src_y = 0, src_w = 28, src_h = 6, layer = 1 }
+Collider = { sensor = true, w = 24, h = 6 }
+
+# Down for good once the hero has stood on it.
+[switch_b]
+Transform = { x = 250, y = 99 }
+Sprite = { image = "art/things.png", src_x = 160, src_y = 0, src_w = 28, src_h = 6, layer = 1 }
+Collider = { sensor = true, w = 20, h = 6 }
+
+# The way out: a sensor. Its light is a picture added over what is behind it.
+[door]
+Transform = { x = 456, y = 128 }
+Sprite = { image = "art/things.png", src_x = 208, src_y = 0, src_w = 16, src_h = 32, layer = 1 }
+Collider = { sensor = true, w = 8, h = 28 }
+
+[door_glow]
+Transform = { x = 456, y = 128 }
+Sprite = { image = "art/glow.png", w = 72, h = 72, layer = 4 }
+Blend = {}
+
+# ---- What moves ----
+
+# A character: a capsule the script walks. See "A character" in `frost reference`. It is on
+# collider layer 2, so that what should not meet it (a chain, a dart) can leave it out.
+[hero]
+Transform = { x = 120, y = 28 }
+Sprite = { image = "art/hero.png", src_w = 16, src_h = 24, layer = 3 }
+Collider = { shape = "capsule", w = 12, h = 24, layer = 2 }
+Mover = { push = 2.0 }
+Hero = {}
+
+# The crate to push onto the first switch. `fixed`: it slides and does not tumble.
+[crate]
+Transform = { x = 90, y = 24 }
+Sprite = { image = "art/things.png", src_x = 0, src_y = 0, src_w = 16, src_h = 16, layer = 2 }
+Collider = { w = 16, h = 16, friction = 0.4 }
+Body = { fixed = true }
+Crate = {}
+
+# The lift: kinematic, so it goes where its velocity says and carries what stands on it.
+# At rest its top is level with the floor. main.luau sets `vy`.
+[lift]
+Transform = { x = 186, y = 13 }
+Sprite = { image = "art/things.png", src_x = 0, src_y = 32, src_w = 40, src_h = 6, layer = 2 }
+Collider = { w = 40, h = 6 }
+Body = { kind = "kinematic" }
+
+# The seesaw: a plank on a hinge at its middle, which turns 20 degrees either way.
+[post]
+Transform = { x = 390, y = 54 }
+Sprite = { image = "art/things.png", src_x = 240, src_y = 0, src_w = 6, src_h = 76, layer = 1 }
+Collider = { w = 6, h = 76 }
+
+[plank]
+Transform = { x = 390, y = 100 }
+Sprite = { image = "art/things.png", src_x = 0, src_y = 40, src_w = 108, src_h = 6, layer = 2 }
+Collider = { w = 108, h = 6, friction = 0.9 }
+Body = {}
+Joint = { kind = "revolute", limit = true, min = -20, max = 20 }
+
+# What keeps the seesaw's right end down until the weight lands on its left.
+[ballast]
+Transform = { x = 430, y = 112 }
+Sprite = { image = "art/things.png", src_x = 16, src_y = 0, src_w = 14, src_h = 14, layer = 2 }
+Collider = { w = 14, h = 14, friction = 0.9 }
+Body = {}
+Crate = {}
+
+# The weight, four times as dense as a crate, on a hatch that slides away. The shelf is
+# where the hatch slides to, and the stop keeps the weight from riding along on it.
+[weight]
+Transform = { x = 346, y = 192 }
+Sprite = { image = "art/things.png", src_x = 32, src_y = 0, src_w = 20, src_h = 20, layer = 2 }
+Collider = { w = 20, h = 20, density = 4, friction = 0.9 }
+Body = { fixed = true }
+Crate = {}
+
+[hatch]
+Transform = { x = 340, y = 177 }
+Sprite = { image = "art/things.png", src_x = 40, src_y = 32, src_w = 48, src_h = 6, layer = 2 }
+Collider = { w = 48, h = 6 }
+Body = { kind = "kinematic" }
+
+[shelf]
+Transform = { x = 296, y = 177 }
+Sprite = { image = "art/things.png", src_x = 88, src_y = 32, src_w = 40, src_h = 6, layer = 1 }
+Collider = { w = 40, h = 6 }
+
+[stop]
+Transform = { x = 331, y = 193 }
+Sprite = { image = "art/things.png", src_x = 224, src_y = 0, src_w = 8, src_h = 24, layer = 1 }
+Collider = { w = 8, h = 24 }

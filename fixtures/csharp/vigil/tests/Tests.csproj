@@ -1,0 +1,31 @@
+<!-- The game's unit tests: an xUnit project as `dotnet new xunit` makes one, run by
+     `dotnet test` here and by `frost test` beside the game's recorded run. Written by
+     `frost add tests`; yours from here on. -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The .NET the SDK on this machine is (10 or later), so nothing more is downloaded. -->
+    <TargetFramework>net$(BundledNETCoreAppTargetFrameworkVersion)</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Coldwave.Testing" />
+  </ItemGroup>
+
+  <!-- `frost test` names the engine's rule against the machine's clock and chance (CW105):
+       a test that reads either is told what to write instead, as a script is. -->
+  <ItemGroup Condition="'$(FrostRules)' != ''">
+    <Analyzer Include="$(FrostRules)" />
+  </ItemGroup>
+
+</Project>

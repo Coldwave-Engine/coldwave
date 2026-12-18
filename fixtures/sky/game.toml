@@ -1,0 +1,29 @@
+# The sky fixture: a day in 480 steps. A field with a house, crates and pillars under a
+# `Sky` whose `time` a script moves from five in the morning to nine at night, two minutes
+# of the day a step: the sun rises behind the camera, crosses high on the right and sets
+# ahead of it, a little to the left, and the sky, the sun's colour and strength and the
+# light that is everywhere follow it. There is no `[render]`: a scene with a Sky draws the
+# sky first, then the meshes, then the layers. The meshes are made by art/make.py.
+#
+#   frost run --headless --steps 385 --shot dusk.png fixtures/sky/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["day.luau"]
+shots = [
+    { name = "dawn", step = 30 },
+    { name = "morning", step = 90 },
+    { name = "noon", step = 210 },
+    { name = "dusk", step = 385 },
+    { name = "night", step = 480 },
+]
+replay = { steps = 480, checksum = "11a4c70b0cc14227", engine = "0.0.1 r199" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "cfc35098d8dbcd9d"],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000

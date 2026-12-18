@@ -1,0 +1,53 @@
+# The beast walks a circle of 5 metres round the middle; the camera looks down on it.
+
+[camera]
+Transform = { x = 3, y = 7, z = 3, turn = { x = -55 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -40, x = -50 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 20 }
+
+[floor]
+Transform = { sx = 30, sz = 30 }
+Mesh = { file = "art/floor.gltf" }
+
+[ground]
+Transform = { y = -0.5 }
+Collider = { w = 30, h = 1, d = 30 }
+
+# The beast: an empty thing the script moves, its body, head and legs crates under it, and
+# its back a collider under it, 2 metres up.
+[beast]
+Transform = { x = 5, turn = { y = 180 } }
+
+[hide]
+Transform = { y = 0.8, sx = 3, sy = 1.1, sz = 6 }
+Parent = { of = "beast" }
+Mesh = { file = "art/crate.gltf" }
+
+[head]
+Transform = { y = 1.2, z = 3.6, sx = 1.4, sy = 1.4, sz = 1.4 }
+Parent = { of = "beast" }
+Mesh = { file = "art/crate.gltf" }
+
+[back]
+Transform = { y = 1.9 }
+Parent = { of = "beast" }
+Collider = { w = 3, h = 0.2, d = 6 }
+
+# The rider: its capsule's middle 0.9 above its feet, its look under it at its feet.
+[rider]
+Transform = { x = 5, y = 2.9, z = 1.5, turn = { y = 180 } }
+Collider = { shape = "capsule", w = 0.6, h = 1.8 }
+Mover = {}
+
+[rider_look]
+Transform = { y = -0.9 }
+Parent = { of = "rider" }
+Mesh = { file = "art/figure.gltf" }
+Pose = { clip = "idle" }
+Gait = {}

@@ -1,0 +1,52 @@
+# Stress: many lights, the fifth of the 3D reference scenes. A long street of houses of
+# Kenney's Fantasy Town Kit (CC0, kept in docs/examples/keepfall) at dusk under the physical
+# sky, its sun casting shadows, with two hundred lanterns along the road, each a lamp: far
+# more than the sixteen strongest a frame's own block lights, so a frame is drawn by the
+# many-lights twin and each pixel adds the lamps of its cell (`frost_gfx`'s `grid.rs`). The
+# camera walks down the road. What is measured is what many lights cost: choosing and
+# binning them on the CPU each frame, and the card's loop over a cell's lamps.
+#
+#   frost bench --draw stress/avenue/game.toml
+#   python3 -I scripts/scoreboard --rows draw3d_avenue
+#
+# Its web test is not this scene but a plain street of two hundred lamps on a ground
+# (frost_cli's tests/web/many.rs): this one is held to the lit bound on no page whatever
+# lights it, lit by the sixteen strongest as by all of them. Its physical sky at dusk, its four
+# samples a pixel in WebGL2 and its thin lantern posts on pixel centres each put it past the
+# bound; that test's comment has the counts.
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["avenue.luau"]
+models = [
+    "../../docs/examples/keepfall/art/town/wall.glb", "../../docs/examples/keepfall/art/town/wall-door.glb",
+    "../../docs/examples/keepfall/art/town/wall-window-shutters.glb", "../../docs/examples/keepfall/art/town/wall-wood.glb",
+    "../../docs/examples/keepfall/art/town/wall-wood-window-shutters.glb", "../../docs/examples/keepfall/art/town/roof-gable.glb",
+    "../../docs/examples/keepfall/art/town/tree.glb", "../../docs/examples/keepfall/art/town/tree-high.glb",
+    "../../docs/examples/keepfall/art/town/lantern.glb", "plane",
+]
+seed = 1
+replay = { steps = 300, checksum = "a92d36d3a82d1451", engine = "0.5.0 r560" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "a37cd07d5dce32c6"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1280], [300, 1500],
+]
+shots = [{ name = "start", step = 1 }, { name = "walked", step = 200 }]
+
+[window]
+size = [960, 540]
+background = 0x1a2230
+
+[render]
+msaa = 4
+ao = { radius = 1, strength = 0.8 }
+bloom = { threshold = 0.85, strength = 1 }
+
+[components]
+Avenue = { houses = 64, lamps = 200 }

@@ -1,0 +1,96 @@
+# Embers at a phone's shape: the game of game.toml, its recording made in the frame a
+# filling player gives it on an iPhone on its side, which `frame` says. A short run: the
+# title, START, a walk and a turn. frost test holds it to its own checksum, in that frame.
+
+space = "3d"
+scene = "arena.toml"
+scripts = ["main.luau"]
+seed = 7
+shots = [{ name = "phone", step = 300 }]
+replay = { steps = 300, checksum = "4532821ba3054850", engine = "0.0.1 r500" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "8f5993cddc1b3f42"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 28989], [300, 34069],
+]
+sounds = ["sounds/ember.wav", "sounds/jump.wav", "sounds/hurt.wav", "sounds/start.wav", "sounds/win.wav", "sounds/lose.wav", "sounds/growl.wav", "sounds/dusk.wav"]
+
+[window]
+size = [960, 540]
+background = 0x0d1018
+# On a phone the frame takes the screen's shape: its 540 units of height kept, its width
+# the screen's. This recording replays at 1060 by 540, as [input] frame says.
+fit = "fill"
+
+[components]
+# One of the eight things to gather: a sensor.
+Ember = {}
+# Its glowing stone, under it, which the script turns.
+Glow = {}
+# What chases you, where it starts, and whether it sees you (a growl when it first does).
+Warden = { home_x = 0.0, home_z = 0.0, sees = false }
+# Visual footstep history, restored with the world; never changes the mover or rules.
+Footfall = { grounded = true, wait = 0.0 }
+
+# The same light as the game at its written shape: float target, bloom, ACES.
+[render]
+ao = { radius = 1.2, strength = 0.8 }
+materials = { stone = { fragment = "stone.wgsl" } }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, lit = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 0.75 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "lit", strength = 1.0 },
+    { name = "present", effect = "aces", read = ["lit"], strength = 1.1 },
+    { name = "ui", draw = "layers" },
+]
+
+# The same sound distances as the game at its written shape.
+[sound]
+near = 7
+far = 26
+
+[physics]
+
+[input]
+actions = ["turn", "walk", "jump", "start", "thumb", "point_x", "point_y", "click"]
+pointer = { x = "point_x", y = "point_y" }
+# Made at an iPhone 17's shape, its safe part on its side (2250 by 1146 pixels): the
+# frame's 540 units of height kept, its width 1060.
+frame = [1060, 540]
+recording = [
+    { steps = 30 },
+    { steps = 5, start = 1 },
+    { steps = 25 },
+    { steps = 120, walk = 1 },
+    { steps = 60, turn = 1, walk = 1 },
+    { steps = 60, walk = 1 },
+]
+# On a phone: a stick on the left half (turn across, walk up) and a jump button on the
+# right, drawn over the game while the panel is hidden; while it is shown (the title, the
+# end) its START is pressed by a finger on it, drawn by the game itself. The script reads
+# the same actions the keys drive, and a recording made by touch replays anywhere.
+fingers = [
+    { region = { x = -1, y = -1, w = 1, h = 2 }, x = "turn", y = "walk", press = "thumb", stick = 0.15, shown = true, while_hidden = "panel" },
+    { region = { x = 0.4, y = -1, w = 0.6, h = 1.2 }, press = "jump", shown = true, while_hidden = "panel" },
+    { region = { x = -0.21, y = -0.8, w = 0.42, h = 0.22 }, press = "start", while_shown = "panel" },
+]
+
+[input.keys]
+turn = [{ negative = "A", positive = "D" }, { negative = "Left", positive = "Right" }]
+walk = [{ negative = "S", positive = "W" }, { negative = "Down", positive = "Up" }]
+jump = "Space"
+start = ["Enter", "Space"]
+click = "MouseLeft"
+
+[ui]
+accept = "start"
+press = "click"
+fit = 540

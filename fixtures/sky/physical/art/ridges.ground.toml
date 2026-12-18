@@ -1,0 +1,4 @@
+heights = "ridges.png"
+size = [40000, 40000]
+low = 0
+high = 900

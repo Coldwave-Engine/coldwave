@@ -1,0 +1,23 @@
+# The angle `placed` answers a script, at turns where an atan2 is most likely to differ in
+# its last bit between machines: next to half a turn either way, next to none, and under a
+# parent flipped by a negative scale. Each step the script turns the parents by a little
+# more and keeps every angle it is told, and a sum of all of them, in `Tally`: the run's
+# checksum holds them, and must be the same natively and in both web builds.
+#
+#   frost run --headless --steps 120 --shot angles.png fixtures/angles/game.toml
+
+scene = "scene.toml"
+scripts = ["angles.luau"]
+shots = [{ name = "end", step = 120 }]
+replay = { steps = 120, checksum = "b6ede5bca866d61b", engine = "0.0.1 r131" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[components]
+# The angles `placed` gave for each child at the last step, and the sum of all so far.
+Tally = { half = 0.0, under = 0.0, none = 0.0, flipped = 0.0, sum = 0.0 }

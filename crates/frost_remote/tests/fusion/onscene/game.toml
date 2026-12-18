@@ -1,0 +1,5 @@
+scene = "scene.toml"
+scripts = ["onscene.cs"]
+seed = 7
+[components]
+Mote = { woke = 0.0, at = 0.0 }

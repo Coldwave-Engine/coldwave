@@ -1,0 +1,75 @@
+# A row of balls and panes, one a feature of a glTF material, under the light that is
+# everywhere, a low sun and one lamp, so each reads as what it is. Top, from the left:
+# plain, painted, corners, metal, rough, surface, bumps. Bottom: shaded, glowing, holes,
+# glass (before a painted ball), sheet (seen from its back), tiled.
+
+[camera]
+Transform = { x = 0, y = 0.1, z = 6.2, turn = { x = -2 } }
+Camera = { fov = 38 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = 30, x = -35 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 0.9 }
+
+[lamp]
+Transform = { x = -1.5, y = 1.8, z = 2.5 }
+Light = { kind = "point", color = 0xffffff, energy = 1.6, range = 7 }
+
+[plain]
+Transform = { x = -3, y = 0.6 }
+Mesh = { file = "art/plain.gltf" }
+
+[painted]
+Transform = { x = -2, y = 0.6 }
+Mesh = { file = "art/painted.gltf" }
+
+[corners]
+Transform = { x = -1, y = 0.6 }
+Mesh = { file = "art/corners.gltf" }
+
+[metal]
+Transform = { x = 0, y = 0.6 }
+Mesh = { file = "art/metal.gltf" }
+
+[rough]
+Transform = { x = 1, y = 0.6 }
+Mesh = { file = "art/rough.gltf" }
+
+[surface]
+Transform = { x = 2, y = 0.6 }
+Mesh = { file = "art/surface.gltf" }
+
+[bumps]
+Transform = { x = 3, y = 0.6, turn = { y = -15 } }
+Mesh = { file = "art/bumps.gltf" }
+
+[shaded]
+Transform = { x = -2.5, y = -0.5 }
+Mesh = { file = "art/shaded.gltf" }
+
+[glowing]
+Transform = { x = -1.5, y = -0.5 }
+Mesh = { file = "art/glowing.gltf" }
+
+[holes]
+Transform = { x = -0.5, y = -0.5 }
+Mesh = { file = "art/holes.gltf" }
+
+[behind]
+Transform = { x = 0.5, y = -0.5, z = -0.6 }
+Mesh = { file = "art/painted.gltf" }
+
+[glass]
+Transform = { x = 0.5, y = -0.5, z = 0.2 }
+Mesh = { file = "art/glass.gltf" }
+
+[sheet]
+Transform = { x = 1.5, y = -0.5, turn = { y = 160 } }
+Mesh = { file = "art/sheet.gltf" }
+
+[tiled]
+Transform = { x = 2.5, y = -0.5 }
+Mesh = { file = "art/tiled.gltf" }

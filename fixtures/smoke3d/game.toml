@@ -1,0 +1,24 @@
+# Smoke and fire in 3D: a campfire before a pale wall, its sparks adding their light
+# (`add = 1`) and its smoke covering what is behind it (`add = 0`), growing and thinning
+# away (`fade = 1`), with a post in front of both. Once a speck covers, every speck is
+# drawn farthest first, so the smoke hides the wall and the sparks behind it.
+#
+#   frost run --headless --steps 90 --shot smoke3d.png fixtures/smoke3d/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["smoke.luau"]
+shots = [{ name = "rising", step = 45 }, { name = "drifting", step = 120 }]
+replay = { steps = 180, checksum = "e7459aa2c4d41773", engine = "0.0.1 r489" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [180, 480],
+]
+
+[window]
+size = [320, 180]
+background = 0x101420

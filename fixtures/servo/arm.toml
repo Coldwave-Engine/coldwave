@@ -1,0 +1,48 @@
+# The arm, in metres, seen from above: a post that never moves, an upper link a metre
+# long on a hinge about z at the post, and a forearm 0.8 long on a hinge at the upper
+# link's end. Both are made straight out along x, which is each hinge's 0. Each hinge's
+# spring pulls it to its `target`, with at most `power`. Jolt makes a spring stiff by the
+# inertia of the two bodies at the joint, not of what they carry: the upper link carries
+# the forearm, 17 times its own turning inertia, so its 12 swings a second are about 3
+# and its damping of 4 about 1. Each part is a built-in box scaled to its size, and its
+# collider of 1 is scaled with it.
+
+[camera]
+Transform = { x = 0.4, y = 0.1, z = 5.2 }
+Camera = { fov = 45 }
+
+[air]
+Light = { kind = "ambient", energy = 0.55 }
+
+[sun]
+Transform = { turn = { x = -50, y = 25 } }
+Light = { kind = "sun", energy = 0.8 }
+
+[post]
+Transform = { x = -0.5, y = 0, sx = 0.3, sy = 0.3, sz = 0.3 }
+Mesh = { file = "box", tint = 0x8b93a7 }
+Collider = {}
+
+[upper]
+Transform = { x = 0, y = 0, sx = 1, sy = 0.12, sz = 0.12 }
+Mesh = { file = "box", tint = 0xffa300 }
+Collider = { density = 300 }
+Body = {}
+Joint = { to = "post", x = -0.5, axis_z = 1, limit = true, min = -120, max = 120, spring = 12, damping = 4, power = 200 }
+
+[fore]
+Transform = { x = 0.9, y = 0, sx = 0.8, sy = 0.1, sz = 0.1 }
+Mesh = { file = "box", tint = 0x29adff }
+Collider = { density = 300 }
+Body = {}
+Joint = { to = "upper", x = -0.4, axis_z = 1, limit = true, min = -150, max = 150, spring = 12, damping = 4, power = 100 }
+
+[read]
+Transform = { x = 12, y = 344 }
+Screen = {}
+Text = { text = "", size = 2, color = 0xd8e6f4, align = 0, layer = 5 }
+
+[read2]
+Transform = { x = 12, y = 324 }
+Screen = {}
+Text = { text = "", size = 2, color = 0xd8e6f4, align = 0, layer = 5 }

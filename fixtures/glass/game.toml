@@ -1,0 +1,28 @@
+# Frosted glass over a moving 3D scene: boxes turn under coloured lamps, and the interface
+# over them is glass (`Backdrop`: what is under the glass layer, blurred once a frame, shows
+# under each glass box's fill), sheets whose fill alone is see-through (`Rect.alpha`), the
+# line of light along glass's top edge (`Border.light`) and round glows added behind it (a
+# radial `Gradient` with `Blend`). `flat.toml` is the same interface over a 2D scene.
+# `make.py` writes both scenes.
+#
+#   frost run --headless --steps 60 --size 1280x720 --shot glass.png fixtures/glass/game.toml
+
+space = "3d"
+scene = "scene.toml"
+replay = { steps = 60, checksum = "1f612f8219e7764f", engine = "0.5.0 r518" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [{ name = "glass", step = 60 }]
+
+[window]
+size = [640, 360]
+background = 0x0b0d14
+
+[ui]
+fit = 360
+
+# Fraunces (fonts/OFL.txt), kept as distance fields.
+[fonts]
+body = { files = ["fonts/Fraunces-Text.ttf"], size = 13, field = 6 }
+title = { files = ["fonts/Fraunces-Display.ttf"], size = 24, field = 6 }

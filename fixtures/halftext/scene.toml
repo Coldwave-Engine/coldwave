@@ -1,0 +1,29 @@
+[line_a]
+Transform = { x = 480, y = 470 }
+Screen = {}
+Text = { text = "GATHER THE EIGHT EMBERS. KEEP CLEAR OF THE WARDENS.", size = 2, color = 0xc8d0e0 }
+
+[line_b]
+Transform = { x = 481, y = 431 }
+Screen = {}
+Text = { text = "GATHER THE EIGHT EMBERS. KEEP CLEAR OF THE WARDENS.", size = 2, color = 0xc8d0e0 }
+
+[line_c]
+Transform = { x = 479.5, y = 392.5 }
+Screen = {}
+Text = { text = "the quick brown fox jumps over the lazy dog 0123456789", size = 2, color = 0xffb060 }
+
+[line_d]
+Transform = { x = 481, y = 331 }
+Screen = {}
+Text = { text = "SIZE THREE: A PIXEL AND A HALF", size = 3, color = 0xffffff }
+
+[line_e]
+Transform = { x = 481, y = 251 }
+Screen = {}
+Text = { text = "SIZE FOUR: TWO PIXELS", size = 4, color = 0xffffff }
+
+[line_f]
+Transform = { x = 481, y = 171 }
+Screen = {}
+Text = { text = "SIZE ONE IS TOO SMALL TO HOLD", size = 1, color = 0x8090a0 }

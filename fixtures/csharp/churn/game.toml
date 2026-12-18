@@ -1,0 +1,12 @@
+scene = "scene.toml"
+scripts = ["churn.cs", "tide.cs"]
+seed = 47
+replay = { steps = 1200, checksum = "432c7c18f44ea7a1", engine = "0.0.1 r442" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "774d0bc28d00ba67"], [512, "7ff64944edc6590e"], [768, "ed782ab16a03548e"],
+    [1024, "c81b3c8b0037e7f3"],
+]
+[components]
+Drift = { vx = 0.0, vy = 0.0, load = 0 }

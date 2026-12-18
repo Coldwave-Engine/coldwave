@@ -1,0 +1,23 @@
+# The frame round the view, and the view: 200 by 140 units, a stack of rows four in
+# from its edges. The rows are the script's.
+
+[frame]
+Transform = {}
+Screen = {}
+Node = { w = 212, h = 152 }
+Anchor = {}
+Rect = { color = 0x8a8f98, layer = 1 }
+
+[list]
+Transform = {}
+Screen = {}
+Node = { w = 200, h = 140 }
+Anchor = {}
+Rect = { color = 0x0e1014, layer = 2 }
+Stack = { gap = 2, pad = 4 }
+Scroll = {}
+
+[status]
+Transform = { x = 160, y = 8 }
+Screen = {}
+Text = { text = "", layer = 5 }

@@ -1,0 +1,6 @@
+scene = "scene.toml"
+scripts = ["reads.cs"]
+seed = 11
+[components]
+Spot = { x = 0.0, wide = 0.0, count = 0, on = false, seen = 0.0, text = "" }
+Mote = { seen = 0.0 }

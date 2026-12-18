@@ -1,0 +1,19 @@
+# What the saves say, where the checksum and a picture can see it.
+[board]
+Board = {}
+
+# One square for each launch, made by the script.
+
+# The best count so far, and this run's count under it: a pixel wide for each.
+[best]
+Transform = { x = 20, y = 100 }
+Rect = { w = 0, h = 12, color = 0xe8b04a }
+
+[score]
+Transform = { x = 20, y = 80 }
+Rect = { w = 0, h = 12, color = 0xeceae6 }
+
+# Lit when the sound setting is on.
+[loud]
+Transform = { x = 20, y = 40 }
+Rect = { w = 12, h = 12, color = 0x3a3f4a }

@@ -1,0 +1,32 @@
+# The yard of scene.toml with walls that cast (shadows.luau writes their tiles).
+# The scene says how much to make; the script makes the map's rows and the lamps as the
+# game is loaded (`on_scene`). The night names `Light`, so the game has 2D lights.
+[stress]
+Stress = {}
+
+[eye]
+Transform = { x = 2048, y = 2048 }
+Camera = {}
+
+[ground]
+Transform = { x = 0, y = 0 }
+
+[ground.Tilemap]
+image = "../../fixtures/lights2d/art/tiles.png"
+tile = 16
+legend = "fcb"
+rows = "f"
+
+[night]
+Light = { kind = "ambient", color = 0x202838 }
+
+[walls]
+Transform = { x = 1536, y = 1536 }
+Occluder = {}
+
+[walls.Tilemap]
+image = "../../fixtures/lights2d/art/tiles.png"
+tile = 16
+legend = "fcb"
+layer = 1
+rows = "."

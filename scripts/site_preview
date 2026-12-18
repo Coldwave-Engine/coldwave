@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Serve a built site on 127.0.0.1 the way the host serves it, to look at before deploying.
+
+    scripts/site_preview SITE [--port 8765] [--meta FILE]
+
+Like Cloudflare's static assets with html_handling "auto-trailing-slash": /x serves x.html,
+/x.html and /x/ redirect to /x when x.html exists, a folder with index.html is served at
+/x/ (and /x redirects there), anything else is the site's own 404.html with status 404.
+It never lists a folder, never serves a dotfile, _headers or _redirects, applies the rules
+of _redirects and sends the headers _headers names, so a page the security policy would
+break breaks here too. SITE may be a link to the current build; it is read on every
+request, so swapping the link swaps the site. --meta serves FILE at /_preview.txt, which
+is not part of the site.
+"""
+import argparse
+import fnmatch
+import http.server
+import mimetypes
+import os
+import posixpath
+import re
+import urllib.parse
+
+mimetypes.add_type("text/markdown; charset=utf-8", ".md")
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("video/webm", ".webm")
+mimetypes.add_type("application/javascript", ".js")
+
+
+def read_headers(root):
+    rules, current = [], None
+    path = os.path.join(root, "_headers")
+    if not os.path.exists(path):
+        return rules
+    for line in open(path, encoding="utf-8"):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            current = (line.strip(), [])
+            rules.append(current)
+        elif current and ":" in line:
+            name, value = line.strip().split(":", 1)
+            current[1].append((name.strip(), value.strip()))
+    return rules
+
+
+def read_redirects(root):
+    out = []
+    path = os.path.join(root, "_redirects")
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            parts = line.split()
+            if len(parts) >= 2 and not parts[0].startswith("#"):
+                out.append((parts[0], parts[1], int(parts[2]) if len(parts) > 2 else 302))
+    return out
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    site = "."
+    meta = None
+    server_version = "preview"
+    sys_version = ""
+
+    def log_message(self, *args):
+        pass
+
+    def do_HEAD(self):
+        self.respond(head=True)
+
+    def do_GET(self):
+        self.respond(head=False)
+
+    def send_file(self, path, status, head, root):
+        data = open(path, "rb").read()
+        kind = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        if kind.startswith("text/") and "charset" not in kind:
+            kind += "; charset=utf-8"
+        # Byte ranges, as the host answers them: a video can be sought into.
+        wanted = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", "") or "")
+        if wanted and status == 200 and (wanted.group(1) or wanted.group(2)):
+            size = len(data)
+            if wanted.group(1):
+                first = int(wanted.group(1))
+                last = min(int(wanted.group(2)), size - 1) if wanted.group(2) else size - 1
+            else:
+                first, last = max(0, size - int(wanted.group(2))), size - 1
+            if first >= size or first > last:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            data, status = data[first:last + 1], 206
+            self.send_response(status)
+            self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+        else:
+            self.send_response(status)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        url = urllib.parse.urlsplit(self.path).path
+        for pattern, headers in read_headers(root):
+            if fnmatch.fnmatchcase(url, pattern.replace("*", "*")):
+                for name, value in headers:
+                    self.send_header(name, value)
+        self.end_headers()
+        if not head:
+            self.wfile.write(data)
+
+    def redirect(self, to, status=307):
+        self.send_response(status)
+        self.send_header("Location", to)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def respond(self, head):
+        root = os.path.realpath(self.site)
+        split = urllib.parse.urlsplit(self.path)
+        url = urllib.parse.unquote(split.path)
+        query = ("?" + split.query) if split.query else ""
+        if url == "/_preview.txt" and self.meta and os.path.exists(self.meta):
+            return self.send_file(self.meta, 200, head, root)
+        for src, to, status in read_redirects(root):
+            if url == src:
+                return self.redirect(to, status)
+        clean = posixpath.normpath(url)
+        parts = [p for p in clean.split("/") if p]
+        if any(p.startswith(".") or p in ("_headers", "_redirects") for p in parts):
+            return self.not_found(head, root)
+        local = os.path.join(root, *parts)
+        if url.endswith(".html"):
+            stem = url[: -len(".html")]
+            if stem.endswith("/index"):
+                stem = stem[: -len("index")]
+            if os.path.isfile(local):
+                return self.redirect((stem or "/") + query)
+        if url.endswith("/") and url != "/":
+            if os.path.isfile(local + ".html") and not os.path.isdir(local):
+                return self.redirect(url.rstrip("/") + query)
+            if os.path.isfile(os.path.join(local, "index.html")):
+                return self.send_file(os.path.join(local, "index.html"), 200, head, root)
+            if os.path.isfile(local + ".html"):
+                return self.redirect(url.rstrip("/") + query)
+            return self.not_found(head, root)
+        if os.path.isfile(local):
+            return self.send_file(local, 200, head, root)
+        if os.path.isfile(local + ".html"):
+            return self.send_file(local + ".html", 200, head, root)
+        if os.path.isdir(local) and os.path.isfile(os.path.join(local, "index.html")):
+            if url == "/":
+                return self.send_file(os.path.join(local, "index.html"), 200, head, root)
+            return self.redirect(url + "/" + query)
+        return self.not_found(head, root)
+
+    def not_found(self, head, root):
+        page = os.path.join(root, "404.html")
+        if os.path.isfile(page):
+            return self.send_file(page, 404, head, root)
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+def crawl(site):
+    """Serve SITE on a free port and follow every link and source from / and from each
+    folder in a page's address: any 404, folder listing or redirect to a 404 is a problem."""
+    import re
+    import threading
+    import urllib.error
+    import urllib.request
+    Handler.site = site
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    seen, todo, problems = set(), ["/"], []
+    for dirpath, _, files in os.walk(site, followlinks=True):
+        if os.path.relpath(dirpath, site).split(os.sep)[0] in ("live", "play"):
+            continue  # a game played in a page is an export, not a page
+        for f in files:
+            if f.endswith(".html") and f != "404.html":
+                url = "/" + os.path.relpath(os.path.join(dirpath, f), site)[:-5]
+                url = url[: -len("index")] if url.endswith("/index") else url
+                parts = url.strip("/").split("/")
+                todo += ["/" + "/".join(parts[:i]) for i in range(1, len(parts))]
+                todo += ["/" + "/".join(parts[:i]) + "/" for i in range(1, len(parts))]
+    while todo:
+        url = todo.pop()
+        if url in seen:
+            continue
+        seen.add(url)
+        try:
+            with urllib.request.urlopen(base + url) as r:
+                body = r.read()
+                kind = r.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as e:
+            problems.append(f"{url}: {e.code}")
+            continue
+        if b"Directory listing" in body:
+            problems.append(f"{url}: a folder listing")
+        if "text/html" in kind:
+            here = urllib.parse.urlsplit(r.url).path
+            for link in re.findall(rb'[\s](?:href|src|poster)="([^"#?]+)', body):
+                link = link.decode()
+                if re.match(r"^[a-z]+:|^//", link):
+                    continue
+                todo.append(urllib.parse.urljoin(here, link))
+    server.shutdown()
+    for p in problems:
+        print(p)
+    print(f"crawled {len(seen)} addresses: {len(problems)} problems")
+    return 1 if problems else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("site")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--meta")
+    ap.add_argument("--crawl", action="store_true", help="check every address instead of serving")
+    a = ap.parse_args()
+    if a.crawl:
+        raise SystemExit(crawl(a.site))
+    Handler.site = a.site
+    Handler.meta = a.meta
+    http.server.ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

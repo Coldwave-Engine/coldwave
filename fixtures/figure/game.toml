@@ -1,0 +1,28 @@
+# The figure (art/figure.gltf, written by art/make.py): the engine's one person, eleven
+# joints and seven clips, every clip played at once by seven of it in a row, from the
+# left: idle, walk, run, sit, type, carry, wave; and in front an eighth that a script
+# moves across, standing, walking and running, whose `Gait` picks its clip. The figure is the hero of Embers and the
+# people of the office game; a game that uses it copies art/figure.gltf.
+#
+#   frost run --headless --steps 40 --shot figure.png fixtures/figure/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["walker.luau"]
+shots = [{ name = "clips", step = 40 }, { name = "walking", step = 110 }, { name = "running", step = 170 }]
+replay = { steps = 180, checksum = "90f185b4238b8436", engine = "0.0.1 r203" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 360]
+background = 0x2a2d33
+
+# What the figure's clips send as they play (a foot down, a key struck), heard by scripts
+# in the next step as `events("step")`; a clip's seconds are the model's (assets.picture
+# says them).
+[poses]
+walk = { seconds = 1.0, events = [{ at = 0.25, name = "step" }, { at = 0.75, name = "step" }] }
+run = { seconds = 0.66, events = [{ at = 0.165, name = "step" }, { at = 0.495, name = "step" }] }
+type = { seconds = 2.0, events = [{ at = 0.25, name = "key" }, { at = 0.75, name = "key" }, { at = 1.25, name = "key" }, { at = 1.75, name = "key" }] }

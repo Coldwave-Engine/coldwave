@@ -1,0 +1,96 @@
+step	`Step(float dt, ...)`
+state	the `[State]` struct
+keeps_things	a typed `Thing` field in `[State]`
+on_scene	`OnScene(string scene, ref State state)`
+on_restore	`OnRestore()`: before the first step after restore; clear static caches here
+world.checksum	`World.Checksum`: last step's world, 16 hex digits; read-only
+find	`World.Find`
+get	`World.Get`, `World.GetBool`, `World.GetString` (formerly `World.GetText`, W0314); a column's span
+set	`World.Set`; a column's span
+has	`World.Has`; a column's `Row(thing) >= 0`
+each	a component's columns: `Rows`, `Thing(row)`
+spawn	`World.Spawn`
+despawn	`World.Despawn`
+emit	`World.Emit`
+send	`World.Send`
+events	`Events.Read` (`foreach (Event e in Events.Read("contact_enter"))`, nothing made on the heap), `Events.Count`, `Events.At`
+tween	`World.Tween`
+timer	`World.Timer`
+play	`World.Play`
+tagged	`World.Tagged`
+place	`World.Place`
+placed	`World.Placed`
+bone	`World.Bone`
+screen.project	`Screen.Project`
+screen.ray	`Screen.Ray`
+print	`World.Print`
+tuning	`Tuning.Get`
+library	project `libraries` `.cs`: classes compiled into every script
+require	as `library`: `.cs` under project `libraries`
+data	`Data.Get`, a `Table`
+math.random	`World.Random`
+math.roundeven	Math.Round(x, MidpointRounding.ToEven)
+bit32.mul	unchecked((int)(a * b))
+input.get	`Input.Get`
+input.held	`Input.Held`
+input.just_pressed	`Input.JustPressed`
+input.just_released	`Input.JustReleased`
+input.keys	`Input.Keys`
+input.capture	`Input.Capture`
+input.captured	`Input.Captured`
+sound.loop	`Sound.Loop`; handle `.Set(...)` / `.Stop()`
+sound.play	`Sound.Play` (its `near` and `far` too, by name)
+sound.volume	`Sound.Volume`
+sound.effects	`Sound.Effects`
+sound.mono	`Sound.Mono`
+music.play	`Music.Play`
+music.stop	`Music.Stop`
+music.pause	`Music.Pause`
+music.resume	`Music.Resume`
+music.volume	`Music.Volume`
+net.host	`Net.Host`
+net.join	`Net.Join`
+net.cancel	`Net.Cancel`
+net.state	`Net.State`, a `NetState` (`Player` -1 while unknown)
+net.player	`Net.Player`, -1 while unknown
+stream.loaded	`Scene.Loaded`
+stream.hold	`Scene.Hold`
+scene.load	`Scene.Load`
+scene.name	`Scene.Name`
+frame.size	`Frame.Size`
+frame.safe	`Frame.Safe`
+frame.background	`Frame.Background`
+frame.fps	`Frame.Fps`
+frame.scale	`Frame.Scale`
+frame.tier	`Frame.Tier`
+ui.focus	`Ui.Focus`
+ui.focused	not yet in C#: the ui_moved events say where the focus went
+ui.measure	`Ui.Measure`
+quat.turn	`Quat.Turn`
+quat.look	`Quat.Look`
+quat.mul	`Quat.Mul`
+quat.slerp	`Quat.Slerp`
+quat.rotate	`Quat.Rotate`
+save.get	`Save.Get`, a `Table` or null
+save.set	`Save.Set`
+save.delete	`Save.Delete`
+save.slots	`Save.Slots`
+physics.linecast	`Physics.Linecast`
+physics.raycast	`Physics.Raycast`: a point, a direction and how far
+physics.ray	`Physics.Ray`: former `Linecast` name (warns W0314)
+physics.cast	`Physics.Cast`, `Physics.CastSphere`, `Physics.CastCapsule`
+physics.overlap	`Physics.Overlap`, `Physics.OverlapSphere`, `Physics.OverlapCapsule`
+physics.ground	`Physics.Ground`
+physics.mass	`Physics.Mass`
+physics.wheels	`Physics.Wheels`
+physics.joint	`Physics.Joint`
+ground.at	`Ground.At`
+mesh.make	`Mesh.Make`: corners counted from 0
+mesh.rewrite	`Mesh.Rewrite`
+physics.impulse	`Physics.Impulse`
+physics.force	`Physics.Force`
+physics.pause	`Physics.Pause`
+physics.paused	`Physics.Paused`
+nav.request	`Nav.Request`: six numbers in a 3D game
+nav.path	`Nav.Path`: a `NavPath`, a 3D game's z in `NavPath.Z`
+nav.cancel	`Nav.Cancel`

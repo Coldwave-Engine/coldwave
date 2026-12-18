@@ -1,0 +1,47 @@
+# The camera's Transform is the world point at the middle of the frame.
+[camera]
+Transform = { x = 160, y = 90 }
+Camera = { zoom = 1 }
+
+# A tilemap's Transform is its bottom-left corner; the last line of rows is the bottom.
+[ground]
+Transform = { x = 0, y = 0 }
+
+[ground.Tilemap]
+image = "tiles.png"
+tile = 16
+legend = "#=^"
+rows = """
+...............................
+...............................
+...............................
+...............................
+...............................
+........===.........===........
+...............................
+............^^..........^......
+###############################
+###############################
+"""
+
+# One frame of hero.png, drawn twice its size: one image pixel is two units.
+[hero]
+Transform = { x = 40, y = 48 }
+Sprite = { image = "hero.png", src_w = 16, src_h = 16, w = 32, h = 32, layer = 2 }
+
+# Turned about its centre (Rotation), and drawn larger without touching w and h (Scale).
+[windmill]
+Transform = { x = 260, y = 120 }
+Rect = { w = 40, h = 6, color = 0xeceae6, layer = 1 }
+Rotation = { angle = 0 }
+
+[coin]
+Transform = { x = 290, y = 60 }
+Shape = { kind = "ring", w = 14, h = 14, width = 3, color = 0xf5c542, layer = 1 }
+Scale = { x = 1, y = 1 }
+
+# Screen: in frame units, wherever the camera is.
+[label]
+Transform = { x = 8, y = 168 }
+Screen = {}
+Text = { text = "WALK RIGHT", size = 1, color = 0xeceae6, align = 0, layer = 9 }

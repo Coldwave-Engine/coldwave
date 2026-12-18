@@ -1,0 +1,30 @@
+# Baked light: a room lit only by a sun through its window and a glowing panel, its light
+# bounced round it by `[render.baked]` (the bake runs as the game loads and is kept in the
+# cook's cache). The red wall tints the floor and the ball beside it, the panel lights the
+# room it faces, the ball that rolls through it is lit by the grid as it goes, and the
+# corners the window does not see are dark. `flat.toml` is the same room without the bake:
+# the light that is everywhere, the same in every corner.
+#
+#   frost run --headless --steps 120 --shot bounce.png fixtures/bounce/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["roll.luau"]
+shots = [{ name = "baked", step = 0 }, { name = "rolled", step = 120 }]
+replay = { steps = 120, checksum = "f5b7b1e9b8e99b87", engine = "0.5.0 r518" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 480],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[render]
+# A probe every half metre, the rest as the defaults.
+baked = { spacing = 0.5, moving = ["ball"] }

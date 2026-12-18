@@ -1,0 +1,1367 @@
+{
+  "agents": {
+    "one_prompt": {
+      "dates": "2026-12-16",
+      "engine": "0.5.0 r556",
+      "harness": "Claude Code",
+      "harness_version": "2.1.332",
+      "high_s": 111.5,
+      "how": "`benches/agents/results/runs.jsonl`, the `one-prompt` runs on Coldwave that `scripts/agent-bench table` counts (not dry, not superseded): wall time from the prompt to the agent's last message, the median of every run; docs/agents/benchmark.md says the method",
+      "low_s": 89.4,
+      "median_s": 92.1,
+      "model": "claude-opus-5-5",
+      "passed": 5,
+      "runs": 5
+    }
+  },
+  "budgets": {
+    "native_empty_mb": 3.969,
+    "native_script_mb": 7.109,
+    "source": "exported with the 0.5.0 download (r575) in an empty home: fixtures/empty, the pong template, fixtures/csharp/again",
+    "web_csharp_gl_mb": 3.743,
+    "web_csharp_gpu_mb": 3.04,
+    "web_empty_gl_mb": 1.519,
+    "web_empty_gpu_mb": 0.82,
+    "web_script_gl_mb": 2.346,
+    "web_script_gpu_mb": 1.563
+  },
+  "caravan": {
+    "cs_files": 167,
+    "cs_lines": 15358,
+    "models": 279,
+    "pictures": 315,
+    "run_checksum": "765740dff6e9adc2",
+    "run_steps": 1704
+  },
+  "command_count": 33,
+  "commands": [
+    "add",
+    "bench",
+    "blame",
+    "budgets",
+    "changes",
+    "check",
+    "cook",
+    "dap",
+    "dev",
+    "devices",
+    "doctor",
+    "export",
+    "fusion",
+    "land",
+    "mcp",
+    "new",
+    "optimize",
+    "pack",
+    "play",
+    "profile",
+    "projects",
+    "protocol",
+    "prove",
+    "reference",
+    "remove",
+    "review",
+    "run",
+    "schema",
+    "serve",
+    "sim",
+    "skills",
+    "store",
+    "test"
+  ],
+  "csharp": {
+    "check_ms": 898,
+    "errors": 0,
+    "wall_ms": 908
+  },
+  "csharp_web": {
+    "webgl2": {
+      "bytes": 9818113,
+      "gzip": 3743430
+    },
+    "webgpu": {
+      "bytes": 8049379,
+      "gzip": 3039580
+    }
+  },
+  "empty_game": {
+    "desktop_bytes": 7094579,
+    "web": {
+      "webgl2": {
+        "bytes": 5930044,
+        "gzip": 2339273
+      },
+      "webgpu": {
+        "bytes": 3907661,
+        "gzip": 1555692
+      }
+    }
+  },
+  "engine": {
+    "revision": "r575",
+    "said": "frost 0.5.0 r575 (commit 58319d20948c, source 7ea2533c11860d0d)",
+    "version": "0.5.0"
+  },
+  "error_codes": {
+    "errors": 61,
+    "warnings": 22
+  },
+  "fusion": {
+    "dotnet_bytes": 1651664,
+    "dotnet_file": "csharp/scripts.dylib",
+    "fusion_bytes": 50168,
+    "fusion_file": "csharp/fusion.dylib",
+    "game": "fixtures/csharp/fusion",
+    "how": "`frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes",
+    "system": "Darwin arm64"
+  },
+  "hero": {
+    "first": 721,
+    "first_sum": "c5b0a229fdace4b5",
+    "game": "Ballast",
+    "last": 1200,
+    "sums": "720:c5b0a229fdace4b5 780:0044321a6a726ac2 840:0f835649c4f76506 900:4507b3233fe2e8cc 960:24a55bba53f48798 1020:061ae7768796d4f6 1080:be592dfdc1f42458 1140:aa6a99eba0b79ed0 1200:8421d0ac127b7048"
+  },
+  "machine": {
+    "arch": "arm64",
+    "load_average": 8.7,
+    "system": "Darwin"
+  },
+  "mcp_tools": 19,
+  "measured": "2026-12-17",
+  "perf": {
+    "build": "frost 0.0.1 r478, release build",
+    "chip": "Apple M4 Max",
+    "machine": "Apple M4 Max, 14 cores, 36 GB",
+    "scenes": [
+      {
+        "frame_ms": 0.673,
+        "game": "stress/meshes",
+        "how": "`frost bench --draw --json stress/meshes/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.83",
+        "load": "7.83",
+        "load_high": 7.83,
+        "load_low": 7.83,
+        "name": "meshes",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.00392
+      },
+      {
+        "frame_ms": 0.837,
+        "game": "stress/meshes",
+        "how": "`frost bench --draw --json stress/meshes/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1920x1080; 1-minute load 6.31",
+        "load": "6.31",
+        "load_high": 6.31,
+        "load_low": 6.31,
+        "name": "meshes-1080",
+        "runs": 3,
+        "size": "1920x1080",
+        "step_ms": 0.00396
+      },
+      {
+        "frame_ms": 0.683,
+        "game": "stress/office",
+        "how": "`frost bench --draw --json stress/office/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6 to 7.83",
+        "load": "7.6 to 7.83",
+        "load_high": 7.83,
+        "load_low": 7.6,
+        "name": "office",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.0705
+      },
+      {
+        "frame_ms": 0.697,
+        "game": "stress/office",
+        "how": "`frost bench --draw --json stress/office/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1920x1080; 1-minute load 6.31",
+        "load": "6.31",
+        "load_high": 6.31,
+        "load_low": 6.31,
+        "name": "office-1080",
+        "runs": 3,
+        "size": "1920x1080",
+        "step_ms": 0.0707
+      },
+      {
+        "frame_ms": 0.647,
+        "game": "stress/figures",
+        "how": "`frost bench --draw --json stress/figures/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6",
+        "load": "7.6",
+        "load_high": 7.6,
+        "load_low": 7.6,
+        "name": "figures",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.0288
+      },
+      {
+        "frame_ms": 2.57,
+        "game": "stress/bodies",
+        "how": "`frost bench --draw --json stress/bodies/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6",
+        "load": "7.6",
+        "load_high": 7.6,
+        "load_low": 7.6,
+        "name": "bodies",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 1.64
+      },
+      {
+        "frame_ms": 0.716,
+        "game": "stress/game",
+        "how": "`frost bench --draw --json stress/game/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6",
+        "load": "7.6",
+        "load_high": 7.6,
+        "load_low": 7.6,
+        "name": "game",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.212
+      },
+      {
+        "frame_ms": 1.17,
+        "game": "stress/sprites",
+        "how": "`frost bench --draw --json stress/sprites/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
+        "load": "7.39",
+        "load_high": 7.39,
+        "load_low": 7.39,
+        "name": "sprites",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.224
+      },
+      {
+        "frame_ms": 0.286,
+        "game": "stress/tilemap",
+        "how": "`frost bench --draw --json stress/tilemap/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
+        "load": "7.39",
+        "load_high": 7.39,
+        "load_low": 7.39,
+        "name": "tilemap",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.002
+      },
+      {
+        "frame_ms": 0.315,
+        "game": "stress/interface",
+        "how": "`frost bench --draw --json stress/interface/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
+        "load": "7.39",
+        "load_high": 7.39,
+        "load_low": 7.39,
+        "name": "interface",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.037
+      },
+      {
+        "frame_ms": 0.372,
+        "game": "demos/bunnymark",
+        "how": "`frost bench --draw --json demos/bunnymark/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
+        "load": "7.39",
+        "load_high": 7.39,
+        "load_low": 7.39,
+        "name": "bunnymark",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.116
+      },
+      {
+        "frame_ms": 0.414,
+        "game": "demos/boids",
+        "how": "`frost bench --draw --json demos/boids/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
+        "load": "7.39",
+        "load_high": 7.39,
+        "load_low": 7.39,
+        "name": "boids",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.158
+      },
+      {
+        "frame_ms": 0.373,
+        "game": "demos/pyramid",
+        "how": "`frost bench --draw --json demos/pyramid/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.2 to 7.39",
+        "load": "7.2 to 7.39",
+        "load_high": 7.39,
+        "load_low": 7.2,
+        "name": "pyramid",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.0065
+      },
+      {
+        "frame_ms": 0.47,
+        "game": "demos/pyramid",
+        "how": "`frost bench --draw --json demos/pyramid/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1920x1080; 1-minute load 6.31",
+        "load": "6.31",
+        "load_high": 6.31,
+        "load_low": 6.31,
+        "name": "pyramid-1080",
+        "runs": 3,
+        "size": "1920x1080",
+        "step_ms": 0.00646
+      },
+      {
+        "frame_ms": 2.4,
+        "game": "fixtures/embers",
+        "how": "`frost bench --draw --json fixtures/embers/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 6.8 to 7.2",
+        "load": "6.8 to 7.2",
+        "load_high": 7.2,
+        "load_low": 6.8,
+        "name": "embers",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.0434
+      },
+      {
+        "frame_ms": 3.86,
+        "game": "fixtures/embers",
+        "how": "`frost bench --draw --json fixtures/embers/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1920x1080; 1-minute load 5.59 to 6.31",
+        "load": "5.59 to 6.31",
+        "load_high": 6.31,
+        "load_low": 5.59,
+        "name": "embers-1080",
+        "runs": 3,
+        "size": "1920x1080",
+        "step_ms": 0.0476
+      },
+      {
+        "frame_ms": 0.503,
+        "game": "fixtures/platformer",
+        "how": "`frost bench --draw --json fixtures/platformer/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 6.6 to 6.65",
+        "load": "6.6 to 6.65",
+        "load_high": 6.65,
+        "load_low": 6.6,
+        "name": "platformer",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.0834
+      },
+      {
+        "frame_ms": 0.837,
+        "game": "fixtures/crowd",
+        "how": "`frost bench --draw --json fixtures/crowd/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 6.31 to 6.6",
+        "load": "6.31 to 6.6",
+        "load_high": 6.6,
+        "load_low": 6.31,
+        "name": "crowd",
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.00525
+      }
+    ],
+    "starts": [
+      {
+        "cold_ms": 30,
+        "game": "fixtures/empty/scene.toml",
+        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/empty/scene.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5.27",
+        "load": "5.27",
+        "load_high": 5.27,
+        "load_low": 5.27,
+        "name": "empty",
+        "runs": 5,
+        "warm_ms": 30
+      },
+      {
+        "cold_ms": 50,
+        "game": "fixtures/platformer/game.toml",
+        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5 to 5.27",
+        "load": "5 to 5.27",
+        "load_high": 5.27,
+        "load_low": 5.0,
+        "name": "platformer",
+        "runs": 5,
+        "warm_ms": 50
+      },
+      {
+        "cold_ms": 190,
+        "game": "fixtures/embers/game.toml",
+        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/embers/game.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5",
+        "load": "5",
+        "load_high": 5.0,
+        "load_low": 5.0,
+        "name": "embers",
+        "runs": 5,
+        "warm_ms": 190
+      }
+    ]
+  },
+  "protocol": [
+    {
+      "group": "reference",
+      "name": "reference.read",
+      "purpose": "Reads the game-making core and index, a page, a script call, a component field, or a protocol.COMMAND declaration."
+    },
+    {
+      "group": "reference",
+      "name": "reference.search",
+      "purpose": "Finds reference entries matching every query word, ranked by exact name, name matches, then body matches; lexical ties."
+    },
+    {
+      "group": "skills",
+      "name": "skills.search",
+      "purpose": "Searches reference and port skills without installing."
+    },
+    {
+      "group": "skills",
+      "name": "skills.get",
+      "purpose": "Reads reference or port skills without installing."
+    },
+    {
+      "group": "tools",
+      "name": "tools.more",
+      "purpose": "An MCP client is listed the core of the loop at first (reference, game.info, game.check, game.step, game.seek, game.try, input.set, world.query, world.get, world.series, frame.capture, change.prove, change.test, blame.value, copy.make, copy.land, profile.steps and this): about a quarter of every tool's description."
+    },
+    {
+      "group": "game",
+      "name": "game.info",
+      "purpose": "Describes the loaded game and where its simulation stands."
+    },
+    {
+      "group": "game",
+      "name": "game.check",
+      "purpose": "Checks the game's files as they are now, without touching the running game: what loading them would refuse, and what it would warn of."
+    },
+    {
+      "group": "game",
+      "name": "game.playtest",
+      "purpose": "Plays the game on its recording, in a game loaded aside from its files (the game served is not touched), and answers one report of what the engine answers apart: steps that failed (a script's error, with its file and line, each place once), sound over full scale (W0438) or a game with sounds that makes none in the whole run, actions no key, button, stick, pointer or finger slot reaches (input.keys), and, given goals, those that neither the recording nor a search reaches: game.try from step 0 of a game loaded aside, with nothing held and then each action held at 1 (and each axis at -1), each for budget steps, at most 32 tries a goal."
+    },
+    {
+      "group": "game",
+      "name": "game.warm",
+      "purpose": "Opens the graphics device, has it begin building every pipeline the game is drawn with, and says how far it is: ready of of are built."
+    },
+    {
+      "group": "doctor",
+      "name": "doctor",
+      "purpose": "Says whether this machine and this frost are ready to make, play and ship the game served, as `frost doctor GAME.toml --json` does: this frost (version, features, on PATH, templates and players beside it, quarantine, the .NET SDK for C#), the GPU (adapter, backend, timestamp queries for the profiler's GPU time, half-float targets, 4 samples), the web (Emscripten for building players from a checkout, a browser with WebGPU for frost dev --web, found by its installed version, never started), iOS (Xcode, a simulator runtime and simulators, whether a signing identity exists, never which) and Android (SDK, adb, NDK, Java, emulators made, phones connected when adb's server already runs) for a game made for that phone (profile = \"phone\", or its [ios] or [android] table), else each skip, disk (free space where the cook cache is, the cache's folder and size), agents (Claude Code and Codex found) and the game (frost check in one line, its recording and the engine that wrote it, .mcp.json pointing at an absolute frost, its skills current with this frost, C#, export readiness)."
+    },
+    {
+      "group": "game",
+      "name": "game.step",
+      "purpose": "Advances the simulation by fixed steps of 1/60 s, using the input held by input.set, not the project's recording: game.seek plays the recording to a step, as frost run and frost test do, so the same step of the two can show the game at different places."
+    },
+    {
+      "group": "game",
+      "name": "game.seek",
+      "purpose": "Puts the game at a step of the project's recording, as frost run --steps reaches it: for scrubbing a recorded game, and for showing a change before and after on the same input."
+    },
+    {
+      "group": "game",
+      "name": "game.time",
+      "purpose": "Sets how fast the game runs by itself, where a clock runs it (frost dev, a browser tab): 1 is sixty steps a second, 0 is paused, 0.5 is half speed."
+    },
+    {
+      "group": "game",
+      "name": "game.reset",
+      "purpose": "Loads the game again from its files: step 0, the scene as written, every input at rest."
+    },
+    {
+      "group": "game",
+      "name": "game.snapshot",
+      "purpose": "Keeps the game as it stands, in the server's memory, to go back to with game.restore or to play from with game.try: for trying many inputs from one moment without playing the way there each time."
+    },
+    {
+      "group": "game",
+      "name": "game.restore",
+      "purpose": "Puts the game back to a snapshot, which stays kept: the step, the world, the physics, the held input and the input so far are the snapshot's, and so are the game's saves (where the session keeps them in a place on disk, the place follows at the next step)."
+    },
+    {
+      "group": "game",
+      "name": "game.forget",
+      "purpose": "Lets go of a snapshot, or of all of them, and says what is still kept."
+    },
+    {
+      "group": "game",
+      "name": "game.try",
+      "purpose": "Plays a stretch of input from a snapshot and answers what came of it, in one call: the game is put back to the snapshot, stepped through the inputs (to the goal, when one is given), read, and kept as a new snapshot when asked."
+    },
+    {
+      "group": "tuning",
+      "name": "tuning.set",
+      "purpose": "Sets one number of the project's [tuning] table without touching a file: what a script reads as tuning.NAME from now on."
+    },
+    {
+      "group": "input",
+      "name": "input.set",
+      "purpose": "Holds one player's value for an input action until it is set again."
+    },
+    {
+      "group": "input",
+      "name": "input.capture",
+      "purpose": "Holds whether the device holds a player's pointer captured, as recorded input: what a game reads with input.captured (Input.Captured in C#) until it is set again."
+    },
+    {
+      "group": "input",
+      "name": "input.keys",
+      "purpose": "Lists the keys the project binds to input actions, and every key name the engine knows."
+    },
+    {
+      "group": "input",
+      "name": "input.history",
+      "purpose": "Returns the input of every step so far in the form a project file records it, to save and replay."
+    },
+    {
+      "group": "stream",
+      "name": "stream.read",
+      "purpose": "Reads streaming state at this step."
+    },
+    {
+      "group": "world",
+      "name": "world.entities",
+      "purpose": "Lists the living entities, or only those that have every given component."
+    },
+    {
+      "group": "world",
+      "name": "world.revision",
+      "purpose": "Says the world's revision: a number that is another whenever a thing is made or let go, gains or loses a component, or is named, and the same when none was (a world put back to a moment has that moment's revision)."
+    },
+    {
+      "group": "world",
+      "name": "world.get",
+      "purpose": "Reads the fields of one entity: of every component it has, or of one."
+    },
+    {
+      "group": "world",
+      "name": "world.bone",
+      "purpose": "Reads a named model joint's world pose from the live components, without drawing."
+    },
+    {
+      "group": "world",
+      "name": "world.series",
+      "purpose": "Reads one field's value at every step of a stretch of the recording, or the least, the most and the last of each of a number of stretches of it: what a timeline draws as a value over time."
+    },
+    {
+      "group": "world",
+      "name": "world.query",
+      "purpose": "Finds entities by their components and field values, and reads the fields asked for: one call for what world.entities and a world.get each would take."
+    },
+    {
+      "group": "world",
+      "name": "world.set",
+      "purpose": "Writes one field of one component of one entity."
+    },
+    {
+      "group": "world",
+      "name": "world.spawn",
+      "purpose": "Makes an entity in the running game, as a script's spawn does: for an editor to show a change to a scene without loading the game again."
+    },
+    {
+      "group": "world",
+      "name": "world.move",
+      "purpose": "Puts an entity under another, or under nothing, in the running game: a drag in the Things tree, as one change."
+    },
+    {
+      "group": "world",
+      "name": "world.despawn",
+      "purpose": "Removes an entity from the running game, as a script's despawn does."
+    },
+    {
+      "group": "world",
+      "name": "world.insert",
+      "purpose": "Puts a component on an entity of the running game, which keeps its id: for an editor's \"Add a part\"."
+    },
+    {
+      "group": "world",
+      "name": "world.remove",
+      "purpose": "Takes a component off an entity of the running game, which keeps its id: for an editor's \"Remove\"."
+    },
+    {
+      "group": "world",
+      "name": "world.apply",
+      "purpose": "Makes several writes to the running game as one: each in order, as its own command makes it (world.spawn, world.insert, world.set, world.remove, world.despawn), and all of them or none."
+    },
+    {
+      "group": "world",
+      "name": "world.components",
+      "purpose": "Lists every component the game has, with its fields, their types and defaults, and what each is in a sentence."
+    },
+    {
+      "group": "world",
+      "name": "world.checksum",
+      "purpose": "Answers the checksum of the world, or of the parts of it named: two moments that differ only in what was left out have the same, which is how a search tells a place it has been from a new one."
+    },
+    {
+      "group": "change",
+      "name": "change.test",
+      "purpose": "Holds a change to what it said it changes, as `frost test --says` does: the game's files on disk are played beside the same game at a commit, on the recorded input, step by step, and may differ only in the parts said, each from its step on, and in no shot but where a said part differs."
+    },
+    {
+      "group": "change",
+      "name": "change.prove",
+      "purpose": "A change and its proof in one ask."
+    },
+    {
+      "group": "copy",
+      "name": "copy.make",
+      "purpose": "Makes a copy of the game, from the session's owner only (its standard streams or its own token; E0474 from anyone else): every file of the game copied into .frost/copies/NAME/ beside the project file (a folder whose name starts with a dot is left out, as the game's own listing leaves it out), and that folder loaded as a game of its own on a thread of its own, started from the person's game as it stands (put in as game.restore puts a moment back) or at a step of the recording."
+    },
+    {
+      "group": "copy",
+      "name": "copy.list",
+      "purpose": "Lists the copies of the game, live and parked, for everyone: each with its hand, where its game stands and what it changed against what it was made from."
+    },
+    {
+      "group": "copy",
+      "name": "copy.drop",
+      "purpose": "Drops a copy, live or parked: its game stops and its folder and record are removed."
+    },
+    {
+      "group": "copy",
+      "name": "copy.land",
+      "purpose": "Lands a copy's changes in the person's game."
+    },
+    {
+      "group": "copy",
+      "name": "copy.rebase",
+      "purpose": "Puts a copy on what has landed: the game's files as they are now, with the copy's changes since its base merged onto them as copy.land merges them (a scene or project file by thing, part and field), are written into the copy's folder, and taken in by its game at its next command, as a save is."
+    },
+    {
+      "group": "copy",
+      "name": "copy.landed",
+      "purpose": "The landing log of the game, for everyone: each landing and each one held, oldest first."
+    },
+    {
+      "group": "copy",
+      "name": "copy.queue",
+      "purpose": "Puts a copy's landing in the landing queue, at its end: the queue keeps the order landings were asked in, and copy.flush lands them, many at a time, each test run shared by a batch."
+    },
+    {
+      "group": "copy",
+      "name": "copy.flush",
+      "purpose": "Lands the landing queue, the session's owner only (E0550 otherwise), in the order it was asked."
+    },
+    {
+      "group": "copy",
+      "name": "copy.events",
+      "purpose": "What the party did, in order, for an editor's Party column and anyone watching it work: one event per copy made, working, asked to land, tested, landed, held, refused, queued, rebased, parked, given or dropped."
+    },
+    {
+      "group": "copy",
+      "name": "copy.claim",
+      "purpose": "Puts a light claim of a copy on scene things and files, so two agents do not build the same thing: advisory."
+    },
+    {
+      "group": "copy",
+      "name": "copy.diff",
+      "purpose": "What a copy changed, or what a landing wrote, line by line, for everyone (an editor's Landing panel): for copy, each file it changed, added or took away against its base, the files copy.list's files counts; for landing, each file that landing wrote against the files just before it, read from the texts the landing log keeps (.frost/copies/.texts, by hash), so it is answered after the game is served again too, with undone when project.undo took it back."
+    },
+    {
+      "group": "copy",
+      "name": "copy.park",
+      "purpose": "Parks a copy: its game is let go, and its folder, its base and one moment of its game are kept (under 100 KB beyond its folder); the next command that reaches it wakes it from that moment, its game loaded again from its folder, as making one does, so it goes on as it would have."
+    },
+    {
+      "group": "copy",
+      "name": "copy.give",
+      "purpose": "Gives a copy to the hand of a tag, from the session's owner only (E0474 from anyone else): the hand is made (or found, for a tag given before) with a token of its own and a join file, as copy.make {for} makes one, and is in the copy from then on."
+    },
+    {
+      "group": "sim",
+      "name": "sim.start",
+      "purpose": "Starts a batch: N worlds of the game as its files are on disk, world i from seed seed_from + i, each a whole game of its own (world, scripts, physics) played on the project's recording, spread over threads by world."
+    },
+    {
+      "group": "sim",
+      "name": "sim.step",
+      "purpose": "Steps every world of the batch the same number of steps on the project's recording, the threads at once."
+    },
+    {
+      "group": "sim",
+      "name": "sim.read",
+      "purpose": "Answers where each world of the batch stands: its seed, its step, its world checksum and its run checksum (what frost run prints, for the same seed), and the error it stopped on."
+    },
+    {
+      "group": "sim",
+      "name": "sim.drop",
+      "purpose": "Lets go of the batch of worlds, if one is started, and the threads and memory it holds."
+    },
+    {
+      "group": "scene",
+      "name": "scene.load",
+      "purpose": "Starts one of the game's scenes now, as a script's scene.load does: the entities are replaced, scripts keep their state and have on_scene called."
+    },
+    {
+      "group": "script",
+      "name": "script.reload",
+      "purpose": "Swaps one script's code while the game runs, keeping the world and the script's state."
+    },
+    {
+      "group": "script",
+      "name": "script.state",
+      "purpose": "Reads what scripts keep between steps: each script's `state` table, as it was stored with the world at the end of the last step."
+    },
+    {
+      "group": "save",
+      "name": "save.list",
+      "purpose": "Reads the game's saves: every slot that holds something, as the scripts' save.get would read it now."
+    },
+    {
+      "group": "save",
+      "name": "save.set",
+      "purpose": "Makes a slot hold a table, as a script's save.set does, or empties it."
+    },
+    {
+      "group": "project",
+      "name": "project.add",
+      "purpose": "Adds a scene or a script to the game: writes the file from the engine's own stub (a scene with nothing in it; a script with an empty on_scene and step) and names it in the project file's `scenes` or `scripts`, after the last one, every comment and line of the project file kept as written."
+    },
+    {
+      "group": "project",
+      "name": "project.remove",
+      "purpose": "Given `file`, removes any file of the game: it leaves every list of the project file that names it (`scenes`, `scripts`, `libraries`, `data`, `images`, `sounds`, `fonts`, `models`; every other comment and line kept as written) and is taken out of the game."
+    },
+    {
+      "group": "project",
+      "name": "project.refs",
+      "purpose": "Lists every place in the game that names one of its files: the project file's lists, a scene's fields that hold a path (a picture, a sound, a font), a saved test's scene and test_of, and a script's library, data, scene.load, sound.play and music.play, and any other plain string a script or a file of values (`data`) writes that is the file's path."
+    },
+    {
+      "group": "project",
+      "name": "project.rename",
+      "purpose": "Renames or moves one file of the game and writes its new name over the old at every place project.refs lists: the project file's lists and keys, the saved tests beside it, the scenes' fields, the files of values, and the plain strings of the scripts (library, data, scene.load, sound.play, music.play and any other), each between its own quotes and in the spelling it had (`./art/hero.png` becomes `./art/knight.png`), every comment and line kept as written; an atlas's `sheet` too."
+    },
+    {
+      "group": "project",
+      "name": "project.undo",
+      "purpose": "Takes back the latest change of the project's files this session made and has not undone (a project.rename, a project.add, or a project.remove of a file): every file it wrote is put back byte for byte, every file it moved goes back to its place, and a folder it made is taken away when empty."
+    },
+    {
+      "group": "project",
+      "name": "project.redo",
+      "purpose": "Makes again the change project.undo took back last, while no other change was made since: the same files written and moved."
+    },
+    {
+      "group": "frame",
+      "name": "frame.capture",
+      "purpose": "Draws the game as it is now, off-screen, and returns the picture: whole, or shrunk to fit inside a width and a height for a client that shows it small."
+    },
+    {
+      "group": "frame",
+      "name": "frame.show",
+      "purpose": "Draws the game as it stands and copies the frame, on the graphics card, into the next of three pictures shared with programs of this user on this machine (IOSurfaces, made at the first call and again when the frame's size changes), and answers which to show: nothing is read back, encoded or sent but the answer."
+    },
+    {
+      "group": "frame",
+      "name": "frame.at",
+      "purpose": "Says what is drawn at a pixel of the frame: every entity that draws there, the one in front first."
+    },
+    {
+      "group": "frame",
+      "name": "frame.in",
+      "purpose": "Says what is drawn inside a box of the frame: every entity that draws something whose box touches it, the one in front first."
+    },
+    {
+      "group": "frame",
+      "name": "frame.view",
+      "purpose": "Says how big the frame is and which part of the world it shows, as the game's camera looks now."
+    },
+    {
+      "group": "render",
+      "name": "render.passes",
+      "purpose": "Says how the frame is drawn: the frame graph as it runs, compiled from the project's [render] (or the one pass of a project without it), the passes it dropped, the targets and which share a texture, and the pipelines built for it before the first frame, with the draws each pass made and the milliseconds it took on the CPU in the last picture drawn."
+    },
+    {
+      "group": "events",
+      "name": "events.read",
+      "purpose": "Reads the events the last step sent."
+    },
+    {
+      "group": "events",
+      "name": "events.since",
+      "purpose": "Reads the events of every step after a given one, each with its step: what was sent during a game.step of many steps or a game.try."
+    },
+    {
+      "group": "physics",
+      "name": "physics.read",
+      "purpose": "Reads every collider's shape, every point where bodies touch, every joint and every vehicle's wheels, as the last step left them, in world units, each shape as large as its thing's scale makes it: what an editor draws over the game."
+    },
+    {
+      "group": "ground",
+      "name": "ground.at",
+      "purpose": "Reads the ground under a point: of the things with a Ground (a height field, `.ground.toml`) the lowest whose field is under x and z, the height of its surface there and its normal, as the cooked heights have it: each cell two triangles, split from its corner nearest -x and -z, the way the physics splits it."
+    },
+    {
+      "group": "ui",
+      "name": "ui.tree",
+      "purpose": "Reads the game's interface as it is laid out now: every node's box, what it is, its value and which has the focus."
+    },
+    {
+      "group": "ui",
+      "name": "ui.focus",
+      "purpose": "Gives a node the interface's focus, as a script's ui.focus does: at once, with no step."
+    },
+    {
+      "group": "blame",
+      "name": "blame.on",
+      "purpose": "Starts or stops keeping who writes each field of the world and who makes each entity, for blame.value and blame.entity."
+    },
+    {
+      "group": "blame",
+      "name": "blame.value",
+      "purpose": "Says why a field holds the value it does: who wrote it last, in which steps, and what it was before."
+    },
+    {
+      "group": "blame",
+      "name": "blame.entity",
+      "purpose": "Says who made an entity: the line of the scene file that wrote it, or the line of the script that spawned it, and in which step."
+    },
+    {
+      "group": "blame",
+      "name": "blame.gone",
+      "purpose": "Says who let a thing of a name go: the last thing of that name that was despawned, in which step, and by what (the script line, a scene loaded in its place, a client's command)."
+    },
+    {
+      "group": "blame",
+      "name": "blame.pixel",
+      "purpose": "Says what is drawn at a pixel of the frame and why it is there: every entity that draws there, the one in front first, with who made it and who last wrote its place and its layer."
+    },
+    {
+      "group": "blame",
+      "name": "blame.input",
+      "purpose": "Says where the input of a step went: each action of each player whose value the step was given differently from the step before, and each key that went down bound to no action, with where it went."
+    },
+    {
+      "group": "audio",
+      "name": "audio.requests",
+      "purpose": "Lists what the game asked to be heard."
+    },
+    {
+      "group": "assets",
+      "name": "assets.from",
+      "purpose": "Says where one file of the game came from: its source note (the `.from.toml` file beside it, which the editor writes when a person keeps a service's result or says where a brought file came from), the file's hash now, and whether it changed since the note recorded it as it came."
+    },
+    {
+      "group": "assets",
+      "name": "assets.sources",
+      "purpose": "Lists every file the game loads, in the order an export copies them, with how it was made and its licence as its note says, and the files a service made or a person brought with neither a licence in the note nor the service's terms saved beside it (warning W1410, which frost check and frost export give too; saved terms are enough, since the engine cannot judge them)."
+    },
+    {
+      "group": "assets",
+      "name": "assets.cooked",
+      "purpose": "Says what the cook makes of one file of the game, as the game loads it: for a picture its size, for an atlas (a .atlas.toml file) its pages and every frame on them, for a model each part with its vertices, triangles and the triangles the cook left out."
+    },
+    {
+      "group": "assets",
+      "name": "assets.pictures",
+      "purpose": "Says what the game's pictures (its sprites', its atlases' pages and the ones its models are painted with) take of a graphics device's memory, worked out from each picture's size and levels as its file says them, with nothing estimated and no device needed."
+    },
+    {
+      "group": "assets",
+      "name": "assets.picture",
+      "purpose": "Draws one model file of the game alone, off-screen, for an asset viewer: apart from the served game, in a world and on a graphics device of its own, so the game's world, step, checksum, device and what render.passes last counted are untouched, whether the game is stopped or playing."
+    },
+    {
+      "group": "script",
+      "name": "script.reloads",
+      "purpose": "Lists the latest script reloads: which worked, which failed and why, and how long each took to reach the screen."
+    },
+    {
+      "group": "debug",
+      "name": "debug.attach",
+      "purpose": "Attaches the script debugger: from then on breakpoints, debug.pause and an error a script raises stop the scripts' `step`, part way through the game's step."
+    },
+    {
+      "group": "debug",
+      "name": "debug.detach",
+      "purpose": "Detaches the debugger and forgets its breakpoints."
+    },
+    {
+      "group": "debug",
+      "name": "debug.breakpoints",
+      "purpose": "Makes the given lines the breakpoints of one file, in place of those it had, and says where each was set."
+    },
+    {
+      "group": "debug",
+      "name": "debug.pause",
+      "purpose": "Asks the scripts to stop at the first line of a `step` that runs next."
+    },
+    {
+      "group": "debug",
+      "name": "debug.continue",
+      "purpose": "Lets the stopped script run on."
+    },
+    {
+      "group": "debug",
+      "name": "debug.step",
+      "purpose": "Runs the stopped script to its next line and stops it there."
+    },
+    {
+      "group": "debug",
+      "name": "debug.state",
+      "purpose": "Says whether the game is running or a script is stopped, and where and why."
+    },
+    {
+      "group": "debug",
+      "name": "debug.stack",
+      "purpose": "Lists the functions the stopped script is in, the innermost first."
+    },
+    {
+      "group": "debug",
+      "name": "debug.scope",
+      "purpose": "Lists the local variables in scope in one function of the stopped script, and the variables of enclosing functions it uses."
+    },
+    {
+      "group": "debug",
+      "name": "debug.expand",
+      "purpose": "Lists the entries of a table of the stopped script, by the reference it was handed out under."
+    },
+    {
+      "group": "debug",
+      "name": "debug.evaluate",
+      "purpose": "Runs Luau where the stopped script stands and returns what it gives."
+    },
+    {
+      "group": "log",
+      "name": "log.since",
+      "purpose": "Reads what the game said in every step after a given one: the lines its scripts printed, each with the file and line of the `print`, and the warnings game.info lists, each once when it first appears."
+    },
+    {
+      "group": "graph",
+      "name": "graph.uses",
+      "purpose": "Finds every place the game names a part, a field, a thing, an event, an input action, a tuning key or a clip: each call of a script or library that names it to the engine with a string (get, set, has, each, spawn, find, send, events, tween, input.get, input.held, and tuning.NAME), and each line of a scene or the project file that declares or uses it."
+    },
+    {
+      "group": "script",
+      "name": "script.complete",
+      "purpose": "Says what names the engine knows go at a place in a script: inside the quotes of a name passed to the engine (a part, a field of the part before it, a thing, an event, an input action, a sound, a scene, a library) or after `tuning.`, those of this game that begin with what is written."
+    },
+    {
+      "group": "profile",
+      "name": "profile.frame",
+      "purpose": "Returns the timed spans and counters of the last finished frame that drew a picture, and which step it was of: a request that only reads draws none and changes nothing of the answer."
+    },
+    {
+      "group": "profile",
+      "name": "profile.frames",
+      "purpose": "Sums up a range of finished frames: the median and the longest, for the whole frame and for each span."
+    },
+    {
+      "group": "profile",
+      "name": "profile.steps",
+      "purpose": "Says what each step took, and names the slowest with where their time went: each stage, each script, and the picture drawn of the step."
+    },
+    {
+      "group": "profile",
+      "name": "profile.summary",
+      "purpose": "Sums up a range of frames for a reader: text, a few sentences that lead with what bounds the frame (the graphics card, the processor, or the display's refresh when both fit in it) and its numbers, then the largest costs a frame ranked by their share of the median frame (a span's own time, what ran inside it taken off, named FILE:LINE where it is in a script; a pass of the graphics card by its name in render.passes), the work of a median frame, the worst spike and why, and what changed by more than a fifth since the summary before."
+    },
+    {
+      "group": "profile",
+      "name": "profile.spikes",
+      "purpose": "The spikes kept, the most severe first."
+    },
+    {
+      "group": "profile",
+      "name": "profile.watch",
+      "purpose": "Sets when a frame is a spike, from the next frame on: it must take longer than budget_ms and ratio times the median frame (or its graphics card's time must)."
+    },
+    {
+      "group": "profile",
+      "name": "profile.flame",
+      "purpose": "Two trees of a stretch of steps, per step, the largest nodes kept with what they run inside."
+    },
+    {
+      "group": "profile",
+      "name": "profile.ab",
+      "purpose": "Plays two versions of the game on the same recorded input, each on a thread of its own: a, the game's files as on disk (left out, or \"game\"), and b, a copy ({copy: NAME}, copy.make) or a folder of changed files read over the game's ({folder: PATH})."
+    },
+    {
+      "group": "optimize",
+      "name": "optimize.levers",
+      "purpose": "Ranks the levers the engine knows (crates/frost_remote/src/optimize.toml: culling and samplers, levels of detail, MSAA, ambient occlusion and bloom, shadow maps, lights past the cap, textures, a script's hot loop, physics) by how much of the median frame what each lowers takes in the last 600 frames' profile (profile.summary): its share, and a sentence saying why."
+    },
+    {
+      "group": "optimize",
+      "name": "optimize.try",
+      "purpose": "Holds a copy's change to two things and says one verdict."
+    },
+    {
+      "group": "fusion",
+      "name": "fusion.inspect",
+      "purpose": "Says what Fusion makes of the game's C#, as an export compiles it (every script of a game Fusion compiles whole, else those marked [FusionCompile]), from the files as they are now, with no game stepped and nothing changed: the inspector's answer (frost fusion inspect)."
+    },
+    {
+      "group": "session",
+      "name": "session.hello",
+      "purpose": "Says who this connection is, so that what it writes names it: blame answers its writes as this hand, and an editor can show an agent's hand and put its change on trial."
+    },
+    {
+      "group": "session",
+      "name": "session.hands",
+      "purpose": "Lists everyone who said who they are in this session, connected or not, with what each last did to the game: for an editor to show who is at work on the game and what they changed."
+    },
+    {
+      "group": "session",
+      "name": "session.writes",
+      "purpose": "Lists every change the hands made since a point, oldest first: what session.hands gives as each hand's last_change, all of them, so that an editor can mark each edit of a hand and none is lost between two asks."
+    },
+    {
+      "group": "session",
+      "name": "session.mode",
+      "purpose": "Sets a hand's mode, from the editor only: the program that started the session, on its standard streams (frost serve --stdio)."
+    },
+    {
+      "group": "session",
+      "name": "session.token",
+      "purpose": "Gives the hand of a tag a token of its own, from the editor only (the session's standard streams; E0448 from anyone else): writes a join file for that hand alone, for this user only and removed when the session ends, which frost mcp --join-file takes as it takes the session's."
+    },
+    {
+      "group": "net",
+      "name": "net.host",
+      "purpose": "Opens a session to play the game with other peers, as its host (peer 0, player 0), on a UDP socket: a game with 2 to 8 players ([input] players), each peer one player."
+    },
+    {
+      "group": "net",
+      "name": "net.join",
+      "purpose": "Joins the session a host opened, and waits until it has every player (the host takes peers in its net.run): answers this peer's player."
+    },
+    {
+      "group": "net",
+      "name": "net.run",
+      "purpose": "Plays the game with its peers for a number of steps, as fast as their inputs come: this peer's player's input is its held input (input.set) or, with input \"recorded\", the project's recording for that player."
+    },
+    {
+      "group": "net",
+      "name": "net.condition",
+      "purpose": "For tests: makes what this peer sends from now on worse, by a seeded choice so a test is the same every run: each datagram held back latency_ms, give or take jitter_ms, or dropped with the chance loss."
+    },
+    {
+      "group": "net",
+      "name": "net.status",
+      "purpose": "Reads the session: the peers, the steps played and confirmed, the rollback's counters, the link's, and the first difference found between two worlds."
+    },
+    {
+      "group": "net",
+      "name": "net.desync",
+      "purpose": "For tests: changes this peer's world after a step, every time that step is played, as a game that is not deterministic would (the field named grows by one; left out, the first thing with a Transform moves one unit along x, and the random source is drawn from where there is none), written as a client's write, so the peers find the worlds differ and name it."
+    },
+    {
+      "group": "net",
+      "name": "net.leave",
+      "purpose": "Says goodbye to every peer and closes the session and its socket."
+    }
+  ],
+  "protocol_commands": 131,
+  "scrap_riot": {
+    "cs_files": 0,
+    "lines": 76815,
+    "luau_files": 31,
+    "run_checksum": "62f6505fa4385ff7",
+    "run_steps": 24231
+  },
+  "session": [
+    {
+      "command": "ven new mygame --template embers",
+      "output": [
+        "made mygame from the template `embers`: 73 files"
+      ]
+    },
+    {
+      "command": "ven check mygame/game.toml",
+      "output": [
+        "checked 22 files: no problems (it loads and plays its first second; `frost test` plays the whole recording)",
+        "next: frost test mygame/game.toml"
+      ]
+    },
+    {
+      "command": "ven test mygame",
+      "output": [
+        "mygame/game.toml: ok: 2653 steps to run checksum 8837e2296bf76c1f, 4 shots the same",
+        "mygame/phone.toml: ok: 300 steps to run checksum 4532821ba3054850, 1 shot the same",
+        "tested 2 games: all passed",
+        "next: frost dev mygame/game.toml"
+      ]
+    }
+  ],
+  "story": [
+    {
+      "command": "ven check basics/game.toml",
+      "output": [
+        "checked 3 files: no problems (it loads and plays its first second; `frost test` plays the whole recording)",
+        "next: frost test basics/game.toml"
+      ],
+      "status": 0
+    },
+    {
+      "command": "ven test basics",
+      "output": [
+        "basics/game.toml: ok: 180 steps to run checksum 4dc3795c2a4e1351",
+        "tested 1 game: all passed",
+        "next: frost dev basics/game.toml"
+      ],
+      "status": 0
+    },
+    {
+      "edit": "basics/scene.toml",
+      "from": "Coin = { value = 5 }",
+      "to": "Coin = { value = 6 }"
+    },
+    {
+      "command": "ven test basics",
+      "output": [
+        "basics/game.toml: FAILED: the game goes another way after step 0: the run checksum at step 180 is dd8829109e8ac4f2, and `replay` says 4dc3795c2a4e1351. If the change is meant, `frost test --write` writes the new one. Nothing here keeps the game as it was when `replay` was written (`frost test --write` keeps it in .frost/accepted, and so does a git commit), so whether the game changed since cannot be told, nor where: if you changed it, look at the run and `frost test --write` writes it; `change.test {says, before: {folder}}` names the first step and line that differ from a folder that has the game as it was. The engine changed too: `replay` was written by engine 0.0.1 r280 and this is 0.5.0 r575. `frost changes 280` prints the 295 changes since, each with what it does to a game and what to write to keep the old behaviour.",
+        "tested 1 game: 1 failed",
+        "next: frost prove basics/game.toml"
+      ],
+      "status": 1
+    },
+    {
+      "command": "ven test --write basics",
+      "output": [
+        "basics/game.toml: ACCEPTED: 180 steps to run checksum dd8829109e8ac4f2: written (it was 4dc3795c2a4e1351), kept as accepted in basics/.frost/accepted/game",
+        "tested 1 game: all passed",
+        "next: frost dev basics/game.toml"
+      ],
+      "status": 0
+    },
+    {
+      "command": "ven test basics",
+      "output": [
+        "basics/game.toml: ok: 180 steps to run checksum dd8829109e8ac4f2",
+        "tested 1 game: all passed",
+        "next: frost dev basics/game.toml"
+      ],
+      "status": 0
+    }
+  ],
+  "template_count": 9,
+  "templates": [
+    {
+      "about": "Vigil: a one-screen arcade game with waves of enemies, shooting, a score, lives and music.",
+      "bench": {
+        "load_average": 8.81,
+        "step_median_ms": 0.0297,
+        "step_p99_ms": 0.0703
+      },
+      "desktop_bytes": 7290385,
+      "name": "arena",
+      "test": {
+        "checksum": "63b3b2ba4f7947ba",
+        "passed": true,
+        "runs": 1,
+        "steps": 3732
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 6141464,
+          "gzip": 2415088
+        },
+        "webgpu": {
+          "bytes": 4119081,
+          "gzip": 1631507
+        }
+      }
+    },
+    {
+      "about": "Ballast: a physics puzzle in three rooms. Push a crate onto a switch and ride the lift, drop a weight on a seesaw, let a drawbridge off its chain, and get past the darts behind a shield.",
+      "bench": {
+        "load_average": 8.81,
+        "step_median_ms": 0.0382,
+        "step_p99_ms": 0.0561
+      },
+      "desktop_bytes": 8646473,
+      "name": "ballast",
+      "test": {
+        "checksum": "f05c66b028d35c28",
+        "passed": true,
+        "runs": 2,
+        "steps": 2009
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 7470049,
+          "gzip": 2969218
+        },
+        "webgpu": {
+          "bytes": 5435924,
+          "gzip": 2186516
+        }
+      }
+    },
+    {
+      "about": "An empty game to start from: one square that moves with the arrow keys, and a project file with every key written out.",
+      "bench": {
+        "load_average": 8.81,
+        "step_median_ms": 0.132,
+        "step_p99_ms": 0.1807
+      },
+      "desktop_bytes": 7094579,
+      "name": "blank",
+      "test": {
+        "checksum": "dc2e67a5bceaa44d",
+        "passed": true,
+        "runs": 1,
+        "steps": 60
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 5930044,
+          "gzip": 2339273
+        },
+        "webgpu": {
+          "bytes": 3907661,
+          "gzip": 1555692
+        }
+      }
+    },
+    {
+      "about": "Breaker: a brick breaker with three levels as scenes, capsules, a combo and a full recorded game.",
+      "bench": {
+        "load_average": 8.58,
+        "step_median_ms": 0.0361,
+        "step_p99_ms": 0.1211
+      },
+      "desktop_bytes": 7310622,
+      "name": "breaker",
+      "test": {
+        "checksum": "f1a8d6f76dd3f4d0",
+        "passed": true,
+        "runs": 1,
+        "steps": 7236
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 6161738,
+          "gzip": 2433505
+        },
+        "webgpu": {
+          "bytes": 4139355,
+          "gzip": 1649924
+        }
+      }
+    },
+    {
+      "about": "Embers: a third-person arena in 3D. Steer the hero round ramps and pillars with the camera behind, gather eight glowing embers, and keep clear of the two wardens.",
+      "bench": {
+        "load_average": 8.85,
+        "step_median_ms": 0.0403,
+        "step_p99_ms": 0.1391
+      },
+      "desktop_bytes": 9138317,
+      "name": "embers",
+      "test": {
+        "checksum": "8837e2296bf76c1f",
+        "passed": true,
+        "runs": 2,
+        "steps": 2653
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 8386141,
+          "gzip": 3114439
+        },
+        "webgpu": {
+          "bytes": 6369510,
+          "gzip": 2331295
+        }
+      }
+    },
+    {
+      "about": "Flint: a first-person target range in 3D. Look with the mouse, walk a walled yard with a raised walkway, and hit three waves of rising targets with one pistol before the clock runs out.",
+      "bench": {
+        "load_average": 8.85,
+        "step_median_ms": 0.0515,
+        "step_p99_ms": 0.1136
+      },
+      "desktop_bytes": 8760936,
+      "name": "flint",
+      "test": {
+        "checksum": "445bdbc6fcd4a8f7",
+        "passed": true,
+        "runs": 1,
+        "steps": 1380
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 8008926,
+          "gzip": 3058675
+        },
+        "webgpu": {
+          "bytes": 5992295,
+          "gzip": 2275531
+        }
+      }
+    },
+    {
+      "about": "Cinder: a side-scrolling platformer with a tilemap level, a camera, enemies, pickups, lives and music.",
+      "bench": {
+        "load_average": 8.62,
+        "step_median_ms": 0.0818,
+        "step_p99_ms": 0.155
+      },
+      "desktop_bytes": 7308311,
+      "name": "platformer",
+      "test": {
+        "checksum": "a1c8d2c55f03d320",
+        "passed": true,
+        "runs": 1,
+        "steps": 3509
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 6160151,
+          "gzip": 2453873
+        },
+        "webgpu": {
+          "bytes": 4137768,
+          "gzip": 1670292
+        }
+      }
+    },
+    {
+      "about": "Two paddles and a ball for two players on one keyboard: the smallest whole game, one script.",
+      "bench": {
+        "load_average": 8.62,
+        "step_median_ms": 0.0208,
+        "step_p99_ms": 0.059
+      },
+      "desktop_bytes": 7109007,
+      "name": "pong",
+      "test": {
+        "checksum": "6647a5b3f2657606",
+        "passed": true,
+        "runs": 1,
+        "steps": 2124
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 5959932,
+          "gzip": 2349055
+        },
+        "webgpu": {
+          "bytes": 3937549,
+          "gzip": 1565474
+        }
+      }
+    },
+    {
+      "about": "The Last Lamplighter: a top-down shooter aimed with the pointer, four waves and a boss in three scenes, with the bot that plays it.",
+      "bench": {
+        "load_average": 8.62,
+        "step_median_ms": 0.0413,
+        "step_p99_ms": 0.1355
+      },
+      "desktop_bytes": 7372255,
+      "name": "shooter",
+      "test": {
+        "checksum": "b8e07237badb3262",
+        "passed": true,
+        "runs": 1,
+        "steps": 4098
+      },
+      "web": {
+        "webgl2": {
+          "bytes": 6223485,
+          "gzip": 2455878
+        },
+        "webgpu": {
+          "bytes": 4201102,
+          "gzip": 1672297
+        }
+      }
+    }
+  ]
+}

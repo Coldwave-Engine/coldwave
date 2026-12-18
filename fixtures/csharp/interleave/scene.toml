@@ -1,0 +1,14 @@
+[ant0]
+Transform = { x = 3.5, y = 7.25 }
+
+[ant1]
+Transform = { x = 11.0, y = 2.5 }
+
+[ant2]
+Transform = { x = 6.75, y = 13.0 }
+
+[bee0]
+Transform = { x = 21.0, y = 4.0 }
+
+[bee1]
+Transform = { x = 17.5, y = 9.75 }

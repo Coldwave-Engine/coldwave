@@ -1,0 +1,29 @@
+# Outlines: things drawn with a line round them, as a cel-shaded game draws its characters
+# and props. A box, a ball, a drum and a capsule in flat colours, each outlined; a cart of
+# three parts outlined whole by the Outline of the thing they are under; a mirrored crate;
+# and the engine's figure (art/figure.gltf, a copy of fixtures/figure's) walking, posed on
+# the device, its boxes' hard edges closed by the cook's smoothed normals. outline.luau
+# makes the ball's line thicker and red, then takes the crate's away.
+#
+#   frost run --headless --steps 90 --shot outline.png fixtures/outline/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["outline.luau"]
+shots = [{ name = "start", step = 1 }, { name = "outlined", step = 90 }]
+replay = { steps = 90, checksum = "65d16fd6fe0d8f81", engine = "0.0.1 r473" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [90, 95],
+]
+
+[window]
+size = [960, 540]
+background = 0x9fc6e0
+
+[poses]
+walk = { seconds = 1.0 }

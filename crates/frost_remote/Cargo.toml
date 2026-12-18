@@ -1,0 +1,159 @@
+[package]
+name = "frost_remote"
+description = "Coldwave layer 4: a game loaded and running, and the protocol that serves it to the CLI, the editor and agents."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# What a program that only plays a game leaves out, it does not link.
+#   protocol  The command catalogue, JSON-RPC, MCP, the servers and PNG pictures.
+#   script    What a script host of either language is made of (frost_script): `luau` and
+#             `csharp` turn it on. Without it a project that names scripts is refused.
+#   luau      The Luau script host. Without it a project that names a Luau script is
+#             refused: a game whose scripts are all C# is played without it.
+#   render    The renderer, and the PNG reader (frost_assets) for its pictures. Without it a window
+#             shows the background only.
+#   physics   2D physics (Box2D): bodies, colliders, the mover. Without it the physics
+#             components do not exist, and a scene that names one is refused.
+#   physics3d 3D physics (Jolt), for a 3D game (`space = "3d"`) with physics; without
+#             it such a game's physics components do not exist.
+#   audio     Sound: the game's sound files are read and checked, and what plays them
+#             is one of the next two. Without it a project that lists sounds is refused.
+#   tape      What a game sounds like, written down by the software mixer with no device:
+#             `frost run --wav` and `frost test`'s loudness check. No system library.
+#   device    Sound through the machine's sound device (and the tape). Desktops.
+#   webaudio  Sound through the browser's own audio. Web only.
+#   wgpu      The graphics backend of desktops, and WebGL2 on the web.
+#   webgpu    The browser's own WebGPU instead; web only, with `wgpu` off.
+#   3d        A 3D game's drawing: see below.
+#   debug     The script debugger. Never in a shipped game.
+[features]
+default = ["protocol", "luau", "render", "physics", "physics3d", "nav3d", "wgpu", "device", "ogg", "anim", "ui", "fonts", "terrain", "debug", "show", "tsx", "3d", "timings", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror"]
+protocol = ["dep:png", "dep:serde_json", "frost_assets/cook", "aseprite", "basis", "net", "3d", "pixel", "order", "masks", "reader", "frost_profile/work", "frost_render?/asks", "frost_ui?/asks", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror", "adapt"]
+# Pixel-perfect 2D (`[window] pixel`): the shader text that draws a world at its frame's own
+# pixels. `frost export` asks for it for a game that says so; every program with the protocol has it.
+pixel = ["frost_gfx/pixel", "frost_render?/pixel"]
+# A `Mask`'s cut: the shader text a game whose scenes give a thing a `Mask` ships. Every
+# program with the protocol has it.
+masks = ["order", "frost_gfx/masks", "frost_render?/masks"]
+# `Order` and groups: a game whose scenes give a thing an `Order`. Every program with the
+# protocol has it.
+order = ["frost_render?/order"]
+# Aseprite files (`.aseprite`, `.ase`) taken as atlases by name (`parts/atlases.rs`'s
+# `is_atlas`): a player reads the atlas `frost export` cooked from one, and its clips from
+# the shipped project, as any. `frost export` asks for it for a game that names one; every
+# program with the protocol has it, and cooks them.
+aseprite = []
+# The scene reader (`frost_scene`'s `reader`): a game's large scenes read straight from
+# their bytes. `frost export` asks for it for a game whose scenes are large; every program
+# with the protocol has it.
+reader = ["frost_scene/reader"]
+# Playing with peers by rollback (`src/net/`): what a shipped game with a `[net]` table
+# needs and nothing of the protocol. Every program with the protocol has it.
+net = []
+# The script debugger and the protocol's `debug.` commands. For tools only: the player
+# has no feature that turns it on.
+debug = ["protocol", "luau", "frost_script/debug"]
+script = ["dep:frost_script"]
+luau = ["script", "frost_script/luau"]
+# C# scripts compiled ahead of time into native libraries: what a player of a game in C# has.
+csharp = ["script", "frost_script/csharp"]
+# `csharp` for a web player with a .NET runtime beside it (`frost_script`'s `csweb`).
+csweb = ["csharp", "frost_script/csweb"]
+# With `csharp`: the C# host steps Fusion's scripts beside .NET's and answers both.
+fusion = ["csharp", "frost_script/fusion"]
+# `fusion` for a desktop's or a phone's player: the game's module as machine code in a
+# library of the game's (`frost_script`'s `fusion-native`). Not with a web player.
+fusion-native = ["fusion", "frost_script/fusion-native"]
+# C# scripts compiled by the machine's .NET SDK as the game loads. For tools only.
+dotnet = ["csharp", "frost_script/dotnet"]
+# For measuring a party only, never in a shipped `frost`: `FROST_KEPT_COPIES` sets how many
+# copies are kept in place of 256.
+party-test = []
+render = ["dep:frost_render", "frost_assets/png"]
+# The timings a window shows over the game (`[window] timings`, `src/timings.rs`). `frost
+# export` asks for it for a game that says so; every program with the default features has it.
+# Quality that adapts (`[tiers] adapt`, `src/adapt.rs`): a live player draws in the tiers the
+# game names for it while the card is behind. `frost export` asks for it for a game that writes
+# the key; every program with the protocol has it.
+adapt = []
+timings = ["render", "frost_render/timings", "frost_profile/glance"]
+# A 3D game (`space = "3d"`, or a `[render]` graph of meshes, a sky or ambient occlusion): its
+# renderer's and device's 3D. Without it such a game is refused as it loads (`E0605`), and
+# a 2D game's player links none of it. Every program with the protocol has it.
+3d = ["frost_gfx/3d", "frost_render?/3d"]
+physics = ["dep:frost_physics"]
+physics3d = ["dep:frost_physics", "frost_physics/3d", "frost_script?/physics3d"]
+# Paths in a 3D game (Recast and Detour), for one with a `[navigation]` table; without
+# it `nav.request` in a 3D game is refused in a sentence.
+nav3d = ["physics3d", "frost_physics/nav3d"]
+audio = ["dep:frost_audio"]
+anim = ["dep:frost_anim"]
+# Menus and controls. Without it a project with a `[ui]` table is refused.
+ui = ["dep:frost_ui"]
+# Text in a game's own font files (stb_truetype, compiled into frost_render).
+fonts = ["render", "frost_render/fonts"]
+# Terrains (`[terrains]`): a tilemap's tile picked by the cells round it, in frost_render.
+# `frost export` gives it to a game whose project has the table; a player without it
+# refuses the table as a key it does not know.
+terrain = ["render", "frost_render/terrain"]
+# 2D lights (`Light` in a 2D game, `src/parts/lit2d.rs`): the lit quads, in frost_render and
+# frost_gfx. `frost export` gives it to a game whose scenes give a thing a `Light`.
+lights2d = ["render", "frost_render/lights2d", "frost_gfx/lights2d"]
+# 2D shadows (`Occluder`): `frost export` gives it to a lit game whose scenes give a thing one.
+shadows2d = ["lights2d", "frost_render/shadows2d", "frost_gfx/shadows2d"]
+# 2D normal maps (a picture's `NAME_n.png`): `frost export` gives it to a lit game that loads one.
+normals2d = ["lights2d", "frost_render/normals2d", "frost_gfx/normals2d"]
+# Specks (`frost_core`'s `emitter.rs`, `frost_render`'s `specks.rs`, `frost_gfx`'s
+# `specks.wgsl`): what a game whose texts name `Emitter` or `Burst` has
+# (`parts/animation.rs`'s `speckled`); `frost export` gives it to such a game, and a player
+# without it refuses one (`E0607`).
+specks = ["frost_core/specks", "frost_gfx/specks", "frost_render?/specks"]
+# Baked light (`[render] baked`): its reading, the grid a player reads beside each scene.
+baked = ["3d", "frost_render?/baked", "frost_gfx/baked"]
+# A flat mirror (`[render] mirror`): its reading, and the pass and reader it adds to the graph.
+mirror = ["3d", "frost_render?/mirror", "frost_gfx/mirror"]
+# KTX2 pictures of Basis Universal's kinds. `frost export` leaves it out of a game with none.
+basis = ["frost_assets/basis", "frost_render?/basis"]
+# Sounds in Ogg Vorbis files (stb_vorbis, compiled into frost_audio).
+ogg = ["audio", "frost_audio/ogg"]
+# The tape: what a game sounds like written down by the software mixer, with no device
+# (`frost run --wav`, `frost test`'s loudness check). It needs no system library.
+tape = ["audio", "frost_audio/mixer"]
+device = ["tape", "frost_audio/device"]
+webaudio = ["audio", "frost_audio/web"]
+wgpu = ["frost_gfx/wgpu", "frost_render?/wgpu"]
+# `frame.show`: the frame handed to an editor on this machine in pictures the system shares
+# (`frost_gfx`'s `shared`: macOS's IOSurfaces). For tools only: the player has no protocol.
+show = ["protocol", "wgpu", "frost_gfx/shared"]
+# UI 2: a game's screens in TSX compiled as it loads (src/tsx/). For tools only: a player
+# reads what the compiler made and has no compiler.
+tsx = ["ui", "screens", "frost_ui/sentences"]
+# Plays a game's compiled screens (UI 2): a scene's `include` of `ui/NAME.tsx` reads the
+# nodes the compiler made, and the engine runs their form (`frost_ui`'s `screens`) after the
+# game's scripts, with no script machine: a game in C# has no Luau for them. What `frost
+# export` asks for a game with screens; no other player has it.
+screens = ["ui", "frost_ui/screens"]
+webgpu = ["frost_gfx/webgpu"]
+
+[dependencies]
+frost_profile = { path = "../frost_profile" }
+frost_core = { path = "../frost_core" }
+frost_platform = { path = "../frost_platform" }
+frost_gfx = { path = "../frost_gfx", default-features = false }
+frost_render = { path = "../frost_render", default-features = false, optional = true }
+frost_audio = { path = "../frost_audio", optional = true }
+frost_anim = { path = "../frost_anim", optional = true }
+frost_physics = { path = "../frost_physics", optional = true }
+frost_ui = { path = "../frost_ui", optional = true }
+frost_scene = { path = "../frost_scene", default-features = false }
+frost_assets = { path = "../frost_assets", default-features = false, features = ["pack"] }
+frost_script = { path = "../frost_script", default-features = false, optional = true }
+png = { version = "0.18", optional = true }
+serde_json = { version = "1", default-features = false, features = ["std", "float_roundtrip"], optional = true }
+toml = { version = "1.2", default-features = false, features = ["parse"] }
+
+[lints]
+workspace = true

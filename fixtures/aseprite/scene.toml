@@ -1,0 +1,26 @@
+# Three figures on one line of feet, each playing a tag of art/hero.aseprite: walking for
+# ever, idling there and back for ever, waving there and back twice and then still. A
+# panel from art/panel.aseprite behind them, cut in nine by its slice's borders.
+
+[panel]
+Transform = { x = 100, y = 56 }
+Sprite = { image = "art/panel.aseprite", frame = "panel", w = 184, h = 96 }
+Slice = { left = 4, right = 4, top = 4, bottom = 4 }
+
+[walker]
+Transform = { x = 50, y = 28 }
+Sprite = { image = "art/hero.aseprite", frame = "0", layer = 1 }
+Scale = { x = 2, y = 2 }
+Clip = { name = "hero/walk" }
+
+[idler]
+Transform = { x = 100, y = 28 }
+Sprite = { image = "art/hero.aseprite", frame = "4", layer = 1 }
+Scale = { x = 2, y = 2 }
+Clip = { name = "hero/idle" }
+
+[waver]
+Transform = { x = 150, y = 28 }
+Sprite = { image = "art/hero.aseprite", frame = "6", layer = 1, flip_x = true }
+Scale = { x = 2, y = 2 }
+Clip = { name = "hero/wave" }

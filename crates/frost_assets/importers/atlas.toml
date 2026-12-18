@@ -1,0 +1,11 @@
+# Atlases. A .atlas.toml file becomes pictures with frames named on them (VATL): the
+# PNG pictures its patterns match packed onto pages of at most 4096 by 4096 (or its
+# `page`), by shelves or, when it trims, turns or sizes its pages, tightly, each with its
+# edge copied once outward; or one sheet cut by a grid of cells, kept as it is. A sprite
+# names a frame by its name.
+name = "atlas"
+# Raised by hand whenever the cooked bytes of any source would change.
+# 2: its page is a VTEX 2 texture. (Atlas v2, VATL 2, needed no raise: what cooked before
+# cooks to the same bytes, VATL 1.)
+version = 2
+extensions = ["atlas.toml"]

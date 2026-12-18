@@ -1,0 +1,28 @@
+Recast and Detour (Recast Navigation), by Mikko Mononen and its contributors. Zlib
+licence: see LICENSE in this folder (the repository's License.txt, under the name the
+release's licence list looks for; its words are unchanged, its line ends the repository's).
+
+Source:   https://github.com/recastnavigation/recastnavigation
+Release:  v1.6.0 (21 May 2023)
+Commit:   6dc1667f580357e8a2154c28b7867bea7e8ad3a7
+
+What is here: the licence, and of that commit the Include/ and Source/ folders of
+Recast/ (which makes a navigation mesh from triangles) and of Detour/ (which finds
+paths on one), byte for byte: 29 files, 19,522 lines. Nothing else of the repository
+is: no DetourCrowd, DetourTileCache or DebugUtils, no demo, tests, docs or build files.
+No file is changed. The archive of the release was compared with a clone of its tag
+(the same files) before it was copied.
+../build.rs compiles every Recast/Source/*.cpp and Detour/Source/*.cpp with the crate's
+`nav3d` feature only, and ../src/recast.cpp is the only code that includes these headers.
+
+How it is built so that a mesh and a path are the same bits on every machine is said in
+../build.rs and ../src/recast.cpp: no fused multiply-add, a sort of our own in place of
+the C library's `qsort` (which keeps no order between equals, and whose order differs
+between C libraries), no call into the C library's cosine (the only one, in
+rcMarkWalkableTriangles and rcClearUnwalkableTriangles, which we do not call).
+
+To move to another release: replace the four folders with that release's, update the
+three lines above, and run the crate's `mesh` example natively, under x86_64 and for the
+web (`cargo test -p frost_cli --test web_node`). A new release may change a mesh's bits,
+so every recorded checksum of a game with 3D navigation moves with it: that is a
+maintainer's change.

@@ -1,0 +1,75 @@
+# Embers, the 3D template (fixtures/embers), written again in C#: the same arena,
+# models, sounds and recorded game, and one script, main.cs, in place of main.luau. It
+# needs a `frost` built with C# (`--features dotnet`) and the .NET SDK; any other `frost`
+# passes it over in `frost test`. In play the camera is the engine's (`Follow` in
+# arena.toml); on the title and the end both scripts circle it round the arena the same
+# way. Played on the recording, every step's world is the Luau
+# game's to the bit but for what each script keeps (Luau's `state`, C#'s [State] struct):
+# `frost_cli/tests/csharp.rs` holds the two to each other step by step.
+#
+#   frost dev fixtures/csharp/embers/game.toml
+#   frost test fixtures/csharp/embers/game.toml
+
+space = "3d"
+scene = "arena.toml"
+scripts = ["main.cs"]
+seed = 7
+shots = [{ name = "title", step = 30 }, { name = "chase", step = 1300 }, { name = "rise", step = 2100 }, { name = "won", step = 2653 }]
+replay = { steps = 2653, checksum = "bc468b29879d4352", engine = "0.0.1 r500" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "d4d9a0ceae043211"], [512, "2bbb7a15224bf019"], [768, "00053812ad67b36e"],
+    [1024, "5fb62a09ccb2a4d7"], [1280, "80ff5f391497eb6b"], [1536, "d7dd9e2918506c47"],
+    [1792, "c5b2739ea26ca85e"], [2048, "705b08c3b8f9d22b"], [2304, "da79c80ea9068508"],
+    [2560, "b230613d5b1328a4"],
+]
+sounds = ["sounds/ember.wav", "sounds/jump.wav", "sounds/hurt.wav", "sounds/start.wav", "sounds/win.wav", "sounds/lose.wav", "sounds/growl.wav", "sounds/dusk.wav"]
+
+[window]
+size = [960, 540]
+background = 0x0d1018
+
+[components]
+# One of the eight things to gather: a sensor.
+Ember = {}
+# Its glowing stone, under it, which the script turns.
+Glow = {}
+# What chases you, where it starts, and whether it sees you (a growl when it first does).
+Warden = { home_x = 0.0, home_z = 0.0, sees = false }
+# Visual footstep history, restored with the world; never changes the mover or rules.
+Footfall = { grounded = true, wait = 0.0 }
+
+# Soft shade where things meet, a halo round what glows, and the arena's stone, iron
+# and wood (stone.wgsl). No msaa: WebGL2 resolves four samples its own way, and the
+# halo carries that past the lit bound the web test holds the template to.
+[render]
+ao = { radius = 1.2, strength = 0.8 }
+bloom = { threshold = 0.8, strength = 0.8 }
+materials = { stone = { fragment = "stone.wgsl" } }
+
+# The camera follows six metres behind: nearby pickups stay clear; far growls recede.
+[sound]
+near = 7
+far = 26
+
+[physics]
+
+[input]
+actions = ["turn", "walk", "jump", "start", "point_x", "point_y", "click"]
+# The pointer's place, so a click (or a tap) on START presses it: `[ui] press` below.
+pointer = { x = "point_x", y = "point_y" }
+recording = "run.toml"
+
+[input.keys]
+turn = [{ negative = "A", positive = "D" }, { negative = "Left", positive = "Right" }]
+walk = [{ negative = "S", positive = "W" }, { negative = "Down", positive = "Up" }]
+jump = "Space"
+start = ["Enter", "Space"]
+click = "MouseLeft"
+
+[ui]
+accept = "start"
+press = "click"
+# The interface is laid out 540 units high, and drawn at the frame's height.
+fit = 540

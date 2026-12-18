@@ -1,0 +1,29 @@
+# A game's own effects: the picture drawn into a target, run through `lines` (every other
+# row darker, as an old screen), then `ghost` (a faint copy to the right, from the picture
+# before the lines), and the words over it all. Both read whole pixels only, so the
+# picture is the same bytes natively and in both web builds. The script moves the lines
+# down a row a step and darkens them, through the `Pass` part: an effect has no clock.
+#
+#   frost run --headless --steps 40 --shot scan.png fixtures/scan/game.toml
+
+scene = "scene.toml"
+scripts = ["scan.luau"]
+shots = [{ name = "scan", step = 40 }]
+replay = { steps = 40, checksum = "ca00c3287310960f", engine = "0.0.1 r165" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+[render]
+targets = { picture = {}, lined = {} }
+effects = { lines = { file = "effects/lines.wgsl" }, ghost = { file = "effects/ghost.wgsl", reads = 2 } }
+passes = [
+    { name = "world", draw = "layers", to = 99, into = "picture" },
+    { name = "lines", effect = "lines", read = ["picture"], into = "lined", strength = 0 },
+    { name = "ghost", effect = "ghost", read = ["lined", "picture"], strength = 0.5 },
+    { name = "words", draw = "layers", from = 100 },
+]

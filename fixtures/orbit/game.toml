@@ -1,0 +1,34 @@
+# An orbit camera as a role-playing game has it: hold the right button and move the mouse
+# to turn round the tower (the pointer is captured while it is held, so a turn never stops
+# at the window's edge), and turn the wheel to come nearer or go back. The mouse's motion
+# and the wheel are actions (`MouseDeltaX`, `MouseDeltaY`, `MouseWheel`), recorded as any
+# other; so is whether the pointer was captured (`captured = true` in run.toml).
+#
+#   frost dev fixtures/orbit/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["orbit.luau"]
+shots = [
+    { name = "start", step = 15 },
+    { name = "turned", step = 55 },
+    { name = "near", step = 80 },
+]
+replay = { steps = 90, checksum = "2dbdb2544170fbc3", engine = "0.0.1 r291" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8
+
+[input]
+actions = ["turn", "tilt", "zoom", "hold"]
+recording = "run.toml"
+
+[input.keys]
+turn = ["MouseDeltaX"]
+tilt = ["MouseDeltaY"]
+zoom = ["MouseWheel"]
+hold = ["MouseRight"]

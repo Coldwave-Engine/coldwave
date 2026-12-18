@@ -1,0 +1,94 @@
+//! Drawing a world into an off-screen target: what a capture, a shot and a test take.
+use super::*;
+
+impl Renderer {
+    /// Clears `target` to `clear` and draws `world` into the frame `camera` describes;
+    /// which part of the world is in that frame is the world's own `Camera`. A target
+    /// that is not the frame's shape shows the frame at its own shape, as large as fits,
+    /// in the middle, with `clear` beside it. `world` must be
+    /// the one given to [`Renderer::new`], or a clone of it. Fails only when a picture
+    /// cannot be put on the graphics device. It draws as a window does, the physical sky
+    /// as it stands: a picture to be read back calls [`Renderer::settle_sky`] first.
+    pub fn render(
+        &mut self,
+        world: &World,
+        gfx: &mut Gfx,
+        target: &Target,
+        clear: Color,
+        camera: Camera,
+    ) -> Result<(), GfxError> {
+        let _frame = frost_profile::span("render.frame");
+        let prepare = frost_profile::span("render.prepare");
+        self.pixels = fit::pixels(camera, (target.width(), target.height()), self.pixel());
+        self.batch(world, camera);
+        self.upload(gfx)?;
+        self.upload_meshes(world, gfx)?;
+        let over = self.quads.len() as u32;
+        let pixel = self.pixel();
+        let fitted = fit::fit(camera, (target.width(), target.height()), clear, &mut self.quads, pixel);
+        font::on_whole_pixels(
+            &mut self.quads[..over as usize],
+            FONT,
+            fitted,
+            (target.width(), target.height()),
+        );
+        if self.filling {
+            // No bars: what the camera sees beside the frame is drawn there.
+            self.quads.truncate(over as usize);
+        }
+        self.target_tall = target.height();
+        drop(prepare);
+        let view = self.solid(world, camera, fitted);
+        self.hulls(gfx);
+        let _finish = frost_profile::span("render.finish");
+        self.drawn_clip = self.solid.is_some().then_some(view.clip);
+        let (quads, layers, meshes) = (&self.quads, &self.layers, &self.draws);
+        let (tuned, joints) = (&self.tuned(world), &self.posing.joints);
+        let specks = self.specks;
+        let batch = Batch {
+            clear,
+            camera: fitted,
+            quads,
+            layers,
+            clips: &self.clips,
+            #[cfg(feature = "masks")]
+            masks: self.masks(),
+            #[cfg(feature = "lights2d")]
+            lights: self.lit.lights(),
+            over,
+            meshes,
+            specks,
+            tuned,
+            view,
+            joints,
+            atlas_casts: &[],
+            instance_ids: &self.casting.ids,
+            visibility: &self.casting.visibility,
+            bounds: &self.casting.bounds.packed,
+            held: &self.view_model.draws,
+        };
+        gfx.render(target, &batch, &self.uploaded, &self.on_device);
+        Ok(())
+    }
+    /// Draws a target of another shape than the frame with no bars beside the frame (`on`),
+    /// or with them again: the frame in the middle, as large as fits and at its own shape,
+    /// its layers as ever, and beside it what the same camera sees on (in 3D, the meshes
+    /// with the camera's field of view held within the frame).
+    pub fn fill_target(&mut self, on: bool) {
+        self.filling = on;
+    }
+    /// In a 3D game, the matrix a picture `target` pixels across and down that the frame
+    /// `camera` fills draws its meshes of `world` with now, drawing nothing: what
+    /// [`Renderer::view_projection`] answers after such a picture. None in a 2D game.
+    pub fn filled_view_projection(
+        &mut self,
+        world: &World,
+        camera: Camera,
+        target: (u32, u32),
+    ) -> Option<[f32; 16]> {
+        self.solid.as_ref()?;
+        self.batch(world, camera);
+        let fitted = fit::fit(camera, target, Color::rgb(0), &mut Vec::new(), self.pixel());
+        Some(self.solid(world, camera, fitted).clip)
+    }
+}

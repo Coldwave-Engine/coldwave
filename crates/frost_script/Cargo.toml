@@ -1,0 +1,71 @@
+[package]
+name = "frost_script"
+description = "Coldwave layer 2: the script host. Gameplay in Luau, run against a world."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# What only a tool links, never a game that is shipped:
+#   debug  The script debugger: breakpoints, single steps, the stack and its locals
+#          (src/debug.rs). `frost` turns it on; `frost_player` has no feature that does.
+#   dotnet C# scripts compiled by the machine's .NET SDK and run by the .NET runtime
+#          hosted in the process (src/csharp.rs, and src/dotnet.rs for the calls into the
+#          runtime). `frost` has it when built with its own `dotnet` feature.
+# And what a shipped game may have:
+#   csharp C# scripts compiled ahead of time into native libraries (`frost export desktop`
+#          of a game in C#), loaded and run with no .NET. `dotnet` has it too.
+[features]
+default = ["luau", "physics3d"]
+# Gameplay in Luau: the interpreter (Luau's C++, built by mlua-sys) and its binding, which
+# is every module of this crate but those that the C# host shares (`src/rules.rs`, the
+# errors, the prints, the checksum's names, `syntax`, `fault`, `kept`, `guesses`). A
+# player whose scripts are all C# leaves it out, and with it Luau's code and licences.
+luau = ["dep:mlua"]
+# `physics.joint` and C#'s `Physics.Joint`: what only a game with 3D physics asks, so a
+# player without it (frost_remote's `physics3d` turns this on) carries none of it.
+physics3d = ["frost_core/physics3d"]
+debug = ["luau"]
+csharp = ["dep:frost_platform"]
+# `csharp` beside a web player: the scripts are in a .NET runtime the page loaded, asked
+# through a door of the page's (`dotnet.rs`'s `page`), in place of a library of the game's.
+# Not with `dotnet`.
+csweb = ["csharp"]
+# C# compiled by Fusion: its WebAssembly module, run by the page beside a web player. With
+# `csharp`, whose host steps its scripts and answers what they ask of the engine
+# (`src/csharp/calls.rs`), beside any the game has that .NET compiled.
+fusion = ["csharp"]
+# `fusion` in a desktop's or a phone's player: the same module as machine code in a library
+# of the game's (wasm2c's C of it, compiled at export), opened and called through
+# src/fusion_native.rs. Not with a web player.
+fusion-native = ["fusion"]
+dotnet = ["csharp"]
+
+[dependencies]
+frost_profile = { path = "../frost_profile" }
+frost_core = { path = "../frost_core" }
+# sin, cos, exp and their kin, the same bits on every machine: see src/math.rs.
+libm = "0.2"
+mlua = { version = "0.12", default-features = false, features = ["luau", "vendored"], optional = true }
+# The program's one pool of workers, which a C# script's `Parallel` loops (`dotnet.rs`) and
+# Fusion's machine code's chunks of rows (`fusion_native.rs`) run on.
+frost_platform = { path = "../frost_platform", optional = true }
+
+[dev-dependencies]
+# The test build's own folder for what a unit test writes (`test_folder`).
+frost_platform = { path = "../frost_platform" }
+# The calls' own tests declare an `Emitter` (`calls.rs`): specks are a part of the core a
+# game has only when it names one, and these tests name one.
+frost_core = { path = "../frost_core", features = ["specks"] }
+
+# The workspace lints, with one difference: `unsafe_code` is denied instead of forbidden,
+# so that src/debug.rs can allow its calls into Luau's debugging interface, and src/budget.rs
+# its interrupt callback (the step budget's counter, in every build).
+# A test in frost_cli keeps this table equal to the workspace's otherwise.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

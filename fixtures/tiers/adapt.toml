@@ -1,0 +1,32 @@
+# Quality that adapts (`[tiers] adapt`): the tiers game's crates and pillars, with no script
+# asking for a tier, whose player may step down to "low" by itself while the card is behind
+# (docs/display.md, "Adapting to the card"). `frost export` gives its player the `adapt` part.
+# Headless, in a test and in every picture it is drawn as written, as game.toml is before its
+# script asks.
+#
+#   frost export desktop fixtures/tiers/adapt.toml --out /tmp/adapt
+
+space = "3d"
+scene = "scene.toml"
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8
+
+[render]
+msaa = 4
+bloom = { threshold = 0.7 }
+ao = {}
+
+[tiers]
+adapt = ["low"]
+
+[tiers.low]
+fps = 30
+scale = 0.5
+msaa = 1
+bloom = false
+ao = false
+shadows = false
+
+[tiers.high]

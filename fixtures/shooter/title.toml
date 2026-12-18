@@ -1,0 +1,15 @@
+# The title: the yard, dark, with one lamp burning in the middle. main.luau writes the words.
+include = ["common.toml"]
+
+[place]
+Place = { kind = "title" }
+
+[title_lamp]
+Transform = { x = 160, y = 62 }
+Sprite = { image = "art/things.png", src_x = 0, src_y = 0, src_w = 16, src_h = 16, layer = 4 }
+
+[title_light]
+Transform = { x = 160, y = 62 }
+Sprite = { image = "art/glow.png", w = 200, h = 200, tint = 0xd9b98a, layer = 3 }
+Blend = {}
+Opacity = { alpha = 0.6 }

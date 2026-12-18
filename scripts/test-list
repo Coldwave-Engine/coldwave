@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Proves that `cargo nextest run` runs the same tests as `cargo test`: every test of
+# every test binary, by its binary and name, ignored or not, listed by each runner and
+# compared. Prints the difference and exits 1 when there is one.
+#
+#   scripts/test-list                         the workspace, as the gate's `tests` stage
+#   scripts/test-list -p frost_cli --features frost_cli/dotnet --test csharp
+#                                             any other selection: the arguments go to both
+#
+# Doctests are not in either list: nextest does not run them, and `scripts/verify` runs
+# them as a stage of their own with `cargo test --doc`. Builds the test binaries first
+# (as `cargo test --no-run`), so it costs a build when they are not built.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+args=("$@")
+[ ${#args[@]} -gt 0 ] || args=(--workspace)
+out="$(mktemp -d)"
+trap 'rm -rf "$out"' EXIT
+
+# cargo's list: each executable `cargo test` would run, asked for its tests by libtest.
+cargo test -q --no-run --message-format=json "${args[@]}" >"$out/build.json"
+python3 - "$out/build.json" >"$out/cargo.txt" <<'PY'
+import json, os, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+seen = []
+for line in open(sys.argv[1]):
+    if not line.startswith("{"):
+        continue
+    message = json.loads(line)
+    exe = message.get("executable")
+    if message.get("reason") != "compiler-artifact" or not exe or not message["profile"]["test"] or exe in seen:
+        continue
+    seen.append(exe)
+def tests_of(exe):
+    def listed(*more):
+        said = subprocess.run([exe, "--list", "--format", "terse", *more], capture_output=True, text=True, check=True)
+        return [line[: -len(": test")] for line in said.stdout.splitlines() if line.endswith(": test")]
+    ignored = set(listed("--ignored"))
+    return [(os.path.basename(exe), name, "[ignored]" if name in ignored else "") for name in listed()]
+# Each binary is asked twice and there are some 290 of them: asked eight at a time.
+with ThreadPoolExecutor(8) as pool:
+    for tests in pool.map(tests_of, seen):
+        for test in tests:
+            print(*test)
+PY
+
+# nextest's list of the same build.
+cargo nextest list --cargo-quiet --message-format json "${args[@]}" >"$out/nextest.json"
+python3 - "$out/nextest.json" >"$out/nextest.txt" <<'PY'
+import json, os, sys
+listed = json.load(open(sys.argv[1]))
+for suite in listed["rust-suites"].values():
+    for name, case in suite["testcases"].items():
+        print(os.path.basename(suite["binary-path"]), name, "[ignored]" if case["ignored"] else "")
+PY
+
+sort -o "$out/cargo.txt" "$out/cargo.txt"
+sort -o "$out/nextest.txt" "$out/nextest.txt"
+binaries=$(cut -d' ' -f1 "$out/cargo.txt" | sort -u | wc -l | tr -d ' ')
+tests=$(wc -l <"$out/cargo.txt" | tr -d ' ')
+ignored=$(grep -c '\[ignored\]$' "$out/cargo.txt" || true)
+if diff -u --label 'cargo test' --label 'cargo nextest' "$out/cargo.txt" "$out/nextest.txt"; then
+    echo "the same tests: $tests in $binaries binaries ($ignored ignored), both runners, for: ${args[*]}"
+else
+    echo "the runners differ (lines above: - only cargo test, + only nextest), for: ${args[*]}" >&2
+    exit 1
+fi

@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""Every shader concern is listed, below the source cap, with no duplicate function."""
+from pathlib import Path
+import re
+root = Path(__file__).resolve().parents[1] / "crates/frost_gfx/src"
+catalogue = (root / "stage.rs").read_text()
+names = {}
+for path in sorted((root / "shaders").glob("*.wgsl")):
+    text = path.read_text()
+    assert f'include_str!("shaders/{path.name}")' in catalogue, f"{path}: unlisted shader"
+    assert len(text.splitlines()) < 1000, f"{path}: source cap exceeded"
+    for name in re.findall(r"\bfn\s+(\w+)\s*\(", text):
+        assert name not in names, f"{path}: {name} is already in {names.get(name)}"
+        names[name] = path
+print(f"{len(names)} unique functions in declared shader modules")

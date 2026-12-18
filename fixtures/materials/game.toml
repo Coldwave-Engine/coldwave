@@ -1,0 +1,20 @@
+# What a 3D game's materials draw: a row of models, one a feature of a glTF material
+# (base colour, its picture, corner colours, metal, roughness, their picture, a normal
+# picture, an occlusion picture, glow, an alpha mask, a see-through pane, a double-sided
+# pane from its back, a picture tiled by a texture transform). The models and their
+# pictures are made by art/make.py.
+#
+#   frost run --headless --steps 1 --shot materials.png fixtures/materials/game.toml
+
+space = "3d"
+scene = "scene.toml"
+seed = 1
+shots = [{ name = "materials", step = 30 }]
+replay = { steps = 30, checksum = "fbd719c7178845ed", engine = "0.0.1 r200" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x1c2230

@@ -1,0 +1,14 @@
+[camera]
+Transform = { x = 0, y = 1.9, z = 2.4, turn = { x = -28 } }
+Camera = { fov = 50 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090a8, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = 40, x = -45 } }
+Light = { kind = "sun", color = 0xfff0d8, energy = 1.0 }
+
+[tile]
+Transform = { x = 0, turn = { y = 30 } }
+Mesh = { file = "art/tile.glb" }

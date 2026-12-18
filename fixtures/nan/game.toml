@@ -1,0 +1,19 @@
+# Not-a-number has many bit patterns, and machines disagree on which one an operation
+# makes: `0/0` is positive on Arm, negative on x86, either in WebAssembly, and `-(0/0)` flips
+# it anywhere. This game keeps both in a component's fields and in `state` every step, so
+# its checksum is one natively and in both web builds only if the world reads every
+# not-a-number as the same value.
+#   frost run --headless --steps 3 fixtures/nan/game.toml
+scene = "scene.toml"
+scripts = ["nan.luau"]
+shots = [{ name = "odd", step = 3 }]
+replay = { steps = 3, checksum = "fc1d6f4d9b0e4eeb", engine = "0.0.1 r144" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[components]
+Odd = { made = 0.0, flipped = 0.0, steps = 0 }
+
+[window]
+size = [64, 36]

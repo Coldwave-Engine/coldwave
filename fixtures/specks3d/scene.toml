@@ -1,0 +1,40 @@
+# A floor running into the haze, a pale wall, and three emitters: round soft smoke, soft
+# sparks, and leaves drawn as a game's model; a second chimney's smoke far off in the haze.
+
+[eye]
+Transform = { x = 0, y = 1.6, z = 6, turn = { x = -6 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 15, turn = 0, haze = 6, haze_far = 22 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.6 }
+
+[sun]
+Transform = { turn = { y = 30, x = -50 } }
+Light = { kind = "sun", energy = 0.9 }
+
+[floor]
+Transform = { z = -8, sx = 16, sz = 30 }
+Mesh = { file = "plane", tint = 0x404858 }
+
+[wall]
+Transform = { x = -2.5, y = 1.5, z = -2, sx = 3, sy = 3, sz = 0.2 }
+Mesh = { file = "box", tint = 0xd8d0c0 }
+
+[smoke]
+Transform = { y = 0.4 }
+Emitter = { life = 2.5, speed = 0.8, spread = 20, gravity = 0.3, size = 0.5, size_end = 1.6, add = 0, fade = 1, soft = 1, color = 0x3a3a40, color_end = 0x808088, seed = 2 }
+
+[sparks]
+Transform = { y = 0.2 }
+Emitter = { life = 0.9, speed = 2.5, spread = 25, gravity = -1, size = 0.2, size_end = 0.05, soft = 0.6, color = 0xffc060, color_end = 0x401000, seed = 1 }
+
+[leaves]
+Transform = { x = 1.5, y = 3.2, z = 1 }
+Emitter = { life = 3, speed = 0.6, spread = 180, gravity = -0.4, size = 0.35, size_end = 0.35, add = 0, model = "art/leaf.gltf", color = 0xffffff, color_end = 0xd0a060, seed = 3 }
+
+[chimney]
+Transform = { x = 3, y = 0.5, z = -14 }
+Emitter = { life = 3, speed = 1, spread = 15, gravity = 0.3, size = 0.8, size_end = 2.4, add = 0, fade = 1, soft = 1, color = 0x505058, color_end = 0x909098, seed = 4 }

@@ -1,0 +1,39 @@
+# Flipbooks: the fixture for Atlas v2 and clips of an atlas's frames. The runner's frames
+# are packed by art/hero.atlas.toml: trimmed, the banner turned, on two pages, each frame
+# with its feet as its pivot. Clips play the frames by name: a run forward, the same run
+# backwards, a wave there and back for ever, and a wave there and back once that says when
+# it is done. The banner drawn from its own file stands beside the same banner drawn from
+# the atlas: the same pixels. The script counts what the clips tell it.
+#
+#   frost run --headless --steps 120 --shot flipbook.png fixtures/flipbook/game.toml
+#   frost cook fixtures/flipbook/art/hero.atlas.toml
+
+scene = "scene.toml"
+scripts = ["count.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "step_40", step = 40 }, { name = "step_100", step = 100 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 120, checksum = "42f1585cdd97ee0e", engine = "0.0.1 r467" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 984],
+]
+
+[components]
+# What the script has heard from the clips.
+Heard = { steps = 0, footfalls = 0, waved = 0 }
+
+[clips]
+run = { image = "art/hero.atlas.toml", frames = "run_*", fps = 10, events = [{ frame = 0, name = "footfall" }, { frame = 3, name = "footfall" }] }
+back = { image = "art/hero.atlas.toml", frames = "run_5..0", fps = 10 }
+wave = { image = "art/hero.atlas.toml", frames = "wave_*", fps = 8, order = "pingpong" }
+hello = { image = "art/hero.atlas.toml", frames = ["wave_0", "wave_1..3"], fps = 6, order = "pingpong", loop = false, end = "waved" }
+
+[window]
+size = [240, 135]
+background = 0x15171c
+filter = "nearest"

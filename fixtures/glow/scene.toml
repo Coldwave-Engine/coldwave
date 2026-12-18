@@ -1,0 +1,75 @@
+# Three bars to be lit, lights of three colours that overlap over them, the same light
+# drawn the usual way for comparison, and two arms held by one end.
+
+[bar_red]
+Transform = { x = 60, y = 130 }
+Rect = { w = 100, h = 14, color = 0xf2364b, layer = 0 }
+
+[bar_sand]
+Transform = { x = 60, y = 100 }
+Rect = { w = 100, h = 14, color = 0xd9b98a, layer = 0 }
+
+[bar_dark]
+Transform = { x = 60, y = 70 }
+Rect = { w = 100, h = 14, color = 0x2b2f38, layer = 0 }
+
+# Added: where two lights overlap the picture is lighter than under either, and the bars
+# show through all of them.
+[light_red]
+Transform = { x = 40, y = 110 }
+Sprite = { image = "light.png", w = 96, h = 96, tint = 0xff5060, layer = 2 }
+Blend = {}
+
+[light_green]
+Transform = { x = 80, y = 110 }
+Sprite = { image = "light.png", w = 96, h = 96, tint = 0x50ff80, layer = 2 }
+Blend = {}
+
+[light_blue]
+Transform = { x = 60, y = 76 }
+Sprite = { image = "light.png", w = 96, h = 96, tint = 0x6080ff, layer = 2 }
+Blend = {}
+
+# The same picture with no Blend covers what is behind it with its black.
+[covering]
+Transform = { x = 150, y = 150 }
+Sprite = { image = "light.png", w = 48, h = 48, layer = 2 }
+
+# Half added, half covering; and added at half strength.
+[half]
+Transform = { x = 150, y = 100 }
+Sprite = { image = "light.png", w = 48, h = 48, layer = 2 }
+Blend = { add = 0.5 }
+
+[faint]
+Transform = { x = 150, y = 50 }
+Sprite = { image = "light.png", w = 48, h = 48, layer = 2 }
+Blend = {}
+Opacity = { alpha = 0.5 }
+
+[behind]
+Transform = { x = 150, y = 100 }
+Rect = { w = 20, h = 160, color = 0x8f939d, layer = 1 }
+
+# An arm held at its left end, which the script swings; a beam of light held at its foot.
+[shoulder]
+Transform = { x = 230, y = 120 }
+Rect = { w = 6, h = 6, color = 0xeceae6, layer = 4 }
+
+[arm]
+Transform = { x = 230, y = 120 }
+Rect = { w = 60, h = 8, color = 0xd9b98a, layer = 3 }
+Pivot = { x = -30 }
+Rotation = {}
+
+[beam]
+Transform = { x = 270, y = 20 }
+Rect = { w = 10, h = 90, color = 0xfbe6b8, layer = 3 }
+Pivot = { y = -45 }
+Rotation = { angle = 20 }
+Blend = {}
+Opacity = { alpha = 0.6 }
+
+[wall]
+Transform = { x = 270, y = 60 }
+Rect = { w = 80, h = 30, color = 0x2b2f38, layer = 1 }

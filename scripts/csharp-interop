@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Measure the same fixed loops in separate processes; never put clocks in scripts."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+p = argparse.ArgumentParser(description=__doc__)
+p.add_argument('--rounds', type=int, default=3)
+p.add_argument('--debug', action='store_true', help='use the dev build instead of release')
+p.add_argument('--jit-only', action='store_true', help='omit the NativeAOT export')
+a = p.parse_args()
+if a.rounds < 1:
+    p.error('--rounds must be positive')
+os.environ.update(CARGO_INCREMENTAL='0', CARGO_PROFILE_DEV_DEBUG='0',
+                  CARGO_PROFILE_RELEASE_DEBUG='0', CARGO_NET_OFFLINE='true', CARGO_BUILD_JOBS='4')
+os.environ.setdefault('FROST_CACHE', str(root / 'target/frost-cache'))
+profile = 'debug' if a.debug else 'release'
+flags = [] if a.debug else ['--release']
+def run(args):
+    subprocess.run([str(x) for x in args], check=True)
+run(['nice', '-n', '15', 'cargo', 'build', '--offline', '-j', '4', '-p', 'frost_cli', '--features', 'dotnet', *flags])
+run(['nice', '-n', '15', 'cargo', 'build', '--offline', '-j', '4', '-p', 'frost_remote', '--features', 'dotnet', '--example', 'csharp_interop', *flags])
+frost = root / 'target' / profile / 'frost'
+bench = root / 'target' / profile / 'examples/csharp_interop'
+game = root / 'benches/csharp-interop'
+for _ in range(a.rounds):
+    run([bench, game / 'game.toml', 'JIT'])
+    run([bench, game / 'luau.toml', 'Luau'])
+if not a.jit_only:
+    out = root / 'target/csharp-interop-desktop'
+    run([frost, 'export', 'desktop', game / 'game.toml', '--out', out])
+    # The export's exact NativeAOT library, through the player's Session loader, with
+    # no window or GPU. The example reports Runtime::native, proving which path ran.
+    for _ in range(a.rounds):
+        run([bench, out / 'game/game.toml', 'NativeAOT'])

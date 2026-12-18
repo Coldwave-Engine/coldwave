@@ -1,0 +1,46 @@
+# The guides' game for collisions and saves: three balls fall through a field of bumpers.
+# A bumper counts the balls that hit it (`contact_enter`), a cup counts the balls that land
+# in it (`sensor_enter`), and the best catch is kept between runs in a save slot.
+#
+#   frost dev game.toml
+#   frost test game.toml
+# region project
+title = "Bumpers"
+id = "com.example.bumpers"
+scene = "field.toml"
+scripts = ["main.luau"]
+seed = 1
+# endregion
+# region test
+replay = { steps = 300, checksum = "67282f43c23bf33f", engine = "0.5.0 r512" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "a571ed500525f4b5"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 4741], [300, 5533],
+]
+shots = [{ name = "fallen", step = 300 }]
+# endregion
+
+[window]
+size = [960, 540]
+background = 0x0d1117
+
+# region components
+[components]
+Bumper = { hits = 0 }
+# endregion
+
+[physics]
+
+# region recording
+[input]
+actions = []
+# No keys: the balls fall by themselves. The run starts from a best catch of 1 kept before.
+recording = [{ steps = 300 }]
+saves = { best = { caught = 1 } }
+# endregion

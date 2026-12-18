@@ -1,0 +1,15 @@
+# A file with a table that is wrong: `stall_b` has its price in words, which `loads.cs`
+# refuses with a `DataError` after it has read `stall_a`.
+[stall_a]
+keeper = "first"
+price = 1.5
+stock = 2
+
+[stall_b]
+keeper = "second"
+price = "cheap"
+stock = 2
+
+[stall_c]
+keeper = "third"
+stock = 2

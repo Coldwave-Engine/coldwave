@@ -1,0 +1,56 @@
+[title]
+Transform = { x = 160, y = 150 }
+Text = { text = "Coldwave", color = 0xffec27 }
+Font = { style = "title" }
+Shadow = { color = 0x7e2553, x = 2, y = -2 }
+
+# Kerning closes AV and To up; the accents and the Greek are DejaVu's own.
+[body]
+Transform = { x = 12, y = 100 }
+Text = { text = "AVATAR Tomato, façade, naïve\nΑλφα Ωmega 3 × 4 = 12", align = 0.0, color = 0xeceae6 }
+Font = { style = "body" }
+
+# The square is Block.ttf's: DejaVu has no U+E000, so the chain's second font draws it.
+[fallback]
+Transform = { x = 308, y = 62 }
+Text = { text = "second font: ", align = 1.0, color = 0x29adff }
+Font = { style = "body" }
+
+# Two lines about their middle, the font's own distance apart. (No text here is drawn
+# larger than its style: a graphics device blends enlarged glyphs, each in its own way
+# to the last bit, and this picture is compared between devices.)
+[centred]
+Transform = { x = 90, y = 34 }
+Text = { text = "two lines,\ncentred", color = 0x00e436 }
+Font = { style = "body" }
+
+[pixel]
+Transform = { x = 12, y = 8 }
+Text = { text = "THE BUILT-IN FONT", align = 0.0, color = 0x83769c }
+
+# Laid out by the interface from how wide the font's letters are: a panel as big as
+# the two texts in it, each as big as its words, the second broken at 112 units. The
+# widths are in the world (each node's place is), so one checksum natively and in a
+# browser is one measure of a kerned font.
+[card]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { x = 1, y = 0, dx = -12, dy = 2 }
+Stack = { align = 0, pad = 2 }
+Rect = { color = 0x1d2b53 }
+
+[card_name]
+Transform = {}
+Screen = {}
+Node = { parent = "card", order = 1 }
+Text = { text = "AVATAR To Wave", color = 0xffec27, layer = 1 }
+Font = { style = "small" }
+
+[card_words]
+Transform = {}
+Screen = {}
+Node = { parent = "card", order = 2 }
+Text = { text = "measured, then wrapped where a word would pass", align = 0.0, color = 0xeceae6, layer = 1 }
+Font = { style = "small" }
+Wrap = { w = 112 }

@@ -1,0 +1,31 @@
+# Breaker, level 2 of 3: CROSSFIRE. Written by tools/levels.py; change the layout there.
+#
+# The camera, the field, the panel and the curtain are in common.toml. Here: what this
+# level says about itself, and its bricks, 13 across, each a tile 16 units wide and 8 high.
+include = ["common.toml"]
+
+[level]
+Level = { number = 2, name = "CROSSFIRE", speed = 126 }
+
+[bricks]
+Transform = { x = 8, y = 68 }
+
+[bricks.Tilemap]
+image = "art/bricks.png"
+tile = 16
+tile_h = 8
+legend = "rgwscxe"
+rows = """
+.............
+.ggg.....ggg.
+g.r.g.x.g.r.g
+grerg.x.grerg
+g.r.g.x.g.r.g
+.ggg.....ggg.
+....wwwww....
+ss.wwrerww.ss
+....wwwww....
+x.rr.....rr.x
+.............
+.............
+"""

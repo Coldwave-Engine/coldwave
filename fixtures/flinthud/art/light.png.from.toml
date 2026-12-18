@@ -1,0 +1,7 @@
+by = "made"
+author = "Coldwave contributors"
+pack = "Flint"
+url = ""
+file = "light.png"
+licence = "the engine's"
+changes = "a soft round light made by ffmpeg (geq, a Gaussian falloff in alpha)"

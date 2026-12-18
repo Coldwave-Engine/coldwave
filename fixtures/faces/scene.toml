@@ -1,0 +1,26 @@
+[camera]
+Transform = { y = 0.5, z = 4 }
+Camera = { fov = 40 }
+
+[air]
+Light = { kind = "ambient", color = 0xffffff, energy = 0.6 }
+
+[sun]
+Transform = { turn = { x = -30, y = 10 } }
+Light = { kind = "sun", color = 0xffffff, energy = 0.6 }
+
+[happy]
+Transform = { x = -1.65 }
+Mesh = { file = "art/card.gltf" }
+
+[sad]
+Transform = { x = -0.55 }
+Mesh = { file = "art/card.gltf", u = 0.5 }
+
+[surprised]
+Transform = { x = 0.55 }
+Mesh = { file = "art/card.gltf", v = 0.5 }
+
+[asleep]
+Transform = { x = 1.65 }
+Mesh = { file = "art/card.gltf", u = 0.5, v = 0.5 }

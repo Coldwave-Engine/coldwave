@@ -1,0 +1,25 @@
+# The 3D physics fixture with a pile large enough for worker threads: 1,296 small things
+# in nine layers dropped into the same pit, its physics on four of the program's worker
+# threads (in a page, the threaded player's). Its checksum is the one on any number of
+# threads, natively and in a browser (`crates/frost_cli/tests/web/space.rs`).
+#
+#   frost run --headless --steps 300 fixtures/space/threads.toml
+
+space = "3d"
+scene = "level.toml"
+scripts = ["threads.luau"]
+seed = 3
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Thing = {}
+Tally = { contacts = 0, past = 0, turns = 0, top = 0.0, facing = 0.0 }
+
+[physics]
+gravity = [0, -9.81, 0]
+unit = 1
+substeps = 1
+threads = 4

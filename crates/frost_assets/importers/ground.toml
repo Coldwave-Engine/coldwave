@@ -1,0 +1,9 @@
+# Grounds. A .ground.toml file and the grey PNG of heights it names (16 bits a sample, or
+# 8) become a height field (VGRD): its heights in metres as f32, worked out in f64 from
+# whole numbers, the same on every machine and for every profile; and up to four layers,
+# each its picture with every level (halved to the profile's most first) and its rule.
+# 2: layers.
+name = "ground"
+# Raised by hand whenever the cooked bytes of any source would change.
+version = 2
+extensions = ["ground.toml"]

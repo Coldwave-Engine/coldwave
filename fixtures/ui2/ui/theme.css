@@ -1,0 +1,14 @@
+/* ui/theme.css */
+@theme {
+  --color-ink: #15171c;
+  --color-panel: #1c1f27;
+  --color-raised: #2c313c;
+  --color-dim: #6b7180;
+  --color-paper: #eceae6;
+  --color-accent: #f2a53b;
+  --color-good: #6fd16f;
+  --color-bad: #d4402f;
+  --font-sans: body;     /* every text's style unless it says another: a style under [fonts] */
+  --font-title: title;   /* `font-title` */
+  --spacing: 1;
+}

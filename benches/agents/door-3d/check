@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""door-3d: the door rises 3 m within a second of the player stepping on the plate, comes
+back down when the player leaves, and never opens while the player is elsewhere."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+
+def verdict(engine, project, start):
+    run = bench.play(engine, project, bench.load_probe("onto"))
+    closed = run[0]["door.y"]
+    if closed is None:
+        return False, "there is no door to read"
+    # The player stands on the plate (x 3 to 5) from about step 70 to step 160.
+    came = next((r["step"] for r in run if 3 < r["player.x"] < 5 and abs(r["player.z"]) < 1), None)
+    if came is None:
+        return False, "the walk never reached the plate (the player moves otherwise)"
+    risen = max(r["door.y"] for r in run[came:came + 61])
+    if risen < closed + 2.9:
+        return False, "a second after the player stepped on the plate the door is %.2f m up" % (risen - closed)
+    if max(r["door.y"] for r in run) > closed + 3.1:
+        return False, "the door rose %.2f m, more than 3" % (max(r["door.y"] for r in run) - closed)
+    if abs(run[-1]["door.y"] - closed) > 0.1:
+        return False, "after the player left the plate the door ends %.2f m up" % (run[-1]["door.y"] - closed)
+    around = bench.play(engine, project, bench.load_probe("around"))
+    off = [r for r in around if not (3 < r["player.x"] < 5 and abs(r["player.z"]) < 1)]
+    if max(abs(r["door.y"] - closed) for r in off) > 0.05:
+        return False, "the door moved while the player walked round the plate"
+    differs = bench.same(bench.play(engine, project, bench.load_probe("onto")), bench.play(engine, start(), bench.load_probe("onto")), ["player.x", "player.z"], within=0.01)
+    if differs:
+        return False, "the player moves otherwise: " + differs
+    return True, "open %.2f m within a second, closed again, still while walked round" % (risen - closed)
+
+
+bench.main(verdict)

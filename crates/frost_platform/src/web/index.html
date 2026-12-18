@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__TITLE__</title>
+__MANIFEST__<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: __BACKGROUND__; }
+body { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 100dvh;
+       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+body.under { padding: 0; }
+#safe { position: fixed; visibility: hidden; pointer-events: none;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+canvas { display: block; outline: none; touch-action: none; }
+#sorry { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center;
+         gap: 14px; padding: 24px; box-sizing: border-box; text-align: center; background: __BACKGROUND__; color: __INK__;
+         font: 15px/1.5 system-ui, sans-serif; }
+#sorry h1 { margin: 0; font-size: 22px; font-weight: 600; }
+#sorry p { margin: 0; max-width: 34em; opacity: .72; }
+#sorry button { margin-top: 10px; min-height: 44px; padding: 0 22px; font: inherit; font-weight: 600; color: inherit; cursor: pointer;
+                background: none; border: 1px solid color-mix(in srgb, __INK__ 40%, transparent); border-radius: 8px; }
+#sorry button:hover { background: color-mix(in srgb, __INK__ 10%, transparent); }
+__CONTROLS_STYLE____LOADER_STYLE__</style>
+<canvas id="canvas" tabindex="0"></canvas>
+__LOADER__<script>
+// The page half of the engine's web platform. It gives the engine what a browser page
+// owns: the canvas, as large as fits the window in the shape of the game's frame, at
+// the screen's real pixel size, with the page's colour around it; the keyboard, the game's files, and
+// a WebGPU device when the browser has one. Two builds of the engine sit beside this
+// page; exactly one is downloaded: gpu/ for WebGPU, gl/ for WebGL2.
+//
+// The address may carry options, for checks and for debugging:
+//   ?backend=gl  or  ?backend=gpu   use that build instead of choosing
+//   ?size=960x540                   give the canvas this size instead of fitting the window
+//   ?hold=N                         play the recorded input for N steps, then stand still
+//   ?splash=0                       start the game with no "Made with Coldwave" first
+//   ?report=/path                   with hold: POST the held picture (a PNG) to this
+//                                   path on the same host, with the build that drew it,
+//                                   the engine's printed lines and the bytes downloaded
+//                                   in three headers, and what sound did in a fourth
+//                                   when the game has sounds
+//
+// While the player downloads, the page may show a loader: an element with the id
+// "loader" holding a line (<u>) that grows with the bytes that have arrived and a size
+// (<span>). The project file decides whether it is there; this script works without it.
+(async function () {
+  var options = new URLSearchParams(location.search);
+  var canvas = document.getElementById("canvas");
+  var project = "__PROJECT__";
+  var names = __FILES__;
+  var lines = [];
+  // Bytes of the player and the game, as the export measured them, per build: the
+  // WebAssembly file, and everything else.
+  var sizes = __SIZES__;
+  var frost = window.frost = { backend: null, lines: lines, started: false, received: 0, expected: 0 };
+  var loader = document.getElementById("loader");
+  // Kept when the game is running and may be asked (`frost.checksum()` and the rest).
+  var started;
+  frost.ready = new Promise(function (done) { started = done; });
+  // When the game is seen: `frost.ready` is kept when the program has started, which is
+  // before its first picture, by seconds for a game that loads much in its first frame.
+  // `frost.shown` is kept when the graphics card has finished the game's first picture
+  // (not the splash's). Both write into `frost.times`, in milliseconds since the page
+  // was opened (performance.now()): { ready_ms, shown_ms, shown_step }.
+  var showed, seen = false;
+  frost.shown = new Promise(function (done) { showed = done; });
+  frost.times = { "ready_ms": null, "shown_ms": null, "shown_step": null };
+  function shown(line) {
+    // The loader goes with the first picture drawn, the splash's or the game's: until then
+    // the browser may still be building what the game draws with, and the canvas is empty.
+    if (/^__SAYS__: (showing the splash|first picture at step|holding at step)/.test(line)) uncover();
+    var said = /^__SAYS__: first picture at step (\d+)/.exec(line);
+    if (!said || seen) return;
+    seen = true;
+    frost.times["shown_step"] = Number(said[1]);
+    finished().then(function () {
+      frost.times["shown_ms"] = performance.now();
+      showed(frost.times);
+    });
+  }
+
+  // Takes the loader away, fading; it lets touches and clicks through to the game it
+  // uncovers at once.
+  function uncover() {
+    if (!loader || loader.style.pointerEvents === "none") return;
+    loader.style.pointerEvents = "none";
+    loader.style.opacity = 0;
+    setTimeout(function () { loader.remove(); loader = null; }, 500);
+  }
+
+  // Counts bytes that arrived and moves the loader's line.
+  function arrived(bytes) {
+    frost.received += bytes;
+    if (loader && frost.expected) {
+      loader.querySelector("u").style.width = Math.min(100, 100 * frost.received / frost.expected) + "%";
+    }
+  }
+  // Says on the page, over whatever is there, that the game cannot be played, why in a
+  // person's words, and offers another try. With no loader in the project it is the same:
+  // a page that stays empty says nothing to anyone.
+  function sorry(why) {
+    if (document.getElementById("sorry")) return;
+    var said = document.createElement("div"), again = document.createElement("button");
+    said.id = "sorry";
+    said.setAttribute("role", "alert");
+    ["This game could not start", why].forEach(function (words, at) {
+      said.appendChild(document.createElement(at ? "p" : "h1")).textContent = words;
+    });
+    again.textContent = "Try again";
+    again.onclick = function () { location.reload(); };
+    said.appendChild(again);
+    document.body.appendChild(said);
+    again.focus();
+  }
+  function failed(error) {
+    sorry("Part of it did not arrive. Check the connection.");
+    throw error;
+  }
+  // The player's memory as it is now, for the page to read and write. A threaded player's
+  // is shared with its threads, and one of them may have grown it since the player's own
+  // view of it (`Module["HEAPU8"]`) was made, which would then end short of what the
+  // engine has put past it: so the view is made again when it is shorter than the memory.
+  function playerHeap() {
+    var view = Module["HEAPU8"];
+    return frost.memory && view.length < frost.memory.buffer.byteLength ? new Uint8Array(frost.memory.buffer) : view;
+  }
+  // The program calls this when it has ended. Ended by an error, it printed the error's
+  // code; a game that closed itself did not.
+  var trouble = null;
+  frost.stopped = function () {
+    if (trouble) sorry("Something went wrong in it (" + trouble + ").");
+  };
+
+  var fixed = /^(\d+)x(\d+)$/.exec(options.get("size") || "");
+  if (fixed) {
+    canvas.style.width = fixed[1] + "px";
+    canvas.style.height = fixed[2] + "px";
+  }__CSHARP_ASKS__
+  // Before anything of the game is fetched: whether the browser takes what the player is
+  // compiled with, by a module of one function that uses each: WebAssembly's 128-bit SIMD
+  // (a `v128.const`; the physics and a game's Fusion module), its exceptions (a `try`;
+  // Rust's unwinding) and its references (a `ref.null`). One that does not would fail to
+  // compile the player after its download. The versions are `docs/web-page.md`'s ("Which
+  // browser"). A page for a game in C# asked for more, above.
+  if (!WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 29, 1, 27, 0, 253, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 26, 6, 64, 11, 208, 112, 26, 11]))) {
+    sorry("It needs a newer browser: Safari 16.4 (on an iPhone or iPad, iOS 16.4), Chrome 96, Edge 96 or Firefox 100, or later.");
+    throw new Error("this browser does not take WebAssembly's SIMD, exceptions or references, which the player is compiled with");
+  }__CSHARP__
+
+  var files = await Promise.all(names.map(function (name) {
+    return fetch("game/" + name).then(function (reply) {
+      if (!reply.ok) throw new Error("game/" + name + ": " + reply.status);
+      return reply.arrayBuffer();
+    });
+  })).catch(failed);
+  // A file of the game by its name: as fetched, or out of the sealed pack an export wrote
+  // (`game.pack`: frost_assets' pack.rs has its format), for what the page itself reads of
+  // the game, its sounds. The engine checks the pack whole before it plays any of it.
+  function fileOf(name) {
+    var at = names.indexOf(name), pack = names.indexOf("game.pack");
+    if (at >= 0 || pack < 0) return Promise.resolve(at >= 0 ? files[at] : null);
+    var whole = files[pack], bytes = new Uint8Array(whole), view = new DataView(whole);
+    var start = 44 + view.getUint32(40, true), read = 48, count = view.getUint32(44, true);
+    for (var i = 0; i < count; i++) {
+      var size = view.getUint16(read, true);
+      var entry = new TextDecoder().decode(bytes.subarray(read + 2, read + 2 + size));
+      read += 2 + size;
+      var deflated = bytes[read] === 1, stored = Number(view.getBigUint64(read + 9, true));
+      read += 49;
+      if (entry === name) {
+        var part = whole.slice(start, start + stored);
+        if (!deflated) return Promise.resolve(part);
+        return new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
+      }
+      start += stored;
+    }
+    return Promise.resolve(null);
+  }
+__AUDIO__
+__SAVES__
+__FUSION__
+  var device = null;
+  if (options.get("backend") !== "gl") {
+    try {
+      var adapter = navigator.gpu && await navigator.gpu.requestAdapter();
+      // With the kinds of compressed pictures it has, for a game with a .ktx2; and when that
+      // is refused, without them: a game draws without them too.
+      if (adapter) device = await adapter.requestDevice({ requiredFeatures: ["astc", "bc", "etc2"].map(function (kind) {
+        return "texture-compression-" + kind;
+      }).filter(function (kind) { return adapter.features.has(kind); }) }).catch(async function (error) {
+        console.log("no WebGPU device with compressed pictures (" + error + "): asking without them");
+        return (await navigator.gpu.requestAdapter()).requestDevice();
+      });
+    } catch (error) { device = null; }
+  }
+  frost.backend = device ? "gpu" : "gl";
+  // The longest side a picture may have here, which a large screen at two or three pixels
+  // a point can pass: the canvas then has fewer pixels than the screen, and fills it still.
+  // WebGL2's is read from the player's own context once it is made (`postRun`): a context
+  // made only to ask cost a first visit a second.
+  var longest = device ? device.limits.maxTextureDimension2D : Infinity;
+  if (!device && !window.WebGL2RenderingContext) {
+    sorry("This browser gives it no graphics (WebGPU or WebGL2). Try a current Chrome, Edge, Firefox or Safari, with hardware acceleration on.");
+    throw new Error("no WebGPU and no WebGL2 in this browser");
+  }
+  // The canvas's pixels for one of the page's.
+  function density() {
+    return Math.min(window.devicePixelRatio || 1, longest / Math.max(1, canvas.clientWidth, canvas.clientHeight));
+  }
+  // The folder of the player: the backend's, or its threaded twin's when the export has one
+  // (a game with 3D physics on threads) and the page may share memory between threads (it
+  // is cross-origin isolated: the host sends the two headers `docs/web-page.md` names).
+  // Without it the plain player plays the same game to the same checksums, on one thread.
+  frost.folder = frost.backend;
+  if (sizes[frost.backend + "-threads"]) {
+    if (self.crossOriginIsolated) frost.folder = frost.backend + "-threads";
+    else console.log("frost: the physics runs on one thread: the page is not cross-origin isolated (its host sends no Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp)");
+  }
+  var wasm = sizes[frost.folder][0], rest = sizes[frost.folder][1];
+  frost.expected = wasm + rest;
+  var game = files.reduce(function (sum, file) { return sum + file.byteLength; }, 0);
+  arrived(game);
+  if (options.get("backend") === "gpu" && !device) {
+    document.title = "No WebGPU in this browser";
+    throw new Error("?backend=gpu was asked for, and this browser gave no WebGPU device");
+  }
+
+  // The canvas is as large as fits the window's safe part (inside a phone's notch and
+  // home bar: the body's padding): in the frame's shape, or the whole of it for a game
+  // that fills, whose player gives the frame that shape when it starts. Later, as the
+  // window or the phone turns, the frame keeps its shape inside the canvas: never stretched.
+  // A game whose frame runs under a phone's notch and home bar (`[window] safe = "under"`)
+  // has the whole window, and is told how far in they reach of the canvas.
+  var frame = __FRAME__, fill = __FILL__, under = __UNDER__;
+  if (under) document.body.className = "under";
+  var probe = document.createElement("div");
+  probe.id = "safe";
+  document.body.appendChild(probe);
+  function insets() {
+    var style = getComputedStyle(probe), box = canvas.getBoundingClientRect();
+    var pad = function (side) { return parseFloat(style["padding" + side]) || 0; };
+    var ratio = density();
+    var into = function (inset, gap) { return Math.max(0, Math.round((inset - gap) * ratio)); };
+    return [into(pad("Left"), box.left), into(pad("Top"), box.top),
+            into(pad("Right"), window.innerWidth - box.right), into(pad("Bottom"), window.innerHeight - box.bottom)];
+  }
+  function room() {
+    var style = getComputedStyle(document.body);
+    var pad = function (side) { return parseFloat(style["padding" + side]) || 0; };
+    return [Math.max(1, document.body.clientWidth - pad("Left") - pad("Right")),
+            Math.max(1, document.body.clientHeight - pad("Top") - pad("Bottom"))];
+  }
+  function size() {
+    if (!fixed) {
+      var area = room();
+      var scale = Math.min(area[0] / frame[0], area[1] / frame[1]);
+      canvas.style.width = Math.max(1, Math.floor(fill ? area[0] : frame[0] * scale)) + "px";
+      canvas.style.height = Math.max(1, Math.floor(fill ? area[1] : frame[1] * scale)) + "px";
+    }
+    var ratio = density();
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    if (frost.started && under) Module["ccall"]("player_safe", null, ["number", "number", "number", "number"], insets());
+    if (frost.started) Module["ccall"]("player_resize", null, ["number", "number"], [canvas.width, canvas.height]);
+    if (over) place();
+  }
+
+  function report(line) {
+    var path = options.get("report");
+    if (!path || path[0] !== "/" || line.indexOf("__SAYS__: holding at step ") !== 0) return;
+    // The picture is read in the same task that drew it, before the browser clears it.
+    canvas.toBlob(function (picture) {
+      var headers = { "X-Frost-Backend": frost.backend, "X-Frost-Lines": encodeURIComponent(lines.join("\n")),
+                      "X-Frost-Download": frost.received + " of " + frost.expected + (document.getElementById("loader") ? " loader" : "") };
+      if (frost.heard) headers["X-Frost-Sounds"] = frost.heard();
+      fetch(path, { method: "POST", body: picture, headers: headers });
+    }, "image/png");
+  }
+
+  var Module = window.Module = {
+    "canvas": canvas,
+    // Where the engine finds the page's functions (sound, saves, pointer lock).
+    "page": frost,
+    "preinitializedWebGPUDevice": device,
+    "arguments": [project].concat(options.has("hold") ? ["--hold", options.get("hold")] : [],
+      options.get("splash") === "0" ? ["--no-splash"] : []),
+    "print": function (line) { lines.push(line); console.log(line);__CSHARP_HELD__ report(line); shown(line); },
+    "printErr": function (line) {
+      lines.push(line);
+      console.error(line);
+      var code = /^__SAYS__: (E\d{4})\b/.exec(line);
+      if (code) trouble = code[1];
+    },
+    "onAbort": function () { sorry("It stopped unexpectedly."); },
+    // The page downloads the WebAssembly file itself, to count its bytes as they come.
+    // It is compiled while it arrives, as the player's own loading would do.
+    "instantiateWasm": function (imports, done) {
+      fetch(frost.folder + "/__PLAYER__.wasm").then(function (reply) {
+        if (!reply.ok) throw new Error(frost.folder + "/__PLAYER__.wasm: " + reply.status);
+        // What comes over the wire, when the host says it: smaller than the file if
+        // the host compresses.
+        var sent = Number(reply.headers.get("Content-Length")) || wasm;
+        if (loader) loader.querySelector("span").textContent = ((sent + rest) / 1e6).toFixed(1) + " MB";
+        var counted = reply.body.pipeThrough(new TransformStream({
+          transform: function (chunk, out) { arrived(chunk.length); out.enqueue(chunk); }
+        }));
+        var response = new Response(counted, { headers: { "Content-Type": "application/wasm" } });
+        // The memory the page shares with the threads of a threaded player, which hands it
+        // in among its imports (`playerHeap`); a plain player makes its own.
+        frost.memory = null;
+        Object.keys(imports).forEach(function (module) {
+          Object.keys(imports[module]).forEach(function (name) {
+            if (imports[module][name] instanceof WebAssembly.Memory) frost.memory = imports[module][name];
+          });
+        });
+        return WebAssembly.instantiateStreaming(response, imports);
+      }).then(async function (made) {
+        if (frost.loadFusion) await frost.loadFusion(made.instance);__CSHARP_LOAD__
+        done(made.instance, made.module);
+      }).catch(failed);
+      return {};
+    },
+    // Runs when the engine's main function has returned and its first frame is asked for.
+    "postRun": function () {
+      frost.times["ready_ms"] = performance.now();
+      // The player's context, made by now: the same one, not another.
+      var gl = !device && canvas.getContext("webgl2");
+      if (gl) {
+        longest = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        size();
+      }
+      started(frost);
+    },
+    // Runs when the engine's memory exists and before its main function.
+    "onRuntimeInitialized": function () {
+      // Files stay in the host; the engine reads one at a time through readFile.
+      if (frost.saves) frost.saves();
+      frost.started = true;
+      activity();
+      size();
+    }
+  };
+  // Hands the engine a file that changed (`frost dev --web` sends them), as text or bytes.
+  // The engine swaps a script's code and keeps playing, shows a picture as it is now,
+  // takes in place what is only drawn or heard, and restarts the game for anything else.
+  // Keep the fetched bytes outside Wasm for synchronous reset/device recovery and
+  // the audio unlock. Only the file being consumed is copied into engine memory.
+  frost.readFile = function (pointer, count) {
+    // A copy: a threaded player's memory is shared, and a decoder takes no view of that.
+    var name = new TextDecoder().decode(playerHeap().slice(pointer, pointer + count));
+    var at = names.indexOf(name);
+    if (at >= 0) hand(name, new Uint8Array(files[at]));
+  };
+  frost.file = function (name, text) {
+    var bytes = typeof text === "string" ? new TextEncoder().encode(text) : text, at = names.indexOf(name);
+    if (at < 0) { at = names.length; names.push(name); }
+    files[at] = bytes.buffer;
+    hand(name, bytes);
+  };
+  // Time: `frost.time(0)` pauses the game, `frost.time(0.25)` slows it, `frost.time(1)` plays
+  // it; `frost.step(n)` runs n fixed steps now, paused or not. Sound is never slowed.
+  frost.time = function (rate) { Module["ccall"]("player_time", null, ["number", "number"], [rate, 0]); };
+  frost.step = function (steps) { Module["ccall"]("player_time", null, ["number", "number"], [-1, steps || 1]); };
+  // For a page that reads the game or drives its clock itself. Each of these is done
+  // when it returns, and all but the first answer { step, checksum }: the step the game
+  // stands at and its world checksum there, 16 hexadecimal digits, the number `frost run`
+  // prints. They throw when the game is not running yet (wait for `frost.ready`) or what
+  // was asked cannot be done.
+  //   frost.checksum()  the checksum alone, after any step
+  //   frost.drive(on)  the page drives the clock: the game runs no step of its own until
+  //                    frost.drive(false)
+  //   frost.advance(n)  n steps now, on the keys, pointer and pads held at this moment
+  //   frost.replay(n)  n steps now, on the game's recorded input
+  //                    Both take a second argument: with `false` the answer is { step }
+  //                    alone and the checksum is not worked out. It reads the whole
+  //                    world, which in a large one takes longer than the step: a page
+  //                    that steps every frame and reads no checksum passes false.
+  //   frost.reset()    the game again from step 0, with nothing downloaded again
+  //   frost.seek(step)  the game at that step of its recorded run, backwards or forwards
+  function answer(name, value, summed) {
+    var given = value === undefined ? [] : summed === false ? [value, 1] : [value];
+    var said = Module["ccall"](name, "string", given.map(function () { return "number"; }), given);
+    if (said[0] === "!") throw new Error(said.slice(1));
+    var at = said.indexOf(" ");
+    return at < 0 ? { "step": Number(said) } : { "step": Number(said.slice(0, at)), "checksum": said.slice(at + 1) };
+  }
+  frost.checksum = function () { return Module["ccall"]("player_checksum", "string", [], []); };
+  frost.drive = function (on) { return answer("player_drive", on === false ? 0 : 1); };
+  frost.advance = function (steps, summed) { return answer("player_step", steps === undefined ? 1 : steps, summed); };
+  frost.replay = function (steps, summed) { return answer("player_step_recorded", steps === undefined ? 1 : steps, summed); };
+  frost.reset = function () { return answer("player_reset"); };
+  frost.seek = function (step) { return answer("player_seek", step); };
+  // Timings: what a frame costs here, by the engine's own spans (the names `frost profile`
+  // prints: "step", "render.frame", "gpu.submit" and what runs inside them). Nothing is
+  // timed for the page, and nothing kept, until one of these is called.
+  //   await frost.frames(n, steps)  draw n frames now, one after another with no wait for
+  //                    the display, and answer what they took. With `steps`, each frame
+  //                    comes after that many steps of the recorded input and the page
+  //                    drives the clock from then on (as frost.drive(true)): the same
+  //                    frames on every run. Without, the game's clock runs as it does.
+  //   frost.profile(on, kept)  time every frame the browser asks for from now on, the
+  //                    last `kept` kept (3600 when left out: half a minute at 120 a
+  //                    second); frost.profile(false) stops and forgets them
+  //   frost.timings()  what those frames took
+  // Both answer { frames, ms, gap_ms, fps, through_ms, steps, spans, counters, text }:
+  // `ms` is a frame's work on the processor as { median, p99, worst }; `gap_ms` the time
+  // from one frame to the next and `fps` the frames a second it comes to (timings());
+  // `through_ms` the time a frame took until the graphics card had finished them all
+  // (frames()); `spans` one { name, ms, worst, count } each, the median frame's and the
+  // worst's, the largest first; `counters` the median frame's draw calls, triangles and
+  // the like; `text` the same as a table for a person: console.log(frost.timings().text).
+  var timed = [], framedAt = 0, keeping = 3600;
+  function taken() {
+    var row = { "spans": {}, "counters": {} };
+    Module["ccall"]("player_timings", "string", [], []).split("\n").forEach(function (line) {
+      var part = line.split(" ");
+      if (part[0] === "s") row["spans"][part.slice(4).join(" ")] = [Number(part[1]), part[2] / 1e6];
+      if (part[0] === "c") row["counters"][part.slice(2).join(" ")] = Number(part[1]);
+    });
+    return row;
+  }
+  function spread(values) {
+    var sorted = values.slice().sort(function (a, b) { return a - b; });
+    var at = function (part) { return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(part * sorted.length))] : 0; };
+    return { "median": at(0.5), "p99": at(0.99), "worst": at(1) };
+  }
+  function summed(rows, through) {
+    var names = {}, counted = {}, of = function (key) { return function (row) { return row[key]; }; };
+    rows.forEach(function (row) {
+      Object.keys(row["spans"]).forEach(function (name) { names[name] = true; });
+      Object.keys(row["counters"]).forEach(function (name) { counted[name] = true; });
+    });
+    var spans = Object.keys(names).map(function (name) {
+      var took = spread(rows.map(function (row) { return (row["spans"][name] || [0, 0])[1]; }));
+      var count = spread(rows.map(function (row) { return (row["spans"][name] || [0, 0])[0]; }));
+      return { "name": name, "ms": took["median"], "worst": took["worst"], "count": count["median"] };
+    }).sort(function (a, b) { return b["ms"] - a["ms"]; });
+    var counters = {};
+    Object.keys(counted).forEach(function (name) {
+      counters[name] = spread(rows.map(function (row) { return row["counters"][name] || 0; }))["median"];
+    });
+    var gaps = rows.map(of("gap")).filter(function (gap) { return gap > 0; }), gap = spread(gaps);
+    var all = { "frames": rows.length, "backend": frost.backend, "ms": spread(rows.map(of("ms"))),
+                "gap_ms": gaps.length ? gap : null, "fps": gaps.length ? 1000 / (gaps.reduce(function (a, b) { return a + b; }, 0) / gaps.length) : null,
+                "through_ms": through === undefined ? null : through, "steps": spread(rows.map(of("steps"))),
+                "spans": spans, "counters": counters };
+    var fixed = function (ms) { return ms.toFixed(2).padStart(9); };
+    all["text"] = [rows.length + " frames (" + frost.backend + "): a frame's work " + all["ms"]["median"].toFixed(2) + " ms median, " +
+        all["ms"]["p99"].toFixed(2) + " p99, " + all["ms"]["worst"].toFixed(2) + " worst" +
+        (gaps.length ? "; " + all["fps"].toFixed(1) + " frames a second, " + gap["median"].toFixed(2) + " ms from one to the next" : "") +
+        (through === undefined ? "" : "; " + through.toFixed(2) + " ms a frame until the graphics card had finished"),
+      "   median     worst  count  span"].concat(spans.map(function (span) {
+        return fixed(span["ms"]) + " " + fixed(span["worst"]) + " " + String(span["count"]).padStart(6) + "  " + span["name"];
+      }), Object.keys(counters).map(function (name) { return name + " " + counters[name]; }).join(", ")).join("\n");
+    return all;
+  }
+  // Called by the player after each frame while frost.profile is on.
+  frost.framed = function (ms) {
+    var now = performance.now(), row = taken();
+    row["ms"] = ms;
+    row["gap"] = framedAt ? now - framedAt : 0;
+    row["steps"] = (row["spans"]["step"] || [0])[0];
+    framedAt = now;
+    timed.push(row);
+    while (timed.length > keeping) timed.shift();
+  };
+  frost.profile = function (on, kept) {
+    timed = [];
+    keeping = Math.max(1, Math.floor(kept) || 3600);
+    framedAt = 0;
+    if (on !== false) taken();
+    Module["ccall"]("player_timed", null, ["number"], [on === false ? 0 : 1]);
+  };
+  frost.timings = function () { return summed(timed); };
+  // When the graphics card has finished what it was handed: WebGPU says so itself; WebGL2
+  // by a fence, asked about again and again.
+  function finished() {
+    if (device) return device.queue.onSubmittedWorkDone();
+    var gl = canvas.getContext("webgl2"), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return new Promise(function (done) {
+      (function ask() {
+        if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return setTimeout(ask, 0);
+        gl.deleteSync(fence);
+        done();
+      })();
+    });
+  }
+  frost.frames = async function (count, steps) {
+    var live = timed.length || framedAt, rows = [];
+    if (steps !== undefined) frost.drive(true);
+    Module["ccall"]("player_timed", null, ["number"], [0]);
+    await finished();
+    taken();
+    var began = performance.now();
+    for (var n = 0; n < count; n++) {
+      // WebGL2 lets go of what a frame used only once the card has finished it, which it
+      // is not seen to have while the page's script runs on: so it is waited for here,
+      // outside the frame's own time, before the frames in flight hold too much.
+      // (A frame the browser asked for meanwhile is not one of these: its times go.)
+      if (!device && n % 4 === 3) { await finished(); taken(); }
+      var from = performance.now();
+      if (steps) frost.replay(steps, false);
+      Module["ccall"]("player_frame", null, [], []);
+      var ms = performance.now() - from, row = taken();
+      row["ms"] = ms;
+      row["gap"] = 0;
+      row["steps"] = (row["spans"]["step"] || [0])[0];
+      rows.push(row);
+    }
+    await finished();
+    var through = (performance.now() - began) / Math.max(1, count);
+    if (live) Module["ccall"]("player_timed", null, ["number"], [1]);
+    return summed(rows, through);
+  };
+  // A file goes over as bytes: the engine makes room in its memory, the page fills it.
+  // A saved slot goes the same way, to "player_save".
+  function hand(name, bytes, to) {
+    var room = Module["ccall"]("player_file_room", "number", ["number"], [bytes.length]);
+    playerHeap().set(bytes, room);
+    Module["ccall"](to || "player_file", null, ["string"], [name]);
+  }
+
+  window.addEventListener("resize", size);
+  // A phone turned, its toolbar shown or hidden, or the page moved to a screen of
+  // another density: each says so in its own way.
+  window.addEventListener("orientationchange", size);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", size);
+  (function dense() {
+    var query = matchMedia("(resolution: " + (window.devicePixelRatio || 1) + "dppx)");
+    query.addEventListener("change", function () { size(); dense(); }, { once: true });
+  })();
+  // The pointer: the mouse, or the first finger on a touch screen. Where it is goes to the
+  // engine as fractions of the canvas; its buttons go the way keys do, and a finger is the
+  // main button. A canvas that holds the pointer still hears of a release outside it.
+  // Every finger also goes to the engine on its own (player_finger), by the browser's number
+  // for it, for a game's finger slots.
+  var buttons = ["MouseLeft", "MouseMiddle", "MouseRight"], finger = null, fingers = {};
+  function pointer(down) {
+    return function (event) {
+      if (!frost.started || (down === 1 && pressed(event))) return;
+      var touch = event.pointerType === "touch";
+      var box = canvas.getBoundingClientRect();
+      var x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
+      if (touch && (down !== null || fingers[event.pointerId])) {
+        var on = down === null ? 1 : down;
+        if (on) fingers[event.pointerId] = true; else delete fingers[event.pointerId];
+        Module["ccall"]("player_finger", null, ["number", "number", "number", "number"], [event.pointerId, x, y, on]);
+        try { if (on) canvas.setPointerCapture(event.pointerId); } catch (gone) {}
+      }
+      if (touch && finger !== null && finger !== event.pointerId) return;
+      // How far it moved, in the canvas's pixels; while locked, the mouse's own motion
+      // (the place itself stands still then).
+      if (!touch && down === null && (event.movementX || event.movementY)) {
+        var across = canvas.width / box.width, up = canvas.height / box.height;
+        Module["ccall"]("player_motion", null, ["number", "number"], [event.movementX * across, event.movementY * up]);
+      }
+      if (locked()) return asked(event, down);
+      Module["ccall"]("player_pointer", null, ["number", "number"], [x, y]);
+      if (down === null) return;
+      if (touch) finger = down ? event.pointerId : null;
+      var button = buttons[event.button];
+      if (button) Module["ccall"]("player_key", "number", ["string", "number"], [button, down]);
+      event.preventDefault();
+      // A pointer the browser no longer holds cannot be kept; the press still counts.
+      try { if (down) canvas.setPointerCapture(event.pointerId); } catch (gone) {}
+    };
+  }
+  // A press while locked: its button still counts, and the place stays where it was.
+  function asked(event, down) {
+    if (down === null) return;
+    var button = buttons[event.button];
+    if (button) Module["ccall"]("player_key", "number", ["string", "number"], [button, down]);
+    event.preventDefault();
+  }
+  // The wheel: a line is a notch, a page three, and pixels a notch every 100; away from
+  // the person and to the right are 1. The page itself is not scrolled by it.
+  canvas.addEventListener("wheel", function (event) {
+    if (!frost.started) return;
+    var per = event.deltaMode === 1 ? 1 : event.deltaMode === 2 ? 3 : 0.01;
+    Module["ccall"]("player_wheel", null, ["number", "number"], [event.deltaX * per, -event.deltaY * per]);
+    event.preventDefault();
+  }, { passive: false });
+  canvas.addEventListener("pointermove", pointer(null));
+  canvas.addEventListener("pointerdown", pointer(1));
+  canvas.addEventListener("pointerup", pointer(0));
+  canvas.addEventListener("pointercancel", pointer(0));
+  canvas.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+  // Gamepads: read once a frame from the first moment one is plugged in or pressed, and
+  // not at all before. A pad the browser cannot lay out the standard way is left alone.
+  var padding = false;
+  function pads() {
+    var found = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (var at = 0, all = 0; at < 4; at++) {
+      var pad = found[at], bits = 0, axes = [0, 0, 0, 0];
+      if (pad && pad.connected && pad.mapping === "standard") {
+        bits = 1 << 16;
+        for (var n = 0; n < 16 && n < pad.buttons.length; n++) if (pad.buttons[n].pressed) bits |= 1 << n;
+        for (var a = 0; a < 4 && a < pad.axes.length; a++) axes[a] = pad.axes[a];
+      }
+      if (frost.started) Module["ccall"]("player_pad", null, ["number", "number", "number", "number", "number", "number"], [at, bits].concat(axes));
+      all |= bits & 0xffff;
+    }
+    padded(all);
+    requestAnimationFrame(pads);
+  }
+  window.addEventListener("gamepadconnected", function () {
+    if (!padding) requestAnimationFrame(pads);
+    padding = true;
+  });
+__CONTROLS__
+  place();
+__DEV__
+  var script = document.createElement("script");
+  script.src = frost.folder + "/__PLAYER__.js";
+  // The script file is the rest of the download, after the game's files.
+  script.onload = function () { arrived(rest - game); };
+  script.onerror = function () { failed(new Error(script.src + " did not load")); };
+  document.body.appendChild(script);
+})();
+</script>
+</html>

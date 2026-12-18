@@ -1,0 +1,5 @@
+scene = "scene.toml"
+scripts = ["asleep.cs"]
+seed = 7
+[components]
+Mote = { seen = 0.0 }

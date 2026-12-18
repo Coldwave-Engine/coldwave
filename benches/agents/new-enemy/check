@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""new-enemy: a bat flies as asked, is defeated from above and sends the hero back
+otherwise, and a text shows ENEMIES N, the enemies left, as they are defeated."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+import bench  # noqa: E402
+
+FROM, TO, Y, SPEED = 660.0, 860.0, 180.0, 50.0 / 60  # the bat's flight, units a step
+
+
+def flight(steps):
+    """Where the bat should be at each step: from FROM going right, turning at each end."""
+    x, d, out = FROM, 1, [FROM]
+    for _ in range(steps):
+        x += d * SPEED
+        if x >= TO:
+            x, d = TO, -1
+        elif x <= FROM:
+            x, d = FROM, 1
+        out.append(x)
+    return out
+
+
+def shown(run):
+    """The first reading where no text reads ENEMIES N for the enemies there, or None."""
+    for r, nxt in zip(run, run[1:] + run[-1:]):
+        left = int(bool(r["exists:bat"])) + int(bool(r["exists:slime"]))
+        want = "ENEMIES %d" % left
+        if want not in [t.strip() for t in r["texts"]] and want not in [t.strip() for t in nxt["texts"]]:
+            return r, want
+    return None
+
+
+def verdict(engine, project, start):
+    bat = bench.play(engine, project, bench.load_probe("bat"))
+    if not bat[0]["exists:bat"] or bat[0]["bat.x"] is None:
+        return False, "there is no bat"
+    for r, want in zip(bat, flight(len(bat) - 1)):
+        if abs(r["bat.x"] - want) > 2 or abs(r["bat.y"] - Y) > 0.5:
+            return False, "at step %d the bat is at x %.1f, y %.1f, and should be at x %.1f, y %.0f" % (r["step"], r["bat.x"], r["bat.y"], want, Y)
+    for name, gone, line in (("stomp_bat", ["bat"], "landing on the bat"), ("both", ["slime", "bat"], "landing on the slime, then on the bat")):
+        run = bench.play(engine, project, bench.load_probe(name))
+        back = next((r for r in run if r["hero.x"] < 100), None)
+        if back:
+            return False, "%s sends the hero back to the start (step %d)" % (line, back["step"])
+        left = [n for n in gone if run[-1]["exists:" + n]]
+        if left:
+            return False, "%s leaves the %s there" % (line, " and the ".join(left))
+        wrong = shown(run)
+        if wrong:
+            return False, "%s: at step %d no text reads %s (texts: %s)" % (line, wrong[0]["step"], wrong[1], wrong[0]["texts"][:4])
+    bump = bench.play(engine, project, bench.load_probe("bump"))
+    if not any(r["hero.x"] < 100 for r in bump) or not bump[-1]["exists:bat"]:
+        return False, "jumping up into the bat from below does not send the hero back to the start"
+    wrong = shown(bump)
+    if wrong:
+        return False, "after a jump into the bat, at step %d no text reads %s" % (wrong[0]["step"], wrong[1])
+    differs = bench.same(bench.play(engine, project, bench.load_probe("coins")), bench.play(engine, start(), bench.load_probe("coins")), ["hero.x", "hero.y", "state:score"])
+    if differs:
+        return False, "the rest of the game changed: " + differs
+    return True, "the bat flies 660 to 860 at y 180; landing on it defeats it, touching it from below sends the hero back; ENEMIES 2, 1, 0 shown as they go"
+
+
+bench.main(verdict)

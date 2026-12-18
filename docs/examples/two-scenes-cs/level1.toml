@@ -1,0 +1,5 @@
+include = ["common.toml"]
+
+[door]
+Transform = { x = 300, y = 60 }
+Rect = { w = 8, h = 24, color = 0x8a6a3c }

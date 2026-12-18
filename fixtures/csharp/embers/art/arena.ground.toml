@@ -1,0 +1,8 @@
+# The arena's ground: 26 metres each way, flat but for two rises in the near corners.
+# arena.png's heights are made by make.py, black at 0 and white at 1.5 metres. Paved in
+# slate flagstones (flags.png), with rubble (rubble.png) heaped on the rises.
+heights = "arena.png"
+size = [26, 26]
+low = 0
+high = 1.5
+layers = [{ image = "flags.png", tile = 4 }, { image = "rubble.png", tile = 2, slope = [8, 18] }]

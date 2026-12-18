@@ -1,0 +1,16 @@
+# Independent exponential-squared fog in the same interior, with the torch cookie.
+# No Sky and no beam; both new shots remain untaken for GPU review.
+space = "3d"
+scene = "fog-scene.toml"
+scripts = ["torch.luau", "cookie.luau"]
+images = ["art/cookie.png"]
+shots = [{ name = "fog-left", step = 0 }, { name = "fog-sweep", step = 60 }]
+
+replay = { steps = 180, checksum = "3f8c70dd20113717", engine = "0.0.1 r262" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x183040

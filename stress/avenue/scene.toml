@@ -1,0 +1,20 @@
+# The scene is the camera, the sky at dusk with its sun, the light that is everywhere, the
+# ground and one entity that says how many houses and lamps to make: the script makes the
+# street as the game is loaded. The sun stands still (the sky's time is never written) and the
+# camera keeps one height.
+[avenue]
+Avenue = {}
+
+[camera]
+Transform = { x = 0, y = 3.2, z = 8, turn = { x = -6 } }
+Camera = { fov = 65, far = 300 }
+
+[sky]
+Sky = { model = "physical", look = "clear", time = 20.4, turn = 35, shadows = true, reach = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x5a6c96, energy = 0.15 }
+
+[ground]
+Transform = { z = -110, sx = 60, sz = 260 }
+Mesh = { file = "plane", tint = 0x6f6a5e }

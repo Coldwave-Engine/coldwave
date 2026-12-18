@@ -1,0 +1,50 @@
+# A night yard: a floor of tiles and a brick wall (layer 0), a crate and a barrel on it
+# (layer 1), lit by a lamp that goes round, a torch whose cone sweeps and a dim night
+# over both layers; the title on layer 9 is lit by none, so it is drawn as it is.
+
+[yard]
+Transform = { x = 0, y = 0 }
+
+[yard.Tilemap]
+image = "art/tiles.png"
+tile = 16
+legend = "fcb"
+layer = 0
+rows = """
+bbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbb
+ffffffffffffffffffff
+ffffccccffffffffffff
+ffffccccffffffcccfff
+ffffffffffffffcccfff
+fffffffffffffffffff.
+ffffffffffffffffffff
+ffccccffffffffffffff
+ffccccffffffffffffff
+ffffffffffffffffffff
+ffffffffffffffffffff
+"""
+
+[crate]
+Transform = { x = 120, y = 72 }
+Sprite = { image = "art/crate.png", w = 24, h = 24, layer = 1 }
+
+[barrel]
+Transform = { x = 210, y = 110 }
+Sprite = { image = "art/barrel.png", w = 20, h = 24, layer = 1 }
+
+[lamp]
+Transform = { x = 100, y = 100 }
+Light = { color = 0xffc070, energy = 1.6, range = 96, to = 1 }
+
+[torch]
+Transform = { x = 300, y = 168 }
+Rotation = { angle = 225 }
+Light = { kind = "spot", color = 0xa0c0ff, energy = 2, range = 200, inner = 10, outer = 24, to = 1 }
+
+[night]
+Light = { kind = "ambient", color = 0x283048, to = 1 }
+
+[title]
+Transform = { x = 160, y = 182 }
+Text = { text = "LIGHTS", size = 1, color = 0xf0e8d0, layer = 9 }

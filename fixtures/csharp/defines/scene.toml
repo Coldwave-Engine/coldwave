@@ -1,0 +1,5 @@
+[one]
+Tally = { count = 0, step = 1 }
+
+[two]
+Tally = { count = 0, step = 3 }

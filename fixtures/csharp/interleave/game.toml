@@ -1,0 +1,11 @@
+scene = "scene.toml"
+# Two scripts that each run coroutines and jobs, and a library both call that starts one.
+scripts = ["ants.cs", "bees.cs"]
+libraries = ["lib/Beat.cs"]
+seed = 11
+replay = { steps = 600, checksum = "9d68eee3526bdaf1", engine = "0.5.0 r548" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "9d3176d79f7c60c3"], [512, "567d4e335750a8ff"],
+]

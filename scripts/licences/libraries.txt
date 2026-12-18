@@ -1,0 +1,49 @@
+# What is built into a program besides the crates `cargo tree` names, and where the
+# licence texts are for the crates whose packages carry none. Read by scripts/release
+# (the download's licences/ and each player's list) and by `frost export` (the
+# licences.txt of a game exported from a checkout): one table, so the two agree.
+# A line is a kind and its words; `#` starts a note.
+
+# kept REPOSITORY FOLDER: the crates of this repository ship no licence file, and the
+# files of scripts/licences/FOLDER, copied from the repository, are theirs.
+kept github.com/madsmtm/objc2 objc2
+kept gitlab.com/gilrs-project/gilrs gilrs
+kept github.com/rustaudio/sample dasp
+kept github.com/aclysma/profiling profiling
+kept github.com/ssheldon/rust-dispatch rust-dispatch
+kept github.com/jni-rs/jni-rs jni-rs
+kept github.com/rust-mobile/ndk ndk
+kept github.com/rust-windowing/android-ndk-rs ndk
+kept github.com/gfx-rs/rspirv rspirv
+
+# compiled CRATE: a crate whose source another crate's build script compiles into the
+# program, so that it is no `normal` dependency of anything: the Luau interpreter, which
+# mlua-sys builds.
+compiled luau0-src
+
+# vendored FOLDER CRATE FEATURE NAME: another project's source kept in crates/CRATE/FOLDER
+# with its licence beside it, compiled into a program that has CRATE with FEATURE (`-`:
+# whenever it has CRATE). NAME is what it is called in a list.
+vendored box2d frost_physics - Box2D
+vendored jolt frost_physics 3d Jolt Physics
+vendored recast frost_physics nav3d Recast and Detour
+vendored stb frost_render fonts stb_truetype
+vendored stb frost_audio ogg stb_vorbis
+vendored basis frost_assets basis Basis Universal and Zstandard
+vendored meshopt frost_assets cook meshoptimizer  # ported into the cook: in `frost`, in no player
+
+# java FOLDER: the Java libraries an Android export puts into its apk (GameActivity),
+# fetched by `frost export android --fetch` as crates/frost_cli/src/export/game_activity.lock
+# pins them, each under the licence its POM names; the text of that licence is
+# scripts/licences/FOLDER, which `frost` carries and writes into the apk's licences.txt.
+java androidx
+
+# game FOLDER CRATE NAME: another project's source kept in crates/CRATE/FOLDER with its
+# licence beside it, built into `frost` as text and compiled by `frost export` into a
+# game's own library, never into a player: what Fusion's machine code is made with
+# (docs/fusion-native.md). Its texts go in the download's licences/, and in the
+# licences.txt of a game exported that way (`export/csharp.rs` names them there).
+game wasm2c frost_script wasm2c (WABT)  # wasm-rt.h, and the C wasm2c writes of a game's module
+game simde frost_script simde  # simde/wasm/simd128.h, with one changed function (DEPS.md)
+game dotnet-random frost_script .NET's seeded Random  # random.ir: System.Random(seed) as Fusion's trees; its licence is also that of .NET's sort (dotnet/lib/FusedSort.cs)
+game musl frost_script musl's maths  # dotnet/lib/Musl.cs: musl's sine, exponential, power and their kin in C#, in a game's own library when its C# asks one

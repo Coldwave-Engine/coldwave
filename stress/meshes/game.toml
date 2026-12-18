@@ -1,0 +1,31 @@
+# Stress: the 3D draw. 3,000 of the room's models (crates and pillars) on a grid, eight
+# lamps, half the things swayed by a material whose vertex function is a polynomial in
+# numbers the script writes each step (no transcendental on the GPU), and a camera that
+# circles them. The things stand still: what is measured is the renderer's build of the
+# placed meshes and the device's instanced draws.
+#
+#   frost bench --draw stress/meshes/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["meshes.luau"]
+# The models the script spawns things with: no scene names them.
+models = ["../../fixtures/room/art/crate.gltf", "../../fixtures/room/art/pillar.gltf"]
+seed = 1
+# What the recorded game comes to: `frost test stress` plays it and requires this checksum.
+replay = { steps = 300, checksum = "f6d87dbfccf19ecb", engine = "0.0.1 r132" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "ec3ef7949fd11c5f"],
+]
+
+[window]
+size = [960, 540]
+background = 0x101218
+
+[render]
+materials = { sway = { vertex = "sway.wgsl" } }
+
+[components]
+Stress = { count = 3000 }

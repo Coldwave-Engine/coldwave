@@ -1,0 +1,578 @@
+#!/usr/bin/env python3
+"""Measure the facts the site states, from a released `ven`, into docs/site/facts.json.
+
+  scripts/site_facts --ven PATH [--ven-csharp PATH] [--out docs/site/facts.json]
+  scripts/site_facts --stale   measure nothing: fail, with the command to run, when the
+                               facts were measured from another engine than this checkout
+                               builds or lack a fact a page under docs/ asks for (the
+                               gate's `facts` stage, on a push)
+
+Runs the binary itself: its version, its templates (each made with `ven new`, tested
+with `ven test --json`, exported for the web and the desktop, and timed with `ven bench
+--json`), its command list from `--help`, its protocol commands, its MCP tools, the error
+codes its reference names, and with the C# download the time `ven check` takes to compile
+a C# script and the size of a C# game's own library compiled by Fusion and by .NET ahead of
+time; and, from the repository, the agent benchmark's recorded runs. The site reads every
+number it states from the file this writes; nothing here is typed by hand. Standard library
+only, no network.
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from site_lib.facts import PLACE, agents, lookup  # noqa: E402
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("--ven")
+parser.add_argument("--ven-csharp")
+parser.add_argument("--scrap-riot", help="Scrap Riot's repository, to measure it (read only)")
+parser.add_argument("--caravan", help="Caravan's repository, to measure it (read only)")
+parser.add_argument("--out", default=str(ROOT / "docs/site/facts.json"))
+parser.add_argument("--budgets", help="the gate's output (scripts/verify), to take its measured sizes from its budgets stage")
+parser.add_argument("--no-bench", action="store_true", help="skip the step timings")
+parser.add_argument("--perf", help="a folder of the Performance page's measurements (scripts/perf writes one), "
+                                   "or a run of scripts/scoreboard (its JSON file), to take their medians from")
+parser.add_argument("--keep", action="store_true",
+                    help="keep what docs/site/facts.json has for every source this run is not given "
+                         "(--budgets, --caravan, --scrap-riot, --ven-csharp, --perf), each as it was measured")
+parser.add_argument("--stale", action="store_true", help="measure nothing; fail when the facts were measured from "
+                    "another version or revision than this checkout builds, or lack a fact a page asks for")
+args = parser.parse_args()
+if not args.ven and not args.stale:
+    parser.error("--ven is required: the frost to measure")
+# A program named by a relative path is found from here, not from the folders the measures
+# below run it in (`cwd=`): as a path from this folder, or on PATH.
+args.ven, args.ven_csharp = (p and str(Path(shutil.which(p) or p).absolute()) for p in (args.ven, args.ven_csharp))
+
+
+def run(*argv, timeout=600, stdin=None, env=None):
+    done = subprocess.run(list(argv), capture_output=True, text=True, timeout=timeout, input=stdin,
+                          env={**os.environ, **env} if env else None)
+    return done.stdout + done.stderr
+
+
+def number(text):
+    return int(text.replace(",", ""))
+
+
+def web_sizes(text):
+    """`ven export web` says what each kind of browser downloads, plain and with gzip."""
+    out = {}
+    for kind, plain, gz in re.findall(r"a browser (with WebGPU|without it \(WebGL2\)) downloads ([\d,]+) bytes, ([\d,]+) with gzip", text):
+        key = "webgpu" if "WebGPU" in kind else "webgl2"
+        out[key] = {"bytes": number(plain), "gzip": number(gz)}
+    return out
+
+
+def desktop_size(text):
+    m = re.search(r"the folder is ([\d,]+) bytes", text)
+    return number(m.group(1)) if m else None
+
+
+def budgets(log):
+    """The sizes the gate measured in its budgets stage (scripts/verify; DISCIPLINE.md,
+    Budgets): an empty game for the desktop and the web, a small game in C# for the web,
+    and a game with a script, each in MB as the gate prints them."""
+    text = log.read_text(errors="replace")
+    out = {"source": f"scripts/verify's budgets stage, {log.name}"}
+    m = re.search(r"size\.native_empty_game_mb <= [\d.]+: ([\d.]+) MB", text)
+    if m:
+        out["native_empty_mb"] = float(m.group(1))
+    for key, name in (("web_empty", "web_empty_game_gzip_mb"), ("web_csharp", "web_csharp_game_gzip_mb")):
+        m = re.search(rf"size\.{name} <= [\d.]+: .*?gpu ([\d.]+) MB, gl ([\d.]+) MB", text)
+        if m:
+            out[f"{key}_gpu_mb"], out[f"{key}_gl_mb"] = float(m.group(1)), float(m.group(2))
+    m = re.search(r"size of a game with a script, no budget: native ([\d.]+) MB.*?web gpu ([\d.]+) MB, gl ([\d.]+) MB", text)
+    if m:
+        out["native_script_mb"], out["web_script_gpu_mb"], out["web_script_gl_mb"] = map(float, m.groups())
+    return out
+
+
+def mcp_tools(ven, game):
+    lines = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+         "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "site_facts", "version": "1"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    ]
+    said = run(ven, "mcp", str(game), stdin="\n".join(json.dumps(x) for x in lines) + "\n", timeout=60)
+    for line in said.splitlines():
+        try:
+            answer = json.loads(line)
+        except ValueError:
+            continue
+        if answer.get("id") == 2:
+            return len(answer["result"]["tools"])
+    return None
+
+
+def stale():
+    """Whether docs/site/facts.json was measured from the engine this checkout builds: its
+    version (Cargo.toml) and its revision (how many entries CHANGES.md has). The site states
+    both (the Status page) beside the numbers measured with them, and a build of it refuses
+    facts of another engine (`scripts/site`); every entry moves the revision, so this is said
+    on the push that adds one, not days later on a build of the site. Runs nothing."""
+    import tomllib
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    entries = sum(1 for line in (ROOT / "CHANGES.md").read_text().splitlines() if line.startswith("- **"))
+    built = f"{version} r{entries}"
+    facts = json.loads(Path(args.out).read_text())
+    engine = facts.get("engine", {})
+    measured = f"{engine.get('version')} {engine.get('revision')}"
+    again = (f"Build frost and frost with C# (cargo build -p frost_cli; cargo build --target-dir "
+             f"target/beside -p frost_cli --features dotnet), run scripts/site_facts --ven $PWD/target/debug/frost "
+             f"--ven-csharp $PWD/target/beside/debug/frost --no-bench --keep with FROST_CSHARP_WEB_PACKAGES set, and "
+             f"commit docs/site/facts.json with docs/site/CLAIMS.md as scripts/site then writes it")
+    lacking = missing(facts)
+    if facts.get("agents") != agents(ROOT):
+        print(f"docs/site/facts.json's `agents` is not what benches/agents/results/runs.jsonl says now: a build "
+              f"of the site refuses it. {again}")
+        return 1
+    if lacking:
+        print(f"docs/site/facts.json lacks {len(lacking)} facts the site's pages ask for: a build of the site "
+              f"refuses it. " + "; ".join(f"{page}: {fact}" for page, fact in lacking) + f". {again}")
+        return 1
+    if measured == built:
+        print(f"docs/site/facts.json was measured from {built}, the engine this checkout builds, "
+              f"and has every fact the site's pages ask for")
+        return 0
+    print(f"docs/site/facts.json was measured from {measured}, and this checkout builds {built}: a build of the "
+          f"site refuses it. {again}")
+    return 1
+
+
+def missing(facts):
+    """Each `{{facts:PATH}}` a page under docs/ asks for that the facts do not have, as
+    (page, PATH): what a build of the site would refuse. docs/site/CLAIMS.md is what the
+    build writes, not a page."""
+    out = []
+    for page in sorted((ROOT / "docs").rglob("*")):
+        if page.suffix not in (".md", ".html") or page == ROOT / "docs/site/CLAIMS.md" or not page.is_file():
+            continue
+        for m in PLACE.finditer(page.read_text(errors="replace")):
+            if not m.group(1)[0].isalpha():
+                continue  # `{{facts:...}}`, the form named in prose
+            try:
+                lookup(facts, m.group(1))
+            except KeyError:
+                out.append((str(page.relative_to(ROOT)), m.group(1)))
+    return out
+
+
+def main():
+    if args.stale:
+        return stale()
+    ven = args.ven
+    version = run(ven, "--version").strip()
+    m = re.match(r"(?:ven|frost) (\S+) (r\d+)", version)
+    facts = {
+        "engine": {"version": m.group(1) if m else version, "revision": m.group(2) if m else "", "said": version},
+        "measured": datetime.date.today().isoformat(),
+        "machine": {"system": os.uname().sysname, "arch": os.uname().machine,
+                    "load_average": round(os.getloadavg()[0], 1)},
+    }
+    help_text = run(ven, "help", "--all")
+    facts["commands"] = sorted(set(re.findall(r"^  (?:ven|frost) ([a-z]+)", help_text, re.MULTILINE)))
+    facts["command_count"] = len(facts["commands"])
+    facts["agents"] = agents(ROOT)
+    if args.budgets:
+        facts["budgets"] = budgets(Path(args.budgets))
+    protocol = [l for l in run(ven, "protocol").splitlines() if re.match(r"^[a-z_]+(?:\.[a-z_.]+)? \{", l)]
+    facts["protocol_commands"] = len(protocol)
+    facts["protocol"] = []
+    for line in protocol:
+        name = line.split(" ", 1)[0]
+        # The purpose follows the command's class: `[read, read-only]`, `[write]`, `[trusted]`.
+        tail = re.split(r"\[(?:read|write|trusted)[^\]]*\]\s*", line, maxsplit=1)[-1]
+        purpose = re.split(r"(?<=[.!?])\s", tail.strip(), maxsplit=1)[0]
+        facts["protocol"].append({"name": name, "group": name.split(".")[0], "purpose": purpose})
+    reference = run(ven, "reference", "--all")
+    facts["error_codes"] = {"errors": len(set(re.findall(r"\bE\d{4}\b", reference))),
+                            "warnings": len(set(re.findall(r"\bW\d{4}\b", reference)))}
+    templates = []
+    listing = run(ven, "new", "--list")
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp)
+        for line in listing.splitlines():
+            if "\t" not in line:
+                continue
+            name, about = line.split("\t", 1)
+            game = temp / name
+            run(ven, "new", str(game), "--template", name)
+            entry = {"name": name, "about": about.strip()}
+            tested = run(ven, "test", "--json", str(game))
+            try:
+                answer = json.loads(tested.strip().splitlines()[-1])
+                main_run = next(r for r in answer["runs"] if r["run"].endswith("/game.toml"))
+                entry["test"] = {"steps": main_run["steps"], "passed": main_run["passed"],
+                                 "checksum": re.search(r"checksum ([0-9a-f]{16})", main_run["said"]).group(1),
+                                 "runs": len(answer["runs"])}
+            except (ValueError, StopIteration, AttributeError, IndexError):
+                entry["test"] = None
+            entry["web"] = web_sizes(run(ven, "export", "web", "--verbose", str(game / "game.toml"), "--out", str(temp / f"{name}-web")))
+            entry["desktop_bytes"] = desktop_size(run(ven, "export", "desktop", "--verbose", str(game / "game.toml"), "--out", str(temp / f"{name}-desktop")))
+            if not args.no_bench:
+                benched = run(ven, "bench", "--json", str(game / "game.toml"), timeout=900)
+                try:
+                    games = json.loads(benched.strip().splitlines()[-1])["games"]
+                    step = next(s for s in games[0]["spans_ms"] if s["name"] == "step")
+                    entry["bench"] = {"step_median_ms": round(step["median"], 4), "step_p99_ms": round(step["p99"], 4),
+                                      "load_average": games[0].get("load_average")}
+                except (ValueError, KeyError, IndexError, StopIteration):
+                    entry["bench"] = None
+            templates.append(entry)
+        facts["templates"] = templates
+        facts["template_count"] = len(templates)
+        blank = next((t for t in templates if t["name"] == "blank"), None)
+        if blank:
+            facts["empty_game"] = {"desktop_bytes": blank["desktop_bytes"], "web": blank["web"]}
+        facts["mcp_tools"] = mcp_tools(ven, temp / "pong" / "game.toml") if (temp / "pong").exists() else None
+        facts["session"] = session(ven, temp)
+        facts["story"] = story(ven, temp)
+        facts["hero"] = hero(ven, temp)
+        if args.caravan:
+            facts["caravan"] = caravan(args.caravan)
+        if args.scrap_riot:
+            facts["scrap_riot"] = project(args.scrap_riot)
+        if args.ven_csharp:
+            facts["csharp"] = csharp(args.ven_csharp, temp)
+            # The engine's budget for a small game in C# on the web (DISCIPLINE.md, Budgets):
+            # the export the gate measures, fixtures/csharp/again.
+            facts["csharp_web"] = web_sizes(run(args.ven_csharp, "export", "web", "--verbose", str(ROOT / "fixtures/csharp/again/game.toml"),
+                                                "--out", str(temp / "csharp-web"), timeout=1800))
+            if not facts["csharp_web"]:
+                # An export with no .NET web packages says no sizes: refuse rather than write
+                # (or, with --keep, keep) an empty measurement the site's pages then lack.
+                sys.exit("scripts/site_facts: frost with C# (--ven-csharp) said no download sizes for "
+                         "fixtures/csharp/again on the web, so the C# web measurement is empty: nothing written. "
+                         "The .NET web packages are missing: set FROST_CSHARP_WEB_PACKAGES to a folder that holds "
+                         "them (a download's csharp-web/), or drop --ven-csharp to keep the C# facts with --keep")
+            facts["fusion"] = fusion(args.ven_csharp, temp)
+    if args.perf:
+        facts["perf"] = scoreboard(Path(args.perf)) if Path(args.perf).is_file() else perf(Path(args.perf))
+    if args.keep and Path(args.out).is_file():
+        before = json.loads(Path(args.out).read_text())
+        given = {"budgets": args.budgets, "caravan": args.caravan, "scrap_riot": args.scrap_riot,
+                 "csharp": args.ven_csharp, "csharp_web": args.ven_csharp, "fusion": args.ven_csharp, "perf": args.perf}
+        for key, source in given.items():
+            if not source and key in before:
+                facts[key] = before[key]
+    Path(args.out).write_text(json.dumps(facts, indent=2, sort_keys=True) + "\n")
+    print(f"wrote {args.out}: {version}, {len(templates)} templates")
+
+
+def three(value):
+    """VALUE to three significant figures: 0.681, 12.3, 0.00388."""
+    return float(f"{value:.3g}")
+
+
+def median(values):
+    values = sorted(values)
+    half = len(values) // 2
+    return values[half] if len(values) % 2 else (values[half - 1] + values[half]) / 2
+
+
+def machine():
+    """This Mac as the Performance page names it: its chip, cores and memory."""
+    def ask(key):
+        return subprocess.run(["sysctl", "-n", key], capture_output=True, text=True).stdout.strip()
+    chip = ask("machdep.cpu.brand_string") or os.uname().machine
+    memory = int(ask("hw.memsize") or 0) // 2**30
+    return f"{chip}, {ask('hw.ncpu')} cores, {memory} GB"
+
+
+# The Performance page's scenes: the folder's name for each run, the game, its frame.
+PERF_SCENES = [
+    ("meshes", "stress/meshes"), ("office", "stress/office"), ("figures", "stress/figures"),
+    ("bodies", "stress/bodies"), ("game", "stress/game"), ("sprites", "stress/sprites"),
+    ("tilemap", "stress/tilemap"), ("interface", "stress/interface"), ("bunnymark", "demos/bunnymark"),
+    ("boids", "demos/boids"), ("pyramid", "demos/pyramid"), ("embers", "fixtures/embers"),
+    ("platformer", "fixtures/platformer"), ("crowd", "fixtures/crowd"),
+]
+PERF_STARTS = [("empty", "fixtures/empty/scene.toml"), ("platformer", "fixtures/platformer/game.toml"),
+               ("embers", "fixtures/embers/game.toml")]
+
+
+def spread(low, high):
+    """Loads as the page shows them: one number, or the least to the most."""
+    return f"{low:g}" if low == high else f"{low:g} to {high:g}"
+
+
+def perf(folder):
+    """The Performance page's numbers, from a folder of measurements: for each scene, three or
+    more runs of `frost bench --draw --json` (NAME.N.json, the 1-minute load before it in
+    NAME.N.load), at the game's own frame and, for NAME_1080, a copy at 1920x1080; and for
+    each start, the wall clock of `frost run --headless --steps 1 --shot` with an empty
+    cook cache (cold) and then with the cache it left (warm), five each. Medians of the runs'
+    medians; every number keeps the loads it was measured at."""
+    build = (folder / "version.txt").read_text().strip().split(" (")[0] + ", release build"
+    where = machine()
+    out = {"machine": where, "chip": where.split(",")[0], "build": build, "scenes": [], "starts": []}
+
+    def loads(files):
+        seen = [float(f.read_text().split()[0]) for f in files if f.is_file()]
+        return (min(seen), max(seen)) if seen else (None, None)
+
+    for name, game in PERF_SCENES:
+        for suffix, size in (("", "960x540"), ("_1080", "1920x1080")):
+            key = game.replace("/", "_") + suffix
+            frames, steps, files = [], [], []
+            for result in sorted(folder.glob(f"{key}.[0-9].json")):
+                try:
+                    said = json.loads(result.read_text().strip().splitlines()[-1])["games"][0]
+                except (ValueError, IndexError, KeyError):
+                    continue
+                spans = {s["name"]: s for s in said["spans_ms"]}
+                if "frame" not in spans or "step" not in spans:
+                    continue
+                frames.append(spans["frame"]["median"])
+                steps.append(spans["step"]["median"])
+                files.append(result.with_suffix(".load"))
+            if len(frames) < 3:
+                continue
+            low, high = loads(files)
+            entry = {"name": name + ("-1080" if suffix else ""), "game": game, "size": size, "runs": len(frames),
+                     "frame_ms": three(median(frames)), "step_ms": three(median(steps)),
+                     "load_low": low, "load_high": high, "load": spread(low, high)}
+            entry["how"] = (f"`frost bench --draw --json {game}/game.toml`" + (" (a copy whose `[window] size` is 1920 by 1080)" if suffix else "")
+                            + f", the median of {len(frames)} runs' medians; {where}; {build}; {size}; "
+                            + f"1-minute load {spread(low, high)}")
+            out["scenes"].append(entry)
+    for name, game in PERF_STARTS:
+        key = str(Path(game).parent).replace("/", "_")
+        took = {}
+        for kind in ("cold", "warm"):
+            text = (folder / f"{key}.start.{kind}").read_text() if (folder / f"{key}.start.{kind}").is_file() else ""
+            took[kind] = [float(x) for x in re.findall(r"^real\s+([\d.]+)", text, re.MULTILINE)]
+            # `/usr/bin/time -p` says hundredths of a second; scripts/perf's clock ten-thousandths.
+            places = min((len(x.split(".")[1]) for x in re.findall(r"^real\s+(\d+\.\d+)", text, re.MULTILINE)), default=4)
+        if len(took["cold"]) < 3 or len(took["warm"]) < 3:
+            continue
+        seen = [float(x) for x in (folder / f"{key}.start.load").read_text().split()]
+        low, high = min(seen), max(seen)
+        out["starts"].append({
+            "name": name, "game": game, "runs": len(took["warm"]),
+            "cold_ms": round(median(took["cold"]) * 1000), "warm_ms": round(median(took["warm"]) * 1000),
+            "load_low": low, "load_high": high, "load": spread(low, high),
+            "how": (f"`frost run --headless --steps 1 --shot FILE.png {game}`, wall clock to the first "
+                    f"frame written{' to the hundredth of a second' if places <= 2 else ''}, the median of {len(took['warm'])} runs; cold with an empty cook cache (`FROST_CACHE`), "
+                    f"warm with the cache it left; {where}; {build}; 1-minute load {spread(low, high)}"),
+        })
+    return out
+
+
+def scoreboard(path):
+    """The Performance page's numbers from a run of scripts/scoreboard: its valid wall times
+    alone, each with its date, machine and commit. A scene or a start the page shows that
+    the run has no valid time for stops the facts from being written, so that the page
+    keeps its last numbers rather than one taken on a busy machine."""
+    run = json.loads(path.read_text())
+    rows, where = run["rows"], run["machine"]
+    said = f"{where['chip']}, {where['cores']} cores, {where['memory_gb']} GB"
+    build = run["frost"].split(" (")[0] + ", release build"
+    out = {"machine": said, "chip": where["chip"], "build": build, "date": run["date"], "commit": run["commit"],
+           "scenes": [], "starts": []}
+    wanting = []
+
+    def valid(rid):
+        wall = rows.get(rid, {}).get("wall")
+        return wall if wall and wall.get("valid") else None
+
+    def loads(rid):
+        low, high = rows[rid]["load"]
+        return {"load_low": low, "load_high": high, "load": spread(low, high)}
+
+    for name, game in PERF_SCENES:
+        for suffix, size in (("", "960x540"), ("_1080", "1920x1080")):
+            rid = f"bench_{name}{suffix}"
+            frame, step = valid(rid + "_frame"), valid(rid + "_step")
+            if f"{rid}_frame" not in rows and suffix:
+                continue
+            if not frame or not step:
+                wanting.append(rid)
+                continue
+            out["scenes"].append({"name": name + ("-1080" if suffix else ""), "game": game, "size": size, "runs": frame["runs"],
+                                  "frame_ms": three(frame["median"]), "step_ms": three(step["median"]), **loads(rid + "_frame"),
+                                  "how": f"{rows[rid + '_frame']['title']}, scripts/scoreboard, the median of {frame['runs']} runs; "
+                                         f"{said}; {build}, commit {run['commit']}; {run['date']}; 1-minute load {spread(*rows[rid + '_frame']['load'])}"})
+    for name, game in PERF_STARTS:
+        cold, warm = valid(f"start_{name}_cold"), valid(f"start_{name}_warm")
+        if not cold or not warm:
+            wanting.append(f"start_{name}")
+            continue
+        out["starts"].append({"name": name, "game": game, "runs": warm["runs"], "cold_ms": round(cold["median"]),
+                              "warm_ms": round(warm["median"]), **loads(f"start_{name}_cold"),
+                              "how": f"`frost run --headless --steps 1 --shot FILE.png {game}`, scripts/scoreboard, the median of "
+                                     f"{warm['runs']} runs, cold with an empty cook cache and warm with the cache it left; {said}; "
+                                     f"{build}, commit {run['commit']}; {run['date']}; 1-minute load {spread(*rows[f'start_{name}_cold']['load'])}"})
+    if wanting:
+        sys.exit(f"scripts/site_facts: {path} has no valid (quiet) time for {', '.join(wanting)}: nothing written")
+    return out
+
+
+CS = """using Coldwave;
+
+[State]
+public struct Game
+{
+    public Thing Hero;
+}
+
+public static class Main
+{
+    public static void OnScene(string scene, ref Game game)
+    {
+        game.Hero = World.Find("hero");
+    }
+
+    public static void Step(float dt, TransformColumns transform, ref Game game)
+    {
+        int row = transform.Row(game.Hero);
+        if (row >= 0) transform.X[row] += Input.Get("move_x") * 90 * dt;
+    }
+}
+"""
+
+
+def csharp(ven, temp):
+    """The C# download: compile the move from the Unity page and time `ven check`."""
+    game = temp / "csharp"
+    run(ven, "new", str(game), "--template", "blank")
+    project = (game / "game.toml").read_text()
+    project = re.sub(r'scripts = \[[^\]]*\]', 'scripts = ["main.cs"]', project, count=1)
+    (game / "game.toml").write_text(project)
+    (game / "main.cs").write_text(CS)
+    started = time.monotonic()
+    said = run(ven, "check", "--json", str(game / "game.toml"), timeout=600)
+    wall = time.monotonic() - started
+    took = None
+    for line in said.splitlines():
+        try:
+            took = json.loads(line).get("took_ms", took)
+        except ValueError:
+            pass
+    errors = None
+    for line in said.splitlines():
+        try:
+            errors = json.loads(line).get("errors", errors)
+        except ValueError:
+            pass
+    return {"check_ms": took, "wall_ms": round(wall * 1000), "errors": errors}
+
+
+def fusion(ven, temp, game="fixtures/csharp/fusion"):
+    """Fusion against .NET ahead of time, in what a game ships of its own: GAME (two C#
+    scripts Fusion compiles whole) exported for this machine's desktop on each route,
+    `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.*`) and `=0` (.NET's
+    NativeAOT, `csharp/scripts.*`), and that library's bytes. The player beside it is
+    the same program on both routes and is not counted."""
+    out = {"game": game, "system": f"{os.uname().sysname} {os.uname().machine}"}
+    for route, native, stem in (("fusion", "1", "fusion"), ("dotnet", "0", "scripts")):
+        folder = temp / f"fusion-{route}"
+        said = run(ven, "export", "desktop", str(ROOT / game / "game.toml"), "--files", "loose", "--out", str(folder),
+                   timeout=1800, env={"FROST_FUSION_NATIVE": native})
+        found = sorted((folder / "game/csharp").glob(f"{stem}.*")) if (folder / "game/csharp").is_dir() else []
+        if not found:
+            sys.exit(f"scripts/site_facts: {game} exported for the desktop with FROST_FUSION_NATIVE={native} has no "
+                     f"game/csharp/{stem}.*, so Fusion against .NET is not measured: nothing written. It said: {said[-600:]}")
+        out[f"{route}_file"] = f"csharp/{found[0].name}"
+        out[f"{route}_bytes"] = found[0].stat().st_size
+    out["how"] = (f"`frost export desktop {game}/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` "
+                  f"(Fusion's machine code, `{out['fusion_file']}`) and `=0` (.NET ahead of time, `{out['dotnet_file']}`): "
+                  f"the game's own library in bytes, {out['system']}; the player is the same on both routes")
+    return out
+
+
+def caravan(folder):
+    """Caravan, measured from its own repository (read only): its models (.glb and .gltf
+    files), its pictures (.png, .jpg, .webp, .ktx2, not counting its shots), its C# (.cs
+    files and their lines) and the recorded run its project file holds the game to."""
+    folder = Path(folder)
+    files = [f for f in folder.rglob("*") if f.is_file()]
+    project = (folder / "caravan.toml").read_text()
+    replay = re.search(r'^replay = \{ steps = (\d+), checksum = "([0-9a-f]+)"', project, re.MULTILINE)
+    code = [f for f in files if f.suffix == ".cs"]
+    return {"models": sum(f.suffix.lower() in (".glb", ".gltf") for f in files),
+            "pictures": sum(f.suffix.lower() in (".png", ".jpg", ".webp", ".ktx2") and "shots" not in f.parts for f in files),
+            "cs_files": len(code), "cs_lines": sum(len(f.read_text(errors="replace").splitlines()) for f in code),
+            "run_steps": int(replay.group(1)), "run_checksum": replay.group(2)}
+
+
+def project(folder, game="game.toml"):
+    """A game made with the engine, measured from its repository (read only): its Luau and
+    C# scripts and their lines (not counting tests), and the recorded run its project
+    file holds it to, if it has one."""
+    folder = Path(folder)
+    code = [f for f in folder.rglob("*") if f.is_file() and f.suffix in (".luau", ".cs")
+            and not ({"tests", "test", "build", "node_modules", ".git"} & set(f.relative_to(folder).parts))]
+    replay = re.search(r'^replay = \{ steps = (\d+), checksum = "([0-9a-f]+)"', (folder / game).read_text(), re.MULTILINE)
+    return {"luau_files": sum(f.suffix == ".luau" for f in code), "cs_files": sum(f.suffix == ".cs" for f in code),
+            "lines": sum(len(f.read_text(errors="replace").splitlines()) for f in code),
+            "run_steps": int(replay.group(1)) if replay else 0, "run_checksum": replay.group(2) if replay else ""}
+
+
+def hero(ven, temp):
+    """The front page's game window: Ballast's recorded run from step 721 to 1200, and the
+    checksum the engine records every 60 steps of it. The clip is those frames:
+      ven run --headless --steps 1200 --frames DIR --from 721 --to 1200 --every 2 \\
+          fixtures/ballast/game.toml  (no --size: the recording's own frame)
+      ffmpeg -framerate 30 -pattern_type glob -i 'DIR/*.png' ... docs/media/hero/ballast.mp4"""
+    record = temp / "ballast.jsonl"
+    run(ven, "run", "--headless", "--steps", "1200", "--record", str(record), str(ROOT / "fixtures/ballast/game.toml"))
+    sums = [json.loads(line) for line in record.read_text().splitlines() if '"sync"' in line]
+    picked = [(s["f"], s["checksum"]) for s in sums if 720 <= s["f"] <= 1200]
+    return {"game": "Ballast", "first": 721, "last": 1200, "first_sum": picked[0][1],
+            "sums": " ".join(f"{f}:{c}" for f, c in picked)}
+
+
+def story(ven, temp):
+    """A change, caught and accepted: the basics example checked and tested, its coin made
+    worth 6, tested again (it fails, naming the step, the value and the line), accepted
+    with `ven test --write`, and tested once more, as `ven` prints each step."""
+    here = temp / "story"
+    shutil.copytree(ROOT / "docs/examples/basics", here / "basics")
+    steps = []
+
+    def say(*argv):
+        done = subprocess.run([ven, *argv], capture_output=True, text=True, cwd=here, timeout=600)
+        steps.append({"command": "ven " + " ".join(argv), "output": (done.stdout + done.stderr).strip().splitlines(),
+                      "status": done.returncode})
+
+    say("check", "basics/game.toml")
+    say("test", "basics")
+    scene = here / "basics/scene.toml"
+    before = scene.read_text()
+    scene.write_text(before.replace("Coin = { value = 5 }", "Coin = { value = 6 }", 1))
+    steps.append({"edit": "basics/scene.toml", "from": "Coin = { value = 5 }", "to": "Coin = { value = 6 }"})
+    say("test", "basics")
+    say("test", "--write", "basics")
+    say("test", "basics")
+    return steps
+
+
+def session(ven, temp):
+    """The home page's terminal: `ven new`, `ven check` and `ven test` on the embers
+    template, as `ven` prints them, with the folder written as `mygame`."""
+    here = temp / "session"
+    here.mkdir()
+    steps = []
+    for argv in (["new", "mygame", "--template", "embers"], ["check", "mygame/game.toml"], ["test", "mygame"]):
+        done = subprocess.run([ven, *argv], capture_output=True, text=True, cwd=here, timeout=600)
+        lines = (done.stdout + done.stderr).splitlines()
+        if argv[0] == "new":
+            lines = [l for l in lines if l.startswith("made ")]
+        steps.append({"command": "ven " + " ".join(argv), "output": lines})
+    return steps
+
+
+if __name__ == "__main__":
+    sys.exit(main())

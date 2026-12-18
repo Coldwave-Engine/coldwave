@@ -1,0 +1,218 @@
+use super::*;
+
+/// A 2D world with an emitter called "e" at (10, 20) with `look`.
+fn made(look: &[(&str, Value)]) -> (World, Entity) {
+    let mut world = World::new();
+    world.declare(crate::Space::Two.transform()).unwrap();
+    world.declare(emitter_schema()).unwrap();
+    world.declare(burst_schema()).unwrap();
+    let emitter = world.spawn();
+    world.name(emitter, "e").unwrap();
+    let (transform, part) = (world.component("Transform").unwrap(), world.component(EMITTER).unwrap());
+    world.insert(emitter, transform).unwrap();
+    world.insert(emitter, part).unwrap();
+    world.set(emitter, transform, "x", Value::F32(10.0)).unwrap();
+    world.set(emitter, transform, "y", Value::F32(20.0)).unwrap();
+    for (field, value) in look {
+        world.set(emitter, part, field, value.clone()).unwrap();
+    }
+    (world, emitter)
+}
+
+fn text(words: &str) -> Value {
+    Value::Str(words.to_owned())
+}
+
+/// Ages every burst by `steps` sixtieths of a second.
+fn steps(world: &mut World, steps: usize) {
+    for _ in 0..steps {
+        age(world, 1.0 / 60.0).unwrap();
+    }
+}
+
+#[test]
+fn a_plain_speck_flies_as_it_always_did_to_the_bit() {
+    let (mut world, emitter) = made(&[("gravity", Value::F32(-30.0)), ("seed", Value::I32(7))]);
+    emit(&mut world, emitter, 5.0).unwrap();
+    steps(&mut world, 20);
+    let burst = world.component(BURST).unwrap();
+    let made = world.entities(burst).next().unwrap();
+    let time = number(&world, made, burst, "time");
+    for (i, speck) in specks(&world, false).list.iter().enumerate() {
+        // The first closed form, written out as it was.
+        let n = i as u64;
+        let (a, c) = (hashed(7, n, 1), hashed(7, n, 3));
+        let fast = 3.0 * (0.5 + 0.5 * c);
+        let tilt = (30.0 * (2.0 * a - 1.0)).to_radians();
+        let way = [libm::sin(tilt), libm::cos(tilt)];
+        let x = (10.0 + way[0] * fast * time + 0.0) as f32;
+        let y = (20.0 + way[1] * fast * time + -30.0 * time * time / 2.0) as f32;
+        assert_eq!([speck.at[0].to_bits(), speck.at[1].to_bits()], [x.to_bits(), y.to_bits()], "speck {i}");
+        assert_eq!((speck.turn, speck.trail), (0.0, None));
+    }
+}
+
+#[test]
+fn a_rate_lets_specks_go_each_step_and_carries_the_part_it_owes() {
+    let (mut world, emitter) = made(&[("rate", Value::F32(45.0)), ("life", Value::F32(10.0))]);
+    let part = world.component(EMITTER).unwrap();
+    steps(&mut world, 10);
+    // 45 a second is three quarters of a speck a step: 7 let go in 10 steps, half owed.
+    assert_eq!(world.get(emitter, part, "fired").unwrap(), Value::I32(7));
+    let Value::F32(owed) = world.get(emitter, part, "owed").unwrap() else { panic!("a number") };
+    assert!((owed - 0.5).abs() < 1e-4, "{owed}");
+    assert_eq!(specks(&world, false).list.len(), 7);
+    // Past the most alive at once, it lets go only what there is room for.
+    world.set(emitter, part, "rate", Value::F32(60.0 * 20_000.0)).unwrap();
+    steps(&mut world, 1);
+    assert_eq!(specks(&world, false).list.len() as i64, MOST_SPECKS);
+}
+
+#[test]
+fn shapes_set_specks_off_where_they_say() {
+    for (shape, check) in [
+        ("ring", (|x: f64, y: f64| ((x * x + y * y).sqrt() - 15.0).abs() < 1e-3) as fn(f64, f64) -> bool),
+        ("circle", |x, y| (x * x + y * y).sqrt() <= 15.0 + 1e-3),
+        ("box", |x, y| x.abs() <= 15.0 + 1e-3 && y.abs() <= 4.0 + 1e-3),
+        ("line", |x, y| x.abs() <= 15.0 + 1e-3 && y == 0.0),
+    ] {
+        let look = [
+            ("shape", text(shape)),
+            ("w", Value::F32(30.0)),
+            ("h", Value::F32(8.0)),
+            ("speed", Value::F32(0.0)),
+        ];
+        let (mut world, emitter) = made(&look);
+        emit(&mut world, emitter, 50.0).unwrap();
+        let specks = specks(&world, false).list;
+        assert!(
+            specks.iter().all(|s| check(f64::from(s.at[0]) - 10.0, f64::from(s.at[1]) - 20.0)),
+            "{shape}"
+        );
+        let spread: std::collections::HashSet<u32> = specks.iter().map(|s| s.at[0].to_bits()).collect();
+        assert!(spread.len() > 40, "{shape}: the specks are spread over it");
+    }
+    let (mut world, emitter) = made(&[("shape", text("star"))]);
+    assert!(emit(&mut world, emitter, 1.0).unwrap_err().starts_with("E0563"));
+    let (mut world, emitter) = made(&[("sizes", text("1 two"))]);
+    assert!(emit(&mut world, emitter, 1.0).unwrap_err().contains("`two`"));
+}
+
+#[test]
+fn drag_slows_a_vortex_turns_and_a_pull_draws_in() {
+    // Out of a ring at 30 across with no launch, turned 90 degrees a second: after half a
+    // second each is 45 degrees round, as far out.
+    let look = [
+        ("shape", text("ring")),
+        ("w", Value::F32(30.0)),
+        ("speed", Value::F32(0.0)),
+        ("vortex", Value::F32(90.0)),
+    ];
+    let (mut world, emitter) = made(&look);
+    emit(&mut world, emitter, 8.0).unwrap();
+    let before = specks(&world, false).list;
+    steps(&mut world, 30);
+    for (was, now) in before.iter().zip(specks(&world, false).list) {
+        let angle = |s: &Speck| libm::atan2(f64::from(s.at[1]) - 20.0, f64::from(s.at[0]) - 10.0);
+        let far = (f64::from(now.at[0]) - 10.0).hypot(f64::from(now.at[1]) - 20.0);
+        let turned = (angle(&now) - angle(was)).rem_euclid(std::f64::consts::TAU);
+        assert!(
+            (far - 15.0).abs() < 1e-3 && (turned - std::f64::consts::FRAC_PI_4).abs() < 1e-3,
+            "{far} {turned}"
+        );
+    }
+    // Drag: a speck launched at 100 units a second against a drag of 5 stops short of 20.
+    let (mut world, emitter) = made(&[
+        ("speed", Value::F32(100.0)),
+        ("drag", Value::F32(5.0)),
+        ("spread", Value::F32(0.0)),
+        ("life", Value::F32(5.0)),
+    ]);
+    emit(&mut world, emitter, 1.0).unwrap();
+    steps(&mut world, 240);
+    let y = f64::from(specks(&world, false).list[0].at[1]) - 20.0;
+    assert!(y > 9.0 && y < 20.0, "{y}");
+    // A pull from a ring draws a still speck in.
+    let look = [
+        ("shape", text("ring")),
+        ("w", Value::F32(40.0)),
+        ("speed", Value::F32(0.0)),
+        ("radial", Value::F32(-20.0)),
+        ("life", Value::F32(2.0)),
+    ];
+    let (mut world, emitter) = made(&look);
+    emit(&mut world, emitter, 1.0).unwrap();
+    steps(&mut world, 60);
+    let s = specks(&world, false).list[0];
+    let far = (f64::from(s.at[0]) - 10.0).hypot(f64::from(s.at[1]) - 20.0);
+    assert!((far - 10.0).abs() < 0.2, "20 out, pulled in 10 in a second: {far}");
+}
+
+#[test]
+fn curves_spin_and_trails_follow_a_speck_s_life() {
+    let look = [
+        ("sizes", text("2 6 0")),
+        ("colors", text("0xff0000 0x0000ff")),
+        ("alphas", text("0 1")),
+        ("spin", Value::F32(360.0)),
+        ("trail", Value::F32(0.1)),
+        ("life", Value::F32(2.0)),
+    ];
+    let (mut world, emitter) = made(&look);
+    emit(&mut world, emitter, 3.0).unwrap();
+    steps(&mut world, 30);
+    let all = specks(&world, false);
+    let s = all.list[0];
+    // A quarter of its life: halfway from the first size key to the second.
+    assert!((s.size - 4.0).abs() < 1e-4 && (s.opacity - 0.25).abs() < 1e-4, "{s:?}");
+    assert_eq!(s.color, [191, 0, 64]);
+    // Half a second at between 180 and 360 degrees a second, either way.
+    assert!((90f32.to_radians()..=180f32.to_radians() + 1e-4).contains(&s.turn.abs()), "{}", s.turn);
+    let trail = &all.trails[s.trail.unwrap() as usize..][..TRAIL_POINTS];
+    assert_eq!(trail[TRAIL_POINTS - 1], s.at, "a trail ends at its speck");
+    assert!(trail[0] != s.at);
+    assert_eq!(all.trails.len(), 3 * TRAIL_POINTS);
+}
+
+#[test]
+fn a_sheet_shows_the_cell_a_speck_s_life_has_come_to() {
+    let (mut world, emitter) = made(&[("cells_across", Value::I32(4)), ("cells_down", Value::I32(2))]);
+    emit(&mut world, emitter, 1.0).unwrap();
+    assert_eq!(specks(&world, true).list[0].sheet, [0.0, 0.0, 0.25, 0.5]);
+    // Six tenths of a life: the fifth of eight cells, the first of the second row.
+    steps(&mut world, 36);
+    assert_eq!(specks(&world, true).list[0].sheet, [0.0, 0.5, 0.25, 0.5]);
+    let (mut world, emitter) = made(&[]);
+    emit(&mut world, emitter, 1.0).unwrap();
+    assert_eq!(specks(&world, false).list[0].sheet, [0.0, 0.0, 1.0, 1.0], "a sheet of one: the whole");
+}
+
+#[test]
+fn a_frame_of_specks_is_filled_into_the_room_the_last_had_and_is_the_same() {
+    let look = [("sizes", text("2 6 0")), ("trail", Value::F32(0.1)), ("depth_fade", Value::F32(0.5))];
+    let (mut world, emitter) = made(&look);
+    emit(&mut world, emitter, 40.0).unwrap();
+    steps(&mut world, 10);
+    emit(&mut world, emitter, 30.0).unwrap();
+    let mut kept = Specks::default();
+    kept.fill(&world, true);
+    let room = (kept.list.capacity(), kept.trails.capacity());
+    steps(&mut world, 5);
+    kept.fill(&world, true);
+    assert_eq!(kept.list, specks(&world, true).list, "the same specks either way");
+    assert_eq!(kept.trails, specks(&world, true).trails);
+    assert_eq!((kept.list.capacity(), kept.trails.capacity()), room, "no more room asked for");
+    assert!(kept.list.iter().all(|speck| speck.depth_fade == 0.5), "each burst keeps its emitter's");
+}
+
+#[test]
+fn depth_fade_is_added_so_a_world_that_never_sets_it_keeps_its_checksum() {
+    let (mut world, emitter) = made(&[]);
+    emit(&mut world, emitter, 3.0).unwrap();
+    let before = world.checksum();
+    let part = world.component(EMITTER).unwrap();
+    world.set(emitter, part, "depth_fade", Value::F32(0.5)).unwrap();
+    assert_ne!(world.checksum(), before);
+    world.set(emitter, part, "depth_fade", Value::F32(0.0)).unwrap();
+    assert_eq!(world.checksum(), before, "set and put back is as never set");
+}

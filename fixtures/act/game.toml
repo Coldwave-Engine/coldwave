@@ -1,0 +1,60 @@
+# Acts: a bought character that acts. The CC0 Quaternius knight (art/KnightCharacter.glb,
+# as the farm examples have it) stands, walks, runs, jumps, swings its sword over a walk
+# and stands again under a written run, and no line of script plays a clip: its `Acts`
+# play the states of [acts.knight], where moving is one state, a blend of idle, walking
+# and run by how fast it goes (`Gait.speed`), and a jump is entered on the event `jump`
+# and left when its clip is done; a second thing's `Layer` lays the acts of [acts.arms]
+# over its body from the torso up, fading a swing in while `Hero.swinging` and out after.
+#
+#   frost run --headless --steps 360 --shot act.png fixtures/act/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["knight.luau"]
+shots = [
+    { name = "stand", step = 40 },
+    { name = "walk", step = 140 },
+    { name = "run", step = 235 },
+    { name = "jump", step = 272 },
+    { name = "swing", step = 360 },
+    { name = "still", step = 470 },
+]
+replay = { steps = 480, checksum = "bee88a1f3b0dcc84", engine = "0.0.1 r506" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "fda4143a31a6e7dc"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 3078], [480, 5768],
+]
+
+[window]
+size = [640, 360]
+background = 0x2a2d33
+
+[components.Hero]
+swinging = false
+
+# The knight's clips, each as long as the model has it, and a blend of three of them: at
+# a speed between two clips' places, those two mixed, in step.
+[poses]
+idle = { seconds = 3.375 }
+walking = { seconds = 1.2917, events = [{ at = 0.3, name = "step" }, { at = 0.95, name = "step" }] }
+run = { seconds = 0.875, events = [{ at = 0.2, name = "step" }, { at = 0.64, name = "step" }] }
+jump = { seconds = 1.25, loop = false }
+run_swordattack = { seconds = 0.875 }
+move = { by = "Gait.speed", clips = { idle = 0, walking = 1.25, run = 4.0 } }
+
+[acts.knight]
+start = "move"
+states.move = { go = [{ to = "jump", when = "on jump", fade = 0.15 }] }
+states.jump = { send = "jumped", go = [{ to = "move", when = "done", fade = 0.3 }] }
+
+# The layer's acts: nothing laid over the knight, or its sword swinging, faded both ways.
+[acts.arms]
+start = "rest"
+states.rest = { clip = "", go = [{ to = "swing", when = "Hero.swinging", fade = 0.25 }] }
+states.swing = { clip = "run_swordattack", go = [{ to = "rest", when = "not Hero.swinging", fade = 0.25 }] }

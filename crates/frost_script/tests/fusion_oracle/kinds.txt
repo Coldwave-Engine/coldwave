@@ -1,0 +1,144 @@
+# Fusion's audit of kinds: every kind of operation the C# compiler has, each
+# once, with what Fusion does with it and what shows it.
+#
+#   KIND compiled FIXTURE.cs Class.Method   a method of an oracle fixture that compiled has it
+#   KIND refused refuse/FILE.cs             the must-refuse corpus has a file refused at one
+#   KIND never WHY                          no method of a C# script ever has one
+#   KIND open WHAT                          a finding: Fusion compiles it and no fixture method
+#                                           has it, or refuses it and no corpus file has it
+#
+# `every_file_of_the_must_refuse_corpus_is_refused_with_its_reason` holds it: a kind the
+# compiler has that is not here fails, and so does a line whose fixture method or corpus
+# file no longer has the kind, a kind marked refused, never or open that a compiled fixture
+# method has, and a count of open lines other than the test's. A kind that is compiled in
+# one shape and refused in another (an Invocation) is compiled here: the corpus's files say
+# which shapes are refused. An operation the compiler gives no kind is named after its
+# syntax (`None/...`); only those met are listed.
+AddressOf open refused, and no file of the corpus has it: `&x`: its pointer's type is refused
+AnonymousFunction compiled lift.cs Scaler.Shifted
+AnonymousObjectCreation refused refuse/anonymous-object.cs
+Argument compiled all.cs All.Ints
+ArrayCreation compiled generic.cs Gen.Sums
+ArrayElementReference compiled generic.cs Gen.Sums
+ArrayInitializer compiled generic.cs Gen.Sums
+Attribute never not in a method: the walk reads marks from symbols
+Await compiled jobs.cs Jobs.Walk
+Binary compiled all.cs All.Ints
+BinaryPattern compiled rules.cs Plan.Wide
+Block compiled all.cs All.Ints
+Branch compiled all.cs All.Loops
+CaseClause compiled calls.cs Asks.Kind
+CatchClause compiled flow.cs Flow.Caught
+CaughtException never only in a control-flow graph
+Coalesce compiled more.cs More.Reached
+CoalesceAssignment refused refuse/coalesce-assignment.cs
+CollectionElementInitializer never no longer made by the compiler: an initializer of a collection is an Invocation
+CollectionExpression refused refuse/collection-expression.cs
+CollectionExpressionElementsPlaceholder never only inside a CollectionExpression, which is refused
+CompoundAssignment compiled all.cs All.Ints
+Conditional compiled all.cs All.Ints
+ConditionalAccess compiled more.cs More.Reached
+ConditionalAccessInstance compiled more.cs More.Reached
+ConstantPattern compiled rules.cs Plan.Stride
+ConstructorBodyOperation compiled generic.cs Pt..ctor
+Conversion compiled all.cs All.Ints
+DeclarationExpression compiled calls.cs Asks.Step
+DeclarationPattern compiled more.cs More.Reached
+DeconstructionAssignment compiled calls.cs Asks.Step
+Decrement compiled all.cs All.Ints
+DefaultValue compiled all.cs All.Swap
+DelegateCreation compiled lib.cs Lib.Dealt
+Discard compiled generic.cs Gen.Texts
+DiscardPattern compiled rules.cs Plan.Stride
+DynamicIndexerAccess open refused, and no file of the corpus has it: `dynamic`: its type is refused
+DynamicInvocation open refused, and no file of the corpus has it: `dynamic`: its type is refused
+DynamicMemberReference open refused, and no file of the corpus has it: `dynamic`: its type is refused
+DynamicObjectCreation open refused, and no file of the corpus has it: `dynamic`: its type is refused
+Empty open compiled: an empty statement; no fixture method has one
+End never Visual Basic only
+EventAssignment open refused, and no file of the corpus has it: `h.Rang += Method`
+EventReference open refused, and no file of the corpus has it: an event
+ExpressionStatement compiled all.cs All.Ints
+FieldInitializer open compiled: an object's fields' own values (more.cs, Kit); the audit reads methods only, so nothing is named
+FieldReference compiled all.cs All.Ints
+FlowAnonymousFunction never only in a control-flow graph
+FlowCapture never only in a control-flow graph
+FlowCaptureReference never only in a control-flow graph
+FunctionPointerInvocation open refused, and no file of the corpus has it: `delegate*`: its type is refused
+ImplicitIndexerReference refused refuse/index-from-end.cs
+Increment compiled all.cs All.Ints
+InlineArrayAccess open refused, and no file of the corpus has it: an `[InlineArray]` struct's element
+InstanceReference compiled all.cs All.Make
+InterpolatedString compiled more.cs More.Found
+InterpolatedStringAddition open refused, and no file of the corpus has it: `$"a" + $"b"` handed to a handler
+InterpolatedStringAppendFormatted open refused, and no file of the corpus has it: a string handed to a handler
+InterpolatedStringAppendInvalid open refused, and no file of the corpus has it: a string handed to a handler
+InterpolatedStringAppendLiteral open refused, and no file of the corpus has it: a string handed to a handler
+InterpolatedStringHandlerArgumentPlaceholder never only inside an InterpolatedStringHandlerCreation
+InterpolatedStringHandlerCreation open refused, and no file of the corpus has it: a string handed to a handler (`Debug.Assert(ok, $"...")`)
+InterpolatedStringText compiled more.cs More.Found
+Interpolation compiled more.cs More.Found
+Invalid never code that does not compile is never walked
+Invocation compiled all.cs All.Floats
+IsNull never only in a control-flow graph
+IsPattern compiled calls.cs Asks.Step
+IsType compiled generic.cs Gen.Kind
+Labeled refused refuse/goto.cs
+ListPattern open refused, and no file of the corpus has it: `a is [1, ..]`
+Literal compiled all.cs All.Ints
+LocalFunction compiled lift.cs Lift.Mixed
+LocalReference compiled all.cs All.Ints
+Lock compiled flow.cs Flow.Locked
+Loop compiled all.cs All.Ints
+MemberInitializer open refused, and no file of the corpus has it: `new A { Items = { 1, 2 } }`
+MethodBodyOperation compiled all.cs All.Ints
+MethodReference compiled lib.cs Lib.Dealt
+NameOf refused refuse/nameof.cs
+NegatedPattern compiled more.cs More.Matched
+None never an operation with no kind is named after its syntax, below
+None/StackAllocArrayCreationExpression compiled heap.cs Heap.Spans
+ObjectCreation compiled all.cs All.Make
+ObjectOrCollectionInitializer compiled all.cs All.Make
+OmittedArgument never Visual Basic only
+ParameterInitializer open compiled: what a parameter is when left out is a constant C# fills in (more.cs, Opt); the audit reads methods only
+ParameterReference compiled all.cs All.Ints
+Parenthesized never Visual Basic only: C# keeps no operation for brackets
+PropertyInitializer open compiled: an automatic property's own value; the audit reads methods only, so nothing is named
+PropertyReference compiled all.cs All.Ints
+PropertySubpattern compiled reach.cs Reach.OnPad
+RaiseEvent never Visual Basic only
+Range open refused, and no file of the corpus has it: `a[1..2]`
+ReDim never Visual Basic only
+ReDimClause never Visual Basic only
+RecursivePattern compiled calls.cs Asks.Step
+RelationalPattern compiled rules.cs Plan.Wide
+Return compiled all.cs All.Make
+SimpleAssignment compiled all.cs All.Ints
+SizeOf open compiled: `sizeof(int)` is a constant, folded in; no fixture method has one
+SlicePattern open refused, and no file of the corpus has it: `..` in a list pattern
+Spread open refused, and no file of the corpus has it: `[.. a]`, inside a CollectionExpression
+StaticLocalInitializationSemaphore never only in a control-flow graph
+Stop never Visual Basic only
+Switch compiled calls.cs Asks.Kind
+SwitchCase compiled calls.cs Asks.Kind
+SwitchExpression compiled rules.cs Plan.Stride
+SwitchExpressionArm compiled rules.cs Plan.Stride
+Throw compiled more.cs More.Thrown
+TranslatedQuery open refused, and no file of the corpus has it: `from x in xs select x`
+Try compiled flow.cs Flow.Caught
+Tuple compiled calls.cs Asks.Step
+TupleBinaryOperator compiled heap.cs Heap.Pairs
+TypeOf open refused, and no file of the corpus has it: `typeof(T)`
+TypeParameterObjectCreation refused refuse/new-t.cs
+TypePattern compiled more.cs More.Matched
+Unary compiled all.cs All.Ints
+Using compiled flow.cs Flow.Used
+UsingDeclaration compiled flow.cs Flow.Declared
+Utf8String refused refuse/utf8.cs
+VariableDeclaration compiled all.cs All.Ints
+VariableDeclarationGroup compiled all.cs All.Ints
+VariableDeclarator compiled all.cs All.Ints
+VariableInitializer compiled all.cs All.Ints
+With refused refuse/with.cs
+YieldBreak compiled coroutines.cs Routines.Count
+YieldReturn compiled coroutines.cs Routines.Walk

@@ -1,0 +1,21 @@
+extends Node2D
+## Hop's rules beside the bodies: the score, the step counter, the coins and the lift.
+
+var score := 0
+var elapsed := 0
+
+
+func _ready() -> void:
+	for coin in get_tree().get_nodes_in_group("coins"):
+		coin.body_entered.connect(_on_coin_body_entered.bind(coin))
+
+
+func _physics_process(_delta: float) -> void:
+	elapsed += 1
+
+
+func _on_coin_body_entered(body: Node2D, coin: Area2D) -> void:
+	if body.name == "hero":
+		score += 1
+		coin.queue_free()
+		$score_text.text = "SCORE %d" % score

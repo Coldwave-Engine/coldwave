@@ -1,0 +1,124 @@
+# Kestle: a small tidy-up robot at work in a yard, built from bodies and joints of the 3D
+# physics and driven by its script. Four wheels on hinges with motors carry a rounded shell
+# over the ground by friction; an arm of five hinges with a gripper of two sliders, its
+# inverse kinematics worked out in bot.luau, picks up crates, cans and scrap by squeezing
+# them, and a head on a telescoping mast looks at what it does. Everything it does follows
+# from the world, so its recorded run replays to one checksum.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 600 --shot shot.png game.toml
+#   frost test game.toml
+#
+# The models are art/make.py's; sweep/sweep.py runs the grip-force sweep from a snapshot.
+
+title = "Kestle"
+id = "sh.coldwave.kestle"
+
+space = "3d"
+scene = "yard.toml"
+scripts = ["main.luau", "camera.luau"]
+libraries = ["bot.luau"]
+data = ["sweep/results.toml"]
+models = [
+    "box", "sphere", "cylinder",
+    "art/shell.glb", "art/wheel.glb", "art/turret.glb", "art/upper.glb", "art/fore.glb",
+    "art/knuckle.glb", "art/hand.glb", "art/finger.glb", "art/mast.glb", "art/head.glb",
+    "art/lamp.glb", "art/crate.glb", "art/can.glb", "art/pipe.glb", "art/gear.glb", "art/bay.glb",
+]
+seed = 7
+shots = [{ name = "grip", step = 900 }, { name = "docked", step = 12300 }]
+replay = { steps = 12400, checksum = "46cc064ed720bae3", engine = "0.5.0 r538" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "55a35031b20f66d1"], [512, "8193db15672e1c6b"], [768, "378363acfaed8e66"],
+    [1024, "efc2983f1bf9fed4"], [1280, "2142405e047366f7"], [1536, "4b29714be1001cda"],
+    [1792, "2c21b229ce77472c"], [2048, "2351a9febfe1a7fc"], [2304, "07936656966c6c67"],
+    [2560, "7e3f2267106c5f24"], [2816, "caea4cc4803c3b89"], [3072, "bd86e7bc3a3a28de"],
+    [3328, "a48c672a12d00bd7"], [3584, "bf9cf874eb597e6d"], [3840, "7d1f803f8d6625ae"],
+    [4096, "48fb8139e520700f"], [4352, "0e8a1e9dac5ec320"], [4608, "818fdef946fea0f1"],
+    [4864, "8c4d1c644c21f2e1"], [5120, "625a200b74366d58"], [5376, "873054cb018efe36"],
+    [5632, "4c4fa1283cbc9450"], [5888, "c59a4d2827589974"], [6144, "baf3cc37d3784949"],
+    [6400, "f6e8c1cc6d27ad10"], [6656, "cf8e81559495cd97"], [6912, "e5dd2c1bb1638ab9"],
+    [7168, "5275b9bd11529440"], [7424, "0629571fd7b61421"], [7680, "4ad89d4b92482022"],
+    [7936, "522ca9919b1c4374"], [8192, "7db29141651e09aa"], [8448, "4e6df802d872d7f2"],
+    [8704, "0923e575a3052803"], [8960, "6bf030837c590c0b"], [9216, "93a7f07c1c756b1e"],
+    [9472, "9c64d9cd0e1e9dae"], [9728, "6fbbe429eac46cb4"], [9984, "53e5c7ffaa59b3a8"],
+    [10240, "e623d42d6aec8f78"], [10496, "3a81d4002e377890"], [10752, "f1cbabe1878d155c"],
+    [11008, "6ba4aa1e598c1553"], [11264, "be2c24409e1383f9"], [11520, "8712ee2992544383"],
+    [11776, "4d3b5936a9d40e47"], [12032, "6d9649fd9f268272"], [12288, "e82b339415b8c8d4"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 135778], [512, 275533], [768, 416438], [1024, 578877],
+    [1280, 716424], [1536, 849169], [1792, 983163], [2048, 1126553],
+    [2304, 1264011], [2560, 1404619], [2816, 1556240], [3072, 1689735],
+    [3328, 1816574], [3584, 1964860], [3840, 2103254], [4096, 2242673],
+    [4352, 2396861], [4608, 2534615], [4864, 2658386], [5120, 2801360],
+    [5376, 2944730], [5632, 3085172], [5888, 3229315], [6144, 3384647],
+    [6400, 3533400], [6656, 3657655], [6912, 3801378], [7168, 3943399],
+    [7424, 4078928], [7680, 4223154], [7936, 4379090], [8192, 4514414],
+    [8448, 4640258], [8704, 4773714], [8960, 4922933], [9216, 5075972],
+    [9472, 5214195], [9728, 5367572], [9984, 5518558], [10240, 5643606],
+    [10496, 5775871], [10752, 5914106], [11008, 6041820], [11264, 6172864],
+    [11520, 6297540], [11776, 6422408], [12032, 6547336], [12288, 6672264],
+    [12400, 6726920],
+]
+
+# How hard the gripper's two fingers squeeze, in newtons: the number the sweep varies.
+# `film` (0 or 1) only shows the film's proof cards after the run: `frost run --set film=1`.
+[tuning]
+grip = { value = 8, min = 0.5, max = 40, step = 0.5 }
+film = { value = 0, min = 0, max = 1, step = 1 }
+
+[window]
+size = [1280, 720]
+background = 0xcfd6dc
+
+# Linear light into a float target, a little bloom, then ACES at an exposure set by eye;
+# soft ambient occlusion where things meet the floor; four samples at the edges.
+[render]
+ao = { radius = 0.3, strength = 0.55 }
+msaa = 4
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, lit = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 1.2 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "lit", strength = 0.4 },
+    { name = "present", effect = "aces", read = ["lit"], strength = 1.5 },
+    { name = "ui", draw = "layers" },
+]
+
+[ui]
+fit = 480
+
+# The readouts' text: IBM Plex Sans (OFL-1.1, fonts/Plex-OFL.txt), sharp at any size.
+[fonts]
+body = { files = ["fonts/IBMPlexSans-Regular.ttf"], size = 9, field = 8 }
+light = { files = ["fonts/IBMPlexSans-Light.ttf"], size = 7, field = 8 }
+num = { files = ["fonts/IBMPlexSans-Regular.ttf"], size = 11, field = 8 }
+title = { files = ["fonts/IBMPlexSans-Light.ttf"], size = 16, field = 8 }
+
+[components]
+# What the robot is doing, for the readouts: written by main.luau each step.
+Cell = { step = 0, sorted = 0, dropped = 0, phase = "", doing = "", mood = 0, hud = true, seconds = 0.0, sum = "", yaw = 0.0, shoulder = 0.0, elbow = 0.0, wrist = 0.0, roll = 0.0, grip = 0.0, speed = 0.0 }
+# The film's proof cards (ui/proof.tsx): which is shown (0 none, 1 the replay, 2 the sweep)
+# and what each says, read from sweep/results.toml; and one variant of the sweep.
+Proof = { shown = 0, steps = "", run = "", a1 = "", a2 = "", a3 = "", a4 = "", b1 = "", b2 = "", b3 = "", b4 = "", at = "", snap = "", again = false }
+Variant = { grip = 0.0, sorted = 0, dropped = 0, seconds = 0.0, lit = false }
+# A thing to tidy: its kind (1 crate, 2 can, 3 scrap), and whether it is sorted.
+Item = { kind = 1, sorted = false, tries = 0 }
+# A part of the robot.
+Part = {}
+
+[physics]
+gravity = [0, -9.81, 0]
+unit = 1
+substeps = 8
+
+[input]
+actions = []
+recording = [{ steps = 12400 }]

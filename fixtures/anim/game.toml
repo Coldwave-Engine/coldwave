@@ -1,0 +1,29 @@
+# Clips and tweens: the fixture for animation. A walker plays a clip that sends an event
+# on each footfall, a coin turns, and tweens carry the walker across, bounce a gate open
+# and fade a banner in. The script counts what the animation tells it; it moves nothing.
+#
+#   frost run --headless --steps 150 --shot anim.png fixtures/anim/game.toml
+
+scene = "scene.toml"
+scripts = ["anim.luau"]
+# The frames the game is judged by, kept in shots/. `frost check --shots` takes them again.
+shots = [{ name = "walking", step = 40 }, { name = "open", step = 150 }]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 150, checksum = "9161c5623dceaf01" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[components]
+# What the script has heard from the animation.
+Heard = { steps = 0, opened = 0, bowed = false }
+
+# sheet.png is drawn by make.py: four frames of a walker over four of a coin.
+[clips]
+walk = { image = "sheet.png", frame = [16, 16], count = 4, fps = 10, events = [{ frame = 0, name = "footstep" }, { frame = 2, name = "footstep" }] }
+turn = { image = "sheet.png", frame = [16, 16], at = [0, 16], count = 4, fps = 8 }
+bow = { image = "sheet.png", frame = [16, 16], count = 2, fps = 4, loop = false, end = "bowed" }
+
+[window]
+size = [320, 180]
+background = 0x15171c

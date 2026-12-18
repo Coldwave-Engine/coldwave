@@ -1,0 +1,33 @@
+# The concepts pages' game: things with components, a scene, a script that steps them,
+# an event, and a recorded run that `frost test` holds to one checksum.
+#
+#   frost dev game.toml
+#   frost test game.toml
+scene = "scene.toml"
+scripts = ["main.luau"]
+seed = 1
+replay = { steps = 180, checksum = "4dc3795c2a4e1351", engine = "0.0.1 r280" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [320, 180]
+background = 0x15171c
+
+# The game's own components: a name and its fields with their defaults.
+[components]
+Spinner = { speed = 90.0 }
+Coin = { value = 1 }
+
+[input]
+actions = ["move_x"]
+# The run `frost test` plays: rest, then right for two seconds, then left.
+recording = [
+    { steps = 30 },
+    { steps = 120, move_x = 1 },
+    { steps = 30, move_x = -1 },
+]
+
+[input.keys]
+move_x = { negative = "A", positive = "D" }

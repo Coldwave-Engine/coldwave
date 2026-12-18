@@ -1,0 +1,19 @@
+#!/bin/sh
+# What the pushed change can reach, and everything for main: seconds to minutes. See
+# scripts/verify. `git push --no-verify` skips it; say so if you do.
+# Git runs a hook with GIT_DIR, GIT_INDEX_FILE and their kin set (always so in a linked
+# worktree). The gate's tests make games in folders of their own and run git there: with
+# those set, their commits land on this branch and their `git init` marks this repository
+# bare. So the gate starts from the checkout's top with none of them.
+top="$(git rev-parse --show-toplevel)" || exit 1
+unset $(git rev-parse --local-env-vars)
+# Nor git's own folder of programs, which git puts first on PATH for a hook: the tests run
+# what PATH finds as a run by hand does (and a test's result is kept by the programs it ran).
+PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$(git --exec-path)" | paste -sd: -)"
+# And what git sets for its own programs, and what Xcode's `git` (a shim of xcrun) sets for
+# every program it runs: the macOS SDK, and /usr/local's headers and libraries for every C
+# and C++ compile of the tests. A run by hand has none of them, nor should the gate.
+unset GIT_EXEC_PATH GIT_PREFIX
+case "$(git --exec-path)" in */Developer/*) unset SDKROOT CPATH LIBRARY_PATH ;; esac
+# Git's lines of what is pushed (standard input) and the remote's name go on to it.
+cd "$top" && exec scripts/verify push "$1"

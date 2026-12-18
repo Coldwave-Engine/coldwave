@@ -1,0 +1,29 @@
+# The engine's `Parallel` (docs/guide/guides/fusion.md, "Loops on threads"): 3,000 bodies,
+# each moved by a `Parallel.For` over the part's columns, and a sum written out as slots
+# added in order. The same checksum at every step on 1, 2, 4 and 8 threads
+# (`FROST_SCRIPT_THREADS`), under .NET and as Fusion's code.
+#
+#   frost run --headless --steps 120 fixtures/csharp/parallel/game.toml
+
+scene = "scene.toml"
+scripts = ["control.luau", "main.cs"]
+seed = 5
+replay = { steps = 120, checksum = "522d20652c8d1f46", engine = "0.5.0 r517" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 6120],
+]
+
+[components]
+Body = { x = 0.0, vx = 0.0, heat = 0.0 }
+
+[window]
+size = [320, 180]
+
+[input]
+actions = ["none"]
+recording = [{ steps = 120 }]

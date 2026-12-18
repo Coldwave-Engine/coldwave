@@ -1,0 +1,13 @@
+# The runner's frames, its banner and its pole, each its own PNG (drawn by make.py),
+# packed tightly: their clear borders cut off, a frame turned where that fits it, onto
+# pages of at most 48 by 48, so they take two. Every frame keeps its first size.
+pictures = ["hero/*.png"]
+trim = true
+rotate = true
+page = 48
+
+# The point of each frame that stands on Transform, in pixels from its top left: the
+# runner's feet, so its frames bob about them and not about their middle.
+[pivots]
+"run_*" = [8, 22]
+"wave_*" = [8, 22]

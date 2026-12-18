@@ -1,0 +1,10 @@
+{
+ "segments": [
+  {
+   "steps": 600
+  }
+ ],
+ "read": [
+  "slime.x"
+ ]
+}

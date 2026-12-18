@@ -1,0 +1,2 @@
+# Nothing is drawn: main.luau records which steps saw the window go away and back, and
+# the shot holds that a game that hears it draws as any other.

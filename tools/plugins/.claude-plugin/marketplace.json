@@ -1,0 +1,14 @@
+{
+  "description": "Make, play, test and export Coldwave games with frost: the engine's reference as skills.",
+  "name": "coldwave",
+  "owner": {
+    "name": "The Coldwave maintainers"
+  },
+  "plugins": [
+    {
+      "description": "Make, play, test and export Coldwave games with frost: the engine's reference as skills.",
+      "name": "coldwave",
+      "source": "./coldwave"
+    }
+  ]
+}

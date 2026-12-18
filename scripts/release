@@ -1,0 +1,1391 @@
+#!/usr/bin/env python3
+"""The download: one folder a stranger unpacks and makes a game with, with no Rust, no
+Emscripten SDK and no checkout.
+
+    scripts/release [--out DIR] [--no-web] [--no-phones] [--no-prove] [--help]
+
+What a release needs from the machine, each checked before anything is built:
+
+    FROST_WABT                 the file wabt-1.0.42.tar.xz: the source archive of the official
+                               WebAssembly/wabt release 1.0.42, which wasm2c is built from,
+                               https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42.tar.xz
+                               (sha256 a76cda3c174a43097863a07fc0b0c202f770f53e21806ea2636f167d1ffb1e30)
+    cmake on PATH              to build wasm2c
+    emcc on PATH               the Emscripten SDK sourced (not with --no-web)
+    FROST_CSHARP_WEB_PACKAGES  a NuGet folder with .NET's three packages for browsers (not with --no-web)
+    FROST_COLD_CHROME, FROST_COLD_CACHE  optional: a browser whose GPU helper keeps a Metal shader
+                               cache of its own, and that folder, for the 3D template's cold first
+                               visit (STILL below); without them it is played warm and said so
+    Xcode, the Android NDK and the Rust targets aarch64-apple-ios, aarch64-apple-ios-sim and
+                               aarch64-linux-android, for the phone players (not with --no-phones)
+                               and an iOS simulator runtime: the 2D game's iPhone app is played
+                               on the newest, held at step 60 at `frost run`'s checksum, before
+                               the release counts as proved (not with --no-phones or --no-prove)
+
+and what it reads when set: CARGO_TARGET_DIR (where it builds, `target` when unset; the
+archives go to its release-archive/), CARGO_HOME (cargo's folder, taken out of the
+programs' paths) and DOTNET_ROOT (the .NET SDK the download with C# is proved with; else
+the `dotnet` on PATH, and with none that proof is skipped and says so).
+
+It builds, from this checkout as it stands:
+
+    coldwave-VERSION-SYSTEM/
+      frost                    the program (release build)
+      players/source.txt       the source number `frost` has, then a line for each player
+      players/desktop/         a player for this system, with every part of the engine
+      players/gpu/, players/gl/  players for browsers with WebGPU and without
+      players/desktop3d/, gpu3d/, gl3d/  the same three with 3D physics in place of 2D
+      players/KIND-lite/, KIND-luau/, KIND3d-luau/  the three again with fewer parts, for a game
+                               that uses fewer (LIGHTER_PLAYERS below)
+      players/gpu3d-threads/, gl3d-threads/  the 3D web players with threads, for a game whose
+                               physics asks for them (THREADED_PLAYERS below)
+      players/ios-sim/, ios/, android/ and ios-sim3d/, ios3d/, android3d/  the phones' (scripts/release_phones.py)
+      players/ktx2.txt         the archive of the players for KTX2 pictures: its name and sum
+      players/NAME/licences.txt  the libraries in that player: folders of licences/
+      templates/               the games `frost new` copies
+      licences/                the licence of every crate and C library that is in it
+      README.md, CHANGES.md, LICENSE, NOTICE
+      SHA256SUMS               the sum of every file above, for `shasum -a 256 -c`
+
+and packs it as coldwave-VERSION-SYSTEM.tar.gz beside it, with the archive's own sum in
+coldwave-VERSION-SYSTEM.tar.gz.sha256. The six players again with the reader of KTX2
+pictures are an archive of their own, coldwave-VERSION-SYSTEM-players-ktx2.tar.gz (one
+folder, players-ktx2/, to unpack beside `frost`), so that the download every game starts
+from does not carry them: `frost export --fetch` of a game that shows a KTX2 picture gets
+it once, by the name and the sum in players/ktx2.txt, from where FROST_KTX2_PLAYERS_FROM
+says (a release names no address while RELEASES below is empty). Beside it, the same with C#:
+coldwave-VERSION-SYSTEM-csharp/, whose `frost` is built with the `dotnet` feature, so a game
+whose scripts are C# plays, tests and is debugged with it on a machine that has the .NET
+SDK (10 or later; nothing is fetched from the network when it runs). Everything else in it
+is the first archive's, but for its desktop players, which also run a game's C# compiled
+ahead of time (`frost export desktop` of a game in C#), and what `frost export web` of a
+game in C# reads: four more web players (`gpucs`, `glcs`, `gpu3dcs`, `gl3dcs`, with the door
+to .NET's runtime beside Fusion's) and `csharp-web/`, the three packages of Microsoft's
+that .NET publishes a game's C# for a browser with, which no .NET SDK carries whole. They are
+copied from the folder FROST_CSHARP_WEB_PACKAGES names (a NuGet folder that has them), with
+their licence in `licences/`. Its desktop players also open a game's C# that Fusion compiled to
+machine code (`fusion-native`), and `fusion/wasm2c` is the tool that export needs (docs/fusion-native.md):
+built here from WABT's source, the archive FROST_WABT names, with no library but the system's.
+The first archive is as it was without this: its `frost` says, of a
+game in C#, that this second download is the one that plays it (E0482). Then it proves the archive: unpacked somewhere
+else, with a PATH that has neither cargo nor emcc, every template is made into a game,
+tested, and exported to the web and the desktop, and each export must say that nothing
+was built. The car (fixtures/wheels, a 3D game with physics) is exported the same way,
+and must take the players for 3D physics. The packed models (fixtures/packed, whose pictures
+are KTX2 files) must be refused with the way on (E0554) while the players that read them
+are not there, fetch them when told to (from the folder the archives are in, not the
+network), and with them unpacked beside `frost` export with nothing built and nothing
+fetched; the same box with `[pictures] use = "plain"` must take the players every other
+game takes and ship no KTX2 file. With Chrome on the machine, one exported game, the car and the two games with
+KTX2 pictures are also played in it without a window, by each of the two web players, to
+the checksum `frost run` comes to, and so is a 3D game whose physics runs on threads, on a
+cross-origin isolated page by the threaded players and on one that is not by the plain ones.
+Every game of docs/examples/ is exported to the desktop and the web with nothing built (those
+in C# by the download with C#), and a game played over a network to the desktop
+(scripts/release_examples.py): a part no player has would refuse one of them (E0518).
+
+A release is a commit: a checkout with changes is refused before anything is built.
+The programs are built in folders of their own (target/release-build and
+target/players/release-*), with the paths of this machine taken out of them, and the
+script refuses to pack one that still names the home folder or the checkout. Every crate
+in it must have its licence's text: from its package, from another package of the same
+repository, or from scripts/licences/. The archive holds no time but the commit's and no
+user's name, so the same commit built in the same folder packs to the same bytes. Built
+in another folder, `frost` and the two web players are still the same bytes and the
+desktop player is not: the system's linker makes the 16-byte identifier of a program
+from the paths of what it links, and the program's own signature covers that.
+
+Nothing is uploaded. Publishing the archive is a maintainer's step.
+Tested on macOS arm64 only: the archive is for the system this runs on.
+"""
+
+import gzip
+import hashlib
+import http.server
+import io
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import tomllib
+from pathlib import Path
+
+import nameless as machine
+import release_csharp
+import release_examples
+import release_phones
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB_TARGET = "wasm32-unknown-emscripten"
+# Every part a game can use: `frost export` refuses a shipped player that lacks one (E0518).
+# `reader` is the scene reader, which a game that loads a large scene asks for; `screens` runs
+# screens compiled from TSX; `pixel`, `order` and `masks` draw pixel-perfect 2D, order in a
+# layer and a mask's cut; `terrain` a map's tiles by the cells round them (`[terrains]`);
+# `aseprite` an Aseprite file's name taken as an atlas's;
+# `lights2d` 2D lights, `shadows2d` their shadows, `normals2d` their normal maps; `specks` an emitter's specks;
+# `baked` a 3D game's baked light (`[render] baked`); `mirror` a 3D game's flat mirror (`[render] mirror`); `adapt` quality that steps through a game's tiers (`[tiers] adapt`); `timings` a window's frame times, for a build exported with `--timings`. `frost_cli`'s export/features_tests.rs holds this list to every
+# feature of `frost_player`, so a part added there and not here fails a test, not a maker.
+PARTS = "render,3d,script,physics,ogg,anim,ui,screens,fonts,pixel,order,masks,terrain,aseprite,lights2d,shadows2d,normals2d,specks,baked,mirror,adapt,reader,timings"
+# A 3D game with a [physics] table asks for 3D physics (Jolt) in place of 2D, so each player
+# comes twice: with 2D physics, which every other game takes, and with 3D (NAME3d, which
+# `frost export` takes for such a game). One player with both would make every 2D game's
+# download larger by Jolt. Measured at r197, with gzip for the web: gpu 0.90 MB, 1.35 with
+# both, 1.23 with 3D alone; gl 1.66, 2.10 (over the 2 MB of budgets.toml), 1.99; the macOS
+# desktop player 4.26 MB, 5.06 (over its 5 MB), 4.83. 3D navigation (Recast and Detour) comes
+# with 3D physics, which it needs: a 3D game with a [navigation] table takes these.
+PARTS3D = PARTS.replace("physics", "physics3d,nav3d")
+# A desktop player with every part also plays over a network (`net`, for a game with a [net]
+# table), as a phone's does; a browser has no UDP, and the lighter players leave it out.
+PLAYERS = [
+    # name, backend and sound first, the target when it is not this system
+    ("desktop", f"wgpu,audio,net,pads,{PARTS}", None),
+    ("gpu", f"webgpu,webaudio,fusion,{PARTS}", WEB_TARGET),
+    ("gl", f"wgpu,webaudio,fusion,{PARTS}", WEB_TARGET),
+    ("desktop3d", f"wgpu,audio,net,pads,{PARTS3D}", None),
+    ("gpu3d", f"webgpu,webaudio,fusion,{PARTS3D}", WEB_TARGET),
+    ("gl3d", f"wgpu,webaudio,fusion,{PARTS3D}", WEB_TARGET),
+]
+# A game that shows a KTX2 picture asks for their reader (`basis`: Basis Universal's transcoder
+# and Zstandard), so each player is built once more with it (NAME-ktx2, which `frost export`
+# takes for such a game): in every player it would make every game's download larger by about
+# 0.12 MB with gzip on the web and 0.32 MB on the desktop (DEPS.md). They are an archive of
+# their own (in the download they would make it half as large again), one folder, which
+# a file of the download's `players/` names with its sum.
+# Lighter players beside those with every part, each in a folder of its kind's name and what
+# it is (`gpu-lite`, `desktop3d-luau`): `frost export` takes, of the players that have every
+# part a game uses, the one with the fewest, so a game that uses less ships less. Chosen from
+# what the templates use (10 Dec 2026): `-lite` draws and nothing more (a game with no
+# scripts); `-luau` adds Luau, animation, specks and sound, all that six of the eight templates use
+# (and gamepads on a desktop); `3d-luau` adds 3D physics and the interface, for a 3D game
+# like Embers. A game that uses more takes the players above. No player for KTX2 pictures,
+# for C# or for a phone comes lighter.
+# Every one of them draws 3D (`3d`), as each did before the part was one, so that a 3D game
+# with no physics takes the player it took then; a 2D game exported from a checkout is built
+# without it.
+LITE = "render,3d"
+LUAU = "render,3d,script,anim,specks"
+LUAU3D = "render,3d,script,physics3d,anim,ui,specks"
+LIGHTER_PLAYERS = [
+    ("desktop-lite", f"wgpu,{LITE}", None),
+    ("gpu-lite", f"webgpu,{LITE}", WEB_TARGET),
+    ("gl-lite", f"wgpu,{LITE}", WEB_TARGET),
+    ("desktop-luau", f"wgpu,audio,pads,{LUAU}", None),
+    ("gpu-luau", f"webgpu,webaudio,{LUAU}", WEB_TARGET),
+    ("gl-luau", f"wgpu,webaudio,{LUAU}", WEB_TARGET),
+    ("desktop3d-luau", f"wgpu,audio,pads,{LUAU3D}", None),
+    ("gpu3d-luau", f"webgpu,webaudio,{LUAU3D}", WEB_TARGET),
+    ("gl3d-luau", f"wgpu,webaudio,{LUAU3D}", WEB_TARGET),
+]
+# A 3D game whose physics asks for threads (`[physics] threads`) also takes a threaded twin
+# of its web player (NAME-threads), which a cross-origin isolated page loads: built with
+# WebAssembly's atomics and Rust's standard library compiled again for them (`threaded`
+# below; `frost_cli`'s export/build.rs builds them the same way). Only the 3D players with
+# every part come threaded: a lighter 3D game on threads takes these.
+THREADED_PLAYERS = [
+    ("gpu3d-threads", f"webgpu,threads,webaudio,fusion,{PARTS3D}", WEB_TARGET),
+    ("gl3d-threads", f"wgpu,threads,webaudio,fusion,{PARTS3D}", WEB_TARGET),
+]
+LIGHTER = ("-lite", "-luau")
+KTX2 = "-ktx2"
+KTX2_PLAYERS = [(f"{name}{KTX2}", f"{features},basis", target) for name, features, target in PLAYERS]
+# The web players of the download with C# (`csharp_players`): each of the browser's players
+# above again with the door to a .NET runtime beside Fusion's (`gpucs`), and the same with no
+# Luau (`gpucs-noluau`, NO_LUAU), which a game whose scripts are all C# never runs and which
+# is 0.68 to 0.77 MB of each with gzip (16 Dec 2026): `frost export` takes, as for every
+# game, the one with the fewest parts that has what the game uses, so a game in C# alone
+# takes the one with no Luau and a game that mixes in Luau the other.
+NO_LUAU = "-noluau"
+
+
+def csharp_web(players):
+    """The players for C# in a browser made from `players`' web ones: name, features, target."""
+    made = []
+    for name, features, target in players:
+        if target == WEB_TARGET:
+            features = features.replace("fusion", "csweb,fusion")
+            made.append((f"{name}cs", features, target))
+            made.append((f"{name}cs{NO_LUAU}", ",".join(part for part in features.split(",") if part != "script"), target))
+    return made
+
+
+CSHARP_WEB_PLAYERS = csharp_web(PLAYERS)
+KTX2_CSHARP_WEB_PLAYERS = csharp_web(KTX2_PLAYERS)
+# The players for the iPhone simulator, an iPhone and Android, in the download itself.
+PHONE_PLAYERS = release_phones.players(PARTS)
+KTX2_FOLDER = "players-ktx2"
+KTX2_PIN = "ktx2.txt"
+# Where a release's files are fetched from, for `frost export --fetch`: the address goes
+# here when releases are public (`{version}` in it is the release's). Empty until then: a
+# release names no place, `frost` says so, and FROST_KTX2_PLAYERS_FROM names one.
+RELEASES = ""
+# The engine's models packed with meshopt, with KTX2 pictures: exported and played as the car is.
+PACKED = "packed"
+# The engine's 3D car, a 3D game with physics: exported and played as the templates are.
+CAR = "wheels"
+# How long the page of FIRST_PICTURE's game may go without an animation frame on a first visit,
+# until its first picture, in seconds (for every game played in Chrome, the longest until it
+# holds is said). Before a page built only what a frame draws with, building every pipeline at
+# once froze it for 3 to 16 s; after it, under 1.2 s. Embers, cold, at a load of 45 to 78 (11
+# Dec): 0.6 to 0.7 s after; before, 5.7 s on WebGPU and 3.6 s on WebGL2. Only a cold first visit
+# shows it: with Metal's shader cache warm the old page did not freeze, so the bound holds only
+# when FROST_COLD_CHROME names a browser whose GPU helper keeps a Metal cache of its own and
+# FROST_COLD_CACHE that cache's folder, which is emptied before the game is played (never the
+# everyday Chrome's). Without them the game is played warm, the gap is said, and nothing fails
+# for it.
+STILL = 2.5
+# The 3D template a stranger is most likely to try first in a browser, and the seconds its first
+# picture may take on a first visit (a fresh Chrome profile, nothing cached) from the page's start
+# until it is on screen (`frost.times.shown_ms`), by backend (None: said, not bounded). Embers
+# took 6.6 to 7.8 s on WebGPU before that change; after it, 3.5 to 3.6 s cold at a load of 45
+# to 78 and 1.9 s warm (11 Dec). On WebGL2, 5.0 to 5.9 s (up to 12 under load) before and 5.4
+# to 5.6 s cold after: too close to tell apart, so said and not bounded.
+FIRST_PICTURE = ("embers", {"gpu": 5.0, "gl": None})
+# What the proof server adds to the page it serves (not to the export): each time the longest
+# stretch so far without an animation frame grows, the page says it in its console, and once the
+# game's first picture is on screen, when (`frost.times.shown_ms`, in the page's own time).
+WATCH = (b'<script>(function () { var last = performance.now(), most = 0, told = false; function frame(now) {'
+         b' if (now - last > most) { most = now - last; console.log("proof: no frame for " + Math.round(most) + " ms"); }'
+         b' var times = window.frost && window.frost.times; if (!told && times && times.shown_ms != null) {'
+         b' told = true; console.log("proof: first picture at " + Math.round(times.shown_ms) + " ms"); }'
+         b' last = now; requestAnimationFrame(frame); } requestAnimationFrame(frame); })();</script>')
+# What `frost export --timings` says of the build it writes (crates/frost_cli/src/export.rs).
+TIMINGS = "this build shows its frame times over the game (`--timings` or `[export] timings`): a build to measure with, not one to ship."
+# The games of fixtures/csharp exported to the web from the download with C# and played in
+# Chrome: the web fixture (2D) and Embers (3D, on the players for 3D physics).
+WEB_SHARP = ("web", "embers")
+LICENCE_FILES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")
+
+
+def table(kind):
+    """The lines of one kind in scripts/licences/libraries.txt, each as its words after the
+    kind. `frost export` reads the same file for a player built from a checkout."""
+    lines = (ROOT / "scripts" / "licences" / "libraries.txt").read_text().splitlines()
+    rows = [line.split("#")[0].split() for line in lines]
+    return [row[1:] for row in rows if row and row[0] == kind]
+
+
+# Crates whose source is compiled into the programs by another crate's build, and so are
+# no `normal` dependency of anything: the Luau interpreter, built by mlua-sys.
+COMPILED_IN = tuple(row[0] for row in table("compiled"))
+# Licence texts kept in scripts/licences/ for the crates of a repository whose packages
+# carry none: the repository, and the folder its files are in.
+KEPT = {repository: folder for repository, folder in table("kept")}
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+README = """# Coldwave {version}
+
+A game engine for 2D and 3D: games are text, scripted in Luau (or C#, in the download
+whose name ends in `-csharp`), and test themselves. The editor is not in this download.
+Everything here is the command line, `frost`.
+
+First, put `frost` on your PATH, from inside this folder (add the line to your shell's
+profile to keep it; an agent's MCP server is started by the path `frost new` writes into
+the game's `.mcp.json`, so it does not need this):
+
+    export PATH="$PWD:$PATH"
+
+Then:
+
+    ./frost new mygame                    a game to start from (`./frost new --list` names the templates)
+    ./frost dev mygame/game.toml          play it, and change it while it runs
+    ./frost test mygame                   replay its recording to a checksum
+    ./frost export web mygame/game.toml --out site
+    ./frost export desktop mygame/game.toml --out build
+    ./frost reference                     small game-making core and page index
+    ./frost reference sound.play          one call
+    ./frost reference --search camera     find entries by words
+    ./frost reference --all               the whole reference, as text
+    ./frost help                          the commands a game is made with; --all, every one
+
+Keep this folder together: `frost` reads `players/` and `templates/` from beside itself.
+Exporting copies the players that are here and compiles nothing. They hold every part
+of the engine, each twice: with 2D physics, and with 3D physics (`desktop3d`, `gpu3d`,
+`gl3d`), which a 3D game with physics is exported with. A game that shows KTX2 pictures
+is exported with players that read them, which are a download of their own
+(`players/ktx2.txt` names it): unpack it here, beside `frost`; or set
+FROST_KTX2_PLAYERS_FROM to the folder or the address that holds it, and
+`frost export ... --fetch` gets it once into frost's cache. `--slim` builds one with only
+what the game uses, and needs a checkout of the source, Rust and, for the web, the
+Emscripten SDK.
+
+This build is for {system}. It is not signed. macOS marks every file a browser
+downloads and refuses to start an unsigned program that has the mark ("cannot be
+opened because the developer cannot be verified"). Take the mark off the whole folder
+once, from inside it:
+
+    xattr -dr com.apple.quarantine .
+
+That covers `frost` and the player an export copies into your game. A game you export
+and give to someone else gets the mark again when they download it, and they need the
+same command on the folder you gave them.
+
+`SHA256SUMS` lists every file here: `shasum -a 256 -c SHA256SUMS` says whether the
+folder is what was packed.
+
+Coldwave is licensed under the Coldwave License (`LICENSE`, and `NOTICE`): free for any
+game, commercial included. `licences/` holds the licence of every library built into it;
+`frost export` writes the engine's licence and those of the libraries in a game's player
+into the game's `licences.txt`. `CHANGES.md` says what each revision changed
+for a game written with an older one.
+"""
+
+
+CSHARP_README = """
+## C#
+
+This is the download with C#: a game's scripts may be C# files (`main.cs`) as well as
+Luau. `frost` compiles them with the .NET SDK on this machine, version 10 or later, and
+runs them in the .NET runtime inside itself; it fetches nothing. Without the SDK, a game
+in C# says so (E0310) and a game in Luau plays as in the other download. `csharp.md`
+here is the whole of it: a script, the API with Luau's beside it, and how a game is
+debugged (`frost dap`, with netcoredbg).
+
+`frost export web` of a game in C# puts .NET's runtime for a browser beside the player, and
+the page runs the game's C# in it. Everything that reads is here: `csharp-web/`, Microsoft's
+packages of .NET {dotnet}, and the players in `players/gpucs` and its kin. So with a .NET SDK
+whose runtime is that version (`dotnet --list-runtimes`) nothing is fetched; an SDK of
+another version wants its own packages, which the export names (E0311) and `--fetch` gets
+once from nuget.org. The page needs Safari 18.4, Chrome or Edge 137, or Firefox 131.
+"""
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def run(args, **more):
+    """Runs a command and returns what it printed; ends the script when it fails."""
+    done = subprocess.run(args, capture_output=True, text=True, **more)
+    if done.returncode != 0:
+        sys.exit(f"scripts/release: `{' '.join(map(str, args))}` failed:\n{done.stdout}{done.stderr}")
+    return done.stdout
+
+
+def system():
+    machine = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "AMD64": "x64"}.get(platform.machine())
+    name = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(platform.system())
+    if not machine or not name:
+        sys.exit(f"scripts/release: no name for {platform.system()} {platform.machine()}")
+    return f"{name}-{machine}"
+
+
+def clean():
+    """Ends the script when the checkout is not exactly a commit."""
+    if run(["git", "status", "--porcelain"], cwd=ROOT).strip():
+        sys.exit("scripts/release: the checkout has changes that are not committed; a release is a commit")
+
+
+def given_away():
+    """The environment the programs are built in: `frost` is told to keep no checkout
+    (`FROST_RELEASE`), and the compiler to write this machine's folders as short names, so
+    no program carries the name of whoever built it."""
+    cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    remap = [f"{ROOT}=coldwave", f"{cargo_home}=cargo", f"{Path.home()}=home"]
+    flags = " ".join(f"--remap-path-prefix={pair}" for pair in remap)
+    return {**os.environ, "FROST_RELEASE": "1", "RUSTFLAGS": flags, "CARGO_INCREMENTAL": "0",
+            # The C sources `cc` compiles: the same names for the same reason.
+            "CFLAGS": " ".join(f"-ffile-prefix-map={pair}" for pair in remap),
+            "CXXFLAGS": " ".join(f"-ffile-prefix-map={pair}" for pair in remap)}
+
+
+def nameless(files):
+    """Ends the script when a program, or a file under a folder, still names this machine's
+    folders or its user (scripts/nameless.py): the programs built and what the proof exports."""
+    found, why = machine.named(files, ROOT)
+    if found:
+        sys.exit("scripts/release: these must not leave this machine:\n" + "\n".join(found))
+    if why and not getattr(nameless, "said", False):
+        nameless.said = True
+        say(f"  {why}")
+
+
+def build(target_dir, csharp=False):
+    """Builds `frost` and returns the program, its version words and its source number;
+    with `csharp`, with the `dotnet` feature, in a folder of its own."""
+    say("building frost (release)" + (" with C#" if csharp else ""))
+    built = target_dir / ("release-build-csharp" if csharp else "release-build")
+    features = ["--features", "dotnet"] if csharp else []
+    run(["cargo", "build", "-q", "--release", "--locked", "-p", "frost_cli", *features, "--target-dir", str(built)],
+        cwd=ROOT, env=given_away())
+    exe = ".exe" if platform.system() == "Windows" else ""
+    frost = built / "release" / f"frost{exe}"
+    # `frost 0.0.1 r59 (commit 0502bda95149, source 314accc5e6f13a62)`
+    said = run([frost, "--version"]).strip()
+    words = said.replace("(", " ").replace(")", " ").replace(",", " ").split()
+    version = "-".join(words[1:3])
+    source = words[words.index("source") + 1]
+    if "+" in words[words.index("commit") + 1]:
+        sys.exit(f"scripts/release: `{said}` was built from changes that are not committed")
+    return frost, version, source, said
+
+
+def built_in(name):
+    """The name a player's build folder ends in: one for each kind, since a player for 3D
+    physics, with KTX2 pictures or with fewer parts is built where its kind's first is (the rest
+    is the same)."""
+    for end in (KTX2, *LIGHTER):
+        name = name.removesuffix(end)
+    return name.removesuffix("3d")
+
+
+def profile(features):
+    """The Cargo profile a player of `features` is built with, as `frost export` chooses it
+    (crates/frost_cli/src/export.rs, `profile`): `ship`, or `ship-abort` for one with no Luau."""
+    return "ship" if "script" in features.split(",") else "ship-abort"
+
+
+def threaded(features):
+    """What a threaded web player (`threads` among its features) is built with besides: the
+    arguments and the variables. Rust's standard library compiled again with WebAssembly's
+    atomics, on the pinned toolchain, which allows it with RUSTC_BOOTSTRAP (the maintainers'
+    word, 11 Dec 2026), for these players alone."""
+    if "threads" not in features.split(","):
+        return [], {}
+    flags = f"{given_away()['RUSTFLAGS']} -Ctarget-feature=+atomics,+bulk-memory"
+    # Luau's C++ with -pthread too: Luau's flags from .cargo/config.toml, said again with it,
+    # since this variable takes the place of the file's (and Luau is built again for it).
+    config = tomllib.loads((ROOT / ".cargo" / "config.toml").read_text())
+    luau = config["env"]["LUAU_CXXFLAGS"]
+    panic = "panic_unwind" if profile(features) == "ship" else "panic_abort"
+    return [f"-Zbuild-std=std,{panic}"], {"RUSTC_BOOTSTRAP": "1", "RUSTFLAGS": flags,
+                                               "LUAU_CXXFLAGS": f"{luau} -pthread"}
+
+
+def players(folder, target_dir, source, web, which=None):
+    """Builds each player of `which` (default: those with every part) and writes `source.txt`."""
+    lines = [source]
+    exe = ".exe" if platform.system() == "Windows" else ""
+    for name, features, target in which or PLAYERS:
+        if target and not web:
+            continue
+        say(f"building the {name} player ({features})")
+        built = target_dir / "players" / f"release-{built_in(name)}"
+        args = ["cargo", "build", "-q", "-p", "frost_player", "--profile", profile(features), "--target-dir", str(built)]
+        args += ["--locked", "--no-default-features", "--features", features]
+        args += ["--target", target] if target else []
+        run(args + threaded(features)[0], cwd=ROOT, env={**given_away(), **threaded(features)[1]})
+        made = built / target / profile(features) if target else built / profile(features)
+        files = ["frost_player.js", "frost_player.wasm"] if target else [f"frost_player{exe}"]
+        (folder / name).mkdir(parents=True)
+        nameless([made / file for file in files])
+        for file in files:
+            shutil.copy2(made / file, folder / name / file)
+        lines.append(f"{name} {features}")
+    (folder / "source.txt").write_text("\n".join(lines) + "\n")
+
+
+def csharp_players(folder, target_dir, web, which=None):
+    """Builds the desktop players again with C# compiled ahead of time (`csharp`) and the door
+    to a game's C# as Fusion's machine code (`fusion-native`), into the download with C#'s
+    `players/`, and says so in its `source.txt`: what `frost export desktop` of a game in C#
+    copies, whichever of the two its C# was compiled by. The web players run Fusion modules without .NET, and
+    stay; with `web`, the players for C# in a browser made from them (`csharp_web`: with the
+    door to a .NET runtime beside Fusion's, and that with no Luau) go into folders of their
+    own (`gpucs`, `gpucs-noluau`): what `frost export web` copies for a game in C# that .NET
+    runs in the page, for a mixed game (Fusion's module beside .NET) and for a Fusion module
+    that asks the engine, which that door's calls answer."""
+    exe = ".exe" if platform.system() == "Windows" else ""
+    lines = (folder / "source.txt").read_text().splitlines()
+    for name, features, target in csharp_web(which or PLAYERS) if web else []:
+        say(f"building the {name} player ({features})")
+        built = target_dir / "players" / f"release-{built_in(name.removesuffix(NO_LUAU).removesuffix('cs'))}-csharp"
+        args = ["cargo", "build", "-q", "-p", "frost_player", "--profile", profile(features), "--target-dir", str(built)]
+        args += ["--locked", "--no-default-features", "--features", features, "--target", target]
+        run(args, cwd=ROOT, env=given_away())
+        files = [built / target / profile(features) / file for file in ("frost_player.js", "frost_player.wasm")]
+        nameless(files)
+        (folder / name).mkdir(parents=True)
+        for file in files:
+            shutil.copy2(file, folder / name / file.name)
+        lines.append(f"{name} {features}")
+    for name, features, target in which or PLAYERS:
+        if target:
+            continue
+        features = f"{features},csharp,fusion-native"
+        say(f"building the {name} player with C# ({features})")
+        built = target_dir / "players" / f"release-{built_in(name)}-csharp"
+        args = ["cargo", "build", "-q", "-p", "frost_player", "--profile", profile(features), "--target-dir", str(built)]
+        args += ["--locked", "--no-default-features", "--features", features]
+        run(args, cwd=ROOT, env=given_away())
+        made = built / profile(features) / f"frost_player{exe}"
+        nameless([made])
+        shutil.copy2(made, folder / name / f"frost_player{exe}")
+        lines = [f"{name} {features}" if line.split(" ")[0] == name else line for line in lines]
+    (folder / "source.txt").write_text("\n".join(lines) + "\n")
+
+
+def ktx2_players(home, name, version, target_dir, source, web, csharp=False):
+    """Builds the players with the reader of KTX2 pictures (with `csharp`, the desktop ones
+    also with C# compiled ahead of time) into NAME-players-ktx2/players-ktx2 beside the
+    download at `home`, each with the list of its libraries, whose texts are the
+    download's; packs that folder; and writes into the download's `players/` the file
+    that names the archive, its sum and where it is fetched from. Returns the archive."""
+    out = home.parent / f"{name}-{KTX2_FOLDER}"
+    if out.exists():
+        shutil.rmtree(out)
+    folder = out / KTX2_FOLDER
+    players(folder, target_dir, source, web, KTX2_PLAYERS)
+    if csharp:
+        csharp_players(folder, target_dir, web, KTX2_PLAYERS)
+    player_licences(folder, home / "licences")
+    archive = home.parent / f"{out.name}.tar.gz"
+    digest = pack(folder, archive, {"frost_player", "frost_player.exe"})
+    pin = [archive.name, digest] + ([RELEASES.format(version=version)] if RELEASES else [])
+    (home / "players" / KTX2_PIN).write_text("\n".join(pin) + "\n")
+    return archive
+
+
+def car(scratch, name=CAR):
+    """Copies the car fixture (or the fixture `name`), as git has it, into `scratch`; returns
+    its project file."""
+    tracked = run(["git", "ls-files", "-z", f"fixtures/{name}"], cwd=ROOT).split("\0")
+    for file in filter(None, tracked):
+        to = scratch / f"game-{name}" / Path(file).relative_to(f"fixtures/{name}")
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / file, to)
+    return scratch / f"game-{name}" / "game.toml"
+
+
+def templates(folder):
+    """Copies each fixture that is a template, as git has it: nothing a tool left there."""
+    names = []
+    for mark in sorted((ROOT / "fixtures").glob("*/template.toml")):
+        name = mark.parent.name
+        tracked = run(["git", "ls-files", "-z", f"fixtures/{name}"], cwd=ROOT).split("\0")
+        for file in filter(None, tracked):
+            to = folder / Path(file).relative_to("fixtures")
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / file, to)
+        names.append(name)
+    return names
+
+
+def licence_files(home):
+    return [f for f in sorted(home.iterdir()) if f.is_file() and f.name.upper().startswith(LICENCE_FILES)]
+
+
+def repository(package):
+    """A package's repository as `host/owner/name`, in small letters."""
+    address = (package.get("repository") or "").lower().split("://")[-1]
+    return "/".join(address.removesuffix("/").removesuffix(".git").split("/")[:3])
+
+
+def in_player(features, target):
+    """What a player of these features for this target (None: this system) is built
+    from: its crates, as `(name, version)`, and the features of each of the engine's own.
+    The crates are the ones linked into it: `normal` edges without procedural macros,
+    which only run while it compiles, and the crates a build script compiles in."""
+    crates, own = set(), {}
+    for edges, wanted in (("normal,no-proc-macro", None), ("normal,build,no-proc-macro", COMPILED_IN)):
+        tree = run(
+            ["cargo", "tree", "-q", "--locked", "-e", edges, "--prefix", "none", "-f", "{p}\t{f}", "-p", "frost_player",
+             "--no-default-features", "--features", features, *(["--target", target] if target else [])],
+            cwd=ROOT,
+        )
+        for line in tree.splitlines():
+            package, _, has = line.removesuffix(" (*)").partition("\t")
+            words = package.split()
+            if len(words) < 2 or not words[1].startswith("v"):
+                continue
+            if len(words) > 2 and words[2].startswith("(") and "://" not in words[2]:
+                own[words[0]] = has.strip().split(",")  # a crate of this checkout: its path follows (a git crate's address is not one)
+            elif wanted is None or words[0] in wanted:
+                crates.add((words[0], words[1][1:]))
+    return crates, own
+
+
+def player_licences(folder, texts):
+    """Writes beside each player of `folder` (as its source.txt lists them) the libraries
+    in it, one a line: the names of their folders in `texts`, the download's licences/.
+    `frost export` writes a game's licences.txt from that list and those folders. Ends the
+    script when a library of a player has no folder there."""
+    every = PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS + KTX2_PLAYERS + PHONE_PLAYERS
+    targets = {name: target for name, _, target in every + CSHARP_WEB_PLAYERS + KTX2_CSHARP_WEB_PLAYERS}
+    for line in (folder / "source.txt").read_text().splitlines()[1:]:
+        name, features = line.split()
+        crates, own = in_player(features, targets[name])
+        listed = {f"{crate}-{version}" for crate, version in crates}
+        for kept, crate, feature, *_ in table("vendored"):
+            has = crate in own and (feature == "-" or feature in own[crate])
+            if has and (ROOT / "crates" / crate / kept).is_dir():
+                listed.add(f"{kept}-in-{crate}")
+        missing = [library for library in sorted(listed) if not (texts / library).is_dir()]
+        if missing:
+            sys.exit(f"scripts/release: the {name} player has libraries with no folder in licences/: {', '.join(missing)}")
+        (folder / name / "licences.txt").write_text("\n".join(sorted(listed)) + "\n")
+
+
+def licences(folder, web, dotnet=False):
+    """The licence texts of every crate built into `frost` or a player, and of the C
+    libraries kept in this checkout; with `dotnet`, of the crates the `frost` with C# has
+    besides (its `dotnet` feature's, `wasmprinter` among them), added to a folder that has
+    the others already. A crate's are the files in its package; or, when it
+    has none, those of another package of the same repository; or those kept for that
+    repository in scripts/licences/. Ends the script when a crate has none of the three."""
+    asked = ["--features", "frost_cli/dotnet"] if dotnet else []
+    every = json.loads(run(["cargo", "metadata", "--format-version", "1", "--locked", *asked], cwd=ROOT))["packages"]
+    packages = {(p["name"], p["version"]): p for p in every}
+    listed = set()
+    # Each player's own crates: its features are not all among the defaults read below.
+    for _, features, target in PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS + KTX2_PLAYERS + PHONE_PLAYERS:
+        if web or target != WEB_TARGET:
+            listed |= in_player(f"{features},csharp,fusion-native" if not target else features, target)[0]
+    for extra in ([], ["--target", WEB_TARGET]):
+        for edges, wanted in (("normal", None), ("normal,build", COMPILED_IN)):
+            tree = run(
+                ["cargo", "tree", "-q", "-e", edges, "--prefix", "none", "-p", "frost_cli",
+                 *(["--features", "dotnet"] if dotnet else ["-p", "frost_player"]), *extra],
+                cwd=ROOT,
+            )
+            for line in tree.splitlines():
+                words = line.split()
+                if len(words) >= 2 and words[1].startswith("v") and (wanted is None or words[0] in wanted):
+                    listed.add((words[0], words[1][1:]))
+    missing = [name for name in COMPILED_IN if not any(name == had for had, _ in listed)]
+    if missing:
+        sys.exit(f"scripts/release: {missing[0]} is no longer in the tree; correct COMPILED_IN")
+    bare = []
+    for name, version in sorted(listed):
+        package = packages.get((name, version))
+        if package is None or package["source"] is None:
+            continue  # the engine's own crates: the two licences at the top are theirs
+        found, where = licence_files(Path(package["manifest_path"]).parent), "its package"
+        if not found:
+            # Another crate of the same repository that is built in too, the newest first.
+            same = [p for key, p in sorted(packages.items(), reverse=True)
+                    if key in listed and repository(p) == repository(package) and repository(p)]
+            for other in same:
+                found = licence_files(Path(other["manifest_path"]).parent)
+                if found:
+                    where = f"the package {other['name']} {other['version']}, of the same repository"
+                    break
+        if not found and repository(package) in KEPT:
+            kept = ROOT / "scripts" / "licences" / KEPT[repository(package)]
+            found, where = licence_files(kept), f"scripts/licences/{kept.name}, copied from its repository"
+        to = folder / f"{name}-{version}"
+        if to.exists():
+            continue  # the download with C# adds to the plain one's texts
+        to.mkdir(parents=True)
+        about = f"{name} {version}\nlicence: {package.get('license') or 'see the files here'}\n"
+        about += f"source: {package.get('repository') or 'crates.io'}\nthe files here are from: {where}\n"
+        (to / "licence.txt").write_text(about)
+        for file in found:
+            shutil.copyfile(file, to / file.name)
+        if not found:
+            bare.append(f"{name} {version} ({package.get('license')}, {package.get('repository')})")
+    if bare:
+        sys.exit("scripts/release: these crates are built in and have no licence text; see scripts/licences/README.md:\n  "
+                 + "\n  ".join(bare))
+    # Sources kept in the checkout, each with its licence beside it and a line of
+    # scripts/licences/libraries.txt that says which programs it is built into.
+    named = {(kept, crate): " ".join(name) for kept, crate, _, *name in table("vendored")}
+    # And what `frost export` compiles into a game's own library (Fusion's machine code).
+    named.update({(kept, crate): " ".join(name) for kept, crate, *name in table("game")})
+    for kept in sorted(ROOT.glob("crates/*/*/LICENSE*")):
+        library, crate = kept.parent.name, kept.parent.parent.name
+        if (library, crate) not in named:
+            sys.exit(f"scripts/release: crates/{crate}/{library} has a licence and no `vendored` or `game` line in "
+                     "scripts/licences/libraries.txt, which says which players it is built into")
+        to = folder / f"{library}-in-{crate}"
+        to.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(kept, to / kept.name)
+        (to / "licence.txt").write_text(named[(library, crate)] + "\n")
+
+
+def sums(folder):
+    """Writes SHA256SUMS: every file of the folder, in the form `shasum -c` reads."""
+    files = sorted(f for f in folder.rglob("*") if f.is_file())
+    lines = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(folder).as_posix()}" for f in files]
+    (folder / "SHA256SUMS").write_text("\n".join(lines) + "\n")
+
+
+def pack(folder, archive, programs):
+    """Packs the folder so that the same files give the same bytes: in name order, with
+    the commit's time on everything, no user, and two modes (a program or not)."""
+    when = int(run(["git", "log", "-1", "--format=%ct"], cwd=ROOT).strip())
+
+    def plain(entry):
+        entry.uid = entry.gid = 0
+        entry.uname = entry.gname = ""
+        entry.mtime = when
+        runs = entry.isdir() or Path(entry.name).name in programs
+        entry.mode = 0o755 if runs else 0o644
+        return entry
+
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for path in [folder, *sorted(folder.rglob("*"))]:
+            tar.add(path, arcname=(Path(folder.name) / path.relative_to(folder)).as_posix(), recursive=False, filter=plain)
+    with open(archive, "wb") as out, gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=9, mtime=0) as zipped:
+        zipped.write(packed.getvalue())
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    Path(f"{archive}.sha256").write_text(f"{digest}  {archive.name}\n")
+    return digest
+
+
+def cold_browser():
+    """The browser and Metal cache folder for a cold first visit (FROST_COLD_CHROME and
+    FROST_COLD_CACHE), or None: both must be there, and the folder must be one of this user's
+    caches that is not the everyday Chrome's."""
+    chrome, cache = os.environ.get("FROST_COLD_CHROME"), os.environ.get("FROST_COLD_CACHE")
+    if not (chrome and cache and Path(chrome).is_file()):
+        return None
+    cache = Path(cache)
+    caches = subprocess.run(["getconf", "DARWIN_USER_CACHE_DIR"], capture_output=True, text=True).stdout.strip()
+    if not caches or cache.parent != Path(caches) or cache.name.lower().startswith("com.google.chrome"):
+        sys.exit(f"scripts/release: FROST_COLD_CACHE must be a cold browser's own folder in {caches or 'the user caches'}: {cache}")
+    return chrome, cache
+
+
+def played(frost, game, scratch, env, name, said=(), isolated=None, first_within=None, cold=None):
+    """Plays one exported game in Chrome with no window, by each web player, and ends
+    the script unless both hold at the checksum `frost run` comes to. Says so and does
+    nothing on a machine without Chrome. The export must say each of `said`. Gives back
+    what the export said, for the proof of its licences ([`licensed`]). With `isolated`
+    (a 3D game whose physics asks for threads), the page is served with the two headers that
+    isolate it (True) or without them (False), and must fetch its backend's threaded twin
+    (`gpu-threads/`) or its plain player (`gpu/`), and not the other. Says, on each backend,
+    the longest stretch the page went with no animation frame (WATCH). With `first_within` (a
+    bound by backend, None for none), each backend first gets a first visit, not held, timed
+    from the page's start to the game's first picture on screen, which ends the script past
+    its bound; with `cold` too (cold_browser's browser and cache folder), that visit is in that browser with its
+    Metal cache emptied, and ends the script when the page went longer than STILL with no frame
+    before its first picture."""
+    steps = 120
+    out = scratch / f"out-played-{name}"
+    done = subprocess.run([frost, "export", "web", "--verbose", str(game), "--out", str(out), "--recording"],
+                          capture_output=True, text=True, env=env, cwd=scratch)
+    missing = [words for words in said if words not in done.stderr]
+    if done.returncode != 0 or missing:
+        sys.exit(f"scripts/release: exporting {name} to the web" + (f" did not say `{missing[0]}`" if missing else "")
+                 + f":\n{done.stdout}{done.stderr}")
+    if not Path(CHROME).is_file():
+        say("  NOT played in a browser: Chrome is not at " + CHROME)
+        return done.stderr
+    ran = run([frost, "run", "--headless", "--steps", str(steps), str(game)], env=env, cwd=scratch)
+    checksum = next(line.split()[-1] for line in ran.splitlines() if line.startswith("world checksum"))
+    wanted = f"holding at step {steps} checksum {checksum}"
+
+    fetched, first, still = [], {}, {}
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **more):
+            super().__init__(*args, directory=str(out), **more)
+
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            path = self.path.split("?")[0].lstrip("/")
+            fetched.append(path)
+            if path not in ("", "index.html"):
+                return super().do_GET()
+            page = (out / "index.html").read_bytes()
+            page = page.replace(b'<meta charset="utf-8">', b'<meta charset="utf-8">' + WATCH, 1)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            self.wfile.write(page)
+
+        def end_headers(self):
+            if isolated:
+                self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+                self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+            super().end_headers()
+
+    # The page fetches every file of the game at once: a queue of 5 connections (Python's
+    # default) refused some of them on a busy machine, and the page stopped on "Failed to
+    # fetch" with nothing played, which read as a player that never came to the checksum.
+    class Server(http.server.ThreadingHTTPServer):
+        request_queue_size = 128
+
+    server = Server(("127.0.0.1", 0), Quiet)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def opened(query, log, until, browser=CHROME):
+        """Opens the page with `query` in Chrome without a window and a fresh profile, its
+        console in `log`, until a line has `until` or 60 s have gone; gives back the seconds
+        from the page's start to the game's first picture on screen (None if none came), and
+        the longest stretch with no frame."""
+        with open(log, "w") as said:
+            chrome = subprocess.Popen(
+                [browser, "--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+                 "--enable-logging=stderr", "--v=0", f"--user-data-dir={log.with_suffix('')}",
+                 f"http://127.0.0.1:{server.server_address[1]}/?{query}"],
+                stdout=subprocess.DEVNULL, stderr=said)
+            try:
+                began = time.time()
+                while time.time() < began + 60 and until not in log.read_text(errors="replace"):
+                    time.sleep(0.25)
+            finally:
+                chrome.terminate()
+                chrome.wait()
+        text = log.read_text(errors="replace")
+        gaps = re.findall(r"proof: no frame for (\d+) ms", text)
+        if not gaps:
+            sys.exit(f"scripts/release: the page of {name} drew no animation frame ({log.name})")
+        pictured = re.search(r"proof: first picture at (\d+) ms", text)
+        return pictured and int(pictured.group(1)) / 1000, int(gaps[-1]) / 1000
+
+    try:
+        for backend in ("gpu", "gl"):
+            # A first visit, timed: from the page's start to the game's first picture on screen,
+            # with nothing held (a held page shows its first picture only at the step it holds).
+            # A busy machine alone rarely breaks a bound twice: a visit that breaks one is made
+            # once more, as cold, and the release ends only when both did.
+            if first_within is not None:
+                bound, tries = first_within.get(backend), []
+                for attempt in (1, 2):
+                    if cold:
+                        shutil.rmtree(cold[1], ignore_errors=True)
+                    visit = scratch / f"chrome-{name}-{backend}-first{attempt}.log"
+                    pictured, gap = opened(f"backend={backend}", visit, "proof: first picture at",
+                                           browser=cold[0] if cold else CHROME)
+                    broke = []
+                    if cold and gap > STILL:
+                        broke.append(f"{gap:.1f} s with no frame before its first picture, past {STILL} s")
+                    if pictured is None or (bound and pictured > bound):
+                        broke.append("no first picture in 60 s" if pictured is None
+                                     else f"its first picture after {pictured:.1f} s, past {bound} s")
+                    tries.append((pictured, gap, broke))
+                    if not broke:
+                        break
+                    say(f"  {name}'s first visit on the {backend} player, try {attempt}: " + "; ".join(broke))
+                if tries[-1][2]:
+                    sys.exit(f"scripts/release: {name}'s first visit on the {backend} player broke its bounds twice"
+                             f"{', cold' if cold else ''}: " + " | ".join("; ".join(broke) for _, _, broke in tries))
+                first[backend] = tries[-1][:2]
+            fetched.clear()
+            log = scratch / f"chrome-{name}-{backend}.log"
+            _, still[backend] = opened(f"backend={backend}&hold={steps}", log, wanted)
+            if wanted not in log.read_text(errors="replace"):
+                held = [line for line in log.read_text(errors="replace").splitlines()
+                        if "frost_player" in line or "Uncaught" in line]
+                sys.exit(f"scripts/release: the {backend} player did not come to `{wanted}` in Chrome:\n" + "\n".join(held[-5:]))
+            took = {folder: f"{folder}/frost_player.wasm" in fetched for folder in (backend, f"{backend}-threads")}
+            if isolated is not None and took != {backend: not isolated, f"{backend}-threads": isolated}:
+                sys.exit(f"scripts/release: the page of {name}, {'' if isolated else 'not '}isolated, fetched "
+                         f"{sorted(file for file in fetched if file.endswith('.wasm'))}")
+    finally:
+        server.shutdown()
+    on = {None: "", True: ", the threaded twins on an isolated page", False: ", the plain players on a page not isolated"}
+    say(f"  played {name} in Chrome with the gpu and the gl player{on[isolated]}: step {steps}, checksum {checksum}, as `frost run`;"
+        f" no frame for at most {still['gpu']:.1f} s (gpu), {still['gl']:.1f} s (gl)")
+    if first_within is not None:
+        say(f"  {name}'s first visit{' (cold: Metal cache emptied)' if cold else ' (NOT cold, gap bound off)'}: "
+            + ", ".join(f"{kind}: first picture after {first[kind][0]:.1f} s"
+                        + (f" (within {first_within[kind]} s)" if first_within.get(kind) else "")
+                        + f", no frame for at most {first[kind][1]:.1f} s" + (f" (within {STILL} s)" if cold else "")
+                        for kind in ("gpu", "gl")))
+    return done.stderr
+
+
+# What the compilers build into a player besides its crates, which an export lists after
+# them (`runtimes` in crates/frost_cli/src/export/licences.rs), by target.
+BUILT_IN = {
+    "desktop": ["The Rust standard library"],
+    "web": ["The Rust standard library", "Emscripten's runtime", "musl, Emscripten's C library",
+            "libc++ and libc++abi (LLVM)"],
+}
+
+
+def as_exported(player):
+    """The bytes of `player` (a file in the download) as an export writes it: a WebAssembly
+    module with wasm-bindgen's notes for its own tool left out (crates/frost_cli/src/export/
+    unused.rs, `__wasm_bindgen*` custom sections), anything else as it is."""
+    module = player.read_bytes()
+    if player.suffix != ".wasm" or module[:4] != b"\0asm":
+        return module
+
+    def number(at):
+        value = shift = 0
+        while at < len(module):
+            byte = module[at]
+            value, shift, at = value | (byte & 0x7F) << shift, shift + 7, at + 1
+            if byte < 0x80:
+                return value, at
+        return None
+
+    kept, at = bytearray(module[:8]), 8
+    while at < len(module):
+        sized = number(at + 1)
+        if not sized or sized[0] + sized[1] > len(module):
+            return module
+        size, after = sized
+        end = after + size
+        named = number(after) if module[at] == 0 else None
+        if not (named and module[named[1]:named[1] + named[0]].startswith(b"__wasm_bindgen")):
+            kept += module[at:end]
+        at = end
+    return bytes(kept)
+
+
+def taken(said):
+    """The players an export took, from what it said: each kind's folder (`gpu-luau`)."""
+    return dict(re.findall(r"using the (\w+) player[^\n]*nothing is built \(([\w-]+), with ", said))
+
+
+# How each target's export names .NET's runtime, when a game's C# carries it.
+DOTNET_LINE = {"desktop": "\n.NET's runtime\n", "web": "\n.NET runtime for a browser "}
+
+
+def licensed(home, out, said, target, three=None, dotnet=False):
+    """The one check of every export's licences.txt in a release proof. Ends the script
+    unless the export in `out` lists, by count and by name: the libraries of the players it
+    says it took (`said`, read by [`taken`]), what the compilers build into them (BUILT_IN),
+    .NET's runtime when the game's C# carries it (`dotnet`), and each library its own code
+    carries, which its entry says is "not in the player" (musl's maths, wasm2c, simde, ...).
+    Jolt is listed exactly when a player for 3D was taken (`three`: which one must be, or
+    None), and KTX2's libraries exactly when a player that reads KTX2 pictures was."""
+    file = out / "licences.txt"
+    text = file.read_text() if file.is_file() else ""
+    took = taken(said)
+    if not took:
+        sys.exit(f"scripts/release: the export into {out} did not say which players it took")
+    wanted = set()
+    for name in took.values():
+        folder = home / (KTX2_FOLDER if KTX2 in name else "players") / name
+        wanted |= set((folder / "licences.txt").read_text().split())
+    built = BUILT_IN[target]
+    own = text.count("\n  not in the player: ")
+    end = any("3d" in name for name in took.values())
+    fits = f"\n{len(wanted) + len(built) + int(dotnet) + own} libraries\n" in text
+    fits = fits and ("\nJolt Physics\n" in text) == end and three in (None, end)
+    fits = fits and all(f"\n{name}\n" in text for name in built)
+    fits = fits and (DOTNET_LINE[target] in text) == dotnet
+    fits = fits and ("\nBasis Universal and Zstandard\n" in text) == any(KTX2 in name for name in took.values())
+    if not fits:
+        sys.exit(f"scripts/release: {file} does not list the libraries of the {target} players it took ({', '.join(took.values())}), with what the game carries")
+
+
+def sealed(frost, out, env):
+    """The files the sealed pack of the export in `out` holds (`game/game.pack`, which every
+    export writes unless told `--files loose`), by name, as `frost pack list` says them: it
+    names what a pack holds and never opens one, as a player ships it. Ends the script when the
+    export has no pack."""
+    pack = out / "game" / "game.pack"
+    if not pack.is_file():
+        sys.exit(f"scripts/release: the export into {out} is not sealed: it has no game/game.pack")
+    listed = run([frost, "pack", "list", str(pack)], env=env)
+    # A line is a file's name and its size: `art/crate.ktx2      1,147`.
+    lines = (line.rsplit(None, 1) for line in listed.splitlines())
+    return [words[0].strip() for words in lines if len(words) == 2 and re.fullmatch(r"\d[\d,]*", words[1])]
+
+
+def prove_ktx2(home, frost, scratch, env, web, archive):
+    """The games of fixtures/packed, with the released `frost` and nothing built: refused
+    with the ways on (E0554) while the players that read KTX2 pictures are nowhere; fetched
+    once into the cache from the folder `archive` is in when told to, and found there
+    after; and, with the archive unpacked beside `frost`, exported with those players and
+    nothing fetched. The box that asks for plain pictures takes the players every other
+    game takes and ships no KTX2 file. Returns the two games to play in a browser."""
+    packed = car(scratch, PACKED)
+    tested = run([frost, "test", str(packed.parent)], env=env, cwd=scratch)
+    if "all passed" not in tested:
+        sys.exit(f"scripts/release: the packed models do not pass with the released frost:\n{tested}")
+
+    def exported(project, target, more=(), cache="ktx2-cache", named=True, end=""):
+        out = scratch / f"out-{PACKED}-{Path(project).stem}-{target}{end}"
+        if out.exists():
+            shutil.rmtree(out)
+        told = dict(env, FROST_CACHE=str(scratch / cache))
+        if named:
+            told["FROST_KTX2_PLAYERS_FROM"] = str(archive.parent)
+        done = subprocess.run([frost, "export", target, "--verbose", str(packed.with_name(project)), "--out", str(out), *more],
+                              capture_output=True, text=True, env=told, cwd=scratch)
+        return done, out
+
+    def stop(done, why):
+        sys.exit(f"scripts/release: {why}:\n{done.stdout}{done.stderr}")
+
+    # No address goes out in a release while there is no public place to name.
+    pin = (home / "players" / KTX2_PIN).read_text()
+    if "github.com" in pin or "://" in pin or pin.split() != [archive.name, Path(f"{archive}.sha256").read_text().split()[0]]:
+        sys.exit(f"scripts/release: players/{KTX2_PIN} is not the archive's name and sum alone:\n{pin}")
+    for more, wanted in (((), "this build names no place to fetch it from. Unpack it beside `frost`"),
+                         (("--fetch",), "were not fetched: this build names no place to fetch it from")):
+        done, out = exported("game.toml", "desktop", more, named=False)
+        if done.returncode == 0 or "E0554" not in done.stderr or wanted not in done.stderr or "FROST_KTX2_PLAYERS_FROM" not in done.stderr or out.exists():
+            stop(done, f"{PACKED}/game.toml, with nowhere named to fetch from, is not refused with the ways on")
+    done, out = exported("game.toml", "desktop")
+    said = done.stderr
+    if done.returncode == 0 or "E0554" not in said or "--fetch" not in said or "Nothing was fetched." not in said or out.exists():
+        stop(done, f"{PACKED}/game.toml, with no players for KTX2 pictures, is not refused with the way on")
+    done, out = exported("game.toml", "desktop", ["--fetch"])
+    if done.returncode != 0 or f"fetched {archive.name} " not in done.stderr or "nothing is built" not in done.stderr:
+        stop(done, f"exporting {PACKED}/game.toml with --fetch")
+    done, out = exported("sprite.toml", "desktop")
+    if done.returncode != 0 or "fetched" in done.stderr or " for KTX2 pictures that came with frost" not in done.stderr:
+        stop(done, f"exporting {PACKED}/sprite.toml with the players an earlier export fetched")
+    with tarfile.open(archive) as players:
+        players.extractall(home, filter="data")
+    # The game, the folder its players come from (KIND + this), and whether it ships a KTX2 file.
+    games = (("game.toml", KTX2, True), ("sprite.toml", KTX2, True), ("plain.toml", "", False))
+    for project, end, ships in games:
+        for target in ["desktop"] + (["web"] if web else []):
+            # A cache with nothing in it: what is taken is beside `frost`.
+            done, out = exported(project, target, cache="ktx2-cache-none")
+            reader = " for KTX2 pictures that came with frost" in done.stderr
+            if done.returncode != 0 or "nothing is built" not in done.stderr or reader != ships or "fetched" in done.stderr:
+                stop(done, f"exporting {PACKED}/{project} to {target}")
+            if "\npictures: " not in done.stdout:
+                stop(done, f"the export of {PACKED}/{project} does not say what its pictures take")
+            # The desktop player is named after the game's folder; each is the one it said.
+            came = KTX2_FOLDER if end else "players"
+            took = taken(done.stderr)
+            pairs = {"desktop": [(f"{took.get('desktop')}/frost_player", f"game-{PACKED}")]}.get(
+                target, [(f"{took.get(kind)}/frost_player.wasm", f"{kind}/frost_player.wasm") for kind in ("gpu", "gl")])
+            for player, copied in pairs:
+                if (KTX2 in player) != bool(end) or as_exported(home / came / player) != (out / copied).read_bytes():
+                    sys.exit(f"scripts/release: the {target} export of {PACKED}/{project} did not take {came}/{player}")
+            licensed(home, out, done.stderr, target, three=False)
+            # What ships is the export's sealed pack: its KTX2 pictures by their names in it.
+            shipped = any(name.endswith(".ktx2") for name in sealed(frost, out, env))
+            if not ships and not shipped:
+                # A model's own KTX2 picture is inside its .vmsh, which the pack's list names and
+                # never opens: the same export with its files loose, whose bytes the pack holds,
+                # is looked into for one.
+                done, loose = exported(project, target, ["--files", "loose"], cache="ktx2-cache-none", end="-loose")
+                if done.returncode != 0 or not (loose / "game").is_dir() or (loose / "game" / "game.pack").exists():
+                    stop(done, f"exporting {PACKED}/{project} to {target} with its files loose")
+                shipped = any(loose.rglob("*.ktx2")) or any(b"\xabKTX 20\xbb" in file.read_bytes() for file in loose.rglob("*.vmsh"))
+            if shipped != ships:
+                sys.exit(f"scripts/release: the {target} export of {PACKED}/{project} "
+                         + ("ships no KTX2 picture" if ships else "ships a KTX2 picture, and asks for plain ones"))
+    say(f"  proved KTX2 pictures ({PACKED}): tested; {KTX2_PIN} names no address; refused with the ways on while their "
+        "players are not there (E0554), with a place named and with none; "
+        "fetched once from the archive's folder when told to, and found in the cache after; with the archive unpacked "
+        "beside frost, a model's and a sprite's exported with those players and nothing fetched, a KTX2 picture "
+        "in each one's sealed pack (frost pack list); the plain choice with the players of every other game and no "
+        "KTX2 file, in its pack or in a model of the same export with its files loose; nothing built")
+    return [packed, packed.with_name("sprite.toml")]
+
+
+def frame_times(frost, game, scratch):
+    """The frame times of `game` on a large screen by this release's players, held to
+    scripts/frame_times.toml (scripts/frame_times): ends the script when one is over. Says
+    so and goes on when they cannot be measured here (no node 22, no Chrome)."""
+    node = shutil.which("node")
+    if not node or not Path(CHROME).exists():
+        say("  NOT measured: frame times on a large screen (scripts/frame_times needs node 22 and Chrome)")
+        return
+    done = subprocess.run([node, str(ROOT / "scripts" / "frame_times"), str(frost), str(game)],
+                          capture_output=True, text=True, env={**os.environ, "TMPDIR": str(scratch)})
+    if done.returncode == 1:
+        sys.exit(f"scripts/release: a frame took longer than scripts/frame_times.toml allows:\n{done.stdout}{done.stderr}")
+    if done.returncode != 0:
+        say(f"  NOT measured: frame times on a large screen:\n{done.stdout}{done.stderr}")
+        return
+    say("  frame times on a large screen, within scripts/frame_times.toml:\n" + done.stdout.rstrip())
+
+
+def prove(archive, names, web, ktx2, phones):
+    """Unpacks the archive elsewhere and makes, tests and exports every template with a
+    PATH that has no cargo and no emcc. Ends the script when anything was built or failed."""
+    with tempfile.TemporaryDirectory(prefix="frost-release-") as scratch:
+        scratch = Path(scratch)
+        with tarfile.open(archive) as packed:
+            packed.extractall(scratch, filter="data")
+        home = next(scratch.iterdir())
+        frost = home / "frost"
+        run(["shasum", "-a", "256", "-c", "--quiet", "SHA256SUMS"], cwd=home)
+        # The cook's cache stays in the scratch folder too: nothing of a proof is kept.
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(scratch), "TMPDIR": str(scratch), "FROST_CACHE": str(scratch / "cooked")}
+        for tool in ("cargo", "rustc", "emcc"):
+            if shutil.which(tool, path=env["PATH"]):
+                sys.exit(f"scripts/release: {tool} is in /usr/bin or /bin: the proof would prove nothing")
+        for name in names:
+            game = scratch / f"game-{name}"
+            run([frost, "new", str(game), "--template", name], env=env, cwd=scratch)
+            run([frost, "check", str(game / "game.toml")], env=env, cwd=scratch)
+            tested = run([frost, "test", str(game)], env=env, cwd=scratch)
+            if "all passed" not in tested:
+                sys.exit(f"scripts/release: the template {name} does not pass as a new game:\n{tested}")
+            kinds = []
+            for target in ["desktop"] + (["web"] if web else []):
+                out = scratch / f"out-{name}-{target}"
+                done = subprocess.run(
+                    [frost, "export", target, "--verbose", str(game / "game.toml"), "--out", str(out)],
+                    capture_output=True, text=True, env=env, cwd=scratch,
+                )
+                if done.returncode != 0 or "nothing is built" not in done.stderr:
+                    sys.exit(f"scripts/release: exporting {name} to {target}:\n{done.stdout}{done.stderr}")
+                took = taken(done.stderr)
+                licensed(home, out, done.stderr, target)
+                kinds.append(f"{target} {'+'.join(took.values())}")
+            say(f"  proved {name}: made, checked, tested, exported with nothing built ({', '.join(kinds)}), "
+                "its players' licences with it")
+        # A build that shows its frame times (`--timings`): the players with every part have
+        # them, and the export says it is a build to measure with, not one to ship.
+        game, kinds = scratch / f"game-{names[0]}" / "game.toml", []
+        for target in ["desktop"] + (["web"] if web else []):
+            out = scratch / f"out-timings-{target}"
+            done = subprocess.run([frost, "export", target, "--verbose", str(game), "--out", str(out), "--timings"],
+                                  capture_output=True, text=True, env=env, cwd=scratch)
+            uses = re.findall(r"the fewest parts of those that have what the game uses, ([\w,-]+)\)", done.stderr)
+            if (done.returncode != 0 or "nothing is built" not in done.stderr or TIMINGS not in done.stderr
+                    or not uses or any("timings" not in used.split(",") for used in uses)):
+                sys.exit(f"scripts/release: exporting {names[0]} to {target} with --timings:\n{done.stdout}{done.stderr}")
+            kinds.append(f"{target} {'+'.join(taken(done.stderr).values())}")
+        say(f"  proved a build that shows its frame times: {names[0]} exported with --timings ({', '.join(kinds)}), "
+            "nothing built, the export saying it is one to measure with")
+        # The car: a 3D game with physics, which the players for 3D physics play.
+        wheels = car(scratch)
+        tested = run([frost, "test", str(wheels)], env=env, cwd=scratch)
+        if "all passed" not in tested:
+            sys.exit(f"scripts/release: the car does not pass with the released frost:\n{tested}")
+        for target in ["desktop"] + (["web"] if web else []):
+            out = scratch / f"out-{CAR}-{target}"
+            done = subprocess.run([frost, "export", target, "--verbose", str(wheels), "--out", str(out)],
+                                  capture_output=True, text=True, env=env, cwd=scratch)
+            if done.returncode != 0 or "nothing is built" not in done.stderr:
+                sys.exit(f"scripts/release: exporting the car to {target}:\n{done.stdout}{done.stderr}")
+            # The desktop player is named after the game's folder; each is the one it said.
+            took = taken(done.stderr)
+            pairs = {"desktop": [(f"{took.get('desktop')}/frost_player", f"game-{CAR}")]}.get(
+                target, [(f"{took.get(kind)}/frost_player.wasm", f"{kind}/frost_player.wasm") for kind in ("gpu", "gl")])
+            for player, copied in pairs:
+                if "3d" not in player or as_exported(home / "players" / player) != (out / copied).read_bytes():
+                    sys.exit(f"scripts/release: the car's {target} export did not take players/{player} for 3D physics")
+            licensed(home, out, done.stderr, target, three=True)
+        say(f"  proved the car ({CAR}): tested, exported with the players for 3D physics, nothing built")
+        if phones:
+            release_phones.prove(sys.modules[__name__], frost, scratch / f"game-{names[0]}" / "game.toml", wheels, scratch, env)
+        # A game in C#, which this `frost` has not: it names the download that has.
+        sharp = scratch / "game-in-csharp"
+        sharp.mkdir()
+        (sharp / "game.toml").write_text('scene = "s.toml"\nscripts = ["go.cs"]\n')
+        (sharp / "s.toml").write_text("")
+        (sharp / "go.cs").write_text("using Coldwave;\npublic static class Go { public static void Step(float dt) { } }\n")
+        done = subprocess.run([frost, "check", str(sharp / "game.toml")], capture_output=True, text=True, env=env, cwd=scratch)
+        if "E0482" not in done.stdout + done.stderr or "-csharp" not in done.stdout + done.stderr:
+            sys.exit(f"scripts/release: a game in C# is not told of the download with C#:\n{done.stdout}{done.stderr}")
+        say("  proved a game in C# is told of the download with C# (E0482)")
+        with_ktx2 = prove_ktx2(home, frost, scratch, env, web, ktx2)
+        if web:
+            played(frost, scratch / f"game-{names[-1]}" / "game.toml", scratch, env, names[-1])
+            if FIRST_PICTURE[0] in names:
+                played(frost, scratch / f"game-{FIRST_PICTURE[0]}" / "game.toml", scratch, env, FIRST_PICTURE[0],
+                       first_within=FIRST_PICTURE[1], cold=cold_browser())
+            played(frost, wheels, scratch, env, CAR)
+            for game in with_ktx2:
+                played(frost, game, scratch, env, f"{PACKED}-{game.stem}")
+            release_examples.threaded(sys.modules[__name__], frost, home, scratch, env)
+            if "embers" in names:
+                frame_times(frost, scratch / "game-embers" / "game.toml", scratch)
+        release_examples.examples(sys.modules[__name__], frost, scratch, env, web, csharp=False)
+        release_examples.netted(sys.modules[__name__], frost, scratch, env)
+        nameless(sorted(scratch.glob("out-*")))
+        say("  proved every export above holds no folder of this machine and not its user's name")
+        say("  NOT run: the desktop player, which opens a window")
+
+
+def played_exported(frost, game, scratch, env, name):
+    """`frost test --exported` of `game`: exported for the desktop as the download exports
+    it, sealed, and its pack opened as a player opens it, its C# the code compiled for the
+    export (never compiled now), played through its recorded run, again after a reset and at
+    three steps after seeks, each world the one `frost` plays from the game's folder (no
+    `frost run` reads a pack). Ends the script unless it passes; gives back what it said of
+    the game and what it said on the way."""
+    done = subprocess.run([frost, "test", "--exported", str(game)], capture_output=True, text=True, env=env, cwd=scratch)
+    line = next((line for line in done.stdout.splitlines() if ": ok: exported for the desktop, " in line), None)
+    if done.returncode != 0 or line is None:
+        sys.exit(f"scripts/release: {name}, exported and played from its pack by `frost test --exported`:\n"
+                 f"{done.stdout}{done.stderr}")
+    return line.split(": ok: ", 1)[1], done.stderr
+
+
+def prove_csharp(archive, web):
+    """Unpacks the download with C# elsewhere and plays every game of fixtures/csharp
+    (Vigil, the car, the 3D questions) to its recorded run with it, with a PATH that has
+    no cargo, no emcc and no dotnet: the SDK is found by DOTNET_ROOT, as a person's
+    `frost` finds theirs when it is not on the path. Vigil is exported to the desktop, and,
+    with `web`, two games in C# to the web with no variable set, nothing built and nothing
+    fetched (the home folder is the scratch one, so NuGet has nothing of this person's), and
+    played in Chrome by each web player to `frost run`'s checksum. The unit tests two of
+    the games carry run with them, their packages read from this machine's NuGet cache
+    alone (release_csharp.nuget_offline), or are said NOT PROVED. A game in Luau is what
+    the other download does and says."""
+    root = release_csharp.dotnet_root()
+    if not root:
+        say("  NOT proved with C#: no .NET SDK on this machine")
+        return
+    with tempfile.TemporaryDirectory(prefix="frost-release-csharp-") as scratch:
+        scratch = Path(scratch)
+        with tarfile.open(archive) as packed:
+            packed.extractall(scratch, filter="data")
+        home = next(scratch.iterdir())
+        frost = home / "frost"
+        run(["shasum", "-a", "256", "-c", "--quiet", "SHA256SUMS"], cwd=home)
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(scratch), "TMPDIR": str(scratch), "FROST_CACHE": str(scratch / "cooked"),
+               "DOTNET_ROOT": root, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1",
+               # The SDK's own look for new workloads would ask nuget.org.
+               "DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE": "1"}
+        tracked = run(["git", "ls-files", "-z", "fixtures/csharp"], cwd=ROOT).split("\0")
+        for file in filter(None, tracked):
+            to = scratch / "games" / Path(file).relative_to("fixtures/csharp")
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / file, to)
+        # The unit tests of two of them (vigil/tests, embers/tests) restore xUnit, which a
+        # proof does not fetch: from this machine's NuGet cache alone, or they are left out and
+        # said to be.
+        suites = sorted(tests.parent.name for tests in (scratch / "games").glob("*/tests"))
+        unproved = release_csharp.nuget_offline(scratch / "games", scratch / "nuget")
+        if unproved:
+            for game in suites:
+                shutil.rmtree(scratch / "games" / game / "tests")
+        tested = run([frost, "test", str(scratch / "games")], env=env, cwd=scratch)
+        passed = [line for line in tested.splitlines() if ": ok: " in line]
+        if "all passed" not in tested or len(passed) < 3:
+            sys.exit(f"scripts/release: the games in C# do not pass with the download with C#:\n{tested}")
+        for line in passed:
+            say(f"  proved with C#: {line.split('/games/')[-1]}")
+        if unproved:
+            say(f"  NOT PROVED with C#: the unit tests of {', '.join(suites)}: {unproved}, and a proof fetches nothing "
+                "(the gate's run of them fills it); each game was played to its recorded run without them")
+        else:
+            said = [line for line in passed if any(f"/games/{game}/" in line for game in suites)]
+            if len(said) != len(suites) or not all(" C# tests passed" in line or " C# test passed" in line for line in said):
+                sys.exit(f"scripts/release: the unit tests of {', '.join(suites)} did not all run and pass:\n{tested}")
+            say(f"  proved with C#: the unit tests of {', '.join(suites)}, run by `frost test` with the SDK found by "
+                "DOTNET_ROOT, their packages from this machine's NuGet cache alone, nothing fetched")
+        # Vigil in C# exported to the desktop with the download's own player, its script
+        # compiled ahead of time, and played to the same run by `frost` from the export.
+        game = scratch / "games" / "vigil" / "game.toml"
+        out = scratch / "out-vigil-desktop"
+        done = subprocess.run([frost, "export", "desktop", "--verbose", str(game), "--out", str(out)],
+                              capture_output=True, text=True, env=env, cwd=scratch)
+        said = done.stdout + done.stderr
+        if done.returncode != 0 or "nothing is built" not in said or "ahead of time" not in said:
+            sys.exit(f"scripts/release: exporting Vigil in C# to the desktop:\n{said}")
+        licensed(home, out, said, "desktop", three=False, dotnet=True)
+        listed = sealed(frost, out, env)
+        if "game.toml" not in listed:
+            sys.exit(f"scripts/release: Vigil's desktop export's pack does not hold its game.toml: {listed}")
+        ran, _ = played_exported(frost, game, scratch, env, "Vigil in C#")
+        fetched = [line for line in said.splitlines() if "fetched" in line]
+        say(f"  proved with C#: Vigil exported to the desktop, sealed ({len(listed)} files in game/game.pack), its script "
+            f"compiled ahead of time; played from its pack (frost test --exported): {ran}")
+        for line in fetched:
+            say(f"    {line}")
+        release_csharp.fused(sys.modules[__name__], frost, home, scratch, env)
+        release_examples.examples(sys.modules[__name__], frost, scratch, env, web, csharp=True)
+        if not web:
+            nameless(sorted(scratch.glob("out-*")))
+            say("  NOT proved with C#: a game in C# exported to the web (--no-web)")
+            return
+        # A game in C# in a browser: .NET's runtime beside the player, published from the
+        # packages in the download, with the players in it.
+        for name in WEB_SHARP:
+            said = played(frost, scratch / "games" / name / "game.toml", scratch, env, f"csharp-{name}",
+                   said=("C# beside the web player", "nothing is built", "nothing was fetched", " for C# that came with frost"))
+            licensed(home, scratch / f"out-played-csharp-{name}", said, "web", dotnet=True)
+        say(f"  proved with C#: {' and '.join(WEB_SHARP)} exported to the web with no variable set, nothing built and nothing fetched, .NET's runtime in licences.txt")
+        say(f"  proved with C#: a game in C# alone (again) exported to the web from the download takes "
+            f"{release_csharp.small_game(sys.modules[__name__], frost, home, scratch, env)}")
+        nameless(sorted(scratch.glob("out-*")))
+        say("  proved with C#: every export above holds no folder of this machine and not its user's name")
+
+
+def main():
+    args = sys.argv[1:]
+    if "--help" in args or "-h" in args:
+        return print(__doc__)
+    web, proving, phones = "--no-web" not in args, "--no-prove" not in args, "--no-phones" not in args
+    unknown = [a for a in args if a.startswith("--") and a not in ("--out", "--no-web", "--no-phones", "--no-prove", "--help")]
+    if unknown:
+        sys.exit(f"scripts/release: `{unknown[0]}` is not an option. See the top of the script.")
+    target_dir = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+    out = Path(args[args.index("--out") + 1]) if "--out" in args else target_dir / "release-archive"
+    if web and not shutil.which("emcc"):
+        sys.exit("scripts/release: emcc is not on PATH. Source the Emscripten SDK, or pass --no-web.")
+    if web:
+        release_csharp.packages_source()
+    release_csharp.wabt_source()
+    if phones and release_phones.missing():
+        sys.exit(f"scripts/release: the phone players need {release_phones.missing()}; or pass --no-phones.")
+
+    clean()
+    frost, version, source, said = build(target_dir)
+    nameless([frost])
+    sharp, _, sharp_source, sharp_said = build(target_dir, csharp=True)
+    nameless([sharp])
+    name = f"coldwave-{version}-{system()}"
+    folder = out / name
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    shutil.copy2(frost, folder / frost.name)
+    players(folder / "players", target_dir, source, web, PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS)
+    if phones:
+        release_phones.build(sys.modules[__name__], folder / "players", target_dir)
+    names = templates(folder / "templates")
+    licences(folder / "licences", web)
+    player_licences(folder / "players", folder / "licences")
+    ktx2 = ktx2_players(folder, name, version, target_dir, source, web)
+    for file in ("LICENSE", "NOTICE", "CHANGES.md"):
+        shutil.copy2(ROOT / file, folder / file)
+    (folder / "README.md").write_text(README.format(version=version.replace("-", " "), system=system()))
+    # The toolchain's own: a game's AGENTS.md (with its skills and .mcp.json) is what
+    # `frost new` writes into the game.
+    shutil.copy2(ROOT / "crates/frost_cli/release-agents.md", folder / "AGENTS.md")
+    sums(folder)
+    archive = out / f"{name}.tar.gz"
+    digest = pack(folder, archive, {frost.name, "frost_player", "frost_player.exe"})
+
+    # The download with C#: the same folder, but for `frost`, the README's last part and
+    # the desktop players, which also run C# compiled ahead of time.
+    if sharp_source != source:
+        sys.exit(f"scripts/release: frost with C# has the source {sharp_source}, and without it {source}")
+    sharp_name = f"{name}-csharp"
+    sharp_folder = out / sharp_name
+    if sharp_folder.exists():
+        shutil.rmtree(sharp_folder)
+    shutil.copytree(folder, sharp_folder, symlinks=True)
+    (sharp_folder / "SHA256SUMS").unlink()
+    shutil.copy2(sharp, sharp_folder / frost.name)
+    shutil.copy2(ROOT / "docs" / "csharp.md", sharp_folder / "csharp.md")
+    csharp_players(sharp_folder / "players", target_dir, web)
+    release_csharp.wasm2c(sys.modules[__name__], sharp_folder / "fusion", sharp_folder / "licences", target_dir)
+    licences(sharp_folder / "licences", web, dotnet=True)
+    dotnet = release_csharp.web_packages(sharp_folder / "csharp-web", sharp_folder / "licences") if web else "of the same version"
+    player_licences(sharp_folder / "players", sharp_folder / "licences")
+    sharp_ktx2 = ktx2_players(sharp_folder, sharp_name, version, target_dir, source, web, csharp=True)
+    readme = README.format(version=version.replace("-", " ") + " with C#", system=system())
+    readme += CSHARP_README.format(dotnet=dotnet) + release_csharp.README
+    (sharp_folder / "README.md").write_text(readme)
+    sums(sharp_folder)
+    sharp_archive = out / f"{sharp_name}.tar.gz"
+    programs = {frost.name, "frost_player", "frost_player.exe", "wasm2c", "wasm2c.exe"}
+    sharp_digest = pack(sharp_folder, sharp_archive, programs)
+
+    say(f"{said}")
+    for packed, at, sum_of in ((archive, folder, digest), (sharp_archive, sharp_folder, sharp_digest)):
+        say(f"{packed}: {packed.stat().st_size / 1e6:.1f} MB packed ({packed.stat().st_size:,} bytes), sha256 {sum_of}")
+        for part in sorted(at.iterdir()):
+            files = [part] if part.is_file() else [f for f in part.rglob("*") if f.is_file()]
+            say(f"  {part.name:<16} {sum(f.stat().st_size for f in files) / 1e6:>7.2f} MB")
+    for packed in (ktx2, sharp_ktx2):
+        sum_of = Path(f"{packed}.sha256").read_text().split()[0]
+        say(f"{packed}: {packed.stat().st_size / 1e6:.1f} MB packed ({packed.stat().st_size:,} bytes), sha256 {sum_of}")
+    say(f"with C#: {sharp_said}")
+    if not web:
+        say("NOT a release: built with --no-web, so it has no players for browsers.")
+    if not phones:
+        say("NOT a release: built with --no-phones, so it has no players for phones.")
+    if proving:
+        prove(archive, names, web, ktx2, phones)
+        prove_csharp(sharp_archive, web)
+    else:
+        say("NOT proved: --no-prove.")
+
+
+if __name__ == "__main__":
+    main()

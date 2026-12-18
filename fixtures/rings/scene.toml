@@ -1,0 +1,44 @@
+# x right, y up, one unit a pixel.
+
+[light_floor]
+Transform = { x = 80, y = 90 }
+Rect = { w = 160, h = 180, color = 0xd9d4c7, layer = -1 }
+
+[dark_floor]
+Transform = { x = 240, y = 90 }
+Rect = { w = 160, h = 180, color = 0x23262e, layer = -1 }
+
+[crate]
+Transform = { x = 60, y = 40 }
+Rect = { w = 30, h = 30, color = 0x8a6a4a, layer = 5 }
+
+[robot]
+Transform = { x = 60, y = 110 }
+Rect = { w = 28, h = 36, color = 0xf2364b, layer = 10 }
+
+[bomb]
+Transform = { x = 230, y = 120 }
+Shape = { kind = "disc", w = 30, h = 30, color = 0x29adff, layer = 12 }
+
+[ghost]
+Transform = { x = 260, y = 50 }
+Rect = { w = 24, h = 24, color = 0xeceae6, layer = 10 }
+Opacity = { alpha = 0.4 }
+
+[edge]
+Transform = { x = -6, y = 150 }
+Rect = { w = 10, h = 10, color = 0xf2364b, layer = 10 }
+
+[shot]
+Transform = { x = 160, y = 90 }
+Rect = { w = 16, h = 4, color = 0xffec27, layer = 20 }
+
+[title]
+Transform = { x = 160, y = 170 }
+Text = { text = "RINGS", size = 1, color = 0xeceae6, layer = 40 }
+
+[robot_contrast]
+Pass = { of = "robot_rings" }
+
+[shot_contrast]
+Pass = { of = "shot_rings" }

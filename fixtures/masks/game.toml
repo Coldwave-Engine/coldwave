@@ -1,0 +1,24 @@
+# Masks, order and groups (`Mask`, `Order`): a round window whose picture fades at its edge,
+# cut where its alpha is half or more, showing a sky and clouds that drift through it; a
+# pane inside it that is a mask in the mask; three cards stacked by `Order` against their
+# slots; and two knights of three parts each, grouped, the second walking past the first.
+# make.py draws the pictures.
+#
+#   frost run --headless --steps 90 --shot masks.png fixtures/masks/game.toml
+
+scene = "scene.toml"
+scripts = ["drift.luau"]
+shots = [{ name = "step_45", step = 45 }, { name = "step_90", step = 90 }]
+replay = { steps = 90, checksum = "6992617b9697e09d", engine = "0.5.0 r539" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [90, 450],
+]
+
+[window]
+size = [320, 180]
+background = 0x1d2030

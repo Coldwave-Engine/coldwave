@@ -1,0 +1,14 @@
+[fish0]
+Transform = { x = 12.5, y = 14.75 }
+
+[fish1]
+Transform = { x = 14.8, y = 18.45 }
+
+[fish2]
+Transform = { x = 18.875, y = 12.98 }
+
+[fish3]
+Transform = { x = 9.38, y = 4.93 }
+
+[fish4]
+Transform = { x = 0.26, y = 4.33 }

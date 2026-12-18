@@ -1,0 +1,27 @@
+# Particles 2 in 2D: a hit that bursts into textured, spinning sparks, streaks that trail,
+# and a puff that plays a clip; beside it a flame and a swirl that let specks go by
+# themselves (`rate`), pushed, slowed and turned. Every speck is worked out from its
+# burst's seed and age, so the shots hold after a seek and in both web builds.
+#
+#   frost run --headless --steps 60 --shot hitsparks.png fixtures/hitsparks/game.toml
+
+scene = "scene.toml"
+scripts = ["hits.luau"]
+images = ["art/spark.png"]
+shots = [{ name = "hit", step = 12 }, { name = "later", step = 70 }]
+replay = { steps = 180, checksum = "14620fab039c3768", engine = "0.0.1 r507" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [180, 210],
+]
+
+[clips]
+puff = { image = "art/puff.png", frame = [16, 16], count = 4, fps = 8, loop = false }
+
+[window]
+size = [320, 180]
+background = 0x101420

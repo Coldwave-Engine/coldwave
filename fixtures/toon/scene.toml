@@ -1,0 +1,73 @@
+# Every thing here but the plain ball is drawn with the `toon` material; `shading` gives
+# the material its numbers.
+
+[camera]
+Transform = { x = 0, y = 3.4, z = 8.2, turn = { x = -19 } }
+Camera = { fov = 45 }
+
+[shading]
+Material = { of = "toon", p0 = 0.45, p1 = 0.35 }
+
+[air]
+Light = { kind = "ambient", color = 0xe8eef8, energy = 0.3 }
+
+[sun]
+Transform = { turn = { y = -40, x = -48 } }
+Light = { kind = "sun", color = 0xfff4e0, energy = 1.0, shadows = true, range = 10 }
+
+# A warm lamp low on the right: it bands the post and the drum from the other side.
+[lamp]
+Transform = { x = 4.6, y = 1.4, z = 1.8 }
+Light = { kind = "point", color = 0xff9a50, energy = 2.2, range = 6 }
+
+[floor]
+Transform = { y = -0.05, sx = 20, sy = 0.1, sz = 12 }
+Mesh = { file = "box", tint = 0x9cc47a, material = "toon" }
+
+# A hair above the floor, as in fixtures/outline: no pixel is a tie of depths.
+[ball]
+Transform = { x = -2.6, y = 0.72, z = 1.6, sx = 1.4, sy = 1.4, sz = 1.4 }
+Mesh = { file = "sphere", tint = 0x40b8c8, material = "toon" }
+Outline = {}
+
+# The same ball lit by the engine's own light.
+[plain_ball]
+Transform = { x = -4.4, y = 0.72, z = 0.2, sx = 1.4, sy = 1.4, sz = 1.4 }
+Mesh = { file = "sphere", tint = 0x40b8c8, roughness = 1, metallic = 0 }
+Outline = {}
+
+[drum]
+Transform = { x = 2.2, y = 0.6, z = 2.0, sx = 0.9, sy = 1.2, sz = 0.9 }
+Mesh = { file = "cylinder", tint = 0xe05a6a, material = "toon" }
+Outline = {}
+
+# A post whose shadow falls across the floor and up the kart's side.
+[post]
+Transform = { x = -0.5, y = 1.5, z = -1.6, sx = 0.3, sy = 3, sz = 0.3 }
+Mesh = { file = "box", tint = 0xb090e0, material = "toon" }
+Outline = {}
+
+# A kart of four parts, outlined whole by the Outline of the thing they are under.
+[kart]
+Transform = { x = 0.9, y = 0.0, z = 0.2, turn = { y = -25 } }
+Outline = {}
+
+[kart_body]
+Parent = { of = "kart" }
+Transform = { y = 0.5, sx = 1.9, sy = 0.45, sz = 1.0 }
+Mesh = { file = "box", tint = 0xf2d050, material = "toon" }
+
+[kart_seat]
+Parent = { of = "kart" }
+Transform = { x = -0.45, y = 0.95, sx = 0.5, sy = 0.6, sz = 0.8 }
+Mesh = { file = "box", tint = 0xf0a040, material = "toon" }
+
+[kart_wheel_front]
+Parent = { of = "kart" }
+Transform = { x = 0.65, y = 0.31, z = 0.55, turn = { x = 90 }, sx = 0.6, sy = 0.25, sz = 0.6 }
+Mesh = { file = "cylinder", tint = 0x404858, material = "toon" }
+
+[kart_wheel_back]
+Parent = { of = "kart" }
+Transform = { x = -0.65, y = 0.31, z = 0.55, turn = { x = 90 }, sx = 0.6, sy = 0.25, sz = 0.6 }
+Mesh = { file = "cylinder", tint = 0x404858, material = "toon" }

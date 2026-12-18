@@ -1,0 +1,3 @@
+{"place": {"hero": {"x": 520}},
+ "segments": [{"steps": 10}, {"steps": 110, "input": {"move_x": -1}}, {"steps": 60}],
+ "read": ["state:score", "exists:coin_1", "exists:coin_2", "exists:coin_3"]}

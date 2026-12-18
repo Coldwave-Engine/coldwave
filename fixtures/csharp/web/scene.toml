@@ -1,0 +1,12 @@
+[tally]
+Tally = {}
+
+[one]
+Transform = { x = 40.0, y = 30.0 }
+Rect = { w = 8, h = 8, color = 0xffa300 }
+Drifter = { vx = 70.0, vy = 35.0 }
+
+[two]
+Transform = { x = 200.0, y = 120.0 }
+Rect = { w = 8, h = 8, color = 0xab5236 }
+Drifter = { vx = -55.0, vy = 20.0 }

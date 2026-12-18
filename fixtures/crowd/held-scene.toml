@@ -1,0 +1,177 @@
+# The crowd holding swords: sixteen figures at one moment of one clip, each with a sword
+# held at its right hand (`Parent.joint`), among a thousand crates that are not posed.
+
+[camera]
+Transform = { x = 0, y = 2.3, z = 5.2, turn = { x = -14 } }
+Camera = { fov = 50 }
+
+[floor]
+Transform = { y = -0.05, sx = 12, sy = 0.1, sz = 10 }
+Mesh = { file = "art/floor.gltf" }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -40, x = -35 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 9 }
+
+[figure0]
+Transform = { x = -3.0, z = 0.0, turn = { y = -30 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword0]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure0", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure1]
+Transform = { x = -1.0, z = 0.0, turn = { y = 7 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword1]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure1", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure2]
+Transform = { x = 1.0, z = 0.0, turn = { y = -16 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword2]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure2", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure3]
+Transform = { x = 3.0, z = 0.0, turn = { y = 21 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword3]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure3", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure4]
+Transform = { x = -3.0, z = -1.8, turn = { y = -2 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword4]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure4", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure5]
+Transform = { x = -1.0, z = -1.8, turn = { y = -25 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword5]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure5", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure6]
+Transform = { x = 1.0, z = -1.8, turn = { y = 12 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword6]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure6", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure7]
+Transform = { x = 3.0, z = -1.8, turn = { y = -11 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword7]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure7", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure8]
+Transform = { x = -3.0, z = -3.6, turn = { y = 26 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword8]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure8", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure9]
+Transform = { x = -1.0, z = -3.6, turn = { y = 3 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword9]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure9", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure10]
+Transform = { x = 1.0, z = -3.6, turn = { y = -20 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword10]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure10", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure11]
+Transform = { x = 3.0, z = -3.6, turn = { y = 17 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword11]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure11", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure12]
+Transform = { x = -3.0, z = -5.4, turn = { y = -6 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword12]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure12", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure13]
+Transform = { x = -1.0, z = -5.4, turn = { y = -29 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword13]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure13", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure14]
+Transform = { x = 1.0, z = -5.4, turn = { y = 8 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword14]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure14", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }
+
+[figure15]
+Transform = { x = 3.0, z = -5.4, turn = { y = -15 } }
+Mesh = { file = "art/figure.glb" }
+Pose = { clip = "walk", time = 0.25 }
+
+[sword15]
+Transform = { x = 0.12, sx = 0.5, sy = 0.4, sz = 0.06 }
+Parent = { of = "figure15", joint = "hand_r" }
+Mesh = { file = "art/floor.gltf" }

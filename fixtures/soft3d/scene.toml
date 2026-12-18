@@ -1,0 +1,37 @@
+# A floor, a dark wall close behind two columns of smoke, dust and sparks between them.
+
+[eye]
+Transform = { y = 0.8, z = 3.4, turn = { x = -6 } }
+Camera = { fov = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.6 }
+
+[sun]
+Transform = { turn = { y = 30, x = -50 } }
+Light = { kind = "sun", energy = 0.9 }
+
+[floor]
+Transform = { sx = 10, sz = 8 }
+Mesh = { file = "plane", tint = 0x505a6a }
+
+[wall]
+Transform = { y = 2, z = -0.9, sx = 8, sy = 4, sz = 0.2 }
+Mesh = { file = "box", tint = 0x6a6258 }
+
+# The same smoke twice: the left with no `depth_fade`, the right with one.
+[hard]
+Transform = { x = -1.1, y = 0.15, z = -0.45 }
+Emitter = { rate = 3, life = 3, speed = 0.25, spread = 40, gravity = 0.05, size = 1.6, size_end = 2.6, add = 0, fade = 1, image = "art/smoke.png", cells_across = 4, cells_down = 2, spin = 20, turn = 360, color = 0xb4b4be, color_end = 0xd0d0d8, seed = 1 }
+
+[soft]
+Transform = { x = 1.1, y = 0.15, z = -0.45 }
+Emitter = { rate = 3, life = 3, speed = 0.25, spread = 40, gravity = 0.05, size = 1.6, size_end = 2.6, add = 0, fade = 1, image = "art/smoke.png", cells_across = 4, cells_down = 2, spin = 20, turn = 360, color = 0xb4b4be, color_end = 0xd0d0d8, depth_fade = 0.6, seed = 1 }
+
+[dust]
+Transform = { x = 0, y = 0.02, z = 1.3 }
+Emitter = { rate = 16, life = 1.6, speed = 0.3, spread = 85, size = 0.18, size_end = 0.3, add = 0, fade = 1, soft = 1, color = 0xc8b48c, color_end = 0x8c7c60, shape = "box", w = 1.6, h = 0.8, depth_fade = 0.15, seed = 3 }
+
+[sparks]
+Transform = { x = 0, y = 0.1, z = 0.2 }
+Emitter = { rate = 30, life = 0.8, speed = 2.2, spread = 30, gravity = -2, size = 0.07, size_end = 0.02, color = 0xffc060, color_end = 0x401000, depth_fade = 0.2, seed = 4 }

@@ -1,0 +1,189 @@
+# The clearing from its south side, the fire in the middle. camp.luau adds the wood.
+
+[camera]
+Transform = { x = 2, y = 1.7, z = 11.5 }
+Camera = { fov = 44, far = 3000 }
+
+[sky]
+Sky = { look = "clear", time = 23.2, turn = 40, moon_phase = 0.32, cloud_coverage = 0.1, cirrus_coverage = 0.15 }
+
+[floor]
+Transform = { y = -0.05, sx = 400, sy = 0.1, sz = 400 }
+Mesh = { file = "box", tint = 0x4f6a38, roughness = 1 }
+
+# The ground that is walked on: the clearing and the wood's edge.
+[ground]
+Transform = { y = -0.25, sx = 70, sy = 0.5, sz = 70 }
+Collider = { w = 1, h = 1, d = 1 }
+
+# ---- the fire: Kenney's pit, a light over it that flickers and casts shadows, and two
+# emitters, flames and sparks
+
+[pit]
+Transform = { sx = 5.5, sy = 5.5, sz = 5.5 }
+Mesh = { file = "art/campfire-pit.glb" }
+
+# The fire is solid as far as its stones reach, and as tall as its flames.
+[pit_solid]
+Transform = { y = 0.6 }
+Collider = { shape = "cylinder", w = 1.7, h = 1.2 }
+
+[embers]
+Transform = { y = 0.3, sx = 0.75, sy = 0.25, sz = 0.75 }
+Mesh = { file = "sphere", tint = 0x1a0d08 }
+Emission = { color = 0xff5a10, strength = 2.5 }
+
+[fire]
+Transform = { y = 1.0 }
+Light = { kind = "point", color = 0xff8a3a, energy = 3.6, range = 16, shadows = true }
+Flicker = { energy = 3.6, waver = 0.2, pace = 1.0 }
+
+[flames]
+Transform = { y = 0.35 }
+Emitter = { life = 0.55, speed = 2.2, spread = 16, gravity = 1.5, size = 0.5, size_end = 0.05, color = 0xff9a30, color_end = 0x600800, seed = 2 }
+
+[sparks]
+Transform = { y = 0.6 }
+Emitter = { life = 2.2, speed = 2.4, spread = 24, gravity = 0.4, size = 0.06, size_end = 0.01, color = 0xffc060, color_end = 0x401000, seed = 9 }
+
+[seat_a]
+Transform = { x = 2.5, y = 0.05, z = 0.9, turn = { y = 20 } }
+Mesh = { file = "art/WoodLog.glb" }
+Collider = { shape = "hull" }
+
+[seat_b]
+Transform = { x = -2.3, y = 0.05, z = -1.2, turn = { y = -40 } }
+Mesh = { file = "art/WoodLog_Moss.glb" }
+Collider = { shape = "hull" }
+
+[stand]
+Transform = { x = -0.2, y = 0.0, z = -0.1, sx = 5.5, sy = 5.5, sz = 5.5 }
+Mesh = { file = "art/campfire-stand.glb" }
+Collider = { shape = "hull" }
+
+# ---- the tents and what lies round them
+
+[tent_a]
+Transform = { x = -5.2, z = -3.2, turn = { y = 55 }, sx = 6.5, sy = 6.5, sz = 6.5 }
+Mesh = { file = "art/tent-canvas.glb", tint = 0xa8b0c0 }
+Collider = { shape = "hull" }
+
+[tent_b]
+Transform = { x = 4.6, z = -4.6, turn = { y = -38 }, sx = 6.5, sy = 6.5, sz = 6.5 }
+Mesh = { file = "art/tent.glb", tint = 0xa8b0c0 }
+Collider = { shape = "hull" }
+
+[tent_c]
+Transform = { x = -0.4, z = -8, turn = { y = 6 }, sx = 7, sy = 7, sz = 7 }
+Mesh = { file = "art/tent-canvas.glb", tint = 0xa8b0c0 }
+Collider = { shape = "hull" }
+
+[bedroll]
+Transform = { x = -3.6, z = 1.6, turn = { y = 70 }, sx = 5, sy = 5, sz = 5 }
+Mesh = { file = "art/bedroll.glb" }
+Collider = { shape = "hull" }
+
+[barrel]
+Transform = { x = 6.6, z = -1.4, sx = 5, sy = 5, sz = 5 }
+Mesh = { file = "art/barrel.glb" }
+Collider = { shape = "hull" }
+
+[box]
+Transform = { x = 7.3, z = -2.4, turn = { y = 25 }, sx = 5, sy = 5, sz = 5 }
+Mesh = { file = "art/box-large.glb" }
+Collider = { shape = "hull" }
+
+[chest]
+Transform = { x = -6.6, z = -0.6, turn = { y = 80 }, sx = 5, sy = 5, sz = 5 }
+Mesh = { file = "art/chest.glb" }
+Collider = { shape = "hull" }
+
+[wood]
+Transform = { x = 1.6, z = -2.4, turn = { y = 50 }, sx = 5, sy = 5, sz = 5 }
+Mesh = { file = "art/resource-wood.glb" }
+Collider = { shape = "hull" }
+
+[sign]
+Transform = { x = 7.5, z = 4.5, turn = { y = -30 }, sx = 5, sy = 5, sz = 5 }
+Mesh = { file = "art/signpost.glb" }
+Collider = { shape = "hull" }
+
+[horse]
+Transform = { x = -8.5, z = 2.6, turn = { y = 110 }, sx = 0.27, sy = 0.27, sz = 0.27 }
+Mesh = { file = "art/Horse.glb" }
+Pose = { clip = "idle", time = 1.5 }
+
+[horse_solid]
+Transform = { x = -8.5, y = 0.9, z = 2.6 }
+Collider = { shape = "capsule", w = 1.9, h = 1.9 }
+
+# ---- the lantern: a post, an arm, a glass, and a spot light under it, looking down
+
+[post]
+Transform = { x = 5.6, y = 1.5, z = 1.6, sx = 0.14, sy = 3.0, sz = 0.14 }
+Mesh = { file = "cylinder", tint = 0x4a3324 }
+Collider = { shape = "cylinder", w = 1, h = 1 }
+
+[arm]
+Transform = { x = 5.2, y = 2.9, z = 1.6, sx = 0.9, sy = 0.1, sz = 0.1 }
+Mesh = { file = "box", tint = 0x4a3324 }
+
+[glass]
+Transform = { x = 4.85, y = 2.62, z = 1.6, sx = 0.3, sy = 0.36, sz = 0.3 }
+Mesh = { file = "box", tint = 0x3a2a18 }
+Emission = { color = 0xff9a30, strength = 2.2 }
+
+[lantern]
+Transform = { x = 4.85, y = 2.4, z = 1.6, turn = { x = -90 } }
+Light = { kind = "spot", color = 0xffc880, energy = 6, range = 9, inner = 30, outer = 62, shadows = true }
+Flicker = { energy = 6.0, waver = 0.06, pace = 0.6 }
+
+# ---- the people: one by the fire, standing (a capsule that stays), and the guard, a
+# capsule the physics walks (`Mover`), his figure under it: helmeted, a lamp in his hand
+
+[friend]
+Transform = { x = -1.9, y = 0.85, z = 1.5 }
+Collider = { shape = "capsule", w = 0.6, h = 1.7 }
+
+[friend_body]
+Parent = { of = "friend" }
+Transform = { y = -0.85, turn = { y = 130 }, sx = 0.3, sy = 0.3, sz = 0.3 }
+Mesh = { file = "art/KnightCharacter.glb" }
+Tints = { list = "Armor = 0xb86a48" }
+Pose = { clip = "idle", time = 0.8 }
+
+[guard]
+Transform = { x = 6.4, y = 0.9, z = 4.6 }
+Collider = { shape = "capsule", w = 0.6, h = 1.76 }
+Mover = { step = 0.3 }
+Walker = { id = 1, to = 1, speed = 1.3 }
+
+[guard_body]
+Parent = { of = "guard" }
+Transform = { y = -0.88, sx = 0.31, sy = 0.31, sz = 0.31 }
+Mesh = { file = "art/KnightCharacter.glb" }
+Tints = { list = "Armor = 0x7890b8" }
+Pose = { clip = "walking" }
+Gait = { walk = "walking", walk_at = 0.2, walk_speed = 1.25, run_at = 9 }
+
+[helmet]
+Parent = { of = "guard_body", joint = "Head" }
+Transform = { y = 0.95, z = 0.05 }
+Mesh = { file = "art/Helmet1.glb" }
+
+[pads]
+Parent = { of = "guard_body", joint = "Neck" }
+Transform = { y = 0.05 }
+Mesh = { file = "art/ShoulderPads.glb" }
+
+[lamp]
+Parent = { of = "guard_body", joint = "MiddleHand.L" }
+Transform = { y = 0.9, sx = 0.45, sy = 0.6, sz = 0.45 }
+Mesh = { file = "box", tint = 0x3a2a18 }
+Emission = { color = 0xffa838, strength = 2.0 }
+
+[lamp_light]
+Parent = { of = "lamp" }
+Transform = { y = 0.2, z = 0.9 }
+Light = { kind = "point", color = 0xffd890, energy = 2.4, range = 8, shadows = true }
+Flicker = { energy = 2.4, waver = 0.05, pace = 0.8 }

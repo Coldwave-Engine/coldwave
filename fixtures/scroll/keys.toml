@@ -1,0 +1,18 @@
+# Down eleven rows, a direction at a time: from the seventh the view follows the focus.
+# Then the row with the focus is used, and the status reads it.
+recording = [
+    { steps = 10 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 2, move_y = -1 }, { steps = 3 },
+    { steps = 5 }, { steps = 2, accept = 1 },
+    { steps = 48 },
+]

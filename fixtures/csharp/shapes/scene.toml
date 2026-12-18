@@ -1,0 +1,47 @@
+[mote0]
+Transform = { x = 0.25, y = 2.25 }
+Mote = { vx = -1.71, vy = 2.94, kind = 0, score = 0 }
+
+[mote1]
+Transform = { x = 2.77, y = 2.25 }
+Mote = { vx = -4.29, vy = 4.12, kind = 1, score = 0 }
+
+[mote2]
+Transform = { x = 2.95, y = 14.81 }
+Mote = { vx = 2.59, vy = -5.81, kind = 2, score = 0 }
+
+[mote3]
+Transform = { x = 10.71, y = 8.96 }
+Mote = { vx = -1.4, vy = 7.94, kind = 3, score = 0 }
+
+[mote4]
+Transform = { x = 1.86, y = 0.41 }
+Mote = { vx = 7.04, vy = -1.55, kind = 4, score = 0 }
+
+[mote5]
+Transform = { x = 3.97, y = 6.61 }
+Mote = { vx = -2.16, vy = 7.28, kind = 0, score = 0 }
+
+[mote6]
+Transform = { x = 4.21, y = 4.34 }
+Mote = { vx = 1.36, vy = 0.76, kind = 1, score = 0 }
+
+[mote7]
+Transform = { x = 19.07, y = 16.77 }
+Mote = { vx = -2.31, vy = -4.74, kind = 2, score = 0 }
+
+[mote8]
+Transform = { x = 16.73, y = 19.78 }
+Mote = { vx = -7.51, vy = 3.76, kind = 3, score = 0 }
+
+[mote9]
+Transform = { x = 17.37, y = 13.02 }
+Mote = { vx = -4.51, vy = 4.75, kind = 4, score = 0 }
+
+[mote10]
+Transform = { x = 14.6, y = 3.88 }
+Mote = { vx = 2.25, vy = -4.49, kind = 0, score = 0 }
+
+[mote11]
+Transform = { x = 0.83, y = 6.72 }
+Mote = { vx = -2.65, vy = -1.66, kind = 1, score = 0 }

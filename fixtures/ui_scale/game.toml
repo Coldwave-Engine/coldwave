@@ -1,0 +1,26 @@
+replay = { steps = 2, checksum = "715443fa120a71d4", engine = "0.0.1 r498" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [2, 14],
+]
+# Same design units at both resolutions; tall.toml doubles only the frame.
+space = "3d"
+scene = "scene.toml"
+scripts = ["main.luau"]
+shots = [{ name = "720", step = 2 }]
+[window]
+size = [1280, 720]
+background = 0x151b26
+[ui]
+fit = 720
+accept = "accept"
+[fonts]
+body = { files = ["DejaVuSans.ttf"], size = 24 }
+[input]
+actions = ["accept"]
+[input.keys]
+accept = ["Enter", "Space", "PadA"]

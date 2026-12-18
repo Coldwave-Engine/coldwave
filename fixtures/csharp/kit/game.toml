@@ -1,0 +1,24 @@
+# The kit for C# brought from another engine (`frost add kit`), in a game written the way
+# that code is written: vectors, turns and colours as values, the float maths by their
+# familiar names, a thing seen as an object with a place, time read from a clock and a
+# sequence that waits. `kit/` is what `frost add kit` wrote, byte for byte (a test holds
+# it to the engine's own). It needs a `frost` built with C#; any other passes it
+# over in `frost test`.
+#
+#   frost run --headless --steps 600 --state fixtures/csharp/kit/game.toml
+
+space = "3d"
+scene = "scene.toml"
+libraries = ["kit/Mathf.cs", "kit/Vectors.cs", "kit/Quaternion.cs", "kit/Color.cs", "kit/Play.cs", "kit/View3D.cs"]
+scripts = ["flight.cs"]
+seed = 41
+replay = { steps = 600, checksum = "3296bcb42d9ce886", engine = "0.0.1 r456" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "3e5245bb2d0ab3df"], [512, "d3a9d883ad369e94"],
+]
+
+[window]
+size = [640, 360]
+background = 0x101418

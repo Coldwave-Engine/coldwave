@@ -1,0 +1,42 @@
+-- Vault's rules: the player walks on the floor, kept inside the room and out of the door.
+
+local ROOM = { left = -2.5, right = 7.5, back = -3.5, front = 3.5 }
+
+local DOOR_RISE = 3 -- metres
+local DOOR_SPEED = 3.5 -- metres a second: open within a second
+
+local function on_plate(player)
+    local plate = find("plate")
+    if not plate then
+        return false
+    end
+    local dx = math.abs(get(player, "Transform", "x") - get(plate, "Transform", "x"))
+    local dz = math.abs(get(player, "Transform", "z") - get(plate, "Transform", "z"))
+    return dx < get(plate, "Transform", "sx") / 2 and dz < get(plate, "Transform", "sz") / 2
+end
+
+local function move_door(player, dt)
+    local door = find("door")
+    if not door then
+        return
+    end
+    state.door_closed_y = state.door_closed_y or get(door, "Transform", "y")
+    local want = state.door_closed_y + (if on_plate(player) then DOOR_RISE else 0)
+    local y = get(door, "Transform", "y")
+    local stepped = DOOR_SPEED * dt
+    y = if y < want then math.min(y + stepped, want) else math.max(y - stepped, want)
+    set(door, "Transform", "y", y)
+end
+
+function step(dt)
+    local player = find("player")
+    if not player then
+        return
+    end
+    local speed = get(player, "Player", "speed")
+    local x = get(player, "Transform", "x") + input.get("move_x") * speed * dt
+    local z = get(player, "Transform", "z") + input.get("move_z") * speed * dt
+    set(player, "Transform", "x", math.clamp(x, ROOM.left, ROOM.right))
+    set(player, "Transform", "z", math.clamp(z, ROOM.back, ROOM.front))
+    move_door(player, dt)
+end
