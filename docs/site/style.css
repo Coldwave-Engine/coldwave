@@ -541,8 +541,6 @@ article .sc-small .sc-name { margin-top: 12px; font-size: 15px; }
 .fz-hero { margin: 4px 0 0; }
 .fz-hero .cw-eyebrow { margin: 0 0 10px; }
 .fz-lead { margin: 0 0 18px; max-width: 32em; font-size: var(--t-xl); line-height: 1.5; color: var(--text); }
-.fz-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 24px; padding: 0; }
-.fz-chips li { margin: 0; }
 .fz-shot { margin: 0; }
 .fz-shot .code { margin: 0 0 10px; }
 .fz .terminal.still pre { padding: 14px 16px; font-size: 13px; line-height: 1.75; min-height: 0; }
@@ -558,6 +556,7 @@ article .fz h3 { margin: 32px 0 8px; font-size: 17px; }
 .fz-cells > li { margin: 0; padding: 14px 0 10px; border-top: 1px solid var(--line-2); }
 .fz-cells b { display: block; margin: 0 0 4px; font-size: 16px; font-weight: 600; color: var(--text); }
 .fz-cells li > span { display: block; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.fz-cells.num b { margin: 0 0 6px; font-size: 30px; font-weight: 450; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .fz-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 32px; align-items: center; margin: 20px 0 0; }
 .fz-pair .code { margin: 0; }
 .fz-pair p { margin: 0; color: var(--muted); font-size: 15px; }

@@ -2,7 +2,7 @@
 
 Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.0 r575, 2026-12-17. Do not edit: change the page or its sources, and build.
 
-- 194 text blocks. 41 state no fact (headings, labels, calls to act); the other 153 are claims: 151 sourced to a document and 7 with numbers measured into `docs/site/facts.json` (a block can be both).
+- 192 text blocks. 41 state no fact (headings, labels, calls to act); the other 151 are claims: 148 sourced to a document and 9 with numbers measured into `docs/site/facts.json` (a block can be both).
 
 | Claim | Source |
 | --- | --- |
@@ -141,14 +141,11 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | BeforeAfterA cut-outA model's outlineSmoother edgesSmoother edges in 3D: ask for four samples a pixel (msaa = 4 under [render]) and the e... | docs/guide/showcase.md#smoother-edges |
 | Pictures · 2The mannequinFree animations made for another skeleton, fitted to a character as the game loads: the mannequin runs, jumps, c... | docs/guide/showcase.md#the-mannequin |
 | Coldwave's own C# compiler, an opt-in preview | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record |
-| A game in C# ships compiled ahead of time by .NET. Fusion is a preview a game asks for, with [FusionCompile] on a class or [csharp] fusio... | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record |
+| Fusion compiles the C# you already write to machine code for desktops and phones and to one WebAssembly module for the web: the same resu... | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record |
+| {{facts:fusion.fusion_bytes\|n}} bytesThe engine's small test game's own library on a desktop. With .NET's runtime inside, the same game'... | measured: facts.json |
+| 4.4 times fewerInstructions a step than .NET ahead of time, adding two arrays into a third as a game plays it: 905,458 against 3,972,433.... | docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 |
+| 8 of 14Of the benchmark's loops over rows go four rows at a time, proved by the compiler with nothing promised by the author. The other s... | docs/fusion-native.md#the-inspector docs/fusion-native.md#four-rows-at-a-time |
 | What is measured: ahead of both .NET routes on six of the nine benchmarked loops; against .NET ahead of time, a single engine read costs ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/fusion-native.md#vigil-against-net-over-its-whole-recording-17-dec-2026 benches/fusion/README.md#fusion-against-net docs/guide/guides/csharp.md#shipping-a-c-game |
-| Opt-in preview | docs/fusion-native.md#four-rows-at-a-time docs/fusion-native.md#what-we-learned-from-burst docs/fusion-native.md#decision-record |
-| Loops four rows at a time | docs/fusion-native.md#four-rows-at-a-time docs/fusion-native.md#what-we-learned-from-burst docs/fusion-native.md#decision-record |
-| Proved, never promised | docs/fusion-native.md#four-rows-at-a-time docs/fusion-native.md#what-we-learned-from-burst docs/fusion-native.md#decision-record |
-| The same bits everywhere | docs/fusion-native.md#four-rows-at-a-time docs/fusion-native.md#what-we-learned-from-burst docs/fusion-native.md#decision-record |
-| No JIT | docs/fusion-native.md#four-rows-at-a-time docs/fusion-native.md#what-we-learned-from-burst docs/fusion-native.md#decision-record |
-| What frost fusion inspect printed for the engine's nine benchmark kernels. Every loop over rows goes four rows at a time, or says the fir... | docs/fusion-native.md#the-inspector benches/fusion/README.md#fusion-against-net |
 | How to use itWhat is measured, and where it is behind | none |
 | What it is, and why. | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#why |
 | Fusion is the engine's own compiler for the C# you already write for your game. It tries every method of every script and of the librarie... | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#why |
@@ -171,6 +168,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Performance you can read, not guess. frost fusion inspect game.toml names the scripts Fusion compiles, the module's size, and each loop o... | docs/fusion-native.md#the-inspector |
 | The output is the same for the same game, so two runs diff clean, and --json gives the same facts to a tool. There is no switch for fast ... | docs/fusion-native.md#the-inspector |
 | Not built yet: every method with its verdict, the stages side by side from your C# to the machine code, what the optimiser proved at each... | docs/fusion-native.md#the-inspector |
+| What frost fusion inspect printed for the engine's nine benchmark kernels. Every loop over rows goes four rows at a time, or says the fir... | docs/fusion-native.md#the-inspector benches/fusion/README.md#fusion-against-net |
 | Numbers, honestly. | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net |
 | These numbers are rough. They were measured on 9 December 2026 on an Apple M4 Max, on a busy machine; treat them as rough. Five rounds of... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net |
 | Milliseconds a step through the engine, the lowest of a row in bold: one script's whole span, with what the player does for it (lending i... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net |
@@ -182,7 +180,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | A dictionary. 0.339 ms against 0.269 for .NET ahead of time (and ahead of .NET's JIT at 0.550). Since this table, Fusion's dictionary kee... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#why-the-table-kernel-is-behind-9-dec-2026-read-from-its-machine-code |
 | Text. 0.085 ms against .NET's JIT at 0.075. Fusion's own code for it is now 0.007 ms of that: the rest is the player's fixed work around ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#the-same-object |
 | Maths. Level: 0.237 ms against .NET's JIT at 0.221, inside the spread, and ahead of .NET ahead of time at 0.353. A loop that asks a sine ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#maths-in-the-module |
-| The size of a large game's code. For one 3D game written in C#, Fusion's desktop library is 3.25 MB (3,254,136 bytes; 1.19 MB with gzip) ... | docs/fusion-native.md#the-open-worlds-library-after-the-size-cuts-10-dec-2026 docs/fusion-native.md#checks-proved-away-never-dropped-10-dec-2026 docs/fusion-native.md#why |
+| The size of a large game's code. For one 3D game written in C#, Fusion's desktop library is 3.25 MB (3,254,136 bytes; 1.19 MB with gzip) ... | docs/fusion-native.md#the-open-worlds-library-after-the-size-cuts-10-dec-2026 docs/fusion-native.md#checks-proved-away-never-dropped-10-dec-2026 docs/fusion-native.md#why + facts |
 | Not measured yet. A whole game's start to its first frame and its median step, .NET in a browser, a phone, and allocations. And we have m... | docs/fusion-native.md#the-open-world-fusion-against-net-9-dec-2026 docs/fusion-native.md#the-benchmark-set-before-and-after-the-loops-of-9-dec-2026 |
 | How to use it. | docs/fusion-native.md#what-an-author-types-and-sees |
 | One line in the project file, for a game whose every C# script Fusion compiles whole. Every export of the game, desktop, iOS, Android and... | docs/fusion-native.md#what-an-author-types-and-sees |
