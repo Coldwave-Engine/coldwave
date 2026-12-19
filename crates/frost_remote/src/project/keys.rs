@@ -336,8 +336,11 @@ pub(super) const ACTIVITY: &[Key] = &[
     key!("player", Whole),
 ];
 pub(super) const RELOADS: &[Key] = &[key!("step", Whole), key!("script", Text), key!("source", Text)];
-/// What a recording's own file holds, and `[input]` beside its other keys.
+/// What a recording's own file holds, and `[input]` beside its other keys; a recording's
+/// own file may also say what its run comes to (`frost test GAME.toml --recordings DIR`).
 pub(super) const RECORDED: &[Key] = &[
+    key!("replay", Table(REPLAY)),
+    key!("checkpoints", List(&Any)),
     key!("activity", List(&Table(ACTIVITY))),
     key!("reloads", List(&Table(RELOADS))),
     key!("recording", Either(&[Text, List(&Actions(STRETCH, &Number))])),

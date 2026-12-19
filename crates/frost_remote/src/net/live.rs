@@ -91,7 +91,7 @@ impl Session {
     /// Makes what this peer sends worse, for a test: latency, jitter (ms) and loss.
     /// It holds for the sessions a game's menu opens after this too.
     pub fn net_condition(&mut self, latency_ms: u64, jitter_ms: u64, loss: f64, seed: u64) {
-        let condition = Condition { latency_ms, jitter_ms, loss, seed, cut: None };
+        let condition = Condition { latency_ms, jitter_ms, loss, seed, cut: None, duplicate: 0.0 };
         self.net_menu.condition = Some(condition);
         if let Some(net) = &mut self.net {
             net.condition(condition);

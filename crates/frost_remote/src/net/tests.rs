@@ -10,8 +10,11 @@ mod checked;
 mod gone;
 mod inputs;
 mod join;
+pub(super) mod loss;
 mod menu;
 mod moment;
+mod scale;
+mod version;
 use crate::session::Session;
 
 fn fixture(name: &str) -> Session {

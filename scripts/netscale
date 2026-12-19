@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""How far rollback sessions go on one machine: runs the ignored measurements of
+crates/frost_remote/src/net/tests/scale.rs by size and prints one line of JSON a run, and
+the row of the table in docs/multiplayer.md ("How far it goes").
+
+  scripts/netscale transport PEERS [--players 2] [--seconds 10] [--threads 4] [--each 4000]
+      PEERS scripted peers in sessions of --players, every one a real link (a UDP socket
+      and its reading thread) on 127.0.0.1, sending each other peer of its session its
+      inputs 60 times a second. A link is a thread, and this system gives a process 9,216
+      (kern.num_taskthreads), so the peers are shared among processes of --each, started
+      on one clock. Past 12,000 peers the ports are named, from 10000 up: the system has
+      16,384 to give by itself (net.inet.ip.portrange).
+  scripts/netscale sessions SESSIONS [--players 2] [--seconds 10] [--threads 4]
+      SESSIONS games of Duel, every client a whole session that simulates and rolls back.
+  scripts/netscale relay CLIENTS [--players 2] [--seconds 10] [--threads 8]
+      One relay (net/relay, the `relay` feature: one socket, one thread) in a process of
+      its own, and CLIENTS scripted clients in rooms of --players in another, on
+      --threads threads (a room's clients on one; a client is a socket, not a thread).
+      Each client sends the relay its inputs 60 times a second and counts every other
+      player's input once as it comes. The relay's CPU and memory are its process's, the
+      clients' their own. Past 12,000 clients their ports are named, from 10000 up; one
+      loopback address has 64,511 ports at most, so a run past about 55,000 stops there.
+      Every packet is sealed, with a key made for the run (a file of mode 600, removed
+      after) and a connect token for each client.
+
+  NETSCALE_PROGRAM=FILE names a test program built before, to compare two builds under
+  one load.
+
+Everything is on loopback in this machine: no network is measured. The load average is
+printed with every run; a run at a load above 8 is marked ROUGH, and its times by the
+clock say more of the machine's other work than of the engine: its counts and its CPU
+time are the numbers to keep. Nothing of the system is changed; every process started
+is waited for, and killed by its own number if it outlives the run by two minutes.
+"""
+import argparse
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def binary(features=()):
+    """The test program of frost_remote, built for release (one build; none when it is fresh).
+    NETSCALE_PROGRAM names one built before instead: two builds compared under one load."""
+    if os.environ.get("NETSCALE_PROGRAM"):
+        return os.environ["NETSCALE_PROGRAM"]
+    said = subprocess.run(
+        ["cargo", "test", "--release", "-p", "frost_remote", "--lib", "--no-run", "--message-format=json"]
+        + [f"--features={feature}" for feature in features],
+        cwd=ROOT, stdout=subprocess.PIPE, text=True, check=True)
+    for line in said.stdout.splitlines():
+        if line.startswith("{"):
+            message = json.loads(line)
+            if message.get("executable") and message.get("target", {}).get("name") == "frost_remote":
+                return message["executable"]
+    sys.exit("netscale: cargo named no test program for frost_remote")
+
+
+def run(program, kind, settings, count, prefix="net::tests::scale::"):
+    """`count` processes of one measurement, each with its settings; their NETSCALE lines."""
+    children = []
+    for k in range(count):
+        env = dict(os.environ, **{name: str(value) for name, value in settings(k).items()})
+        children.append(subprocess.Popen(
+            [program, "--ignored", "--exact", "--nocapture", f"{prefix}{kind}"],
+            cwd=os.path.join(ROOT, "crates", "frost_remote"), env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+    lines = []
+    try:
+        for child in children:
+            out, _ = child.communicate(timeout=int(settings(0)["NETSCALE_SECONDS"]) + 300)
+            found = [line for line in out.splitlines() if line.startswith("NETSCALE ")]
+            if found:
+                lines.append(json.loads(found[0][len("NETSCALE "):]))
+            else:
+                lines.append({"failed": out.strip().splitlines()[-12:]})
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    return lines
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("kind", choices=["transport", "sessions", "relay"])
+    parser.add_argument("size", type=int)
+    parser.add_argument("--players", type=int, default=2)
+    parser.add_argument("--seconds", type=int, default=10)
+    parser.add_argument("--threads", type=int, default=0, help="4; 8 for relay")
+    parser.add_argument("--each", type=int, default=4000)
+    args = parser.parse_args()
+    args.threads = args.threads or (8 if args.kind == "relay" else 4)
+    if args.kind == "relay":
+        return relay(args)
+    program = binary()
+    load = os.getloadavg()[0]
+    common = {"NETSCALE_PLAYERS": args.players, "NETSCALE_SECONDS": args.seconds, "NETSCALE_THREADS": args.threads}
+    if args.kind == "sessions":
+        lines = run(program, "sessions", lambda k: dict(common, NETSCALE_SESSIONS=args.size), 1)
+        print(json.dumps(dict(lines[0], load=round(load, 1), rough=load > 8)))
+        return
+    sessions = args.size // args.players
+    each = max(1, args.each // args.players)
+    count = -(-sessions // each)
+    named = args.size > 12000
+    # Long enough for every process to bind its links first; one that was not ready says so.
+    start_ms = int(time.time() * 1000) + 3000 + args.size
+    def settings(k):
+        mine = min(each, sessions - k * each)
+        return dict(common, NETSCALE_SESSIONS=mine, NETSCALE_START_MS=start_ms,
+                    NETSCALE_PORT=10000 + k * each * args.players if named else 0)
+    lines = run(program, "transport", settings, count)
+    good = [line for line in lines if "failed" not in line]
+    total = lambda key: sum(line[key] for line in good)
+    worst = lambda key: max((line[key] for line in good), default=0)
+    middle = lambda key: sorted(line[key] for line in good)[len(good) // 2] if good else 0
+    received = total("datagrams_received")
+    summary = {
+        "kind": "transport", "asked": args.size, "players": args.players, "processes": count,
+        "peers": total("peers"), "seconds": args.seconds,
+        "load": round(load, 1), "load_after": round(os.getloadavg()[0], 1), "rough": load > 8,
+        "inputs_per_s": round(total("inputs_per_s")),
+        "inputs_expected": total("inputs_expected"), "inputs_lost": total("inputs_lost"),
+        "datagrams_sent": total("datagrams_sent"), "datagrams_received": received,
+        "cpu_s": round(total("cpu_s"), 2), "cpu_user_s": round(total("cpu_user_s"), 2),
+        "cpu_us_per_datagram": round(total("cpu_s") * 1e6 / max(received, 1), 2),
+        "rss_mb": round(total("rss_kb") / 1024), "rss_kb_per_peer": round(total("rss_kb") / max(total("peers"), 1), 1),
+        # The middle process's median, and the worst process's 99th and longest.
+        "transit_p50_ms": middle("transit_p50_ms"), "transit_p99_ms": worst("transit_p99_ms"),
+        "transit_max_ms": worst("transit_max_ms"),
+        "late_p50_ms": middle("late_p50_ms"), "late_p99_ms": worst("late_p99_ms"),
+        "late_over_frame": total("late_over_frame"),
+        "most_steps_behind": worst("most_steps_behind"),
+        "started_late": sum(1 for line in good if line["started_late"]),
+        "refused": [line["refused"] for line in good if line["refused"]][:1],
+        "failed": [line["failed"] for line in lines if "failed" in line][:1],
+    }
+    print(json.dumps(summary))
+    cores = summary["cpu_s"] / args.seconds
+    lost = summary["datagrams_sent"] - received
+    print("| {:,} | {:,} | {:,} | {:.2f} ({:.0f}% the system's) | {:.1f} | {:,} | {:.2f} / {:.2f} / {:.0f} | {:,} of {:,} | {:,} of {:,} | {:.0f}{} |".format(
+        summary["peers"], summary["inputs_per_s"], round(received / args.seconds), cores,
+        100 * (1 - summary["cpu_user_s"] / max(summary["cpu_s"], 0.01)),
+        summary["cpu_us_per_datagram"], summary["rss_mb"],
+        summary["transit_p50_ms"], summary["transit_p99_ms"], summary["transit_max_ms"],
+        lost, summary["datagrams_sent"], summary["inputs_lost"], summary["inputs_expected"],
+        load, " ROUGH" if load > 8 else ""))
+
+
+def relay(args):
+    """`relay`: see the top of this file."""
+    program = binary(["relay"])
+    cwd = os.path.join(ROOT, "crates", "frost_remote")
+    load = os.getloadavg()[0]
+    # A key of this run alone, in a file only its owner reads, as the relay asks.
+    folder = tempfile.mkdtemp(prefix="netscale-relay-")
+    key_file = os.path.join(folder, "relay.key")
+    with os.fdopen(os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as key:
+        key.write(secrets.token_hex(32))
+    settings = {
+        "FROST_RELAY_KEY_FILE": key_file,
+        "FROST_RELAY_LISTEN": "127.0.0.1:0", "FROST_RELAY_GAMES": "com.example.duel@1.*",
+        "FROST_RELAY_MAX_ROOMS": "1000000", "FROST_RELAY_IDLE_S": "600", "FROST_RELAY_LOG": "warn",
+        # One address holds every client here: its limits are lifted, a client's are not.
+        "FROST_RELAY_RATE_ADDRESS": "1000000000,1000000000,1000000000",
+    }
+    server = subprocess.Popen(
+        [program, "--ignored", "--exact", "--nocapture", "net::relay::tests::serve"], cwd=cwd,
+        env=dict(os.environ, **settings), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, text=True)
+    try:
+        address = None
+        for line in server.stdout:
+            if line.startswith("RELAY "):
+                address = line.split()[1]
+                break
+        if not address:
+            sys.exit("netscale: the relay did not start")
+        driven = {"NETSCALE_RELAY": address, "NETSCALE_CLIENTS": args.size, "NETSCALE_PLAYERS": args.players,
+                  "NETSCALE_THREADS": args.threads, "NETSCALE_SECONDS": args.seconds,
+                  "NETSCALE_PORT": 10000 if args.size > 12000 else 0}
+        driven["FROST_RELAY_KEY_FILE"] = key_file
+        drive = run(program, "net::relay::tests::drive", lambda k: dict(driven), 1, prefix="")[0]
+        out, _ = server.communicate(timeout=120)
+    finally:
+        if server.poll() is None:
+            server.kill()
+            server.wait()
+        shutil.rmtree(folder, ignore_errors=True)
+    found = [line for line in out.splitlines() if line.startswith("NETSCALE ")]
+    served = json.loads(found[0][len("NETSCALE "):]) if found else {"failed": out.strip().splitlines()[-12:]}
+    load_after = os.getloadavg()[0]
+    seconds = args.seconds
+    summary = {"kind": "relay", "asked": args.size, "players": args.players, "seconds": seconds,
+               "load": round(load, 1), "load_after": round(load_after, 1), "rough": load > 8,
+               "relay": served, "clients": drive}
+    print(json.dumps(summary))
+    if "failed" in served or "failed" in drive:
+        return
+    cpu, user = served["cpu_s"], served["cpu_user_s"]
+    print("| {:,} | {} | {:,} | {:,} | {:.2f} ({:.0f}% the system's) | {:.1f} | {:,} | {:.2f} / {:.2f} | {:,} of {:,} | {:.0f}{} |".format(
+        drive["clients"], args.players, round(served["inputs_in"] / seconds), round(drive["inputs_delivered"] / seconds),
+        cpu / max(served["wall_s"], 0.01), 100 * (1 - user / max(cpu, 0.01)),
+        cpu * 1e6 / max(served["datagrams_in"] + served["datagrams_out"], 1),
+        round(served["rss_kb"] / 1024), drive["transit_p50_ms"], drive["transit_p99_ms"],
+        drive["inputs_lost"], drive["inputs_expected"], load, " ROUGH" if load > 8 else ""))
+
+
+if __name__ == "__main__":
+    main()

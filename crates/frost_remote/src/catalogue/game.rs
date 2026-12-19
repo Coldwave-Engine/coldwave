@@ -282,7 +282,7 @@ pub(super) const CHANGE_PROVE: Command = Command {
     trust: Trust::Read,
     read_only: true,
     params: &[
-        optional("after", Kind::Integer, "Unexpected-part offset from next.args.after. Replays the comparison; keep its files unchanged between pages. E0413 if one whole record and its context cannot fit 4096 bytes."),
+        optional("after", Kind::Integer, "Unexpected-part offset from next.args.after. Replays the comparison; keep its files unchanged between pages. A record that cannot fit 4096 bytes with its context comes whole, alone on its page."),
         field("says", Kind::Texts, "What the change changes, as change.test takes it: parts as world.checksum names them (hero.Transform, Game.score, state:main.luau, entities), each PART or PART@STEP. May be empty with edits, a folder, a copy or before: the change says it changes nothing the run shows."),
         optional("edits", Kind::Records, "The change as edits to the game's files, in order, each {path, find, replace} (find must be in the file once) or {path, text} (the whole file). Not with folder, copy, before or against."),
         optional("expect", Kind::Records, "What the change's run must still come to where it ends, each {field: \"Game.mode\", entity?, op?, value} or {state: \"deaths\", script?, op?, value}; op is one of = != < <= > >= (= when left out)."),
@@ -316,7 +316,7 @@ pub(super) const CHANGE_TEST: Command = Command {
     trust: Trust::Read,
     read_only: true,
     params: &[
-        optional("after", Kind::Integer, "Unexpected-part offset from next.args.after. Replays the comparison; keep its files unchanged between pages. E0413 if one whole record and its context cannot fit 4096 bytes."),
+        optional("after", Kind::Integer, "Unexpected-part offset from next.args.after. Replays the comparison; keep its files unchanged between pages. A record that cannot fit 4096 bytes with its context comes whole, alone on its page."),
         field("says", Kind::Texts, "What the change changes: parts as world.checksum names them (Transform.x, state:ball.luau, entities, or one thing's, ball.Transform.x), each as PART or PART@STEP, from its step on. With copy, a part said covers no value a part said by another copy's landing since the copy's base holds from the step it first differed there, unless said as written over it, PART@STEP! (the refusal names the landing). With folder or before it may be empty: the change says it changes nothing the run shows."),
         optional("against", Kind::Text, "The commit to hold the change against. Left out: HEAD. Not with folder or before."),
         optional("folder", Kind::Text, "A folder of changed files, each at its path from the project file's folder (scripts/go.luau): the change, tested against the game as served with no repository."),

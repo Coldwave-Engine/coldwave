@@ -6,6 +6,38 @@ there is a way. Newest first. A change here usually moves a recorded game's chec
 play the game, see that it is still right, and write the new checksum in the project
 file (`frost test` prints it).
 
+## 0.5.1
+
+A patch of 0.5.0. Every recording 0.5.0 made plays to the same checksum. What is new, in short:
+
+- Online play through a relay you host: `frost relay`, every packet sealed, connect
+  tokens, a key from a file, one lean `.env` (Multiplayer, "A game through a relay").
+- Fewer packets between players and far fewer rollbacks. The wire changed, so both
+  sides of a game need 0.5.1: a 0.5.0 peer is refused in words (`E0570`, below).
+- `frost update` brings a download and its parts to the newest release, whole or not at
+  all, and `frost update --undo` puts the last one back.
+- `frost test GAME.toml --recordings DIR` holds a folder of recordings to the game as it is now.
+- A phone's frame times without exporting again (below), and `scripts/phone-bench`.
+
+Entries:
+
+- **Multiplayer between two versions of the engine is refused in words: `E0570`**
+  (Multiplayer's "What is refused, and why"). What peers send each other is smaller and
+  is version 2 of its wire, which a program from before 19 Dec 2026 does not read: a host
+  now tells such a joiner so, and a joiner answered by a newer host stops with the same
+  refusal. A newer joiner asking an older host is not answered, as any stranger is not
+  (`E0549`). Every player needs the same version; no game's checksum or recording changes.
+- **A phone's frame times without exporting again: `--timings` at its start, and by stage
+  at a measured run's end** (Profiling, "On a phone"). A player built with the timings (`frost
+  export --timings`, and the players a download carries) shows them when started with
+  `--timings` (`xcrun simctl launch ... --timings`, `frost play NAME.app -- --timings`,
+  Android's `debug.frost.args.ID`); one without says so (`E0801`). They are drawn at the
+  bottom in the middle, no longer in the top-right corner, where they covered a game's own
+  lines (Cinder's clock, Embers' lives). `--measure` ends with a
+  line a stage (`  stage scripts 0.81 ms median, 1.20 p99, 3.02 worst`) after the whole
+  run's lines, which are as before. `scripts/phone-bench GAME.toml` measures on every
+  phone plugged in and writes one report.
+
 ## 0.5.0: the first public version
 
 Coldwave is source available from this version, under the Coldwave License. Every entry

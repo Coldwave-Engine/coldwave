@@ -13,7 +13,7 @@ use frost_remote::Session;
 
 use crate::run::RunError;
 
-const USAGE: &str = "Usage: frost run --headless (--host [IP:PORT] | --join IP:PORT) --seconds S [--condition LATENCY_MS,JITTER_MS,LOSS] [--sums FILE] [--shown] [--keys] GAME.toml";
+const USAGE: &str = "Usage: frost run --headless (--host [IP:PORT] | --join IP:PORT | --relay HOST:PORT --relay-key KEY [--token HEX] (--host | --join CODE)) --seconds S [--condition LATENCY_MS,JITTER_MS,LOSS] [--sums FILE] [--shown] [--keys] GAME.toml";
 
 /// A frame a window would have shown: its step, its world's checksum, and its pixels
 /// when they are measured.
@@ -27,6 +27,9 @@ struct Options {
     game: PathBuf,
     host: Option<String>,
     join: Option<String>,
+    /// Through a relay: its address, its public key and the connect token; `--host`
+    /// then makes a room and `--join` names one by its code.
+    relay: Option<(String, String, String)>,
     seconds: f64,
     condition: Option<(u64, u64, f64)>,
     sums: Option<PathBuf>,
@@ -42,6 +45,7 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
         game: PathBuf::new(),
         host: None,
         join: None,
+        relay: None,
         seconds: 10.0,
         condition: None,
         sums: None,
@@ -56,7 +60,19 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
             "--headless" => {}
             "--shown" => options.shown = true,
             "--keys" => options.keys = true,
-            "--join" => options.join = Some(value("the host's address, IP:PORT")?),
+            "--join" => options.join = Some(value("the host's address, IP:PORT, or a relay's room code")?),
+            "--relay" => {
+                options.relay.get_or_insert_with(Default::default).0 =
+                    value("the relay's address, HOST:PORT")?
+            }
+            "--relay-key" => {
+                options.relay.get_or_insert_with(Default::default).1 =
+                    value("the relay's public key, as `frost relay --public-key` prints it")?;
+            }
+            "--token" => {
+                options.relay.get_or_insert_with(Default::default).2 =
+                    value("the connect token the game's server minted")?;
+            }
             "--seconds" => {
                 let text = value("a number of seconds")?;
                 options.seconds = text
@@ -83,7 +99,10 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
                 );
             }
             "--host" => {
-                let next = rest.peek().filter(|next| !next.starts_with("--") && next.contains(':'));
+                let next = rest
+                    .peek()
+                    .filter(|_| options.relay.is_none())
+                    .filter(|next| !next.starts_with("--") && next.contains(':'));
                 options.host = Some(next.map_or_else(|| "127.0.0.1:0".to_owned(), |next| (*next).clone()));
                 if next.is_some() {
                     rest.next();
@@ -99,7 +118,43 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
     if options.host.is_some() == options.join.is_some() {
         return Err(wrong("give one of `--host` and `--join`.".into()));
     }
+    if let Some((relay, key, _)) = &options.relay {
+        if relay.is_empty() || key.is_empty() {
+            return Err(wrong(
+                "through a relay, give its address (`--relay HOST:PORT`) and its key (`--relay-key`).".into(),
+            ));
+        }
+        // `--host` before `--relay` took the next word for its own address.
+        options.host = options.host.map(|_| String::new());
+    }
     Ok(options)
+}
+
+/// Makes a room on a relay, or joins the one `code` names: the player and the room's code.
+#[cfg(feature = "relay")]
+pub(crate) fn through_relay(
+    session: &mut Session,
+    relay: &str,
+    key: &str,
+    token: &str,
+    code: Option<&str>,
+) -> Result<(u8, String), RunError> {
+    Ok(session.net_relay(relay, key, token, code, Duration::from_secs(60))?)
+}
+
+/// A frost built without the relay says so.
+#[cfg(not(feature = "relay"))]
+pub(crate) fn through_relay(
+    _: &mut Session,
+    _: &str,
+    _: &str,
+    _: &str,
+    _: Option<&str>,
+) -> Result<(u8, String), RunError> {
+    Err(RunError::Usage(
+        "`--relay`: this frost is built without the relay: `cargo build --release -p frost_cli --features relay` makes one that has it.".into(),
+        USAGE,
+    ))
 }
 
 /// Plays the game with its peers for the seconds asked, kept by the clock, and prints
@@ -107,13 +162,18 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
 pub(crate) fn run(args: &[String]) -> Result<(), RunError> {
     let options = parse(args)?;
     let mut session = Session::load(&options.game)?;
-    if let Some(address) = &options.host {
+    if let Some((relay, key, token)) = &options.relay {
+        let (player, code) = through_relay(&mut session, relay, key, token, options.join.as_deref())?;
+        // Programs read this line: it comes first and alone.
+        println!("room {code}: player {} of the relay at {relay}", player + 1);
+        let _ = std::io::stdout().flush();
+    } else if let Some(address) = &options.host {
         let at = session.net_host(address)?;
         // Programs read this line: it comes first and alone.
         println!("hosting at {at}");
         let _ = std::io::stdout().flush();
     }
-    if let Some(address) = &options.join {
+    if let (Some(address), None) = (&options.join, &options.relay) {
         session.net_join(address, Duration::from_secs(60))?;
     }
     if let Some((latency, jitter, loss)) = options.condition {

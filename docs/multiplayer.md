@@ -48,6 +48,7 @@ four.
 | `E0567` | Bytes that are not a moment this engine reads: not `VMOM`, another version or engine, another pointer width, or cut or changed on the way |
 | `E0568` | A late join to a game whose moment is over 1,000,000 bytes: the refusal says its size |
 | `E0569` | A join to a seat whose player left, without that seat's token: only its player can take it back |
+| `E0570` | The other program speaks another version of the wire (below, "How far it goes": 2 since 19 Dec 2026). A host tells a joiner of another version so in that version's own bytes, since the first 11 bytes and a refusal are the same in every version; a joiner answered in another version stops with it. A program from before has no word for it and says `E0544` with this refusal's sentence; a newer joiner asking an older host is not answered (`E0549`) |
 
 ## Playing it live
 
@@ -395,6 +396,482 @@ the joiner named lacking (a `Missing` can be lost too); the joiner was given its
 checksum at every confirmed step to 900, the checksum of the game their inputs make played
 alone. A joiner killed while the moment came was given up on after 1 s; the three never
 waited and held one checksum, and a second joiner took the seat.
+
+## How far it goes
+
+Measured 18 Dec 2026 on one Apple M4 Max (14 cores, 36 GB), release build, everything on
+127.0.0.1: these are loopback numbers, and no network was measured. Other work ran on
+the machine. The load average before each run is beside it; a run at a load above 8 is
+marked ROUGH, and its times by the clock say more of that other work than of the engine.
+Counts and CPU time are the numbers to keep.
+
+**What is measured, and what is not.** There is no relay to measure: none is built
+(below). A session is a full mesh of 2 to 8 peers, so no one program ever holds more than
+7 connections, and "how many connections" has no one place to be counted. What can be
+counted is how many peers' links one machine carries at once, which is what a machine
+hosting many games, or a relay built on the same link, would ask of it. So the counts
+below are peers on one machine, in sessions of two.
+
+**The link as it was measured** (facts, `crates/frost_remote/src/net/` at the commit of
+18 Dec, whose lines these are; what changed since is below the tables):
+
+- One transport: UDP, the standard library's socket (`link.rs:94`). No WebSocket, no
+  WebRTC, no relay; the web player has no network.
+- The wire (`wire.rs`): one message a datagram, little-endian, an 11-byte header (`VNET`,
+  version, kind, the session as 4 bytes, the sending peer), at most 1,200 bytes
+  (`wire.rs:13`). Inputs are whole `f32`s, 4 bytes an action a step, steps and
+  acknowledgements whole 8-byte numbers; nothing is packed to bits (version 1, as
+  measured here; "A smaller datagram" below is version 2). An `Input` carries
+  every step the receiver has not acknowledged, at most 64, and one acknowledgement a
+  player: a lost datagram is never sent again, the next one holds what it held.
+- Sending (`peer.rs:612` to `646`): for each peer, a list of values, a copy of the
+  acknowledgements and the datagram's bytes are allocated (`wire.rs:145`), the bytes are
+  copied into the reading thread's memory under its lock (`peer.rs:644`), and one
+  `send_to` is made (`link.rs:195`), whose failure is taken as a loss. Inputs went when a
+  step was played or 4 ms had passed, 60 to 250 datagrams a second to each peer, until
+  "Fewer datagrams" below.
+- Reading (`link.rs:107` to `129`): every link has a thread of its own, blocked in
+  `recv_from` with a 20 ms timeout (`link.rs:100`), on a second handle of the socket
+  (`link.rs:101`): two file descriptors and one thread a link. Each datagram is one
+  `recv_from`, one copy into a new allocation (`link.rs:125`) and one send on an unbounded
+  channel; the session's thread takes it without waiting (`link.rs:217`), copies it again
+  (`link.rs:219`) and reads it, allocating its values and acknowledgements (`wire.rs:298`,
+  `300`) and each step's values once more (`peer.rs:772`).
+- Peers are a list searched by number (`peer.rs:98`, `738`), 7 at most (`peer.rs:288`).
+  One lock a link, held by the session only to set what the reading thread answers.
+- Closing a link waits for its thread, up to the 20 ms of its read.
+
+**The measurement** (`scripts/netscale`, which runs the ignored tests of
+`crates/frost_remote/src/net/tests/scale.rs`; nothing of it runs in the test suite):
+
+    scripts/netscale transport 1000       # peers; --players, --seconds, --threads, --each
+    scripts/netscale sessions 50 --players 2
+
+`transport` is the link and the wire alone. Every scripted peer is a real link (its
+socket, its reading thread) and sends the other peer of its session an `Input` datagram
+60 times a second, as a peer does: every input not yet acknowledged, read back and
+acknowledged by the receiver. No game is played. Counted: inputs in and delivered, each
+once; datagrams sent and read; the CPU time of the whole process (the threads that turn
+the scripted peers included, so it is an upper bound on the links' own) and how much of
+it is the system's; resident memory; and each datagram's time from `send` to the moment
+the receiving session's thread reads it, which holds the test's own turn of 0.5 ms and
+more. Times past 200 ms are counted as 200.
+
+| Peers | Inputs a second in | delivered | CPU cores (the system's share) | CPU µs a datagram read | Memory MB | Transit ms p50 / p99 / longest | Datagrams not read | Inputs lost | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 59,900 | 59,900 | 1.09 (92%) | 18.1 | 36 | 2.80 / 4.97 / 7 | 0 | 0 | 7 |
+| 2,000 | 119,800 | 119,800 | 2.14 (92%) | 17.9 | 65 | 3.65 / 7.95 / 43 | 0 | 0 | 6 |
+| 4,000 | 239,600 | 239,600 | 6.33 (94%) | 42.0 | 112 | 43 / 94 / 196 | 37% | 0 | 7 |
+| 10,000 | 326,475 | 117,240 | 8.88 (92%) | 100 | 560 | over 200 / over 200 / 10,233 | 73% | 64% | 46 ROUGH |
+| 10,000 | 400,700 | 120,182 | 14.83 (96%) | 204 | 387 | over 200 / over 200 / 6,687 | 82% | 70% | 29 ROUGH |
+
+10 seconds each; 1,000 to 4,000 in one process, 10,000 in three. At 10,000 the threads
+that turn the peers fell up to 6 seconds behind, so fewer inputs went in than the 600,000
+a second asked. A run of 10,000 raises the load average past 300 by itself: its 10,000
+reading threads are the load.
+
+**Where it stops.** Up to 2,000 peers on this machine every datagram is read, 99 in 100
+within 8 ms. At 4,000 every input still arrives, because each datagram repeats what was
+not acknowledged, but a third of the datagrams are not read in the run and half take over
+43 ms: more than two frames, on a machine with half its cores idle. At 10,000 it does not
+hold: most inputs never arrive.
+
+**Why, as far as it was proven.** The time is the system's, not the engine's: 92 to 96%
+of the CPU is spent inside the system's calls. A datagram costs one `send_to`, one
+`recv_from` and the waking of one blocked thread: 18 µs of CPU for a datagram sent and
+read at 1,000 and at 2,000 peers. At 4,000 it is 26 µs a datagram sent and 42 a datagram
+read (the column above), and at 10,000, 27 to 37 sent and 100 to 204 read: the work is
+done and the datagram does not arrive. The links read what the system gave them: in a
+run of 4,000 at a load of 98, the test made 2,285,000 sends, the system counted
+2,135,000 datagrams out and 1,799,000 in for the whole machine, and the test read
+1,797,976; it counted none dropped for a full socket buffer. So the datagrams go missing
+between `send_to` and the socket, inside the system, with threads by the thousand waking
+for them. Which queue or lock it is was not seen: that takes tools that need root, which
+this measurement does not use. The engine's own part is small: the reading thread spends
+5 ns on a datagram of inputs (below), and all code outside the system, the test's
+included, is 1.5 µs a datagram. Not the cause: file descriptors (2 a link, 138,240 a
+process here) or memory (28 to 57 KB a peer).
+
+**Limits of the test, not of the engine.** A link is a thread, and this system gives one
+process 9,216 (`kern.num_taskthreads`): one process bound 9,202 links and the next was
+refused (`E0548`), so larger counts run as several processes. The system has 46,080
+threads for everyone (`kern.num_threads`) and 16,384 ports to give (49152 to 65535; the
+test names lower ones past 12,000 peers). 100,000 peers was not run: it needs 100,000
+threads, twice what the machine has, and taking them all would stop the other work on
+it. In play each peer is a machine of its own with at most 7 others: 420 to 1,750
+datagrams a second each way, which at 18 µs is 0.8 to 3% of one core by this
+measurement's count. No system setting was changed.
+
+**Whole clients** (`sessions`): every client a session of Duel that simulates the world,
+keeps moments and rolls back, turned by 4 threads.
+
+| Clients | Sessions | CPU ms a client a second | Memory MB a client | Datagrams sent a client a second | Sessions at one checksum | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 50 of 2 | 8.1 | 2.5 | 255 | 50 of 50 | 135 ROUGH |
+| 96 | 12 of 8 | 27.2 | 3.6 | 1,789 | 12 of 12 | 7 |
+
+No client fell a step behind in either. A client turned as often as these (every 0.5 ms)
+sends each peer 255 datagrams a second, not 60: the 4 ms rule above. 1,000 clients (500
+sessions of 2) at a load of 115 did not finish within 5 minutes and were stopped: no
+number.
+
+**What was made cheaper.** The reading thread read every datagram whole (two
+allocations) to see whether it was one it answers, and the session then read it again.
+It now looks at the kind first (`wire::kind`), and reads whole only a hello, or inputs
+while the session is not playing. Measured by
+`cargo test --release -p frost_remote --lib -- --ignored --nocapture the_reading_thread`
+(a datagram of 124 bytes, the best of five million-datagram runs):
+
+| | Before | After |
+| --- | ---: | ---: |
+| The reading thread's own time on a datagram of inputs | 88.5 ns | 4.8 ns |
+| CPU outside the system, 1,000 peers for 10 s (load 105, then 64 and 7) | 1.36 s | 0.75 s, 0.88 s |
+| CPU µs a datagram, system included, 1,000 peers | 18.9 | 16.5, 18.1 |
+
+The first row is the change. The other two were taken at different loads and are within
+what the load moves: the whole cost of a datagram did not change, because it is the
+system's.
+
+**Fewer datagrams** (`crates/frost_remote/src/net/pace.rs`). The 4 ms did three things:
+a lost datagram cost 4 ms and not a step, a peer that waits (at its window, or with all
+its steps played) was acknowledged within 4 ms, and a peer that plays nothing stayed
+heard. They are kept where they are needed and nowhere else. Inputs go once for each new
+input, which in steady play is once a step, the moment it is given. They go early,
+every 4 ms as before, while the link is not known to be clean (a peer said it missed a
+datagram in the last 3 s, has not said yet, or the game began under 3 s ago), or while
+this peer gives no new input and something is owed (an input not acknowledged, an
+acknowledgement, a player dropped, a seat open); with nothing owed, every 50 ms. So that
+a peer knows its link loses, each datagram of inputs is numbered and its receiver says
+how many numbers it never saw (numbering datagrams and telling the sender which came is
+Glenn Fiedler's idea, from "Reliability and Congestion Avoidance over UDP"; the code is
+ours). A program from before this says nothing of it and is sent to as it always was.
+
+Whole clients as above (100 of Duel in 50 sessions, turned every 0.5 ms by 4 threads),
+before and after in turn at loads of 11 to 21 (ROUGH), 20 s each, the first 3 s of which
+a new link is sent to early:
+
+| | Datagrams sent a client a second | CPU ms a client a second | Rollbacks | Stalls | Sessions at one checksum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Every 4 ms, always | 106, 109, 112 | 10.3, 9.0, 8.9 | 3,887, 3,876, 3,945 | 0 | 50 of 50 |
+| Once an input, early when needed | 70, 69, 70 | 7.7, 8.2, 8.0 | 551, 537, 491 | 0 | 50 of 50 |
+
+Over 30 s it is 73 a second and over 10 s 94, so 62 once the 3 s are over; on a link
+that loses nothing a peer sends 1.03 datagrams a step (`tests/loss.rs`). "Every 4 ms,
+always" was 255 a second on a quiet machine and 194 at a load of 27; at these loads a
+turn takes longer than its 0.5 ms. The rollbacks fall because an input now leaves in
+the turn it is given, not at the next 4 ms.
+
+Over links that lose 5, 20 and 50 in 100 datagrams, alone, out of order (20 ms give or
+take 15) and with one in five sent twice (`tests/loss.rs`: Duel, 300 steps, both worlds
+at one checksum every step; an input's lateness is the steps from its being given to
+the other peer holding it), 99 in 100 inputs and the latest of all come within the same
+steps as before, which the test holds: 0 and 0 steps at 5 in 100 (1 and 2 out of
+order), 0 and 1 at 20 (1 and 2), 1 and 2 at 50 (2 and 4). Half of them come within 1 ms
+where it was 4, for the reason the rollbacks fall. `scripts/netscale transport` sends
+60 datagrams a second by its own script, so this change does not move its table.
+
+**A smaller datagram** (wire version 2, `wire.rs`, `pace.rs`). In an `Input` the steps
+the sender played travel in as many bytes as they need, 7 bits a byte, and every other
+step as its distance from that one, a byte in play; the count of actions and of values
+likewise. What one peer tells another of its datagrams is Glenn Fiedler's
+acknowledgement, from "Reliability and Congestion Avoidance over UDP" and his `reliable`
+library's packet header (BSD 3-Clause; read, none of it copied): the number of this
+datagram, the newest number of the receiver's that came, and one bit for each of the 32
+before it. Each datagram's fate is so told 33 times, and an acknowledgement lost on its
+way back takes nothing with it. The bits are of datagrams, not of steps: a step is in
+every datagram until it is acknowledged, so which steps came says nothing of what the
+link lost; the steps a peer holds stay one number a player.
+
+A datagram of inputs in play, two players and one action ten minutes in, two steps in
+it (`wire.rs`'s test holds the last number):
+
+| | Bytes |
+| --- | ---: |
+| Version 1: 11 of head, 8 steps played, 1 player, 8 first step, 2 actions, 2 values' count, 8 of values, 1 + 9 an acknowledgement | 50 |
+| Version 1 with the datagram's number and the count missed, 9 each ("Fewer datagrams") | 68 |
+| Version 2: 11 of head, 3 steps played, 1 player, 1 first step, 1 actions, 1 count, 8 of values, 1 + 2 an acknowledgement, 4 + 4 + 2 the datagram's number, the newest heard and the bits | 39 |
+
+With four players and two actions it is 76 bytes in version 1 and 51 in version 2.
+
+**No allocation a datagram** (`pace.rs`, `wire.rs`, `link.rs`). A peer gathered a
+datagram's values, copied its acknowledgements and wrote its bytes into three new
+allocations, and the reading thread and the reader made four more. Now the values, the
+acknowledgements and the bytes are written into memory the session keeps
+(`wire::write_input`) and read into memory it keeps (`wire::read_with`); the reading
+thread reads into the memory of a datagram the session has taken (of 64 at most: a
+session that fell behind gives the rest back), and the two share one queue under one
+lock where a channel was. A player's input of a step is still one
+allocation when it is given and one when it comes, a step, not a datagram; an input
+passed on for a dropped player is kept only while a third peer lacks it (it was kept,
+and let go, for every datagram). A test holds that the bytes, the values and the
+acknowledgements of a hundred datagrams stay in the same memory; allocations are not
+counted, since a counting allocator would be new `unsafe`.
+
+Measured by `cargo test --release -p frost_remote --lib -- --ignored --nocapture
+a_datagram_of_inputs_written` (a datagram of 55 bytes written and read, the best of five
+million-datagram runs, at a load of 19): 108.9 ns with new memory each time, 54.8 ns
+with memory kept. Beside the system's 18,000 ns a datagram it is not seen in the tables
+above, as the list below said it would not be; it is for a phone, and for the one thread
+of a relay.
+
+**The table again, after the three changes** (`scripts/netscale transport`, 18 and 19
+Dec, other work on the machine throughout; every run ROUGH). The scripted peer sends 60
+datagrams a second by itself, so only the datagram's size and the link's own code could
+move these numbers.
+
+| Peers | CPU µs a datagram read | CPU µs an input delivered | Datagrams a second a peer | Transit ms p50 / p99 | Datagrams not read | Inputs lost | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 21.1 | 21.1 | 59.9 | 2.55 / 6.61 | 0 | 0 | 16 ROUGH |
+| 2,000 | 21.0 | 21.0 | 59.9 | 3.58 / 7.27 | 0 | 0 | 14 ROUGH |
+| 4,000 | 31.8 | 21.0 | 59.9 | 50 / over 200 | 34% | 317 of 2,396,000 | 13 ROUGH |
+
+That is the one set in which the machine let the test's own threads keep their 60 a
+second, taken after "Fewer datagrams" (which does not touch this path). For the two
+changes after it no such set was had: from 22:00 on the same test, the unchanged
+program of the table above included, sent 22 to 32 datagrams a second a peer where it
+asks 60 and spent 52 to 64 µs a datagram at 1,000 peers, at loads of 7 to 12, whichever
+program ran. Run in turn in that state, three rounds at 1,000 peers, the three programs
+are not told apart: 53.9, 63.7, 59.0 and 55.2 µs before the smaller datagram; 62.7,
+55.6, 54.2 and 51.8 with it; 55.4, 66.1 and 54.7 with nothing allocated. So what is
+shown for those two changes is their own measure (39 bytes for 50; 54.8 ns for 108.9)
+and that they move nothing here, not a gain in this table; the table wants a quiet
+machine and is to be taken again on one. 10,000 peers was not run again.
+
+**What would move it, in order** (each is a decision for the maintainers):
+
+1. One socket and one thread for many peers: a relay, and a host of many games, behind
+   the `Link`'s seam, its clients in a flat array found by address, reading until the
+   socket is empty on each wake. Built as steps 2 and 3 of `docs/design/net-relay.md`
+   (which also holds what a relay a person hosts needs: settings, keys, rooms,
+   recordings), with its security, and measured below, "Through one relay".
+   Motive: from 2,000 to 4,000 reading threads the CPU for a datagram read goes from 18
+   to 42 µs and a third stop arriving, and 9,216 threads is the most a process has.
+2. Calls that carry many datagrams. The standard library has none; they are
+   `sendmmsg` and `recvmmsg` on Linux and nothing public on macOS. The relay reads
+   through `quinn-udp` since 19 Dec 2026 (below): `recvmmsg` on Linux, one at a time on
+   macOS. Its sends stay one call a datagram: every datagram goes to another client.
+3. Inputs packed to bits (an action is a whole `f32`, 4 bytes a step, and is mostly
+   -1, 0 or 1), and a ring in place of the map of a player's unacknowledged inputs.
+4. Other transports, by the same test and counts, one table each: a reliable layer of
+   our own over UDP for what must arrive (the moment a joiner is sent, now its own
+   chunks and `Missing`), and QUIC, which a browser has as WebTransport and which would
+   be a new dependency. Neither exists, so neither was measured.
+
+Done since the tables above: fewer datagrams, a smaller datagram, no allocation a
+datagram.
+
+### Through one relay
+
+Measured 19 Dec 2026 on one Apple M4 Max (14 cores, 36 GB), macOS, loopback only, while
+other builders worked. Each run waited for a 1-minute load of 10 or less; the load at
+its start is in its row, and rows above 8 are ROUGH: their times by the clock say as
+much of the machine as of the relay. Counts and CPU seconds are the numbers to keep.
+Builds compared in one table ran back to back at each size, under one load.
+
+**Method.** `scripts/netscale relay CLIENTS --players P --seconds 10` starts two
+processes of `frost_remote`'s release test program built with the `relay` feature:
+`net::relay::tests::serve`, one relay (`net/relay/`, the code `frost relay` runs: one
+socket, one thread), and `net::relay::tests::drive`, CLIENTS scripted clients in rooms
+of P on 8 threads, a room's clients on one thread, every client a socket and no thread
+of its own. Each client's frame begins at a moment of its own within the step (their
+datagrams spread over it, as on many machines); in a frame it reads what came, then
+sends the relay one `Input` datagram carrying every input of its own the relay has not
+acknowledged and what it holds of each other player. Each input is counted once where it
+arrives, with the time from its first sending to the frame that read it (steps of
+10 µs up to 200 ms; "200" is "200 or more"). The relay's CPU is its process's (`ps`:
+all, and the user's share) over its life (about 12 s: the 10 s, the setup and 2 s for
+the last inputs). The address limits are lifted (every client is 127.0.0.1); a
+client's own limit is not. Since step 3 every client makes its connection (key
+exchange, connect token) before the 10 s, and every datagram is sealed.
+`NETSCALE_PROGRAM` names a build made before, so that two builds run under one load.
+
+**The socket: the standard library's against `quinn-udp`** (no security, the relay
+answering each client's datagram):
+
+| Clients | Room | Relay cores, std → quinn-udp | CPU µs a datagram | Transit p50 / p99 ms | Inputs lost | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 2 | 0.54 → 0.53 | 4.5 → 4.4 | 31.5 / 34.2 → 31.5 / 34.3 | 0 → 0 | 8 |
+| 1,000 | 8 | 0.54 → 0.50 | 4.5 → 4.2 | 30.7 / 34.0 → 26.6 / 34.1 | 0 → 0 | 7 |
+| 2,000 | 2 | 0.98 → 0.89 | 4.1 → 3.8 | 33.0 / 83.6 → 33.0 / 84.4 | 0 → 0 | 9 ROUGH |
+| 4,000 | 2 | 1.00 → 0.95 | 5.5 → 5.7 | 200 → 200 | 0 → 0 | 9 ROUGH |
+| 4,000 | 8 | 0.86 → 0.84 | 6.9 → 6.3 | 200 → 200 | 158,176 → 41,609 of 16.8 M | 9 → 16 ROUGH |
+| 10,000 | 2 | 0.90 → 0.91 | 16.2 → 14.7 | 200 → 200 | 4.94 M → 4.57 M of 6 M | 8 → 10 ROUGH |
+| 10,000 | 8 | 0.97 → 0.93 | 14.6 → 14.0 | 200 → 200 | 36.7 M → 36.6 M of 42 M | 8 ROUGH |
+
+**New inputs sent on as they come** (no security, `quinn-udp`): to every other player
+of the room, against answering the sender.
+
+| Clients | Room | Datagrams out for one in | Relay cores | Transit p50 / p99 ms | Inputs lost | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 2 | 1 → 1 | 0.53 → 0.52 | 31.5 / 34.3 → 16.5 / 17.7 | 0 → 0 | 8 |
+| 1,000 | 8 | 1 → 5.6 | 0.50 → 0.87 | 26.6 / 34.1 → 150 / 200 | 0 → 0 | 7 → 9 ROUGH |
+| 2,000 | 2 | 1 → 1 | 0.89 → 0.97 | 33.0 / 84.4 → 50.1 / 83.8 | 0 → 0 | 10 ROUGH |
+| 2,000 | 8 | 1 → 4.0 | 0.83 → 0.75 | 67 / 200 → 200 / 200 | 0 → 1.50 M of 8.4 M | 19 ROUGH |
+
+**As built, with security** (every packet sealed, tokens required; inputs sent on in a
+room of two, the sender answered in larger rooms):
+
+| Clients | Room | Relay cores (the system's share) | CPU µs a datagram | Bytes a datagram in / out | Relay memory MB | Transit p50 / p99 ms | Inputs lost | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 2 | 0.56 (84%) | 4.7 | 58 / 52 | 13 | 16.6 / 110.6 | 0 of 600,000 | 9 ROUGH |
+| 1,000 | 8 | 0.56 (85%) | 4.7 | 66 / 112 | 12 | 30.7 / 34.1 | 0 of 4,200,000 | 9 ROUGH |
+| 2,000 | 2 | 0.99 (86%) | 4.5 | 57 / 51 | 15 | 50.0 / 84.5 | 0 of 1,200,000 | 5 |
+| 2,000 | 8 | 0.55 (81%) | 6.2 | 113 / 407 | 14 | 149.8 / 200 | 0 of 8,400,000 | 10 ROUGH |
+| 4,000 | 2 | 1.00 (86%) | 6.4 | 151 / 142 | 21 | 200 / 200 | 438 of 2,400,000 | 8 |
+| 4,000 | 8 | 0.99 (81%) | 7.0 | 158 / 697 | 17 | 200 / 200 | 256,298 of 16,800,000 | 8 |
+| 10,000 | 2 | 0.90 (89%) | 15.1 | 565 / 329 | 34 | 200 / 200 | 4,703,034 of 6,000,000 | 10 ROUGH |
+| 10,000 | 8 | 0.95 (86%) | 14.7 | 565 / 1,011 | 29 | 200 / 200 | 36,906,624 of 42,000,000 | 10 ROUGH |
+| 100,000 | | not run | | | | | | |
+
+**After the security review's fixes** (a fresh relay value in each connection's keys,
+nothing counted before the cookie, a seat's width fixed, checked numbers, a forged
+datagram opened before it is counted), against the build before them, back to back:
+
+| Clients | Room | Relay cores, before → after | CPU µs a datagram | Transit p50 ms | Inputs lost | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 2 | 0.54 → 0.54 | 4.5 → 4.5 | 16.5 → 16.4 | 0 → 0 | 10 → 9 ROUGH |
+| 1,000 | 8 | 0.55 → 0.55 | 4.6 → 4.6 | 31.1 → 31.1 | 0 → 0 | 8 → 7 |
+| 2,000 | 2 | 0.99 → 0.96 | 4.5 → 4.2 | 49.8 → 18.0 | 0 → 0 | 7 |
+| 2,000 | 8 | 0.98 → 1.00 | 4.3 → 4.7 | 33.0 → 66.2 | 0 → 0 | 7 |
+| 4,000 | 2 | 0.99 → 0.99 | 6.7 → 6.7 | 200 → 200 | 187 → 970 of 2.4 M | 7 |
+| 4,000 | 8 | 0.99 → 0.99 | 6.5 → 6.5 | 200 → 200 | 362,269 → 130,200 of 16.8 M | 8 → 7 |
+| 10,000 | 2 | 0.96 → 0.96 | 15.1 → 14.9 | 200 → 200 | 4.45 M → 4.47 M of 6 M | 7 → 8 |
+| 10,000 | 8 | 0.90 → 0.90 | 15.9 → 16.8 | 200 → 200 | 37.6 M → 38.5 M of 42 M | 9 → 10 ROUGH |
+
+The same within the spread: at 2,000 clients the thread is full and its queue, not the
+build, decides the wait.
+
+**On Linux** (Ubuntu 24.04 arm64 in a virtual machine of 6 cores on the same Mac, its
+open-file limit raised to 65,536 for the run; the load column is the machine's own):
+the standard library's socket, `quinn-udp`, as built with security, and after the
+review's fixes, back to back at each size.
+
+| Clients | Room | Relay cores: std / quinn-udp / secure / fixed | CPU µs a datagram | Transit p50 ms: std / secure | Inputs lost, every build | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 2 | 0.11 / 0.10 / 0.16 / 0.16 | 0.9 / 0.9 / 1.4 / 1.4 | 32.0 / 16.7 | 0 | 1 to 2 |
+| 1,000 | 8 | 0.11 / 0.11 / 0.16 / 0.16 | 0.9 / 0.9 / 1.3 / 1.3 | 31.5 / 31.4 | 0 | 1 |
+| 2,000 | 2 | 0.21 / 0.20 / 0.29 / 0.30 | 0.9 / 0.8 / 1.3 / 1.3 | 32.2 / 16.6 | 0 | 1 |
+| 2,000 | 8 | 0.21 / 0.21 / 0.30 / 0.30 | 0.9 / 0.9 / 1.3 / 1.3 | 32.0 / 31.9 | 0 | 1 to 2 |
+| 4,000 | 2 | 0.39 / 0.36 / 0.57 / 0.58 | 0.8 / 0.8 / 1.2 / 1.3 | 32.4 / 16.6 | 0 | 1 to 2 |
+| 4,000 | 8 | 0.40 / 0.40 / 0.59 / 0.58 | 0.9 / 0.9 / 1.3 / 1.3 | 32.4 / 32.3 | 0 | 2 |
+| 10,000 | 2 | 0.77 / 0.69 / 0.94 / 0.92 | 0.9 / 0.9 / 1.3 / 1.3 | 33.2 / 17.1 | 0 | 2 to 3 |
+| 10,000 | 8 | 0.83 / 0.66 / 0.95 / 0.96 | 1.4 / 1.6 / 1.4 / 1.4 | 36.4 / 33.6 | 0 | 3 to 4 |
+
+The last row's secure and fixed builds are the second of two runs each; the first,
+under a load of 5 to 6, was late for both (p50 71 and 95 ms) and lost 0 and 1,134
+inputs.
+
+What security costs, measured apart (`cargo test --release -p frost_remote --lib
+--features relay secure::tests::costs -- --ignored --nocapture`, load 5): a connection's
+handshake is 20.7 µs of the relay's CPU (one X25519 exchange, the keys derived, the
+question opened) and 2,400 bytes in (the padded question, sent twice: before and after
+the cookie) for 93 out (a 19-byte challenge, a 74-byte sealed answer, which carries the
+relay's 32 fresh bytes since the review). A datagram of
+64 bytes is sealed in 0.38 µs, sealed and opened in 0.77 µs; one of 160 bytes in 0.50 and
+1.09 µs. Each datagram grows by 24 bytes (its 8-byte number and 16-byte tag).
+
+What to conclude:
+
+- **One relay thread is full at about 2,000 clients** sending 60 times a second (rooms of
+  2): 240,000 datagrams a second in and out, 4 to 4.5 µs of CPU each. At 4,000 it is
+  late for every input and the first are lost. 81 to 96% of its CPU is the kernel's (two
+  calls a datagram); the relay's own code, cryptography included, is the rest.
+- **`quinn-udp` changes little on macOS**, where it reads one datagram a call (without
+  Apple's private calls, which we do not ask for): the cost a datagram moved by 0.1 to
+  0.3 µs, within the spread between runs. What it is for is Linux, where it reads 32 a
+  call (`recvmmsg`).
+- **Security costs about 0.3 µs a datagram** of the relay's own CPU (its user share went
+  from 6% to 13 to 19%), under a tenth of the whole, and 24 bytes. The handshake is paid
+  once a connection.
+- **Sending on as inputs come halves the wait in a room of two** at no cost in
+  datagrams (one out for one in either way): 16.5 ms at the middle against 31.5, until
+  the thread is full, where the queue decides (2,000 clients: 50 against 33). In a room of
+  8 it is n - 1 datagrams out for one in: the thread was full at 1,000 clients and lost
+  inputs at 2,000. So the relay sends on with one other player seated and answers the
+  sender with more; no setting chooses.
+- **On Linux one thread carries 10,000 clients** (600,000 datagrams a second in, in
+  rooms of 2), with security, at 0.9 of a core and no input lost: 1.3 µs a datagram,
+  where macOS spends 4.5. The kernel's loopback and its calls are the difference.
+  `quinn-udp`'s batched reads save up to a fifth of a core at 10,000 (0.83 → 0.66 in
+  rooms of 8); security costs about 0.4 µs a datagram there. The review's fixes cost
+  nothing measurable on either system.
+- **Past a full thread, the machine stops, not the relay's tables.** At 10,000 the clients
+  sent about 4.7 million datagrams and the relay read 0.4 million: the rest were dropped
+  by macOS's loopback before any socket. A loopback test of one machine cannot say what a
+  network card would carry.
+- **100,000 was not run.** Every client here is a socket on 127.0.0.1, the only IPv4
+  loopback address macOS has without `ifconfig ... alias` (which needs root, not done):
+  64,511 ports at most, about 55,000 from 10000 up. And a relay thread is full at about
+  2,000 to 4,000 clients: 100,000 would be 25 to 50 relay processes on as many ports
+  (design, section 2), which this machine, shared, could not drive from one test process.
+- **Memory is small:** 34 MB resident at 10,000 clients (each room holds 128 steps of
+  each player's inputs; each client its connection's two ciphers).
+
+### A game through a relay
+
+A session plays through `frost relay` as it plays peer to peer: the same rollback,
+pacing, acknowledgements and checksums, over a seat in a room in place of a socket a
+peer (`net/relay/seated.rs`, a second `Transport`). In a build with the `relay`
+feature:
+
+```sh
+frost dev game.toml --relay HOST:PORT --relay-key KEY --token HEX --host          # prints "room K7MX2Q"
+frost dev game.toml --relay HOST:PORT --relay-key KEY --token HEX --join K7MX2Q
+```
+
+`frost run --headless` takes the same flags. `KEY` is the relay's public key (`frost
+relay --public-key`), the token one the game's server minted for the game (its `id`,
+else its folder's name, `@` its `[export] version`, else 0) and the room.
+
+**Proved** by `crates/frost_cli/tests/relay.rs`: `frost relay` with a key of its own and
+tokens required, two `frost run --headless` peers playing Duel through it for 300 steps,
+each confirming every step with the same checksum (1 rollback each, no stall), then
+`frost relay --check` against the same relay. In one program,
+`net::relay::played` plays Duel through a relay on links that lose and requires one
+checksum at every step.
+
+**How soon inputs come**, Duel between two sessions of one program on loopback, 300
+steps, a step every 16 turns of the test's clock (a turn is about a millisecond; the
+harness of `tests/loss.rs`), the same links peer to peer and through a relay, back to
+back, measured 19 Dec 2026 at a load of 8 to 17. The relay's rows before it said which
+of a seat's datagrams came are kept for what that changed:
+
+| Link | Inputs in their own step, of 1,000 | 99 in 100 within, steps | Turns: half / 99 in 100 within | Rollbacks | Datagrams a step, both peers, last 60 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| clean, peer to peer | 1,000 | 0 | 1 / 1 | 1 | 1.03 |
+| clean, through a relay | 1,000 | 0 | 1 / 1 | 1 | 1.03 |
+| 5% lost, peer to peer | 1,000 | 0 | 1 / 4 | 2 | 7.03 |
+| 5% lost, through a relay | 1,000 | 0 | 1 / 4 | 2 | 6.88 |
+| 5% lost, relay saying nothing of what came | 971 | 1 | 1 / 17 | 2 | 1.03 |
+| 20% lost, peer to peer | 1,000 | 0 | 1 / 7 | 2 | 7.03 |
+| 20% lost, through a relay | 1,000 | 0 | 1 / 7 | 2 | 6.97 |
+| 20% lost, relay saying nothing of what came | 891 | 2 (all within 3) | 1 / 33 | 3 | 1.03 |
+
+What to conclude:
+
+- **On a clean link the relay costs nothing measurable here**: every input in its own
+  step, half within one turn, as peer to peer.
+- **On a link that loses, a relay recovers as peer to peer does.** Each `RUNS` says
+  which of the seat's datagrams came (the relay's replay window of its connection, the
+  newest number and the 64 before it), which the seat reads as a peer's word of which
+  rounds came; so it sends again every 4 ms for 3 s after a loss, as `pace.rs` says,
+  and every input is in its own step. Before the relay said so, a lost input came a
+  step late (two at 20%): the rows kept above.
+- **A silent seat is dropped by the mesh's rule.** Each `RUNS` names the seats the
+  relay heard from since the last; a seat not heard from is silent to the session, the
+  lowest seat still heard drops it after the run's wait, and the relay passes its `Gone`
+  on to every seat and waits for the dropped one no longer. Every other seat rests its
+  input from the one step `Gone` names (`net::relay::played`, rooms of three and four).
+- **Not carried through a relay yet:** naming the part and value of a world that
+  differs (the relay names the step and the player, `DIFFERS`), and a late joiner.
+
+**Credits.** Rollback as GGPO describes it (the top of this page). Numbering every
+datagram and acknowledging it with the newest number heard and a field of bits for
+those before it, connect tokens, a challenge before any state and a relay's flat array
+of clients are Glenn Fiedler's, from his articles ("Reliability and Congestion
+Avoidance over UDP", "Deterministic Lockstep") and the written netcode standard; his
+`netcode` and `reliable` libraries are BSD 3-Clause. The ideas are his, said where they
+are used (`pace.rs`, `docs/design/net-relay.md`); every line of the code is ours.
 
 ## Not yet
 

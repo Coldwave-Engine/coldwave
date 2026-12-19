@@ -213,11 +213,11 @@
 (fn heap_built (params (value n i32)) (returns i32)
   (let 216 b char[+] (newlist char (i32 0)))
   (for 217 i (i32 0) (local n)
-    (do 217 (seq char[+] ((let 217 builder.56 char[+] (seq char[+] ((let 217 builder.57 char[+] (seq char[+] ((let 217 builder.59 char[+] (local b)) (let 217 text.60 str (if str (bin gt i32 (local i) (i32 0)) (text 002c 0020) (text))) (if 217 (isnull (local builder.59)) ((stop 217)) ()) (if 217 (isnull (local text.60)) () ((do 217 (list.addall (local builder.59) (local text.60)))))) (local builder.59))) (let 217 text.58 str (text 006e)) (if 217 (isnull (local builder.57)) ((stop 217)) ()) (do 217 (list.addall (local builder.57) (local text.58)))) (local builder.57))) (do 217 (list.add (local builder.56) (conv i32 char (bin add i32 (i32 97) (bin rem i32 (local i) (i32 26))))))) (local builder.56)))
+    (do 217 (seq char[+] ((let 217 builder.56 char[+] (seq char[+] ((let 217 builder.57 char[+] (seq char[+] ((let 217 builder.58 char[+] (local b)) (let 217 text.59 str (if str (bin gt i32 (local i) (i32 0)) (text 002c 0020) (text))) (if 217 (isnull (local builder.58)) ((stop 217)) ()) (if 217 (isnull (local text.59)) () ((do 217 (list.addall (local builder.58) (local text.59)))))) (local builder.58))) (if 217 (isnull (local builder.57)) ((stop 217)) ()) (do 217 (list.addall (local builder.57) (text 006e)))) (local builder.57))) (do 217 (list.add (local builder.56) (conv i32 char (bin add i32 (i32 97) (bin rem i32 (local i) (i32 26))))))) (local builder.56)))
   )
   (let 218 none str (null str))
-  (do 219 (seq char[+] ((let 219 builder.61 char[+] (seq char[+] ((let 219 builder.62 char[+] (seq char[+] ((let 219 builder.64 char[+] (local b)) (let 219 text.65 str (local none)) (if 219 (isnull (local builder.64)) ((stop 219)) ()) (if 219 (isnull (local text.65)) () ((do 219 (list.addall (local builder.64) (local text.65)))))) (local builder.64))) (let 219 text.63 str (text 0078)) (if 219 (isnull (local builder.62)) ((stop 219)) ()) (do 219 (list.addall (local builder.62) (local text.63)))) (local builder.62))) (do 219 (list.add (local builder.61) (conv i32 char (bin add i32 (i32 65) (bin rem i32 (length (seq str ((let 219 builder.66 char[+] (nonnull (local b)))) (fromchars (local builder.66) (i32 0) (length (local builder.66))))) (i32 26))))))) (local builder.61)))
-  (let 220 s str (seq str ((let 220 builder.67 char[+] (nonnull (local b)))) (fromchars (local builder.67) (i32 0) (length (local builder.67)))))
+  (do 219 (seq char[+] ((let 219 builder.60 char[+] (seq char[+] ((let 219 builder.61 char[+] (seq char[+] ((let 219 builder.62 char[+] (local b)) (let 219 text.63 str (local none)) (if 219 (isnull (local builder.62)) ((stop 219)) ()) (if 219 (isnull (local text.63)) () ((do 219 (list.addall (local builder.62) (local text.63)))))) (local builder.62))) (if 219 (isnull (local builder.61)) ((stop 219)) ()) (do 219 (list.addall (local builder.61) (text 0078)))) (local builder.61))) (do 219 (list.add (local builder.60) (conv i32 char (bin add i32 (i32 65) (bin rem i32 (length (seq str ((let 219 builder.64 char[+] (nonnull (local b)))) (fromchars (local builder.64) (i32 0) (length (local builder.64))))) (i32 26))))))) (local builder.60)))
+  (let 220 s str (seq str ((let 220 builder.65 char[+] (nonnull (local b)))) (fromchars (local builder.65) (i32 0) (length (local builder.65)))))
   (let 221 h i32 (length (local s)))
   (each 222 c char (local s)
     (set 222 (local h) (bin add i32 (bin mul i32 (local h) (i32 31)) (conv char i32 (local c))))
@@ -337,7 +337,7 @@
    (
     (set 0 (local at) (bin add i32 (local at) (i32 1)))
    )
-    (if 0 (seq bool ((let 0 called.180 delegate.Predicate<Tag> (local match)) (let 0 given.181 Tag (index (local list) (local at))) (if 0 (bin eq i32 (field (local called.180) id) (i32 0)) ((stop 0)) ())) (call invoke.Predicate<Tag> (local called.180) (local given.181)))
+    (if 0 (seq bool ((let 0 called.178 delegate.Predicate<Tag> (local match)) (let 0 given.179 Tag (index (local list) (local at))) (if 0 (bin eq i32 (field (local called.178) id) (i32 0)) ((stop 0)) ())) (call invoke.Predicate<Tag> (local called.178) (local given.179)))
      (
       (do 0 (list.add (local found) (index (local list) (local at))))
      )

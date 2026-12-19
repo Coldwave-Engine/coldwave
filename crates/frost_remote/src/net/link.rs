@@ -1,5 +1,6 @@
-//! The seam between a session and the network: datagrams to and from peers by address.
-//! One kind now, a UDP socket of the standard library; a relay will be another `Link`.
+//! What a session keeps over whatever carries its datagrams (`transport.rs`): a UDP
+//! socket of the standard library, peer to peer, or a seat behind a relay
+//! (`relay/seated.rs`). Datagrams to and from peers by address.
 //!
 //! For tests a link can be made worse on purpose (`net.condition`): each datagram it
 //! sends is held back for the latency, give or take the jitter, or dropped, by a seeded
@@ -8,19 +9,20 @@
 //! A thread of the link's own reads the socket all the time, so a peer is answered
 //! whether or not the session is playing (a `frost serve` between two `net.run`s, a window
 //! between frames): it refuses a joiner the host would refuse (other files, `E0541`; a
-//! game begun or full, `E0546`) by itself, and, while the session is not playing,
+//! game begun or full, `E0546`; another version of this wire, `E0570`) by itself, and, while the session is not playing,
 //! answers a peer's inputs with the last inputs the session sent it, which carry its
 //! acknowledgements, so a peer that finished first never leaves another waiting for
 //! them. Everything else it hands to the session, in the order it came. No answer
 //! depends on how soon the session looks.
 
+use std::collections::VecDeque;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use super::transport::Transport;
 use super::wire::{self, Message};
 use crate::error::RemoteError;
 
@@ -57,6 +59,19 @@ pub(crate) struct Answering {
     pub(crate) last: Vec<(SocketAddr, Vec<u8>)>,
 }
 
+/// What the reading thread read and the session has not taken, in the order it came, and
+/// the memory of those it took, to read the next into: a datagram allocates nothing
+/// while no more than `SPARE` wait at once. Past that (a session that fell behind) the
+/// memory is the system's again once the session has caught up.
+#[derive(Default)]
+struct Inbox {
+    waiting: VecDeque<(Vec<u8>, SocketAddr)>,
+    spare: Vec<Vec<u8>>,
+}
+
+/// The most datagrams' memory a link keeps for the next ones.
+const SPARE: usize = 64;
+
 /// How a link makes what it sends worse, for a test.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Condition {
@@ -68,12 +83,14 @@ pub(crate) struct Condition {
     /// A stretch in which nothing is sent at all, as a cut cable: from this many
     /// milliseconds after the condition is set, for this many.
     pub(crate) cut: Option<(u64, u64)>,
+    /// The share of datagrams sent twice, 0 to 1 (a test's; no command asks for it).
+    pub(crate) duplicate: f64,
 }
 
-/// A UDP socket, and what it holds back.
+/// What carries the datagrams, and what is held back.
 pub(crate) struct Link {
-    socket: UdpSocket,
-    inbox: Receiver<(Vec<u8>, SocketAddr)>,
+    carrier: Arc<dyn Transport>,
+    inbox: Arc<Mutex<Inbox>>,
     answering: Arc<Mutex<Answering>>,
     stop: Arc<AtomicBool>,
     reader: Option<JoinHandle<()>>,
@@ -98,8 +115,14 @@ impl Link {
             super::refused("E0548", format!("the socket on {address} cannot be read by a thread: {error}."))
         };
         socket.set_read_timeout(Some(Duration::from_millis(20))).map_err(cannot)?;
-        let reading = socket.try_clone().map_err(cannot)?;
-        let (sender, inbox) = channel();
+        Self::over(Arc::new(socket)).map_err(cannot)
+    }
+
+    /// A link over what carries its datagrams, with its reading thread.
+    pub(crate) fn over(carrier: Arc<dyn Transport>) -> std::io::Result<Self> {
+        let reading = Arc::clone(&carrier);
+        let inbox = Arc::new(Mutex::new(Inbox::default()));
+        let filling = Arc::clone(&inbox);
         let answering = Arc::new(Mutex::new(Answering { idle: true, ..Answering::default() }));
         let stop = Arc::new(AtomicBool::new(false));
         let (shared, stopped) = (Arc::clone(&answering), Arc::clone(&stop));
@@ -117,22 +140,23 @@ impl Link {
                 let _out = Out;
                 let mut buffer = [0_u8; 2048];
                 while !stopped.load(Ordering::Relaxed) {
-                    let Ok((n, from)) = reading.recv_from(&mut buffer) else { continue };
+                    let Some((n, from)) = reading.recv_from(&mut buffer) else { continue };
                     let bytes = &buffer[..n];
-                    if answered(&reading, &shared, bytes, from) {
+                    if answered(&*reading, &shared, bytes, from) {
                         continue;
                     }
-                    if sender.send((bytes.to_vec(), from)).is_err() {
-                        return;
-                    }
+                    let mut inbox = filling.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let mut kept = inbox.spare.pop().unwrap_or_default();
+                    kept.clear();
+                    kept.extend_from_slice(bytes);
+                    inbox.waiting.push_back((kept, from));
                 }
             })
-            .map_err(|error| {
+            .inspect_err(|_| {
                 READERS.fetch_sub(1, Ordering::SeqCst);
-                cannot(error)
             })?;
         Ok(Self {
-            socket,
+            carrier,
             inbox,
             answering,
             stop,
@@ -149,7 +173,7 @@ impl Link {
 
     /// Where it is.
     pub(crate) fn address(&self) -> Option<SocketAddr> {
-        self.socket.local_addr().ok()
+        self.carrier.address()
     }
 
     /// Makes what it sends from now on worse, as `condition` says.
@@ -175,26 +199,36 @@ impl Link {
     }
 
     /// Sends a datagram, now or when its latency is over, or drops it.
-    pub(crate) fn send(&mut self, to: SocketAddr, bytes: Vec<u8>) {
+    pub(crate) fn send(&mut self, to: SocketAddr, bytes: impl AsRef<[u8]>) {
+        let bytes = bytes.as_ref();
         self.sent += 1;
         let now = Instant::now();
         if self.cut.is_some_and(|(from, until)| now >= from && now < until) {
             self.dropped += 1;
             return;
         }
-        let Condition { latency_ms, jitter_ms, loss, .. } = self.condition;
+        let Condition { loss, duplicate, .. } = self.condition;
         if loss > 0.0 && self.roll() < loss {
             self.dropped += 1;
             return;
         }
+        if duplicate > 0.0 && self.roll() < duplicate {
+            self.pass(to, bytes);
+        }
+        self.pass(to, bytes);
+    }
+
+    /// Sends a datagram that is not dropped, now or when its latency is over.
+    fn pass(&mut self, to: SocketAddr, bytes: &[u8]) {
+        let Condition { latency_ms, jitter_ms, .. } = self.condition;
         let jitter = if jitter_ms > 0 { (self.roll() * (2 * jitter_ms + 1) as f64) as u64 } else { 0 };
         let wait = (latency_ms + jitter).saturating_sub(jitter_ms);
         if wait == 0 {
             // A datagram the system will not take now is as good as lost: the next
             // carries the same inputs.
-            let _ = self.socket.send_to(&bytes, to);
+            self.carrier.send_to(bytes, to);
         } else {
-            self.held.push((Instant::now() + Duration::from_millis(wait), to, bytes));
+            self.held.push((Instant::now() + Duration::from_millis(wait), to, bytes.to_vec()));
         }
     }
 
@@ -205,7 +239,7 @@ impl Link {
         while at < self.held.len() {
             if self.held[at].0 <= now {
                 let (_, to, bytes) = self.held.swap_remove(at);
-                let _ = self.socket.send_to(&bytes, to);
+                self.carrier.send_to(&bytes, to);
             } else {
                 at += 1;
             }
@@ -214,9 +248,16 @@ impl Link {
 
     /// The next datagram that came, with who sent it, or `None` when none is waiting.
     pub(crate) fn receive(&mut self, buffer: &mut [u8]) -> Option<(usize, SocketAddr)> {
-        let (bytes, from) = self.inbox.try_recv().ok()?;
+        let mut inbox = self.inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (bytes, from) = inbox.waiting.pop_front()?;
         let n = bytes.len().min(buffer.len());
         buffer[..n].copy_from_slice(&bytes[..n]);
+        if inbox.spare.len() < SPARE {
+            inbox.spare.push(bytes);
+        }
+        if inbox.waiting.is_empty() && inbox.waiting.capacity() > 4 * SPARE {
+            inbox.waiting.shrink_to(SPARE);
+        }
         self.received += 1;
         Some((n, from))
     }
@@ -238,9 +279,25 @@ impl Drop for Link {
 
 /// Whether the reading thread answered a datagram itself: a joiner the host refuses,
 /// or, while the session is not playing, a peer's inputs.
-fn answered(socket: &UdpSocket, shared: &Mutex<Answering>, bytes: &[u8], from: SocketAddr) -> bool {
+fn answered(socket: &dyn Transport, shared: &Mutex<Answering>, bytes: &[u8], from: SocketAddr) -> bool {
+    // Only these are answered here, and inputs only while the session is not playing:
+    // nothing else is read twice, once here and once by the session.
+    let lock = || shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    // A joiner of another version is told so by a host, in its own version's bytes.
+    if let Some(theirs) = wire::other_version(bytes) {
+        let asked = wire::is_hello(bytes) && lock().files.is_some();
+        if asked {
+            socket.send_to(&wire::refuse_version(theirs), from);
+        }
+        return asked;
+    }
+    match wire::kind(bytes) {
+        Some(wire::HELLO) => {}
+        Some(wire::INPUT) if lock().idle => {}
+        _ => return false,
+    }
     let Some(datagram) = wire::read(bytes) else { return false };
-    let answering = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let answering = lock();
     match datagram.message {
         Message::Hello { files, .. } => {
             let Some(host) = answering.files else { return false };
@@ -253,12 +310,12 @@ fn answered(socket: &UdpSocket, shared: &Mutex<Answering>, bytes: &[u8], from: S
             };
             let Some((code, problem)) = refusal else { return false };
             let message = Message::Refuse { code: code.to_owned(), problem: problem.to_owned() };
-            let _ = socket.send_to(&wire::write(answering.session, 0, &message), from);
+            socket.send_to(&wire::write(answering.session, 0, &message), from);
             true
         }
         Message::Input { .. } if answering.idle && datagram.session == answering.session => {
             if let Some((_, last)) = answering.last.iter().find(|(to, _)| *to == from) {
-                let _ = socket.send_to(last, from);
+                socket.send_to(last, from);
             }
             false
         }
@@ -313,5 +370,35 @@ mod tests {
 
         drop(host);
         assert_eq!(readers(), before, "and the host's with its");
+    }
+
+    /// What the reading thread spends on a datagram of inputs before it hands it on,
+    /// while the session plays: a measurement, printed (docs/multiplayer.md, "How far it
+    /// goes").
+    #[test]
+    #[ignore = "a measurement: cargo test --release -p frost_remote --lib -- --ignored --nocapture the_reading_thread"]
+    fn the_reading_thread_s_own_time_on_a_datagram_of_inputs() {
+        use crate::net::wire::{self, Message};
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let from = socket.local_addr().unwrap();
+        let shared = std::sync::Mutex::new(super::Answering { session: 7, ..Default::default() });
+        let message = Message::Input {
+            player: 1,
+            first: 100,
+            actions: 2,
+            values: vec![1.0; 16],
+            acks: vec![(0, 99), (2, 98), (3, 97)],
+            played: 107,
+        };
+        let bytes = wire::write(7, 1, &message);
+        let mut best = f64::MAX;
+        for _ in 0..5 {
+            let start = std::time::Instant::now();
+            for _ in 0..1_000_000 {
+                assert!(!super::answered(&socket, &shared, std::hint::black_box(&bytes), from));
+            }
+            best = best.min(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!("NETSCALE {{\"kind\":\"reading\",\"bytes\":{},\"ns_per_datagram\":{best:.1}}}", bytes.len());
     }
 }

@@ -6,6 +6,7 @@ replays that game's recorded run to the expected result. It takes about five min
 `frost` makes, plays, checks, tests, measures, debugs and exports your games. The editor
 and AI agents work through it too. It is a download: you unpack it and put it on your
 `PATH`. Nothing else is needed to make a game and export it for the web and the desktop.
+What a game may need beyond it is a [part](#parts), added when you need it.
 
 ::: ways
 ::: way By hand
@@ -28,12 +29,12 @@ terminal; and of this one; make a game and test it. The last line prints
 `hello/game.toml: ok`.
 
 If your browser unpacked the download already, move that folder into `~/tools` in place of
-the second line. To update later, remove `~/tools/coldwave` first, then run the same lines.
+the second line. To update later, run `frost update` ([update](#update)).
 
 ::: lang-cs
-For scripts in C#, take the download whose name ends in `-csharp` and install the .NET
-SDK, version 10 or later; `frost` compiles a `.cs` script with it. The templates are
-written in Luau; [gameplay in C#](../guides/csharp.md) starts a game in C#.
+For scripts in C#, run `frost install csharp` and install the .NET SDK, version 10 or
+later; `frost` compiles a `.cs` script with it. The templates are written in Luau;
+[gameplay in C#](../guides/csharp.md) starts a game in C#.
 :::
 :::
 <!--source-->
@@ -48,6 +49,12 @@ It installs `frost` as `~/.coldwave` and puts it on your `PATH`, after checking 
 download's sha256, then makes `my-game` with the skills and MCP server that harness reads.
 No account, no `sudo`. Run again, it installs nothing new. Then start your agent in
 `my-game` ([what each harness asks](../../agent-harnesses.md)).
+
+Run in a terminal yourself, it asks what you write gameplay in (Luau is built in; C# is
+the part `csharp`), where the game will run (the desktop and the web are built in;
+iPhone and Android need Xcode and the Android SDK), whether you want the C# debugger
+and, when no `--agent` says, a game set up for your agent. It then runs `frost install`
+for each [part](#parts) chosen. `--csharp` chooses C# without asking, and `--yes` asks nothing.
 :::
 <!--/source-->
 ::: way Ask your agent
@@ -58,6 +65,62 @@ The agent adds the folder to your shell's `PATH`, runs `frost new`, `frost check
 `frost test`, and shows you the output below.
 :::
 :::
+
+## Parts
+
+A part is something a machine can have beyond `frost` itself. `frost doctor` lists them
+after its checks, each `here` or `not here` with the command or link that gets it:
+
+| Part | Gives | How you get it |
+| --- | --- | --- |
+| `csharp` | Scripts in C#, played, tested and exported | `frost install csharp`; it needs `dotnet` |
+| `dotnet` | The compiler of your C# scripts | The .NET SDK, version 10 or later, from [dot.net](https://dot.net) |
+| `debugger` | Breakpoints in C# scripts with `frost dap` | netcoredbg on your `PATH`, or named by `FROST_NETCOREDBG` |
+| `ios` | `frost export ios` | Xcode, from the App Store |
+| `android` | `frost export android` | Android Studio, then its SDK Manager's NDK |
+
+Luau, the desktop and the web are in `frost` and are no parts.
+
+```sh
+frost install csharp
+frost remove csharp
+```
+
+`frost install csharp` fetches the download with C# of the same version as your `frost`
+from the [releases](https://github.com/Coldwave-Engine/coldwave/releases) page with your
+system's `curl`, checks it against the sha256 published beside it (a file that differs is
+refused and nothing is installed), and unpacks it into `~/.coldwave/parts`. From then on
+`frost` hands every command to the `frost` in that part, so `frost --version` ends in
+`+csharp +dotnet`. `frost remove csharp` deletes it. To keep parts in another folder, set
+`FROST_PARTS` to it.
+
+The other four come from someone else. `frost install ios`, for one, prints the command
+or link above and installs nothing.
+
+> **Limit.** There is a `csharp` to fetch only where there is a download: macOS on Apple
+> silicon. A `frost` built from source gets C# with
+> `cargo build --release -p frost_cli --features dotnet` instead.
+
+## Update
+
+```sh
+frost update --check
+frost update
+frost update --undo
+```
+
+`frost update --check` says which release your `frost` is and which is the newest.
+`frost update` fetches the newest, and the newest of each part you installed, with your
+system's `curl`, checks each against the sha256 published beside it, and only when all of
+it arrived whole puts it in place of your `frost`'s folder. It then prints what changed
+since your version that a game's author notices (`frost changes`). A file that differs,
+or anything that fails on the way, changes nothing.
+
+The folder it replaced is kept once, beside it, as `coldwave.before` (`.coldwave.before`
+for the one-line install): `frost update --undo` puts it back.
+
+> **Limit.** Only a `frost` from a download is updated. One built from source says so and
+> changes nothing: pull the source and build it again.
 
 ## Download and unpack
 
@@ -183,7 +246,7 @@ when you ask for the thing that needs it.
 
 | To | You need | Then you can use |
 | --- | --- | --- |
-| Write scripts in C# | The `-csharp` download, and the .NET SDK, version 10 or later | Scripts ending in `.cs` |
+| Write scripts in C# | The part `csharp` (`frost install csharp`, or the `-csharp` download), and the .NET SDK, version 10 or later | Scripts ending in `.cs` |
 | Debug C# scripts | netcoredbg on your `PATH` | `frost dap` for a game in C# |
 | Export for iPhone or Android | Xcode for an iPhone, or the Android NDK and SDK (the first Android export fetches GameActivity's Java parts once, with `--fetch`) | `frost export ios`, `frost export android` |
 

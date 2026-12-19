@@ -195,6 +195,17 @@ Usage:
                              a snapshot: at each checkpoint it takes one, plays on, puts
                              it back and plays again, and fails a game that goes another
                              way (a script keeps state in a `local`, not in `state`)
+  frost test GAME.toml --recordings DIR [--write] [--set NAME=VALUE]...
+                             Play every recording under DIR against the game as it is
+                             now, each held to the run it records: a recording's own
+                             file (`recording = [...]`, what `input.history` returns)
+                             with its `replay` and `checkpoints` beside it. Up to six
+                             at once; one line for all, after the first that fails
+                             with its step, value and script line, from the game as
+                             accepted or committed. Exit status 1 when one failed.
+                             --write writes what each comes to into its file (one with
+                             none yet starts from `replay = { steps = N, checksum =
+                             \"0000000000000000\" }`)
   frost test --exported [web] [--json] [GAME.toml | FOLDER]...
                              Hold what ships to the game `frost` plays: each game with
                              a `replay` is exported for the desktop with its recording
@@ -392,6 +403,12 @@ Usage:
                              confirmed picture). --sums writes the checksum of every
                              confirmed step, one a line. --condition makes what this
                              peer sends late, uneven and lossy, for a test.
+  frost dev|run --headless GAME.toml --relay HOST:PORT --relay-key KEY [--token HEX]
+          (--host | --join CODE)
+                             The same through a relay (`frost relay`, built with the
+                             relay feature): --host makes a room and prints its code,
+                             --join CODE plays in it. KEY is the relay's public key
+                             (`frost relay --public-key`), the token the game's server's
   frost dev GAME.toml --web [--port N] [--exit-after SECONDS]
                              The same in a browser: export the game for the web, serve
                              it at http://127.0.0.1:PORT/, and send each saved script to
@@ -465,6 +482,27 @@ Usage:
                              development identity and profile, install it on your
                              iPhone and start it, ARGS going to the player; a picture
                              of `-- --picture-at N --out NAME.png` comes back beside it
+  frost relay [--config relay.env] [--print-config | --public-key]
+                             Run a relay for games played over the internet: one UDP
+                             socket, rooms by a 6-character code, every input held,
+                             every packet encrypted (docs/guide/guides/relay.md). Only
+                             in a frost built with the `relay` feature. Settings:
+                             FROST_RELAY_* or the same lines in --config's file
+                             (tools/relay/relay.env.example); --print-config shows each
+                             and where it came from, a key only by its fingerprint
+  frost relay --new-key [--out FILE]
+                             Make a relay's key: into FILE, which only its owner may
+                             read, or to standard output; its fingerprint to stderr
+  frost relay --token-key [--out FILE]
+                             Write the key tokens are signed with, alone: what a
+                             game's server holds instead of the relay's key
+  frost relay token --game ID@VERSION (--room CODE | --create) [--user TEXT] [--ttl S]
+        [--token-key FILE]   Mint a connect token with the relay's key or that file:
+                             what a game's server hands a player when TOKENS=required
+  frost relay --check HOST:PORT --game ID@VERSION
+                             Prove a running relay of these settings' key: a room made,
+                             listed and joined, 60 steps both ways, a checksum compared,
+                             one line a check
   frost export desktop GAME.toml --out DIR [--recording] [--slim] [--any-engine] [--fetch] [--verbose]
                              Write a folder for this system: the player, named after the
                              game (the project's `title`, or its folder), and the game's
@@ -666,7 +704,31 @@ Usage:
                              no file, window, browser, server or network. --json
                              for an agent (4 KB at most; MCP's `doctor` tool too);
                              --why NAME explains one check at length. Exit status 1
-                             when something is to fix
+                             when something is to fix. After the checks, the parts
+                             (`frost install PART`): each here or not, never a fix
+  frost install PART, frost remove PART
+                             Get or take away a part: what a machine can have beyond
+                             this program, which `frost doctor` lists. `csharp` (scripts
+                             in C#) is fetched from this version's release over HTTPS
+                             with the system's curl, held to the sha256 published
+                             beside it, and unpacked into ~/.coldwave/parts (or the
+                             folder FROST_PARTS names); from then on frost hands
+                             every command to it. `dotnet`, `debugger`, `ios` and
+                             `android` come from others: frost says the command or
+                             link that gets each and installs nothing
+  frost update [--check | --undo]
+                             Bring a frost a download installed, and the parts it has
+                             (`frost install`), to the newest release: the one
+                             releases/latest.txt of https://coldwave.sh names (or of
+                             COLDWAVE_FROM, as the installer reads it), fetched with
+                             the system's curl, each file held to the sha256 published
+                             beside it, unpacked beside this frost's folder and switched
+                             in only when all of it is whole; then what changed since
+                             (`frost changes`). The folder it replaced is kept once, as
+                             FOLDER.before: --undo puts it back. Anything that differs
+                             or fails changes nothing (E0586). --check only says which
+                             release this is and which is newest. A frost built from a
+                             checkout is not updated (E0581)
   frost changes [REVISION]   Print what changed between versions that a game's author
                              notices, newest first, with what to write to have the old
                              behaviour: the engine's CHANGES.md, as this `frost` was built.

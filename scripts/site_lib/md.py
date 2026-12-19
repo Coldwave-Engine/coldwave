@@ -446,11 +446,17 @@ class Renderer:
         out = [f'<div class="{kind}"><table>', "<thead><tr>"]
         out += [f"<th>{self.inline(c)}</th>" for c in head]
         out.append("</tr></thead><tbody>")
+        # A component with several fields is named on its first row only, so its rows read as
+        # one group (the Markdown twin keeps the name on every row).
+        above = None
         for row in rows[1:]:
             cells = self.cells(row)
             tags = ['<td class="default">' if settings and k < len(names) and names[k] == "default" else "<td>"
                     for k in range(len(cells))]
-            out.append("<tr>" + "".join(f"{tag}{self.inline(c)}</td>" for tag, c in zip(tags, cells)) + "</tr>")
+            more = settings and len(cells) > 2 and cells[0] == above
+            above = cells[0] if cells else None
+            shown = [""] + cells[1:] if more else cells
+            out.append(('<tr class="more">' if more else "<tr>") + "".join(f"{tag}{self.inline(c)}</td>" for tag, c in zip(tags, shown)) + "</tr>")
         out.append("</tbody></table></div>")
         return "".join(out)
 

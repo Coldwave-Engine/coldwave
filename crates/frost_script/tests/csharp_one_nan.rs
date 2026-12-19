@@ -110,6 +110,27 @@ fn a_column_a_script_could_write_some_other_way_counts_as_written() {
     }
 }
 
+/// Four rows read into one of .NET's vectors are read, and the same span handed to anything
+/// else may be written: a `Vector128` of the script's own, or a vector's `CopyTo`.
+#[test]
+fn four_rows_read_into_a_vector_are_only_read() {
+    let with = |line: &str| {
+        STEP.replace("using Coldwave;", "using System.Runtime.Intrinsics;\nusing Coldwave;")
+            .replace("        for (int i", &format!("        {line}\n        for (int i"))
+    };
+    let read = "if (Vector128.Create(body.Vx.Slice(4))[0] > 1e30f) return;";
+    let (x, vx, far, seen) = stepped(&with(read));
+    assert_eq!((x, vx, far, seen), (ONE, ODD, ONE64, ODD64));
+    let (_, vx, ..) = stepped(&with("Vector128.Create(1f).CopyTo(body.Vx.Slice(4)); body.Vx[1] = 1f;"));
+    assert_eq!(vx, ONE, "written by `CopyTo`");
+    let own = with(read).replace(
+        "public static class Main",
+        "public static class Vector128 { public static float[] Create(System.Span<float> span) => new float[1]; }\npublic static class Main",
+    );
+    let (_, vx, ..) = stepped(&own);
+    assert_eq!(vx, ONE, "a `Vector128` of the script's own");
+}
+
 /// A number's bits are read by the engine's rule on .NET's routes as in Fusion
 /// (docs/fusion-native.md, "Reading the bits"): the one not-a-number's for odd ones, every way `BitConverter` reads
 /// them, Fusion's own and the bytes and the `Half` Fusion has not. Taken as a delegate, a

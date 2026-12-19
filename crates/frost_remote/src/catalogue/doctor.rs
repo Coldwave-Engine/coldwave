@@ -15,6 +15,7 @@ pub(super) const DOCTOR: Command = Command {
         field("took_ms", Kind::Integer, "How long the checks took, all at once."),
         field("frost", Kind::Text, "This frost: its version and revision, with +csharp +dotnet for the download with C#."),
         field("checks", Kind::Records, "One {name, status, said, fix} per check: status \"ok\", \"fix\", \"warn\" or \"skip\"; said what was found; fix the command or link that fixes it (for fix and some warn), else absent. When the answer would pass 4 KB, an ok check's said is left out first."),
+        field("parts", Kind::Records, "One {name, here, next} per part a machine can have beyond this program (csharp, dotnet, debugger, ios, android): here whether it is on this machine; next, when it is not, the command or link that gets it (`frost install csharp`). A part that is not here is nothing to fix. Empty with why."),
         field("why", Kind::Text, "With why: the check's long explanation, then what it found. Else null."),
     ],
     run: crate::doctor::doctor,

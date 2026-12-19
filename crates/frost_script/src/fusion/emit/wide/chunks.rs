@@ -12,11 +12,13 @@
 //! the door calls each through the module's `frost_chunk(which, k)`. A chunk reads where
 //! its own rows end again before them, so each function proves its own accesses inside the
 //! memory (`csharp/covered.rs`), and it cannot stop: the loop's read before it has already
-//! stopped the step if any row would be outside.
+//! stopped the step if any row would be outside. A local the loop set from a number written
+//! in the code is not handed over: the chunk makes it again from the same number.
 use super::super::Writer;
 use super::shape::Step;
-use crate::fusion::tree::Scalar;
+use crate::fusion::tree::{Expr, Scalar};
 use crate::fusion::wasm::{sleb, uleb, Function, F32, F64, I32, I64};
+use std::collections::HashMap;
 
 /// Where the loop hands its chunks their locals, sixteen bytes each.
 const FRAME: u32 = 64;
@@ -50,6 +52,12 @@ pub(in crate::fusion::emit) struct Cutting {
     /// are written), and every local it met, in order (`code.rs`).
     pub fetching: bool,
     pub fetched: Option<(Vec<u32>, Vec<u32>)>,
+    /// The locals the loop being widened set once from numbers written in the code (one
+    /// spread over the lanes, or a local named for one), each with the code that leaves
+    /// its value: a chunk makes such a local again and is not handed it, so the C compiler
+    /// knows in the chunk's function what it knows in the loop's (two that are equal, a
+    /// compare of them made once).
+    pub made: HashMap<u32, Vec<u8>>,
 }
 
 impl Writer<'_> {
@@ -66,6 +74,33 @@ impl Writer<'_> {
     /// to the one-row loop.
     pub(in crate::fusion::emit) fn cuts(&self, body: &[Step]) -> bool {
         self.passes.machine && self.loops.is_empty() && !body.iter().any(Step::uncut)
+    }
+
+    /// The code that leaves `expr`'s number with no local read, where it is a number
+    /// written in the code or a local this loop's widening named for one ([`Cutting::made`]).
+    pub(super) fn again(&mut self, expr: &Expr) -> Result<Option<Vec<u8>>, String> {
+        Ok(match expr {
+            Expr::Const(..) => {
+                let outer = std::mem::take(&mut self.code);
+                let made = self.expr(expr);
+                let number = std::mem::replace(&mut self.code, outer);
+                made?;
+                Some(number)
+            }
+            Expr::Local(name) => self.value(name).ok().and_then(|(at, _)| self.cut.made.get(at).cloned()),
+            _ => None,
+        })
+    }
+
+    /// `expr`'s number on the stack: from the code that makes it, or worked out.
+    pub(super) fn number(&mut self, expr: &Expr, written: &Option<Vec<u8>>) -> Result<(), String> {
+        match written {
+            Some(code) => {
+                self.code.extend_from_slice(code);
+                Ok(())
+            }
+            None => self.expr(expr),
+        }
     }
 
     /// The local's type in the loop's function.
@@ -104,6 +139,9 @@ impl Writer<'_> {
         let turned = self.turned(i, last, part, body);
         self.cut.fetching = false;
         let fetched = self.cut.fetched.as_ref().map(|(fetched, _)| fetched.clone()).unwrap_or_default();
+        // What the chunk makes again itself is not handed over (`Cutting::made`).
+        let (remade, fetched): (Vec<u32>, Vec<u32>) =
+            fetched.into_iter().partition(|local| self.cut.made.contains_key(local));
         let (turns, bases) = (std::mem::take(&mut self.code), self.reached.take());
         // Each whole-number sum: its four lanes, a place for each worker after the locals.
         let sums: Vec<u32> = self.sums.iter().map(|(_, sum)| *sum).collect();
@@ -119,6 +157,10 @@ impl Writer<'_> {
                 self.whole(0);
                 let moved = self.moved(*local);
                 self.memory(true, moved, FRAME + 16 * slot as u32);
+                self.set(*local);
+            }
+            for local in &remade {
+                self.code.extend_from_slice(&self.cut.made[local]);
                 self.set(*local);
             }
             // Its rows: from `i + k * C`, to `C` further or to the loop's last.

@@ -3,6 +3,7 @@
 #
 #     curl -fsSL https://coldwave.sh/install | sh
 #     curl -fsSL https://coldwave.sh/install | sh -s -- --agent claude|codex|cursor [GAME]
+#     curl -fsSL https://coldwave.sh/install | sh -s -- --csharp --yes
 #
 # Fetches the newest download for this system, holds it to its sha256, unpacks it as
 # ~/.coldwave (frost with its players/ and templates/ beside it, which it reads from
@@ -11,6 +12,12 @@
 # (the game in this folder when it has a game.toml, else my-game), made by
 # `frost new GAME --agent NAME` when it holds no game, or given the harness's files by
 # `frost skills --here --agent NAME` when it does.
+# Then the parts (`frost install PART`, which `frost doctor` lists): those the options name
+# (--csharp), those a person chooses when asked (what gameplay is written in, where the
+# game will run, the C# debugger and a coding agent; asked on the terminal, never with
+# --yes or when the output is not a terminal), and those that were installed before an
+# upgrade. frost fetches and checks its own (csharp); of the others (the .NET SDK, Xcode,
+# the Android SDK, netcoredbg) it says the command or link and installs nothing.
 # Run again, it replaces the folder with the newest download, whole: the old one is moved
 # aside, the new one takes its name, and only then is the old one deleted. A file curl
 # fetched has no quarantine mark, so macOS starts frost and the players without `xattr`.
@@ -20,6 +27,8 @@
 #     COLDWAVE_VERSION     the download to take (the newest: releases/latest.txt)
 #     COLDWAVE_FROM        where the downloads are (https://coldwave.sh)
 #     COLDWAVE_NO_PROFILE  set: leave the shell's profile alone
+#     FROST_PARTS, FROST_PARTS_FROM  frost's own: where parts are kept (~/.coldwave/parts)
+#                          and fetched from (this version's release on GitHub)
 #
 # What it expects there, a folder any static host serves:
 #     install                                               this file
@@ -68,8 +77,47 @@ profile_of() {
     esac
 }
 
+# Asks $1 on the terminal and holds for yes: standard input is this file when curl pipes it.
+ask() {
+    printf 'coldwave: %s [y/N] ' "$1" >/dev/tty
+    read -r answer </dev/tty || answer=
+    case "$answer" in y | Y | yes | Yes) return 0 ;; *) return 1 ;; esac
+}
+
+# Adds to $parts, and names $agent, what a person chooses: the same questions everywhere.
+choose() {
+    [ -z "$yes" ] && [ -t 1 ] && (: </dev/tty) 2>/dev/null || return 0
+    echo
+    case " $parts " in
+        *" csharp "*) ;;
+        *) if ask "Gameplay is written in Luau, which is built in. Add C# too?"; then parts="$parts csharp dotnet"; fi ;;
+    esac
+    if ask "A game runs on the desktop and the web with nothing more. On iPhone too?"; then parts="$parts ios"; fi
+    if ask "On Android too?"; then parts="$parts android"; fi
+    case " $parts " in
+        *" csharp "*) if ask "The C# debugger, for breakpoints in your editor?"; then parts="$parts debugger"; fi ;;
+    esac
+    if [ -z "$agent" ]; then
+        printf 'coldwave: Set a game up for your coding agent? claude, codex, cursor, or Enter for none: ' >/dev/tty
+        read -r agent </dev/tty || agent=
+        case "$agent" in claude | codex | cursor) ;; *) agent= ;; esac
+    fi
+}
+
+# Has frost install each of $parts, once: it says what it did, or what gets a part of
+# someone else's.
+install_parts() {
+    done_parts=
+    for part in $parts; do
+        case " $done_parts " in *" $part "*) continue ;; esac
+        done_parts="$done_parts $part"
+        "$home/frost" install "$part" 2>&1 ||
+            fail "frost is installed in $home, and the part $part is not: \`frost install $part\` tries again"
+    done
+}
+
 main() {
-    agent= game=
+    agent= game= parts= yes=
     while [ $# -gt 0 ]; do
         case "$1" in
             --agent)
@@ -77,7 +125,15 @@ main() {
                 agent=$2
                 shift 2
                 ;;
-            -*) fail "$1 is not an option: give --agent claude|codex|cursor and, if you like, a game's folder" ;;
+            --csharp)
+                parts="$parts csharp dotnet"
+                shift
+                ;;
+            --yes)
+                yes=1
+                shift
+                ;;
+            -*) fail "$1 is not an option: give --csharp, --yes, --agent claude|codex|cursor and, if you like, a game's folder" ;;
             *)
                 [ -z "$game" ] || fail "$1 is a second game: give one folder"
                 game=$1
@@ -125,12 +181,14 @@ main() {
     address=$from/releases/$version/$archive
     if [ -f "$home/.installed" ] && [ "$(cat "$home/.installed")" = "$archive" ] && [ -z "${COLDWAVE_VERSION:-}" ]; then
         echo "coldwave: $home is $version already, the newest"
+        choose
+        install_parts
         set_up
         exit 0
     fi
 
     echo "coldwave: fetching $address"
-    fetch "$address" "$work/$archive" "there is no download of $version for $system at $from"
+    fetch "$address" "$work/$archive" "there is no download of $version for $system at $from (today's downloads are for macOS on Apple silicon only)"
     fetch "$address.sha256" "$work/sum" "the download has no sha256 beside it to check it by"
     said=$(cut -d' ' -f1 <"$work/sum")
     have=$(sum_of "$work/$archive")
@@ -141,6 +199,11 @@ main() {
     [ -x "$work/new/frost" ] || fail "$archive holds no frost: nothing was installed"
     echo "$archive" >"$work/new/.installed"
 
+    # The parts frost installed for the version before come with it to this one.
+    kept=${FROST_PARTS:-$HOME/.coldwave/parts}
+    if [ -d "$kept" ]; then
+        parts="$parts $(ls "$kept")"
+    fi
     if [ -e "$home" ]; then
         mv "$home" "$work/old"
     fi
@@ -169,6 +232,8 @@ main() {
             ;;
     esac
 
+    choose
+    install_parts
     echo
     PATH="$home:$PATH" "$home/frost" doctor || true
     set_up

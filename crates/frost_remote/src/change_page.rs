@@ -1,5 +1,6 @@
 //! Bounded change answers. Keep whole differences, earliest first (the most useful
 //! causes to fix), and replay the same comparison for the next page. No result cache.
+//! The budget bounds how many records join the first; a page is never empty of them.
 use serde_json::{json, Map, Value};
 
 use crate::error::RemoteError;
@@ -98,10 +99,9 @@ fn bounded(command: &str, params: &Map<String, Value>, mut answer: Value) -> Res
                 count = 1;
                 continue;
             }
-            return fitting.ok_or_else(|| RemoteError::BadParams {
-                command: command.to_owned(),
-                problem: "one whole unexpected part with the comparison context exceeds 4096 bytes; narrow the change or the says list before asking again".into(),
-            });
+            // A page always holds one whole record, however long the engine's own
+            // sentence about it: refusing it would leave the caller nothing to say.
+            return Ok(fitting.unwrap_or(answer));
         }
         if end == total {
             return Ok(answer);
@@ -156,10 +156,18 @@ mod tests {
     }
 
     #[test]
-    fn an_indivisible_oversized_record_is_refused_not_cut_or_repeated() {
-        let answer = json!({"differs_all": [{"part": "Text.value", "value": "雪".repeat(4096)}]});
-        let refused = page("change.test", &Map::new(), answer).unwrap_err();
-        assert!(refused.to_string().contains("one whole unexpected part"));
+    fn an_oversized_record_is_given_whole_and_alone_with_the_next_page_named() {
+        let long = json!({"part": "random", "said": "雪".repeat(4096)});
+        let answer = json!({"differs": long, "line": "x".repeat(3000),
+            "differs_all": [long, {"part": "Sprite.h", "said": "short"}]});
+        let params = json!({"says": ["entities"]});
+        let first = page("change.test", params.as_object().unwrap(), answer.clone()).unwrap();
+        assert_eq!(first["differs_all"], json!([long]));
+        assert_eq!((&first["remaining"], &first["next"][0]["args"]["after"]), (&json!(1), &json!(1)));
+        let params = first["next"][0]["args"].as_object().unwrap().clone();
+        let second = page("change.test", &params, answer).unwrap();
+        assert_eq!(second["differs_all"][0]["part"], "Sprite.h");
+        assert_eq!(second["remaining"], 0);
     }
 
     #[test]

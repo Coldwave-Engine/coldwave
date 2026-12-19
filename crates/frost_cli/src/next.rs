@@ -12,6 +12,7 @@ pub(crate) fn command(verb: &str) -> &'static str {
         "bench" => "frost profile summary game.toml",
         "sim" => "frost bench game.toml",
         "doctor" => "frost new mygame",
+        "install" | "update" => "frost doctor",
         "skills" => "frost reference",
         "cook" => "frost export web game.toml --out site",
         "devices" => "frost export android game.toml --out out/android --play",
@@ -86,6 +87,7 @@ pub(crate) fn print(args: &[String]) {
         "new" | "play" | "serve" | "mcp" | "dap" | "profile" | "optimize" | "prove" | "land" | "review"
         | "store" => return,
         "skills" if args.iter().any(|arg| arg == "--port") => return,
+        "remove" if args.get(1).is_some_and(|name| crate::parts::named(name).is_some()) => return,
         "export" => {
             let out = args
                 .windows(2)

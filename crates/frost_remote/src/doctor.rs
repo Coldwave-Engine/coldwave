@@ -36,6 +36,7 @@ pub(crate) fn doctor(session: &mut Session, args: &Args) -> Result<Value, Remote
             "took_ms": 0,
             "frost": null,
             "checks": [],
+            "parts": [],
             "why": "This program carries no doctor (a browser's page does not look at the machine). Run `frost doctor GAME.toml` in a terminal, or ask the game under `frost mcp`, `frost serve` or `frost dev`.",
         })),
     }

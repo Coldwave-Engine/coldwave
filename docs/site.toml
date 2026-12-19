@@ -193,7 +193,7 @@ audience = "people"
 pages = [
   { src = "guide/concepts/things.md", url = "concepts/things", nav = "How a game is made", description = "A game is things, the components that say what each is, scenes that hold them and scripts that move them." },
   { src = "guide/concepts/runs.md", url = "concepts/runs", nav = "Steps and recorded runs" },
-  { src = "guide/concepts/ecs.md", url = "concepts/ecs" },
+  { src = "guide/concepts/ecs.md", url = "concepts/ecs", description = "For when your game grows: when a change you made shows up, how long an event lasts, and the habits that keep a game fast and replayable." },
   { src = "guide/concepts/protocol.md", url = "concepts/protocol" },
 ]
 
@@ -247,7 +247,7 @@ pages = [
   { src = "editor/index.md", url = "editor/index", nav = "Editor overview", description = "A desktop app where you see your game running and judge it." },
   { src = "editor/install.md", url = "editor/install" },
   { src = "editor/tour.md", url = "editor/tour" },
-  { src = "editor/open.md", url = "editor/open" },
+  { src = "editor/open.md", url = "editor/open", description = "Three ways into a game from the editor's start screen: continue one of yours, start from a finished game, or open a folder." },
   { src = "editor/play.md", url = "editor/play" },
   { src = "editor/scene.md", url = "editor/scene" },
   { src = "editor/assets.md", url = "editor/assets" },
@@ -257,7 +257,7 @@ pages = [
   { src = "editor/export.md", url = "editor/export" },
   { src = "editor/shortcuts.md", url = "editor/shortcuts" },
   { src = "editor/settings.md", url = "editor/settings" },
-  { src = "editor/troubleshooting.md", url = "editor/troubleshooting" },
+  { src = "editor/troubleshooting.md", url = "editor/troubleshooting", description = "What to do about each message the editor shows: the engine is not found, a game does not open, the keys do nothing, export fails and more." },
 ]
 
 [[section]]
@@ -265,13 +265,23 @@ title = "Showcase and status"
 llms = "compact"
 audience = "people"
 pages = [
-  { src = "guide/showcase.md", url = "showcase", layout = "wide" },
+  { src = "guide/showcase.md", url = "showcase", layout = "wide", description = "Games that run live in your browser, and films and pictures the engine drew, each marked as what it is." },
   { src = "guide/performance.md", url = "performance" },
-  { src = "guide/fusion.md", url = "fusion", nav = "Fusion, the C# compiler", layout = "wide", description = "Fusion, Coldwave's own C# compiler: your game's C# as machine code on desktops and phones and one module on the web, loops four rows at a time, the same bits on every route, with what was measured and where it is behind." },
+  { src = "guide/fusion.md", url = "fusion", nav = "Fusion, the C# compiler", layout = "wide", description = "Fusion, Coldwave's own C# compiler: your game's C# as machine code on desktops and phones and one module on the web, what was measured, and where it is behind." },
   { src = "guide/status.md", url = "status" },
   { generated = "changelog", url = "changelog", nav = "Changelog" },
   { generated = "license", url = "license", nav = "Licence" },
   { src = "guide/credits.md", url = "credits", nav = "Credits", description = "Who made the third-party art and music shown on this site, under which licence, and what was changed." },
+]
+
+[[section]]
+title = "Blog"
+llms = "none"
+intro = "Notes from the maintainers on the choices behind the engine and what each one cost, with the numbers and how they were taken."
+pictures = true
+audience = "people"
+pages = [
+  { src = "guide/blog/coldwave-0-5-is-public.md", url = "blog/coldwave-0-5-is-public", nav = "Coldwave 0.5 is public", date = "2026-12-18", description = "The engine's source and first download are public: the one idea it is built on, what works today and what does not." },
 ]
 
 [[section]]
@@ -280,12 +290,12 @@ intro = "How an agent reads the docs, connects to a game and proves each change.
 audience = "agents"
 pages = [
   { src = "agents/index.md", url = "agents/index", nav = "Start here", description = "For an AI agent making or changing a game, and the person setting it up." },
-  { src = "agents/ecs.md", url = "agents/ecs", nav = "The ECS" },
+  { src = "agents/ecs.md", url = "agents/ecs", nav = "The ECS", description = "The rules of Coldwave's world for agents, in one page: things, components, when writes land, events, order, and the mistakes the engine names." },
   { src = "agent-harnesses.md", url = "agents/harnesses", nav = "Claude Code, Codex and Cursor", description = "Set up Claude Code, Codex or Cursor for your game: the skills, AGENTS.md and MCP server every new game has." },
   { src = "agents/recipes/third-person.md", url = "agents/recipes/third-person" },
   { src = "agents/recipes/streaming.md", url = "agents/recipes/streaming" },
   { src = "agents/recipes/profile-a-frame.md", url = "agents/recipes/profile-a-frame" },
-  { src = "agents/recipes/debug-a-script.md", url = "agents/recipes/debug-a-script" },
+  { src = "agents/recipes/debug-a-script.md", url = "agents/recipes/debug-a-script", description = "Find why a value in a game is wrong: check that it loads, ask who wrote the value, stop at the line, then make it happen again." },
   { src = "party.md", url = "guides/undo-landing", nav = "Undo an agent's change", description = "Take back one change an agent merged into your game, keeping everything made after it." },
   { src = "agents/recipes/prove-a-change.md", url = "agents/recipes/prove-a-change", nav = "Recipe: prove a change", description = "Prove a behaviour change when the recorded run no longer holds." },
   { src = "agents/recipes/export.md", url = "agents/recipes/export" },

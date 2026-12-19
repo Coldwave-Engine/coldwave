@@ -13,3 +13,5 @@ __pycache__/
 # What `frost test --write` keeps beside each sample, and the built site.
 /docs/examples/**/.frost/
 /site/
+# A relay's settings, with the path of its key (`tools/relay/relay.env.example`).
+relay.env

@@ -360,7 +360,8 @@ pub enum Builtin {
     Slice,
     /// `(list.add LIST VALUE)`.
     ListAdd,
-    /// `(list.addall LIST FROM)`: `list.add` of each element as `f64` (`emit/append.rs`).
+    /// `(list.addall LIST FROM)`: `list.add` of each element as `f64`, or to a list of `char`
+    /// of each unit of a text or each digit of a `u64` (`emit/append.rs`).
     ListAddAll,
     /// `(list.clear LIST)`.
     ListClear,

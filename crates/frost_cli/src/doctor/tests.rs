@@ -191,7 +191,8 @@ fn line<'a>(report: &'a Report, name: &str) -> &'a Line {
     &report.checks.iter().find(|checked| checked.name == name).unwrap_or_else(|| panic!("no {name}")).line
 }
 
-/// Every printed line is a check's (status, name, words), a fix under one, or the sum.
+/// Every printed line is a check's (status, name, words), a fix under one, a part's
+/// (every part of the table, in its order, after the checks), or the sum.
 fn holds_text_shape(report: &Report) {
     let text = text(report);
     let lines: Vec<&str> = text.lines().collect();
@@ -200,13 +201,19 @@ fn holds_text_shape(report: &Report) {
         sum.starts_with("frost is ready (") || sum.ends_with("explains one") && sum.contains("to fix ("),
         "{sum}"
     );
-    let mut names = Vec::new();
+    let (mut names, mut parts) = (Vec::new(), Vec::new());
     for line in rest {
         if let Some(fix) = line.strip_prefix(&" ".repeat(17)) {
             assert!(!fix.starts_with(' ') && !fix.is_empty(), "a fix line: {line:?}");
             continue;
         }
         let (status, after) = line.split_at(5);
+        if status == "part " {
+            let said = after[12..].starts_with("here: ") || after[12..].starts_with("not here (");
+            assert!(said && names.len() == report.checks.len(), "{line:?}");
+            parts.push(after[..12].trim_end());
+            continue;
+        }
         assert!(["ok   ", "FIX  ", "warn ", "skip "].contains(&status), "{line:?}");
         let name = after[..12].trim_end();
         assert!(!name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '-'), "{line:?}");
@@ -215,6 +222,7 @@ fn holds_text_shape(report: &Report) {
     }
     let expected: Vec<&str> = report.checks.iter().map(|checked| checked.name).collect();
     assert_eq!(names, expected);
+    assert_eq!(parts, crate::parts::PARTS.iter().map(|part| part.name).collect::<Vec<_>>());
     let fixes = report.checks.iter().filter(|checked| checked.line.status == Status::Fix);
     assert!(
         fixes.clone().all(|checked| checked.line.fix.as_deref().is_some_and(|fix| !fix.is_empty())),
@@ -228,7 +236,7 @@ fn holds_json_shape(report: &Report) -> Value {
     let text = value.to_string();
     assert!(text.len() <= ANSWER_BYTES, "{} bytes", text.len());
     let keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
-    assert_eq!(keys, ["checks", "fixes", "frost", "next", "ready", "took_ms", "why"]);
+    assert_eq!(keys, ["checks", "fixes", "frost", "next", "parts", "ready", "took_ms", "why"]);
     assert_eq!(value["fixes"], report.fixes());
     assert_eq!(value["ready"], report.fixes() == 0);
     let checks = value["checks"].as_array().unwrap();
@@ -515,8 +523,12 @@ fn the_json_answer_fits_4_kb_however_much_is_wrong() {
             },
         })
         .collect();
-    let report =
-        Report { frost: "0.0.1 r999 +csharp +dotnet".into(), checks, took: Duration::from_millis(1234) };
+    let report = Report {
+        frost: "0.0.1 r999 +csharp +dotnet".into(),
+        checks,
+        parts: Vec::new(),
+        took: Duration::from_millis(1234),
+    };
     let value = holds_json_shape(&report);
     assert_eq!(value["ready"], false);
     assert!(value["checks"]
@@ -533,6 +545,7 @@ fn the_json_answer_fits_4_kb_however_much_is_wrong() {
     let some = Report {
         frost: "0.0.1".into(),
         checks: CHECKS.iter().map(|check| Checked { name: check.name, line: ok(long("fine")) }).collect(),
+        parts: Vec::new(),
         took: Duration::ZERO,
     };
     let value = holds_json_shape(&some);
@@ -547,6 +560,7 @@ fn the_json_answer_fits_4_kb_however_much_is_wrong() {
     let one = Report {
         frost: "0.0.1".into(),
         checks: vec![Checked { name: "gpu", line: ok("Test GPU") }],
+        parts: Vec::new(),
         took: Duration::ZERO,
     };
     let why = json(&one, Some(long("why")));
@@ -555,6 +569,7 @@ fn the_json_answer_fits_4_kb_however_much_is_wrong() {
     let short = Report {
         frost: "0.0.1".into(),
         checks: vec![Checked { name: "version", line: ok("frost") }],
+        parts: Vec::new(),
         took: Duration::ZERO,
     };
     assert_eq!(json(&short, None)["checks"][0]["said"], "frost");

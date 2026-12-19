@@ -3,12 +3,23 @@
 //!
 //! Inputs travel as the recording holds them: a player, the first step, and each step's
 //! value of every action as the f32's own bits, so a recording made from the wire
-//! replays bit for bit.
+//! replays bit for bit. Since version 2 the numbers of an `Input` are small: the steps
+//! the sender played, in as many bytes as they need (7 bits a byte), and every other
+//! step as its distance from that one, which is a byte in play.
+//!
+//! Two programs of two versions do not play together, and say so: those 11 bytes and a
+//! `Refuse` (its code and its sentence, each a length in 2 bytes and its text) are the
+//! same in every version, so a host answers a `Hello` of another version with a `Refuse`
+//! written as that version (`refuse_version`), and a joiner answered in another version
+//! stops with the same refusal: `E0570`.
 
 /// The four bytes every datagram begins with.
-const MAGIC: &[u8; 4] = b"VNET";
+pub(super) const MAGIC: &[u8; 4] = b"VNET";
 /// The version of this format.
-const VERSION: u8 = 1;
+pub(crate) const VERSION: u8 = 2;
+/// In an `Input`'s acknowledgements, a player number from here on is no player's (a game
+/// has 8 at most) and its number no step: it travels as it is, not as a distance.
+pub(crate) const NO_PLAYER: u8 = 250;
 /// The most bytes a datagram may have: what loopback and most networks carry whole.
 pub(crate) const MOST: usize = 1200;
 /// The most bytes of a moment one `Chunk` carries: a datagram less its header (11
@@ -16,6 +27,40 @@ pub(crate) const MOST: usize = 1200;
 pub(crate) const CHUNK: usize = MOST - 17;
 /// The most chunk numbers one `Missing` names.
 pub(crate) const MOST_MISSING: usize = 256;
+
+/// The kinds the reading thread answers (`link.rs`).
+pub(crate) const HELLO: u8 = 1;
+pub(crate) const INPUT: u8 = 4;
+
+/// The kind of a datagram that begins as ours, before it is read whole.
+pub(crate) fn kind(bytes: &[u8]) -> Option<u8> {
+    (bytes.len() > 5 && bytes[..4] == *MAGIC && bytes[4] == VERSION).then(|| bytes[5])
+}
+
+/// The version of a datagram that begins as ours in another version than this program's.
+pub(crate) fn other_version(bytes: &[u8]) -> Option<u8> {
+    (bytes.len() > 5 && bytes[..4] == *MAGIC && bytes[4] != VERSION).then(|| bytes[4])
+}
+
+/// Whether a datagram of another version is a `Hello`: the one kind answered.
+pub(crate) fn is_hello(bytes: &[u8]) -> bool {
+    bytes.get(5) == Some(&HELLO)
+}
+
+/// What a program is told that speaks another version of this: `E0570`.
+pub(crate) fn version_problem(theirs: u8) -> String {
+    format!(
+        "the two programs speak two versions of Coldwave's multiplayer, {VERSION} here and {theirs} there: every player needs the same version of the engine. Update the older one."
+    )
+}
+
+/// The refusal of a program of version `theirs`, written as its own version reads it.
+pub(crate) fn refuse_version(theirs: u8) -> Vec<u8> {
+    let message = Message::Refuse { code: "E0570".to_owned(), problem: version_problem(theirs) };
+    let mut bytes = write(0, 0, &message);
+    bytes[4] = theirs;
+    bytes
+}
 
 /// One message.
 #[derive(Clone, Debug, PartialEq)]
@@ -80,32 +125,46 @@ pub(crate) struct Datagram {
     pub(crate) message: Message,
 }
 
-struct Writer(Vec<u8>);
+pub(super) struct Writer<'a>(pub(super) &'a mut Vec<u8>);
 
-impl Writer {
-    fn u8(&mut self, v: u8) {
+impl Writer<'_> {
+    pub(super) fn u8(&mut self, v: u8) {
         self.0.push(v);
     }
-    fn u16(&mut self, v: u16) {
+    pub(super) fn u16(&mut self, v: u16) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn u32(&mut self, v: u32) {
+    pub(super) fn u32(&mut self, v: u32) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn u64(&mut self, v: u64) {
+    pub(super) fn u64(&mut self, v: u64) {
         self.0.extend_from_slice(&v.to_le_bytes());
     }
-    fn text(&mut self, v: &str) {
+    pub(super) fn text(&mut self, v: &str) {
         let bytes = &v.as_bytes()[..v.len().min(u16::MAX as usize)];
         self.u16(bytes.len() as u16);
         self.0.extend_from_slice(bytes);
     }
+    /// A number in as many bytes as it needs: 7 bits a byte, the lowest first, the top
+    /// bit of a byte saying another follows.
+    pub(super) fn small(&mut self, mut v: u64) {
+        while v >= 0x80 {
+            self.0.push(v as u8 | 0x80);
+            v >>= 7;
+        }
+        self.0.push(v as u8);
+    }
+    /// A number as its distance from `base`, either way: near it, one byte.
+    pub(super) fn near(&mut self, base: u64, v: u64) {
+        let away = v.wrapping_sub(base) as i64;
+        self.small(((away << 1) ^ (away >> 63)) as u64);
+    }
 }
 
-struct Reader<'a>(&'a [u8]);
+pub(super) struct Reader<'a>(pub(super) &'a [u8]);
 
 impl Reader<'_> {
-    fn take(&mut self, n: usize) -> Option<&[u8]> {
+    pub(super) fn take(&mut self, n: usize) -> Option<&[u8]> {
         if self.0.len() < n {
             return None;
         }
@@ -113,34 +172,101 @@ impl Reader<'_> {
         self.0 = rest;
         Some(head)
     }
-    fn u8(&mut self) -> Option<u8> {
+    pub(super) fn u8(&mut self) -> Option<u8> {
         self.take(1).map(|b| b[0])
     }
-    fn u16(&mut self) -> Option<u16> {
+    pub(super) fn u16(&mut self) -> Option<u16> {
         self.take(2).map(|b| u16::from_le_bytes([b[0], b[1]]))
     }
-    fn u32(&mut self) -> Option<u32> {
+    pub(super) fn u32(&mut self) -> Option<u32> {
         self.take(4).map(|b| u32::from_le_bytes(b.try_into().expect("four")))
     }
-    fn u64(&mut self) -> Option<u64> {
+    pub(super) fn u64(&mut self) -> Option<u64> {
         self.take(8).map(|b| u64::from_le_bytes(b.try_into().expect("eight")))
     }
-    fn text(&mut self) -> Option<String> {
+    pub(super) fn text(&mut self) -> Option<String> {
         let n = usize::from(self.u16()?);
         self.take(n).map(|b| String::from_utf8_lossy(b).into_owned())
     }
+    pub(super) fn small(&mut self) -> Option<u64> {
+        let mut v = 0_u64;
+        for shift in (0..64).step_by(7) {
+            let byte = self.u8()?;
+            v |= u64::from(byte & 0x7f) << shift;
+            if byte < 0x80 {
+                return Some(v);
+            }
+        }
+        None
+    }
+    pub(super) fn near(&mut self, base: u64) -> Option<u64> {
+        let folded = self.small()?;
+        let away = (folded >> 1) as i64 ^ -((folded & 1) as i64);
+        Some(base.wrapping_add(away as u64))
+    }
+}
+
+/// A datagram's inputs, lent: what `Message::Input` owns.
+pub(crate) struct Input<'a> {
+    pub(crate) player: u8,
+    pub(crate) first: u64,
+    pub(crate) actions: u16,
+    pub(crate) values: &'a [f32],
+    pub(crate) acks: &'a [(u8, u64)],
+    pub(crate) played: u64,
+}
+
+/// What a session keeps to read and write inputs into, so that a datagram allocates
+/// nothing: an `Input`'s values and acknowledgements, taken by `read_with` and given back
+/// by whoever read them.
+pub(crate) type Spare = (Vec<f32>, Vec<(u8, u64)>);
+
+pub(super) fn head(w: &mut Writer<'_>, kind: u8, session: u32, from: u8) {
+    w.0.clear();
+    w.0.extend_from_slice(MAGIC);
+    w.u8(VERSION);
+    w.u8(kind);
+    w.u32(session);
+    w.u8(from);
+}
+
+fn input(w: &mut Writer<'_>, input: &Input<'_>) {
+    let Input { player, first, actions, values, acks, played } = *input;
+    w.small(played);
+    w.u8(player);
+    w.near(played, first);
+    w.small(u64::from(actions));
+    w.small(values.len() as u64);
+    for value in values {
+        w.u32(value.to_bits());
+    }
+    w.u8(acks.len() as u8);
+    for (player, step) in acks {
+        w.u8(*player);
+        match *player < NO_PLAYER {
+            true => w.near(played, *step),
+            false => w.small(*step),
+        }
+    }
+}
+
+/// A datagram of inputs, written over `out`: `write` of a `Message::Input` with nothing
+/// allocated once `out` is large enough.
+pub(crate) fn write_input(out: &mut Vec<u8>, session: u32, from: u8, inputs: &Input<'_>) {
+    let mut w = Writer(out);
+    head(&mut w, INPUT, session, from);
+    input(&mut w, inputs);
 }
 
 /// The datagram's bytes.
 pub(crate) fn write(session: u32, from: u8, message: &Message) -> Vec<u8> {
-    let mut w = Writer(Vec::with_capacity(64));
-    w.0.extend_from_slice(MAGIC);
-    w.u8(VERSION);
+    let mut bytes = Vec::with_capacity(64);
+    let mut w = Writer(&mut bytes);
     let kind = match message {
-        Message::Hello { .. } => 1,
+        Message::Hello { .. } => HELLO,
         Message::Welcome { .. } => 2,
         Message::Refuse { .. } => 3,
-        Message::Input { .. } => 4,
+        Message::Input { .. } => INPUT,
         Message::Sum { .. } => 5,
         Message::Parts { .. } => 6,
         Message::Values { .. } => 7,
@@ -153,9 +279,7 @@ pub(crate) fn write(session: u32, from: u8, message: &Message) -> Vec<u8> {
         Message::Ready => 14,
         Message::Joined { .. } => 15,
     };
-    w.u8(kind);
-    w.u32(session);
-    w.u8(from);
+    head(&mut w, kind, session, from);
     match message {
         Message::Hello { files, engine, token } => {
             w.u64(*files);
@@ -178,19 +302,9 @@ pub(crate) fn write(session: u32, from: u8, message: &Message) -> Vec<u8> {
             w.text(problem);
         }
         Message::Input { player, first, actions, values, acks, played } => {
-            w.u64(*played);
-            w.u8(*player);
-            w.u64(*first);
-            w.u16(*actions);
-            w.u16(values.len() as u16);
-            for value in values {
-                w.u32(value.to_bits());
-            }
-            w.u8(acks.len() as u8);
-            for (player, step) in acks {
-                w.u8(*player);
-                w.u64(*step);
-            }
+            let lent =
+                Input { player: *player, first: *first, actions: *actions, values, acks, played: *played };
+            input(&mut w, &lent);
         }
         Message::Sum { step, sum } => {
             w.u64(*step);
@@ -256,11 +370,17 @@ pub(crate) fn write(session: u32, from: u8, message: &Message) -> Vec<u8> {
             w.u64(*from);
         }
     }
-    w.0
+    bytes
 }
 
 /// The datagram in `bytes`, or `None` for one that is not ours or not whole.
 pub(crate) fn read(bytes: &[u8]) -> Option<Datagram> {
+    read_with(bytes, &mut Spare::default())
+}
+
+/// `read`, an `Input`'s values and acknowledgements read into `spare`'s memory and taken
+/// from it: the reader gives them back when it is done with them.
+pub(crate) fn read_with(bytes: &[u8], spare: &mut Spare) -> Option<Datagram> {
     let mut r = Reader(bytes);
     if r.take(4)? != MAGIC || r.u8()? != VERSION {
         return None;
@@ -269,7 +389,7 @@ pub(crate) fn read(bytes: &[u8]) -> Option<Datagram> {
     let session = r.u32()?;
     let from = r.u8()?;
     let message = match kind {
-        1 => Message::Hello { files: r.u64()?, engine: r.text()?, token: r.u64()? },
+        HELLO => Message::Hello { files: r.u64()?, engine: r.text()?, token: r.u64()? },
         2 => {
             let token = r.u64()?;
             let (peer, players, n) = (r.u8()?, r.u8()?, r.u8()?);
@@ -282,13 +402,21 @@ pub(crate) fn read(bytes: &[u8]) -> Option<Datagram> {
             Message::Welcome { peer, players, peers, token }
         }
         3 => Message::Refuse { code: r.text()?, problem: r.text()? },
-        4 => {
-            let played = r.u64()?;
-            let (player, first, actions) = (r.u8()?, r.u64()?, r.u16()?);
-            let n = usize::from(r.u16()?);
-            let values = (0..n).map(|_| r.u32().map(f32::from_bits)).collect::<Option<Vec<_>>>()?;
-            let k = r.u8()?;
-            let acks = (0..k).map(|_| Some((r.u8()?, r.u64()?))).collect::<Option<Vec<_>>>()?;
+        INPUT => {
+            let played = r.small()?;
+            let (player, first) = (r.u8()?, r.near(played)?);
+            let actions = u16::try_from(r.small()?).ok()?;
+            let n = usize::try_from(r.small()?).ok().filter(|n| *n <= MOST / 4)?;
+            let (mut values, mut acks) = std::mem::take(spare);
+            values.clear();
+            for _ in 0..n {
+                values.push(f32::from_bits(r.u32()?));
+            }
+            acks.clear();
+            for _ in 0..r.u8()? {
+                let player = r.u8()?;
+                acks.push((player, if player < NO_PLAYER { r.near(played)? } else { r.small()? }));
+            }
             Message::Input { player, first, actions, values, acks, played }
         }
         5 => Message::Sum { step: r.u64()?, sum: r.u64()? },
@@ -389,5 +517,128 @@ mod tests {
             assert_eq!(read(&bytes[..bytes.len() - 1]), None, "a datagram cut short");
         }
         assert_eq!(read(b"GET / HTTP/1.1"), None);
+    }
+
+    /// An `Input`'s numbers read back whatever they are, and in play they are small: two
+    /// steps of one action, acknowledged, with its datagram's number and what was heard.
+    #[test]
+    fn an_input_s_numbers_read_back_at_every_size_and_are_small_in_play() {
+        let input = |played: u64, first: u64, acks: Vec<(u8, u64)>| Message::Input {
+            player: 1,
+            first,
+            actions: 1,
+            values: vec![1.0, -1.0],
+            acks,
+            played,
+        };
+        for played in [0, 1, 127, 128, 20_000, u64::from(u32::MAX) + 9, u64::MAX] {
+            for away in [0_i64, 1, -1, 63, -64, 64, 600, -70_000, i64::MAX, i64::MIN] {
+                let first = played.wrapping_add(away as u64);
+                let message = input(played, first, vec![(0, first), (7, played), (254, u64::MAX), (250, 0)]);
+                let bytes = write(42, 1, &message);
+                assert_eq!(read(&bytes), Some(Datagram { session: 42, from: 1, message }));
+            }
+        }
+        // Ten minutes in: step 36,000, inputs from two steps back, the other's held to
+        // one step back, this datagram the 36,100th and the 36,050th of theirs heard.
+        let acks = vec![(0, 35_999), (254, 36_100), (253, 36_050), (252, 0)];
+        let bytes = write(42, 1, &input(36_000, 35_999, acks));
+        assert_eq!(bytes.len(), 39, "11 of head, 3 + 1 + 1 + 1 + 1, 8 of values, 1 + 2 + 4 + 4 + 2");
+    }
+
+    /// Inputs written over kept bytes and read into kept memory are the same datagram,
+    /// and neither asks for memory once what is kept is large enough: the bytes, the
+    /// values and the acknowledgements stay where they were.
+    #[test]
+    fn inputs_are_written_and_read_in_memory_that_is_kept() {
+        let (values, acks) = (vec![1.0, -1.0, 0.5, 0.0], vec![(0, 8), (254, 3), (253, 2), (252, 0)]);
+        let lent = Input { player: 1, first: 9, actions: 2, values: &values, acks: &acks, played: 12 };
+        let message = Message::Input {
+            player: 1,
+            first: 9,
+            actions: 2,
+            values: values.clone(),
+            acks: acks.clone(),
+            played: 12,
+        };
+        let mut bytes = Vec::new();
+        write_input(&mut bytes, 42, 1, &lent);
+        assert_eq!(bytes, write(42, 1, &message));
+        let mut spare = Spare::default();
+        let (mut at, mut rounds) = ((bytes.as_ptr(), values.as_ptr(), acks.as_ptr()), 0);
+        for round in 0..100 {
+            write_input(&mut bytes, 42, 1, &lent);
+            let datagram = read_with(&bytes, &mut spare).unwrap();
+            assert_eq!(datagram.message, message);
+            let Message::Input { values, acks, .. } = datagram.message else { panic!() };
+            let now = (bytes.as_ptr(), values.as_ptr(), acks.as_ptr());
+            spare = (values, acks);
+            if round > 0 && now == at {
+                rounds += 1;
+            }
+            at = now;
+        }
+        assert_eq!(rounds, 99, "after the first, every round in the same memory");
+    }
+
+    /// What writing and reading a datagram of inputs costs, with new memory each time
+    /// and with memory kept: a measurement, printed (docs/multiplayer.md).
+    #[test]
+    #[ignore = "a measurement: cargo test --release -p frost_remote --lib -- --ignored --nocapture a_datagram_of_inputs_written"]
+    fn a_datagram_of_inputs_written_and_read_a_million_times() {
+        let (values, acks) = (vec![1.0; 6], vec![(0, 35_999), (254, 36_100), (253, 36_050), (252, 0)]);
+        let message = Message::Input {
+            player: 1,
+            first: 35_998,
+            actions: 2,
+            values: values.clone(),
+            acks: acks.clone(),
+            played: 36_000,
+        };
+        let lent =
+            Input { player: 1, first: 35_998, actions: 2, values: &values, acks: &acks, played: 36_000 };
+        let (mut new, mut kept) = (f64::MAX, f64::MAX);
+        let (mut bytes, mut spare) = (Vec::new(), Spare::default());
+        for _ in 0..5 {
+            let start = std::time::Instant::now();
+            for _ in 0..1_000_000 {
+                // As a peer did: the values and the acknowledgements gathered, then written.
+                let message = std::hint::black_box(message.clone());
+                let bytes = write(42, 1, &message);
+                std::hint::black_box(read(std::hint::black_box(&bytes)));
+            }
+            new = new.min(start.elapsed().as_secs_f64() * 1000.0);
+            let start = std::time::Instant::now();
+            for _ in 0..1_000_000 {
+                write_input(&mut bytes, 42, 1, std::hint::black_box(&lent));
+                let datagram = read_with(std::hint::black_box(&bytes), &mut spare).unwrap();
+                let Message::Input { values, acks, .. } = datagram.message else { panic!() };
+                spare = (values, acks);
+            }
+            kept = kept.min(start.elapsed().as_secs_f64() * 1000.0);
+        }
+        println!(
+            "NETSCALE {{\"kind\":\"wire\",\"bytes\":{},\"ns_new_memory\":{new:.1},\"ns_kept_memory\":{kept:.1}}}",
+            bytes.len()
+        );
+    }
+
+    /// A program of another version is told so in its own version's bytes.
+    #[test]
+    fn another_version_s_hello_is_known_and_refused_as_that_version_reads_it() {
+        let mut hello = write(0, 255, &Message::Hello { files: 7, engine: "0.5.0".into(), token: 0 });
+        assert_eq!(other_version(&hello), None);
+        hello[4] = 1;
+        assert_eq!(other_version(&hello), Some(1));
+        assert!(is_hello(&hello) && read(&hello).is_none());
+        let mut refusal = refuse_version(1);
+        assert_eq!(refusal[4], 1, "written as version 1");
+        // What a program of version 1 reads: these bytes, the version its own.
+        refusal[4] = VERSION;
+        let Some(Datagram { message: Message::Refuse { code, problem }, .. }) = read(&refusal) else {
+            panic!("no refusal")
+        };
+        assert_eq!(code, "E0570");
+        assert!(problem.contains("2 here and 1 there"), "{problem}");
     }
 }

@@ -10,6 +10,11 @@
 //! command of the engine's protocol waits for it: so the adapter asks the engine nothing
 //! from the moment the relay starts, and a game the adapter steps is stepped on a thread
 //! of its own, which waits as the game does.
+//!
+//! netcoredbg attaches when it is sent `configurationDone`, not when it answers `attach`,
+//! and one that fails there ends without a word (3.2.0 on macOS does: `docs/csharp.md`). So
+//! the requests it has not answered are kept, and when it ends by itself each is answered
+//! for it ([`Relay::ended`]): the editor hears why at once, and waits for nothing.
 
 use std::io::{BufReader, Write};
 use std::path::PathBuf;
@@ -28,13 +33,16 @@ use super::{read_message, Heard};
 /// How long netcoredbg has to answer `initialize` and `attach`.
 const ANSWER: Duration = Duration::from_secs(30);
 
-/// Where the person's netcoredbg is: `FROST_NETCOREDBG`, or `netcoredbg` on the path.
+/// Where the person's netcoredbg is: `FROST_NETCOREDBG`, or `netcoredbg` on the path. A link
+/// is followed to the file itself: netcoredbg loads its libraries from beside the path it was
+/// started by, and a link on the path (as a package manager makes) has none beside it.
 fn netcoredbg() -> Result<PathBuf, String> {
+    let itself = |file: PathBuf| file.canonicalize().unwrap_or(file);
     if let Some(named) = std::env::var_os("FROST_NETCOREDBG").filter(|named| !named.is_empty()) {
-        return Ok(PathBuf::from(named));
+        return Ok(itself(PathBuf::from(named)));
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path).map(|folder| folder.join("netcoredbg")).find(|file| file.is_file()).ok_or_else(|| {
+    std::env::split_paths(&path).map(|folder| folder.join("netcoredbg")).find(|file| file.is_file()).map(itself).ok_or_else(|| {
         "debugging a game in C# needs netcoredbg, the .NET debugger, on the path (or named by FROST_NETCOREDBG): frost starts the person's own and installs none. Get it from https://github.com/Samsung/netcoredbg/releases, or debug the game's Luau scripts.".to_owned()
     })
 }
@@ -44,6 +52,8 @@ pub(super) struct Relay {
     child: Child,
     input: ChildStdin,
     sent: u64,
+    /// The editor's requests netcoredbg has not answered: the number and command of each.
+    asked: Vec<(Value, String)>,
     /// The thread that steps the game, when the adapter does: told to stop by this.
     stop: Arc<AtomicBool>,
 }
@@ -111,15 +121,40 @@ impl Relay {
                     return;
                 }
             }
-            let _ = heard.send(Heard::Relayed(json!({"type": "event", "event": "terminated", "body": {}})));
+            let _ = heard.send(Heard::RelayEnded);
         });
-        Ok((Self { child, input, sent: 2, stop: Arc::new(AtomicBool::new(false)) }, capabilities))
+        let stop = Arc::new(AtomicBool::new(false));
+        Ok((Self { child, input, sent: 2, asked: Vec::new(), stop }, capabilities))
     }
 
     /// Hands one of the editor's requests on, as it is: its answer carries the editor's
     /// number for it.
     pub(super) fn pass(&mut self, message: &Value) -> Result<(), String> {
+        self.asked.push((message["seq"].clone(), message["command"].as_str().unwrap_or_default().to_owned()));
         write(&mut self.input, message)
+    }
+
+    /// Notes a message of netcoredbg's: a request it answers is not waited for any more.
+    pub(super) fn said(&mut self, message: &Value) {
+        if message["type"] == "response" {
+            self.asked.retain(|(seq, _)| *seq != message["request_seq"]);
+        }
+    }
+
+    /// netcoredbg has ended by itself: why, in a sentence for the person, and the requests
+    /// it left unanswered.
+    pub(super) fn ended(&mut self) -> (String, Vec<(Value, String)>) {
+        self.stop.store(true, Ordering::Relaxed);
+        let how = self.child.wait().map_or_else(|error| error.to_string(), |status| status.to_string());
+        let mut why = format!("netcoredbg ended by itself ({how})");
+        if let Some((_, command)) = self.asked.first() {
+            why.push_str(&format!(" before it answered `{command}`"));
+        }
+        if self.asked.iter().any(|(_, command)| command == "configurationDone") {
+            why.push_str(", which is when it attaches to the game: the C# scripts are not debugged. netcoredbg 3.2.0 on macOS ends so once the engine has a graphics device, whose driver maps a file it cannot read (`frost reference csharp`, \"Saving, errors, the debugger\"); FROST_NETCOREDBG names another build of it");
+        }
+        why.push('.');
+        (why, std::mem::take(&mut self.asked))
     }
 
     /// Steps the game on a thread of its own, through the adapter's connection, which it

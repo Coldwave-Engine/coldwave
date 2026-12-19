@@ -349,7 +349,18 @@ impl Session {
     /// Shows the game's frame times over its window from now on, as `[export] timings = true`
     /// would (`frost export --timings`).
     pub fn show_timings(&mut self) {
-        self.game.stores.timings.get_or_insert_with(|| crate::timings::Timings::new(""));
+        self.game.stores.timings.get_or_insert_with(|| crate::timings::Timings::new("")).asked = true;
+    }
+
+    /// `game`, about to replace this session's game, with the timings this one was asked to
+    /// show ([`Session::show_timings`], a player's `--timings`): kept through a reset, such
+    /// as the one that gives a filling game its screen's frame. Those the project asks for
+    /// are the new game's own, read anew from its file.
+    pub(crate) fn timings_kept(&mut self, mut game: crate::game::Game) -> crate::game::Game {
+        if game.stores.timings.is_none() && self.game.stores.timings.as_ref().is_some_and(|t| t.asked) {
+            game.stores.timings = self.game.stores.timings.take();
+        }
+        game
     }
 }
 

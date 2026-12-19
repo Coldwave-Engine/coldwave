@@ -16,8 +16,10 @@
 //! that sum, written in the lines just before it from two locals and a size of 1, 2, 4, 8
 //! or 16 bytes (a product, or a shift as Fusion's loops four rows at a time write it), is
 //! given the sum in 64 bits of the same two locals. Between the sum and the access only
-//! lines that write a vector or a float may stand (a store's value). Nothing else is
-//! touched: a sum of any other shape, a whole number written between, a checked access.
+//! lines that write one of wasm2c's own temporaries other than the sum's may stand (a
+//! store's value, worked out after its address: loads of other elements and what is made
+//! of them). Nothing else is touched: a sum of any other shape, a local or the sum itself
+//! written between, a checked access.
 //! With `held` (the oracle's C) nothing is rewritten; each covered access of that shape is
 //! held to its sum not wrapping instead, and one that wraps ends the process.
 
@@ -33,24 +35,31 @@ fn moved(line: &str) -> Option<(&str, &str)> {
     (plain(to) && plain(from)).then_some((to, from))
 }
 
-/// A line that writes one vector or float local (`var_o`, `var_f`, `var_d`): between a sum
-/// and its access, as wasm2c writes a store's value after its address. Such a line cannot
-/// write the sum, its base or its index, which are whole numbers.
-fn aside(line: &str) -> bool {
-    let Some((to, _)) = line.trim().strip_suffix(';').and_then(|line| line.split_once(" = ")) else {
-        return false;
-    };
-    let kind = ["var_o", "var_f", "var_d"].iter().any(|kind| to.starts_with(kind));
-    kind && to.len() > 5 && to[5..].bytes().all(|b| b.is_ascii_digit()) && line.matches(';').count() == 1
+/// A line that writes one of wasm2c's temporaries other than `sum` (`var_i3`, `var_o1`:
+/// what its stack holds, a letter for the type and the depth), in one statement: between
+/// a sum and its access, as wasm2c writes a store's value after its address. Such a line
+/// cannot write the sum, nor its base or its index, which are locals or parameters
+/// (`var_l`, `var_p`) and which no call writes either.
+fn aside(line: &str, sum: &str) -> bool {
+    let line = line.trim();
+    let Some((to, rest)) = line.split_once(' ') else { return false };
+    let temporary = ["var_i", "var_j", "var_f", "var_d", "var_o"].iter().any(|kind| {
+        to.strip_prefix(kind)
+            .is_some_and(|depth| !depth.is_empty() && depth.bytes().all(|b| b.is_ascii_digit()))
+    });
+    let assigns = rest
+        .split_once(' ')
+        .is_some_and(|(op, _)| op.ends_with('=') && !matches!(op, "==" | "!=" | "<=" | ">="));
+    temporary && to != sum && assigns && line.ends_with(';') && line.matches(';').count() == 1
 }
 
 /// The base and index locals and the shift of the sum the lines before `at` leave in
 /// `var`: `A = base; C = index; D = size; C *= D; A += C;` (or `D = shift; C <<= (D & 31);`,
 /// as a loop four rows at a time writes it) then at most `T = A; A = T;`, then any lines
-/// [`aside`]. The base and the index are locals or parameters.
+/// [`aside`] of it. The base and the index are locals or parameters.
 fn summed<'a>(lines: &[&'a str], at: usize, var: &str) -> Option<(&'a str, &'a str, u32)> {
     let mut end = at;
-    while end > 0 && aside(lines[end - 1]) {
+    while end > 0 && aside(lines[end - 1], var) {
         end -= 1;
     }
     let sum = end;
@@ -178,16 +187,53 @@ mod tests {
         let made = c(STORE, false);
         assert!(made.ends_with("v128_store_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, ((u64)var_l13 + ((u64)var_p9 << 2)) + 16u, var_o1);\n"), "{made}");
         assert_eq!(made.lines().count(), STORE.lines().count());
-        // A shift past 16 bytes, a whole number written between, two statements on the line
-        // between, a shift by another local: as written.
+        // A shift past 16 bytes, the sum or a local written between, two statements on the
+        // line between, a shift by another local: as written.
         for kept in [
             STORE.replace("var_i2 = 2u;", "var_i2 = 5u;"),
-            STORE.replace("var_o1 = var_l14;", "var_i1 = var_l14;"),
+            STORE.replace("var_o1 = var_l14;", "var_i0 = var_l14;"),
+            STORE.replace("var_o1 = var_l14;", "var_i0 += var_i1;\n        var_o1 = var_l14;"),
+            STORE.replace("var_o1 = var_l14;", "var_l13 = var_i1;\n        var_o1 = var_l14;"),
+            STORE.replace("var_o1 = var_l14;", "if (var_i1) {goto var_B4;}\n        var_o1 = var_l14;"),
             STORE.replace("var_o1 = var_l14;", "var_o1 = var_l14; var_l13 = var_i1;"),
             STORE.replace("var_i2 = 2u;", "var_i2 = var_l2;"),
             STORE.replace("<<= (var_i2 & 31)", "<<= var_i2"),
         ] {
             assert_eq!(c(&kept, false), kept);
+        }
+    }
+
+    /// A store whose value is made of two loads, as wasm2c writes it: the store's address
+    /// first, then each load's own sum in temporaries above it.
+    const SUMMED: &str = "        var_i0 = var_l61;
+        var_i1 = var_l57;
+        var_i2 = 2u;
+        var_i1 <<= (var_i2 & 31);
+        var_i0 += var_i1;
+        var_i1 = var_l64;
+        var_i2 = var_l57;
+        var_i3 = 2u;
+        var_i2 <<= (var_i3 & 31);
+        var_i1 += var_i2;
+        var_o1 = v128_load_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, (u64)(var_i1));
+        var_o2 = var_l70;
+        var_o1 = simde_wasm_f32x4_add(var_o1, var_o2);
+        v128_store_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, (u64)(var_i0), var_o1);
+";
+
+    #[test]
+    fn a_store_s_sum_is_made_in_64_bits_across_the_loads_its_value_is_made_of() {
+        let made = c(SUMMED, false);
+        assert!(made.contains("v128_load_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, ((u64)var_l64 + ((u64)var_l57 << 2)));\n"), "{made}");
+        assert!(made.ends_with("v128_store_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, ((u64)var_l61 + ((u64)var_l57 << 2)), var_o1);\n"), "{made}");
+        assert_eq!(made.lines().count(), SUMMED.lines().count());
+        // The store's base or index written while its value is made: the store as written.
+        for local in ["var_l61", "var_l57"] {
+            let written = SUMMED.replace(
+                "        var_o2 = var_l70;",
+                &format!("        {local} = var_i1;\n        var_o2 = var_l70;"),
+            );
+            assert!(c(&written, false).ends_with("(u64)(var_i0), var_o1);\n"));
         }
     }
 

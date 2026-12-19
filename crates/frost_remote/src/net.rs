@@ -13,9 +13,13 @@ mod join;
 mod link;
 mod live;
 mod menu;
+mod pace;
 mod parts;
 mod peer;
+#[cfg(feature = "relay")]
+pub mod relay;
 mod rollback;
+mod transport;
 mod wire;
 
 #[cfg(feature = "protocol")]
@@ -28,7 +32,8 @@ use crate::error::RemoteError;
 use crate::session::Session;
 pub(crate) use peer::{files_hash, Net};
 
-/// A refusal of multiplayer's own, `E0540` to `E0549` and `E0565` to `E0569`.
+/// A refusal of multiplayer's own, `E0540` to `E0549`, `E0565` to `E0570`, and a relay's
+/// `E0583` to `E0585`, `E0588`.
 pub(crate) fn refused(code: &'static str, problem: String) -> RemoteError {
     RemoteError::Net { code, problem }
 }

@@ -109,6 +109,8 @@ enum Heard {
     End,
     /// A message of netcoredbg's, for a game in C# (`dap/csharp.rs`).
     Relayed(Value),
+    /// netcoredbg has ended.
+    RelayEnded,
     /// The thread that steps a game in C# has stepped it as far as it was asked.
     Driven,
 }
@@ -145,6 +147,7 @@ pub(crate) fn dap(args: &[String]) -> Result<(), RunError> {
             Ok(Heard::Message(message)) => adapter.request(&message),
             Ok(Heard::Line(line)) => adapter.output("console", &line, None),
             Ok(Heard::Relayed(message)) => adapter.relayed(message),
+            Ok(Heard::RelayEnded) => adapter.relay_ended(),
             Ok(Heard::Driven) => adapter.close(false),
             Ok(Heard::End) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
@@ -427,10 +430,24 @@ impl<W: Write> Adapter<W> {
     /// A message of netcoredbg's: on to the editor, numbered as this adapter numbers its
     /// own. Its `initialized` is not: the editor had this adapter's.
     fn relayed(&mut self, message: Value) {
-        if self.relay.is_none() || (message["type"] == "event" && message["event"] == "initialized") {
+        let Some(relay) = &mut self.relay else { return };
+        relay.said(&message);
+        if message["type"] == "event" && message["event"] == "initialized" {
             return;
         }
         self.send(message);
+    }
+
+    /// netcoredbg is gone while the session goes on: every request it left is answered
+    /// with why, and the session ends. One the adapter ended itself is not heard of here.
+    fn relay_ended(&mut self) {
+        let Some(mut relay) = self.relay.take() else { return };
+        let (why, asked) = relay.ended();
+        for (seq, command) in asked {
+            self.respond(&seq, &command, Err(why.clone()));
+        }
+        self.output("stderr", &why, None);
+        self.close(false);
     }
 
     fn request(&mut self, message: &Value) {
@@ -446,14 +463,27 @@ impl<W: Write> Adapter<W> {
                     }
                 }
             }
-            if let Some(Err(error)) = self.relay.as_mut().map(|relay| relay.pass(message)) {
-                self.output("stderr", &error, None);
-                self.close(false);
+            if self.relay.as_mut().is_some_and(|relay| relay.pass(message).is_err()) {
+                self.relay_ended();
             }
             return;
         }
         let result = self.answer(&command, &message["arguments"]);
-        let mut response = json!({"type": "response", "request_seq": message["seq"], "command": command});
+        self.respond(&message["seq"], &command, result);
+        if let Some(state) = self.stood.take() {
+            self.stand(&state);
+        }
+        match command.as_str() {
+            // The editor sends its breakpoints when it hears this, then `configurationDone`.
+            "launch" | "attach" if self.engine.is_some() => self.event("initialized", json!({})),
+            "disconnect" | "terminate" => self.done = true,
+            _ => {}
+        }
+    }
+
+    /// Answers the editor's request `seq`.
+    fn respond(&mut self, seq: &Value, command: &str, result: Result<Value, String>) {
+        let mut response = json!({"type": "response", "request_seq": seq, "command": command});
         match result {
             Ok(body) => {
                 response["success"] = json!(true);
@@ -466,15 +496,6 @@ impl<W: Write> Adapter<W> {
             }
         }
         self.send(response);
-        if let Some(state) = self.stood.take() {
-            self.stand(&state);
-        }
-        match command.as_str() {
-            // The editor sends its breakpoints when it hears this, then `configurationDone`.
-            "launch" | "attach" if self.engine.is_some() => self.event("initialized", json!({})),
-            "disconnect" | "terminate" => self.done = true,
-            _ => {}
-        }
     }
 
     fn answer(&mut self, command: &str, arguments: &Value) -> Result<Value, String> {

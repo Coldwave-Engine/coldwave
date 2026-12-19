@@ -16,6 +16,93 @@
     <p class="fz-act" data-claim="none"><a class="cw-button" href="#use">How to use it</a><a class="sc-more" href="#numbers">What is measured, and where it is behind</a></p>
   </section>
 
+  <section id="stages">
+    <h2 data-claim="none">One loop, from your C# to the processor.</h2>
+    <figure class="fz-stages" data-src="docs/fusion-native.md#one-loop-at-each-stage">
+      <div class="code"><div class="code-head"><span>integrate.cs, as you write it</span></div><pre><code><span>// A column loop: every row moved by its own speed.</span>
+<span>using Coldwave;</span>
+<span>[FusionCompile]</span>
+<span>public static class Integrate</span>
+<span>{</span>
+<span>    public static void Step(float dt, BodyColumns body)</span>
+<span>    {</span>
+<span class="g" data-g="1">        for (int i = 0; i &lt; body.Rows; i++)</span>
+<span>        {</span>
+<span class="g" data-g="2">            body.X[i] += body.Vx[i] * dt;</span>
+<span class="g" data-g="3">            body.Y[i] += body.Vy[i] * dt;</span>
+<span>        }</span>
+<span>    }</span>
+<span>}</span></code></pre></div>
+      <div class="code"><div class="code-head"><span>WebAssembly, what a page runs</span></div><pre><code><span>loop</span>
+<span class="g" data-g="1">  local.get 2<i>i</i></span>
+<span class="g" data-g="1">  local.get 3<i>rows</i></span>
+<span class="g" data-g="1">  i32.ge_s</span>
+<span class="g" data-g="1">  br_if 1<i>done</i></span>
+<span class="g" data-g="2">  ;; where X[i] is: 5 lines left out</span>
+<span class="g" data-g="2">  v128.load<i>X, four rows</i></span>
+<span class="g" data-g="2">  ;; where Vx[i] is: 4 lines left out</span>
+<span class="g" data-g="2">  v128.load<i>Vx, four rows</i></span>
+<span class="g" data-g="2">  local.get 6<i>dt, four times</i></span>
+<span class="g" data-g="2">  f32x4.mul</span>
+<span class="g" data-g="2">  f32x4.add</span>
+<span class="g" data-g="2">  v128.store<i>back to X</i></span>
+<span class="g" data-g="3">  ;; the same for Y and Vy</span>
+<span class="g" data-g="4">  local.get 2</span>
+<span class="g" data-g="4">  i32.const 4</span>
+<span class="g" data-g="4">  i32.add</span>
+<span class="g" data-g="4">  local.set 2<i>i += 4</i></span>
+<span>  br 0</span>
+<span>end</span></code></pre></div>
+      <div class="code"><div class="code-head"><span>arm64, what a Mac or a phone runs</span></div><pre><code><span>ubfiz    x15, x9, 2, 32</span>
+<span class="g" data-g="2">ldr      q2, [x11, x15]<i>X, four rows</i></span>
+<span class="g" data-g="2">ldr      q3, [x14, x15]<i>Vx, four rows</i></span>
+<span class="g" data-g="2">fmul.4s  v3, v0, v3<i>times dt</i></span>
+<span class="g" data-g="2">fadd.4s  v2, v2, v3</span>
+<span class="g" data-g="2">str      q2, [x8, w13, uxtw]<i>back to X</i></span>
+<span class="g" data-g="3">ldr      q2, [x16, x15]<i>Y</i></span>
+<span class="g" data-g="3">ldr      q3, [x17, x15]<i>Vy</i></span>
+<span class="g" data-g="3">fmul.4s  v3, v1, v3<i>times dt</i></span>
+<span class="g" data-g="3">fadd.4s  v2, v2, v3</span>
+<span class="g" data-g="3">str      q2, [x8, w12, uxtw]<i>back to Y</i></span>
+<span class="g" data-g="4">add      w9, w9, 0x4<i>i += 4</i></span>
+<span class="g" data-g="4">add      w12, w12, 0x10</span>
+<span class="g" data-g="4">add      w13, w13, 0x10</span>
+<span class="g" data-g="1">cmp      w9, w10<i>i &lt; rows</i></span>
+<span class="g" data-g="1">b.lt     0xb60<i>again</i></span></code></pre></div>
+      <figcaption>One small loop from the benchmark set, at three stages of the same build. Each colour is one piece of the C#, followed across: the loop's test, the line for X, the line for Y, the step to the next rows. A line of C# becomes one multiply and one add for four rows at once: <code>f32x4.mul</code> and <code>f32x4.add</code> in the middle, <code>fmul.4s</code> and <code>fadd.4s</code> on the right, where a whole turn for four rows of both columns is sixteen instructions. The multiply and the add stay two instructions, so four rows give the bits one row gives. In the middle the address arithmetic is left out where marked. Read from the build by hand with <code>wasm2wat</code> and <code>otool</code>; the inspector does not print these stages yet.</figcaption>
+    </figure>
+    <div class="fz-read" data-claim="none">
+      <h3 id="assembly-101">Assembly from zero: what you are looking at.</h3>
+      <ul class="fz-cells three">
+        <li><b>What it is</b><span>Machine code is the list of steps a processor runs, and assembly is that list written as text. Each line is one small step: load a value, multiply, store it, compare, jump. arm64 is the language of a Mac or a phone; a PC speaks x86, with other names for the same steps.</span></li>
+        <li><b>How to read a line</b><span>The first word is what to do, the rest is where: <code>fadd.4s v2, v2, v3</code> adds <code>v3</code> to <code>v2</code> and keeps the result in <code>v2</code>. Names like <code>v2</code> and <code>x9</code> are registers, the processor's own few scratch values. Square brackets mean memory at that address.</span></li>
+        <li><b>Why look at it</b><span>It is where a claim about speed can be checked. You can count what one turn of your loop costs, see that it moves four rows a turn, and see that nothing runs in between: no call into a runtime, no collector, no interpreter.</span></li>
+      </ul>
+      <p>You never write any of this. These are the instructions the loop above uses, in each language.</p>
+      <div class="fz-read-cols">
+        <table><thead><tr><th>WebAssembly</th><th>What it does</th></tr></thead><tbody>
+          <tr><td><code>local.get 2</code></td><td>Take a local value, here <code>i</code>, and put it on the stack. WebAssembly has no registers: every instruction takes its inputs from a stack and leaves its result there.</td></tr>
+          <tr><td><code>i32.ge_s</code></td><td>Compare two whole numbers: is the first greater than or equal to the second?</td></tr>
+          <tr><td><code>br_if 1</code></td><td>Leave the loop if that answer was yes.</td></tr>
+          <tr><td><code>v128.load</code></td><td>Read 16 bytes of memory as one value: four floats, so four rows of a column.</td></tr>
+          <tr><td><code>f32x4.mul</code></td><td>Multiply four floats by four floats in one instruction. <code>f32x4.add</code> adds the same way.</td></tr>
+          <tr><td><code>v128.store</code></td><td>Write the four results back to memory.</td></tr>
+          <tr><td><code>br 0</code></td><td>Jump back to the top of the loop.</td></tr>
+        </tbody></table>
+        <table><thead><tr><th>arm64</th><th>What it does</th></tr></thead><tbody>
+          <tr><td><code>x9, w9</code></td><td>A register, the processor's own scratch value. <code>x9</code> is all 64 bits of it, <code>w9</code> its lower 32.</td></tr>
+          <tr><td><code>q2, v2</code></td><td>A wide register of 128 bits. <code>q2</code> names it as one block, <code>v2</code> with <code>.4s</code> as four floats.</td></tr>
+          <tr><td><code>ubfiz</code></td><td>Turn the row number into a byte offset: <code>i</code> times 4, since a float is four bytes.</td></tr>
+          <tr><td><code>ldr q2, [x11, x15]</code></td><td>Load 16 bytes from memory at the address <code>x11 + x15</code>: where the column starts, plus the offset.</td></tr>
+          <tr><td><code>fmul.4s</code></td><td>Multiply four floats at once. <code>fadd.4s</code> adds four at once.</td></tr>
+          <tr><td><code>str</code></td><td>Store a register back to memory.</td></tr>
+          <tr><td><code>cmp, b.lt</code></td><td>Compare <code>i</code> with the number of rows, and branch back to the top while it is less.</td></tr>
+        </tbody></table>
+      </div>
+      <p>What to take from it: the shape of your loop survives. Its test, its two lines and its step are still there on the right, each as a few instructions, with one more to work out where the rows are in memory.</p>
+    </div>
+  </section>
+
   <section id="what" data-src="docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#why">
     <h2>What it is, and why.</h2>
     <p>Fusion is the engine's own compiler for the C# you already write for your game. It tries every method of every script and of the libraries they use. A game it compiles whole can ship Fusion's code on every export: desktop, iOS, Android and the web.</p>

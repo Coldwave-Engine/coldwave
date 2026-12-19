@@ -36,6 +36,9 @@ pub(crate) const EVERY: u32 = 30;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Timings {
     given: String,
+    /// Asked for by the program rather than the project (`Session::show_timings`): kept
+    /// through a load of the game again, which reads the project's anew.
+    pub(crate) asked: bool,
     named: Option<String>,
     lines: String,
     shown: u32,
@@ -48,7 +51,7 @@ impl Timings {
         if !cfg!(feature = "protocol") {
             frost_profile::set_kept(LOOKED);
         }
-        Self { given: line.to_owned(), named: None, lines: String::new(), shown: 0 }
+        Self { given: line.to_owned(), asked: false, named: None, lines: String::new(), shown: 0 }
     }
 }
 

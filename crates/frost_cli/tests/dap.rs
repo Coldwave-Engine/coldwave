@@ -31,7 +31,16 @@ struct Editor {
 
 impl Editor {
     fn start() -> Self {
-        let mut adapter = Command::new(env!("CARGO_BIN_EXE_frost"))
+        Self::start_with(None)
+    }
+
+    /// As [`Editor::start`], with the program that is netcoredbg to the adapter named.
+    fn start_with(netcoredbg: Option<&Path>) -> Self {
+        let mut adapter = Command::new(env!("CARGO_BIN_EXE_frost"));
+        if let Some(netcoredbg) = netcoredbg {
+            adapter.env("FROST_NETCOREDBG", netcoredbg);
+        }
+        let mut adapter = adapter
             .arg("dap")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -613,5 +622,56 @@ fn an_editor_debugs_a_game_in_csharp_through_the_persons_own_netcoredbg() {
         "{worked}"
     );
     editor.request("continue", json!({"threadId": thread}));
+    assert_eq!(editor.disconnect(), Some(0));
+}
+
+/// A netcoredbg that ends as it attaches leaves a request unanswered, and an editor
+/// waiting for it: the adapter answers for it, with why, and ends the session. The
+/// netcoredbg here is a script that answers as the real one does and ends where 3.2.0
+/// ends on macOS: at `configurationDone`, with no word.
+#[cfg(all(feature = "dotnet", unix))]
+#[test]
+fn a_netcoredbg_that_ends_as_it_attaches_is_answered_for_at_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("frost_test_dap_csharp_ended");
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("game.toml"), "scene = \"s.toml\"\nscripts = [\"count.cs\"]\n").unwrap();
+    fs::write(folder.join("s.toml"), "[dot]\nTransform = { x = 1, y = 0 }\n").unwrap();
+    let script = "using Coldwave;\n\npublic static class Counter\n{\n    public static void Step(float dt)\n    {\n    }\n}\n";
+    fs::write(folder.join("count.cs"), script).unwrap();
+    // Each message is a `Content-Length` line, a blank one and that many bytes.
+    let fake = r#"#!/bin/sh
+say() { printf 'Content-Length: %s\r\n\r\n%s' "${#1}" "$1"; }
+answer() { say "{\"type\":\"response\",\"request_seq\":$1,\"command\":\"$2\",\"success\":true,\"body\":{}}"; }
+while read -r header; do
+    read -r blank
+    body=$(dd bs=1 count="$(printf %s "$header" | tr -dc 0-9)" 2>/dev/null)
+    seq=$(printf %s "$body" | sed 's/.*"seq":\([0-9]*\).*/\1/')
+    case $body in
+        *'"command":"initialize"'*) answer "$seq" initialize ;;
+        *'"command":"attach"'*) answer "$seq" attach ;;
+        *'"command":"setBreakpoints"'*) answer "$seq" setBreakpoints ;;
+        *'"command":"configurationDone"'*) exit 3 ;;
+    esac
+done
+"#;
+    let netcoredbg = folder.join("netcoredbg");
+    fs::write(&netcoredbg, fake).unwrap();
+    fs::set_permissions(&netcoredbg, fs::Permissions::from_mode(0o755)).unwrap();
+    let started = std::time::Instant::now();
+    let mut editor = Editor::start_with(Some(&netcoredbg));
+    editor.request("launch", json!({"game": folder.join("game.toml"), "stepsPerSecond": 0}));
+    editor.event("initialized");
+    editor.request("setBreakpoints", json!({"source": {"path": folder.join("count.cs")}, "breakpoints": []}));
+    let refused = editor.respond("configurationDone", json!({}));
+    assert_eq!(refused["success"], false, "{refused}");
+    let why = refused["message"].as_str().unwrap();
+    assert!(
+        why.starts_with("netcoredbg ended by itself (exit status: 3) before it answered `configurationDone`, which is when it attaches to the game"),
+        "{why}"
+    );
+    editor.event("terminated");
+    assert!(started.elapsed() < PATIENCE / 2, "the editor waited {:?}", started.elapsed());
     assert_eq!(editor.disconnect(), Some(0));
 }

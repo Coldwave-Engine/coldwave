@@ -160,7 +160,10 @@ pub use desktop::{
     csharp_page, delivered_files, fusion_page, give_page, run, tell_page, time_orders, Window, WindowSurface,
 };
 pub use error::PlatformError;
-pub use files::{beside, put_whole, slashed, take_away, test_folder, write_private, Seen, Watch, Watcher};
+pub use files::{
+    beside, others_may_read, put_whole, random_bytes, slashed, take_away, test_folder, write_private, Seen,
+    Watch, Watcher,
+};
 pub use keys::{Binding, Bindings, Key, Keys, Motion, Pad, Relative, Stick};
 pub use page::{web_manifest, web_page, web_page_csharp, Around, Controls, Loader, Pause, WebPage};
 pub use saves::SavePlace;

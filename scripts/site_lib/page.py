@@ -40,7 +40,7 @@ def logo(site, name):
 
 # The header's links, in order: the docs' header, its menu on a phone and the front page's
 # header (`{{doors}}` in docs/site/landing/index.html) are all this one list.
-DOORS = (("Docs", "docs/index"), ("Showcase", "showcase"), ("Fusion", "fusion"),
+DOORS = (("Docs", "docs/index"), ("Showcase", "showcase"), ("Fusion", "fusion"), ("Blog", "blog"),
          ("For agents", "agents/index"), ("Reference", "reference/index"))
 
 

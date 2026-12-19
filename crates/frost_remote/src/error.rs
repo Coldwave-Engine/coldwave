@@ -572,8 +572,12 @@ pub enum RemoteError {
     /// game's menu asking the network of a game with no `[net]` table (`E0565`), a moment
     /// as bytes that does not fit the game (`E0566`) or is not one this engine reads
     /// (`E0567`), a late join to a game whose moment is past a megabyte (`E0568`), or to
-    /// a seat whose player left without that seat's token (`E0569`).
-    /// `E0565` to `E0569` are multiplayer's second range.
+    /// a seat whose player left without that seat's token (`E0569`), or a program that
+    /// speaks another version of multiplayer's wire (`E0570`).
+    /// `E0565` to `E0570` are multiplayer's second range. A relay's (`frost relay`, the
+    /// `relay` feature): settings it refuses (`E0583`), a room it refuses (`E0584`) and a
+    /// connect token it refuses (`E0585`), a game of more input actions than a relay
+    /// carries (`E0588`).
     #[cfg(feature = "net")]
     Net {
         /// The code of the refusal.

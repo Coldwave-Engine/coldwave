@@ -88,6 +88,9 @@ pub(crate) fn witnesses(game: &Path, against: Option<&Path>) -> Vec<Witness> {
 /// differs from the files on disk. A witness that cannot say (it does not come to its
 /// own checksum with this engine) gives way to the next.
 pub(crate) fn told(game: &Path, upto: u64, against: Option<&Path>) -> Told {
+    if !PLAYING.with_borrow(|(_, tell)| *tell) {
+        return Told::default();
+    }
     let (mut cannot, mut reason) = (None, None);
     let witnesses = witnesses(game, against);
     if witnesses.is_empty() {
@@ -357,13 +360,41 @@ fn unplayed(game: &Path, what: String, error: &frost_remote::RemoteError) -> Str
 /// How [`unplayed`] begins for a file the witness was kept without.
 const LACKS: &str = "it was kept without ";
 
+/// A recording played in place of the game's own (`frost test --recordings`): its file,
+/// its text and the run it records.
+pub(crate) type Recording = (std::path::PathBuf, String, frost_remote::Replay);
+
+thread_local! {
+    /// The recording this thread's failures are told on, when it is not the game's own,
+    /// and whether they are told at all.
+    static PLAYING: std::cell::RefCell<(Option<Recording>, bool)> = const { std::cell::RefCell::new((None, true)) };
+}
+
+/// Tells this thread's failures on `recording` from now on, or on the game's own with
+/// `None`; not `tell`, a failure is not played beside an earlier game, only counted.
+pub(crate) fn playing(recording: Option<Recording>, tell: bool) {
+    PLAYING.set((recording, tell));
+}
+
+/// Gives a session just loaded the recording failures are told on, when it is not its own.
+fn on_recording(session: &mut Session) -> Result<(), frost_remote::RemoteError> {
+    PLAYING.with_borrow(|(playing, _)| match playing {
+        Some((file, text, _)) => session.play_recording(file, text),
+        None => Ok(()),
+    })
+}
+
 fn first(game: &Path, files: Vec<(String, Vec<u8>)>, upto: u64) -> Result<Option<Found>, String> {
     let mut old = Session::from_files(game, files)
         .map_err(|error| unplayed(game, "it does not load.".to_owned(), &error))?;
     let mut new = Session::load(game).map_err(|error| error.to_string())?;
+    on_recording(&mut old)
+        .map_err(|error| unplayed(game, "it does not play the recording.".to_owned(), &error))?;
+    on_recording(&mut new).map_err(|error| error.to_string())?;
     // The committed game is the witness only if it still is the game its own project
     // records: held to its checkpoint at `upto`, or else to the end of its run.
-    let recorded = old.replay().cloned().ok_or("it has no `replay`")?;
+    let recording = PLAYING.with_borrow(|(playing, _)| playing.as_ref().map(|(_, _, replay)| replay.clone()));
+    let recorded = recording.or_else(|| old.replay().cloned()).ok_or("it has no `replay`")?;
     let at = recorded.checkpoints.iter().flatten().find(|(step, _)| *step == upto).copied();
     let (end, sum) = at.unwrap_or((recorded.steps.max(upto), recorded.checksum));
     let mut run = RunSum::new();
@@ -744,7 +775,16 @@ pub(crate) fn writer_in(
 /// The same as blame answers it.
 fn writer_of(mut session: Session, step: u64, entity: &str, component: &str, field: &str) -> Option<Value> {
     ask(&mut session, "blame.on", json!({})).ok()?;
-    session.seek(step).ok()?;
+    match PLAYING.with_borrow(|(playing, _)| playing.is_some()) {
+        // A seek plays the game's own recording: another is stepped on, from the start.
+        true => {
+            on_recording(&mut session).ok()?;
+            while session.steps() < step {
+                session.step_recorded().ok()?;
+            }
+        }
+        false => session.seek(step).ok()?,
+    }
     let asked = json!({"entity": entity, "component": component, "field": field});
     let mut answer = ask(&mut session, "blame.value", asked).ok()?;
     Some(answer["writer"].take())

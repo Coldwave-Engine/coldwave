@@ -156,7 +156,7 @@ impl Net {
 
     /// The host gives each open seat's input at rest as far as it has given its own.
     pub(crate) fn give_open(&mut self) {
-        if !self.host {
+        if !self.host || self.relayed {
             return;
         }
         // A player who left: its seat is open to it, at rest from the step every peer agrees on.

@@ -198,7 +198,9 @@ fn serve(root: PathBuf) -> String {
 /// `tools/install/install.sh --agent NAME GAME` against a static server on this machine:
 /// nothing published is refused with its reason, then a stand-in download (this `frost`
 /// with its sha256 beside it) is installed and the game made for the harness; run again,
-/// it installs nothing and sets the game up for a second harness.
+/// it installs nothing and sets the game up for a second harness. With `--csharp --yes` it
+/// asks nothing and has that `frost` install the part `csharp` from a release's folder on
+/// this machine (`frost_cli`'s `parts.rs`), after which `frost` still answers.
 #[test]
 fn the_installer_fetches_checks_installs_and_sets_a_game_up() {
     let root = folder("harnesses-install");
@@ -215,6 +217,8 @@ fn the_installer_fetches_checks_installs_and_sets_a_game_up() {
             .env("COLDWAVE_FROM", &address)
             .env("COLDWAVE_HOME", &home)
             .env("COLDWAVE_NO_PROFILE", "1")
+            .env("HOME", root.join("home"))
+            .env("FROST_PARTS_FROM", format!("file://{}", frost_platform::slashed(&root.join("parts"))))
             .output()
             .unwrap()
     };
@@ -264,5 +268,34 @@ fn the_installer_fetches_checks_installs_and_sets_a_game_up() {
         game.join(".codex/config.toml").is_file()
             && game.join(".claude/skills/frost-core/SKILL.md").is_file()
     );
+    // The part: the same stand-in under the name this frost's own version gives its
+    // download with C#, its players' stamp saying it was built from this frost's source.
+    let version = Command::new(home.join("frost")).arg("--version").output().unwrap().stdout;
+    let version = String::from_utf8(version).unwrap();
+    let words: Vec<&str> = version.split_whitespace().collect();
+    let part = format!("coldwave-{}-{}-{system}-csharp", words[1], words[2]);
+    let source = version.split("source ").nth(1).unwrap().split(')').next().unwrap();
+    let packed = root.join("packed").join(&part);
+    fs::create_dir_all(packed.join("players")).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_frost"), packed.join("frost")).unwrap();
+    fs::write(packed.join("players/source.txt"), format!("{source}\n")).unwrap();
+    fs::create_dir_all(root.join("parts")).unwrap();
+    let archive = root.join("parts").join(format!("{part}.tar.gz"));
+    let tar =
+        Command::new("tar").arg("-czf").arg(&archive).arg(&part).current_dir(root.join("packed")).status();
+    assert!(tar.unwrap().success());
+    let sum = frost_assets::sha256::sha256(&fs::read(&archive).unwrap()).replace("sha256:", "");
+    fs::write(root.join("parts").join(format!("{part}.tar.gz.sha256")), format!("{sum}  {part}.tar.gz\n"))
+        .unwrap();
+    let said = install(&["--csharp", "--yes"]);
+    let out = String::from_utf8_lossy(&said.stdout);
+    assert!(said.status.success(), "{out}{}", String::from_utf8_lossy(&said.stderr));
+    // A frost that compiles C# itself is the part already and fetches nothing.
+    let fetched = root.join("home/.coldwave/parts/csharp").join(&part).join("frost");
+    assert!(out.contains("csharp is here already: this frost") || fetched.is_file(), "{out}");
+    // The part's frost here is a plain one: it runs the command itself, never handing on.
+    let after =
+        Command::new(home.join("frost")).arg("--version").env("HOME", root.join("home")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&after.stdout), version);
     fs::remove_dir_all(root).unwrap();
 }

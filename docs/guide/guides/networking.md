@@ -193,6 +193,7 @@ Apple silicon). Android exports of a game with `[net]` ask for the Internet perm
 | `E0567` | A late join where the game sent cannot be read: from another version of the engine, or cut or changed on the way |
 | `E0568` | A late join to a game whose state is over 1,000,000 bytes: the refusal says its size |
 | `E0569` | A join to a seat whose player left, without that seat's token: only its player can take it back |
+| `E0570` | The two programs are two versions of the engine whose multiplayer does not go together: every player needs the same one. Update the older |
 
 ### E0546 and E0547
 

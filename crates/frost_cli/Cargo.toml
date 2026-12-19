@@ -27,6 +27,9 @@ csharp = ["frost_remote/csharp", "frost_remote/fusion-native"]
 dotnet = ["csharp", "frost_remote/dotnet", "dep:wasmprinter"]
 # For measuring a party only: `FROST_KEPT_COPIES` sets how many copies a session keeps.
 party-test = ["frost_remote/party-test"]
+# `frost relay`: a relay a person hosts (docs/design/net-relay.md), every packet sealed.
+# No download has it yet: `frost dev` and `frost run --headless` play through a relay with it.
+relay = ["frost_remote/relay"]
 
 [dependencies]
 frost_core = { path = "../frost_core" }

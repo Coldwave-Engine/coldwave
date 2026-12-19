@@ -294,6 +294,38 @@ fn stamp(path: &Path) -> Option<Stamp> {
     Some((metadata.modified().ok()?, metadata.len()))
 }
 
+/// Whether users other than a file's owner may read it (a secret's file must not let
+/// them). Where the system keeps no such modes, `false`: say so where it matters.
+pub fn others_may_read(file: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(file).is_ok_and(|meta| meta.permissions().mode() & 0o077 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = file;
+        false
+    }
+}
+
+/// Fills `bytes` from the system's source of secret randomness (`/dev/urandom`). Where
+/// there is none we read yet, an error says so.
+pub fn random_bytes(bytes: &mut [u8]) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::io::Read::read_exact(&mut fs::File::open("/dev/urandom")?, bytes)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = bytes;
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "secret random bytes are read on Unix only for now",
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -338,7 +338,7 @@ pub(crate) struct Stretch {
 }
 
 type Table<'a, 'i> = &'a DeTable<'i>;
-pub use replay::{with_replay, Replay, RunSum};
+pub use replay::{recording_replay, with_replay, Replay, RunSum};
 
 type Item<'a, 'i> = &'a Spanned<DeValue<'i>>;
 

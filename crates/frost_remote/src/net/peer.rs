@@ -5,14 +5,16 @@
 //! Peer `n` owns player `n`; the host is peer 0. Every peer sends to every other (a full
 //! mesh). Each datagram of inputs carries every input of the sender's player the other
 //! has not acknowledged, so a lost one costs only its turn.
+//! When inputs go is `pace.rs`.
 
 use std::collections::BTreeMap;
-use std::net::{SocketAddr, SocketAddrV4};
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use frost_core::PlayerId;
 
-use super::link::{refusal, Condition, Link};
+use super::link::{Condition, Link};
+use super::pace::{EARLY, HEARD, HOLD, MISSING, NUMBER};
 use super::rollback::Tamper;
 use super::wire::{self, Message};
 use super::{gone, parts, refused, Rollback};
@@ -25,7 +27,6 @@ use crate::session::Session;
 const QUIET: Duration = Duration::from_secs(10);
 /// The most inputs of one step's player one datagram carries.
 pub(crate) const MOST_STEPS: u64 = 64;
-
 /// Where the local player's input comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hands {
@@ -51,6 +52,14 @@ pub(crate) struct Peer {
     pub(crate) left: Option<u64>,
     /// When it said goodbye, for the words a window shows.
     pub(crate) left_at: Option<Instant>,
+    /// How many datagrams of inputs were sent to it: the number of the last (`pace.rs`).
+    pub(crate) sequence: u64,
+    /// The newest number of its datagrams of inputs that came, and whether each of the 32
+    /// before it did, the nearest in the lowest bit: what it is told.
+    pub(crate) heard_to: u64,
+    pub(crate) seen: u32,
+    /// The newest of our datagrams it was heard to say came or did not, once it said.
+    pub(crate) judged: Option<u64>,
 }
 
 impl Peer {
@@ -65,6 +74,10 @@ impl Peer {
             heard: Instant::now(),
             left: None,
             left_at: None,
+            sequence: 0,
+            heard_to: 0,
+            seen: u32::MAX,
+            judged: None,
         }
     }
 }
@@ -117,6 +130,18 @@ pub(crate) struct Net {
     pub(crate) heard: Instant,
     /// When inputs were last sent.
     pub(crate) sent: Instant,
+    /// The newest step of our player's inputs sent, and when a new one last went.
+    pub(crate) told: u64,
+    pub(crate) told_at: Instant,
+    /// Whether inputs came since ours last went: an acknowledgement is owed.
+    pub(crate) owing: bool,
+    /// Until when the link is taken for one that loses (`Net::careful`).
+    pub(crate) careful: Instant,
+    /// When a late joiner was last served.
+    pub(crate) served: Instant,
+    /// What inputs are read and written into (`wire::Spare`), and a datagram's bytes.
+    pub(crate) spare: wire::Spare,
+    pub(crate) bytes: Vec<u8>,
     /// Since when the next step has waited for an input.
     pub(crate) stalled: Option<Instant>,
     /// Whether the rollback keeps each confirmed world (a measurement of what a window
@@ -157,6 +182,9 @@ pub(crate) struct Net {
     pub(crate) tokens: Vec<u64>,
     /// The host's: the step each seat whose player left rests from.
     pub(crate) rests: BTreeMap<u8, u64>,
+    /// Whether it plays through a relay (`relay/seated.rs`): no seat is open to come back
+    /// to, so every peer rests a dropped player's input itself.
+    pub(crate) relayed: bool,
     /// The step a run plays to, in place of the steps played and the run's.
     #[cfg(feature = "protocol")]
     pub(crate) until: Option<u64>,
@@ -259,6 +287,13 @@ impl Net {
             parts_sent: None,
             heard: Instant::now(),
             sent: Instant::now(),
+            told: 0,
+            told_at: Instant::now(),
+            owing: false,
+            careful: Instant::now() + HOLD,
+            served: Instant::now(),
+            spare: wire::Spare::default(),
+            bytes: Vec::new(),
             stalled: None,
             keep_confirmed: false,
             said_bye: false,
@@ -277,6 +312,7 @@ impl Net {
             token: 0,
             tokens: vec![0; usize::from(session.game.players)],
             rests: BTreeMap::new(),
+            relayed: false,
             #[cfg(feature = "protocol")]
             until: None,
         }
@@ -332,7 +368,8 @@ impl Net {
         Err(refused(
             "E0549",
             format!(
-                "the host at {address} did not answer in {} ms, or did not have every player.",
+                "the host at {address} did not answer in {} ms, or did not have every player. A host \
+                 on Coldwave 0.5.0 cannot answer this version: both need the same one.",
                 wait.as_millis()
             ),
         ))
@@ -354,7 +391,7 @@ impl Net {
 
     /// Whether every player is in, or as many as the game begins with: the host waits
     /// for them before the first step.
-    fn full(&self) -> bool {
+    pub(super) fn full(&self) -> bool {
         self.peers.len() + 1 >= usize::from(self.begin_with.min(self.players))
     }
 
@@ -386,6 +423,8 @@ impl Net {
             rollback.keep_confirmed();
         }
         self.given = rollback.played();
+        self.told = self.given;
+        self.careful = Instant::now() + HOLD;
         self.rollback = Some(rollback);
         // The game has begun: the link's thread takes no one more but a late joiner to an
         // open seat, and while a window plays the session reads the socket itself.
@@ -442,12 +481,16 @@ impl Net {
         if play {
             self.catch_up(session, target)?;
         }
-        if moved || self.sent.elapsed() >= Duration::from_millis(4) {
+        if self.due(moved) {
             self.send_inputs();
             self.send_open();
             self.send_gone();
-            self.serve();
             self.sent = Instant::now();
+        }
+        // A late joiner is served at the pace it always was.
+        if moved || self.served.elapsed() >= EARLY {
+            self.serve();
+            self.served = Instant::now();
         }
         self.send_sums();
         self.link.flush();
@@ -607,45 +650,6 @@ impl Net {
         self.given + 1
     }
 
-    /// Sends each other peer our player's inputs it has not acknowledged, and what we
-    /// hold of every player.
-    fn send_inputs(&mut self) {
-        let Some(rollback) = &self.rollback else { return };
-        // A late joiner acknowledges its own seat too: the host gives it at rest before
-        // the joiner's step.
-        let late = self.open.contains_key(&self.me);
-        let acks: Vec<(u8, u64)> = (0..self.players)
-            .filter(|p| *p != self.me || late)
-            .map(|p| (p, rollback.given_through(PlayerId(p))))
-            .collect();
-        let actions = rollback.actions() as u16;
-        let played = rollback.played();
-        // What every peer holds is kept no longer.
-        let held = self
-            .peers
-            .iter()
-            .filter(|peer| peer.left.is_none())
-            .map(|peer| peer.acked)
-            .min()
-            .unwrap_or(self.given);
-        self.own = self.own.split_off(&(held + 1));
-        for peer in self.peers.iter().filter(|peer| peer.left.is_none()) {
-            // From the first step it lacks that is still kept: a late joiner can lack what
-            // the others held and was let go before it was heard of, which the host passes on.
-            let kept = self.own.keys().next().copied().unwrap_or(self.given + 1);
-            let first = (peer.acked + 1).max(kept);
-            let mut values = Vec::new();
-            for (_, given) in self.own.range(first..first + MOST_STEPS) {
-                values.extend_from_slice(given);
-            }
-            let message =
-                Message::Input { player: self.me, first, actions, values, acks: acks.clone(), played };
-            let bytes = wire::write(self.session, self.me, &message);
-            remember(&mut self.link.answering().last, peer.address, &bytes);
-            self.link.send(peer.address, bytes);
-        }
-    }
-
     /// Sends the checksum of each confirmed step that is a multiple of `sync_every`.
     fn send_sums(&mut self) {
         let Some(rollback) = &self.rollback else { return };
@@ -727,7 +731,7 @@ impl Net {
     fn receive(&mut self, session: &mut Session, buffer: &mut [u8]) -> Result<bool, RemoteError> {
         let mut heard = false;
         while let Some((n, from)) = self.link.receive(buffer) {
-            let Some(datagram) = wire::read(&buffer[..n]) else { continue };
+            let Some(datagram) = wire::read_with(&buffer[..n], &mut self.spare) else { continue };
             if let Message::Hello { files, token, .. } = datagram.message {
                 self.hello(session, from, files, token);
                 continue;
@@ -746,7 +750,15 @@ impl Net {
                     if peer.acks.len() < usize::from(self.players) {
                         peer.acks.resize(usize::from(self.players), 0);
                     }
-                    for (p, step) in acks {
+                    self.owing = true;
+                    let mut heard = 0;
+                    for &(p, step) in &acks {
+                        match p {
+                            NUMBER => peer.numbered(step),
+                            HEARD => heard = step,
+                            MISSING if peer.says_heard(heard, step) => self.careful = Instant::now() + HOLD,
+                            _ => {}
+                        }
                         if p == self.me {
                             peer.acked = peer.acked.max(step);
                         }
@@ -755,22 +767,32 @@ impl Net {
                         }
                     }
                     gone::let_go(peer.left.filter(|_| player == datagram.from), first, actions, &mut values);
-                    let Some(rollback) = &mut self.rollback else { continue };
-                    // A peer's own player's inputs, or a dropped player's that another
-                    // peer passes on.
-                    let relayed = datagram.from == 0
-                        || self.peers.iter().any(|other| other.number == player && other.left.is_some());
-                    // A late joiner's own seat, at rest before its step: the host's to give.
-                    let rested = datagram.from == 0 && self.open.contains_key(&self.me);
-                    if actions == 0 || (player != datagram.from && !relayed) || (player == self.me && !rested)
-                    {
-                        continue;
+                    'given: {
+                        let Some(rollback) = &mut self.rollback else { break 'given };
+                        // A peer's own player's inputs, or a dropped player's that another
+                        // peer passes on.
+                        let relayed = datagram.from == 0
+                            || self.peers.iter().any(|other| other.number == player && other.left.is_some());
+                        // A late joiner's own seat, at rest before its step: the host's to give.
+                        let rested = datagram.from == 0 && self.open.contains_key(&self.me);
+                        if actions == 0
+                            || (player != datagram.from && !relayed)
+                            || (player == self.me && !rested)
+                        {
+                            break 'given;
+                        }
+                        for (k, step_values) in values.chunks(usize::from(actions)).enumerate() {
+                            let step = first + k as u64;
+                            rollback.give(step, PlayerId(player), step_values)?;
+                            // Kept only while a third peer may lack it and has to be passed it.
+                            if gone::lacked(&self.peers, player, step)
+                                && !self.kept.contains_key(&(player, step))
+                            {
+                                self.kept.insert((player, step), step_values.to_vec());
+                            }
+                        }
                     }
-                    for (k, step_values) in values.chunks(usize::from(actions)).enumerate() {
-                        let step = first + k as u64;
-                        rollback.give(step, PlayerId(player), step_values)?;
-                        self.kept.insert((player, step), step_values.to_vec());
-                    }
+                    self.spare = (values, acks);
                 }
                 Message::Chunk { number, bytes } => self.chunk(number, bytes),
                 Message::Joined { player, from, address } => {
@@ -820,58 +842,6 @@ impl Net {
         }
         let _ = session;
         Ok(heard)
-    }
-
-    /// A peer asks to join: the host takes it while a player is free and the game has not
-    /// begun, and refuses other files (`E0541`) and a game under way (`E0546`).
-    fn hello(&mut self, session: &Session, from: SocketAddr, files: u64, token: u64) {
-        if !self.host {
-            return;
-        }
-        let refuse = |net: &mut Self, code: &str, problem: String| {
-            let message = Message::Refuse { code: code.to_owned(), problem };
-            net.link.send(from, wire::write(net.session, 0, &message));
-        };
-        if files != self.files {
-            return refuse(self, "E0541", refusal::OTHER_FILES.to_owned());
-        }
-        if !self.peers.iter().any(|peer| peer.address == from) {
-            if self.rollback.is_some() {
-                return self.late_hello(session, from, token);
-            }
-            if self.full() {
-                return refuse(self, "E0546", refusal::BEGUN.to_owned());
-            }
-            let number = self.peers.len() as u8 + 1;
-            self.peers.push(Peer::new(number, from));
-            if let Some(token) = self.tokens.get_mut(usize::from(number)) {
-                *token = super::join::draw();
-            }
-            self.link.answering().known.push(from);
-        }
-        if self.full() {
-            // No one more before the game begins; once it has, an open seat takes a joiner.
-            if self.rollback.is_none() {
-                self.link.answering().closed = true;
-            }
-            let host = SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 0);
-            let mut everyone = vec![(0, host)];
-            everyone.extend(self.peers.iter().filter_map(|peer| match peer.address {
-                SocketAddr::V4(at) => Some((peer.number, at)),
-                SocketAddr::V6(_) => None,
-            }));
-            for peer in &self.peers {
-                let token = self.tokens.get(usize::from(peer.number)).copied().unwrap_or(0);
-                let message = Message::Welcome {
-                    peer: peer.number,
-                    players: self.players,
-                    peers: everyone.clone(),
-                    token,
-                };
-                self.link.send(peer.address, wire::write(self.session, 0, &message));
-            }
-            self.link.flush();
-        }
     }
 
     /// Every part of the other world after `step` is in: names the first that differs,
@@ -977,14 +947,6 @@ impl Net {
             self.link.flush();
             std::thread::sleep(Duration::from_millis(2));
         }
-    }
-}
-
-/// Keeps the last datagram sent to an address, in place of the one before.
-fn remember(last: &mut Vec<(SocketAddr, Vec<u8>)>, to: SocketAddr, bytes: &[u8]) {
-    match last.iter_mut().find(|(at, _)| *at == to) {
-        Some((_, kept)) => bytes.clone_into(kept),
-        None => last.push((to, bytes.to_vec())),
     }
 }
 

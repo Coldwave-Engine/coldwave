@@ -28,7 +28,7 @@ use crate::face::{millis, Face};
 use crate::run::{warn, RunError};
 use crate::web_dev;
 
-const USAGE: &str = "Usage: frost dev GAME.toml [--web] [--port N] [--exit-after SECONDS] [--host [IP:PORT] | --join IP:PORT] [--size WxH] [--fullscreen] [--uncapped] [--replay]";
+const USAGE: &str = "Usage: frost dev GAME.toml [--web] [--port N] [--exit-after SECONDS] [--host [IP:PORT] | --join IP:PORT] [--relay HOST:PORT --relay-key KEY [--token HEX] (--host | --join CODE)] [--size WxH] [--fullscreen] [--uncapped] [--replay]";
 /// How long one frame may spend answering protocol requests.
 const PROTOCOL_BUDGET: Duration = Duration::from_millis(4);
 
@@ -46,6 +46,9 @@ struct Options {
     /// address follows), or as a peer of the host there (`--join`): docs/multiplayer.md.
     host: Option<String>,
     join: Option<String>,
+    /// Through a relay: its address, public key and connect token (`frost run
+    /// --headless`'s `--relay`): `--host` makes a room, `--join` names one by its code.
+    relay: Option<(String, String, String)>,
     /// How the window is opened and played, for measuring it.
     measure: Measure,
 }
@@ -66,6 +69,7 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
     let wrong = |problem: String| RunError::Usage(problem, USAGE);
     let (mut game, mut port, mut exit_after, mut web) = (None, 0, None, false);
     let (mut host, mut join, mut measure) = (None, None, Measure::default());
+    let mut relay: Option<(String, String, String)> = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value =
@@ -86,11 +90,21 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
                     ))
                 })?);
             }
-            "--join" => join = Some(value("the host's address, IP:PORT")?.clone()),
+            "--join" => join = Some(value("the host's address, IP:PORT, or a relay's room code")?.clone()),
+            "--relay" => {
+                relay.get_or_insert_with(Default::default).0 =
+                    value("the relay's address, HOST:PORT")?.clone()
+            }
+            "--relay-key" => {
+                relay.get_or_insert_with(Default::default).1 = value("the relay's public key")?.clone()
+            }
+            "--token" => relay.get_or_insert_with(Default::default).2 = value("the connect token")?.clone(),
             "--host" => {
                 // An address may follow; else a free port on this machine.
-                let next =
-                    rest.as_slice().first().filter(|next| !next.starts_with("--") && next.contains(':'));
+                let next = rest
+                    .as_slice()
+                    .first()
+                    .filter(|next| relay.is_none() && !next.starts_with("--") && next.contains(':'));
                 host = Some(next.cloned().unwrap_or_else(|| "127.0.0.1:0".to_owned()));
                 if next.is_some() {
                     rest.next();
@@ -130,7 +144,12 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
             "`--size`, `--fullscreen`, `--uncapped` and `--replay` are a window's; a page takes its size from the address (`?size=WxH`) and measures with frost.frames.".into(),
         ));
     }
-    Ok(Options { game, port, exit_after, web, host, join, measure })
+    if relay.as_ref().is_some_and(|(at, key, _)| at.is_empty() || key.is_empty()) {
+        return Err(wrong(
+            "through a relay, give its address (`--relay HOST:PORT`) and its key (`--relay-key`).".into(),
+        ));
+    }
+    Ok(Options { game, port, exit_after, web, host, join, relay, measure })
 }
 
 /// `frost dev`: runs until the window is closed.
@@ -146,11 +165,18 @@ pub(crate) fn dev(args: &[String]) -> Result<(), RunError> {
     let mut session = Session::load_keeping(&options.game, place)?;
     warn("frost dev", &session);
     // Played with peers: the host waits in its window for them; a peer joins first.
-    if let Some(address) = &options.host {
+    if let Some((relay, key, token)) = &options.relay {
+        let (player, code) =
+            crate::netrun::through_relay(&mut session, relay, key, token, options.join.as_deref())?;
+        println!(
+            "room {code}: player {} of the relay at {relay}; the others join it with `--join {code}`",
+            player + 1
+        );
+    } else if let Some(address) = &options.host {
         let at = session.net_host(address)?;
         println!("hosting at {at}: the others run `frost dev GAME.toml --join {at}`");
     }
-    if let Some(address) = &options.join {
+    if let (Some(address), None) = (&options.join, &options.relay) {
         println!("joining {address}");
         let player = session.net_join(address, Duration::from_secs(120))?;
         println!("joined as player {}", player + 1);
@@ -779,6 +805,7 @@ mod tests {
             web: false,
             host: None,
             join: None,
+            relay: None,
             measure: Measure::default(),
         };
         assert_eq!(parse(&args("game.toml")).unwrap(), plain);
@@ -792,6 +819,7 @@ mod tests {
                 web: true,
                 host: None,
                 join: None,
+                relay: None,
                 measure: Measure::default(),
             }
         );

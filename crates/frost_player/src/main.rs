@@ -6,8 +6,8 @@
 //! are read from disk:
 //!
 //! ```text
-//! frost_player [GAME.toml] [--hold N] [--no-splash] [--tell-slow]
-//! frost_player [GAME.toml] --measure
+//! frost_player [GAME.toml] [--hold N] [--no-splash] [--tell-slow] [--timings]
+//! frost_player [GAME.toml] --measure [--timings]
 //! frost_player [GAME.toml] --picture-at N --out FILE.png
 //! frost_player [GAME.toml] (--host [IP:PORT] | --join IP:PORT) [--for SECONDS [--keys] [--sums FILE]]
 //! ```
@@ -40,6 +40,10 @@
 //! time from picture to picture, the processor's work, the graphics card's where it is
 //! timed, draw calls, graphics memory and the slowest frames with why; then the world's
 //! checksum, and it ends (`measure.rs`). How a game is profiled on a phone.
+//!
+//! `--timings` shows the frame times over the game as `[export] timings` does, in a build
+//! with them (a download's players have every part): a phone's build turns them on with no
+//! export again. A build without them says so (`E0801`).
 //!
 //! `--picture-at N --out FILE.png` takes the exported program's own picture and opens no
 //! window: it plays the recorded input for N steps, draws that step off-screen at the
@@ -139,10 +143,10 @@ const NAME: &str = "player";
 
 #[cfg(not(feature = "neutral"))]
 const USAGE: &str =
-    "Usage: frost_player [GAME.toml] [--hold N] [--no-splash] [--tell-slow] [--measure] [--picture-at N --out FILE.png]";
+    "Usage: frost_player [GAME.toml] [--hold N] [--no-splash] [--tell-slow] [--timings] [--measure] [--picture-at N --out FILE.png]";
 #[cfg(feature = "neutral")]
 const USAGE: &str =
-    "Usage: player [GAME.toml] [--hold N] [--no-splash] [--tell-slow] [--measure] [--picture-at N --out FILE.png]";
+    "Usage: player [GAME.toml] [--hold N] [--no-splash] [--tell-slow] [--timings] [--measure] [--picture-at N --out FILE.png]";
 
 /// What the program was asked to play.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -162,13 +166,15 @@ struct Options {
     tell_slow: bool,
     /// `--measure`: the recorded input played in real time, and what the frames took said.
     measure: bool,
+    /// `--timings`: the frame times shown over the game, as `[export] timings` shows them.
+    timings: bool,
 }
 
 /// Reads the arguments. `program` is where this program's file is, when the system says.
 fn parse(args: &[String], program: Option<&Path>) -> Result<Options, String> {
     let wrong = |problem: String| format!("E0801: {problem}\n{USAGE}");
     let (mut game, mut hold, mut at, mut out) = (None, None, None, None);
-    let (mut no_splash, mut tell_slow, mut measure) = (false, false, false);
+    let (mut no_splash, mut tell_slow, mut measure, mut timings) = (false, false, false, false);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -198,6 +204,13 @@ fn parse(args: &[String], program: Option<&Path>) -> Result<Options, String> {
                 ))
             }
             "--measure" => measure = true,
+            // Only a build with the timings can show them: one without carries none of it.
+            "--timings" if !cfg!(feature = "timings") => {
+                return Err(wrong(
+                    "`--timings`: this build has no timings to show. Export it with `frost export --timings`, or with `[export] timings` in the project.".into(),
+                ))
+            }
+            "--timings" => timings = true,
             "--out" => {
                 let file = rest.next().ok_or_else(|| wrong("`--out` needs a file after it.".into()))?;
                 out = Some(frost_platform::picture_file(file).map_err(wrong)?);
@@ -238,7 +251,7 @@ fn parse(args: &[String], program: Option<&Path>) -> Result<Options, String> {
             "`--measure` plays the whole recording: give it without `--hold` or `--picture-at`.".into(),
         ));
     }
-    Ok(Options { game, title, hold, picture, no_splash, tell_slow, measure })
+    Ok(Options { game, title, hold, picture, no_splash, tell_slow, measure, timings })
 }
 
 /// The game an export put beside the program, in `game/`: its pack when there is one, else
@@ -338,6 +351,10 @@ fn start(args: &[String]) -> Result<(), String> {
     }
     if let Some(place) = session.saves_place() {
         say!("{NAME}: saves are kept in {place}");
+    }
+    if options.timings {
+        #[cfg(feature = "timings")]
+        session.show_timings();
     }
     let mut play = Play::new(&session).map_err(|error| error.to_string())?;
     if options.tell_slow {
@@ -826,11 +843,14 @@ mod tests {
                 no_splash: false,
                 tell_slow: false,
                 measure: false,
+                timings: false,
             })
         };
         assert_eq!(parse(&args("game.toml"), None), named(None));
         assert_eq!(parse(&args("--hold 150 game.toml"), None), named(Some(150)));
         assert!(parse(&args("game.toml --no-splash"), None).unwrap().no_splash);
+        // A build with the timings (the default) is asked for them at its start.
+        assert!(parse(&args("game.toml --measure --timings"), None).unwrap().timings);
         let pictured = parse(&args("game.toml --picture-at 90 --out step.png"), None).unwrap();
         assert_eq!(pictured.picture, Some((90, PathBuf::from("step.png"))));
         let cases = [
@@ -970,6 +990,7 @@ mod tests {
             no_splash: false,
             tell_slow: false,
             measure: false,
+            timings: false,
         };
         assert_eq!(found, Ok(held));
         // A game that is named wins over the one beside the program.

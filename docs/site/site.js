@@ -554,3 +554,43 @@
     }
   });
 })();
+
+// One loop at each stage (the Fusion page): a band joins a group's lines from pane to pane,
+// and pointing at a group dims the others.
+for (const fig of document.querySelectorAll(".fz-stages")) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  fig.prepend(svg);
+  const panes = [...fig.querySelectorAll(".code")];
+  const span = (pane, g) => {
+    const rows = [...pane.querySelectorAll(`.g[data-g="${g}"]`)].map((row) => row.getBoundingClientRect());
+    return rows.length ? [Math.min(...rows.map((r) => r.top)), Math.max(...rows.map((r) => r.bottom))] : null;
+  };
+  const draw = () => {
+    const box = fig.getBoundingClientRect();
+    svg.replaceChildren();
+    for (let n = 0; n + 1 < panes.length; n++) {
+      const a = panes[n].getBoundingClientRect(), b = panes[n + 1].getBoundingClientRect();
+      if (b.left <= a.right) return;
+      const x0 = a.right - box.left, x1 = b.left - box.left, mid = (x0 + x1) / 2;
+      for (const g of [1, 2, 3, 4]) {
+        const from = span(panes[n], g), to = span(panes[n + 1], g);
+        if (!from || !to) continue;
+        const [t0, b0, t1, b1] = [from[0], from[1], to[0], to[1]].map((y) => y - box.top);
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", `M${x0},${t0} C${mid},${t0} ${mid},${t1} ${x1},${t1} L${x1},${b1} C${mid},${b1} ${mid},${b0} ${x0},${b0} Z`);
+        path.style.setProperty("--c", `var(--g${g})`);
+        path.dataset.g = g;
+        svg.append(path);
+      }
+    }
+  };
+  const point = (g) => {
+    for (const part of fig.querySelectorAll("[data-g]")) part.classList.toggle("dim", !!g && part.dataset.g !== g);
+  };
+  fig.addEventListener("pointerover", (event) => point(event.target.closest?.(".g")?.dataset.g));
+  fig.addEventListener("pointerleave", () => point(null));
+  new ResizeObserver(draw).observe(fig);
+  document.fonts?.ready.then(draw);
+  draw();
+}

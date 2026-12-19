@@ -1,25 +1,23 @@
 # Showcase
 
-What Coldwave does, shown rather than told: first five places made for it, then scenes far
-larger than a small game, then the one thing it does differently, then films that show it is a whole engine; the rest is grouped
-below. Every piece is in Coldwave 0.5, the version you can download, except where its card
-says **Not in 0.5**.
+What Coldwave does, shown. **Play in your browser** is a game running live in this page; **Film** is a film, not a game running at full speed, every frame the engine's drawing. Every piece is in Coldwave 0.5 except where its card says **Not in 0.5**.
 
 ## Five places
 
-Made for this engine, to find out how far it could go. Every frame is the engine's own, drawn
-one after another for the film; most of these scenes are too heavy to play at full speed. A film
-frame is the average of eight pictures the engine drew
-within that sixtieth of a second, as a camera's open shutter gathers it, so small lights do not
-flicker as the camera flies. Nothing is painted or added. [About the five places](#about-the-five-places).
+Five places made to find out how far the engine's drawing goes. All are films, drawn by Coldwave, frame by frame; some are too heavy to play at full speed. [About the five places](#about-the-five-places).
 
 @@showcase:places@@
 
-## What it draws
+## Large scenes and whole interfaces
 
-Three scenes made for testing renderers, far larger than a small game, flown through with
-every frame drawn by the engine, and two game front ends over live scenes, every screen
-written as interface components. [About the large scenes](#large-scenes).
+The engine draws scenes far larger than a small game, and a whole game front end written
+as interface components. All five are films:
+
+- **Three large scenes**, made for testing renderers: drawn by Coldwave, frame by frame.
+- **Two game front ends** over live scenes: a film of each. They are interface
+  demonstrations, with no game behind either.
+
+[About the large scenes](#large-scenes).
 
 @@showcase:draws@@
 
@@ -27,14 +25,15 @@ written as interface components. [About the large scenes](#large-scenes).
 
 Give a Coldwave game the same input and it plays out the same way, step for step, on every
 platform Coldwave tests ([see Status](status.md)). A step is one sixtieth of a second of the game. These four show
-what that gives you.
+what that gives you. Keepfall runs live in this page; the others are what a test printed
+and two films.
 
 @@showcase:lead@@
 
 ## Films of its own runs
 
-Films the engine drew of its own recorded runs. They show it is a whole engine, from
-physics to a city; the four above show what makes it different.
+Coldwave is a whole engine, from physics to a city; the four above show what makes it
+different. Each is a film, not a game: a recorded run, drawn by Coldwave, frame by frame.
 
 @@showcase:films@@
 
@@ -47,33 +46,36 @@ a piece in any group: a filtered view has its own address, so it can be shared.
 
 ### More scenes
 
-Light, shadows, outlines, a flock in C# and a 2D level.
+One thing the engine draws in each: light, shadows, outlines, a flock in C# and a 2D level.
+All are films of recorded runs, drawn by Coldwave, frame by frame.
 
 @@showcase:scenes@@
 
 ### Games made with it
 
-Two whole games: Caravan, in 3D with its gameplay in C#, and Scrap Riot, in 2D, ported
-from Unity.
+Whole games are made with Coldwave. Two are shown: Caravan, in 3D with its gameplay in C#,
+and Scrap Riot, in 2D, ported from Unity. These are films and pictures from the games'
+own footage; neither game plays in this page.
 
 @@showcase:games@@
 
 ### Templates you can play here
 
-Finished small games to start yours from. Each plays here, fetched only when you press Play.
+Finished small games to start yours from. Every one runs live in this page, fetched only
+when you press Play; the galaxy runs live on the C# page.
 
 @@showcase:templates@@
 
 ### Interface
 
-Menus and screens drawn by the engine's interface: frosted glass, boxes with corners,
-borders and glows, and screens written as interface components. None is a game.
+What the engine's interface draws: frosted glass, boxes with corners, borders and glows,
+and screens written as interface components. All are pictures, and none is a game.
 
 @@showcase:interface@@
 
 ### Before and after
 
-The same picture before a change to the engine and after it. Drag the line to compare.
+What a change to the engine did: the same picture before it and after it. Drag the line to compare.
 
 @@showcase:compare@@
 
@@ -130,6 +132,8 @@ sixty times a second and drawn at every step. They were made with coding agents,
 Claude Code and gpt-6.3-astra in Codex, whose scripts wrote the models and textures of four
 of them from nothing. Sennarow also uses free CC0 models and textures
 ([credits](credits.md)). The scenes are not in the download.
+
+A film frame is the average of eight pictures the engine drew within that sixtieth of a second, as a camera's open shutter gathers it, so small lights do not flicker as the camera flies. Nothing is painted or added.
 
 Drawn as fast as they go on an Apple M4 Max at 1920 by 1080, a frame takes this long at the
 median (`frost bench --draw`, 300 steps of one view of each scene, 17 December 2026, with

@@ -1,6 +1,10 @@
 //! The timings (`[window] timings`): a few lines of the built-in font on a dark
-//! backdrop in the top-right corner of a window, inside its safe area, over everything the
-//! game draws and after every effect (its quads are past the batch's `over`). Only a
+//! backdrop at the bottom of a window, in the middle, inside its safe area, over everything
+//! the game draws and after every effect (its quads are past the batch's `over`). The
+//! bottom's middle, because a game's own lines are at its top (a count, a clock, lives:
+//! Cinder's clock showed through the backdrop in the top-right corner, Embers' lives were
+//! covered there), "Running slow" is at the top left and touch controls are in the bottom
+//! corners. Only a
 //! window's picture has it ([`crate::Renderer::present`]): never a picture taken
 //! off-screen, so no shot, capture or golden picture. One picture, the font's, for all its
 //! quads, the backdrop too ([`font::solid`]): one draw call.
@@ -20,12 +24,12 @@ pub(crate) fn draw(
     out: &mut Vec<Quad>,
     camera: Camera,
     (width, height): (u32, u32),
-    [left, top, right, _]: [u32; 4],
+    [left, top, right, bottom]: [u32; 4],
     scale: f32,
     text: &str,
 ) {
     let wide = width.saturating_sub(left + right) as f32;
-    if wide <= 0.0 || height <= top || text.is_empty() {
+    if wide <= 0.0 || height <= top + bottom || text.is_empty() {
         return;
     }
     let (w, h) = font::extent(text);
@@ -33,7 +37,7 @@ pub(crate) fn draw(
     // pixels on a 1080-wide one at 2.625 a point: letters 28 pixels high), smaller to fit.
     let size = (1.5 * scale).round().max(2.0).min((wide / (w + 4.0)).floor()).max(1.0);
     let (w, h) = ((w + 4.0) * size, (h + 4.0) * size);
-    let middle = ((width - right) as f32 - w / 2.0, height as f32 - top as f32 - h / 2.0);
+    let middle = (left as f32 + wide / 2.0, bottom as f32 + h / 2.0);
     let per = ((camera.right - camera.left) / width as f32, (camera.top - camera.bottom) / height as f32);
     let mut push = |quad: Quad| {
         out.push(Quad {
@@ -61,7 +65,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_timings_are_one_picture_in_the_top_right_corner_inside_the_safe_area() {
+    fn the_timings_are_one_picture_at_the_bottom_in_the_middle_inside_the_safe_area() {
         let camera = Camera { left: 0.0, right: 640.0, bottom: 0.0, top: 360.0 };
         let mut quads = Vec::new();
         draw(&mut quads, camera, (640, 360), [20, 30, 40, 10], 1.0, "ms 16.7\nx1");
@@ -69,10 +73,11 @@ mod tests {
         assert!(quads.iter().all(|quad| quad.image == Some(FONT)), "one picture: one draw");
         let backdrop = quads[0];
         assert_eq!(backdrop.uv[0], backdrop.uv[2], "the backdrop reads one pixel of a glyph");
-        assert_eq!((backdrop.x + backdrop.w / 2.0, backdrop.y + backdrop.h / 2.0), (600.0, 330.0));
+        // The middle of the safe area's width, 20 to 600; its bottom edge on the inset, 10.
+        assert_eq!((backdrop.x, backdrop.y - backdrop.h / 2.0), (310.0, 10.0));
         for quad in &quads {
             assert!(quad.x - quad.w / 2.0 >= 20.0 && quad.x + quad.w / 2.0 <= 600.0);
-            assert!(quad.y + quad.h / 2.0 <= 330.0);
+            assert!(quad.y - quad.h / 2.0 >= 10.0 && quad.y + quad.h / 2.0 <= 330.0);
         }
         // A phone's three pixels to a point: larger, and no wider than the safe area.
         let mut big = Vec::new();
@@ -88,13 +93,13 @@ mod tests {
     /// picture the engine takes off-screen ever holds them. Kept as `target/timings-phone.ppm`,
     /// for a person to look at, and held to letters 28 pixels high in the corner.
     #[test]
-    fn on_a_phone_1080_wide_the_letters_are_28_pixels_high_in_the_corner() {
+    fn on_a_phone_1080_wide_the_letters_are_28_pixels_high_at_the_bottom() {
         use frost_gfx::{Batch, Gfx, GfxError};
         let mut gfx = match Gfx::headless() {
             Ok(gfx) => gfx,
             Err(error @ GfxError::NoAdapter { .. }) => {
                 eprintln!(
-                    "SKIPPED on_a_phone_1080_wide_the_letters_are_28_pixels_high_in_the_corner: {error}"
+                    "SKIPPED on_a_phone_1080_wide_the_letters_are_28_pixels_high_at_the_bottom: {error}"
                 );
                 return;
             }
@@ -109,7 +114,7 @@ mod tests {
         renderer.batch(&world, camera);
         renderer.upload(&gfx).unwrap();
         let over = renderer.quads.len() as u32;
-        // A phone's notch: 140 pixels at the top.
+        // A phone's notch: 140 pixels at the top; its home bar, 60 at the bottom.
         draw(&mut renderer.quads, camera, (width, height), [0, 140, 0, 60], 2.625, text);
         let batch = Batch { over, ..Batch::new(Color::rgb(0x223344), camera, &renderer.quads) };
         gfx.render(&target, &batch, &renderer.uploaded, &renderer.on_device);
@@ -123,8 +128,14 @@ mod tests {
         let lit = |x: u32, y: u32| rgba[((y * width + x) * 4) as usize] == 0xd3;
         let rows: Vec<u32> = (0..height).filter(|y| (0..width).any(|x| lit(x, *y))).collect();
         let (top, first_gap) = (rows[0], rows.windows(2).find(|pair| pair[1] != pair[0] + 1).unwrap()[0]);
-        assert_eq!((top, first_gap - top + 1), (140 + 8, 28), "a capital 7 font pixels of 4: 28 pixels");
+        assert_eq!(first_gap - top + 1, 28, "a capital 7 font pixels of 4: 28 pixels");
+        let lowest = *rows.last().unwrap();
+        assert!(
+            top > height / 2 && lowest < height - 60,
+            "at the bottom, above the home bar: {top} to {lowest}"
+        );
+        let left = (0..width).find(|x| rows.iter().any(|y| lit(*x, *y))).unwrap();
         let right = (0..width).rev().find(|x| rows.iter().any(|y| lit(*x, *y))).unwrap();
-        assert!(right < width && right > width / 2, "in the right-hand corner: {right}");
+        assert!(left < width / 2 && right > width / 2, "across the middle: {left} to {right}");
     }
 }

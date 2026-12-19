@@ -584,7 +584,7 @@
 //! world worse on purpose, for tests; `net.leave` closes the socket. After a session
 //! `input.history` is every player's confirmed input, a recording `frost test` holds.
 //! `net.run` blocks the connection that sent it, as `game.step` does. Refusals are
-//! `E0540` to `E0549` and `E0565` to `E0569`.
+//! `E0540` to `E0549` and `E0565` to `E0570`.
 //!
 //! # Cell residency
 //!
@@ -826,8 +826,9 @@ pub use mcp::{answer as mcp_answer, Tools as McpTools, REVISION as MCP_REVISION}
 pub use play::{Control, ControlKind, Play};
 pub use progress::{watching, Progress};
 pub use project::{
-    display_asked, outline, pictures_in, pictures_of, profile_report, recorded, test_of, with_replay,
-    ControlsLook, FingerSlot, KeyBinding, Pictures, Profile, ProjectError, Replay, RunSum, Shot, Web,
+    display_asked, outline, pictures_in, pictures_of, profile_report, recorded, recording_replay, test_of,
+    with_replay, ControlsLook, FingerSlot, KeyBinding, Pictures, Profile, ProjectError, Replay, RunSum, Shot,
+    Web,
 };
 pub use source::listed;
 #[cfg(feature = "protocol")]
@@ -857,6 +858,8 @@ pub use doctor::{serve_doctor, Doctor};
 pub use frost_core::{NetPhase, NetState};
 #[cfg(all(feature = "protocol", feature = "script"))]
 pub use kept::kept_problems;
+#[cfg(feature = "relay")]
+pub use net::relay::relay;
 #[cfg(feature = "net")]
 pub use net::{Counters, NetHands, NetReport, Rollback, MOST_WINDOW};
 #[cfg(all(feature = "render", feature = "basis"))]

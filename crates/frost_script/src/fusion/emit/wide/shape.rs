@@ -253,11 +253,34 @@ impl Writer<'_> {
             Scalar::F32 => (Lane::F32, (bits & 0xFFFF_FFFF) << 32 | (bits & 0xFFFF_FFFF)),
             _ => return None,
         };
-        let held = self.fresh(V128);
+        let (held, start) = (self.fresh(V128), self.code.len());
         self.wide(spread as i64);
         self.simd(0x12);
+        self.cut.made.insert(held, self.code[start..].to_vec());
         self.set(held);
         Some((lane, Node::Get(held, held)))
+    }
+
+    /// A number the same for every row, spread over the lanes: `expr` worked out, or the
+    /// code `written` that makes it. None for a type with no lanes here (a `long`: the
+    /// loop goes a row at a time).
+    fn spread(&mut self, of: Scalar, expr: &Expr, written: &Option<Vec<u8>>) -> Result<Option<Lane>, String> {
+        let (splat, lane) = match of {
+            Scalar::I64 | Scalar::U64 | Scalar::Char | vectors!() => return Ok(None),
+            Scalar::Bool => (0x11, Lane::M32),
+            Scalar::I32 | Scalar::U32 => (0x11, Lane::I32),
+            Scalar::F32 => (0x13, Lane::F32),
+            Scalar::F64 => (0x14, Lane::F64),
+        };
+        if of == Scalar::Bool {
+            self.whole(0);
+        }
+        self.number(expr, written)?;
+        if of == Scalar::Bool {
+            self.op(0x6B);
+        }
+        self.simd(splat);
+        Ok(Some(lane))
     }
 
     pub(super) fn lanes(
@@ -270,37 +293,19 @@ impl Writer<'_> {
             let Some(Type::Scalar(of)) = self.kind_of(expr)? else {
                 return Ok(self.no(|| Why::Struct.said(&[])));
             };
-            // Worked out once and spread over the rows, before the loop.
+            // Worked out once and spread over the rows, before the loop; a number written
+            // in the code is one a chunk makes again (`chunks.rs`).
             let held = self.fresh(V128);
-            let lane = match of {
-                // A `long` has no lanes here: the loop goes a row at a time.
-                Scalar::I64 | Scalar::U64 | Scalar::Char | vectors!() => {
-                    return Ok(self.no(|| Why::TypeNoLanes.said(&[spelled(of)])));
-                }
-                Scalar::Bool => {
-                    self.whole(0);
-                    self.expr(expr)?;
-                    self.op(0x6B);
-                    self.simd(0x11);
-                    Lane::M32
-                }
-                Scalar::I32 | Scalar::U32 => {
-                    self.expr(expr)?;
-                    self.simd(0x11);
-                    Lane::I32
-                }
-                Scalar::F32 => {
-                    self.expr(expr)?;
-                    self.simd(0x13);
-                    Lane::F32
-                }
-                Scalar::F64 => {
-                    self.expr(expr)?;
-                    self.simd(0x14);
-                    Lane::F64
-                }
+            let Some(lane) = self.spread(of, expr, &None)? else {
+                return Ok(self.no(|| Why::TypeNoLanes.said(&[spelled(of)])));
             };
             self.set(held);
+            if let written @ Some(_) = self.again(expr)? {
+                let outer = std::mem::take(&mut self.code);
+                self.spread(of, expr, &written)?;
+                let made = std::mem::replace(&mut self.code, outer);
+                self.cut.made.insert(held, made);
+            }
             return Ok(Some((lane, Node::Get(held, held))));
         }
         macro_rules! inner {

@@ -155,6 +155,21 @@ impl Reader<'_> {
     }
 }
 
+/// What a recording's own file says its run comes to: its `replay` and the `checkpoints`
+/// beside it, which `frost test GAME.toml --recordings DIR` holds the game as it is now
+/// to. `None` when it says nothing of its run. The game's own `work` is not a recording's.
+pub fn recording_replay(text: &str) -> Result<Option<Replay>, ProjectError> {
+    let root = DeTable::parse(text).map_err(|error| ProjectError::Syntax {
+        message: error.message().to_owned(),
+        line: error.span().map(|span| super::line_at(text, span.start)),
+    })?;
+    let root = root.get_ref();
+    let reader = Reader { text };
+    reader.only(root, "", &super::keys::names(super::keys::RECORDED))?;
+    let Some(item) = find(root, "replay") else { return Ok(None) };
+    reader.replay(item, find(root, "checkpoints"), None).map(Some)
+}
+
 /// A project file's text with its `replay` and `checkpoints` saying what `replay`
 /// says: the one line rewritten and the list after it, everything else as it was.
 /// `None` when the text is not a project file with a `replay`.
@@ -234,6 +249,22 @@ mod tests {
         assert_ne!(sum(&[0]), sum(&[]), "a world of checksum 0 still counts");
         // Pinned: every project's `replay` depends on it.
         assert_eq!(sum(&[0x0123_4567_89ab_cdef]), 0x37eb_3f33_4776_1c55);
+    }
+
+    #[test]
+    fn a_recording_s_own_file_says_the_run_it_comes_to_or_none() {
+        let bare = "recording = [{ steps = 5, left = 1 }]\n";
+        assert_eq!(recording_replay(bare).unwrap(), None);
+        let held = format!("{bare}replay = {{ steps = 5, checksum = \"00000000000000ff\" }}\ncheckpoints = [[2, \"0000000000000001\"]]\n");
+        let replay = recording_replay(&held).unwrap().unwrap();
+        assert_eq!((replay.steps, replay.checksum, replay.checkpoints), (5, 255, Some(vec![(2, 1)])));
+        assert_eq!(replay.work, None, "the game's own work is not a recording's");
+        // What the file holds is only what a recording's file may.
+        assert!(recording_replay(&format!("{held}scene = \"s.toml\"\n")).is_err());
+        // And it is written over as a project file's is.
+        let now = Replay { steps: 5, checksum: 7, checkpoints: Some(vec![]), work: None, engine: None };
+        let written = with_replay(&held, &now).unwrap();
+        assert_eq!(recording_replay(&written).unwrap(), Some(now));
     }
 
     #[test]

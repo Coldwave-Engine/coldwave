@@ -207,15 +207,28 @@ impl Writer<'_> {
     /// unit at once, as above (the list grown as they would grow it, its version and count
     /// on by all of them), the units copied by one `memory.copy`, which is checked whole as
     /// every copy is. The text's address is taken before the list grows, so a list grown
-    /// out of the arena copies from where the text is.
+    /// out of the arena copies from where the text is. A text written in the script is no
+    /// text in the arena first: its units, as many as were written, are copied from the
+    /// module's data segment (`memory.init`, checked whole too) to where they go.
     fn add_chars(&mut self, given: &[Expr]) -> Result<(), String> {
-        if self.element(&given[1])? != (Gone::Array, Type::Scalar(Scalar::Char)) {
-            return Err("`list.addall` adds to a list of `char` a text or an array of `char`".to_owned());
+        let written = match &given[1] {
+            Expr::Text(units) => Some(units),
+            _ if self.kind_of(&given[1])? == Some(Type::Scalar(Scalar::U64)) => return self.add_whole(given),
+            _ => None,
+        };
+        if written.is_none() && self.element(&given[1])? != (Gone::Array, Type::Scalar(Scalar::Char)) {
+            return Err("`list.addall` adds to a list of `char` a text, an array of `char` or the digits of a `ulong`".to_owned());
         }
         let list = self.pointer(&given[0])?;
-        let from = self.pointer(&given[1])?;
+        let from = match written {
+            Some(_) => None,
+            None => Some(self.pointer(&given[1])?),
+        };
         let (n, count) = (self.fresh(I32), self.fresh(I32));
-        self.load32(from, COUNT);
+        match (from, written) {
+            (Some(from), _) => self.load32(from, COUNT),
+            (None, units) => self.whole(units.map_or(0, |units| units.len()) as i32),
+        }
         self.set(n);
         self.load32(list, COUNT);
         self.set(count);
@@ -227,13 +240,99 @@ impl Writer<'_> {
         self.whole(1);
         self.op(0x74);
         self.op(0x6A);
-        self.get(from);
-        self.whole(ELEMENTS as i32);
-        self.op(0x6A);
+        match (from, written) {
+            (Some(from), _) => {
+                self.get(from);
+                self.whole(ELEMENTS as i32);
+                self.op(0x6A);
+                self.get(n);
+                self.whole(1);
+                self.op(0x74);
+                self.code.extend_from_slice(&[0xFC, 0x0A, 0x00, 0x00]);
+            }
+            (None, units) => self.copied(units.map_or(&[][..], |units| units.as_slice())),
+        }
+        self.store32(list, VERSION, |w| {
+            w.load32(list, VERSION);
+            w.get(n);
+            w.op(0x6A);
+        });
+        self.store32(list, COUNT, |w| {
+            w.get(count);
+            w.get(n);
+            w.op(0x6A);
+        });
+        Ok(())
+    }
+
+    /// `(list.addall LIST NUMBER)` of a list of `char` (a `StringBuilder`) and a `u64`:
+    /// the adds of its decimal digits, one at least, from the highest, at once. The digits
+    /// are counted by dividing by ten, the list grown once as the adds would have grown it
+    /// (`grow`), and each digit written where it goes from the lowest back, every store
+    /// checked; the list's version and count go on by as many as there are, as the adds
+    /// counted them.
+    fn add_whole(&mut self, given: &[Expr]) -> Result<(), String> {
+        let list = self.pointer(&given[0])?;
+        let (number, rest) = (self.fresh(I64), self.fresh(I64));
+        let (n, count, to) = (self.fresh(I32), self.fresh(I32), self.fresh(I32));
+        self.expr(&given[1])?;
+        self.set(number);
+        // One digit, and one more for each time ten goes into what is left.
+        self.get(number);
+        self.set(rest);
+        self.whole(1);
+        self.set(n);
+        let out = self.open(0x02, EMPTY);
+        let top = self.open(0x03, EMPTY);
+        self.get(rest);
+        self.wide(10);
+        self.op(0x54);
+        self.jump(0x0D, out);
+        self.get(rest);
+        self.wide(10);
+        self.op(0x80);
+        self.set(rest);
         self.get(n);
         self.whole(1);
+        self.op(0x6A);
+        self.set(n);
+        self.jump(0x0C, top);
+        self.close();
+        self.close();
+        self.load32(list, COUNT);
+        self.set(count);
+        self.grow(list, count, n, Scalar::Char)?;
+        // Where the last digit ends, and each digit before the one after it.
+        self.load32(list, ITEMS);
+        self.get(count);
+        self.get(n);
+        self.op(0x6A);
+        self.whole(1);
         self.op(0x74);
-        self.code.extend_from_slice(&[0xFC, 0x0A, 0x00, 0x00]);
+        self.op(0x6A);
+        self.set(to);
+        let top = self.open(0x03, EMPTY);
+        self.get(to);
+        self.whole(2);
+        self.op(0x6B);
+        self.set(to);
+        self.get(to);
+        self.get(number);
+        self.wide(10);
+        self.op(0x82);
+        self.op(0xA7);
+        self.whole(i32::from(b'0'));
+        self.op(0x6A);
+        self.memory(false, Scalar::Char, ELEMENTS);
+        self.get(number);
+        self.wide(10);
+        self.op(0x80);
+        self.set(number);
+        self.get(number);
+        self.wide(0);
+        self.op(0x52);
+        self.jump(0x0D, top);
+        self.close();
         self.store32(list, VERSION, |w| {
             w.load32(list, VERSION);
             w.get(n);

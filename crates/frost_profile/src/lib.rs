@@ -530,6 +530,8 @@ pub struct Spread {
     /// The median of what it took in a frame it ran in. Of an even number of frames, the
     /// higher of the middle two.
     pub median_ns: u64,
+    /// The 99th percentile, by the nearest rank: of fewer than a hundred frames, the most.
+    pub p99_ns: u64,
     /// The most it took in one frame.
     pub max_ns: u64,
 }
@@ -559,7 +561,8 @@ pub struct Frames {
 fn spread(name: String, mut taken: Vec<u64>) -> Spread {
     taken.sort_unstable();
     let median_ns = taken.get(taken.len() / 2).copied().unwrap_or(0);
-    Spread { name, frames: taken.len() as u32, median_ns, max_ns: taken.last().copied().unwrap_or(0) }
+    let p99_ns = taken.get((taken.len() * 99).div_ceil(100).saturating_sub(1)).copied().unwrap_or(0);
+    Spread { name, frames: taken.len() as u32, median_ns, p99_ns, max_ns: taken.last().copied().unwrap_or(0) }
 }
 
 /// Sums up the finished frames numbered `from` to `to`, both included, counting from 1:

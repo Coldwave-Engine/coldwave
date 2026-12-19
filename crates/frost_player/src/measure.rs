@@ -4,8 +4,10 @@
 //! simulator or an exported desktop game, where no `frost` runs.
 //!
 //! Every 600 steps (ten seconds of the game) it prints a line for the frames since the last
-//! one, and when the recording ends one for the whole of it, the slowest frames with why
-//! they were slow (`frost_profile`'s spikes), the world's checksum, and it ends:
+//! one, and when the recording ends one for the whole of it, its work by stage (each span's
+//! median, 99th percentile and worst: `  stage scripts 0.81 ms median, 1.20 p99, 3.02
+//! worst`), the slowest frames with why they were slow (`frost_profile`'s spikes), the
+//! world's checksum, and it ends:
 //!
 //! ```text
 //! frost_player: measured steps 1 to 600: 601 frames, 598 pictures, 0 refreshes missed
@@ -85,6 +87,7 @@ impl Measure {
             return (lines, false);
         }
         lines.extend(report(&format!("the whole recording, steps 1 to {step}"), first, frame));
+        lines.extend(stages(first, frame));
         lines.extend(spikes());
         self.said = true;
         (lines, true)
@@ -140,14 +143,7 @@ fn report(what: &str, from: u64, to: u64) -> Vec<String> {
     let mut draws: Vec<u64> = pictures.iter().map(|row| row.draw_calls).collect();
     draws.sort_unstable();
     let summed = frost_profile::frames(from, to);
-    let mut spans: Vec<&Spread> = summed
-        .spans
-        .iter()
-        .filter(|span| !WAITS.contains(&span.name.as_str()) && !span.name.contains(' '))
-        // a frame's work: what ran in half the frames or more, not a load's one-off (`library`)
-        .filter(|span| span.frames as usize * 2 >= rows.len())
-        .collect();
-    spans.sort_by_key(|span| std::cmp::Reverse(span.median_ns));
+    let spans = working(&summed, rows.len(), 2);
     let most =
         spans.iter().take(4).map(|span| format!("{} {}", span.name, ms(span.median_ns))).collect::<Vec<_>>();
     lines.push(format!(
@@ -168,6 +164,42 @@ fn report(what: &str, from: u64, to: u64) -> Vec<String> {
             mb(targets)
         ));
     }
+    lines
+}
+
+/// The spans of a frame's work over `frames` frames, the slowest at the median first: each
+/// that ran in a `share`th of the frames or more (not a load's one-off, `library`), neither
+/// a wait nor a script's line.
+fn working(summed: &frost_profile::Frames, frames: usize, share: usize) -> Vec<&Spread> {
+    let mut spans: Vec<&Spread> = summed
+        .spans
+        .iter()
+        .filter(|span| !WAITS.contains(&span.name.as_str()) && !span.name.contains(' '))
+        .filter(|span| span.frames as usize * share >= frames)
+        .collect();
+    spans.sort_by_key(|span| std::cmp::Reverse(span.median_ns));
+    spans
+}
+
+/// The whole run's work by stage, frames `from` to `to`: each span of [`working`] with its
+/// median, 99th percentile and most over the frames it ran in, the numbers `frost profile
+/// summary` gives of a frame, one line a stage for a program on the computer to read back
+/// from the phone's log (`scripts/phone-bench`).
+fn stages(from: u64, to: u64) -> Vec<String> {
+    let summed = frost_profile::frames(from, to);
+    let frames = (summed.to + 1).saturating_sub(summed.from) as usize;
+    // A tenth: a display faster than the game's steps (120 pictures a second, a simulator's
+    // hundreds) runs `step` and its stages in fewer than half the frames.
+    let spans = working(&summed, frames, 10);
+    if spans.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec!["  by stage, over the frames each ran in:".to_owned()];
+    lines.extend(
+        spans
+            .iter()
+            .map(|span| said(&format!("stage {}", span.name), span.median_ns, span.p99_ns, span.max_ns)),
+    );
     lines
 }
 
@@ -215,12 +247,17 @@ fn spread_line(name: &str, mut taken: Vec<u64>) -> Option<String> {
         return None;
     }
     taken.sort_unstable();
-    Some(format!(
+    Some(said(name, nth(&taken, 50), nth(&taken, 99), *taken.last().expect("not empty")))
+}
+
+/// `  NAME M ms median, P p99, W worst`.
+fn said(name: &str, median: u64, p99: u64, worst: u64) -> String {
+    format!(
         "  {name} {} median, {} p99, {} worst",
-        ms(nth(&taken, 50)),
-        ms(nth(&taken, 99)).trim_end_matches(" ms"),
-        ms(*taken.last().expect("not empty")).trim_end_matches(" ms")
-    ))
+        ms(median),
+        ms(p99).trim_end_matches(" ms"),
+        ms(worst).trim_end_matches(" ms")
+    )
 }
 
 /// The `percent`th percentile of sorted numbers, as the nearest rank.

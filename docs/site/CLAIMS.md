@@ -1,8 +1,8 @@
 # The landing page's claims, and where each comes from
 
-Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.0 r575, 2026-12-17. Do not edit: change the page or its sources, and build.
+Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.1 r577, 2026-12-19. Do not edit: change the page or its sources, and build.
 
-- 192 text blocks. 41 state no fact (headings, labels, calls to act); the other 151 are claims: 148 sourced to a document and 9 with numbers measured into `docs/site/facts.json` (a block can be both).
+- 209 text blocks. 48 state no fact (headings, labels, calls to act); the other 161 are claims: 158 sourced to a document and 9 with numbers measured into `docs/site/facts.json` (a block can be both).
 
 | Claim | Source |
 | --- | --- |
@@ -94,34 +94,41 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Licence | none |
 | Credits | none |
 | For AI agents | none |
+| In this group: 5 films. | docs/guide/showcase.md#five-places |
 | Film · 0:34The armadaA fleet of ships as tall as mountains sails over a living world into the sunrise, through a pass of blue ice, and ho... | docs/guide/showcase.md#five-places |
 | Film · 0:39The river of bellsThe clouds part over a city of terraces and waterfalls. The flight comes down to the river, passes under the... | docs/guide/showcase.md#five-places |
 | Film · 0:40Last rain at OtherynA dark city at the end of the day, with another city hanging from a flying creature above it. One unbroken... | docs/guide/showcase.md#five-places |
 | Film · 0:24Vaura CutA small light on the floor of a black crater. The view falls towards it from far above until the sun clears the rim a... | docs/guide/showcase.md#five-places |
 | Film · 0:35SennarowA city of lanterns built into giant trees at night, its walks and bridges strung round a waterfall.Built for this film... | docs/guide/showcase.md#five-places |
+| In this group: 5 films. | docs/guide/showcase.md#large-scenes docs/guide/showcase.md#depot-nine docs/guide/showcase.md#solwarden |
 | Film · 0:40The bistro's streetAbout two and a half million triangles: a Paris street at golden hour, then the same street after sunset wi... | docs/guide/showcase.md#large-scenes |
 | Film · 0:37The bistro, insideA test scene far larger than a small game: through the door of a Paris bistro and over its tables, lit by it... | docs/guide/showcase.md#large-scenes |
 | Film · 0:40Zero-DayAbout six million triangles lit only by glowing panels, the light baked once before play, over a floor that mirrors th... | docs/guide/showcase.md#large-scenes |
 | Film · 0:25Depot NineGame menus written as interface components and drawn by the engine: a title screen, a logbook, a sledge manifest, a ... | docs/guide/showcase.md#depot-nine |
 | Film · 0:18SolwardenA game launcher drawn by the engine: news cards, patch notes, settings, and an update that downloads, checks itself a... | docs/guide/showcase.md#solwarden |
+| In this group: 1 plays live in this page, 2 films, 1 picture. | docs/guide/start/first-game.md#4-see-what-your-change-did docs/guide/showcase.md#demos docs/guide/concepts/runs.md#when-a-change-is-meant docs/guide/showcase.md#kestle |
 | $ frost test mygame mygame/game.toml: FAILED: at step 46 ball.Transform.x is 469.35532 and was 473.6132 (5 more values differ there); las... | docs/guide/start/first-game.md#4-see-what-your-change-did |
 | Play in your browser · {{play:keepfall.gpu}} KeepfallA castle on a sea cliff at sundown, a trebuchet across the water, and ten stones. Ev... | docs/guide/showcase.md#demos |
 | As recordedNew script from step 240Play both · 0:05Tethys Run, changed while it playsA coding agent changes the game's script while the g... | docs/guide/concepts/runs.md#when-a-change-is-meant |
 | Film · 0:41KestlePhysics that replays exactly: a small robot of 15 bodies on hinges and sliders sorts six objects, holding each by fricti... | docs/guide/showcase.md#kestle |
+| In this group: 4 films. | docs/guide/performance.md#the-films-on-the-front-page docs/guide/showcase.md#demos |
 | Film · 0:15Night CityA city of 87,329 things, built from one seed, so it is the same city every time it loads.3D | docs/guide/performance.md#the-films-on-the-front-page |
 | Film · 0:10KeepPhysics at scale: a stone keep of 1,893 bodies brought down by a wrecking ball, in Jolt.3D | docs/guide/performance.md#the-films-on-the-front-page |
 | Film · 0:05Frozen HorizonIce under an aurora, the moon on its edge, and its reflection in the ice.3D | docs/guide/showcase.md#demos |
 | Film · 0:08The woodA large scene made by a script: nine thousand trees, a column of three hundred soldiers and a running herd, seen from ... | docs/guide/showcase.md#demos |
 | Nothing here matches all of that. Clear the filters | none |
+| In this group: 5 films. | docs/guide/showcase.md#demos docs/guide/performance.md#the-films-on-the-front-page |
 | Film · 0:08A dayLight that follows the time of day: a farm from dawn to night in eight seconds, the sun crossing, the shadows turning, th... | docs/guide/showcase.md#demos |
 | Film · 0:08A camp at nightThree lights that each cast shadows: a fire, a lantern and a guard's lamp in a camp at night.3D | docs/guide/showcase.md#demos |
 | Film · 0:08InkA line drawn round every thing, as a cel-shaded game draws it: a ranger at sword practice.3D | docs/guide/showcase.md#demos |
 | Film · 0:10MurmurThirty thousand birds over the sea, each steered by its neighbours, in C#.3DC# | docs/guide/performance.md#the-films-on-the-front-page |
 | Film · 0:08Meadow hopA 2D level drawn from one atlas (one sheet of pictures), every creature a flipbook.2D | docs/guide/showcase.md#demos |
+| In this group: 3 films, 1 picture. | docs/guide/showcase.md#caravan docs/guide/showcase.md#scrap-riot docs/guide/showcase.md#demos |
 | Film · 0:06CaravanA whole 3D game made with the engine, all its gameplay in C#: a hired guard walks a salt-and-silk caravan across one da... | docs/guide/showcase.md#caravan |
 | Pictures · 3Caravan, one dayOne day of Caravan as the engine draws it: the steppe at dawn, the dunes at golden hour and the Pass-Keeper a... | docs/guide/showcase.md#caravan |
 | Film · 0:23Scrap RiotA whole game first made in Unity and ported, its gameplay rewritten in Luau: a factory brawler where a robot you sho... | docs/guide/showcase.md#scrap-riot |
 | Film · 0:05Scrap Riot, the Head PressScrap Riot's last fight, at the end of the fourth floor.2DLuau | docs/guide/showcase.md#demos |
+| In this group: 9 play live in this page, 1 plays live on another page. | docs/guide/showcase.md#games-to-start-from docs/guide/guides/csharp.md#running-in-this-page |
 | Play in your browser · {{play:embers.gpu}} EmbersThe 3D template, exported for the web by the engine and played in this page: gather eigh... | docs/guide/showcase.md#games-to-start-from |
 | Play in your browser · {{play:flint.gpu}} FlintThe first-person template, exported for the web by the engine and played in this page: thr... | docs/guide/showcase.md#games-to-start-from |
 | Play in your browser · {{play:platformer.gpu}} CinderA side-scroller with a tilemap level, a camera, enemies, pickups, lives and music.← ... | docs/guide/showcase.md#games-to-start-from |
@@ -132,11 +139,13 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Play in your browser · {{play:pong.gpu}} PongTwo paddles and a ball for two players on one keyboard: the smallest whole game, one script.... | docs/guide/showcase.md#games-to-start-from |
 | Play in your browser · {{play:blank.gpu}} BlankOne square that moves: a project file with every key written out, to start from nothing.Ar... | docs/guide/showcase.md#games-to-start-from |
 | Live · on the C# pageA galaxy in C#C# in the browser: six thousand motes moved by C# that Fusion, the engine's own compiler, turned into ... | docs/guide/guides/csharp.md#running-in-this-page |
+| In this group: 5 pictures. | docs/guide/showcase.md#depot-nine docs/guide/showcase.md#flints-front-end docs/guide/showcase.md#frosted-glass-and-the-box-look |
 | Pictures · 5Depot Nine, every screenEvery Depot Nine screen over the same live scene: the logbook's expedition days, the sledge manifest,... | docs/guide/showcase.md#depot-nine |
 | Pictures · 4Flint's front endMenus written as interface components, the way a web page's are, and drawn by the engine: Flint's title, pau... | docs/guide/showcase.md#flints-front-end |
 | Pictures · 2Frosted glassWords that stay readable over a busy scene: panels that blur what moves behind them.Interface3DMoreType: Fraunce... | docs/guide/showcase.md#frosted-glass-and-the-box-look |
 | BeforeAfterShopSettingsTitleHUDThe box lookRounded corners, borders, soft shadows and gradients for any panel or button. Drag the line to... | docs/guide/showcase.md#frosted-glass-and-the-box-look |
 | PictureThe box look, an inventoryA health bar, a settings panel and an inventory of item cards, each box with its own corners, border, gl... | docs/guide/showcase.md#frosted-glass-and-the-box-look |
+| In this group: 3 pictures. | docs/guide/showcase.md#the-held-pistol docs/guide/showcase.md#smoother-edges docs/guide/showcase.md#the-mannequin |
 | BeforeAfterWide screenFiringAt a wallThrough glassThe held pistolIn first person, the hands and pistol no longer sink into walls or stret... | docs/guide/showcase.md#the-held-pistol |
 | BeforeAfterA cut-outA model's outlineSmoother edgesSmoother edges in 3D: ask for four samples a pixel (msaa = 4 under [render]) and the e... | docs/guide/showcase.md#smoother-edges |
 | Pictures · 2The mannequinFree animations made for another skeleton, fitted to a character as the game loads: the mannequin runs, jumps, c... | docs/guide/showcase.md#the-mannequin |
@@ -147,6 +156,14 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | 8 of 14Of the benchmark's loops over rows go four rows at a time, proved by the compiler with nothing promised by the author. The other s... | docs/fusion-native.md#the-inspector docs/fusion-native.md#four-rows-at-a-time |
 | What is measured: ahead of both .NET routes on six of the nine benchmarked loops; against .NET ahead of time, a single engine read costs ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/fusion-native.md#vigil-against-net-over-its-whole-recording-17-dec-2026 benches/fusion/README.md#fusion-against-net docs/guide/guides/csharp.md#shipping-a-c-game |
 | How to use itWhat is measured, and where it is behind | none |
+| One loop, from your C# to the processor. | none |
+| One small loop from the benchmark set, at three stages of the same build. Each colour is one piece of the C#, followed across: the loop's... | docs/fusion-native.md#one-loop-at-each-stage |
+| Assembly from zero: what you are looking at. | none |
+| What it isMachine code is the list of steps a processor runs, and assembly is that list written as text. Each line is one small step: loa... | none |
+| How to read a lineThe first word is what to do, the rest is where: fadd.4s v2, v2, v3 adds v3 to v2 and keeps the result in v2. Names lik... | none |
+| Why look at itIt is where a claim about speed can be checked. You can count what one turn of your loop costs, see that it moves four rows... | none |
+| You never write any of this. These are the instructions the loop above uses, in each language. | none |
+| What to take from it: the shape of your loop survives. Its test, its two lines and its step are still there on the right, each as a few i... | none |
 | What it is, and why. | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#why |
 | Fusion is the engine's own compiler for the C# you already write for your game. It tries every method of every script and of the librarie... | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#why |
 | On a desktop and a phoneMachine code, in one library beside the player. Nothing is compiled while the game plays, so it runs where a JIT ... | docs/fusion-native.md#decision-record docs/fusion-native.md#the-default-and-why |
@@ -221,11 +238,11 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `empty_game.desktop_bytes` | 7.1 MB | the blank template exported with `frost export web` and `desktop` |
 | `empty_game.web.webgl2.gzip` | 2.3 MB | the blank template exported with `frost export web` and `desktop` |
 | `empty_game.web.webgpu.gzip` | 1.6 MB | the blank template exported with `frost export web` and `desktop` |
-| `engine.revision` | r575 | `frost --version` |
-| `engine.version` | 0.5.0 | `frost --version` |
+| `engine.revision` | r577 | `frost --version` |
+| `engine.version` | 0.5.1 | `frost --version` |
 | `fusion.dotnet_bytes` | 1,651,664 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
 | `fusion.fusion_bytes` | 50,168 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
-| `measured` | 2026-12-17 | the day `scripts/site_facts` ran |
+| `measured` | 2026-12-19 | the day `scripts/site_facts` ran |
 | `perf.build` | frost 0.0.1 r478, release build | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
 | `perf.machine` | Apple M4 Max, 14 cores, 36 GB | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
 | `perf.scenes.bodies.frame_ms` | 2.57 ms | `frost bench --draw --json stress/bodies/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6 |
@@ -298,7 +315,7 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `templates.blank.test.steps` | 60 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.blank.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.breaker.test.steps` | 7,236 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.breaker.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.breaker.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.checksum` | 8837e2296bf76c1f | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.steps` | 2,653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.steps` | 2653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |

@@ -167,9 +167,13 @@ impl Session {
             }
             self.debug.waiting.clear();
             self.debug.arm(game.scripts.host_mut());
+            #[cfg(feature = "timings")]
+            let game = self.timings_kept(game);
             return Ok(game);
         }
         let game = Game::load_from(&self.path, &self.source, seed, self.size, self.blame, carried, false)?;
+        #[cfg(feature = "timings")]
+        let game = self.timings_kept(game);
         #[cfg(feature = "debug")]
         self.debug.waiting.clear();
         #[cfg(not(feature = "debug"))]

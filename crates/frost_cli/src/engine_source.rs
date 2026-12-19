@@ -16,7 +16,7 @@ pub(crate) fn left_out(name: &std::ffi::OsStr, folder: bool) -> bool {
     let name = name.to_string_lossy();
     match folder {
         true => matches!(&*name, "tests" | "target" | "node_modules" | "dist" | "__pycache__"),
-        false => name == ".DS_Store" || name.ends_with(".pyc"),
+        false => name == ".DS_Store" || name == "relay.env" || name.ends_with(".pyc"),
     }
 }
 

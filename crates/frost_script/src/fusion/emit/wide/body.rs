@@ -140,10 +140,19 @@ impl Writer<'_> {
         }
         match stmt {
             // The same for every row: made once, before the loop, as it is written.
-            Stmt::Let(_, name, Type::Scalar(_), value)
+            Stmt::Let(_, name, Type::Scalar(of), value)
                 if self.same(counter, value) && !self.assigned.contains_key(name) =>
             {
-                self.stmt(stmt)?
+                // Named for a number written in the code: a chunk makes it again (`chunks.rs`).
+                let written = match value {
+                    Expr::Const(kind, _) if kind == of => self.again(value)?,
+                    _ => None,
+                };
+                self.stmt(stmt)?;
+                if let Some(written) = written {
+                    let at = self.value(name)?.0;
+                    self.cut.made.insert(at, written);
+                }
             }
             // A row of another part, looked up by a thing or a slot (`looked.rs`).
             Stmt::Let(_, name, Type::Scalar(Scalar::I32), value) if self.is_lookup(counter, value) => {
@@ -370,6 +379,7 @@ impl Writer<'_> {
         self.arrays.clear();
         self.turns.clear();
         self.looks.clear();
+        self.cut.made.clear();
         // An end the trees read at every turn: the same at every turn, by the body's shape.
         let ends = end.is_none_or(|end| self.same(counter, end)) || self.not(|| Why::End.said(&[]));
         let fits = ends && self.wide_block(counter, part, body)?;
@@ -390,6 +400,7 @@ impl Writer<'_> {
         }
         // Not that shape: what was written for it so far is taken back.
         self.looks.clear();
+        self.cut.made.clear();
         self.sums.clear();
         self.arrays.clear();
         self.code.truncate(code);

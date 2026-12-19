@@ -468,7 +468,7 @@ pub(crate) const BROWSER: Check = Check {
 };
 
 /// The developer folder `xcode-select` chose, when it answers.
-fn developer(env: &Env) -> Result<PathBuf, Line> {
+pub(crate) fn developer(env: &Env) -> Result<PathBuf, Line> {
     if let Some(chosen) = env.folder("DEVELOPER_DIR") {
         return Ok(chosen);
     }

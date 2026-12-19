@@ -27,7 +27,7 @@ repository.workspace = true
 #   wgpu    Metal, Vulkan or Direct3D 12 on a desktop; WebGL2 on the web.
 #   webgpu  The browser's own WebGPU. Web only, and only with `wgpu` off.
 [features]
-default = ["script", "render", "physics", "audio", "ogg", "anim", "ui", "fonts", "terrain", "aseprite", "lights2d", "shadows2d", "normals2d", "basis", "wgpu", "3d", "reader", "specks", "baked", "mirror", "adapt"]
+default = ["script", "render", "physics", "audio", "ogg", "anim", "ui", "fonts", "terrain", "aseprite", "lights2d", "shadows2d", "normals2d", "basis", "wgpu", "3d", "reader", "specks", "baked", "mirror", "adapt", "timings"]
 script = ["frost_remote/luau"]
 render = ["frost_remote/render"]
 physics = ["frost_remote/physics"]
@@ -95,7 +95,8 @@ net-test = ["net"]
 # that writes the key.
 adapt = ["frost_remote/adapt"]
 # The timings over the window (`[window] timings`): frame, step and graphics card times
-# and draw calls. Not a default: `frost export` asks for it when the game says so.
+# and draw calls. `frost export` asks for it when the game says so; a default only so that
+# the player's own tests hold `--timings` (`tests/timings.rs`).
 timings = ["frost_remote/timings"]
 # Gamepads on a desktop. Not a default: `frost export` asks for it when the game binds one.
 pads = ["frost_platform/pads"]

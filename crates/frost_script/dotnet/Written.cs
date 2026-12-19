@@ -12,6 +12,11 @@
 //     part.Field[i]          as a value: not assigned, not `++`, not `ref`, `out` or `in`,
 //                            not `&`, and nothing called on it
 //     part.Field.Length
+//     Vector128.Create(part.Field.Slice(i))    four rows read: the one use of a second span
+//                            of the rows that cannot write them. `Vector128` is looked up,
+//                            since a script may have a class of that name; .NET's own
+//                            (`System.Runtime.Intrinsics`) has no `Create` that writes
+//                            what it is handed.
 //
 // Anything else that names it (`var xs = part.Field`, `Fill(part.Field)`, `part.Field[i]
 // = x`, a pattern, `nameof`) makes every field of that name, of every component, one the
@@ -45,18 +50,26 @@ public sealed partial class Bindings
                 if (node is RangeExpressionSyntax) return Everything;
                 if (!(node is IdentifierNameSyntax name)) continue;
                 if (name.Identifier.ValueText == "Range") return Everything;
-                if (!OnlyRead(name)) names.Add(name.Identifier.ValueText);
+                if (!OnlyRead(name, compilation)) names.Add(name.Identifier.ValueText);
             }
         return string.Join("\n", names);
     }
 
-    static bool OnlyRead(IdentifierNameSyntax name)
+    static bool OnlyRead(IdentifierNameSyntax name, Compilation compilation)
     {
         if (!(name.Parent is MemberAccessExpressionSyntax member) || member.Name != name
             || !member.IsKind(SyntaxKind.SimpleMemberAccessExpression)) return false;
         if (member.Parent is MemberAccessExpressionSyntax length && length.Expression == member
             && length.IsKind(SyntaxKind.SimpleMemberAccessExpression) && length.Name.Identifier.ValueText == "Length")
             return true;
+        if (member.Parent is MemberAccessExpressionSyntax slice && slice.Expression == member
+            && slice.IsKind(SyntaxKind.SimpleMemberAccessExpression) && slice.Name.Identifier.ValueText == "Slice"
+            && slice.Parent is InvocationExpressionSyntax cut && cut.Expression == slice
+            && cut.Parent is ArgumentSyntax given && given.RefKindKeyword.IsKind(SyntaxKind.None)
+            && given.Parent?.Parent is InvocationExpressionSyntax create && create.Expression is MemberAccessExpressionSyntax made
+            && made.IsKind(SyntaxKind.SimpleMemberAccessExpression) && made.Name.Identifier.ValueText == "Create")
+            return compilation.GetSemanticModel(name.SyntaxTree).GetSymbolInfo(made.Expression).Symbol
+                is INamedTypeSymbol { Name: "Vector128", Arity: 0, ContainingNamespace: { Name: "Intrinsics", ContainingNamespace: { Name: "Runtime", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } } };
         if (!(member.Parent is ElementAccessExpressionSyntax element) || element.Expression != member) return false;
         return !Taken(element);
     }

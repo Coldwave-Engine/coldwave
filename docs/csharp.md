@@ -272,6 +272,8 @@ Coroutines (`IEnumerator`, `yield return Wait.Seconds`): `frost reference csharp
   Mixed Luau/C# debugging is refused.
   netcoredbg's `--interpreter=cli` hangs on frame-reading expressions (`print dt`,
   `print v.T`) at a stop, though `print 1+2` works: use an editor or `frost dap`.
+  netcoredbg 3.2.0 on macOS ends (a crash in its `libdbgshim`) attaching to any program
+  with a Metal device, the engine too: `frost dap` then refuses `configurationDone`, with why.
 
 ## Testing your C#
 

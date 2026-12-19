@@ -46,10 +46,10 @@ def reference(ven):
     for name, about in names:
         use = re.sub(r"^Use when ", "", about.split(" Calls:")[0]).rstrip(".")
         intro += f"| [{name}]({name}.md) | {use[:1].upper() + use[1:]} |\n"
-    pages = [("reference/index", intro, None, "Every reference page and what it is for.")]
-    pages.append(("reference/core", core, "Core", "The small core every game-making agent reads first."))
+    pages = [("reference/index", intro, None, "Every page of the scripting reference, and when to use each.")]
+    pages.append(("reference/core", core, "Core", "The core of the scripting reference: the small page every game-making agent reads first."))
     for name, about in names:
-        text = lead(said(ven, "reference", name), REFERENCE_LEAD)
+        text = lead(pointed(said(ven, "reference", name)), REFERENCE_LEAD)
         # The binary titles a page by its name (`# 3d`); the site, as a reader says it.
         shown = REFERENCE_TITLES.get(name, name.replace("-", " ").capitalize())
         text = re.sub(rf"\A# {re.escape(name)}\s*$", f"# {shown}", text, count=1, flags=re.M)
@@ -61,6 +61,56 @@ REFERENCE_TITLES = {"3d": "3D", "ui": "UI", "ecs": "ECS", "csharp": "C#", "kit":
 
 REFERENCE_LEAD = ("Part of the [scripting reference](index.md), written by the engine so it matches "
                   "your `ven`. Start with [your first game](../start/first-game.md) if you are new.")
+
+
+LONG = 150  # words: a paragraph the engine wrote that is longer is shown as its points
+
+
+def sentences(text):
+    """A paragraph's sentences. Nothing inside `code` ends one, and what follows an end
+    starts with a capital, a digit, `code`, a bracket or an option."""
+    out, start, code = [], 0, False
+    for i, c in enumerate(text):
+        if c == "`":
+            code = not code
+        elif c == " " and not code and re.search(r"[.!?][)\"']?$", text[start:i]) and re.match(r"[A-Z0-9`(\[*-]", text[i + 1:i + 2]):
+            out.append(text[start:i])
+            start = i + 1
+    return out + [text[start:]]
+
+
+LEANS = {"it", "its", "they", "them", "their", "this", "that", "these", "those", "then", "so", "both", "either", "otherwise"}
+
+
+def points(text):
+    """A long paragraph as what it opens with and a list of its points, each word as the
+    engine wrote it, so a reader can find one thing in it. A point is a sentence, with the
+    sentences after it that lean on it: a short one, or one that opens on `it` or `they`.
+    An option that opens a point is set as code."""
+    said = sentences(" ".join(text.split()))
+    if len(text.split()) < LONG or len(said) < 3:
+        return text
+    made = [said[0]]
+    for one in said[1:]:
+        opening = re.findall(r"[a-z]+", " ".join(one.lower().split()[:4]))
+        if len(one.split()) < 8 or LEANS & set(opening):
+            made[-1] += " " + one
+        else:
+            made.append(re.sub(r"^(--[\w-]+)", r"`\1`", one))
+    return made[0] + "\n\n" + "\n".join(f"- {one}" for one in made[1:])
+
+
+def pointed(page):
+    """A page the engine wrote, each long paragraph of it as its points. A table, a list, a
+    heading and a code block are as they were."""
+    out, fence = [], False
+    for block in re.split(r"\n[ \t]*\n", page):
+        if fence or block.lstrip().startswith("```"):
+            fence = (block.count("```") % 2 == 1) != fence
+        elif re.match(r"[A-Za-z`*(\[]", block) and "\n```" not in block:
+            block = points(block)
+        out.append(block)
+    return "\n\n".join(out)
 
 
 def lead(text, sentence):
@@ -88,7 +138,7 @@ def cli(ven, budget):
             current[1].append(usage)
             if said_too:
                 current[2].append(said_too)
-        elif current is not None and re.match(r"^\s{6,}\[", line) and not current[2]:
+        elif current is not None and re.match(r"^\s{6,}\[|^\s{6,12}[A-Z.]+$", line) and not current[2]:
             current[1].append("    " + line.strip())
         elif current is not None and line.strip():
             current[2].append(line.strip())
@@ -105,7 +155,7 @@ def cli(ven, budget):
     for name, entries in ((name, merged[name]) for name in order):
         section = f"## `ven {name}`\n\n"
         for usage, words in entries:
-            section += "```sh\n" + "\n".join(usage) + "\n```\n\n" + " ".join(words) + "\n\n"
+            section += "```sh\n" + "\n".join(usage) + "\n```\n\n" + points(" ".join(words)) + "\n\n"
         sections.append((name, section))
     parts, part = [], []
     for name, section in sections:
@@ -122,8 +172,20 @@ def cli(ven, budget):
         text = (head + listing + "\n" if n == 1 else f"# Command line, part {n} of {len(parts)}\n\nBack to [all commands](cli.md).\n\n")
         text += "".join(s for _, s in part)
         pages.append((url, text, None if n == 1 else f"Command line, part {n}",
-                      "Every ven command, how to call it and what it does, from ven --help." if n == 1 else f"ven commands, part {n}."))
+                      "Every ven command, how to call it and what it does, from ven --help." if n == 1
+                      else holding(f"How to call these ven commands and what each does, part {n} of {len(parts)}", [name for name, _ in part])))
     return pages
+
+
+def holding(lead, names, most=160):
+    """What a page that is one part of a longer one is for: its lead, then the names of what
+    it holds, as many as a description has room for and how many more there are."""
+    if not names:
+        return lead + "."
+    fit = len(names)
+    while fit > 1 and len(f"{lead}: {', '.join(names[:fit])} and {len(names) - fit} more.") > most:
+        fit -= 1
+    return f"{lead}: {', '.join(names[:fit])}" + (f" and {len(names) - fit} more." if fit < len(names) else ".")
 
 
 def protocol(ven, budget):
@@ -162,9 +224,10 @@ def protocol(ven, budget):
                     "does. Back to [all commands](../protocol-commands.md).\n")
             body += "".join("\n" + text for _, text in part)
             listed += [f"[`{name}`](protocol/{stem}.md#{md.slug(name)})" for name, _ in part]
-            pages.append((f"reference/protocol/{stem}", body, None, f"The protocol's {group} commands."))
+            pages.append((f"reference/protocol/{stem}", body, None,
+                          holding(f"What each of the protocol's {group} commands takes, answers and does", [name for name, _ in part])))
         index += f"| {group} | {', '.join(listed)} |\n"
-    return [("reference/protocol-commands", index, None, "Every protocol command, by group.")] + pages
+    return [("reference/protocol-commands", index, None, "Every command a program can send to a running game, by group, each linked to what it takes and answers.")] + pages
 
 
 def command(text, name):
@@ -176,7 +239,7 @@ def command(text, name):
     if not m:
         return out + "```\n" + text.strip() + "\n```\n"
     _, params, result, tags, about = m.groups()
-    out += f"`{name} {params} -> {result}` · {tags}\n\n{about}\n"
+    out += f"`{name} {params} -> {result}` · {tags}\n\n{points(about)}\n"
     table = None
     for line in lines[1:]:
         if not line.strip():

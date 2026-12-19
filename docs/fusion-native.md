@@ -428,7 +428,8 @@ and_ask_for_no_processor`).
   `Span` it can write, so the engine has to be told. The C# generator finds it from the
   script's syntax (`crates/frost_script/dotnet/Written.cs`): a field is only read when
   every place the script and its libraries name it is `part.Field[i]` used as a value,
-  or `part.Field.Length`. Anything else (`var xs = part.Field`, a `ref`, handing it to
+  `part.Field.Length`, or `Vector128.Create(part.Field.Slice(i))` with .NET's own
+  `Vector128` (four rows read; since 18 Dec 2026). Anything else (`var xs = part.Field`, a `ref`, handing it to
   a method, a range) makes it one the script may write; it goes by names, so it errs
   towards writing and never the other way. The same list goes to every host: under
   .NET with the script's entry, and in a Fusion description as a line `writes PART
@@ -4534,6 +4535,95 @@ rows" (`--json`: `"on_threads": true`).
 rows so its row counts (0 to 4,099) cross many of them, on 1, 2, 4 and 8 threads, with
 every check and every mark held; the door's test of a step at 0, 1, 4,095, 4,096, 4,097,
 12,293 and 100,003 rows on 1, 2, 4 and 8 threads, to the bit.
+
+## One loop at each stage
+
+18 Dec 2026, `benches/fusion/integrate.cs` as `scripts/fusion-bench` exported it for an Apple
+M4 Max. The inspector does not show these stages yet; they were read from the build by hand:
+the module with `wasm2wat`, the machine code with `otool -tv` on the library the player loads.
+The numbers in the instructions are written here without the sign `otool` puts before them.
+
+The C#:
+
+```csharp
+// A column loop: every row moved by its own speed.
+using Coldwave;
+[FusionCompile]
+public static class Integrate
+{
+    public static void Step(float dt, BodyColumns body)
+    {
+        for (int i = 0; i < body.Rows; i++)
+        {
+            body.X[i] += body.Vx[i] * dt;
+            body.Y[i] += body.Vy[i] * dt;
+        }
+    }
+}
+```
+
+The module's loop for four rows a turn, as WebAssembly text (the X column; Y follows it the
+same way, then the counter goes up by four):
+
+```wat
+loop  ;; label = @2
+  local.get 2
+  local.get 3
+  i32.ge_s
+  br_if 1 (;@1;)
+  local.get 4
+  local.get 2
+  i32.const 2
+  i32.shl
+  i32.add
+  local.get 4
+  local.get 2
+  i32.const 2
+  i32.shl
+  i32.add
+  v128.load align=1
+  local.get 5
+  local.get 2
+  i32.const 2
+  i32.shl
+  i32.add
+  v128.load align=1
+  local.get 6
+  f32x4.mul
+  f32x4.add
+  v128.store align=1
+  ;; the same eleven lines for Y and Vy
+  local.get 2
+  i32.const 4
+  i32.add
+  local.set 2
+  br 0
+end
+```
+
+The same loop as arm64 machine code, sixteen instructions a turn of four rows, both columns:
+
+```asm
+ubfiz    x15, x9, 2, 32
+ldr      q2, [x11, x15]
+ldr      q3, [x14, x15]
+fmul.4s  v3, v0, v3
+fadd.4s  v2, v2, v3
+str      q2, [x8, w13, uxtw]
+ldr      q2, [x16, x15]
+ldr      q3, [x17, x15]
+fmul.4s  v3, v1, v3
+fadd.4s  v2, v2, v3
+str      q2, [x8, w12, uxtw]
+add      w9, w9, 0x4
+add      w12, w12, 0x10
+add      w13, w13, 0x10
+cmp      w9, w10
+b.lt     0xb60
+```
+
+`f32x4.mul` and `f32x4.add` are `fmul.4s` and `fadd.4s`: one multiply and one add for four rows,
+kept apart (no fused multiply-add), which is why the four rows are the bits one row gives.
 
 ## The inspector
 

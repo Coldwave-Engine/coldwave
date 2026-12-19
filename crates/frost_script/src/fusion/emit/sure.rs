@@ -67,6 +67,10 @@
 //!   writing neither. An index of an array known to be as long as a local (or a number) is
 //!   compared with that local, not with the length read from memory, and is then inside
 //!   every array known to be as long, not none: `xs[j]` then `ys[j]` compare once.
+//! - **a remainder by the length**: `a[x % a.Length]` of unsigned numbers, where the index
+//!   only reads and `a` is written the same both times, is inside `a`
+//!   ([`Writer::remainder_of`]): a hash table's bucket. It is the one fact that is not
+//!   about locals: it is read off the index itself, and holds for that access alone.
 //! - **an array's whole** (machine code alone, `read_whole`): right after `a = new T[n]`,
 //!   one checked read of the array's last byte (its elements' end, summed in 64 bits). An
 //!   element of `a` at an index known **below** `n` (a local) or at a written number below
@@ -321,6 +325,29 @@ fn plain(body: &[Stmt]) -> bool {
     plain.0
 }
 
+/// Whether an expression only reads: numbers, locals, fields and lengths, what is made of
+/// them, and a folded method that names locals for such. It writes nothing and calls
+/// nothing (it may stop the step), so a place read before it and again inside it is the
+/// same place.
+fn still(expr: &Expr) -> bool {
+    match expr {
+        Expr::Const(..) | Expr::Local(_) => true,
+        Expr::Field(of, _)
+        | Expr::Length(of)
+        | Expr::NotNull(of)
+        | Expr::Conv(_, _, of)
+        | Expr::Unary(_, _, of) => still(of),
+        Expr::Binary(_, _, left, right) => still(left) && still(right),
+        Expr::Block(first, value, _) => {
+            first
+                .iter()
+                .all(|stmt| matches!(stmt, Stmt::Let(_, _, _, value) | Stmt::Do(_, value) if still(value)))
+                && value.as_ref().is_none_or(|value| still(value))
+        }
+        _ => false,
+    }
+}
+
 /// Whether anything in these statements could make a list shorter: `Clear`, `RemoveAt`,
 /// a call of a method, or what only the engine's own trees have and find a list by its
 /// address.
@@ -378,6 +405,9 @@ impl<'a> Writer<'a> {
     /// number below what `of` is as long as, or an element already reached. Then `of` is
     /// not none either.
     pub(super) fn known_inside(&self, of: &Expr, at: &Expr) -> bool {
+        if self.remainder_of(of, at) {
+            return true;
+        }
         let Some(array) = self.own(of) else { return false };
         if let Some(element) = self.element_of(of, at) {
             if self.sure.reached.iter().any(|reached| reached.of == element) {
@@ -395,6 +425,34 @@ impl<'a> Writer<'a> {
             }),
             _ => false,
         }
+    }
+
+    /// Whether `at` is an unsigned remainder by the length of the array `of` itself:
+    /// `a[(uint)x % (uint)a.Length]`, through the casts between `int` and `uint` (the same
+    /// bits) and as what a folded method gives (`Bucket(hash)`), where `a` is a local or a
+    /// field found from one, written the same both times, and the index only reads
+    /// ([`still`]) and names no local `a` is found from. The array's address is taken
+    /// before the index is worked out, and nothing is written until the length is read:
+    /// the length is of that array, and reading it stops the step if the array is none.
+    /// The remainder stops the step for a length of zero, and what it leaves is below
+    /// what it divided by, as unsigned numbers, which is how an index is compared. An
+    /// array's length never changes: the compare that would follow cannot stop the step.
+    fn remainder_of(&self, of: &Expr, at: &Expr) -> bool {
+        use Scalar::{I32, U32};
+        let Some(found) = super::stmt::root(of).filter(|_| self.passes.checks) else { return false };
+        if !matches!(self.kind_of(of), Ok(Some(Type::Array(_)))) || !still(at) || inside(at, found) {
+            return false;
+        }
+        let mut value = at;
+        while let Expr::Conv(I32 | U32, I32 | U32, inner) | Expr::Block(_, Some(inner), _) = value {
+            value = inner;
+        }
+        let Expr::Binary(Binary::Rem, U32, _, by) = value else { return false };
+        let mut by = &**by;
+        while let Expr::Conv(I32 | U32, I32 | U32, inner) = by {
+            by = inner;
+        }
+        matches!(by, Expr::Length(long) if **long == *of)
     }
 
     /// What the array `of` is known to be as long as, where `of` is an array's own local

@@ -361,8 +361,8 @@ Fifteen crates exist:
   plays ahead on predicted input and puts the world back when a real input differs; the
   `net.` commands play it with peers over the standard library's UDP, inputs only, the
   worlds' checksums compared and a difference named by part, thing and value; a `[net]`
-  table; `E0540`-`E0549` and `E0565`-`E0569`; `fixtures/duel` (2 and 4 players, and `lobby.toml`, Duel with a menu of its own that
-  hosts and joins by `net.host()` and `net.join()`, requests the program does after the step: `src/net/menu.rs`). Project parsing and loading live here once, for every program. Cargo
+  table; `E0540`-`E0549` and `E0565`-`E0570`; `fixtures/duel` (2 and 4 players, and `lobby.toml`, Duel with a menu of its own that
+  hosts and joins by `net.host()` and `net.join()`, requests the program does after the step: `src/net/menu.rs`). The `relay` feature (no player has it) adds `frost relay` (`src/net/relay/`): one socket, one thread, rooms by a 6-character code, every input passed on as it comes, checksums compared, its socket read through `quinn-udp`, every packet sealed after the netcode standard (X25519, ChaCha20-Poly1305, BLAKE3), connect tokens (`frost relay token`, signed with a token key `frost relay --token-key` writes alone for a game's server), a fresh relay value in each connection's keys, nothing counted for an address before its cookie, a room's input width said when it is made, 1 to 32 actions (`E0588` past it, by the client before it asks and by the relay), one refusal for every join an open relay refuses, a key only from a file of mode 600 and never printed, settings from the environment or one `.env` file (`E0583` to `E0585`, `E0588`; docs/design/net-relay.md, steps 2 and 3; docs/guide/guides/relay.md). A session plays through it as peer to peer: `Transport` (`src/net/transport.rs`) is what carries one datagram, a UDP socket or a seat in a relay's room (`src/net/relay/seated.rs`), under the one `Link` with its reading thread and test conditions; `frost dev` and `frost run --headless` take `--relay HOST:PORT --relay-key KEY --token HEX` with `--host` (makes a room, prints its code) or `--join CODE` (`Session::net_relay`). A silent seat is dropped by the mesh's rule (each `RUNS` names the seats heard from; the relay passes `Gone` on), and a seat recovers from loss as a peer does (each `RUNS` carries the relay's replay window of the seat's datagrams). Not built through a relay: naming the part and value of a world that differs (the relay names the step and the player only), and a late join. `crates/frost_cli/tests/relay.rs` plays Duel between two `frost` processes through `frost relay`. Project parsing and loading live here once, for every program. Cargo
   features (`protocol`, `script`, `render`, `anim`, `fonts`, `audio` with `device` or `webaudio`, `wgpu`,
   `webgpu`) decide what is linked. A step runs its stages in one declared order
   (`src/schedule.rs`): input, interface, physics, scripts, animation, layout (the interface
@@ -374,11 +374,34 @@ Fifteen crates exist:
   one without sounds no sound output and one with no scripts, clips or tweens no animation (any script may call `tween`, so scripts bring it). A 2D game's player has no `3d` (meshes, lights, shadows, skins, the sky, ambient occlusion and their shaders: what `frost_gfx::Three`'s guards leave out), which `frost export` gives a game with `space = "3d"`, a `[render]` pass of meshes, their distance, a sky or ambient occlusion, or a cap on its lights (`[render] lights`, a tier's: a key only a `3d` player knows); without it such a game is refused as it loads (`E0605`). Specks likewise (`specks`): `Emitter` and `Burst` are declared, in their old place after `Spin`, only in a game whose project file, scenes (with includes and streamed cells) or scripts (Luau or C#) name one (`parts/animation.rs`'s `speckled`), so a game that names neither ships no speck code (`frost_core`'s `emitter/none.rs` stands in) and no speck shader (`shaders/specks.wgsl`), and a player without it refuses one that does (`E0607`); a name a script builds as it runs is not seen and is refused as any undeclared component is. It never links
   `png`, `serde_json`, the protocol or the CLI (a test checks). On Android the same
   `main.rs` is built as a library (`src/lib.rs`, a `cdylib` built by `cargo rustc`), which
-  is empty on every other system.
+  is empty on every other system. `--measure` plays the recording in real time and prints
+  what the frames took on the device (`measure.rs`), and at its end each stage's median,
+  99th percentile and worst (`  stage NAME ...`, `frost_profile::Spread::p99_ns`), the lines
+  `scripts/phone-bench` reads back from a phone's log; `--timings` shows the frame times
+  over the game in a build that has the `timings` part (`E0801` in one without), kept
+  through a reset (`Session::timings_kept`). docs/guide/guides/phone-performance.md.
 - `frost_cli`: the `frost` binary, with `frost budgets`, `frost run --headless`, `frost dev`,
   `frost export web`, `frost serve`, `frost mcp` and `frost protocol`. It reads arguments and writes files, and
   `dev.rs` puts the window and the session together; it holds no gameplay and no protocol
-  code.
+  code. `parts.rs` is the table of parts (`csharp`, ours, fetched from this version's
+  release, held to its sha256 and unpacked under `~/.coldwave/parts`; `dotnet`, `debugger`,
+  `ios`, `android`, others', found and named): `frost install`, `frost remove`, the list
+  after `frost doctor`'s checks, and the handing of every command to the part `csharp`'s
+  `frost` by one built without `dotnet`. `update.rs` is `frost update [--check | --undo]`:
+  the newest release named by `releases/latest.txt` where the installer reads it
+  (`https://coldwave.sh`, or `COLDWAVE_FROM`), the download and each part installed fetched,
+  held to their sha256 and unpacked by `parts.rs`'s same `unpacked` (each part held to the
+  download's own source number) beside this frost's folder, switched in only when whole, the
+  old folder kept once as `FOLDER.before` for `--undo`; `E0581` a frost no download put there
+  (a checkout's build, a part's own frost), `E0586` a fetch, a sum or a source that differs or a
+  move that fails, with nothing changed, `E0587` nothing to undo. Then the new CHANGES.md's
+  entries since this revision (`changes::added`). `update_tests.rs` updates from a folder.
+  `recordings.rs` is `frost test GAME.toml --recordings DIR [--write]`: every `.toml` under DIR
+  a recording's own file with the `replay` and `checkpoints` it comes to
+  (`frost_remote::recording_replay`), each played on a fresh load of the game by `test.rs`'s
+  own `play` (up to six at once, `each_in_order`), one line for all, and the first that fails
+  played again beside the game as accepted or committed on that recording (`differs::playing`)
+  to name its step, value and line; `tests/recordings.rs`.
 
 `frost dev GAME.toml [--port N] [--exit-after SECONDS]` plays the game in a window: sixty
 fixed steps a second, drawn every display refresh, with the keys the project binds under
@@ -545,7 +568,8 @@ write the last frame, the frame after any step (`--shot 600=boss.png`, as often 
 is the game before its first step) or a range of frames (`--frames out --from 300 --to 900
 --every 2`, for a video) as PNG files. `--input run.toml` plays another recording in place of
 the project's: a file holding the `recording = [...]` text that `input.history` returns, and
-nothing else. A project can keep its recording in such a file too (`recording = "run.toml"`
+nothing else, or with the `replay` and `checkpoints` that recording comes to beside it, which
+`frost test GAME.toml --recordings DIR` holds the game to. A project can keep its recording in such a file too (`recording = "run.toml"`
 under `[input]`): it is read when the game is first stepped on its recording and by `frost
 check`; a window, a web page and an exported player play live input and never read it, and
 `frost export` does not copy it. The checksum covers entities,

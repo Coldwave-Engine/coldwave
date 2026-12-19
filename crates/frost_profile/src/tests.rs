@@ -146,3 +146,16 @@ fn a_silenced_thread_measures_nothing_and_keeps_no_step_until_it_speaks_again() 
     drop(span("step"));
     assert_eq!(take().spans.len(), 1);
 }
+
+#[test]
+fn a_spread_says_the_median_the_99th_percentile_by_the_nearest_rank_and_the_most() {
+    let of = |taken: Vec<u64>| {
+        let spread = spread("frame".to_owned(), taken);
+        (spread.median_ns, spread.p99_ns, spread.max_ns)
+    };
+    // 200 frames: the 198th is the 99th percentile, as `frost_player --measure` counts it.
+    assert_eq!(of((1..=200).rev().collect()), (101, 198, 200));
+    // Under a hundred frames the 99th percentile is the most.
+    assert_eq!(of(vec![5, 1, 9]), (5, 9, 9));
+    assert_eq!(of(Vec::new()), (0, 0, 0));
+}

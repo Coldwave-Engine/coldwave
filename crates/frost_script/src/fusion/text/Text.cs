@@ -890,24 +890,16 @@ public static class FusionText
 
     // A whole number in decimal appended to a builder, the characters `Whole` writes (one
     // digit at least, a minus below zero), from the highest digit down: what `b.Append(n)`
-    // and a piece `n` of `b.Append("x" + n)` do, with no text made for the number.
+    // and a piece `n` of `b.Append("x" + n)` do, with no text made for the number. The
+    // digits of what is left are the trees' `list.addall`, which counts them, grows the
+    // builder once and writes each where it goes.
     static void AppendWhole(System.Text.StringBuilder to, ulong magnitude, bool below)
     {
         if (below) to.Append('-');
-        ulong place = 1;
-        while (magnitude / place >= 10) place *= 10;
-        while (true)
-        {
-            ulong digit = magnitude / place;
-            to.Append((char)('0' + (int)digit));
-            magnitude -= digit * place;
-            if (place == 1) break;
-            place /= 10;
-        }
+        to.Append(magnitude);
     }
 
     public static void AppendInt(System.Text.StringBuilder to, int value) => AppendWhole(to, value < 0 ? (ulong)(-(long)value) : (ulong)value, value < 0);
     public static void AppendLong(System.Text.StringBuilder to, long value) => AppendWhole(to, value < 0 ? (ulong)(-(value + 1)) + 1 : (ulong)value, value < 0);
     public static void AppendUInt(System.Text.StringBuilder to, uint value) => AppendWhole(to, value, false);
-    public static void AppendULong(System.Text.StringBuilder to, ulong value) => AppendWhole(to, value, false);
 }

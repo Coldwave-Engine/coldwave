@@ -16,9 +16,11 @@ pub(crate) type Gpu = Result<frost_gfx::probe::Adapter, String>;
 
 /// The variables a check reads. Only these are taken from the process, so a fake machine
 /// says everything a check can see.
-pub(crate) const VARIABLES: [&str; 19] = [
+pub(crate) const VARIABLES: [&str; 21] = [
     "HOME",
     "FROST_CACHE",
+    "FROST_PARTS",
+    "FROST_NETCOREDBG",
     "FROST_CSHARP_AOT_PACKS",
     "CARGO_TARGET_DIR",
     "ANDROID_HOME",
@@ -93,8 +95,8 @@ fn real_gpu() -> Gpu {
 impl Env {
     /// This machine, as the process sees it.
     pub(crate) fn real() -> Self {
-        let program = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("frost"));
-        let program = program.canonicalize().unwrap_or(program);
+        // The frost a person started: `PATH` and a game's `.mcp.json` name that one.
+        let program = crate::parts::started().unwrap_or_else(|| PathBuf::from("frost"));
         let path =
             std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect()).unwrap_or_default();
         let vars = VARIABLES

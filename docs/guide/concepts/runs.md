@@ -144,6 +144,23 @@ A game with no recorded run never counts as a pass: `frost test` says `no record
 More tests go under `tests/`, each a copy of the project file with its own recording, and
 `frost test FOLDER` runs them all.
 
+Many runs of one game, a thousand speedruns say, need no copies of the project file: keep
+each as a recording's own file with what its run comes to beside it, all in one folder,
+and play them against the game as it is now:
+
+```text
+$ frost test game.toml --recordings runs --write
+written 3 recordings against game.toml: each written
+$ frost test game.toml --recordings runs
+runs/right.toml: FAILED: at step 41 hero.Transform.x is 30.0 and was 31.0; last written by script walk.luau:5 in step. That is the first step that differs from the game as committed (the repository's last commit 7c6935b); changed since then: walk.luau. If the change is meant, `frost test game.toml --recordings runs --write` writes the new checksums.
+tested 3 recordings against game.toml: 1 failed (runs/right.toml)
+```
+
+Each file holds `recording = [...]` and the `replay` and `checkpoints` `--write` writes;
+one that has none yet starts from `replay = { steps = 600, checksum = "0000000000000000" }`.
+The recordings play up to six at once. Only the first that fails is told its step, value
+and line; the last line names the others.
+
 ## Shots
 
 `shots = [{ name = "walk", step = 140 }]` names frames the game is judged by: the picture

@@ -188,5 +188,6 @@ poster = "poster.png"
 width = 960
 height = 540
 loop = 360
+about = "Swirl: six thousand motes of a small galaxy, each moved every step by C# that Fusion compiled for the web, played in your browser."
 alt = "Six thousand motes in three arms of a small galaxy, frost blue at the heart and lilac further out"
 caption = "Live in your browser: six thousand motes, each moved every step by the C# below, compiled for the web by Fusion. The run starts again every six seconds from the same seed, and every step comes to the same checksum it came to the time before."

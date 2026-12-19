@@ -1,0 +1,337 @@
+#!/usr/bin/env python3
+"""What a game's frames take on the phones plugged into this Mac, in one report.
+
+    scripts/phone-bench [--frost FROST] [--out REPORT.md] [--only ios|android]
+                        [--simulator] [--emulator] GAME.toml...
+
+For each game and each phone it exports the game with its recording (`frost export ios
+--device --recording`, `frost export android --recording`), installs it, starts it with
+`--measure` (the player plays the recorded input in real time and prints what its frames
+took, crates/frost_player/src/measure.rs), reads those lines back from the phone, and
+writes one report: REPORT.md (default `phone-bench.md` here) and the same numbers as
+REPORT.json beside it.
+
+How the lines come back, with nothing to install on the phone:
+  iPhone    `frost play NAME.app -- --measure`, which signs the app for the phone (your
+            own signing identity: Xcode > Settings > Accounts), installs it with `xcrun
+            devicectl` and shows what the player prints until it ends.
+  Android   `adb install`, the app's argument property `debug.frost.args.ID` set to
+            `--measure` (and taken away after), `adb shell am start`, and `adb logcat`
+            read until the player says its checksum. A store-signed app's own folder
+            cannot be read without root, so the log is the one way back for any phone.
+
+`--simulator` measures in the booted iOS simulator too and `--emulator` on a running
+Android emulator; neither is booted or started here. A simulator's or an emulator's
+numbers say nothing about a phone: they are for trying this script.
+
+The report names each phone by its model and system (`iPhone17,1`, `iOS 27.2`;
+`Pixel 9`, `Android 16`), never by its name, serial or id, and neither does what this
+script prints. It signs nothing itself and sends nothing anywhere.
+
+Exit status 0 when every game was measured on every phone, 1 when one failed, 2 when no
+phone is plugged in (or allowed: an Android phone asks to allow USB debugging, an iPhone
+to trust the Mac and to have Developer Mode on).
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+# The longest one run may take: an hour of recording is more than a game's.
+LONGEST = 3600
+LINE = re.compile(r"frost_player: (.*)$")
+SPREAD = re.compile(r"^\s*(.+?) ([0-9.]+) ms median, ([0-9.]+) p99, ([0-9.]+) worst")
+WHOLE = re.compile(r"^measured the whole recording, steps 1 to (\d+): (\d+) frames, (\d+) pictures, (\d+) refreshes missed")
+
+
+def say(line):
+    print(f"phone-bench: {line}", flush=True)
+
+
+def run(args, **more):
+    return subprocess.run(args, capture_output=True, text=True, **more)
+
+
+def frost_program(given):
+    for found in (given, os.environ.get("FROST"), shutil.which("frost"),
+                  ROOT / "target/release/frost", ROOT / "target/debug/frost"):
+        if found and Path(found).is_file():
+            return str(found)
+    sys.exit("phone-bench: no frost: give --frost FROST, set FROST, or build one (cargo build -p frost_cli)")
+
+
+def adb_program():
+    sdk = os.environ.get("ANDROID_HOME") or os.path.expanduser("~/Library/Android/sdk")
+    for found in (shutil.which("adb"), os.path.join(sdk, "platform-tools/adb")):
+        if found and Path(found).is_file():
+            return found
+    return None
+
+
+# The phones, each {kind, label, reach}: `reach` is what this script passes to adb or
+# frost and is never printed or written.
+
+def android_phones(adb, emulator):
+    if not adb:
+        return []
+    listed = run([adb, "devices"]).stdout.splitlines()[1:]
+    phones = []
+    for line in listed:
+        parts = line.split()
+        if len(parts) < 2 or parts[1] != "device":
+            if len(parts) >= 2:
+                say(f"an Android device is {parts[1]}: allow USB debugging on it, then run this again")
+            continue
+        serial = parts[0]
+        if serial.startswith("emulator-") != emulator:
+            continue
+        prop = lambda name: run([adb, "-s", serial, "shell", "getprop", name]).stdout.strip()
+        label = f"{prop('ro.product.model') or 'Android'} (Android {prop('ro.build.version.release')})"
+        phones.append({"kind": "emulator" if emulator else "android", "label": label, "reach": serial})
+    return phones
+
+
+def iphones():
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "devices.json"
+        done = run(["xcrun", "devicectl", "list", "devices", "--quiet", "--json-output", str(out)])
+        if done.returncode != 0 or not out.is_file():
+            return []
+        listed = json.loads(out.read_text()).get("result", {}).get("devices", [])
+    phones = []
+    for device in listed:
+        hardware, props = device.get("hardwareProperties", {}), device.get("deviceProperties", {})
+        if hardware.get("platform") != "iOS" or hardware.get("reality") != "physical":
+            continue
+        if device.get("connectionProperties", {}).get("tunnelState") == "unavailable":
+            continue
+        label = f"{hardware.get('productType', 'iPhone')} (iOS {props.get('osVersionNumber', '?')})"
+        phones.append({"kind": "ios", "label": label, "reach": device.get("identifier", "")})
+    return phones
+
+
+def simulator():
+    listed = json.loads(run(["xcrun", "simctl", "list", "devices", "booted", "--json"]).stdout or "{}")
+    for runtime, devices in listed.get("devices", {}).items():
+        for device in devices:
+            if device.get("state") == "Booted":
+                system = runtime.rsplit(".", 1)[-1].replace("iOS-", "iOS ").replace("-", ".")
+                return [{"kind": "simulator", "label": f"iOS simulator ({system})", "reach": device["udid"]}]
+    return []
+
+
+# Exporting, starting and reading back.
+
+def export(frost, game, target, out, device):
+    args = [frost, "export", target, str(game), "--out", str(out), "--recording"]
+    if device:
+        args.append("--device")
+    done = run(args)
+    said = done.stdout + done.stderr
+    if done.returncode != 0:
+        raise RuntimeError(f"frost export {target} failed:\n{said.strip()}")
+    found = re.search(r"the app's id is (\S+)", said)
+    if not found:
+        raise RuntimeError(f"frost export {target} named no app id:\n{said.strip()}")
+    pattern = "*.apk" if target == "android" else "*.app"
+    made = sorted(out.glob(pattern))
+    if not made:
+        raise RuntimeError(f"frost export {target} wrote no {pattern} in {out}")
+    return found.group(1), made[0]
+
+
+def lines_of(stream, deadline):
+    """The player's lines from a stream of text, until it says its checksum."""
+    lines = []
+    for raw in stream:
+        found = LINE.search(raw.rstrip("\n"))
+        if found:
+            lines.append(found.group(1))
+            if found.group(1).startswith("measured to step"):
+                break
+        if time.monotonic() > deadline:
+            raise RuntimeError("the run took longer than an hour")
+    return lines
+
+
+def follow(args, deadline):
+    process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               stdin=subprocess.DEVNULL)
+    try:
+        return lines_of(process.stdout, deadline)
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+
+def measure_android(adb, phone, apk, app_id, deadline):
+    on = [adb, "-s", phone["reach"]]
+    done = run(on + ["install", "-r", str(apk)])
+    if done.returncode != 0 or "Success" not in done.stdout:
+        raise RuntimeError(f"adb install failed: {(done.stdout + done.stderr).strip()[-400:]}")
+    prop = f"debug.frost.args.{app_id}"
+    run(on + ["shell", "am", "force-stop", app_id])
+    run(on + ["shell", "setprop", prop, "'--measure'"])
+    run(on + ["logcat", "-c"])
+    try:
+        started = run(on + ["shell", "am", "start", "-n", f"{app_id}/com.google.androidgamesdk.GameActivity"])
+        if "Error" in started.stdout + started.stderr:
+            raise RuntimeError(f"adb shell am start: {(started.stdout + started.stderr).strip()}")
+        return follow(on + ["logcat", "-v", "raw", "-s", "frost_player:I"], deadline)
+    finally:
+        run(on + ["shell", "setprop", prop, "''"])
+
+
+def measure_iphone(frost, phone, app, deadline):
+    return follow([frost, "play", str(app), "--device", phone["reach"], "--", "--measure"], deadline)
+
+
+def measure_simulator(phone, app, app_id, deadline):
+    done = run(["xcrun", "simctl", "install", phone["reach"], str(app)])
+    if done.returncode != 0:
+        raise RuntimeError(f"xcrun simctl install: {done.stderr.strip()}")
+    return follow(["xcrun", "simctl", "launch", "--console-pty", "--terminate-running-process",
+                   phone["reach"], app_id, "--measure"], deadline)
+
+
+def read(lines):
+    """The whole run's numbers out of the player's lines."""
+    numbers = {"stages": {}}
+    whole = False
+    for line in lines:
+        found = WHOLE.match(line)
+        if found:
+            whole = True
+            steps, frames, pictures, missed = map(int, found.groups())
+            numbers.update(steps=steps, frames=frames, pictures=pictures, missed=missed)
+            continue
+        if line.startswith("measured to step"):
+            numbers["checksum"] = line.rsplit(" ", 1)[-1]
+            continue
+        if not whole:
+            continue
+        if "graphics card: not timed" in line:
+            numbers["graphics card"] = None
+            continue
+        found = SPREAD.match(line)
+        if found:
+            name, median, p99, worst = found.group(1), *map(float, found.groups()[1:])
+            spread = {"median": median, "p99": p99, "worst": worst}
+            if name.startswith("stage "):
+                numbers["stages"][name[len("stage "):]] = spread
+            else:
+                numbers[name] = spread
+    if "frames" not in numbers:
+        raise RuntimeError("the player said no whole run: " + " | ".join(lines[-5:]))
+    return numbers
+
+
+def ms(spread):
+    if not spread:
+        return "not timed"
+    return f"{spread['median']:.2f} / {spread['p99']:.2f} / {spread['worst']:.2f}"
+
+
+def report(results, games):
+    out = ["# Phone frame times", "",
+           f"Measured {time.strftime('%Y-%m-%d %H:%M')} by `scripts/phone-bench`: each game's recorded run "
+           "played in real time with `--measure`. Milliseconds: median / p99 / worst.", ""]
+    for game in games:
+        out += [f"## {game}", "",
+                "| Device | Frames | Missed | Picture to picture | Work | Graphics card | Checksum |",
+                "| --- | --- | --- | --- | --- | --- | --- |"]
+        rows = [r for r in results if r["game"] == game]
+        for row in rows:
+            n = row.get("numbers")
+            if not n:
+                out.append(f"| {row['device']} | failed: {row['error'].splitlines()[0][:120]} | | | | | |")
+                continue
+            out.append(f"| {row['device']} | {n['frames']} | {n['missed']} | {ms(n.get('picture to picture'))} "
+                       f"| {ms(n.get('work'))} | {ms(n.get('graphics card'))} | {n.get('checksum', '?')} |")
+        for row in rows:
+            n = row.get("numbers")
+            if not n or not n["stages"]:
+                continue
+            out += ["", f"By stage on {row['device']} (median / p99 / worst):", ""]
+            out += [f"- `{name}` {ms(spread)}" for name, spread in n["stages"].items()]
+        if any(row["kind"] in ("simulator", "emulator") for row in rows):
+            out += ["", "A simulator's or an emulator's numbers say nothing about a phone."]
+        out.append("")
+    return "\n".join(out)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("games", nargs="+", type=Path)
+    parser.add_argument("--frost")
+    parser.add_argument("--out", type=Path, default=Path("phone-bench.md"))
+    parser.add_argument("--only", choices=["ios", "android"])
+    parser.add_argument("--simulator", action="store_true")
+    parser.add_argument("--emulator", action="store_true")
+    asked = parser.parse_args()
+    frost, adb = frost_program(asked.frost), adb_program()
+
+    phones = []
+    if asked.only != "ios":
+        phones += android_phones(adb, False) + (android_phones(adb, True) if asked.emulator else [])
+    if asked.only != "android":
+        phones += iphones() + (simulator() if asked.simulator else [])
+    if not phones:
+        say("no phone is plugged in and ready. Android: USB debugging on (Settings > About phone, tap "
+            "Build number seven times; Developer options > USB debugging), plug in, allow this Mac. "
+            "iPhone: plug in, Trust this computer, Settings > Privacy & Security > Developer Mode on. "
+            "`frost devices` says what it sees.")
+        return 2
+    say(f"{len(phones)} to measure on: " + ", ".join(phone["label"] for phone in phones))
+
+    results = []
+    with tempfile.TemporaryDirectory(prefix="phone-bench-") as scratch:
+        for game in asked.games:
+            exported = {}
+            for phone in phones:
+                kind = phone["kind"]
+                row = {"game": str(game), "device": phone["label"], "kind": kind}
+                say(f"{game} on {phone['label']}")
+                try:
+                    target = "android" if kind in ("android", "emulator") else "ios"
+                    key = (target, kind == "ios")
+                    if key not in exported:
+                        folder = Path(scratch) / f"{game.parent.name}-{target}-{len(exported)}"
+                        exported[key] = export(frost, game, target, folder, kind == "ios")
+                    app_id, made = exported[key]
+                    deadline = time.monotonic() + LONGEST
+                    if target == "android":
+                        lines = measure_android(adb, phone, made, app_id, deadline)
+                    elif kind == "ios":
+                        lines = measure_iphone(frost, phone, made, deadline)
+                    else:
+                        lines = measure_simulator(phone, made, app_id, deadline)
+                    row["numbers"] = read(lines)
+                    n = row["numbers"]
+                    say(f"  {n['frames']} frames, picture to picture {ms(n.get('picture to picture'))} ms, "
+                        f"work {ms(n.get('work'))} ms, graphics card {ms(n.get('graphics card'))}")
+                except (RuntimeError, OSError) as error:
+                    row["error"] = str(error)
+                    say("  FAILED: " + str(error).strip().replace("\n", "\n    "))
+                results.append(row)
+
+    games = [str(game) for game in asked.games]
+    asked.out.write_text(report(results, games) + "\n")
+    asked.out.with_suffix(".json").write_text(json.dumps(results, indent=2) + "\n")
+    say(f"wrote {asked.out} and {asked.out.with_suffix('.json')}")
+    return 1 if any("error" in row for row in results) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

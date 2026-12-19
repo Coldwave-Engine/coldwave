@@ -74,7 +74,7 @@ fn cursor(command: &str) -> String {
 /// This `frost` by its absolute path, quoted. Moving `frost` or the game: `frost skills
 /// --here` writes it again, unless it was edited.
 fn command() -> String {
-    let exe = std::env::current_exe().ok().map(|exe| std::fs::canonicalize(&exe).unwrap_or(exe));
+    let exe = crate::parts::started();
     let command = exe.as_deref().map_or_else(|| "frost".to_owned(), frost_platform::slashed);
     serde_json::to_string(&command).unwrap_or_else(|_| "\"frost\"".into())
 }

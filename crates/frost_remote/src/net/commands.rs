@@ -132,6 +132,7 @@ pub(crate) fn net_condition(session: &mut Session, args: &Args) -> Result<Value,
             (None, None) => None,
             _ => return Err(refused("E0544", "a cut is cut_after_ms and cut_for_ms together.".to_owned())),
         },
+        duplicate: 0.0,
     };
     net(session)?.condition(condition);
     net_status(session, args)

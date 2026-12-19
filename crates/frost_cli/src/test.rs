@@ -48,7 +48,7 @@ use crate::changes::{engine, hint};
 use crate::differs::told;
 use crate::run::RunError;
 
-const USAGE: &str = "Usage: frost test [--write [--accept-shots] | --restore] [--against DIR] [--set NAME=VALUE]... [--json] [GAME.toml | FOLDER]...\n       frost test --unaccept RUN.toml [--json]\n       frost test --says PART[@STEP]... [--against REV] [--json] [GAME.toml | FOLDER]...\n       frost test --exported [web] [--json] [GAME.toml | FOLDER]...";
+pub(crate) const USAGE: &str = "Usage: frost test [--write [--accept-shots] | --restore] [--against DIR] [--set NAME=VALUE]... [--json] [GAME.toml | FOLDER]...\n       frost test GAME.toml --recordings DIR [--write] [--set NAME=VALUE]...\n       frost test --unaccept RUN.toml [--json]\n       frost test --says PART[@STEP]... [--against REV] [--json] [GAME.toml | FOLDER]...\n       frost test --exported [web] [--json] [GAME.toml | FOLDER]...";
 
 /// What `frost test` does with a game's replay.
 #[derive(Clone, Copy, PartialEq)]
@@ -85,6 +85,7 @@ pub(crate) fn test(args: &[String]) -> Result<bool, RunError> {
         args.drain(at..at + 2);
         let _ = AGAINST.set(PathBuf::from(folder));
     }
+    let recordings = crate::recordings::folder(&mut args)?;
     // `--set NAME=VALUE`: every game is played with that tuning value in place of its own.
     let mut set = Vec::new();
     while let Some(at) = args.iter().position(|arg| arg == "--set") {
@@ -124,6 +125,10 @@ pub(crate) fn test(args: &[String]) -> Result<bool, RunError> {
     }
     let given: Vec<PathBuf> =
         args.iter().filter(|arg| !flags.contains(&arg.as_str())).map(PathBuf::from).collect();
+    if let Some(folder) = recordings {
+        let others = json || mode == Mode::Restore || accept_shots;
+        return crate::recordings::test(&given, &folder, mode == Mode::Write, others);
+    }
     let games = games(given)?;
     let (mut failed, mut unrecorded, mut first) = (0, 0, None::<PathBuf>);
     let (games, skipped) = games;
@@ -462,7 +467,7 @@ fn in_csharp(game: &Path) -> bool {
 /// The folder what was accepted is kept in, when `--against` names one.
 static AGAINST: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 /// The tuning values `--set` gives every game of the test, by name.
-static SET: std::sync::OnceLock<Vec<(String, f64)>> = std::sync::OnceLock::new();
+pub(crate) static SET: std::sync::OnceLock<Vec<(String, f64)>> = std::sync::OnceLock::new();
 
 fn against() -> Option<&'static Path> {
     AGAINST.get().map(PathBuf::as_path)
@@ -625,7 +630,12 @@ fn why(game: &Path, upto: u64, wrote: Option<&str>, checksums: String) -> String
 /// Plays a game's replay. `Ok` is what the run comes to, as `--write` writes it, and the
 /// world's checksum after the last step; `Err` is why the game failed on the way.
 /// Unless `write`, the run is held to the checkpoints the project has as it passes them.
-fn play(game: &Path, session: &mut Session, replay: &Replay, write: bool) -> Result<(Replay, u64), String> {
+pub(crate) fn play(
+    game: &Path,
+    session: &mut Session,
+    replay: &Replay,
+    write: bool,
+) -> Result<(Replay, u64), String> {
     let mut run = RunSum::new();
     run.add(session.checksum());
     let mut stored = replay.checkpoints.iter().flatten().filter(|_| !write).peekable();

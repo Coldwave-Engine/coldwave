@@ -53,6 +53,9 @@ reader = ["frost_scene/reader"]
 # Playing with peers by rollback (`src/net/`): what a shipped game with a `[net]` table
 # needs and nothing of the protocol. Every program with the protocol has it.
 net = []
+# `frost relay`: a relay a person hosts, one socket and one thread for many games
+# (`docs/design/net-relay.md`), every packet encrypted and authenticated. No player has it.
+relay = ["net", "dep:quinn-udp", "dep:chacha20poly1305", "dep:x25519-dalek", "dep:blake3"]
 # The script debugger and the protocol's `debug.` commands. For tools only: the player
 # has no feature that turns it on.
 debug = ["protocol", "luau", "frost_script/debug"]
@@ -154,6 +157,13 @@ frost_script = { path = "../frost_script", default-features = false, optional = 
 png = { version = "0.18", optional = true }
 serde_json = { version = "1", default-features = false, features = ["std", "float_roundtrip"], optional = true }
 toml = { version = "1.2", default-features = false, features = ["parse"] }
+# The relay's socket: many datagrams a call where the system has it (`relay` only).
+quinn-udp = { version = "0.6.3", default-features = false, optional = true }
+# The relay's cryptography (`relay` only): the AEAD of every packet, the key exchange, and
+# the hash that derives keys and signs connect tokens. Pure Rust, no C.
+chacha20poly1305 = { version = "0.11.0", default-features = false, optional = true }
+x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets", "zeroize"], optional = true }
+blake3 = { version = "1.8.9", default-features = false, features = ["pure"], optional = true }
 
 [lints]
 workspace = true

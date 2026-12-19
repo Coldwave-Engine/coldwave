@@ -20,6 +20,15 @@ pub(crate) fn let_go(rests: Option<u64>, first: u64, actions: u16, values: &mut 
     }
 }
 
+/// Whether a peer still in, other than the player's own, may lack that player's input
+/// of a step, by what it acknowledged: only then is it kept to be passed on.
+pub(crate) fn lacked(peers: &[Peer], player: u8, step: u64) -> bool {
+    peers
+        .iter()
+        .filter(|peer| peer.left.is_none() && peer.number != player)
+        .any(|peer| peer.acks.get(usize::from(player)).copied().unwrap_or(0) < step)
+}
+
 impl Net {
     /// Drops each peer silent for longer than `drop_after`, when this peer is the one
     /// that decides: the lowest-numbered of those still in and heard from lately (the
@@ -104,12 +113,7 @@ impl Net {
         }
         // What every peer still in holds of a player is kept no longer.
         let peers = &self.peers;
-        self.kept.retain(|(player, step), _| {
-            peers
-                .iter()
-                .filter(|peer| peer.left.is_none() && peer.number != *player)
-                .any(|peer| peer.acks.get(usize::from(*player)).copied().unwrap_or(0) < *step)
-        });
+        self.kept.retain(|(player, step), _| lacked(peers, *player, *step));
     }
 
     /// Gives the rollback, for each player whose peer left, its input at rest from the
@@ -119,8 +123,8 @@ impl Net {
         let upto = rollback.played() + 1 + self.plan.window;
         let rest = vec![0.0; rollback.actions()];
         // A player's seat but the host's is the host's to rest (`join.rs`), so its player
-        // may come back to it.
-        for peer in self.peers.iter().filter(|peer| peer.number == 0) {
+        // may come back to it; through a relay, where no seat is open, every peer's own.
+        for peer in self.peers.iter().filter(|peer| peer.number == 0 || self.relayed) {
             let Some(from) = peer.left else { continue };
             let player = PlayerId(peer.number);
             for step in from.max(rollback.given_through(player) + 1)..=upto {

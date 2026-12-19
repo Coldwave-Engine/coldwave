@@ -11,7 +11,9 @@
 //! instead. A line is `ok`, `FIX` (with the command or link that fixes it, under it),
 //! `warn` (something that limits what can be done here, not broken) or `skip` (not
 //! looked at, and why). `--json` is the same, held to 4 KB, which is also the protocol's
-//! and MCP's `doctor` ([`over_protocol`]).
+//! and MCP's `doctor` ([`over_protocol`]). After the checks it lists the parts
+//! ([`crate::parts`]): each here, or not here with the command or link that gets it. A
+//! part that is not here is nothing to fix and does not change the exit status.
 //!
 //! A phone's checks (iOS's, Android's) are run only when that phone is wanted
 //! ([`phones`]): asked for (`--ios`, `--android`), or a game made for it. Otherwise each is
@@ -33,6 +35,7 @@ use serde_json::{json, Value};
 use crate::run::RunError;
 pub(crate) use env::Env;
 pub(crate) use game::Game;
+pub(crate) use machine::{android_sdk, developer};
 
 const USAGE: &str = "Usage: frost doctor [GAME.toml] [--android] [--ios] [--json] [--why NAME]";
 
@@ -205,6 +208,8 @@ pub(crate) struct Report {
     /// This frost, as `frost --version` names it, shortly.
     pub(crate) frost: String,
     pub(crate) checks: Vec<Checked>,
+    /// The parts ([`crate::parts::PARTS`]), when every check was asked for.
+    pub(crate) parts: Vec<crate::parts::Listed>,
     pub(crate) took: Duration,
 }
 
@@ -248,6 +253,11 @@ pub(crate) fn examine(
         .filter(|check| only.is_none_or(|only| only == check.name))
         .filter(|check| check.of != Of::Game || game.is_some())
         .collect();
+    // The parts are asked beside the checks, by the same machine and its patience.
+    let parts = only.is_none().then(|| {
+        let env = env.clone();
+        std::thread::spawn(move || crate::parts::listed(&env))
+    });
     let (sender, receiver) = mpsc::channel();
     for (at, check) in chosen.iter().enumerate() {
         if let Of::Phone(phone) = check.of {
@@ -293,7 +303,8 @@ pub(crate) fn examine(
             }),
         })
         .collect();
-    Report { frost: machine::short_version(), checks, took: started.elapsed() }
+    let parts = parts.and_then(|asked| asked.join().ok()).unwrap_or_default();
+    Report { frost: machine::short_version(), checks, parts, took: started.elapsed() }
 }
 
 /// The report as lines of text: one a check, a fix under its line, and the sum.
@@ -304,6 +315,16 @@ pub(crate) fn text(report: &Report) -> String {
         said.push_str(&format!("{:<5}{:<12}{}\n", line.status.word(), checked.name, line.said));
         if let Some(fix) = &line.fix {
             said.push_str(&format!("{:17}{fix}\n", ""));
+        }
+    }
+    // A part is never a FIX: it is here, or it is not and the line says what gets it.
+    for part in &report.parts {
+        match &part.found {
+            Some(found) => said.push_str(&format!("{:<5}{:<12}here: {found}\n", "part", part.name)),
+            None => {
+                said.push_str(&format!("{:<5}{:<12}not here ({})\n", "part", part.name, part.gives));
+                said.push_str(&format!("{:17}{}\n", "", part.next));
+            }
         }
     }
     let count = |status| report.checks.iter().filter(|checked| checked.line.status == status).count();
@@ -351,7 +372,16 @@ pub(crate) fn json(report: &Report, why: Option<String>) -> Value {
                 one
             })
             .collect();
+        let parts: Vec<Value> = report
+            .parts
+            .iter()
+            .map(|part| match &part.found {
+                Some(_) => json!({"name": part.name, "here": true}),
+                None => json!({"name": part.name, "here": false, "next": cut(&part.next, rest)}),
+            })
+            .collect();
         json!({
+            "parts": parts,
             "next": crate::next::command("doctor"),
             "ready": report.fixes() == 0,
             "fixes": report.fixes(),
@@ -477,8 +507,15 @@ pub(crate) fn over_protocol(game: Option<&Path>, why: Option<&str>) -> Value {
     let env = Arc::new(Env::real());
     let check = why.map(|name| named(name).ok_or(name));
     if let Some(Err(name)) = check {
-        let mut answer =
-            json(&Report { frost: machine::short_version(), checks: Vec::new(), took: Duration::ZERO }, None);
+        let mut answer = json(
+            &Report {
+                frost: machine::short_version(),
+                checks: Vec::new(),
+                parts: Vec::new(),
+                took: Duration::ZERO,
+            },
+            None,
+        );
         answer["why"] = json!(format!(
             "There is no check named `{name}`.{} The checks: {}.",
             frost_core::meant::did_you_mean(name, CHECKS.iter().map(|check| check.name)),

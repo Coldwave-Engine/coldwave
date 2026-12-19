@@ -144,6 +144,182 @@ way.
 When you tell someone a change made the game faster, give them the two commands and the
 two medians, so they can run it again.
 
+## On a phone
+
+What your game's frames take on a real iPhone and a real Android phone: shown on the screen
+while you play, and measured on the game's recorded run, so two runs differ only by the
+phone. The numbers come back to the Mac, and one script measures every phone plugged in
+and writes one report. You need the phone set up for development, as
+[Ship your game](ship.md) says.
+
+> **Note.** A simulator or an emulator draws with the Mac's graphics card, or with a
+> rasterizer in software, under its own clock. Its numbers say nothing about a phone. Use
+> one only to try the commands.
+
+### What you get
+
+| | How | Shows |
+| --- | --- | --- |
+| On the screen | `--timings` at the game's start | Picture to picture and the step's time (now, median and most over two seconds), steps and draw calls, at the bottom in the middle |
+| A measured run | `--measure` at the game's start | The recording played in real time, then the whole run's median, 99th percentile and worst: picture to picture, the processor's work, the graphics card's time where the phone has timestamps, and the same for each stage (`step`, `scripts`, `physics`, `render.frame`...), the slowest frames with why, and the world's checksum |
+| One report | `scripts/phone-bench GAME.toml` | Every phone plugged in, measured, in `phone-bench.md` and `phone-bench.json` |
+
+The timings are drawn only in a build that has them: one exported with `--timings`, or
+any export from a download (its players carry every part). They are never in a store
+build unless the project asks (`[export] timings`), and never in a checksum or a picture
+the engine takes. `--measure` needs the recording in the app: export with `--recording`.
+
+### An iPhone
+
+Once per Mac:
+
+1. In Xcode, open Settings > Accounts and add your Apple ID. A free one signs for your
+   own phone.
+2. Plug the phone in and tap **Trust**.
+3. On the phone, turn on Settings > Privacy & Security > Developer Mode, and restart it.
+4. Check the Mac sees it:
+
+   ```sh
+   frost doctor --ios
+   ```
+
+   It prints `ok   signing     a code signing identity is in the keychain (which is not
+   shown)` where it printed `warn signing     no code signing identity` before. Then run
+   `frost devices`. It lists the phone and whether it is reached and Developer Mode is on.
+
+Then, for each game:
+
+```sh
+frost export ios game.toml --device --recording --timings --out build/ios
+```
+
+Its last lines are `symbols: NAME.app.dSYM (...)` and `exported game.toml to build/ios`.
+The line before them says the build shows its frame times: a build to measure with, not
+one to ship.
+
+```sh
+frost play build/ios/NAME.app -- --measure
+```
+
+It signs and installs the app (`installed on ...; started`), plays the recording, and
+prints the player's lines. Wait for the last one:
+
+```text
+frost_player: measured the whole recording, steps 1 to 3509: 7306 frames, 7306 pictures, 18 refreshes missed
+frost_player:   picture to picture 4.30 ms median, 22.11 p99, 29.42 worst
+frost_player:   work 1.23 ms median, 16.21 p99, 563.44 worst (the frame less its waits for the display and the graphics card)
+frost_player:   graphics card: not timed on this device
+frost_player:   draw calls ...
+frost_player:   by stage, over the frames each ran in:
+frost_player:   stage render.frame 3.86 ms median, 21.53 p99, 27.04 worst
+frost_player:   stage step 0.19 ms median, 0.62 p99, 2.09 worst
+frost_player:   stage scripts 0.18 ms median, 0.58 p99, 2.04 worst
+...
+frost_player: measured to step 3509 checksum 81beadcef02f82f2
+```
+
+These lines are Cinder's in the iOS simulator, so they say nothing about a phone. A
+phone with timestamps prints `graphics card M ms median, P p99, W worst` where the
+simulator says it is not timed.
+
+To play with the timings on the screen and no measuring, run `frost play
+build/ios/NAME.app`. An app exported without `--timings` from a download shows them with
+`frost play build/ios/NAME.app -- --timings`.
+
+### An Android phone
+
+Once per phone:
+
+1. Open Settings > About phone and tap **Build number** seven times.
+2. In Developer options, turn on **USB debugging**.
+3. Plug the phone in, and on the phone press **Allow**.
+4. Check the Mac sees it:
+
+   ```sh
+   frost devices
+   ```
+
+   It prints the phone by its name and Android (`Pixel 8 (Android 15)   USB   ready`).
+
+Then, for each game:
+
+```sh
+frost export android game.toml --recording --timings --out build/android
+frost play build/android/NAME.apk
+```
+
+The export prints `the app's id is ID`, which the next commands use. `frost play`
+prints `installing on ...` and `playing on ...`, with the timings on the screen. To
+measure, set the app's arguments, start it and read its log:
+
+```sh
+adb shell setprop debug.frost.args.ID "'--measure'"
+adb shell am start -n ID/com.google.androidgamesdk.GameActivity
+adb logcat -v raw -s frost_player:I
+```
+
+The log shows the same lines as the iPhone's, and ends with `measured to step N checksum
+...`. Then press Ctrl-C and take the arguments away, so that the next start is a
+person's:
+
+```sh
+adb shell setprop debug.frost.args.ID "''"
+```
+
+The same property with `"'--timings'"` shows the timings in a build exported without
+`--timings` from a download.
+
+The numbers come back through the log because a phone's app folder cannot be read from
+the Mac without root.
+
+### Both phones in one go
+
+With an iPhone and an Android phone plugged in and set up as above:
+
+```sh
+scripts/phone-bench game.toml
+```
+
+It prints one line a phone and game, and at its end:
+
+```text
+phone-bench: 2 to measure on: MODEL (iOS VERSION), MODEL (Android VERSION)
+phone-bench: game.toml on MODEL (iOS VERSION)
+phone-bench:   FRAMES frames, picture to picture MEDIAN / P99 / WORST ms, work ... ms, graphics card ...
+...
+phone-bench: wrote phone-bench.md and phone-bench.json
+```
+
+In the iOS simulator (`--simulator`, below) Cinder's line was `7306 frames, picture to
+picture 4.30 / 22.11 / 29.42 ms, work 1.23 / 16.21 / 563.44 ms, graphics card not timed`.
+
+For each game, `phone-bench.md` has a table of the phones and a list of the stages for
+each phone. `phone-bench.json` has the same numbers for a program to read. Phones are
+named by their model and system, never by their name, serial or id.
+
+Several games can be named, as `scripts/phone-bench fixtures/platformer/game.toml
+fixtures/embers/game.toml`. `--only ios` or `--only android` measures one kind of phone.
+`--out FILE.md` puts the report elsewhere. `--frost FROST` names the `frost` to export
+with.
+
+`--simulator` and `--emulator` add the booted simulator and a running emulator. These
+are for trying the script; it neither boots nor starts them. It exits with status 2 when
+no phone is ready, and says what to do on each phone.
+
+### Reading the numbers
+
+- **Picture to picture** is what a person sees. On a 60 Hz screen 16.7 ms is every
+  refresh, and on a 120 Hz screen 8.3. Missed refreshes are counted.
+- **Work** is the frame less its waits for the display and the graphics card. It is
+  how near the game is to missing a refresh when the display sets the pace. Its worst
+  is usually the first frame, which builds the pipelines.
+- **Graphics card** is the card's own time from its timestamps. iPhones and most
+  Android phones have them. The simulator, WebGL2 and some Android GPUs do not.
+- **By stage** gives the spans the profiler takes in every program, on the phone. `frost
+  bench` and `frost profile summary` give the same names on the Mac, so a stage that is
+  slow on the phone can be found and fixed on the Mac
+  ([`frost bench`](#frost-bench)) and measured on the phone again.
+
 ## Agentic optimization
 
 An agent can make your game faster and prove it did not change the game. Every run of a

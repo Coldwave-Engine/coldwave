@@ -28,6 +28,10 @@ list, and no exception is written, without the maintainers.
 | `zune-jpeg` 0.5 | `frost_assets` (feature `cook`: the tools, never a player) | Decodes the JPEG pictures a game's sprites and models name, once, when a tool imports them | Huffman and progressive scans, every subsampling, restart markers and the damaged files of the world are a decoder's life's work; ours would be a year behind on files that are met every day |
 | `flate2` 1 | `frost_cli` | Compresses an exported game with gzip to report and guard what a browser downloads | The number must be what a web host's gzip produces, so it has to be a real deflate encoder |
 | `wasmprinter` 0.258 | `frost_cli` (feature `dotnet`: the `frost` with C#, never a player) | Prints a game's Fusion module as WebAssembly's text for `frost fusion inspect --functions` and the editor's Fusion panel | A printer for every instruction WebAssembly has, SIMD's 128-bit ones among them, kept in step with the standard by the people who write its validator; printed from the module's own bytes, the text cannot differ from what ships |
+| `quinn-udp` 0.6 | `frost_remote` (feature `relay`: the relay, never a player) | Reads and writes the relay's one UDP socket many datagrams a call where the system has it (`recvmmsg`, 32 at a time on Linux, with GRO), one at a time where it has not | Batched receive, its control messages and each system's quirks are `unsafe` calls to the C library; this is the crate Quinn, a QUIC stack, runs on |
+| `chacha20poly1305` 0.11 | `frost_remote` (feature `relay`) | Encrypts and authenticates every packet between a client and a relay (ChaCha20-Poly1305) | Cryptography is never ours: a constant-time cipher and MAC, reviewed and tested against the RFC's vectors |
+| `x25519-dalek` 3 | `frost_remote` (feature `relay`) | The key exchange by which a client and a relay agree on a connection's keys, the game pinning the relay's public key | As above: curve arithmetic that is correct and constant-time is a specialist's work |
+| `blake3` 1.8 (`pure`) | `frost_remote` (feature `relay`) | Derives the relay's keys from its one secret, signs connect tokens, makes the challenge cookie and the key's fingerprint | One hash that is also a MAC and a key derivation function, in pure Rust with its `pure` feature |
 | Jolt Physics 5.7.0 (C++ source in `crates/frost_physics/jolt`, not a crate) | `frost_physics` (feature `3d`) | 3D rigid bodies: collision between boxes, spheres, capsules, cylinders, hulls and meshes, a solver with stacking and sleeping, continuous collision, joints, a character controller and wheeled vehicles, and a state it can save and put back | The same as for Box2D in 3D, harder: 110,000 lines that Horizon Forbidden West and Death Stranding 2 shipped on, with a build mode that gives the same bits on every machine |
 | Recast and Detour 1.6.0 (C++ source in `crates/frost_physics/recast`, not a crate) | `frost_physics` (feature `nav3d`) | Paths in a 3D game: Recast bakes a mesh of walkable polygons from triangles (slopes, steps, headroom, an agent's width), in tiles; Detour joins the tiles and finds a path over them, counted in polygons | A voxel rasteriser, region and contour builders, a triangulator and a mesh search, 19,522 lines that most shipped 3D engines carry; the maintainers chose it on 6 Dec 2026 |
 | Basis Universal's transcoder 1.16 (C++ source in `crates/frost_assets/basis`, not a crate) | `frost_assets` (feature `basis`) | Makes a KTX2 picture's ETC1S or UASTC levels into ASTC, BC7, ETC2 or RGBA as a game loads | Two compressed formats and four outputs, with tables of conversions worked out for each: 17,479 lines and the tables beside them |
@@ -564,6 +568,32 @@ is not measured.
   631 KB, 1.8% of the r488 `frost` with C# (34,436,720 bytes). The plain `frost` and every
   player are unchanged. It keeps a module's alignments as written, so an access Fusion
   proved inside the memory (`align=1`, "Checks proved away") reads as such.
+
+- **`quinn-udp`**, added 19 Dec 2026 as 0.6.3 (released 30 Sep 2026) to `frost_remote`
+  behind its `relay` feature, `default-features = false` (no `tracing`, no `log`), and
+  without `fast-apple-datapath`: on macOS it reads one datagram a call, with Apple's
+  public calls only. Licence MIT OR Apache-2.0. It pulls in `socket2` 0.6.7 (MIT OR
+  Apache-2.0, new to the lock) and `libc` (already ours); `cfg_aliases` builds it (already
+  ours). Measured 19 Dec 2026 on an Apple M4 Max in a scratch crate outside the repository
+  (deleted after), from an empty target folder: a clean release build 1.4 s at a load of
+  17, and 7.2 KB more in a release binary that sends and reads one datagram. No player and
+  no other build of `frost` has it. Its `unsafe` is its own (the `sendmsg`, `recvmsg` and
+  `recvmmsg` calls); ours stays `forbid`. What it changes, measured, is in
+  `docs/multiplayer.md`, "Through one relay".
+
+- **`chacha20poly1305`, `x25519-dalek` and `blake3`**, added 19 Dec 2026 to `frost_remote`
+  behind its `relay` feature only (the maintainers' decision of that day, with `blake3`
+  chosen over `blake2`): `chacha20poly1305` 0.11.0 (28 Jun 2026, Apache-2.0 OR MIT,
+  `default-features = false`), `x25519-dalek` 3.0.0 (6 Jul 2026, BSD-3-Clause,
+  `static_secrets` and `zeroize` only), `blake3` 1.8.9 (1 Dec 2026, CC0-1.0 OR Apache-2.0
+  OR Apache-2.0 WITH LLVM-exception, `pure` only: no C, no assembly; its `build.rs` runs
+  `cc` only without `pure`). Together they add 23 crates to the lock, all MIT, Apache-2.0,
+  BSD-3-Clause or CC0 among their choices; `cargo deny check licenses` passes. Measured on
+  an Apple M4 Max in scratch crates outside the repository (deleted after), clean release
+  builds: 3.5 s, 2.4 s and 2.3 s, and 21 KB, 23 KB and 24 KB more in a release binary.
+  Their `unsafe` is theirs (SIMD backends, constant-time selects); ours stays `forbid`.
+  The case for each, and the alternatives weighed, is `docs/design/net-relay-deps.md`;
+  what they cost the relay a datagram is `docs/multiplayer.md`, "Through one relay".
 
 ## Where each fork and copied source stands
 

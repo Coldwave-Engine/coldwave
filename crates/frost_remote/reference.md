@@ -406,7 +406,7 @@ build = 7
 backup = true
 # Whether the game's window shows its frame times: picture to picture and a frame's step
 # time (now, median and most of two seconds), steps and draw calls, and a line naming the
-# C#'s route, the graphics and the engine, in the top-right corner. For a build to measure
+# C#'s route, the graphics and the engine, at the bottom in the middle. For a build to measure
 # with, not one to ship (the export says so); never in a checksum or a picture the engine
 # takes. `--timings` on the command line does the same. Left out, false.
 timings = false

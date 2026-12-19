@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import format_datetime
 from pathlib import Path
 
 import nameless  # scripts/nameless.py: scripts/site puts scripts/ on the path
@@ -36,6 +38,7 @@ class Page:
     made: bool = False  # generated from the binary at build time, never written by hand
     language: str = ""  # a page about one language ("luau"): no "C# coming" on its samples
     layout: str = ""  # "wide": the front page's full-width column, no sidebar or contents
+    date: str = ""  # a post's day, YYYY-MM-DD: said on its card and in feed.xml
 
     @property
     def virtual(self):
@@ -122,6 +125,7 @@ class Site:
                                            child=n > 0, parent=entry["url"] if n else "",
                                            hand=entry.get("html") if n == 0 else None,
                                            layout=entry.get("layout", "") if n == 0 else "",
+                                           date=entry.get("date", "") if n == 0 else "",
                                            language=entry.get("language", ""), **common))
         self.folder_pages()
         self.by_url = {p.url: p for p in self.pages}
@@ -135,7 +139,9 @@ class Site:
         for p in self.pages:
             p.title = title_of(p.text) or p.url
             if not p.description:
-                p.description = first_sentence(p.text)
+                # a later part of a long page is described by what it holds, the page itself by its opening
+                held = [md.plain(h) for h in re.findall(r"^#{2,3}\s+(.+?)\s*$", "\n".join(md.prose_lines(p.text)), re.M)]
+                p.description = generated.holding(p.title, held) if p.child and held else first_sentence(p.text)
 
     def folder_pages(self):
         """Every folder in a page's address is a page too: /concepts lists the Concepts
@@ -170,6 +176,8 @@ class Site:
             for p, picture in zip(inside, pictures):
                 head = title_of(p.text) or p.url
                 about = p.description or first_sentence(p.text)
+                if p.date:
+                    about = f"{day(p.date)}. {about}"
                 key = len(self.door_pictures)
                 if picture:
                     self.door_pictures.append(picture)
@@ -560,9 +568,10 @@ class Site:
         pages = []
         for n, (url, text) in enumerate(made):
             p = Page(url=url, text=text, nav=entry.get("nav") if n == 0 else None, child=n > 0,
-                     parent=made[0][0] if n else "", description="Every error and warning code, linked to where it is explained.",
-                     **common)
+                     parent=made[0][0] if n else "", **common)
             p.title = title_of(text)
+            p.description = (f"{p.title}, each linked to where it is explained." if n else
+                             "Every error and warning code, linked to where it is explained.")
             _, p.headings = md.render(text, lambda url: None)
             pages.append(p)
         self.pages[at:at + 1] = pages
@@ -910,7 +919,22 @@ class Site:
                 self.problems.append(f"the demo {demo['name']}'s page has no three dots in its corner for the engine's mark")
                 continue
             (page.parent / "page.js").write_text(script)
-            page.write_text(text.replace(f"<script>{scripts[0]}</script>", '<script src="page.js"></script>'))
+            text = text.replace(f"<script>{scripts[0]}</script>", '<script src="page.js"></script>')
+            page.write_text(self.introduced(text, demo["path"], f"{demo['title']}: {demo['say']}", "home/" + demo["poster"]))
+
+    def introduced(self, text, path, about, picture):
+        """A game's own page (an export, which has only a title) with what a search engine and
+        a link's preview show of it: what it is in a sentence, and its poster."""
+        esc, base = template.esc, self.config.get("site_url", "").rstrip("/")
+        title = re.search(r"<title>(.*?)</title>", text)
+        said = [f'<meta name="description" content="{esc(about)}">',
+                f'<meta property="og:title" content="{title.group(1)} · {esc(self.config["title"])}">' if title else "",
+                f'<meta property="og:description" content="{esc(about)}">']
+        if base:
+            said += [f'<link rel="canonical" href="{esc(base)}/{esc(path)}/">',
+                     f'<meta property="og:image" content="{esc(base)}/{esc(picture)}">',
+                     '<meta name="twitter:card" content="summary_large_image">']
+        return text.replace("</title>", "</title>\n" + "\n".join(x for x in said if x), 1)
 
     def marked(self, script):
         """A demo page's script with the engine's mark in its corner in place of the three
@@ -1061,11 +1085,15 @@ class Site:
         write(out / "search.json", data + "\n")
         write(out / "search-index.js", "window.CW_SEARCH=" + data + ";\n")
         write(out / "llms.txt", self.llms())
+        if any(p.date for p in self.pages):
+            write(out / "feed.xml", self.feed())
         write(out / "llms-full.txt", self.llms_full())
         self.rename(out)
         # The games played in pages (`@@live:NAME@@`): each export as it is.
         for name in sorted(self.lives):
             shutil.copytree(self.root / "docs/site/live" / name, out / "live" / name)
+            d, page = self.demos()["live"][name], out / "live" / name / "index.html"
+            page.write_text(self.introduced(page.read_text(), f"live/{name}", d["about"], f"live/{name}/{d['poster']}"))
             found, _ = nameless.named([out / "live" / name], self.root)
             self.problems.extend(f"docs/site/live/{name}: {line}" for line in found)
         # The front page (docs/site/landing/README.md): it replaces / and brings home/ beside
@@ -1081,6 +1109,19 @@ class Site:
         used = generated.tokens(self.llms())
         if used > self.core_budget:
             self.problems.append(f"llms.txt: {used} tokens, over the core budget of {self.core_budget}")
+
+    def feed(self):
+        """feed.xml: the dated pages (the blog's posts), newest first, as RSS 2.0."""
+        base = self.config.get("site_url", "").rstrip("/")
+        name = self.config["title"]
+        items = "".join(
+            f"<item><title>{html.escape(p.title)}</title><link>{base}/{p.url}</link>"
+            f'<guid isPermaLink="true">{base}/{p.url}</guid>'
+            f"<pubDate>{format_datetime(datetime.fromisoformat(p.date).replace(tzinfo=timezone.utc))}</pubDate>"
+            f"<description>{html.escape(p.description)}</description></item>\n"
+            for p in sorted((p for p in self.pages if p.date), key=lambda p: p.date, reverse=True))
+        return (f'<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0"><channel><title>{html.escape(name)}: blog</title>'
+                f"<link>{base}/blog</link><description>Notes from the maintainers of {html.escape(name)}.</description>\n{items}</channel></rss>\n")
 
     def link(self, url):
         return f"{self.base}/{url}" if self.base else url
@@ -1098,7 +1139,11 @@ class Site:
                  f"({len(self.llms_full().encode()) / 1e6:.2f} MB).", ""]
         compact = {sec["title"] for sec in self.config["section"] if sec.get("llms") == "compact"}
         first_only = {sec["title"] for sec in self.config["section"] if sec.get("llms") == "first"}
+        # A section that is no help to an agent's task (the blog): not in the index at all.
+        left_out = {sec["title"] for sec in self.config["section"] if sec.get("llms") == "none"}
         for title, _, pages in self.nav():
+            if title in left_out:
+                continue
             lines += [f"## {title}", ""]
             if title in first_only and pages:
                 # A section whose first page lists the rest: that page alone.
@@ -1137,6 +1182,12 @@ class Site:
 # One issue of the engine's tracker as the sources name it, and several in a row.
 ISSUE = r"(?:\bissues?\s+#?\d+|(?<![\w&#/=])#\d{2,5}\b(?!\s*=))"
 ISSUES = rf"{ISSUE}(?:(?:,|\s+and)\s*{ISSUE})*"
+
+
+def day(date):
+    """2026-12-18 as it is said on a page: 18 December 2026."""
+    d = datetime.fromisoformat(date)
+    return f"{d.day} {d:%B %Y}"
 
 
 def public(text):

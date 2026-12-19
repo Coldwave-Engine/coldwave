@@ -135,7 +135,9 @@ fn doctor_says_what_is_ready_and_what_to_fix() {
     assert!(last.contains("to fix (") && last.ends_with("explains one"), "{said}");
     assert_eq!(code, Some(1));
     for line in lines.iter().filter(|line| !line.starts_with(' ')) {
-        let status = ["ok   ", "FIX  ", "warn ", "skip "].iter().any(|status| line.starts_with(status));
+        // A check's line opens with how it went; a part's with `part`: here, or what gets it.
+        let status =
+            ["ok   ", "FIX  ", "warn ", "skip ", "part "].iter().any(|status| line.starts_with(status));
         assert!(status || *line == *last, "{line}");
     }
     // Every check at once, each program stopped when slow: well under the time a person waits.

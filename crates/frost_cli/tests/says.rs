@@ -310,3 +310,96 @@ fn a_new_pong_without_git_has_a_baseline_and_names_both_unexpected_parts() {
     assert_eq!(serde_json::json!(all), answer["differs_all"]);
     let _ = fs::remove_dir_all(&folder);
 }
+
+/// Cinder committed in a repository of its own, then its jump made higher: the hero
+/// leaves the ground faster at step 154 and the whole run on the recorded input follows.
+fn cinder_with_a_higher_jump(test: &str) -> Option<PathBuf> {
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap().map(Result::unwrap) {
+            let path = entry.path();
+            if path.is_dir() {
+                copy(&path, &to.join(entry.file_name()));
+            } else {
+                fs::copy(&path, to.join(entry.file_name())).unwrap();
+            }
+        }
+    }
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let _ = fs::remove_dir_all(&folder);
+    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/platformer"), &folder);
+    if !git(&folder, &["init", "-q"]) {
+        println!("SKIPPED {test}: this machine has no git");
+        return None;
+    }
+    assert!(git(&folder, &["add", "-A"]) && git(&folder, &["commit", "-q", "-m", "cinder"]));
+    let main = folder.join("main.luau");
+    let script = fs::read_to_string(&main).unwrap();
+    let higher =
+        script.replace("local JUMP, RISE, FALL, MAX_FALL = 262,", "local JUMP, RISE, FALL, MAX_FALL = 300,");
+    assert_ne!(script, higher, "Cinder's jump is where this test changes it");
+    fs::write(&main, higher).unwrap();
+    Some(folder.join("game.toml"))
+}
+
+/// Everything a higher jump changes on Cinder's recorded run, from the hero's first
+/// higher step on: the hero, where it stands, what is drawn and made after it.
+const JUMP_SAYS: &[&str] = &[
+    "entities",
+    "Hero",
+    "Transform",
+    "state:main.luau",
+    "Sprite",
+    "random",
+    "Rect",
+    "Speck",
+    "Burst",
+    "Blend",
+    "Opacity",
+    "Shape",
+    "Game",
+    "Text",
+    "Ember",
+    "Crawler",
+    "Glow",
+    "Emitter.fired",
+    "Screen",
+    "Heart",
+    "Lantern",
+    "Platform",
+    "names",
+];
+
+#[test]
+fn a_higher_jump_that_moves_the_hero_lands_when_it_says_so_and_fails_when_it_does_not() {
+    let Some(game) = cinder_with_a_higher_jump("says_higher_jump") else { return };
+    let ask = |id: u32, says: Vec<&str>| serde_json::json!({"jsonrpc": "2.0", "id": id, "method": "change.test", "params": {"says": says}});
+    let unsaid: Vec<&str> = JUMP_SAYS.iter().copied().filter(|part| *part != "Transform").collect();
+    let replies = served(
+        "serve",
+        &game,
+        &[
+            ask(1, JUMP_SAYS.to_vec()),
+            ask(2, unsaid),
+            // A long engine sentence about the first unexpected part is answered whole,
+            // never refused as too large to page.
+            ask(3, vec!["Hero", "Transform", "Sprite", "state:main.luau", "entities"]),
+        ],
+    );
+    let said = &replies[0]["result"];
+    assert_eq!(said["passes"], true, "{}", replies[0]);
+    let transform = said["said"].as_array().unwrap().iter().find(|part| part["part"] == "Transform").unwrap();
+    assert_eq!(transform["first_differs"], 154, "{said}");
+
+    let unsaid = &replies[1]["result"];
+    assert_eq!(unsaid["passes"], false, "{}", replies[1]);
+    assert_eq!(
+        (&unsaid["differs"]["part"], &unsaid["differs"]["step"]),
+        (&serde_json::json!("Transform.y"), &serde_json::json!(154))
+    );
+
+    let narrow = &replies[2]["result"];
+    assert_eq!(narrow["passes"], false, "{}", replies[2]);
+    assert_eq!(narrow["differs_all"][0]["part"], "random", "{narrow}");
+    assert!(narrow["remaining"].as_u64().unwrap() > 0, "{narrow}");
+}

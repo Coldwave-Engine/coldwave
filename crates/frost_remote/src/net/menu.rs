@@ -7,12 +7,12 @@
 //! the game declares (not a player's own), and plays it with the others: the same world
 //! everywhere by construction, whatever each menu did.
 
-use std::net::SocketAddr;
+use std::net::{SocketAddr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
 use frost_core::{NetPhase, NetRequest, NetState};
 
-use super::link::{Condition, Link};
+use super::link::{refusal, Condition, Link};
 use super::peer::{playable, Hands, Net, Peer};
 use super::refused;
 use super::wire::{self, Message};
@@ -81,7 +81,13 @@ impl Net {
         self.link.flush();
         let mut buffer = [0_u8; 2048];
         while let Some((n, from)) = self.link.receive(&mut buffer) {
-            let Some(datagram) = wire::read(&buffer[..n]) else { continue };
+            let Some(datagram) = wire::read(&buffer[..n]) else {
+                // The host speaks another version: no answer of its would ever be read.
+                if let Some(theirs) = wire::other_version(&buffer[..n]).filter(|_| from == address) {
+                    return Err(refused("E0570", wire::version_problem(theirs)));
+                }
+                continue;
+            };
             match datagram.message {
                 Message::Welcome { peer, players, peers, token } => {
                     self.token = token;
@@ -91,15 +97,8 @@ impl Net {
                     self.peers = peers
                         .into_iter()
                         .filter(|(number, _)| *number != peer)
-                        .map(|(number, at)| Peer {
-                            number,
-                            address: if number == 0 { from } else { SocketAddr::V4(at) },
-                            acked: 0,
-                            played: 0,
-                            acks: Vec::new(),
-                            heard: Instant::now(),
-                            left: None,
-                            left_at: None,
+                        .map(|(number, at)| {
+                            Peer::new(number, if number == 0 { from } else { SocketAddr::V4(at) })
                         })
                         .collect();
                     let mut answering = self.link.answering();
@@ -120,6 +119,7 @@ impl Net {
                         "E0546" => "E0546",
                         "E0568" => "E0568",
                         "E0569" => "E0569",
+                        "E0570" => "E0570",
                         _ => "E0544",
                     };
                     return Err(refused(code, problem));
@@ -128,6 +128,60 @@ impl Net {
             }
         }
         Ok(false)
+    }
+}
+
+impl Net {
+    /// A peer asks to join: the host takes it while a player is free and the game has not
+    /// begun, and refuses other files (`E0541`) and a game under way (`E0546`).
+    pub(super) fn hello(&mut self, session: &Session, from: SocketAddr, files: u64, token: u64) {
+        if !self.host {
+            return;
+        }
+        let refuse = |net: &mut Self, code: &str, problem: String| {
+            let message = Message::Refuse { code: code.to_owned(), problem };
+            net.link.send(from, wire::write(net.session, 0, &message));
+        };
+        if files != self.files {
+            return refuse(self, "E0541", refusal::OTHER_FILES.to_owned());
+        }
+        if !self.peers.iter().any(|peer| peer.address == from) {
+            if self.rollback.is_some() {
+                return self.late_hello(session, from, token);
+            }
+            if self.full() {
+                return refuse(self, "E0546", refusal::BEGUN.to_owned());
+            }
+            let number = self.peers.len() as u8 + 1;
+            self.peers.push(Peer::new(number, from));
+            if let Some(token) = self.tokens.get_mut(usize::from(number)) {
+                *token = super::join::draw();
+            }
+            self.link.answering().known.push(from);
+        }
+        if self.full() {
+            // No one more before the game begins; once it has, an open seat takes a joiner.
+            if self.rollback.is_none() {
+                self.link.answering().closed = true;
+            }
+            let host = SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, 0);
+            let mut everyone = vec![(0, host)];
+            everyone.extend(self.peers.iter().filter_map(|peer| match peer.address {
+                SocketAddr::V4(at) => Some((peer.number, at)),
+                SocketAddr::V6(_) => None,
+            }));
+            for peer in &self.peers {
+                let token = self.tokens.get(usize::from(peer.number)).copied().unwrap_or(0);
+                let message = Message::Welcome {
+                    peer: peer.number,
+                    players: self.players,
+                    peers: everyone.clone(),
+                    token,
+                };
+                self.link.send(peer.address, wire::write(self.session, 0, &message));
+            }
+            self.link.flush();
+        }
     }
 }
 

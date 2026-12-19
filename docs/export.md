@@ -967,7 +967,11 @@ adb logcat -s frost_player
 A desktop export takes it the same way (`DIR/NAME --measure`). Nothing is measured or kept
 without it.
 
-On the screen as a person plays: export with `--timings`; the top-right corner shows picture-to-picture and step times (now, median, most), steps, draw calls and the build's route, graphics and engine, never in a checksum or a taken picture.
+The whole run's lines end with one line a stage (`  stage scripts 0.81 ms median, 1.20 p99,
+3.02 worst`). `scripts/phone-bench GAME.toml` does all of this for every phone plugged in
+and writes one report ([Profiling, "On a phone"](guide/guides/profiling.md#on-a-phone)).
+
+On the screen as a person plays: export with `--timings`; the bottom of the screen, in the middle, shows picture-to-picture and step times (now, median, most), steps, draw calls and the build's route, graphics and engine, never in a checksum or a taken picture. A build that has the timings but was not exported with them (a download's players have every part) shows them when started with `--timings`, given as `--measure` is above.
 
 ## Crash symbols
 

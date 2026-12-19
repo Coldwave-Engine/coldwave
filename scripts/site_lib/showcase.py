@@ -1,6 +1,6 @@
 """The Showcase's cards, made from docs/site/showcase.toml, the one table behind them: each
-group's cards (`@@showcase:GROUP@@`: the richest films, the lead and more films large, the
-rest small), the
+group's cards (`@@showcase:GROUP@@`: a line that counts which run live and which are films,
+then the richest films, the lead and more films large, the rest small), the
 filters with their counts (`@@showcase:filters@@`, which sort the groups placed after
 them), and the same items as lines of the page's Markdown twin.
 
@@ -69,6 +69,17 @@ def media_of(item):
 def quiet(item):
     """A film with no sound has no sound button in the player; one with sound opens muted."""
     return "" if item.get("sound") else ' data-sound="none"'
+
+
+def kinds(items):
+    """What a group's cards are, counted from their `kind`: which run live as games and which
+    are films or pictures, so no reader takes a film for the engine running in the page."""
+    count = lambda *kinds: sum(i["kind"] in kinds for i in items)
+    said = ((count("play"), "plays live in this page", "play live in this page"),
+            (count("link"), "plays live on another page", "play live on other pages"),
+            (count("film", "split"), "film", "films"),
+            (count("picture", "compare", "terminal"), "picture", "pictures"))
+    return "In this group: " + ", ".join(f"{n} {one if n == 1 else many}" for n, one, many in said if n) + "."
 
 
 def tags(item):
@@ -237,7 +248,9 @@ class Cards:
         if not items:
             return ""
         filtered = " sc-filtered" if name in FILTERED else ""
-        cards = f'<ul class="sc-grid {GROUPS[name]}{filtered}" id="sc-{name}" data-group="{name}">{"".join(self.card(i) for i in items)}</ul>'
+        # the count's source is its cards' own sources
+        cards = (f'<p class="sc-note" data-src="{" ".join(dict.fromkeys(i["src"] for i in items))}">{kinds(items)}</p>'
+                 f'<ul class="sc-grid {GROUPS[name]}{filtered}" id="sc-{name}" data-group="{name}">{"".join(self.card(i) for i in items)}</ul>')
         if GROUPS[name] != "sc-small":
             return cards
         return (cards + f'<div class="sc-all-of" hidden><button type="button" class="sc-show" aria-expanded="false" '
@@ -275,7 +288,7 @@ def html(site, which, p):
 def text(site, which):
     """The same items in the Markdown twin: a line each."""
     items = [i for i in data(site)["item"] if i.get("group") == which]
-    lines = []
+    lines = [kinds(items), ""] if items else []
     for i in items:
         title, line = i.get("title"), i.get("line", "")
         if i["kind"] == "play":

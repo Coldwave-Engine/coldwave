@@ -43,14 +43,20 @@ fn revision_of(engine: &str) -> Option<usize> {
 
 /// The entries added after `revision`, newest first.
 fn since(revision: usize) -> &'static str {
-    let newer = self::revision().saturating_sub(revision);
-    let mut starts = CHANGES.match_indices("\n- **").map(|(at, _)| at + 1);
-    let Some(first) = starts.next() else { return "" };
+    added(CHANGES, revision).1
+}
+
+/// The entries of `text`, a CHANGES.md, added after `revision`, newest first, and how
+/// many there are: what `frost update` prints of the release it brought.
+pub(crate) fn added(text: &str, revision: usize) -> (usize, &str) {
+    let newer = text.lines().filter(|line| line.starts_with(ENTRY)).count().saturating_sub(revision);
+    let mut starts = text.match_indices("\n- **").map(|(at, _)| at + 1);
+    let Some(first) = starts.next() else { return (0, "") };
     let end = match newer {
         0 => first,
-        _ => starts.nth(newer - 1).unwrap_or(CHANGES.len()),
+        _ => starts.nth(newer - 1).unwrap_or(text.len()),
     };
-    &CHANGES[first..end]
+    (newer, &text[first..end])
 }
 
 /// What to say after a checksum that no longer holds: whether the engine is the one

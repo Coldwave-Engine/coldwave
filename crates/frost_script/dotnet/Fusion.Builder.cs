@@ -59,10 +59,17 @@ public sealed partial class Fusion
             case ("Append", 1) when IsText(given[0].Type) || Number(given[0].Type) != null:
                 var pieces = new List<IOperation>();
                 Pieces(given[0], pieces);
-                var worked = new List<string>();
+                var worked = new List<string> { $"(let {line} {held} {kind} {Expression(builder)})" };
                 var added = new List<string>();
                 foreach (IOperation piece in pieces)
                 {
+                    // A text written in the code goes in from the module's own bytes
+                    // (`emit/append.rs`): no text is made of it to be copied again.
+                    if (piece.ConstantValue is { HasValue: true, Value: string written })
+                    {
+                        added.Add($"(do {line} (list.addall (local {held}) {Text(written)}))");
+                        continue;
+                    }
                     string text = Temp("text");
                     if (piece.Type?.SpecialType == SpecialType.System_Char)
                     {
@@ -70,23 +77,25 @@ public sealed partial class Fusion
                         added.Add($"(do {line} (list.add (local {held}) (local {text})))");
                         continue;
                     }
-                    // A whole number's digits go straight into the builder (`Text.cs`,
-                    // `AppendWhole`): the characters its text has, and no text made.
+                    // A whole number's digits go straight into the builder: the characters
+                    // its text has, and no text made. A `ulong`'s are added at once
+                    // (`list.addall`, `emit/append.rs`); the others are one, after their
+                    // minus (`Text.cs`, `AppendWhole`).
                     if (piece.Type is not INamedTypeSymbol { TypeKind: TypeKind.Enum } && Number(piece.Type) is "i32" or "u32" or "i64" or "u64")
                     {
                         string of = Number(piece.Type)!;
-                        string how = of switch { "i32" => "appendint", "u32" => "appenduint", "i64" => "appendlong", _ => "appendulong" };
+                        string how = of switch { "i32" => "call frost.text.appendint", "u32" => "call frost.text.appenduint", "i64" => "call frost.text.appendlong", _ => "list.addall" };
                         worked.Add($"(let {line} {text} {of} {Expression(piece)})");
-                        added.Add($"(do {line} (call frost.text.{how} (local {held}) (local {text})))");
+                        added.Add($"(do {line} ({how} (local {held}) (local {text})))");
                         continue;
                     }
                     worked.Add($"(let {line} {text} str {AsText(piece)})");
                     string add = $"(do {line} (list.addall (local {held}) (local {text})))";
-                    // A text written in the code, or a number's, is never none.
-                    bool some = piece.ConstantValue is { HasValue: true, Value: string } || !IsText(piece.Type);
+                    // A number's text is never none.
+                    bool some = !IsText(piece.Type);
                     added.Add(some ? add : $"(if {line} (isnull (local {text})) () ({add}))");
                 }
-                return $"(seq {kind} ((let {line} {held} {kind} {Expression(builder)}) {string.Join(" ", worked)} {StopIf($"(isnull (local {held}))")} {string.Join(" ", added)}) (local {held}))";
+                return $"(seq {kind} ({string.Join(" ", worked)} {StopIf($"(isnull (local {held}))")} {string.Join(" ", added)}) (local {held}))";
             case ("Clear", 0):
                 return $"(seq {kind} ((let {line} {held} {kind} (nonnull {Expression(builder)})) (do {line} (list.clear (local {held})))) (local {held}))";
             // What it holds, copied once from its array into a text.

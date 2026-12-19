@@ -36,6 +36,7 @@ mod new;
 mod next;
 mod over;
 mod pack;
+mod parts;
 mod pictures;
 mod play;
 mod players;
@@ -43,6 +44,7 @@ mod profile;
 mod profile_verdict;
 mod projects;
 mod proof;
+mod recordings;
 mod reference;
 mod restore;
 mod run;
@@ -55,6 +57,7 @@ mod skills;
 mod test;
 mod types;
 mod unit_tests;
+mod update;
 mod web_dev;
 mod web_socket;
 mod worked;
@@ -81,6 +84,10 @@ pub(crate) fn built_with() -> String {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // A plain frost with the part `csharp` gives the command to that part's frost.
+    if let Some(status) = parts::hand_over(&args) {
+        return status;
+    }
     // The protocol's change.test is the same test as `frost test --says`.
     frost_remote::serve_change_test(says::over_protocol);
     // The protocol's doctor is the same checks as `frost doctor --json`.
@@ -195,6 +202,28 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Some(verb @ ("install" | "remove"))
+            if verb == "install" || args.get(1).is_some_and(|name| parts::named(name).is_some()) =>
+        {
+            let done = match verb {
+                "install" => parts::install(&args[1..]),
+                _ => parts::remove(&args[1..]),
+            };
+            match done {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("frost {verb}: {error}");
+                    ExitCode::from(2)
+                }
+            }
+        }
+        Some("update") => match update::update(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("frost update: {error}");
+                ExitCode::from(2)
+            }
+        },
         Some("pack") => match pack::pack(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
@@ -231,6 +260,21 @@ fn main() -> ExitCode {
                     ExitCode::from(2)
                 }
             }
+        }
+        #[cfg(feature = "relay")]
+        Some("relay") => match frost_remote::relay(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("frost relay: {error}");
+                ExitCode::from(2)
+            }
+        },
+        #[cfg(not(feature = "relay"))]
+        Some("relay") => {
+            eprintln!(
+                "frost relay: this frost is built without the relay: `cargo build --release -p frost_cli --features relay` makes one that has it."
+            );
+            ExitCode::from(2)
         }
         Some("changes") => match changes::changes(&args[1..]) {
             Ok(()) => ExitCode::SUCCESS,
