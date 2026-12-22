@@ -15,7 +15,8 @@ impl Drop for Dev {
     }
 }
 
-/// `frost dev --web` on a copy of the C# web fixture, and the copy's folder.
+/// `frost dev --web` on a copy of the C# web fixture, and the copy's folder; what it says of
+/// itself (standard error) is in `said.txt` beside the copy.
 fn started(name: &str) -> (Dev, BufReader<std::process::ChildStdout>, PathBuf) {
     let folder = scratch(name);
     let project = folder.join("project");
@@ -29,7 +30,7 @@ fn started(name: &str) -> (Dev, BufReader<std::process::ChildStdout>, PathBuf) {
         .env_remove("FROST_CSHARP_WEB")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(fs::File::create(folder.join("said.txt")).unwrap())
         .spawn()
         .unwrap();
     let printed = BufReader::new(dev.stdout.take().unwrap());
@@ -138,6 +139,10 @@ fn a_csharp_script_saved_under_frost_dev_web_is_swapped_into_the_playing_tab_as_
         "the page was never loaded again: {}",
         seen.join("\n")
     );
+
+    // The game's script was compiled ahead of the save, to warm the compiler, as a save is.
+    let said = fs::read_to_string(project.with_file_name("said.txt")).unwrap();
+    assert!(!said.contains("warming the C# compiler"), "{said}");
 
     // The desktop: the recording to step 120 (it holds `right` from step 101), then nothing,
     // as the tab's keys were, with the saved code swapped in before step 121.

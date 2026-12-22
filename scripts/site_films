@@ -7,13 +7,14 @@ cwebp).
 
 docs/site/films.toml says what each one is: the game, the stretch of its run, the size it
 is drawn at, what the copy of the game it is drawn from changes (a heading or a panel
-hidden, no recorded input), and the files made from it. With no NAME every film is made;
+hidden, a line of a script, no recorded input), and the files made from it. With no NAME every film is made;
 --list prints them. docs/site/MEDIA.md is the record of what made each file the site shows.
 Needs ffmpeg with libx264, and cwebp for WebP pictures.
 
 Each film is the game's own camera (`game = true`), eight moments a frame (motion blur),
 drawn by `frost film` into one MP4 at the entry's size, from which every size the site
-shows is encoded. A film whose entry changes nothing is drawn from the game where it
+shows is encoded. An entry with `cameras` is filmed from that file's cameras and cuts
+instead (docs/film.md), for a game whose own camera stands still. A film whose entry changes nothing is drawn from the game where it
 stands, held to its recording's checksum. One that does is drawn from a copy of the game's
 folder in --work, with film.luau (written here from the entry) added to its scripts and its
 `replay` left out, since a copy that hides a heading is another run. The engine draws every
@@ -72,7 +73,7 @@ def film_script(f):
 def prepare(name, f, work):
     """The game to draw: the game itself, or a copy with the film's changes."""
     game = ROOT / f["game"]
-    changes = any(k in f for k in ("hide", "blank", "no_recording"))
+    changes = any(k in f for k in ("hide", "blank", "change", "no_recording"))
     if not changes:
         return game
     copy = work / f"game-{name}"
@@ -87,6 +88,12 @@ def prepare(name, f, work):
         text, n = re.subn(r'^(scene = .*)$', r'\1\nscripts = ["film.luau"]', text, count=1, flags=re.M)
     if not n:
         sys.exit(f"scripts/site_films: {f['game']} has no one-line `scripts = [...]` or `scene` to add film.luau to")
+    if "change" in f:
+        script, was = copy / f["change"]["file"], f["change"]["was"]
+        lines = script.read_text()
+        if lines.count(was) != 1:
+            sys.exit(f"scripts/site_films: {script.name} of {f['game']} does not have `{was}` once")
+        script.write_text(lines.replace(was, f["change"]["now"]))
     if f.get("no_recording"):
         text = re.sub(r'^recording = .*$', "", text, flags=re.M)
     # Another run: its checksum is not the recording's, so it is held to none.
@@ -109,12 +116,19 @@ def draw(name, f, work):
     game = prepare(name, f, work)
     every = f.get("every", 2)
     cameras = out / "cameras.toml"
+    if "cameras" in f:
+        # The entry's own cameras and cuts, as `frost film` reads them.
+        blur = [a for key in ("shutter", "angle") if key in f for a in (f"--{key}", f[key])]
+        said = run([args.frost, "film", game, "--cameras", ROOT / f["cameras"], "--out", out, "--size", f["size"],
+                    "--fps", 60 // every, *blur], cwd=ROOT)
+        print(f"{name}: {' '.join(l for l in said.splitlines() if 'checksum' in l)}")
+        return made
     if first == last:
         cameras.write_text("[camera.play]\ngame = true\n")
         run([args.frost, "film", game, "--cameras", cameras, "--out", out, "--size", f["size"], "--still", first], cwd=ROOT)
         return made
     # Frame k shows the run up to step first + k * every, as `frost run --frames` drew it.
-    cut = f'[[cut]]\ncamera = "play"\nsteps = [{max(first - every, 0)}, {last}]\n'
+    cut = f'[[cut]]\ncamera = "play"\nsteps = [{max(first - every, 0)}, {last}]\nrate = {f.get("rate", 1)}\n'
     cameras.write_text("[camera.play]\ngame = true\n\n" + cut)
     said = run([args.frost, "film", game, "--cameras", cameras, "--out", out, "--size", f["size"],
                 "--fps", 60 // every], cwd=ROOT)
@@ -161,6 +175,10 @@ def encode(films, e, crop, src=None):
               "-movflags", "+faststart", "-an"]
     ins = [a for film in films for a in ("-i", film)]
     vf = (f"hstack=inputs={len(films)}," if len(films) > 1 else "") + video_filter(e, crop, None if len(films) > 1 else src)
+    # The colours a player reads a film of this size by, and said so in the file. Left alone,
+    # ffmpeg uses the rule for small pictures, and a player shows each colour a little off.
+    vf += (",scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+           ",setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709")
     run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", vf, *common, out])
     print(f"  {e['out']}: {out.stat().st_size / 1e6:.2f} MB")
 

@@ -64,6 +64,8 @@ pub mod pattern;
 pub mod picture;
 pub mod rig;
 pub mod scatter;
+#[cfg(feature = "cook")]
+pub mod shape;
 mod texture;
 
 pub use atlas::Atlas;
@@ -77,7 +79,9 @@ pub use scatter::Scatter;
 /// file itself, or one inside it or named by it), `E0537` a packed buffer view that does not
 /// unpack, `E0538` a KTX2 picture that cannot be read, `E0539` a KTX2 picture where the game
 /// asks for a plain one and there is none, `E0595` a cooked file whose source is not there,
-/// and `E0526` the rest.
+/// `E0609` a model's rig file that is wrong or whose library cannot give it clips, `E0610` a
+/// shape file's line that is wrong, `E0611` a name in one that is not there, `E0612` a shape
+/// that makes no surface or too many cells, and `E0526` the rest.
 pub fn refusal_code(reason: &str) -> &'static str {
     if reason.starts_with(atlas::TOO_LARGE) {
         "E0530"
@@ -89,6 +93,14 @@ pub fn refusal_code(reason: &str) -> &'static str {
         "E0534"
     } else if reason.contains(MESHOPT_REFUSED) {
         "E0537"
+    } else if reason.starts_with(RIG_REFUSED) {
+        "E0609"
+    } else if reason.starts_with(SHAPE_LINE) {
+        "E0610"
+    } else if reason.starts_with(SHAPE_NAMES) {
+        "E0611"
+    } else if reason.starts_with(SHAPE_MAKES) {
+        "E0612"
     } else if reason.contains(KTX2_ONLY) {
         "E0539"
     } else if reason.contains(KTX2_REFUSED) {
@@ -99,6 +111,32 @@ pub fn refusal_code(reason: &str) -> &'static str {
         "E0526"
     }
 }
+
+/// How a shape file's name ends: text the cook makes a model of (`shape.rs`).
+pub const SHAPE_END: &str = ".shape.toml";
+
+/// Whether a file of this name is a shape.
+pub fn is_shape(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(SHAPE_END)
+}
+
+/// Whether a file of this name is what a model is cooked from: a glTF file or a shape.
+pub fn is_model(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(SHAPE_END)
+}
+
+/// How every refusal of a model's rig file begins (`E0609`), before the file's name
+/// (`rig/file.rs`).
+pub const RIG_REFUSED: &str = "the rig file ";
+
+/// How the refusal of a shape file's line begins (`E0610`), before the line's number
+/// (`shape/text.rs`): what is wrong there and what to write.
+pub const SHAPE_LINE: &str = "the shape's line ";
+/// How the refusal of a name a shape file says and has not begins (`E0611`).
+pub const SHAPE_NAMES: &str = "the shape names ";
+/// How the refusal of a shape with no surface, too fine or too far out to mesh, begins (`E0612`).
+pub const SHAPE_MAKES: &str = "the shape makes ";
 
 /// How the refusal of a cooked file with no source begins (`E0595`): a game that holds
 /// only what a cook made (`NAME.vsct`, `.vgrd`, `.vmsh`, `.vatl`) plays, and cannot be
@@ -138,8 +176,8 @@ pub const JPEG_REFUSED: &str = "is a JPEG file ";
 pub use cache::{Cache, Since};
 #[cfg(feature = "cook")]
 pub use cook::{
-    cook, cook_beside, cook_listed, cook_uncached, cook_uncached_listed, in_blocks, profile_in_blocks,
-    profile_with, Cooked,
+    cook, cook_beside, cook_kept, cook_listed, cook_uncached, cook_uncached_listed, in_blocks,
+    profile_in_blocks, profile_with, profile_with_levels, Cooked,
 };
 #[cfg(feature = "cook")]
 pub use importer::Importer;
@@ -147,9 +185,10 @@ pub use importer::Importer;
 pub use key::Key;
 pub use mesh::{Extra, Model, Shared};
 pub use texture::level_size;
+pub use texture::levels;
 #[cfg(feature = "cook")]
 pub use texture::most_for;
-pub use texture::Texture;
+pub use texture::{Head, Texture};
 
 /// How the reason starts when the cook refuses a model one part of which has no triangle
 /// with area left (`E0527` at the command line).

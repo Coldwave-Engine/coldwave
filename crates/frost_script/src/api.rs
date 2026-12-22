@@ -69,6 +69,8 @@ impl std::hash::Hasher for QuickHasher {
 pub(crate) struct Context {
     /// The world, present only while a step runs.
     pub(crate) world: Option<World>,
+    /// Whether it is lent to be looked at and not to be written in, as a pilot has it.
+    pub(crate) looks: bool,
     /// The last completed whole step, supplied by the session, never hashed state: none
     /// when the session did not keep it, because no script's source names `checksum`.
     pub(crate) checksum: Option<u64>,
@@ -90,6 +92,9 @@ pub(crate) struct Context {
     /// What scripts asked to be heard and the host has not handed on yet.
     pub(crate) sounds: Vec<SoundRequest>,
     pub(crate) sound_id: u64,
+    /// Whether the game turned its haptics off (`haptic.on(false)`): one switch for the
+    /// scripts of both languages, never the world's.
+    pub(crate) haptics_off: Rc<Cell<bool>>,
     /// The libraries a script can take in with `library`: each name with its source text.
     pub(crate) libraries: Vec<(String, String)>,
     /// The data files a script can read with `data`: each name with its values.
@@ -164,6 +169,7 @@ impl Context {
         let map = InputMap::new();
         Self {
             world: None,
+            looks: false,
             checksum: None,
             frame: InputFrame::new(0, &map),
             before: InputFrame::new(0, &map),
@@ -174,6 +180,7 @@ impl Context {
             last: Cell::new(None),
             sounds: Vec::new(),
             sound_id: 0,
+            haptics_off: Rc::default(),
             libraries: Vec::new(),
             data: Vec::new(),
             scene: None,
@@ -254,7 +261,11 @@ impl Context {
         self.world.as_ref().ok_or_else(outside_step)
     }
 
+    /// The one way a call has to write in the world.
     pub(crate) fn world_mut(&mut self) -> Result<&mut World> {
+        if self.looks {
+            return Err(mlua::Error::runtime("a pilot writes nothing in the game's world."));
+        }
         self.world.as_mut().ok_or_else(outside_step)
     }
 
@@ -818,7 +829,8 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>
     let print = lua.create_function(move |lua, values: Variadic<LuaValue>| {
         let words = values.iter().map(|value| tostring.call::<String>(value)).collect::<Result<Vec<_>>>()?;
         let line = words.join("\t");
-        if let Some(printed) = &mut ctx.borrow_mut().printed {
+        let ctx = &mut *ctx.borrow_mut();
+        if let Some(printed) = &mut ctx.printed {
             // The Luau function that called `print`: the nearest one up the stack, past
             // a `pcall` or the like that `print` was handed to.
             let place = (1..8).find_map(|level| {
@@ -828,6 +840,9 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>
                 })?
             });
             let (file, at) = place.unwrap_or_default();
+            if ctx.looks && printed.len() == crate::Pilot::PRINTED {
+                printed.remove(0);
+            }
             printed.push(crate::prints::Printed { file, line: at, text: line.clone() });
         }
         crate::prints::print_line(&line);
@@ -947,19 +962,7 @@ fn install_random(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>) ->
         let mut ctx = ctx.borrow_mut();
         // While the world keeps its writers, the line that draws is kept as one (`drawing`).
         ctx.sign(lua);
-        let rng = ctx.world_mut()?.drawing();
-        let (low, high) = match (first, second) {
-            (None, _) => return Ok(f64::from(rng.next_f32())),
-            (Some(high), None) => (1.0, high),
-            (Some(low), Some(high)) => (low, high),
-        };
-        let span = high - low + 1.0;
-        if low.fract() != 0.0 || high.fract() != 0.0 || !(1.0..=f64::from(u32::MAX)).contains(&span) {
-            return Err(mlua::Error::runtime(
-                "math.random(m, n) needs whole numbers with m <= n. Call math.random() for a number from 0 to 1.",
-            ));
-        }
-        Ok(low + f64::from(rng.below(span as u32)))
+        crate::math::drawn(ctx.world_mut()?.drawing(), first, second)
     })?;
     let math: Table = globals.raw_get("math")?;
     math.raw_set("random", random)?;

@@ -1,0 +1,8 @@
+# Pines over the land, placed by the cook cell by cell, each with two lower levels beside
+# it and leaning in the wind by the game's `tree` material.
+ground = "land.ground.toml"
+seed = 7
+cell = 32
+kinds = [
+    { model = "pine.gltf", density = 0.25, scale = [0.8, 1.4], sink = 0.03, tilt = 0.15, material = "tree" },
+]

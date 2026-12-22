@@ -18,7 +18,7 @@ as such and never counted as a valid time. Each row is measured `--repeat` times
 spread is (most - least) / median of those, the number a limit must leave room for.
 
 3D. The rows `draw3d_NAME` measure the 3D reference scenes (stress/street, stress/knights,
-stress/built, stress/lamps, stress/avenue, stress/specks: `SCENES3D`) as the 2D rows `draw2d_*` measure a frame of sprites, so the
+stress/built, stress/lamps, stress/avenue, stress/specks, stress/woods: `SCENES3D`) as the 2D rows `draw2d_*` measure a frame of sprites, so the
 numbers compare: `frost bench --draw` of 660 frames less 60, over 600, in instructions
 (the step's work is in it, as in 2D; `_step` is the step alone, `frost run` of 660 steps
 less 60, so the frame less the step is the draw), with the frame's draw calls and
@@ -759,7 +759,8 @@ SCENES3D = [("street", "stress/street", "houses of a few models many times over,
             ("built", "stress/built", "meshes a script made, one rewritten every step, six fires of 3D particles, a sun's shadows"),
             ("lamps", "stress/lamps", "houses to the far plane under a sun in four cascades, two lamps and a spot in the atlas, a cart past one lamp"),
             ("avenue", "stress/avenue", "a long street of 200 lamps at dusk, far more than the 16 strongest, the physical sky's sun casting shadows, AO, MSAA 4"),
-            ("specks", "stress/specks", "10,000 3D specks alive: smoke of a sheet fading before the floor and walls, dust and sparks, farthest first")]
+            ("specks", "stress/specks", "10,000 3D specks alive: smoke of a sheet fading before the floor and walls, dust and sparks, farthest first"),
+            ("woods", "stress/woods", "four kilometres of land with 125,000 trees of three levels and 130,000 ferns scattered, the physical sky's sun in four cascades to 600 m, taa, at 1080p")]
 STARTS = [("empty", "fixtures/empty/scene.toml"), ("platformer", "fixtures/platformer/game.toml"), ("embers", "fixtures/embers/game.toml")]
 KERNELS = re.findall(r'"([^"]+)\.cs"', (ROOT / "benches/fusion/game.toml").read_text()) if (ROOT / "benches/fusion/game.toml").is_file() else []
 

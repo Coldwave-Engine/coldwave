@@ -99,6 +99,7 @@ pub(super) fn split(text: &str) -> Vec<Entry> {
                         "music.resume",
                         "music.volume",
                     ],
+                    ("scripts", "haptics") => &["haptic.play", "haptic.on"],
                     ("scripts", "input") => &["input.get", "input.held"],
                     ("scripts", "scenes") => &["scene.load", "scene.name", "on_scene"],
                     ("scripts", "libraries") => &["library"],

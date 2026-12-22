@@ -400,6 +400,12 @@ impl Gfx {
     /// `Gfx::rewrite` does: into its buffers while they have room, else into larger ones.
     pub fn rewrite(&mut self, mesh: &mut Mesh, data: &MeshData) -> Result<(), GfxError> {
         self.runner.forget_shadows();
+        self.rewrite_unshadowed(mesh, data)
+    }
+
+    /// [`Gfx::rewrite`] for a mesh no shadow map holds, one drawn with the specks alone (a
+    /// ribbon's): what the shadow maps keep is kept.
+    pub fn rewrite_unshadowed(&mut self, mesh: &mut Mesh, data: &MeshData) -> Result<(), GfxError> {
         crate::batch::check_rewrite(
             data,
             mesh.levels.len(),
@@ -917,6 +923,9 @@ impl Gfx {
 }
 #[path = "browser_images.rs"]
 mod images;
+#[path = "browser_pour.rs"]
+mod pour;
+pub use pour::Pouring;
 #[path = "browser_recipe.rs"]
 mod recipe;
 #[path = "browser_words.rs"]

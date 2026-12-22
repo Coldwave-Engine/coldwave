@@ -41,7 +41,7 @@ A game that plays on your desktop ([Your first game](first-game.md)); for an iPh
   `frost export web` does.
 - The six phone players, each with its symbol table (which the export keeps beside the
   app and strips from it), make the download 65.6 MB larger, 25.8 MB packed with gzip
-  (measured 6 Dec 2026, macOS arm64).
+  (measured 6 Dec 2026, macOS arm64, before the first release; not taken again since).
 
 ## The web, and C# on it
 
@@ -1044,8 +1044,8 @@ The phone tests, and what each holds:
 
 | Command | Needs | Holds |
 | --- | --- | --- |
-| `FROST_IOS_TESTS=1 cargo test -p frost_cli --test mobile` | Xcode | `fixtures/2d` and the car (`fixtures/wheels`, 3D with Jolt) in a simulator it makes and deletes: `frost run`'s checksum at the held step, the game on screen |
-| `FROST_ANDROID_TESTS=1 FROST_ANDROID_AVD=NAME` | An arm64 emulator, which it starts with no window and stops at its end (`ANDROID_SERIAL` names a running device to use instead) | The same, and taps the screen (`adb shell input`) to hold the finger slots of `fixtures/fingers` to where the finger was; also presses Back ([Back](#back)) |
+| `FROST_IOS_TESTS=1 cargo test -p frost_cli --test mobile` | Xcode | `fixtures/2d` and the car (`fixtures/wheels`, 3D with Jolt) in a simulator it makes and deletes: `frost run`'s checksum at the held step, the game on screen. And `fixtures/haptics`: all six haptics are asked of UIKit on the way to the held step, and the app plays on |
+| `FROST_ANDROID_TESTS=1 FROST_ANDROID_AVD=NAME` | An arm64 emulator, which it starts with no window and stops at its end (`ANDROID_SERIAL` names a running device to use instead) | The same, and taps the screen (`adb shell input`) to hold the finger slots of `fixtures/fingers` to where the finger was; also presses Back ([Back](#back)). And `fixtures/haptics`: all six haptics are among the vibrations the system lists |
 | `FROST_ANDROID_APK_TESTS=1 cargo test -p frost_cli --test mobile an_exported_apk` | The SDK and the NDK, no emulator | Holds the apks of `fixtures/2d`, the car and `fixtures/back` to what Google Play asks ([details](#the-apk-test)) |
 
 > **Limit.** iOS has no touch test: nothing touches a simulator's screen without opening

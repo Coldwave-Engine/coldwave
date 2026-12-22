@@ -38,6 +38,11 @@ addToLibrary({
     var page = Module["page"] || globalThis["frost"];
     return page && page["save"] ? (page["save"](UTF8ToString(slot, length), at >>> 0, count) ? 1 : 0) : 1;
   },
+  // One buzz in the hand: which of the six kinds.
+  seam_haptic: function (kind) {
+    var page = Module["page"] || globalThis["frost"];
+    if (page && page["haptic"]) page["haptic"](kind);
+  },
   // The program has ended.
   seam_stopped: function () {
     var page = Module["page"] || globalThis["frost"];

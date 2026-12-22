@@ -4,6 +4,19 @@ use frost_gfx::{graph::Graph, Batch, Camera, Color, Gfx, GfxError, SkyView};
 
 #[test]
 fn cloud_volume_night_and_twilight_fragments_follow_the_cpu_twin() {
+    fragments_follow_the_cpu_twin(&[]);
+}
+
+/// The soft form's too, at a coverage that fills the frame with rims and bodies.
+#[test]
+fn soft_cloud_fragments_follow_the_cpu_twin() {
+    fragments_follow_the_cpu_twin(&[
+        ("clouds", Value::Str("soft".into())),
+        ("cloud_coverage", Value::F32(0.5)),
+    ]);
+}
+
+fn fragments_follow_the_cpu_twin(fields: &[(&str, Value)]) {
     let mut gfx = match Gfx::headless() {
         Ok(gfx) => gfx,
         Err(GfxError::NoAdapter { .. }) => {
@@ -21,6 +34,9 @@ fn cloud_volume_night_and_twilight_fragments_follow_the_cpu_twin() {
     let e = world.spawn();
     world.insert(e, id).unwrap();
     world.set(e, id, "look", Value::Str("alpine".into())).unwrap();
+    for (field, value) in fields {
+        world.set(e, id, field, value.clone()).unwrap();
+    }
     for time in [0.0, 5.25, 6.0, 12.0, 17.75, 18.1, 18.75] {
         world.set(e, id, "time", Value::F32(time)).unwrap();
         renderer.settle_sky(&world, camera);
@@ -44,7 +60,8 @@ fn cloud_volume_night_and_twilight_fragments_follow_the_cpu_twin() {
                 let ray: [f32; 3] =
                     std::array::from_fn(|c| sky.ahead[c] + dx * sky.right[c] + dy * sky.up[c]);
                 let length = ray.iter().map(|v| v * v).sum::<f32>().sqrt();
-                let want = data.radiance(ray.map(|v| v / length)).map(frost_core::srgb_byte);
+                // A fragment's spread: the view's `up` (0.8 long) over half the 64 rows.
+                let want = data.seen(ray.map(|v| v / length), 0.8 / 32.0).map(frost_core::srgb_byte);
                 let at = (y * 96 + x) * 4;
                 for c in 0..3 {
                     assert!(

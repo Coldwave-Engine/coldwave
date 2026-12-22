@@ -1,12 +1,13 @@
 //! The `[lods]` table of a project file: below what part of the picture's height a model's
 //! level 1, then level 2, is drawn, and how far from the eye anything is drawn at all:
 //! `[lods] sizes = [0.25, 0.08]`, `far = 120`, and how far either way of a size two levels
-//! are both drawn through a screen door, `band = 0.10` (`frost_render`'s `lods.rs`).
+//! are both drawn through a screen door, `band = 0.10` (`frost_render`'s `lods.rs`); and
+//! whether a shadow map draws a scatter's models by their size in it, `shadows = true`.
 
 use super::{find, Item, ProjectError, Reader};
 
 impl Reader<'_> {
-    pub(super) fn lods(&self, item: Item<'_, '_>) -> Result<([f32; 2], f32, f32), ProjectError> {
+    pub(super) fn lods(&self, item: Item<'_, '_>) -> Result<([f32; 2], f32, f32, bool), ProjectError> {
         let table = self.table("lods", item)?;
         self.only(table, "lods.", &super::keys::names(super::keys::LODS))?;
         let bad = |key: &str, problem: &str, item: Item<'_, '_>| ProjectError::BadValue {
@@ -50,6 +51,11 @@ impl Reader<'_> {
                 return Err(bad("band", "is how far either way of each of `sizes`, as a part of it, two levels are both drawn through a screen door: from 0 (none: a level changes at once) to under 0.45, and narrow enough that the two sizes' bands do not meet, as `band = 0.10`.", item));
             }
         }
-        Ok((sizes, far, band))
+        let mut shadows = false;
+        if let Some(item) = find(table, "shadows") {
+            shadows =
+                item.get_ref().as_bool().ok_or_else(|| self.wrong("lods.shadows", "true or false", item))?;
+        }
+        Ok((sizes, far, band, shadows))
     }
 }

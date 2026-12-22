@@ -31,19 +31,26 @@ pub(crate) fn cook(
     packed: bool,
     beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<u8>, String> {
-    cook_as(source, (most, packed, false), None, beside)
+    cook_as(("", source), (most, packed, false), None, beside)
 }
 
 /// [`cook`], or with `plain` the model with its plain pictures; with `blocks`, each PNG or
 /// JPEG picture inside it made into blocks with every level where they are held to it so
-/// (`blocks::make_levels`).
+/// (`blocks::make_levels`). `path` is the model's name, by which its rig file is found
+/// (`rig/file.rs`): the clips it asks for are the model's own once cooked.
 pub(crate) fn cook_as(
-    source: &[u8],
+    (path, source): (&str, &[u8]),
     (most, packed, plain): (u32, bool, bool),
     blocks: Option<crate::Faithful>,
     beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<u8>, String> {
-    let mut gltf = gltf::read_as(source, beside, plain)?;
+    // A shape's text is a source of its own: its meshes, materials and rig as a glTF
+    // file's are read, and all that follows is one way.
+    let shape = if crate::is_shape(path) { Some(crate::shape::read(path, source)?) } else { None };
+    let (mut gltf, shaped) = match shape {
+        Some((gltf, rig)) => (gltf, Some(rig)),
+        None => (gltf::read_as(source, beside, plain)?, None),
+    };
     if plain {
         // No texture names a KTX2 picture now (`read_as` refused one that did): what is
         // left of them inside the file is not the game's.
@@ -56,7 +63,11 @@ pub(crate) fn cook_as(
     // Its nodes, skins and clips, kept when it has a skin or a clip: what a `Pose` plays. A
     // skinned mesh is placed where its skin binds it at rest (`Rig::placed`), so it is the
     // model as drawn whether a thing poses it or not.
-    let rig = crate::rig::read(source, beside)?;
+    let mut rig = match shaped {
+        Some(rig) => rig,
+        None => crate::rig::read(source, beside)?,
+    };
+    crate::rig::file::fit(path, &mut rig, beside)?;
     let rigged = (!rig.skins.is_empty() || !rig.clips.is_empty()) && rig.drawn.len() == gltf.placed.len();
     if rigged {
         let rest = rig.pose(None, 0.0);
@@ -127,6 +138,7 @@ pub(crate) fn model(
             alpha_cutoff: material.alpha_cutoff,
             alpha_mode: match material.alpha_mode.as_str() {
                 "MASK" => AlphaMode::Mask,
+                "COVERAGE" => AlphaMode::Coverage,
                 "BLEND" => AlphaMode::Blend,
                 _ => AlphaMode::Opaque,
             },
@@ -157,6 +169,17 @@ pub(crate) fn model(
         .flat_map(|material| [material.pictures[0], material.pictures[4]])
         .flatten()
         .collect();
+    // A picture whose levels keep its coverage: the base colour of a material that asks, at
+    // that material's cutoff as a byte (1 at least: 0 cuts nothing).
+    let kept = |at: usize| {
+        let asks = |material: &&Material| {
+            material.alpha_mode == AlphaMode::Coverage && material.pictures[0] == Some(at as u32)
+        };
+        materials
+            .iter()
+            .find(asks)
+            .map(|material| (material.alpha_cutoff * 255.0).round().clamp(1.0, 255.0) as u8)
+    };
     // A normal map is held to its normals' angles in blocks; other data to its numbers.
     let normals: Vec<u32> = materials.iter().filter_map(|material| material.pictures[2]).collect();
     let images = gltf
@@ -175,7 +198,10 @@ pub(crate) fn model(
                 }
                 Source::Inside(bytes) => {
                     let made = |(width, height, rgba)| -> Result<Vec<u8>, String> {
-                        let texture = Texture::made(width, height, rgba, colour, most);
+                        let mut texture = Texture::made(width, height, rgba, colour, most);
+                        if let Some(cutoff) = kept(at) {
+                            texture.keep_coverage(cutoff);
+                        }
                         if let Some(faithful) = blocks {
                             let kind = match (colour, normals.contains(&(at as u32))) {
                                 (true, _) => crate::blocks::Kind::Colour,
@@ -188,7 +214,11 @@ pub(crate) fn model(
                                 return Texture::ktx2_bytes(&file, colour, 0);
                             }
                         }
-                        Ok(if packed { texture.to_packed_bytes() } else { texture.to_bytes() })
+                        Ok(match (packed, kept(at)) {
+                            (true, Some(cutoff)) => texture.to_packed_bytes_keeping(cutoff),
+                            (true, None) => texture.to_packed_bytes(),
+                            (false, _) => texture.to_bytes(),
+                        })
                     };
                     // A JPEG or a PNG, told by its first bytes, is cooked, or the model is
                     // refused, saying which picture and what to do.
@@ -405,7 +435,6 @@ fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
     }
     // A triangle with a vertex twice has no area and draws nothing: it is left out, and so
     // is a vertex only such triangles had. The rest keep the order they first come in.
-    let kept = welded.as_chunks::<3>().0.iter().filter(|[a, b, c]| a != b && b != c && a != c);
     let mut renumbered = vec![u32::MAX; found.len()];
     let mut vertices: Vec<u8> = Vec::new();
     let mut extras: Vec<Extra> = source
@@ -414,7 +443,23 @@ fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
         .map(|(name, width, _)| Extra { name: name.clone(), width: *width as u32, values: Vec::new() })
         .collect();
     let mut indices = Vec::with_capacity(welded.len());
-    for slot in kept.flatten() {
+    // Where each level ends among the indices kept: the whole mesh alone when the source
+    // says no levels.
+    let whole = [(welded.len(), 0.0)];
+    let ends = if source.levels.is_empty() { &whole[..] } else { &source.levels[..] };
+    let mut levels: Vec<Level> = Vec::with_capacity(ends.len());
+    // Whole triangles only, as the file's corners are read three at a time.
+    for (at, slot) in welded[..welded.len() - welded.len() % 3].iter().enumerate() {
+        if levels.len() < ends.len() && at == levels.len().checked_sub(1).map_or(0, |last| ends[last].0) {
+            levels.push(Level { first: indices.len() as u32, count: 0, error: ends[levels.len()].1 });
+        }
+        let corners = &welded[at - at % 3..at - at % 3 + 3];
+        if corners[0] == corners[1] || corners[1] == corners[2] || corners[0] == corners[2] {
+            continue;
+        }
+        if let Some(level) = levels.last_mut() {
+            level.count += 1;
+        }
         let slot = *slot as usize;
         if renumbered[slot] == u32::MAX {
             renumbered[slot] = (vertices.len() / VERTEX) as u32;
@@ -460,7 +505,7 @@ fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
         max,
         radius,
         vertices,
-        levels: vec![Level { first: 0, count: indices.len() as u32, error: 0.0 }],
+        levels: if levels.is_empty() { vec![Level { first: 0, count: 0, error: 0.0 }] } else { levels },
         left_out: ((welded.len() - indices.len()) / 3) as u32,
         indices,
         extras,

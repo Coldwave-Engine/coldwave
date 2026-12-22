@@ -76,6 +76,7 @@ after its checks, each `here` or `not here` with the command or link that gets i
 | `csharp` | Scripts in C#, played, tested and exported | `frost install csharp`; it needs `dotnet` |
 | `dotnet` | The compiler of your C# scripts | The .NET SDK, version 10 or later, from [dot.net](https://dot.net) |
 | `debugger` | Breakpoints in C# scripts with `frost dap` | netcoredbg on your `PATH`, or named by `FROST_NETCOREDBG` |
+| `ffmpeg` | `frost film`'s MP4 files (without it, `frost film --frames` writes PNG files) | ffmpeg on your `PATH`, or named by `FROST_FFMPEG` |
 | `ios` | `frost export ios` | Xcode, from the App Store |
 | `android` | `frost export android` | Android Studio, then its SDK Manager's NDK |
 
@@ -94,7 +95,7 @@ refused and nothing is installed), and unpacks it into `~/.coldwave/parts`. From
 `+csharp +dotnet`. `frost remove csharp` deletes it. To keep parts in another folder, set
 `FROST_PARTS` to it.
 
-The other four come from someone else. `frost install ios`, for one, prints the command
+The other five come from someone else. `frost install ios`, for one, prints the command
 or link above and installs nothing.
 
 > **Limit.** There is a `csharp` to fetch only where there is a download: macOS on Apple
@@ -271,7 +272,7 @@ another harness with `--agent codex` or `--agent cursor`. It writes:
 
 | File | Holds |
 | --- | --- |
-| `.claude/skills/` (Codex: `.agents/skills/`; Cursor: `.cursor/skills/`) | The reference, as skills |
+| `.claude/skills/` (Codex: `.agents/skills/`; Cursor: `.cursor/skills/`) | One skill, `frost-core`: the core of the reference and its index |
 | `AGENTS.md` | The agents' guide to the game |
 | `.mcp.json` (Codex: `.codex/config.toml`; Cursor: `.cursor/mcp.json`) | Registers `frost mcp game.toml` |
 

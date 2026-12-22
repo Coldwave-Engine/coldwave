@@ -23,8 +23,10 @@ fn sky_vertex(@builtin(vertex_index) index: u32) -> Seen {
 fn sky_fragment(seen: Seen) -> @location(0) vec4<f32> {
     let ray = view.sky[0].xyz + seen.at.x * view.sky[1].xyz + seen.at.y * view.sky[2].xyz;
     let long = max(sqrt(dot(ray, ray)), 0.000001);
+    // The radians a fragment spans, by how far `at` moves from one row to the next.
+    let spread = sqrt(dot(view.sky[2].xyz, view.sky[2].xyz)) * abs(dpdy(seen.at.y));
     if view.atmosphere.x > 0.5 {
-        let radiance = sky_radiance(ray / long);
+        let radiance = sky_radiance(ray / long, spread);
         if HDR { return vec4<f32>(radiance, 1.0); }
         return vec4<f32>(encoded(min(radiance, vec3<f32>(1.0))), 1.0);
     }

@@ -13,6 +13,7 @@ mod change_values;
 mod changes;
 mod check;
 mod cook;
+mod cook_stills;
 mod costs;
 mod credits;
 mod dap;
@@ -41,6 +42,7 @@ mod parts;
 mod pictures;
 mod play;
 mod players;
+mod playtest;
 mod profile;
 mod profile_verdict;
 mod projects;
@@ -65,7 +67,7 @@ mod worked;
 
 use std::process::ExitCode;
 
-use help::{help_of, verb_meant, HELP, SHORT_HELP};
+use help::{help_of, short_help, verb_meant, HELP};
 
 /// The commit of the engine this `frost` was built from: 12 hex digits, with `+` after
 /// them when the source had changes that were not committed, or `unknown`.
@@ -81,6 +83,12 @@ pub(crate) fn built_with() -> String {
         (!cfg!(feature = "devices"), "nodevices"),
     ];
     features.iter().filter(|(on, _)| *on).map(|(_, name)| format!(" +{name}")).collect::<Vec<_>>().join("")
+}
+
+/// Says that `verb` is no command, and which one it most likely meant.
+fn unknown(verb: &str) -> ExitCode {
+    eprintln!("frost: unknown command \"{verb}\".{} Run `frost --help` for the list.", verb_meant(verb));
+    ExitCode::from(2)
 }
 
 fn main() -> ExitCode {
@@ -114,17 +122,21 @@ fn main() -> ExitCode {
                 println!("{help}");
                 ExitCode::SUCCESS
             }
-            None => {
-                eprintln!(
-                    "frost: unknown command \"{verb}\".{} Run `frost --help` for the list.",
-                    verb_meant(verb)
-                );
-                ExitCode::from(2)
-            }
+            None => unknown(verb),
         };
     }
     cook::read_pictures_through_the_cache();
     let status = match args.first().map(String::as_str) {
+        Some("--help" | "-h" | "help") if args.iter().any(|arg| arg == "--all") => {
+            println!("{HELP}");
+            ExitCode::SUCCESS
+        }
+        Some("--help" | "-h" | "help") | None => {
+            println!("{}", short_help());
+            ExitCode::SUCCESS
+        }
+        // Whatever the arms below name: a command the help does not list is not run.
+        Some(verb) if !help::has(verb) => unknown(verb),
         Some("budgets") => {
             let folder_after = |flag: &str| {
                 let at = args.iter().position(|arg| arg == flag)?;
@@ -184,13 +196,14 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
-        Some(verb @ ("check" | "test" | "bench" | "sim" | "cook" | "projects" | "store")) => {
+        Some(verb @ ("check" | "test" | "playtest" | "bench" | "sim" | "cook" | "projects" | "store")) => {
             let passed = match verb {
                 "check" => check::check(&args[1..]),
                 "store" => export::store(&args[1..]),
                 "projects" => projects::projects(&args[1..]),
                 "cook" => cook::cook(&args[1..]),
                 "test" => test::test(&args[1..]),
+                "playtest" => playtest::playtest(&args[1..]),
                 "sim" => sim::sim(&args[1..]),
                 _ => bench::bench(&args[1..]),
             };
@@ -279,9 +292,7 @@ fn main() -> ExitCode {
         },
         #[cfg(not(feature = "relay"))]
         Some("relay") => {
-            eprintln!(
-                "frost relay: this frost is built without the relay: `cargo build --release -p frost_cli --features relay` makes one that has it."
-            );
+            eprintln!("frost relay: {}", netrun::NO_RELAY);
             ExitCode::from(2)
         }
         Some("changes") => match changes::changes(&args[1..]) {
@@ -301,21 +312,7 @@ fn main() -> ExitCode {
             );
             ExitCode::SUCCESS
         }
-        Some("--help" | "-h" | "help") if args.iter().any(|arg| arg == "--all") => {
-            println!("{HELP}");
-            ExitCode::SUCCESS
-        }
-        Some("--help" | "-h" | "help") | None => {
-            println!("{SHORT_HELP}");
-            ExitCode::SUCCESS
-        }
-        Some(other) => {
-            eprintln!(
-                "frost: unknown command \"{other}\".{} Run `frost --help` for the list.",
-                verb_meant(other)
-            );
-            ExitCode::from(2)
-        }
+        Some(other) => unknown(other),
     };
     if status == ExitCode::SUCCESS {
         next::print(&args);

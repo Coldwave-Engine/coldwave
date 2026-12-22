@@ -56,6 +56,17 @@ impl crate::Renderer {
                 ));
             }
         }
+        // A scatter's kind is drawn with a material as a thing is (`scatter.rs`).
+        for file in self.scatter_names(world) {
+            let kinds = solid.strewn.iter().find(|(known, _)| known == file);
+            let wrong = kinds.and_then(|(_, strewn)| strewn.materials().find(|(_, of)| unknown(of)));
+            if let Some((model, of)) = wrong {
+                return Err(format!(
+                    "`{file}` draws its kind `{model}` with material `{of}`, and {}",
+                    declared()
+                ));
+            }
+        }
         let givers: Vec<_> = solid.givers(world).collect();
         for (at, (entity, of)) in givers.iter().enumerate() {
             if let Some((first, _)) = givers[..at].iter().find(|(_, before)| before == of) {

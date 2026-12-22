@@ -82,6 +82,29 @@ checkpoints = [[256, "0f5c1d2e3a4b5c6d"], [512, "7e8f9a0b1c2d3e4f"]]
 # it not by hand. Left out: the run's work is held to nothing.
 work = [[256, 21504], [512, 43008]]
 
+# Optional: whether the game can still be won. `frost playtest` (`game.playtest`) plays the
+# game from its start and answers won, lost or stuck by this table. A condition is what
+# `game.step`'s `until` takes: `{ field = "Component.field", op, value, entity }`,
+# `{ state = "key", op, value, script }`, `{ event = "NAME" }` or `{ scene = "FILE" }`; `op`
+# is one of = != < <= > >= and = when left out, `entity` and `script` any when left out.
+# `frost check` holds the table and the pilot to the game. An export has neither.
+[playtest]
+# Who plays: a Luau script, for a game in C# too, that reads the game from beside it and
+# holds its inputs. Left out: the project's recording plays, which goes on as it was made
+# whatever the game does now.
+pilot = "pilot.luau"
+# What winning is. One that holds before the first step is E0613, and so is a `lose`.
+win = { field = "Game.mode", value = "won" }
+# What losing is. Left out: the game cannot be lost. A step that does both is lost.
+lose = { field = "Game.mode", value = "over" }
+# What getting on is: at most 8 values, each a condition with no `op` and no `value`. Name
+# those that move only when the game does. Left out: a play is never said to be stuck.
+progress = [{ field = "Game.level" }, { field = "Game.score" }]
+# After how many steps with no change to any of `progress` the game is stuck. Left out: 1800.
+stuck = 1800
+# The most steps of a play, 36000 at most and when left out.
+steps = 36000
+
 # Optional: the numbers the game is tuned by. A script reads `tuning.jump`; a name the
 # project does not have is an error in a script, not nil, and a script cannot write one.
 # An entry is a number, or a table with `value` and any of `min` and `max` (a value set
@@ -116,7 +139,7 @@ actors = 3
 # false a boolean, "" a string. For f64/u32 see Numbers; wrappers also fit `value`. `{ color = 0xRRGGBB }` is a whole number that an
 # editor shows as a colour. `{ entity = "" }` is a string that names an entity: an editor picks one, and `frost check` warns of a scene where it names none (W0436). `{ value = 0.5, min = 0, max = 1, step = 0.1 }` is a number with the
 # range it is meant to stay in (`step` is optional): an editor makes it a slider and
-# `frost check` warns of a scene that leaves it (W0427); a script may write any value. The engine declares its own (`Transform`, `Sprite` and the rest of this page).
+# `frost check` warns of a scene that leaves it (W0427); a script may write any value. The engine declares its own (`Transform`, `Sprite` and the rest of this page); a scene's word that is none of a field's (`Mesh.blend = "alpha"`) is `W0428`.
 # An editor shows the `#` lines above a component, or a field under
 # `[components.Player]`; nothing checks them.
 [components]
@@ -256,6 +279,22 @@ lunge = { seconds = 0.9, loop = false, root = "Hips" }
 # models that borrow them, where they differ.
 [rigs]
 "art/library.glb" = { pelvis = "Hips", spine_03 = "Torso" }
+# A rig file fits a whole library to a model as it is cooked, at no cost while playing:
+# `art/hero.rig.toml` beside `art/hero.glb`, saying `clips = "library.glb"` (a path from its
+# folder), gives the model every clip of that file it has none of, rewritten for its joints.
+# Joints are paired by role, guessed from their names and the tree (Mixamo, Unreal, Rigify,
+# VRM, KayKit; two legs or four), or said: `family` ("humanoid", "quadruped"), `root`, `hips`,
+# `head`, lists `spine`, `neck`, `tail`, and for `left_` and `right_`: `shoulder`,
+# `upper_arm`, `lower_arm`, `hand`, `upper_leg`, `lower_leg`, `foot`, `toes` (a quadruped's
+# front legs are its arms), lists `thumb`, `index`, `middle`, `ring`, `little`. "" says a
+# model has none; `rig = "shared.rig.toml"` takes roles from a file several models share;
+# a library may have a rig file too. The two may rest differently (A or T, other axes,
+# another facing) and differ in joints: twist joints share the roll, others keep their rest.
+# The hips move and the feet are placed by the ratio of the legs' lengths (`hands = true`:
+# the hands too, by the arms'), and a `Gait` and a blend by the ground take such a clip's
+# `speed` times that ratio, so longer legs take longer strides and feet do not slide.
+# `frost cook FILE.glb` prints the roles of both. E0609 for a rig file that is wrong; W0464
+# (`frost check`) for roles the library moves and the model has no joint for.
 
 # Optional: a thing's acts, which `Acts.name` names: each state a clip or blend (`clip`, the
 # state's name when left out; "" nothing, for a layer) at `speed`, entered from its start,
@@ -284,6 +323,12 @@ states.fall = { clip = "run", speed = 0.5, go = [{ to = "move", when = "Hero.gro
 # 0 changes level at once) both levels are drawn, each through a screen door that keeps
 # its share of the pixels; shadows and ambient occlusion draw both whole. Nothing farther than `far` metres from the eye is drawn, nor its shadow, nor what
 # it holds (0, or left out: no cut), each faded out through the door over the last tenth.
+# `shadows` true: each of the sun's shadow maps draws a scatter's models at the level their
+# height as a part of that map's asks for, by `sizes`, in place of the picture's level. A
+# tree beside the eye is then its lowest level in a far cascade, whose pixels are metres
+# wide, and a sun's shadows over a forest cost a fraction of their triangles, for more
+# draws on the processor: for a game the card bounds. A shadow's edge is that level's
+# (left out or false: the picture's level in every map).
 # A rigged level must have its model's joints (E0491); `frost check` says (W0462) of a level
 # painted with other materials than its model.
 [lods]
@@ -557,7 +602,11 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # `materials` (alone or with passes): `vertex`, `fragment` and/or `light` WGSL
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
 # things with a `Material` (see Sprites). One not compiling is refused at load,
-# file/line (E0456).
+# file/line (E0456). `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# point at most; a mesh it is drawn on is then left out of the picture and of each
+# shadow map it is that far out of, as every other mesh is. Left out, a mesh drawn with
+# a `vertex` is in every one, wherever it is (a `Scatter`'s cells are left out by their
+# models at rest): in a world of thousands, give it.
 # `bloom = { threshold = 0.85, strength = 1.5 }` (defaults; alone or with materials)
 # softens brightness above threshold (0..1), adding it strength times. Generated
 # passes `bright`, `soften`, `bloom` accept Pass numbers. All 2D blooms; in 3D,
@@ -592,7 +641,7 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # tested against that frame's distances, and shows what it hits in place of the sky's
 # reflection, softer as it is rougher, fading at the screen's edges and where it misses
 # (off screen, behind what nothing shows): there the sky stays. Adds no pass or target. A
-# material with pictures of its own traces none.
+# material with pictures of its own traces none, nor a painted ground.
 # `baked = { spacing = 1, rays = 256, glows = 256, bounces = 3, from, to, moving = [] }` (3D): light
 # bounced round the still meshes (sun, lamps, sky, ambient, glowing materials), baked at
 # load into probes `spacing` metres apart (box `from`/`to` [x, y, z], else round the meshes)
@@ -627,7 +676,8 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # are rougher (for near-mirrors, roughness up to about 0.1). Adds pass `mirrored` (the
 # meshes from the eye mirrored in the plane, one sample, no ao, no specks; what is under
 # the plane cut away) before the first meshes pass, targets `mirror` (`size`) and
-# `mirror_depth`. Only the plane facing up. frame.at names it unread.
+# `mirror_depth`. Only the plane facing up. A part drawn with a material with pictures of its
+# own shows none. frame.at names it unread.
 # `effects` (up to 8): `name = { file = "x.wgsl", reads = 1 }` (1 or 2). The file's
 # `fn effect(at: vec2<f32>, size: vec2<f32>, threshold: f32, strength: f32) -> vec4<f32>`
 # returns colour at pixel centre `at` in target `size` (pixels), in the target's encoding.
@@ -915,8 +965,8 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Foot` | `weight` | number | 1 | How far the leg is bent to where the foot is put: 0 leaves the clips' pose, 1 is all the way |
 | `Foot` | `lock` | true or false | true | Whether the foot is held where it touched down; false only puts it on the ground |
 | `Foot` | `contact` | number | 0.12 | Metres over the thing's floor under which the clips have the foot on the ground |
-| `Foot` | `still` | number | 0.6 | Metres a second under which a foot on the ground stands; faster, the clips are dragging it |
-| `Foot` | `hold` | number | 0.3 | Metres the body may leave a held foot behind before it is let go (a turn on the spot, a cut) |
+| `Foot` | `still` | number | 0.6 | Metres a second under which a foot on the ground stands; faster, the clips are dragging it. For feet to stand while the body turns on the spot, more than the turn carries them at: 3.7 at 420 degrees a second, half a metre out |
+| `Foot` | `hold` | number | 0.3 | Metres the body may leave a held foot behind before it is let go (a turn on the spot, a cut). Still held down by the clips, it steps after the body: lifted a quarter of this at most, it stands again where they put it |
 | `Foot` | `ease` | number | 0.15 | How soon a foot let go goes back to where the clips put it: each step it closes the step's share of these seconds of what it is still off by |
 | `Foot` | `drop` | number | 0.3 | Metres the body may be lowered so this foot reaches ground under the floor |
 | `Foot` | `x` | number | 0 | Written by the engine: where the foot is put, across |
@@ -930,6 +980,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Foot` | `cz` | number | 0 | Written by the engine: and in depth |
 | `Foot` | `planted` | true or false | false | Written by the engine: whether it is held where it touched down |
 | `Foot` | `seen` | true or false | false | Written by the engine: whether it has been seen a step yet |
+| `Foot` | `stepping` | true or false | false | Written by the engine: whether it is stepping after a body that left it behind |
 | `Acts` | | | | Beside a `Pose`, or a sprite's `Clip` in 2D: plays the states of the project's `[acts]` (E0606 for acts or a state it has not, or a condition on a field that is not). A `Gait` beside it only measures `speed`. In the world: checksummed, kept, replayed |
 | `Acts` | `name` | text | `""` | Which `[acts.NAME]` it plays |
 | `Acts` | `state` | text | `""` | The state it is in, written by the engine; write it to go there at once |
@@ -990,6 +1041,36 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Burst` | `count` | whole number | 0 | Speck count |
 | `Burst` | `seed` | whole number | 0 | The emitter's `seed` |
 | `Burst` | `time` | number | 0 | Seconds since emission, engine-written |
+| `Ribbon` | | | | 3D: a strip left behind a thing, through where it was over its last `life` seconds: a blade's swing, a bolt's tail. With `to` it spans this thing and that one (a grip and a tip, each a thing under a model's joint by `Parent.joint`, or anywhere); without, it is `width` wide, facing the camera. The world keeps where it was (`points`), so a seek or a still draws the same strip. Drawn with the specks, unlit, every ribbon of one look in one draw. A thing put somewhere else is swept to: turn it `on = false` for that step. A game's own `Ribbon` must be renamed |
+| `Ribbon` | `to` | text | `""` | 3D: a `Ribbon` leaves a strip where its thing was. With `to`, between this thing and that one, each anywhere or under a model's joint (`Parent.joint`): a blade's grip and tip. Empty: `width` wide, facing the camera: a bolt's tail |
+| `Ribbon` | `on` | true or false | true | Whether it takes where it is each step. Off, what is left fades out; on again starts a strip of its own. A thing put somewhere else is swept to: turn it off for that step |
+| `Ribbon` | `life` | number | 0.3 | Seconds a part of it lasts: its length. At most 64 steps are kept |
+| `Ribbon` | `width` | number | 0.2 | Its width in units, without `to` |
+| `Ribbon` | `taper` | number | 1 | How much narrower its tail is, 0 to 1: toward `to`, or about its middle without one |
+| `Ribbon` | `color` | whole number | `0xffffff` | Its colour at the thing |
+| `Ribbon` | `color_end` | whole number | `0xffffff` | Its colour at its tail |
+| `Ribbon` | `fade` | number | 1 | How much of it is faded out at its tail, 0 to 1 |
+| `Ribbon` | `add` | number | 1 | How much it adds its light rather than covers, 0 to 1 |
+| `Ribbon` | `glow` | number | 1 | Its light times this: above 1 it blooms in an rgba16f graph, as `Emitter.glow` |
+| `Ribbon` | `soft` | number | 0 | How much of its width fades out toward its two edges, 0 to 1 |
+| `Ribbon` | `depth_fade` | number | 0 | Units before a surface behind it over which it fades out, as `Emitter.depth_fade` |
+| `Ribbon` | `image` | text | `""` | A picture of the project's `images` laid on it: u along its age (0 at the thing, 1 at its tail), v across it. Its alpha shapes it |
+| `Ribbon` | `time` | number | 0 | Engine-written: its clock, in seconds. Game state, in the checksum |
+| `Ribbon` | `points` | text | `""` | Engine-written: where its edges were at each step kept. Game state, in the checksum |
+| `Decal` | | | | 3D: a mark laid on whatever is under its thing: a floor, a slope, steps, a rock. A box about the thing, `w` along its own x and `h` along its z as they lie on the level, `reach` up and down; every surface inside shows the mark straight under or over where it would lie flat. Drawn after the lit world, in its own colour: adding its light (`add` 1) or dark and covering, a shadow under it stays; a bright covering one is as bright in shadow. Things standing in the box are marked too: keep `reach` small. A game's own `Decal` must be renamed |
+| `Decal` | `w` | number | 1 | Its length in units, along its thing's own x |
+| `Decal` | `h` | number | 1 | Its width in units, along its thing's own z |
+| `Decal` | `reach` | number | 0.5 | How far above and below its thing a surface still shows it, in units, to a 16th; it fades out over the last quarter |
+| `Decal` | `color` | whole number | `0xffffff` | Its colour, times its picture's |
+| `Decal` | `alpha` | number | 1 | How much of it shows, 0 to 1: fade a mark in and out with it |
+| `Decal` | `add` | number | 0 | How much it adds its light rather than covers, 0 to 1 |
+| `Decal` | `glow` | number | 1 | Its light times this: above 1 it blooms in an rgba16f graph, as `Emitter.glow` |
+| `Decal` | `soft` | number | 0 | How much of it fades out toward the box's four edges, 0 to 1 |
+| `Decal` | `image` | text | `""` | A picture of the project's `images`, u along `w`; its alpha shapes the mark. `"effects"`: the engine's effect sheet, a glowing shape with a hot core. Empty: the whole box in its colour |
+| `Decal` | `frame` | text | `""` | A frame of the picture's atlas, or a shape of the effect sheet: `ring`, `disc`, `crack`, `burst` |
+| `Decal` | `repeat` | whole number | 1 | How many times the picture is laid along `w`, 1 to 255: arrows along a path |
+| `Decal` | `u` | number | 0 | How far along the picture is moved, in pictures. Game state, in the checksum |
+| `Decal` | `scroll` | number | 0 | Pictures a second `u` moves by itself: arrows that run. Negative: the other way |
 
 
 ### Streaming cells
@@ -1005,7 +1086,30 @@ load = 1                          # square radius in cells, default 1
 drop = 2                          # hysteresis radius, >= load, default 2
 followers = ["hero"]              # union; omitted/empty: lowest placed Camera
 budget = 256                      # things entered per step, default 256
+reach = 600                       # view ring: units from the eye within which a model's picture is as fine as the frame reads it; "all": however far
+keep = 1.25                       # view ring: a picture keeps its levels out to keep x reach, 1 to 60, default 1.25
+ahead = 2.0                       # view ring: seconds along the eye's flight that are asked for before it is there, default 2
+memory = "512MiB"                 # view ring: most bytes of pictures decoded and waiting for the graphics device; a whole number, text with a unit, or "all"
+device = "768MiB"                 # view ring: most bytes of model pictures on the graphics device; a whole number, text with a unit, or "all"
+first = "floor"                   # view ring: the first frame waits for each picture's small levels, or with "whole" for its whole view
 ```
+
+The six keys from `reach` on are the view ring's, and need none of the grid's (a table with
+only them has no cells). With any of them, a model's picture is on the graphics device only
+as fine as a frame reads it: its levels of 128 pixels and smaller always (its floor), finer
+ones while something painted with it is within `reach` and near enough to show them and
+`device` has room, the largest on the screen first. They arrive behind the frames of a
+played game, which never waits for one and draws the level it has; a picture a tool takes
+(`--shot`, a test's shots, `frame.capture`) is drawn from what its own view settles on,
+waited for, so it is the same picture whatever was drawn before. Whole whatever the view:
+a picture a sprite or a sky reads too, one beside its model whose levels keep a cut-out's
+cover (`coverage`), and in a web or phone export a PNG or JPEG inside its model, which is
+packed there to be a small download. That last is not counted in `device`; beside its
+model, or in blocks (`[pictures]`), it comes by level there too. The ring is never in the
+world: a game plays the same steps with any of these values, and scripts cannot read it.
+With none of the six, every picture is on the device whole, as before. `E0597`: `device` is
+smaller than the floors. `W0465` (`frost check`): one picture's floor is over a sixteenth of
+a budget. `stream.read` says what the ring holds, and `stream.await` waits for it.
 
 Each cell is an ordinary scene with globally unique thing names and world coordinates.
 `X_Z.toml` names its signed grid coordinate (X_Y in 2D); floor(position/size) selects it,
@@ -1013,7 +1117,7 @@ including negative positions. Only listed cells exist; gaps are empty world. Cel
 cannot include scenes. Each cell's things must fit the budget; split a larger cell or
 raise it. Connected things (Parent, Joint, Node) belong in the base scene in this version.
 Cell assets follow the existing scene cook; cell text and assets are read at game load,
-including on the web. This version bounds live things and bodies, not asset memory or I/O.
+including on the web. Cells bound live things and bodies, not asset memory or I/O.
 
 After input, before physics, cells enter in coordinate order, static things before bodies,
 names sorted within each group. A whole cell enters or waits for the next step's budget.

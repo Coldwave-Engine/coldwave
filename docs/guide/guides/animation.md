@@ -160,8 +160,9 @@ wide as its size: sparks and embers that streak (in 2D too). `"ground"` lies on 
 surface is under each of its pixels, turned by `turn` about up: across steps, slopes and
 rubble, never floating over a dip or cut by a bump, and never on a wall more than a quarter
 of its size above or below it. A scorch, a crack or a ring of light on the floor is one
-lying speck with no decal system. It reads how far ahead each surface is, as `depth_fade`
-does, and needs a camera with perspective.
+lying speck; a mark that stays, or arrows laid down a path, is a
+[`Decal`](../../reference/particles.md). It reads how far ahead each surface is, as
+`depth_fade` does, and needs a camera with perspective.
 
 ```toml
 [scorch]
@@ -327,6 +328,43 @@ strike = { seconds = 1.5, from = "art/Ranger.glb" }
   or one whose joints point other ways plays it alike, as long as both stand alike at
   rest.
 - The engine's `retarget` fixture has a woodsman and a knight play a ranger's strike.
+
+### A whole library, fitted as the model is cooked
+
+A character that arrives with no clips, or with ones you cannot use, takes a library's:
+a model file whose clips every body of its kind plays. Write one file beside the model,
+named after it:
+
+```toml
+# art/guard.rig.toml, beside art/guard.glb
+clips = "library.glb"
+```
+
+- The cook rewrites every clip of `art/library.glb` for the guard's own joints and keeps
+  the result in the cache, so nothing is worked out while the game plays. A clip the model
+  has itself wins over the library's of that name. `[poses]` names the clips as if they
+  were the model's own.
+- Joints are paired by what they are (hips, spine, head, each arm and leg, fingers), which
+  the cook guesses from their names and the tree: Mixamo, Unreal's mannequin, Rigify, VRM
+  and KayKit names are known. `frost cook art/guard.glb` prints what it took each for, as
+  lines you can paste into the rig file and change: `left_hand = "wrist.l"`, `head = ""`
+  for a body with none.
+- The two may stand differently at rest (arms out or down, joints pointing other ways,
+  facing the other way) and have other joints: a twist joint shares its limb's roll, a
+  joint the library has not keeps its rest, and one only the library has is passed over.
+- The hips travel and the feet are placed by how long the model's legs are beside the
+  library's. A `Gait` and a blend by the ground know that ratio, so a walk made at 1.4 m/s
+  is in step at 2.1 on legs half as long again, and the feet hold the ground.
+  `hands = true` places the hands as the feet are, for a clip that holds something.
+- A four-legged body takes a four-legged library the same way (`family = "quadruped"`
+  where the guess needs it).
+- `frost check` says when the library moves a joint the model has none for (`W0464`), and
+  a rig file that names a joint the model has not stops the cook with the guessed roles
+  written out (`E0609`). Neither the rig file nor a library that nothing draws goes with an
+  export.
+
+The engine's `rigs` fixture has a tall A-posed walker, a stout one with twist joints and
+a pony play a T-posed mover's and a dog's clips.
 
 ### How a pose is drawn
 

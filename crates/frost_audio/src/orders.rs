@@ -153,7 +153,7 @@ impl Orders {
 
 impl Order {
     /// A request as an order, its sound by its place in `names`, which is the mixer's
-    /// table. `None` for a sound that is not there.
+    /// table. `None` for a sound that is not there, and for what is felt and not heard.
     pub(crate) fn of(request: &SoundRequest, names: &[String]) -> Option<Self> {
         let place = |name: &String| names.iter().position(|known| known == name);
         match request {
@@ -177,6 +177,7 @@ impl Order {
             SoundRequest::MusicVolume { volume, seconds } => Some(Order::MusicVolume(*volume, *seconds)),
             SoundRequest::EffectsVolume(volume) => Some(Order::EffectsVolume(*volume)),
             SoundRequest::Mono(on) => Some(Order::Mono(*on)),
+            SoundRequest::Haptic(_) => None,
         }
     }
 }

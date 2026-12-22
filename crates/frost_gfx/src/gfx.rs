@@ -951,20 +951,19 @@ mod timing;
 pub(crate) use held::{texture_bytes, Held};
 
 mod copy;
-
 mod indirect;
-
 mod pipeline;
 mod prepass;
 
+mod cull;
+mod device;
 mod gather;
 mod later;
 mod modules;
 mod packed;
 mod patch;
-
-mod cull;
-mod device;
+mod pour;
+pub use pour::Pouring;
 
 // Last, so a player that never asks keeps every line above where it was.
 #[cfg(feature = "timings")]

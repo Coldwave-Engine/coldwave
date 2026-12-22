@@ -27,6 +27,7 @@ pub const CORE: &[&str] = &[
     "game.info",
     "game.check",
     "game.try",
+    "game.playtest",
     "world.query",
     "world.get",
     "frame.capture",

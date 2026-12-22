@@ -206,8 +206,8 @@ The counters (`net.status`): `steps` played the first time, `rollbacks`, steps
 - **On the wire** (`net/wire.rs`, `net/link.rs`): one UDP datagram at a time, standard
   library sockets, no other crate. Each carries every input of the sender's player the
   receiver has not acknowledged, so a lost datagram costs only its turn. Peer n is player
-  n; every peer sends to every other (a full mesh). The link is the seam a relay would
-  plug into; none is built. A thread of the link's own reads the socket all the time, so
+  n; every peer sends to every other (a full mesh). The link is the seam a relay plugs
+  into (below). A thread of the link's own reads the socket all the time, so
   the host refuses a joiner (`E0541`, `E0546`) whatever it is doing, and a peer between
   two `net.run`s answers the others' inputs with its last, acknowledgements in them: no
   answer waits on how soon a busy machine gets round to it. Every wait is the caller's
@@ -405,8 +405,8 @@ the machine. The load average before each run is beside it; a run at a load abov
 marked ROUGH, and its times by the clock say more of that other work than of the engine.
 Counts and CPU time are the numbers to keep.
 
-**What is measured, and what is not.** There is no relay to measure: none is built
-(below). A session is a full mesh of 2 to 8 peers, so no one program ever holds more than
+**What is measured, and what is not.** Peers with no relay between them (one is measured
+below). A session is a full mesh of 2 to 8 peers, so no one program ever holds more than
 7 connections, and "how many connections" has no one place to be counted. What can be
 counted is how many peers' links one machine carries at once, which is what a machine
 hosting many games, or a relay built on the same link, would ask of it. So the counts
@@ -811,8 +811,8 @@ What to conclude:
 
 A session plays through `frost relay` as it plays peer to peer: the same rollback,
 pacing, acknowledgements and checksums, over a seat in a room in place of a socket a
-peer (`net/relay/seated.rs`, a second `Transport`). In a build with the `relay`
-feature:
+peer (`net/relay/seated.rs`, a second `Transport`). No download has the relay yet: a
+`frost` built from this source with `--features relay` has it.
 
 ```sh
 frost dev game.toml --relay HOST:PORT --relay-key KEY --token HEX --host          # prints "room K7MX2Q"

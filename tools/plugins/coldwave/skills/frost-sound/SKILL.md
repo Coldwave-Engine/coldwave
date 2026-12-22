@@ -1,11 +1,11 @@
 ---
 name: frost-sound
-description: Use when playing a sound on hit, adding sound effects or music, adjusting volume, fading or positioning audio.
+description: Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics).
 ---
 
 # sound
 
-Use when playing a sound on hit, adding sound effects or music, adjusting volume, fading or positioning audio.
+Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics).
 
 | In a script | Does |
 | --- | --- |
@@ -14,6 +14,8 @@ Use when playing a sound on hit, adding sound effects or music, adjusting volume
 | `sound.effects(level)` | Sets the gain of effects, including loops, 0 to 1 |
 | `sound.mono(on)` | Sums everything heard to one channel (true), or leaves left and right as mixed (false) |
 | `sound.loop("hum.wav", { volume = 1, pitch = 1, pan = 0 })` | Returns a handle: `h:set{volume, pitch, pan, cutoff}` changes supplied fields; `h:stop()` stops it. `at` may replace `pan`. `times = 1`: heard once, a sound that can be stopped. `cutoff = 380`: through a low-pass |
+| `haptic.play("medium")` | Buzzes once in the player's hand, on a phone: `"light"`, `"medium"`, `"heavy"`, `"success"`, `"warning"` or `"error"`. See Haptics |
+| `haptic.on(on?)` | Whether the game's haptics are on: true as a game starts. Given true or false, turns them on or off first, for a settings screen |
 | `music.play("theme.ogg", { volume = 1, crossfade = 0 })` | Loops a sound as the one music track, in place of the track before |
 | `music.stop(seconds)` | Stops the music, fading out evenly over `seconds` (left out, or held: at once) |
 | `music.pause()`, `music.resume()` | Holds the music where it is, and lets it go on. Sounds play on. `music.play` lets go of a hold |
@@ -61,6 +63,41 @@ pans included, until `sound.mono(false)`. A game starts with it off. `music.play
 out while the next fades in over one second, including streamed music. A new
 transition replaces an older outgoing track. Omit `crossfade` for the old immediate
 replacement. Fades are 0 to 60 seconds.
+
+### Haptics
+
+`haptic.play` asks for one buzz in the player's hand: `"light"` for a thing picked up or
+a button touched, `"medium"` for a hit, `"heavy"` for a hard landing, and `"success"`,
+`"warning"` and `"error"` for a goal reached, time running out and a move refused. Of
+several asked for in one step only the strongest is felt, the last in this order. Any
+other word is an error that lists the six.
+
+Haptics are output, as sound is: no request is in the world or its checksum, and none is
+felt in `frost test`, nor while a game is moved to another step (a seek, a snapshot put
+back). A computer has nothing to buzz with: `frost dev` prints a line for each a phone
+would play. `frost run --headless` ends with how many there were (`haptics: 14 (light 9,
+medium 4, success 1)`), `--sounds` prints each with its step, and `audio.requests` lists
+them among the sounds.
+
+An iPhone plays the system's impact and notification feedback of the same names. Android
+performs its own haptic feedback: a tick, a click and a heavy click; its confirm and
+reject from Android 11, before that a click and a heavy click; and a heavy click for a
+warning, which it has no word for. So in an app the phone says how each feels, as in
+other apps, and nothing is felt where the person turned haptics off in its settings; the
+game needs no permission and is not told. In a browser it is `navigator.vibrate`, which
+Chrome on Android has and Safari has not, once the page was touched: a short vibration of
+the engine's own lengths. What the phone's settings do to that one has not been shown, so
+offer a switch of the game's own there. A gamepad does not rumble yet.
+
+`haptic.on(false)` is that switch, for a settings screen: `haptic.play` then asks for
+nothing. The engine keeps no settings, so the choice is a save:
+`save.set("settings", { haptics = haptic.on() })`, and in `on_scene`, where
+`save.get("settings")` is not nil, `haptic.on` with what it kept.
+
+A game played with others starts from the saves the game declares, not the player's own:
+the switch and the volumes of sound a player chose in the menu are lost in the match, and
+one changed in the match is changed for every player. What `haptic.on()` answers is not
+the same on a player who joined late: do not write it into the world of such a game.
 
 ```toml
 # Optional 3D `sound.play` range for `at`, linear between the two. Per-play `near` and

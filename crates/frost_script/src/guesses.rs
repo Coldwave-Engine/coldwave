@@ -71,6 +71,8 @@ pub const LUAU: &[Guess] = &[
     g("sfx.play", "sound.play", "sound.play(\"sounds/hit.wav\")"),
     g("sound.playOnce", "sound.play", "sound.play(\"sounds/hit.wav\")"),
     g("music.playMusic", "music.play", "music.play(\"theme.ogg\")"),
+    g("vibrate", "haptic.play", "haptic.play(\"light\")"),
+    g("vibrate_handheld", "haptic.play", "haptic.play(\"light\")"),
     g("timer.after", "timer", "timer(2, \"spawn\")  -- then: for _ in events(\"spawn\") do ... end"),
     g("timer.every", "timer", "timer(2, \"spawn\", nil, { loop = true })"),
     g("timer.start", "timer", "timer(2, \"spawn\")"),
@@ -180,6 +182,7 @@ pub const CSHARP: &[Guess] = &[
     g("Audio", "Sound.Play", "Sound.Play(\"sounds/hit.wav\", volume: 0.5);"),
     g("AudioSource", "Sound.Play", "Sound.Play(\"sounds/hit.wav\", volume: 0.5);"),
     g("Sound.PlayOneShot", "Sound.Play", "Sound.Play(\"sounds/hit.wav\");"),
+    g("Handheld", "Haptic.Play", "Haptic.Play(\"medium\");"),
     g(
         "Invoke",
         "World.Timer",
@@ -307,9 +310,9 @@ pub fn luau_hint(line: &str) -> Option<String> {
 /// What to add to a C# compiler's message: the right call for the name it says is missing.
 pub fn csharp_hint(message: &str) -> Option<String> {
     let quoted: Vec<&str> = message.split('\'').skip(1).step_by(2).collect();
-    const ENGINES: [&str; 17] = [
+    const ENGINES: [&str; 18] = [
         "World", "Input", "Events", "Event", "Sound", "Music", "Scene", "Save", "Data", "Table", "Physics",
-        "Thing", "Tuning", "Ui", "Quat", "Maths", "Frame",
+        "Thing", "Tuning", "Ui", "Quat", "Maths", "Frame", "Haptic",
     ];
     if (message.contains("does not exist") || message.contains("could not be found"))
         && quoted.first().is_some_and(|name| ENGINES.contains(name))

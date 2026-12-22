@@ -635,8 +635,22 @@ def without_sections(text):
 
 
 def rewrite_links(text, change):
-    """The same Markdown with each link target outside code replaced by change(url)."""
-    out, fence = [], None
+    """The same Markdown with each link target outside code replaced by change(url). A
+    link's words may wrap over a line's end, so the lines between fences are read together."""
+    def stretch(lines):
+        chunk = "\n".join(lines)
+        spans = [m.span() for m in re.finditer(r"`[^`\n]*`", chunk)]
+        inside = lambda at: any(a < at < b for a, b in spans)
+
+        def one(m):
+            if inside(m.start()):
+                return m.group(0)
+            url = change(m.group(2))
+            return m.group(0) if url is None and m.group(0).startswith("!") else (
+                m.group(1) if url is None else f"{m.group(0)[:m.group(0).index('[')]}[{m.group(1)}]({url})")
+        return LINK.sub(one, chunk)
+
+    out, plain, fence = [], [], None
     for line in text.split("\n"):
         m = FENCE.match(line)
         if fence:
@@ -646,16 +660,10 @@ def rewrite_links(text, change):
             continue
         if m:
             fence = m.group(2)
+            out += [stretch(plain)] if plain else []
+            plain = []
             out.append(line)
             continue
-        spans = [m.span() for m in re.finditer(r"`[^`]*`", line)]
-        inside = lambda at: any(a < at < b for a, b in spans)
-
-        def one(m):
-            if inside(m.start()):
-                return m.group(0)
-            url = change(m.group(2))
-            return m.group(0) if url is None and m.group(0).startswith("!") else (
-                m.group(1) if url is None else f"{m.group(0)[:m.group(0).index('[')]}[{m.group(1)}]({url})")
-        out.append(LINK.sub(one, line))
+        plain.append(line)
+    out += [stretch(plain)] if plain else []
     return "\n".join(out)

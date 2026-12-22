@@ -41,7 +41,7 @@ public sealed partial class Fusion
             Placed = 26, Print = 27, QuatTurn = 28, QuatLook = 29, QuatMul = 30, QuatSlerp = 31, QuatRotate = 32, Place = 33, PhysicsRay = 35, GroundAt = 51, Emit = 52, Bone = 58, ScreenProject = 59, ScreenRay = 60,
             Events = 8, Event = 9, UiFocus = 34, PhysicsPause = 44, InputKeys = 64,
             StreamLoaded = 61, StreamHold = 62, InputCapture = 65, InputCaptured = 66, InputPressed = 67,
-            InputReleased = 68, Timer = 69, Play = 70, FrameSafe = 73, FrameBackground = 74, DataGet = 50, SoundMono = 91,
+            InputReleased = 68, Timer = 69, Play = 70, FrameSafe = 73, FrameBackground = 74, DataGet = 50, SoundMono = 91, HapticPlay = 93, HapticOn = 94,
             SaveGet = 46, SaveSet = 47, SaveDelete = 48, SaveSlots = 49;
     }
 
@@ -53,7 +53,7 @@ public sealed partial class Fusion
     static readonly string[] Carried = { "Sin", "Cos", "Tan", "Asin", "Acos", "Atan", "Atan2", "Sinh", "Cosh", "Tanh", "Exp", "Log", "Log2", "Log10", "Pow", "Cbrt" };
 
     static bool IsLibrary(IMethodSymbol method) => method.ContainingType.ContainingNamespace?.Name == "Coldwave"
-        && method.ContainingType.Name is "World" or "Input" or "Tuning" or "Sound" or "Music" or "Scene" or "Frame" or "Screen" or "Physics" or "Ground" or "Quat" or "Events" or "Ui" or "Data" or "Save"
+        && method.ContainingType.Name is "World" or "Input" or "Tuning" or "Sound" or "Haptic" or "Music" or "Scene" or "Frame" or "Screen" or "Physics" or "Ground" or "Quat" or "Events" or "Ui" or "Data" or "Save"
         && Owned.Engines(method);
 
     // A text a call hands the engine: written in the code, or made by the step and kept in a local.
@@ -320,6 +320,9 @@ public sealed partial class Fusion
             case "Sound.Volume": op = Ops.SoundVolume; Put(0, "level"); break;
             case "Sound.Effects": op = Ops.SoundEffects; Put(0, "level"); break;
             case "Sound.Mono": op = Ops.SoundMono; Put(0, "on"); break;
+            case "Haptic.Play": op = Ops.HapticPlay; Say(T("kind")); break;
+            case "Haptic.On" when count == 0: op = Ops.HapticOn; ask.Numbers[0] = ask.Numbers[1] = Double(0); gives = Truth(0); break;
+            case "Haptic.On": op = Ops.HapticOn; Put(0, "on"); ask.Numbers[1] = Double(1); gives = Truth(0); break;
             case "Music.Play": op = Ops.MusicPlay; Put(0, "volume", "crossfade"); Say(T("name")); break;
             case "Music.Stop": op = Ops.MusicStop; Put(0, "seconds"); ask.Numbers[1] = Double(0); Say(""); break;
             case "Music.Pause": op = Ops.MusicPause; ask.Numbers[0] = ask.Numbers[1] = Double(0); Say(""); break;

@@ -43,7 +43,9 @@
 //!              inside), cooked length u32, a cooked texture (VTEX) of that length,
 //!              zeros to a multiple of 4. A picture beside the model is cooked on its own
 //!              by its path. Unread embedded pictures are refused during cooking.
-//! rigged u32:  after the pictures, 1 when a rig follows, else 0 (not in 2 and 3: a 3
+//! rigged u32:  after the pictures, 1 when a rig follows, 2 a rig and then each of its
+//!              clips' pace (f32: the ground a round covers over what it was made to, for
+//!              clips carried over from another model), else 0 (not in 2 and 3: a 3
 //!              always has a rig, a 2 never)
 //! a rig:       after the pictures (`rig.rs` writes and reads it):
 //!              nodes u32, each: name (a text), parent i32, kind u32 (0: matrix f32×16;
@@ -155,6 +157,10 @@ pub enum AlphaMode {
     Mask,
     /// Blended by alpha.
     Blend,
+    /// As `Mask`, its base colour picture's levels keeping the share its cutoff lets
+    /// through (`Texture::keep_coverage`): a glTF `MASK` material whose `extras` say
+    /// `"coverage": true`.
+    Coverage,
 }
 
 /// A material, as glTF's metallic-roughness model has it.
@@ -263,6 +269,24 @@ pub struct Model {
     pub materials: Vec<Material>,
     /// The pictures its materials name.
     pub images: Vec<Image>,
+}
+
+impl Model {
+    /// The model drawn at its level of detail `level` alone (1 or 2; a primitive with
+    /// fewer levels at its coarsest), when it was cooked with coarser levels in it, as a
+    /// shape is: the same vertices, that level's triangles. None for a model of one level.
+    pub fn level(&self, level: usize) -> Option<Model> {
+        let primitives = || self.meshes.iter().flat_map(|mesh| &mesh.primitives);
+        if primitives().all(|primitive| primitive.levels.len() < 2) {
+            return None;
+        }
+        let mut model = self.clone();
+        for primitive in model.meshes.iter_mut().flat_map(|mesh| &mut mesh.primitives) {
+            let at = level.min(primitive.levels.len().saturating_sub(1));
+            primitive.levels = primitive.levels.get(at).copied().into_iter().collect();
+        }
+        Some(model)
+    }
 }
 
 impl Primitive {
@@ -413,6 +437,7 @@ impl Model {
                 AlphaMode::Opaque => 0,
                 AlphaMode::Mask => 1,
                 AlphaMode::Blend => 2,
+                AlphaMode::Coverage => 3,
             };
             out.words(&[mode, u32::from(material.double_sided)]);
             out.words(&material.pictures.map(|picture| picture.unwrap_or(u32::MAX)));
@@ -426,7 +451,8 @@ impl Model {
             out.text(&image.file);
             out.bytes(&image.cooked);
         }
-        out.words(&[u32::from(self.rig.is_some())]);
+        // 2: a rig whose clips each say their pace after them (`rig.rs`).
+        out.words(&[self.rig.as_ref().map_or(0, |rig| 1 + u32::from(rig.paced()))]);
         if let Some(rig) = &self.rig {
             rig.write(&mut out);
         }
@@ -545,6 +571,7 @@ impl Model {
                 0 => AlphaMode::Opaque,
                 1 => AlphaMode::Mask,
                 2 => AlphaMode::Blend,
+                3 => AlphaMode::Coverage,
                 other => return Err(format!("an alpha mode {other}, which a model does not have")),
             };
             let double_sided = read.word()? != 0;
@@ -588,12 +615,12 @@ impl Model {
             model.images.push(Image { colour, file, cooked: Shared::within(&blob, from, from + length) });
         }
         let rigged = match version {
-            2 => false,
-            3 => true,
-            _ => read.word()? == 1,
+            2 => 0,
+            3 => 1,
+            _ => read.word()?,
         };
-        if rigged {
-            model.rig = Some(crate::rig::Rig::read_cooked(&mut read, model.meshes.len())?);
+        if rigged == 1 || rigged == 2 {
+            model.rig = Some(crate::rig::Rig::read_cooked(&mut read, model.meshes.len(), rigged == 2)?);
         }
         if read.at != bytes.len() {
             return Err("it has bytes after its last picture".to_owned());

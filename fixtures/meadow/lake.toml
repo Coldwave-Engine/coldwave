@@ -1,0 +1,33 @@
+# The meadow (flowers.toml's tinted ground, and grass on it) round a lake that is a flat
+# mirror (`[render] mirror`): a painted ground and its grass are drawn in their layers in a
+# game with a mirror, in the picture and in the mirror, which shows the peak in the lake.
+# (The picture's ground was drawn in its weights and its tints read for a glow, the whole
+# of it white, and its grass not at all.)
+#
+#   frost run --headless --steps 60 --shot lake.png fixtures/meadow/lake.toml
+
+space = "3d"
+scene = "lake_scene.toml"
+scripts = ["look.luau"]
+shots = [{ name = "lake", step = 60 }]
+replay = { steps = 60, checksum = "e4d307bae377cddd", engine = "0.5.2 r642" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 4800],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+# What look.luau reads under three places, as game.toml says.
+Weights = { path = "", side = "", top = "" }
+
+[render]
+# The lake's surface is the plane y = 1.9 (art/make.py).
+mirror = { y = 1.9, materials = ["water"] }

@@ -129,6 +129,8 @@ fn a_change_that_moves_the_run_s_ending_says_so_first_and_names_every_part_it_mo
     let again = served.call("change.prove", asked);
     assert_eq!((&again["passes"], &again["test"]["passes"]), (&json!(false), &json!(true)), "{again}");
     assert_eq!(again["expect"], json!([{"expect": "Game.mode = \"win\"", "holds": false, "now": "play"}]));
+    // The recording cannot win the changed game: who can say whether anyone can is named.
+    assert!(again["next"][0]["why"].as_str().unwrap().contains("pilot does (game_playtest)"), "{again}");
     // Nothing of the game was written.
     assert_eq!(fs::read(game.with_file_name("go.luau")).unwrap(), before);
     let answer = serde_json::to_string(&proved).unwrap();
@@ -179,6 +181,8 @@ fn the_loop_s_answers_name_the_next_ask() {
     assert_eq!(held["passes"], true, "{held}");
     assert!(held["next"][0]["why"].as_str().unwrap().contains("frost test --write"), "{held}");
 
+    let checked = served.call("game.check", json!({}));
+    assert_eq!(checked["next"][1]["tool"], "game_playtest", "{checked}");
     let goal = json!({"field": "Game.mode", "value": "win"});
     let missed = served.call("game.try", json!({"inputs": [{"steps": 100}], "until": goal}));
     assert_eq!((&missed["reached"], &missed["at_end"]), (&json!(false), &json!(["play"])), "{missed}");

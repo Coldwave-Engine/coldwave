@@ -148,6 +148,16 @@ declare sound: {
     --- leaves left and right as they are mixed (false, as a game starts).
     mono: (on: boolean) -> (),
 }
+--- A buzz in the player's hand: felt on a phone, nothing elsewhere.
+declare haptic: {
+    --- Asks for one buzz of a kind. In an app the phone says how strong and how long it is,
+    --- and nothing is felt where the player turned haptics off there; on a page it is a
+    --- short vibration. Of several in one step the strongest is felt, the last of these.
+    play: (kind: "light" | "medium" | "heavy" | "success" | "warning" | "error") -> (),
+    --- Whether the game's haptics are on, as a game starts. Given true or false, turns
+    --- them on or off first: while they are off, `play` asks for nothing.
+    on: (on: boolean?) -> boolean,
+}
 --- The network, as a game's own menu sees it before the game plays with others. Once it
 --- does, every call here is refused (E0544): each peer would be told something else.
 declare net: {

@@ -53,8 +53,9 @@ unless the user asks; never write into its folder.
 
 When `port_status.py summary` exits 0, run the final pass: `frost check game.toml`,
 `frost test` on the port's folder (every recording), `port_expect.py` on every test, and
-a long play: `frost run --headless --steps 36000 --shot end.png game.toml` on the full
-recording (or an autopilot script) to the game's end, then look at `end.png`. Write
+a long play to the game's end: `frost playtest` with a pilot (`frost reference playtest`),
+or `frost run --headless --steps 36000 --shot end.png game.toml` on the full recording.
+Look at the picture either gives. Write
 PORT-REPORT.md:
 
 - what was converted automatically (the converters' `port-report.json` counts);

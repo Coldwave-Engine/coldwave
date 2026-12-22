@@ -228,6 +228,8 @@ pub struct Renderer {
     /// it fits: what a style kept as fields is kept as fine as (`faces::Faces::fit`).
     pixels: f32,
     on_device: Vec<Mesh>,
+    /// What a view ring reads of each frame, and its pictures on their way (`wants.rs`).
+    wants: wants::Wants,
     /// The world's meshes held as models (`built.rs`).
     held: built::Held,
     /// The things drawn bent by joints, the frame's joints and poses' shapes (`posed.rs`).
@@ -260,8 +262,10 @@ pub struct Renderer {
     view_model: viewmodel::Kept,
     /// How many of the last of `draws` are specks (`frost_core::specks`).
     specks: u32,
-    /// The graph's materials, by name, in its order.
+    /// The graph's materials, by name, in its order, and how far each may move a point of
+    /// what it is drawn on (`visibility.rs`).
     materials: Vec<String>,
+    moves: Vec<f32>,
     /// In a 2D game, each `Material` row the batch's quads are drawn through (`sprites.rs`).
     sprites: sprites::Sprites,
     /// The skins `Skin` draws, bent by their bones (`skin2d.rs`).
@@ -961,6 +965,8 @@ mod tests;
 
 mod viewmodel;
 mod visibility;
+mod wants;
+pub use wants::{Asked, Want};
 
 // Last, so a player without the timings or 2D lights keeps every line above where it was.
 #[cfg(feature = "lights2d")]

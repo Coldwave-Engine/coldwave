@@ -20,9 +20,10 @@ machine](../concepts/runs.md) for the same input, so:
 
 You write no network code for any of it.
 
-> **Note.** Multiplayer today is for games among friends on one network: players
-> connect directly to the host's address over UDP. There is no relay, no lobby that
-> finds games and no multiplayer in the web player yet, and a game in C# is refused.
+> **Note.** Multiplayer with the download is for games among friends on one network:
+> players connect directly to the host's address over UDP. The relay is in the engine's
+> source, behind the build feature `relay`, and no download has it yet. There is no lobby
+> that finds games and no multiplayer in the web player yet, and a game in C# is refused.
 > See [not yet](#not-yet).
 
 ## Make a game for two or more
@@ -248,7 +249,10 @@ an AI agent:
 
 ## Not yet
 
-- A relay, or a lobby that finds games: players connect directly to the host's address.
+- A relay in the download: the relay is in the engine's source, behind the build feature
+  `relay`, and no download has it yet.
+- A lobby that finds games: players connect directly to the host's address, or to a
+  relay's room by its code.
 - Multiplayer in the web player: a browser has no UDP.
 - Games in C# (`E0543`).
 - Taking back the seat of a host who left.

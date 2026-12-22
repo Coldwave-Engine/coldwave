@@ -99,9 +99,9 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The two games, each in a folder of its own that is made again.
-fn games() -> (PathBuf, PathBuf) {
-    let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("reference-examples");
+/// The two games, each in a folder of its own, in `name`, that is made again.
+fn games(name: &str) -> (PathBuf, PathBuf) {
+    let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = fs::remove_dir_all(&base);
     let (flat, solid) = (base.join("2d"), base.join("3d"));
     fs::create_dir_all(flat.join("levels")).unwrap();
@@ -140,7 +140,7 @@ fn script(example: &str) -> String {
 
 #[test]
 fn every_entry_s_example_plays_in_a_fresh_game_or_says_why_not() {
-    let (flat, solid) = games();
+    let (flat, solid) = games("reference-examples");
     let (mut played, mut marked, mut failed) = (0, Vec::new(), Vec::new());
     for line in EXAMPLES.lines() {
         let mut parts = line.splitn(3, '\t');
@@ -171,5 +171,53 @@ fn every_entry_s_example_plays_in_a_fresh_game_or_says_why_not() {
     // An example newly marked is a decision: say it here.
     assert_eq!(marked, ["bone", "stream.hold"]);
     assert_eq!(played + marked.len(), EXAMPLES.lines().count());
+    fs::remove_dir_all(flat.parent().unwrap()).unwrap();
+}
+
+/// A pilot is no part of the game (`frost playtest`): whatever call of the reference it makes,
+/// the call is refused or the game goes on to the world an idle pilot leaves.
+#[test]
+fn a_pilot_that_makes_an_example_s_call_is_refused_it_or_changes_nothing_in_the_game() {
+    let (flat, solid) = games("pilot-examples");
+    let table = "\n[playtest]\nwin = { state = \"never\", value = true }\npilot = \"pilot.luau\"\n";
+    for folder in [&flat, &solid] {
+        let game = folder.join("game.toml");
+        fs::write(&game, fs::read_to_string(&game).unwrap() + table).unwrap();
+        fs::write(folder.join("example.luau"), "function step(dt) state.roll = math.random(6) end\n")
+            .unwrap();
+    }
+    let play = |folder: &Path, pilot: &str| {
+        fs::write(folder.join("pilot.luau"), pilot).unwrap();
+        let run = Command::new(env!("CARGO_BIN_EXE_frost"))
+            .args(["playtest", "--steps", "3"])
+            .arg(folder.join("game.toml"))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&run.stdout).into_owned();
+        let world = said.lines().find_map(|line| line.strip_prefix("checksum   ")).map(str::to_owned);
+        world.ok_or_else(|| String::from_utf8_lossy(&run.stderr).trim().to_owned())
+    };
+    let idle = [&flat, &solid].map(|folder| play(folder, "function step() end\n").unwrap());
+    let (mut refused, mut wrong) = (Vec::new(), Vec::new());
+    for line in EXAMPLES.lines() {
+        let mut parts = line.splitn(3, '\t');
+        let (name, example) = (parts.next().unwrap(), parts.next().expect(line));
+        let (folder, idle) = match parts.next().unwrap_or_default() {
+            "" => (&flat, &idle[0]),
+            "3d" => (&solid, &idle[1]),
+            _ => continue,
+        };
+        match play(folder, &script(example)) {
+            Ok(world) if world == *idle => {}
+            Ok(world) => wrong.push(format!("{name}: {world}, and an idle pilot leaves {idle}")),
+            Err(said) if said.contains("a pilot has no `") || said.contains("defines no `step`") => {
+                refused.push(name)
+            }
+            Err(said) => wrong.push(format!("{name}: {said}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    println!("{} calls refused: {refused:?}", refused.len());
+    assert!(refused.contains(&"set") && refused.contains(&"physics.impulse") && !refused.contains(&"get"));
     fs::remove_dir_all(flat.parent().unwrap()).unwrap();
 }

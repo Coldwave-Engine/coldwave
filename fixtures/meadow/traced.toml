@@ -1,0 +1,32 @@
+# The wide meadow (wide.toml) in a game with `[render] ssr`: a painted ground's layers are
+# bound where the screen's reflections are, so it traces none and is drawn in its layers
+# all the same (it was drawn in its weights, read for pictures).
+#
+#   frost run --headless --steps 60 --shot traced.png fixtures/meadow/traced.toml
+
+space = "3d"
+scene = "wide_scene.toml"
+scripts = ["look.luau"]
+shots = [{ name = "traced", step = 60 }]
+replay = { steps = 60, checksum = "1cbce861d125762d", engine = "0.5.1 r631" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 4800],
+]
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+Weights = { path = "", side = "", top = "" }
+
+[render]
+taa = { strength = 1 }
+ssr = {}

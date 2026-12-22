@@ -34,7 +34,11 @@
 # `materials` (alone or with passes): `vertex`, `fragment` and/or `light` WGSL
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
 # things with a `Material` (see Sprites). One not compiling is refused at load,
-# file/line (E0456).
+# file/line (E0456). `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# point at most; a mesh it is drawn on is then left out of the picture and of each
+# shadow map it is that far out of, as every other mesh is. Left out, a mesh drawn with
+# a `vertex` is in every one, wherever it is (a `Scatter`'s cells are left out by their
+# models at rest): in a world of thousands, give it.
 # `bloom = { threshold = 0.85, strength = 1.5 }` (defaults; alone or with materials)
 # softens brightness above threshold (0..1), adding it strength times. Generated
 # passes `bright`, `soften`, `bloom` accept Pass numbers. All 2D blooms; in 3D,
@@ -69,7 +73,7 @@
 # tested against that frame's distances, and shows what it hits in place of the sky's
 # reflection, softer as it is rougher, fading at the screen's edges and where it misses
 # (off screen, behind what nothing shows): there the sky stays. Adds no pass or target. A
-# material with pictures of its own traces none.
+# material with pictures of its own traces none, nor a painted ground.
 # `baked = { spacing = 1, rays = 256, glows = 256, bounces = 3, from, to, moving = [] }` (3D): light
 # bounced round the still meshes (sun, lamps, sky, ambient, glowing materials), baked at
 # load into probes `spacing` metres apart (box `from`/`to` [x, y, z], else round the meshes)
@@ -104,7 +108,8 @@
 # are rougher (for near-mirrors, roughness up to about 0.1). Adds pass `mirrored` (the
 # meshes from the eye mirrored in the plane, one sample, no ao, no specks; what is under
 # the plane cut away) before the first meshes pass, targets `mirror` (`size`) and
-# `mirror_depth`. Only the plane facing up. frame.at names it unread.
+# `mirror_depth`. Only the plane facing up. A part drawn with a material with pictures of its
+# own shows none. frame.at names it unread.
 # `effects` (up to 8): `name = { file = "x.wgsl", reads = 1 }` (1 or 2). The file's
 # `fn effect(at: vec2<f32>, size: vec2<f32>, threshold: f32, strength: f32) -> vec4<f32>`
 # returns colour at pixel centre `at` in target `size` (pixels), in the target's encoding.

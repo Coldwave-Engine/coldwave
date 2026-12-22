@@ -57,12 +57,14 @@ impl CsharpHost {
             (started.dotnet.clone(), started.compiler.clone(), started.references.clone());
         let from = SAVES.load(Ordering::SeqCst);
         std::thread::spawn(move || {
-            let folder = work().join("warm");
+            // A folder of this process's, for the library is named as a save's is: what the
+            // engine's keeps `internal` it shows an assembly `script` alone (`Generator.cs`).
+            let folder = work().join(format!("warm/{}", std::process::id()));
+            let out = folder.join("script.dll");
             if std::fs::create_dir_all(&folder).is_err() {
                 return;
             }
-            for round in 0..ROUNDS {
-                let out = folder.join(format!("{}-{round}.dll", std::process::id()));
+            for _ in 0..ROUNDS {
                 let saved = || SAVES.load(Ordering::SeqCst) != from;
                 let Ok(mut command) = compiling(&dotnet, &compiler, &references, &out, &file, &extra) else {
                     return;

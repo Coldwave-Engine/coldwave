@@ -114,7 +114,7 @@ pub(crate) fn assets_cooked(session: &mut Session, args: &Args) -> Result<Value,
                 answer["clips"] = json!(clips);
             }
         }
-        "model" => {
+        "model" | "shape" => {
             if let Ok(model) = frost_assets::Model::from_bytes(&blob) {
                 answer["parts"] = json!(parts_of(&model, &path));
                 // The rig the cook keeps in a model with a skin or a clip: its clips, and
@@ -181,7 +181,7 @@ fn paint(
     };
     let mode = match material.alpha_mode {
         frost_assets::mesh::AlphaMode::Opaque => "opaque",
-        frost_assets::mesh::AlphaMode::Mask => "mask",
+        frost_assets::mesh::AlphaMode::Mask | frost_assets::mesh::AlphaMode::Coverage => "mask",
         frost_assets::mesh::AlphaMode::Blend => "blend",
     };
     let [ox, oy, rotation, sx, sy] = material.uv;

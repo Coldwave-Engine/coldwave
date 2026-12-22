@@ -36,7 +36,7 @@ fn a_damaged_view_says_which_and_why_with_its_code() {
         (&whole, "TRIANGLES", 2, 4, "cannot be of the mode"),
         (&whole, "ATTRIBUTES", 6, 4, "cannot be of the mode"),
         (&whole, "SOMETHING", 2, 4, "is none the extension has"),
-        (&whole, "ATTRIBUTES", 256, 1 << 40, "more than 1 GB"),
+        (&whole, "ATTRIBUTES", 256, 1 << 31, "more than 1 GB"),
     ];
     for (bytes, mode, stride, count, why) in cases {
         let (mut root, mut buffers) = file(bytes, mode, stride, count);

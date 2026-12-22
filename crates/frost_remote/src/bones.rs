@@ -254,6 +254,14 @@ impl frost_core::Skeleton for Skeleton {
     fn travelled(&self, clip: &str, time: f32) -> Option<[f32; 3]> {
         self.0.clips.iter().find(|c| c.name == clip)?.travelled(time)
     }
+
+    fn pace(&self, clip: &str) -> f32 {
+        self.0.clips.iter().find(|c| c.name == clip).map_or(1.0, |c| c.pace)
+    }
+
+    fn paced(&self) -> bool {
+        self.0.paced()
+    }
 }
 
 /// Validate author-facing references before a step can leave an undrawable pose behind.

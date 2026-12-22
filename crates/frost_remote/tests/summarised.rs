@@ -91,7 +91,7 @@ fn spikes_have_a_cause_and_a_reason_and_since_hears_only_what_is_new() {
     let answer = &asked[1]["result"];
     let spikes = answer["spikes"].as_array().unwrap();
     assert!(!spikes.is_empty(), "{answer}");
-    let causes = ["game_work", "gpu", "one_off", "cpu", "present", "outside"];
+    let causes = ["game_work", "gpu", "loading", "one_off", "cpu", "present", "outside"];
     for spike in spikes {
         assert!(causes.contains(&spike["cause"].as_str().unwrap()), "{spike}");
         assert!(!spike["why"].as_str().unwrap().is_empty(), "{spike}");

@@ -76,7 +76,9 @@ fn candidates() -> Vec<Candidate> {
             "protocol" => include_str!("protocol.md"),
             "words" => include_str!("words.md"),
             "optimize" => include_str!("optimize.md"),
+            "playtest" => include_str!("playtest.md"),
             "ecs" => include_str!("ecs.md"),
+            "shapes" => include_str!("shapes.md"),
             _ => "",
         };
         all.push(Candidate {
@@ -314,7 +316,7 @@ mod tests {
     fn a_match_is_listed_with_the_one_sentence_of_what_it_is() {
         let found = search("sound");
         let lines: Vec<&str> = found.lines().collect();
-        assert_eq!(lines[0], "sound [sound] Use when playing a sound on hit, adding sound effects or music, adjusting volume, fading or positioning audio.");
+        assert_eq!(lines[0], "sound [sound] Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics).");
         assert!(lines.contains(&"sound.play [sound] Plays a sound once."), "{found}");
         // A call is found by its own words, not by its page's.
         assert!(!search("camera follow").contains("music.pause"));

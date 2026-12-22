@@ -163,6 +163,19 @@ pub fn made(file: &[u8], skip: u32, texels: Into) -> Result<Made, String> {
     made_by(TRANSCODER, file, skip, texels, false)
 }
 
+/// One level of the file alone, the one after the `skip` largest, made into `texels` as it
+/// is given: the bytes [`made`] gives for that level when it makes them into `texels` too.
+/// For a picture drawn from fewer levels than its file has, a level at a time.
+pub fn level(file: &[u8], skip: u32, texels: Into) -> Result<Vec<u8>, String> {
+    let head = head(file)?;
+    if skip >= head.levels {
+        return Err(refused("with fewer levels than are asked of it"));
+    }
+    let (width, height) = crate::texture::level_size(head.width, head.height, skip);
+    let made = crate::basis::run(file, skip, 1, texels).and_then(|mut levels| levels.pop());
+    made.filter(|level| level.len() == texels.bytes(width, height)).ok_or_else(|| broken("that is damaged"))
+}
+
 /// Makes a 2D picture's one level into `texels` whatever its size: where a side is no whole
 /// number of 4 pixels its last blocks run past it, holding the picture's edge again, and
 /// the size said is the picture's own. Whoever draws it puts whole blocks on the device

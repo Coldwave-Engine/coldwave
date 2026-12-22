@@ -5,7 +5,7 @@ and it plays out the same way, every time, on every platform Coldwave tests ([se
 play session is a test, and you or your coding agent can change a game and see exactly
 what the change did.
 
-Coldwave 0.5 is its first public version, source available under
+Coldwave {{facts:engine.version}} is the current version, source available under
 [the Coldwave License](../../LICENSE): free for any game, commercial included; no fees, no
 revenue share, no account, no telemetry. Its download is the command line, `frost`; the
 editor is not in it ([the editor today](start/editor.md)).
@@ -25,32 +25,47 @@ the whole scene mirrored in the ice below.
 - [For agents](../agents/index.md): how an agent reads these pages, connects to a running
   game and proves each change. An agent starts from [llms.txt](../../llms.txt).
 
-How small a game is, all under the engine's own budgets (measured on
-{{facts:measured}}):
+Four numbers, each with how it was measured:
 
-- An empty game is {{facts:budgets.web_empty_gpu_mb}} MB for the web with gzip (WebGPU;
-  {{facts:budgets.web_empty_gl_mb}} MB with WebGL2) and {{facts:budgets.native_empty_mb}} MB
-  for the desktop.
-- A small game in C# is {{facts:budgets.web_csharp_gpu_mb}} MB for the web with gzip.
-- Built by the 0.5.0 release, the `blank` template (one square and a script) is
+- {{facts:agents.one_prompt.median_s|.0}} s from one prompt to a game exported for the
+  desktop and the web: the median of {{facts:agents.one_prompt.runs}} runs, of which
+  {{facts:agents.one_prompt.passed}} passed, by {{facts:agents.one_prompt.harness}} with
+  {{facts:agents.one_prompt.model}}, on a build from before the first release
+  ({{facts:agents.one_prompt.engine}}) ([the benchmark](../agents/benchmark.md#results)).
+- {{facts:templates.pong.web.webgpu.gzip|mb}}: Pong, a whole game, downloaded by a browser
+  with WebGPU, with gzip ([the templates](showcase.md#games-to-start-from)).
+- {{facts:perf.starts.platformer.cold_ms}} ms from the command to the first frame of Cinder,
+  a whole platformer, and {{facts:perf.scenes.game.frame_ms|ms}} a frame of a whole game of
+  2,000 sprites, 300 bodies, 200 scripted units, 100 interface nodes and a tilemap: both
+  timed with {{facts:perf.build}}
+  ([performance](performance.md#the-numbers)).
+
+How small a game is, exported by the {{facts:engine.version}} download and measured on
+{{facts:measured}}:
+
+- The `blank` template (one square and a script) is
   {{facts:empty_game.web.webgpu.gzip|mb}} for the web with gzip (WebGPU;
   {{facts:empty_game.web.webgl2.gzip|mb}} with WebGL2) and {{facts:empty_game.desktop_bytes|mb}} for the desktop.
+- A small game in C# is {{facts:csharp_web.webgpu.gzip|mb}} for the web with gzip (WebGPU;
+  {{facts:csharp_web.webgl2.gzip|mb}} with WebGL2).
 
 ## A play session is your test
 
 Every game keeps a recording of someone playing it. After a change, `frost test` plays
 the recording again and names the first moment the game went another way. Here it is on
-Pong, after its ball was made faster (420 to 700):
+The Last Lamplighter, the `shooter` template, after one number of its script was changed (the
+speed of the last fight's rings, 38 to 76):
 
 ```
 $ frost test mygame
-mygame/game.toml: FAILED: at step 46 ball.Transform.x is 469.35532 and was 473.6132
-(5 more values differ there); last written by script pong.luau:112 in move_ball
+mygame/game.toml: FAILED: at step 2881 e3.21.Transform.x is 232.0 and was 233.0
+(57 more values differ there); last written by script main.luau:49 in place, called
+from main.luau:565 in move_orbs, called from main.luau:946 in step
 ```
 
-1. When: step 46, under a second into the match. A step is one sixtieth of a second.
-2. What: `ball.Transform.x` was 473.6132 and is 469.35532.
-3. Where: `pong.luau:112` in `move_ball`, the line of the script that wrote it.
+1. When: step 2881, 48 seconds into the run. A step is one sixtieth of a second.
+2. What: `e3.21.Transform.x`, where an orb of the first ring is: it was at 233, and is at 232.
+3. Where: `main.luau:49` in `place`, called from `move_orbs`: the line that wrote it.
 
 For each kept picture of the game that changed, `frost test --write` writes the frame as
 it is now beside it, and what changed: the frame in grey, and in magenta each pixel that
@@ -112,11 +127,12 @@ and art and rewrites the code in Luau or C#, proving each piece against a record
 | --- | --- |
 | Web | `frost export web` writes a folder for any static host. Tested in Chrome, WebGPU and WebGL2 |
 | Desktop | Tested on macOS on Apple silicon. On Linux, the whole test suite has passed on Ubuntu 24.04 on arm64, built from source. On Windows, nothing has run there yet |
-| iPhone | Played on real iPhones, and tested in the simulator; `frost store build ios` signs a build for the App Store with your distribution identity |
-| Android | An arm64 apk signed with a debug key, played on real phones and tested in the emulator |
+| iPhone | Tested in the simulator; played on real iPhones by hand, which no test does; `frost store build ios` signs a build for the App Store with your distribution identity |
+| Android | An arm64 apk signed with a debug key, tested in the emulator; played on real phones by hand, which no test does |
 
 The download is for macOS on Apple silicon; elsewhere, build from the source.
 [What works today](status.md) lists plainly what does not work, and
-[the changelog](../../CHANGES.md) what changed lately: new in the engine since
-1 December are [agentic optimization](guides/profiling.md#agentic-optimization), 3D
-colliders from models, meshes built by scripts, outlines and [more](../../CHANGES.md).
+[the changelog](../../CHANGES.md) what changed lately: new in {{facts:engine.version}} are open
+land in 3D (a painted ground, scatter, grass and wind), light that follows a lamp as it
+moves, feet that stand on the ground, skeletons in 2D, `frost film` and
+[more](../../CHANGES.md).

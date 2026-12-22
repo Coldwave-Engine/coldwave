@@ -67,7 +67,12 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>
         let id = asked(call, &id)?;
         let three = spatial(&ctx);
         let mut ctx = ctx.borrow_mut();
-        let found = match frost_core::nav_take(ctx.world_mut()?, id) {
+        // A pilot looks at the path and leaves it to the game that asked for it.
+        let taken = match ctx.looks {
+            true => frost_core::nav_look(ctx.world()?, id),
+            false => frost_core::nav_take(ctx.world_mut()?, id),
+        };
+        let found = match taken {
             NavTaken::Waiting => return Ok((LuaValue::Nil, LuaValue::Nil)),
             NavTaken::Found(found) => found,
             NavTaken::Unknown => {

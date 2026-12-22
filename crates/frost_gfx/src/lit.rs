@@ -181,3 +181,46 @@ mod shadow;
 pub use brdf::reflected;
 pub use lights::{light, light_with_spot, Reach};
 pub use shadow::{block_of, shadow_block, shadow_looks, sunlit, Look};
+
+/// `shaders/surface.wgsl`'s `chance`: four numbers from 0 to 1 that belong to the place
+/// `at` (a sixteenth of a metre a cell), whole numbers hashed, so every backend and this
+/// say the same to the bit. What a material varies a thing by where it stands with.
+pub fn chance(at: [f32; 3]) -> [f32; 4] {
+    let cell = at.map(|n| (n * 16.0).floor() as i32 as u32);
+    let mut h = cell[0].wrapping_mul(0x9E37_79B1)
+        ^ cell[1].wrapping_mul(0x85EB_CA77).wrapping_add(0x1656_67B1)
+        ^ cell[2].wrapping_mul(0xC2B2_AE3D);
+    std::array::from_fn(|_| {
+        h ^= h >> 16;
+        h = h.wrapping_mul(0x7FEB_352D);
+        h ^= h >> 15;
+        h = h.wrapping_mul(0x846C_A68B);
+        h ^= h >> 16;
+        (h >> 8) as f32 / 16_777_216.0
+    })
+}
+
+#[cfg(test)]
+mod chance_tests {
+    /// The twin has the shader's constants, and spreads places a cell apart over 0 to 1.
+    #[test]
+    fn a_place_s_chance_is_the_shader_s_and_differs_from_the_next_cell_s() {
+        let wgsl = include_str!("shaders/surface.wgsl");
+        for constant in
+            ["0x9E3779B1u", "0x85EBCA77u", "0x165667B1u", "0xC2B2AE3Du", "0x7FEB352Du", "0x846CA68Bu"]
+        {
+            assert!(wgsl.contains(constant), "surface.wgsl's chance has {constant}");
+        }
+        assert!(wgsl.contains("floor(at * 16.0)") && wgsl.contains("/ 16777216.0"));
+        let here = super::chance([3.0, 0.5, -7.25]);
+        assert_eq!(here, super::chance([3.01, 0.51, -7.24]), "one cell, one answer");
+        assert_ne!(here, super::chance([3.0625, 0.5, -7.25]), "the next cell's is another");
+        let mut sum = [0.0f32; 4];
+        for x in 0..1000 {
+            let got = super::chance([x as f32 * 0.5 - 200.0, 2.0, x as f32 * 0.25]);
+            assert!(got.iter().all(|n| (0.0..1.0).contains(n)));
+            sum = std::array::from_fn(|at| sum[at] + got[at]);
+        }
+        assert!(sum.iter().all(|sum| (450.0..550.0).contains(sum)), "evenly over 0 to 1: {sum:?}");
+    }
+}

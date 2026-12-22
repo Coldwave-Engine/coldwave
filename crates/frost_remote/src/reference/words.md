@@ -31,6 +31,9 @@ editor. Where two words are in use, the second is said here once and means the s
 - **replay**: the project file's `replay = { steps, checksum }`: what the run must come to.
 - **test**: `frost test`: play the recording and require the replay and the shots. A
   **saved test** is another project file of the same game with a recording of its own.
+- **playtest**: `frost playtest`: one play of the game from its start, to won, lost or
+  stuck by the project file's `[playtest]`. Who plays is its **pilot**, a script that reads
+  the game from beside it and holds its inputs. `frost reference playtest`.
 - **shot**: a named frame the project lists (`shots`), kept as `shots/NAME.png`.
 - **accept**: `frost test --write`: write the run's checksum and the changed shots as
   the game now plays. The game's line says ACCEPTED.

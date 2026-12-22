@@ -35,6 +35,9 @@ pub(crate) struct Lods {
     sizes: [f32; 2],
     far: f32,
     band: f32,
+    /// Whether a shadow map draws a scatter's place at the level its size in that map
+    /// asks for (`[lods] shadows`).
+    pub(crate) shadows: bool,
     /// A model's file, and its levels 1 and 2 by the names their models were kept by.
     levels: Vec<(String, [String; 2])>,
     /// By thing's slot: the level drawn (its model's place) and its door, and the second
@@ -49,6 +52,7 @@ impl Default for Lods {
             sizes: [0.25, 0.08],
             far: 0.0,
             band: BAND,
+            shadows: false,
             levels: Vec::new(),
             cache: cache::Cache::default(),
             table: None,
@@ -74,6 +78,11 @@ impl Model {
     #[cfg(test)]
     pub(crate) fn of(ranges: [(u32, u32); 3], low: [f32; 3], high: [f32; 3]) -> Self {
         Self { ranges, places: [0, 1, 2], low, high, materials: Vec::new() }
+    }
+
+    /// How tall its box at rest is.
+    pub(crate) fn tall(&self) -> f32 {
+        self.high[1] - self.low[1]
     }
 
     /// Its meshes on the device at `level` (0, 1 or 2): the first and how many.
@@ -111,17 +120,24 @@ impl Renderer {
         (self.lods.sizes, self.lods.far, self.lods.band) = (sizes, far.max(0.0), band.clamp(0.0, 0.45));
     }
 
+    /// Whether each of the sun's shadow maps draws a scatter's place at the level its height
+    /// as a part of that map's asks for, by `sizes`, in place of the picture's level
+    /// (`[lods] shadows`): a tree beside the eye is then its lowest level in a far cascade.
+    pub fn set_shadow_levels(&mut self, by_map: bool) {
+        self.lods.shadows = by_map;
+    }
+
     /// The models drawn in place of the one `file` names, at levels 1 and 2, by the names
     /// they were kept by ([`Self::set_model`]); a level with none is drawn by the nearest
-    /// present: the coarser where there is one, else the finer.
+    /// present: the coarser where there is one, else the finer. With neither, by `file` alone.
     pub fn set_levels(&mut self, file: &str, levels: [Option<String>; 2]) {
         self.lods.table = None;
         self.lods.cache = cache::Cache::default();
-        let [one, two] = levels;
-        let one_or = one.clone().or_else(|| two.clone()).unwrap_or_else(|| file.to_owned());
-        let two_or = two.or(one).unwrap_or_else(|| file.to_owned());
         self.lods.levels.retain(|(known, _)| known != file);
-        self.lods.levels.push((file.to_owned(), [one_or, two_or]));
+        let [one, two] = levels;
+        if let (Some(one), Some(two)) = (one.clone().or(two.clone()), two.or(one)) {
+            self.lods.levels.push((file.to_owned(), [one, two]));
+        }
     }
 
     /// The model drawn at the pixel `at` (from the target's top left) of the thing `entity`

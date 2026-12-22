@@ -48,7 +48,7 @@ Each run's folder (the transcript, the game the agent left, the prompt, its sett
 kept under `OUT/RUN_ID/`, with the user's name, the machine's name and the home and
 temporary folders replaced by `user`, `host`, `~`, `$TMPDIR` and `$RUN`. The published
 runs are `benches/agents/results/runs.jsonl`; their folders, with every transcript, are
-published beside the release (they are too large for the repository), and two transcripts
+too large for the repository and are not published yet, and two transcripts
 are kept in `benches/agents/results/transcripts/`, which a test replays.
 
 The benchmark's own code is tested with no model and no engine by `scripts/verify`'s
@@ -205,7 +205,7 @@ scripts/agent-bench matrix --tasks double-jump,coin-twice,tune-jump,late-bug,new
 ## Claims
 
 Each sentence below is the whole claim; it is not shortened when quoted. The model is
-`claude-opus-5-5`, the harness Claude Code 2.1.332, Coldwave 0.5.0 r556, Godot 4.5.1, one
+`claude-opus-5-5`, the harness Claude Code 2.1.332, a build of Coldwave 0.5.0 from before its release (r556; the release is r575), Godot 4.5.1, one
 Apple-silicon Mac, runs of 16 Dec 2026.
 
 **Supported:**

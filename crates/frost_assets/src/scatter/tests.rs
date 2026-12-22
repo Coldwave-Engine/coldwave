@@ -66,6 +66,36 @@ fn a_place_stands_only_where_its_kind_s_rules_let_it_and_every_drop_is_counted()
 }
 
 #[test]
+fn a_kind_with_a_drift_stands_in_patches_and_one_without_stands_where_it_did() {
+    let file = |kind: &str| format!("ground = \"hills.ground.toml\"\nseed = 3\ncell = 8\nkinds = [{kind}]\n");
+    let all = cooked(&file("{ model = \"a.glb\", density = 4 }")).unwrap();
+    let drifts = cooked(&file("{ model = \"a.glb\", density = 4, drift = 12 }")).unwrap();
+    let (all, kind) = (&all.kinds[0], &drifts.kinds[0]);
+    // The same draws: a place in a drift is where it was without, the others are counted.
+    assert!(
+        kind.dropped[3] > 0
+            && kind.placed.len() * 5 > all.placed.len()
+            && kind.placed.len() * 2 < all.placed.len()
+    );
+    assert_eq!(kind.placed.len() + kind.dropped.iter().sum::<u32>() as usize, all.placed.len());
+    assert!(kind.placed.iter().all(|place| all.placed.contains(place)));
+    // In patches: of the 12 m squares of the ground, many hold none and some hold many.
+    let mut squares = std::collections::BTreeMap::new();
+    for place in &kind.placed {
+        *squares
+            .entry(((place.at[0] / 12.0).floor() as i32, (place.at[2] / 12.0).floor() as i32))
+            .or_insert(0) += 1;
+    }
+    let even = all.placed.len() / 113;
+    assert!(
+        squares.len() < 90 && squares.values().any(|many| *many > even * 2 / 3),
+        "{} squares",
+        squares.len()
+    );
+    assert!(cooked(&file("{ model = \"a.glb\", density = 4, drift = 0.5 }")).is_err());
+}
+
+#[test]
 fn a_place_is_sunk_by_its_size_and_leans_toward_the_slope_by_its_tilt() {
     let file = |extra: &str| {
         let kind = format!("model = \"a.glb\", density = 2, scale = [2, 2], tall = [1.5, 1.5]{extra}");
@@ -133,6 +163,35 @@ fn a_kind_s_sway_is_kept_after_the_places_and_a_table_that_sways_nothing_is_as_i
     assert!(Scatter::from_bytes(&still).unwrap().kinds.iter().all(|kind| kind.sway == 0.0));
     let wrong = cook(file(", sway = 9").as_bytes(), &beside).unwrap_err();
     assert!(wrong.contains("sway"), "{wrong}");
+}
+
+/// A kind's material and its own numbers are kept after the sways, in a table that has any;
+/// one with none is the bytes it always was, and one that only sways too.
+#[test]
+fn a_kind_s_material_and_numbers_are_kept_last_and_a_table_with_none_is_as_it_was() {
+    let file = |more: &str| {
+        format!(
+            "ground = \"hills.ground.toml\"\ncell = 8\nkinds = [{{ model = \"a.glb\", density = 1 }}, \
+             {{ model = \"b.glb\", density = 1{more} }}]\n"
+        )
+    };
+    let plain = cook(file("").as_bytes(), &beside).unwrap();
+    let named = cook(file(", material = \"leaves\", p = [1, 0.5, 0, 2]").as_bytes(), &beside).unwrap();
+    // A sway a kind, then a name's length and four numbers a kind, and the one name.
+    assert_eq!(named.len(), plain.len() + 8 + 2 * 20 + 6);
+    assert_eq!(named[..plain.len()], plain[..]);
+    let read = Scatter::from_bytes(&named).unwrap();
+    assert_eq!(read.kinds.iter().map(|kind| kind.material.as_str()).collect::<Vec<_>>(), ["", "leaves"]);
+    assert_eq!(read.kinds[1].p, [1.0, 0.5, 0.0, 2.0]);
+    assert_eq!(read.to_bytes(), named);
+    let both = cook(file(", sway = 0.5, p = [0, 0, 0, 1]").as_bytes(), &beside).unwrap();
+    let read = Scatter::from_bytes(&both).unwrap();
+    assert_eq!((read.kinds[1].sway, read.kinds[1].p[3], read.kinds[1].material.as_str()), (0.5, 1.0, ""));
+    assert!(Scatter::from_bytes(&plain).unwrap().kinds.iter().all(|kind| kind.material.is_empty()));
+    let wrong = cook(file(", p = [1, 2]").as_bytes(), &beside).unwrap_err();
+    assert!(wrong.contains("`p`"), "{wrong}");
+    let wrong = cook(file(", material = 3").as_bytes(), &beside).unwrap_err();
+    assert!(wrong.contains("`material`"), "{wrong}");
 }
 
 /// A file that would place more than `MOST` is refused having placed one more, not all of

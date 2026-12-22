@@ -9,7 +9,8 @@
 //! fewer are kept (the first ranks, each wider), so a far patch draws a model of the first
 //! half alone with the same picture. Past `far` none are; `budget` makes `far` shorter where
 //! the blades it would draw at most are more. A phone draws grass of one triangle a blade,
-//! less far and fewer ([`Renderer::set_phone`]). Grass casts no shadow.
+//! less far and fewer ([`Renderer::set_phone`]). Grass casts no shadow. A `Flowers` beside
+//! it grows flowers among the blades and a `Blades` lights them softly (`flowers.rs`).
 
 use frost_core::{ComponentId, Mat4, Schema, Value, World};
 use frost_gfx::{Color, MeshData, MeshDraw};
@@ -37,18 +38,20 @@ pub(crate) fn schema() -> Schema {
         .color("color", 0xffffff)
 }
 
-/// What the renderer keeps of grass: the part, whether it draws a phone's, and each
-/// ground's grass model as it was made (the density, height and tier it was made for).
+/// What the renderer keeps of grass: the part, its flowers' and blades' parts, whether it
+/// draws a phone's, and each ground's grass model as it was made (the density, height,
+/// tier and flowers it was made for).
 #[derive(Debug)]
 pub(crate) struct Grown {
     pub(crate) part: ComponentId,
+    pub(crate) more: super::flowers::Parts,
     phone: bool,
-    made: Vec<(String, [u32; 3])>,
+    made: Vec<(String, [u32; 4])>,
 }
 
 impl Grown {
-    pub(crate) fn new(part: ComponentId) -> Self {
-        Self { part, phone: false, made: Vec::new() }
+    pub(crate) fn new(part: ComponentId, more: super::flowers::Parts) -> Self {
+        Self { part, more, phone: false, made: Vec::new() }
     }
 }
 
@@ -93,7 +96,7 @@ pub(crate) fn mask(said: &str) -> u32 {
 }
 
 /// A number from a seed and a count, the same on every machine (splitmix64).
-fn mixed(seed: u64) -> u64 {
+pub(crate) fn mixed(seed: u64) -> u64 {
     let mut z = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce5_e9b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
@@ -178,18 +181,23 @@ impl crate::Renderer {
         if world.len(part) == 0 {
             return;
         }
-        let phone = solid.grass.phone;
+        let (phone, more) = (solid.grass.phone, solid.grass.more);
         let files = world.column_str(solid.ground, "file").expect(crate::meshes::DECLARED);
         let densities = world.column_f32(part, "density").expect(crate::meshes::DECLARED);
         let talls = world.column_f32(part, "tall").expect(crate::meshes::DECLARED);
         // One model a ground file: its first `Grass`'s density and height, which every
         // other thing of that ground shares (each still drawn to its own reach).
-        let mut firsts: Vec<(&String, [u32; 3], (f32, f32))> = Vec::new();
+        // Its flowers are that thing's too.
+        type First<'a> = (&'a String, [u32; 4], (f32, f32, Option<super::flowers::Said>));
+        let mut firsts: Vec<First> = Vec::new();
         for (entity, (density, tall)) in world.entities(part).zip(densities.iter().zip(talls)) {
             let Some(row) = world.row(entity, solid.ground) else { continue };
             let file = &files[row];
             if !firsts.iter().any(|(known, _, _)| *known == file) {
-                firsts.push((file, [density.to_bits(), tall.to_bits(), u32::from(phone)], (density, tall)));
+                let flowers = more.said(world, entity, tall);
+                let flowered = flowers.as_ref().map_or(0, super::flowers::Said::key);
+                let key = [density.to_bits(), tall.to_bits(), u32::from(phone), flowered];
+                firsts.push((file, key, (density, tall, flowers)));
             }
         }
         let mut wanted = Vec::new();
@@ -200,7 +208,7 @@ impl crate::Renderer {
                 wanted.push((file.clone(), key, said));
             }
         }
-        for (file, key, (density, tall)) in wanted {
+        for (file, key, (density, tall, flowers)) in wanted {
             let Some(tiled) = self.grounds.iter().find(|(known, _)| *known == file).map(|(_, tiled)| tiled)
             else {
                 continue;
@@ -211,14 +219,19 @@ impl crate::Renderer {
                 continue;
             };
             let [low, high] = tiled.heights;
-            let heights = [low - 0.1, high + tall.max(0.0) * 1.5 + 0.5];
+            let tallest = flowers.as_ref().map_or(0.0, super::flowers::Said::tallest).max(tall);
+            let heights = [low - 0.1, high + tallest.max(0.0) * 1.5 + 0.5];
             let grown = blades(density);
             let half = grown.len().div_ceil(2);
             let look = crate::meshes::Look { double_sided: true, ..look };
-            let parts = vec![
+            let mut parts = vec![
                 (patch(&grown, grown.len(), phone, heights), look.clone()),
                 (patch(&grown[..half], grown.len(), phone, heights), look),
             ];
+            if let Some(flowers) = &flowers {
+                flowers.grow(&mut parts[0].0, false, heights);
+                flowers.grow(&mut parts[1].0, true, heights);
+            }
             self.set_model(&format!("{file}{MODEL}"), parts);
             if let Some(solid) = &mut self.solid {
                 solid.grass.made.retain(|(known, _)| *known != file);
@@ -280,8 +293,18 @@ pub(crate) fn grass_draws(
             from.max(0)..=to.min(across - 1)
         };
         let colour = Color::rgb(colours.at(row) as u32 & 0xff_ffff);
-        let code = (mask(&layers[row]) + 65_536 * painted[3] as u32) as f32;
+        // The ground's count of layers: its fourth number under 32 (`set_painted_ground`).
+        let code = (mask(&layers[row]) + 65_536 * (painted[3] as u32 % 32)) as f32;
         let own = [low, high, painted[2], code];
+        // Its flowers' drifts and heads, how its blades are lit, and its ground's tints
+        // where the layer its colour is read from (the first it grows on) is tinted.
+        let head = solid.grass.more.head(world, entity);
+        let style = solid.grass.more.style(world, entity);
+        let first = mask(&layers[row]).trailing_zeros();
+        let [low_tint, high_tint] = match tiled.tints {
+            [low, high, which] if (which as u32 >> first) & 1 == 1 => [low, high],
+            _ => [0.0; 2],
+        };
         for j in cells(local[2], half_z, across[1]) {
             for i in cells(local[0], half_x, across[0]) {
                 let corner = [i as f32 * PATCH - half_x, j as f32 * PATCH - half_z];
@@ -303,12 +326,13 @@ pub(crate) fn grass_draws(
                     color: colour,
                     material: frost_gfx::graph::GRASS,
                     own,
-                    look: MeshDraw::MODEL_S,
+                    look: [style, -1.0, 0.0, 1.0],
                     emission: [talls.at(row).max(0.0), far, 0.0, 0.0],
                     tile: None,
                     skin: 0,
                     dither: 0.0,
-                    outline: MeshDraw::NO_OUTLINE,
+                    // No outline (its first); the rest is the grass's own (`grass.wgsl`).
+                    outline: [0.0, head, low_tint, high_tint],
                     uv: corner,
                     solid: false,
                 };

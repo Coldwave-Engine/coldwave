@@ -26,7 +26,7 @@ The MCP file registers `frost mcp game.toml` as a stdio server named `frost`, na
 `frost` that wrote it by its absolute path, so the harness needs no `frost` on its PATH
 (a downloaded `frost` is often run as `./frost`). It loads a
 separate game session: `game_try` plays input and reads what came of it in one call,
-and `frame_capture` shows the result. The client is listed the core of the loop first (10
+and `frame_capture` shows the result. The client is listed the core of the loop first (11
 tools, about an eighth of every tool's descriptions); `tools_more {group: "debug"}` lists a
 group more for that client, and `frost mcp game.toml --tools all` lists every tool from
 the start. `change_prove {says, edits, expect}` makes a change and proves it in one call. To share an editor's already-running game,

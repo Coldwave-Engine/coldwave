@@ -1,0 +1,81 @@
+# Two rows of the same leaf cards going away from the eye, the sun low behind them. On the
+# left as a model's masked picture is by default: its levels are averaged, so what is cut
+# out thins with distance and a far crown goes sparse, each card lit its own way. On the right with `"coverage": true` in its material's `extras` (its levels keep
+# the share of the picture its cutoff lets through, so a far crown is as full as a near
+# one) and the `crown` material (its normals bent to the crown's shape, the sun through
+# its leaves).
+
+[camera]
+Transform = { x = 0, y = 6, z = 12, turn = { x = -2.5 } }
+Camera = { fov = 16 }
+
+[sky]
+Sky = { model = "physical", time = 15.5, turn = 150, shadows = true, reach = 120, cascades = 3, cloud_coverage = 0.1 }
+
+[land]
+Transform = { y = 0, sx = 600, sz = 600 }
+Mesh = { file = "plane", tint = 0x5f7f3a }
+
+[cards0]
+Transform = { x = -4.80, y = 0, z = 0, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 0 } }
+Mesh = { file = "art/cards.gltf" }
+
+[crown0]
+Transform = { x = 4.80, y = 0, z = 0, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 0 } }
+Mesh = { file = "art/crown.gltf", material = "crown", p0 = 2.1, p1 = 0.85, p2 = 0.004, p3 = 0.8 }
+
+[cards1]
+Transform = { x = -7.06, y = 0, z = -8, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 47 } }
+Mesh = { file = "art/cards.gltf" }
+
+[crown1]
+Transform = { x = 7.06, y = 0, z = -8, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 47 } }
+Mesh = { file = "art/crown.gltf", material = "crown", p0 = 2.1, p1 = 0.85, p2 = 0.004, p3 = 0.8 }
+
+[cards2]
+Transform = { x = -9.79, y = 0, z = -20, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 94 } }
+Mesh = { file = "art/cards.gltf" }
+
+[crown2]
+Transform = { x = 9.79, y = 0, z = -20, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 94 } }
+Mesh = { file = "art/crown.gltf", material = "crown", p0 = 2.1, p1 = 0.85, p2 = 0.004, p3 = 0.8 }
+
+[cards3]
+Transform = { x = -12.43, y = 0, z = -36, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 141 } }
+Mesh = { file = "art/cards.gltf" }
+
+[crown3]
+Transform = { x = 12.43, y = 0, z = -36, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 141 } }
+Mesh = { file = "art/crown.gltf", material = "crown", p0 = 2.1, p1 = 0.85, p2 = 0.004, p3 = 0.8 }
+
+[cards4]
+Transform = { x = -14.84, y = 0, z = -58, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 188 } }
+Mesh = { file = "art/cards.gltf" }
+
+[crown4]
+Transform = { x = 14.84, y = 0, z = -58, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 188 } }
+Mesh = { file = "art/crown.gltf", material = "crown", p0 = 2.1, p1 = 0.85, p2 = 0.004, p3 = 0.8 }
+
+[cards5]
+Transform = { x = -16.50, y = 0, z = -88, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 235 } }
+Mesh = { file = "art/cards.gltf" }
+
+[crown5]
+Transform = { x = 16.50, y = 0, z = -88, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 235 } }
+Mesh = { file = "art/crown.gltf", material = "crown", p0 = 2.1, p1 = 0.85, p2 = 0.004, p3 = 0.8 }
+
+[cards6]
+Transform = { x = -16.52, y = 0, z = -128, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 282 } }
+Mesh = { file = "art/cards.gltf" }
+
+[crown6]
+Transform = { x = 16.52, y = 0, z = -128, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 282 } }
+Mesh = { file = "art/crown.gltf", material = "crown", p0 = 2.1, p1 = 0.85, p2 = 0.004, p3 = 0.8 }
+
+[cards7]
+Transform = { x = -13.49, y = 0, z = -178, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 329 } }
+Mesh = { file = "art/cards.gltf" }
+
+[crown7]
+Transform = { x = 13.49, y = 0, z = -178, sx = 2.6, sy = 2.6, sz = 2.6, turn = { y = 329 } }
+Mesh = { file = "art/crown.gltf", material = "crown", p0 = 2.1, p1 = 0.85, p2 = 0.004, p3 = 0.8 }

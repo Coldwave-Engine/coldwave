@@ -67,6 +67,8 @@ extern "C" {
     fn seam_read_file(name: *const u8, length: usize);
     /// `frost.stopped()`: the program has ended; the page says so if it was an error.
     fn seam_stopped();
+    /// `frost.haptic(kind)`: one buzz in the hand, its kind by its place among the six.
+    fn seam_haptic(kind: c_int);
     /// `frost.framed(ms)`: a frame the page asked to have timed took this long.
     fn seam_framed(milliseconds: f64);
 }
@@ -491,6 +493,12 @@ pub fn give_page(about: &str, numbers: &[f32]) {
     // SAFETY: the page's function reads `about` and `numbers`, both borrowed for the
     // whole call, which returns when the page's script has; the page keeps no address.
     unsafe { seam_given(about.as_ptr(), about.len(), numbers.as_ptr(), numbers.len()) };
+}
+
+/// Has the page buzz in the hand, where its browser can ([`crate::haptic`]).
+pub(crate) fn haptic(kind: frost_core::Haptic) {
+    // SAFETY: the page's function takes one number, and keeps nothing.
+    unsafe { seam_haptic(kind as c_int) };
 }
 
 /// Exchanges a synchronous Fusion request with the page. The first six words are its

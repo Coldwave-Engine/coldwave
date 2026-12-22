@@ -68,7 +68,9 @@ impl Session {
         }
         {
             let counting = crate::cooking::counting();
-            self.game.painter.pictures_due(&self.source, &screen.gfx)?;
+            // A film's frame is a picture a tool takes: from the settled set of its own view.
+            let seen = (&self.game.world, size);
+            self.game.painter.pictures_turn(&self.source, &mut screen.gfx, seen, true)?;
             self.cooked.add(counting.drawn());
         }
         let Screen { gfx, target, .. } = screen;

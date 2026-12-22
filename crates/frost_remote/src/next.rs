@@ -2,15 +2,16 @@
 //! test it, land it), as `{tool, args, why}`, at most three, the likeliest first. `tool`
 //! is the MCP tool's name, with `args` ready to send; `tool` null is a step outside the
 //! protocol (a file to edit, a command line), said in `why`. Every command that answers
-//! one declares the field ([`NEXT`]); `change.prove` makes its own. Worked out from the
-//! command's parameters and its answer alone, here, so each command's own code is as it
-//! was. An agent made 43 calls in three tasks and three of the answers named a next one.
+//! one declares the field ([`NEXT`]); `change.prove` and `game.playtest` make their own.
+//! Worked out from the command's parameters and its answer alone, here, so each command's
+//! own code is as it was. An agent made 43 calls in three tasks and three of the answers
+//! named a next one.
 
 use serde_json::{json, Map, Value};
 
 use crate::catalogue::{Field, Kind};
 
-/// The commands that answer `next`, besides `change.prove`.
+/// The commands that answer `next`, besides `change.prove` and `game.playtest`.
 pub(crate) const NEXT_OF: &[&str] = &[
     "change.test",
     "game.check",
@@ -94,7 +95,10 @@ fn of(command: &str, params: &Map<String, Value>, result: &Value) -> Vec<Value> 
                     problem["line"].as_u64().map(|line| format!(":{line}")).unwrap_or_default(),
                     problem["message"].as_str().unwrap_or_default()
                 ))],
-                None => vec![step("it loads and plays its first second: change_prove {says, edits} plays a change to the end of the recording and says how its ending changed".into())],
+                None => vec![
+                    step("it loads and plays its first second: change_prove {says, edits} plays a change to the end of the recording and says how its ending changed".into()),
+                    ask("game_playtest", json!({}), "whether the game can still be won: its pilot plays it from the start"),
+                ],
             }
         }
         "game.try" => match result["reached"] == json!(true) {

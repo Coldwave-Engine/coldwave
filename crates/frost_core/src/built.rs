@@ -126,7 +126,7 @@ pub fn mesh_name_refused(name: &str) -> Option<String> {
     let lower = name.to_ascii_lowercase();
     if name.is_empty() {
         Some("needs a name, which `Mesh.file` names it by".to_owned())
-    } else if lower.ends_with(".glb") || lower.ends_with(".gltf") {
+    } else if lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(".shape.toml") {
         Some(format!("may not be called \"{name}\", a model file's name: `Mesh.file` would name the file"))
     } else if SHAPES.contains(&name) {
         Some(format!("may not be called \"{name}\", the name of a built-in shape"))

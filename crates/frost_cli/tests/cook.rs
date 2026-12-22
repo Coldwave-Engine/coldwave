@@ -272,3 +272,53 @@ fn an_atlas_cooks_alone_and_check_says_what_its_patterns_matched() {
         "{said}"
     );
 }
+
+#[test]
+fn a_shape_cooks_alone_says_what_it_became_and_is_drawn_from_four_sides_with_no_game() {
+    let folder = scratch("shape");
+    fs::create_dir_all(&folder).unwrap();
+    let cache = folder.join("cache");
+    let cache = cache.to_str().unwrap();
+    let fox = fixtures().join("sculpt/art/fox.shape.toml");
+    let stills = folder.join("fox.png");
+    let done =
+        frost(&["cook", fox.to_str().unwrap(), "--cache", cache, "--stills", stills.to_str().unwrap()]);
+    let (said, error) = (text(&done.stdout), text(&done.stderr));
+    for line in [
+        "  fox.rig.toml: 3 clips from dog.gltf, fitted by these roles:\n",
+        "\n  a shape of 20 parts: rump, barrel, chest, ",
+        "\n  4,000 triangles of the 4,000 asked for, meshed at a detail of 0.008 m\n",
+        "\n  bounds: -0.143 0.001 -0.770 to 0.143 ",
+        "\n  bones: Rump, Chest, Neck, Head, Tail.01, Tail.02, HindLeg.01.L, HindLeg.01.R, ",
+        "\n  sockets: mouth\n",
+        "triangles by level 4,000 / 2,000 / 1,000;",
+    ] {
+        assert!(said.contains(line), "{line:?} is not in:\n{said}");
+    }
+    // The pictures need a graphics adapter; the cook does not.
+    if error.contains("E0201") {
+        println!("SKIPPED the stills: this machine has no graphics adapter");
+    } else {
+        assert!(done.status.success(), "{error}");
+        assert!(said.contains("(2048 by 512: front, side, top, three-quarter, left to right)\n"), "{said}");
+        let png = fs::read(&stills).unwrap();
+        assert_eq!(&png[1..4], b"PNG");
+        assert_eq!((&png[16..20], &png[20..24]), (&2048u32.to_be_bytes()[..], &512u32.to_be_bytes()[..]));
+    }
+
+    // A shape that is wrong is refused with its code, its line and what to write.
+    let wrong = folder.join("wrong.shape.toml");
+    fs::write(&wrong, "[part.a]\nbox = [1, 1, 1]\ncolour = 0xff0000\n").unwrap();
+    let done = frost(&["cook", wrong.to_str().unwrap(), "--cache", cache]);
+    assert!(!done.status.success());
+    let error = text(&done.stderr);
+    assert!(
+        error.contains("E0610") && error.contains("line 3") && error.contains("Did you mean `color`?"),
+        "{error}"
+    );
+    // And stills are a model's.
+    let picture = fixtures().join("ballast/art/hold.png");
+    let done =
+        frost(&["cook", picture.to_str().unwrap(), "--cache", cache, "--stills", stills.to_str().unwrap()]);
+    assert!(text(&done.stderr).contains("`--stills` draws a model"), "{}", text(&done.stderr));
+}

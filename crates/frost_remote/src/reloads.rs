@@ -373,8 +373,7 @@ impl Session {
     /// Takes in a saved project file that differs from the one read only in what is
     /// drawn (its frame graph: `[render]`, `bloom`, `ao`; the `background`) or in what
     /// its tests say (`replay`, its checkpoints, `shots`: what `frost test --write`
-    /// writes). `None` for any other
-    /// change, which loads the game again.
+    /// writes; `[playtest]`). `None` for any other change, which loads the game again.
     fn swap_project(&mut self) -> Option<Result<(), RemoteError>> {
         let old = self.game.read_as.as_deref()?.clone();
         let text = match self.source.read(&self.path) {
@@ -389,6 +388,10 @@ impl Session {
             let mut project = project.clone();
             (project.render, project.bloom, project.ao, project.replay) = (None, None, None, None);
             project.taa = None;
+            #[cfg(feature = "protocol")]
+            {
+                project.playtest = None;
+            }
             (project.shots, project.background) = (Vec::new(), 0);
             project.display = frost_core::Display::default();
             // A number the running game was set to (`tuning.set`) and has written here too.

@@ -34,6 +34,8 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
     }
     thing = corner.own;
     uv2 = corner.uv2;
+    origin = corner.origin;
+    pixel = corner.position.xy;
     let uv = paint_uv(corner.uv);
     // Every picture sampled first, where the flow is the same for every pixel: a sample
     // under a branch that differs between pixels is not allowed.
@@ -67,21 +69,25 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
         if HDR { return vec4<f32>(painted.rgb, painted.a) * left; }
         return vec4<f32>(encoded(min(painted.rgb, vec3<f32>(1.0))), painted.a) * left;
     }
+    // The thing's own roughness and metal, where it gives them, over the model's.
+    lit_rough = select(clamp(orm.g * paint.surface.y, 0.0, 1.0), min(corner.look.x, 1.0), corner.look.x >= 0.0);
+    lit_metal = select(clamp(orm.b * paint.surface.x, 0.0, 1.0), min(corner.look.y, 1.0), corner.look.y >= 0.0);
+    lit_normal = n;
+    face_normal = flat_normal;
+    corner_color = corner.color;
     // The material's say: the surface's colour before it is lit, and (its alpha) how much of
-    // a see-through thing covers what is behind it. With no material both are the paint's.
+    // a see-through thing covers what is behind it; and, where it writes them, what the light
+    // reads of the surface. With no material all are the paint's.
     let made = fragment(corner.world, n, corner.uv, painted, numbers());
     let base = made.rgb;
     var shade = mix(1.0, occlusion, paint.surface.w);
     if AO { shade *= open(corner.position, corner.world); }
-    // The thing's own roughness and metal, where it gives them, over the model's.
-    let rough = select(clamp(orm.g * paint.surface.y, 0.0, 1.0), min(corner.look.x, 1.0), corner.look.x >= 0.0);
-    let metal = select(clamp(orm.b * paint.surface.x, 0.0, 1.0), min(corner.look.y, 1.0), corner.look.y >= 0.0);
     // Its model's glow, and the thing's own `Emission` (with its parents').
     let own_light = linear(glow) * paint.glow.rgb + corner.emission.rgb;
     // How the thing is blended (`MeshDraw::look`): added light fades into haze, not to its colour.
     let how = blended(corner.look);
     added = how > 1.5 && how < 2.5;
-    let shown = lit(corner.world, n, base, shade, rough, metal, own_light, sun_reaches, spot_reaches);
+    let shown = lit(corner.world, lit_normal, base, shade, lit_rough, lit_metal, own_light, sun_reaches, spot_reaches);
     // See-through by its alpha: written premultiplied, as the pass blends; else whole.
     // The thing's own say first: see-through (1), whole (-1), else as its model's paint;
     // then how much of the thing covers what is behind it, its opacity.

@@ -1,0 +1,93 @@
+# The marsh before sunrise. director.luau hangs the lanterns, moves the camera and lights
+# the mist; make.py writes the models and says where what grows stands.
+
+[camera]
+Transform = { x = -0.2, y = 1.72, z = 0.05 }
+Camera = { fov = 35, near = 0.05 }
+
+# Thick cloud and mist before sunrise (art/sky.png, by make.py): no sun on anything, palest
+# low down past the landing. The air takes the sky's own colour along each line of sight,
+# thickest at the water, so what is far goes into it foot first.
+[sky]
+Sky = { picture = "art/sky.png", time = 5, night_light = 0, turbidity = 9, air = 6, haze = 5, haze_far = 260, fog = 0.043, fog_height = 3.4 }
+
+[breeze]
+Wind = { turn = 60, strength = 0.8, gusts = 0.5 }
+
+[water]
+Transform = {}
+Mesh = { file = "art/water.glb", material = "water", cast = false }
+
+[bank]
+Transform = {}
+Mesh = { file = "art/bank.glb", material = "mud", cast = false }
+
+[deck]
+Transform = {}
+Mesh = { file = "art/deck.glb", material = "wet", p0 = 1 }
+
+[timber]
+Transform = {}
+Mesh = { file = "art/timber.glb", material = "wet" }
+
+[landing]
+Transform = {}
+Mesh = { file = "art/landing.glb", material = "wet", cast = false }
+
+[boat]
+Transform = { x = 2.42, y = -0.062, z = -5.75, turn = { x = 1.5, y = 97, z = 0 } }
+Mesh = { file = "art/boat.glb", material = "wet" }
+
+[growth]
+Transform = {}
+Scatter = { file = "art/marsh.scatter.toml" }
+
+[leaning]
+Transform = { x = 5.9, y = 0.25, z = -11.2 }
+Mesh = { file = "art/leaning.glb" }
+
+[leaves]
+Transform = {}
+Mesh = { file = "art/leaves.glb", cast = false }
+
+# A grey heron on an old pile, waiting for the light.
+[heron]
+Transform = { x = 1.55, y = 0.495, z = -16, turn = { x = 0, y = 152, z = 0 } }
+Mesh = { file = "art/heron.glb" }
+
+# Banks of mist (mist.wgsl), upright, each farther, wider and paler than the last.
+[bank1]
+Transform = { x = -3.5, y = 1.2, z = -10.5, sx = 18, sy = 1, sz = 2.6, turn = { x = 90, y = 0, z = 0 } }
+Mesh = { file = "plane", blend = "blend", material = "mist", cast = false }
+Emission = { color = 0x586c76, strength = 1 }
+
+[bank2]
+Transform = { x = 3.0, y = 1.3, z = -15.0, sx = 26, sy = 1, sz = 2.8, turn = { x = 90, y = 8, z = 0 } }
+Mesh = { file = "plane", blend = "blend", material = "mist", cast = false }
+Emission = { color = 0x5f747d, strength = 1 }
+
+[bank3]
+Transform = { x = 0.0, y = 1.5, z = -22.0, sx = 38, sy = 1, sz = 3.2, turn = { x = 90, y = -6, z = 0 } }
+Mesh = { file = "plane", blend = "blend", material = "mist", cast = false }
+Emission = { color = 0x677c84, strength = 1 }
+
+[bank4]
+Transform = { x = 4.0, y = 1.9, z = -33.0, sx = 60, sy = 1, sz = 4.0, turn = { x = 90, y = 4, z = 0 } }
+Mesh = { file = "plane", blend = "blend", material = "mist", cast = false }
+Emission = { color = 0x6e838a, strength = 1 }
+
+# What the materials read.
+[wood]
+Material = { of = "wet", p0 = 1.0, p1 = 1.0, p2 = 0.34, p3 = 0.9 }
+
+[swell]
+Material = { of = "water", p0 = 0.0065, p1 = 0.45, p2 = 0.07 }
+
+[drift]
+Material = { of = "mist", p0 = 0.16, p1 = 1.7, p2 = 0.60 }
+
+[eye]
+Material = { of = "air" }
+
+[look]
+Pass = { of = "grade", p0 = 0.92, p1 = 0.95, p2 = 1.0, p3 = 1.055, p4 = 0.36 }

@@ -18,9 +18,10 @@ differ: `get` is a script call, `protocol.world.get` is the protocol declaration
 Start with `game.info`, `world.entities`, `world.components`, `world.get` and
 `script.state`. `input.set` holds actions and `game.step` advances; `game.seek`
 replays the project's recording. `frame.capture` takes a picture; `frame.at` picks
-what is there. `game.check` checks files; `game.playtest` plays the recording and
-reports failed steps, loud or silent sound, unreachable actions and goals. `game.snapshot` and `game.restore` support
-trials. `blame.on`, `blame.value` and `profile.steps` explain writes and time;
+what is there. `game.check` checks files; `game.playtest` says whether the game can still
+be won: its pilot plays it from the start to won, lost or stuck (`frost reference playtest`).
+`game.snapshot` and `game.restore` support trials.
+`blame.on`, `blame.value` and `profile.steps` explain writes and time;
 `blame.input` says where a key or a press that did nothing went.
 `profile.summary` says why frames are slow (the bound, the largest costs by script line
 or render pass, the graphics card's time per pass); `profile.spikes` lists slow frames
@@ -75,6 +76,7 @@ Use `--port` for port installs/lists and `--out DIR` for another skill folder.
 - `protocol.input.keys`
 - `protocol.input.history`
 - `protocol.stream.read`
+- `protocol.stream.await`
 - `protocol.world.entities`
 - `protocol.world.revision`
 - `protocol.world.get`

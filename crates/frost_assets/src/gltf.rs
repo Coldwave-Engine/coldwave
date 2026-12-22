@@ -27,6 +27,10 @@ pub struct Primitive {
     /// Three a triangle; made 0, 1, 2, … for a primitive without indices.
     pub indices: Vec<u32>,
     pub material: Option<usize>,
+    /// Its levels of detail when `indices` holds more than the whole mesh, the whole mesh
+    /// first: where each ends in `indices`, and how far its surface is from the whole
+    /// one's. Empty for one level, as every glTF file has (a shape has more, `shape.rs`).
+    pub levels: Vec<(usize, f32)>,
 }
 
 /// One mesh: its name and its primitives.
@@ -55,7 +59,8 @@ pub struct Material {
     pub occlusion_strength: f32,
     /// `KHR_materials_emissive_strength`, or 1.
     pub emissive_strength: f32,
-    /// "OPAQUE", "MASK" or "BLEND".
+    /// "OPAQUE", "MASK" or "BLEND"; or "COVERAGE", a "MASK" one whose `extras` say
+    /// `"coverage": true` (its picture's levels keep what its cutoff lets through).
     pub alpha_mode: String,
     pub alpha_cutoff: f32,
     pub double_sided: bool,
@@ -653,6 +658,7 @@ fn read_primitive(
         extras,
         indices,
         material: primitive["material"].as_u64().map(|at| at as usize),
+        levels: Vec::new(),
     })
 }
 
@@ -685,7 +691,10 @@ fn read_material(material: &Value, at: usize) -> Material {
             &material["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"],
             1.0,
         ),
-        alpha_mode: material["alphaMode"].as_str().unwrap_or("OPAQUE").to_owned(),
+        alpha_mode: match material["alphaMode"].as_str().unwrap_or("OPAQUE") {
+            "MASK" if material["extras"]["coverage"].as_bool() == Some(true) => "COVERAGE".to_owned(),
+            mode => mode.to_owned(),
+        },
         alpha_cutoff: number(&material["alphaCutoff"], 0.5),
         double_sided: material["doubleSided"].as_bool().unwrap_or(false),
         uv: transform(&pbr["baseColorTexture"]["extensions"]["KHR_texture_transform"]),

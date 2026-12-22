@@ -1,4 +1,5 @@
-//! A finite, explicitly listed grid: no directory enumeration differs between players.
+//! The `[stream]` table: a finite, explicitly listed grid of cells (no directory enumeration
+//! differs between players), and the view ring's keys, which never change the game.
 use super::{find, Item, Project, ProjectError, Reader};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -8,7 +9,116 @@ pub(crate) struct Spec {
     pub(crate) grid: frost_core::Stream,
 }
 
+/// A game's view ring, as its `[stream]` table gives it (`ring.rs` is what reads it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    /// Metres from the eye within which a picture is drawn as fine as the frame reads it:
+    /// infinite for `"all"`.
+    pub reach: f32,
+    /// How many times the reach a picture keeps the levels it has.
+    pub keep: f32,
+    /// How many seconds along the eye's flight are asked for ahead of it.
+    pub ahead: f32,
+    /// The most bytes of decoded pictures waiting for the device, and of pictures on it:
+    /// `u64::MAX` for `"all"`.
+    pub memory: u64,
+    pub device: u64,
+    /// Whether the first frame waits for its whole view (`first = "whole"`), not its floors.
+    pub whole_first: bool,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            reach: 600.0,
+            keep: 1.25,
+            ahead: 2.0,
+            memory: 512 << 20,
+            device: 768 << 20,
+            whole_first: false,
+        }
+    }
+}
+
+/// The keys of the grid: with any of them, `folder`, `cells` and `size` are needed.
+const GRID: [&str; 7] = ["folder", "cells", "size", "load", "drop", "followers", "budget"];
+
+/// Bytes written as a whole number, or as text with a unit (`"512MiB"`, `"1.5 GiB"`,
+/// `"64MB"`): None for anything else.
+fn bytes(text: &str) -> Option<u64> {
+    let text = text.trim();
+    let digits = text.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(text.len());
+    let unit = match text[digits..].trim() {
+        "" | "B" => 1.0,
+        "KiB" => 1024.0,
+        "MiB" => 1024.0 * 1024.0,
+        "GiB" => 1024.0 * 1024.0 * 1024.0,
+        "KB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        _ => return None,
+    };
+    let number = text[..digits].parse::<f64>().ok()?;
+    (number.is_finite() && number >= 0.0).then_some((number * unit) as u64)
+}
+
 impl Reader<'_> {
+    /// The view ring's keys of the table `t`: None when it has none of them.
+    fn view(&self, t: super::Table<'_, '_>) -> Result<Option<View>, ProjectError> {
+        let mut view = View::default();
+        let mut any = false;
+        let bad = |path: &str, problem: &str, item: Item<'_, '_>| ProjectError::BadValue {
+            path: path.to_owned(),
+            problem: problem.to_owned(),
+            line: self.line(item.span().start),
+        };
+        if let Some(item) = find(t, "reach") {
+            any = true;
+            view.reach = match item.get_ref().as_str() {
+                Some("all") => f32::INFINITY,
+                Some(_) => return Err(bad("stream.reach", "must be metres, 0 or more, or \"all\".", item)),
+                None => self.number("stream.reach", item)?,
+            };
+            if view.reach.is_nan() || view.reach < 0.0 {
+                return Err(bad("stream.reach", "must be metres, 0 or more, or \"all\".", item));
+            }
+        }
+        for (name, slot, least) in [("keep", &mut view.keep, 1.0), ("ahead", &mut view.ahead, 0.0)] {
+            if let Some(item) = find(t, name) {
+                any = true;
+                *slot = self.number(&format!("stream.{name}"), item)?;
+                if !slot.is_finite() || *slot < least || *slot > 60.0 {
+                    return Err(bad(
+                        &format!("stream.{name}"),
+                        &format!("must be from {least} to 60."),
+                        item,
+                    ));
+                }
+            }
+        }
+        for (name, slot) in [("memory", &mut view.memory), ("device", &mut view.device)] {
+            if let Some(item) = find(t, name) {
+                any = true;
+                let path = format!("stream.{name}");
+                let said = "must be bytes: a whole number, or text such as \"512MiB\" or \"all\".";
+                *slot = match item.get_ref().as_str() {
+                    Some("all") => u64::MAX,
+                    Some(text) => bytes(text).ok_or_else(|| bad(&path, said, item))?,
+                    None => self.whole(&path, item, 0, u64::MAX - 1, "bytes")?,
+                };
+            }
+        }
+        if let Some(item) = find(t, "first") {
+            any = true;
+            view.whole_first = match self.string("stream.first", item)?.as_str() {
+                "floor" => false,
+                "whole" => true,
+                _ => return Err(bad("stream.first", "must be \"floor\" or \"whole\".", item)),
+            };
+        }
+        Ok(any.then_some(view))
+    }
+
     pub(super) fn stream(&self, item: Item<'_, '_>, project: &mut Project) -> Result<(), ProjectError> {
         let t = self.table("stream", item)?;
         self.only(t, "stream.", &super::keys::names(super::keys::STREAM))?;
@@ -16,6 +126,11 @@ impl Reader<'_> {
             problem: problem.into(),
             line: self.line(item.span().start),
         };
+        project.view = self.view(t)?;
+        // The view ring alone: no grid of cells.
+        if project.view.is_some() && !GRID.iter().any(|name| find(t, name).is_some()) {
+            return Ok(());
+        }
         let required = |name: &str| {
             find(t, name)
                 .ok_or_else(|| bad(&format!("[stream] needs `{name}`; declare the grid and its cell files")))

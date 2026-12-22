@@ -377,6 +377,7 @@ impl Session {
             tracked_since: None,
             saves,
             display: None,
+            haptics_off: None,
             failed,
             edits: game.edits.len(),
             code: game.code.clone(),

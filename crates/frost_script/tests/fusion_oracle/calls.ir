@@ -111,6 +111,8 @@
    )
    (
    ))
+  (do 80 (seq () ((do 80 (engine 93 0 () ((text 0068 0065 0061 0076 0079)))))))
+  (do 81 (seq bool ((let 81 asked.207 bool (not bool (seq bool ((do 81 (engine 94 0 ((0 (f64 0x0000000000000000)) (1 (f64 0x0000000000000000))) ())) (let 81 answer.208 f64 (out 0))) (bin ne f64 (local answer.208) (f64 0x0000000000000000))))) (do 81 (engine 94 0 ((0 (if f64 (local asked.207) (f64 0x3ff0000000000000) (f64 0x0000000000000000))) (1 (f64 0x3ff0000000000000))) ())) (let 81 answer.209 f64 (out 0))) (bin ne f64 (local answer.209) (f64 0x0000000000000000))))
 )
 (fn maths_sin (params (value radians f64)) (returns f64)
   (return 0 (call musl_sin_2 (local radians)))
@@ -150,7 +152,7 @@
    )
    (
    ))
-  (let 0 n i32 (bin and i32 (seq i32 ((let 0 call.231 R.musl_rempio2 (call musl_rempio2 (local x))) (let 0 y0 f64 (field (local call.231) O1)) (let 0 y1 f64 (field (local call.231) O2))) (field (local call.231) R)) (i32 3)))
+  (let 0 n i32 (bin and i32 (seq i32 ((let 0 call.234 R.musl_rempio2 (call musl_rempio2 (local x))) (let 0 y0 f64 (field (local call.234) O1)) (let 0 y1 f64 (field (local call.234) O2))) (field (local call.234) R)) (i32 3)))
   (return 0 (if f64 (bin eq i32 (local n) (i32 0)) (call musl_ksin (local y0) (local y1) (i32 1)) (if f64 (bin eq i32 (local n) (i32 1)) (call musl_kcos (local y0) (local y1)) (if f64 (bin eq i32 (local n) (i32 2)) (neg f64 (call musl_ksin (local y0) (local y1) (i32 1))) (neg f64 (call musl_kcos (local y0) (local y1)))))))
 )
 (fn musl_ksin (params (value x f64) (value y f64) (value iy i32)) (returns f64)
@@ -189,17 +191,17 @@
    (
     (if 0 (bin eq i32 (bin and i32 (local ix) (i32 1048575)) (i32 598523))
      (
-      (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.251 R.musl_medium (call musl_medium (local x) (local ix))) (set 0 (local y0) (field (local call.251) O2)) (set 0 (local y1) (field (local call.251) O3))) (field (local call.251) R))) (O1 (local y0)) (O2 (local y1))))
+      (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.254 R.musl_medium (call musl_medium (local x) (local ix))) (set 0 (local y0) (field (local call.254) O2)) (set 0 (local y1) (field (local call.254) O3))) (field (local call.254) R))) (O1 (local y0)) (O2 (local y1))))
      )
      (
      ))
     (if 0 (bin le i32 (local ix) (i32 1073928572))
      (
-      (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.252 R.musl_near (call musl_near (local x) (if i32 (bin lt i32 (local hx) (i32 0)) (i32 -1) (i32 1)))) (set 0 (local y0) (field (local call.252) O2)) (set 0 (local y1) (field (local call.252) O3))) (field (local call.252) R))) (O1 (local y0)) (O2 (local y1))))
+      (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.255 R.musl_near (call musl_near (local x) (if i32 (bin lt i32 (local hx) (i32 0)) (i32 -1) (i32 1)))) (set 0 (local y0) (field (local call.255) O2)) (set 0 (local y1) (field (local call.255) O3))) (field (local call.255) R))) (O1 (local y0)) (O2 (local y1))))
      )
      (
      ))
-    (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.253 R.musl_near (call musl_near (local x) (if i32 (bin lt i32 (local hx) (i32 0)) (i32 -2) (i32 2)))) (set 0 (local y0) (field (local call.253) O2)) (set 0 (local y1) (field (local call.253) O3))) (field (local call.253) R))) (O1 (local y0)) (O2 (local y1))))
+    (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.256 R.musl_near (call musl_near (local x) (if i32 (bin lt i32 (local hx) (i32 0)) (i32 -2) (i32 2)))) (set 0 (local y0) (field (local call.256) O2)) (set 0 (local y1) (field (local call.256) O3))) (field (local call.256) R))) (O1 (local y0)) (O2 (local y1))))
    )
    (
    ))
@@ -209,27 +211,27 @@
      (
       (if 0 (bin eq i32 (local ix) (i32 1074977148))
        (
-        (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.254 R.musl_medium (call musl_medium (local x) (local ix))) (set 0 (local y0) (field (local call.254) O2)) (set 0 (local y1) (field (local call.254) O3))) (field (local call.254) R))) (O1 (local y0)) (O2 (local y1))))
+        (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.257 R.musl_medium (call musl_medium (local x) (local ix))) (set 0 (local y0) (field (local call.257) O2)) (set 0 (local y1) (field (local call.257) O3))) (field (local call.257) R))) (O1 (local y0)) (O2 (local y1))))
        )
        (
        ))
-      (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.255 R.musl_near (call musl_near (local x) (if i32 (bin lt i32 (local hx) (i32 0)) (i32 -3) (i32 3)))) (set 0 (local y0) (field (local call.255) O2)) (set 0 (local y1) (field (local call.255) O3))) (field (local call.255) R))) (O1 (local y0)) (O2 (local y1))))
+      (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.258 R.musl_near (call musl_near (local x) (if i32 (bin lt i32 (local hx) (i32 0)) (i32 -3) (i32 3)))) (set 0 (local y0) (field (local call.258) O2)) (set 0 (local y1) (field (local call.258) O3))) (field (local call.258) R))) (O1 (local y0)) (O2 (local y1))))
      )
      (
      ))
     (if 0 (bin eq i32 (local ix) (i32 1075388923))
      (
-      (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.256 R.musl_medium (call musl_medium (local x) (local ix))) (set 0 (local y0) (field (local call.256) O2)) (set 0 (local y1) (field (local call.256) O3))) (field (local call.256) R))) (O1 (local y0)) (O2 (local y1))))
+      (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.259 R.musl_medium (call musl_medium (local x) (local ix))) (set 0 (local y0) (field (local call.259) O2)) (set 0 (local y1) (field (local call.259) O3))) (field (local call.259) R))) (O1 (local y0)) (O2 (local y1))))
      )
      (
      ))
-    (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.257 R.musl_near (call musl_near (local x) (if i32 (bin lt i32 (local hx) (i32 0)) (i32 -4) (i32 4)))) (set 0 (local y0) (field (local call.257) O2)) (set 0 (local y1) (field (local call.257) O3))) (field (local call.257) R))) (O1 (local y0)) (O2 (local y1))))
+    (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.260 R.musl_near (call musl_near (local x) (if i32 (bin lt i32 (local hx) (i32 0)) (i32 -4) (i32 4)))) (set 0 (local y0) (field (local call.260) O2)) (set 0 (local y1) (field (local call.260) O3))) (field (local call.260) R))) (O1 (local y0)) (O2 (local y1))))
    )
    (
    ))
   (if 0 (bin lt i32 (local ix) (i32 1094263291))
    (
-    (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.258 R.musl_medium (call musl_medium (local x) (local ix))) (set 0 (local y0) (field (local call.258) O2)) (set 0 (local y1) (field (local call.258) O3))) (field (local call.258) R))) (O1 (local y0)) (O2 (local y1))))
+    (return 0 (new R.musl_rempio2 (R (seq i32 ((let 0 call.261 R.musl_medium (call musl_medium (local x) (local ix))) (set 0 (local y0) (field (local call.261) O2)) (set 0 (local y1) (field (local call.261) O3))) (field (local call.261) R))) (O1 (local y0)) (O2 (local y1))))
    )
    (
    ))
@@ -247,7 +249,7 @@
   (while 0 (andalso (bin ne i32 (local last) (i32 0)) (bin eq f64 (index (local tx) (local last)) (f64 0x0000000000000000)))
     (set 0 (local last) (bin sub i32 (local last) (i32 1)))
   )
-  (let 0 n i32 (seq i32 ((let 0 call.259 R.musl_large (call musl_large (local tx) (bin add i32 (local last) (i32 1)) (bin sub i32 (bin shr i32 (local ix) (i32 20)) (i32 1046)))) (let 0 t0 f64 (field (local call.259) O3)) (let 0 t1 f64 (field (local call.259) O4))) (field (local call.259) R)))
+  (let 0 n i32 (seq i32 ((let 0 call.262 R.musl_large (call musl_large (local tx) (bin add i32 (local last) (i32 1)) (bin sub i32 (bin shr i32 (local ix) (i32 20)) (i32 1046)))) (let 0 t0 f64 (field (local call.262) O3)) (let 0 t1 f64 (field (local call.262) O4))) (field (local call.262) R)))
   (if 0 (bin lt i32 (local hx) (i32 0))
    (
     (set 0 (local y0) (neg f64 (local t0)))
@@ -308,10 +310,10 @@
   (return 0 (new R.musl_medium (R (local n)) (O2 (local y0)) (O3 (local y1))))
 )
 (fn musl_ipio2 (params (value at i32)) (returns i32)
-  (return 0 (seq i32 ((let 0 switch.262 i32 (local at))) (if i32 (bin eq i32 (local switch.262) (i32 0)) (i32 10680707) (if i32 (bin eq i32 (local switch.262) (i32 1)) (i32 7228996) (if i32 (bin eq i32 (local switch.262) (i32 2)) (i32 1387004) (if i32 (bin eq i32 (local switch.262) (i32 3)) (i32 2578385) (if i32 (bin eq i32 (local switch.262) (i32 4)) (i32 16069853) (if i32 (bin eq i32 (local switch.262) (i32 5)) (i32 12639074) (if i32 (bin eq i32 (local switch.262) (i32 6)) (i32 9804092) (if i32 (bin eq i32 (local switch.262) (i32 7)) (i32 4427841) (if i32 (bin eq i32 (local switch.262) (i32 8)) (i32 16666979) (if i32 (bin eq i32 (local switch.262) (i32 9)) (i32 11263675) (if i32 (bin eq i32 (local switch.262) (i32 10)) (i32 12935607) (if i32 (bin eq i32 (local switch.262) (i32 11)) (i32 2387514) (if i32 (bin eq i32 (local switch.262) (i32 12)) (i32 4345298) (if i32 (bin eq i32 (local switch.262) (i32 13)) (i32 14681673) (if i32 (bin eq i32 (local switch.262) (i32 14)) (i32 3074569) (if i32 (bin eq i32 (local switch.262) (i32 15)) (i32 13734428) (if i32 (bin eq i32 (local switch.262) (i32 16)) (i32 16653803) (if i32 (bin eq i32 (local switch.262) (i32 17)) (i32 1880361) (if i32 (bin eq i32 (local switch.262) (i32 18)) (i32 10960616) (if i32 (bin eq i32 (local switch.262) (i32 19)) (i32 8533493) (if i32 (bin eq i32 (local switch.262) (i32 20)) (i32 3062596) (if i32 (bin eq i32 (local switch.262) (i32 21)) (i32 8710556) (if i32 (bin eq i32 (local switch.262) (i32 22)) (i32 7349940) (if i32 (bin eq i32 (local switch.262) (i32 23)) (i32 6258241) (if i32 (bin eq i32 (local switch.262) (i32 24)) (i32 3772886) (if i32 (bin eq i32 (local switch.262) (i32 25)) (i32 3769171) (if i32 (bin eq i32 (local switch.262) (i32 26)) (i32 3798172) (if i32 (bin eq i32 (local switch.262) (i32 27)) (i32 8675211) (if i32 (bin eq i32 (local switch.262) (i32 28)) (i32 12450088) (if i32 (bin eq i32 (local switch.262) (i32 29)) (i32 3874808) (if i32 (bin eq i32 (local switch.262) (i32 30)) (i32 9961438) (if i32 (bin eq i32 (local switch.262) (i32 31)) (i32 366607) (if i32 (bin eq i32 (local switch.262) (i32 32)) (i32 15675153) (if i32 (bin eq i32 (local switch.262) (i32 33)) (i32 9132554) (if i32 (bin eq i32 (local switch.262) (i32 34)) (i32 7151469) (if i32 (bin eq i32 (local switch.262) (i32 35)) (i32 3571407) (if i32 (bin eq i32 (local switch.262) (i32 36)) (i32 2607881) (if i32 (bin eq i32 (local switch.262) (i32 37)) (i32 12013382) (if i32 (bin eq i32 (local switch.262) (i32 38)) (i32 4155038) (if i32 (bin eq i32 (local switch.262) (i32 39)) (i32 6285869) (if i32 (bin eq i32 (local switch.262) (i32 40)) (i32 7677882) (if i32 (bin eq i32 (local switch.262) (i32 41)) (i32 13102053) (if i32 (bin eq i32 (local switch.262) (i32 42)) (i32 15825725) (if i32 (bin eq i32 (local switch.262) (i32 43)) (i32 473591) (if i32 (bin eq i32 (local switch.262) (i32 44)) (i32 9065106) (if i32 (bin eq i32 (local switch.262) (i32 45)) (i32 15363067) (if i32 (bin eq i32 (local switch.262) (i32 46)) (i32 6271263) (if i32 (bin eq i32 (local switch.262) (i32 47)) (i32 9264392) (if i32 (bin eq i32 (local switch.262) (i32 48)) (i32 5636912) (if i32 (bin eq i32 (local switch.262) (i32 49)) (i32 4652155) (if i32 (bin eq i32 (local switch.262) (i32 50)) (i32 7056368) (if i32 (bin eq i32 (local switch.262) (i32 51)) (i32 13614112) (if i32 (bin eq i32 (local switch.262) (i32 52)) (i32 10155062) (if i32 (bin eq i32 (local switch.262) (i32 53)) (i32 1944035) (if i32 (bin eq i32 (local switch.262) (i32 54)) (i32 9527646) (if i32 (bin eq i32 (local switch.262) (i32 55)) (i32 15080200) (if i32 (bin eq i32 (local switch.262) (i32 56)) (i32 6658437) (if i32 (bin eq i32 (local switch.262) (i32 57)) (i32 6231200) (if i32 (bin eq i32 (local switch.262) (i32 58)) (i32 6832269) (if i32 (bin eq i32 (local switch.262) (i32 59)) (i32 16767104) (if i32 (bin eq i32 (local switch.262) (i32 60)) (i32 5075751) (if i32 (bin eq i32 (local switch.262) (i32 61)) (i32 3212806) (if i32 (bin eq i32 (local switch.262) (i32 62)) (i32 1398474) (if i32 (bin eq i32 (local switch.262) (i32 63)) (i32 7579849) (if i32 (bin eq i32 (local switch.262) (i32 64)) (i32 6349435) (if i32 (bin eq i32 (local switch.262) (i32 65)) (i32 12618859) (i32 0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+  (return 0 (seq i32 ((let 0 switch.265 i32 (local at))) (if i32 (bin eq i32 (local switch.265) (i32 0)) (i32 10680707) (if i32 (bin eq i32 (local switch.265) (i32 1)) (i32 7228996) (if i32 (bin eq i32 (local switch.265) (i32 2)) (i32 1387004) (if i32 (bin eq i32 (local switch.265) (i32 3)) (i32 2578385) (if i32 (bin eq i32 (local switch.265) (i32 4)) (i32 16069853) (if i32 (bin eq i32 (local switch.265) (i32 5)) (i32 12639074) (if i32 (bin eq i32 (local switch.265) (i32 6)) (i32 9804092) (if i32 (bin eq i32 (local switch.265) (i32 7)) (i32 4427841) (if i32 (bin eq i32 (local switch.265) (i32 8)) (i32 16666979) (if i32 (bin eq i32 (local switch.265) (i32 9)) (i32 11263675) (if i32 (bin eq i32 (local switch.265) (i32 10)) (i32 12935607) (if i32 (bin eq i32 (local switch.265) (i32 11)) (i32 2387514) (if i32 (bin eq i32 (local switch.265) (i32 12)) (i32 4345298) (if i32 (bin eq i32 (local switch.265) (i32 13)) (i32 14681673) (if i32 (bin eq i32 (local switch.265) (i32 14)) (i32 3074569) (if i32 (bin eq i32 (local switch.265) (i32 15)) (i32 13734428) (if i32 (bin eq i32 (local switch.265) (i32 16)) (i32 16653803) (if i32 (bin eq i32 (local switch.265) (i32 17)) (i32 1880361) (if i32 (bin eq i32 (local switch.265) (i32 18)) (i32 10960616) (if i32 (bin eq i32 (local switch.265) (i32 19)) (i32 8533493) (if i32 (bin eq i32 (local switch.265) (i32 20)) (i32 3062596) (if i32 (bin eq i32 (local switch.265) (i32 21)) (i32 8710556) (if i32 (bin eq i32 (local switch.265) (i32 22)) (i32 7349940) (if i32 (bin eq i32 (local switch.265) (i32 23)) (i32 6258241) (if i32 (bin eq i32 (local switch.265) (i32 24)) (i32 3772886) (if i32 (bin eq i32 (local switch.265) (i32 25)) (i32 3769171) (if i32 (bin eq i32 (local switch.265) (i32 26)) (i32 3798172) (if i32 (bin eq i32 (local switch.265) (i32 27)) (i32 8675211) (if i32 (bin eq i32 (local switch.265) (i32 28)) (i32 12450088) (if i32 (bin eq i32 (local switch.265) (i32 29)) (i32 3874808) (if i32 (bin eq i32 (local switch.265) (i32 30)) (i32 9961438) (if i32 (bin eq i32 (local switch.265) (i32 31)) (i32 366607) (if i32 (bin eq i32 (local switch.265) (i32 32)) (i32 15675153) (if i32 (bin eq i32 (local switch.265) (i32 33)) (i32 9132554) (if i32 (bin eq i32 (local switch.265) (i32 34)) (i32 7151469) (if i32 (bin eq i32 (local switch.265) (i32 35)) (i32 3571407) (if i32 (bin eq i32 (local switch.265) (i32 36)) (i32 2607881) (if i32 (bin eq i32 (local switch.265) (i32 37)) (i32 12013382) (if i32 (bin eq i32 (local switch.265) (i32 38)) (i32 4155038) (if i32 (bin eq i32 (local switch.265) (i32 39)) (i32 6285869) (if i32 (bin eq i32 (local switch.265) (i32 40)) (i32 7677882) (if i32 (bin eq i32 (local switch.265) (i32 41)) (i32 13102053) (if i32 (bin eq i32 (local switch.265) (i32 42)) (i32 15825725) (if i32 (bin eq i32 (local switch.265) (i32 43)) (i32 473591) (if i32 (bin eq i32 (local switch.265) (i32 44)) (i32 9065106) (if i32 (bin eq i32 (local switch.265) (i32 45)) (i32 15363067) (if i32 (bin eq i32 (local switch.265) (i32 46)) (i32 6271263) (if i32 (bin eq i32 (local switch.265) (i32 47)) (i32 9264392) (if i32 (bin eq i32 (local switch.265) (i32 48)) (i32 5636912) (if i32 (bin eq i32 (local switch.265) (i32 49)) (i32 4652155) (if i32 (bin eq i32 (local switch.265) (i32 50)) (i32 7056368) (if i32 (bin eq i32 (local switch.265) (i32 51)) (i32 13614112) (if i32 (bin eq i32 (local switch.265) (i32 52)) (i32 10155062) (if i32 (bin eq i32 (local switch.265) (i32 53)) (i32 1944035) (if i32 (bin eq i32 (local switch.265) (i32 54)) (i32 9527646) (if i32 (bin eq i32 (local switch.265) (i32 55)) (i32 15080200) (if i32 (bin eq i32 (local switch.265) (i32 56)) (i32 6658437) (if i32 (bin eq i32 (local switch.265) (i32 57)) (i32 6231200) (if i32 (bin eq i32 (local switch.265) (i32 58)) (i32 6832269) (if i32 (bin eq i32 (local switch.265) (i32 59)) (i32 16767104) (if i32 (bin eq i32 (local switch.265) (i32 60)) (i32 5075751) (if i32 (bin eq i32 (local switch.265) (i32 61)) (i32 3212806) (if i32 (bin eq i32 (local switch.265) (i32 62)) (i32 1398474) (if i32 (bin eq i32 (local switch.265) (i32 63)) (i32 7579849) (if i32 (bin eq i32 (local switch.265) (i32 64)) (i32 6349435) (if i32 (bin eq i32 (local switch.265) (i32 65)) (i32 12618859) (i32 0)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 )
 (fn musl_pio2 (params (value at i32)) (returns f64)
-  (return 0 (seq f64 ((let 0 switch.263 i32 (local at))) (if f64 (bin eq i32 (local switch.263) (i32 0)) (f64 0x3ff921fb40000000) (if f64 (bin eq i32 (local switch.263) (i32 1)) (f64 0x3e74442d00000000) (if f64 (bin eq i32 (local switch.263) (i32 2)) (f64 0x3cf8469880000000) (if f64 (bin eq i32 (local switch.263) (i32 3)) (f64 0x3b78cc5160000000) (if f64 (bin eq i32 (local switch.263) (i32 4)) (f64 0x39f01b8380000000) (if f64 (bin eq i32 (local switch.263) (i32 5)) (f64 0x387a252040000000) (if f64 (bin eq i32 (local switch.263) (i32 6)) (f64 0x36e3822280000000) (f64 0x3569f31d00000000))))))))))
+  (return 0 (seq f64 ((let 0 switch.266 i32 (local at))) (if f64 (bin eq i32 (local switch.266) (i32 0)) (f64 0x3ff921fb40000000) (if f64 (bin eq i32 (local switch.266) (i32 1)) (f64 0x3e74442d00000000) (if f64 (bin eq i32 (local switch.266) (i32 2)) (f64 0x3cf8469880000000) (if f64 (bin eq i32 (local switch.266) (i32 3)) (f64 0x3b78cc5160000000) (if f64 (bin eq i32 (local switch.266) (i32 4)) (f64 0x39f01b8380000000) (if f64 (bin eq i32 (local switch.266) (i32 5)) (f64 0x387a252040000000) (if f64 (bin eq i32 (local switch.266) (i32 6)) (f64 0x36e3822280000000) (f64 0x3569f31d00000000))))))))))
 )
 (fn musl_large (params (value x f64[]) (value nx i32) (value e0 i32)) (returns R.musl_large)
   (let 0 y0 f64 (f64 0x0000000000000000))
@@ -339,8 +341,8 @@
    (
     (set 0 (local i) (bin add i32 (local i) (i32 1)))
    )
-    (let 0 kept.264 f64 (if f64 (bin lt i32 (local j) (i32 0)) (f64 0x0000000000000000) (conv i32 f64 (call musl_ipio2 (local j)))))
-    (set 0 (index (local f) (local i)) (local kept.264))
+    (let 0 kept.267 f64 (if f64 (bin lt i32 (local j) (i32 0)) (f64 0x0000000000000000) (conv i32 f64 (call musl_ipio2 (local j)))))
+    (set 0 (index (local f) (local i)) (local kept.267))
     (set 0 (local j) (bin add i32 (local j) (i32 1)))
   )
   (let 0 fw f64 (f64 0x0000000000000000))
@@ -500,9 +502,9 @@
      (
       (set 0 (local i) (bin add i32 (local i) (i32 1)))
      )
-      (let 0 once.268 i32 (bin add i32 (local jx) (local i)))
-      (let 0 kept.269 f64 (conv i32 f64 (call musl_ipio2 (bin add i32 (local jv) (local i)))))
-      (set 0 (index (local f) (local once.268)) (local kept.269))
+      (let 0 once.271 i32 (bin add i32 (local jx) (local i)))
+      (let 0 kept.272 f64 (conv i32 f64 (call musl_ipio2 (bin add i32 (local jv) (local i)))))
+      (set 0 (index (local f) (local once.271)) (local kept.272))
       (set 0 (local fw) (f64 0x0000000000000000))
       (loop 0
        (

@@ -209,6 +209,11 @@ impl Drawing {
     ) -> Result<(), RemoteError> {
         read_stages(&mut self.graph, project, read, files, keep)?;
         self.ready = false;
+        // A material that reads how far behind it the next whole surface is (`behind`, a
+        // water's depth) is drawn with the pass that draws it, as an outline is.
+        if reads_behind(&self.graph) {
+            self.outline();
+        }
         Ok(())
     }
 
@@ -225,6 +230,13 @@ impl Drawing {
         gfx.set_scale(if scaled { scale } else { 1.0 });
         Ok(())
     }
+}
+
+/// Whether a material of `graph` calls `behind` (`shaders/occlusion.wgsl`), once its stages
+/// are read.
+pub(crate) fn reads_behind(graph: &Graph) -> bool {
+    let mut stages = graph.materials.iter().flat_map(frost_gfx::graph::MaterialSpec::stages).flatten();
+    stages.any(|stage| stage.wgsl.contains("behind("))
 }
 
 /// [`Drawing::read_stages`] of a graph that is not drawn yet: one a served game is about
@@ -312,8 +324,13 @@ impl super::Painter {
     }
 
     /// Live light starts again from its bake in the next picture, traced for the world as
-    /// it is then until it has settled: a still's light (`Session::still`).
+    /// it is then until it has settled: a still's light (`Session::still`). And it is drawn
+    /// from the settled set of the game's pictures (`arriving.rs`).
     pub(crate) fn still(&mut self) {
+        #[cfg(feature = "render")]
+        {
+            self.arriving.still = true;
+        }
         #[cfg(all(feature = "render", feature = "baked"))]
         self.renderer.light_anew();
     }
@@ -366,7 +383,7 @@ impl super::Painter {
 /// What a 3D game's scene (`scene`) or script `text` says it can draw that is drawn with
 /// variants of the lit pipelines, which the device makes as the game loads
 /// ([`frost_gfx::Warm`]; `Painter::warm_variants`): an outline, a physical sky, a thing
-/// blended; and a speck that fades before a surface, whose graph reads how far ahead each is. A scene says it exactly, by its keys; a script by naming the component or the
+/// blended; and a speck that fades before a surface or a decal, whose graph reads how far ahead each is. A scene says it exactly, by its keys; a script by naming the component or the
 /// value, which it must do to give a thing one. A script that builds such a name from parts
 /// is not seen: its first frame that draws it makes them then, which a profile names
 /// (`pipeline.late`).
@@ -379,7 +396,7 @@ pub(crate) fn drawn_with(text: &str, scene: bool) -> frost_gfx::Warm {
         sky: if scene { super::has_key(text, "Sky") && physical } else { text.contains("Sky") },
         over: blended,
         #[cfg(feature = "3d")]
-        fades: text.contains("depth_fade"),
+        fades: text.contains("depth_fade") || text.contains(frost_core::DECAL),
         ..Default::default()
     }
 }

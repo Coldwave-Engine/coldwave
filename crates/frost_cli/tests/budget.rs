@@ -115,6 +115,7 @@ fn every_core_answer_is_within_four_kilobytes() {
             "game.try",
             json!({"inputs": [{"steps": 120, "move": 1}], "until": {"field": "Game.deaths", "op": ">", "value": 0}}),
         ),
+        ("game.playtest", json!({})),
         ("input.set", json!({"action": "move", "value": 0})),
         ("world.query", json!({"with": ["Hero"]})),
         ("world.get", json!({"entity": "hero"})),

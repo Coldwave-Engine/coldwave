@@ -295,7 +295,11 @@ def changelog(root, budget):
     text = (root / "CHANGES.md").read_text()
     lines = text.split("\n")
     first = next(i for i, line in enumerate(lines) if line.startswith("- "))
-    intro = "\n".join(line for line in lines[1:first]).strip()
+    # What stands before the first entry: the file's own words to its maintainers, which the
+    # page's head says for readers, then the newest version's heading and its lead, kept.
+    before = lines[1:first]
+    newest = next((i for i, line in enumerate(before) if line.startswith("## ")), len(before))
+    newest = "\n".join(before[newest:]).strip()
     entries, current = [], []
     for line in lines[first:]:
         if line.startswith("- ") and current:
@@ -330,6 +334,8 @@ def changelog(root, budget):
                      "here usually moves a recorded run's checksum: play your game, see that it is "
                      "still right, then accept the new run with `ven test --write`.\n\n")
         head += f"Part {n} of {len(pages)}: {' · '.join(nav)}.\n\n"
+        if n == 1 and newest:
+            head += newest + "\n\n"
         body = head + "\n".join(entry for entry in page) + "\n"
         out.append((url, body, None, "What is new, and what to change in a game made with an older version, newest first." if n == 1 else f"Older changes, part {n}."))
     return out

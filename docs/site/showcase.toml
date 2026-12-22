@@ -13,19 +13,23 @@
 #            numbered as `legend` says, and the picture `poster` small beside, with `inset`)
 #            or split (two `films` of one run, [file, word] each, cut at a line to drag)
 #   tags     what it is made in: 2d, 3d, interface
-#   status   "dev" only for a piece that uses work that is not in Coldwave 0.5: its
-#            card says "Not in 0.5". Left out, the piece is in 0.5, and its card says nothing
+#   status   "dev" only for a piece that uses work that is not in the release the site is
+#            built with: its card says "Not in" and that version. Left out, the piece is in
+#            it, and its card says nothing. Words here name the release as
+#            {{facts:engine.version}}, never as a number written out
 #   lang     luau or csharp, where the item is a game whose code you can read
 #   note     a word set apart under the line ("An interface demonstration, not a game")
 #   credit   the third-party work it shows, as its licence asks: behind a "Credits" control
 #            shown on its card, and in full on the credits page
 #   src      the heading that says it (each card's claim: scripts/site_lib/claims.py)
 #   game     a game the site lists in docs/site.toml `games`: left out when it is not
-#   group    the cards it is shown among: places (five places made for the engine, large, first
-#            on the page: its first card the whole row wide), draws (films of scenes made for
-#            testing renderers and of interfaces, the same), lead (the one claim and what it gives you,
-#            large), films (more films, large), scenes, games, templates, interface, compare
-#            (small); the filters, placed after `films`, sort the groups after them
+#   group    the cards it is shown among: places (places made for this site, the newest first,
+#            large, at the top of the page), text (models written as text, large), earlier
+#            (the places made before them, large),
+#            draws (films of scenes made for testing renderers and of an interface, large), lead
+#            (the one claim and what it gives you, large), games (large), templates (small),
+#            interface (three in a row); the filters, placed after `lead`, sort the groups
+#            after them. A large group of an odd number gives its first card a row
 #   look     for a card shown large: what to look at in its picture, film or game, in one line
 #   output   words a command printed, shown under the picture as the terminal shows them
 #   alt      the picture's words for a screen reader
@@ -33,7 +37,7 @@
 #            film with words of its own in the bottom one
 #   Its media, under docs/: `poster` (a still), `clip` (a small film its card plays while
 #   pointed at or focused), `watch` (the film the player opens),
-#   `webm` (the same, VP9), `stills` (more pictures its lightbox steps through), `pairs`
+#   `stills` (more pictures its lightbox steps through), `pairs`
 #   (a compare's [before, after, label] each). `large` is the picture the lightbox shows.
 #   Left out with `make`, they are named from `id` under media/showcase/new/ (Site::media_of).
 #   sound    a film with sound: the player opens it muted, with its sound button
@@ -42,49 +46,70 @@
 #            crop. A better capture is swapped in by changing its name here and running
 #            `scripts/site_captures --captures DIR ID`; docs/site/MEDIA.md records each.
 #            A film's poster is its frame at `poster_at` seconds and its card's clip starts at
-#            `clip_at` (both past the engine's splash, so no two cards open alike); `loop`
-#            makes a larger muted loop (made, and not shown now). `full` keeps the film the
-#            player opens at 1920 wide and sixty pictures a second.
+#            `clip_at` (both past the engine's splash, so no two cards open alike). `full`
+#            keeps the film the player opens at 1920 wide and sixty pictures a second. `loop`
+#            also makes the film the front page plays by itself: that many seconds from
+#            `clip_at`, for a desktop and for a phone, with its first frame.
 
-# The chips above the cards, in the order a filtered address names them (#3d+luau).
+# The chips above the cards, in the order a filtered address names them (#playable+2d).
 # Within a group any chip lets a card through; across groups a card needs one of each.
 filters = [
   { group = "Kind", chips = [["playable", "Playable"], ["film", "Film"], ["picture", "Picture"]] },
-  { group = "Made in", chips = [["2d", "2D"], ["3d", "3D"], ["interface", "Interface"]] },
-  { group = "Language", chips = [["luau", "Luau"], ["csharp", "C#"]] },
+  { group = "Made in", chips = [["2d", "2D"], ["interface", "Interface"]] },
 ]
 
-# ------------------------------------------------------------------ places: five places made for the engine, large, first on the page (the first card the whole row wide)
+# ------------------------------------------------------------------ places: places made for this site, the newest first, large, at the top of the page
+
+[[item]]
+id = "marsh"
+group = "places"
+title = "The marsh before sunrise"
+kind = "film"
+tags = ["3d"]
+time = "0:14"
+line = "A place out of doors: mist that lies in layers, still water and wet boards that mirror the lamps, and reeds that one wind moves."
+alt = "Lanterns along a wet plank causeway over a marsh, going back into the mist, and a heron on an old pile"
+src = "docs/guide/showcase.md#the-marsh-before-sunrise"
+poster = "site/landing/home/assets/can/marsh.jpg"
+clip = "site/landing/home/assets/can/marsh.mp4"
+phone = "site/landing/home/assets/can/marsh.mp4"
+watch = "site/landing/home/assets/can/marsh-1080p.mp4"
+
+# ------------------------------------------------------------------ text: models written as text, large
+
+[[item]]
+id = "fromtext"
+group = "text"
+title = "Made from text"
+kind = "film"
+tags = ["3d"]
+time = "0:30"
+line = "Three text files. The engine makes game models of them: a lantern, a fox and a carrier, the last two with bones."
+look = "Look at: the words are the file's own lines, and the model beside them is what the engine makes of the lines so far."
+alt = "The lines of fox.shape.toml, and beside them a red fox with its bones drawn over it and a lit lantern, on wet stones in the mist"
+src = "docs/guide/showcase.md#made-from-text"
+poster = "site/landing/home/assets/can/fromtext.jpg"
+clip = "site/landing/home/assets/can/fromtext.mp4"
+watch = "site/landing/home/assets/can/fromtext-1080p.mp4"
+
+# ------------------------------------------------------------------ earlier: places made to find out how far the drawing goes, large
 
 [[item]]
 id = "armada"
-group = "places"
+group = "earlier"
 title = "The armada"
 kind = "film"
 tags = ["3d"]
-time = "0:34"
-line = "A fleet of ships as tall as mountains sails over a living world into the sunrise, through a pass of blue ice, and home to a gate where one person waits."
+time = "0:18"
+line = "A fleet of ships as tall as mountains sails over a living world into the sunrise, and home to a gate where one person waits."
 note = "Every model, texture and shader was made for this scene; nothing in it was downloaded."
 alt = "A single figure in a red cloak before an immense oval gate, with vast dark ships hanging over a bright horizon beyond it"
-src = "docs/guide/showcase.md#five-places"
-make = { full = true, crf = 27, film = "armada/film-master.mp4", poster = "armada/poster.png", poster_width = 1440, clip_at = 10 }
-
-[[item]]
-id = "river-of-bells"
-group = "places"
-title = "The river of bells"
-kind = "film"
-tags = ["3d"]
-time = "0:39"
-line = "The clouds part over a city of terraces and waterfalls. The flight comes down to the river, passes under the bridge with the boats, and ends on the stairs as the lamps come on."
-note = "Every model, texture and shader was made for this scene; nothing in it was downloaded."
-alt = "A white city on terraces above a turquoise river, a great waterfall behind it and a stone bridge in the middle"
-src = "docs/guide/showcase.md#five-places"
-make = { full = true, crf = 29, film = "river/film-master.mp4", poster = "river/poster.png", poster_width = 1440, clip_at = 8 }
+src = "docs/guide/showcase.md#earlier-places"
+make = { full = true, crf = 27, film = "launch/x/post-052/armada-cut.mp4", poster = "armada/poster.png", poster_width = 1440, clip_at = 10 }
 
 [[item]]
 id = "otheryn"
-group = "places"
+group = "earlier"
 title = "Last rain at Otheryn"
 kind = "film"
 tags = ["3d"]
@@ -92,12 +117,12 @@ time = "0:40"
 line = "A dark city at the end of the day, with another city hanging from a flying creature above it. One unbroken glide through the traffic, down to a child who has seen something in the sky."
 note = "Every model, texture and shader was made for this scene; nothing in it was downloaded."
 alt = "A terrace at sunset with burning lamps and red banners, a parent and child looking at a column of blue light rising to a city in the sky"
-src = "docs/guide/showcase.md#five-places"
+src = "docs/guide/showcase.md#earlier-places"
 make = { full = true, crf = 29, film = "darkcity/film-master.mp4", poster = "darkcity/poster.png", poster_width = 1440, clip_at = 12 }
 
 [[item]]
 id = "vaura-cut"
-group = "places"
+group = "earlier"
 title = "Vaura Cut"
 kind = "film"
 tags = ["3d"]
@@ -105,24 +130,24 @@ time = "0:24"
 line = "A small light on the floor of a black crater. The view falls towards it from far above until the sun clears the rim and a station stands there with its lamps lit."
 note = "Every model, texture and shader was made for this scene; nothing in it was downloaded."
 alt = "A lit station and a rover on the grey floor of a crater under a black sky full of stars"
-src = "docs/guide/showcase.md#five-places"
+src = "docs/guide/showcase.md#earlier-places"
 make = { full = true, crf = 27, film = "crater/film-master.mp4", poster = "crater/poster.png", poster_width = 1440, clip_at = 6 }
 
 [[item]]
 id = "sennarow"
-group = "places"
+group = "earlier"
 title = "Sennarow"
 kind = "film"
 tags = ["3d"]
-time = "0:35"
+time = "0:15"
 line = "A city of lanterns built into giant trees at night, its walks and bridges strung round a waterfall."
 note = "Built for this film from models made for it and free CC0 ones."
 credit = "Rocks, bark, ferns, roots, trunks and ground from Poly Haven (Dario Barresi, Rob Tuytel, Rico Cilliers, Kless Gyzen, Jenelle van Heerden, Charlotte Baglioni, Dimitrios Savva, eye-candy.xyz) and leaves from ambientCG (Lennart Demes), all CC0."
 alt = "Lantern-lit balconies and rope bridges wound round the trunks of giant trees at night"
-src = "docs/guide/showcase.md#five-places"
-make = { full = true, crf = 31, film = "treecity/film-master.mp4", poster = "treecity/poster.png", poster_width = 1440, clip_at = 8 }
+src = "docs/guide/showcase.md#earlier-places"
+make = { full = true, crf = 27, film = "release-053/site-pictures/sennarow-cut.mp4", poster = "treecity/poster.png", poster_width = 1440, clip_at = 8 }
 
-# ------------------------------------------------------------------ draws: films of scenes made for testing renderers and of interfaces, large (the first card the whole row wide)
+# ------------------------------------------------------------------ draws: films of scenes made for testing renderers and of an interface, large
 
 [[item]]
 id = "bistro-exterior"
@@ -130,13 +155,13 @@ group = "draws"
 title = "The bistro's street"
 kind = "film"
 tags = ["3d"]
-time = "0:40"
-line = "About two and a half million triangles: a Paris street at golden hour, then the same street after sunset with its sixty lamps lit, ending at the bistro's door. The scene is not in the download."
+time = "0:14"
+line = "About two and a half million triangles: one glide down a Paris street after sunset, its sixty lamps lit and their light given back by the walls. The scene is not in the download."
 note = "The light bounced off the walls is baked once, before play."
-credit = "\"Amazon Lumberyard Bistro\" (v5.2) by Amazon Lumberyard, from the NVIDIA Open Research Content Archive, CC BY 4.0. Converted from FBX and DDS to glTF; the lamps' glow set for golden hour and for blue hour; camera, sky, light and engine settings set up for Coldwave. Corner credit set in IBM Plex Sans (SIL Open Font License). No endorsement by its authors, Amazon or NVIDIA is implied."
-alt = "The bistro's street after sunset: cobbles, lit street lamps and coloured lights strung between stone houses"
+credit = "\"Amazon Lumberyard Bistro\" (v5.2) by Amazon Lumberyard, from the NVIDIA Open Research Content Archive, CC BY 4.0. Converted from FBX and DDS to glTF; the lamps' glow set for the evening; camera, sky, light and engine settings set up for Coldwave. Corner credit set in IBM Plex Sans (SIL Open Font License). No endorsement by its authors, Amazon or NVIDIA is implied."
+alt = "The bistro's street after sunset: cobbles, lit street lamps, and coloured lights strung between stone houses and the restaurant's terrace"
 src = "docs/guide/showcase.md#large-scenes"
-make = { crf = 31, film = "showreel/coldwave-street.mp4", poster = "showreel/coldwave-street-poster.png", clip_at = 2 }
+make = { full = true, crf = 29, film = "showreel/coldwave-street-evening.mp4", poster_width = 1440, poster_at = 2, clip_at = 2, loop = 12 }
 
 [[item]]
 id = "bistro-interior"
@@ -160,7 +185,7 @@ kind = "film"
 tags = ["3d"]
 time = "0:40"
 line = "About six million triangles lit only by glowing panels, the light baked once before play, over a floor that mirrors the hall. The scene is not in the download."
-note = "One detail of the film is not in 0.5: the small lights mirrored in the floor are drawn out a little upright; 0.5 draws them as dots."
+note = "One detail of the film is not in {{facts:engine.version}}: the small lights mirrored in the floor are drawn out a little upright; {{facts:engine.version}} draws them as dots."
 credit = "\"Zero-Day\" (Measure One) by Mike Winkelmann (Beeple), prepared for the NVIDIA Open Research Content Archive by NVIDIA, CC BY 4.0. Converted from FBX and DDS to glTF 2.0; camera paths, light and engine settings set up for Coldwave. Corner credit set in IBM Plex Sans (SIL Open Font License). No endorsement by its author or NVIDIA is implied."
 alt = "A dark machine hall seen low over a glossy floor that mirrors its orange and white lights, machines on either side of the aisle"
 src = "docs/guide/showcase.md#large-scenes"
@@ -180,250 +205,55 @@ note = "An interface demonstration: there is no Depot Nine game, and its files a
 credit = "Type: IBM Plex Sans and Barlow Condensed (SIL Open Font License)."
 alt = "Depot Nine's title screen: the menu on the left, the air temperature on the right, a lit research station on the ice under a green aurora"
 src = "docs/guide/showcase.md#depot-nine"
-make = { film = "frontend-shots/02-depot-nine.mp4", poster_at = 3, clip_at = 2, loop = 10, poster_width = 1280 }
-
-[[item]]
-id = "solwarden"
-group = "draws"
-title = "Solwarden"
-kind = "film"
-tags = ["interface", "3d"]
-sound = true
-mark_top = true
-time = "0:18"
-line = "A game launcher drawn by the engine: news cards, patch notes, settings, and an update that downloads, checks itself and plays, over a ringed planet."
-note = "An interface demonstration: there is no Solwarden game, and its files are not in the download."
-credit = "Type: IBM Plex Sans and Barlow Condensed (SIL Open Font License)."
-alt = "Solwarden's launcher: the name over a ringed planet, three news cards and the patch notes"
-src = "docs/guide/showcase.md#solwarden"
-make = { film = "frontend-shots/03-solwarden-launcher.mp4", poster_at = 4, clip_at = 2 }
+make = { film = "frontend-shots/02-depot-nine.mp4", poster_at = 3, clip_at = 2, poster_width = 1280 }
 
 # ------------------------------------------------------------------ lead: the one claim and what it gives you, large
 
 [[item]]
 id = "test-output"
 group = "lead"
-title = "Pong, after one change"
+title = "The Last Lamplighter, after one change"
 kind = "terminal"
 tags = ["2d"]
 lang = "luau"
-line = "Make the ball faster, replay the recorded match, and the test names the first step that differs, the value that changed and the line of the script that wrote it."
+line = "Make the rings of the last fight twice as fast, replay the recorded run, and the test names the first step that differs, the value that changed and the line of the script that wrote it."
 command = "frost test mygame"
-output = """mygame/game.toml: FAILED: at step 46 ball.Transform.x is 469.35532 and was 473.6132 (5 more values differ there); last written by script pong.luau:112 in move_ball, called from pong.luau:256 in play, called from pong.luau:262 in step. ...
+output = """mygame/game.toml: FAILED: at step 2881 e3.21.Transform.x is 232.0 and was 233.0 (57 more values differ there); last written by script main.luau:49 in place, called from main.luau:565 in move_orbs, called from main.luau:946 in step. ...
 tested 1 game: 1 failed"""
-marks = ["step 46", "ball.Transform.x is 469.35532 and was 473.6132", "pong.luau:112"]
-legend = ["The first step that differs: under a second into the match", "The value that changed, and what it was", "The line of the script that wrote it"]
-inset = "The kept picture of the rally, after the change: the frame in grey, and in magenta what changed. Here, the score."
-alt = "What changed in the rally shot, in magenta over the frame in grey: the score"
-src = "docs/guide/start/first-game.md#4-see-what-your-change-did"
-poster = "media/start/rally-diff.png"
-large = "media/start/rally-diff.png"
+marks = ["step 2881", "e3.21.Transform.x is 232.0 and was 233.0", "main.luau:49"]
+legend = ["The first step that differs: 48 seconds into the run", "The value that changed, and what it was: where an orb of the ring is", "The line of the script that wrote it"]
+inset = "The game's kept picture of the fight, after the change: the frame in grey, and in magenta what changed. The orbs, the lamplighter, and the heart he lost."
+alt = "What changed in the picture of step 2962, in magenta over the frame in grey: every orb, the lamplighter and his fifth heart"
+src = "docs/site/MEDIA.md#the-front-pages-test-22-december-2026"
+poster = "site/landing/home/assets/lamplighter-diff.webp"
+large = "site/landing/home/assets/lamplighter-diff.webp"
 
 [[item]]
-id = "keepfall"
+id = "platformer"
 group = "lead"
 kind = "play"
-play = "keepfall"
-tags = ["3d"]
-lang = "luau"
-src = "docs/guide/showcase.md#demos"
-look = "Look at: the size on its Play button. That is the whole download, and the game is the engine's own web export."
-
-[[item]]
-id = "tethys-change"
-group = "lead"
-title = "Tethys Run, changed while it plays"
-kind = "split"
-tags = ["3d"]
-lang = "luau"
-time = "0:05"
-line = "A coding agent changes the game's script while the game replays its recording. The engine checks the two runs against each other and names the first step where they differ."
-look = "Look at: left and right are the same game until step 240, where the new script makes the ship bank harder and its trail longer. Drag the line to see more of either."
-alt = "Tethys Run on its recorded run: as recorded at the left, and at the right with main.luau reloaded before step 240, the ship banking harder and its trail longer"
-films = [["site/landing/home/assets/change-a.mp4", "As recorded"], ["site/landing/home/assets/change-b.mp4", "New script from step 240"]]
-src = "docs/guide/concepts/runs.md#when-a-change-is-meant"
-poster = "site/landing/home/assets/change-poster.jpg"
-
-[[item]]
-id = "kestle"
-group = "lead"
-title = "Kestle"
-kind = "film"
-tags = ["3d"]
-lang = "luau"
-time = "0:41"
-line = "Physics that replays exactly: a small robot of 15 bodies on hinges and sliders sorts six objects, holding each by friction alone. Every run replays to the same checksum, and 64 grip forces are tried from one saved moment of the run."
-note = "A demonstration made with the engine, not a product."
-credit = "Type: IBM Plex Sans (SIL Open Font License)."
-alt = "Kestle, a small white robot on four wheels, lifting a wooden crate in its two-fingered gripper"
-src = "docs/guide/showcase.md#kestle"
-make = { film = "robot-shots/kestle-film.mp4", poster_at = 8.5, clip_at = 5 }
-look = "Look at: the two fingers close on each object and carry it with no weld, by friction alone."
-
-# ------------------------------------------------------------------ films: more films of what the engine draws, large
-
-[[item]]
-id = "night-city"
-group = "films"
-title = "Night City"
-kind = "film"
-tags = ["3d"]
-time = "0:15"
-line = "A city of 87,329 things, built from one seed, so it is the same city every time it loads."
-alt = "Night City at dusk: lit towers round a tall spire, under a purple sky"
-src = "docs/guide/performance.md#the-films-on-the-front-page"
-poster = "site/landing/home/assets/can/night-city.jpg"
-clip = "site/landing/home/assets/can/night-city.mp4"
-watch = "site/landing/home/assets/can/night-city-1080p.mp4"
-
-[[item]]
-id = "keep"
-group = "films"
-title = "Keep"
-kind = "film"
-tags = ["3d"]
-time = "0:10"
-line = "Physics at scale: a stone keep of 1,893 bodies brought down by a wrecking ball, in Jolt."
-alt = "A stone keep with crates and barrels at its foot, the wrecking ball swinging in"
-src = "docs/guide/performance.md#the-films-on-the-front-page"
-poster = "site/landing/home/assets/can/keep.jpg"
-clip = "site/landing/home/assets/can/keep.mp4"
-watch = "site/landing/home/assets/can/keep-1080p.mp4"
-
-[[item]]
-id = "horizon"
-group = "films"
-title = "Frozen Horizon"
-kind = "film"
-tags = ["3d"]
-time = "0:05"
-line = "Ice under an aurora, the moon on its edge, and its reflection in the ice."
-alt = "Ice under an aurora, a moon on its edge"
-src = "docs/guide/showcase.md#demos"
-poster = "media/showcase/demos/horizon.webp"
-clip = "media/showcase/demos/horizon.mp4"
-watch = "media/showcase/demos/horizon.mp4"
-
-[[item]]
-id = "woods"
-group = "films"
-title = "The wood"
-kind = "film"
-tags = ["3d"]
-time = "0:08"
-line = "A large scene made by a script: nine thousand trees, a column of three hundred soldiers and a running herd, seen from the air."
-alt = "A wooded valley from above, a road through it"
-src = "docs/guide/showcase.md#demos"
-poster = "media/showcase/demos/woods.webp"
-clip = "media/showcase/demos/woods.mp4"
-watch = "media/showcase/demos/woods.mp4"
-
-# ------------------------------------------------------------------ scenes: more of what it draws, smaller
-
-[[item]]
-id = "sky"
-group = "scenes"
-title = "A day"
-kind = "film"
-tags = ["3d"]
-time = "0:08"
-line = "Light that follows the time of day: a farm from dawn to night in eight seconds, the sun crossing, the shadows turning, the lamps coming on."
-alt = "A farm under a summer sky: a red barn, a windmill and fields"
-src = "docs/guide/showcase.md#demos"
-poster = "media/showcase/demos/sky.webp"
-clip = "media/showcase/demos/sky.mp4"
-watch = "media/showcase/demos/sky.mp4"
-
-[[item]]
-id = "camp"
-group = "scenes"
-title = "A camp at night"
-kind = "film"
-tags = ["3d"]
-time = "0:08"
-line = "Three lights that each cast shadows: a fire, a lantern and a guard's lamp in a camp at night."
-alt = "Tents round a camp fire at night"
-src = "docs/guide/showcase.md#demos"
-poster = "media/showcase/demos/camp.webp"
-clip = "media/showcase/demos/camp.mp4"
-watch = "media/showcase/demos/camp.mp4"
-
-[[item]]
-id = "ink"
-group = "scenes"
-title = "Ink"
-kind = "film"
-tags = ["3d"]
-time = "0:08"
-line = "A line drawn round every thing, as a cel-shaded game draws it: a ranger at sword practice."
-alt = "A ranger in green swinging a sword at a straw target, every shape outlined in black"
-src = "docs/guide/showcase.md#demos"
-poster = "media/showcase/demos/ink.webp"
-clip = "media/showcase/demos/ink.mp4"
-watch = "media/showcase/demos/ink.mp4"
-
-[[item]]
-id = "murmur"
-group = "scenes"
-title = "Murmur"
-kind = "film"
-tags = ["3d"]
-lang = "csharp"
-time = "0:10"
-line = "Thirty thousand birds over the sea, each steered by its neighbours, in C#."
-alt = "A flock of thirty thousand birds in one dark cloud over the sea at sunset"
-src = "docs/guide/performance.md#the-films-on-the-front-page"
-poster = "site/landing/home/assets/can/murmur.jpg"
-clip = "site/landing/home/assets/can/murmur.mp4"
-watch = "site/landing/home/assets/can/murmur-1080p.mp4"
-
-[[item]]
-id = "hop"
-group = "scenes"
-title = "Meadow hop"
-kind = "film"
+play = "platformer"
 tags = ["2d"]
-time = "0:08"
-line = "A 2D level drawn from one atlas (one sheet of pictures), every creature a flipbook."
-alt = "A bright 2D platform level: grass, blocks and coins"
-src = "docs/guide/showcase.md#demos"
-poster = "media/showcase/demos/hop.webp"
-clip = "media/showcase/demos/hop.mp4"
-watch = "media/showcase/demos/hop.mp4"
-
-# ------------------------------------------------------------------ games: games made with the engine
+lang = "luau"
+src = "docs/guide/showcase.md#games-to-start-from"
+look = "Look at: the same run everywhere. Cinder's recorded run is {{facts:templates.platformer.test.steps|n}} steps long and comes to one checksum, {{facts:templates.platformer.test.checksum}}, on the desktop and in both of the browser's players, WebGPU and WebGL2."
 
 [[item]]
-id = "caravan"
-group = "games"
-title = "Caravan"
-kind = "film"
-tags = ["3d"]
-lang = "csharp"
+id = "cinder-change"
+group = "lead"
+title = "Cinder, after one line"
+kind = "split"
+tags = ["2d"]
+lang = "luau"
 time = "0:06"
-line = "A whole 3D game made with the engine, all its gameplay in C#: a hired guard walks a salt-and-silk caravan across one day, from the steppe at dawn to a mountain pass at dusk."
-alt = "The gate of Sarai-Kum at late morning, the guard running in"
-src = "docs/guide/showcase.md#caravan"
-poster = "media/showcase/caravan-gate.webp"
-watch = "media/plates/caravan.mp4"
-webm = "media/plates/caravan.webm"
+line = "A coding agent adds one line to the game's script, and the recorded run is played again. The engine checks the two runs against each other and names the first step where they differ."
+look = "Look at: left and right are the same game until step 267, when he lights the first lantern and the new line turns the moon red. Drag the line to see more of either."
+alt = "Cinder on its recorded run: as recorded at the left, and at the right with one line more in its script, the moon red once a lantern is lit"
+films = [["site/landing/home/assets/cinder-was.mp4", "As recorded"], ["site/landing/home/assets/cinder-now.mp4", "With the new line"]]
+src = "docs/site/MEDIA.md#the-front-pages-change-22-december-2026"
+poster = "site/landing/home/assets/cinder-was.jpg"
 
-[[item]]
-id = "caravan-day"
-group = "games"
-title = "Caravan, one day"
-kind = "picture"
-tags = ["3d"]
-lang = "csharp"
-line = "One day of Caravan as the engine draws it: the steppe at dawn, the dunes at golden hour and the Pass-Keeper at dusk."
-alt = "Caravan over the dunes at golden hour"
-src = "docs/guide/showcase.md#caravan"
-poster = "media/showcase/caravan-dunes.webp"
-large = "media/showcase/caravan-dunes.webp"
-stills = [
-  ["media/showcase/caravan-dawn.webp", "The steppe at dawn: the guard walks out over cracked earth towards the mountain, the sun low behind it"],
-  ["media/showcase/caravan-keeper.webp", "The Pass-Keeper, the golem that keeps the mountain pass, against the guard by a campfire at dusk"],
-]
+# ------------------------------------------------------------------ games: a game made with the engine, large
 
 [[item]]
 id = "scrap-riot"
@@ -451,37 +281,28 @@ lang = "luau"
 game = "scrap-riot"
 time = "0:05"
 line = "Scrap Riot's last fight, at the end of the fourth floor."
-alt = "The Head Press over the line, robots lit, the factory's interface and the touch sticks"
-src = "docs/guide/showcase.md#demos"
-poster = "media/showcase/demos/scrap-riot.webp"
-clip = "media/showcase/demos/scrap-riot.mp4"
-watch = "media/showcase/demos/scrap-riot.mp4"
+alt = "The Head Press's red arm striking beside the player, an explosion under its claw, the factory's interface and the touch sticks"
+src = "docs/guide/showcase.md#scrap-riot"
+poster = "media/demos/boss.webp"
+clip = "media/demos/boss.mp4"
+watch = "media/demos/boss.mp4"
 
-# ------------------------------------------------------------------ templates: the templates, each played in the page, and C# in a page
+# ------------------------------------------------------------------ templates: the templates in 2D, each played in the page (Cinder is in the lead), and C# in a page
 
 [[item]]
-id = "embers"
+id = "shooter"
 group = "templates"
 kind = "play"
-play = "embers"
-tags = ["3d"]
+play = "shooter"
+tags = ["2d"]
 lang = "luau"
 src = "docs/guide/showcase.md#games-to-start-from"
 
 [[item]]
-id = "flint"
+id = "ballast"
 group = "templates"
 kind = "play"
-play = "flint"
-tags = ["3d"]
-lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
-
-[[item]]
-id = "platformer"
-group = "templates"
-kind = "play"
-play = "platformer"
+play = "ballast"
 tags = ["2d"]
 lang = "luau"
 src = "docs/guide/showcase.md#games-to-start-from"
@@ -500,24 +321,6 @@ id = "breaker"
 group = "templates"
 kind = "play"
 play = "breaker"
-tags = ["2d"]
-lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
-
-[[item]]
-id = "shooter"
-group = "templates"
-kind = "play"
-play = "shooter"
-tags = ["2d"]
-lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
-
-[[item]]
-id = "ballast"
-group = "templates"
-kind = "play"
-play = "ballast"
 tags = ["2d"]
 lang = "luau"
 src = "docs/guide/showcase.md#games-to-start-from"
@@ -575,34 +378,6 @@ make = { picture = "frontend-shots/02-screens-sheet-b.png@1280x720+0+720", still
 ] }
 
 [[item]]
-id = "flint-front-end"
-group = "interface"
-title = "Flint's front end"
-kind = "picture"
-tags = ["interface"]
-line = "Menus written as interface components, the way a web page's are, and drawn by the engine: Flint's title, pause, score and HUD screens."
-credit = "Type: IBM Plex Sans and Barlow Condensed (SIL Open Font License)."
-alt = "Flint's title screen: the wordmark, Play, Controls, Settings and Records tabs, and a large Target Range card"
-src = "docs/guide/showcase.md#flints-front-end"
-make = { picture = "ui2-shots/flint-title-composed.png", stills = [
-  ["ui2-shots/flint-hud-hit.png", "Flint's HUD: score, wave one of three, the time, a bullseye and the pistol's rounds"],
-  ["ui2-shots/flint-paused.png", "Flint paused: Resume, Restart, Controls, Settings and Quit to menu over the dimmed range"],
-  ["ui2-shots/flint-allclear.png", "Flint's All clear screen: the score, the time bonus, accuracy and hits"],
-] }
-
-[[item]]
-id = "glass"
-group = "interface"
-title = "Frosted glass"
-kind = "picture"
-tags = ["interface", "3d"]
-line = "Words that stay readable over a busy scene: panels that blur what moves behind them."
-credit = "Type: Fraunces (SIL Open Font License)."
-alt = "Two frosted panels, Glass with three sliders and Wave 3 with a Ready button, over coloured cubes that blur through them"
-src = "docs/guide/showcase.md#frosted-glass-and-the-box-look"
-make = { picture = "glass-shots/glass-3d-1280.png", stills = [["glass-shots/first-frosted-panel-2d.png", "A frosted panel over bright 2D circles: Text on it stays readable over a busy scene"]] }
-
-[[item]]
 id = "box-look"
 group = "interface"
 title = "The box look"
@@ -611,7 +386,7 @@ tags = ["interface", "2d"]
 line = "Rounded corners, borders, soft shadows and gradients for any panel or button. Drag the line to compare the same screens before and after."
 credit = "Type: Fraunces (SIL Open Font License)."
 alt = "A shop panel"
-src = "docs/guide/showcase.md#frosted-glass-and-the-box-look"
+src = "docs/guide/showcase.md#the-box-look"
 make = { pairs = [
   ["uilook-shots/before-shop.png", "uilook-shots/after-shop.png", "Shop"],
   ["uilook-shots/before-title-settings-open.png", "uilook-shots/after-title-settings-open.png", "Settings"],
@@ -628,54 +403,5 @@ tags = ["interface", "2d"]
 line = "A health bar, a settings panel and an inventory of item cards, each box with its own corners, border, glow and gradient."
 credit = "Type: Fraunces (SIL Open Font License)."
 alt = "An HP bar, a coin counter, a Settings panel with sliders and a switch, and an Inventory of six item cards, the crown chosen"
-src = "docs/guide/showcase.md#frosted-glass-and-the-box-look"
+src = "docs/guide/showcase.md#the-box-look"
 make = { picture = "uilook-shots/uilook-2x-cards.png" }
-
-# ------------------------------------------------------------------ compare: before and after
-
-[[item]]
-id = "view-model"
-group = "compare"
-title = "The held pistol"
-kind = "compare"
-tags = ["3d"]
-line = "In first person, the hands and pistol no longer sink into walls or stretch on a wide screen. Drag the line to compare."
-credit = "The pistol: Service Pistol by Mateusz Sadek, Poly Haven (CC0). The arms: Quaternius (CC0)."
-alt = "A first-person view of a pistol in a sunlit yard"
-src = "docs/guide/showcase.md#the-held-pistol"
-make = { pairs = [
-  ["viewmodel-shots/viewmodel-old-wide.png", "viewmodel-shots/viewmodel-new-wide.png", "Wide screen"],
-  ["viewmodel-shots/viewmodel-old-fire.png", "viewmodel-shots/viewmodel-new-fire.png", "Firing"],
-  ["viewmodel-shots/viewmodel-old-wall.png", "viewmodel-shots/viewmodel-new-wall.png", "At a wall"],
-  ["viewmodel-shots/viewmodel-old-glass.png", "viewmodel-shots/viewmodel-new-glass.png", "Through glass"],
-] }
-
-[[item]]
-id = "edges"
-group = "compare"
-title = "Smoother edges"
-kind = "compare"
-tags = ["3d"]
-line = "Smoother edges in 3D: ask for four samples a pixel (msaa = 4 under [render]) and the edges of a cut-out or a model stop stepping. Shown four times its size."
-alt = "A chequered disc's edge"
-src = "docs/guide/showcase.md#smoother-edges"
-pixels = true
-make = { pairs = [
-  ["edges-shots/03-cutout-edge-400.png@300x288+0+0", "edges-shots/03-cutout-edge-400.png@300x288+304+0", "A cut-out"],
-  ["edges-shots/01-silhouette-400.png@460x440+0+0", "edges-shots/01-silhouette-400.png@460x440+464+0", "A model's outline"],
-] }
-
-[[item]]
-id = "mannequin"
-group = "compare"
-title = "The mannequin"
-kind = "picture"
-tags = ["3d"]
-line = "Free animations made for another skeleton, fitted to a character as the game loads: the mannequin runs, jumps, crouches, aims and falls on them."
-note = "A demonstration: the mannequin's game is not in the download."
-credit = "Body and animations: Universal Animation Library by Quaternius (CC0). The pistol: Mateusz Sadek, Poly Haven (CC0)."
-alt = "The mannequin, a white figure with a black visor, aiming a pistol with both hands"
-src = "docs/guide/showcase.md#the-mannequin"
-make = { picture = "mannequin-shots/42-third-person-aim-with-pistol.png", stills = [
-  ["mannequin-shots/43-flint-bots-strafing.png", "Mannequins strafing among the targets of Flint's range"],
-] }

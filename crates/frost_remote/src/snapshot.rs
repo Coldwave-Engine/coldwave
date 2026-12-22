@@ -79,6 +79,8 @@ pub(crate) struct Kept {
     /// What the game asked of the display, which a script reads back. None in a moment
     /// read from bytes, which says nothing of it: the game it is put into keeps its own.
     display: Option<frost_core::Display>,
+    /// Whether the game had turned its haptics off, by the rule of `display`.
+    haptics_off: Option<bool>,
     /// The step that had failed when it was kept: see `Game::failed`.
     failed: Option<u64>,
     /// How many edits a client had made, and how often each script had been swapped.
@@ -154,6 +156,7 @@ impl Game {
             tracked_since: self.tracked_since,
             saves,
             display: Some(self.display),
+            haptics_off: Some(self.scripts.haptics_off().get()),
             failed: self.failed,
             edits: self.edits.len(),
             code: self.code.clone(),
@@ -215,6 +218,9 @@ impl Game {
         self.saves.restore(kept.saves.clone());
         if let Some(display) = kept.display {
             self.show(display);
+        }
+        if let Some(off) = kept.haptics_off {
+            self.scripts.haptics_off().set(off);
         }
         self.failed = kept.failed;
         self.scripts.put_back(&self.world, &kept.scene);

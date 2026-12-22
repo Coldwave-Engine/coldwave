@@ -2,7 +2,7 @@
 
 /// Each call, by the number `dotnet/lib/Calls.cs` gives it. A test holds the two lists to
 /// each other, and `Calls::run` answers them in this order.
-pub(super) const OPS: [(&str, i32); 93] = [
+pub(super) const OPS: [(&str, i32); 95] = [
     ("Why", 0),
     ("Find", 1),
     ("Has", 2),
@@ -96,6 +96,8 @@ pub(super) const OPS: [(&str, i32); 93] = [
     ("FrameTier", 90),
     ("SoundMono", 91),
     ("PhysicsJoint", 92),
+    ("HapticPlay", 93),
+    ("HapticOn", 94),
 ];
 
 /// A call's name as the engine's library for C# numbers it (`dotnet/lib/Calls.cs`: `Get`,

@@ -1,0 +1,17 @@
+# soft.toml for the web parity test alone: its sun casts no shadows (web.luau says why).
+space = "3d"
+scene = "soft.scene.toml"
+scripts = ["day.luau", "web.luau"]
+replay = { steps = 5, checksum = "65e1d125eb9ef216", engine = "0.5.1 r625" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [5, 45],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000

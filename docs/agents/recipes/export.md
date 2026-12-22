@@ -53,12 +53,14 @@ frost export ios game.toml --out ios          # NAME.app for the simulator; --de
 frost export android game.toml --out android  # NAME.apk, arm64, Android 8.0 and later, a debug key
 ```
 
-iOS needs Xcode (`E0500`) and `rustup target add aarch64-apple-ios-sim`; `xcrun simctl
+iOS needs Xcode (`E0500`); `xcrun simctl
 launch --console-pty SIM ID --hold N` prints the holding line. Android needs the Android
-SDK and NDK (`E0535`) and `rustup target add aarch64-linux-android`; the player prints to
+SDK and NDK (`E0535`). A `frost` built from source also needs `rustup target add
+aarch64-apple-ios-sim` and `aarch64-linux-android`. The player prints to
 `adb logcat -s frost_player` and takes `--hold N` from `adb shell setprop
-debug.frost.args.APP_ID "'--hold N'"`. Phones are tested in the simulator and the emulator
-only: no real device yet, and signing for a device or a store is yours to do
+debug.frost.args.APP_ID "'--hold N'"`. Phones are tested in the simulator and the emulator,
+and played on real phones by hand. `--device --play` signs for your own iPhone and
+`frost store build` for a store; the upload is yours
 ([platforms and export](../../export.md) says what it takes). A game in C# exports to phones too: its scripts are compiled ahead of
 time into a library in the app.
 

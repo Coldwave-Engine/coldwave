@@ -15,7 +15,7 @@ Every field is in the [interface reference](../../reference/ui.md).
 
 ![Caravan's HUD in the dunes: the objective across the top, the guard's health at the bottom left and four abilities at the bottom, all UI entities over the 3D world](../../media/caravan/hud_warden.jpg)
 
-That is [Caravan](../showcase.md)'s interface, made of the nodes this page describes. The
+That is [Caravan](../showcase.md#caravan)'s interface, made of the nodes this page describes. The
 sample below is the smallest menu, to copy:
 
 ![The menu-ui sample at step 120](../../examples/menu-ui/shots/menu.png)

@@ -31,5 +31,12 @@ name = "model"
 #    (rig.rs Rig::placed): a packed one's quantized corners were drawn unposed as they were.
 # 13: a primitive's second uvs (TEXCOORD_1) are kept, as the extra `TEXCOORD_1`, for a
 #    material's `uv2`; they were dropped (and said by W0460).
-version = 13
+# 14: a masked material whose glTF `extras` say `"coverage": true` has its base colour
+#    picture's levels keep the share its cutoff lets through (the model's mode 3; VTEX's
+#    alpha byte for a packed one). A model with no such material is the bytes it was.
+# 15: a model with a rig file beside it (NAME.rig.toml) that names a library's clips has
+#    them as its own, fitted to its skeleton (rig/file.rs, rig/fit.rs); such a rig says each
+#    clip's pace after its clips (VMSH's rigged word is then 2). A model with none cooks
+#    to the bytes it did.
+version = 15
 extensions = ["glb", "gltf"]

@@ -118,8 +118,9 @@ pub struct Field {
     /// The values the field is meant to hold, when it says.
     pub range: Option<Range>,
     /// The words a text field is meant to hold, when it says (`"box"`, `"sphere"`): what a
-    /// tool offers and a schema lists. As with a range, nothing here enforces them; what
-    /// reads the field refuses or passes over another word in its own way.
+    /// tool offers, a schema lists and a check holds a scene's word against. As with a range,
+    /// nothing here enforces them; what reads the field refuses or passes over another word in
+    /// its own way.
     pub words: Option<&'static [&'static str]>,
     /// The names some values of a whole-number field go by in this game, each with its
     /// number, lowest number first: a project's `[layers]` for a drawn `layer`. A name

@@ -1,19 +1,20 @@
 //! What `frost --help`, `frost help COMMAND` and `frost COMMAND --help` print: the short
-//! list, every command's lines, and the word a mistyped command most likely meant.
+//! list, every command's lines, and the word a mistyped command most likely meant. [`HELP`]
+//! is the one list of the commands: `main` runs no other, and the short list names each.
 
 use crate::{blame, dap, new, skills};
 
-/// What `frost`, `frost help` and `frost --help` print: the commands a game is made with, in
-/// the order they are first used. [`HELP`] has every command (`frost help --all`).
-pub(crate) const SHORT_HELP: &str = "\
+/// The commands a game is made with, in the order they are first used: what [`short_help`]
+/// begins with.
+const MAKING: &str = "\
 frost: the Coldwave command line
 
 Making a game:
   frost new NAME [--template T]        start one from a template (`frost new --list`)
   frost dev GAME.toml                  play it in a window, and change it while it runs
-  frost check GAME.toml                what is wrong with it (it is loaded and played
-                                       for one second)
+  frost check GAME.toml                load it, play one second, say what is wrong
   frost test GAME.toml|FOLDER          play its recording to its checksum and shots
+  frost playtest [GAME.toml]           whether it can still be won: a pilot plays it
   frost profile [GAME.toml]            measure, read the verdict and try a lever
   frost optimize try [GAME.toml]       prove a speed-up against HEAD (or --copy NAME)
   frost prove [GAME.toml|FOLDER]       see what changed; --says holds it
@@ -24,12 +25,30 @@ Making a game:
                                        the folder to give a player; `android ...
                                        --play` plays it on your phone (`frost devices`)
   frost reference [PAGE|CALL]          the scripting reference; --search WORDS finds
-  frost mcp GAME.toml, frost serve GAME.toml
-                                       the game for an AI agent (MCP), or a tool
+  frost mcp GAME.toml, frost serve     the game for an AI agent (MCP), or a tool
+";
 
+/// What `frost`, `frost help` and `frost --help` print: the commands a game is made with
+/// ([`MAKING`]), then the name of every other one [`HELP`] lists, so none this frost has is
+/// missing here (the relay is a feature no download is built with).
+pub(crate) fn short_help() -> String {
+    let word = |rest: &'static str| rest.split(|letter: char| !letter.is_ascii_lowercase()).next();
+    let named: Vec<&str> = MAKING.split("frost ").skip(1).filter_map(word).collect();
+    let mut others: Vec<&str> = commands().filter(|verb| word(verb) == Some(verb)).collect();
+    others.retain(|verb| !named.contains(verb) && (*verb != "relay" || cfg!(feature = "relay")));
+    others.sort_unstable();
+    others.dedup();
+    let others: Vec<String> = others.chunks(11).map(|line| line.join(", ")).collect();
+    format!(
+        "{MAKING}
+Also: {}.
 Something not working: `frost doctor` says what to fix.
-Every command: `frost help --all`. One command: `frost help COMMAND` or `frost COMMAND --help`.";
+Every command: `frost help --all`. One command: `frost help COMMAND` or `frost COMMAND --help`.",
+        others.join(",\n      ")
+    )
+}
 
+/// Every command's lines: what `frost help --all` prints.
 pub(crate) const HELP: &str = "\
 frost: the Coldwave command line
 
@@ -235,6 +254,29 @@ Usage:
                              its module's size, and a line for each loop over a part's
                              rows: four rows at a time, or one, with the first thing in
                              the way. Needs a `frost` built with C# and the .NET SDK
+  frost playtest [GAME.toml|FOLDER] [--steps N] [--json]
+                             Play the game from its start with the player its project
+                             file names, with no window, and say how that ends by the
+                             project's [playtest] table: won, lost, stuck (nothing of
+                             its `progress` changed for `stuck` steps), out of steps,
+                             or failed. The player is a pilot, a Luau script that
+                             reads the game and holds its inputs (`pilot =
+                             \"pilot.luau\"`), so it plays on after a change; with none
+                             named the project's recording plays, and the answer says
+                             so. Prints the step and why, the last things that changed,
+                             and the files it wrote beside the project file: what was
+                             held, as a recording that plays the same run again with no
+                             pilot (.frost/playtest/NAME.toml, for `frost run --input`
+                             and `frost test --recordings .frost/playtest`), and a
+                             picture of the end (NAME.png). --steps N plays N steps at
+                             most (left out: the table's `steps`, 36000 with none).
+                             --json prints the protocol's `game.playtest` answer, at
+                             most 4 KB, with the picture named and not in it. Exit
+                             status 0 only when the game was won, 1 for any other end
+                             or with no [playtest] table to say one, 2 when the game
+                             does not load or the table or the pilot has a mistake.
+                             `frost reference playtest` has the table and a pilot to
+                             start from
   frost bench [--steps N] [--warm N] [--draw] [--sound] [--json] [--check]
           [--set NAME=VALUE]... [GAME.toml | FOLDER]...
                              --set measures the game with that tuning value in place
@@ -328,8 +370,10 @@ Usage:
                              input.history returns) in place of the project's.
                              --reload swaps in the code of the
                              script with that file name just before step STEP.
-                             --sounds also prints each sound the game asks for, with
-                             its step (nothing is played: a run has no sound output).
+                             --sounds also prints each sound and haptic the game asks
+                             for, with its step (nothing is played: a run has no sound
+                             output). A run that asked for haptics ends with a line that
+                             counts them, `haptics: 14 (light 9, medium 4, success 1)`.
                              --wav writes what the run would sound like as a WAV file:
                              16-bit stereo, 48,000 moments a second, 800 to a step, the
                              same bytes every run; and prints its peak, where 1 is
@@ -405,8 +449,8 @@ Usage:
                              peer sends late, uneven and lossy, for a test.
   frost dev|run --headless GAME.toml --relay HOST:PORT --relay-key KEY [--token HEX]
           (--host | --join CODE)
-                             The same through a relay (`frost relay`, built with the
-                             relay feature): --host makes a room and prints its code,
+                             The same through a relay (`frost relay`, which no download
+                             has yet): --host makes a room and prints its code,
                              --join CODE plays in it. KEY is the relay's public key
                              (`frost relay --public-key`), the token the game's server's
   frost dev GAME.toml --web [--port N] [--exit-after SECONDS]
@@ -483,11 +527,12 @@ Usage:
                              iPhone and start it, ARGS going to the player; a picture
                              of `-- --picture-at N --out NAME.png` comes back beside it
   frost relay [--config relay.env] [--print-config | --public-key]
-                             Run a relay for games played over the internet: one UDP
-                             socket, rooms by a 6-character code, every input held,
-                             every packet encrypted (docs/guide/guides/relay.md). Only
-                             in a frost built with the `relay` feature. Settings:
-                             FROST_RELAY_* or the same lines in --config's file
+                             Run a relay for games played over the internet. No download
+                             has it yet: in the engine's source, `cargo build --release
+                             -p frost_cli --features relay` makes a frost that has it.
+                             One UDP socket, rooms by a 6-character code, every input
+                             held, every packet encrypted (docs/guide/guides/relay.md).
+                             Settings: FROST_RELAY_* or the same lines in --config's file
                              (tools/relay/relay.env.example); --print-config shows each
                              and where it came from, a key only by its fingerprint
   frost relay --new-key [--out FILE]
@@ -624,7 +669,7 @@ Usage:
   frost mcp GAME.toml [--saves DIR] [--tools core|all]
                              Serve the game to an AI agent: the Model Context Protocol
                              on standard input and output, the same commands as tools.
-                             The client is listed the core of the loop first (10 tools,
+                             The client is listed the core of the loop first (11 tools,
                              about an eighth of every tool's descriptions); the tool
                              tools_more {group} lists a group more, and --tools all
                              lists every tool from the start. Any tool can be called
@@ -750,7 +795,8 @@ Usage:
                              feature beyond the plain build: ` +csharp +dotnet` for
                              the download with C#, ` +nodevices` for one with no sound
                              device or gamepads
-  frost --help, frost help   Print this help
+  frost --help, frost help   Print the commands a game is made with and the names of the
+                             others; --all prints this, every command's lines
   frost COMMAND --help, frost COMMAND -h, frost help COMMAND
                              Print what one command takes, and exit 0; a command that
                              is not built exits 2. `frost help blame` has the whole of
@@ -767,10 +813,21 @@ FROST_SCRIPT_THREADS=N       Run a C# script's `Parallel` loops, and a compiled 
 
 Not built yet: migrate, ship.";
 
+/// The word after `frost` of each of [`HELP`]'s commands, some more than once, and of its
+/// options (`--version`).
+fn commands() -> impl Iterator<Item = &'static str> {
+    HELP.lines().filter_map(|line| line.strip_prefix("  frost ")?.split_whitespace().next())
+}
+
+/// Whether `verb` is a command: one [`HELP`] lists. `main` runs no other, so no command can
+/// be made that the help does not have.
+pub(crate) fn has(verb: &str) -> bool {
+    commands().any(|known| known == verb)
+}
+
 /// ` Did you mean "X"?` for the command of `frost --help` that `verb` most likely meant.
 pub(crate) fn verb_meant(verb: &str) -> String {
-    let verbs = HELP.lines().filter_map(|line| line.strip_prefix("  frost ")?.split_whitespace().next());
-    frost_core::meant::did_you_mean(verb, verbs)
+    frost_core::meant::did_you_mean(verb, commands())
 }
 
 /// What one command takes: its own help where it has one, else its lines of [`HELP`].
@@ -781,7 +838,7 @@ pub(crate) fn help_of(verb: &str) -> Option<String> {
         "skills" => return Some(skills::HELP.to_owned()),
         "dap" => return Some(dap::HELP.to_owned()),
         "blame" => return Some(blame::HELP.to_owned()),
-        "help" => return Some(SHORT_HELP.to_owned()),
+        "help" => return Some(short_help()),
         "--all" => return Some(HELP.to_owned()),
         _ => {}
     }

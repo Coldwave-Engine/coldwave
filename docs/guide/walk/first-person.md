@@ -168,7 +168,8 @@ dust.
   you speed up and steer in the air, how a shot strays. Its functions say why they work
   as they do.
 - The pistol is drawn at half size and half as far from the eye, which looks the same and
-  keeps it from ever reaching into a wall: the engine has no separate pass for a held
-  thing yet. `yard.toml` says so beside it.
+  keeps it from ever reaching into a wall. The engine also has a pass for a held thing,
+  `ViewModel = { fov = 55 }` (`frost reference 3d`); the template was written before it
+  and keeps its own way.
 - [Input](../guides/input.md) has mouse look on its own, and [3D rendering](../guides/3d-rendering.md)
   the sky, the shadows and the light the yard is drawn with.

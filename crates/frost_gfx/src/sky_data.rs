@@ -167,11 +167,17 @@ impl SkyData {
     /// Sky radiance with sharp stars and discs attenuated by cumulus volume and thin cirrus:
     /// what is seen, a pictured sky from its own finer square.
     pub fn radiance(&self, dir: [f32; 3]) -> [f32; 3] {
-        self.radiance_from(self.picture_rect().unwrap_or(SKY_RECTS[0]), dir)
+        self.seen(dir, Self::SPREAD)
     }
-    /// The same from the 64 texels every sky has: what its light is worked out from.
+    /// The same as a fragment `spread` radians across sees it (`sky_fragment`): the soft
+    /// form of the low clouds draws nothing finer than the fragment.
+    pub fn seen(&self, dir: [f32; 3], spread: f32) -> [f32; 3] {
+        self.radiance_from(self.picture_rect().unwrap_or(SKY_RECTS[0]), dir, spread)
+    }
+    /// The same from the 64 texels every sky has, a texel across: what its light is
+    /// worked out from.
     pub fn radiance_low(&self, dir: [f32; 3]) -> [f32; 3] {
-        self.radiance_from(SKY_RECTS[0], dir)
+        self.radiance_from(SKY_RECTS[0], dir, std::f32::consts::PI / 64.0)
     }
     /// The air's own light along `dir`: the tables and, with weather, the twilight's and the
     /// night's glow, with no cloud, star or disc: what the air between the eye and a surface
@@ -189,13 +195,13 @@ impl SkyData {
         let night = self.night_sky(dir);
         [0, 1, 2].map(|c| base[c] + night[c])
     }
-    fn radiance_from(&self, rect: [u32; 4], dir: [f32; 3]) -> [f32; 3] {
+    fn radiance_from(&self, rect: [u32; 4], dir: [f32; 3], spread: f32) -> [f32; 3] {
         let air = self.air_from(rect, dir);
         if self.weather[0][3] < 0.5 {
             return air;
         }
         let celestial = self.celestial(dir);
-        self.clouds(dir, [0, 1, 2].map(|c| air[c] + celestial[c]))
+        self.clouds_seen(dir, [0, 1, 2].map(|c| air[c] + celestial[c]), spread)
     }
     /// Diffuse sky light at a surface normal. Truncated SH ringing is clamped to zero.
     pub fn ambient(&self, n: [f32; 3]) -> [f32; 3] {

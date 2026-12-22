@@ -45,7 +45,7 @@ A crate may depend only on crates in a lower layer. Never sideways, never up.
 - **Third-party types stay inside.** `wgpu` appears only in `frost_gfx`. Box2D and Jolt
   only in `frost_physics`. Luau only in `frost_script`. No dependency's types
   cross a crate's public API, so any of them can be swapped.
-- **`unsafe` is forbidden, with twelve named exceptions.** The workspace forbids
+- **`unsafe` is forbidden, with thirteen named exceptions.** The workspace forbids
   `unsafe_code`. A crate that must call C copies the workspace lints with `deny` in place
   of `forbid` and allows `unsafe` in one file, with a `SAFETY` comment on every block:
   `frost_platform/src/web.rs` (the browser), `frost_gfx/src/browser.rs` (the WebGPU C file),
@@ -98,6 +98,12 @@ A crate may depend only on crates in a lower layer. Never sideways, never up.
   handed to wgpu as its own, which only `unsafe` can do. It calls the system through the
   bindings wgpu's Metal backend is built on, and declares no foreign function. The maintainers
   allowed that one file on 7 Dec 2026.
+  The thirteenth, `frost_platform/src/ios.rs`, buzzes an iPhone in the player's hand
+  (`haptic.play`): only UIKit's feedback generators can. It sends them four messages
+  through the bindings `winit` is built on, which mark every message to UIKit `unsafe`,
+  and declares no foreign function; it sends them on the main thread alone, and one of six
+  kinds is all that crosses into it. The owner's decision of 4 December 2026, kept for
+  haptics on 22 December 2026.
   A test names every file that has `unsafe` and fails on another.
 - **Platform code lives in one place.** Any `cfg(target_os)` outside `frost_platform` is a
   bug, with one exception: `frost_gfx/src/iosurface.rs` (above), since IOSurfaces are
@@ -162,7 +168,8 @@ If 1 has no answer, it waits. If 5 is yes, it does not ship.
 ## 6. API
 
 - **Small and orthogonal.** The scripting reference core plus index and each page must fit their token budgets.
-- **Stable.** Before 1.0, a breaking change ships with a `frost migrate` step. After 1.0, old
+- **Stable.** Before 1.0, a breaking change ships with a `frost migrate` step (not built yet: until it
+  is, `CHANGES.md` says what to change by hand). After 1.0, old
   projects always build.
 - **Luau first.** Samples, templates and docs use Luau. A game never requires its author to
   write Rust.
@@ -262,7 +269,8 @@ Fast iteration is a feature with its own budgets (section 3). These rules protec
 - **Repeated procedures are skills.** `.agents/skills/` holds the shared ones: `verify`
   (drive the running editor and capture evidence), `issue-fix` (issue to one pull request)
   and `perf` (measure, fix, prove on one machine).
-- **Releases are one command.** `frost release prepare <version>` makes every change the
+- **Releases are one command** (a target: `frost release prepare` is not built).
+  `frost release prepare <version>` makes every change the
   release commit needs.
 - **Formatting commits are ignored in blame** through `.git-blame-ignore-revs`.
 
@@ -370,7 +378,7 @@ record of what a hosted run would do. The rules below are the target for when on
 - **Worktree identity is a hash of the worktree path, baked in at build time.** The app
   id, data folder, asset and shader caches, logs and ports all follow it.
 - **The session lock is a live socket,** so a crash leaves nothing stale.
-- **`frost dev status`** tells an agent which running editor and protocol port belong to its
+- **`frost dev status`** (a target, not built) tells an agent which running editor and protocol port belong to its
   own worktree.
 
 ### Extensions

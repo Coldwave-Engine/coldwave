@@ -324,9 +324,10 @@ impl Session {
         {
             #[cfg(feature = "protocol")]
             let counting = crate::cooking::counting();
-            self.game
-                .painter
-                .pictures_due(&self.source, &self.screen.as_ref().expect("screen exists").gfx)?;
+            let screen = self.screen.as_mut().expect("screen exists");
+            let target = screen.surface.as_ref().map_or((width, height), |on| (on.width(), on.height()));
+            let seen = (&self.game.world, target);
+            self.game.painter.pictures_turn(&self.source, &mut screen.gfx, seen, false)?;
             #[cfg(feature = "protocol")]
             self.cooked.add(counting.drawn());
         }
@@ -545,7 +546,8 @@ impl Session {
     /// which screen-space reflections are traced in, move with the frames drawn, and live
     /// light with the light of each. A still keeps nothing of the frames before
     /// (`Gfx::still`) and starts live light from its bake again, traced for the world as
-    /// it is until it has settled (`Renderer::light_anew`). What a picture read back is,
+    /// it is until it has settled (`Renderer::light_anew`). Nor is what a view ring had time
+    /// to load: a still waits for the levels its own view asks for. What a picture read back is,
     /// and what a player shows of a step it holds. Nothing without a graphics device yet,
     /// whose first frame keeps nothing.
     pub fn still(&mut self) {
@@ -569,6 +571,23 @@ impl Session {
         self.drawn(false)
     }
 
+    /// Settles the view ring for the frame as it would be drawn now (`stream.await`), by
+    /// `until`: whether every level of every picture is on the device, and the bytes this
+    /// put there. `E0598` when it is not settled by then.
+    #[cfg(all(feature = "render", feature = "protocol"))]
+    pub(crate) fn await_view(&mut self, until: std::time::Instant) -> Result<(bool, u64), RemoteError> {
+        self.device()?;
+        let screen = self.screen.as_mut().expect("opened just above");
+        let size = self.game.painter.eye_frame().unwrap_or(self.game.size);
+        let painter = &mut self.game.painter;
+        let before = painter.arriving.ledger.loaded_bytes;
+        painter.arriving.until = Some(until);
+        let settled = painter.pictures_turn(&self.source, &mut screen.gfx, (&self.game.world, size), true);
+        painter.arriving.until = None;
+        settled?;
+        Ok((painter.arriving.read().3, painter.arriving.ledger.loaded_bytes - before))
+    }
+
     fn drawn(&mut self, exact: bool) -> Result<(), RemoteError> {
         self.game.bones.checked(&self.game.world, &self.path)?;
         self.device()?;
@@ -589,7 +608,7 @@ impl Session {
         {
             #[cfg(feature = "protocol")]
             let counting = crate::cooking::counting();
-            self.game.painter.pictures_due(&self.source, gfx)?;
+            self.game.painter.pictures_turn(&self.source, gfx, (&self.game.world, size), exact)?;
             #[cfg(feature = "protocol")]
             self.cooked.add(counting.drawn());
         }
@@ -756,17 +775,26 @@ impl Session {
         }
         let draw = draw.take().expect("not drawn above");
         let mut aside = self.aside(false)?;
+        self.lending(&mut aside, |aside| {
+            crate::keyframes::quietly(|| {
+                while aside.steps() < step {
+                    aside.step_recorded()?;
+                }
+                draw(aside)
+            })
+        })
+    }
+
+    /// Runs `work` on `aside`, a game loaded beside this one, with this session's graphics
+    /// device lent to it: it opens none of its own.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn lending<T>(&mut self, aside: &mut Session, work: impl FnOnce(&mut Session) -> T) -> T {
         aside.screen = self.screen.take();
-        let answer = crate::keyframes::quietly(|| -> Result<T, RemoteError> {
-            while aside.steps() < step {
-                aside.step_recorded()?;
-            }
-            draw(&mut aside)
-        });
+        let done = work(aside);
         self.screen = aside.screen.take();
         // The device drew the other game's frame graph last: this one's is made ready again.
         self.game.painter.drawing.ready = false;
-        answer
+        done
     }
 }
 

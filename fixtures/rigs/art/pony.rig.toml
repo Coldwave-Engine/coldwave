@@ -1,0 +1,4 @@
+# pony.gltf plays dog's clips: a body on four legs has the same roles, its front legs its
+# arms. The family is guessed from the names (`FrontLeg`, `HindLeg`); said here to show it.
+clips = "dog.gltf"
+family = "quadruped"

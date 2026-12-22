@@ -13,8 +13,9 @@ Write scripts in C#, beside Luau or alone, for every export.
 
 `.cs` needs .NET SDK 10+ and `frost`'s .NET runtime (`-csharp` download or
 `--features dotnet`). Desktop and phone exports use AOT; the web runs .NET, compiled
-ahead of time when its tools are here. The included C# Vigil arena and Embers 3D
-templates match Luau recordings bit for bit each step, except script state.
+ahead of time when its tools are here. The templates are in Luau. The engine's source has
+two of them in C# too, Vigil (arena) and Embers (3D): on the Luau recordings they match
+bit for bit each step, apart from what each script keeps.
 
 ## A script
 

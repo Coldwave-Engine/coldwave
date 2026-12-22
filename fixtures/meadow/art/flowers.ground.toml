@@ -1,0 +1,19 @@
+# The painted fields of wide.ground.toml with `tints`: the grass and the moss run from a
+# deep green where the ground's broad variation is low to a yellow green where it is high,
+# in patches tens of metres across; the path, the rock and the snow say `tinted = false`
+# and keep their own colours.
+heights = "hills.png"
+size = [128, 128]
+low = 0
+high = 24
+blend = 0.2
+variation = 0.4
+wide = 8
+tints = [[0.62, 0.86, 0.62], [1.5, 1.3, 0.8]]
+layers = [
+    { image = "grass.png", tile = 4 },
+    { image = "moss.png", tile = 5, height = [2, 4] },
+    { image = "dirt.png", tile = 3, mask = "path.png", tinted = false },
+    { image = "rock.png", normal = "rock_n.png", surface = "rock_s.png", tile = 6, slope = [25, 38], triplanar = true, tinted = false },
+    { image = "snow.png", tile = 8, height = [15, 17], tinted = false },
+]

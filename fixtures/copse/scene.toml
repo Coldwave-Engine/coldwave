@@ -1,0 +1,16 @@
+# The copse: land, pines on it, a sun that casts shadows in four cascades, a wind.
+
+[camera]
+Transform = { x = -100, y = 14, z = 60 }
+Camera = { fov = 55, near = 0.2, far = 0 }
+
+[sky]
+Sky = { time = 15, turn = 52, shadows = true, reach = 160, cascades = 4 }
+
+[wind]
+Wind = { turn = 60, strength = 3, gusts = 0.5 }
+
+[land]
+Transform = {}
+Ground = { file = "art/land.ground.toml" }
+Scatter = { file = "art/copse.scatter.toml" }

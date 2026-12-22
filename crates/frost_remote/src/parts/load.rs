@@ -13,46 +13,6 @@ use crate::project::{self, Project};
 use crate::saves::Store;
 use crate::tuning::Tuning;
 
-/// The fields of `world` outside the range their component declares, and in 3D the places and
-/// turns `placed.rs` warns of, as warnings about the scene in `file`: a line each, its code first.
-fn strays(world: &World, file: &Path) -> Vec<(PathBuf, String)> {
-    let mut found = Vec::new();
-    for component in world.components() {
-        let schema = world.schema(component);
-        for field in schema.fields() {
-            let Some(range) = field.range else { continue };
-            for entity in world.entities(component) {
-                let Ok(value) = world.get(entity, component, &field.name) else { continue };
-                if !range.excludes(&value) {
-                    continue;
-                }
-                let value = match value {
-                    frost_core::Value::I32(x) => x.to_string(),
-                    frost_core::Value::U32(x) => x.to_string(),
-                    frost_core::Value::F64(x) => x.to_string(),
-                    frost_core::Value::F32(x) => x.to_string(),
-                    _ => continue,
-                };
-                let who =
-                    world.name_of(entity).map_or_else(|| "an entity".to_owned(), |name| format!("`{name}`"));
-                found.push((
-                    file.to_owned(),
-                    format!(
-                        "W0427 {}: {who} has {}.{} = {value}, outside the {} to {} the component declares for it. Nothing stops it; change the value, or the range if it is meant.",
-                        frost_platform::slashed(file),
-                        schema.name(),
-                        field.name,
-                        range.min,
-                        range.max
-                    ),
-                ));
-            }
-        }
-    }
-    found.extend(crate::placed::warnings(world, file));
-    found
-}
-
 /// The `Pass` parts of `world` giving numbers to a pass of `graph` that reads neither (`copy`,
 /// `blur`, a pass that draws; a game's own effect reads what it reads), as warnings of `file`.
 fn numberless(world: &World, graph: &frost_gfx::graph::Graph, file: &Path) -> Vec<(PathBuf, String)> {
@@ -332,11 +292,12 @@ impl Game {
         let in_scene =
             |text: &String| ["Clip =", "Tween =", "Reach ="].iter().any(|part| text.contains(part));
         let streamed_animated = settings.stream.is_some() && named.iter().any(in_scene);
-        let speckled = super::animation::speckled(named, &text, project.as_ref(), source, path)?;
+        let effects =
+            super::animation::effects(named, &text, settings.space, project.as_ref(), source, path)?;
         #[cfg(all(feature = "render", feature = "basis"))]
         painter.kinds.chosen.clone_from(&settings.pictures);
         #[cfg_attr(not(feature = "anim"), allow(unused_mut))]
-        let mut animation = Animation::new(&mut world, &settings, path, speckled)?;
+        let mut animation = Animation::new(&mut world, &settings, path, effects)?;
         let mut physics = Physics::new(&mut world, &settings, physical).map_err(declare)?;
         // What an entity is under: in every game (a part no entity has costs nothing).
         world.declare(frost_core::parent_schema()).map_err(declare)?;
@@ -397,7 +358,7 @@ impl Game {
                 .and_then(|placed| animation.check(&world).map(|()| placed))
                 .and_then(|placed| crate::parents::check(&world, &scene_path).map(|()| placed));
             if found.is_some() {
-                strays.extend(self::strays(&world, &scene_path));
+                strays.extend(crate::strays::warnings(&world, &scene_path));
                 #[cfg(all(feature = "protocol", feature = "terrain"))]
                 strays.extend(painter.terrain_warnings(&world, &scene_path));
                 unnamed.extend(self::unnamed(&world, &scene_path));
@@ -463,7 +424,7 @@ impl Game {
             .is_some()
             {
                 if found.is_some() {
-                    strays.extend(self::strays(&trial, &file));
+                    strays.extend(crate::strays::warnings(&trial, &file));
                     #[cfg(all(feature = "protocol", feature = "terrain"))]
                     strays.extend(painter.terrain_warnings(&trial, &file));
                     strays.extend(self::unnamed(&trial, &file));
@@ -719,6 +680,8 @@ impl Game {
         painter.load_models(model_world, checked, (source, &folder, &models), &mut files, keep)?;
         // A model's clip goes round as the project's `[poses]` says, and lasts as long (E0486),
         // before the joints the world reads are posed from it.
+        #[cfg(feature = "render")]
+        pass(found, painter.arriving.fits(path))?;
         #[cfg(feature = "render")]
         pass(found, painter.check_poses(&project.poses, path))?;
         // A model plays the clips it borrows from another's (E0604), bound once, now.

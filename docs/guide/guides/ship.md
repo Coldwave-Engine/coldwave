@@ -40,8 +40,9 @@ frost export desktop game.toml --out desktop
 
 This writes a folder for the system you are on: the player, named after the game, with
 the game's files beside it. A double click starts it. The folder is the game: zip it and
-send it. There is no installer and the player is not signed, so another computer asks
-once before it starts. Saves go in the system's folder for a person's data.
+send it. There is no installer and the player is not signed: on another Mac, macOS
+refuses to start a downloaded copy until its download mark is taken off
+(`xattr -dr com.apple.quarantine FOLDER`), so say so to whoever you send it to. Saves go in the system's folder for a person's data.
 
 macOS on Apple silicon is fully tested. Linux is tested on Ubuntu 24.04 on arm64 with no
 graphics card: the tests pass there and an exported desktop player runs, but a real GPU, a

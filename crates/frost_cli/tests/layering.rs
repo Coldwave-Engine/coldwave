@@ -95,7 +95,8 @@ fn all_sources() -> Vec<(String, String)> {
 
 /// The files a maintainer allowed `unsafe` in: the web's foreign function boundary in
 /// the platform crate, and Android's there (the `android_main` the system calls, which its
-/// macro writes into the player, the system's log and properties), the calls into the WebGPU C file in the graphics crate, the calls
+/// macro writes into the player, the system's log and properties), and an iPhone's there
+/// (the messages to UIKit's feedback generators, for haptics), the calls into the WebGPU C file in the graphics crate, the calls
 /// into Box2D's C and into Jolt's C++ (built only with its `3d` feature) in the physics
 /// crate, the calls into the C file that holds stb_truetype in the render crate, the calls
 /// into the C file that holds stb_vorbis in the audio crate, and, in the script crate,
@@ -116,7 +117,7 @@ fn all_sources() -> Vec<(String, String)> {
 /// (`iosurface.rs`, built only with the `shared` feature, which a player never has),
 /// allowed on 7 Dec 2026; it is also the one file outside the platform crate
 /// that asks which system it is built for (scripts/verify's `banned`).
-const UNSAFE_FILES: [&str; 15] = [
+const UNSAFE_FILES: [&str; 16] = [
     "frost_assets/src/basis.rs",
     "frost_audio/src/vorbis.rs",
     "frost_gfx/src/browser.rs",
@@ -125,6 +126,7 @@ const UNSAFE_FILES: [&str; 15] = [
     "frost_physics/src/jolt.rs",
     "frost_physics/src/recast.rs",
     "frost_platform/src/android.rs",
+    "frost_platform/src/ios.rs",
     "frost_platform/src/web.rs",
     "frost_platform/src/web/old.rs",
     "frost_render/src/ttf.rs",

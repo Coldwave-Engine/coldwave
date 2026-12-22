@@ -94,9 +94,9 @@ const MATHS: [&str; 16] = [
 
 #[cfg(feature = "dotnet")]
 /// The libraries' classes a call's name in `Calls.cs` begins with; any other is `World`'s.
-const CLASSES: [&str; 14] = [
+const CLASSES: [&str; 15] = [
     "Input", "Sound", "Music", "Scene", "Frame", "Quat", "Physics", "Save", "Data", "Ground", "Screen", "Ui",
-    "Net", "Nav",
+    "Net", "Nav", "Haptic",
 ];
 
 #[cfg(feature = "dotnet")]

@@ -36,6 +36,7 @@ script is `using Coldwave;`, one `[State]` struct, a static class with `OnScene`
 | `Input.mousePosition` | the `[input] pointer` actions, -1 to 1 across the frame |
 | Touch, on-screen sticks | `[input] fingers` slots (`frost reference input`) |
 | `AudioSource.PlayOneShot(clip)` | `Sound.Play("sfx/hit.wav", volume: 0.8)` (list it in `sounds`) |
+| `Handheld.Vibrate()` | `Haptic.Play("medium")`, or another of its six kinds (`frost reference haptic.play`) |
 | music `AudioSource` | `Music.Play`, `Music.Stop`, `Music.Volume` |
 | `SceneManager.LoadScene("L2")` | `Scene.Load("level2.toml")` (list it in `scenes`) |
 | `PlayerPrefs` | `Save.Get("slot")`, `Save.Set("slot", table)` |
@@ -56,7 +57,7 @@ script is `using Coldwave;`, one `[State]` struct, a static class with `OnScene`
 | `DateTime.Now`, `Stopwatch` | refused: count steps |
 
 What has no counterpart today (mark such rows `blocked:` with the gap): in-app
-purchases, haptics, analytics and crash SDKs, a sound you can stop after starting it,
+purchases, analytics and crash SDKs, a sound you can stop after starting it,
 render scale and frame-rate caps a game sets, shaders of your own (Coldwave has its
 `[render]` passes), a sprite shown outside a `SpriteMask`, 2D lights. Check `frost reference --search` first:
 the engine moves fast.

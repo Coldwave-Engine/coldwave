@@ -1,7 +1,10 @@
 //! The project file as an exported game carries it: without what only the author's
 //! tools read. And what an export asks a game about itself.
 
-use toml::de::DeTable;
+use std::borrow::Cow;
+
+use toml::de::{DeTable, DeValue};
+use toml::Spanned;
 
 use crate::session::Session;
 
@@ -232,31 +235,51 @@ impl Session {
     }
 }
 
-/// A project file's text without its `shots`, its `replay`, `checkpoints` and `work`, and a `recording` that names
-/// a file: an export leaves the pictures and the recording behind, and a project that
-/// still named them would not pass `frost check`. Each key goes with the comment lines
-/// right above it. A recording written in the project file stays; text that is not a
-/// project file is returned as it is.
-pub fn shipped_project(text: &str) -> String {
+/// A project file's text without its `[playtest]`, its `shots`, its `replay`, `checkpoints`
+/// and `work`, and a `recording` that names a file: an export leaves the pilot, the pictures
+/// and the recording behind, and a project that still named them would not pass
+/// `frost check`. One that is `recorded` ships its recording, and loses the `[playtest]`
+/// alone. Each key goes with the comment lines right above it. A recording written in the
+/// project file stays; text that is not a project file is returned as it is.
+pub fn shipped_project(text: &str, recorded: bool) -> String {
     let Ok(root) = DeTable::parse(text) else { return text.to_owned() };
     let root = root.get_ref();
     let mut cuts: Vec<(usize, usize)> = Vec::new();
-    let entry = |key: &toml::Spanned<std::borrow::Cow<str>>, value: &toml::Spanned<toml::de::DeValue>| {
-        (key.span().start, value.span().end)
-    };
     for (key, value) in root.iter() {
         match key.get_ref().as_ref() {
-            "shots" | "replay" | "checkpoints" | "work" => cuts.push(entry(key, value)),
+            "playtest" => written(key, value, &mut cuts),
+            _ if recorded => {}
+            "shots" | "replay" | "checkpoints" | "work" => written(key, value, &mut cuts),
             "input" => {
                 let recording = value.get_ref().as_table().into_iter().flat_map(|input| input.iter());
                 let named =
                     recording.filter(|(key, value)| key.get_ref() == "recording" && value.get_ref().is_str());
-                cuts.extend(named.map(|(key, value)| entry(key, value)));
+                named.for_each(|(key, value)| written(key, value, &mut cuts));
             }
             _ => {}
         }
     }
     without(text, cuts)
+}
+
+/// Adds to `cuts` every place `key` and what it holds are written at: a table under a
+/// `[header]` of its own is the header's line, and each key below it.
+fn written(key: &Spanned<Cow<str>>, value: &Spanned<DeValue>, cuts: &mut Vec<(usize, usize)>) {
+    cuts.push((key.span().start, key.span().end.max(value.span().end)));
+    under(value, cuts);
+}
+
+fn under(value: &Spanned<DeValue>, cuts: &mut Vec<(usize, usize)>) {
+    match value.get_ref() {
+        DeValue::Table(table) => table.iter().for_each(|(key, value)| written(key, value, cuts)),
+        DeValue::Array(items) => {
+            for item in items.iter() {
+                cuts.push((item.span().start, item.span().end));
+                under(item, cuts);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// A project file's text with the clips an Aseprite file's tags make written into its
@@ -368,6 +391,11 @@ impl Session {
 mod tests {
     use super::*;
 
+    /// A project as an export that leaves the recording behind ships it.
+    fn exported(text: &str) -> String {
+        shipped_project(text, false)
+    }
+
     #[test]
     fn a_game_says_its_title_and_whether_it_needs_the_script_host() {
         let game = |project: &str| {
@@ -385,30 +413,53 @@ mod tests {
         assert_eq!((shared.title(), shared.scripted()), (Some("Night Signal"), true));
         assert!(shared.problems().iter().all(|problem| !problem.error), "and a check agrees");
         // The title goes with an exported game: its player names its window by it.
-        assert!(shipped_project("scene = \"s.toml\"\ntitle = \"Night Signal\"\n")
-            .contains("title = \"Night Signal\""));
+        assert!(
+            exported("scene = \"s.toml\"\ntitle = \"Night Signal\"\n").contains("title = \"Night Signal\"")
+        );
     }
 
     #[test]
     fn shots_replay_and_a_recording_in_a_file_go_with_their_comments() {
         let text = "# A game.\nscene = \"s.toml\"\n# The frames it is judged by,\n# kept in shots/.\nshots = [\n    { name = \"a\", step = 0 },\n]\n# What it comes to.\nreplay = { steps = 5, checksum = \"0000000000000001\" }\n# On the way.\ncheckpoints = [\n    [2, \"0000000000000002\"],\n]\n\n[window]\nsize = [320, 180]\n\n[input]\nactions = [\"move\"]\n# A whole match.\nrecording = \"run.toml\"\n\n[input.keys]\nmove = \"A\"\n";
-        let shipped = shipped_project(text);
+        let shipped = exported(text);
         assert_eq!(
             shipped,
             "# A game.\nscene = \"s.toml\"\n\n[window]\nsize = [320, 180]\n\n[input]\nactions = [\"move\"]\n\n[input.keys]\nmove = \"A\"\n"
         );
-        assert_eq!(shipped_project(&shipped), shipped, "nothing more to take");
+        assert_eq!(exported(&shipped), shipped, "nothing more to take");
+    }
+
+    /// However it is written: what is left is the rest of the file, to the letter.
+    #[test]
+    fn the_playtest_goes_whole() {
+        let (before, after) = ("scene = \"s.toml\"\n\n", "[input]\nactions = [\"move\"]\n");
+        for table in [
+            "# Can it be won?\n[playtest]\npilot = \"pilot.luau\"\n# By the door.\nwin = { state = \"won\", value = true }\nprogress = [\n    { state = \"room\" },\n]\n",
+            "[playtest]\npilot = \"pilot.luau\"\n[playtest.win]\nstate = \"won\"\nvalue = true\n",
+            "[playtest.win]\nstate = \"won\"\nvalue = true\n[[playtest.progress]]\nstate = \"room\"\n[[playtest.progress]]\nstate = \"gold\"\n",
+        ] {
+            assert_eq!(exported(&format!("{before}{table}{after}")), format!("{before}{after}"));
+            assert_eq!(exported(&format!("{before}{after}{table}")), format!("{before}{after}"), "last");
+        }
+        let line = "playtest = { win = { state = \"won\", value = true } }\n";
+        assert_eq!(exported(&format!("{line}{before}{after}")), format!("{before}{after}"));
+        // Alone, out of a project that ships with its recording.
+        let run = "replay = { steps = 1, checksum = \"0000000000000001\" }\n";
+        assert_eq!(
+            shipped_project(&format!("{run}{line}{before}{after}"), true),
+            format!("{run}{before}{after}")
+        );
     }
 
     #[test]
     fn a_recording_written_in_the_file_and_text_that_is_no_project_stay() {
         let text =
             "scene = \"s.toml\"\n[input]\nactions = [\"move\"]\nrecording = [{ steps = 3, move = 1 }]\n";
-        assert_eq!(shipped_project(text), text);
-        assert_eq!(shipped_project("scene = [unclosed"), "scene = [unclosed");
+        assert_eq!(exported(text), text);
+        assert_eq!(exported("scene = [unclosed"), "scene = [unclosed");
         // The last line with no newline after it.
         assert_eq!(
-            shipped_project("scene = \"a\"\nreplay = { steps = 1, checksum = \"0000000000000001\" }"),
+            exported("scene = \"a\"\nreplay = { steps = 1, checksum = \"0000000000000001\" }"),
             "scene = \"a\"\n"
         );
     }

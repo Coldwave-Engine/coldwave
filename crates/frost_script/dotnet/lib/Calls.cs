@@ -28,7 +28,7 @@ namespace Coldwave
             SaveGet = 46, SaveSet = 47, SaveDelete = 48, SaveSlots = 49, DataGet = 50,
             GroundAt = 51, Emit = 52, NetHost = 53, NetJoin = 54, NetCancel = 55, NetState = 56, NetPlayer = 57, Bone = 58, ScreenProject = 59, ScreenRay = 60, StreamLoaded = 61, StreamHold = 62, UiMeasure = 63, InputKeys = 64, InputCapture = 65, InputCaptured = 66,
             InputPressed = 67, InputReleased = 68, Timer = 69, Play = 70, Tagged = 71, Renamed = 72, FrameSafe = 73, FrameBackground = 74, Checksum = 75, Resolve = 76, SoundLoop = 77, SoundLoopSet = 78, SoundLoopStop = 79, KeptList = 80,
-            NavRequest = 81, NavPath = 82, NavCancel = 83, Statics = 84, StaticsBack = 85, FrameFps = 86, FrameScale = 87, MeshMake = 88, MeshRewrite = 89, FrameTier = 90, SoundMono = 91, PhysicsJoint = 92;
+            NavRequest = 81, NavPath = 82, NavCancel = 83, Statics = 84, StaticsBack = 85, FrameFps = 86, FrameScale = 87, MeshMake = 88, MeshRewrite = 89, FrameTier = 90, SoundMono = 91, PhysicsJoint = 92, HapticPlay = 93, HapticOn = 94;
 
         /// How many numbers a call takes and gives at most: the buffer each one is handed.
         internal const int Room = 16;

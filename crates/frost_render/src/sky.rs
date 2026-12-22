@@ -12,7 +12,8 @@ use frost_core::{quat, Schema, Value};
 /// light's switch; and its haze, from `haze` to `haze_far` units from the eye, where the
 /// meshes fade into the horizon's colour (none while `haze_far` is not beyond `haze`);
 /// and its ground fog, `fog` thick at y = 0 and about a third as thick each `fog_height` higher,
-/// in the air past `haze` (none while `fog` is 0).
+/// in the air past `haze` (none while `fog` is 0); and how many times as much of the physical
+/// sky's air is between the eye and a thing as its metres hold (`air`, 1 as the world is).
 /// Each left out of the checksum while it holds its default.
 pub(crate) fn schema() -> Schema {
     Schema::new("Sky")
@@ -68,6 +69,11 @@ pub(crate) fn schema() -> Schema {
         .added("fog")
         .field("fog_height", Value::F32(50.0))
         .added("fog_height")
+        .field("air", Value::F32(1.0))
+        .added("air")
+        .field("clouds", Value::Str(String::new()))
+        .added("clouds")
+        .words("clouds", &["", "soft"])
 }
 
 /// The `Wind` part: the way it blows (`turn`, degrees about up, 0 toward -z, as a thing

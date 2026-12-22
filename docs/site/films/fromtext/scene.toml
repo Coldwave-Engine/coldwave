@@ -1,0 +1,259 @@
+# The set of "Made from text": wet stony ground under an overcast sky before dusk, mist lying
+# on it, dead trees and stones going pale in the mist. The trees are written by trees.py, the
+# stones by stones.py; the ground and the dead wood are scans (CREDITS.md). director.luau puts the
+# lantern, the fox and the carrier here as their files are written, moves the camera, and
+# writes the files' text on the screen.
+
+[camera]
+Transform = { x = 0.9, y = 0.7, z = 1.6 }
+Camera = { fov = 38, near = 0.05 }
+
+# A deck of cloud before dusk (art/sky.png, by make.py): no sun on anything, palest low
+# down behind the set. The air is thick from a few metres off and thicker near the ground,
+# and takes the sky's own colour along each line of sight, so what is far goes into it.
+[sky]
+Sky = { picture = "art/sky.png", time = 5, night_light = 0, turbidity = 10, air = 10, haze = 1.5, haze_far = 90, fog = 0.055, fog_height = 5 }
+
+[ground]
+Transform = {}
+Mesh = { file = "art/ground.glb", material = "wet", cast = false }
+
+[wet]
+Material = { of = "wet", p0 = 0.384, p1 = 0.75, p2 = 0.05 }
+
+# The flame seen through the glass, and the light the lantern gives the mist round it
+# (air.wgsl): off until it is lit.
+[core]
+Transform = { x = 0.35, y = 0.6, z = 0, sx = 0.4, sy = 1, sz = 0.4 }
+Mesh = { file = "plane", blend = "add", material = "air", cast = false, p0 = 0.2, p1 = 0.0, p2 = 0.13, p3 = 0.035 }
+Emission = { color = 0xffc070, strength = 1 }
+
+[halo]
+Transform = { x = 0.35, y = 0.6, z = 0, sx = 7, sy = 1, sz = 7 }
+Mesh = { file = "plane", blend = "add", material = "air", cast = false, p0 = 0.6, p1 = 0.0, p2 = 3.0, p3 = 0.09 }
+Emission = { color = 0xffa04c, strength = 1 }
+
+# The carrier's own lamp, pale: lit by the last line of its file.
+[beam]
+Transform = { x = 0, y = -5, z = 0, sx = 2.6, sy = 1, sz = 2.6 }
+Mesh = { file = "plane", blend = "add", material = "air", cast = false, p0 = 0.3, p1 = 0.0, p2 = 1.2, p3 = 0.075 }
+Emission = { color = 0xdfe9ff, strength = 1 }
+
+[lamp]
+Transform = { x = 0, y = -5, z = 0 }
+Light = { kind = "point", color = 0xdfe9ff, energy = 0, range = 6 }
+
+[eye]
+Material = { of = "air", p0 = 0 }
+
+# What the fox's bones are drawn under: over the picture, at the camera's own lens.
+[rig]
+Transform = {}
+ViewModel = { fov = 38 }
+
+# What the fox's coat is drawn with (coat.wgsl): the eye's place, how much of it is hair.
+[coat]
+Material = { of = "coat", p0 = 0, p3 = 0 }
+
+# A broad pale light from over the eye's shoulder, as from a thinner place in the cloud.
+[key]
+Transform = { x = 5, y = 7, z = 8 }
+Light = { kind = "point", color = 0xd4dce6, energy = 0.8, range = 60 }
+
+# Stones in the carrier's way, sunk in the ground: its legs take them one by one. make.py
+# reads where they lie from here and writes their tops into floor.luau.
+[lane1]
+Transform = { x = 2.05, y = 0.385, z = -0.82, turn = { y = 70 }, sx = 0.75, sy = 0.8, sz = 0.8 }
+Mesh = { file = "art/set/stone_a.glb", material = "stone", p0 = 0.385, p1 = 0.09, p2 = 0.34 }
+
+[lane2]
+Transform = { x = 1.55, y = 0.385, z = -1.72, turn = { y = -30 }, sx = 0.85, sy = 0.88, sz = 0.75 }
+Mesh = { file = "art/set/stone_b.glb", material = "stone", p0 = 0.385, p1 = 0.09, p2 = 0.34 }
+
+[lane3]
+Transform = { x = 1.02, y = 0.385, z = -0.94, turn = { y = 200 }, sx = 0.72, sy = 0.88, sz = 0.9 }
+Mesh = { file = "art/set/stone_c.glb", material = "stone", p0 = 0.385, p1 = 0.09, p2 = 0.34 }
+
+[lane4]
+Transform = { x = 2.38, y = 0.385, z = -1.74, turn = { y = 115 }, sx = 0.65, sy = 0.7, sz = 0.7 }
+Mesh = { file = "art/set/stone_a.glb", material = "stone", p0 = 0.385, p1 = 0.09, p2 = 0.34 }
+
+# The lantern's light, at its glass: off until the file's last line is written.
+[flame]
+Transform = { x = 0.35, y = 0.6, z = 0 }
+Light = { kind = "point", color = 0xffa850, energy = 0, range = 9, shadows = true }
+
+# ---- what stands in the mist, each layer paler: stones (stones.py), scanned dead wood
+# ---- (CREDITS.md), and dead trees (trees.py) ----
+
+[rock1]
+Transform = { x = -3.6, y = 0.39, z = -7.4, turn = { y = 62 }, sx = 1.0, sy = 1.0, sz = 1.0 }
+Mesh = { file = "art/set/stone_d.glb", material = "stone", p0 = 0.39, p1 = 0.35, p2 = 0.66 }
+
+[rock2]
+Transform = { x = 2.2, y = 0.39, z = -7.8, turn = { y = 35 }, sx = 0.72, sy = 0.72, sz = 0.72 }
+Mesh = { file = "art/set/stone_e.glb", material = "stone", p0 = 0.39, p1 = 0.3, p2 = 0.66 }
+
+[rock3]
+Transform = { x = -2.9, y = 0.39, z = -3.0, turn = { y = 20 }, sx = 1.1, sy = 1.1, sz = 1.1 }
+Mesh = { file = "art/set/stone_b.glb", material = "stone", p0 = 0.39, p1 = 0.1, p2 = 0.66 }
+
+[rock4]
+Transform = { x = 7.4, y = 0.39, z = -9.5, turn = { y = 12 }, sx = 1.0, sy = 1.0, sz = 1.0 }
+Mesh = { file = "art/set/stone_f.glb", material = "stone", p0 = 0.39, p1 = 0.35, p2 = 0.66 }
+
+[rock5]
+Transform = { x = -10.5, y = 0.39, z = -11, turn = { y = 77 }, sx = 1.25, sy = 1.25, sz = 1.25 }
+Mesh = { file = "art/set/stone_g.glb", material = "stone", p0 = 0.39, p1 = 0.4, p2 = 0.66 }
+
+[rock6]
+Transform = { x = 5.2, y = 0.39, z = -4.6, turn = { y = 160 }, sx = 1.35, sy = 1.35, sz = 1.35 }
+Mesh = { file = "art/set/stone_b.glb", material = "stone", p0 = 0.39, p1 = 0.12, p2 = 0.66 }
+
+[rock7]
+Transform = { x = 12.5, y = 0.39, z = -15, turn = { y = 20 }, sx = 1.8, sy = 1.8, sz = 1.8 }
+Mesh = { file = "art/set/stone_d.glb", material = "stone", p0 = 0.39, p1 = 0.5, p2 = 0.66 }
+
+[rock8]
+Transform = { x = -1.05, y = 0.39, z = -4.1, turn = { y = 115 }, sx = 0.6, sy = 0.6, sz = 0.6 }
+Mesh = { file = "art/set/stone_c.glb", material = "stone", p0 = 0.39, p1 = 0.08, p2 = 0.66 }
+
+[rock9]
+Transform = { x = 4.35, y = 0.39, z = -4.95, turn = { y = 60 }, sx = 0.8, sy = 0.8, sz = 0.8 }
+Mesh = { file = "art/set/stone_a.glb", material = "stone", p0 = 0.39, p1 = 0.09, p2 = 0.66 }
+
+[log]
+Transform = { x = -4.6, y = 0.46, z = -4.7, turn = { x = 0, y = 24, z = 4 }, sx = 1.25, sy = 1.25, sz = 1.25 }
+Mesh = { file = "art/set/dead_tree_trunk.glb", tint = 0xb0b8be }
+
+[brush]
+Transform = { x = 3.9, y = 0.37, z = -3.4, turn = { y = 70 }, sx = 1.1, sy = 1.1, sz = 1.1 }
+Mesh = { file = "art/set/dry_branches_medium_01.glb" }
+
+[tree1]
+Transform = { x = -5.6, y = 0.35, z = -11.5, turn = { x = 2, y = 10, z = 3 }, sx = 1.05, sy = 1.05, sz = 1.05 }
+Mesh = { file = "art/set/snag_a.glb" }
+
+[tree2]
+Transform = { x = 4.6, y = 0.35, z = -12.5, turn = { x = 0, y = 160, z = -4 }, sx = 1.1, sy = 1.1, sz = 1.1 }
+Mesh = { file = "art/set/snag_c.glb" }
+
+[tree3]
+Transform = { x = -1.5, y = 0.35, z = -14.5, turn = { x = 3, y = 205, z = -2 }, sx = 0.95, sy = 0.95, sz = 0.95 }
+Mesh = { file = "art/set/snag_b.glb" }
+
+[tree4]
+Transform = { x = -11.5, y = 0.35, z = -14, turn = { x = -2, y = 60, z = 2 }, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "art/set/snag_d.glb" }
+
+[tree5]
+Transform = { x = 9.5, y = 0.35, z = -13.5, turn = { x = -3, y = 75, z = 2 }, sx = 1.1, sy = 1.1, sz = 1.1 }
+Mesh = { file = "art/set/snag_a.glb" }
+
+[tree6]
+Transform = { x = 0.9, y = 0.35, z = -19.5, turn = { x = 2, y = 30, z = 2 }, sx = 1.25, sy = 1.25, sz = 1.25 }
+Mesh = { file = "art/set/snag_c.glb" }
+
+[tree7]
+Transform = { x = -7.8, y = 0.35, z = -19, turn = { x = 0, y = 130, z = -3 }, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "art/set/snag_b.glb" }
+
+[tree8]
+Transform = { x = 6.6, y = 0.35, z = -20.5, turn = { x = 2, y = 290, z = 3 }, sx = 1.25, sy = 1.25, sz = 1.25 }
+Mesh = { file = "art/set/snag_d.glb" }
+
+[tree9]
+Transform = { x = -14.8, y = 0.35, z = -21, turn = { x = 0, y = 250, z = 3 }, sx = 1.25, sy = 1.25, sz = 1.25 }
+Mesh = { file = "art/set/snag_a.glb" }
+
+[tree10]
+Transform = { x = 13.5, y = 0.35, z = -21.5, turn = { x = 3, y = 95, z = -3 }, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "art/set/snag_b.glb" }
+
+[tree11]
+Transform = { x = -3.6, y = 0.35, z = -25.5, turn = { x = -2, y = 55, z = 2 }, sx = 1.4, sy = 1.4, sz = 1.4 }
+Mesh = { file = "art/set/snag_c.glb" }
+
+[tree12]
+Transform = { x = 3.2, y = 0.35, z = -27, turn = { x = 0, y = 200, z = 4 }, sx = 1.4, sy = 1.4, sz = 1.4 }
+Mesh = { file = "art/set/snag_d.glb" }
+
+[tree13]
+Transform = { x = 10.2, y = 0.35, z = -27.5, turn = { x = 2, y = 160, z = -2 }, sx = 1.45, sy = 1.45, sz = 1.45 }
+Mesh = { file = "art/set/snag_a.glb" }
+
+[tree14]
+Transform = { x = -11, y = 0.35, z = -28, turn = { x = 3, y = 320, z = 0 }, sx = 1.45, sy = 1.45, sz = 1.45 }
+Mesh = { file = "art/set/snag_b.glb" }
+
+[tree15]
+Transform = { x = -18.5, y = 0.35, z = -29, turn = { x = 0, y = 20, z = 2 }, sx = 1.5, sy = 1.5, sz = 1.5 }
+Mesh = { file = "art/set/snag_c.glb" }
+
+[tree16]
+Transform = { x = 18.5, y = 0.35, z = -28, turn = { x = -3, y = 340, z = 1 }, sx = 1.45, sy = 1.45, sz = 1.45 }
+Mesh = { file = "art/set/snag_d.glb" }
+
+[tree17]
+Transform = { x = -10, y = 0.35, z = 3.5, turn = { x = 2, y = 140, z = -3 }, sx = 1.1, sy = 1.1, sz = 1.1 }
+Mesh = { file = "art/set/snag_a.glb" }
+
+[tree18]
+Transform = { x = 14, y = 0.35, z = -5, turn = { x = 2, y = 200, z = 3 }, sx = 1.15, sy = 1.15, sz = 1.15 }
+Mesh = { file = "art/set/snag_b.glb" }
+
+[tree19]
+Transform = { x = -14.5, y = 0.35, z = -5.5, turn = { x = 0, y = 300, z = -3 }, sx = 1.2, sy = 1.2, sz = 1.2 }
+Mesh = { file = "art/set/snag_c.glb" }
+
+# ---- what is written over the picture ----
+
+# The shade the words stand on: it falls from the left and is gone before the model.
+[veil]
+Transform = { x = 735, y = 540 }
+Screen = {}
+Sprite = { image = "art/veil.png", w = 1470, h = 1080, layer = 2 }
+Opacity = { alpha = 0 }
+
+[file]
+Transform = { x = 96, y = 968 }
+Screen = {}
+Text = { text = "", color = 0xffffff, align = 0, layer = 6 }
+Font = { style = "name" }
+Opacity = { alpha = 0 }
+
+[said]
+Transform = { x = 96, y = 906 }
+Screen = {}
+Text = { text = "", color = 0x9fb0c0, align = 0, layer = 6 }
+Font = { style = "small" }
+Opacity = { alpha = 0 }
+
+# The closing words stand on the pale sky, dark on it, over the fox.
+[card1]
+Transform = { x = 118, y = 946 }
+Screen = {}
+Text = { text = "Written as text.", color = 0x161d24, align = 0, layer = 6 }
+Font = { style = "card" }
+Opacity = { alpha = 0 }
+
+[card2]
+Transform = { x = 118, y = 882 }
+Screen = {}
+Text = { text = "Cooked by the engine.", color = 0x161d24, align = 0, layer = 6 }
+Font = { style = "card" }
+Opacity = { alpha = 0 }
+
+[card3]
+Transform = { x = 118, y = 818 }
+Screen = {}
+Text = { text = "The same bytes on Apple silicon,", color = 0x161d24, align = 0, layer = 6 }
+Font = { style = "card" }
+Opacity = { alpha = 0 }
+
+[card4]
+Transform = { x = 118, y = 754 }
+Screen = {}
+Text = { text = "on x86-64 and in the browser.", color = 0x161d24, align = 0, layer = 6 }
+Font = { style = "card" }
+Opacity = { alpha = 0 }

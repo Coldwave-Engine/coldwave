@@ -1,11 +1,12 @@
 //! The session's side of sound: what gameplay asked to be heard is written down for
-//! tests and agents, and played when the session has an output.
+//! tests and agents, and played when the session has an output. A haptic is one more
+//! request: handed to the system where a sound is to the mixer, and silent where a sound is.
 //!
 //! Sound is output only. Requests come out of the game after each step
 //! (`Sounds::asked`) and never go back in: nothing here touches the world or its
 //! checksum, and a session with no window opens no output at all.
 
-use frost_core::SoundRequest;
+use frost_core::{Haptic, SoundRequest};
 
 use crate::session::Session;
 
@@ -25,12 +26,16 @@ pub(crate) struct Heard {
     /// What would be heard, written down, once [`Session::tape_sound`] asked for it.
     #[cfg(feature = "tape")]
     tape: Option<frost_audio::Tape>,
-    /// A window is open, so sounds are meant to be heard.
+    /// A window is open, so sounds are meant to be heard and haptics felt.
     wanted: bool,
     /// The latest requests, oldest first, each with the step it was made in.
     log: Vec<(u64, SoundRequest)>,
     /// How many requests there have been since the game was loaded.
     made: u64,
+    /// How many of them were haptics, of each kind.
+    haptics: [u64; Haptic::ALL.len()],
+    /// How many haptics of each kind were handed to the system since the session began.
+    felt: [u64; Haptic::ALL.len()],
     /// The music playing now, as the requests say: its name, the step it was asked for in
     /// and whether it is paused. Kept apart from `log`, whose start a busy game lets go.
     music: Option<(SoundRequest, u64, bool)>,
@@ -51,6 +56,7 @@ pub(crate) struct Heard {
 pub(crate) struct KeptHeard {
     log: Vec<(u64, SoundRequest)>,
     made: u64,
+    haptics: [u64; Haptic::ALL.len()],
     music: Option<(SoundRequest, u64, bool)>,
     loops: Vec<(u64, String, frost_core::LoopState)>,
     levels: [f32; 3],
@@ -80,6 +86,8 @@ impl Heard {
             wanted: false,
             log: Vec::new(),
             made: 0,
+            haptics: [0; Haptic::ALL.len()],
+            felt: [0; Haptic::ALL.len()],
             music: None,
             loops: Vec::new(),
             #[cfg(feature = "protocol")]
@@ -179,6 +187,19 @@ impl Session {
         self.heard.made
     }
 
+    /// How many haptics of each kind the game has asked for since it was loaded, in the
+    /// order of [`Haptic::ALL`].
+    pub fn haptics_made(&self) -> [u64; Haptic::ALL.len()] {
+        self.heard.haptics
+    }
+
+    /// How many haptics of each kind a phone would have buzzed since the session began:
+    /// those handed to the system, the strongest of a step. None are with no window, nor
+    /// for a step a seek plays again.
+    pub fn haptics_felt(&self) -> [u64; Haptic::ALL.len()] {
+        self.heard.felt
+    }
+
     /// The music playing now: its name, the step it was asked for in, and whether it is
     /// paused. `None` before any is asked for and once it is stopped. Said however long
     /// ago it started, unlike the request in [`Session::sound_requests`].
@@ -200,6 +221,7 @@ impl Session {
         KeptHeard {
             log: heard.log.clone(),
             made: heard.made,
+            haptics: heard.haptics,
             music: heard.music.clone(),
             loops: heard.loops.clone(),
             levels: heard.levels,
@@ -246,7 +268,7 @@ impl Session {
         }
         let heard = &mut self.heard;
         (heard.log, heard.made, heard.music) = (kept.log.clone(), kept.made, kept.music.clone());
-        (heard.levels, heard.mono) = (kept.levels, kept.mono);
+        (heard.levels, heard.mono, heard.haptics) = (kept.levels, kept.mono, kept.haptics);
         heard.loops.clone_from(&kept.loops);
     }
 
@@ -317,6 +339,7 @@ impl Session {
     pub(crate) fn sound_restarted(&mut self) {
         self.heard.log.clear();
         self.heard.made = 0;
+        self.heard.haptics = [0; Haptic::ALL.len()];
         self.heard.music = None;
         self.heard.loops.clear();
         #[cfg(feature = "protocol")]
@@ -367,6 +390,13 @@ impl Session {
     #[cfg(feature = "tape")]
     pub fn taped_sound(&self) -> Option<Vec<u8>> {
         self.heard.tape.as_ref().map(frost_audio::Tape::file)
+    }
+
+    /// Lets go of the sound on the tape so far and keeps how loud it was: a play of half an
+    /// hour is otherwise a hundred megabytes that no one hears.
+    #[cfg(all(feature = "tape", feature = "protocol"))]
+    pub(crate) fn forget_tape(&mut self) {
+        self.heard.tape.iter_mut().for_each(frost_audio::Tape::forget);
     }
 
     /// The largest sample on the tape as it was summed, where 1 is full scale. `None`
@@ -482,6 +512,7 @@ impl Session {
 
     /// Takes what the game asked for since the last call: writes it down and plays it.
     pub(crate) fn hear(&mut self) {
+        let mut strongest = None;
         for (step, request) in self.game.sounds.asked.drain(..) {
             #[cfg(feature = "protocol")]
             if self.frames.listening {
@@ -497,6 +528,10 @@ impl Session {
             }
             let music = &mut self.heard.music;
             match &request {
+                SoundRequest::Haptic(kind) => {
+                    self.heard.haptics[*kind as usize] += 1;
+                    strongest = strongest.max(Some(*kind));
+                }
                 SoundRequest::Loop { id, name, state } => {
                     self.heard.loops.retain(|(known, _, _)| known != id);
                     if self.heard.loops.len() == 32 {
@@ -545,8 +580,19 @@ impl Session {
             self.heard.log.push((step, request));
             self.heard.made += 1;
         }
+        // One of them all, since Android and a browser drop one buzz for the next; and only
+        // in a step of the game's own: on a seek's way a hand would feel all of them at once.
+        // The steps a tool holds a player to (`--hold`, a page's `frost.replay`) are its own.
+        let felt = self.heard.wanted && self.run == frost_profile::Run::Played;
+        if let Some(kind) = strongest.filter(|_| felt) {
+            self.heard.felt[kind as usize] += 1;
+            frost_platform::haptic(kind);
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// The new requests' shared protocol and recording fields.
 #[cfg(feature = "protocol")]

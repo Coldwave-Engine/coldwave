@@ -4,6 +4,7 @@
 #
 #   frost dev fixtures/shooter/game.toml
 #   frost check fixtures/shooter/game.toml
+#   frost playtest fixtures/shooter/game.toml    (can it still be won? pilot.luau plays it)
 #   frost run --headless --steps 600 --shot shot.png fixtures/shooter/game.toml
 #   python3 tools/bot.py    (plays the game over the protocol and writes run.toml again)
 #
@@ -100,6 +101,16 @@ Pickup = {}
 Glow = {}
 Speck = {}
 Heart = {}
+
+# Whether the game can still be won, asked by `frost playtest` after a change: pilot.luau
+# plays it from the title until `win` or `lose` holds, or nothing of `progress` has changed
+# for `stuck` steps (half a minute).
+[playtest]
+pilot = "pilot.luau"
+win = { field = "Game.mode", value = "win" }
+lose = { field = "Game.mode", value = "over" }
+progress = [{ field = "Game.score" }, { field = "Game.wave" }, { field = "Game.boss_hp" }]
+stuck = 1800
 
 [input]
 actions = ["move_x", "move_y", "aim_x", "aim_y", "fire", "pause", "start"]

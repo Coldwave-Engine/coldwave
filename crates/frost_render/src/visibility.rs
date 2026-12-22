@@ -15,18 +15,26 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
-    pub(crate) fn keep(&mut self, draws: &[MeshDraw], ball: impl Fn(u32, bool) -> Option<[f32; 4]> + Sync) {
+    /// Keeps each of `draws`' balls: its mesh's (`ball`, by the mesh and whether it is
+    /// posed) placed, grown by how far its material may move a point (`moves`, by the
+    /// material's place: 0 for one with no `vertex`, infinite for one that does not say).
+    pub(crate) fn keep(
+        &mut self,
+        draws: &[MeshDraw],
+        ball: impl Fn(u32, bool) -> Option<[f32; 4]> + Sync,
+        moves: &[f32],
+    ) {
         let count = draws.len();
         self.packed.resize(count, [0.0, 0.0, 0.0, -1.0]);
         let size = split::size(count, split::parts(count, LEAST));
         split::each(draws.chunks(size).zip(self.packed.chunks_mut(size)), |(draws, packed)| {
             for (draw, packed) in draws.iter().zip(packed) {
-                *packed = pack(bound(draw, &ball));
+                *packed = pack(bound(draw, &ball, moves));
             }
         });
         #[cfg(test)]
         {
-            self.exact = draws.iter().map(|draw| bound(draw, &ball)).collect();
+            self.exact = draws.iter().map(|draw| bound(draw, &ball, moves)).collect();
         }
     }
 
@@ -66,10 +74,17 @@ impl Bounds {
 }
 
 /// The ball round `draw` in the world, its middle and radius: infinite when unknown.
-fn bound(draw: &MeshDraw, ball: impl Fn(u32, bool) -> Option<[f32; 4]>) -> [f64; 4] {
+fn bound(draw: &MeshDraw, ball: impl Fn(u32, bool) -> Option<[f32; 4]>, moves: &[f32]) -> [f64; 4] {
+    // How far its material's `vertex` may move a point of it, in the world's units: nowhere
+    // with no material or one that has no `vertex`, and no one knows how far for one that
+    // does not say (`[render.materials] reach`).
+    let moved = match draw.material.checked_sub(1) {
+        Some(material) => moves.get(material as usize).copied().unwrap_or(f32::INFINITY),
+        None => 0.0,
+    };
     // An arbitrary skeleton may move any weighted corner beyond a fixed multiple of its
     // rest box. Until posed bounds are proven, fail open.
-    let unbounded = draw.tile.is_some() || draw.material != 0 || draw.skin != 0;
+    let unbounded = draw.tile.is_some() || !moved.is_finite() || draw.skin != 0;
     let found = (!unbounded).then(|| ball(draw.mesh, draw.skin != 0)).flatten();
     let Some([x, y, z, radius]) = found else { return [0.0, 0.0, 0.0, f64::INFINITY] };
     let r = draw.rows.map(|row| row.map(f64::from));
@@ -78,7 +93,8 @@ fn bound(draw: &MeshDraw, ball: impl Fn(u32, bool) -> Option<[f32; 4]>) -> [f64;
     // nonuniformly scaled parents and rotations introduce shear.
     let one = (0..3).map(|c| (0..3).map(|r0| r[r0][c].abs()).sum::<f64>()).fold(0.0, f64::max);
     let infinity = r.iter().map(|row| row[..3].iter().map(|x| x.abs()).sum::<f64>()).fold(0.0, f64::max);
-    [centre[0], centre[1], centre[2], f64::from(radius) * (one * infinity).sqrt() * 1.001 + 1e-4]
+    let radius = f64::from(radius) * (one * infinity).sqrt() * 1.001 + 1e-4;
+    [centre[0], centre[1], centre[2], radius + f64::from(moved)]
 }
 
 /// The ball in floats, enclosing what the conversion rounds too.
@@ -123,7 +139,7 @@ mod tests {
         let mut bounds = Bounds::default();
         let mut draws = [draw(0.0, -5.0), draw(50.0, -5.0), draw(0.0, 5.0), draw(50.0, -5.0)];
         draws[3].material = 1; // A shader may move it into view.
-        bounds.keep(&draws, |_, _| Some([0.0, 0.0, 0.0, 0.5]));
+        bounds.keep(&draws, |_, _| Some([0.0, 0.0, 0.0, 0.5]), &[f32::INFINITY]);
         let camera =
             frost_core::Mat4::seen(&frost_core::Place::ORIGIN, frost_core::Mat4::lens(90.0, 1.0, 0.1, 10.0))
                 .0;
@@ -138,17 +154,41 @@ mod tests {
         );
         assert_eq!(masks, [1 << 16, 1, 0, (1 << 16) | 1]);
         draws[1].rows[0][3] = 0.0;
-        bounds.keep(&draws, |_, _| Some([0.0, 0.0, 0.0, 0.5]));
+        bounds.keep(&draws, |_, _| Some([0.0, 0.0, 0.0, 0.5]), &[f32::INFINITY]);
         masks.fill(0);
         bounds.mark(&camera, 16, &mut masks);
         assert_ne!(masks[1], 0, "a moved bound is refreshed");
     }
+    /// A material with no `vertex` moves nothing, so its mesh is bounded as any other; one
+    /// whose `vertex` says how far it reaches is bounded that much wider; one that does not
+    /// say is in every view.
+    #[test]
+    fn a_material_s_mesh_is_bounded_by_how_far_its_vertex_may_move_it() {
+        let mut bounds = Bounds::default();
+        let mut draws = [draw(50.0, -5.0), draw(50.0, -5.0), draw(50.0, -5.0), draw(2.0, -1.0)];
+        for (at, draw) in draws.iter_mut().enumerate() {
+            draw.material = at as u32 + 1;
+        }
+        // Painted alone, moved up to two metres, moved no one knows how far, and moved up
+        // to two metres beside the picture's edge.
+        bounds.keep(&draws, |_, _| Some([0.0, 0.0, 0.0, 0.5]), &[0.0, 2.0, f32::INFINITY, 2.0]);
+        let radius = |at: usize| bounds.packed[at][3];
+        assert!((0.5..0.51).contains(&radius(0)) && (2.5..2.51).contains(&radius(1)), "{:?}", bounds.packed);
+        assert_eq!(bounds.packed[2], [0.0, 0.0, 0.0, -1.0]);
+        let camera =
+            frost_core::Mat4::seen(&frost_core::Place::ORIGIN, frost_core::Mat4::lens(90.0, 1.0, 0.1, 10.0))
+                .0;
+        let mut masks = [0; 4];
+        bounds.mark(&camera, 16, &mut masks);
+        assert_eq!(masks, [0, 0, 1 << 16, 1 << 16], "far out; far out; anywhere; within its reach");
+    }
+
     #[test]
     fn a_skin_has_no_proven_rest_bound_and_stays_in_camera_and_shadow_views() {
         let mut bounds = Bounds::default();
         let mut skin = draw(1000.0, -5.0);
         skin.skin = 1;
-        bounds.keep(&[skin], |_, _| Some([0.0, 0.0, 0.0, 0.5]));
+        bounds.keep(&[skin], |_, _| Some([0.0, 0.0, 0.0, 0.5]), &[]);
         assert_eq!(bounds.packed, [[0.0, 0.0, 0.0, -1.0]]);
         let camera =
             frost_core::Mat4::seen(&frost_core::Place::ORIGIN, frost_core::Mat4::lens(60.0, 1.0, 0.1, 100.0))
@@ -158,7 +198,7 @@ mod tests {
         bounds.mark(&camera, 17, &mut masks);
         assert_eq!(masks, [(1 << 16) | (1 << 17)]);
         skin.skin = 0;
-        bounds.keep(&[skin], |_, _| Some([0.0, 0.0, 0.0, 0.5]));
+        bounds.keep(&[skin], |_, _| Some([0.0, 0.0, 0.0, 0.5]), &[]);
         masks.fill(0);
         bounds.mark(&camera, 16, &mut masks);
         assert_eq!(masks, [0], "a newly rigid part may use its proven bound again");
@@ -169,7 +209,7 @@ mod tests {
         let mut bounds = Bounds::default();
         let mut draw = draw(0.0, -0.1);
         draw.rows = [[-2.0, 3.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 1.0, -0.1]];
-        bounds.keep(&[draw], |_, _| Some([0.0, 0.0, 0.0, 1.0]));
+        bounds.keep(&[draw], |_, _| Some([0.0, 0.0, 0.0, 1.0]), &[]);
         for p in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.6, 0.8, 0.0]] {
             let point = draw.rows.map(|r| (r[0] * p[0] + r[1] * p[1] + r[2] * p[2]) as f64);
             assert!(point.iter().map(|x| x * x).sum::<f64>().sqrt() <= bounds.exact[0][3]);

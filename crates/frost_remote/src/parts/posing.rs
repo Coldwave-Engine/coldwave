@@ -847,14 +847,22 @@ fn seen(view: &[f32; 16], placed: &[f32; 16], (min, max): ([f32; 3], [f32; 3])) 
 }
 
 /// Whether an emitter or a burst of `world` has specks that fade before a surface or lie on
-/// the ground: both read how far ahead each surface is.
+/// the ground, or `world` has a decal: each reads how far ahead each surface is.
 #[cfg(feature = "3d")]
 fn fades(world: &World) -> bool {
-    [frost_core::EMITTER, frost_core::BURST].iter().filter_map(|name| world.component(name)).any(|part| {
-        let fade =
-            world.column_f32(part, "depth_fade").is_some_and(|fades| fades.iter().any(|fade| fade > 0.0));
-        fade || world.column_str(part, "face").is_some_and(|faces| faces.iter().any(|face| face == "ground"))
-    })
+    let decals = world.component(frost_core::DECAL).is_some_and(|part| world.len(part) > 0);
+    decals
+        || [frost_core::EMITTER, frost_core::BURST, frost_core::RIBBON]
+            .iter()
+            .filter_map(|name| world.component(name))
+            .any(|part| {
+                let fade = world
+                    .column_f32(part, "depth_fade")
+                    .is_some_and(|fades| fades.iter().any(|fade| fade > 0.0));
+                fade || world
+                    .column_str(part, "face")
+                    .is_some_and(|faces| faces.iter().any(|face| face == "ground"))
+            })
 }
 
 #[cfg(test)]

@@ -1,0 +1,7 @@
+# The glade's bushes: one kind, placed by its file (art/make.py), drawn with the `leaves`
+# material; `p` is what that material reads as `thing`: hue spread, brightness spread, bend,
+# light through a leaf.
+cell = 8
+kinds = [
+    { model = "bush.gltf", places = "bushes.places", material = "leaves", p = [0.5, 0.5, 0.012, 0.9] },
+]

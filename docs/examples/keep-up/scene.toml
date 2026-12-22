@@ -1,0 +1,27 @@
+# The ball is a body, and what is drawn of it is a thing under it: the picture is squashed
+# and the collider is not.
+[camera]
+Transform = {}
+Camera = {}
+Shake = { most = 8 }
+
+[ball]
+Transform = { y = 100 }
+Body = {}
+Collider = { shape = "circle", w = 24, bounce = 0.4 }
+Emitter = { color = 0xffd080, speed = 160, spread = 180, life = 0.4, size = 4, gravity = 200 }
+
+["ball.look"]
+Parent = { of = "ball" }
+Transform = {}
+Scale = {}
+Shape = { kind = "disc", w = 24, h = 24, color = 0xf5c542 }
+
+[floor]
+Transform = { y = -130 }
+Collider = { w = 180, h = 8 }
+Rect = { w = 180, h = 8, color = 0x434c5e }
+
+[count]
+Transform = { x = -80, y = 146 }
+Text = { text = "0", size = 2, color = 0xeceae6 }

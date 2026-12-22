@@ -59,13 +59,30 @@ A project may add one grid, active in every scene:
 
 [Read example 14](examples.md#example-14).
 
+The six keys from `reach` on are the view ring's, and need none of the grid's (a table with
+only them has no cells). With any of them, a model's picture is on the graphics device only
+as fine as a frame reads it: its levels of 128 pixels and smaller always (its floor), finer
+ones while something painted with it is within `reach` and near enough to show them and
+`device` has room, the largest on the screen first. They arrive behind the frames of a
+played game, which never waits for one and draws the level it has; a picture a tool takes
+(`--shot`, a test's shots, `frame.capture`) is drawn from what its own view settles on,
+waited for, so it is the same picture whatever was drawn before. Whole whatever the view:
+a picture a sprite or a sky reads too, one beside its model whose levels keep a cut-out's
+cover (`coverage`), and in a web or phone export a PNG or JPEG inside its model, which is
+packed there to be a small download. That last is not counted in `device`; beside its
+model, or in blocks (`[pictures]`), it comes by level there too. The ring is never in the
+world: a game plays the same steps with any of these values, and scripts cannot read it.
+With none of the six, every picture is on the device whole, as before. `E0597`: `device` is
+smaller than the floors. `W0465` (`frost check`): one picture's floor is over a sixteenth of
+a budget. `stream.read` says what the ring holds, and `stream.await` waits for it.
+
 Each cell is an ordinary scene with globally unique thing names and world coordinates.
 `X_Z.toml` names its signed grid coordinate (X_Y in 2D); floor(position/size) selects it,
 including negative positions. Only listed cells exist; gaps are empty world. Cell files
 cannot include scenes. Each cell's things must fit the budget; split a larger cell or
 raise it. Connected things (Parent, Joint, Node) belong in the base scene in this version.
 Cell assets follow the existing scene cook; cell text and assets are read at game load,
-including on the web. This version bounds live things and bodies, not asset memory or I/O.
+including on the web. Cells bound live things and bodies, not asset memory or I/O.
 
 After input, before physics, cells enter in coordinate order, static things before bodies,
 names sorted within each group. A whole cell enters or waits for the next step's budget.

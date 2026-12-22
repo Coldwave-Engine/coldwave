@@ -1,0 +1,63 @@
+# Haptics: all six kinds, to be felt on a phone. Each plays by itself, a second apart, and
+# again at a touch of its name. The switch at the bottom is the one a settings screen has:
+# it turns the game's haptics off, and a save keeps it.
+#
+#   frost run --headless --steps 460 --sounds fixtures/haptics/game.toml
+#   frost export ios fixtures/haptics/game.toml --out target/haptics --device --play
+#   frost export android fixtures/haptics/game.toml --out target/haptics --play
+
+title = "Haptics"
+id = "com.example.haptics"
+scene = "scene.toml"
+scripts = ["haptics.luau"]
+shots = [{ name = "turns", step = 250 }]
+replay = { steps = 460, checksum = "a6500920d6beb655", engine = "0.5.2 r642" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "ee8a8ff2a8b937aa"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 5656], [460, 10190],
+]
+
+[window]
+size = [180, 320]
+orientation = "portrait"
+background = 0x15171c
+
+# The six in their turn; then, with the pointer, the switch turned off, HEAVY touched and
+# not felt, the switch turned on again, and LIGHT touched.
+[input]
+actions = ["aim_x", "aim_y", "click"]
+pointer = { x = "aim_x", y = "aim_y" }
+# A finger is the pointer: no controls are drawn over the buttons.
+fingers = []
+recording = [
+    { steps = 380 },
+    { steps = 4, aim_y = -0.8375 },
+    { steps = 3, aim_y = -0.8375, click = 1 },
+    { steps = 13, aim_y = -0.8375 },
+    { steps = 4, aim_y = 0.175 },
+    { steps = 3, aim_y = 0.175, click = 1 },
+    { steps = 13, aim_y = 0.175 },
+    { steps = 4, aim_y = -0.8375 },
+    { steps = 3, aim_y = -0.8375, click = 1 },
+    { steps = 13, aim_y = -0.8375 },
+    { steps = 4, aim_y = 0.675 },
+    { steps = 3, aim_y = 0.675, click = 1 },
+    { steps = 13, aim_y = 0.675 },
+]
+
+[input.keys]
+click = "MouseLeft"
+
+[ui]
+press = "click"
+
+[ui.theme]
+normal = 0x8a8f98
+focus = 0x8a8f98
+pressed = 0xffffff

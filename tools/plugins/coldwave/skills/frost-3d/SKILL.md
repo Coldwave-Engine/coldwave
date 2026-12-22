@@ -48,7 +48,7 @@ them. Without `[render]`, these passes are `meshes` then `layers`, preceded by `
 when a scene entity has `Sky`.
 
 - `Mesh = { file = "racers/halo.glb", tint = 0xffffff }` draws the named `.glb` or
-  `.gltf` scene's meshes (a script's: page `render`), cooked at load (`E0436`: unreadable;
+  `.gltf` scene's meshes (a script's: page `render`; a `.shape.toml`: page `shapes`), cooked at load (`E0436`: unreadable;
   `E0537`: a damaged meshopt view), placed by the entity's
   and parents' `Transform`. Its pictures are PNG, JPEG or KTX2, inside it or beside it
   (`E0534`: a JPEG that cannot be read; `E0538`: a KTX2). Corner colour is `COLOR_0` times material base colour and
@@ -189,6 +189,7 @@ Additional fields (examples show one override; include `model = "physical"` or `
   | `cloud_coverage` | Low-sheet coverage, 0..1; `cloud_coverage = 0.6`. |
   | `cloud_density` | Low-sheet optical thickness, 0..4; `cloud_density = 1.4`. |
   | `cloud_height` | Low sheet above world y=0, metres, 100..20000; `cloud_height = 1800` (default). |
+  | `clouds` | Form of the low sheet; `clouds = "soft"`: rims that thin out, bodies lit by the sun with depth, seen from the side too. Default `""`: the slab, as before. |
   | `cirrus_coverage` | High-sheet coverage, 0..1; `cirrus_coverage = 0.3`. |
   | `cirrus_density` | High-sheet optical thickness, 0..4; `cirrus_density = 0.3` (default). |
   | `cirrus_height` | High sheet above world y=0, metres, 100..20000; `cirrus_height = 8000` (default). |
@@ -204,7 +205,9 @@ Additional fields (examples show one override; include `model = "physical"` or `
   respectively. `time`, `turn`, `shadows`, `reach` keep their meanings; physical shadows
   follow the sun (moonlight is unshadowed). RGB aerial transmission replaces flat haze
   before sRGB encoding. `haze_far`: sampled distance (default 100000 metres); `haze`:
-  un-fogged distance before it. Pictured skies also supply distant radiance.
+  un-fogged distance before it. `air = 8` puts eight times the air between the eye and a
+  thing (default 1): a 4 km world's far range fades into the sky's own colour there,
+  warmer toward the sun, as a 32 km view does; ground fog is as before, in the same sum. Pictured skies also supply distant radiance.
   Weather changes only uniforms. Sun moves over 0.3 degrees, 20-metre altitude-band
   crossings or atmosphere edits rebuild in slices (`sky.slice`), one a step, fading over
   30 steps. No timed rebuilds. Captures settle exactly, reusing unchanged lighting.
@@ -222,6 +225,23 @@ Additional fields (examples show one override; include `model = "physical"` or `
 - **A material's own pictures.** `pictures = ["art/water.png"]` (at most 2) gives it
   `picture_0`, `picture_1` and a repeating `picture_sampler`; read them at the top of
   `fragment` or `light`. `uv2`: a model's `TEXCOORD_1`, else its first uvs.
+
+- **What a material reads and writes.** Beside `thing`, `uv2` and `clock()`: `origin`, where
+  the drawn thing stands, and `chance(at)`, four numbers from 0 to 1 that belong to a place
+  (a sixteenth of a unit a cell), the same on every device: `chance(origin)` gives each tree
+  its own hue, size and timing. `wind_at(world.xz, clock())` is the `Wind` there, units a
+  second over x and z. In `vertex`: `corner_uv` and `corner_color` (the model's colour times
+  the tint, sRGB), so a banner hangs from where `corner_uv.y` is 0, its shadow with it. In
+  `fragment`: `corner_color`, `face_normal` (before the normal picture), and the part's own
+  pictures at any uv, read at its top: `textureSample(base_picture, paint_sampler, at)`,
+  `normal_picture` (`normal_sampler`), `surface_picture`, `glow_picture`,
+  `occlusion_picture` (a rock read along the world's three axes; with a material's own 2
+  that is 7, and a lit pass has no slot left of WebGL2's 16). `fragment` may write what the
+  light reads: `lit_normal` (one long), `lit_rough`, `lit_metal`. `behind(world)` is how
+  far behind a see-through surface the whole one at its pixel is (a water's depth, its foam
+  at the shore; 1000000 for none). `linear(c)` decodes sRGB. In `light`, `reflected(n, seen,
+  towards, radiance, base, metal, rough)` is the engine's own, to add to (light through a
+  leaf). Leaves, rock, water, a fall and cloth are written so.
 
 - Two surfaces at one depth (a pillar standing exactly on a floor, along its foot) are a tie
   that each graphics backend may break its own way: WebGL2 takes depth through GL's -1 to 1

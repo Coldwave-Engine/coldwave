@@ -1,0 +1,10 @@
+# The film is the game's own camera, which director.luau moves.
+[camera.play]
+game = true
+
+[[cut]]
+camera = "play"
+steps = [9, 849]
+
+[sound]
+game = 0

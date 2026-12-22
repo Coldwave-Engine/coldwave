@@ -32,6 +32,7 @@ impl Environment {
             || old.picture != p.picture
             || old.distance != p.distance
             || old.haze_start != p.haze_start
+            || old.air != p.air
             || (!p.picture.is_empty() && turn_distance(old.turn, p.turn) > 0.3)
     }
 
@@ -74,5 +75,6 @@ impl Params {
             && self.night == other.night
             && self.picture == other.picture
             && self.seed == other.seed
+            && self.soft == other.soft
     }
 }

@@ -100,6 +100,9 @@ fn sun_threshold_wraps_and_altitude_bands_ignore_camera_bob() {
         let next = Params::read(&world, id, 0, [0.0, 5.0, 0.0]).unwrap();
         assert!(built.changed(&next), "{field} must invalidate");
     }
+    world = base.clone();
+    world.set(entity, id, "air", Value::F32(8.0)).unwrap();
+    assert!(built.changed(&Params::read(&world, id, 0, [0.0, 5.0, 0.0]).unwrap()), "air must invalidate");
 }
 
 #[test]

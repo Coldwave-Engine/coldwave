@@ -139,9 +139,10 @@ impl super::Meshes {
     }
 
     /// Selects one view without changing persistent slots: the draws pass `bit` of their
-    /// masks lets in (0 to 15 an atlas face, 16 the camera, 17 the sun, 18 the spot) whose
-    /// bounds meet the volume `clip` sees. The following pass consumes its compact runs
-    /// before another view writes them, on either selection backend.
+    /// masks lets in (0 to 15 an atlas face, 16 the camera, 17 the sun, 18 the spot, 19 to 21
+    /// the sun's cascades past the nearest) whose bounds meet the volume `clip` sees. The
+    /// following pass consumes its compact runs before another view writes them, on either
+    /// selection backend.
     pub(super) fn select<D: Device + ?Sized>(
         &mut self,
         device: &mut D,

@@ -5,8 +5,10 @@ their head. Moving a game over is a rebuild: the design and the models carry acr
 code and Blueprints do not. `frost skills --port`, run in your Unreal project, gives your AI agent the
 skills that help: your levels come across as glTF and your input mappings are converted, and
 the agent rewrites your C++ and Blueprints in C#, one proven piece at a time. Check
-[what works today](../status.md) before you start: there are no reflection probes,
-and only the 16 points and spots that give the view the most light cast shadows (up to 144 light it).
+[what works today](../status.md) before you start: bounced light is baked before play
+and can be kept up as a lamp moves, reflections come from probes and from the screen,
+each off unless the game asks, and of the points and spots that light a view (up to 144)
+at most two points and two spots cast shadows, beside the sun.
 
 ## What maps to what
 
@@ -53,14 +55,15 @@ action, sound, interface screen and behaviour of your game as a row of a status 
 converts scenes, input and physics settings, rewrites the scripts in C#, and works
 through the rows until each one is verified by a named check. It does not call a port
 complete before that. Small Godot and Defold sample projects already port end to end,
-with their behaviour tests passing.
+with their behaviour tests passing (`fixtures/port` in the engine's source). No Unreal project
+has been ported end to end yet.
 
 What it does not convert: scripts, interface, animation, particles and shaders are
 rewritten, not converted. Unreal ports are mostly a rebuild: levels come across through a glTF export, and the rest is rewritten.
 
 ## What carries over
 
-- **Models and animation**, as glTF: meshes, materials, rigs and clips. Second UV sets,
+- **Models and animation**, as glTF: meshes, materials, rigs and clips. A third UV set,
   lights and cameras inside a glTF are not read yet.
 - **Your design.** Levels, rules and tuning move across as ideas. An AI agent can rewrite
   scenes and scripts with you, a scene at a time.
@@ -68,7 +71,8 @@ rewritten, not converted. Unreal ports are mostly a rebuild: levels come across 
 ## What changes
 
 - **Code is rewritten.** Blueprints and C++ become scripts.
-- **The renderer is smaller.** No bounce light and no screen-space reflections
+- **The renderer is smaller.** Bounced light is a baked grid of probes, kept up a few
+  probes a step when the game asks; there is no ray tracing and no virtual geometry
   ([3D rendering](../guides/3d-rendering.md)). Levels of detail are there: put
   `x.lod1.glb` and `x.lod2.glb` beside a model `x.glb`, and the engine draws the smaller
   one when the model is small on screen (`[lods]` in [the project file](../../reference/project.md)).

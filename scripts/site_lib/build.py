@@ -840,7 +840,9 @@ class Site:
 
     def name_compiler(self, text):
         """The C# compiler for the web under its name (site.toml's `compiler`), and the
-        attribute that marks a class for it (`compiler_attribute`), in prose and in code."""
+        attribute that marks a class for it (`compiler_attribute`), in prose and in code.
+        A list line that begins with the old attribute is about the old name itself: renamed
+        it would say the attribute to use is going away, so it is left out."""
         written = self.config.get("written", {}).get("compiler")
         shown = self.config.get("compiler", written)
         attribute = self.config.get("compiler_attribute")
@@ -848,6 +850,7 @@ class Site:
         if not written or written == shown:
             return text
         if attribute:
+            text = re.sub(r"(?m)^- `\[" + re.escape(written) + r"\]`.*\n(?:  .*\n)*", "", text)
             text = text.replace(f"[{written}]", f"[{attribute}]")
         text = re.sub(r"(?<=[-/])" + re.escape(written.lower()) + r"\b", shown.lower(), text)
         return re.sub(r"\b" + re.escape(written) + r"\b", shown, text)
@@ -875,23 +878,19 @@ class Site:
         return [f"{d['path']}/index.html" for d in self.config.get("demo", [])]
 
     def export_demo(self, out):
-        """The home page's playable games: each an example game, or a template made with `ven
-        new`, exported for the web into the site, so the page can play it in place. What the
-        export says each kind of browser downloads is kept for the page (`played`)."""
+        """The pages' playable games: each a template made with `ven new`, exported for the web
+        into the site, so the page can play it in place. What the export says each kind of
+        browser downloads is kept for the page (`played`)."""
         import subprocess
         import tempfile
         self.played = {}
         for demo in self.config.get("demo", []):
             with tempfile.TemporaryDirectory() as temp:
-                if demo.get("example"):
-                    project, made = self.root / demo["example"] / "game.toml", None
-                else:
-                    game = Path(temp) / demo["name"]
-                    project = game / "game.toml"
-                    made = subprocess.run([self.ven, "new", str(game), "--template", demo["template"]],
-                                          capture_output=True, text=True)
-                exported = (made is None or made.returncode == 0) and subprocess.run(
-                    [self.ven, "export", "web", "--verbose", str(project), "--out", str(out / demo["path"])],
+                game = Path(temp) / demo["name"]
+                made = subprocess.run([self.ven, "new", str(game), "--template", demo["template"]],
+                                      capture_output=True, text=True)
+                exported = made.returncode == 0 and subprocess.run(
+                    [self.ven, "export", "web", "--verbose", str(game / "game.toml"), "--out", str(out / demo["path"])],
                     capture_output=True, text=True)
                 if not exported or exported.returncode != 0:
                     said = (exported.stdout + exported.stderr) if exported else (made.stdout + made.stderr)
@@ -951,13 +950,14 @@ class Site:
             return script, False
         return script.replace(corner + dots, corner + mark.group(1)), True
 
-    def play_figure(self, name, root, where):
+    def play_figure(self, name, root, where, small=False):
         """A game played in the page, `@@play:NAME@@` on the front page and in a Markdown page:
         one markup everywhere, from docs/site.toml's `demo` entry, which play.js plays. `root`
         is the way from the page to the site's top ("/" on the front page). Nothing of the
         game is fetched before its Play: its picture is a poster (on the front page a film,
         its poster fetched as it comes near, site.js), and its download's size is said
-        (`{{play:NAME.gpu}}`)."""
+        (`{{play:NAME.gpu}}`). Its control is in the picture's middle; on a `small` card it is
+        a label in the corner, as a film's is, so the game's picture shows."""
         esc = template.esc
         d = next((d for d in self.config.get("demo", []) if d["name"] == name), None)
         if d is None:
@@ -969,8 +969,8 @@ class Site:
                 self.problems.append(f"docs/site.toml: demo {name}: docs/site/landing/home/{media} is missing")
         at = lambda path: f"{root}home/{path}"
         title, size = esc(d["title"]), f"{{{{play:{name}.gpu}}}}"
-        mark = (f'<span class="cw-mark play-mark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>'
-                f'<span class="play-word">Play in your browser <i>&#183;</i> <span class="play-size">{size}</span></span></span>')
+        mark = (f'<span class="cw-mark{"" if small else " play-mark"}"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>'
+                f'<span class="play-word">Play{"" if small else " in your browser"} <i>&#183;</i> <span class="play-size">{size}</span></span></span>')
         # A film plays on the front page's card; a docs page shows its still alone, so the page
         # weighs no more than its picture until a Play.
         if d.get("films") and root == "/":

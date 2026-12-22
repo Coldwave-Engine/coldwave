@@ -4,10 +4,11 @@ A relay lets players who are not on one network play together: each player's mac
 sends its inputs to the relay, and the relay passes them to the others in the room. It
 runs no game. One UDP port, one thread, one settings file.
 
-> **Note.** A game does not play through a relay yet: `frost relay --check` and the
-> measurements drive it today (`docs/design/net-relay.md`, the order of work). The relay
-> is built only into a `frost` made with the `relay` feature
-> (`cargo build --release -p frost_cli --features relay`); no player has it.
+> **Note.** The relay is in the engine's source, behind the build feature `relay`, and no
+> download has it yet. A `frost` built with it
+> (`cargo build --release -p frost_cli --features relay`) plays a game through a relay with
+> `frost dev` and `frost run --headless` (`docs/multiplayer.md`, "A game through a relay").
+> No exported player has it.
 
 Every packet between a player and the relay is encrypted and authenticated, after
 Glenn Fiedler's netcode standard (1.02): a key exchange with the relay's public key, which

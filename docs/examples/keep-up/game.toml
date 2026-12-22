@@ -1,0 +1,52 @@
+# The game feel guide's game: keep the ball up. Each strike is felt six ways: the picture
+# shakes, the world holds for a few steps, the ball is squashed, sparks fly, the sound is
+# higher than the last one, and a phone buzzes. Its sound is the sound sample's blip.
+#
+#   frost dev game.toml
+#   frost run --headless --steps 460 --sounds game.toml
+title = "Keep up"
+scene = "scene.toml"
+scripts = ["keep_up.luau"]
+sounds = ["sounds/hit.wav"]
+replay = { steps = 460, checksum = "df586e806f1b3783", engine = "0.5.2 r643" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "4a8c832d268d85cb"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1864], [460, 3326],
+]
+shots = [{ name = "struck", step = 47 }]
+
+[window]
+size = [180, 320]
+orientation = "portrait"
+background = 0x15171c
+
+[physics]
+gravity = [0, -500]
+
+[input]
+actions = ["strike"]
+# A touch anywhere is a strike: no button is drawn for it.
+fingers = []
+# Strikes as the ball comes down, each a little higher in pitch, and then none: it lands.
+recording = [
+    { steps = 40 },
+    { steps = 2, strike = 1 },
+    { steps = 60 },
+    { steps = 2, strike = 1 },
+    { steps = 60 },
+    { steps = 2, strike = 1 },
+    { steps = 60 },
+    { steps = 2, strike = 1 },
+    { steps = 60 },
+    { steps = 2, strike = 1 },
+    { steps = 170 },
+]
+
+[input.keys]
+strike = ["Space", "MouseLeft"]

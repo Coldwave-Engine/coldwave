@@ -285,6 +285,25 @@ pub(super) const STREAM_READ: Command = Command {
     trust: Trust::Read,
     read_only: true,
     params: &[],
-    result: &[field("step", Kind::Number, "Current step."), field("stream", Kind::Record, "Streaming state, null without [stream].")],
+    result: &[
+        field("step", Kind::Number, "Current step."),
+        field("stream", Kind::Record, "Streaming state, null without a grid of cells in [stream]."),
+        field("view", Kind::Record, "The view ring, which is never in the world: {cpu_bytes, device_bytes, budgets: {memory, device}, pending, by_kind: {picture: {count, device_bytes, levels_loaded, loaded_bytes}}, whole}. cpu_bytes is what is decoded and waits for the graphics device, device_bytes what the ring's pictures take on it with what is on its way there, a budget its bytes (the default where the game leaves the key out) or null: \"all\", or a game with no view ring, pending how many pictures are not yet as decided, whole whether every level of every picture is there. Null in a program that draws nothing."),
+    ],
     run: crate::stream::read,
+};
+
+pub(super) const STREAM_AWAIT: Command = Command {
+    name: "stream.await",
+    summary: "Use before reading a picture or a measurement that must not see a level still on its way.",
+    about: "Settles the view ring for the frame as it would be drawn now, and answers when it is: every picture a model is painted with is on the graphics device at the level this view reads it at, within the game's budgets, the eye still and nothing kept from before (what a capture is drawn from). Opens the graphics device when none is open (E0201 without one). A view not settled in timeout_ms is E0598, which names a picture still to come; what had arrived stays.",
+    trust: Trust::Read,
+    read_only: true,
+    params: &[optional("timeout_ms", Kind::Integer, "How long to wait. Left out: 10000.")],
+    result: &[
+        field("whole", Kind::Scalar, "Whether every level of every picture is on the device."),
+        field("loaded_bytes", Kind::Number, "The bytes of levels this call put there."),
+        field("ms", Kind::Number, "How long it took."),
+    ],
+    run: crate::stream::awaited,
 };

@@ -1,0 +1,291 @@
+# A lamp carrier for wet ground,
+# facing +z: four wheels, a long leg
+# to each, a steel box on the legs,
+# and one big lamp on a neck. Every
+# wheel, every leg and the lamp
+# turns on a bone.
+detail = 0.0075
+triangles = 90000
+
+[material.enamel]
+color = 0x4f6c6b
+rough = 0.42
+
+[material.iron]
+color = 0x2b2f34
+metal = 0.55
+rough = 0.5
+
+[material.brass]
+color = 0xa07c3c
+metal = 0.85
+rough = 0.36
+
+[material.canvas]
+color = 0x857855
+rough = 0.95
+
+[material.lens]
+color = 0xe8eeff
+glow = 2.2
+
+# The bones: a leg hangs from the
+# frame, a wheel from its leg.
+[bone.frame]
+at = [0, 0.7, 0]
+[bone."leg_front.l"]
+at = [0.27, 0.6, 0.12]
+parent = "frame"
+mirror = "x"
+[bone."wheel_front.l"]
+at = [0.42, 0.25, 0.56]
+parent = "leg_front.l"
+mirror = "x"
+[bone."leg_rear.l"]
+at = [0.27, 0.6, -0.12]
+parent = "frame"
+mirror = "x"
+[bone."wheel_rear.l"]
+at = [0.42, 0.25, -0.56]
+parent = "leg_rear.l"
+mirror = "x"
+[bone.lamp]
+at = [0, 1.2, 0.36]
+parent = "frame"
+
+# The wheels: a tyre with 26 treads,
+# spokes, a brass hub.
+[part.tyre_front]
+torus = [0.213, 0.037]
+at = [0.42, 0.25, 0.56]
+turn = [0, 0, 90]
+mirror = "x"
+material = "iron"
+bone = "wheel_front.l"
+
+[part.tread_front]
+box = [0.062, 0.022, 0.026]
+at = [0.42, 0.496, 0.56]
+round = 0.005
+repeat.count = 26
+repeat.around = "x"
+repeat.centre = [0.42, 0.25, 0.56]
+in = "tyre_front"
+
+[part.spoke_front]
+cylinder = [0.0125, 0.42]
+at = [0.42, 0.25, 0.56]
+repeat.count = 5
+repeat.around = "x"
+repeat.centre = [0.42, 0.25, 0.56]
+mirror = "x"
+material = "iron"
+bone = "wheel_front.l"
+
+[part.hub_front]
+cylinder = [0.047, 0.13]
+at = [0.4, 0.25, 0.56]
+turn = [0, 0, 90]
+round = 0.014
+mirror = "x"
+material = "brass"
+bone = "wheel_front.l"
+
+[part.tyre_rear]
+torus = [0.213, 0.037]
+at = [0.42, 0.25, -0.56]
+turn = [0, 0, 90]
+mirror = "x"
+material = "iron"
+bone = "wheel_rear.l"
+
+[part.tread_rear]
+box = [0.062, 0.022, 0.026]
+at = [0.42, 0.496, -0.56]
+round = 0.005
+repeat.count = 26
+repeat.around = "x"
+repeat.centre = [0.42, 0.25, -0.56]
+in = "tyre_rear"
+
+[part.spoke_rear]
+cylinder = [0.0125, 0.42]
+at = [0.42, 0.25, -0.56]
+repeat.count = 5
+repeat.around = "x"
+repeat.centre = [0.42, 0.25, -0.56]
+mirror = "x"
+material = "iron"
+bone = "wheel_rear.l"
+
+[part.hub_rear]
+cylinder = [0.047, 0.13]
+at = [0.4, 0.25, -0.56]
+turn = [0, 0, 90]
+round = 0.014
+mirror = "x"
+material = "brass"
+bone = "wheel_rear.l"
+
+# The legs: bent tubes, each on a
+# pin.
+[part.leg_front]
+tube = [[0.31, 0.6, 0.12],
+  [0.312, 0.598, 0.2],
+  [0.316, 0.57, 0.28],
+  [0.322, 0.5, 0.36],
+  [0.33, 0.25, 0.56]]
+radius = [0.036, 0.026]
+mirror = "x"
+material = "iron"
+bone = "leg_front.l"
+
+[part.leg_rear]
+tube = [[0.31, 0.6, -0.12],
+  [0.312, 0.598, -0.2],
+  [0.316, 0.57, -0.28],
+  [0.322, 0.5, -0.36],
+  [0.33, 0.25, -0.56]]
+radius = [0.036, 0.026]
+mirror = "x"
+material = "iron"
+bone = "leg_rear.l"
+
+[part.pin_front]
+cylinder = [0.054, 0.11]
+at = [0.28, 0.6, 0.12]
+turn = [0, 0, 90]
+round = 0.012
+mirror = "x"
+material = "brass"
+bone = "leg_front.l"
+
+[part.pin_rear]
+cylinder = [0.054, 0.11]
+at = [0.28, 0.6, -0.12]
+turn = [0, 0, 90]
+round = 0.012
+mirror = "x"
+material = "brass"
+bone = "leg_rear.l"
+
+# The box: a dark belly, a painted
+# body, the seam of its lid, slots
+# to breathe, latches.
+[part.belly]
+box = [0.4, 0.1, 0.74]
+at = [0, 0.545, 0]
+round = 0.03
+material = "iron"
+
+[part.box]
+box = [0.5, 0.27, 0.88]
+at = [0, 0.7, 0]
+round = 0.045
+material = "enamel"
+
+[part.seam]
+box = [0.6, 0.022, 1]
+at = [0, 0.775, 0]
+op = "cut"
+in = "box"
+
+[part.core]
+box = [0.472, 0.03, 0.852]
+at = [0, 0.775, 0]
+material = "iron"
+
+[part.slot]
+box = [0.05, 0.085, 0.022]
+at = [0.25, 0.69, 0.24]
+repeat.count = 4
+repeat.step = [0, 0, 0.045]
+mirror = "x"
+op = "cut"
+in = "box"
+material = "iron"
+
+[part.latch]
+box = [0.034, 0.08, 0.05]
+at = [0.25, 0.768, -0.24]
+repeat.count = 2
+repeat.step = [0, 0, 0.36]
+mirror = "x"
+round = 0.009
+material = "brass"
+
+# The load: a rail, a rolled sheet
+# of canvas in two straps, a small
+# case.
+[part.rail]
+tube = [[0.21, 0.82, -0.39],
+  [0.21, 0.885, -0.385],
+  [0.21, 0.9, -0.36],
+  [0.21, 0.9, 0.1],
+  [0.21, 0.885, 0.125],
+  [0.21, 0.82, 0.13]]
+radius = 0.0125
+mirror = "x"
+material = "iron"
+
+[part.roll]
+cylinder = [0.085, 0.4]
+at = [0, 0.915, -0.28]
+turn = [0, 0, 90]
+round = 0.035
+material = "canvas"
+
+[part.strap]
+torus = [0.084, 0.014]
+at = [0.11, 0.915, -0.28]
+turn = [0, 0, 90]
+mirror = "x"
+material = "iron"
+
+[part.case]
+box = [0.3, 0.14, 0.2]
+at = [0, 0.9, -0.03]
+round = 0.022
+material = "enamel"
+
+# The lamp: a neck, a drum with a
+# brass rim, a hood, and the glass,
+# which is lit.
+[part.neck]
+tube = [[0, 0.8, 0.29],
+  [0, 0.9, 0.325], [0, 1.0, 0.355],
+  [0, 1.1, 0.368], [0, 1.2, 0.36]]
+radius = [0.034, 0.024]
+material = "iron"
+
+[part.drum]
+cylinder = [0.118, 0.17]
+at = [0, 1.26, 0.38]
+turn = [90, 0, 0]
+round = 0.04
+material = "enamel"
+bone = "lamp"
+
+[part.rim]
+torus = [0.105, 0.015]
+at = [0, 1.26, 0.464]
+turn = [90, 0, 0]
+material = "brass"
+bone = "lamp"
+
+[part.hood]
+tube = [[0.12, 1.32, 0.49],
+  [0.085, 1.374, 0.49],
+  [0, 1.395, 0.49],
+  [-0.085, 1.374, 0.49],
+  [-0.12, 1.32, 0.49]]
+radius = 0.013
+material = "iron"
+bone = "lamp"
+
+[part.glass]
+cylinder = [0.096, 0.03]
+at = [0, 1.26, 0.46]
+turn = [90, 0, 0]
+material = "lens"
+bone = "lamp"

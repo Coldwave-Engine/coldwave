@@ -98,5 +98,15 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   it is, below 0 too: a shadow may take away what `fragment` lit. `frame.at` names such a pixel's light function as unread and gives
   no colour it did not work out.
 
+- **Masked leaves.** A masked material's picture is averaged into its smaller levels, so
+  what is cut out thins with distance, and a picture beside a `.gltf` has one level alone:
+  far leaves sparkle and go sparse. A glTF material with `"alphaMode": "MASK"` and
+  `"extras": {"coverage": true}` has its base colour picture's levels made to keep the
+  share of the picture its `alphaCutoff` lets through (each level's alpha scaled, whole
+  numbers, the same on every machine; inside the model or beside it), so a far crown is
+  as full as a near one. Asked for model by model; without it a model is cooked to the
+  bytes it always was. For a crown lit as one shape and not card by card, a material
+  bends `lit_normal` toward the way out of its middle and lets the sun through.
+
 [Read example 1](examples.md#example-1).
 

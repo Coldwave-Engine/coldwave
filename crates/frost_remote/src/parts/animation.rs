@@ -17,44 +17,65 @@ pub(crate) struct Animation {
     /// The blends of `[poses]` and the acts of `[acts]`.
     acting: crate::project::Acting,
     early: Vec<frost_core::Entity>,
+    /// The effects the engine declared: a component of a 2D game's own named `Ribbon` or
+    /// `Decal` is the game's to move.
+    pub(crate) effects: Effects,
     /// How long each sprite clip plays, for a state's `done` (`frost_core::act`): made at
     /// the first step that asks, and again when the clips change ([`Animation::clips_changed`]).
     #[cfg(feature = "anim")]
     timed: Option<Vec<frost_core::PoseEvents>>,
 }
 
-/// Whether a game has specks, decided from its texts before anything is declared: a game
-/// has them when its project file (`text`), any scene with what it includes and any streamed
-/// cell (`named`, let go here), or any script or library, Luau or C#, names `Emitter` or
-/// `Burst`. Every way a thing gets an `Emitter` names it so (a scene's key, `spawn` and
-/// `set` with the name, C#'s `World.Add` and `[State]`), and a speck is only ever one of a
-/// `Burst` an `Emitter` let go. A name a script builds as it runs is not seen: the game then
-/// has no `Emitter`, and the script's ask is refused as any undeclared component's is, the
-/// same in `frost` and in a player. A program built without specks refuses a game that has
-/// them (`E0607`), as one without 3D refuses a 3D game.
-pub(crate) fn speckled(
+/// Which of the engine's effects a game has, decided from its texts before anything is
+/// declared: specks when its project file (`text`), any scene with what it includes and any
+/// streamed cell (`named`, let go here), or any script or library, Luau or C#, names
+/// `Emitter` or `Burst`; in a 3D game (`space`), ribbons when one names `Ribbon` and decals
+/// when one names `Decal`: a 2D game has neither, and may have the word in a text of its
+/// own or a component of the name. Every way a thing gets such a part
+/// names it so (a scene's key, `spawn` and `set` with the name, C#'s `World.Add` and
+/// `[State]`), and a speck is only ever one of a `Burst` an `Emitter` let go. A name a
+/// script builds as it runs is not seen: the game then has no such part, and the script's
+/// ask is refused as any undeclared component's is, the same in `frost` and in a player. A
+/// program built without specks refuses a game that has any (`E0607`), as one without 3D
+/// refuses a 3D game.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Effects {
+    pub(crate) specks: bool,
+    pub(crate) ribbons: bool,
+    pub(crate) decals: bool,
+}
+
+pub(crate) fn effects(
     named: Vec<String>,
     text: &str,
+    space: frost_core::Space,
     project: Option<&(Project, std::path::PathBuf)>,
     source: &crate::game::Source,
     path: &Path,
-) -> Result<bool, RemoteError> {
-    let names = |text: &str| text.contains(frost_core::EMITTER) || text.contains(frost_core::BURST);
-    let scripts = |(project, folder): &(Project, std::path::PathBuf)| {
-        project
-            .libraries
-            .iter()
-            .chain(&project.scripts)
-            .any(|script| source.read(&folder.join(script)).is_ok_and(|script| names(&script)))
+) -> Result<Effects, RemoteError> {
+    let mut has = Effects::default();
+    let three = space == frost_core::Space::Three;
+    let mut read = |text: &str| {
+        has.specks |= text.contains(frost_core::EMITTER) || text.contains(frost_core::BURST);
+        has.ribbons |= three && text.contains(frost_core::RIBBON);
+        has.decals |= three && text.contains(frost_core::DECAL);
     };
-    let speckled = names(text) || named.iter().any(|scene| names(scene)) || project.is_some_and(scripts);
+    read(text);
+    named.iter().for_each(|scene| read(scene));
+    if let Some((project, folder)) = project {
+        for script in project.libraries.iter().chain(&project.scripts) {
+            if let Ok(script) = source.read(&folder.join(script)) {
+                read(&script);
+            }
+        }
+    }
     #[cfg(not(feature = "specks"))]
-    if speckled {
+    if has.specks || has.ribbons || has.decals {
         return Err(RemoteError::NoSpecks { path: path.to_owned() });
     }
     #[cfg(feature = "specks")]
     let _ = path;
-    Ok(speckled)
+    Ok(has)
 }
 
 impl Animation {
@@ -68,23 +89,22 @@ impl Animation {
     /// program built without animation takes a project that has none. `Spin` is declared
     /// in every build, `Follow` in every game (2D's own fields) and `Shake` in every 2D game:
     /// they are the engine's own, not a clip's. `Emitter` and `Burst` only in a game that
-    /// has specks ([`speckled`]), in the place they always had, so its components keep
+    /// has specks ([`effects`]), in the place they always had, so its components keep
     /// their ids; a game with none has two fewer, whose empty stores no checksum read.
+    /// `Ribbon` and `Decal` each only in a 3D game that names it, last of all.
     pub(crate) fn new(
         world: &mut World,
         project: &Project,
         path: &Path,
-        speckled: bool,
+        effects: Effects,
     ) -> Result<Self, RemoteError> {
         let declare = |error| RemoteError::Declare { path: path.to_owned(), error };
         world.declare(frost_core::spin_schema()).map_err(declare)?;
         #[cfg(feature = "specks")]
-        if speckled {
+        if effects.specks {
             world.declare(frost_core::emitter_schema()).map_err(declare)?;
             world.declare(frost_core::burst_schema()).map_err(declare)?;
         }
-        #[cfg(not(feature = "specks"))]
-        let _ = speckled;
         if project.space != frost_core::Space::Three {
             world.declare(frost_core::follow_schema_2d()).map_err(declare)?;
             world.declare(frost_core::shake_schema()).map_err(declare)?;
@@ -103,6 +123,13 @@ impl Animation {
             world.declare(frost_core::layer_schema()).map_err(declare)?;
             // Last, so every part declared before it keeps its place.
             world.declare(frost_core::shake_schema()).map_err(declare)?;
+            // The effects added since, each only in a game that names it.
+            if effects.ribbons {
+                world.declare(frost_core::ribbon_schema()).map_err(declare)?;
+            }
+            if effects.decals {
+                world.declare(frost_core::decal_schema()).map_err(declare)?;
+            }
         }
         #[cfg(feature = "anim")]
         {
@@ -139,6 +166,7 @@ impl Animation {
                 poses: project.poses.clone(),
                 acting: project.acting.clone(),
                 early: Vec::new(),
+                effects,
                 timed: None,
             };
             // After the animator's parts, so theirs keep their ids.
@@ -157,6 +185,7 @@ impl Animation {
                     poses: project.poses.clone(),
                     acting: project.acting.clone(),
                     early: Vec::new(),
+                    effects,
                 }),
                 true => Err(RemoteError::NoAnim { path: path.to_owned() }),
             }
@@ -228,6 +257,14 @@ impl Animation {
         #[cfg(feature = "3d")]
         frost_core::pose_entities(world, dt, &self.poses, &self.acting.blends, &later);
         frost_core::age(world, dt).map_err(RemoteError::Emit)?;
+        #[cfg(feature = "specks")]
+        if self.effects.ribbons {
+            frost_core::ribbons(world, dt);
+        }
+        #[cfg(feature = "specks")]
+        if self.effects.decals {
+            frost_core::decals(world, dt);
+        }
         frost_core::shake(world, dt);
         #[cfg(feature = "anim")]
         return self.animator.step(world, dt).map_err(RemoteError::Anim);

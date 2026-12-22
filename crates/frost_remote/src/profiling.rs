@@ -445,6 +445,10 @@ pub fn why(spike: &Spike) -> String {
                 ms(spike.gpu_median_ns.unwrap_or(0))
             )
         }
+        Cause::Loading => format!(
+            "The view ring took the time, bringing the levels of the models' pictures this view reads: {}.",
+            span(false)
+        ),
         Cause::OneOff => format!("Something that does not run every frame took the time: {}.", span(false)),
         Cause::Cpu => format!(
             "{} with the same work counted (script_work {} against {}): the machine was slower at it (a collection, another program, the system), not the game doing more.",

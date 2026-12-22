@@ -197,7 +197,7 @@ pub(crate) struct Casting {
 }
 
 /// A mesh's own ball and its model's reach, each its middle and radius in the mesh's frame.
-type Balls = (Option<[f32; 4]>, Option<[f32; 4]>);
+pub(crate) type Balls = (Option<[f32; 4]>, Option<[f32; 4]>);
 
 impl crate::Renderer {
     /// Keeps conservative world bounds. The graphics device
@@ -218,7 +218,7 @@ impl crate::Renderer {
         let ball = |mesh: u32, posed: bool| {
             balls.get(mesh as usize).and_then(|(own, reach)| if posed { *reach } else { *own })
         };
-        self.casting.bounds.keep(&self.draws, ball);
+        self.casting.bounds.keep(&self.draws, ball, &self.moves);
         // Specks must stay in their authored order and are never frustum culled.
         let end = self.draws.len().saturating_sub(self.specks as usize);
         self.casting.bounds.packed[end..].fill([0.0, 0.0, 0.0, -1.0]);
@@ -238,7 +238,9 @@ impl crate::Renderer {
         let held = &self.view_model;
         // A scatter's kind that casts none is told by its draws' numbers (`scatter.rs`).
         let strewn = casting.ids.iter().any(|(_, number)| !crate::scatter::casts(*number));
-        if casts.iter().all(|cast| cast) && held.slots.is_empty() && !strewn {
+        // A scatter's draw may be in some of the sun's maps alone (`[lods] shadows`).
+        let mapped = solid.mapped.borrow();
+        if casts.iter().all(|cast| cast) && held.slots.is_empty() && !strewn && mapped.passes.is_empty() {
             return;
         }
         casting.quiet.clear();
@@ -256,7 +258,7 @@ impl crate::Renderer {
             if quiet {
                 CAMERA
             } else {
-                u32::MAX
+                mapped.of((slot, number))
             }
         };
         casting.visibility.extend(casting.ids.iter().map(passes));

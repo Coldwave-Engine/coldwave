@@ -43,6 +43,8 @@ sound.play	`Sound.Play` (its `near` and `far` too, by name)
 sound.volume	`Sound.Volume`
 sound.effects	`Sound.Effects`
 sound.mono	`Sound.Mono`
+haptic.play	`Haptic.Play`
+haptic.on	`Haptic.On`
 music.play	`Music.Play`
 music.stop	`Music.Stop`
 music.pause	`Music.Pause`

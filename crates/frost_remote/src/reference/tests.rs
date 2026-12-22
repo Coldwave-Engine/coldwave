@@ -157,7 +157,8 @@ fn lacking(text: &str) -> Vec<String> {
             let member = &rest[..end.unwrap_or(rest.len())];
             let called = rest[member.len()..].starts_with('(');
             let name = format!("{family}.{member}");
-            if text[..at].chars().next_back().is_none_or(apart) && called && !calls::is_call(&name) {
+            let known = calls::is_call(&name) || pages::PILOT.contains(&name.as_str());
+            if text[..at].chars().next_back().is_none_or(apart) && called && !known {
                 found.push(name);
             }
         }

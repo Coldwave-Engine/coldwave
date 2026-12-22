@@ -1,0 +1,17 @@
+# The meadow of scene.toml on art/wide.ground.toml, with nothing scattered over it: the
+# ground alone, its layers read wide from afar.
+# The camera stands in the valley, south of the peak, looking north up the path at it.
+
+[camera]
+Transform = { x = -8, y = 7, z = 30, turn = { y = -20, x = -6 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 15, turn = 180, haze = 25, haze_far = 90 }
+
+[meadow]
+Transform = {}
+Ground = { file = "art/wide.ground.toml" }
+
+[read]
+Weights = {}

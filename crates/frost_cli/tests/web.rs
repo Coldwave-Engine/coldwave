@@ -33,6 +33,8 @@ mod browser;
 mod buttons;
 #[path = "web/closed.rs"]
 mod closed;
+#[path = "web/copse.rs"]
+mod copse;
 mod devtools;
 #[path = "web/display.rs"]
 mod display;
@@ -46,10 +48,16 @@ mod effects;
 mod engine;
 #[path = "web/exported.rs"]
 mod exported;
+#[path = "web/finer.rs"]
+mod finer;
 #[path = "web/first.rs"]
 mod first;
+#[path = "web/glade.rs"]
+mod glade;
 #[path = "web/glass.rs"]
 mod glass;
+#[path = "web/haptics.rs"]
+mod haptics;
 #[path = "web/heap.rs"]
 mod heap;
 #[path = "web/later.rs"]
@@ -70,8 +78,12 @@ mod pixel;
 mod pointer;
 #[path = "web/reload.rs"]
 mod reload;
+#[path = "web/rigs.rs"]
+mod rigs;
 #[path = "web/saves.rs"]
 mod saves;
+#[path = "web/sculpt.rs"]
+mod sculpt;
 #[path = "web/shelves.rs"]
 mod shelves;
 #[path = "web/slots.rs"]

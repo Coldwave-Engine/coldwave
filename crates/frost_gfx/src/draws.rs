@@ -82,16 +82,13 @@ pub(super) fn draw_meshes<D: Device + ?Sized>(
             if let Some(physical) = with.physical {
                 wanted = physical.of(wanted);
             }
-            // A painted ground's tiles by their painted twin (`painted.rs`); where it has none
-            // (a pass that reads reflections, one of how far ahead) by the pass's last ground
-            // pipeline: in its colour, or how far ahead a ground's tile is.
+            // A painted ground's tiles by their painted twin (`painted.rs`), which every lit
+            // pass has; a pass of how far ahead has none and draws them as a ground's.
             if material == crate::stage::PAINTED {
-                let plain = with.by_material.get(with.by_material.len().wrapping_sub(1)).copied();
-                let plain = plain.map(|plain| with.physical.map_or(plain, |physical| physical.of(plain)));
-                wanted = with.skinned.painted.ground.of(wanted).or(plain).unwrap_or(wanted);
+                wanted = with.skinned.painted.ground.of(wanted).unwrap_or(wanted);
             }
-            // A painted ground's grass by its twin; a pass with none (of how far ahead, or
-            // one that reads reflections) draws none of it.
+            // A painted ground's grass by its twin; a pass with none (of how far ahead)
+            // draws none of it.
             if material == crate::stage::GRASS {
                 let Some(twin) = with.skinned.painted.grass.of(wanted) else { continue };
                 wanted = twin;

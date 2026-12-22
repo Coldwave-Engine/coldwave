@@ -49,6 +49,7 @@ fn outline_vertex(
     @location(14) smoothed: vec3<f32>,
 ) -> Rim {
     thing = own;
+    origin = vec3<f32>(row0.w, row1.w, row2.w);
     // Bent by its joints as the lit pass bends it, both normals with it.
     var position = rest;
     var normal = smoothed;

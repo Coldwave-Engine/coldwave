@@ -3,7 +3,9 @@
 //! tinted by its colour, turned by its turn and spin; and behind it its trail, a ribbon of
 //! quads through where it was, thinning and fading to its tail.
 
+mod decals;
 mod facing;
+mod ribbons;
 mod sheet;
 
 use frost_core::{quat, Entity, Place, Rows, Specks, World, BURST, TRAIL_POINTS};
@@ -87,6 +89,8 @@ pub(crate) type Painted = (u32, [u32; 2], String);
 #[derive(Debug, Default)]
 pub(crate) struct Looks {
     pub(crate) painted: Vec<Painted>,
+    /// The ribbons' looks and their models (`ribbons.rs`).
+    pub(crate) ribbons: ribbons::Kept,
 }
 
 /// What a 3D frame's specks are drawn from: the renderer's pictures and the speck models it
@@ -94,6 +98,8 @@ pub(crate) struct Looks {
 pub(crate) struct Shown<'a> {
     pub(crate) known: Known<'a>,
     pub(crate) painted: &'a [Painted],
+    /// This frame's ribbons, a look each ([`Renderer::make_ribbons`]).
+    pub(crate) ribbons: &'a [ribbons::Group],
     /// The seconds of the step drawn, which the wind carries specks by.
     pub(crate) clock: f32,
 }
@@ -131,6 +137,7 @@ impl Renderer {
     /// the square is. Before the meshes go to the device, so a new one is drawn at once.
     /// Each burst's columns are read once, and nothing is made or named when every face
     /// wanted has its model.
+    /// A decal's picture is one more such face, its whole picture or a frame of it.
     /// The engine's effect sheet, when a world first names it, is made and put on `gfx`
     /// first, so the squares painted with it read it.
     pub(crate) fn make_speck_faces(
@@ -159,7 +166,8 @@ impl Renderer {
                     wanted.push(key);
                 }
             };
-            for part in [world.component(BURST), world.component(frost_core::EMITTER)].into_iter().flatten() {
+            let parts = [BURST, frost_core::EMITTER, frost_core::DECAL].map(|name| world.component(name));
+            for part in parts.into_iter().flatten() {
                 let burst = Some(part) == world.component(BURST);
                 let words = |field: &str| world.column_str(part, field).unwrap_or(&[]);
                 let [models, images, frames, clips] = ["model", "image", "frame", "clip"].map(words);
@@ -216,15 +224,15 @@ pub(crate) fn is_effects(image: &str) -> bool {
 }
 
 impl Renderer {
-    /// Makes the engine's effect sheet (`sheet.rs`) the first time an emitter or a burst
-    /// of `world` names it as its `image`, with a frame for each of its shapes: says
+    /// Makes the engine's effect sheet (`sheet.rs`) the first time an emitter, a burst or a
+    /// decal of `world` names it as its `image`, with a frame for each of its shapes: says
     /// whether it did, and the pictures must go to the device again before the meshes
     /// painted with it.
     fn make_effects(&mut self, world: &World) -> bool {
         if self.named.contains_key(sheet::EFFECTS) {
             return false;
         }
-        let named = [frost_core::EMITTER, BURST].iter().any(|part| {
+        let named = [frost_core::EMITTER, BURST, frost_core::DECAL].iter().any(|part| {
             let column = world.component(part).and_then(|part| world.column_str(part, "image"));
             column.is_some_and(|images| images.iter().any(|image| is_effects(image)))
         });
@@ -280,6 +288,8 @@ pub(crate) fn speck_draws(
     (specks, draws): (&mut frost_core::Specks, &mut Vec<Drawn>),
 ) {
     specks.fill(world, true);
+    ribbons::draws(shown.ribbons, mesh_of, |ribbon, draw| draws.push((u32::MAX, ribbon.index(), draw)));
+    decals::draws(world, shown, mesh_of, seen, |decal, draw| draws.push((u32::MAX, decal, draw)));
     let Some(burst) = world.component(frost_core::BURST) else { return };
     let words = |field: &str| world.column_str(burst, field).unwrap_or(&[]);
     let [models, images, frames, clips] = ["model", "image", "frame", "clip"].map(words);
@@ -384,8 +394,8 @@ pub(crate) fn speck_draws(
     }
 }
 
-/// Whether a speck's draw is a square lying on the ground (`facing.rs`): drawn before every
-/// other speck, under them.
+/// Whether a speck's draw is a square lying on the ground (`facing.rs`) or a decal
+/// (`decals.rs`): drawn before every other speck, under them.
 pub(crate) fn lies(draw: &MeshDraw) -> bool {
     draw.own[2] > 1.5
 }

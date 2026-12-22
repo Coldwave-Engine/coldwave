@@ -1,0 +1,28 @@
+# The woods: what keeps a far tree's leaves from sparkling and thinning away. Two rows of
+# leaf cards (art/cards.gltf, art/crown.gltf: one model, one picture, made by art/make.py)
+# going 190 metres from the eye. The left row is a masked model as it is by default; the
+# right row's material says `"extras": {"coverage": true}` and is drawn with crown.wgsl
+# (`frost reference render`, Masked leaves).
+#
+#   frost run --headless --steps 2 --shot woods.png fixtures/glade/woods.toml
+
+space = "3d"
+scene = "woods_scene.toml"
+seed = 1
+shots = [{ name = "woods", step = 2 }]
+replay = { steps = 2, checksum = "67bd6dcd9a7b2f14", engine = "0.5.1 r634" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+# Four samples a pixel: a masked part's edge is then the same picture on every drawing
+# and every backend (`frost reference 3d`).
+[render]
+msaa = 4
+
+[render.materials]
+crown = { vertex = "leaves_sway.wgsl", fragment = "crown.wgsl", light = "leaves_light.wgsl" }

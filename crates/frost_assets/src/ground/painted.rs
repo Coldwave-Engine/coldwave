@@ -8,6 +8,8 @@
 //! high = 180
 //! blend = 0.15        # how deep the height blend reaches (0: weights alone)
 //! variation = 0.3     # how much the colour varies over tens of metres (0: none)
+//! wide = 8            # from afar its pictures are read 8 times as wide (none: never)
+//! tints = [[0.7, 0.9, 0.6], [1.3, 1.2, 0.8]]  # its colour times one to the other, in patches
 //! layers = [
 //!     { image = "meadow.png", normal = "meadow_n.png", surface = "meadow_s.png", tile = 6 },
 //!     { image = "dirt.png", mask = "paths.png", tile = 4 },
@@ -16,7 +18,7 @@
 //! ```
 //!
 //! A layer's `mask` is a grey picture of the heights' size: how much it covers there. A
-//! ground is painted when it has any of `blend`, `variation`, a layer's `normal`,
+//! ground is painted when it has any of `blend`, `variation`, `wide`, a layer's `normal`,
 //! `surface`, `mask` or `triplanar`, or more than four layers (at most [`MOST`]); else it
 //! is cooked and drawn as it always was.
 //!
@@ -28,7 +30,9 @@
 //! picture is occlusion, roughness and height in red, green and blue (glTF's order, with
 //! height for metal); a normal picture is tangent space, green up (OpenGL's).
 //!
-//! `VGRD` 3, after the heights: the layer count u32, `blend` f32, `variation` f32, then
+//! `VGRD` 3, after the heights: the layer count u32 (its lowest byte; `wide` is the next and
+//! whether it has `tints` the bit after, so a file without them is the bytes it always
+//! was), `blend` f32, `variation` f32, its tints' two colours and layers u32 x 3 when it has them, then
 //! each layer's tile f32, whether it is triplanar u32, and its two cooked pictures, each
 //! with its length u32 first; then the weights, `side * side * layers` bytes, sample by
 //! sample from -z, each sample's layers in order.
@@ -37,6 +41,9 @@ use crate::Texture;
 
 /// The most layers a painted ground has.
 pub const MOST: usize = 16;
+
+/// A ground's [`Painted::tints`] when it has none: by one twice, on no layer.
+pub const NO_TINTS: [u32; 3] = [0x64_6464, 0x64_6464, 0];
 
 /// One layer of a painted ground, as the device reads it.
 #[derive(Clone, Debug, PartialEq)]
@@ -60,15 +67,29 @@ pub struct Painted {
     pub blend: f32,
     /// How much the colour varies over the ground, 0 to 1.
     pub variation: f32,
+    /// How many times as wide its layers' pictures are read from afar, mixed in from where
+    /// a pixel holds more than one of a picture's own to where it holds this many (2 to
+    /// 64) and from there again, so a hillside a long way off is not one tile over and
+    /// over; 0: never.
+    pub wide: u32,
+    /// What its colour is multiplied by where its broad variation is lowest and where it is
+    /// highest (red, green and blue in hundredths, a byte each as 0xRRGGBB, mixed between),
+    /// and which layers are so tinted, a bit a layer; [`NO_TINTS`]: none.
+    pub tints: [u32; 3],
     /// Each sample's weight of each layer, 0 to 255, sample by sample, layers in order.
     pub weights: Vec<u8>,
 }
 
 impl Painted {
     pub(super) fn write(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());
+        let tinted = self.tints != NO_TINTS;
+        let count = self.layers.len() as u32 | self.wide << 8 | u32::from(tinted) << 16;
+        out.extend_from_slice(&count.to_le_bytes());
         out.extend_from_slice(&self.blend.to_le_bytes());
         out.extend_from_slice(&self.variation.to_le_bytes());
+        for tint in self.tints.iter().filter(|_| tinted) {
+            out.extend_from_slice(&tint.to_le_bytes());
+        }
         for layer in &self.layers {
             out.extend_from_slice(&layer.tile.to_le_bytes());
             out.extend_from_slice(&u32::from(layer.triplanar).to_le_bytes());
@@ -85,13 +106,20 @@ impl Painted {
     /// all of it, or None.
     pub(super) fn read(rest: &[u8], mut at: usize, side: u32) -> Option<Self> {
         let word = |at: usize| rest.get(at..at + 4).map(|b| [b[0], b[1], b[2], b[3]]);
-        let many = u32::from_le_bytes(word(at)?) as usize;
-        if many == 0 || many > MOST {
+        let many = u32::from_le_bytes(word(at)?);
+        let (wide, tinted) = ((many >> 8) & 0xff, many >> 16);
+        let many = (many & 0xff) as usize;
+        if many == 0 || many > MOST || wide == 1 || wide > 64 || tinted > 1 {
             return None;
         }
         let blend = f32::from_le_bytes(word(at + 4)?);
         let variation = f32::from_le_bytes(word(at + 8)?);
         at += 12;
+        let mut tints = NO_TINTS;
+        for tint in tints.iter_mut().filter(|_| tinted == 1) {
+            *tint = u32::from_le_bytes(word(at)?);
+            at += 4;
+        }
         let mut layers = Vec::with_capacity(many);
         for _ in 0..many {
             let tile = f32::from_le_bytes(word(at)?);
@@ -108,7 +136,7 @@ impl Painted {
         }
         let count = side as usize * side as usize * many;
         let weights = rest.get(at..at + count)?.to_vec();
-        (at + count == rest.len()).then_some(Self { layers, blend, variation, weights })
+        (at + count == rest.len()).then_some(Self { layers, blend, variation, wide, tints, weights })
     }
 
     /// Each layer's weight at the sample `x`, `z`, from 0 to 1.
@@ -262,6 +290,8 @@ pub(super) struct Said {
     pub(super) rule: super::Rule,
     pub(super) tile: f32,
     pub(super) triplanar: bool,
+    /// Whether the file's `tints` colour it.
+    pub(super) tinted: bool,
 }
 
 /// The pictures one size, or why not.
@@ -284,7 +314,7 @@ fn same_size(found: &mut Option<(u32, u32)>, (w, h): (u32, u32), file: &str) -> 
 pub(super) fn cook(
     ground: &super::Ground,
     said: Vec<Said>,
-    (blend, variation): (f32, f32),
+    (blend, variation, wide, tints): (f32, f32, u32, [u32; 3]),
     beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
     most: u32,
 ) -> Result<Painted, String> {
@@ -365,7 +395,7 @@ pub(super) fn cook(
         });
     }
     let weights = weights(ground, &covers);
-    Ok(Painted { layers, blend, variation, weights })
+    Ok(Painted { layers, blend, variation, wide, tints, weights })
 }
 
 /// Every sample's weight of each layer, by `covers`: from the last layer down, each covers
@@ -442,7 +472,7 @@ pub fn field(ground: &super::Ground) -> (Texture, [f32; 2]) {
 }
 
 /// Smooth value noise from 0 to 1 at `x`, `z` (in cells), of the lattice `seed` gives.
-fn noise(x: f64, z: f64, seed: u32) -> f64 {
+pub(crate) fn noise(x: f64, z: f64, seed: u32) -> f64 {
     let (i, j) = (x.floor(), z.floor());
     let (u, v) = (x - i, z - j);
     let (u, v) = (u * u * (3.0 - 2.0 * u), v * v * (3.0 - 2.0 * v));
@@ -511,6 +541,11 @@ mod tests {
         let half = ground.weights(0.0, 0.0, 0.0);
         assert!((half[0] - 0.5).abs() < 1e-6 && (half[1] - 0.5).abs() < 1e-6, "{half:?}");
         assert_eq!(Ground::from_bytes(&ground.to_bytes()), Ok(ground.clone()));
+        // `wide` is kept in the count's word: no byte more, and none other without it.
+        let mut wider = ground.clone();
+        wider.painted.as_mut().unwrap().wide = 8;
+        assert_eq!(Ground::from_bytes(&wider.to_bytes()), Ok(wider.clone()));
+        assert_eq!(wider.to_bytes().len(), ground.to_bytes().len());
         let mut cut = ground.to_bytes();
         cut.pop();
         assert!(Ground::from_bytes(&cut).is_err());
@@ -543,8 +578,14 @@ mod tests {
         };
         let layer =
             PaintedLayer { tile: 1.0, triplanar: false, colour: picture(true), surface: picture(false) };
-        let painted =
-            Painted { layers: vec![layer.clone(), layer], blend: 0.0, variation: 0.0, weights: Vec::new() };
+        let painted = Painted {
+            layers: vec![layer.clone(), layer],
+            blend: 0.0,
+            variation: 0.0,
+            wide: 0,
+            tints: super::NO_TINTS,
+            weights: Vec::new(),
+        };
         let [colours, _] = painted.atlases();
         let sizes: Vec<usize> = colours.mips.iter().map(Vec::len).collect();
         assert_eq!((colours.width, sizes), (12, vec![6 * 6 * 4]));

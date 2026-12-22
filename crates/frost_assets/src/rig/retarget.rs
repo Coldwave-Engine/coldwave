@@ -14,10 +14,11 @@
 //! moment any channel of the clip had one, worked out with `+ - * /` and square roots: the
 //! same bits on every machine, and nothing more to do as it plays.
 
+use super::fit::Fit;
 use super::{inverse, normalise, quat_multiply, Channel, Clip, How, Local, Rig};
 
 /// The turn a node's own place has: its rotation, or a matrix's.
-fn turn_of(local: &Local) -> [f32; 4] {
+pub(super) fn turn_of(local: &Local) -> [f32; 4] {
     match local {
         Local::Parts { r, .. } => *r,
         Local::Matrix(m) => turn_of_matrix(m),
@@ -56,11 +57,11 @@ fn turn_of_matrix(m: &[f32; 16]) -> [f32; 4] {
     q
 }
 
-fn undo(q: &[f32; 4]) -> [f32; 4] {
+pub(super) fn undo(q: &[f32; 4]) -> [f32; 4] {
     [-q[0], -q[1], -q[2], q[3]]
 }
 
-fn times(a: &[f32; 4], b: &[f32; 4]) -> [f32; 4] {
+pub(super) fn times(a: &[f32; 4], b: &[f32; 4]) -> [f32; 4] {
     let mut q = quat_multiply(a, b);
     normalise(&mut q);
     q
@@ -68,7 +69,7 @@ fn times(a: &[f32; 4], b: &[f32; 4]) -> [f32; 4] {
 
 impl Rig {
     /// Each node's turn in the model from each one's own (`locals`): placed down from the top.
-    fn turns(&self, locals: &[Local]) -> Vec<[f32; 4]> {
+    pub(super) fn turns(&self, locals: &[Local]) -> Vec<[f32; 4]> {
         let mut placed: Vec<Option<[f32; 4]>> = vec![None; self.nodes.len()];
         for at in 0..self.nodes.len() {
             let mut chain = vec![at];
@@ -90,7 +91,7 @@ impl Rig {
     }
 
     /// The order to place nodes in: each after its parent.
-    fn downwards(&self) -> Vec<usize> {
+    pub(super) fn downwards(&self) -> Vec<usize> {
         let depth = |mut at: usize| {
             let mut depth = 0;
             while let Some(up) = self.nodes[at].parent {
@@ -112,23 +113,31 @@ impl Rig {
     /// (pairs of `source`'s name and this model's). None when no joint of this model is bound
     /// to one `clip` moves.
     pub fn borrow(&self, source: &Rig, clip: &Clip, names: &[(String, String)]) -> Option<Clip> {
-        // This model's joint each of `source`'s nodes is bound to.
-        let bound: Vec<Option<usize>> = source
-            .nodes
-            .iter()
-            .map(|node| {
-                let renamed = names.iter().find(|(from, _)| *from == node.name).map(|(_, to)| to.as_str());
-                let named = |name: &str| self.nodes.iter().position(|n| n.name == name);
-                renamed.and_then(named).or_else(|| named(&node.name))
-            })
-            .collect();
         let mut source_of: Vec<Option<usize>> = vec![None; self.nodes.len()];
-        for (from, to) in bound.iter().enumerate() {
-            if let Some(to) = to {
-                source_of[*to].get_or_insert(from);
+        for (from, node) in source.nodes.iter().enumerate() {
+            let renamed = names.iter().find(|(from, _)| *from == node.name).map(|(_, to)| to.as_str());
+            let named = |name: &str| self.nodes.iter().position(|n| n.name == name);
+            if let Some(to) = renamed.and_then(named).or_else(|| named(&node.name)) {
+                source_of[to].get_or_insert(from);
             }
         }
-        if !clip.channels.iter().any(|channel| bound.get(channel.node).copied().flatten().is_some()) {
+        self.carry(source, clip, &source_of, None)
+    }
+
+    /// The clip `clip` of `source` as a clip of this model, each of this model's nodes
+    /// playing the node of `source` that `source_of` gives it. With no `fit`, each joint is
+    /// turned as the clip's turns from its rest and the hips' move is as much larger as they
+    /// stand higher; a `fit` (`fit.rs`, from the two rigs' roles) also stands the two alike
+    /// first, places the hips by the legs and puts the feet where the clip's are.
+    pub(super) fn carry(
+        &self,
+        source: &Rig,
+        clip: &Clip,
+        source_of: &[Option<usize>],
+        fit: Option<&Fit>,
+    ) -> Option<Clip> {
+        let bound = |node: usize| source_of.contains(&Some(node));
+        if !clip.channels.iter().any(|channel| bound(channel.node)) {
             return None;
         }
         // Every moment any channel has a key at.
@@ -136,7 +145,11 @@ impl Rig {
         moments.sort_by(f32::total_cmp);
         moments.dedup();
         let (source_rest, own_rest) = (source.locals(None), self.locals(None));
-        let (source_still, own_still) = (source.turns(&source_rest), self.turns(&own_rest));
+        let (mut source_still, own_still) = (source.turns(&source_rest), self.turns(&own_rest));
+        let facing = fit.and_then(Fit::facing);
+        if let Some(facing) = facing {
+            source_still.iter_mut().for_each(|turn| *turn = times(&facing, turn));
+        }
         let order = self.downwards();
         // The hips: of this model's bound joints whose clip joint's place changes (a key
         // other than its first), the highest; its move made as much larger as it stands
@@ -145,22 +158,30 @@ impl Rig {
             let changes = |c: &Channel| (1..c.times.len()).any(|at| c.key(at) != c.key(0));
             clip.channels.iter().any(|c| c.node == node && c.path == 0 && changes(c))
         };
-        let hips = order.iter().copied().find(|at| source_of[*at].is_some_and(moved)).filter(|at| {
-            matches!(
-                (own_rest[*at], source_rest[source_of[*at].expect("bound")]),
-                (Local::Parts { .. }, Local::Parts { .. })
-            )
-        });
+        let hips = order
+            .iter()
+            .copied()
+            .filter(|_| fit.is_none())
+            .find(|at| source_of[*at].is_some_and(moved))
+            .filter(|at| {
+                matches!(
+                    (own_rest[*at], source_rest[source_of[*at].expect("bound")]),
+                    (Local::Parts { .. }, Local::Parts { .. })
+                )
+            });
         let (source_placed, own_placed) = (source.place(&source_rest), self.place(&own_rest));
         let ratio = hips
             .map(|at| (own_placed[at][13], source_placed[source_of[at].expect("bound")][13]))
             .filter(|(own, theirs)| *own > 0.0 && *theirs > 0.0)
             .map_or(1.0, |(own, theirs)| own / theirs);
         let mut turned: Vec<Vec<f32>> = vec![Vec::new(); self.nodes.len()];
-        let mut hip_places: Vec<f32> = Vec::new();
+        let mut placed: Vec<Vec<f32>> = vec![Vec::new(); self.nodes.len()];
         for time in &moments {
             let theirs = source.locals(Some((clip, *time)));
-            let their_turns = source.turns(&theirs);
+            let mut their_turns = source.turns(&theirs);
+            if let Some(facing) = facing {
+                their_turns.iter_mut().for_each(|turn| *turn = times(&facing, turn));
+            }
             let mut own_turns = vec![[0.0, 0.0, 0.0, 1.0]; self.nodes.len()];
             for &at in &order {
                 let above = self.nodes[at].parent.map_or([0.0, 0.0, 0.0, 1.0], |up| own_turns[up]);
@@ -168,10 +189,28 @@ impl Rig {
                     // The bound joint's turn from its rest, in the model, given from this rest.
                     Some(from) => {
                         let change = times(&their_turns[from], &undo(&source_still[from]));
-                        times(&change, &own_still[at])
+                        let stood = fit.and_then(|fit| fit.stood(at)).unwrap_or(own_still[at]);
+                        times(&change, &stood)
                     }
                     None => times(&above, &turn_of(&own_rest[at])),
                 };
+            }
+            if let Some(fit) = fit {
+                let their_places = source.place(&theirs);
+                let locals = fit.moment(self, (&order, source_of), &mut own_turns, (&theirs, &their_places));
+                for at in 0..self.nodes.len() {
+                    let Local::Parts { t, r, .. } = locals[at] else { continue };
+                    if source_of[at].is_some() || fit.rolls(at) {
+                        turned[at].extend(r);
+                    }
+                    if fit.places(at) {
+                        placed[at].extend(t);
+                    }
+                }
+                continue;
+            }
+            for &at in &order {
+                let above = self.nodes[at].parent.map_or([0.0, 0.0, 0.0, 1.0], |up| own_turns[up]);
                 if source_of[at].is_some() && matches!(own_rest[at], Local::Parts { .. }) {
                     turned[at].extend(times(&undo(&above), &own_turns[at]));
                 }
@@ -198,24 +237,24 @@ impl Rig {
                 let Local::Parts { t: own_rest_t, .. } = own_rest[at] else {
                     unreachable!("the hips were chosen with places of their own");
                 };
-                hip_places.extend((0..3).map(|c| own_rest_t[c] + own[c] * ratio));
+                placed[at].extend((0..3).map(|c| own_rest_t[c] + own[c] * ratio));
             }
         }
-        let mut channels: Vec<Channel> = turned
-            .into_iter()
-            .enumerate()
-            .filter(|(_, values)| !values.is_empty())
-            .map(|(node, values)| Channel { node, path: 1, how: How::Linear, times: moments.clone(), values })
-            .collect();
-        if let (Some(node), false) = (hips, hip_places.is_empty()) {
-            channels.push(Channel {
+        let channel = |path: u8| {
+            let moments = &moments;
+            move |(node, values): (usize, Vec<f32>)| Channel {
                 node,
-                path: 0,
+                path,
                 how: How::Linear,
                 times: moments.clone(),
-                values: hip_places,
-            });
-        }
+                values,
+            }
+        };
+        let filled = |values: Vec<Vec<f32>>| values.into_iter().enumerate().filter(|(_, v)| !v.is_empty());
+        let mut channels: Vec<Channel> = filled(turned).map(channel(1)).collect();
+        channels.extend(filled(placed).map(channel(0)));
+        // What a round of it covers of the ground is as much larger as its legs.
+        let pace = clip.pace * fit.map_or(1.0, |fit| fit.pace());
         Some(Clip {
             name: clip.name.clone(),
             seconds: clip.seconds,
@@ -227,6 +266,7 @@ impl Rig {
                 times: travel.times.clone(),
                 at: travel.at.iter().map(|at| at.map(|c| c * ratio)).collect(),
             }),
+            pace,
         })
     }
 }
@@ -274,6 +314,7 @@ mod tests {
             seconds: 1.0,
             loops: false,
             travel: None,
+            pace: 1.0,
             channels: vec![
                 Channel {
                     node: 2,

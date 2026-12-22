@@ -8,7 +8,26 @@
 // layer `k` at column `k % columns`, row `k / columns`. Each layer's tile in tenths of a
 // metre and whether it is triplanar is one whole number, two layers to each of the paint's
 // surface and glow's x, y, z and the draw's own x; the own's y, z and w are how deep the
-// heights blend, how much the colour varies and how many layers (`Painted::codes`).
+// heights blend, how much the colour varies and how many layers (`Painted::codes`), the
+// last with 32 times how many times as wide the layers are read from afar (`wide`; 0: never).
+// Its emission is its tints (`Painted::tints`): what its colour is multiplied by twice over,
+// red, green and blue in hundredths, a byte each of one number, and the layers they
+// colour, a bit each; 0: none.
+
+// What a tint kept as one number multiplies red, green and blue by: a byte each, hundredths.
+fn painted_colour(packed: f32) -> vec3<f32> {
+    let n = u32(packed + 0.5);
+    return vec3<f32>(vec3<u32>(n >> 16u, n >> 8u, n) & vec3<u32>(255u)) / 100.0;
+}
+
+// `colour` times the ground's tints: the first where its variation (`field`'s broad red,
+// broken up by its finer green) is low, the second where it is high, mixed between;
+// `share` of it (the tinted layers').
+fn painted_tinted(colour: vec3<f32>, tints: vec2<f32>, field: vec2<f32>, share: f32) -> vec3<f32> {
+    let mixed = field.x + (field.y - 0.5) * 0.3;
+    let tone = mix(painted_colour(tints.x), painted_colour(tints.y), smoothstep(0.36, 0.64, mixed));
+    return min(colour * mix(vec3<f32>(1.0), tone, share), vec3<f32>(1.0));
+}
 
 // Layer `k`'s tile in metres (x) and whether it is read from three sides (y).
 fn layer_numbers(k: u32, own: vec4<f32>) -> vec2<f32> {
@@ -31,11 +50,17 @@ fn painted_columns(count: u32) -> u32 {
     return c;
 }
 
+// How many of its own pixels a picture `size` across, spanning `tile` metres, has to one
+// of the screen's at `distance` from the eye.
+fn painted_covered(size: f32, tile: f32, distance: f32) -> f32 {
+    return size / tile * distance / max(view.eye.w, 0.0001);
+}
+
 // The level of a picture `size` pixels across, spanning `tile` metres, at `distance` from
 // the eye, as `layer` in `terrain.wgsl` picks it: by doubling, no logarithm, smooth between
 // whole levels, never finer than the screen.
 fn painted_level(size: f32, tile: f32, distance: f32) -> f32 {
-    let covered = size / tile * distance / max(view.eye.w, 0.0001);
+    let covered = painted_covered(size, tile, distance);
     var most = 0;
     var side = i32(size);
     for (var i = 0; i < 16; i++) {
@@ -78,9 +103,10 @@ fn in_square(uv: vec2<f32>, k: u32, columns: u32, side: f32, level: f32) -> vec2
     return (vec2<f32>(f32(k % columns), f32(k / columns)) + inside) / f32(columns);
 }
 
-fn read_layer(k: u32, own: vec4<f32>, at: vec2<f32>, world: vec3<f32>, n: vec3<f32>, level: f32, columns: u32, side: f32) -> Read {
+// Its pictures span `wider` times the layer's tile.
+fn read_layer(k: u32, own: vec4<f32>, at: vec2<f32>, world: vec3<f32>, n: vec3<f32>, level: f32, columns: u32, side: f32, wider: f32) -> Read {
     let numbers = layer_numbers(k, own);
-    let tile = max(numbers.x, 0.0001);
+    let tile = max(numbers.x, 0.0001) * wider;
     if numbers.y < 0.5 {
         let uv = in_square(at / tile, k, columns, side, level);
         let c = textureSampleLevel(picture_0, picture_sampler, uv, level);
@@ -130,7 +156,9 @@ fn painted_fragment(corner: Corner) -> @location(0) vec4<f32> {
     w[3] = textureSampleLevel(glow_picture, paint_sampler, weighed, wlevel);
     let field = textureSampleLevel(occlusion_picture, paint_sampler, weighed, wlevel);
     let own = corner.own;
-    let count = min(u32(own.w + 0.5), 16u);
+    let code = u32(own.w + 0.5);
+    let count = min(code % 32u, 16u);
+    let wide = f32(code / 32u);
     let columns = painted_columns(count);
     // The four strongest layers there, strongest first.
     var best = array<u32, 4>(0u, 0u, 0u, 0u);
@@ -160,8 +188,37 @@ fn painted_fragment(corner: Corner) -> @location(0) vec4<f32> {
     for (var j = 0u; j < 4u; j++) {
         if most[j] > 0.0 {
             let k = best[j];
-            let level = min(painted_level(side, layer_numbers(k, own).x, distance), max(log2(side) - 2.0, 0.0));
-            reads[j] = read_layer(k, own, at, corner.world, geometric, level, columns, side);
+            let tile = layer_numbers(k, own).x;
+            let coarsest = max(log2(side) - 2.0, 0.0);
+            // Read `wide` times as wide from afar: none of it where a pixel holds one of the
+            // picture's own or less, all of it from where it holds `wide`, and from there
+            // again by the same rule (to four times over), so what repeats across a far
+            // hillside is many tiles apart and as sharp as the near ground.
+            var wider = 1.0;
+            var afar = 0.0;
+            if wide > 1.0 {
+                var covered = painted_covered(side, tile, distance);
+                for (var i = 0; i < 3; i++) {
+                    if covered >= wide {
+                        covered /= wide;
+                        wider *= wide;
+                    }
+                }
+                afar = clamp((covered - 1.0) / (wide - 1.0), 0.0, 1.0);
+            }
+            if afar < 1.0 {
+                let level = min(painted_level(side, tile * wider, distance), coarsest);
+                reads[j] = read_layer(k, own, at, corner.world, geometric, level, columns, side, wider);
+            }
+            if afar > 0.0 {
+                let level = min(painted_level(side, tile * wider * wide, distance), coarsest);
+                let far = read_layer(k, own, at, corner.world, geometric, level, columns, side, wider * wide);
+                if afar < 1.0 {
+                    reads[j] = Read(mix(reads[j].colour, far.colour, afar), mix(reads[j].lean, far.lean, afar), mix(reads[j].rough, far.rough, afar), mix(reads[j].occluded, far.occluded, afar));
+                } else {
+                    reads[j] = far;
+                }
+            }
             score[j] = most[j] + reads[j].colour.a * blend;
         }
     }
@@ -186,6 +243,15 @@ fn painted_fragment(corner: Corner) -> @location(0) vec4<f32> {
     // Varied over tens of metres and a few, a little warmer where it is lighter.
     let v = own.z * ((field.r - 0.5) * 0.9 + (field.g - 0.5) * 0.35);
     colour = clamp(colour * vec3<f32>(1.0 + v, 1.0 + v * 0.85, 1.0 + v * 0.6), vec3<f32>(0.0), vec3<f32>(1.0));
+    // Its tints, on the share of the point that is its tinted layers'.
+    if corner.emission.x > 0.5 {
+        let which = u32(corner.emission.z + 0.5);
+        var tinted = 0.0;
+        for (var j = 0u; j < 4u; j++) {
+            tinted += share[j] * f32((which >> best[j]) & 1u);
+        }
+        colour = painted_tinted(colour, corner.emission.xy, field.rg, tinted);
+    }
     // The lean laid over the surface: what is along it, kept square to it.
     let n = normalize(geometric + lean - geometric * dot(lean, geometric));
     let base = near_linear(floor(colour * 255.0 + 0.5) / 255.0);

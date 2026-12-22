@@ -14,6 +14,23 @@ fn every_error_of_this_crate_starts_with_its_own_code_and_has_one_json_rpc_numbe
         (RemoteError::Vehicle { code: "E0460", at: None, problem: text("a mover") }, "E0460", 1),
         (RemoteError::Vehicle { code: "E0461", at: None, problem: text("no collider") }, "E0461", 1),
         (RemoteError::Vehicle { code: "E0462", at: None, problem: text("no wheel") }, "E0462", 1),
+        #[cfg(feature = "protocol")]
+        (
+            RemoteError::Playtest {
+                code: "E0613",
+                path: "g.toml".into(),
+                line: Some(3),
+                problem: text("won."),
+            },
+            "E0613",
+            1,
+        ),
+        #[cfg(feature = "protocol")]
+        (
+            RemoteError::Playtest { code: "E0614", path: "p.luau".into(), line: None, problem: text("nil.") },
+            "E0614",
+            1,
+        ),
         (RemoteError::Listen { port: 80, reason: text("denied") }, "E0406", 1),
         (RemoteError::NoScripts { script: text("a.luau") }, "E0407", 1),
         (RemoteError::NoCsharp { script: text("a.cs"), export: false }, "E0482", 1),

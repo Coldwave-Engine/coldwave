@@ -115,6 +115,7 @@ const HABITS: &[(&[&str], Habit)] = &[
         &["audio.play", "Audio.Play", "PlayOneShot", "love.audio.play"],
         habit_of("sound.play", "Sound.Play", "sound.play"),
     ),
+    (&["vibrate", "Vibrate", "vibrate_handheld"], habit_of("haptic.play", "Haptic.Play", "haptic.play")),
     (&["timer.after", "task.delay", "Invoke"], habit_of("timer", "World.Timer", "timer")),
     (
         &["findByTag", "FindGameObjectsWithTag", "FindObjectsWithTag", "findWithTag", "get_nodes_in_group"],

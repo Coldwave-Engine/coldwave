@@ -17,9 +17,7 @@ then C#, each in the project's order).
 
 - The game is for the desktop, and you want types, a compiler and C#'s tooling.
 - A hot loop walks many things: `Step` takes components as columns, lent the world's own
-  memory. In the engine's own measurements, 100,000 bunnies took a median 39.8 ms a step in
-  C# on .NET against 90.6 ms in scalar Luau (one run each, under load; .NET ran unoptimised
-  IL there, not Native AOT: `demos/RESULTS-fusion.md`).
+  memory.
 
 ## What C# cannot do yet
 
@@ -27,7 +25,7 @@ then C#, each in the project's order).
 | --- | --- |
 | The web carries .NET's runtime (a small game is {{facts:csharp_web.webgpu.gzip|mb}} with gzip on WebGPU), unless every script is marked for [Fusion](../../guide/guides/fusion.md) | Mark the hot classes `[FusionCompile]`, or keep a web-first game in Luau |
 | Multiplayer refuses a game in C# (`E0543`) | Network games are Luau |
-| `[State]` holds only `bool`, `int`, `uint`, `float`, `double` and `Thing` | Keep the rest in components |
+| `[State]` holds only `bool`, `int`, `uint`, `float`, `double`, `Thing` and `SoundLoop`, lists of the first five, and structs of public fields of those five | Keep the rest in components |
 | Libraries are compiled into each script, and a library's errors are reported at the script | In practice, one script composes the rest |
 | A spawned thing is seen the next step; a script cannot read an event it sent | Plan the order of a step around it |
 | `World.Spawn` takes at most 8 component names | Keep what a thing is spawned with to eight components |
@@ -47,8 +45,9 @@ dotnet --list-sdks                                   # the .NET SDK, version 10 
 
 A script whose name ends in `.cs` is compiled by that SDK and run inside `frost`. Without
 C#, a game with C# is refused (`E0482`), and `frost test` says a C# game was
-skipped. The arena and 3D templates have also been written in C#, the arena one to the
-Luau one's world to the bit.
+skipped. The arena and 3D templates are also written in C# in the engine's source
+(`fixtures/csharp/vigil`, `fixtures/csharp/embers`; the download's templates are Luau), the
+arena one to the Luau one's world to the bit.
 
 ## Checks, either language
 

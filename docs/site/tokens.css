@@ -131,21 +131,19 @@
 .cw-button.primary:hover { opacity: 0.88; }
 .cw-panel { border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel); }
 /* What a picture does when pressed, in its corner: a film opens ("Film · 0:10"), a game plays
-   ("Play in your browser · 2.2 MB"). Mono, small, over a soft scrim so it holds on bright
-   footage; brighter when its tile is pointed at or focused. Never a filled pill. */
+   ("Play · 2.2 MB"). Mono, small, on a dark pill of its own, so it holds on any picture; the
+   pill's edge brightens when its tile is pointed at or focused. */
 .cw-press { position: relative; display: block; overflow: hidden; padding: 0; border: 0; background: #000; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.cw-press::after { content: ""; position: absolute; inset: auto 0 0 auto; width: min(70%, 420px); height: min(46%, 150px); background: radial-gradient(farthest-side at 100% 100%, rgba(5, 7, 10, 0.72), rgba(5, 7, 10, 0) 100%); pointer-events: none; }
 .cw-press > img, .cw-press > video { transition: filter var(--open) var(--ease); }
 .cw-press:hover > img, .cw-press:hover > video, .cw-press:focus-visible > img, .cw-press:focus-visible > video { filter: brightness(1.08); }
-.cw-mark { position: absolute; z-index: 1; right: 14px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; font: 500 11px/1.4 var(--mono); letter-spacing: 0.02em; color: rgba(229, 233, 240, 0.8); text-shadow: 0 1px 8px rgba(5, 7, 10, 0.9); white-space: nowrap; pointer-events: none; transition: color var(--quick) ease; }
-.cw-mark svg { flex: none; width: 9px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+.cw-mark { position: absolute; z-index: 1; right: 16px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px 8px 10px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 999px; background: rgba(7, 9, 12, 0.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 12px/1.4 var(--mono); letter-spacing: 0.02em; color: #f4f7f9; white-space: nowrap; pointer-events: none; }
+.cw-mark svg { flex: none; width: 9px; height: 10px; fill: #a6d1dd; }
 .cw-mark i { font-style: normal; opacity: 0.6; }
 /* A film with its own words burned into that corner carries the mark at the top instead. */
-.cw-press.mark-top::after { inset: 0 0 auto auto; background: radial-gradient(farthest-side at 100% 0, rgba(5, 7, 10, 0.72), rgba(5, 7, 10, 0) 100%); }
-.cw-press.mark-top .cw-mark { top: 12px; bottom: auto; }
-.cw-press:hover .cw-mark, .cw-press:focus-visible .cw-mark { color: #fff; }
+.cw-press.mark-top .cw-mark { top: 14px; bottom: auto; }
+.cw-press:hover .cw-mark, .cw-press:focus-visible .cw-mark { border-color: rgba(166, 209, 221, 0.6); }
 .cw-press:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .cw-press > img, .cw-press > video, .cw-mark { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .cw-press > img, .cw-press > video { transition: none; } }
 
 /* ===== The header, one for every page (scripts/site_lib/page.py, top()): the name, five
    doors, Luau or C# where there is code, search, places outside, light or dark. It sits in
@@ -217,9 +215,7 @@ body.landing .top-in > .theme { visibility: hidden; }
 .play-box { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #05070a; }
 .play-go { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
 .play-go > video, .play-go > img { width: 100%; height: 100%; object-fit: cover; }
-.play .play-go .play-mark { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); padding: 14px 20px 14px 16px; border-radius: 999px; background: rgba(7, 9, 12, 0.62); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); color: #f4f7f9; text-shadow: none; font-size: 13px; gap: 10px; }
-.play .play-go .play-mark svg { fill: #a6d1dd; stroke: none; }
-.play .play-go:hover .play-mark, .play .play-go:focus-visible .play-mark { border-color: rgba(166, 209, 221, 0.6); }
+.play .play-go .play-mark { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); padding: 14px 20px 14px 16px; font-size: 13px; gap: 10px; }
 /* A game whose picture has its crosshair in the middle has its control low, off the aim. */
 .play.mark-low .play-mark { top: auto; bottom: 7%; transform: translate(-50%, 0); }
 .play-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity var(--open) var(--ease); }

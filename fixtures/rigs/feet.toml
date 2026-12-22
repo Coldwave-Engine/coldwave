@@ -1,0 +1,59 @@
+# Every walker's feet, each a `Foot`: put on the floor under it and held where it touched
+# down while the clips keep it there. `contact` is the height the foot's joint stands at
+# in its model, and a little.
+
+[mover_foot_1]
+Foot = { of = "mover", joint = "foot.l", contact = 0.08 }
+Parent = { of = "mover" }
+
+[mover_foot_2]
+Foot = { of = "mover", joint = "foot.r", contact = 0.08 }
+Parent = { of = "mover" }
+
+[tall_foot_1]
+Foot = { of = "tall", joint = "mixamorig:LeftFoot", contact = 0.1 }
+Parent = { of = "tall" }
+
+[tall_foot_2]
+Foot = { of = "tall", joint = "mixamorig:RightFoot", contact = 0.1 }
+Parent = { of = "tall" }
+
+[stout_foot_1]
+Foot = { of = "stout", joint = "foot_l", contact = 0.126 }
+Parent = { of = "stout" }
+
+[stout_foot_2]
+Foot = { of = "stout", joint = "foot_r", contact = 0.126 }
+Parent = { of = "stout" }
+
+[dog_foot_1]
+Foot = { of = "dog", joint = "foot_bl", contact = 0.04 }
+Parent = { of = "dog" }
+
+[dog_foot_2]
+Foot = { of = "dog", joint = "foot_br", contact = 0.04 }
+Parent = { of = "dog" }
+
+[dog_foot_3]
+Foot = { of = "dog", joint = "foot_fl", contact = 0.04 }
+Parent = { of = "dog" }
+
+[dog_foot_4]
+Foot = { of = "dog", joint = "foot_fr", contact = 0.04 }
+Parent = { of = "dog" }
+
+[pony_foot_1]
+Foot = { of = "pony", joint = "HindLeg.03.L", contact = 0.14 }
+Parent = { of = "pony" }
+
+[pony_foot_2]
+Foot = { of = "pony", joint = "HindLeg.03.R", contact = 0.14 }
+Parent = { of = "pony" }
+
+[pony_foot_3]
+Foot = { of = "pony", joint = "FrontLeg.03.L", contact = 0.14 }
+Parent = { of = "pony" }
+
+[pony_foot_4]
+Foot = { of = "pony", joint = "FrontLeg.03.R", contact = 0.14 }
+Parent = { of = "pony" }

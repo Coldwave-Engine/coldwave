@@ -127,6 +127,7 @@ pub(crate) struct Began {
     order: u32,
     sounds: usize,
     sound_id: u64,
+    haptics_off: bool,
     net: usize,
     renamed: usize,
     printed: Option<usize>,
@@ -144,6 +145,7 @@ impl Began {
             order: calls.order,
             sounds: calls.sounds.len(),
             sound_id: calls.sound_id,
+            haptics_off: calls.haptics_off.get(),
             net: calls.net_asked.len(),
             renamed: calls.renamed.len(),
             printed: calls.printed.as_ref().map(Vec::len),
@@ -160,6 +162,7 @@ impl Began {
         (calls.coming, calls.order) = (self.coming, self.order);
         calls.sounds.truncate(self.sounds);
         calls.sound_id = self.sound_id;
+        calls.haptics_off.set(self.haptics_off);
         calls.net_asked.truncate(self.net);
         calls.renamed.truncate(self.renamed);
         if let (Some(printed), Some(len)) = (&mut calls.printed, self.printed) {
@@ -192,7 +195,7 @@ impl Began {
 /// A step that ends any other way, a stop, a refusal or a panic, still writes what it
 /// printed.
 pub(crate) struct Printing {
-    outer: Option<Option<Vec<String>>>,
+    outer: Option<crate::prints::Lines>,
 }
 
 impl Printing {

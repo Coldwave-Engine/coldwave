@@ -81,7 +81,7 @@ coin has been picked up.
 | Driving it | `input.set`, `game.step`, `game.seek`, `game.time`, `game.reset` |
 | Changing it | `world.set`, `world.spawn`, `world.despawn`, `world.apply`, `script.reload`, `tuning.set` |
 | Seeing it | `frame.capture`, `frame.at` (what is drawn at a pixel, and how it is lit), `render.passes` |
-| Trying things | `game.snapshot`, `game.restore`, `game.try` (play a branch of input from a snapshot in one call), `game.playtest` (one report of a play on the recording) |
+| Trying things | `game.snapshot`, `game.restore`, `game.try` (play a branch of input from a snapshot in one call), `game.playtest` (whether the game can still be won: its [pilot](../../reference/playtest.md) plays it from the start) |
 | Explaining it | `blame.on`, `blame.value`, `blame.pixel`, `blame.input`, `events.since`, `log.since`, `profile.steps` |
 | Debugging scripts | `debug.attach`, `debug.breakpoints`, `debug.step`, `debug.stack`, `debug.evaluate` |
 | Changing files safely | `copy.make`, `change.test`, `copy.land`, `project.undo` |

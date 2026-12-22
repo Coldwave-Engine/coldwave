@@ -19,6 +19,7 @@ list, and no exception is written, without the maintainers.
 | `mlua` 0.12 | `frost_script` | Builds the Luau interpreter from source and gives it a safe Rust interface | Luau is a whole language, with a compiler and a virtual machine, and wrapping its C API safely is a project of its own |
 | `libm` 0.2 | `frost_script`, `frost_core` | `sin`, `cos`, `exp`, `pow` and their kin for scripts, and the sines of a 3D game's turns (`frost_core`'s `quat`), in plain Rust, so they give the same bits on every machine and in a browser | Fourteen functions that must each be right to the last bit over their whole range; this is the Rust port of a C library's, tested against it |
 | `winit` 0.30 | `frost_platform` | Opens a window and delivers its events on macOS, Windows, X11 and Wayland | Each of those four is its own event loop, key table and set of lifecycle rules; a window that behaves on all of them is a project of its own |
+| `objc2-ui-kit` 0.2, `objc2-foundation` 0.2 | `frost_platform` (iPhone only) | UIKit's feedback generators as Rust: the buzz of `haptic.play` (`src/ios.rs`) | The bindings `winit` is built on, at its versions, so a player's build gains no crate; written by hand the same five calls would be signatures of ours, with nothing to hold them to Apple's headers |
 | `objc2-metal` 0.3, `objc2-io-surface` 0.3, `objc2-core-foundation` 0.3 | `frost_gfx` (macOS, feature `shared`, which `frost_remote`'s `show` turns on) | Apple's Metal, IOSurface and Core Foundation calls as Rust: the pictures `frame.show` shares with an editor (`src/iosurface.rs`) | The first and last are the bindings `wgpu`'s Metal backend is built on, at its versions; `objc2-io-surface` (Zlib, Apache-2.0 or MIT; bindings generated from Apple's headers, needing only crates already built) is the one crate it adds to the build of `frost`, and none to a player's. Written by hand they would be foreign declarations and layouts of ours, each one `unsafe` |
 | `raw-window-handle` 0.6 | `frost_gfx`, `frost_platform` (web only) | The two traits by which a window hands its operating-system handle to a graphics library | It is the type `wgpu` and `winit` already agree on; a handle type of ours would rebuild it with `unsafe` on both sides |
 | `cc` 1 | `frost_assets` (build only, feature `basis`), `frost_gfx` (build only, feature `webgpu`), `frost_physics` (build only), `frost_render` (build only, feature `fonts`), `frost_audio` (build only, feature `ogg`) | Runs the Emscripten C compiler on `browser.c`, the WebGPU backend, and the target's C compiler on Box2D, on `ttf.c`, which holds stb_truetype, and on `ogg.c`, which holds stb_vorbis | Finding and driving a C compiler per host and target is what it is for; why the backend is C at all is argued at the top of `crates/frost_gfx/src/lib.rs` |
@@ -374,6 +375,12 @@ is not measured.
   container (arm64) with only `g++` added, so no X11 or Wayland development package is
   needed to build; the libraries are opened at run time. Not measured: Linux and Windows
   build time and size, CI, and whether a window opens on either.
+- **`objc2-ui-kit` and `objc2-foundation`**, named by `frost_platform` for an iPhone since
+  22 Dec 2026, at the 0.2.2 `winit` already brings there (MIT). `Cargo.lock` gains no
+  package. The features asked for beyond `winit`'s own are the three classes of haptic
+  feedback, `UIFeedbackGenerator`, `UIImpactFeedbackGenerator` and
+  `UINotificationFeedbackGenerator`; `NSThread` gives the proof that a call is on the main
+  thread.
 - **`winit`, patched for iOS 27**, 5 Dec 2026 (the maintainers have not yet said
   yes to it: see the issue). `[patch.crates-io]` in `Cargo.toml` takes `winit` from
   `https://github.com/molenick/winit` at commit `94d6a23c` of its branch

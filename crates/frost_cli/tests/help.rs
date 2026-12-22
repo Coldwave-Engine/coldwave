@@ -29,6 +29,15 @@ fn table() -> Vec<String> {
     verbs
 }
 
+/// The commands `frost help --all` lists: the word after each `frost` a line starts with.
+fn listed(help: &str) -> Vec<String> {
+    help.lines()
+        .filter_map(|line| line.strip_prefix("  frost ")?.split_whitespace().next())
+        .filter(|word| word.chars().all(|letter| letter.is_ascii_lowercase()))
+        .map(str::to_owned)
+        .collect()
+}
+
 #[test]
 fn every_command_says_what_it_takes_and_one_not_built_says_so() {
     let (help, status) = frost(&["help", "--all"]);
@@ -42,11 +51,7 @@ fn every_command_says_what_it_takes_and_one_not_built_says_so() {
         .split(", ")
         .map(str::to_owned)
         .collect();
-    let listed = help.lines().filter_map(|line| line.strip_prefix("  frost ")?.split_whitespace().next());
-    let mut verbs: Vec<String> = listed
-        .filter(|word| word.chars().all(|letter| letter.is_ascii_lowercase()))
-        .map(str::to_owned)
-        .collect();
+    let mut verbs = listed(&help);
     verbs.extend(table());
     verbs.sort();
     verbs.dedup();
@@ -74,7 +79,8 @@ fn every_command_says_what_it_takes_and_one_not_built_says_so() {
 }
 
 /// `frost`, `frost help` and `frost --help` are short: the commands a game is made with, in
-/// the order they are first used, then where every command is.
+/// the order they are first used, then the name of every other one this frost has (`film` was
+/// missing, and nothing said so), then where every command's lines are.
 #[test]
 fn the_first_help_is_short_and_starts_with_making_a_game() {
     let (short, status) = frost(&["--help"]);
@@ -92,6 +98,7 @@ fn the_first_help_is_short_and_starts_with_making_a_game() {
             "dev",
             "check",
             "test",
+            "playtest",
             "profile",
             "optimize",
             "prove",
@@ -105,7 +112,36 @@ fn the_first_help_is_short_and_starts_with_making_a_game() {
     assert!(short.ends_with(
         "Every command: `frost help --all`. One command: `frost help COMMAND` or `frost COMMAND --help`.\n"
     ));
-    assert!(!short.contains("budgets"), "a maintainer's tool is not the first thing a maker reads");
+    let (making, others) = short.split_once("\nAlso: ").expect(&short);
+    assert!(!making.contains("budgets"), "a maintainer's tool is not the first thing a maker reads");
+    let named: Vec<&str> = (making.split("frost ").skip(1))
+        .chain(others.split(',').map(str::trim_start))
+        .filter_map(|rest| rest.split(|letter: char| !letter.is_ascii_lowercase()).next())
+        .collect();
+    for verb in listed(&frost(&["help", "--all"]).0) {
+        let has = verb != "relay" || cfg!(feature = "relay");
+        assert_eq!(named.contains(&verb.as_str()), has, "frost --help and {verb}:\n{short}");
+    }
+}
+
+/// No download has the relay (`scripts/release` names what its `frost` is built with), and
+/// wherever the help tells of one it says so, as a `frost` without it does when asked for it.
+#[test]
+fn the_help_says_no_download_has_the_relay_and_none_has() {
+    let release = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release");
+    assert!(!std::fs::read_to_string(release).unwrap().contains("relay"), "a download has it: say so");
+    let help = frost(&["help", "--all"]).0.split_whitespace().collect::<Vec<_>>().join(" ");
+    for said in [
+        "The same through a relay (`frost relay`, which no download has yet)",
+        "Run a relay for games played over the internet. No download has it yet",
+    ] {
+        assert!(help.contains(said), "{said}");
+    }
+    if !cfg!(feature = "relay") {
+        let asked = Command::new(env!("CARGO_BIN_EXE_frost")).arg("relay").output().unwrap();
+        assert!(String::from_utf8_lossy(&asked.stderr).contains("no download has the relay yet"));
+        assert_eq!(asked.status.code(), Some(2));
+    }
 }
 
 /// `frost doctor` checks this machine and this `frost` and changes nothing: a line a check,

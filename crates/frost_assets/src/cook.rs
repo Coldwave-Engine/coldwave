@@ -56,7 +56,16 @@ pub fn cook_listed(
 ) -> Option<Result<Cooked, String>> {
     let importer = Importer::of(path)?;
     let wanted = match importer.name.as_str() {
-        "model" => crate::gltf::buffer_files(source),
+        // Its buffers, and what its rig file has the cook read (`rig/file.rs`).
+        "model" => match crate::rig::file::files(path, beside) {
+            Ok(files) => crate::gltf::buffer_files(source).into_iter().chain(files).collect(),
+            Err(reason) => return Some(Err(reason)),
+        },
+        // A shape names no file but what its rig file has the cook read.
+        "shape" => match crate::rig::file::files(path, beside) {
+            Ok(files) => files,
+            Err(reason) => return Some(Err(reason)),
+        },
         "atlas" => match crate::atlas::files(source, listed) {
             Ok(files) => files,
             Err(reason) => return Some(Err(reason)),
@@ -78,23 +87,13 @@ pub fn cook_listed(
             Err(reason) => return Some(Err(reason)),
         }
     }
-    let named: Vec<(String, String)> =
+    let mut named: Vec<(String, String)> =
         read.iter().map(|(uri, bytes)| (format!("file {uri}"), crate::sha256::sha256_known(bytes))).collect();
-    let mut settings: Vec<(&str, &str)> =
-        named.iter().map(|(name, hash)| (name.as_str(), hash.as_str())).collect();
-    // A model cooked with its plain pictures is another blob: a setting of its key. So is a
-    // picture or an atlas made into blocks, with how faithful they must be and the version
-    // of what makes them.
-    let (base, blocks) = in_blocks(profile);
-    let (base, plain) = plainly(base);
-    if plain {
-        settings.push(("pictures", "plain"));
+    // A shape's text gives its mesh no name, so the cooked mesh has the file's.
+    if importer.name == "shape" {
+        named.push(("name".to_owned(), crate::shape::mesh_name(path).to_owned()));
     }
-    let faithful = blocks.map(|faithful| format!("{BLOCKS_MADE} {}", faithful.name()));
-    if let Some(faithful) = &faithful {
-        settings.push(("blocks", faithful));
-    }
-    let key = Key::of(&importer, base, &settings, source, &[]);
+    let key = key_of(&importer, profile, &named, source);
     if let Some(blob) = cache.get(&key) {
         return Some(Ok(Cooked { importer: importer.name, key, blob, fresh: false }));
     }
@@ -102,11 +101,78 @@ pub fn cook_listed(
         let found = read.iter().find(|(name, _)| name == uri).map(|(_, bytes)| bytes.clone());
         found.ok_or_else(|| format!("it names the file \"{uri}\" beside it, which was not read"))
     };
-    let blob = make(&importer, source, profile, listed, &given);
+    let blob = make(&importer, (path, source), profile, listed, &given);
     Some(blob.and_then(|blob| {
         cache.put(&key, &blob).map_err(|error| format!("the cache could not keep it: {error}"))?;
         Ok(Cooked { importer: importer.name, key, blob, fresh: true })
     }))
+}
+
+/// The key of what `importer` makes of `source` for `profile`, with what else its blob holds
+/// (`named`): the hashes of the files it read beside it, and a shape's name.
+fn key_of(importer: &Importer, profile: &str, named: &[(String, String)], source: &[u8]) -> Key {
+    let mut settings: Vec<(&str, &str)> =
+        named.iter().map(|(name, hash)| (name.as_str(), hash.as_str())).collect();
+    // A model cooked with its plain pictures is another blob: a setting of its key. So is a
+    // picture or an atlas made into blocks, with how faithful they must be and the version
+    // of what makes them, and a picture cooked with its levels.
+    let (base, blocks) = in_blocks(profile);
+    let (base, plain) = plainly(base);
+    let (base, levels) = levelled(base);
+    if plain {
+        settings.push(("pictures", "plain"));
+    }
+    if let Some(colour) = levels {
+        settings.push(("levels", if colour { "colour" } else { "data" }));
+    }
+    let faithful = blocks.map(|faithful| format!("{BLOCKS_MADE} {}", faithful.name()));
+    if let Some(faithful) = &faithful {
+        settings.push(("blocks", faithful));
+    }
+    Key::of(importer, base, &settings, source, &[])
+}
+
+/// [`cook`] of a picture whose blob is read a part at a time: where the cache keeps it,
+/// cooked now when it was not there, and whether it was cooked now. The blob is never
+/// read here, so a picture of 85 MB costs its key alone when the cache has it. `None`
+/// when no importer takes the file.
+pub fn cook_kept(
+    cache: &Cache,
+    path: &str,
+    source: &[u8],
+    profile: &str,
+) -> Option<Result<(std::path::PathBuf, bool), String>> {
+    let importer = Importer::of(path)?;
+    let key = key_of(&importer, profile, &[], source);
+    if let Some(file) = cache.kept(&key) {
+        return Some(Ok((file, false)));
+    }
+    let nothing = |_: &str| Err("a picture names no other file".to_owned());
+    Some(make(&importer, (path, source), profile, &[], &nothing).and_then(|blob| {
+        cache.put(&key, &blob).map_err(|error| format!("the cache could not keep it: {error}"))?;
+        cache.kept(&key).map(|file| (file, true)).ok_or_else(|| "the cache could not keep it".to_owned())
+    }))
+}
+
+/// What a profile's name ends in when a model's picture beside it is to be cooked with its
+/// levels, as one inside a model is: a colour's, or data's (a normal map, a surface).
+const LEVELS: [&str; 2] = ["+levels=data", "+levels=colour"];
+
+/// `profile` for a picture cooked with every level (`texture.rs`, format 1), averaged as a
+/// `colour` or as data: what a game with a view ring draws a model's picture beside it
+/// from, a level at a time.
+pub fn profile_with_levels(profile: &str, colour: bool) -> String {
+    format!("{profile}{}", LEVELS[usize::from(colour)])
+}
+
+/// A profile's own name, and whether it asks for levels, of a colour or of data
+/// ([`profile_with_levels`]).
+fn levelled(profile: &str) -> (&str, Option<bool>) {
+    let colour = [false, true].into_iter().find(|colour| profile.ends_with(LEVELS[usize::from(*colour)]));
+    match colour {
+        Some(colour) => (&profile[..profile.len() - LEVELS[usize::from(colour)].len()], Some(colour)),
+        None => (profile, None),
+    }
 }
 
 /// What a profile's name ends in, before the [`crate::Faithful`]'s name, when a 2D picture or
@@ -147,26 +213,27 @@ fn plainly(profile: &str) -> (&str, bool) {
     profile.strip_suffix(PLAIN).map_or((profile, false), |base| (base, true))
 }
 
-/// What `importer` makes of `source` for `profile`.
+/// What `importer` makes of `source`, the file at `path`, for `profile`.
 fn make(
     importer: &Importer,
-    source: &[u8],
+    (path, source): (&str, &[u8]),
     profile: &str,
     listed: &[String],
     beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<u8>, String> {
     let (profile, blocks) = in_blocks(profile);
+    let (profile, levels) = levelled(profile);
     match importer.name.as_str() {
-        "image" => image(source, blocks),
+        "image" => image(source, blocks, levels),
         "atlas" => crate::atlas::cook(source, listed, beside)
             .and_then(|atlas| crate::Atlas::in_blocks(atlas, blocks)),
         "ground" => crate::ground::cook(source, beside, crate::texture::most_for(profile)),
         "scatter" => crate::scatter::cook(source, beside),
         "aseprite" => crate::aseprite::cook(source, blocks),
-        "model" => {
+        "model" | "shape" => {
             let (profile, plain) = plainly(profile);
             let (most, packed) = (crate::texture::most_for(profile), crate::texture::packed_for(profile));
-            crate::model::cook_as(source, (most, packed, plain), blocks, beside)
+            crate::model::cook_as((path, source), (most, packed, plain), blocks, beside)
         }
         other => Err(format!("its importer \"{other}\" has no cook function in this program")),
     }
@@ -192,17 +259,23 @@ pub fn cook_uncached_listed(
     listed: &[String],
 ) -> Option<Result<Vec<u8>, String>> {
     let importer = Importer::of(path)?;
-    Some(make(&importer, source, profile, listed, beside))
+    Some(make(&importer, (path, source), profile, listed, beside))
 }
 
 /// A PNG or a JPEG file as a 2D picture's [`Texture`]: the pixels the engine's reader
 /// gives, kept, the same for every profile; or, asked for in `blocks`, the KTX2 file of its
-/// blocks (VTEX format 3) where they are faithful to it. A KTX2 file is kept as it is.
-fn image(source: &[u8], blocks: Option<crate::Faithful>) -> Result<Vec<u8>, String> {
+/// blocks (VTEX format 3) where they are faithful to it; or, asked for with `levels`
+/// (a colour's or data's), level 0 and every level below it. A KTX2 file is kept as it is.
+fn image(source: &[u8], blocks: Option<crate::Faithful>, levels: Option<bool>) -> Result<Vec<u8>, String> {
     if crate::ktx2::is(source) {
         return Texture::ktx2_bytes(source, true, 0);
     }
     let (width, height, rgba) = crate::picture::decode(source)?;
+    // A model's picture with its levels, each the one before averaged as the cook averages
+    // one inside a model.
+    if let Some(colour) = levels {
+        return Ok(Texture::made(width, height, rgba, colour, 0).to_bytes());
+    }
     if let Some(faithful) = blocks {
         if let crate::blocks::Made::Blocks(file) = crate::blocks::make(width, height, &rgba, faithful)? {
             return Texture::ktx2_bytes(&file, true, 0);
@@ -241,6 +314,25 @@ mod tests {
         assert_eq!(cook(&cache, "main.luau", b"function step() end", "desktop"), None);
         let broken = cook(&cache, "art/b.png", b"GIF89a", "desktop").unwrap();
         assert_eq!(broken, Err("it is not a PNG file".to_owned()));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// A copied or renamed shape was answered with the first one's blob, name and all, by a
+    /// cache that had it, and with its own by an empty one.
+    #[test]
+    fn two_shapes_of_one_text_are_each_cooked_under_their_own_name_whatever_the_cache_has() {
+        let folder = frost_platform::test_folder().join(format!("frost_assets_named_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let cache = Cache::at(&folder);
+        let source = b"[bone.root]\nat = [0, 0, 0]\n[part.a]\nbox = [1, 1, 1]\n";
+        let none = |uri: &str| Err(format!("no file {uri}"));
+        for path in ["art/fox.shape.toml", "art/wolf.shape.toml", "more/fox.shape.toml"] {
+            let kept = cook(&cache, path, source, "desktop").unwrap().unwrap();
+            let alone = cook_uncached(path, source, "desktop", &none).unwrap().unwrap();
+            assert!(kept.blob == alone, "{path} is cooked to other bytes with a cache");
+            // One name is one blob, wherever the file is.
+            assert_eq!(kept.fresh, path != "more/fox.shape.toml", "{path}");
+        }
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

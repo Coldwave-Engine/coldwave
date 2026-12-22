@@ -1,0 +1,22 @@
+# The soft form of the low clouds over the alpine scene: morning, noon and sunset.
+space = "3d"
+scene = "soft.scene.toml"
+scripts = ["day.luau"]
+shots = [
+    { name = "soft-morning", step = 2 },
+    { name = "soft-noon", step = 3 },
+    { name = "soft-sunset", step = 4 },
+]
+replay = { steps = 5, checksum = "7770e9a6ef23da12", engine = "0.5.1 r626" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [5, 20],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000

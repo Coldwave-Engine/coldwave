@@ -67,6 +67,20 @@ fn ahead(world: vec3<f32>) -> f32 {
     return abs(dot(world - view.eye.xyz, normalize(towards)));
 }
 
+// How many metres behind the see-through surface at `world` the whole surface at its pixel
+// is, for a material's `fragment` to read: a water's depth, its foam where it meets the
+// shore. From the `distance` pass the graph draws for a game with a material that calls it
+// (whole surfaces alone: a see-through thing is not in it); a thousand kilometres where
+// nothing is behind, and 0 in a pass that reads no distance.
+fn behind(world: vec3<f32>) -> f32 {
+    let bits = ahead_bits(vec2<i32>(pixel));
+    if bits == 0xffffffffu {
+        return 0.0;
+    }
+    let far = bitcast<f32>(bits);
+    return select(1000000.0, max(far - ahead(world), 0.0), far < 1000000.0);
+}
+
 // How far ahead of the eye `world` is ([`ahead`]), as a pixel's four bytes: the float
 // itself, least byte first, so what reads it (`effects/ao.wgsl`, `outline.wgsl`) loses no
 // bit of it.
@@ -104,6 +118,7 @@ fn distance_of(corner: Corner) -> vec4<f32> {
     // module when a material that calls `fwidth` or `dpdx` is called under an `if`.
     thing = corner.own;
     uv2 = corner.uv2;
+    origin = corner.origin;
     let painted = vec4<f32>(linear(corner.color.rgb) * linear(picture.rgb), alpha);
     let covering = fragment(corner.world, normalize(corner.normal), corner.uv, painted, numbers()).a;
     let cover = select(1.0, covering, see) * corner.look.w;

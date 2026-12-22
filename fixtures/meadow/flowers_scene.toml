@@ -1,0 +1,25 @@
+# The meadow of scene.toml on art/flowers.ground.toml (its grass tinted from deep green to
+# yellow green in patches), its grass lit softly with the sun coming through the blades,
+# and four kinds of flowers in drifts some ten metres across: poppies, daisies, buttercups
+# and cornflowers, each its own colour and height.
+# The camera stands in the valley, south of the peak, looking north up the path at it.
+
+[camera]
+Transform = { x = -8, y = 7, z = 30, turn = { y = -20, x = -6 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 15, turn = 180, haze = 25, haze_far = 90 }
+
+[meadow]
+Transform = {}
+Ground = { file = "art/flowers.ground.toml" }
+Grass = { layers = "0 1", density = 120, tall = 0.5, far = 60, budget = 600000 }
+Blades = { soft = 0.7, through = 0.5 }
+Flowers = { colors = "0xd8362a 0xf4f1e4 0xf0c62e 0x6f86e8", shares = "3 4 4 1", talls = "0.75 0.6 0.55 0.7", drifts = "9 14 14 0", density = 60, size = 0.075 }
+
+[air]
+Wind = { turn = 60, strength = 5, gusts = 0.6 }
+
+[read]
+Weights = {}

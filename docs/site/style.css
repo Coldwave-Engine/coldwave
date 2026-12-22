@@ -392,15 +392,15 @@ figure.live.no-player .live-box::after { content: "This browser has neither WebG
    groups of cards, the lead and the films large, the rest small, and the filters over the
    groups after them. A card: its picture or film, its title, its line (what it shows that
    matters, whole), what to look at, its tags and a Credits control. Only a piece that is not
-   in 0.5 says so, a word of its own in the ice blue, never a filled pill. ===== */
+   in the release says so, a word of its own in the ice blue, never a filled pill. ===== */
 .sc-more { font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .sc-more:hover { color: var(--text); text-decoration-color: currentColor; }
 .sc-grid { list-style: none; margin: 0 0 48px; padding: 0; display: grid; gap: 40px 24px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sc-grid[hidden] { display: none; }
 body.wide article > ul.sc-grid { max-width: none; }
-.sc-small .play .play-go .play-mark { padding: 9px 13px 9px 11px; font-size: 11.5px; white-space: nowrap; }
 .sc-lead, .sc-large { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 32px; }
-.sc-first-wide > li:first-child { grid-column: 1 / -1; }
+/* the first of an odd number of cards has the row to itself, so every row is full */
+.sc-first-wide > li:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 .sc-small { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 20px; }
 .sc-item { margin: 0; min-width: 0; }
 .sc-media { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-panel); border: 1px solid var(--line); background: #05070a; }
@@ -414,6 +414,7 @@ article :is(.sc-lead, .sc-large) .sc-name { font-size: 19px; }
 .sc-line { margin: 0 0 8px; max-width: 60ch; color: var(--lede); font-size: 15px; line-height: 1.5; }
 .sc-lead .sc-line, .sc-large .sc-line { font-size: 16px; }
 .sc-small .sc-line { font-size: 14px; }
+.sc-small .cw-mark { right: 10px; bottom: 10px; gap: 7px; padding: 5px 9px 5px 8px; border-radius: 13px; font-size: 11px; white-space: normal; }
 .sc-play .sc-line { margin-top: 10px; }
 .sc-look { margin: 0 0 10px; max-width: 60ch; color: var(--lede); font-size: 14.5px; line-height: 1.5; }
 .sc-out { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--bg-2); font: 12.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
@@ -469,10 +470,9 @@ article :is(.sc-lead, .sc-large) .sc-name { font-size: 19px; }
    range input over both, so a drag, a tap and the arrow keys move it. */
 .cmp > img { object-fit: contain; }
 .cmp-before { clip-path: inset(0 calc(100% - var(--at, 50%)) 0 0); }
-.cmp-pixels > img { image-rendering: pixelated; }
 .cmp-line { position: absolute; top: 0; bottom: 0; left: var(--at, 50%); width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(5, 7, 10, 0.35); pointer-events: none; }
 .cmp-line::after { content: ""; position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 2px solid rgba(255, 255, 255, 0.9); border-radius: 50%; background: rgba(5, 7, 10, 0.55); }
-.cmp-word { position: absolute; top: 10px; z-index: 1; font: 500 11px/1.4 var(--mono); color: rgba(229, 233, 240, 0.85); text-shadow: 0 1px 8px rgba(5, 7, 10, 0.9); pointer-events: none; }
+.cmp-word { position: absolute; top: 10px; z-index: 1; padding: 3px 8px; border-radius: var(--r-control); background: rgba(5, 7, 10, 0.78); font: 500 11px/1.4 var(--mono); color: rgba(229, 233, 240, 0.85); pointer-events: none; }
 .cmp-was { left: 12px; }
 .cmp-now { right: 12px; }
 .cmp-range { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
@@ -517,13 +517,13 @@ article .sc-small .sc-name { margin-top: 12px; font-size: 15px; }
 .sc-inset figcaption { color: var(--muted); font-size: 13.5px; line-height: 1.45; }
 /* A split card: two films of one run under the compare's line; Play starts both. */
 .sc-split > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 1; }
-.sc-split-go { position: absolute; right: 10px; bottom: 10px; z-index: 3; padding: 7px 12px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: var(--r-control); background: rgba(5, 7, 10, 0.72); cursor: pointer; }
-.sc-split-go .cw-mark { position: static; color: rgba(229, 233, 240, 0.95); }
+.sc-split .cmp-word { top: auto; bottom: 10px; }
+.sc-split-go { position: absolute; right: 12px; bottom: 44px; z-index: 3; border-radius: 999px; background: none; }
+.sc-split-go .cw-mark { position: static; }
 .sc-split-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sc-split .cmp-word { padding: 3px 8px; border-radius: var(--r-control); background: rgba(5, 7, 10, 0.78); text-shadow: none; }
 .sc-split.playing .sc-split-go { display: none; }
 @media (prefers-reduced-motion: reduce) { .sc-media > video, .sc-item.sc-going, .sc-chip { transition: none; } }
-@media (max-width: 1100px) { .sc-grid, .sc-small { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-fold > li:nth-child(n+3) { display: none; } }
+@media (max-width: 1100px) { .sc-grid, .sc-small { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sc-three > li:first-child { grid-column: 1 / -1; } .sc-fold > li:nth-child(n+3) { display: none; } }
 @media (max-width: 860px) {
   .sc-filters { display: block; padding: 10px 0; }
   .sc-chips { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter) 10px; }
@@ -533,9 +533,7 @@ article .sc-small .sc-name { margin-top: 12px; font-size: 15px; }
 }
 @media (max-width: 759px) {
   .sc-grid, .sc-lead, .sc-large { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  .sc-small { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
   .sc-small .sc-line { font-size: 13.5px; }
-  .sc-small[data-group="templates"] { grid-template-columns: minmax(0, 1fr); }
   .sc-inset { grid-template-columns: 120px minmax(0, 1fr); }
   .sc-term pre { font-size: 12.5px; padding: 14px; }
 }

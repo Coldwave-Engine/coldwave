@@ -16,6 +16,13 @@ impl crate::Renderer {
         use frost_gfx::graph::MATERIALS;
         self.lods.cache = crate::lods::cache::Cache::default();
         self.materials = materials.iter().map(|material| material.name.clone()).collect();
+        // One with no `vertex` moves nothing; one with it as far as it says, or anywhere.
+        let moves = |material: &frost_gfx::graph::MaterialSpec| match (&material.vertex, material.reach) {
+            (None, _) => 0.0,
+            (Some(_), reach) if reach > 0.0 => reach,
+            (Some(_), _) => f32::INFINITY,
+        };
+        self.moves = materials.iter().map(moves).collect();
         let mut rows: Vec<Vec<String>> = materials.iter().map(|material| material.pictures.clone()).collect();
         rows.resize(MATERIALS, Vec::new());
         rows.extend(effects.iter().map(|effect| effect.pictures.clone()));

@@ -296,6 +296,9 @@ impl Runner {
             .map(|kind| match *kind {
                 PipelineKind::Meshes(format, depth, 0, shaded) => {
                     beside(&[crate::stage::GROUND, crate::stage::GROUND_PLAIN], &|material| {
+                        // One with pictures of its own reads no reflections.
+                        #[cfg(feature = "mirror")]
+                        let shaded = shaded.of(material, &graph.materials);
                         PipelineKind::Meshes(format, depth, material, shaded)
                     })
                 }

@@ -120,8 +120,14 @@ mod tests {
             times: vec![0.0, 0.5, 1.0],
             values: vec![0.0, 0.5, 0.0, 0.5, 0.6, 0.0, 1.0, 0.5, 0.0],
         };
-        let clip =
-            Clip { name: "walk".into(), seconds: 1.0, loops: true, channels: vec![channel], travel: None };
+        let clip = Clip {
+            name: "walk".into(),
+            seconds: 1.0,
+            loops: true,
+            channels: vec![channel],
+            travel: None,
+            pace: 1.0,
+        };
         Rig { nodes, clips: vec![clip], ..Default::default() }
     }
 

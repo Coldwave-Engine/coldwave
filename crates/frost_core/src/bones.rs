@@ -37,12 +37,48 @@ pub trait Skeleton: std::fmt::Debug + Send + Sync {
         let _ = (clip, time);
         None
     }
+
+    /// How much more ground a round of the model's clip `clip` covers than `[poses]` says
+    /// of that clip: other than 1 for a clip fitted to this model from a body with legs of
+    /// another length (a model's rig file), whose feet keep to the ground at that much more
+    /// speed.
+    fn pace(&self, clip: &str) -> f32 {
+        let _ = clip;
+        1.0
+    }
+
+    /// Whether any clip's [`Skeleton::pace`] is other than 1: a world with no such model
+    /// never asks for one.
+    fn paced(&self) -> bool {
+        false
+    }
+}
+
+/// The loaded models' skeletons by file, and whether any of them has a clip of a pace of
+/// its own ([`Skeleton::paced`]): a world with none asks no clip for its pace.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Skeletons {
+    of: std::collections::BTreeMap<String, std::sync::Arc<dyn Skeleton>>,
+    pub(crate) paced: bool,
 }
 
 impl World {
     /// Installs the immutable skeleton of a loaded model. This is file data, not state.
     pub fn set_skeleton(&mut self, file: &str, skeleton: std::sync::Arc<dyn Skeleton>) {
-        self.skeletons.insert(file.to_owned(), skeleton);
+        self.skeletons.of.insert(file.to_owned(), skeleton);
+        self.skeletons.paced = self.skeletons.of.values().any(|skeleton| skeleton.paced());
+    }
+
+    /// The [`Skeleton::pace`] of `clip` in the model `entity` is drawn as: 1 for a thing
+    /// with no such model.
+    pub(crate) fn pace_of(&self, entity: Entity, clip: &str) -> f32 {
+        let file = self.component("Mesh").and_then(|mesh| self.get(entity, mesh, "file").ok());
+        match file {
+            Some(Value::Str(file)) => {
+                self.skeletons.of.get(&file).map_or(1.0, |skeleton| skeleton.pace(clip))
+            }
+            _ => 1.0,
+        }
     }
 
     /// The joint in its model's coordinates, sampled from the live components.
@@ -58,7 +94,7 @@ impl World {
         let Value::Str(file) = self.get(entity, mesh, "file").map_err(|_| bad())? else {
             return Err(bad());
         };
-        self.skeletons.get(&file).ok_or_else(bad)?.joint(self, entity, name, written)
+        self.skeletons.of.get(&file).ok_or_else(bad)?.joint(self, entity, name, written)
     }
 
     /// [`World::joint`] before the feet are fitted ([`Skeleton::joint_unfitted`]).
@@ -68,7 +104,7 @@ impl World {
         let Value::Str(file) = self.get(entity, mesh, "file").map_err(|_| bad())? else {
             return Err(bad());
         };
-        let joint = self.skeletons.get(&file).ok_or_else(bad)?.joint_unfitted(self, entity, name)?;
+        let joint = self.skeletons.of.get(&file).ok_or_else(bad)?.joint_unfitted(self, entity, name)?;
         let owner = self.place(entity).ok_or("E0574: a joint's thing needs a Transform; give it one")?;
         Ok(owner.compose(&joint))
     }
@@ -77,7 +113,7 @@ impl World {
     pub fn travelled(&self, entity: Entity, clip: &str, time: f32) -> Option<[f32; 3]> {
         let mesh = self.component("Mesh")?;
         let Ok(Value::Str(file)) = self.get(entity, mesh, "file") else { return None };
-        self.skeletons.get(&file)?.travelled(clip, time)
+        self.skeletons.of.get(&file)?.travelled(clip, time)
     }
 
     /// A named joint's position, rotation and scale in the world, without drawing.

@@ -93,6 +93,16 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   it is, below 0 too: a shadow may take away what `fragment` lit. `frame.at` names such a pixel's light function as unread and gives
   no colour it did not work out.
 
+- **Masked leaves.** A masked material's picture is averaged into its smaller levels, so
+  what is cut out thins with distance, and a picture beside a `.gltf` has one level alone:
+  far leaves sparkle and go sparse. A glTF material with `"alphaMode": "MASK"` and
+  `"extras": {"coverage": true}` has its base colour picture's levels made to keep the
+  share of the picture its `alphaCutoff` lets through (each level's alpha scaled, whole
+  numbers, the same on every machine; inside the model or beside it), so a far crown is
+  as full as a near one. Asked for model by model; without it a model is cooked to the
+  bytes it always was. For a crown lit as one shape and not card by card, a material
+  bends `lit_normal` toward the way out of its middle and lets the sun through.
+
 ```toml
 # Optional frame graph. Omitted: all layers into `frame` in 2D; sky if present,
 # meshes, then layers in 3D. Named `targets`: `format` "rgba8" (default), "rgba16f"
@@ -127,7 +137,11 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 # `materials` (alone or with passes): `vertex`, `fragment` and/or `light` WGSL
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
 # things with a `Material` (see Sprites). One not compiling is refused at load,
-# file/line (E0456).
+# file/line (E0456). `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# point at most; a mesh it is drawn on is then left out of the picture and of each
+# shadow map it is that far out of, as every other mesh is. Left out, a mesh drawn with
+# a `vertex` is in every one, wherever it is (a `Scatter`'s cells are left out by their
+# models at rest): in a world of thousands, give it.
 # `bloom = { threshold = 0.85, strength = 1.5 }` (defaults; alone or with materials)
 # softens brightness above threshold (0..1), adding it strength times. Generated
 # passes `bright`, `soften`, `bloom` accept Pass numbers. All 2D blooms; in 3D,
@@ -162,7 +176,7 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 # tested against that frame's distances, and shows what it hits in place of the sky's
 # reflection, softer as it is rougher, fading at the screen's edges and where it misses
 # (off screen, behind what nothing shows): there the sky stays. Adds no pass or target. A
-# material with pictures of its own traces none.
+# material with pictures of its own traces none, nor a painted ground.
 # `baked = { spacing = 1, rays = 256, glows = 256, bounces = 3, from, to, moving = [] }` (3D): light
 # bounced round the still meshes (sun, lamps, sky, ambient, glowing materials), baked at
 # load into probes `spacing` metres apart (box `from`/`to` [x, y, z], else round the meshes)
@@ -197,7 +211,8 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 # are rougher (for near-mirrors, roughness up to about 0.1). Adds pass `mirrored` (the
 # meshes from the eye mirrored in the plane, one sample, no ao, no specks; what is under
 # the plane cut away) before the first meshes pass, targets `mirror` (`size`) and
-# `mirror_depth`. Only the plane facing up. frame.at names it unread.
+# `mirror_depth`. Only the plane facing up. A part drawn with a material with pictures of its
+# own shows none. frame.at names it unread.
 # `effects` (up to 8): `name = { file = "x.wgsl", reads = 1 }` (1 or 2). The file's
 # `fn effect(at: vec2<f32>, size: vec2<f32>, threshold: f32, strength: f32) -> vec4<f32>`
 # returns colour at pixel centre `at` in target `size` (pixels), in the target's encoding.

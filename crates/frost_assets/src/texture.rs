@@ -10,7 +10,9 @@
 //! format            u8: 1, RGBA with eight bits a channel; 2, level 0 as a PNG file;
 //!                   3, a KTX2 file, whose own levels are the picture's
 //! colour            u8: 1, a colour (sampled through an sRGB view); 0, data (linear)
-//! alpha             u8: 0, straight (not premultiplied)
+//! alpha             u8: 0, straight (not premultiplied); in format 2, above 0: the levels
+//!                   made on reading keep the share of pixels at or over this alpha
+//!                   that level 0 has ([`Texture::keep_coverage`])
 //! skipped           u8: 0; in format 3, how many of the file's largest levels are left out
 //!                   (width, height and levels are those of what is left)
 //! format 1:         each level, its width × height × 4 bytes, the top row first; a level
@@ -55,6 +57,40 @@ pub struct Texture {
     /// The levels after level 0, each half the one before, down to 1 by 1; none for a 2D
     /// picture.
     pub mips: Vec<Vec<u8>>,
+}
+
+/// What a cooked texture's header says of it ([`Texture::head`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Head {
+    /// Level 0's width in pixels.
+    pub width: u32,
+    /// Level 0's height in pixels.
+    pub height: u32,
+    /// How many levels it has.
+    pub levels: u32,
+    /// How it is kept: 1 its levels as RGBA bytes, 2 level 0 as a PNG file, 3 a KTX2 file.
+    pub format: u8,
+    /// Whether it is a colour rather than data.
+    pub colour: bool,
+}
+
+impl Head {
+    /// How many bytes a cooked texture's header is.
+    pub const BYTES: usize = HEADER;
+
+    /// Where `level` of a texture kept as its levels (format 1) lies in its bytes, so one
+    /// level is read with nothing else: None for one kept another way, or a level it has not.
+    pub fn level(&self, level: u32) -> Option<std::ops::Range<usize>> {
+        if self.format != 1 || level >= self.levels {
+            return None;
+        }
+        let bytes = |level| {
+            let (w, h) = level_size(self.width, self.height, level);
+            w as usize * h as usize * 4
+        };
+        let from = HEADER + (0..level).map(bytes).sum::<usize>();
+        Some(from..from + bytes(level))
+    }
 }
 
 /// Whether a model's pictures are cooked packed for `profile` (format 2, level 0 as a PNG
@@ -171,7 +207,49 @@ fn levels_below(width: u32, height: u32, rgba: &[u8], colour: bool) -> Vec<Vec<u
     mips
 }
 
+/// How many of `rgba`'s pixels have an alpha, times `scale` 64ths, at or over `cutoff`.
+fn covered(rgba: &[u8], scale: u32, cutoff: u8) -> u64 {
+    let over = |pixel: &[u8; 4]| u32::from(pixel[3]) * scale >= u32::from(cutoff) * 64;
+    rgba.as_chunks::<4>().0.iter().filter(|pixel| over(pixel)).count() as u64
+}
+
 impl Texture {
+    /// Makes its levels below level 0 again so that each keeps level 0's coverage: the share
+    /// of its pixels whose alpha is at or over `cutoff` (a masked material's, as a byte).
+    /// Averaging alpha thins what is cut out, so a tree's leaves go sparse and then vanish
+    /// as it goes away; here each level's alpha is multiplied by the least number of 64ths
+    /// (a quarter to sixteen times) that brings its share back to level 0's. Whole numbers
+    /// alone, so every machine makes the same bytes.
+    pub fn keep_coverage(&mut self, cutoff: u8) {
+        self.mips = levels_below(self.width, self.height, &self.rgba, self.colour);
+        let whole = (covered(&self.rgba, 64, cutoff), (self.rgba.len() / 4) as u64);
+        for level in &mut self.mips {
+            let pixels = (level.len() / 4) as u64;
+            // The least scale whose share is at least level 0's: the share only grows with it.
+            let (mut low, mut high) = (16u32, 1024u32);
+            while low < high {
+                let middle = (low + high) / 2;
+                if covered(level, middle, cutoff) * whole.1 >= whole.0 * pixels {
+                    high = middle;
+                } else {
+                    low = middle + 1;
+                }
+            }
+            for pixel in level.as_chunks_mut::<4>().0 {
+                pixel[3] = ((u32::from(pixel[3]) * low + 32) / 64).min(255) as u8;
+            }
+        }
+    }
+
+    /// [`Self::to_packed_bytes`] of a picture whose levels keep the coverage at `cutoff`
+    /// ([`Self::keep_coverage`]): what reads it makes them so again.
+    #[cfg(feature = "cook")]
+    pub fn to_packed_bytes_keeping(&self, cutoff: u8) -> Vec<u8> {
+        let mut bytes = self.to_packed_bytes();
+        bytes[22] = cutoff;
+        bytes
+    }
+
     /// A 2D picture's texture: level 0 alone, a colour.
     pub fn picture(width: u32, height: u32, rgba: Vec<u8>) -> Self {
         Self { width, height, rgba, colour: true, mips: Vec::new() }
@@ -239,6 +317,23 @@ impl Texture {
         None
     }
 
+    /// What a cooked texture's header says of it, read from its first bytes alone
+    /// ([`Head::BYTES`] of them): None for bytes that are not one this engine reads.
+    pub fn head(bytes: &[u8]) -> Option<Head> {
+        let header = bytes.get(..HEADER).filter(|header| &header[..4] == MAGIC)?;
+        let word =
+            |at: usize| u32::from_le_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]]);
+        let (width, height, levels) = (word(8), word(12), word(16));
+        let known = word(4) == VERSION && (1..=3).contains(&header[20]) && width > 0 && height > 0;
+        (known && (1..=self::levels(width, height)).contains(&levels)).then_some(Head {
+            width,
+            height,
+            levels,
+            format: header[20],
+            colour: header[21] == 1,
+        })
+    }
+
     /// Level 0's width and height, read from a cooked texture's header alone: `None` for
     /// bytes that are not one.
     pub fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
@@ -302,13 +397,22 @@ impl Texture {
             return Ok(Self { width, height, rgba, colour: header[21] == 1, mips: made.levels });
         }
         let chain = count == 1 || count == levels(width, height);
-        if version != VERSION || !(1..=2).contains(&header[20]) || header[21] > 1 || header[22] != 0 || !chain
+        let kept = header[22];
+        if version != VERSION
+            || !(1..=2).contains(&header[20])
+            || header[21] > 1
+            || (kept != 0 && header[20] != 2)
+            || !chain
         {
             return Err(format!("it is a texture of version {version} or a form this engine does not read"));
         }
         let colour = header[21] == 1;
         if header[20] == 2 {
-            return Self::unpacked(&bytes[HEADER..], (width, height), count, colour);
+            let mut texture = Self::unpacked(&bytes[HEADER..], (width, height), count, colour)?;
+            if kept != 0 && count > 1 {
+                texture.keep_coverage(kept);
+            }
+            return Ok(texture);
         }
         let mut at = HEADER;
         let mut parts = Vec::new();
@@ -425,6 +529,37 @@ mod tests {
     }
 
     #[cfg(feature = "cook")]
+    #[test]
+    fn levels_that_keep_coverage_let_through_the_share_level_0_does_where_averaged_ones_thin() {
+        // Thin leaves: one column in four is there, the rest cut away.
+        let side = 64u32;
+        let rgba: Vec<u8> = (0..side * side)
+            .flat_map(|at| [40, 120, 30, if (at % side).is_multiple_of(4) { 255 } else { 0 }])
+            .collect();
+        let share = |level: &[u8]| covered(level, 64, 128) as f64 / (level.len() / 4) as f64;
+        let plain = Texture::made(side, side, rgba.clone(), true, 0);
+        assert!(
+            plain.mips[1..].iter().all(|level| share(level) == 0.0),
+            "averaged, a quarter is under a half"
+        );
+        let mut kept = plain.clone();
+        kept.keep_coverage(128);
+        assert_eq!((kept.rgba == plain.rgba, kept.mips.len()), (true, plain.mips.len()));
+        for (level, colours) in kept.mips.iter().zip(&plain.mips) {
+            assert!(share(level) >= 0.25, "a level's share is level 0's at least: {}", share(level));
+            let same = level.as_chunks::<4>().0.iter().zip(colours.as_chunks::<4>().0);
+            assert!(same.into_iter().all(|(a, b)| a[..3] == b[..3]), "only alpha is changed");
+        }
+        // A packed picture says its cutoff, and reading it makes the same levels again.
+        let packed = kept.to_packed_bytes_keeping(128);
+        assert_eq!((packed[22], Texture::from_bytes(&packed)), (128, Ok(kept)));
+        assert_eq!(
+            Texture::from_bytes(&plain.to_packed_bytes()),
+            Ok(plain),
+            "and one that says none is as it was"
+        );
+    }
+
     #[test]
     fn a_packed_texture_reads_back_with_the_levels_the_cook_writes_byte_for_byte() {
         // A picture with see-through pixels and a gradient, odd in one side.

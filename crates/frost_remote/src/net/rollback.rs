@@ -578,7 +578,8 @@ fn same(one: &SoundRequest, other: &SoundRequest) -> bool {
         (SoundRequest::Loop { id, name, .. }, SoundRequest::Loop { id: other, name: other_name, .. }) => {
             id == other && name == other_name
         }
-        (SoundRequest::SetLoop { .. }, SoundRequest::SetLoop { .. }) => one == other,
+        (SoundRequest::SetLoop { .. }, SoundRequest::SetLoop { .. })
+        | (SoundRequest::Haptic(_), SoundRequest::Haptic(_)) => one == other,
         (SoundRequest::StopLoop(id), SoundRequest::StopLoop(other)) => id == other,
         _ => std::mem::discriminant(one) == std::mem::discriminant(other),
     }

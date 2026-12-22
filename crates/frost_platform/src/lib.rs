@@ -78,8 +78,9 @@
 //!
 //! Exporting functions and handing the canvas to the graphics crate need `unsafe`, which
 //! the workspace forbids. This crate carries the workspace's lint table with `unsafe_code`
-//! lowered from `forbid` to `deny`, and two files, `web.rs` and `android.rs`, allow it. A test in `frost_cli`
-//! fails if any other file contains `unsafe`.
+//! lowered from `forbid` to `deny`, and three files, `web.rs`, `android.rs` and `ios.rs`
+//! (an iPhone's haptics), allow it. A test in `frost_cli` fails if any other file contains
+//! `unsafe`.
 //!
 //! # Keys
 //!
@@ -137,6 +138,8 @@ mod apk;
 mod desktop;
 mod error;
 mod files;
+#[cfg(target_os = "ios")]
+mod ios;
 mod keys;
 #[cfg(any(target_os = "android", test))]
 mod life;
@@ -245,6 +248,21 @@ fn in_documents(home: Option<&std::path::Path>, said: &str) -> std::path::PathBu
         (Some(home), true) => home.join("Documents/pictures").join(said),
         _ => std::path::PathBuf::from(said),
     }
+}
+
+/// One buzz in the player's hand. In an app, by the phone's own word for each kind: as
+/// strong as the person knows it from other apps, and nothing where they turned haptics off
+/// in the system. In a browser a short vibration of the page's own lengths, and nothing where
+/// it has none or nobody has touched the page yet. Nothing on a desktop.
+pub fn haptic(kind: frost_core::Haptic) {
+    #[cfg(target_os = "ios")]
+    ios::haptic(kind);
+    #[cfg(target_os = "android")]
+    android::haptic(kind);
+    #[cfg(target_os = "emscripten")]
+    web::haptic(kind);
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "emscripten")))]
+    let _ = kind;
 }
 
 /// The program's arguments after its own name. On Android, where an app is started with

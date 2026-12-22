@@ -1,0 +1,226 @@
+# A rover, 1.9 m long, facing +z: a hollow cabin with its windows cut out, a tray, a frame
+# on struts, and four wheels, each on a bone of its own so a script turns it (`Bone`).
+detail = 0.012
+triangles = 7000
+
+[material.paint]
+color = 0xe2a52a
+rough = 0.5
+
+[material.frame]
+color = 0x444a53
+metal = 0.5
+rough = 0.55
+
+[material.rubber]
+color = 0x26272b
+rough = 0.95
+
+[material.steel]
+color = 0xc2c6cc
+metal = 0.7
+rough = 0.3
+
+[material.lamp]
+color = 0xfff0c0
+glow = 1.5
+
+[bone.body]
+at = [0, 0.45, 0]
+[bone."wheel_front.l"]
+at = [0.52, 0.24, 0.58]
+parent = "body"
+mirror = "x"
+[bone."wheel_rear.l"]
+at = [0.52, 0.24, -0.58]
+parent = "body"
+mirror = "x"
+
+[socket.hitch]
+at = [0, 0.42, -0.98]
+bone = "body"
+
+# The frame: two rails, cross members, axles on struts, bumpers.
+[part.rail]
+box = [0.08, 0.1, 1.7]
+at = [0.26, 0.42, 0]
+round = 0.015
+mirror = "x"
+material = "frame"
+
+[part.member]
+box = [0.6, 0.06, 0.08]
+at = [0, 0.42, -0.75]
+repeat = { count = 4, step = [0, 0, 0.5] }
+material = "frame"
+
+[part.axle]
+cylinder = [0.03, 0.96]
+at = [0, 0.24, 0.58]
+turn = [0, 0, 90]
+mirror = "z"
+material = "steel"
+
+[part.strut]
+tube = [[0.26, 0.42, 0.42], [0.36, 0.24, 0.58], [0.26, 0.42, 0.74]]
+radius = 0.022
+mirror = "xz"
+material = "frame"
+
+[part.bumper]
+box = [1.0, 0.1, 0.07]
+at = [0, 0.40, 0.90]
+round = 0.025
+mirror = "z"
+material = "frame"
+
+# The cabin: a shell, its windscreen leaning back, windows cut through, a visor.
+[part.cabin]
+box = [0.86, 0.62, 0.74]
+at = [0, 0.80, 0.30]
+round = 0.06
+shell = 0.035
+taper = 0.86
+material = "paint"
+
+[part.windscreen]
+box = [0.66, 0.26, 0.3]
+at = [0, 0.90, 0.66]
+round = 0.03
+op = "cut"
+in = "cabin"
+
+[part.window]
+box = [1.0, 0.24, 0.42]
+at = [0, 0.90, 0.30]
+round = 0.03
+op = "cut"
+in = "cabin"
+
+[part.rear_window]
+box = [0.5, 0.2, 0.3]
+at = [0, 0.90, -0.06]
+round = 0.03
+op = "cut"
+in = "cabin"
+
+[part.seat]
+box = [0.6, 0.34, 0.12]
+at = [0, 0.68, 0.12]
+round = 0.03
+turn = [-8, 0, 0]
+material = "rubber"
+
+[part.hood]
+box = [0.8, 0.2, 0.3]
+at = [0, 0.57, 0.74]
+round = 0.04
+material = "paint"
+
+[part.grille]
+box = [0.44, 0.02, 0.06]
+at = [0, 0.53, 0.89]
+repeat = { count = 3, step = [0, 0.04, 0] }
+op = "cut"
+in = "hood"
+material = "frame"
+
+[part.lamp]
+sphere = [0.05, 0.05, 0.03]
+at = [0.3, 0.58, 0.885]
+mirror = "x"
+material = "lamp"
+
+# The tray: a box with its inside cut away, three panels pressed into each side.
+[part.tray]
+box = [0.9, 0.28, 0.84]
+at = [0, 0.61, -0.52]
+round = 0.02
+material = "paint"
+
+[part.tray_inside]
+box = [0.8, 0.3, 0.74]
+at = [0, 0.67, -0.52]
+op = "cut"
+in = "tray"
+
+[part.panel]
+box = [0.05, 0.12, 0.18]
+at = [0.46, 0.62, -0.77]
+mirror = "x"
+repeat = { count = 3, step = [0, 0, 0.25] }
+op = "cut"
+in = "tray"
+
+[part.rollbar]
+tube = [[0.38, 0.5, -0.12], [0.38, 1.04, -0.12], [-0.38, 1.04, -0.12], [-0.38, 0.5, -0.12]]
+radius = 0.025
+material = "frame"
+
+# The wheels: a tyre with its tread cut, a rim, a hub with five nuts. The right ones are
+# the left ones across x, each on its own bone.
+[part.tyre_front]
+cylinder = [0.24, 0.17]
+at = [0.52, 0.24, 0.58]
+turn = [0, 0, 90]
+round = 0.045
+mirror = "x"
+material = "rubber"
+bone = "wheel_front.l"
+
+[part.tread_front]
+box = [0.2, 0.05, 0.035]
+at = [0.52, 0.48, 0.58]
+repeat = { count = 14, around = "x", centre = [0.52, 0.24, 0.58] }
+op = "cut"
+in = "tyre_front"
+
+[part.rim_front]
+cylinder = [0.14, 0.19]
+at = [0.52, 0.24, 0.58]
+turn = [0, 0, 90]
+round = 0.02
+mirror = "x"
+material = "steel"
+bone = "wheel_front.l"
+
+[part.nut_front]
+sphere = 0.02
+at = [0.615, 0.32, 0.58]
+repeat = { count = 5, around = "x", centre = [0.52, 0.24, 0.58] }
+mirror = "x"
+material = "frame"
+bone = "wheel_front.l"
+
+[part.tyre_rear]
+cylinder = [0.24, 0.17]
+at = [0.52, 0.24, -0.58]
+turn = [0, 0, 90]
+round = 0.045
+mirror = "x"
+material = "rubber"
+bone = "wheel_rear.l"
+
+[part.tread_rear]
+box = [0.2, 0.05, 0.035]
+at = [0.52, 0.48, -0.58]
+repeat = { count = 14, around = "x", centre = [0.52, 0.24, -0.58] }
+op = "cut"
+in = "tyre_rear"
+
+[part.rim_rear]
+cylinder = [0.14, 0.19]
+at = [0.52, 0.24, -0.58]
+turn = [0, 0, 90]
+round = 0.02
+mirror = "x"
+material = "steel"
+bone = "wheel_rear.l"
+
+[part.nut_rear]
+sphere = 0.02
+at = [0.615, 0.32, -0.58]
+repeat = { count = 5, around = "x", centre = [0.52, 0.24, -0.58] }
+mirror = "x"
+material = "frame"
+bone = "wheel_rear.l"

@@ -315,6 +315,36 @@ fn incremental_build_matches_settled_build_and_held_frames_do_no_work() {
     let rebuilt = fresh.frame_lighting(&world, camera).unwrap().atmosphere.unwrap();
     assert_eq!(settled, rebuilt, "capture is independent of live cache history");
 }
+/// `Sky.air` is that many times the air between the eye and a thing: 4 km at `air = 8` lets
+/// through what 4 km of air lets through, eight times over, and `air = 1` is the sky as it
+/// was, every texel.
+#[test]
+fn air_thickens_the_haze_between_the_eye_and_a_thing_and_one_is_the_sky_as_it_was() {
+    let lit = |air: Option<f32>| {
+        let mut world = World::new();
+        let mut renderer = crate::Renderer::in_space(&mut world, false, Space::Three).unwrap();
+        let id = world.component("Sky").unwrap();
+        let e = world.spawn();
+        world.insert(e, id).unwrap();
+        world.set(e, id, "look", Value::Str("clear".into())).unwrap();
+        if let Some(air) = air {
+            world.set(e, id, "air", Value::F32(air)).unwrap();
+        }
+        renderer.frame_lighting(&world, Camera::pixels(640.0, 360.0)).unwrap().atmosphere.unwrap()
+    };
+    let (plain, one, thick) = (lit(None), lit(Some(1.0)), lit(Some(8.0)));
+    assert_eq!(plain.texels, one.texels);
+    // Up a slope, clear of the rows that end at the ground just below the horizon.
+    let far = [0.0, 1200.0, -3800.0];
+    let (through, less) = (plain.transmission(far), thick.transmission(far));
+    for c in 0..3 {
+        let expected = f64::from(through[c]).powf(8.0) as f32;
+        // Between the table's 64 distances and 32 heights its texels are mixed in a line.
+        assert!((less[c] - expected).abs() < 0.02, "{c}: {} against {expected}", less[c]);
+        assert!(less[c] < through[c] - 0.05, "4 km is in haze: {less:?} against {through:?}");
+    }
+    assert!(less[2] < less[0], "blue is scattered out first: {less:?}");
+}
 #[test]
 fn aerial_ground_limit_and_true_solar_diameter_are_resolved() {
     let mut world = World::new();
@@ -374,6 +404,11 @@ fn paused_weather_edits_update_uniforms_without_rebuilding_the_environment() {
     assert!(first.same_texture(&next));
     assert_eq!(next.weather[1][0], 0.8);
     assert!(renderer.atmosphere.pending.is_none());
+    // The form of the low clouds is live too: 1 the slab, 2 the soft form.
+    assert_eq!(next.weather[0][3], 1.0);
+    world.set(e, id, "clouds", Value::Str("soft".into())).unwrap();
+    let soft = renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap();
+    assert_eq!(soft.weather[0][3], 2.0);
 }
 
 #[test]
@@ -469,4 +504,46 @@ fn a_pictured_sky_is_seen_from_a_finer_square_and_lit_from_the_same_64() {
     assert_eq!((bytes(&coarse), bytes(&fine)), (480 * 256 * 16, 512 * 704 * 16));
     // No picture, no square: the atlas every sky had.
     assert_eq!(frost_gfx::SkyData::default().size(), frost_gfx::SKY_SIZE);
+}
+
+/// The soft form of the low clouds against the slab, on the same sky: how much of what is
+/// behind a cloud is hidden, across 90 degrees of sky a twentieth of a degree at a time
+/// (a fragment of a picture 1080 tall, about), at three heights above the horizon.
+#[test]
+fn a_soft_cloud_s_rim_thins_out_where_the_slab_s_is_a_step() {
+    let mut world = World::new();
+    let mut renderer = crate::Renderer::in_space(&mut world, false, Space::Three).unwrap();
+    let id = world.component("Sky").unwrap();
+    let e = world.spawn();
+    world.insert(e, id).unwrap();
+    world.set(e, id, "look", Value::Str("alpine".into())).unwrap();
+    world.set(e, id, "cloud_coverage", Value::F32(0.5)).unwrap();
+    world.set(e, id, "cirrus_coverage", Value::F32(0.0)).unwrap();
+    let camera = Camera::pixels(1920.0, 1080.0);
+    let mut steepest = |form: &str| {
+        world.set(e, id, "clouds", Value::Str(form.into())).unwrap();
+        renderer.settle_sky(&world, camera);
+        let data = renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap();
+        let (mut most, mut covered): (f32, usize) = (0.0, 0);
+        for lift in [0.2f32, 0.4, 0.7] {
+            let flat = (1.0 - lift * lift).sqrt();
+            let mut before = None;
+            for i in 0..1800 {
+                let turn = (i as f32 * 0.05).to_radians();
+                let dir = [turn.sin() * flat, lift, -turn.cos() * flat];
+                let hidden = 1.0 - (data.clouds(dir, [1.0; 3])[0] - data.clouds(dir, [0.0; 3])[0]);
+                covered += usize::from(hidden > 0.5);
+                most = most.max(before.map_or(0.0, |b: f32| (hidden - b).abs()));
+                before = Some(hidden);
+            }
+        }
+        (most, covered)
+    };
+    let (soft, soft_covered) = steepest("soft");
+    let (slab, slab_covered) = steepest("");
+    assert!(soft_covered > 540 && slab_covered > 540, "clouds in a tenth of the sky at least");
+    // Measured: the soft form's steepest rim hides 0.205 more from one fragment to the
+    // next, the slab's 0.377 (and the slab is in four flat layers besides).
+    assert!(soft < 0.25, "the soft form's steepest rim takes four fragments and more: {soft}");
+    assert!(slab > soft * 1.5, "the slab's is half as steep again: {slab}, the soft form's {soft}");
 }

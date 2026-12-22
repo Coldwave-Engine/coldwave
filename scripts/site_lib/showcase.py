@@ -1,13 +1,13 @@
 """The Showcase's cards, made from docs/site/showcase.toml, the one table behind them: each
 group's cards (`@@showcase:GROUP@@`: a line that counts which run live and which are films,
-then the richest films, the lead and more films large, the rest small), the
-filters with their counts (`@@showcase:filters@@`, which sort the groups placed after
-them), and the same items as lines of the page's Markdown twin.
+then the cards, as large as `GROUPS` says), the filters with their counts
+(`@@showcase:filters@@`, which sort the groups placed after them), and the same items as lines of the page's Markdown twin.
 
 A card is a picture or a film's poster, then its title, its line (what it shows that
 matters, whole), what to look at (a large card), its tags and a "Credits" control where it
-has one. Every piece is in Coldwave 0.5 but one marked `status = "dev"`, whose card says
-"Not in 0.5". What it does when
+has one. Every piece is in the release the site is built with (the fact
+`engine.version`, which the table's own words name as `{{facts:engine.version}}`) but one
+marked `status = "dev"`, whose card says "Not in" and that version. What it does when
 pressed is what the site already does: a film opens in the player (reel.js), a picture in
 the lightbox (lightbox.js), a game plays in the page (the one play component, play.js); a
 compare is a slider over two pictures (showcase.js). Nothing but a poster is fetched before
@@ -17,21 +17,22 @@ shown and the filters are not, so the page is the whole list.
 import posixpath
 import tomllib
 
-from . import page as template
+from . import facts as factsheet, page as template
 
 KIND = {"play": "playable", "link": "playable", "film": "film", "picture": "picture", "compare": "picture",
         "terminal": "picture", "split": "film"}
-# A piece that uses work not on main says so; every other one is in 0.5 and says nothing.
-NOT_IN = "Not in 0.5"
+# A piece that uses work not in the release says so; every other one is in it and says nothing.
+NOT_IN = "Not in {{facts:engine.version}}"
 LABEL = {"2d": "2D", "3d": "3D", "interface": "Interface", "luau": "Luau", "csharp": "C#"}
 PLAY = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>'
 NEW = "media/showcase/new"
 # The groups, in the page's order: how large their cards are, and which the filters sort.
-GROUPS = {"places": "sc-large sc-first-wide", "draws": "sc-large sc-first-wide", "lead": "sc-lead", "films": "sc-large", "scenes": "sc-small",
-          "games": "sc-small", "templates": "sc-small", "interface": "sc-small", "compare": "sc-small"}
-FILTERED = ("scenes", "games", "templates", "interface", "compare")
-# The small groups show their first row until "Show all" is pressed (showcase.js), or a
-# filter or a search is on; without script every card is shown.
+GROUPS = {"places": "sc-large sc-first-wide", "text": "sc-large sc-first-wide", "earlier": "sc-large sc-first-wide",
+          "draws": "sc-large sc-first-wide", "lead": "sc-lead sc-first-wide", "games": "sc-large", "templates": "sc-small",
+          "interface": "sc-three"}
+FILTERED = ("games", "templates", "interface")
+# A small group shows its first row until "Show all" is pressed (showcase.js), or a filter or
+# a search is on; without script every card is shown.
 # The most one file of the published site may be (its host's limit), and how long the
 # engine's splash that opens every film lasts: a film card's poster and clip start after it.
 MOST, SPLASH = 25_000_000, 1.5
@@ -39,7 +40,10 @@ MOST, SPLASH = 25_000_000, 1.5
 
 def data(site):
     if not hasattr(site, "_showcase"):
-        table = tomllib.loads((site.root / "docs/site/showcase.toml").read_text())
+        # The release is named once, by the fact, in the table's words and in NOT_IN.
+        fill = lambda text: factsheet.fill(text, site.facts, site.problems, "docs/site/showcase.toml", site.facts_used)
+        table = tomllib.loads(fill((site.root / "docs/site/showcase.toml").read_text()))
+        table["not_in"] = fill(NOT_IN)
         shown = site.config.get("games", [])
         table["item"] = [i for i in table["item"] if not i.get("game") or i["game"] in shown]
         site._showcase = table
@@ -55,8 +59,6 @@ def media_of(item):
             m.update(poster=f"{stem}.webp", clip=f"{stem}.mp4", watch=f"{stem}-720p.mp4")
             if make.get("full"):
                 m.update(clip=f"{stem}-whole.mp4", phone=f"{stem}-whole.mp4", watch=f"{stem}-1080p.mp4")
-            if make.get("loop"):
-                m["loop"] = f"{stem}-loop.mp4"
         elif kind == "compare":
             m["pairs"] = [[f"{stem}-{n}-before.webp", f"{stem}-{n}-after.webp", label]
                           for n, (_, _, label) in enumerate(make["pairs"], 1)]
@@ -125,7 +127,7 @@ class Cards:
         control. A small card shows its title, its line and its tags; what to look at, the
         note and the credit are behind its own "More"."""
         esc = template.esc
-        chips = [f'<span class="sc-tag sc-not-in">{NOT_IN}</span>'] if item.get("status") == "dev" else []
+        chips = [f'<span class="sc-tag sc-not-in">{data(self.site)["not_in"]}</span>'] if item.get("status") == "dev" else []
         chips += [f'<span class="sc-tag">{LABEL[t]}</span>' for t in item.get("tags", [])]
         if item.get("lang"):
             chips.append(f'<span class="sc-tag">{LABEL[item["lang"]]}</span>')
@@ -157,8 +159,7 @@ class Cards:
                 self.site.problems.append(f"docs/site/showcase.toml: {item['id']}'s clip or poster starts before the engine's splash has gone ({SPLASH} s)")
             watch, _ = self.file(m["watch"])
             poster, _ = self.file(m["poster"])
-            extra = f' data-webm="{self.file(m["webm"])[0]}"' if m.get("webm") else ""
-            extra += f' data-clip="{self.file(m["clip"])[0]}"' if m.get("clip") else ""
+            extra = f' data-clip="{self.file(m["clip"])[0]}"' if m.get("clip") else ""
             extra += f' data-phone="{self.file(m["phone"])[0]}"' if m.get("phone") else ""
             top = " mark-top" if item.get("mark_top") else ""
             return (f'<button type="button" class="cw-press sc-media{top}" data-reel data-href="{watch}" data-poster="{poster}"'
@@ -216,8 +217,7 @@ class Cards:
         # A compare: the after picture, the before one over it cut at the slider; a range
         # input is the slider, so a drag, a tap and the arrow keys move it by themselves.
         (before, after, label), rest = m["pairs"][0], m["pairs"][1:]
-        pixels = " cmp-pixels" if item.get("pixels") else ""
-        out = (f'<div class="sc-media cmp{pixels}" style="--at: 50%">'
+        out = (f'<div class="sc-media cmp" style="--at: 50%">'
                f'{self.img(after, item["alt"] + ", after", "cmp-after")}'
                f'{self.img(before, item["alt"] + ", before", "cmp-before")}'
                f'<span class="cmp-word cmp-was" aria-hidden="true">Before</span><span class="cmp-word cmp-now" aria-hidden="true">After</span>'
@@ -235,7 +235,7 @@ class Cards:
     def card(self, item, anchor=True):
         small = GROUPS[item["group"]] == "sc-small"
         if item["kind"] == "play":
-            body = self.site.play_figure(item["play"], "../" * self.p.url.count("/"), self.where) + self.say(item, small)
+            body = self.site.play_figure(item["play"], "../" * self.p.url.count("/"), self.where, small) + self.say(item, small)
         else:
             body = self.media(item) + self.say(item, small)
         cls = "sc-item" + (" sc-card" if item["kind"] == "picture" else "") + (" sc-play" if item["kind"] == "play" else "")
@@ -294,7 +294,7 @@ def text(site, which):
         if i["kind"] == "play":
             d = next(d for d in site.config["demo"] if d["name"] == i["play"])
             title, line = d["title"], d["say"] + f" (Played in the page at /{d['path']}/.)"
-        what = ([NOT_IN] if i.get("status") == "dev" else []) + [LABEL[t] for t in i.get("tags", [])] + ([LABEL[i["lang"]]] if i.get("lang") else [])
+        what = ([data(site)["not_in"]] if i.get("status") == "dev" else []) + [LABEL[t] for t in i.get("tags", [])] + ([LABEL[i["lang"]]] if i.get("lang") else [])
         note = f" {i['note']}" if i.get("note") else ""
         look = f" {i['look']}" if i.get("look") else ""
         said = f" It prints: `{i['output'].replace(chr(10), ' ')}`" if i.get("output") else ""

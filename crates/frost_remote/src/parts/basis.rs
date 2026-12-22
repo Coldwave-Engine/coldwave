@@ -7,7 +7,7 @@ use frost_gfx::Texels;
 use super::meshes::Bytes;
 
 /// What the cook's reader calls the blocks `texels`.
-fn into(texels: Texels) -> Into {
+pub(super) fn into(texels: Texels) -> Into {
     match texels {
         Texels::Rgba8 => Into::Rgba8,
         Texels::Astc => Into::Astc,

@@ -20,6 +20,7 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use frost_core::Haptic;
 use frost_platform::{slashed, App, Devices, Flow, Watcher, Window, WindowOptions};
 use frost_remote::{Changed, Dialect, Inbox, Listener, Play, Reload, RemoteError, Server, Session, Trust};
 
@@ -263,6 +264,8 @@ struct Dev {
     play: Play,
     /// The number of the last reload whose outcome was printed.
     reported: u64,
+    /// How many haptics of each kind were printed.
+    felt: [u64; Haptic::ALL.len()],
     face: Face,
     /// The protocol's address and token, until the first picture is on screen and `ready` is printed.
     ready: Option<String>,
@@ -305,6 +308,7 @@ impl Dev {
             inbox: listener.into_inbox(),
             play,
             reported: 0,
+            felt: [0; Haptic::ALL.len()],
             face,
             ready: None,
             closes: None,
@@ -365,6 +369,7 @@ impl Dev {
             frost_script::CsharpHost::warm_compiler();
         }
         self.report_reloads();
+        self.report_haptics();
         frost_profile::end_frame();
     }
 
@@ -446,6 +451,18 @@ impl Dev {
         }
         lines.iter().for_each(|line| self.say(line));
         took_in
+    }
+
+    /// Prints each buzz a phone would have made since the last frame: a computer has nothing
+    /// to buzz with, and a game's maker should see it fire.
+    fn report_haptics(&mut self) {
+        let felt = self.server.session().haptics_felt();
+        for ((kind, now), printed) in Haptic::ALL.map(Haptic::name).iter().zip(felt).zip(self.felt) {
+            for _ in printed..now {
+                self.say(&self.face.event("haptic", kind, "", &format!("haptic: {kind}")));
+            }
+        }
+        self.felt = felt;
     }
 
     /// Prints each reload once its outcome is known: failed, or run by a step.

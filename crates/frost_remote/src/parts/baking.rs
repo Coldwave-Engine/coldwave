@@ -250,7 +250,7 @@ fn pace_of((probes, rays): (u32, u32)) -> frost_render::bake::Pace {
 fn bytes<'a>(due: &'a Due, source: &Source) -> Option<std::borrow::Cow<'a, [u8]>> {
     match due {
         Due::Inside(cooked) => Some(std::borrow::Cow::Borrowed(&cooked[..])),
-        Due::Beside(file, _) => {
+        Due::Beside(file, ..) => {
             source.read_bytes(file).ok().map(|bytes| std::borrow::Cow::Owned(bytes.into_owned()))
         }
     }

@@ -493,6 +493,37 @@ fn a_field_s_range_is_reported_and_a_scene_outside_it_is_warned_about() {
     );
 }
 
+/// A text field may say its words. A check names any other, with the nearest and the whole
+/// set, in every component that has such a field; the scene loads as it did.
+#[test]
+fn a_word_that_is_none_of_its_field_s_is_warned_about_with_the_field_s_words() {
+    let said = |space: &str, part: &str| -> Vec<String> {
+        let project = format!("space = \"{space}\"\nscene = \"s.toml\"\n");
+        let files = vec![
+            ("game.toml".to_owned(), project.into_bytes()),
+            ("s.toml".to_owned(), format!("[a]\nTransform = {{}}\n{part}\n").into_bytes()),
+        ];
+        let game = Session::from_files(Path::new("game.toml"), files).unwrap();
+        game.problems().into_iter().map(|problem| problem.message).collect()
+    };
+    // What another engine calls it, which was drawn solid without a word.
+    assert_eq!(
+        said("3d", "Mesh = { file = \"box\", blend = \"alpha\" }"),
+        ["W0428 s.toml: `a` has Mesh.blend = \"alpha\", which is none of its words. Its words: blend, add, premultiplied, opaque."]
+    );
+    assert_eq!(
+        said("3d", "Light = { kind = \"spott\" }"),
+        ["W0428 s.toml: `a` has Light.kind = \"spott\", which is none of its words. Did you mean \"spot\"? Its words: point, spot, sun, ambient."]
+    );
+    // A 2D light has fewer.
+    let flat = said("2d", "Rect = { w = 9, h = 9 }\nLight = { kind = \"sun\" }");
+    let words = "W0428 s.toml: `a` has Light.kind = \"sun\", which is none of its words. Its words: point, spot, ambient.";
+    assert!(flat.iter().any(|line| line == words), "{flat:?}");
+    // One of its words is not named, nor is what the field holds unwritten.
+    assert_eq!(said("3d", "Mesh = { file = \"box\", blend = \"add\", depth = \"\" }"), Vec::<String>::new());
+    assert_eq!(said("3d", "Emitter = { rate = 1, face = \"\" }"), Vec::<String>::new());
+}
+
 /// robot's probe, porting a 2D game: `on_scene` asks for another scene while the game
 /// loads. The end of step 1 starts it, so the moment before step 1 must hold that it was
 /// asked for, or a game put back there never goes to it.

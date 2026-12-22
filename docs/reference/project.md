@@ -76,7 +76,7 @@ actors = 3
 # false a boolean, "" a string. For f64/u32 see Numbers; wrappers also fit `value`. `{ color = 0xRRGGBB }` is a whole number that an
 # editor shows as a colour. `{ entity = "" }` is a string that names an entity: an editor picks one, and `frost check` warns of a scene where it names none (W0436). `{ value = 0.5, min = 0, max = 1, step = 0.1 }` is a number with the
 # range it is meant to stay in (`step` is optional): an editor makes it a slider and
-# `frost check` warns of a scene that leaves it (W0427); a script may write any value. The engine declares its own (`Transform`, `Sprite` and the rest of this page).
+# `frost check` warns of a scene that leaves it (W0427); a script may write any value. The engine declares its own (`Transform`, `Sprite` and the rest of this page); a scene's word that is none of a field's (`Mesh.blend = "alpha"`) is `W0428`.
 # An editor shows the `#` lines above a component, or a field under
 # `[components.Player]`; nothing checks them.
 [components]
@@ -133,6 +133,12 @@ triangles = [0, 1, 2]
 # 0 changes level at once) both levels are drawn, each through a screen door that keeps
 # its share of the pixels; shadows and ambient occlusion draw both whole. Nothing farther than `far` metres from the eye is drawn, nor its shadow, nor what
 # it holds (0, or left out: no cut), each faded out through the door over the last tenth.
+# `shadows` true: each of the sun's shadow maps draws a scatter's models at the level their
+# height as a part of that map's asks for, by `sizes`, in place of the picture's level. A
+# tree beside the eye is then its lowest level in a far cascade, whose pixels are metres
+# wide, and a sun's shadows over a forest cost a fraction of their triangles, for more
+# draws on the processor: for a game the card bounds. A shadow's edge is that level's
+# (left out or false: the picture's level in every map).
 # A rigged level must have its model's joints (E0491); `frost check` says (W0462) of a level
 # painted with other materials than its model.
 [lods]
@@ -237,7 +243,30 @@ load = 1                          # square radius in cells, default 1
 drop = 2                          # hysteresis radius, >= load, default 2
 followers = ["hero"]              # union; omitted/empty: lowest placed Camera
 budget = 256                      # things entered per step, default 256
+reach = 600                       # view ring: units from the eye within which a model's picture is as fine as the frame reads it; "all": however far
+keep = 1.25                       # view ring: a picture keeps its levels out to keep x reach, 1 to 60, default 1.25
+ahead = 2.0                       # view ring: seconds along the eye's flight that are asked for before it is there, default 2
+memory = "512MiB"                 # view ring: most bytes of pictures decoded and waiting for the graphics device; a whole number, text with a unit, or "all"
+device = "768MiB"                 # view ring: most bytes of model pictures on the graphics device; a whole number, text with a unit, or "all"
+first = "floor"                   # view ring: the first frame waits for each picture's small levels, or with "whole" for its whole view
 ```
+
+The six keys from `reach` on are the view ring's, and need none of the grid's (a table with
+only them has no cells). With any of them, a model's picture is on the graphics device only
+as fine as a frame reads it: its levels of 128 pixels and smaller always (its floor), finer
+ones while something painted with it is within `reach` and near enough to show them and
+`device` has room, the largest on the screen first. They arrive behind the frames of a
+played game, which never waits for one and draws the level it has; a picture a tool takes
+(`--shot`, a test's shots, `frame.capture`) is drawn from what its own view settles on,
+waited for, so it is the same picture whatever was drawn before. Whole whatever the view:
+a picture a sprite or a sky reads too, one beside its model whose levels keep a cut-out's
+cover (`coverage`), and in a web or phone export a PNG or JPEG inside its model, which is
+packed there to be a small download. That last is not counted in `device`; beside its
+model, or in blocks (`[pictures]`), it comes by level there too. The ring is never in the
+world: a game plays the same steps with any of these values, and scripts cannot read it.
+With none of the six, every picture is on the device whole, as before. `E0597`: `device` is
+smaller than the floors. `W0465` (`frost check`): one picture's floor is over a sixteenth of
+a budget. `stream.read` says what the ring holds, and `stream.await` waits for it.
 
 Each cell is an ordinary scene with globally unique thing names and world coordinates.
 `X_Z.toml` names its signed grid coordinate (X_Y in 2D); floor(position/size) selects it,
@@ -245,7 +274,7 @@ including negative positions. Only listed cells exist; gaps are empty world. Cel
 cannot include scenes. Each cell's things must fit the budget; split a larger cell or
 raise it. Connected things (Parent, Joint, Node) belong in the base scene in this version.
 Cell assets follow the existing scene cook; cell text and assets are read at game load,
-including on the web. This version bounds live things and bodies, not asset memory or I/O.
+including on the web. Cells bound live things and bodies, not asset memory or I/O.
 
 After input, before physics, cells enter in coordinate order, static things before bodies,
 names sorted within each group. A whole cell enters or waits for the next step's budget.

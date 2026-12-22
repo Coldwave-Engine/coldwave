@@ -27,8 +27,7 @@ use crate::run::RunError;
 
 /// Whether a file of the game is a model, by its name.
 fn is_model(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    lower.ends_with(".glb") || lower.ends_with(".gltf")
+    frost_assets::is_model(name)
 }
 
 /// Whether a file of the game is an atlas, by its name: an `.atlas.toml` file, or an

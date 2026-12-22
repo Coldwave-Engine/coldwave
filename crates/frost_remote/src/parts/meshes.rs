@@ -268,7 +268,13 @@ impl super::Painter {
                 if let Some(known) = &named[at as usize] {
                     return Ok(known.clone());
                 }
-                let got = self.model_picture(name, file, at, image, head).map_err(bad)?;
+                // A masked material that asks for it has its colour's levels keep its coverage.
+                let kept = material.filter(|material| {
+                    slot == 0 && material.alpha_mode == frost_assets::mesh::AlphaMode::Coverage
+                });
+                let kept = kept
+                    .map_or(0, |material| (material.alpha_cutoff * 255.0).round().clamp(1.0, 255.0) as u8);
+                let got = self.model_picture(name, file, (at, slot, kept), image, head).map_err(bad)?;
                 named[at as usize] = Some(got.clone());
                 Ok(got)
             };
@@ -285,7 +291,9 @@ impl super::Painter {
                     let glow_colour = material.emissive.map(|c| c * material.emissive_strength);
                     let cutoff = match material.alpha_mode {
                         // glTF draws whole what is at its cutoff or above: one of 0 cuts nothing.
-                        frost_assets::mesh::AlphaMode::Mask => material.alpha_cutoff.max(0.0),
+                        frost_assets::mesh::AlphaMode::Mask | frost_assets::mesh::AlphaMode::Coverage => {
+                            material.alpha_cutoff.max(0.0)
+                        }
                         _ => 0.0,
                     };
                     frost_render::Look {
@@ -326,6 +334,21 @@ impl super::Painter {
         self.keep_rig(name, model, plan);
         self.named.retain(|(known, _)| known != name);
         self.named.push((name.to_owned(), called));
+        // A model cooked with its coarser levels in it (a shape) is kept once more for each,
+        // and drawn by them as a model with level files beside it is (`levels.rs`).
+        let mut levels = [None, None];
+        for level in [1, 2] {
+            if let Some(coarser) = model.level(level) {
+                let called = super::levels::level_name(name, level);
+                self.keep_model(&called, file, &coarser, head)?;
+                levels[level - 1] = Some(called);
+            }
+        }
+        // A shape's are all here, so one saved again with none has none; a glTF file's are
+        // files of their own, which this knows nothing of.
+        if levels.iter().any(Option::is_some) || frost_assets::is_shape(name) {
+            self.renderer.set_levels(name, levels);
+        }
         Ok(())
     }
 
@@ -422,6 +445,12 @@ impl super::Painter {
         self.met_drawn(name, name, from, along)
     }
 
+    /// Every model loaded, by the name the game calls it.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn model_names(&self) -> impl Iterator<Item = &str> {
+        self.named.iter().map(|(name, _)| name.as_str())
+    }
+
     /// [`Self::part_met`] of the model `drawn`, the renderer's shapes a thing is drawn with
     /// (its `Mesh`'s model `file`, or a pose of it: the same parts, its corners moved).
     #[cfg(feature = "protocol")]
@@ -470,7 +499,7 @@ impl super::Painter {
     }
 
     /// Says the name the renderer will know the model's picture `at` by, and leaves the
-    /// picture itself to be read when something is first drawn ([`Self::pictures_due`]):
+    /// picture itself to be read when something is first drawn ([`Self::pictures_turn`]):
     /// a run that draws nothing reads and decodes none. Inside the model and cooked, by
     /// the model's name and its place, its header checked; beside it, by its path, its first
     /// bytes read through `head` and checked as a PNG header (in a tool a JPEG's too, for
@@ -480,17 +509,21 @@ impl super::Painter {
         &mut self,
         name: &str,
         file: &Path,
-        at: u32,
+        (at, slot, kept): (u32, usize, u8),
         image: &frost_assets::mesh::Image,
         head: &dyn Fn(&str) -> Result<Vec<u8>, String>,
     ) -> Result<Option<String>, String> {
-        let (named, due) = if !image.cooked.is_empty() {
-            if frost_assets::Texture::size_of(&image.cooked).is_none() {
+        // A base colour and a glow are colours; a surface, a normal and an occlusion are data.
+        let colour = matches!(slot, 0 | 4);
+        let by = format!("{name}#{at}");
+        let (named, due, ktx2) = if !image.cooked.is_empty() {
+            let Some(head) = frost_assets::Texture::head(&image.cooked) else {
                 return Err(format!("its picture {at} inside it is not a cooked texture"));
-            }
+            };
             #[cfg(feature = "basis")]
-            self.kinds.inside(&format!("{name}#{at}"), &image.cooked);
-            (format!("{name}#{at}"), Due::Inside(image.cooked.clone()))
+            self.kinds.inside(&by, &image.cooked);
+            let ktx2 = (head.format == 3).then_some(head.levels);
+            (by.clone(), Due::Inside(image.cooked.clone()), ktx2)
         } else if !image.file.is_empty() {
             // Its header now: a missing file, another format or impossible sizes are errors
             // at load, as before; only a body that fails to decode waits for the first draw.
@@ -503,7 +536,11 @@ impl super::Painter {
             #[cfg(feature = "basis")]
             self.kinds.beside((name, &image.file, &named), &bytes, size)?;
             let near = file.parent().unwrap_or(Path::new(""));
-            (named, Due::Beside(near.join(&image.file), size))
+            #[cfg(feature = "basis")]
+            let ktx2 = frost_assets::ktx2::levels_said(&bytes);
+            #[cfg(not(feature = "basis"))]
+            let ktx2 = None;
+            (named, Due::Beside(near.join(&image.file), size, kept), ktx2)
         } else {
             return Err(format!("its picture {at} has no decoded pixels; convert it to PNG in the source model and cook the model again"));
         };
@@ -513,137 +550,13 @@ impl super::Painter {
             self.pictures.retain(|(known, _)| *known != named);
             self.pictures.push((named.clone(), due.clone()));
         }
-        if !self.due.iter().any(|(known, _)| *known == named) {
-            self.due.push((named.clone(), due));
+        // A picture two models name is named once, by the first of them, and one read again
+        // (its model's file changed, the device is new) anew.
+        if !self.arriving.names(&named, &by) {
+            self.name_picture((&named, by), due, colour, ktx2);
         }
         Ok(Some(named))
     }
-
-    /// Reads and decodes every model picture not yet handed to the renderer, and hands it
-    /// over: called before anything is drawn, so a run that draws nothing reads none. A
-    /// picture beside a model is read through `source`, as the model was. They are decoded
-    /// a batch at a time, as many together as fit in [`BATCH_BYTES`] decoded (natively one
-    /// thread each, every thread joined before any is handed over), and handed over one at
-    /// a time in the order they were named. One that fails is an error naming it, and it
-    /// and those after it stay due, so a later draw (after the file is mended) tries them
-    /// again rather than drawing their parts white.
-    pub(crate) fn pictures_due(
-        &mut self,
-        source: &crate::source::Source,
-        gfx: &frost_gfx::Gfx,
-    ) -> Result<(), RemoteError> {
-        #[cfg(feature = "basis")]
-        self.blocks_due(gfx)?;
-        // A model's pictures are a 3D game's ([`frost_gfx::Three`]).
-        if frost_gfx::Three::new().is_none() {
-            return Ok(());
-        }
-        let mut due = std::mem::take(&mut self.due);
-        while !due.is_empty() {
-            let batch = batch_len(&due, BATCH_BYTES);
-            // Read one after another (the source notes what it read), decoded together.
-            let read: Vec<Bytes<'_>> = due[..batch]
-                .iter()
-                .map(|(_, waiting)| match waiting {
-                    Due::Inside(cooked) => Bytes::Inside(cooked),
-                    Due::Beside(file, _) => {
-                        Bytes::Beside(file, source.read_bytes(file).map_err(|error| error.to_string()))
-                    }
-                })
-                .collect();
-            // A KTX2 picture is made into the device's best blocks, unless its pixels are read.
-            #[cfg(feature = "basis")]
-            let decoded = {
-                let best = gfx.blocks().next().unwrap_or(frost_gfx::Texels::Rgba8);
-                let wanted: Vec<_> = due[..batch]
-                    .iter()
-                    .map(|(named, _)| match self.renderer.reads_pixels(named) {
-                        true => frost_gfx::Texels::Rgba8,
-                        false => best,
-                    })
-                    .collect();
-                decode_all(&read, &|at, bytes| match super::basis::packed(bytes, wanted[at]) {
-                    Some(packed) => packed.map(Decoded::Packed),
-                    None => texture(bytes).map(Decoded::Texture),
-                })
-            };
-            #[cfg(not(feature = "basis"))]
-            let decoded = decode_all(&read, &|_, bytes| texture(bytes));
-            drop(read);
-            for (at, picture) in decoded.into_iter().enumerate() {
-                if let Err(error) = self.hand_over(&due[at].0, &due[at].1, picture) {
-                    self.due = due.split_off(at);
-                    return Err(error);
-                }
-            }
-            // Upload this batch before decoding the next: the renderer releases each
-            // model picture's RGBA and mipmaps as soon as the device owns it.
-            if let Err(error) = self.renderer.upload(gfx) {
-                self.due = due;
-                return Err(RemoteError::Gfx(error));
-            }
-            due.drain(..batch);
-        }
-        Ok(())
-    }
-
-    /// Hands one decoded picture to the renderer with every level.
-    fn hand_over(
-        &mut self,
-        named: &str,
-        due: &Due,
-        picture: Result<Decoded, String>,
-    ) -> Result<(), RemoteError> {
-        DECODED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = match due {
-            Due::Inside(_) => Path::new(named.split('#').next().unwrap_or(named)).to_owned(),
-            Due::Beside(file, _) => file.clone(),
-        };
-        let bad = |reason: String| RemoteError::Model {
-            path: path.clone(),
-            reason: format!("its picture {named}: {reason}"),
-        };
-        #[cfg(feature = "basis")]
-        let texture = match picture.map_err(bad)? {
-            Decoded::Texture(texture) => texture,
-            Decoded::Packed(packed) => {
-                return self
-                    .renderer
-                    .set_packed_model_picture(named, packed.size, packed.levels, packed.texels)
-                    .map_err(|error| bad(error.to_string()));
-            }
-        };
-        #[cfg(not(feature = "basis"))]
-        let texture = picture.map_err(bad)?;
-        // Every level it has, so a big picture drawn small does not shimmer.
-        let levels = std::iter::once(texture.rgba).chain(texture.mips).collect();
-        self.renderer
-            .set_model_picture(named, texture.width, texture.height, levels)
-            .map_err(|error| bad(error.to_string()))
-    }
-}
-
-/// How many bytes of decoded pictures, with their levels, a batch of [`Painter::pictures_due`]
-/// holds at most: one picture over it goes alone. The Spin Top hull's 4096 pictures (about
-/// 85 MB each) go one at a time under it; Particle Rush's 2048 ones (about 21 MB) six at a time.
-///
-///
-/// In a browser there is one thread, so a batch decodes no sooner than its pictures one
-/// after another would and only holds them all at once: there each picture goes alone, and
-/// the heap, which a browser never takes back, grows by one picture and not by 128 MB.
-///
-/// [`Painter::pictures_due`]: super::Painter::pictures_due
-const BATCH_BYTES: u64 = if cfg!(target_arch = "wasm32") { 0 } else { 128 << 20 };
-
-/// How many of the first of `due` are decoded together: as many as fit in `most` bytes
-/// decoded, and at least one.
-fn batch_len(due: &[(String, Due)], most: u64) -> usize {
-    let mut bytes = 0;
-    let fits = due.iter().take_while(|(_, waiting)| {
-        bytes += waiting.bytes();
-        bytes <= most
-    });
-    fits.count().max(1).min(due.len())
 }
 
 /// A due picture's bytes, read: in place inside a model, or a file beside one.
@@ -652,17 +565,8 @@ pub(super) enum Bytes<'a> {
     Beside(&'a Path, Result<std::borrow::Cow<'a, [u8]>, String>),
 }
 
-/// A picture decoded: RGBA levels, or a KTX2 file's in the device's blocks.
-#[cfg(feature = "basis")]
-enum Decoded {
-    Texture(frost_assets::Texture),
-    Packed(super::basis::Packed),
-}
-#[cfg(not(feature = "basis"))]
-type Decoded = frost_assets::Texture;
-
 /// One picture as RGBA levels.
-fn texture(read: &Bytes<'_>) -> Result<frost_assets::Texture, String> {
+pub(super) fn texture(read: &Bytes<'_>) -> Result<frost_assets::Texture, String> {
     match read {
         Bytes::Inside(cooked) => frost_assets::Texture::from_bytes(cooked),
         Bytes::Beside(file, bytes) => {
@@ -688,34 +592,9 @@ fn texture(read: &Bytes<'_>) -> Result<frost_assets::Texture, String> {
     }
 }
 
-/// The pictures `read`, each decoded by `one` (told its place among them), in that order.
-/// Natively each is decoded on a thread of its own, all at once, and every thread is joined
-/// before this returns; on the web (one thread) one after another. Either way each is the
-/// same: a picture's bytes do not depend on which is done first.
-fn decode_all<T: Send>(
-    read: &[Bytes<'_>],
-    one: &(dyn Fn(usize, &Bytes<'_>) -> Result<T, String> + Sync),
-) -> Vec<Result<T, String>> {
-    let one = |at: usize| {
-        #[cfg(test)]
-        let _running = tests::Running::now();
-        one(at, &read[at])
-    };
-    if cfg!(target_arch = "wasm32") || read.len() < 2 {
-        return (0..read.len()).map(one).collect();
-    }
-    std::thread::scope(|scope| {
-        let tasks: Vec<_> = (0..read.len()).map(|at| scope.spawn(move || one(at))).collect();
-        tasks
-            .into_iter()
-            .map(|task| task.join().unwrap_or_else(|_| Err("it could not be decoded".to_owned())))
-            .collect()
-    })
-}
-
 /// How many model pictures this process has read and decoded to draw: none in a run
 /// that draws nothing.
-static DECODED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub(super) static DECODED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// How many model pictures this process has decoded to draw them.
 pub fn model_pictures_decoded() -> usize {
@@ -727,20 +606,9 @@ pub fn model_pictures_decoded() -> usize {
 pub(crate) enum Due {
     /// Inside the model, cooked: its bytes, in place in the model's blob.
     Inside(frost_assets::Shared),
-    /// Beside the model: its file, and its width and height from its header.
-    Beside(std::path::PathBuf, (u32, u32)),
-}
-
-impl Due {
-    /// About how many bytes it takes decoded, with every level: a third more than its
-    /// largest level.
-    fn bytes(&self) -> u64 {
-        let (width, height) = match self {
-            Due::Inside(cooked) => frost_assets::Texture::size_of(cooked).unwrap_or((0, 0)),
-            Due::Beside(_, size) => *size,
-        };
-        u64::from(width) * u64::from(height) * 4 * 4 / 3
-    }
+    /// Beside the model: its file, its width and height from its header, and the alpha (a
+    /// byte) whose coverage its levels keep (0: it has level 0 alone).
+    Beside(std::path::PathBuf, (u32, u32), u8),
 }
 
 /// Moves the corners of `primitive` that `data` holds from `first` on as `moved` says:
@@ -832,72 +700,6 @@ fn add(primitive: &Primitive, base: [f32; 4], data: &mut MeshData) {
 mod tests {
     use super::*;
     use std::path::Path;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    /// How many decodes are running now, and the most that ever ran at once. Process-wide:
-    /// only the test below decodes through [`decode_all`] in this test binary's threads.
-    static RUNNING: AtomicUsize = AtomicUsize::new(0);
-    static MOST: AtomicUsize = AtomicUsize::new(0);
-
-    /// Held for one decode in a test build. Each sleeps 20 ms as it starts, so that decodes
-    /// meant to run together are seen to overlap however fast the machine decodes; a build
-    /// that is not a test has no such wait.
-    pub(super) struct Running;
-
-    impl Running {
-        pub(super) fn now() -> Self {
-            let running = RUNNING.fetch_add(1, Ordering::SeqCst) + 1;
-            MOST.fetch_max(running, Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            Running
-        }
-    }
-
-    impl Drop for Running {
-        fn drop(&mut self) {
-            RUNNING.fetch_sub(1, Ordering::SeqCst);
-        }
-    }
-
-    #[test]
-    fn pictures_decode_together_to_the_same_bytes_in_any_order_and_no_thread_outlives_it() {
-        use frost_assets::Texture;
-        let picture = |seed: u8, colour: bool, packed: bool| {
-            let rgba: Vec<u8> = (0..16 * 8 * 4).map(|at| (at as u8).wrapping_mul(seed)).collect();
-            let texture = Texture::made(16, 8, rgba, colour, 0);
-            let cooked: frost_assets::Shared =
-                if packed { texture.to_packed_bytes() } else { texture.to_bytes() }.into();
-            (texture, cooked)
-        };
-        let made = [picture(3, true, false), picture(5, false, true), picture(7, true, true)];
-        for order in [[0usize, 1, 2], [2, 0, 1], [1, 2, 0]] {
-            let read: Vec<Bytes<'_>> = order.iter().map(|at| Bytes::Inside(&made[*at].1)).collect();
-            let decoded: Vec<Texture> =
-                decode_all(&read, &|_, bytes| texture(bytes)).into_iter().map(Result::unwrap).collect();
-            let wanted: Vec<Texture> = order.iter().map(|at| made[*at].0.clone()).collect();
-            assert_eq!(decoded, wanted, "order {order:?}");
-            assert_eq!(RUNNING.load(Ordering::SeqCst), 0, "every decode has ended when it returns");
-        }
-        assert!(MOST.load(Ordering::SeqCst) >= 2, "they ran at once");
-    }
-
-    #[test]
-    fn a_batch_holds_what_fits_in_its_bytes_and_one_too_big_goes_alone() {
-        let due = |sides: &[u32]| -> Vec<(String, Due)> {
-            sides
-                .iter()
-                .map(|side| (String::new(), Due::Beside(Default::default(), (*side, *side))))
-                .collect()
-        };
-        // About 21 MB each at 2048, 85 MB at 4096, 341 MB at 8192 (MiB).
-        assert_eq!(batch_len(&due(&[2048; 7]), 128 << 20), 6);
-        assert_eq!(batch_len(&due(&[4096, 4096, 2048]), 128 << 20), 1);
-        assert_eq!(batch_len(&due(&[4096, 2048, 2048, 2048]), 128 << 20), 3, "128 MB exactly fits");
-        assert_eq!(batch_len(&due(&[8192, 2048]), 128 << 20), 1, "one over the cap goes alone");
-        assert_eq!(batch_len(&due(&[4096, 4096, 4096, 2048]), 256 << 20), 3);
-        assert_eq!(batch_len(&due(&[2048; 2]), 128 << 20), 2, "never more than there are");
-        assert_eq!(batch_len(&due(&[256; 7]), 0), 1, "with no room at all, as in a browser: one at a time");
-    }
 
     #[test]
     fn a_cooked_model_is_drawn_with_the_corners_normals_and_colours_its_file_gave() {

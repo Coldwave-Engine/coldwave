@@ -56,12 +56,12 @@
     "optimize",
     "pack",
     "play",
+    "playtest",
     "profile",
     "projects",
     "protocol",
     "prove",
     "reference",
-    "relay",
     "remove",
     "review",
     "run",
@@ -74,44 +74,44 @@
     "update"
   ],
   "csharp": {
-    "check_ms": 1568,
+    "check_ms": 4202,
     "errors": 0,
-    "wall_ms": 1578
+    "wall_ms": 4214
   },
   "csharp_web": {
     "webgl2": {
-      "bytes": 10220655,
-      "gzip": 3908403
+      "bytes": 10361708,
+      "gzip": 3963723
     },
     "webgpu": {
-      "bytes": 8464493,
-      "gzip": 3208225
+      "bytes": 8603501,
+      "gzip": 3264101
     }
   },
   "empty_game": {
-    "desktop_bytes": 7359747,
+    "desktop_bytes": 7525443,
     "web": {
       "webgl2": {
-        "bytes": 6201944,
-        "gzip": 2450097
+        "bytes": 6362096,
+        "gzip": 2515346
       },
       "webgpu": {
-        "bytes": 4186059,
-        "gzip": 1668884
+        "bytes": 4342044,
+        "gzip": 1733601
       }
     }
   },
   "engine": {
-    "revision": "r627",
-    "said": "frost 0.5.2 r627 (commit a78f8fd4a2d1, source 6d0b4928f0d01789)",
-    "version": "0.5.2"
+    "revision": "r649",
+    "said": "frost 0.5.3 r649 (commit 283b25e0eb9d, source aed745178f8f8662)",
+    "version": "0.5.3"
   },
   "error_codes": {
-    "errors": 67,
-    "warnings": 22
+    "errors": 70,
+    "warnings": 25
   },
   "fusion": {
-    "dotnet_bytes": 1651712,
+    "dotnet_bytes": 1651728,
     "dotnet_file": "csharp/scripts.dylib",
     "fusion_bytes": 50168,
     "fusion_file": "csharp/fusion.dylib",
@@ -128,266 +128,284 @@
   },
   "machine": {
     "arch": "arm64",
-    "load_average": 5.4,
+    "load_average": 8.0,
     "system": "Darwin"
   },
-  "mcp_tools": 10,
+  "mcp_tools": 11,
   "measured": "2026-12-22",
   "perf": {
-    "build": "frost 0.0.1 r478, release build",
+    "build": "frost 0.5.2 r627, release build",
     "chip": "Apple M4 Max",
     "machine": "Apple M4 Max, 14 cores, 36 GB",
     "scenes": [
       {
-        "frame_ms": 0.673,
+        "frame_ms": 0.719,
         "game": "stress/meshes",
-        "how": "`frost bench --draw --json stress/meshes/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.83",
+        "how": "`frost bench --draw --json stress/meshes/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56",
+        "load": "7.56",
+        "load_high": 7.56,
+        "load_low": 7.56,
+        "name": "meshes",
+        "overlapped_ms": 0.34,
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.00504
+      },
+      {
+        "frame_ms": 1.19,
+        "game": "stress/meshes",
+        "how": "`frost bench --draw --json stress/meshes/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 6.27",
+        "load": "6.27",
+        "load_high": 6.27,
+        "load_low": 6.27,
+        "name": "meshes-1080",
+        "overlapped_ms": 0.752,
+        "runs": 3,
+        "size": "1920x1080",
+        "step_ms": 0.00517
+      },
+      {
+        "frame_ms": 0.879,
+        "game": "stress/office",
+        "how": "`frost bench --draw --json stress/office/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56",
+        "load": "7.56",
+        "load_high": 7.56,
+        "load_low": 7.56,
+        "name": "office",
+        "overlapped_ms": 0.378,
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.0917
+      },
+      {
+        "frame_ms": 0.959,
+        "game": "stress/office",
+        "how": "`frost bench --draw --json stress/office/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 6.01",
+        "load": "6.01",
+        "load_high": 6.01,
+        "load_low": 6.01,
+        "name": "office-1080",
+        "overlapped_ms": 0.435,
+        "runs": 3,
+        "size": "1920x1080",
+        "step_ms": 0.0976
+      },
+      {
+        "frame_ms": 0.933,
+        "game": "stress/figures",
+        "how": "`frost bench --draw --json stress/figures/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56",
+        "load": "7.56",
+        "load_high": 7.56,
+        "load_low": 7.56,
+        "name": "figures",
+        "overlapped_ms": 0.405,
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 0.0458
+      },
+      {
+        "frame_ms": 2.94,
+        "game": "stress/bodies",
+        "how": "`frost bench --draw --json stress/bodies/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 to 7.83",
+        "load": "7.56 to 7.83",
+        "load_high": 7.83,
+        "load_low": 7.56,
+        "name": "bodies",
+        "overlapped_ms": 2.37,
+        "runs": 3,
+        "size": "960x540",
+        "step_ms": 1.84
+      },
+      {
+        "frame_ms": 0.97,
+        "game": "stress/game",
+        "how": "`frost bench --draw --json stress/game/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.83",
         "load": "7.83",
         "load_high": 7.83,
         "load_low": 7.83,
-        "name": "meshes",
-        "runs": 3,
-        "size": "960x540",
-        "step_ms": 0.00392
-      },
-      {
-        "frame_ms": 0.837,
-        "game": "stress/meshes",
-        "how": "`frost bench --draw --json stress/meshes/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1920x1080; 1-minute load 6.31",
-        "load": "6.31",
-        "load_high": 6.31,
-        "load_low": 6.31,
-        "name": "meshes-1080",
-        "runs": 3,
-        "size": "1920x1080",
-        "step_ms": 0.00396
-      },
-      {
-        "frame_ms": 0.683,
-        "game": "stress/office",
-        "how": "`frost bench --draw --json stress/office/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6 to 7.83",
-        "load": "7.6 to 7.83",
-        "load_high": 7.83,
-        "load_low": 7.6,
-        "name": "office",
-        "runs": 3,
-        "size": "960x540",
-        "step_ms": 0.0705
-      },
-      {
-        "frame_ms": 0.697,
-        "game": "stress/office",
-        "how": "`frost bench --draw --json stress/office/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1920x1080; 1-minute load 6.31",
-        "load": "6.31",
-        "load_high": 6.31,
-        "load_low": 6.31,
-        "name": "office-1080",
-        "runs": 3,
-        "size": "1920x1080",
-        "step_ms": 0.0707
-      },
-      {
-        "frame_ms": 0.647,
-        "game": "stress/figures",
-        "how": "`frost bench --draw --json stress/figures/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6",
-        "load": "7.6",
-        "load_high": 7.6,
-        "load_low": 7.6,
-        "name": "figures",
-        "runs": 3,
-        "size": "960x540",
-        "step_ms": 0.0288
-      },
-      {
-        "frame_ms": 2.57,
-        "game": "stress/bodies",
-        "how": "`frost bench --draw --json stress/bodies/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6",
-        "load": "7.6",
-        "load_high": 7.6,
-        "load_low": 7.6,
-        "name": "bodies",
-        "runs": 3,
-        "size": "960x540",
-        "step_ms": 1.64
-      },
-      {
-        "frame_ms": 0.716,
-        "game": "stress/game",
-        "how": "`frost bench --draw --json stress/game/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6",
-        "load": "7.6",
-        "load_high": 7.6,
-        "load_low": 7.6,
         "name": "game",
+        "overlapped_ms": 0.684,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.212
+        "step_ms": 0.236
       },
       {
-        "frame_ms": 1.17,
+        "frame_ms": 1.83,
         "game": "stress/sprites",
-        "how": "`frost bench --draw --json stress/sprites/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
-        "load": "7.39",
-        "load_high": 7.39,
-        "load_low": 7.39,
+        "how": "`frost bench --draw --json stress/sprites/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.36 to 7.83",
+        "load": "7.36 to 7.83",
+        "load_high": 7.83,
+        "load_low": 7.36,
         "name": "sprites",
+        "overlapped_ms": 1.31,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.224
+        "step_ms": 0.238
       },
       {
-        "frame_ms": 0.286,
+        "frame_ms": 0.424,
         "game": "stress/tilemap",
-        "how": "`frost bench --draw --json stress/tilemap/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
-        "load": "7.39",
-        "load_high": 7.39,
-        "load_low": 7.39,
+        "how": "`frost bench --draw --json stress/tilemap/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.36",
+        "load": "7.36",
+        "load_high": 7.36,
+        "load_low": 7.36,
         "name": "tilemap",
+        "overlapped_ms": 0.149,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.002
+        "step_ms": 0.00271
       },
       {
-        "frame_ms": 0.315,
+        "frame_ms": 0.328,
         "game": "stress/interface",
-        "how": "`frost bench --draw --json stress/interface/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
-        "load": "7.39",
-        "load_high": 7.39,
-        "load_low": 7.39,
+        "how": "`frost bench --draw --json stress/interface/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.36",
+        "load": "7.36",
+        "load_high": 7.36,
+        "load_low": 7.36,
         "name": "interface",
+        "overlapped_ms": 0.084,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.037
+        "step_ms": 0.0467
       },
       {
-        "frame_ms": 0.372,
+        "frame_ms": 0.418,
         "game": "demos/bunnymark",
-        "how": "`frost bench --draw --json demos/bunnymark/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
-        "load": "7.39",
-        "load_high": 7.39,
-        "load_low": 7.39,
+        "how": "`frost bench --draw --json demos/bunnymark/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.36",
+        "load": "7.36",
+        "load_high": 7.36,
+        "load_low": 7.36,
         "name": "bunnymark",
+        "overlapped_ms": 0.197,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.116
+        "step_ms": 0.13
       },
       {
-        "frame_ms": 0.414,
+        "frame_ms": 0.473,
         "game": "demos/boids",
-        "how": "`frost bench --draw --json demos/boids/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.39",
-        "load": "7.39",
-        "load_high": 7.39,
-        "load_low": 7.39,
+        "how": "`frost bench --draw --json demos/boids/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.34 to 7.36",
+        "load": "7.34 to 7.36",
+        "load_high": 7.36,
+        "load_low": 7.34,
         "name": "boids",
+        "overlapped_ms": 0.241,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.158
+        "step_ms": 0.177
       },
       {
-        "frame_ms": 0.373,
+        "frame_ms": 0.553,
         "game": "demos/pyramid",
-        "how": "`frost bench --draw --json demos/pyramid/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.2 to 7.39",
-        "load": "7.2 to 7.39",
-        "load_high": 7.39,
-        "load_low": 7.2,
+        "how": "`frost bench --draw --json demos/pyramid/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.34",
+        "load": "7.34",
+        "load_high": 7.34,
+        "load_low": 7.34,
         "name": "pyramid",
+        "overlapped_ms": 0.297,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.0065
+        "step_ms": 0.00796
       },
       {
-        "frame_ms": 0.47,
+        "frame_ms": 0.541,
         "game": "demos/pyramid",
-        "how": "`frost bench --draw --json demos/pyramid/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1920x1080; 1-minute load 6.31",
-        "load": "6.31",
-        "load_high": 6.31,
-        "load_low": 6.31,
+        "how": "`frost bench --draw --json demos/pyramid/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 6.01",
+        "load": "6.01",
+        "load_high": 6.01,
+        "load_low": 6.01,
         "name": "pyramid-1080",
+        "overlapped_ms": 0.196,
         "runs": 3,
         "size": "1920x1080",
-        "step_ms": 0.00646
+        "step_ms": 0.00758
       },
       {
-        "frame_ms": 2.4,
+        "frame_ms": 1.38,
         "game": "fixtures/embers",
-        "how": "`frost bench --draw --json fixtures/embers/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 6.8 to 7.2",
-        "load": "6.8 to 7.2",
-        "load_high": 7.2,
-        "load_low": 6.8,
+        "how": "`frost bench --draw --json fixtures/embers/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.97 to 7.34",
+        "load": "6.97 to 7.34",
+        "load_high": 7.34,
+        "load_low": 6.97,
         "name": "embers",
+        "overlapped_ms": 0.822,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.0434
+        "step_ms": 0.0506
       },
       {
-        "frame_ms": 3.86,
+        "frame_ms": 2.7,
         "game": "fixtures/embers",
-        "how": "`frost bench --draw --json fixtures/embers/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1920x1080; 1-minute load 5.59 to 6.31",
-        "load": "5.59 to 6.31",
-        "load_high": 6.31,
-        "load_low": 5.59,
+        "how": "`frost bench --draw --json fixtures/embers/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 5.84 to 6.01",
+        "load": "5.84 to 6.01",
+        "load_high": 6.01,
+        "load_low": 5.84,
         "name": "embers-1080",
+        "overlapped_ms": 2.06,
         "runs": 3,
         "size": "1920x1080",
-        "step_ms": 0.0476
+        "step_ms": 0.0587
       },
       {
-        "frame_ms": 0.503,
+        "frame_ms": 0.586,
         "game": "fixtures/platformer",
-        "how": "`frost bench --draw --json fixtures/platformer/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 6.6 to 6.65",
-        "load": "6.6 to 6.65",
-        "load_high": 6.65,
-        "load_low": 6.6,
+        "how": "`frost bench --draw --json fixtures/platformer/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 to 6.73",
+        "load": "6.27 to 6.73",
+        "load_high": 6.73,
+        "load_low": 6.27,
         "name": "platformer",
+        "overlapped_ms": 0.22,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.0834
+        "step_ms": 0.0877
       },
       {
-        "frame_ms": 0.837,
+        "frame_ms": 0.929,
         "game": "fixtures/crowd",
-        "how": "`frost bench --draw --json fixtures/crowd/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 6.31 to 6.6",
-        "load": "6.31 to 6.6",
-        "load_high": 6.6,
-        "load_low": 6.31,
+        "how": "`frost bench --draw --json fixtures/crowd/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27",
+        "load": "6.27",
+        "load_high": 6.27,
+        "load_low": 6.27,
         "name": "crowd",
+        "overlapped_ms": 0.4,
         "runs": 3,
         "size": "960x540",
-        "step_ms": 0.00525
+        "step_ms": 0.00733
       }
     ],
     "starts": [
       {
-        "cold_ms": 30,
+        "cold_ms": 31,
         "game": "fixtures/empty/scene.toml",
-        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/empty/scene.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5.27",
-        "load": "5.27",
-        "load_high": 5.27,
-        "load_low": 5.27,
+        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/empty/scene.toml`, wall clock to the first frame written, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1-minute load 5.56",
+        "load": "5.56",
+        "load_high": 5.56,
+        "load_low": 5.56,
         "name": "empty",
         "runs": 5,
         "warm_ms": 30
       },
       {
-        "cold_ms": 50,
+        "cold_ms": 62,
         "game": "fixtures/platformer/game.toml",
-        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5 to 5.27",
-        "load": "5 to 5.27",
-        "load_high": 5.27,
-        "load_low": 5.0,
+        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1-minute load 5.56",
+        "load": "5.56",
+        "load_high": 5.56,
+        "load_low": 5.56,
         "name": "platformer",
         "runs": 5,
-        "warm_ms": 50
+        "warm_ms": 59
       },
       {
-        "cold_ms": 190,
+        "cold_ms": 211,
         "game": "fixtures/embers/game.toml",
-        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/embers/game.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5",
-        "load": "5",
-        "load_high": 5.0,
-        "load_low": 5.0,
+        "how": "`frost run --headless --steps 1 --shot FILE.png fixtures/embers/game.toml`, wall clock to the first frame written, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1-minute load 5.56",
+        "load": "5.56",
+        "load_high": 5.56,
+        "load_low": 5.56,
         "name": "embers",
         "runs": 5,
-        "warm_ms": 190
+        "warm_ms": 198
       }
     ]
   },
@@ -415,7 +433,7 @@
     {
       "group": "tools",
       "name": "tools.more",
-      "purpose": "An MCP client is listed the core of the loop at first (reference, game.info, game.check, game.try, world.query, world.get, frame.capture, change.prove and this): about an eighth of every tool's description."
+      "purpose": "An MCP client is listed the core of the loop at first (reference, game.info, game.check, game.try, game.playtest, world.query, world.get, frame.capture, change.prove and this): about an eighth of every tool's description."
     },
     {
       "group": "game",
@@ -430,7 +448,7 @@
     {
       "group": "game",
       "name": "game.playtest",
-      "purpose": "Plays the game on its recording, in a game loaded aside from its files (the game served is not touched), and answers one report of what the engine answers apart: steps that failed (a script's error, with its file and line, each place once), sound over full scale (W0438) or a game with sounds that makes none in the whole run, actions no key, button, stick, pointer or finger slot reaches (input.keys), and, given goals, those that neither the recording nor a search reaches: game.try from step 0 of a game loaded aside, with nothing held and then each action held at 1 (and each axis at -1), each for budget steps, at most 32 tries a goal."
+      "purpose": "Plays the game from its start, in a game loaded aside from its files (the game served is not touched), until the project's [playtest] table says how it ended: won or lost (its win or lose held after that step), stuck (nothing of its progress changed for so many steps), out_of_steps, or failed (a step of the game failed)."
     },
     {
       "group": "game",
@@ -511,6 +529,11 @@
       "group": "stream",
       "name": "stream.read",
       "purpose": "Reads streaming state at this step."
+    },
+    {
+      "group": "stream",
+      "name": "stream.await",
+      "purpose": "Settles the view ring for the frame as it would be drawn now, and answers when it is: every picture a model is painted with is on the graphics device at the level this view reads it at, within the game's budgets, the eye still and nothing kept from before (what a capture is drawn from)."
     },
     {
       "group": "world",
@@ -845,7 +868,7 @@
     {
       "group": "audio",
       "name": "audio.requests",
-      "purpose": "Lists what the game asked to be heard."
+      "purpose": "Lists what the game asked to be heard, and felt in the hand."
     },
     {
       "group": "assets",
@@ -1063,7 +1086,7 @@
       "purpose": "Says goodbye to every peer and closes the session and its socket."
     }
   ],
-  "protocol_commands": 134,
+  "protocol_commands": 135,
   "scrap_riot": {
     "cs_files": 0,
     "lines": 76815,
@@ -1121,7 +1144,7 @@
     {
       "command": "ven test basics",
       "output": [
-        "basics/game.toml: FAILED: the game goes another way after step 0: the run checksum at step 180 is dd8829109e8ac4f2, and `replay` says 4dc3795c2a4e1351. If the change is meant, `frost test --write` writes the new one. Nothing here keeps the game as it was when `replay` was written (`frost test --write` keeps it in .frost/accepted, and so does a git commit), so whether the game changed since cannot be told, nor where: if you changed it, look at the run and `frost test --write` writes it; `change.test {says, before: {folder}}` names the first step and line that differ from a folder that has the game as it was. The engine changed too: `replay` was written by engine 0.0.1 r280 and this is 0.5.2 r627. `frost changes 280` prints the 347 changes since, each with what it does to a game and what to write to keep the old behaviour.",
+        "basics/game.toml: FAILED: the game goes another way after step 0: the run checksum at step 180 is dd8829109e8ac4f2, and `replay` says 4dc3795c2a4e1351. If the change is meant, `frost test --write` writes the new one. Nothing here keeps the game as it was when `replay` was written (`frost test --write` keeps it in .frost/accepted, and so does a git commit), so whether the game changed since cannot be told, nor where: if you changed it, look at the run and `frost test --write` writes it; `change.test {says, before: {folder}}` names the first step and line that differ from a folder that has the game as it was. The engine changed too: `replay` was written by engine 0.0.1 r280 and this is 0.5.3 r649. `frost changes 280` prints the 369 changes since, each with what it does to a game and what to write to keep the old behaviour.",
         "tested 1 game: 1 failed",
         "next: frost prove basics/game.toml"
       ],
@@ -1151,11 +1174,11 @@
     {
       "about": "Vigil: a one-screen arcade game with waves of enemies, shooting, a score, lives and music.",
       "bench": {
-        "load_average": 5.41,
-        "step_median_ms": 0.0296,
-        "step_p99_ms": 0.0707
+        "load_average": 8.1,
+        "step_median_ms": 0.0311,
+        "step_p99_ms": 0.0801
       },
-      "desktop_bytes": 7555553,
+      "desktop_bytes": 7721249,
       "name": "arena",
       "test": {
         "checksum": "63b3b2ba4f7947ba",
@@ -1165,23 +1188,23 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6413761,
-          "gzip": 2526008
+          "bytes": 6573913,
+          "gzip": 2591253
         },
         "webgpu": {
-          "bytes": 4397876,
-          "gzip": 1744795
+          "bytes": 4553861,
+          "gzip": 1809508
         }
       }
     },
     {
       "about": "Ballast: a physics puzzle in three rooms. Push a crate onto a switch and ride the lift, drop a weight on a seesaw, let a drawbridge off its chain, and get past the darts behind a shield.",
       "bench": {
-        "load_average": 5.41,
-        "step_median_ms": 0.0393,
-        "step_p99_ms": 0.0593
+        "load_average": 8.1,
+        "step_median_ms": 0.041,
+        "step_p99_ms": 0.0923
       },
-      "desktop_bytes": 9077017,
+      "desktop_bytes": 9242681,
       "name": "ballast",
       "test": {
         "checksum": "f05c66b028d35c28",
@@ -1191,23 +1214,23 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 7927195,
-          "gzip": 3157299
+          "bytes": 8083954,
+          "gzip": 3219026
         },
         "webgpu": {
-          "bytes": 5888740,
-          "gzip": 2372923
+          "bytes": 6050746,
+          "gzip": 2434880
         }
       }
     },
     {
       "about": "An empty game to start from: one square that moves with the arrow keys, and a project file with every key written out.",
       "bench": {
-        "load_average": 5.41,
-        "step_median_ms": 0.1546,
-        "step_p99_ms": 0.362
+        "load_average": 8.1,
+        "step_median_ms": 0.15,
+        "step_p99_ms": 0.1938
       },
-      "desktop_bytes": 7359747,
+      "desktop_bytes": 7525443,
       "name": "blank",
       "test": {
         "checksum": "dc2e67a5bceaa44d",
@@ -1217,23 +1240,23 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6201944,
-          "gzip": 2450097
+          "bytes": 6362096,
+          "gzip": 2515346
         },
         "webgpu": {
-          "bytes": 4186059,
-          "gzip": 1668884
+          "bytes": 4342044,
+          "gzip": 1733601
         }
       }
     },
     {
       "about": "Breaker: a brick breaker with three levels as scenes, capsules, a combo and a full recorded game.",
       "bench": {
-        "load_average": 5.77,
-        "step_median_ms": 0.0388,
-        "step_p99_ms": 0.1812
+        "load_average": 8.02,
+        "step_median_ms": 0.0418,
+        "step_p99_ms": 0.1316
       },
-      "desktop_bytes": 7575790,
+      "desktop_bytes": 7741486,
       "name": "breaker",
       "test": {
         "checksum": "f1a8d6f76dd3f4d0",
@@ -1243,23 +1266,23 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6434035,
-          "gzip": 2544422
+          "bytes": 6594187,
+          "gzip": 2609670
         },
         "webgpu": {
-          "bytes": 4418150,
-          "gzip": 1763209
+          "bytes": 4574135,
+          "gzip": 1827925
         }
       }
     },
     {
       "about": "Embers: a third-person arena in 3D. Steer the hero round ramps and pillars with the camera behind, gather eight glowing embers, and keep clear of the two wardens.",
       "bench": {
-        "load_average": 5.77,
-        "step_median_ms": 0.0407,
-        "step_p99_ms": 0.0655
+        "load_average": 8.02,
+        "step_median_ms": 0.0418,
+        "step_p99_ms": 0.0791
       },
-      "desktop_bytes": 9420077,
+      "desktop_bytes": 9585741,
       "name": "embers",
       "test": {
         "checksum": "8837e2296bf76c1f",
@@ -1269,23 +1292,23 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 8681930,
-          "gzip": 3233637
+          "bytes": 8834210,
+          "gzip": 3295548
         },
         "webgpu": {
-          "bytes": 6665793,
-          "gzip": 2450637
+          "bytes": 6814192,
+          "gzip": 2509778
         }
       }
     },
     {
       "about": "Flint: a first-person target range in 3D. Look with the mouse, walk a walled yard with a raised walkway, and hit three waves of rising targets with one pistol before the clock runs out.",
       "bench": {
-        "load_average": 6.03,
-        "step_median_ms": 0.0522,
-        "step_p99_ms": 0.0878
+        "load_average": 8.25,
+        "step_median_ms": 0.0525,
+        "step_p99_ms": 0.1251
       },
-      "desktop_bytes": 9042696,
+      "desktop_bytes": 9208360,
       "name": "flint",
       "test": {
         "checksum": "445bdbc6fcd4a8f7",
@@ -1295,23 +1318,23 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 8304715,
-          "gzip": 3177869
+          "bytes": 8456995,
+          "gzip": 3239784
         },
         "webgpu": {
-          "bytes": 6288578,
-          "gzip": 2394869
+          "bytes": 6436977,
+          "gzip": 2454014
         }
       }
     },
     {
       "about": "Cinder: a side-scrolling platformer with a tilemap level, a camera, enemies, pickups, lives and music.",
       "bench": {
-        "load_average": 6.03,
-        "step_median_ms": 0.0817,
-        "step_p99_ms": 0.1139
+        "load_average": 8.25,
+        "step_median_ms": 0.0838,
+        "step_p99_ms": 0.137
       },
-      "desktop_bytes": 7573479,
+      "desktop_bytes": 7739175,
       "name": "platformer",
       "test": {
         "checksum": "a1c8d2c55f03d320",
@@ -1321,23 +1344,23 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6432448,
-          "gzip": 2564784
+          "bytes": 6592600,
+          "gzip": 2630034
         },
         "webgpu": {
-          "bytes": 4416563,
-          "gzip": 1783571
+          "bytes": 4572548,
+          "gzip": 1848289
         }
       }
     },
     {
       "about": "Two paddles and a ball for two players on one keyboard: the smallest whole game, one script.",
       "bench": {
-        "load_average": 6.11,
-        "step_median_ms": 0.0213,
-        "step_p99_ms": 0.0416
+        "load_average": 8.47,
+        "step_median_ms": 0.021,
+        "step_p99_ms": 0.0548
       },
-      "desktop_bytes": 7374175,
+      "desktop_bytes": 7539871,
       "name": "pong",
       "test": {
         "checksum": "6647a5b3f2657606",
@@ -1347,23 +1370,23 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6232229,
-          "gzip": 2459973
+          "bytes": 6392381,
+          "gzip": 2525218
         },
         "webgpu": {
-          "bytes": 4216344,
-          "gzip": 1678760
+          "bytes": 4372329,
+          "gzip": 1743473
         }
       }
     },
     {
       "about": "The Last Lamplighter: a top-down shooter aimed with the pointer, four waves and a boss in three scenes, with the bot that plays it.",
       "bench": {
-        "load_average": 6.11,
-        "step_median_ms": 0.05,
-        "step_p99_ms": 0.3089
+        "load_average": 8.47,
+        "step_median_ms": 0.0417,
+        "step_p99_ms": 0.1045
       },
-      "desktop_bytes": 7637423,
+      "desktop_bytes": 7803153,
       "name": "shooter",
       "test": {
         "checksum": "b8e07237badb3262",
@@ -1373,12 +1396,12 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6306968,
-          "gzip": 2505527
+          "bytes": 6467154,
+          "gzip": 2570810
         },
         "webgpu": {
-          "bytes": 4291083,
-          "gzip": 1724314
+          "bytes": 4447102,
+          "gzip": 1789065
         }
       }
     }

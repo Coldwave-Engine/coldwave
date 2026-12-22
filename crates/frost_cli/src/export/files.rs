@@ -23,7 +23,10 @@ pub(crate) fn game_files(
     let recording = session.recording_file().filter(|_| recorded);
     // A screen's TSX and its theme are the compiler's: the export carries what they made.
     let compiled = |file: &&Path| file.extension().is_some_and(|ext| ext == "tsx" || ext == "css");
-    for file in session.files().iter().map(PathBuf::as_path).filter(|file| !compiled(file)).chain(recording) {
+    // What only the cook reads for a model's rig: the cooked model has the clips.
+    let cooked = session.cook_only();
+    let shipped = |file: &&Path| !compiled(file) && !cooked.iter().any(|only| only == file);
+    for file in session.files().iter().map(PathBuf::as_path).filter(shipped).chain(recording) {
         let inside = file.strip_prefix(folder).ok().filter(|path| path.is_relative());
         let name =
             inside.and_then(inside_name).map(|name| match name.strip_prefix(frost_remote::SCREENS_MADE.0) {
@@ -170,9 +173,9 @@ fn write_game(to: &Path, shipped: &[(String, Vec<u8>)], files: Packing) -> Resul
 pub(crate) static TIMED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 /// Each of the game's files as an export for `profile` ships it, under its name. The
-/// project file is the first: unless the recording goes along it is shipped without what
-/// an export leaves behind (`shots`, `replay`, a recording in a file), so the exported game
-/// still checks. Each model is cooked for `profile` (`frost_remote::model_profile`: its
+/// project file is the first: it is shipped without what an export leaves behind (its
+/// `[playtest]` and, unless the recording goes along, `shots`, `replay`, a recording in a
+/// file), so the exported game still checks. Each model is cooked for `profile` (`frost_remote::model_profile`: its
 /// pictures in blocks, or plain where the project file asks for them), and each sprite's
 /// picture and atlas `pictures` asks for in blocks (the loaded game's `[pictures]`,
 /// `Session::pictures_chosen`, with what its use holds as pixels) is cooked into them
@@ -202,10 +205,9 @@ pub(crate) fn shipped_files(
             false => frost_assets::profile_in_blocks(profile, blocks(name)),
         };
         let timed = TIMED.get();
-        let rewritten = at == 0 && (!recorded || id.is_some() || timed.is_some() || !tagged.is_empty());
-        let bytes = match fs::read_to_string(file).ok().filter(|_| rewritten) {
+        let bytes = match fs::read_to_string(file).ok().filter(|_| at == 0) {
             Some(project) => {
-                let shipped = if recorded { project } else { frost_remote::shipped_project(&project) };
+                let shipped = frost_remote::shipped_project(&project, recorded);
                 let shipped = frost_remote::with_tag_clips(&shipped, &tagged)
                     .map_err(|reason| RunError::Cook { path: file.clone(), reason })?;
                 let shipped = match timed {

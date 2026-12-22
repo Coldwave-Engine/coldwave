@@ -7,7 +7,13 @@
 //! the next eight by `more()`, the drawn thing's own four as `thing` (a heat, a flash),
 //! the pixel's second uv as `uv2`, the step's seconds by `clock()` (the step's, so a frame
 //! put back is the same picture), and the material's own pictures (`picture_0` and
-//! `picture_1`) when it names any.
+//! `picture_1`) when it names any. What else its functions read and may write is declared
+//! in `shaders/surface.wgsl`: where the drawn thing stands (`origin`) and four numbers that
+//! belong to a place (`chance`, twin of [`crate::lit::chance`]), the corner's uv and
+//! colour, the surface's own normal, what the light is to read (`lit_normal`, `lit_rough`,
+//! `lit_metal`), and how far behind a see-through surface the whole one is (`behind`,
+//! `shaders/occlusion.wgsl`). The part's own five pictures are in the module already, so a
+//! function reads them at any uv: no slot is added (`gfx/slots.rs` counts WebGL2's 16).
 //!
 //! The project's text goes first in the module, so a line it is told about is the line of
 //! its own file; the engine's declared shader modules follow. Every backend takes the module as
@@ -83,6 +89,10 @@ pub struct MaterialSpec {
     /// `picture_1` in its functions, read through `picture_sampler` (which repeats). Empty:
     /// none, and its pipelines are as a material's with no pictures.
     pub pictures: Vec<String>,
+    /// How far its `vertex` moves a point at most, in the world's units: what it is drawn
+    /// on is then left out of a view its ball, grown by this, is out of. 0: not said, and
+    /// what a `vertex` is drawn on is in every view.
+    pub reach: f32,
 }
 
 /// How many pictures of its own a material may read: what the lit pass's groups leave of
@@ -144,11 +154,19 @@ pub(crate) fn pictured(
         }
         _ => return None,
     };
-    if material == PAINTED || material == GRASS {
-        return Some((PAINTED_ROW, MATERIAL_GROUP));
+    own_row(material, materials).map(|row| (row, MATERIAL_GROUP))
+}
+
+/// The row of the frame's table of own pictures material `number` reads, when it reads any:
+/// a material's that names pictures at its place, a painted ground's and its grass's past
+/// the table. Its pipelines bind them as group 3, where a pass binds what it reflects, so
+/// they read none of that (`graph::Lit::of`).
+pub(crate) fn own_row(number: u32, materials: &[MaterialSpec]) -> Option<usize> {
+    if number == PAINTED || number == GRASS {
+        return Some(PAINTED_ROW);
     }
-    let at = material.checked_sub(1)? as usize;
-    (!materials.get(at)?.pictures.is_empty()).then_some((at, MATERIAL_GROUP))
+    let at = number.checked_sub(1)? as usize;
+    (!materials.get(at)?.pictures.is_empty()).then_some(at)
 }
 
 impl MaterialSpec {

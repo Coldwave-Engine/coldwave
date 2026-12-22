@@ -44,6 +44,11 @@ impl fmt::Display for RemoteError {
             RemoteError::Vehicle { code, at: Some((path, Some(line))), problem } => {
                 write!(f, "{code}: {} line {line}: {problem}", slashed(path))
             }
+            #[cfg(feature = "protocol")]
+            RemoteError::Playtest { code, path, line, problem } => match line {
+                Some(line) => write!(f, "{code}: {} line {line}: {problem}", slashed(path)),
+                None => write!(f, "{code}: {}: {problem}", slashed(path)),
+            },
             RemoteError::Declare { path, error } => write!(f, "{}: {error}", slashed(path)),
             RemoteError::EngineOwns { path, name, line, since } => {
                 let taken = match since {
@@ -142,6 +147,17 @@ impl fmt::Display for RemoteError {
                 f,
                 "E0490: {} cannot be a ground: {reason}.",
                 slashed(path)
+            ),
+            RemoteError::Budget { path, floors, budget, largest } => write!(
+                f,
+                "E0597: {}: `stream.device` is {budget} bytes, and what is always on the graphics device takes {floors}: every picture's levels of 128 pixels and smaller, and the pictures that are always whole (the largest is {}, {} bytes). Give `device` at least {floors} bytes, or \"all\".",
+                slashed(path),
+                largest.0,
+                largest.1
+            ),
+            RemoteError::Awaited { pending, first, ms } => write!(
+                f,
+                "E0598: the view was not settled after {ms} ms: {pending} pictures are still to come, {first} among them. Give `stream.await` a longer `timeout_ms`, or the game a larger `stream.memory`, which is how much is decoded at once."
             ),
             RemoteError::Scatter { path, reason } => write!(
                 f,

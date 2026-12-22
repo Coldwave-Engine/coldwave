@@ -25,8 +25,7 @@ pub(super) fn update(data: &mut SkyData, p: &Params, t: &Tables, eye: [f32; 3], 
     let cloudlight = [0, 1, 2].map(|c| cloudlight[c] * p.tint[c]);
     let sunlight = [0, 1, 2].map(|c| sunlight[c] * p.tint[c]);
     let ambient = t.radiance(at, [0.0, 1.0, 0.0], sun);
-    data.weather[0] =
-        [dark as f32, p.turbidity as f32, p.albedo as f32, if p.picture.is_empty() { 1.0 } else { 0.0 }];
+    data.weather[0] = [dark as f32, p.turbidity as f32, p.albedo as f32, weather_kind(p)];
     // Its last: how bright the night sky's own light is (`Sky.night_light`).
     data.weather[5] = [cloudlight[0] as f32, cloudlight[1] as f32, cloudlight[2] as f32, p.night as f32];
     data.weather[6] =
@@ -67,4 +66,14 @@ fn shade_air(data: &mut SkyData) {
         sum += data.cloud_shadow([x + i as f32 * 800.0, 0.0, z + j as f32 * 800.0]);
     }
     data.weather[4][3] = sum / 9.0;
+}
+
+/// `weather[0][3]`: 0 a pictured sky (no weather), 1 weather, 2 weather whose low clouds
+/// are of the soft form.
+fn weather_kind(p: &Params) -> f32 {
+    match (p.picture.is_empty(), p.soft) {
+        (false, _) => 0.0,
+        (true, false) => 1.0,
+        (true, true) => 2.0,
+    }
 }

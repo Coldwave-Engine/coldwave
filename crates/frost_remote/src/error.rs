@@ -19,12 +19,13 @@ mod said;
 
 /// The code of its own a picture's or a model's `reason` has: a JPEG refused (`E0534`), a
 /// packed buffer view (`E0537`), a KTX2 picture (`E0538`) or a KTX2 picture where the game
-/// asks for a plain one (`E0539`). Only a program that reads one
+/// asks for a plain one (`E0539`), a model's rig file (`E0609`), or a shape file (`E0610` to `E0612`). Only a program that reads one
 /// says so: in a player with none of them this is never any and none of it is built.
 #[cfg(feature = "basis")]
 fn coded(reason: &str) -> Option<&'static str> {
-    Some(frost_assets::refusal_code(reason))
-        .filter(|code| ["E0534", "E0537", "E0538", "E0539"].contains(code))
+    Some(frost_assets::refusal_code(reason)).filter(|code| {
+        ["E0534", "E0537", "E0538", "E0539", "E0609", "E0610", "E0611", "E0612"].contains(code)
+    })
 }
 #[cfg(not(feature = "basis"))]
 const fn coded(_: &str) -> Option<&'static str> {
@@ -198,7 +199,8 @@ pub enum RemoteError {
         reason: String,
     },
     /// A model a `Mesh` names was read but cannot be drawn: not a glTF file the cook reads
-    /// (`E0436`), or one with a JPEG picture the cook cannot read (`E0534`).
+    /// (`E0436`), one with a JPEG picture the cook cannot read (`E0534`), or one whose rig
+    /// file is wrong (`E0609`).
     Model {
         /// The model's file.
         path: PathBuf,
@@ -221,6 +223,27 @@ pub enum RemoteError {
         path: PathBuf,
         /// What is wrong with it.
         reason: String,
+    },
+    /// A budget of the view ring is smaller than what is always on the device (`E0597`):
+    /// the floors of the game's pictures, and those always whole.
+    Budget {
+        /// The project file.
+        path: PathBuf,
+        /// The bytes always there.
+        floors: u64,
+        /// The budget's bytes.
+        budget: u64,
+        /// The largest of them: the picture, and its bytes.
+        largest: (String, u64),
+    },
+    /// The view was not settled in the time `stream.await` was given (`E0598`).
+    Awaited {
+        /// How many pictures were still to come.
+        pending: usize,
+        /// One of them.
+        first: String,
+        /// The milliseconds waited.
+        ms: u64,
     },
     /// A scatter a `Scatter` names cannot be read (`E0590`): not a `.scatter.toml` the cook
     /// takes, or its ground or a kind's layer not one it can place on.
@@ -605,6 +628,21 @@ pub enum RemoteError {
         /// column where it has them.
         problem: String,
     },
+    /// What a project's `[playtest]` says does not hold for its game (`playtest.rs`): a
+    /// `win` or a `lose` that holds before the first step (`E0613`), a player that cannot
+    /// play or that failed (`E0614`), or something it names that the game has not, with
+    /// the code that has everywhere.
+    #[cfg(feature = "protocol")]
+    Playtest {
+        /// The code of the refusal.
+        code: &'static str,
+        /// The project file, or the pilot when it is the pilot's mistake.
+        path: PathBuf,
+        /// The 1-based line it is on, when it is on one.
+        line: Option<usize>,
+        /// What is wrong and what to do, as whole sentences.
+        problem: String,
+    },
     /// Multiplayer refused: a game that cannot be played over a network yet (`E0540` its
     /// put-back is not exact, `E0543` it is in C#, `E0545` it has one player, `E0546` a
     /// late join), settings out of range or no session (`E0544`), another game's files
@@ -751,6 +789,8 @@ impl RemoteError {
             RemoteError::Model { reason, .. } => coded(reason).unwrap_or("E0436"),
             RemoteError::Ground { .. } => "E0490",
             RemoteError::Scatter { .. } => "E0590",
+            RemoteError::Budget { .. } => "E0597",
+            RemoteError::Awaited { .. } => "E0598",
             #[cfg(feature = "baked")]
             RemoteError::Baked { .. } => "E0484",
             RemoteError::Material { code, .. } => code,
@@ -783,6 +823,8 @@ impl RemoteError {
             RemoteError::Sim { code, .. } => code,
             #[cfg(all(feature = "protocol", feature = "render"))]
             RemoteError::Film { code, .. } => code,
+            #[cfg(feature = "protocol")]
+            RemoteError::Playtest { code, .. } => code,
             #[cfg(feature = "net")]
             RemoteError::Net { code, .. } => code,
             #[cfg(feature = "protocol")]
@@ -852,6 +894,8 @@ impl RemoteError {
             #[cfg(not(feature = "specks"))]
             RemoteError::NoSpecks { path } => Some(path),
             RemoteError::Vehicle { at, .. } => at.as_ref().map(|(path, _)| path.as_path()),
+            #[cfg(feature = "protocol")]
+            RemoteError::Playtest { path, .. } => Some(path),
             #[cfg(feature = "fonts")]
             RemoteError::Font { path, .. } => Some(path),
             #[cfg(feature = "script")]
@@ -895,6 +939,8 @@ impl RemoteError {
             RemoteError::Screen { line, .. } => Some(*line),
             RemoteError::ClipFrames { line, .. } => *line,
             RemoteError::Vehicle { at, .. } => at.as_ref().and_then(|(_, line)| *line),
+            #[cfg(feature = "protocol")]
+            RemoteError::Playtest { line, .. } => *line,
             _ => None,
         }
     }

@@ -22,23 +22,28 @@ pub(crate) const SPECK: &str = "speck";
 /// The name of the material that is drawn unlit.
 pub(crate) const UNLIT: &str = "unlit";
 
-/// Puts the engine's own `speck` among the models a 3D game with specks loads (one that
-/// declares `Emitter`): it draws its specks as it, a square that faces the camera, made and
-/// not read, so an emitter a script makes later draws too.
+/// Puts the engine's own `speck` among the models a 3D game with specks or decals loads (one
+/// that declares `Emitter` or `Decal`): it draws its specks and its decals as it, a square
+/// that faces the camera, made and not read, so an emitter a script makes later draws too.
 pub(crate) fn with_speck(world: &frost_core::World, names: &mut Vec<String>) {
     let three = world.component("Transform").is_some_and(|t| world.field(t, "qw").is_some());
-    let speckled = world.component(frost_core::EMITTER).is_some();
+    let speckled =
+        [frost_core::EMITTER, frost_core::DECAL].iter().any(|part| world.component(part).is_some());
     if three && speckled && !names.iter().any(|known| known == SPECK) {
         names.push(SPECK.to_owned());
     }
 }
 
 impl super::Painter {
-    /// The models the game loaded: the engine's own speck square, and that square painted
-    /// with a speck's picture (`frost_render`'s `specks.rs`), are no file of it.
+    /// The models the game loaded: the engine's own speck square, that square painted
+    /// with a speck's picture (`frost_render`'s `specks.rs`) and a ribbon's mesh are no file
+    /// of it, nor is a level of detail a model was cooked with (`levels.rs`).
     pub(crate) fn game_models(&self) -> Vec<String> {
         let mut names = self.renderer.model_names();
-        names.retain(|name| name != SPECK && !name.starts_with("speck "));
+        let within = super::levels::WITHIN;
+        names.retain(|name| {
+            name != SPECK && !["speck ", "ribbon ", within].iter().any(|start| name.starts_with(start))
+        });
         names
     }
 }

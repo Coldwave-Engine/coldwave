@@ -1,8 +1,9 @@
 //! The calls named as a person guesses them first: an action's press and let-go
 //! (`Input.JustPressed`, `Input.JustReleased`), a timer (`World.Timer`), a clip played
-//! (`World.Play`) and the things of a tag (`World.Tagged`), as Luau's `helpers.rs` has them.
+//! (`World.Play`) and the things of a tag (`World.Tagged`), as Luau's `helpers.rs` has them;
+//! and a buzz in the player's hand (`Haptic`), as its `haptic.rs`.
 use super::{numbers_of, real, writable, Answer, Asked, Calls, Change, Target};
-use frost_core::{Entity, Value, World};
+use frost_core::{Entity, Haptic, SoundRequest, Value, World};
 
 impl Calls {
     pub(super) fn more(
@@ -72,6 +73,21 @@ impl Calls {
             },
             72 => {
                 self.said(text(0), text(1), line);
+                Ok(Answer::Numbers)
+            }
+            93 => {
+                let kind = Haptic::named("Haptic.Play", text(0))?;
+                match self.haptics_off.get() {
+                    true => Ok(Answer::Numbers),
+                    false => self.hear(SoundRequest::Haptic(kind)),
+                }
+            }
+            // Haptic.On: turned first when the second number says so.
+            94 => {
+                if numbers[1] != 0.0 {
+                    self.haptics_off.set(numbers[0] == 0.0);
+                }
+                numbers[0] = f64::from(u8::from(!self.haptics_off.get()));
                 Ok(Answer::Numbers)
             }
             _ => {

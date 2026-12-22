@@ -51,7 +51,7 @@ These are the editor's own words, from the export view's **Not there yet**.
 | Not there yet | So |
 | --- | --- |
 | No installer | The folder is the game. Zip it and send it. |
-| Not signed | Another computer asks before it starts the game the first time. |
+| Not signed | On another Mac, macOS refuses to start a downloaded copy until its download mark is taken off (`xattr -dr com.apple.quarantine FOLDER`). |
 | Only this kind of computer | Players for the other two desktop systems are coming. |
 | No phones, no consoles | Not started. Phones are exported with `frost` today: see [Export to phones](../export.md). Consoles are planned. |
 | No publishing | Nothing is uploaded. The web folder goes on any host of files. |

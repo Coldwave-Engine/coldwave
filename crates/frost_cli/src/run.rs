@@ -6,7 +6,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use frost_core::SoundRequest;
+use frost_core::{Haptic, SoundRequest};
 use frost_platform::{slashed, PlatformError, SavePlace};
 use frost_remote::{Dialect, Record, RemoteError, RunSum, Server, Session, Trust};
 
@@ -890,6 +890,9 @@ fn run_once(options: &Options) -> Result<u64, RunError> {
     {
         println!("{line}");
     }
+    if let Some(haptics) = haptics(&game) {
+        println!("haptics: {haptics}");
+    }
     if let Some(place) = game.saves_place() {
         game.settle_saves();
         println!("saves: {place}");
@@ -910,6 +913,19 @@ fn run_once(options: &Options) -> Result<u64, RunError> {
         Some(error) => Err(error),
         None => Ok(sum.get()),
     }
+}
+
+/// How many haptics the game asked for, all and of each kind it used, `14 (light 9, medium
+/// 4, success 1)`; None for a game that asked for none.
+fn haptics(game: &Session) -> Option<String> {
+    let made = game.haptics_made();
+    let kinds: Vec<String> = Haptic::ALL
+        .iter()
+        .zip(made)
+        .filter(|(_, times)| *times > 0)
+        .map(|(kind, times)| format!("{} {times}", kind.name()))
+        .collect();
+    (!kinds.is_empty()).then(|| format!("{} ({})", made.iter().sum::<u64>(), kinds.join(", ")))
 }
 
 /// Prints what the game asked to be heard in the step it has just run (or while it
@@ -947,6 +963,7 @@ fn print_sounds(game: &Session) {
             SoundRequest::Volume(volume) => format!("volume {volume}"),
             SoundRequest::EffectsVolume(volume) => format!("effects {volume}"),
             SoundRequest::Mono(on) => format!("mono {on}"),
+            SoundRequest::Haptic(kind) => format!("haptic {}", kind.name()),
             SoundRequest::PauseMusic => "pause".to_owned(),
             SoundRequest::ResumeMusic => "resume".to_owned(),
             SoundRequest::MusicVolume { volume, seconds } => format!("fade {volume} {seconds}"),

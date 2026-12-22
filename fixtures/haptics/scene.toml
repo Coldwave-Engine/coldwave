@@ -1,0 +1,66 @@
+# The name of what was asked for last, a button for each kind, and the switch.
+
+[said]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { y = 1, dy = -14 }
+Text = { text = "HAPTICS", size = 2, color = 0xf2a53b }
+
+[kinds]
+Transform = {}
+Screen = {}
+Node = {}
+Anchor = { dy = 8 }
+Stack = { gap = 6 }
+[light]
+Transform = {}
+Screen = {}
+Node = { parent = "kinds", order = 1, w = 148, h = 34 }
+Rect = { layer = 10 }
+Text = { text = "LIGHT", size = 2, color = 0x15171c, layer = 11 }
+Button = { event = "light" }
+[medium]
+Transform = {}
+Screen = {}
+Node = { parent = "kinds", order = 2, w = 148, h = 34 }
+Rect = { layer = 10 }
+Text = { text = "MEDIUM", size = 2, color = 0x15171c, layer = 11 }
+Button = { event = "medium" }
+[heavy]
+Transform = {}
+Screen = {}
+Node = { parent = "kinds", order = 3, w = 148, h = 34 }
+Rect = { layer = 10 }
+Text = { text = "HEAVY", size = 2, color = 0x15171c, layer = 11 }
+Button = { event = "heavy" }
+[success]
+Transform = {}
+Screen = {}
+Node = { parent = "kinds", order = 4, w = 148, h = 34 }
+Rect = { layer = 10 }
+Text = { text = "SUCCESS", size = 2, color = 0x15171c, layer = 11 }
+Button = { event = "success" }
+[warning]
+Transform = {}
+Screen = {}
+Node = { parent = "kinds", order = 5, w = 148, h = 34 }
+Rect = { layer = 10 }
+Text = { text = "WARNING", size = 2, color = 0x15171c, layer = 11 }
+Button = { event = "warning" }
+[error]
+Transform = {}
+Screen = {}
+Node = { parent = "kinds", order = 6, w = 148, h = 34 }
+Rect = { layer = 10 }
+Text = { text = "ERROR", size = 2, color = 0x15171c, layer = 11 }
+Button = { event = "error" }
+
+[switch]
+Transform = {}
+Screen = {}
+Node = { w = 148, h = 24 }
+Anchor = { y = 0, dy = 14 }
+Rect = { layer = 10 }
+Text = { text = "HAPTICS ON", color = 0x15171c, layer = 11 }
+Toggle = { on = true, event = "switch" }

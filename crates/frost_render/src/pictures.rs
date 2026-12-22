@@ -74,6 +74,16 @@ impl Renderer {
         Ok(())
     }
 
+    /// Keeps the name and size of a model's picture with no pixels (`wants.rs`).
+    pub(crate) fn keep_streamed(&mut self, name: &str, width: u32, height: u32) {
+        let (pixels, levels, alpha) = (Vec::new(), Vec::new(), Vec::new());
+        let (filter, fixed, model, texels, cooked) = (Filter::Linear, false, true, Texels::Rgba8, false);
+        self.keep(
+            name,
+            Picture { width, height, pixels, filter, fixed, levels, model, texels, alpha, cooked },
+        );
+    }
+
     /// Whether something other than a model's parts reads the pixels of the picture `name`
     /// (a sprite under the pointer, a sky's light): one that must be RGBA bytes.
     pub fn reads_pixels(&self, name: &str) -> bool {
@@ -250,6 +260,7 @@ impl Renderer {
         match self.named.get(name) {
             Some(&at) => {
                 self.pictures[at as usize] = picture;
+                self.wants.renewed(at);
                 self.gone.retain(|gone| *gone != at);
                 // One on the device already is put there again, once; one not there yet
                 // goes up as new.
@@ -305,6 +316,7 @@ impl Renderer {
     pub fn device_changed(&mut self) {
         self.on_device.clear();
         self.uploaded.clear();
+        self.wants.device_changed();
         // The engine's effect sheet is read from no file: it is made again here, as a host
         // reads a game's model pictures again.
         #[cfg(feature = "specks")]
@@ -362,6 +374,11 @@ impl Renderer {
             let bytes = picture.levels.iter().fold(picture.pixels.len(), |bytes, level| bytes + level.len());
             frost_profile::work("picture_bytes", bytes as u64);
             let image = match picture.model {
+                // One that comes by level: what arrived of it, or white until some has.
+                true if self.wants.arrived_later(at).is_some() => match self.wants.arrived(at) {
+                    Some(image) => image,
+                    None => gfx.packed(1, 1, &[&[255; 4]], Texels::Rgba8, picture.filter)?,
+                },
                 true => put_model(gfx, picture)?,
                 false => match shelved.next() {
                     Some(image) => image,

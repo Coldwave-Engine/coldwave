@@ -19,6 +19,10 @@ Scale the proof to the change. A small one is done in three steps:
    --input "${TMPDIR:-/tmp}/run.toml" game.toml` prints what the scripts keep; `--shot 150=shot.png`
    writes a picture to look at. Over MCP the same is one `game_try {inputs, read}`.
 
+Whether the game can still be won is one more: `frost playtest` (`game_playtest`). The pilot
+its project file names plays it from the start, to won, lost or stuck, and where. With no
+pilot yet, `frost reference playtest` has one to start from.
+
 A larger change can be proven in one MCP call, `change_prove {says, edits, expect}`: it
 plays the edits beside the game, says how the run's ending changed, and names the next call.
 

@@ -5,14 +5,15 @@ pub(super) const PAGES: &[(&str, &str)] = &[
     ("drawing", "Use when drawing 2D sprites, rectangles or tilemaps, moving a camera, changing colour, layers, rotation or scale."),
     ("tilemaps", "Use when drawing a level from text with tilemaps, their tile kinds, turned or animated tiles and terrains."),
     ("3d", "Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky or a following camera."),
+    ("shapes", "Use when sculpting a 3D model as text, a .shape.toml file of solids joined, cut, painted and bound to bones."),
     ("ground", "Use when shaping 3D land, a height-field ground and its painted layers, asking its height, or scattering rocks, bushes and trees over it."),
     ("physics", "Use when making a player jump, move or collide, adding bodies or sensors, casting rays or pushing objects in 2D or 3D."),
     ("navigation", "Use when finding a path round walls and obstacles in 2D or 3D, walking it, or setting how large an agent is."),
     ("joints", "Use when connecting bodies with joints, building wheels, vehicles, ropes, hinges or 3D constraints."),
     ("animation", "Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events."),
     ("skeletons", "Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins bent by bones, or an arm that reaches for a target (two-bone IK)."),
-    ("particles", "Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script."),
-    ("sound", "Use when playing a sound on hit, adding sound effects or music, adjusting volume, fading or positioning audio."),
+    ("particles", "Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground."),
+    ("sound", "Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics)."),
     ("input", "Use when binding keyboard, mouse, touch or gamepad controls, reading player actions or setting up multiplayer input."),
     ("ui", "Use when building menus, buttons, sliders or HUD layout, or changing focus."),
     ("text", "Use when displaying text, loading fonts, wrapping, outlining or shadowing words."),
@@ -28,8 +29,13 @@ pub(super) const PAGES: &[(&str, &str)] = &[
     ("export", "Use when shipping a game to desktop or browser, choosing export settings or customising the web loader."),
     ("words", "Use when a word of the engine is unclear, such as entity or thing, component or part, recording, run, replay, test, accept, or the two meanings of player."),
     ("protocol", "Use when inspecting or driving a running game through MCP or JSON-RPC, debugging a dark pixel, profiling, or testing agent edits."),
+    ("playtest", "Use when asking whether a game can still be won after a change, or writing the pilot that plays it."),
     ("optimize", "Use when making a game faster or lighter on graphics memory (KTX2 pictures), profiling it, or keeping only the changes the engine's verdict proves the same game and faster."),
 ];
+
+/// The calls only a pilot has, which are in no table of what a script calls: the page
+/// `playtest` says them.
+pub(super) const PILOT: [&str; 2] = ["input.hold", "script.state"];
 
 pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) -> &'static str {
     let first = names.first().map(String::as_str).unwrap_or("");
@@ -37,7 +43,7 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
     match part {
         "stream" => return "project",
         "input" => return "input",
-        "sound" | "music" => return "sound",
+        "sound" | "music" | "haptic" => return "sound",
         "save" | "state" | "world" | "keeps_things" | "on_restore" => return "state",
         "events" | "send" => return "event-flow",
         "tween" | "bone" => return "animation",
@@ -60,7 +66,7 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
             return if matches!(first, "physics.wheels" | "physics.joint") { "joints" } else { "physics" }
         }
         "Joint" | "Vehicle" => return "joints",
-        "Emitter" | "Burst" | "emit" => return "particles",
+        "Emitter" | "Burst" | "Ribbon" | "Decal" | "emit" => return "particles",
         "Pose" | "Gait" | "Foot" | "Acts" | "Layer" | "Rig" | "Bone" | "Clip" | "Tween" | "Spin" => {
             return "animation"
         }
@@ -72,7 +78,7 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
         "scripts" => match title {
             "input" => "input",
             "state" | "saves" => "state",
-            "sound" => "sound",
+            "sound" | "haptics" => "sound",
             // 3D physics, in paragraphs: the first says the table, the rest begin "In 3D, ".
             "3d" if text.starts_with("With a `[physics]`")
                 || text.starts_with("In 3D, ")
@@ -88,6 +94,7 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
                 if text.starts_with("- **See-through")
                     || text.starts_with("- **Outlines")
                     || text.starts_with("- **Materials")
+                    || text.starts_with("- **Masked leaves")
                     || text.starts_with("  | `Mesh.blend`")
                     || text.starts_with("- **Meshes a script") =>
             {
@@ -97,6 +104,8 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
                 if text.starts_with("- `Ground")
                     || text.starts_with("- `Scatter")
                     || text.starts_with("- `Grass")
+                    || text.starts_with("- `Flowers")
+                    || text.starts_with("- `Blades")
                     || text.starts_with("- `Wind") =>
             {
                 "ground"
@@ -133,7 +142,9 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
 
 fn project(text: &str) -> &'static str {
     // The project example is split at blank lines; comments stay with the keys they explain.
-    if text.contains("[input.keys]") {
+    if text.contains("[playtest]") {
+        "playtest"
+    } else if text.contains("[input.keys]") {
         "input"
     } else if text.contains("recording =") || text.contains("replay =") || text.contains("shots =") {
         "state"

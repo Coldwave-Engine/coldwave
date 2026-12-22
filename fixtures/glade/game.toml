@@ -1,0 +1,36 @@
+# The glade fixture: what a game's own materials draw a world's surfaces with.
+#
+#   leaves*.wgsl leaf cards lit through from behind (`light`), each bush its own by where
+#                it stands (`chance(origin)`), swaying (`vertex`), on a scatter's kind
+#                (`material`, `p`) and on a thing
+#   rock.wgsl    a rock read from three sides: its part's own pictures (`base_picture`,
+#                `normal_picture`) along the world's axes, the light's normal written
+#                (`face_normal`, `lit_normal`); beside it the same model by its own uvs
+#   water.wgsl   a pond: colour and foam by the depth behind it (`behind`), waves by the
+#                wind bending the sky's reflection (`lit_normal`, `lit_rough`)
+#   fall.wgsl    a waterfall's sheet running down, foam at its foot; mist from an Emitter
+#   cloth.wgsl   a banner held by its top edge (`corner_uv`), pushed by the one Wind
+#
+# The models and pictures are made by art/make.py.
+#
+#   frost run --headless --steps 90 --shot glade.png fixtures/glade/game.toml
+
+space = "3d"
+scene = "scene.toml"
+seed = 1
+shots = [{ name = "glade", step = 1 }, { name = "later", step = 90 }]
+replay = { steps = 90, checksum = "3d4dfc565e4e649f", engine = "0.5.1 r622" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[render.materials]
+leaves = { vertex = "leaves_sway.wgsl", fragment = "leaves.wgsl", light = "leaves_light.wgsl" }
+rock = { fragment = "rock.wgsl" }
+water = { fragment = "water.wgsl" }
+fall = { fragment = "fall.wgsl" }
+cloth = { vertex = "cloth.wgsl" }

@@ -75,11 +75,15 @@ lists every request with its step, for the sample:
 ```text
 sound: step 0 music sounds/hum.wav 0.4 1
 sound: step 76 play sounds/blip.wav 0.8 1.0133123 0.9375
+sound: step 76 haptic light
 sound: step 228 play sounds/blip.wav 0.8 1.0491563 -0.9375
+sound: step 228 haptic light
 ```
 
 (the volume, the pitch as varied, and the pan: right at the right wall, left at the
-left). `--wav out.wav` writes what the run would sound like: 16-bit stereo at 48,000 a
+left). `haptic light` is the buzz a phone gives with each bounce ([Game feel](game-feel.md)).
+
+`--wav out.wav` writes what the run would sound like: 16-bit stereo at 48,000 a
 second, the same bytes every run, and prints its peak (`peak: 0.488` here). A peak over 1
 would be cut off by a real device, and `frost run` warns of it (`W0438`). `frost bench
 --sound` mixes each step's sound as it measures. Over the protocol, `audio.requests`

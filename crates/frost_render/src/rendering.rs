@@ -105,6 +105,7 @@ impl Renderer {
         #[cfg(feature = "baked")]
         self.relights_on_card(gfx.relights());
         let view = self.solid(world, frame, fitted);
+        self.want(&view, false);
         #[cfg(feature = "baked")]
         if let Some(job) = self.take_relit() {
             gfx.relight(&job);

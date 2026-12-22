@@ -2,9 +2,10 @@
 
 This page is for an AI agent making or changing a Coldwave game, and for the person
 setting one up. Everything an agent needs is offline, in `frost`, and every page of this
-site is also Markdown at its own address with `.md` (this page: `agents/index.md`).
-[llms.txt](../llms.txt) lists every page; [llms-full.txt](../llms-full.txt) is all of
-them in one file.
+site is also Markdown at its own address with `.md` (this page: `agents/index.md`; the
+front page's and the Fusion page's are shorter than the pages).
+[llms.txt](../llms.txt) lists the pages an agent starts from; [llms-full.txt](../llms-full.txt)
+is every page in one file.
 
 If you are a person: [Claude Code, Codex and Cursor](../agent-harnesses.md) shows how to point
 your agent at a game. The rest of this page is written to the agent.
@@ -22,8 +23,9 @@ your agent at a game. The rest of this page is written to the agent.
    "protocol.frame.at"}` over MCP.
 5. **A recipe** below, for a whole task with its checks.
 
-Inside a game made by `frost new`, the same pages are installed as skills
-(`.claude/skills/frost-*/SKILL.md`), with an `AGENTS.md` and an `.mcp.json` that serves
+Inside a game made by `frost new` there is one skill, `frost-core`
+(`.claude/skills/frost-core/SKILL.md`): the core of the reference and its index, every
+other page being `frost reference PAGE`; with an `AGENTS.md` and an `.mcp.json` that serves
 `frost mcp game.toml`; `frost new --agent codex` or `--agent cursor` writes those
 harnesses' own files instead. `frost skills --here` installs or updates them in any game. See
 [Claude Code, Codex and Cursor](../agent-harnesses.md).
@@ -37,6 +39,7 @@ frost check game.toml                                # loads? FILE:LINE: CODE: f
 frost run --headless --steps 600 --shot shot.png game.toml  # look at the picture
 frost test game.toml                                 # the recorded run still holds
 frost prove game.toml --against accepted             # what a change moved: part, step, line
+frost playtest game.toml                             # can it still be won? its pilot plays it
 ```
 
 A successful load is not a working game: play it and look at a shot. When a change is

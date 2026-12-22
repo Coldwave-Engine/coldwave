@@ -1,0 +1,114 @@
+# A storm lantern, 0.47 m to the top
+# of its handle.
+detail = 0.0022
+triangles = 40000
+
+[material.iron]
+color = 0x434a52
+metal = 0.7
+rough = 0.4
+
+[material.brass]
+color = 0xb58c44
+metal = 0.8
+rough = 0.32
+
+[material.glass]
+color = 0x4a2c10
+rough = 0.12
+glow = 11
+
+# The foot: turned on a lathe, with
+# ten rivets.
+[part.foot]
+lathe = [[0, 0], [0.108, 0],
+  [0.12, 0.01], [0.122, 0.03],
+  [0.112, 0.04], [0.096, 0.047],
+  [0.092, 0.058], [0.106, 0.064],
+  [0.106, 0.075], [0, 0.075]]
+material = "iron"
+
+[part.rivet]
+sphere = 0.009
+at = [0.119, 0.021, 0]
+repeat.count = 10
+repeat.around = "y"
+material = "brass"
+
+# The glass: a barrel, wider at its
+# middle.
+[part.glass]
+lathe = [[0, 0.075], [0.07, 0.075],
+  [0.08, 0.095], [0.0865, 0.12],
+  [0.089, 0.15], [0.0885, 0.175],
+  [0.084, 0.205], [0.076, 0.23],
+  [0.068, 0.245], [0, 0.245]]
+material = "glass"
+
+# The cage: four posts and two
+# hoops.
+[part.post]
+box = [0.01, 0.19, 0.01]
+at = [0.097, 0.16, 0]
+round = 0.002
+repeat.count = 4
+repeat.around = "y"
+material = "iron"
+
+[part.hoop]
+torus = [0.097, 0.0045]
+at = [0, 0.13, 0]
+repeat.count = 2
+repeat.step = [0, 0.06, 0]
+material = "brass"
+
+# The roof: a rim, a cone, a vent
+# cut through its neck, a cap.
+[part.roof]
+lathe = [[0, 0.245], [0.108, 0.245],
+  [0.116, 0.251], [0.115, 0.261],
+  [0.085, 0.282], [0.062, 0.303],
+  [0.058, 0.32], [0.068, 0.324],
+  [0.067, 0.331], [0.04, 0.347],
+  [0, 0.354]]
+material = "iron"
+
+[part.vent]
+box = [0.2, 0.0075, 0.014]
+at = [0, 0.312, 0]
+repeat.count = 4
+repeat.around = "y"
+op = "cut"
+in = "roof"
+
+[part.knob]
+sphere = 0.012
+at = [0, 0.358, 0]
+material = "brass"
+
+# The handle: a bow of wire, a leg
+# down to each ear.
+[part.ear]
+cylinder = [0.0075, 0.014]
+at = [0.116, 0.266, 0]
+turn = [0, 0, 90]
+mirror = "x"
+material = "brass"
+
+[part.leg]
+cylinder = [0.0042, 0.08]
+at = [0.124, 0.304, 0]
+mirror = "x"
+material = "iron"
+
+[part.bow]
+torus = [0.124, 0.0042]
+at = [0, 0.343, 0]
+turn = [90, 0, 0]
+material = "iron"
+
+[part.below]
+box = [0.4, 0.2, 0.1]
+at = [0, 0.243, 0]
+op = "cut"
+in = "bow"

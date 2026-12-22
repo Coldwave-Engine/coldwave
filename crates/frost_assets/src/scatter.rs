@@ -16,13 +16,18 @@
 //!
 //! A kind is `density` placements a hundred square metres, each kept where the ground's
 //! slope is within `slope` (degrees), its height within `height` (metres) and the summed
-//! weight of the ground's `layers` (named by their pictures) is at least `least`. Each is
+//! weight of the ground's `layers` (named by their pictures) is at least `least`, and, with
+//! `drift = 20`, only in drifts some 20 metres across (patches of a smooth noise of its own
+//! over the ground, thinned toward their edges: poppies in drifts, not salt). Each is
 //! turned about up by `turn` (degrees, a range), sized by `scale` and made taller by
 //! `tall` (ranges), leaned toward the ground's normal by `tilt` (0 upright, 1 square to the
 //! slope) and sunk `sink` metres times its size. It is drawn out to `far = [start, end]`
 //! metres from the eye, fading through the screen door over the band (none: always), casts
 //! a shadow when `cast`, its colours are multiplied by `tint`, and the wind sways it by
-//! `sway` (0, none: a rock; 1, a flower's; `frost_core::Wind`).
+//! `sway` (0, none: a rock; 1, a flower's; `frost_core::Wind`). `material = "leaves"` draws
+//! it with that material of the game's `[render.materials]`, as `Mesh.material` draws a thing,
+//! and `p = [a, b, c, d]` are its own four numbers, which the material's functions read as
+//! `thing`.
 //!
 //! A kind with `places = "trees.places"` is placed by that file instead, a line a place
 //! (`scatter/places.rs`): `{ model = "Pine.glb", places = "pines.places", far = [300, 340] }`.
@@ -38,7 +43,9 @@
 //! dropped u32 x 4 (off the ground, off its slope, off its heights, off its layers), the places
 //! kept u32, then each place: x, y, z, its turn x, y, z, w and its size along x, y, z, f32.
 //! Places are in cell order: rows of cells from -z, each from -x. Then, only when a kind
-//! sways, each kind's `sway` f32 (a table that sways nothing is the bytes it always was).
+//! sways or has a material or numbers, each kind's `sway` f32 (a table that sways nothing is
+//! the bytes it always was). Then, only when a kind has a material or numbers, each kind's
+//! material's name (length u32, then UTF-8; none: empty) and its four numbers f32.
 
 const MAGIC: &[u8; 4] = b"VSCT";
 const VERSION: u32 = 1;
@@ -65,8 +72,12 @@ pub struct Kind {
     pub tint: u32,
     /// How much the wind sways it: 0 not at all.
     pub sway: f32,
+    /// The material it is drawn with, by its name among the game's; empty: none.
+    pub material: String,
+    /// Its own four numbers, which its material's functions read as `thing`.
+    pub p: [f32; 4],
     /// How many places were dropped: off the ground, off its slope, off its heights, off its
-    /// layers.
+    /// layers or its drifts.
     pub dropped: [u32; 4],
     /// The places kept, in cell order.
     pub placed: Vec<Placed>,
@@ -86,12 +97,12 @@ pub struct Placed {
 /// The keys of a `.scatter.toml`.
 pub const KEYS: [&str; 4] = ["ground", "seed", "cell", "kinds"];
 /// The keys of one of its `kinds`.
-pub const KIND_KEYS: [&str; 16] = [
+pub const KIND_KEYS: [&str; 19] = [
     "model", "density", "slope", "height", "layers", "least", "sink", "tilt", "scale", "tall", "turn", "far",
-    "cast", "tint", "sway", "places",
+    "cast", "tint", "sway", "places", "material", "p", "drift",
 ];
 /// The keys of a kind placed by its `places` file: where and how each stands is the file's.
-pub const PLACED_KEYS: [&str; 6] = ["model", "places", "far", "cast", "tint", "sway"];
+pub const PLACED_KEYS: [&str; 8] = ["model", "places", "far", "cast", "tint", "sway", "material", "p"];
 
 /// The fewest and most metres a cell.
 pub const CELLS: (f32, f32) = (1.0, 256.0);
@@ -128,8 +139,14 @@ impl Scatter {
                 }
             }
         }
-        if self.kinds.iter().any(|kind| kind.sway != 0.0) {
+        let own = self.kinds.iter().any(|kind| !kind.material.is_empty() || kind.p != [0.0; 4]);
+        if own || self.kinds.iter().any(|kind| kind.sway != 0.0) {
             self.kinds.iter().for_each(|kind| out.extend_from_slice(&kind.sway.to_le_bytes()));
+        }
+        for kind in self.kinds.iter().filter(|_| own) {
+            out.extend_from_slice(&(kind.material.len() as u32).to_le_bytes());
+            out.extend_from_slice(kind.material.as_bytes());
+            kind.p.iter().for_each(|n| out.extend_from_slice(&n.to_le_bytes()));
         }
         out
     }
@@ -173,12 +190,24 @@ impl Scatter {
                 })
                 .collect();
             at += count * 40;
-            kinds.push(Kind { model, far, cast, tint, sway: 0.0, dropped, placed });
+            let (material, p) = (String::new(), [0.0; 4]);
+            kinds.push(Kind { model, far, cast, tint, sway: 0.0, material, p, dropped, placed });
         }
-        if at + 4 * kinds.len() == rest.len() {
+        if at + 4 * kinds.len() <= rest.len() && at != rest.len() {
             for kind in &mut kinds {
                 kind.sway = float(at)?;
                 at += 4;
+            }
+        }
+        // Each kind's material and numbers, in a table that has any.
+        if at != rest.len() {
+            for kind in &mut kinds {
+                let length = word(at)? as usize;
+                let name = rest.get(at + 4..at + 4 + length).ok_or_else(bad)?;
+                kind.material = String::from_utf8(name.to_vec()).map_err(|_| bad())?;
+                at += 4 + length;
+                kind.p = [float(at)?, float(at + 4)?, float(at + 8)?, float(at + 12)?];
+                at += 16;
             }
         }
         if at != rest.len() {
@@ -203,6 +232,8 @@ struct Said {
     height: [f64; 2],
     layers: Vec<String>,
     least: f64,
+    /// Metres across one of its drifts; 0: it stands everywhere its rules let it.
+    drift: f64,
     sink: f64,
     tilt: f64,
     scale: [f64; 2],
@@ -212,6 +243,8 @@ struct Said {
     cast: bool,
     tint: u32,
     sway: f64,
+    material: String,
+    p: [f32; 4],
 }
 
 /// What a `.scatter.toml` says: its ground, seed, cell and kinds.
@@ -371,6 +404,7 @@ fn read(source: &[u8]) -> Result<File, String> {
             }
         };
         let least = one("least", 0.5, &share, "a share from 0 to 1")?;
+        let drift = one("drift", 0.0, &|n| n == 0.0 || (1.0..=1000.0).contains(&n), "metres from 1 to 1000")?;
         let sink = one("sink", 0.0, &any, "metres")?;
         let tilt = one("tilt", 0.0, &share, "a share from 0 to 1")?;
         let scale = pair("scale", [1.0, 1.0], &above, "sizes above 0")?;
@@ -391,6 +425,20 @@ fn read(source: &[u8]) -> Result<File, String> {
             Some(_) => return Err(wrong("has a `tint` that is not a colour, 0xRRGGBB")),
         };
         let sway = one("sway", 0.0, &|n| (0.0..=4.0).contains(&n), "a number from 0 to 4")?;
+        let material = match field("material") {
+            None => String::new(),
+            Some(DeValue::String(name)) => name.to_string(),
+            Some(_) => return Err(wrong("has a `material` that is not a material's name")),
+        };
+        let p = match field("p") {
+            None => [0.0; 4],
+            Some(DeValue::Array(four)) if four.len() == 4 => {
+                let all: Option<Vec<f64>> = four.iter().map(|item| number(item.get_ref())).collect();
+                let all = all.ok_or_else(|| wrong("has a `p` that is not four numbers"))?;
+                std::array::from_fn(|at| all[at] as f32)
+            }
+            Some(_) => return Err(wrong("has a `p` that is not four numbers")),
+        };
         let model = model.to_string();
         // A kind with its places draws none by density.
         let density = if places.is_some() { 0.0 } else { density };
@@ -402,6 +450,7 @@ fn read(source: &[u8]) -> Result<File, String> {
             height,
             layers,
             least,
+            drift,
             sink,
             tilt,
             scale,
@@ -411,6 +460,8 @@ fn read(source: &[u8]) -> Result<File, String> {
             cast,
             tint,
             sway,
+            material,
+            p,
         });
     }
     Ok(File { ground, seed, cell, kinds })
@@ -470,6 +521,8 @@ fn bare(file: &File) -> Vec<Kind> {
         cast: said.cast,
         tint: said.tint,
         sway: said.sway as f32,
+        material: said.material.clone(),
+        p: said.p,
         dropped: [0; 4],
         placed: Vec::new(),
     };
@@ -529,6 +582,16 @@ fn place(ground: &crate::Ground, file: &File, layers: &[Vec<usize>]) -> Scatter 
                         // Thinned toward the edge of its layers: kept where the weight is
                         // over a number drawn from `least` to 1.
                         if weight < said.least + (1.0 - said.least) * keep * 0.999 {
+                            kind.dropped[3] += 1;
+                            continue;
+                        }
+                    }
+                    // In its drifts alone: where a smooth noise of the kind's own is high,
+                    // thinned toward a drift's edge by the number that thins its layers.
+                    if said.drift > 0.0 {
+                        let lot = (file.seed as u32).wrapping_mul(31).wrapping_add(k as u32);
+                        let here = crate::ground::painted::noise(x / said.drift, z / said.drift, lot);
+                        if here < 0.5 + 0.15 * keep {
                             kind.dropped[3] += 1;
                             continue;
                         }

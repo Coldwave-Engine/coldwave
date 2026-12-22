@@ -77,5 +77,7 @@ public static class Asks
         double turned = Maths.Atan2(move, jump) + Maths.Pow(2, dt) + Maths.Cbrt(8) + Maths.Log10(100);
         for (int i = 0; i < body.Rows; i++) body.X[i] += body.Vx[i] * dt + (float)turned;
         if (Kind(game.Turns) == 10 && burst != tween && timer != Thing.None) Scene.Load("next.toml");
+        Haptic.Play("heavy");
+        Haptic.On(!Haptic.On());
     }
 }

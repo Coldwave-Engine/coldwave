@@ -13,6 +13,7 @@ const CLASSES: &[(&str, &str)] = &[
     ("Input", include_str!("../../../frost_script/dotnet/lib/Input.cs")),
     ("Events", include_str!("../../../frost_script/dotnet/lib/Events.cs")),
     ("Sound", include_str!("../../../frost_script/dotnet/lib/Sound.cs")),
+    ("Haptic", include_str!("../../../frost_script/dotnet/lib/Sound.cs")),
     ("Net", include_str!("../../../frost_script/dotnet/lib/Net.cs")),
     ("Music", include_str!("../../../frost_script/dotnet/lib/Music.cs")),
     ("Scene", include_str!("../../../frost_script/dotnet/lib/Scene.cs")),

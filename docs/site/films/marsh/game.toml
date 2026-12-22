@@ -1,0 +1,63 @@
+# The marsh before sunrise: the site's film of a place out of doors (docs/site/films.toml,
+# `marsh`). An old plank causeway goes out over still water to a ferry's landing, a lantern
+# every few metres, each fainter in the mist. Everything that grows is a scatter of real
+# blades swayed by one wind; the wet boards and the water mirror what the picture holds
+# (`[render] ssr`); the mist is the Sky's own ground fog, and each lantern lights the mist
+# round it (air.wgsl). make.py writes the models, NOTES.md says whose photographs they wear.
+#
+#   python3 make.py
+#   frost film game.toml --cameras cameras.toml --out out --size 1920x1080 --fps 60
+
+title = "The marsh before sunrise"
+space = "3d"
+scene = "scene.toml"
+scripts = ["director.luau"]
+libraries = ["places.luau"]
+seed = 3
+models = ["art/lantern.glb", "art/glass.glb", "art/flame.glb", "plane", "art/heron_body.glb", "art/heron_head.glb", "art/heron_link.glb", "art/heron_shank.glb", "art/heron_foot.glb", "art/wing_arm_left.glb", "art/wing_arm_right.glb", "art/wing_hand_left.glb", "art/wing_hand_right.glb"]
+
+[window]
+size = [1920, 1080]
+background = 0x000000
+
+[render.sky]
+size = 1024
+
+[render.materials]
+wet = { fragment = "wet.wgsl" }
+water = { fragment = "water.wgsl" }
+mud = { fragment = "mud.wgsl" }
+reed = { vertex = "sway.wgsl", fragment = "reed.wgsl" }
+air = { fragment = "air.wgsl" }
+mist = { fragment = "mist.wgsl" }
+
+[lods]
+sizes = [0.30, 0.0001]
+band = 0.12
+
+# Half-float targets: the flames are far brighter than white, and they alone bloom, at
+# three widths. Then the grade, the curve, and a grain finer than a level against bands.
+[render]
+taa = {}
+ssr = {}
+samplers = true
+ao = { radius = 0.55, strength = 1.0 }
+effects = { grade = { file = "grade.wgsl" }, grain = { file = "grain.wgsl" } }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow4 = { format = "rgba16f", size = "frame/4" }, soft4 = { format = "rgba16f", size = "frame/4" }, glow8 = { format = "rgba16f", size = "frame/8" }, soft8 = { format = "rgba16f", size = "frame/8" }, glow16 = { format = "rgba16f", size = "frame/16" }, soft16 = { format = "rgba16f", size = "frame/16" }, lit4 = { format = "rgba16f" }, lit8 = { format = "rgba16f" }, lit16 = { format = "rgba16f" }, graded = { format = "rgba16f" }, shown = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow4", threshold = 1.2 },
+    { name = "soften4", effect = "blur", read = ["glow4"], into = "soft4" },
+    { name = "down8", effect = "resample", read = ["soft4"], into = "glow8" },
+    { name = "soften8", effect = "blur", read = ["glow8"], into = "soft8" },
+    { name = "down16", effect = "resample", read = ["soft8"], into = "glow16" },
+    { name = "soften16", effect = "blur", read = ["glow16"], into = "soft16" },
+    { name = "bloom4", effect = "add", read = ["radiance", "soft4"], into = "lit4", strength = 0.22 },
+    { name = "bloom8", effect = "add", read = ["lit4", "soft8"], into = "lit8", strength = 0.20 },
+    { name = "bloom16", effect = "add", read = ["lit8", "soft16"], into = "lit16", strength = 0.18 },
+    { name = "grade", effect = "grade", read = ["lit16"], into = "graded" },
+    { name = "present", effect = "aces", read = ["graded"], into = "shown", strength = 1.25 },
+    { name = "grain", effect = "grain", read = ["shown"], threshold = 0.55, strength = 1.0 },
+    { name = "ui", draw = "layers" },
+]

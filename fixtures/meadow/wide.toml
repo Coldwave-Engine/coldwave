@@ -1,0 +1,27 @@
+# The meadow (game.toml) with its layers read wide from afar (`wide = 8` in
+# art/wide.ground.toml; `frost reference ground`): the path at the eye's feet is drawn in
+# the pictures' own tiles, the peak in tiles eight times as wide. Drawing alone: its world
+# is the meadow's without its scatter.
+#
+#   frost run --headless --steps 60 --shot wide.png fixtures/meadow/wide.toml
+
+space = "3d"
+scene = "wide_scene.toml"
+scripts = ["look.luau"]
+shots = [{ name = "wide", step = 60 }]
+replay = { steps = 60, checksum = "1cbce861d125762d", engine = "0.5.1 r627" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 4800],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+Weights = { path = "", side = "", top = "" }

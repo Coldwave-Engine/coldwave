@@ -336,8 +336,9 @@ pub struct Batch<'a> {
     /// Conservative world-space balls (x, y, z, radius); negative radius means unknown.
     /// Empty: no frustum rejection. The device selects the GPU or CPU implementation.
     pub bounds: &'a [[f32; 4]],
-    /// Per-instance visibility: atlas faces in bits 0..15, camera in bit 16,
-    /// sun in bit 17 and spot in bit 18. Empty: all instances visible.
+    /// Per-instance visibility: atlas faces in bits 0..15, camera in bit 16, the sun's map
+    /// (or its nearest cascade) in bit 17, the spot in bit 18 and the sun's cascades past
+    /// the nearest in bits 19 to 21. Empty: all instances visible.
     pub visibility: &'a [u32],
     /// A view model's draws ([`View3::held`]): drawn last in each pass that draws meshes,
     /// with their own clip and instances, in no shadow map, prepass of the world's or
@@ -491,20 +492,24 @@ impl MeshData {
     /// [`MeshData::corners`] into `out`, in place of what it held: what a rewrite packs into
     /// the same list each time.
     pub(crate) fn corners_into(&self, out: &mut Vec<u8>) {
+        const WIDE: usize = CORNER_BYTES as usize;
         out.clear();
-        out.reserve(self.positions.len() * CORNER_BYTES as usize);
-        for (at, p) in self.positions.iter().enumerate() {
+        out.resize(self.positions.len() * WIDE, 0);
+        for (at, (p, corner)) in self.positions.iter().zip(out.as_chunks_mut::<WIDE>().0).enumerate() {
             let n = self.normals.get(at).copied().unwrap_or([0.0, 1.0, 0.0]);
-            for value in p.iter().chain(&n) {
-                out.extend_from_slice(&value.to_le_bytes());
-            }
-            out.extend_from_slice(&self.colors.get(at).copied().unwrap_or([255; 4]));
             let uv = self.uvs.get(at).copied().unwrap_or([0.0; 2]);
-            for value in uv.iter().chain(&self.uv2s.get(at).copied().unwrap_or(uv)) {
-                out.extend_from_slice(&value.to_le_bytes());
+            let uv2 = self.uv2s.get(at).copied().unwrap_or(uv);
+            let tangent = self.tangents.get(at).copied().unwrap_or([0.0; 4]);
+            let (before, after) = corner.split_at_mut(24);
+            for (bytes, value) in before.as_chunks_mut::<4>().0.iter_mut().zip(p.iter().chain(&n)) {
+                *bytes = value.to_le_bytes();
             }
-            for value in self.tangents.get(at).copied().unwrap_or([0.0; 4]) {
-                out.extend_from_slice(&value.to_le_bytes());
+            let (color, after) = after.split_at_mut(4);
+            color.copy_from_slice(&self.colors.get(at).copied().unwrap_or([255; 4]));
+            for (bytes, value) in
+                after.as_chunks_mut::<4>().0.iter_mut().zip(uv.iter().chain(&uv2).chain(&tangent))
+            {
+                *bytes = value.to_le_bytes();
             }
         }
     }

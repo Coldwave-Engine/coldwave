@@ -1,0 +1,5 @@
+# fox.shape.toml has no clip of its own: it plays the dog's of the rigs fixture (CC0, made
+# by fixtures/rigs/art/make.py), fitted by the cook to its own legs (dog.gltf here is a copy of fixtures/rigs/art/dog.gltf). Its joints say what
+# they are by their names (`FrontLeg.01.L`).
+clips = "dog.gltf"
+family = "quadruped"

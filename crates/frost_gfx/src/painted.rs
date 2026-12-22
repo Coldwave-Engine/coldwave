@@ -2,12 +2,12 @@
 //! own (`stage::PAINTED`, `shaders/painted.wgsl`), the same corners and instances with its
 //! own fragment; and its grass's (`stage::GRASS`, `shaders/grass.wgsl`), a mesh's corners
 //! with a vertex and fragment of their own, both faces drawn. Both read its layers' atlases
-//! bound as a material's own pictures (`stage::Owned`). Each is made as the game loads when
-//! its warm list names it (`run/warm.rs`), so a game with none builds none; a frame draws a
+//! bound as a material's own pictures (`stage::Owned`), so as such a material's they read
+//! no reflections (`Lit::of`): every lit pass has them, one that reads a flat mirror or
+//! traces the screen and the mirror's own alike. Each is made as the game loads when its
+//! warm list names it (`run/warm.rs`), so a game with none builds none; a frame draws a
 //! painted ground's tiles and its grass with them. A painted ground's shadow and how far
-//! ahead it is are a ground's own pipelines'; grass is drawn in neither, nor in a pass that
-//! reads reflections, which binds them where the atlases go (there a painted ground is
-//! drawn in its colour).
+//! ahead it is are a ground's own pipelines'; grass is drawn in neither.
 
 /// The twins of the lit ground pipelines for one material, by the ground one's number,
 /// under a plain sky and a physical one.
@@ -62,10 +62,9 @@ impl Twins {
             let PipelineKind::Meshes(format, depth, crate::stage::GROUND, lit) = *kind else {
                 continue;
             };
+            // Its layers are pictures of its own, so it reads no reflections.
             #[cfg(feature = "mirror")]
-            if lit.reflects() {
-                continue;
-            }
+            let lit = lit.of(material, materials);
             let twin = PipelineKind::Meshes(format, depth, material, lit);
             // Grass is thin: both faces of a blade are drawn.
             let mode =

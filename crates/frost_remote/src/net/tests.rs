@@ -168,6 +168,16 @@ fn a_sound_is_heard_once_whether_a_step_is_played_again_or_not() {
     assert!(counters.late_sounds > 0 && counters.stray_sounds > 0, "{counters:?}");
 }
 
+/// A haptic a step asked for is the same one when the step is played again: no second buzz.
+#[test]
+fn a_haptic_is_asked_of_the_hand_once_whether_its_step_is_played_again_or_not() {
+    // The fixture asks for each kind in its turn; the made input touches SUCCESS alone.
+    let (game, counters, _) = held_to_the_truth("haptics", 370, 8, false, 9);
+    assert!(counters.rollbacks > 50, "{counters:?}");
+    let [light, medium, heavy, _, warning, error] = game.haptics_made();
+    assert_eq!([light, medium, heavy, warning, error], [1; 5]);
+}
+
 #[test]
 fn a_window_out_of_range_and_an_input_that_cannot_be_taken_are_refused() {
     let game = fixture("pong");

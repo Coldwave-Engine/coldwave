@@ -69,7 +69,96 @@ fn weather_cumulus(dir:vec3<f32>,distance:f32,rgb:vec3<f32>)->vec3<f32> {
     let fade=weather_smooth(0.04,0.22,dir.y);
     return rgb*(1.0-fade+transmitted*fade)+scatter*fade;
 }
-fn weather_clouds(dir:vec3<f32>,base:vec3<f32>)->vec3<f32> {
+// The soft form of the low clouds (`Sky.clouds = "soft"`). Its constants and every sum
+// match lit/clouds.rs, which says what each part is.
+const SOFT_STEPS: u32 = 12u;
+const SOFT_PARTS: u32 = 6u;
+const SOFT_DOME: f32 = 2.2;
+const SOFT_RISE: f32 = 1.5;
+const SOFT_WISP: f32 = 0.35;
+const SOFT_THICK: f32 = 0.01;
+fn cloud_place(at:vec2<f32>)->vec2<f32> {
+    let p=(at-view.weather[3].xy)/4800.0;
+    let warp=vec2<f32>(weather_noise(p*0.7+vec2<f32>(0.13,0.61),0u),weather_noise(p*0.7+vec2<f32>(0.73,0.29),0u));
+    return p+(warp-0.5)*0.08;
+}
+fn cloud_excess(at:vec2<f32>,step:f32,fine:f32)->f32 {
+    var p=at;
+    var n=0.0;
+    if fine<=0.0 {n=0.561-0.76+view.weather[1].x*0.50;}
+    var weight=0.57; var cell=600.0;
+    for(var i=0;i<6;i++) {
+        let coarse=clamp(cell/step-1.0,0.0,1.0);
+        var keep=coarse;
+        if fine>0.0 {keep=(1.0-coarse)*clamp(cell/fine-1.0,0.0,1.0);}
+        if keep>0.0 {n+=(weather_noise(p,0u)-0.5)*keep*weight;}
+        p=vec2<f32>(p.x*1.6+p.y*1.2+0.17,-p.x*1.2+p.y*1.6+0.31);
+        weight*=0.5; cell*=0.5;
+    }
+    return n/0.17;
+}
+fn soft_density(excess:f32,height:f32)->f32 {
+    if height<0.0 || height>=1.0 {return 0.0;}
+    return clamp((excess-height*height*SOFT_DOME-max(1.0-height*12.0,0.0)*2.0)*SOFT_RISE,0.0,1.0);
+}
+fn soft_column(p:vec2<f32>,light:vec3<f32>,step:f32,fine:f32)->vec3<f32> {
+    let excess=cloud_excess(p,step,0.0)+fine;
+    let near=clamp((excess+0.5)*4.0,0.0,1.0);
+    if near<=0.0 {return vec3<f32>(excess);}
+    let first=cloud_excess(p+light.xz*(60.0/4800.0),max(step,150.0),0.0);
+    let second=cloud_excess(p+light.xz*(240.0/4800.0),max(step,150.0),0.0);
+    return vec3<f32>(excess,excess*(1.0-near)+(first+fine)*near,excess*(1.0-near)+(second+fine)*near);
+}
+fn cloud_shell(lift:f32,h:f32)->f32 {
+    let b=6360000.0*lift;
+    return 12720000.0*h/(sqrt(b*b+12720000.0*h)+b);
+}
+fn weather_soft(dir:vec3<f32>,rgb:vec3<f32>,spread:f32)->vec3<f32> {
+    let light=select(view.moon.xyz,view.sky[6].xyz,view.sky[6].y > -0.06);
+    let mu=clamp(dot(dir,light),-1.0,1.0);
+    let den=1.0+0.76*0.76-2.0*0.76*mu;
+    let phase=(1.0-0.76*0.76)/(den*sqrt(den));
+    let low=max(view.weather[1].z-view.weather[4].y,1.0);
+    let near=cloud_shell(dir.y,low);
+    let length=(cloud_shell(dir.y,low+600.0)-near)/f32(SOFT_STEPS);
+    let step=max(length*sqrt(max(1.0-dir.y*dir.y,0.0)),100.0);
+    let thick=view.weather[1].y*SOFT_THICK;
+    let middle=near+length*f32(SOFT_STEPS/2u);
+    let at=view.weather[4].xz+dir.xz*middle;
+    let p=cloud_place(at);
+    let reach=max(middle*spread/max(dir.y,0.02),1.0);
+    let wisp=weather_noise((at-view.weather[3].xy)/600.0,0u);
+    let fine=cloud_excess(p,step,reach)-(0.5+(wisp-0.5)*clamp(75.0/reach-1.0,0.0,1.0))*SOFT_WISP;
+    let stride=dir.xz*length/4800.0;
+    let half=f32(SOFT_STEPS/2u);
+    var transmitted=1.0;var scatter=vec3<f32>(0.0);
+    var before=soft_column(p-stride*half,light,step,fine);
+    for(var i=0u;i<SOFT_STEPS;i++) {
+        let after=soft_column(p+stride*(f32(i+1u)-half),light,step,fine);
+        for(var j=0u;j<SOFT_PARTS;j++) {
+            let along=(f32(j)+0.5)/f32(SOFT_PARTS);
+            let height=(f32(i)+along)/f32(SOFT_STEPS);
+            let column=before*(1.0-along)+after*along;
+            let density=soft_density(column.x,height);
+            if density<=0.0 {continue;}
+            let alpha=1.0-cloud_pass(density*thick*length/f32(SOFT_PARTS));
+            let depth=(soft_density(column.y,height+light.y*0.1)*120.0
+                +soft_density(column.z,height+light.y*0.4)*300.0)*thick;
+            let direct=cloud_pass(depth)*(0.6+phase*0.10)+cloud_pass(depth*0.25)*0.3
+                +cloud_pass(depth*0.0625)*0.08;
+            let source=(view.weather[5].rgb+view.moon_color.rgb*1.6)*direct
+                +view.weather[6].rgb*(0.35+height*0.65);
+            scatter+=transmitted*alpha*source;
+            transmitted*=1.0-alpha;
+        }
+        if transmitted<0.01 {break;}
+        before=after;
+    }
+    let fade=weather_smooth(0.04,0.22,dir.y);
+    return rgb*(1.0-fade+transmitted*fade)+scatter*fade;
+}
+// `spread`: the radians a fragment spans, which the soft form draws nothing finer than.
+fn weather_clouds(dir:vec3<f32>,base:vec3<f32>,spread:f32)->vec3<f32> {
     var rgb=base;
     if view.weather[0].w<0.5 || dir.y<=0.0 {return rgb;}
     for(var index=0u;index<2u;index++) {
@@ -77,7 +166,10 @@ fn weather_clouds(dir:vec3<f32>,base:vec3<f32>)->vec3<f32> {
         if w.x<=0.0 {continue;}
         let h=max(w.z-view.weather[4].y,1.0);let b=6360000.0*dir.y;
         let distance=12720000.0*h/(sqrt(b*b+12720000.0*h)+b);
-        if layer==0u {rgb=weather_cumulus(dir,distance,rgb);continue;}
+        if layer==0u {
+            if view.weather[0].w>1.5 {rgb=weather_soft(dir,rgb,spread);} else {rgb=weather_cumulus(dir,distance,rgb);}
+            continue;
+        }
         let p=view.weather[4].xz+dir.xz*distance;
         let amount=cloud_amount(p,layer);
         let alpha=(1.0-1.0/(1.0+amount*5.0))*weather_smooth(0.08,0.45,dir.y)*0.25;

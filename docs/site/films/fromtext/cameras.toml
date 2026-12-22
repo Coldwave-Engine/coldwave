@@ -1,0 +1,23 @@
+# The film is the game's own camera, which director.luau moves, with what the game writes
+# over the picture: the files' text. Three cuts, where the director's camera jumps (its
+# CUT1 and CUT2): the frame that would be drawn across a jump is left out of each.
+[camera.play]
+game = true
+
+[[cut]]
+camera = "play"
+steps = [0, 398]
+
+[[cut]]
+camera = "play"
+steps = [400, 1172]
+
+[[cut]]
+camera = "play"
+steps = [1174, 1800]
+
+[overlay]
+fade = { in = 0.4, out = 0.5 }
+
+[sound]
+game = 0

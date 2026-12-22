@@ -14,6 +14,9 @@ pub(crate) struct Project {
     /// The scene's path, as written.
     pub(crate) scene: String,
     pub(crate) stream: Option<stream::Spec>,
+    /// The view ring's keys of `[stream]`: None when it gives none, and everything drawn
+    /// is whole.
+    pub(crate) view: Option<stream::View>,
     /// The scripts' paths, as written, in step order.
     pub(crate) scripts: Vec<String>,
     /// The other scenes scripts may load, as written.
@@ -50,8 +53,9 @@ pub(crate) struct Project {
     /// The blends of `[poses]` and the acts of `[acts]`.
     pub(crate) acting: Acting,
     /// Below what parts of the picture's height a model's levels 1 and 2 are drawn, the far
-    /// cut in metres (0 none) and the band either way of a size (`[lods]`).
-    pub(crate) lods: ([f32; 2], f32, f32),
+    /// cut in metres (0 none), the band either way of a size, and whether a shadow map
+    /// draws a scatter's models by their size in it (`[lods]`).
+    pub(crate) lods: ([f32; 2], f32, f32, bool),
     /// Which picture is used where there are two of one (`[pictures]`).
     pub(crate) pictures: Pictures,
     /// The animation clips, in name order.
@@ -151,6 +155,9 @@ pub(crate) struct Project {
     pub(crate) id: Option<String>,
     /// What the recorded game comes to: a step, and the world's checksum after it.
     pub(crate) replay: Option<Replay>,
+    /// What a play of the game is, for `game.playtest`: the `[playtest]` table.
+    #[cfg(feature = "protocol")]
+    pub(crate) playtest: Option<playtest::Playtest>,
     /// The keys that drive actions in a window, in action name order.
     pub(crate) keys: Vec<KeyBinding>,
     /// The actions that are told where the pointer is.
@@ -218,6 +225,7 @@ impl Default for Project {
         Self {
             scene: String::new(),
             stream: None,
+            view: None,
             scripts: Vec::new(),
             scenes: Vec::new(),
             fatal: None,
@@ -238,7 +246,7 @@ impl Default for Project {
             clips: Vec::new(),
             poses: Vec::new(),
             acting: Acting::default(),
-            lods: ([0.25, 0.08], 0.0, 0.10),
+            lods: ([0.25, 0.08], 0.0, 0.10, false),
             pictures: Pictures { nearest: true, ..Pictures::default() },
             #[cfg(not(feature = "anim"))]
             unread_clips: false,
@@ -283,6 +291,8 @@ impl Default for Project {
             saves: Vec::new(),
             id: None,
             replay: None,
+            #[cfg(feature = "protocol")]
+            playtest: None,
             keys: Vec::new(),
             pointer: None,
             fingers: Vec::new(),
@@ -452,6 +462,10 @@ pub(crate) fn parse(text: &str) -> Result<Option<Project>, ProjectError> {
             });
         }
         (None, None) => {}
+    }
+    #[cfg(feature = "protocol")]
+    {
+        project.playtest = find(root, "playtest").map(|item| reader.playtest(item)).transpose()?;
     }
     if let Some(item) = find(root, "libraries") {
         project.libraries = reader.strings("libraries", item)?;
@@ -921,6 +935,8 @@ mod lods;
 mod net;
 mod physics;
 mod pictures;
+#[cfg(feature = "protocol")]
+pub(crate) mod playtest;
 mod poses;
 mod profile;
 mod recording;

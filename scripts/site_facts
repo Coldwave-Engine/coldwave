@@ -2,6 +2,8 @@
 """Measure the facts the site states, from a released `ven`, into docs/site/facts.json.
 
   scripts/site_facts --ven PATH [--ven-csharp PATH] [--out docs/site/facts.json]
+  scripts/site_facts --perf DIR   only the Performance page's facts, from a folder scripts/perf
+                               wrote: every other fact stays as it was measured
   scripts/site_facts --stale   measure nothing: fail, with the command to run, when the
                                facts were measured from another engine than this checkout
                                builds or lack a fact a page under docs/ asks for (the
@@ -9,7 +11,7 @@
 
 Runs the binary itself: its version, its templates (each made with `ven new`, tested
 with `ven test --json`, exported for the web and the desktop, and timed with `ven bench
---json`), its command list from `--help`, its protocol commands, its MCP tools, the error
+--json`), the commands it runs from `--help`, its protocol commands, its MCP tools, the error
 codes its reference names, and with the C# download the time `ven check` takes to compile
 a C# script and the size of a C# game's own library compiled by Fusion and by .NET ahead of
 time; and, from the repository, the agent benchmark's recorded runs. The site reads every
@@ -47,7 +49,7 @@ parser.add_argument("--keep", action="store_true",
 parser.add_argument("--stale", action="store_true", help="measure nothing; fail when the facts were measured from "
                     "another version or revision than this checkout builds, or lack a fact a page asks for")
 args = parser.parse_args()
-if not args.ven and not args.stale:
+if not args.ven and not args.stale and not args.perf:
     parser.error("--ven is required: the frost to measure")
 # A program named by a relative path is found from here, not from the folders the measures
 # below run it in (`cwd=`): as a path from this folder, or on PATH.
@@ -171,6 +173,13 @@ def missing(facts):
 def main():
     if args.stale:
         return stale()
+    if not args.ven:
+        # The Performance page's facts alone: scripts/perf's folder names the frost it ran.
+        facts = json.loads(Path(args.out).read_text())
+        facts["perf"] = scoreboard(Path(args.perf)) if Path(args.perf).is_file() else perf(Path(args.perf))
+        Path(args.out).write_text(json.dumps(facts, indent=2, sort_keys=True) + "\n")
+        print(f"wrote {args.out}: perf from {args.perf} ({facts['perf'].get('build', '')})")
+        return None
     ven = args.ven
     version = run(ven, "--version").strip()
     m = re.match(r"(?:ven|frost) (\S+) (r\d+)", version)
@@ -180,8 +189,11 @@ def main():
         "machine": {"system": os.uname().sysname, "arch": os.uname().machine,
                     "load_average": round(os.getloadavg()[0], 1)},
     }
-    help_text = run(ven, "help", "--all")
-    facts["commands"] = sorted(set(re.findall(r"^  (?:ven|frost) ([a-z]+)", help_text, re.MULTILINE)))
+    # The short help names the commands this frost runs, each after `frost` or in the list
+    # that ends it; `help --all` also has those no download is built with (the relay).
+    help_text = run(ven, "help")
+    others = " ".join(re.findall(r"^Also: ([^.]+)\.", help_text, re.MULTILINE))
+    facts["commands"] = sorted({*re.findall(r"\bfrost ([a-z]+)", help_text), *re.findall(r"[a-z]+", others)} - {"help"})
     facts["command_count"] = len(facts["commands"])
     facts["agents"] = agents(ROOT)
     if args.budgets:
@@ -325,7 +337,7 @@ def perf(folder):
     for name, game in PERF_SCENES:
         for suffix, size in (("", "960x540"), ("_1080", "1920x1080")):
             key = game.replace("/", "_") + suffix
-            frames, steps, files = [], [], []
+            frames, steps, files, windows = [], [], [], []
             for result in sorted(folder.glob(f"{key}.[0-9].json")):
                 try:
                     said = json.loads(result.read_text().strip().splitlines()[-1])["games"][0]
@@ -336,6 +348,8 @@ def perf(folder):
                     continue
                 frames.append(spans["frame"]["median"])
                 steps.append(spans["step"]["median"])
+                if "frame.overlapped" in spans:
+                    windows.append(spans["frame.overlapped"]["median"])
                 files.append(result.with_suffix(".load"))
             if len(frames) < 3:
                 continue
@@ -343,6 +357,10 @@ def perf(folder):
             entry = {"name": name + ("-1080" if suffix else ""), "game": game, "size": size, "runs": len(frames),
                      "frame_ms": three(median(frames)), "step_ms": three(median(steps)),
                      "load_low": low, "load_high": high, "load": spread(low, high)}
+            if len(windows) == len(frames):
+                # `frame` waits the processor's work and the card's out one after the other;
+                # `frame.overlapped` is the larger of the two, as a window overlaps them.
+                entry["overlapped_ms"] = three(median(windows))
             entry["how"] = (f"`frost bench --draw --json {game}/game.toml`" + (" (a copy whose `[window] size` is 1920 by 1080)" if suffix else "")
                             + f", the median of {len(frames)} runs' medians; {where}; {build}; {size}; "
                             + f"1-minute load {spread(low, high)}")

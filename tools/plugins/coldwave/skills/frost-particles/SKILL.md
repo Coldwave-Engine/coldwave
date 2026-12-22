@@ -1,11 +1,11 @@
 ---
 name: frost-particles
-description: Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script.
+description: Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground.
 ---
 
 # particles
 
-Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script.
+Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground.
 
 | In a script | Does |
 | --- | --- |
@@ -61,4 +61,34 @@ Use when emitting particles such as sparks, smoke, fire or trails, from an effec
 | `Burst` | `count` | whole number | 0 | Speck count |
 | `Burst` | `seed` | whole number | 0 | The emitter's `seed` |
 | `Burst` | `time` | number | 0 | Seconds since emission, engine-written |
+| `Ribbon` | `to` | text | `""` | 3D: a `Ribbon` leaves a strip where its thing was. With `to`, between this thing and that one, each anywhere or under a model's joint (`Parent.joint`): a blade's grip and tip. Empty: `width` wide, facing the camera: a bolt's tail |
+| `Ribbon` | `on` | true or false | true | Whether it takes where it is each step. Off, what is left fades out; on again starts a strip of its own. A thing put somewhere else is swept to: turn it off for that step |
+| `Ribbon` | `life` | number | 0.3 | Seconds a part of it lasts: its length. At most 64 steps are kept |
+| `Ribbon` | `width` | number | 0.2 | Its width in units, without `to` |
+| `Ribbon` | `taper` | number | 1 | How much narrower its tail is, 0 to 1: toward `to`, or about its middle without one |
+| `Ribbon` | `color` | whole number | `0xffffff` | Its colour at the thing |
+| `Ribbon` | `color_end` | whole number | `0xffffff` | Its colour at its tail |
+| `Ribbon` | `fade` | number | 1 | How much of it is faded out at its tail, 0 to 1 |
+| `Ribbon` | `add` | number | 1 | How much it adds its light rather than covers, 0 to 1 |
+| `Ribbon` | `glow` | number | 1 | Its light times this: above 1 it blooms in an rgba16f graph, as `Emitter.glow` |
+| `Ribbon` | `soft` | number | 0 | How much of its width fades out toward its two edges, 0 to 1 |
+| `Ribbon` | `depth_fade` | number | 0 | Units before a surface behind it over which it fades out, as `Emitter.depth_fade` |
+| `Ribbon` | `image` | text | `""` | A picture of the project's `images` laid on it: u along its age (0 at the thing, 1 at its tail), v across it. Its alpha shapes it |
+| `Ribbon` | `time` | number | 0 | Engine-written: its clock, in seconds. Game state, in the checksum |
+| `Ribbon` | `points` | text | `""` | Engine-written: where its edges were at each step kept. Game state, in the checksum |
+| `Decal` | `w` | number | 1 | Its length in units, along its thing's own x |
+| `Decal` | `h` | number | 1 | Its width in units, along its thing's own z |
+| `Decal` | `reach` | number | 0.5 | How far above and below its thing a surface still shows it, in units, to a 16th; it fades out over the last quarter |
+| `Decal` | `color` | whole number | `0xffffff` | Its colour, times its picture's |
+| `Decal` | `alpha` | number | 1 | How much of it shows, 0 to 1: fade a mark in and out with it |
+| `Decal` | `add` | number | 0 | How much it adds its light rather than covers, 0 to 1 |
+| `Decal` | `glow` | number | 1 | Its light times this: above 1 it blooms in an rgba16f graph, as `Emitter.glow` |
+| `Decal` | `soft` | number | 0 | How much of it fades out toward the box's four edges, 0 to 1 |
+| `Decal` | `image` | text | `""` | A picture of the project's `images`, u along `w`; its alpha shapes the mark. `"effects"`: the engine's effect sheet, a glowing shape with a hot core. Empty: the whole box in its colour |
+| `Decal` | `frame` | text | `""` | A frame of the picture's atlas, or a shape of the effect sheet: `ring`, `disc`, `crack`, `burst` |
+| `Decal` | `repeat` | whole number | 1 | How many times the picture is laid along `w`, 1 to 255: arrows along a path |
+| `Decal` | `u` | number | 0 | How far along the picture is moved, in pictures. Game state, in the checksum |
+| `Decal` | `scroll` | number | 0 | Pictures a second `u` moves by itself: arrows that run. Negative: the other way |
 
+
+For runnable call forms, read [call examples](examples.md).

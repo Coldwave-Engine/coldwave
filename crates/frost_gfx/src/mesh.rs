@@ -6,16 +6,7 @@ use crate::error::GfxError;
 use crate::gfx::{plain, Gfx, Wgpu};
 use crate::graph::MaterialSpec;
 use crate::{Filter, Paint};
-use buffers::{GROUND_BUFFERS, MESH_BUFFERS, OUTLINE_BUFFERS};
-
-/// A see-through thing's alpha in a pass `taa` steadies (`Mode::marks`): what is behind kept
-/// as much as it lets through, so the target's alpha is what nothing see-through covers, the
-/// mask `taa` reads (a whole thing, drawn by a plain pipeline, still writes 1).
-const MARKED: wgpu::BlendComponent = wgpu::BlendComponent {
-    src_factor: wgpu::BlendFactor::Zero,
-    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-    operation: wgpu::BlendOperation::Add,
-};
+use buffers::{GROUND_BUFFERS, MARKED, MESH_BUFFERS, OUTLINE_BUFFERS};
 
 /// A mesh on the graphics device: its corners and its triangles, or a tiled mesh's levels.
 /// It belongs to the [`Gfx`] that made it, and its memory there is freed when it is dropped.
@@ -212,11 +203,14 @@ impl Gfx {
     /// tiled or a skinned mesh, leaving it as it was.
     pub fn rewrite(&mut self, mesh: &mut Mesh, data: &MeshData) -> Result<(), GfxError> {
         self.runner.forget_shadows();
-        crate::batch::check_rewrite(
-            data,
-            mesh.levels.len(),
-            mesh.levels.first().map_or(1, |level| level.tile),
-        )?;
+        self.rewrite_unshadowed(mesh, data)
+    }
+
+    /// [`Gfx::rewrite`] for a mesh no shadow map holds, one drawn with the specks alone (a
+    /// ribbon's): what the shadow maps keep is kept.
+    pub fn rewrite_unshadowed(&mut self, mesh: &mut Mesh, data: &MeshData) -> Result<(), GfxError> {
+        let tile = mesh.levels.first().map_or(1, |level| level.tile);
+        crate::batch::check_rewrite(data, mesh.levels.len(), tile)?;
         let Mesh { levels, packed, held, hull, .. } = mesh;
         let level = &mut levels[0];
         data.corners_into(packed);
@@ -287,7 +281,11 @@ impl Gfx {
 
     /// A part's paint bound for the mesh pipelines, with its corners' joints when it is
     /// skinned, and the bytes of its factors' buffer.
-    fn paint_group(&mut self, paint: &Paint<'_>, skin: Option<&wgpu::TextureView>) -> (wgpu::BindGroup, u64) {
+    pub(crate) fn paint_group(
+        &mut self,
+        paint: &Paint<'_>,
+        skin: Option<&wgpu::TextureView>,
+    ) -> (wgpu::BindGroup, u64) {
         self.wgpu.mesh_parts();
         let numbers: Vec<u8> = paint.numbers().iter().flat_map(|value| value.to_le_bytes()).collect();
         let factors = self.wgpu.filled(&numbers, wgpu::BufferUsages::UNIFORM);

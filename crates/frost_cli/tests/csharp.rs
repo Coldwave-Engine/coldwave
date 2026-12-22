@@ -18,6 +18,8 @@ mod libraries;
 mod nav;
 #[path = "csharp/outline.rs"]
 mod outline;
+#[path = "csharp/pilot.rs"]
+mod pilot;
 #[path = "csharp/reload.rs"]
 mod reload;
 #[path = "csharp/sound3d.rs"]

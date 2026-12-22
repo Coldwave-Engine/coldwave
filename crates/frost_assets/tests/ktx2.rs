@@ -45,6 +45,19 @@ fn both_kinds_are_the_picture_they_were_made_of_and_blocks_of_every_kind() {
 }
 
 #[test]
+fn a_level_made_alone_is_the_level_the_whole_file_has() {
+    for file in [ETC1S, UASTC] {
+        for into in [Into::Rgba8, Into::Astc, Into::Bc7, Into::Etc2] {
+            let whole = ktx2::made(file, 0, into).unwrap().levels;
+            for (at, level) in whole.iter().enumerate() {
+                assert!(ktx2::level(file, at as u32, into).unwrap() == *level, "{into:?}, level {at}");
+            }
+            assert!(ktx2::level(file, whole.len() as u32, into).is_err());
+        }
+    }
+}
+
+#[test]
 fn a_damaged_or_cut_file_is_refused_with_its_code_or_read_and_never_more() {
     for file in [ETC1S, UASTC] {
         for cut in 0..file.len() {

@@ -259,17 +259,38 @@ pub(crate) fn plain(
     (levels, texels): (&[&[u8]], Texels),
     filter: Filter,
 ) -> Plain {
+    let (texture, class) = empty(device, (width, height), (levels.len() as u32, texels), filter);
+    write(queue, &texture, 0, &class, levels);
+    bound(device, layout, &texture, filter)
+}
+
+/// A plain picture's texture with nothing written yet, and its class: what a picture
+/// poured in over several frames (`pour.rs`) is written into before anything binds it.
+pub(crate) fn empty(
+    device: &wgpu::Device,
+    (width, height): (u32, u32),
+    (levels, texels): (u32, Texels),
+    filter: Filter,
+) -> (wgpu::Texture, Class) {
     let class = Class {
         width,
         height,
         texels,
-        levels: levels.len() as u32,
+        levels,
         filter,
         #[cfg(feature = "normals2d")]
         paired: false,
     };
-    let texture = new_texture(device, (width, height, 1), &class, wgpu::TextureUsages::COPY_DST);
-    write(queue, &texture, 0, &class, levels);
+    (new_texture(device, (width, height, 1), &class, wgpu::TextureUsages::COPY_DST), class)
+}
+
+/// A plain picture's `texture`, every level written, bound through `layout`.
+pub(crate) fn bound(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    texture: &wgpu::Texture,
+    filter: Filter,
+) -> Plain {
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     let bindings = groups(device, layout, &view, filter);
     Plain { view, bindings }

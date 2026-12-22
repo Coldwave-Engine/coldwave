@@ -354,6 +354,28 @@ pub fn atlas_in_blocks(
     Some(cooked_atlas_in(file, bytes, (beside, listed), Some(blocks)).map(|atlas| atlas.to_bytes()))
 }
 
+/// Where the cache keeps the picture `png`, read from `file`, cooked with every level (a
+/// `colour`'s averaged in linear light, else as data): what a view ring reads a level of at
+/// a time. Cooked now when the cache had none. `None` when there is no cache or it could not
+/// be used, and the caller decodes the file and makes the levels itself.
+pub(crate) fn picture_levels(
+    file: &Path,
+    png: &[u8],
+    colour: bool,
+) -> Option<Result<std::path::PathBuf, String>> {
+    let (cache, profile) = COOKING.get()?;
+    let profile = frost_assets::profile_with_levels(profile, colour);
+    match frost_assets::cook_kept(cache, &file.to_string_lossy(), png, &profile)? {
+        Ok((kept, fresh)) => {
+            let counter = if fresh { &FRESH[PICTURE] } else { &CACHED };
+            counter.fetch_add(1, Ordering::Relaxed);
+            Some(Ok(kept))
+        }
+        Err(reason) if reason.starts_with("the cache") => None,
+        Err(reason) => Some(Err(reason)),
+    }
+}
+
 /// [`picture`] with no blocks asked for, as its pixels (a KTX2 file's made into them).
 pub(crate) fn picture_pixels(file: &Path, png: &[u8]) -> Option<Result<Texture, String>> {
     Some(picture(file, png, None)?.and_then(|made| match made {
@@ -522,8 +544,9 @@ pub fn cooked_model_as(
     let uncached = |profile: &str| {
         let profile = &profile_of(profile);
         FRESH[MODEL].fetch_add(1, Ordering::Relaxed);
-        frost_assets::cook_uncached(&name, bytes, profile, beside)
-            .unwrap_or_else(|| Err("it is not a model: its name is not .glb or .gltf".to_owned()))
+        frost_assets::cook_uncached(&name, bytes, profile, beside).unwrap_or_else(|| {
+            Err("it is not a model: its name is not .glb, .gltf or .shape.toml".to_owned())
+        })
     };
     let blob = match COOKING.get() {
         Some((cache, profile)) => {
@@ -536,7 +559,7 @@ pub fn cooked_model_as(
                 // A cache that cannot keep it: cooked now, as with no cache.
                 Some(Err(reason)) if reason.starts_with("the cache") => uncached(profile),
                 Some(Err(reason)) => Err(reason),
-                None => Err("it is not a model: its name is not .glb or .gltf".to_owned()),
+                None => Err("it is not a model: its name is not .glb, .gltf or .shape.toml".to_owned()),
             }
         }
         None => uncached("desktop"),
@@ -562,7 +585,7 @@ pub fn model_shipped(
     profile: &str,
 ) -> Result<Vec<u8>, String> {
     let name = file.to_string_lossy();
-    let not = || Err("it is not a model: its name is not .glb or .gltf".to_owned());
+    let not = || Err("it is not a model: its name is not .glb, .gltf or .shape.toml".to_owned());
     let uncached = || frost_assets::cook_uncached(&name, bytes, profile, beside).unwrap_or_else(not);
     match COOKING.get() {
         Some((cache, _)) => match frost_assets::cook_beside(cache, &name, bytes, profile, beside) {

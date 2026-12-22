@@ -1,0 +1,28 @@
+# The meadow (game.toml) alive: its ground tinted in patches from deep green to yellow green
+# (`tints` in art/flowers.ground.toml), its blades lit softly with the sun through them
+# (`Blades`), and four kinds of flowers in drifts among them (`Flowers`); `frost reference
+# ground`. Drawing alone: its world is the meadow's without its scatter.
+#
+#   frost run --headless --steps 60 --shot flowers.png fixtures/meadow/flowers.toml
+
+space = "3d"
+scene = "flowers_scene.toml"
+scripts = ["look.luau"]
+shots = [{ name = "flowers", step = 60 }]
+replay = { steps = 60, checksum = "adc8fc5aa7c37cc7", engine = "0.5.1 r634" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 4800],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+# What look.luau reads under three places, as game.toml says.
+Weights = { path = "", side = "", top = "" }

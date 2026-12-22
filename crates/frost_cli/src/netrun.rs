@@ -142,6 +142,10 @@ pub(crate) fn through_relay(
     Ok(session.net_relay(relay, key, token, code, Duration::from_secs(60))?)
 }
 
+/// What a frost built without the relay, as every download is, says when asked for one.
+#[cfg(not(feature = "relay"))]
+pub(crate) const NO_RELAY: &str = "no download has the relay yet: in the engine's source, `cargo build --release -p frost_cli --features relay` makes a frost that has it.";
+
 /// A frost built without the relay says so.
 #[cfg(not(feature = "relay"))]
 pub(crate) fn through_relay(
@@ -151,10 +155,7 @@ pub(crate) fn through_relay(
     _: &str,
     _: Option<&str>,
 ) -> Result<(u8, String), RunError> {
-    Err(RunError::Usage(
-        "`--relay`: this frost is built without the relay: `cargo build --release -p frost_cli --features relay` makes one that has it.".into(),
-        USAGE,
-    ))
+    Err(RunError::Usage(format!("`--relay`: {NO_RELAY}"), USAGE))
 }
 
 /// Plays the game with its peers for the seconds asked, kept by the clock, and prints

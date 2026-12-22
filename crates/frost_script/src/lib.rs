@@ -90,6 +90,8 @@ mod fusion_room;
 mod ground;
 pub mod guesses;
 #[cfg(feature = "luau")]
+mod haptic;
+#[cfg(feature = "luau")]
 mod helpers;
 #[cfg(feature = "luau")]
 mod host;
@@ -189,10 +191,10 @@ pub use dotnet::page::{door as csharp_door, Door as CsharpDoor};
 pub use error::LibraryError;
 pub use error::ScriptError;
 pub use fault::{fault, first_column, Fault, Nil, Wrote};
-#[cfg(feature = "luau")]
-pub use host::ScriptHost;
 #[cfg(feature = "debug")]
 pub use host::{DebugFrame, DebugVariable, StepKind, Stop, StopReason};
+#[cfg(feature = "luau")]
+pub use host::{Pilot, ScriptHost};
 pub use kept::{kept_writes, KeptWrite};
 pub use prints::{hold_prints, quietly, Printed};
 pub use rules::Written;

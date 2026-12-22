@@ -1,0 +1,29 @@
+# The meadow's tinted ground (art/flowers.ground.toml) round a lake in its valley:
+# art/lake.gltf, flat at 1.9 metres, whose material `water` is the flat mirror lake.toml
+# names. Grass grows on the moss alone, which starts at 2 metres, so no blade stands in the
+# water: where one did, it and the water would be at one depth, and which of the two a pixel
+# there shows is each backend's rounding.
+# The camera stands on the bank south of the lake, looking north over it at the peak. Its
+# `near` is 2, since nothing is nearer: along the shore the water and the ground cross, and
+# which of the two is in front there is in the last digits of depth, which WebGL2 keeps
+# fewer of the smaller `near` is (at the default 0.1, three pixels of the shore were ground
+# there and water in the other two).
+
+[camera]
+Transform = { x = -5, y = 7, z = 5, turn = { y = -44, x = -13 } }
+Camera = { fov = 60, near = 2 }
+
+[sky]
+Sky = { time = 15, turn = 180, haze = 25, haze_far = 90 }
+
+[meadow]
+Transform = {}
+Ground = { file = "art/flowers.ground.toml" }
+Grass = { layers = "1", density = 80, tall = 0.45, far = 45 }
+
+[lake]
+Transform = {}
+Mesh = { file = "art/lake.gltf" }
+
+[read]
+Weights = {}

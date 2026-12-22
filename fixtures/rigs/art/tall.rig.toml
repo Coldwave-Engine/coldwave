@@ -1,0 +1,3 @@
+# tall.gltf has no clip of its own: it plays mover's, fitted to its longer legs, its
+# arms bound lower and its other joints. Every role is guessed from its Mixamo names.
+clips = "mover.gltf"

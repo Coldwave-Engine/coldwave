@@ -1,0 +1,10 @@
+# Shapes. A text file of named parts (NAME.shape.toml: solids placed, turned, joined, cut,
+# mirrored and repeated, painted by part, bound to bones) becomes a VMSH model as a glTF
+# file does: the surface where the parts' distance is nought, meshed by dual contouring at
+# the file's `detail`, thinned to its `triangles` and to two coarser levels over the same
+# vertices, each material a primitive, colours as COLOR_0, its bones a rig with JOINTS_0 and
+# WEIGHTS_0, and a rig file's clips fitted like any model's (src/shape.rs).
+name = "shape"
+# Raised by hand whenever the cooked bytes of any source would change.
+version = 3
+extensions = ["shape.toml"]

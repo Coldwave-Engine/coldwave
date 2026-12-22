@@ -233,8 +233,8 @@
     if (document.readyState === 'complete') soon(); else window.addEventListener('load', soon);
   })();
 
-  /* ---------- a change, landing: the ask, then the run as recorded beside the run reloaded, then the proof ----------
-     Both films are the engine's frames of one recorded run from the same step; the right one had its script reloaded.
+  /* ---------- a change, landing: the ask, then the run as recorded beside the run with the change, then the proof ----------
+     Both films are the engine's frames of one recorded run from the same step; the right one has a line more in its script.
      They start together, so a frame at the left and the right is the same step. In view only; still with reduced motion. */
   var chg = $('chg');
   if (chg) (function () {
@@ -260,20 +260,22 @@
     }, { threshold: 0.35 }).observe(chg);
   })();
 
-  /* ---------- the test: one recorded match played twice, as recorded and with the faster ball, cut at a line ----------
-     The range is the line (a drag, a tap, the arrow keys). Both films are the engine's frames of steps 30 to 141, thirty
-     a second, started together, so the left and the right are always the same step; the step is marked on the line
-     under them. In view only; the stills (step 141) with reduced motion. */
+  /* ---------- the test: one recorded run played twice, as recorded and with one number changed, cut at a line ----------
+     The range is the line (a drag, a tap, the arrow keys). Both films are the engine's frames of steps 2821 to 2938 at
+     half speed, thirty steps a second, started together, so the left and the right are always the same step; the step is
+     marked on the line under them, which is SPAN steps long from ZERO. In view only; the stills (the last step) with
+     reduced motion. */
   var proof = document.querySelector('.proof-frame');
   if (proof) (function () {
     var range = proof.querySelector('.cmp-range');
     range.addEventListener('input', function () { proof.style.setProperty('--at', range.value + '%'); });
     if (reduced.matches || !('IntersectionObserver' in window)) return;
-    var films = [].slice.call(proof.querySelectorAll('video')), v = films[0], step = document.querySelector('.proof-step'), said = step.querySelector('b'), at = document.querySelector('.proof .fork-at');
-    var FROM = 30, LAST = 141, FPS = 30, SPAN = 150, timer = 0, on = false, ready = 0;
-    function show(s) { var x = s / SPAN; said.textContent = s; step.style.left = (x * 100).toFixed(1) + '%'; step.classList.toggle('near', Math.abs(s - 46) < 12); at.setAttribute('d', 'M' + Math.round(x * 1000) + ' 2V40'); }
-    function tick() { if (!on || v.paused) return; show(Math.min(LAST, FROM + Math.floor(v.currentTime * FPS))); requestAnimationFrame(tick); }
-    function go() { window.clearTimeout(timer); films.forEach(function (f) { f.pause(); try { f.currentTime = 0; } catch (e) {} }); if (ready === films.length) show(FROM); timer = window.setTimeout(function () { films.forEach(play); }, 900); }
+    var films = [].slice.call(proof.querySelectorAll('video')), v = films[0], step = document.querySelector('.proof-step'), said = step.querySelector('b'), at = document.querySelector('.proof .fork-at'), first = document.querySelector('.proof-first');
+    var ZERO = 2812, SPAN = 140, FROM = 2821, FIRST = 2881, LAST = 2938, near = 0, timer = 0, on = false, ready = 0;
+    function show(s) { var x = (s - ZERO) / SPAN; said.textContent = s; step.style.left = (x * 100).toFixed(1) + '%'; step.classList.toggle('near', Math.abs(s - FIRST) < near); at.setAttribute('d', 'M' + Math.round(x * 1000) + ' 8V40'); }
+    function tick() { if (!on || v.paused) return; show(Math.min(LAST, FROM + Math.floor(v.currentTime * 30))); requestAnimationFrame(tick); }
+    // The moving step's word is hidden while it would print over the first one's: the steps the two words need, by this screen's width.
+    function go() { near = SPAN * (first.offsetWidth + 10) / first.parentNode.clientWidth; window.clearTimeout(timer); films.forEach(function (f) { f.pause(); try { f.currentTime = 0; } catch (e) {} }); if (ready === films.length) show(FROM); timer = window.setTimeout(function () { films.forEach(play); }, 900); }
     films.forEach(function (f) { f.addEventListener('loadeddata', function () { if (++ready === films.length) { proof.classList.add('moving'); show(FROM); } }); });
     v.addEventListener('playing', function () { requestAnimationFrame(tick); });
     v.addEventListener('ended', function () { show(LAST); if (on) timer = window.setTimeout(go, 2600); });

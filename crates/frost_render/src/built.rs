@@ -22,7 +22,9 @@ pub(crate) struct Held {
     pub(crate) names: Vec<(String, u64)>,
     /// [`World::meshes_written`] when the world's meshes were last looked at.
     seen: Option<u64>,
-    pub(crate) rewritten: Vec<usize>,
+    /// The parts written over since the last upload, and whether each is a speck's (a
+    /// ribbon's mesh: in no shadow map).
+    pub(crate) rewritten: Vec<(usize, bool)>,
 }
 
 /// How a script's mesh is painted: white and rough, coloured by its corners, lit on both
@@ -140,14 +142,26 @@ impl Renderer {
     /// and over its buffers on the device at the next upload; only its own bounds are
     /// worked out again.
     fn write_over(&mut self, name: &str, mesh: &Built) {
+        self.rewrite_model(name, false, |data, outlined| fill(data, mesh, outlined));
+    }
+
+    /// Has `write` write the first part of the model `name` over, in its own lists (told
+    /// whether an outline is drawn round it), and marks it to be written over its buffers on
+    /// the device at the next upload; only its own bounds are worked out again. `speck` says
+    /// it is drawn with the specks alone (a ribbon's mesh), which have no bounds, no levels
+    /// and no shadow: nothing kept of those is touched.
+    pub(crate) fn rewrite_model(&mut self, name: &str, speck: bool, write: impl FnOnce(&mut MeshData, bool)) {
         let Some(model) = self.meshes.iter().position(|(known, _)| known == name) else { return };
         let part: usize = self.meshes[..model].iter().map(|(_, parts)| parts.len()).sum();
         let parts = self.meshes.iter().map(|(_, parts)| parts.len()).sum::<usize>();
         let outlined = self.on_device.get(part).is_some_and(frost_gfx::Mesh::has_hull);
         let Some((data, _)) = self.meshes[model].1.first_mut() else { return };
-        fill(data, mesh, outlined);
-        if self.on_device.len() == parts && !self.held.rewritten.contains(&part) {
-            self.held.rewritten.push(part);
+        write(data, outlined);
+        if self.on_device.len() == parts && !self.held.rewritten.iter().any(|(known, _)| *known == part) {
+            self.held.rewritten.push((part, speck));
+        }
+        if speck {
+            return;
         }
         // Its ball and its reach, which is the same ball half as large again.
         if let Some(balls) = self.casting.balls.get_mut(part) {
@@ -164,10 +178,12 @@ impl Renderer {
 
     /// Writes each mesh written over since the last upload over its buffers on `gfx`.
     pub(crate) fn rewrite_meshes(&mut self, gfx: &mut frost_gfx::Gfx) -> Result<(), frost_gfx::GfxError> {
-        for part in self.held.rewritten.drain(..) {
+        for (part, speck) in self.held.rewritten.drain(..) {
             let data = self.meshes.iter().flat_map(|(_, parts)| parts).nth(part).map(|(data, _)| data);
-            if let (Some(data), Some(mesh)) = (data, self.on_device.get_mut(part)) {
-                gfx.rewrite(mesh, data)?;
+            match (data, self.on_device.get_mut(part)) {
+                (Some(data), Some(mesh)) if speck => gfx.rewrite_unshadowed(mesh, data)?,
+                (Some(data), Some(mesh)) => gfx.rewrite(mesh, data)?,
+                _ => {}
             }
         }
         Ok(())

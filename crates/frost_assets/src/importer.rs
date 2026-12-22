@@ -12,6 +12,7 @@ const FILES: &[(&str, &str)] = &[
     ("importers/ground.toml", include_str!("../importers/ground.toml")),
     ("importers/scatter.toml", include_str!("../importers/scatter.toml")),
     ("importers/aseprite.toml", include_str!("../importers/aseprite.toml")),
+    ("importers/shape.toml", include_str!("../importers/shape.toml")),
 ];
 
 /// One importer, as its file describes it.
@@ -112,7 +113,7 @@ mod tests {
         let all = Importer::all();
         assert_eq!(
             all.iter().map(|importer| importer.name.as_str()).collect::<Vec<_>>(),
-            ["image", "model", "atlas", "ground", "scatter", "aseprite"]
+            ["image", "model", "atlas", "ground", "scatter", "aseprite", "shape"]
         );
         assert_eq!(Importer::of("art/Hero.ASE").map(|importer| importer.name), Some("aseprite".to_owned()));
         assert_eq!(
@@ -124,6 +125,10 @@ mod tests {
         assert_eq!(
             Importer::of("art/hero.atlas.toml").map(|importer| importer.name),
             Some("atlas".to_owned())
+        );
+        assert_eq!(
+            Importer::of("art/lantern.shape.toml").map(|importer| importer.name),
+            Some("shape".to_owned())
         );
         assert_eq!(Importer::of("level.toml"), None, "a scene is read as written");
         assert_eq!(Importer::of(".png"), None, "an ending is not a name");

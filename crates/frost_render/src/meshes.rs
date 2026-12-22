@@ -22,6 +22,8 @@ pub(crate) struct Components {
     /// `Scatter`, and the scatters kept by file (`scatter.rs`).
     pub(crate) scatter: ComponentId,
     pub(crate) strewn: Vec<(String, crate::scatter::Strewn)>,
+    /// Which of the sun's maps each of a scatter's draws is in (`[lods] shadows`).
+    pub(crate) mapped: std::cell::RefCell<crate::scatter::Mapped>,
     /// `Grass`, and the grass models made (`grounds/grass.rs`).
     pub(crate) grass: crate::grounds::grass::Grown,
     emission: ComponentId,
@@ -221,7 +223,12 @@ impl Components {
             Schema::new("Ground").field("file", Value::Str(String::new())).color("color", 0x7c8a5c),
         )?;
         let scatter = world.declare(crate::scatter::schema())?;
-        let grass = crate::grounds::grass::Grown::new(world.declare(crate::grounds::grass::schema())?);
+        let grass = world.declare(crate::grounds::grass::schema())?;
+        let more = crate::grounds::flowers::Parts {
+            flowers: world.declare(crate::grounds::flowers::schema())?,
+            blades: world.declare(crate::grounds::flowers::blades_schema())?,
+        };
+        let grass = crate::grounds::grass::Grown::new(grass, more);
         // Light of a thing's own, its colour times its strength: a flash, a lit sign.
         let emission = world
             .declare(Schema::new("Emission").color("color", 0xffffff).field("strength", Value::F32(0.0)))?;
@@ -250,6 +257,7 @@ impl Components {
             tints,
             view_model,
             kept: Default::default(),
+            mapped: Default::default(),
             inherited: Default::default(),
             shadows: frost_gfx::CASCADES as i32,
             #[cfg(feature = "3d")]
@@ -297,15 +305,16 @@ impl Components {
 
     /// Fills `draws` (by material, mesh, then entity slot, so a run of one mesh in one
     /// material is one instanced draw) and returns the view, for a frame `aspect` wide to
-    /// one high and `tall` pixels high (0: none, and a ground's tiles are in full). `mesh_of` is a model's first part among the meshes on the device and how
-    /// many it has; a model not handed over is not drawn. `place_of` is where a thing is (the
-    /// renderer's one reading of a place, `placed.rs`). `materials` are the graph's, in its
-    /// order: a Mesh's material is its place there plus one, and each material's numbers
-    /// are the lowest slot's that names it. `eye`, when there is one, is looked from in
-    /// place of the camera, with the camera's lens where it names none. A thing `posed` says
-    /// is bent by joints is drawn with its skin (`posed.rs`). A mesh
-    /// that `see_through` says is blended by its alpha is drawn after every other, the
-    /// farthest from the eye first (by its thing's place), so what is behind it is there.
+    /// one high and `tall` pixels high (0: none, and a ground's tiles are in full). `mesh_of`
+    /// is a model's first part among the meshes on the device and how many it has; a model
+    /// not handed over is not drawn. `place_of` is where a thing is (the renderer's one
+    /// reading of a place, `placed.rs`). `materials` are the graph's, in its order, with how
+    /// far each may move a point: a Mesh's material is its place there plus one, and each
+    /// material's numbers are the lowest slot's that names it. `eye`, when there is one, is
+    /// looked from in place of the camera, with the camera's lens where it names none. A
+    /// thing `posed` says is bent by joints is drawn with its skin (`posed.rs`). A mesh that
+    /// `see_through` says is blended by its alpha is drawn after every other, the farthest
+    /// from the eye first (by its thing's place), so what is behind it is there.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn build(
         &self,
@@ -317,7 +326,7 @@ impl Components {
         picture_of: &dyn Fn(&str) -> Option<u32>,
         see_through: crate::lods::Blended<'_>,
         place_of: &(dyn Fn(Entity) -> Option<Place> + Sync),
-        materials: &[String],
+        (materials, moves): (&[String], &[f32]),
         tinted: &crate::tinted::Tinted,
         out: order::Out<'_>,
         levels: Option<crate::lods::Levels<'_>>,
@@ -508,8 +517,8 @@ impl Components {
             found,
             mesh_of,
             place_of,
-            (&view, clock, models.0, (models.1 .0, models.1 .2)),
-            (&mut draws, &mut kept.many),
+            (&view, clock, models.0, (models.1 .0, models.1 .2), (materials, moves)),
+            (&mut draws, &mut kept.many, &mut self.mapped.borrow_mut()),
         );
         // And grass near the eye, a patch a draw, numbered beside them (`grounds/grass.rs`).
         let found = (mesh_of, tiled);
@@ -638,14 +647,17 @@ impl crate::Renderer {
         self.lods.table = None;
         self.lods.cache = crate::lods::cache::Cache::default();
         self.on_device.clear();
+        self.wants.forget();
         self.held.rewritten.clear();
     }
 
     /// Whether a model's picture let its pixels go and is not on the device: after the
     /// device changed, until each is handed over again with [`Self::set_model_picture`].
+    /// One that comes by level is never lost: it is drawn from what arrives.
     pub fn model_pictures_lost(&self) -> bool {
         self.pictures.iter().enumerate().any(|(at, picture)| {
-            picture.model && picture.pixels.is_empty() && self.uploaded.get(at).is_none()
+            let whole = picture.model && self.wants.arrived_later(at as u32).is_none();
+            whole && picture.pixels.is_empty() && self.uploaded.get(at).is_none()
         })
     }
 
@@ -661,6 +673,7 @@ impl crate::Renderer {
         #[cfg(feature = "specks")]
         if self.solid.is_some() {
             self.make_speck_faces(world, gfx)?;
+            self.make_ribbons(world);
         }
         #[cfg(not(feature = "specks"))]
         let _ = world;
@@ -841,6 +854,7 @@ impl crate::Renderer {
         let pixels = f64::from(self.target_tall) * f64::from(up);
         let use_levels = self.has_lods() || solid.far_of(world).is_some();
         let rule = self.lods.rule();
+        solid.mapped.borrow_mut().on = self.lods.shadows;
         let table = self.lods.table.as_deref();
         let levels = table.filter(|_| use_levels).map(|table| (table, rule, &mut self.lods.cache));
         let mut view = solid.build(
@@ -852,7 +866,7 @@ impl crate::Renderer {
             &|name| self.named.get(name).copied(),
             &see_through,
             &place_of,
-            &self.materials,
+            (&self.materials, &self.moves),
             &self.tinted,
             (&mut self.placed, &mut self.casting.ids, &mut self.draws),
             levels,
@@ -867,6 +881,7 @@ impl crate::Renderer {
                     flipbooks: &self.flipbooks,
                 },
                 painted: &self.looks.painted,
+                ribbons: &self.looks.ribbons.groups,
                 clock: self.clock,
             },
         );

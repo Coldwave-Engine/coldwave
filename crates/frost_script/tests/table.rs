@@ -77,6 +77,8 @@ fn every_name_in_the_reference_s_table_is_there_in_a_script() {
         "sound.effects",
         "sound.mono",
         "sound.loop",
+        "haptic.play",
+        "haptic.on",
         "music.play",
         "music.stop",
         "music.pause",

@@ -1,0 +1,12 @@
+# What grows on the land (land.ground.toml), placed by the cook cell by cell: pines and
+# oaks everywhere it is not steep, each with two lower levels beside it and leaning in the
+# wind by the game's `tree` material, and ferns under them, drawn near the eye alone.
+# About 125,000 trees and 130,000 ferns.
+ground = "land.ground.toml"
+seed = 1222
+cell = 32
+kinds = [
+    { model = "pine.gltf", density = 0.5, slope = [0, 30], scale = [0.8, 1.5], tall = [0.9, 1.3], sink = 0.03, tilt = 0.2, material = "tree" },
+    { model = "oak.gltf", density = 0.25, slope = [0, 22], scale = [0.9, 1.6], sink = 0.03, tilt = 0.2, material = "tree" },
+    { model = "fern.gltf", density = 0.8, slope = [0, 26], scale = [0.7, 1.4], far = [70, 90], cast = false, sway = 1 },
+]

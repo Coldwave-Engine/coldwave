@@ -1,14 +1,60 @@
-//! What a game asks to be heard. A request is output: it is never part of the world or its
-//! checksum, so a game plays the same with sound off. Tools may keep output separately
-//! beside a snapshot to restore its playback.
+//! What a game asks to be heard, and to be felt in the hand. A request is output: it is
+//! never part of the world or its checksum, so a game plays the same with sound off. Tools
+//! may keep output separately beside a snapshot to restore its playback.
 
 /// How far a sound played at a thing in a 3D game is heard when neither the project
 /// (`[sound]`) nor the play says: whole within 2 metres of the camera that sees, nothing
 /// past 30, evenly between.
 pub const HEARING: (f32, f32) = (2.0, 30.0);
 
-/// One thing gameplay asked the sound system for. Names are sound files as the project
-/// lists them. A volume is a gain from 0 (silent) to 1 (as recorded).
+/// One short buzz of the thing in the player's hand, by what it is for: how strong and how
+/// long it is, a phone says to its apps. A desktop has nothing that buzzes. In their order:
+/// of several asked for in one step, a hand feels the last of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Haptic {
+    /// A touch: a pickup, a button.
+    Light,
+    /// A knock: a hit.
+    Medium,
+    /// A blow: a hard landing, an explosion.
+    Heavy,
+    /// Something was done: a level won.
+    Success,
+    /// Something needs care: little health left.
+    Warning,
+    /// Something was refused or lost.
+    Error,
+}
+
+impl Haptic {
+    /// Every kind, in the order they are listed everywhere.
+    pub const ALL: [Self; 6] =
+        [Self::Light, Self::Medium, Self::Heavy, Self::Success, Self::Warning, Self::Error];
+
+    /// The word a script writes for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Medium => "medium",
+            Self::Heavy => "heavy",
+            Self::Success => "success",
+            Self::Warning => "warning",
+            Self::Error => "error",
+        }
+    }
+
+    /// The kind `call` was given as `name`, or a sentence that lists the six.
+    pub fn named(call: &str, name: &str) -> Result<Self, String> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name).ok_or_else(|| {
+            let known = Self::ALL.map(Self::name);
+            let meant = crate::meant::did_you_mean(name, known);
+            format!("`{call}` does not know the kind \"{name}\".{meant} The kinds are: {}.", known.join(", "))
+        })
+    }
+}
+
+/// One thing gameplay asked the sound system for, or the hand's haptics. Names are sound
+/// files as the project lists them. A volume is a gain from 0 (silent) to 1 (as recorded).
 #[derive(Clone, Debug, PartialEq)]
 pub enum SoundRequest {
     /// Play a sound once, from its start, over whatever else is playing.
@@ -93,6 +139,8 @@ pub enum SoundRequest {
         /// How long the move takes, in seconds. 0 is at once.
         seconds: f32,
     },
+    /// A buzz in the player's hand, which no mixer hears of.
+    Haptic(Haptic),
 }
 
 /// Output-only loop state. Keeping it outside the world leaves gameplay checksums alone.

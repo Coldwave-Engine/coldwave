@@ -21,16 +21,15 @@ fixtures only.
 
 ## The Showcase's captures (12 December 2026)
 
-The Showcase's cards of interface, first-person and physics demonstrations and of three large
+The Showcase's cards of an interface demonstration and of three large
 scenes (docs/site/showcase.toml) show pictures and films taken outside this repository:
 screenshots and recordings of the engine's own drawing, from games whose files are not all
 in the repository, and three flights through third-party scenes drawn by 0.5 with work not
-in 0.5, baked light and a floor that mirrors (credits in docs/guide/credits.md). Every film opens
-with the engine's splash, so a film's poster and its card's clip are taken after it.
-The films of 13 December: Depot Nine and Solwarden re-recorded with the splash
-(`frontend-shots/`), and the street and the bistro from the showreel's 1920x1080 films,
-their posters the showreel's own (`showreel/`, with its README and CREDITS); and Kestle's
-film of `fixtures/kestle` (`robot-shots/`), its poster a frame of the film. Zero-Day's film
+in 0.5, baked light and a floor that mirrors (credits in docs/guide/credits.md). Every film but
+the street's opens with the engine's splash, so a film's poster and its card's clip are taken after it.
+The films of 13 December: Depot Nine re-recorded with the splash
+(`frontend-shots/`), and the bistro from the showreel's 1920x1080 film, its poster the
+showreel's own (`showreel/`, with its README and CREDITS). Zero-Day's film
 is the reworked one of 14 December, 1920x1080 with baked light and a floor that mirrors the
 hall, its poster a still of the low aisle made with it (`zeroday/`). Each file here is a small
 derivative made by `scripts/site_captures --captures DIR [ID]` from the capture its row names,
@@ -38,12 +37,17 @@ as the folder the maintainers keep the captures in names it (`path@WxH+X+Y` is a
 captures themselves are not in the repository. To use a better capture, change its name in
 the item's `make` and run the script for that item.
 
-The five places of 17 December (`armada`, `river-of-bells`, `otheryn`, `vaura-cut`, `sennarow`)
-are films the engine drew offline, every frame, with frost r571 (3840x2160; Sennarow 2560x1440),
+The street's film of 22 December (`showreel/coldwave-street-evening.mp4`) is one glide down the
+street after sunset, 14 seconds at 1920x1080 and 60 frames a second, drawn by the 0.5.2 download
+(r627) with `frost film` from the showreel's evening scene, its light baked: eight moments a
+frame, with steady edges (`taa`) and reflections on the screen (`ssr`). It has no splash and no
+sound. The front page plays twelve seconds of it by itself (`loop` in docs/site/showcase.toml).
+
+The four earlier places, of 17 December (`armada`, `otheryn`, `vaura-cut`, `sennarow`), are films the engine drew offline, every frame, with frost r571 (3840x2160; Sennarow 2560x1440),
 kept near-lossless by the maintainers; their posters are 4K stills of the same scenes. The films
 have no sound. The scenes are not in the repository.
 
-On 18 December all five were drawn again
+On 18 December all four were drawn again
 at 1920x1080 with frost r571, because small lights flickered as the camera flew and the people
 stood still. Each film frame is now the average of eight pictures the engine drew within that
 sixtieth of a second, each looking a part of a pixel aside (in `otheryn` the whole scene moves
@@ -51,17 +55,19 @@ on between the eight; in the others the camera does), averaged in linear light w
 nothing else. The standing figures of `otheryn`, `sennarow` and `vaura-cut` now move, by a vertex
 shader each. Measured as the share of pixels that go bright, dark, bright over three frames, in
 the middle of the picture, summed over one second in every four: `otheryn` 8.8 before and 5.4
-after, `sennarow` 19.9 and 12.6, `vaura-cut` 4.3 and 3.2, `river-of-bells` 4.8 and 1.7, `armada` 4.5
-and 3.7. The front page's film was cut again from these.
+after, `sennarow` 19.9 and 12.6, `vaura-cut` 4.3 and 3.2, `armada` 4.5 and 3.7. The front page's film was cut again from these.
+
+Since 22 December the Showcase's armada is a cut of that film, its opening and its gate (18
+seconds, a dissolve between them), without the pass of ice, whose rocks show their facets. The
+Showcase's Sennarow is a cut too, 14.8 seconds of the 35: the waterfall and the river (8.4 to 17.2 s), a
+dissolve of one second, and the lantern house (28 s to the end), without the crowns near the
+camera it opens on and the trees on the hill between, whose leaves show their cards.
 
 | File | Size | Shows | Made from |
 | --- | --- | --- | --- |
 | `docs/media/showcase/new/armada.webp` | 79 kB | The armada: 1440 wide | `armada/poster.png` |
-| `docs/media/showcase/new/armada-whole.mp4` | 3,896 kB | The armada: 960 wide, whole, for the card and for phones | `armada/film-master.mp4` |
-| `docs/media/showcase/new/armada-1080p.mp4` | 14,036 kB | The armada: 1920 wide, whole | `armada/film-master.mp4` |
-| `docs/media/showcase/new/river-of-bells.webp` | 163 kB | The river of bells: 1440 wide | `river/poster.png` |
-| `docs/media/showcase/new/river-of-bells-whole.mp4` | 5,226 kB | The river of bells: 960 wide, whole, for the card and for phones | `river/film-master.mp4` |
-| `docs/media/showcase/new/river-of-bells-1080p.mp4` | 16,165 kB | The river of bells: 1920 wide, whole | `river/film-master.mp4` |
+| `docs/media/showcase/new/armada-whole.mp4` | 1,294 kB | The armada: 960 wide, whole, for the card and for phones | `launch/x/post-052/armada-cut.mp4` |
+| `docs/media/showcase/new/armada-1080p.mp4` | 5,871 kB | The armada: 1920 wide, whole (no sound) | `launch/x/post-052/armada-cut.mp4` |
 | `docs/media/showcase/new/otheryn.webp` | 134 kB | Last rain at Otheryn: 1440 wide | `darkcity/poster.png` |
 | `docs/media/showcase/new/otheryn-whole.mp4` | 7,383 kB | Last rain at Otheryn: 960 wide, whole, for the card and for phones | `darkcity/film-master.mp4` |
 | `docs/media/showcase/new/otheryn-1080p.mp4` | 20,408 kB | Last rain at Otheryn: 1920 wide, whole | `darkcity/film-master.mp4` |
@@ -69,14 +75,11 @@ and 3.7. The front page's film was cut again from these.
 | `docs/media/showcase/new/vaura-cut-whole.mp4` | 2,318 kB | Vaura Cut: 960 wide, whole, for the card and for phones | `crater/film-master.mp4` |
 | `docs/media/showcase/new/vaura-cut-1080p.mp4` | 8,590 kB | Vaura Cut: 1920 wide, whole | `crater/film-master.mp4` |
 | `docs/media/showcase/new/sennarow.webp` | 223 kB | Sennarow: 1440 wide | `treecity/poster.png` |
-| `docs/media/showcase/new/sennarow-whole.mp4` | 5,492 kB | Sennarow: 960 wide, whole, for the card and for phones | `treecity/film-master.mp4` |
-| `docs/media/showcase/new/sennarow-1080p.mp4` | 13,592 kB | Sennarow: 1920 wide, whole | `treecity/film-master.mp4` |
+| `docs/media/showcase/new/sennarow-whole.mp4` | 1,787 kB | Sennarow: 960 wide, whole, for the card and for phones | `release-053/site-pictures/sennarow-cut.mp4` |
+| `docs/media/showcase/new/sennarow-1080p.mp4` | 6,441 kB | Sennarow: 1920 wide, whole (no sound) | `release-053/site-pictures/sennarow-cut.mp4` |
 | `docs/media/showcase/new/depot-nine.webp` | 27 kB | Depot Nine: 1280 wide, the frame at 3 s | `frontend-shots/02-depot-nine.mp4` |
 | `docs/media/showcase/new/depot-nine.mp4` | 269 kB | Depot Nine: 640 wide, 8 s from 2 s | `frontend-shots/02-depot-nine.mp4` |
 | `docs/media/showcase/new/depot-nine-720p.mp4` | 4,235 kB | Depot Nine: 1280 wide, whole, with its sound | `frontend-shots/02-depot-nine.mp4` |
-| `docs/media/showcase/new/glass.webp` | 16 kB | Frosted glass: 960 wide | `glass-shots/glass-3d-1280.png` |
-| `docs/media/showcase/new/glass-large.webp` | 27 kB | Frosted glass: 1920 wide | `glass-shots/glass-3d-1280.png` |
-| `docs/media/showcase/new/glass-1.webp` | 37 kB | Frosted glass: 1920 wide | `glass-shots/first-frosted-panel-2d.png` |
 | `docs/media/showcase/new/box-look-1-before.webp` | 17 kB | The box look: 1280 wide | `uilook-shots/before-shop.png` |
 | `docs/media/showcase/new/box-look-1-after.webp` | 24 kB | The box look: 1280 wide | `uilook-shots/after-shop.png` |
 | `docs/media/showcase/new/box-look-2-before.webp` | 7 kB | The box look: 1280 wide | `uilook-shots/before-title-settings-open.png` |
@@ -85,105 +88,59 @@ and 3.7. The front page's film was cut again from these.
 | `docs/media/showcase/new/box-look-3-after.webp` | 13 kB | The box look: 1280 wide | `uilook-shots/after-title.png` |
 | `docs/media/showcase/new/box-look-4-before.webp` | 12 kB | The box look: 1280 wide | `uilook-shots/before-hud.png` |
 | `docs/media/showcase/new/box-look-4-after.webp` | 15 kB | The box look: 1280 wide | `uilook-shots/after-hud.png` |
-| `docs/media/showcase/new/view-model-1-before.webp` | 8 kB | The held pistol: 1280 wide | `viewmodel-shots/viewmodel-old-wide.png` |
-| `docs/media/showcase/new/view-model-1-after.webp` | 9 kB | The held pistol: 1280 wide | `viewmodel-shots/viewmodel-new-wide.png` |
-| `docs/media/showcase/new/view-model-2-before.webp` | 9 kB | The held pistol: 1280 wide | `viewmodel-shots/viewmodel-old-fire.png` |
-| `docs/media/showcase/new/view-model-2-after.webp` | 11 kB | The held pistol: 1280 wide | `viewmodel-shots/viewmodel-new-fire.png` |
-| `docs/media/showcase/new/view-model-3-before.webp` | 3 kB | The held pistol: 1280 wide | `viewmodel-shots/viewmodel-old-wall.png` |
-| `docs/media/showcase/new/view-model-3-after.webp` | 4 kB | The held pistol: 1280 wide | `viewmodel-shots/viewmodel-new-wall.png` |
-| `docs/media/showcase/new/view-model-4-before.webp` | 6 kB | The held pistol: 1280 wide | `viewmodel-shots/viewmodel-old-glass.png` |
-| `docs/media/showcase/new/view-model-4-after.webp` | 6 kB | The held pistol: 1280 wide | `viewmodel-shots/viewmodel-new-glass.png` |
-| `docs/media/showcase/new/flint-front-end.webp` | 22 kB | Flint's front end: 960 wide | `ui2-shots/flint-title-composed.png` |
-| `docs/media/showcase/new/flint-front-end-large.webp` | 35 kB | Flint's front end: 1920 wide | `ui2-shots/flint-title-composed.png` |
-| `docs/media/showcase/new/flint-front-end-1.webp` | 12 kB | Flint's front end: 1920 wide | `ui2-shots/flint-hud-hit.png` |
-| `docs/media/showcase/new/flint-front-end-2.webp` | 14 kB | Flint's front end: 1920 wide | `ui2-shots/flint-paused.png` |
-| `docs/media/showcase/new/flint-front-end-3.webp` | 17 kB | Flint's front end: 1920 wide | `ui2-shots/flint-allclear.png` |
 | `docs/media/showcase/new/depot-nine-screens.webp` | 33 kB | Depot Nine, every screen: 960 wide | `frontend-shots/02-screens-sheet-b.png@1280x720+0+720` |
 | `docs/media/showcase/new/depot-nine-screens-large.webp` | 53 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet-b.png@1280x720+0+720` |
 | `docs/media/showcase/new/depot-nine-screens-1.webp` | 36 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet.png@1280x720+1280+720` |
 | `docs/media/showcase/new/depot-nine-screens-2.webp` | 42 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet.png@1280x720+1280+0` |
 | `docs/media/showcase/new/depot-nine-screens-3.webp` | 22 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet.png@1280x720+0+720` |
 | `docs/media/showcase/new/depot-nine-screens-4.webp` | 32 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet.png@1280x720+0+0` |
-| `docs/media/showcase/new/edges-1-before.webp` | 4 kB | Smoother edges: 1280 wide | `edges-shots/03-cutout-edge-400.png@300x288+0+0` |
-| `docs/media/showcase/new/edges-1-after.webp` | 4 kB | Smoother edges: 1280 wide | `edges-shots/03-cutout-edge-400.png@300x288+304+0` |
-| `docs/media/showcase/new/edges-2-before.webp` | 9 kB | Smoother edges: 1280 wide | `edges-shots/01-silhouette-400.png@460x440+0+0` |
-| `docs/media/showcase/new/edges-2-after.webp` | 9 kB | Smoother edges: 1280 wide | `edges-shots/01-silhouette-400.png@460x440+464+0` |
-| `docs/media/showcase/new/mannequin.webp` | 7 kB | The mannequin: 960 wide | `mannequin-shots/42-third-person-aim-with-pistol.png` |
-| `docs/media/showcase/new/mannequin-large.webp` | 8 kB | The mannequin: 1920 wide | `mannequin-shots/42-third-person-aim-with-pistol.png` |
-| `docs/media/showcase/new/mannequin-1.webp` | 15 kB | The mannequin: 1920 wide | `mannequin-shots/43-flint-bots-strafing.png` |
 | `docs/media/showcase/new/box-look-cards.webp` | 20 kB | The box look, an inventory: 960 wide | `uilook-shots/uilook-2x-cards.png` |
 | `docs/media/showcase/new/box-look-cards-large.webp` | 33 kB | The box look, an inventory: 1920 wide | `uilook-shots/uilook-2x-cards.png` |
 | `docs/media/showcase/new/bistro-interior.webp` | 70 kB | The bistro, inside: 960 wide | `showreel/coldwave-bistro-poster.png` |
 | `docs/media/showcase/new/bistro-interior.mp4` | 465 kB | The bistro, inside: 640 wide, 8 s from 2 s | `showreel/coldwave-bistro.mp4` |
 | `docs/media/showcase/new/bistro-interior-720p.mp4` | 4,675 kB | The bistro, inside: 1280 wide, whole (no sound) | `showreel/coldwave-bistro.mp4` |
-| `docs/media/showcase/new/bistro-exterior.webp` | 58 kB | The bistro's street: 960 wide | `showreel/coldwave-street-poster.png` |
-| `docs/media/showcase/new/bistro-exterior.mp4` | 592 kB | The bistro's street: 640 wide, 8 s from 2 s | `showreel/coldwave-street.mp4` |
-| `docs/media/showcase/new/bistro-exterior-720p.mp4` | 5,930 kB | The bistro's street: 1280 wide, whole (no sound) | `showreel/coldwave-street.mp4` |
+| `docs/media/showcase/new/bistro-exterior.webp` | 112 kB | The bistro's street: 1440 wide, the frame at 2 s | `showreel/coldwave-street-evening.mp4` |
+| `docs/media/showcase/new/bistro-exterior-whole.mp4` | 1,676 kB | The bistro's street: 960 wide, whole, for the card and for phones | `showreel/coldwave-street-evening.mp4` |
+| `docs/media/showcase/new/bistro-exterior-1080p.mp4` | 4,542 kB | The bistro's street: 1920 wide, whole (no sound) | `showreel/coldwave-street-evening.mp4` |
+| `docs/media/showcase/new/bistro-exterior-loop.webp` | 96 kB | The bistro's street: 1280 wide, the frame at 2 s, for the front page | `showreel/coldwave-street-evening.mp4` |
+| `docs/media/showcase/new/bistro-exterior-loop.mp4` | 1,734 kB | The bistro's street: 1280 wide, 12 s from 2 s, for the front page | `showreel/coldwave-street-evening.mp4` |
+| `docs/media/showcase/new/bistro-exterior-loop-phone.mp4` | 998 kB | The bistro's street: 854 wide, 12 s from 2 s, for the front page on a phone | `showreel/coldwave-street-evening.mp4` |
 | `docs/media/showcase/new/zero-day.webp` | 26 kB | Zero-Day: 960 wide | `zeroday/coldwave-zeroday-poster.png` |
 | `docs/media/showcase/new/zero-day.mp4` | 214 kB | Zero-Day: 640 wide, 8 s from 2 s | `zeroday/coldwave-zeroday.mp4` |
 | `docs/media/showcase/new/zero-day-720p.mp4` | 3,861 kB | Zero-Day: 1280 wide, whole (no sound) | `zeroday/coldwave-zeroday.mp4` |
-| `docs/media/showcase/new/depot-nine-loop.mp4` | 1,284 kB | Depot Nine: 1280 wide, 10 s from 2 s | `frontend-shots/02-depot-nine.mp4` |
-| `docs/media/showcase/new/solwarden.webp` | 26 kB | Solwarden: 960 wide, the frame at 4 s | `frontend-shots/03-solwarden-launcher.mp4` |
-| `docs/media/showcase/new/solwarden.mp4` | 95 kB | Solwarden: 640 wide, 8 s from 2 s | `frontend-shots/03-solwarden-launcher.mp4` |
-| `docs/media/showcase/new/solwarden-720p.mp4` | 972 kB | Solwarden: 1280 wide, whole, with its sound | `frontend-shots/03-solwarden-launcher.mp4` |
-| `docs/media/showcase/new/kestle.webp` | 20 kB | Kestle: 960 wide, the frame at 8.5 s | `robot-shots/kestle-film.mp4` |
-| `docs/media/showcase/new/kestle.mp4` | 342 kB | Kestle: 640 wide, 8 s from 5 s | `robot-shots/kestle-film.mp4` |
-| `docs/media/showcase/new/kestle-720p.mp4` | 4,714 kB | Kestle: 1280 wide, whole (no sound) | `robot-shots/kestle-film.mp4` |
 
-## The front page's film (17 December 2026)
+## The front page's film (22 December 2026)
 
-Cut from the five places' films (`armada`, `river-of-bells`, `otheryn`, `vaura-cut`, `sennarow`),
-which the engine drew frame by frame, not in real time. 62 seconds, no sound.
+Cut from the four earlier places' films, which the engine drew frame by frame, not in real
+time: Vaura Cut to its station, the armada's opening, Sennarow, the terrace of Last rain at
+Otheryn, and the armada's gate. The film of 17 December also had the armada's pass through the
+ice and The river of bells: their rocks and leaves show their facets at full size, so this one
+leaves them out. 54 seconds, no sound; its poster is Vaura Cut's card's
+(`docs/media/showcase/new/vaura-cut.webp`).
 
-| File | Size | Shows | Where |
-| --- | --- | --- | --- |
-| `docs/site/landing/home/assets/can/launch-1080p.mp4` | 22.25 MB | the film, 1920x1080, 60 fps | front page, when pressed |
-| `docs/site/landing/home/assets/can/launch.mp4` | 9.03 MB | the film, 1280x720, 30 fps | front page |
-| `docs/site/landing/home/assets/can/launch-phone.mp4` | 3.17 MB | the film, 854x480, 30 fps | front page, on a phone |
-| `docs/site/landing/home/assets/can/launch.jpg` | 189 kB | Last rain at Otheryn's poster, 1440 wide | front page |
-
-## Keepfall's film (11 December 2026)
-
-Keepfall (`docs/examples/keepfall`) playing a siege from the first stone to the castle
-taken, drawn by the engine at 1920x1080 and 60 frames a second: 18 seconds, its title
-screen cut. The front page's Keepfall card plays it until Play is pressed: the AV1 cut where
-the browser plays AV1, else the H.264 one, and on a phone the small cut. Each is ffmpeg from
-the H.264 drawing: cut at its keyframe at 1.85 s (`-c copy`), AV1 by SVT-AV1 (`-crf 45`), the
-phone's at 854x480 and 30 frames a second (`-crf 30`). The poster is a frame of the siege
-at 1280x720.
+What the page plays by itself is a loop of twelve seconds, three of each place, cut from the
+same films without the titles: Vaura Cut from 13.4 s, the armada's gate from 22 s, Sennarow
+from 29.4 s and the terrace from 30.6 s, 3.4 s of each. Each crosses into the next over 0.4 s,
+the last into the first.
 
 | File | Size | Shows | Where |
 | --- | --- | --- | --- |
-| `docs/site/landing/home/assets/can/keepfall-1080p.av1.mp4` | 4.17 MB | the siege, AV1, 1920x1080, 60 fps | front page, Play it here |
-| `docs/site/landing/home/assets/can/keepfall-1080p.mp4` | 6.13 MB | the siege, H.264, 1920x1080, 60 fps | front page, Play it here |
-| `docs/site/landing/home/assets/can/keepfall.mp4` | 1.02 MB | the siege, H.264, 854x480, 30 fps | front page, Play it here, on a phone |
-| `docs/site/landing/home/assets/can/keepfall.jpg` | 141 kB | a frame of the siege, a wall falling | front page, Play it here |
+| `docs/site/landing/home/assets/can/four-places-1080p.mp4` | 19.85 MB | the film, 1920x1080, 60 fps | front page, when pressed |
+| `docs/site/landing/home/assets/can/four-places.mp4` | 8.57 MB | the film, 1280x720, 30 fps | front page, when pressed on a phone |
+| `docs/site/landing/home/assets/can/four-places-loop.mp4` | 1.94 MB | the loop, 1280x720, 30 fps | front page |
+| `docs/site/landing/home/assets/can/four-places-loop-phone.mp4` | 942 kB | the loop, 854x480, 30 fps | front page, on a phone |
 
 ## Made on 9 December 2026: the farm
 
-Engine: `frost 0.0.1 r479`, release build, on an Apple silicon Mac. Four examples made for the
-site (`docs/examples/farm-day`, `farm-ink`, `farm-camp`, `farm-woods`) from free models by
-Quaternius and Kenney (CC0; `docs/guide/credits.md`, and a `.from.toml` note beside each
-model). Each film is the example as it plays, with its own camera; one drawing at
-1920x1080 makes every size.
+Engine: `frost 0.0.1 r479`, release build, on an Apple silicon Mac. An example made for the
+site (`docs/examples/farm-day`) from free models by Quaternius (CC0; `docs/guide/credits.md`,
+and a `.from.toml` note beside each model). The film is the example as it plays, with its own
+camera.
 
 | File | Size | Shows | Where | Made by |
 | --- | --- | --- | --- | --- |
-| `docs/media/showcase/demos/sky.mp4` | 630 kB | `docs/examples/farm-day/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-sky` |
 | `docs/media/demos/sky.mp4` | 1.69 MB | `docs/examples/farm-day/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | guide pages (`@@demo:` in docs/site/demos.toml) | `scripts/site_films can-sky` |
-| `docs/media/showcase/demos/sky.webp` | 30 kB | `docs/examples/farm-day/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-sky` |
 | `docs/media/demos/sky.webp` | 71 kB | `docs/examples/farm-day/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | guide pages (`@@demo:` in docs/site/demos.toml) | `scripts/site_films can-sky` |
-| `docs/media/showcase/demos/ink.mp4` | 610 kB | `docs/examples/farm-ink/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-outline` |
-| `docs/media/showcase/demos/ink.webp` | 31 kB | `docs/examples/farm-ink/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-outline` |
-| `docs/media/showcase/demos/camp.mp4` | 360 kB | `docs/examples/farm-camp/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-night` |
-| `docs/media/showcase/demos/camp.webp` | 19 kB | `docs/examples/farm-camp/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-night` |
-| `docs/media/showcase/demos/woods.mp4` | 453 kB | `docs/examples/farm-woods/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-woods` |
-| `docs/media/showcase/demos/woods.webp` | 32 kB | `docs/examples/farm-woods/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-woods` |
-| `docs/media/showcase/demos/hop.mp4` | 217 kB | `docs/examples/meadow-hop/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-hop` |
-| `docs/media/showcase/demos/hop.webp` | 15 kB | `docs/examples/meadow-hop/game.toml` steps 1 to 480 at 1920x1080 (as the game plays: its own camera) | Showcase, a card (docs/site/showcase.toml) | `scripts/site_films can-hop` |
-
-Meadow hop (`docs/examples/meadow-hop`) is the 2D one: Kenney's New Platformer Pack (CC0), its
-source notes beside its pictures.
 
 ## Made on 8 December 2026
 
@@ -193,14 +150,19 @@ Engine: `frost 0.0.1 r473` (engine main `07dd5b93`), release build, on an Apple 
 
 | File | Size | Shows | Where | Made by |
 | --- | --- | --- | --- | --- |
-| `docs/site/landing/home/assets/can/embers.mp4` | 1.30 MB | `fixtures/embers/game.toml` steps 1 to 720 at 1920x1080 (hidden: panel, count, lives; no recorded input) | front page, What it can do | `scripts/site_films can-embers` |
-| `docs/site/landing/home/assets/can/embers-1080p.mp4` | 3.29 MB | `fixtures/embers/game.toml` steps 1 to 720 at 1920x1080 (hidden: panel, count, lives; no recorded input) | front page, What it can do | `scripts/site_films can-embers` |
-| `docs/site/landing/home/assets/can/embers.jpg` | 86 kB | `fixtures/embers/game.toml` steps 1 to 720 at 1920x1080 (hidden: panel, count, lives; no recorded input) | front page, What it can do | `scripts/site_films can-embers` |
-| `docs/site/landing/home/assets/can/flint.mp4` | 390 kB | `fixtures/flint/game.toml` steps 60 to 300 at 1920x1080 (hidden: the HUD, the crosshair and the banner) | front page, Play it here; its still on the docs' Flint cards | `scripts/site_films can-flint` |
-| `docs/site/landing/home/assets/can/flint-1080p.mp4` | 908 kB | `fixtures/flint/game.toml` steps 60 to 300 at 1920x1080 (hidden: the HUD, the crosshair and the banner) | front page, Play it here; its still on the docs' Flint cards | `scripts/site_films can-flint` |
-| `docs/site/landing/home/assets/can/flint.jpg` | 47 kB | `fixtures/flint/game.toml` steps 60 to 300 at 1920x1080 (hidden: the HUD, the crosshair and the banner) | front page, Play it here; its still on the docs' Flint cards | `scripts/site_films can-flint` |
+| `docs/site/landing/home/assets/can/marsh.mp4` | 2.28 MB | The marsh before sunrise as a loop of 14 s, 1280x720, 30 fps: its end dissolves into the walk before its first picture | front page, New in the release; the Showcase | `docs/site/films/marsh/loop.py`, by `frost 0.5.2 r639`, a build after 0.5.2 (docs/site/films/marsh/NOTES.md) |
+| `docs/site/landing/home/assets/can/marsh-phone.mp4` | 804 kB | the same loop, 854x480, 30 fps | front page, New in the release, on a phone | `docs/site/films/marsh/loop.py --width 854 --crf 27` |
+| `docs/site/landing/home/assets/can/marsh-1080p.mp4` | 17.06 MB | `docs/site/films/marsh/game.toml` steps 9 to 849 at 1920x1080 from the cameras of `docs/site/films/marsh/cameras.toml` (no recorded input), by `frost 0.5.2 r639`, a build after 0.5.2 | front page, New in the release, when pressed; the Showcase | `scripts/site_films marsh`, here in fourteen runs of 60 pictures (docs/site/films/marsh/NOTES.md) |
+| `docs/site/landing/home/assets/can/marsh.jpg` | 133 kB | the loop's first picture, 1280x720 | front page, New in the release; the Showcase | `docs/site/films/marsh/loop.py --poster` |
+| `docs/site/landing/home/assets/can/fromtext.mp4` | 2.13 MB | `docs/site/films/fromtext/game.toml` steps 238 to 398 and 612 to 1172 at 1920x1080, sixteen moments a frame and half the shutter, from the cuts of `docs/site/films/fromtext/loop.toml` (no recorded input), by `frost 0.5.2 r642` | front page, Models; the Showcase | `scripts/site_films fromtext-loop` |
+| `docs/site/landing/home/assets/can/fromtext-phone.mp4` | 0.86 MB | `docs/site/films/fromtext/game.toml` steps 238 to 398 and 612 to 1172 at 1920x1080, sixteen moments a frame and half the shutter, from the cuts of `docs/site/films/fromtext/loop.toml` (no recorded input), by `frost 0.5.2 r642` | front page, Models, on a phone | `scripts/site_films fromtext-loop` |
+| `docs/site/landing/home/assets/can/fromtext-1080p.mp4` | 9.66 MB | `docs/site/films/fromtext/game.toml` steps 0 to 1800 at 1920x1080, sixteen moments a frame and half the shutter, from the cuts of `docs/site/films/fromtext/cameras.toml` (no recorded input), by `frost 0.5.2 r642` | front page, Models; the Showcase | `scripts/site_films fromtext` |
+| `docs/site/landing/home/assets/can/fromtext.jpg` | 149 kB | `docs/site/films/fromtext/game.toml` steps 0 to 1800 at 1920x1080, sixteen moments a frame and half the shutter, from the cuts of `docs/site/films/fromtext/cameras.toml` (no recorded input), by `frost 0.5.2 r642` | front page, Models; the Showcase | `scripts/site_films fromtext` |
+| `docs/site/landing/home/assets/can/flint.jpg` | 47 kB | `fixtures/flint/game.toml` steps 60 to 300 at 1920x1080 (hidden: the HUD, the crosshair and the banner) | the first-person walk, on the card where Flint is played | `scripts/site_films can-flint` |
 | `docs/site/landing/home/assets/can/play-pong.jpg` | 25 kB | `fixtures/pong/game.toml` step 720 at 1280x720 | the docs' card where it is played in the page (showcase) | `scripts/site_films play-pong` |
-| `docs/site/landing/home/assets/can/play-platformer.jpg` | 65 kB | `fixtures/platformer/game.toml` step 2440 at 1280x720 | the docs' card where it is played in the page (showcase) | `scripts/site_films play-platformer` |
+| `docs/site/landing/home/assets/can/play-platformer.mp4` | 1.12 MB | `fixtures/platformer/game.toml` steps 2250 to 2970 at 1920x1080 (as the game plays), 60 fps, by the 0.5.2 download (r627) | front page, on the card where Cinder is played, on a phone | `scripts/site_films play-platformer` |
+| `docs/site/landing/home/assets/can/play-platformer-1080p.mp4` | 1.94 MB | the same, 1920 wide | front page, on the card where Cinder is played | `scripts/site_films play-platformer` |
+| `docs/site/landing/home/assets/can/play-platformer.jpg` | 63 kB | the same, its first frame | front page, the docs home and the Showcase, on the card where Cinder is played | `scripts/site_films play-platformer` |
 | `docs/site/landing/home/assets/can/play-arena.jpg` | 80 kB | `fixtures/arena/game.toml` step 1620 at 1280x720 | the docs' card where it is played in the page (showcase) | `scripts/site_films play-arena` |
 | `docs/site/landing/home/assets/can/play-breaker.jpg` | 69 kB | `fixtures/breaker/game.toml` step 2120 at 1280x720 | the docs' card where it is played in the page (showcase) | `scripts/site_films play-breaker` |
 | `docs/site/landing/home/assets/can/play-shooter.jpg` | 86 kB | `fixtures/shooter/game.toml` step 2120 at 1280x720 | the docs' card where it is played in the page (showcase) | `scripts/site_films play-shooter` |
@@ -256,22 +218,45 @@ editor in the state the row says, and take the window's picture through the brid
 
 ### Kept as they were
 
-- Scrap Riot and Caravan (`docs/media/plates/`, `docs/media/showcase/caravan-*`,
-  `docs/media/showcase/scrap-riot-*`, `docs/media/showcase/demos/scrap-riot.*`,
+- Scrap Riot and Caravan (`docs/media/plates/`, `docs/media/showcase/caravan-dawn.webp`,
+  `docs/media/showcase/scrap-riot-*`,
   `docs/media/render/caravan-*`, `docs/media/caravan/`, `docs/media/demos/boss.*`,
   `docs/media/demos/touch.*`, `docs/media/reel/`, `home/assets/scrap-riot.*`,
   `home/assets/caravan.jpg`): the games' own footage, from their repositories; no claim on
   the site needs a newer capture.
-- The front page's films of scenes made on r336 and earlier engines that are not in this
-  repository (true films of what the engine drew): the hero, Frozen Horizon
-  (`home/assets/moon.mp4`, `moon-poster.jpg`); the change, Tethys Run reloaded
-  (`home/assets/change-a.mp4`, `change-b.mp4`, `change-poster.jpg`); and the tiles Night
-  City, Tethys Run, the crowd, the market, the ranger, Murmur and Keep (`home/assets/can/`).
-  The Showcase's Frozen Horizon (`docs/media/showcase/demos/horizon.*`) too.
+- The front page's hero, Frozen Horizon (`home/assets/moon.mp4`, `moon-poster.jpg`): a scene
+  made on r336 and earlier engines that is not in this repository, a true film of what the
+  engine drew. An older still of it (`docs/media/showcase/demos/horizon.webp`) is in the blog.
 - The live C# galaxy (`docs/site/live/swirl-cs/`, its `poster.png`, and
   `docs/media/showcase/demos/galaxy.webp`): its poster needs a `frost` built with C#.
 - `docs/media/ecs/*.svg`: diagrams, not captures.
 
+
+## Taken off on 22 December 2026
+
+The bar for the front page and the first row of the Showcase: seen 1920 wide, never as a
+thumbnail, a film or a picture shows no facets, no jagged cut-out leaves and no bare
+untextured surface. Below it, and off the Showcase (git keeps the files): The valley at dusk
+and The meadow, faceted trees and bushes; the farm's films (A day, Ink, A camp at night, The
+wood), a low-poly kit on flat ground; Caravan's stills as a card of their own, a ruin that hangs
+in the air; the mannequin, a grey figure on an empty floor. Meadow hop, a 640-wide film, left
+with its group. Night City (flat windows on black boxes) and Murmur (a dark smear on the sky)
+left with the numbers of an earlier build that are burnt into them. Keepfall's film left the
+front page, where Cinder is played instead.
+Tethys Run's film of an agent's change left both pages: the game's source is not kept, so nobody
+could make that proof again; Cinder's took its place. Pong's films beside "A play session is your
+test", the plainest picture on the front page, gave way to the Lamplighter's.
+
+Then the whole Showcase was held to it, card by card, and these left it: The river of bells
+(leaves cut from flat pictures, jagged near the camera), Kestle (a ball for a tree on a flat
+floor), Keep (blocks on a bare plain), Caravan's film and its gate (flat slabs behind the stone
+giant; it comes back with footage of its new pass, and its words and source stay), the play
+cards of Embers, Flint and Keepfall, Flint's front end and Frosted glass (bare 3D behind the
+interface), Solwarden (a ring of flat pieces, a ship of boxes), and the two comparisons, the
+held pistol and smoother edges. Sennarow's film lost its first eight seconds and its middle, and
+the docs home plays Cinder where it played Flint, a bare range. Frozen Horizon left with
+its group and stays the front page's hero. The Head Press's card shows the film the guides show
+(`docs/media/demos/boss.*`, 960 wide) in place of a 640-wide copy of it.
 
 ## What was there before (removed or replaced on 8 and 9 December 2026)
 
@@ -282,11 +267,11 @@ what its page said.
 
 | File | What it showed | Made by | Today |
 | --- | --- | --- | --- |
-| `home/assets/can/crowd.*`, `market.*`, `hero.*` (the ranger) | rigged townspeople; a market at dusk; one character up close | a front-page scene, not in the repository | kept on the front page |
+| `home/assets/can/crowd.*`, `market.*`, `hero.*` (the ranger) | rigged townspeople; a market at dusk; one character up close | a front-page scene, not in the repository | removed |
 | `docs/media/perf/entities.*` | Stress: 12,000 shapes in a turning disc | the stress lab, r336 | removed: the scene is not in the repository |
 | `docs/media/perf/bodies.*` | Stress: 2,500 Jolt bodies in a walled pit | the stress lab, r336 | replaced by `stress/bodies` |
 | `docs/media/perf/lights.*` | Stress: 16 point lights throwing sparks | the stress lab, r336 | removed |
-| `docs/media/perf/mitemark.*`, `murmur.*`, `keep.*` | Mitemark, Murmur, Keep | the stress lab, r336 | removed from the Performance page (Murmur and Keep stay on the front page) |
+| `docs/media/perf/mitemark.*`, `murmur.*`, `keep.*` | Mitemark, Murmur, Keep | the stress lab, r336 | removed from the Performance page; Murmur and Keep off the site on 22 December |
 | `docs/media/demos/horizon.*`, `docs/media/render/frozen-horizon.webp` | Frozen Horizon | a scene not in the repository | the guide's 3D page now shows the Sky's day and Embers' bloom |
 | `docs/media/demos/ballast.*`, `cinder.*`, `cinder-jump.*`, `cinder-ask.png`, `motes.*` | the templates' recorded runs, 960x540 | earlier engines (Cinder's session text says r289) | re-drawn at r473, 1280x720 |
 | `docs/media/render/embers-aurora.webp` | Embers under its aurora | an earlier engine | re-drawn at r473 |
@@ -307,24 +292,63 @@ for the docs home's card, `cwebp -q 82 -resize 960 0`.
 | --- | --- | --- | --- | --- |
 | `docs/media/start/rally-diff.png` | 21 kB | the pong template's `rally` shot after `ball_speed = 700`: what changed in magenta over the frame in grey | Your first game, step 5 | `frost test --write` on a game made by `frost new` (r505), its `shots/rally.diff.png` |
 
-## The front page's test (14 December 2026)
+## The front page's test (22 December 2026)
 
-The pictures and films beside "A play session is your test" are the engine's own, from one
-game: `frost new mygame` (the pong template) with `frost 0.5.0 r538` (debug build), a shot for
-every step from 30 to 150 added to its `shots` list and taken with `frost test --write`; then
-`ball_speed = 420` changed to `700` in `pong.luau` as Your first game does, `frost test` (the
-output the page shows), and `frost test --write` again, which left beside each shot that
-changed (steps 46 and after) the frame now (`sNNNN.new.png`) and what changed
-(`sNNNN.diff.png`: the frame in grey, magenta where it differs). The films are
-`frost run --headless --steps 200 --frames DIR --from 1 --to 200` of the game before and
-after the change, steps 30 to 141, one frame a step (frame 141 of each is the same file,
-byte for byte, as the kept shot and the `.new.png`). The page shows them cut at a line, as
-the showcase's compare does; nothing is drawn over a frame.
+The films and the picture beside "A play session is your test", and the Showcase's "The Last
+Lamplighter, after one change", are the engine's own, from the `shooter` template as the 0.5.2
+download (r627) makes it. Anyone can repeat it:
+
+```sh
+frost new mygame --template shooter
+# mygame/main.luau, line 495: the last number, the speed of the last fight's rings, 38, is now 76
+frost test mygame
+frost test --write mygame
+```
+
+The first test fails, and its answer is the one the page shows: `at step 2881
+e3.21.Transform.x is 232.0 and was 233.0 (57 more values differ there); last written by script
+main.luau:49 in place, called from main.luau:565 in move_orbs, called from main.luau:946 in
+step`. `e3.21` is one of the twelve orbs of the first ring, which leaves the red eye at that
+step, 48 seconds into the run. The second leaves beside each kept picture that changed what
+changed in it; the page shows `mygame/shots/dusk-1.diff.png`, of step 2962. With the faster ring
+an orb hits the lamplighter at step 2936 and he has four hearts left; as recorded he has five
+until after the films end. The films are `scripts/site_films test-was test-now`: steps 2821 to
+2938 at half speed, as recorded and from a copy with that number changed. The page shows them
+cut at a line, as the showcase's compare does; nothing is drawn over a frame.
 
 | File | Size | Shows | Made by |
 | --- | --- | --- | --- |
-| `docs/site/landing/home/assets/test-was.webp` | 6 kB | step 141 as recorded, 960x540 | `cwebp -q 85` of the kept `shots/s0141.png` |
-| `docs/site/landing/home/assets/test-now.webp` | 6 kB | step 141 with the ball at 700, 960x540 | `cwebp -q 85` of `shots/s0141.new.png` |
-| `docs/site/landing/home/assets/test-diff.webp` | 2 kB | what changed at step 141, 480x270 | `cwebp -q 82 -resize 480 0` of `shots/s0141.diff.png` |
-| `docs/site/landing/home/assets/test-was.mp4` | 50 kB | steps 30 to 141 as recorded, 960x540, 30 frames a second, 3.7 s, no sound | `ffmpeg -framerate 30 -i f%03d.png -c:v libx264 -preset veryslow -crf 24 -pix_fmt yuv420p -movflags +faststart -an -map_metadata -1` |
-| `docs/site/landing/home/assets/test-now.mp4` | 59 kB | the same steps with the ball at 700 | the same |
+| `docs/site/landing/home/assets/lamplighter-was.mp4` | 394 kB | as recorded, 1280x720, 60 frames a second, 3.9 s, no sound | `scripts/site_films test-was` |
+| `docs/site/landing/home/assets/lamplighter-now.mp4` | 407 kB | the same steps with the rings at 76 | `scripts/site_films test-now` |
+| `docs/site/landing/home/assets/lamplighter-was.webp` | 31 kB | the first film's last frame, step 2938 | `scripts/site_films test-was` |
+| `docs/site/landing/home/assets/lamplighter-now.webp` | 36 kB | the second film's last frame, step 2938 | `scripts/site_films test-now` |
+| `docs/site/landing/home/assets/lamplighter-diff.webp` | 21 kB | what changed at step 2962, 960x540 | `cwebp -lossless` of `mygame/shots/dusk-1.diff.png` |
+
+## The front page's change (22 December 2026)
+
+The two films of "Ask for a change", and the Showcase's "Cinder, after one line", are the
+`platformer` template as the 0.5.2 download (r627) makes it, before and after one line more in
+its script. Anyone can repeat it:
+
+```sh
+frost new cinder --template platformer
+cd cinder
+frost test game.toml
+# main.luau, after line 389 (`lantern.lit = true`), one line more:
+#   set(find("sky"), "Sprite", "tint", 0xff5a48)
+frost test game.toml
+```
+
+The first test answers `ok: 3509 steps to run checksum a1c8d2c55f03d320, 3 shots the same`. The
+second answers `FAILED: at step 267 sky.Sprite.tint is 16734792 and was 16777215; last written
+by script main.luau:390 in play, called from main.luau:620 in turn, called from main.luau:676 in
+step`: 16777215 is white, no tint, and 16734792 is `0xff5a48`. The films are `scripts/site_films
+change-was change-now`: steps 130 to 480 of the recorded run, as recorded and from a copy with
+that line. The page plays both from the same step, the left half of one and the right half of the
+other.
+
+| File | Size | Shows | Made by |
+| --- | --- | --- | --- |
+| `docs/site/landing/home/assets/cinder-was.mp4` | 516 kB | as recorded, 1280x720, 60 frames a second, 5.8 s, no sound | `scripts/site_films change-was` |
+| `docs/site/landing/home/assets/cinder-now.mp4` | 519 kB | the same steps with the new line | `scripts/site_films change-now` |
+| `docs/site/landing/home/assets/cinder-was.jpg` | 60 kB | the films' first frame, step 130 | `scripts/site_films change-was` |

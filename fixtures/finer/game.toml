@@ -1,0 +1,34 @@
+# The view ring (`[stream]`'s view keys): three boards, each painted with a picture of its
+# own, 1024 pixels a side, at 3, 14 and 60 units from the eye: two beside their models,
+# the far one's inside its model. The graphics device is given 3 MiB for them, less than
+# the 16 MiB they take whole, so each is on it only as fine as the frame reads it and as
+# the budget has room for; the eye walks to the far board and back (walk.luau). A shot is
+# drawn from what this view settles on, whatever was there before it, and the game is the
+# same game with any reach and any budget.
+#
+#   frost run --headless --steps 33 --shot finer.png fixtures/finer/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["walk.luau"]
+shots = [{ name = "near", step = 0 }, { name = "far", step = 150 }, { name = "back", step = 300 }]
+replay = { steps = 300, checksum = "d731d1096f2577aa", engine = "0.5.1 r622" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "367acd8a74c7c9e4"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1024], [300, 1200],
+]
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8
+
+[stream]
+reach = 40
+memory = "2MiB"
+device = "3MiB"

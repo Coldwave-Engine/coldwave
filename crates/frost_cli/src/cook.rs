@@ -27,7 +27,7 @@ use frost_remote::Session;
 use crate::export::grouped;
 use crate::run::RunError;
 
-const USAGE: &str = "Usage: frost cook (GAME.toml | FILE.png | FILE.jpg | FILE.glb | FILE.gltf | FILE.atlas.toml | FILE.aseprite) [--profile desktop|web] [--cache DIR] [--check]";
+const USAGE: &str = "Usage: frost cook (GAME.toml | FILE.png | FILE.jpg | FILE.glb | FILE.gltf | FILE.shape.toml | FILE.atlas.toml | FILE.aseprite) [--profile desktop|web] [--cache DIR] [--check] [--stills OUT.png]";
 
 /// From now on every picture a game loads in this program is read through the cache
 /// (`frost_remote::cook_pictures`): `FROST_CACHE`, or the system's folder for caches. With
@@ -57,6 +57,7 @@ struct Done {
 pub(crate) fn cook(args: &[String]) -> Result<bool, RunError> {
     let wrong = |problem: String| RunError::Usage(problem, USAGE);
     let (mut game, mut profile, mut folder, mut check) = (None, "desktop".to_owned(), None, false);
+    let mut stills = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -69,6 +70,12 @@ pub(crate) fn cook(args: &[String]) -> Result<bool, RunError> {
                 folder = Some(PathBuf::from(named));
             }
             "--check" => check = true,
+            "--stills" => {
+                let named = rest
+                    .next()
+                    .ok_or_else(|| wrong("`--stills` needs a PNG file to write after it.".into()))?;
+                stills = Some(PathBuf::from(named));
+            }
             flag if flag.starts_with("--") => {
                 return Err(wrong(format!("`{flag}` is not an option of `frost cook`.")))
             }
@@ -85,7 +92,17 @@ pub(crate) fn cook(args: &[String]) -> Result<bool, RunError> {
     // One asset alone: what its importer makes of it, in full.
     let name = slashed(&game);
     if frost_assets::Importer::of(&name).is_some() {
-        return one(&game, &Cache::at(&folder), &profile);
+        if stills.is_some() && !frost_assets::is_model(&name) {
+            return Err(wrong("`--stills` draws a model: a .glb, .gltf or .shape.toml file.".into()));
+        }
+        let cooked = one(&game, &Cache::at(&folder), &profile)?;
+        return match stills {
+            Some(to) => crate::cook_stills::write(&game, &to).map(|()| cooked),
+            None => Ok(cooked),
+        };
+    }
+    if stills.is_some() {
+        return Err(wrong("`--stills` goes with one model file, not a game.".into()));
     }
     let session = Session::load(&game)?;
     let cache = Cache::at(&folder);
@@ -179,6 +196,21 @@ fn one(file: &std::path::Path, cache: &Cache, profile: &str) -> Result<bool, Run
     for loss in frost_assets::model_omissions(&source) {
         println!("  W0460 {name}: {loss}");
     }
+    // Its rig file: whose clips it took, and which of its joints is what.
+    if let Ok(Some(fitted)) = frost_assets::rig::fitted(&name, &source, &beside) {
+        println!(
+            "  {}: {} clips from {}, fitted by these roles:",
+            fitted.file,
+            fitted.clips.len(),
+            fitted.library
+        );
+        fitted.roles.lines().for_each(|line| println!("    {line}"));
+        println!("  and these of {}:", fitted.library);
+        fitted.library_roles.lines().for_each(|line| println!("    {line}"));
+        if !fitted.lacks.is_empty() {
+            println!("  W0464 {name}: {}", frost_remote::roles_lacked(&fitted));
+        }
+    }
     let how = if cooked.fresh { "cooked" } else { "from the cache" };
     println!(
         "{name} for {profile}: {} -> {} bytes, {how} in {} ms, key {}",
@@ -218,6 +250,9 @@ fn one(file: &std::path::Path, cache: &Cache, profile: &str) -> Result<bool, Run
         }
     }
     if let Ok(model) = frost_assets::Model::from_bytes(&cooked.blob) {
+        if frost_assets::is_shape(&name) {
+            crate::cook_stills::said(&source, &model);
+        }
         for mesh in &model.meshes {
             for (at, primitive) in mesh.primitives.iter().enumerate() {
                 let triangles: Vec<String> =

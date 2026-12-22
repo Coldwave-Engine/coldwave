@@ -5,13 +5,11 @@ description: Use when starting or changing any Coldwave game; project shape, edi
 
 # Making a game with Coldwave
 
-Read this once; fetch a page or one call when needed. No engine source is needed.
+Read this once; fetch a page or call when needed. No engine source is needed.
 `frost reference PAGE` opens a page below; `frost reference CALL` opens its entry;
-`frost reference --search words` finds ranked entries.
-`frost reference --all` is the whole legacy reference. `frost reference --types game.toml`
-writes Luau definitions. In an editor use `reference.read {name: "PAGE or CALL"}`,
-`reference.search {words: "words"}`, or `reference.read {all: true}`; with no
-parameters `reference.read` returns this core and index.
+`frost reference --search words` finds entries. `frost reference --types game.toml`
+writes Luau definitions. In an editor use `reference.read {name: "PAGE or CALL"}` or
+`reference.search {words: "words"}`.
 
 ## Make, play, check
 
@@ -20,7 +18,7 @@ parameters `reference.read` returns this core and index.
 2. Edit `game.toml`, scenes and scripts. `frost dev game.toml` plays and reloads saves,
    keeping the game running: a script's new code, a scene's new field values. A thing
    added or removed in a scene starts the game again from its files.
-   `frost check game.toml` checks loading and reports file, line and fixes.
+   `frost check game.toml` checks loading and says file, line and fixes.
 3. Play a recording: `frost run --headless --steps 600 --state game.toml`.
    Add `--shot 600=shot.png` to see it; inspect the picture, not just the checksum.
    `--input run.toml` plays another: `recording = [ { steps = 90, move_x = 1 } ]`.
@@ -28,9 +26,11 @@ parameters `reference.read` returns this core and index.
 4. `frost test game.toml` checks the recorded run and kept shots. For a new recording,
    write `replay = { steps = 600, checksum = "0000000000000000" }` in the project
    and use `frost test --write game.toml` to accept its checksum and checkpoints.
-   Never overwrite a golden picture without its owner's approval.
-   `frost check --shots game.toml` compares shots. `frost test --restore game.toml`
-   checks that putting the game back restores its behaviour.
+   Never overwrite a kept picture without its owner's word.
+   `frost test --restore game.toml` checks that putting the game back restores its
+   behaviour.
+5. `frost playtest game.toml` says whether it can still be won: the game's pilot plays
+   it from the start to won, lost or stuck.
 
 ## Three kinds of file
 
@@ -71,14 +71,14 @@ Keep drawn edges on whole frame pixels for matching pictures across backends.
 3D: write `space = "3d"`; open `3d` before placing models or cameras.
 
 A field default `0.0` declares a float; `0` declares a whole number. Use the right
-kind in `set`. `find` may return nil. A script-only picture/model must be listed in
-`images`/`models`; list sounds in `sounds`. Script-only colliders need `[physics]`;
-script-only UI needs `[ui]`. Shared scene content belongs in `include`, not copies.
+kind in `set`. A script-only picture/model must be listed in `images`/`models`; list
+sounds in `sounds`. Script-only colliders need `[physics]`; script-only UI needs
+`[ui]`. Shared scene content belongs in `include`, not copies.
 
 Read actions, not devices. Keep long recordings in `recording = "run.toml"` under
 `[input]`. Random comes from seeded `math.random`; use `math.pow` for nonliteral
 powers. Sound is output, never game state. Animation events reach scripts next step.
-A successful load is not a successful game: play it and look at its shots.
+A load is not a game: play it and look at its shots.
 
 ## Pages
 
@@ -86,14 +86,15 @@ A successful load is not a successful game: play it and look at its shots.
 - `drawing`: Use when drawing 2D sprites, rectangles or tilemaps, moving a camera, changing colour, layers, rotation or scale. Calls: frame.background, frame.safe, frame.size, placed.
 - `tilemaps`: Use when drawing a level from text with tilemaps, their tile kinds, turned or animated tiles and terrains.
 - `3d`: Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky or a following camera. Calls: place, quat.look, quat.mul, quat.rotate, quat.slerp, quat.turn, screen.project, screen.ray.
+- `shapes`: Use when sculpting a 3D model as text, a .shape.toml file of solids joined, cut, painted and bound to bones.
 - `ground`: Use when shaping 3D land, a height-field ground and its painted layers, asking its height, or scattering rocks, bushes and trees over it. Calls: ground.at.
 - `physics`: Use when making a player jump, move or collide, adding bodies or sensors, casting rays or pushing objects in 2D or 3D. Calls: physics.cast, physics.force, physics.ground, physics.impulse, physics.linecast, physics.mass, physics.overlap, physics.pause, physics.paused, physics.ray, physics.raycast.
 - `navigation`: Use when finding a path round walls and obstacles in 2D or 3D, walking it, or setting how large an agent is. Calls: nav.cancel, nav.path, nav.request.
 - `joints`: Use when connecting bodies with joints, building wheels, vehicles, ropes, hinges or 3D constraints. Calls: physics.joint, physics.wheels.
 - `animation`: Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events. Calls: bone, tween.
 - `skeletons`: Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins bent by bones, or an arm that reaches for a target (two-bone IK).
-- `particles`: Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script. Calls: emit.
-- `sound`: Use when playing a sound on hit, adding sound effects or music, adjusting volume, fading or positioning audio. Calls: music.pause, music.play, music.resume, music.stop, music.volume, sound.effects, sound.loop, sound.mono, sound.play, sound.volume.
+- `particles`: Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground. Calls: emit.
+- `sound`: Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics). Calls: haptic.on, haptic.play, music.pause, music.play, music.resume, music.stop, music.volume, sound.effects, sound.loop, sound.mono, sound.play, sound.volume.
 - `input`: Use when binding keyboard, mouse, touch or gamepad controls, reading player actions or setting up multiplayer input. Calls: input.capture, input.captured, input.get, input.held, input.just_pressed, input.just_released, input.keys, net.cancel, net.host, net.join, net.player, net.state.
 - `ui`: Use when building menus, buttons, sliders or HUD layout, or changing focus. Calls: ui.focus, ui.focused, ui.measure.
 - `text`: Use when displaying text, loading fonts, wrapping, outlining or shadowing words.
@@ -109,4 +110,5 @@ A successful load is not a successful game: play it and look at its shots.
 - `export`: Use when shipping a game to desktop or browser, choosing export settings or customising the web loader.
 - `words`: Use when a word of the engine is unclear, such as entity or thing, component or part, recording, run, replay, test, accept, or the two meanings of player.
 - `protocol`: Use when inspecting or driving a running game through MCP or JSON-RPC, debugging a dark pixel, profiling, or testing agent edits.
+- `playtest`: Use when asking whether a game can still be won after a change, or writing the pilot that plays it.
 - `optimize`: Use when making a game faster or lighter on graphics memory (KTX2 pictures), profiling it, or keeping only the changes the engine's verdict proves the same game and faster.

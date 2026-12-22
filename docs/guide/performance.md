@@ -3,7 +3,10 @@
 How fast the engine runs a game, measured on scenes in its own repository, and the films
 made with it.
 
-A **frame** is a step and its picture, waited for on the graphics card; a **step** is the
+A **frame** is a step and its picture, waited for on the graphics card, the processor's
+work and the card's one after the other (`frost bench`'s `frame`); a window overlaps the
+two, so its frame is nearer the larger of them (`frame.overlapped`: {{facts:perf.scenes.game.overlapped_ms|ms}}
+for the whole game below, against {{facts:perf.scenes.game.frame_ms|ms}}); a **step** is the
 simulation alone (scripts, physics, animation and interface). A frame under 16.7 ms holds
 60 frames a second. `frost bench --draw` measures your own game the same way: it plays the
 recorded input, draws every step off-screen and prints the median frame after 30 steps of
@@ -80,22 +83,13 @@ pushed to its limit.
 
 ## The films on the front page
 
-Each is the engine playing a recorded run, drawn frame by frame, and the number is what
-was in its world. They are on the [showcase](showcase.md). The front page's own film is cut from
-the showcase's [five places](showcase.md#five-places), which the engine drew frame by frame,
-not in real time.
-
-- **Night City**: a city at night, built from one seed every time it loads: 87,329 things.
-- **Keep**: a stone keep brought down by a wrecking ball, in Jolt: 1,893 bodies.
-- **Murmur**: a flock over the sea, each bird steered by its neighbours, in C#: 30,000
-  birds.
-- **The wood**: a valley from the air, 9,000 trees, a column of 300 soldiers and a herd of
-  60 horses, made by a script as the game loads.
-
-The first three were drawn by an earlier build from scenes made for the front page; those
-scenes are not in the repository, so they are not measured here. The wood is a film, not a
-measurement. It is a [sample](../examples/farm-woods/game.toml) with a recorded run and
-pictures that `frost test` holds, like the other demos on the [showcase](showcase.md):
+The front page shows four films, which the engine drew frame by frame, not in real time:
+[the marsh before sunrise](showcase.md#the-marsh-before-sunrise), [three models made from
+text](showcase.md#made-from-text), [the bistro's street](showcase.md#large-scenes), and a cut
+from the showcase's four [earlier places](showcase.md#earlier-places). The samples made for
+this site are not measured here. Each has a recorded run and pictures that `frost test` holds:
+[the wood](../examples/farm-woods/game.toml), a valley from the air with 9,000 trees, a column
+of 300 soldiers and a herd of 60 horses, made by a script as the game loads;
 [a day](../examples/farm-day/game.toml), [ink](../examples/farm-ink/game.toml),
 [the camp](../examples/farm-camp/game.toml) and
 [Meadow hop](../examples/meadow-hop/game.toml), whose atlas in blocks takes 1.6 MB of
@@ -141,6 +135,8 @@ the 3D scene is drawn with at most 3240000 pixels
 Not measured yet: a phone and a page (the same code is in their players; neither was run).
 
 ## What is not fast yet
+
+Each number here was taken once, before the first release, and not again since.
 
 - **3D physics past a few thousand bodies.** The cost of a step rises steeply: boxes in a
   pit took 0.84 ms at 2,000 bodies and 36.8 ms at 16,000.

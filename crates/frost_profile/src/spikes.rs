@@ -68,6 +68,9 @@ pub enum Cause {
     Gpu,
     /// Something that does not run every frame took the time (a reload, a load).
     OneOff,
+    /// The view ring took the time: a picture's levels decided, put on the device or
+    /// swapped in (a span of its own, not a script's `stream.` call).
+    Loading,
     /// A span took longer with no more work counted: the machine was slower at it.
     Cpu,
     /// Processor and graphics card were within budget, but the display skipped a refresh.
@@ -83,6 +86,7 @@ impl Cause {
             Self::GameWork => "game_work",
             Self::Gpu => "gpu",
             Self::OneOff => "one_off",
+            Self::Loading => "loading",
             Self::Cpu => "cpu",
             Self::Present => "present",
             Self::Outside => "outside",
@@ -163,6 +167,10 @@ pub struct Verdict {
 /// picture to draw into, for the picture to be shown.
 pub const WAITS: [&str; 3] = ["gpu.wait", "gpu.acquire", "gpu.present"];
 
+/// The view ring's spans, by name: a script's `stream.loaded` and `stream.hold` ask the grid
+/// of cells and are the game's work.
+const RING: [&str; 4] = ["stream.want", "stream.turn", "stream.upload", "stream.swap"];
+
 /// What does not run every frame, by the start of its name.
 const ONE_OFF: [&str; 6] = ["reload", "cook", "load", "stream", "pipeline", "scene"];
 
@@ -218,6 +226,8 @@ impl Spike {
             Cause::Gpu
         } else if self.row.missed > 0 && in_budget {
             Cause::Present
+        } else if span.as_ref().is_some_and(|span| RING.contains(&span.name.as_str())) {
+            Cause::Loading
         } else if !grew.is_empty() {
             Cause::GameWork
         } else if one_off {
@@ -415,7 +425,8 @@ fn spans_of(table: &Table, frame: u64) -> Vec<SpikeSpan> {
         let row = table.spans.iter().zip(&table.tree).find(|(row, node)| {
             row.name() == span.name && node.at() == span.at && row.past.iter().any(|(n, _)| *n == frame)
         });
-        if let Some((row, _)) = row {
+        // One that ran in this frame alone has no ordinary time: all of it is growth.
+        if let Some((row, _)) = row.filter(|_| span.frames > 1) {
             span.median_ns = median(row.past.iter().map(|(_, ns)| *ns).collect()).unwrap_or(0);
         }
     }

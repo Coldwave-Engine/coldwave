@@ -1,0 +1,26 @@
+# Shapes from text: three models written as `.shape.toml` files and cooked by the engine
+# (crates/frost_assets/src/shape.rs), in one scene. A lantern stands lit; a fox on bones
+# plays a dog's clips, which art/fox.rig.toml has the cook fit to its skeleton; a rover
+# drives past, each wheel on a bone drive.luau turns, a crate hung from its `hitch` socket.
+#
+#   frost cook fixtures/sculpt/art/fox.shape.toml --stills fox.png
+#   frost run --headless --steps 120 --shot sculpt.png fixtures/sculpt/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["drive.luau"]
+seed = 5
+replay = { steps = 240, checksum = "fec5d25d243efaf6", engine = "0.5.2 r642" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 7204],
+]
+shots = [{ name = "start", step = 1 }, { name = "amble", step = 90 }, { name = "trot", step = 200 }]
+
+[window]
+size = [960, 540]
+background = 0x9fb4c4

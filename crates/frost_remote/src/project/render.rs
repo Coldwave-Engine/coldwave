@@ -201,7 +201,15 @@ impl Reader<'_> {
                 let (vertex, fragment, light) = (stage("vertex")?, stage("fragment")?, stage("light")?);
                 let pictures = self.own_pictures(material, &path, "a material")?;
                 let name = name.get_ref().to_string();
-                let material = MaterialSpec { name, vertex, fragment, light, pictures };
+                let mut reach = 0.0;
+                if let Some(item) = find(material, "reach") {
+                    reach = self.number(&format!("{path}.reach"), item)?;
+                    if !(reach > 0.0 && reach.is_finite() && vertex.is_some()) {
+                        let problem = "is how many metres the material's `vertex` moves a point at most, above 0, for a material with a `vertex`: what it is drawn on is left out of a view it is that far out of, as `reach = 0.5`.".to_owned();
+                        return Err(bad(format!("{path}.reach"), problem, item));
+                    }
+                }
+                let material = MaterialSpec { name, vertex, fragment, light, pictures, reach };
                 if material.stages().into_iter().all(Option::is_none) {
                     let problem = "has no `vertex`, `fragment` or `light`: a material names the WGSL file of at least one of its functions.".to_owned();
                     return Err(bad(path, problem, item));
@@ -796,6 +804,14 @@ passes = [
         let other =
             parse(&text.replace("{ vertex = \"road.wgsl\" }", "{ pixel = \"x\" }")).unwrap_err().to_string();
         assert!(other.contains("render.materials.road.pixel"), "{other}");
+        // How far a `vertex` moves a point: a number above 0, of a material that has one.
+        let reach = |of: &str| parse(&text.replace("{ vertex = \"road.wgsl\" }", of)).map(|p| p.unwrap());
+        let said = reach("{ vertex = \"road.wgsl\", reach = 0.5 }").unwrap().render.unwrap();
+        assert_eq!(said.materials.iter().map(|m| m.reach).collect::<Vec<_>>(), [0.5, 0.0, 0.0]);
+        for wrong in ["{ vertex = \"road.wgsl\", reach = 0 }", "{ fragment = \"road.wgsl\", reach = 2 }"] {
+            let refused = reach(wrong).unwrap_err().to_string();
+            assert!(refused.contains("`render.materials.road.reach` is how many metres"), "{refused}");
+        }
         let many: Vec<String> = (0..9).map(|at| format!("m{at} = {{ vertex = \"m.wgsl\" }}")).collect();
         let text = format!("scene = \"a\"\n[render]\nmaterials = {{ {} }}\n", many.join(", "));
         let refused = parse(&text).unwrap_err().to_string();

@@ -99,7 +99,9 @@ fn page_for(name: &str, entries: &[Entry]) -> Option<String> {
             out += include_str!("reference/optimize.md");
             out += &crate::inspect::costs_page();
         }
+        "playtest" => out += include_str!("reference/playtest.md"),
         "ecs" => out += include_str!("reference/ecs.md"),
+        "shapes" => out += include_str!("reference/shapes.md"),
         "protocol" => {
             out += include_str!("reference/protocol.md");
             for command in crate::catalogue::CATALOGUE {
@@ -127,6 +129,7 @@ pub fn read(name: &str) -> Option<String> {
         return Some(forms::parity_table());
     }
     let entries = entries();
+    let name = if pages::PILOT.contains(&name) { "playtest" } else { name };
     if let Some(page) = page_for(name, &entries) {
         return Some(page);
     }

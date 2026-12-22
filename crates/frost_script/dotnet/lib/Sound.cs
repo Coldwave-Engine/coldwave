@@ -1,5 +1,6 @@
 // What a script asks to be heard, as Luau's `sound.play`, `sound.volume`, `sound.effects`
-// and `sound.mono`: output only, in no world, checksum or snapshot.
+// and `sound.mono`, and to be felt, as its `haptic.play`: output only, in no world,
+// checksum or snapshot.
 //
 // This file is kept in the generator as text (`Generator.cs`) and added to every script
 // as it compiles, as one the engine wrote.
@@ -62,6 +63,39 @@ namespace Coldwave
             double* n = stackalloc double[Calls.Room];
             n[0] = on ? 1 : 0;
             Calls.Ask(Calls.SoundMono, n, 0, false);
+        }
+    }
+
+    /// A buzz in the player's hand: felt on a phone, nothing elsewhere.
+    public static unsafe class Haptic
+    {
+        /// Asks for one buzz of a kind: "light", "medium", "heavy", "success", "warning" or
+        /// "error". In an app the phone says how strong and how long it is, and nothing is
+        /// felt where the player turned haptics off there; on a page it is a short vibration.
+        /// Of several in one step the strongest is felt, the last of these.
+        public static void Play(string kind)
+        {
+            double* n = stackalloc double[Calls.Room];
+            Calls.Ask(Calls.HapticPlay, n, 0, false, kind);
+        }
+
+        /// Whether the game's haptics are on, as a game starts.
+        public static bool On()
+        {
+            double* n = stackalloc double[Calls.Room];
+            n[0] = n[1] = 0;
+            Calls.Ask(Calls.HapticOn, n, 0, false);
+            return n[0] != 0;
+        }
+
+        /// Turns the game's haptics on or off, for a settings screen: while they are off,
+        /// `Play` asks for nothing.
+        public static bool On(bool on)
+        {
+            double* n = stackalloc double[Calls.Room];
+            (n[0], n[1]) = (on ? 1 : 0, 1);
+            Calls.Ask(Calls.HapticOn, n, 0, false);
+            return n[0] != 0;
         }
     }
 

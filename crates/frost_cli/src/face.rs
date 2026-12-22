@@ -104,7 +104,7 @@ impl Face {
         format!("   {}\n", self.paint(DIM, &said))
     }
 
-    /// One thing that happened after a file was saved. At a terminal: `verb`, what it
+    /// One thing that happened: a file saved, a haptic asked for. At a terminal: `verb`, what it
     /// happened to and a dim detail. Otherwise the `plain` sentence.
     pub(crate) fn event(&self, verb: &str, subject: &str, detail: &str, plain: &str) -> String {
         match (self.terminal, detail.is_empty()) {

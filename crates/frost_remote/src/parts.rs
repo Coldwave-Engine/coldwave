@@ -176,6 +176,8 @@ mod swap;
 #[cfg(test)]
 pub(crate) use load::LOADED;
 #[cfg(feature = "render")]
+mod arriving;
+#[cfg(feature = "render")]
 mod levels;
 #[cfg(feature = "render")]
 pub(crate) mod meshes;
@@ -233,10 +235,10 @@ pub(crate) struct Painter {
     /// (`load.rs`), which a save does not take in place: the physics reads them.
     #[cfg(feature = "render")]
     pub(crate) held: Vec<String>,
-    /// Model pictures named and not read yet: each is read and decoded when something is
-    /// first drawn (`Painter::pictures_due`), so a run that draws nothing decodes none.
+    /// The view ring's pictures: every model picture named, what of each is on the device
+    /// and what is on its way (`arriving.rs`). None is read before something is drawn.
     #[cfg(feature = "render")]
-    due: Vec<(String, meshes::Due)>,
+    pub(crate) arriving: arriving::Levels,
     /// Every model picture named, by name, where its bytes are (in place in its model's
     /// blob, or its file beside it), kept when it is handed to the renderer: what the bake
     /// reads a surface's colour and glow from, whatever was drawn before it
@@ -244,7 +246,7 @@ pub(crate) struct Painter {
     #[cfg(all(feature = "render", feature = "protocol"))]
     pictures: Vec<(String, meshes::Due)>,
     /// Sprites' pictures and atlases' pages in blocks, as KTX2 files, each made into the
-    /// device's blocks when something is first drawn (`Painter::pictures_due`).
+    /// device's blocks when something is first drawn (`Painter::pictures_turn`).
     #[cfg(all(feature = "render", feature = "basis"))]
     blocks_due: Vec<(String, Vec<u8>)>,
     /// The game's pictures by kind, and whether any is a KTX2 file (`basis.rs`).
@@ -253,6 +255,11 @@ pub(crate) struct Painter {
     /// What each model's parts are called in its file, by the model's name.
     #[cfg(feature = "render")]
     named: Vec<(String, Vec<meshes::Named>)>,
+    /// The files the cook read for the models' rigs (a rig file, the library its clips are
+    /// from, each of the library's own with the library): `frost export` ships none of them,
+    /// their clips being in the cooked models.
+    #[cfg(all(feature = "render", feature = "protocol"))]
+    pub(crate) rig_files: Vec<(std::path::PathBuf, Option<std::path::PathBuf>)>,
     /// Each model with a rig, kept to pose from (`posing.rs`).
     #[cfg(feature = "render")]
     rigged: Vec<posing::Rigged>,
@@ -312,6 +319,7 @@ impl Painter {
             let effects = graph.map_or(&[][..], |graph| &graph.effects);
             renderer.set_materials(graph.map_or(&[][..], |graph| &graph.materials), effects);
             renderer.set_lods(project.lods.0, project.lods.1, project.lods.2);
+            renderer.set_shadow_levels(project.lods.3);
             for skin in &project.skins {
                 let points = skin.points.iter();
                 let points =
@@ -364,7 +372,7 @@ impl Painter {
             #[cfg(feature = "render")]
             held: Vec::new(),
             #[cfg(feature = "render")]
-            due: Vec::new(),
+            arriving: arriving::Levels::new(project.view),
             #[cfg(all(feature = "render", feature = "protocol"))]
             pictures: Vec::new(),
             #[cfg(all(feature = "render", feature = "basis"))]
@@ -373,6 +381,8 @@ impl Painter {
             kinds: basis::Kinds::default(),
             #[cfg(feature = "render")]
             named: Vec::new(),
+            #[cfg(all(feature = "render", feature = "protocol"))]
+            rig_files: Vec::new(),
             #[cfg(feature = "render")]
             rigged: Vec::new(),
             #[cfg(feature = "render")]
@@ -531,7 +541,7 @@ impl Painter {
         Ok(())
     }
 
-    /// Refuses a script whose text names a model (a `.glb` or `.gltf` string) that the
+    /// Refuses a script whose text names a model (a `.glb`, `.gltf` or `.shape.toml` string) that the
     /// game does not load: one the project's `models` and the scenes' meshes leave out,
     /// which a Mesh it spawns would name for nothing. For `frost check`.
     #[cfg(feature = "luau")]
@@ -543,7 +553,7 @@ impl Painter {
             // A whole file name: something before the extension and not a folder, so a piece
             // of one (`name .. ".glb"`, `"kit/" .. name`) is not taken for a model.
             let named = |literal: &&String| {
-                [".glb", ".gltf"].iter().any(|end| {
+                [".glb", ".gltf", frost_assets::SHAPE_END].iter().any(|end| {
                     literal.strip_suffix(end).is_some_and(|stem| !stem.is_empty() && !stem.ends_with('/'))
                 })
             };
@@ -623,7 +633,10 @@ impl Painter {
             let path = near.join(other);
             let bytes =
                 source.read_bytes(&path).map(|bytes| bytes.into_owned()).map_err(|error| error.to_string());
-            read.borrow_mut().push(path);
+            // A model's rig file is looked for and need not be there: no file of the game then.
+            if bytes.is_ok() || !other.ends_with(frost_assets::rig::RIG_FILE) {
+                read.borrow_mut().push(path);
+            }
             bytes
         };
         // A picture beside the model is read as far as its header now, and whole when it
@@ -645,6 +658,21 @@ impl Painter {
         }
         let loaded =
             source.read_bytes(&file).and_then(|bytes| self.load_mesh(name, &file, &bytes, (&beside, &head)));
+        // What the cook read for its rig is the game's to watch and no player's to read.
+        #[cfg(all(feature = "render", feature = "protocol"))]
+        {
+            let others = frost_assets::rig::rig_files(name, &beside).unwrap_or_default();
+            // The library, and after it its buffers: the game's own where it draws that model.
+            let library = others.iter().position(|other| frost_assets::Importer::of(other).is_some());
+            for (at, other) in others.iter().enumerate() {
+                let of =
+                    library.filter(|library| at >= *library && !other.ends_with(frost_assets::rig::RIG_FILE));
+                let entry = (near.join(other), of.map(|library| near.join(&others[library])));
+                if !self.rig_files.contains(&entry) {
+                    self.rig_files.push(entry);
+                }
+            }
+        }
         (file, read.into_inner(), loaded)
     }
 
@@ -846,6 +874,7 @@ impl Painter {
         #[cfg(feature = "render")]
         {
             self.renderer.device_changed();
+            self.arriving.lost();
             for name in images {
                 if self.renderer.gone(name) {
                     let _ = self.picture_from(name, folder, source, &mut Default::default());
@@ -855,7 +884,9 @@ impl Painter {
             if frost_gfx::Three::new().is_some() && self.renderer.model_pictures_lost() {
                 let grounds: Vec<String> =
                     self.grounds.0.borrow().iter().map(|(name, _)| name.clone()).collect();
-                for name in self.renderer.model_names().into_iter().filter(|name| !grounds.contains(name)) {
+                // A model's levels are kept again with it; a ground is made again below.
+                let again = |name: &String| !grounds.contains(name) && !name.starts_with(levels::WITHIN);
+                for name in self.renderer.model_names().into_iter().filter(again) {
                     let _ = self.mesh_from(&name, folder, source);
                 }
                 self.grounds_again();

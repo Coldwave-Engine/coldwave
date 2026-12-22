@@ -42,6 +42,15 @@ fn kind(key: &str) -> Value {
             json!({"type": "number", "minimum": 0, "maximum": 1}),
             "how much the colour varies over tens of metres, against tiling",
         ),
+        "wide" => said(
+            json!({"type": "integer", "minimum": 2, "maximum": 64}),
+            "from afar each layer's pictures are read that many times as wide",
+        ),
+        "tints" => said(
+            json!({"type": "array", "minItems": 2, "maxItems": 2}),
+            "its colour times the first to the second, red, green and blue each from 0 to 2.55, in patches tens of metres across",
+        ),
+        "tinted" => said(json!({"type": "boolean", "default": true}), "keeps its own colour"),
         // A key the cook reads and this does not know says nothing rather than the wrong thing.
         _ => json!({}),
     }

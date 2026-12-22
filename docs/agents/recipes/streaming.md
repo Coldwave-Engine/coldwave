@@ -46,6 +46,8 @@ in it: split it.
 - A cell entering is whole or not at all; a cell with more things than `budget` never
   enters. Split it or raise the budget.
 - Physics waits for a cell it needs: a teleport shows queued cells for several steps.
-- Cell text and assets are all read at load, on the web too: streaming bounds live things
-  and bodies, not asset memory.
+- Cell text and assets are all read at load, on the web too: cells bound live things and
+  bodies, not asset memory. For the pictures models are painted with, add `device =
+  "256MiB"` (or another view key) to the same table: each then comes by level, as fine as
+  the view reads it (`frost reference project`).
 - Ground must cover its cell; a body must stay inside the cells kept in.

@@ -325,8 +325,8 @@ fn places() -> Vec<Place> {
 }
 
 impl Simulator {
-    /// The simulator of the newest runtime the tests pick (the C# test plays on one).
-    #[cfg(feature = "dotnet")]
+    /// The simulator of the newest runtime the tests pick (the tests of C# and of haptics
+    /// play on one).
     fn start() -> Self {
         Self::at(places().pop().expect("a place to play"))
     }
@@ -847,6 +847,9 @@ mod android;
 
 #[path = "mobile/caught.rs"]
 mod caught;
+
+#[path = "mobile/haptics.rs"]
+mod haptics;
 
 #[cfg(feature = "dotnet")]
 #[path = "mobile/csharp.rs"]

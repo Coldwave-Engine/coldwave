@@ -14,12 +14,17 @@ pub(super) struct Params {
     pub height: [f64; 2],
     pub wind: [f64; 2],
     pub seed: u64,
+    /// Whether the low clouds are of the soft form (`Sky.clouds = "soft"`).
+    pub soft: bool,
     pub phase: f64,
     /// How bright the night is: the moonlight and the night sky's own light, 1 as drawn.
     pub night: f64,
     pub picture: String,
     pub distance: f32,
     pub haze_start: f32,
+    /// How many times as much air is between the eye and a thing as its distance holds
+    /// (`Sky.air`): a small world's far range in the haze of a large one's.
+    pub air: f64,
 }
 
 impl Params {
@@ -71,11 +76,13 @@ impl Params {
             height: [number("cloud_height", 1800.0), number("cirrus_height", 8000.0)]
                 .map(|n| n.clamp(100.0, 20_000.0)),
             wind: [f64::from(signed("wind_x", 8.0)), f64::from(signed("wind_z", 2.0))],
+            soft: string("clouds") == "soft",
             seed: world.column_i32(id, "seed").expect("Sky schema").at(row) as u64,
             phase: number("moon_phase", 0.5).clamp(0.0, 1.0),
             night: number("night_light", 1.0).clamp(0.0, 4.0),
             picture: string("picture").to_owned(),
             haze_start: number("haze", 0.0) as f32,
+            air: number("air", 1.0).clamp(0.0, 64.0),
             distance: if number("haze_far", 0.0) > 0.0 {
                 number("haze_far", 0.0).max(1.0) as f32
             } else {

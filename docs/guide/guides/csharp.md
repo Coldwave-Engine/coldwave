@@ -204,7 +204,7 @@ reads like the `async` code you know, and waiting for another job is `await othe
   exactly as a run that started with the new code swapped in at that step
   (`frost run --reload`), world for world.
 - How fast: only the saved script is compiled, through the .NET SDK's compiler server,
-  which `frost dev` warms once the game is on screen. Measured on an Apple silicon Mac
+  which `frost dev` warms once the game is on screen. Measured before the first release, and not again since, on an Apple silicon Mac
   shared with other builds (load 8 to 10), from the save to the screen: 125 to 165 ms for
   C# Vigil (one script of 600 lines), 140 to 180 ms for a game of 24 scripts and six
   libraries, of which the compile is 100 to 140 ms; a refused save takes as long. On a
@@ -266,20 +266,22 @@ On the web, `frost export web` puts .NET's runtime for the browser beside the pl
 any C# runs. Fusion is an opt-in preview: when every script of the game is marked
 `[FusionCompile]`, the web export ships one [Fusion](fusion.md) module instead, with no
 .NET, and `[csharp] fusion = "native"` asks for it on the desktop and phones too.
-Fusion is described here only by what is measured: ahead of both .NET routes on six of
-the nine benchmarked loops; against .NET ahead of time, a single engine read costs more
-(`World.Get` by key, 290 instructions against 123: [what a call costs](../../reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion)),
-and a whole game's step, Vigil's over its whole recording, is level (207,162 instructions
-against 206,024).
+Fusion is described here only by what is measured, in instructions and not in timed
+speed: Vigil's step as played takes 180,400 instructions as Fusion's machine code and
+200,100 under .NET ahead of time (21 Dec 2026). On the benchmark's loops, timed on 9 Dec
+2026 on a busy machine and not since, it was ahead of both .NET routes on six of nine.
+A read by a key made at run time costs more than .NET's
+(`World.Get` by key, 290 instructions against 123: [what a call costs](../../reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion)).
 How the compiler works and where it is behind: [Fusion, the C# compiler](../fusion.md).
 
 ## Whole games to read
 
-Two of the templates have been written in C# as well: Vigil (the arena game; played on
-its recording it matches the Luau one at every step, apart from what each script keeps)
-and Embers (the 3D game, with a character on 3D physics, sensors, chasers, the interface
-and the following camera).
-[Caravan](../showcase.md), an open-world game, is written in C# too.
+Two of the templates are written in C# as well, in the engine's source and not in the
+download: Vigil (the arena game, `fixtures/csharp/vigil`; played on its recording it
+matches the Luau one at every step, apart from what each script keeps) and Embers (the 3D
+game, `fixtures/csharp/embers`, with a character on 3D physics, sensors, chasers, the
+interface and the following camera).
+[Caravan](../showcase.md#caravan), an open-world game, is written in C# too.
 
 ## What C# cannot do yet
 

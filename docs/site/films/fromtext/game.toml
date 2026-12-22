@@ -1,0 +1,96 @@
+# Made from text: a lantern, a fox and a rover, each written as a `.shape.toml` file and
+# cooked by the engine, shown beside their text as it is written (docs/site/films/fromtext).
+# The lines on the screen are the files' own (text_NAME.luau, written by make.py from
+# them); the model beside them at each moment is the engine's cook of exactly the lines
+# written so far (art/stages, by make.py too). NOTES.md says which file each model is.
+#
+#   python3 make.py
+#   frost film game.toml --cameras cameras.toml --out out --size 1920x1080 --fps 30 --shutter 2
+
+title = "Made from text"
+space = "3d"
+scene = "scene.toml"
+scripts = ["director.luau"]
+libraries = ["text_lantern.luau", "text_fox.luau", "text_rover.luau", "floor.luau"]
+seed = 5
+models = [
+    "art/stages/fox.01.shape.toml", "art/stages/fox.02.shape.toml", "art/stages/fox.03.shape.toml",
+    "art/stages/fox.04.shape.toml", "art/stages/fox.05.shape.toml", "art/stages/fox.06.shape.toml",
+    "art/stages/fox.07.shape.toml", "art/stages/fox.08.shape.toml", "art/stages/fox.09.shape.toml",
+    "art/stages/fox.10.shape.toml", "art/stages/fox.11.shape.toml", "art/stages/fox.12.shape.toml",
+    "art/stages/fox.13.shape.toml", "art/stages/fox.14.shape.toml", "art/stages/fox.15.shape.toml",
+    "art/stages/fox.16.shape.toml", "art/stages/fox.17.shape.toml", "art/stages/fox.18.shape.toml",
+    "art/stages/fox.19.shape.toml", "art/stages/fox.20.shape.toml", "art/stages/fox.21.shape.toml",
+    "art/stages/fox.22.shape.toml", "art/stages/fox.23.shape.toml", "art/stages/fox.24.shape.toml",
+    "art/stages/fox.25.shape.toml", "art/stages/fox.26.shape.toml", "art/stages/fox.27.shape.toml",
+    "art/stages/fox.28.shape.toml", "art/stages/fox.29.shape.toml", "art/stages/fox.30.shape.toml",
+    "art/stages/fox.31.shape.toml", "art/stages/fox.32.shape.toml", "art/stages/fox.33.shape.toml",
+    "art/stages/fox.34.shape.toml", "art/stages/fox.35.shape.toml", "art/stages/fox.36.shape.toml",
+    "art/stages/fox.37.shape.toml", "art/stages/fox.38.shape.toml", "art/stages/fox.39.shape.toml",
+    "art/stages/fox.40.shape.toml", "art/stages/fox.41.shape.toml", "art/stages/fox.42.shape.toml",
+    "art/stages/fox.43.shape.toml", "art/stages/fox.44.shape.toml", "art/stages/fox.45.shape.toml",
+    "art/stages/fox.46.shape.toml", "art/stages/lantern.01.shape.toml",
+    "art/stages/lantern.02.shape.toml", "art/stages/lantern.03.shape.toml",
+    "art/stages/lantern.04.shape.toml", "art/stages/lantern.05.shape.toml",
+    "art/stages/lantern.06.shape.toml", "art/stages/lantern.07.shape.toml",
+    "art/stages/lantern.08.shape.toml", "art/stages/lantern.09.shape.toml",
+    "art/stages/lantern.10.shape.toml", "art/stages/lantern.11.shape.toml",
+    "art/stages/lantern.12.shape.toml", "art/stages/rover.01.shape.toml",
+    "art/stages/rover.02.shape.toml", "art/stages/rover.03.shape.toml",
+    "art/stages/rover.04.shape.toml", "art/stages/rover.05.shape.toml",
+    "art/stages/rover.06.shape.toml", "art/stages/rover.07.shape.toml",
+    "art/stages/rover.08.shape.toml", "art/stages/rover.09.shape.toml",
+    "art/stages/rover.10.shape.toml", "art/stages/rover.11.shape.toml",
+    "art/stages/rover.12.shape.toml", "art/stages/rover.13.shape.toml",
+    "art/stages/rover.14.shape.toml", "art/stages/rover.15.shape.toml",
+    "art/stages/rover.16.shape.toml", "art/stages/rover.17.shape.toml",
+    "art/stages/rover.18.shape.toml", "art/stages/rover.19.shape.toml",
+    "art/stages/rover.20.shape.toml", "art/stages/rover.21.shape.toml",
+    "art/stages/rover.22.shape.toml", "art/stages/rover.23.shape.toml",
+    "art/stages/rover.24.shape.toml", "art/stages/rover.25.shape.toml",
+    "art/stages/rover.26.shape.toml", "art/lantern.shape.toml", "art/fox.shape.toml",
+    "art/rover.shape.toml",
+    # The fox's bones, drawn over it: a ball at a joint, a rod between two.
+    "sphere", "cylinder",
+]
+
+[window]
+size = [1280, 720]
+background = 0x0b0e12
+
+[render.sky]
+size = 512
+
+[render.materials]
+wet = { fragment = "wet.wgsl" }
+air = { fragment = "air.wgsl" }
+coat = { fragment = "coat.wgsl", light = "coat_light.wgsl" }
+worn = { fragment = "worn.wgsl" }
+stone = { fragment = "stone.wgsl" }
+
+# The file's text is written in a monospaced face, at its own size in a 1080-high frame.
+[fonts]
+code = { files = ["fonts/IBMPlexMono-Regular.ttf"], size = 43 }
+name = { files = ["fonts/IBMPlexMono-Regular.ttf"], size = 43 }
+small = { files = ["fonts/IBMPlexMono-Regular.ttf"], size = 32 }
+card = { files = ["fonts/IBMPlexMono-Regular.ttf"], size = 42 }
+
+[ui]
+fit = 1080
+
+# Half-float targets, so the lantern's glass and light are brighter than white and alone
+# bloom; ambient occlusion close and strong, for the dark where a thing meets the ground.
+[render]
+taa = {}
+ssr = {}
+ao = { radius = 0.6, strength = 1.0 }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, lit = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 1.2 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "lit", strength = 0.6 },
+    { name = "present", effect = "aces", read = ["lit"], strength = 1.0 },
+    { name = "ui", draw = "layers" },
+]

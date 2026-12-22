@@ -51,11 +51,17 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   "rock_s.png"` (occlusion, roughness and height in red, green and blue), each picture
   of every layer one size, and `triplanar = true` (read from three sides, for a cliff);
   the file's `blend = 0.2` (how deep the pictures' heights blend the layers' edges, 0 to
-  1) and `variation = 0.3` (how much the colour varies over tens of metres, against
-  tiling). Its weights are worked out once, as it cooks, its `height` rules by its own
+  1), `variation = 0.3` (how much the colour varies over tens of metres, against
+  tiling) and `wide = 8` (2 to 64: from afar each layer's pictures are read that many
+  times as wide, mixed in from where a pixel holds more than one of a picture's own to
+  where it holds `wide`, and from there again, four times over, so a far hillside is not
+  one tile over and over; a layer read twice where two widths mix) and `tints = [[0.6,
+  0.85, 0.6], [1.5, 1.3, 0.8]]` (its colour times the first to the second, red, green and
+  blue each from 0 to 2.55, in patches tens of metres across: a meadow from deep green to
+  yellow green, its `Grass` with it; a layer with `tinted = false` keeps its own colour). Its weights are worked out once, as it cooks, its `height` rules by its own
   heights as if it stood at 0 (placed higher or lower, it keeps them); each point is
   drawn in its four strongest layers, a tile to 204.7 metres. Several painted grounds in a
-  frame are each drawn in their own layers; none in a mirror (there it is in its `color`).
+  frame are each drawn in their own layers, in a flat mirror (`[render] mirror`) too.
 
 - `Scatter = { file = "art/meadow.scatter.toml" }` draws rocks, bushes, trees and flowers
   over a ground as data, not as things: no place is a thing of the world, none moves a
@@ -70,15 +76,19 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   about up by `turn` (degrees, `[0, 360]`), sizes it by `scale` and its height by `tall`
   (ranges), leans it toward the ground's normal by `tilt` (0 to 1), sinks it `sink` metres
   times its size, multiplies its colours by `tint` (0xRRGGBB) and lets a `Wind` sway it by
-  `sway` (0 none, to 4: a flower 1, a tree 0.2). Every number comes from a seeded hash and
+  `sway` (0 none, to 4: a flower 1, a tree 0.2). With `drift = 20` a kind stands only in
+  drifts some 20 metres across (1 to 1000; patches of its own, thinned toward their edges),
+  and where it stands it is where it was without. Every number comes from a seeded hash and
   + - * / alone, so a file is the same places on every machine (`frost export` ships it
   cooked, `NAME.vsct`). A kind may be placed by hand or by a tool instead:
   `{ model = "Pine.glb", places = "pines.places", far = [300, 340] }` reads its places from
   that text file beside the scatter, a line a place in the thing's frame, numbers with
   spaces between: `x y z`, then its turn `x y z w` (none: upright), then its size, one
   number or along `x y z` (none: 1); `#` starts a comment. Such a kind has no `density` or
-  rules (only `far`, `cast`, `tint`, `sway`), any order of lines draws, and a scatter whose
-  kinds all have `places` needs no `ground`. Each kind is drawn out to `far = [start, end]`
+  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`), any order of lines draws, and a
+  scatter whose kinds all have `places` needs no `ground`. `material = "leaves"` draws a kind
+  with that material of `[render.materials]`, as `Mesh.material` draws a thing, and
+  `p = [a, b, c, d]` are its own four numbers (`thing`). Each kind is drawn out to `far = [start, end]`
   metres from the eye, fading through the screen door over the band (none: always), into
   shadows unless `cast = false`; one instanced run a mesh, culled against the view on the
   device. A kind's model with levels beside it (`Pine.lod1.glb`, `Pine.lod2.glb`) is drawn
@@ -100,6 +110,27 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   triangle, 0.6 as far and a quarter of the budget. One instanced draw a 4-metre patch.
   Things on one ground file grow the first one's `density` and `tall`.
 
+- `Flowers = { colors = "0xd8362a 0xf4f1e4 0xf0c62e 0x6f86e8", shares = "3 4 4 1", talls =
+  "0.75 0.6 0.55 0.7", drifts = "9 14 14 0", density = 12, size = 0.09 }` beside a `Grass`
+  grows flowers among its blades: up to 8 kinds, each a colour of `colors`, its share of
+  the flowers (`shares`; none: equal), its height in metres (`talls`; none: 1.3 times the
+  grass's, at most 2) and how many metres across its drifts are (`drifts`; 0: that kind
+  everywhere; none: the one before's, 12 for the first). A kind grows only inside its own
+  drifts, thick there and none between, `density` flowers a square metre where every
+  kind's drift is thickest (at most 4,096 a 4-metre patch). A flower is a stem and a head
+  `size` metres across: petals cut out of two crossed squares (4 to 8 by its kind) with a
+  warm eye, open to the sky and the sun, lit as the blades, swaying with the `Wind`; fewer
+  and larger with distance as blades are, a fleck of its colour from afar. In the grass's
+  one draw: none is a thing, none moves a checksum. Things on one ground file grow the
+  first one's flowers.
+
+- `Blades = { soft = 0.7, through = 0.5 }` beside a `Grass` lights its blades softly:
+  `soft` (0 to 1) brings them nearer one brightness with lighter, yellower tips, keeps a
+  far field as covered as a near one (blades widen as fast as they thin out) and shortens
+  them over the last of `far`, so the field's far edge sinks into the ground and is no
+  line; `through` (0 to 1) is how much of the sun comes through a blade seen against it.
+  Without it blades are lit as they always were.
+
 - `Wind = { turn = 60, strength = 3, gusts = 0.5 }` (the lowest thing's) blows the way a
   thing turned `turn` degrees about up faces (0: toward -z), `strength` metres a second,
   its gusts (`gusts`, 0 steady to 1, none to twice as strong) rolling along it: grass
@@ -108,3 +139,5 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   on the CPU and the device (`frost_core::Wind`): no checksum moves. Clouds keep the
   Sky's `wind_x` and `wind_z`.
 
+
+For runnable call forms, read [call examples](examples.md).

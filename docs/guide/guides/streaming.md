@@ -36,6 +36,23 @@ must be in it: a follower that is missing or outside the grid is `E0577`.
 | `followers` | The things cells gather round; left out, the lowest placed `Camera` |
 | `budget` | How many things may enter in one step (256 when left out): a cell enters whole, or waits for the next step |
 
+In 3D the same table bounds the graphics memory the models' pictures take, which is most
+of a big world's. Any of these keys turns that on, with or without a grid of cells:
+
+| Key | Is |
+| --- | --- |
+| `reach` | How far from the eye a model's picture is as fine as the frame reads it, in world units (600 when left out), or `"all"` |
+| `keep` | How many times `reach` away a picture keeps the levels it has (1.25 when left out) |
+| `ahead` | How many seconds along the eye's flight are asked for before it is there (2 when left out) |
+| `memory` | The most bytes of pictures decoded and waiting for the graphics device (`"512MiB"` when left out), or `"all"` |
+| `device` | The most bytes of models' pictures on the graphics device (`"768MiB"` when left out), or `"all"` |
+| `first` | What the first frame waits for: `"floor"`, each picture's small levels (when left out), or `"whole"`, all its view reads |
+
+A picture then has only the levels the frame reads, and finer ones arrive as the eye nears
+it. A played frame never waits for one: it draws the level it has. A shot waits, so it is
+the same picture every time. None of it is in the world: a recorded run plays to the same
+checksum with any of these values.
+
 ## In a script
 
 `cell.enter` and `cell.leave` are events like any other, with the cell's `"X,Y"` as their
@@ -74,7 +91,9 @@ replay, a snapshot and a seek keep it; `scene.load` starts it afresh.
 
 ## Limits
 
-Cell text and assets are read when the game loads, on the web too: this version bounds the
-things and bodies alive, not the memory of assets. Connected things (a `Parent`, a
-`Joint`, an interface `Node`) belong in the base scene, and a cell cannot include
-scenes. Ground must cover its cell, and bodies must stay within the cells kept in.
+Cell text and assets are read when the game loads, on the web too: cells bound the things
+and bodies alive, not the memory of assets. Of that memory `device` bounds the pictures
+models are painted with, but in a web or phone export not a PNG or JPEG inside a model's
+file, which is there whole: keep a large one beside its model. Connected things (a
+`Parent`, a `Joint`, an interface `Node`) belong in the base scene, and a cell cannot
+include scenes. Ground must cover its cell, and bodies must stay within the cells kept in.

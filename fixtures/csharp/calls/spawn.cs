@@ -1,7 +1,8 @@
 // Fusion's: it asks the engine while its step runs. It finds a thing by name, reads input
 // and a tuning value, moves the hero through its columns and asks the world for what it
 // just wrote, makes shots and sets their fields, sends events, removes old shots, draws
-// from the game's random source, plays a sound at a thing and starts a timer and a tween.
+// from the game's random source, plays a sound at a thing, buzzes with it where the game's
+// haptics are on, and starts a timer and a tween.
 using Coldwave;
 
 [State]
@@ -46,6 +47,7 @@ public static class Spawn
             World.Set(made, "Shot", "live", true);
             World.Send("fired", made, x);
             Sound.Play("sounds/hit.wav", 0.5, vary: 0.2, at: hero);
+            if (Haptic.On()) Haptic.Play("light");
             kept.Last = made;
         }
         kept.Swing += Maths.Sin(kept.Steps * 0.1) * Maths.Pow(2, dt);

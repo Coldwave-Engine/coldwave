@@ -33,13 +33,20 @@ gilrs = { version = "0.11.2", default-features = false, features = ["xinput"], o
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "android-game-activity"] }
 
+# iPhone: UIKit's feedback generators (`src/ios.rs`), by the binding winit is built on, at
+# the version winit takes.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-foundation = { version = "0.2.2", default-features = false, features = ["NSThread"] }
+objc2-ui-kit = { version = "0.2.2", default-features = false, features = ["UIFeedbackGenerator", "UIImpactFeedbackGenerator", "UINotificationFeedbackGenerator"] }
+
 # The web: the handle traits by which the canvas reaches the graphics crate. On a
 # desktop winit re-exports the same crate.
 [target.'cfg(target_os = "emscripten")'.dependencies]
 raw-window-handle = "0.6"
 
 # The workspace lints, with one difference: `unsafe_code` is denied instead of forbidden,
-# so that src/web.rs, and only it, can allow the foreign function boundary of the web.
+# so that src/web.rs, src/android.rs and src/ios.rs, and only they, can allow the calls into
+# their systems.
 # A test in frost_cli keeps this table equal to the workspace's otherwise.
 [lints.rust]
 unsafe_code = "deny"

@@ -31,13 +31,22 @@ tests, profiles and exports it.
 - **The engine is a server.** The editor, the command line and a coding agent are equal
   clients of one protocol: step the game, hold its input, read and write its world, swap a
   script while it runs, capture a frame. `frost mcp` serves it to an agent as tools.
-- **Small.** Built by the 0.5.2 release, a 2D game with a script (the `pong` template) is
-  7.4 MB on the desktop and 1.68 MB for the web with gzip (WebGPU; 2.46 MB with WebGL2).
+- **Ask whether a game can still be won.** After a change, `frost playtest` (`game_playtest`
+  for an agent) plays the game from its start with a small script that holds its inputs, and
+  answers won, lost or stuck: at which step, what stood still, and a picture.
+- **Models as text.** A file such as `fox.shape.toml` names parts, joins and paints them and
+  gives them bones, and the engine makes the model from it: the same bytes on Apple silicon,
+  on x86-64 and in a browser.
+- **Small.** Built by the 0.5.3 release, a 2D game with a script (the `pong` template) is
+  7.5 MB on the desktop and 1.74 MB for the web with gzip (WebGPU; 2.53 MB with WebGL2).
   `frost export` takes the smallest prebuilt player that has every part the game uses.
+
+<p align="center"><a href="https://coldwave.sh/showcase"><img src="docs/readme/made-from-text.jpg" width="880" alt="A fox, a lit lantern and a rover with a headlamp stand on wet ground in the mist; each of the three is a model written as a text file"></a><br>
+<sub>Made from text · the fox, the lantern and the rover are three text files</sub></p>
 
 ## What works today, and what does not
 
-The current version is 0.5.2: `frost` with 9 templates and 134 protocol commands.
+The current version is 0.5.3: `frost` with 9 templates and 135 protocol commands.
 
 | | |
 | --- | --- |

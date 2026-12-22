@@ -1,0 +1,10 @@
+# Four kilometres of land: land.png's heights from 0 to 160 metres, grass with rock where
+# it is steep.
+heights = "land.png"
+size = [4096, 4096]
+low = 0
+high = 160
+layers = [
+    { image = "grass.png", tile = 6 },
+    { image = "rock.png", tile = 9, slope = [24, 36] },
+]

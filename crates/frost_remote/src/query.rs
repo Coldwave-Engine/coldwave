@@ -24,7 +24,7 @@ fn place<'a>(world: &World, text: &'a str) -> Result<(ComponentId, Option<&'a st
     place_for(world, text, "world.query")
 }
 
-fn place_for<'a>(
+pub(crate) fn place_for<'a>(
     world: &World,
     text: &'a str,
     command: &str,
@@ -144,9 +144,14 @@ impl Test<'_> {
         holds(self.op, ordering)
     }
 
-    /// Whether any entity passes.
-    pub(crate) fn any(&self, world: &World) -> bool {
-        world.query(&[self.component]).any(|entity| self.passes(world, entity))
+    /// The entity's value, when it passes.
+    pub(crate) fn met(&self, world: &World, entity: Entity) -> Option<Value> {
+        self.passes(world, entity).then(|| self.now(world, Some(entity)))
+    }
+
+    /// The first value of any entity that passes.
+    pub(crate) fn any(&self, world: &World) -> Option<Value> {
+        world.query(&[self.component]).find_map(|entity| self.met(world, entity))
     }
 
     /// The field's value on `entity`, or on each entity that has the component (at most

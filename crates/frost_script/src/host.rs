@@ -14,8 +14,10 @@ use crate::state;
 #[cfg(feature = "debug")]
 mod debugger;
 mod memory;
+mod pilot;
 #[cfg(feature = "debug")]
 pub use debugger::{DebugFrame, DebugVariable, StepKind, Stop, StopReason};
+pub use pilot::Pilot;
 
 /// Globals the Luau base library or the binding provide that reach outside the
 /// simulation: files (`require`), compiling at play time (`loadstring`) and the state of
@@ -162,11 +164,17 @@ impl ScriptHost {
 
     /// A host with no scripts.
     pub fn new() -> Self {
+        Self::made(|_, _, _| Ok(()))
+    }
+
+    /// A host with no scripts whose machine `finish` changed before its globals were made
+    /// read-only.
+    fn made(finish: impl FnOnce(&Lua, &Table, &Rc<RefCell<Context>>) -> mlua::Result<()>) -> Self {
         let context = Rc::new(RefCell::new(Context::new()));
         let spent = Rc::new(Cell::new(0));
         let net = Rc::default();
-        let (lua, globals, counted) =
-            machine(&context, &net, &spent).expect("a new Luau machine only fails when memory runs out");
+        let (lua, globals, counted) = machine(&context, &net, &spent, finish)
+            .expect("a new Luau machine only fails when memory runs out");
         Self {
             lua,
             globals,
@@ -563,17 +571,20 @@ impl ScriptHost {
         for script in &mut self.scripts {
             script.restore(&self.lua, world);
         }
-        {
-            let mut context = self.context.borrow_mut();
-            context.names.get_mut().fit(world);
-            context.world = Some(std::mem::take(world));
-            context.frame.clone_from(input);
-            if context.map != *map {
-                context.map.clone_from(map);
-            }
-        }
+        self.lend(world, input, map);
         let result = self.restored().and_then(|()| self.run_from(0, entry, &argument));
         self.settle(world, result)
+    }
+
+    /// Lends the world to the scripts, with the input they read.
+    fn lend(&mut self, world: &mut World, input: &InputFrame, map: &InputMap) {
+        let mut context = self.context.borrow_mut();
+        context.names.get_mut().fit(world);
+        context.world = Some(std::mem::take(world));
+        context.frame.clone_from(input);
+        if context.map != *map {
+            context.map.clone_from(map);
+        }
     }
 
     /// Calls `on_restore()` in every script whose `state` was put back, in load order,
@@ -884,11 +895,13 @@ impl Default for ScriptHost {
 }
 
 /// Builds the sandboxed machine and returns it with its read-only globals. `spent` counts
-/// the loop turns and function calls of the running script.
+/// the loop turns and function calls of the running script; `finish` is the last to change
+/// the globals.
 fn machine(
     context: &Rc<RefCell<Context>>,
     net: &Rc<RefCell<crate::net::Asked>>,
     spent: &Rc<Cell<u64>>,
+    finish: impl FnOnce(&Lua, &Table, &Rc<RefCell<Context>>) -> mlua::Result<()>,
 ) -> mlua::Result<(Lua, Table, crate::budget::Counted)> {
     let libraries = StdLib::TABLE
         | StdLib::STRING
@@ -906,6 +919,7 @@ fn machine(
     api::install(&lua, &globals, context)?;
     crate::access::install(&lua, &globals, context, spent)?;
     crate::sound::install(&lua, &globals, context)?;
+    crate::haptic::install(&lua, &globals, context)?;
     crate::net::install(&lua, &globals, net)?;
     crate::tween::install(&lua, &globals, context)?;
     crate::helpers::install(&lua, &globals, context)?;
@@ -922,6 +936,7 @@ fn machine(
     crate::tuning::install(&lua, &globals, context)?;
     crate::ui::install(&lua, &globals, context)?;
     crate::math::install(&lua, &globals)?;
+    finish(&lua, &globals, context)?;
     lua.sandbox(true)?;
     lua.set_compiler(crate::math::compiler(&globals)?);
     lua.set_memory_limit(MEMORY_LIMIT)?;

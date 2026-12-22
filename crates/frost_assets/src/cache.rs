@@ -75,6 +75,13 @@ impl Cache {
         fs::read(self.file(key)).ok()
     }
 
+    /// Where the blob kept under `key` is, if there is one: for a reader that takes it a
+    /// part at a time (a picture's one level) and never the whole.
+    pub fn kept(&self, key: &Key) -> Option<PathBuf> {
+        let file = self.file(key);
+        file.is_file().then_some(file)
+    }
+
     /// Keeps `blob` under `key`: written beside its place under a name no other writer has,
     /// another program or another thread of this one, then renamed into it.
     pub fn put(&self, key: &Key, blob: &[u8]) -> io::Result<()> {

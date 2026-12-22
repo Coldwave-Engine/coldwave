@@ -14,11 +14,13 @@ explicitly take it. Cooked models share their input blob with embedded pictures,
 without copying it. Empty picture ranges do not keep the blob alive, and the model
 kept for posing carries no embedded picture bytes.
 
-Model pictures decode lazily on the first draw, in batches of at most 128 MiB of
-estimated RGBA plus mipmaps (one oversized picture goes alone). Each batch uploads
-before the next is decoded. A successful upload frees that model picture's CPU
-RGBA and mipmaps, and settles the device's staging work before proceeding. A failed
-upload keeps the pending work for another attempt.
+Model pictures decode lazily on the first draw, in waves of at most 128 MiB of
+estimated RGBA plus mipmaps (one oversized picture goes alone; `stream.memory` where
+a game gives one). Each wave uploads before the next is decoded. A successful upload
+frees that model picture's CPU RGBA and mipmaps, and settles the device's staging work
+before proceeding. A failed load is asked for again at the next draw. With a view ring
+(`[stream]`'s view keys) a picture is on the device only from the level a frame reads
+it at, within `stream.device`; `stream.read` says what it holds.
 
 The remaining byte owners have consumers:
 

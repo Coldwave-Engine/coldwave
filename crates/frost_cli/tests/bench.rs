@@ -168,6 +168,7 @@ fn every_stress_game_is_a_project_with_a_replay_and_none_is_a_fixture() {
         "street/taa.toml",
         "tilemap/game.toml",
         "voices/game.toml",
+        "woods/game.toml",
     ];
     assert_eq!(found, all);
     assert!(!root().join("fixtures/stress").exists());

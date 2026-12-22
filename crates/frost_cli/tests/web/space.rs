@@ -45,7 +45,7 @@ fn a_sky_at_dusk_is_the_same_game_natively_and_in_both_web_builds_within_the_lit
 /// `fixtures/ground` (a height field Jolt collides with, the car over its hill), `fixtures/
 /// evening` (a Sky's shadows on a ground) and `fixtures/fields` (a ground in three picture
 /// layers), `fixtures/meadow` (a painted ground in five, `ground::painted`, a scatter over it,
-/// and in `grass.toml` grass grown on it),
+/// in `grass.toml` grass grown on it, in `flowers.toml` tinted with soft blades and flowers, in `wide.toml` its layers read wide from afar, and in `traced.toml` in a game with `ssr`),
 /// `fixtures/lamps` (night lamps): one checksum and one picture each natively and in both web builds; lit bound.
 #[test]
 fn a_car_over_a_ground_is_the_same_game_natively_and_in_both_web_builds_within_the_lit_bound() {
@@ -69,6 +69,9 @@ fn a_car_over_a_ground_is_the_same_game_natively_and_in_both_web_builds_within_t
         &["game/art/hills.ground.toml.vgrd", "game/art/meadow.scatter.toml.vsct"],
     );
     lit_pictures_three_ways("meadow/grass.toml", 60, (640, 360), &["game/art/hills.ground.toml.vgrd"]);
+    lit_pictures_three_ways("meadow/wide.toml", 60, (640, 360), &["game/art/wide.ground.toml.vgrd"]);
+    lit_pictures_three_ways("meadow/traced.toml", 60, (640, 360), &["game/art/wide.ground.toml.vgrd"]);
+    lit_pictures_three_ways("meadow/flowers.toml", 60, (640, 360), &["game/art/flowers.ground.toml.vgrd"]);
     lit_pictures_three_ways("lamps", 180, (640, 360), &["game/art/hill.ground.toml.vgrd"]);
 }
 
@@ -661,9 +664,9 @@ fn point_light_shadows_are_the_same_natively_and_in_both_web_builds_within_the_l
     }
 }
 
-/// Eighteen physical skies, held to exactly the existing lit bound on both web backends,
-/// with the sun casting no shadows (`fixtures/sky/physical/web-*.toml`, which add
-/// `web.luau`; the native fixtures keep theirs). A known follow-up: under ANGLE (WebGL2 in
+/// Twenty-four physical skies, six of them under the soft form of the low clouds, held to
+/// exactly the existing lit bound on both web backends, with the sun casting no shadows
+/// (`fixtures/sky/physical/web-*.toml`, which add `web.luau`; the native fixtures keep theirs). A known follow-up: under ANGLE (WebGL2 in
 /// Chrome on an Apple M4 Max) a physical sun's penumbra is one level off along shadow
 /// edges, in a sign that holds along each edge, more often than the bound allows. Measured
 /// at the desert's step 2 with shadows, of 230,400 pixels: WebGL2 46 one level off (bound
@@ -676,9 +679,12 @@ fn physical_skies_at_six_times_match_both_browsers() {
     if !web_allowed("physical_skies_at_six_times_match_both_browsers") {
         return;
     }
-    for project in
-        ["sky/physical/web-desert.toml", "sky/physical/web-alpine.toml", "sky/physical/web-showcase.toml"]
-    {
+    for project in [
+        "sky/physical/web-desert.toml",
+        "sky/physical/web-alpine.toml",
+        "sky/physical/web-soft.toml",
+        "sky/physical/web-showcase.toml",
+    ] {
         for step in 0..6 {
             lit_pictures_three_ways(
                 project,
@@ -978,8 +984,9 @@ fn baked_light_is_the_same_picture_natively_and_in_both_web_builds_within_the_li
 
 /// `fixtures/mirror` is a room with a flat mirror for a floor (`[render] mirror`): the meshes
 /// drawn a second time from the eye mirrored in the floor's plane into a target half the
-/// frame's size, which the floor reads. One checksum and one picture natively and in both
-/// web builds; lit bound.
+/// frame's size, which the floor reads. `fixtures/meadow/lake.toml` is a painted ground and
+/// its grass round a lake that is one: drawn in their layers in the picture and in the
+/// mirror. One checksum and one picture each natively and in both web builds; lit bound.
 #[test]
 fn a_flat_mirror_is_the_same_picture_natively_and_in_both_web_builds_within_the_lit_bound() {
     if !web_allowed("a_flat_mirror_is_the_same_picture_natively_and_in_both_web_builds_within_the_lit_bound")
@@ -987,4 +994,5 @@ fn a_flat_mirror_is_the_same_picture_natively_and_in_both_web_builds_within_the_
         return;
     }
     lit_pictures_three_ways("mirror", 90, (640, 360), &["game/roll.luau"]);
+    lit_pictures_three_ways("meadow/lake.toml", 60, (640, 360), &["game/art/lake.gltf.vmsh"]);
 }

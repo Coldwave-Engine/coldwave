@@ -44,6 +44,19 @@ pub fn gait_schema() -> Schema {
         .field("speed", Value::F32(0.0))
 }
 
+/// The pace of what `entity` plays as `name` ([`crate::Skeleton::pace`]): a clip's, or
+/// that of the first of a blend's clips that has one of its own.
+fn own_pace(world: &World, entity: Entity, name: &str, blends: &[Blend]) -> f32 {
+    let pace = match blends.iter().find(|blend| blend.name == name) {
+        Some(blend) => {
+            let mut paces = blend.clips.iter().map(|(clip, _)| world.pace_of(entity, clip));
+            paces.find(|pace| *pace != 1.0).unwrap_or(1.0)
+        }
+        None => world.pace_of(entity, name),
+    };
+    pace.max(f32::MIN_POSITIVE)
+}
+
 /// Sets the `Pose` of every thing with a `Gait` from how fast it went this step, in the
 /// order of their slots: its clip, fade and speed.
 fn follow(
@@ -78,6 +91,14 @@ fn follow(
             }
             false => 0.0,
         };
+        // A body whose clips were fitted to longer legs goes as much faster at each gait:
+        // its speed is told from as its walk's pace has it.
+        let speed_was = speed;
+        let speed = if world.skeletons.paced {
+            speed / own_pace(world, entity, &text("walk"), blends)
+        } else {
+            speed
+        };
         let (clip, rate) = if speed >= number("run_at") {
             (text("run"), speed / number("run_speed").max(f32::MIN_POSITIVE))
         } else if speed >= number("walk_at") {
@@ -85,12 +106,13 @@ fn follow(
         } else {
             (text("idle"), 1.0)
         };
+
         let fade = number("fade");
         for (field, value) in [
             ("x", Value::F32(x)),
             ("z", Value::F32(z)),
             ("seen", Value::Bool(true)),
-            ("speed", Value::F32(speed)),
+            ("speed", Value::F32(speed_was)),
         ] {
             let _ = world.set(entity, gait, field, value);
         }
@@ -247,6 +269,8 @@ pub fn pose_entities(
     // What a game with no blend by the ground and no clip with a root never pays for.
     let paced_any = blends.iter().any(|blend| blend.phase_by.is_some());
     let rooted = events.iter().any(|said| !said.root.is_empty());
+    // Nor one with no model whose clips were fitted to it from another body.
+    let fitted = paced_any && world.skeletons.paced;
     for entity in posed {
         let (clip, was) = (text(world, entity, "clip"), text(world, entity, "was"));
         let speed = number(world, entity, "speed").max(0.0);
@@ -268,6 +292,14 @@ pub fn pose_entities(
                 let value = crate::blend::number(world, entity, component, field).unwrap_or(0.0);
                 set(world, axis, Value::F32(value));
             }
+            // A blend by the ground it covers, of clips fitted to longer legs: the point
+            // is the speed those legs go at each gait, as much more.
+            let ground =
+                |name: &str| blended(name).filter(|blend| blend.phase_by.as_ref() == blend.by.first());
+            if let Some(blend) = ground(&clip).or_else(|| ground(&from)).filter(|_| fitted) {
+                let x = number(world, entity, "x") / own_pace(world, entity, &blend.name, blends);
+                set(world, "x", Value::F32(x));
+            }
         }
         let point = (number(world, entity, "x"), number(world, entity, "y"));
         // How fast a pose's time goes, a second a second for a clip; a blend's counts its
@@ -281,13 +313,23 @@ pub fn pose_entities(
             true => (paced(&clip).unwrap_or(0.0), paced(&from).unwrap_or(0.0)),
             false => (0.0, 0.0),
         };
+        // Clips fitted to longer legs cover as much more ground a round.
+        let longer = match fitted {
+            true => own_pace(world, entity, &clip, blends),
+            false => 1.0,
+        };
+        let paces = match fitted {
+            true => (paces.0 / longer, paces.1 / own_pace(world, entity, &from, blends)),
+            false => paces,
+        };
         let rate = |name: &str, pace: f32| match blended(name) {
             Some(blend) => blend.rounds(&blend.weights(point.0, point.1), events, pace),
             None => 1.0,
         };
         // What ground a round of a blend by the ground covers, for scripts to read.
         if let Some(blend) = blended(&clip).filter(|blend| paced_any && blend.phase_by.is_some()) {
-            set(world, "stride", Value::F32(blend.stride(&blend.weights(point.0, point.1), events)));
+            let stride = blend.stride(&blend.weights(point.0, point.1), events);
+            set(world, "stride", Value::F32(if fitted { stride * longer } else { stride }));
         }
         let before = number(world, entity, "time");
         let time = before + seconds * speed * rate(&clip, paces.0);
@@ -547,6 +589,81 @@ mod tests {
         stand.by.clear();
         super::pose(&mut world, 1.0 / 60.0, &poses, std::slice::from_ref(&stand));
         assert_eq!(time(&world), held);
+    }
+
+    /// A model whose walk and run were fitted to legs half as long again.
+    #[derive(Debug)]
+    struct LongLegs;
+
+    impl crate::Skeleton for LongLegs {
+        fn joint(&self, _: &World, _: Entity, _: &str, _: &[crate::Written]) -> Result<crate::Place, String> {
+            Ok(crate::Place::ORIGIN)
+        }
+
+        fn pace(&self, clip: &str) -> f32 {
+            if clip == "idle" {
+                1.0
+            } else {
+                1.5
+            }
+        }
+
+        fn paced(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn clips_fitted_to_longer_legs_cover_as_much_more_ground_a_round_and_mix_at_as_much_more_speed() {
+        let mut world = World::new();
+        let pose = world.declare(pose_schema()).unwrap();
+        let hero = world.declare(Schema::new("Hero").field("speed", Value::F32(0.0))).unwrap();
+        let mesh = world.declare(Schema::new("Mesh").field("file", Value::Str(String::new()))).unwrap();
+        let by = ("Hero".to_owned(), "speed".to_owned());
+        let blend = Blend {
+            name: "move".into(),
+            by: vec![by.clone()],
+            clips: vec![("idle".into(), [0.0, 0.0]), ("walk".into(), [1.4, 0.0]), ("run".into(), [4.0, 0.0])],
+            phase_by: Some(by),
+        };
+        let said = |clip: &str, seconds, speed| PoseEvents {
+            clip: clip.into(),
+            seconds,
+            looped: true,
+            speed,
+            ..Default::default()
+        };
+        let poses = [said("idle", 2.0, 0.0), said("walk", 1.0, 1.4), said("run", 0.6, 4.0)];
+        // Two things at 4.05 m/s: one drawn as the long-legged model, one as a model with
+        // clips of its own.
+        world.set_skeleton("tall.glb", std::sync::Arc::new(LongLegs));
+        let things = ["tall.glb", "plain.glb"].map(|file| {
+            let thing = world.spawn();
+            for part in [pose, hero, mesh] {
+                world.insert(thing, part).unwrap();
+            }
+            world.set(thing, mesh, "file", Value::Str(file.into())).unwrap();
+            world.set(thing, pose, "clip", Value::Str("move".into())).unwrap();
+            world.set(thing, hero, "speed", Value::F32(4.05)).unwrap();
+            thing
+        });
+        for _ in 0..60 {
+            super::pose(&mut world, 1.0 / 60.0, &poses, std::slice::from_ref(&blend));
+        }
+        let read = |thing, field: &str| match world.get(thing, pose, field).unwrap() {
+            Value::F32(value) => value,
+            _ => panic!(),
+        };
+        // The long legs are at 2.7 of the clips' speeds, half walk and half run: 1.9 metres
+        // a round as the clips were made, 2.85 on these legs, so 4.05 m/s is 2.7 / 1.9 rounds.
+        let [tall, plain] = things;
+        assert!((read(tall, "x") - 2.7).abs() < 1e-5, "{}", read(tall, "x"));
+        assert!((read(tall, "stride") - 2.85).abs() < 1e-5, "{}", read(tall, "stride"));
+        assert!((read(tall, "time") - 2.7 / 1.9).abs() < 1e-4, "{}", read(tall, "time"));
+        // The other is past its run: a run's round, 2.4 metres, at 4.05 m/s.
+        assert_eq!(read(plain, "x"), 4.05);
+        assert!((read(plain, "stride") - 2.4).abs() < 1e-5, "{}", read(plain, "stride"));
+        assert!((read(plain, "time") - 4.05 / 2.4).abs() < 1e-4, "{}", read(plain, "time"));
     }
 
     /// A model whose clip `lunge` carries its root 2 metres a second along its +z.

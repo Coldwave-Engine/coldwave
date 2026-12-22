@@ -24,6 +24,9 @@ pub(crate) struct Scripts {
     pub(crate) reads_checksum: bool,
     /// What the scripts were last told the game asks of the display.
     shown: frost_core::Display,
+    /// The switch the hosts share, for a snapshot to keep and put back.
+    #[cfg(feature = "net")]
+    haptics_off: std::rc::Rc<std::cell::Cell<bool>>,
     /// The screens run by the engine, with no script machine, from their form
     /// (`.frost/ui/screens.form`).
     #[cfg(feature = "screens")]
@@ -187,15 +190,17 @@ impl Scripts {
     /// Scripts that read `size` as the frame's, and hear a 3D game's sounds as far as
     /// `hearing` says (`[sound]`).
     pub(crate) fn new(size: (u32, u32), hearing: (f32, f32)) -> Self {
+        let haptics_off = std::rc::Rc::<std::cell::Cell<bool>>::default();
         #[cfg(feature = "luau")]
         let host = {
             let mut host = frost_script::ScriptHost::new();
+            host.set_haptics(haptics_off.clone());
             host.set_frame(size.0 as f32, size.1 as f32);
             host.set_hearing(hearing.0, hearing.1);
             host
         };
         #[cfg(not(feature = "script"))]
-        let _ = (size, hearing);
+        let _ = (size, hearing, &haptics_off);
         Self {
             #[cfg(feature = "luau")]
             host,
@@ -215,6 +220,7 @@ impl Scripts {
                 #[cfg(feature = "csweb")]
                 frost_script::csharp_door(frost_platform::csharp_page);
                 let mut csharp = frost_script::CsharpHost::new();
+                csharp.set_haptics(haptics_off.clone());
                 // What Fusion compiled runs in the page beside a web player, and from the
                 // game's own library on a desktop or a phone.
                 #[cfg(all(feature = "fusion", not(feature = "fusion-native")))]
@@ -228,7 +234,16 @@ impl Scripts {
             },
             reads_checksum: false,
             shown: frost_core::Display::default(),
+            #[cfg(feature = "net")]
+            haptics_off,
         }
+    }
+
+    /// The one switch of the game's haptics, which `haptic.on` turns in either language:
+    /// true while they are off.
+    #[cfg(feature = "net")]
+    pub(crate) fn haptics_off(&self) -> &std::cell::Cell<bool> {
+        &self.haptics_off
     }
 
     /// Says the project's quality tiers: what `frame.tier` asks among.
@@ -328,8 +343,8 @@ impl Scripts {
         Ok(())
     }
 
-    /// The script host, for the debugger.
-    #[cfg(feature = "debug")]
+    /// The script host, for the debugger and for a pilot beside it (`playtest/play.rs`).
+    #[cfg(all(feature = "protocol", feature = "luau"))]
     pub(crate) fn host(&self) -> &frost_script::ScriptHost {
         &self.host
     }

@@ -103,11 +103,13 @@
 //! - `game.check` loads the game's files a second time, beside the running game, and
 //!   lists every error loading would stop at and every warning ([`Session::problems`]).
 //!   `frost check` prints the same list for a game that is not running ([`Session::check`]).
-//! - `game.playtest {steps?, goals?, budget?}` plays the game on its recording in a game
-//!   loaded aside and answers one report of what the engine answers apart: steps that
-//!   failed with their file and line, sound over full scale (`W0438`) or none at all,
-//!   actions no binding reaches, and goals neither the recording nor a search of
-//!   `game.try`s reaches; each item with its step and `next` (`playtest.rs`).
+//! - `game.playtest {steps?, goals?, budget?}` says whether the game can still be won: the
+//!   pilot of the project's `[playtest]` plays it from its start in a game loaded aside, and
+//!   the answer is won, lost or stuck, at which step, with what changed last, a picture and
+//!   a recording that plays it again with no pilot. It also has what else the play met:
+//!   steps that failed with their file and line, sound over full scale (`W0438`) or none at
+//!   all, actions no binding reaches, and goals neither the play nor a search of
+//!   `game.try`s reaches (`playtest.rs`; `frost playtest`).
 //! - Blame answers why a value is what it is. `blame.on` has the world keep who writes
 //!   each field and who makes each entity: a line of a scene file, a line of a script
 //!   and the function it is in, one of the engine's systems (`ui`, `physics`,
@@ -772,6 +774,8 @@ mod reloaded;
 mod reloads;
 #[cfg(all(feature = "protocol", feature = "script"))]
 mod rename;
+#[cfg(feature = "render")]
+mod ring;
 #[cfg(feature = "protocol")]
 mod rpc;
 mod saves;
@@ -798,6 +802,7 @@ mod source;
 #[cfg(feature = "protocol")]
 mod sources;
 mod splash;
+mod strays;
 #[cfg(feature = "protocol")]
 mod studio;
 #[cfg(feature = "protocol")]
@@ -816,6 +821,8 @@ pub use about::About;
 pub use add::{add, add_libraries, remove, Added, Removed, Start};
 #[cfg(feature = "protocol")]
 pub use catalogue::{call, describe, find, listing, Command, Field, Kind, Trust, CATALOGUE};
+#[cfg(all(feature = "protocol", feature = "render"))]
+pub use check::roles_lacked;
 #[cfg(feature = "protocol")]
 pub use check::{Declared, Problem};
 #[cfg(feature = "protocol")]
@@ -840,6 +847,8 @@ pub use project::{
     Web,
 };
 pub use source::listed;
+#[cfg(all(feature = "protocol", feature = "render"))]
+pub use studio::{stills, VIEWS as STILL_VIEWS};
 #[cfg(feature = "protocol")]
 pub use tools::{list_every_tool, CORE};
 #[cfg(feature = "protocol")]

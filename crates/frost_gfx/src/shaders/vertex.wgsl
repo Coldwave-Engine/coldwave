@@ -26,6 +26,10 @@ fn mesh_vertex(
     @location(15) shift: vec2<f32>,
 ) -> Corner {
     thing = own;
+    origin = vec3<f32>(row0.w, row1.w, row2.w);
+    corner_uv = uvs.xy + shift;
+    corner_color = unorm8(color) * unorm8(tint);
+    uv2 = uvs.zw;
     // GPU skinning (shaders/skin.wgsl): in a SKIN module, the corner as its joints bend it.
     var position = rest;
     var normal = rest_normal;
@@ -59,7 +63,7 @@ fn mesh_vertex(
         ago = 0.0;
     }
     // Its uv moved by the thing's own (`Mesh.u`, `Mesh.v`): as a model with those uvs is.
-    return Corner(clip, world, turned, unorm8(color) * unorm8(tint), uvs.xy + shift, own, vec4<f32>(along, tangent.w), look, emission, uvs.zw, then);
+    return Corner(clip, world, turned, corner_color, corner_uv, own, vec4<f32>(along, tangent.w), look, emission, uvs.zw, then, origin);
 }
 
 // What clears one square of a shadow map that keeps its others (`kept.rs`): one triangle
@@ -77,13 +81,22 @@ fn far_vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32>
 fn shadow_vertex(
     @builtin(vertex_index) index: u32,
     @location(0) rest: vec3<f32>,
+    @location(2) color: vec4<u32>,
+    @location(7) uvs: vec4<f32>,
     @location(3) row0: vec4<f32>,
     @location(4) row1: vec4<f32>,
     @location(5) row2: vec4<f32>,
+    @location(6) tint: vec4<u32>,
     @location(8) own: vec4<f32>,
     @location(13) skin: u32,
+    @location(15) shift: vec2<f32>,
 ) -> @builtin(position) vec4<f32> {
     thing = own;
+    // What its material's `vertex` reads, as the lit pass gives it.
+    origin = vec3<f32>(row0.w, row1.w, row2.w);
+    corner_uv = uvs.xy + shift;
+    corner_color = unorm8(color) * unorm8(tint);
+    uv2 = uvs.zw;
     // GPU skinning (shaders/skin.wgsl): in a SKIN module, bent as the lit pass bends it.
     var at = rest;
     if SKIN {

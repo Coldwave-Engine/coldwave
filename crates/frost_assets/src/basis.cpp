@@ -26,7 +26,7 @@ int frost_basis_levels(const uint8_t *file, uint32_t length, uint32_t skip, uint
     if (into > 3) return 0;
     basist::ktx2_transcoder of;
     if (!of.init(file, length) || of.get_faces() != 1 || of.get_layers() > 1) return 0;
-    if (skip >= of.get_levels() || levels != of.get_levels() - skip) return 0;
+    if (skip >= of.get_levels() || !levels || levels > of.get_levels() - skip) return 0;
     if (!of.start_transcoding()) return 0;
     for (uint32_t level = skip; level < skip + levels; level++) {
         uint32_t width = of.get_width() >> level, height = of.get_height() >> level;

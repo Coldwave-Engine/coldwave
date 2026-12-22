@@ -76,6 +76,13 @@ impl Driven {
         value
     }
 
+    /// A finger put down and lifted at a place on the page.
+    pub(crate) fn tap(&mut self, x: f64, y: f64) {
+        for (kind, fingers) in [("touchStart", json!([{ "x": x, "y": y }])), ("touchEnd", json!([]))] {
+            self.tools.call("Input.dispatchTouchEvent", json!({ "type": kind, "touchPoints": fingers }));
+        }
+    }
+
     /// Every line on the console so far, after the game started.
     pub(crate) fn said(&mut self) -> Vec<String> {
         self.seen.extend(self.lines.try_iter());

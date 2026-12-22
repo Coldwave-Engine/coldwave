@@ -23,11 +23,12 @@ A game with scripts in C# ([Gameplay in C#](csharp.md)).
 Any C# also runs on the web without Fusion: a web export of a game in C# with a script
 that is not marked puts .NET's runtime for the browser beside the player.
 
-Fusion is described here only by what is measured: ahead of both .NET routes on six of
-the nine benchmarked loops; against .NET ahead of time, a single engine read costs more
-(`World.Get` by key, 290 instructions against 123: [what a call costs](../../reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion)),
-and a whole game's step, Vigil's over its whole recording, is level (207,162 instructions
-against 206,024).
+Fusion is described here only by what is measured, in instructions and not in timed
+speed: Vigil's step as played takes 180,400 instructions as Fusion's machine code and
+200,100 under .NET ahead of time (21 Dec 2026). On the benchmark's loops, timed on 9 Dec
+2026 on a busy machine and not since, it was ahead of both .NET routes on six of nine.
+A read by a key made at run time costs more than .NET's
+(`World.Get` by key, 290 instructions against 123: [what a call costs](../../reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion)).
 
 For agents: `[FusionCompile]` works like Unity's `[BurstCompile]`.
 

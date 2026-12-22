@@ -152,7 +152,7 @@ fn a_sound_call_with_a_value_out_of_range_or_a_misspelt_option_is_an_error() {
         ("sound.effects(2)", "`sound.effects` was given a volume of 2, but a volume is a number from 0 to 1."),
         ("sound.mono(1)", "`sound.mono` needs true or false: true sums everything heard to one channel"),
         ("sound.mono()", "`sound.mono` needs true or false"),
-        ("for i = 1, 300 do sound.play(\"a.wav\") end", "more than 256 sounds were asked for in one step."),
+        ("for i = 1, 300 do sound.play(\"a.wav\") end", "more than 256 sounds and haptics were asked for in one step."),
     ];
     for (call, says) in cases {
         let mut world = probe();

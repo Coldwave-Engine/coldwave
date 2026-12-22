@@ -98,12 +98,13 @@ fn rows() -> Vec<(String, Vec<String>)> {
 }
 
 /// The classes of the script API in `dotnet/lib/`.
-const CLASSES: [(&str, &str); 17] = [
+const CLASSES: [(&str, &str); 18] = [
     ("World", include_str!("../dotnet/lib/World.cs")),
     ("Screen", include_str!("../dotnet/lib/World.cs")),
     ("Input", include_str!("../dotnet/lib/Input.cs")),
     ("Events", include_str!("../dotnet/lib/Events.cs")),
     ("Sound", include_str!("../dotnet/lib/Sound.cs")),
+    ("Haptic", include_str!("../dotnet/lib/Sound.cs")),
     ("Net", include_str!("../dotnet/lib/Net.cs")),
     ("Music", include_str!("../dotnet/lib/Music.cs")),
     ("Scene", include_str!("../dotnet/lib/Scene.cs")),

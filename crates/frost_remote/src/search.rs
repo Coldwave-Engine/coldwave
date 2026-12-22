@@ -159,7 +159,8 @@ pub(crate) fn game_try(session: &mut Session, args: &Args) -> Result<Value, Remo
         session.restore(from)?;
     }
     // A goal names what the game at `from` has: its entities, its scenes.
-    let goal = args.get("until").map(|given| Goal::read(session, "game.try", given)).transpose()?;
+    let until = args.get("until").map(|given| Goal::read(&session.game, ("game.try", "until"), given));
+    let goal = until.transpose()?;
     // A try from a kept moment is a search's: a profile keeps none of its steps.
     let run = if from.is_some() { frost_profile::Run::Aside } else { frost_profile::Run::Played };
     let reached = session.run_as(run, |session| play(session, &players, steps, goal.as_ref()))?;
@@ -173,7 +174,7 @@ pub(crate) fn game_try(session: &mut Session, args: &Args) -> Result<Value, Remo
     // A goal not reached says where it stood: a field that never moved is told apart from
     // one that came close.
     if let Some(goal) = goal.as_ref().filter(|_| !reached) {
-        tried["at_end"] = goal.now(session).unwrap_or(Value::Null);
+        tried["at_end"] = goal.now(&session.game).unwrap_or(Value::Null);
     }
     tried["reads"] = json!(answers);
     // Only a kept end has an id: a try's answer names no snapshot it did not keep.
@@ -278,7 +279,7 @@ fn step_through(
         // A breakpoint on the way holds its step open: the try ends there, refused, and
         // the game stays where the debugger has it.
         session.running("game.try")?;
-        reached = goal.is_some_and(|goal| goal.met(session));
+        reached = goal.is_some_and(|goal| goal.met(&session.game).is_some());
         if reached {
             break;
         }

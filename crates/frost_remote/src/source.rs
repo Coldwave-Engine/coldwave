@@ -122,6 +122,12 @@ pub(crate) enum Source {
     Over { folder: PathBuf, over: Vec<PathBuf>, gone: Vec<PathBuf>, under: PathBuf },
 }
 
+/// A file's bytes, read once, by the first that asks for them and on its thread.
+#[cfg(feature = "render")]
+pub(crate) type Behind = std::sync::LazyLock<Shared, Box<dyn FnOnce() -> Shared + Send>>;
+#[cfg(feature = "render")]
+type Shared = Result<std::sync::Arc<Vec<u8>>, String>;
+
 impl Source {
     /// Files held in memory, each named by its path from the project file's folder, the
     /// way the project file writes it; `path` names the project file among them.
@@ -345,6 +351,20 @@ impl Source {
         };
         self.note(path, Stamp::bytes(path));
         Ok(bytes)
+    }
+
+    /// A file as [`Source::read_shared`] reads it, for a job on another thread: read there,
+    /// when the job asks for it, and noted as read now.
+    #[cfg(feature = "render")]
+    pub(crate) fn read_behind(&self, path: &Path) -> Behind {
+        self.note(path, Stamp::bytes(path));
+        // The job's own way to the files: what this one noted stays with it.
+        let source = match self {
+            Source::Disk(..) => Source::disk(),
+            other => other.clone(),
+        };
+        let path = path.to_owned();
+        Behind::new(Box::new(move || source.read_shared(&path).map_err(|error| error.to_string())))
     }
 
     /// The stamp of a text just read: the one noted for it when its size and time are as
@@ -841,6 +861,24 @@ mod bytes {
         assert_eq!(std::sync::Arc::strong_count(&bytes), 1);
         drop(bytes);
         assert!(weak.upgrade().is_none(), "the source must not keep the raw file");
+    }
+
+    #[test]
+    fn a_file_read_behind_is_read_where_its_bytes_are_asked_for_and_once() {
+        thread_local!(static READS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+        let source = Source::host(
+            |path| {
+                READS.set(READS.get() + u32::from(path.ends_with("a.png")));
+                Ok(vec![7; 16])
+            },
+            Path::new(""),
+        );
+        let behind = std::sync::Arc::new(source.read_behind(Path::new("art/a.png")));
+        let job = behind.clone();
+        let there = std::thread::spawn(move || (job.is_ok(), READS.get())).join().unwrap();
+        assert_eq!(there, (true, 1), "the job's thread reads it");
+        assert_eq!(behind.as_ref().as_ref().unwrap()[..], [7; 16]);
+        assert_eq!(READS.get(), 0, "and the thread that asked for the job never does");
     }
 
     #[cfg(feature = "protocol")]

@@ -2,7 +2,7 @@
 
 This page describes `frost` {{facts:engine.version}} {{facts:engine.revision}}, its {{facts:template_count}} templates and its {{facts:protocol_commands}} protocol commands.
 
-Coldwave is pre-release. This page says plainly what works and what is not built yet, so
+Coldwave is before 1.0. This page says plainly what works and what is not built yet, so
 you can decide whether it fits your game and plan around the gaps. When something here
 ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 
@@ -20,7 +20,7 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 
 ### The download and the licence
 
-- Coldwave 0.5 is its first public version.
+- Coldwave {{facts:engine.version}} is the current version; 0.5.0 was the first public one.
 - Its download is for macOS on Apple silicon. It is not signed yet, so macOS needs its
   download mark taken off once ([install](start/install.md)).
 - Coldwave is source available, under [the Coldwave License](../../LICENSE): free for any
@@ -35,6 +35,8 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 - `frost store build ios` writes the `.ipa` for the App Store, signed with your
   distribution identity.
 - `frost store check ios --ipa` reads it back item by item.
+- Haptics (`haptic.play`) are asked for in the simulator (iOS 27.2), all six kinds, and each
+  call returns. A simulator cannot buzz, and no hand has felt them on a real iPhone yet.
 
 > **Note.** The upload to the App Store is yours.
 
@@ -44,6 +46,8 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
   the emulator, and played on real phones by hand.
 - `frost store build android` writes what Google Play takes: the `.aab` and an apk signed
   with your release key.
+- Haptics (`haptic.play`) are shown in the emulator (Android 14): all six kinds are asked
+  for, and the system lists each vibration. No hand has felt them on a real phone yet.
 
 > **Note.** The upload to Google Play is yours.
 
@@ -51,7 +55,8 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 
 - Built from a fresh clone and tested on Ubuntu 24.04 on arm64, in a virtual machine with
   no graphics card.
-- With no graphics adapter all 2,666 tests pass, the fixtures' and templates' recorded runs
+- The counts here are an earlier run's, not taken again for {{facts:engine.version}}.
+  With no graphics adapter all 2,666 tests pass, the fixtures' and templates' recorded runs
   to their checksums among them (268 skip what they draw, 139 what needs a browser).
 - With Mesa's software Vulkan (llvmpipe) the drawing tests run too, and 2,658 of 2,664
   passed: the 6 that fail compare pictures, kept on Apple's GPUs, that a software
@@ -74,7 +79,7 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 
 Being built now, and not in `frost` yet:
 
-- The rest of the engine's effects: cards, flipbooks and `Mesh.shadows`.
+- The rest of the engine's effects: cards and `Mesh.shadows`.
 - The profiler's next parts: a performance bisect, export to trace viewers, numbers from
   browsers and phones.
 - Real-time drawing of the largest scenes ([performance](performance.md#what-is-not-fast-yet)).
@@ -82,9 +87,9 @@ Being built now, and not in `frost` yet:
 ## Rendering
 
 - Each frame lights up to 144 points and spots that reach the view (`[render] lights`), the
-  most light first; more are left out, fading as they near the best left out. Only the 16
-  strongest cast shadows; a light cannot yet be baked only.
-- At most two points and one spot, besides the spot with its own map, cast shadows.
+  most light first; more are left out, fading as they near the best left out. Of them at
+  most two points and two spots cast shadows, beside the sun: one spot with a map of its
+  own, the others in a shared atlas. A light cannot yet be baked only.
 - On WebGL2 a lit pipeline binds at most sixteen pictures; with baked light the engine's
   own and a material's two (or a flat mirror's) take all sixteen, so screen-space
   reflections do not reach a material with pictures of its own yet
@@ -97,13 +102,13 @@ Being built now, and not in `frost` yet:
   else the sky stays there. On the wet street (`stress/street/ssr.toml`,
   4 samples, so no depth fill) it adds about 0.75 ms to the lit pass at 1920 by 1080 (frame
   6.3 to 7.0 ms on the card's timers, M4 Max, release build, a busy machine; medians of
-  five pairs) and about 1.9 ms at 3840 by 2160 (24.3 to 26.4). A material with pictures of
-  its own traces none, so the river showcase, whose every mesh is such a material, is
+  five pairs, taken in December 2026 before the release, not again with its download) and about 1.9 ms at 3840 by 2160 (24.3 to 26.4). A material with pictures of
+  its own traces none, so a scene whose every mesh is such a material is
   unchanged.
 - Temporal anti-aliasing (`[render] taa`) steadies small lights and thin lines. It cuts
   the flicker of a moving camera by a fifth to nine tenths, not all of it: the share of
   pixels that blink (`scripts/blink`) falls from 1.0% to 0.76% on `stress/street/taa.toml`,
-  and in four showcase flights from 3.1% to 1.9% (Otheryn), 2.7% to 0.8% (the river),
+  and in four flights over film scenes from 3.1% to 1.9% (Otheryn), 2.7% to 0.8% (a river city),
   0.10% to 0.01% (Vaura) and 4.7% to 3.7% (Sennarow). The films' eight pictures a frame,
   with their motion blur, blink 1.9%, 0.7%, 0.03% and 2.2% over the same flights: TAA
   matches them on three and falls short on Sennarow, where what blinks is the near rock
@@ -127,16 +132,18 @@ Being built now, and not in `frost` yet:
   holds both to the native picture); no phone has drawn it yet.
 - Light that bounces is [baked before play](guides/3d-rendering.md#baked-light), from what
   stands still, and with `live` [kept up while playing](guides/3d-rendering.md#live-light):
-  a few probes a step traced again on the processor, so a lamp moved or a door opened
+  a few probes a step traced again, so a lamp moved or a door opened
   changes the room over a few rounds; the same frames on every backend, WebGL2 included.
   On `fixtures/relight` at 1920 by 1080 on an M4 Max (release build, a machine at a load
   of about 60): the bake's probes and reflection probes cost the card about 0.3 to 0.6 ms
-  a frame together; live light about 1.5 to 3 ms of the processor a frame. Not measured
-  on a quiet machine, a phone or in a browser; no tracer on the card yet, so a large grid
-  follows a change slowly. Box-projected [reflection
+  a frame together. Live light is traced on the card where the device has compute (the
+  desktop and WebGPU): about 0.35 ms of the card a frame and 0.2 ms of the processor at
+  64 to 256 probes a step; WebGL2 traces on the processor, 0.8 to 1.9 ms
+  ([the changelog](../../CHANGES.md) has the entry). Not measured on a quiet machine or
+  a phone. Box-projected [reflection
   probes](guides/3d-rendering.md#reflection-probes) give metal and smooth floors what the
   screen does not show; one flat floor can mirror what stands on it.
-- No water and no decals. A scatter (`Scatter`) places rocks, bushes and trees over a ground at
+- No water. A scatter (`Scatter`) places rocks, bushes and trees over a ground at
   cook, and grass (`Grass`) grows on a painted ground near the camera, both moved by one
   `Wind`; grass casts no shadow, a swaying place leans rather than bends, and a scatter's
   places are never colliders. Text in the built-in font has no outline or soft shadow:
@@ -197,7 +204,10 @@ Being built now, and not in `frost` yet:
 
 ## Multiplayer
 
-Rollback multiplayer between players over UDP is built.
+Rollback multiplayer between players over UDP is built. For players who are not on one
+network there is a relay you host. The relay is in the engine's source, behind the build
+feature `relay`, and no download has it yet.
 
-> **Not yet.** Taking back the seat of a host who left, a relay, a lobby that finds games,
-> multiplayer in the web player, C# games, and a network view in the editor.
+> **Not yet.** Taking back the seat of a host who left, a relay in the download, a lobby
+> that finds games, multiplayer in the web player, C# games, and a network view in the
+> editor.

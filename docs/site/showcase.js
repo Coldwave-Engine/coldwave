@@ -2,7 +2,7 @@
 // Filters, over the cards of the groups placed after them (`.sc-filtered`; a group none of
 // whose cards passes is hidden with its heading and words): chips by group (any chip of a group lets a card through; a card needs every group
 // with a chip pressed) and a search, applied at once, cards fading in and sliding to their
-// places (not with reduced motion); the address keeps them as #3d+luau, in the chips'
+// places (not with reduced motion); the address keeps them as #playable+2d, in the chips'
 // order, so a filtered view can be linked, and Back and a pasted address set them. Without
 // this script every card is shown and the filters are not. A film's card plays its small
 // film, muted, while it is pointed at or focused; never with reduced motion or a data saver.
@@ -213,7 +213,7 @@
     grid.addEventListener("transitionend", function (e) { if (e.target.parentElement === grid) e.target.classList.remove("sc-going"); });
   });
 
-  // An address of filter names only (#3d+luau) sets them; any other (a heading, a
+  // An address of filter names only (#playable+2d) sets them; any other (a heading, a
   // film's #watch-) is left to its own.
   function fromAddress() {
     var parts = decodeURIComponent(location.hash.slice(1)).split("+").filter(Boolean);

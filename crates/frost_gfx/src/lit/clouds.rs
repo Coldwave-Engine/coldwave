@@ -5,7 +5,15 @@ fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
+const SOFT_STEPS: u32 = 12;
+const SOFT_PARTS: u32 = 6;
+const SOFT_DOME: f32 = 2.2;
+const SOFT_RISE: f32 = 1.5;
+const SOFT_WISP: f32 = 0.35;
+const SOFT_THICK: f32 = 0.01;
 impl SkyData {
+    /// What a fragment spans of a picture 1080 tall through a lens of 60 degrees, in radians.
+    pub const SPREAD: f32 = 0.001;
     fn noise(&self, p: [f32; 2], layer: u32) -> f32 {
         self.sample([352, 64 + layer * 64, 64, 64], p.map(|x| x - x.floor()))[0]
     }
@@ -34,6 +42,134 @@ impl SkyData {
         let threshold = 0.76 - w[0] * 0.50;
         let body = smooth(threshold, threshold + 0.17, n);
         body * w[1]
+    }
+    // Where the low sheet's noise is read for a place: in tiles, and bent as the sheet is.
+    fn cloud_place(&self, at: [f32; 2]) -> [f32; 2] {
+        let p = [(at[0] - self.weather[3][0]) / 4800.0, (at[1] - self.weather[3][1]) / 4800.0];
+        let warp = [
+            self.noise([p[0] * 0.7 + 0.13, p[1] * 0.7 + 0.61], 0),
+            self.noise([p[0] * 0.7 + 0.73, p[1] * 0.7 + 0.29], 0),
+        ];
+        [p[0] + (warp[0] - 0.5) * 0.08, p[1] + (warp[1] - 0.5) * 0.08]
+    }
+    // The low sheet's noise there over its coverage's threshold, in widths of the sheet's
+    // edge (0 at a cloud's rim, 1 and more in its body), in two parts that add up to it:
+    // the octaves whose cells are coarse enough to be read `step` metres apart, and with
+    // `fine` (metres, more than 0) what those leave out, about 0, of cells no finer than it.
+    fn cloud_excess(&self, mut p: [f32; 2], step: f32, fine: f32) -> f32 {
+        let mut n = if fine > 0.0 { 0.0 } else { 0.561 - 0.76 + self.weather[1][0] * 0.50 };
+        let mut weight = 0.57;
+        let mut cell = 600.0;
+        for _ in 0..6 {
+            let coarse = (cell / step - 1.0).clamp(0.0, 1.0);
+            let keep = if fine > 0.0 { (1.0 - coarse) * (cell / fine - 1.0).clamp(0.0, 1.0) } else { coarse };
+            if keep > 0.0 {
+                n += (self.noise(p, 0) - 0.5) * keep * weight;
+            }
+            p = [p[0] * 1.6 + p[1] * 1.2 + 0.17, -p[0] * 1.2 + p[1] * 1.6 + 0.31];
+            weight *= 0.5;
+            cell *= 0.5;
+        }
+        n / 0.17
+    }
+    // A cloud of the soft form at a height of its 600 m (0 its base, 1 its top), where
+    // its column's excess is `excess`: a column rises as far as its excess carries it,
+    // flat below and domed above, and thickens inwards from every face, so a rim is thin
+    // air and never a cut.
+    fn soft_density(excess: f32, height: f32) -> f32 {
+        if !(0.0..1.0).contains(&height) {
+            return 0.0;
+        }
+        let needs = height * height * SOFT_DOME + (1.0 - height * 12.0).max(0.0) * 2.0;
+        ((excess - needs) * SOFT_RISE).clamp(0.0, 1.0)
+    }
+    // A column of the soft form `along` tiles from `p`: its excess, and the same 60 m and
+    // 240 m towards the light for the sun's way out, more coarsely. Clear air well away from a cloud
+    // reads its own for those.
+    fn soft_column(&self, p: [f32; 2], light: [f32; 3], step: f32, fine: f32) -> [f32; 3] {
+        let excess = self.cloud_excess(p, step, 0.0) + fine;
+        let near = ((excess + 0.5) * 4.0).clamp(0.0, 1.0);
+        if near <= 0.0 {
+            return [excess; 3];
+        }
+        let sunward = [60.0 / 4800.0, 240.0 / 4800.0].map(|along: f32| {
+            let there =
+                self.cloud_excess([p[0] + light[0] * along, p[1] + light[2] * along], step.max(150.0), 0.0);
+            excess * (1.0 - near) + (there + fine) * near
+        });
+        [excess, sunward[0], sunward[1]]
+    }
+    fn soft(&self, dir: [f32; 3], rgb: [f32; 3], spread: f32) -> [f32; 3] {
+        let light = if self.sun[1] > -0.06 { self.sun } else { self.moon };
+        let mu = (dir[0] * light[0] + dir[1] * light[1] + dir[2] * light[2]).clamp(-1.0, 1.0);
+        let den = 1.0 + 0.76 * 0.76 - 2.0 * 0.76 * mu;
+        let phase = (1.0 - 0.76 * 0.76) / (den * den.sqrt());
+        let shell = |h: f32| {
+            let b = 6360000.0 * dir[1];
+            12720000.0 * h / ((b * b + 12720000.0 * h).sqrt() + b)
+        };
+        let low = (self.weather[1][2] - self.weather[4][1]).max(1.0);
+        let near = shell(low);
+        let length = (shell(low + 600.0) - near) / SOFT_STEPS as f32;
+        // The steps read only what is coarse enough for them, and nothing finer than
+        // 100 m: the rest is read once, where the ray is halfway up, bent as the sheet is
+        // there, with the wisps that fray a rim.
+        let across = (1.0 - dir[1] * dir[1]).max(0.0).sqrt();
+        let step = (length * across).max(100.0);
+        let thick = self.weather[1][1] * SOFT_THICK;
+        let middle = near + length * (SOFT_STEPS / 2) as f32;
+        let at = [self.weather[4][0] + dir[0] * middle, self.weather[4][2] + dir[2] * middle];
+        let p = self.cloud_place(at);
+        // A fragment's reach along the sheet: nothing finer than it is drawn, which would
+        // only glitter.
+        let reach = (middle * spread / dir[1].max(0.02)).max(1.0);
+        let wisp =
+            self.noise([(at[0] - self.weather[3][0]) / 600.0, (at[1] - self.weather[3][1]) / 600.0], 0);
+        let fine = self.cloud_excess(p, step, reach)
+            - (0.5 + (wisp - 0.5) * (75.0 / reach - 1.0).clamp(0.0, 1.0)) * SOFT_WISP;
+        let stride = [dir[0] * length / 4800.0, dir[2] * length / 4800.0];
+        let column = |i: u32| {
+            let back = i as f32 - (SOFT_STEPS / 2) as f32;
+            self.soft_column([p[0] + stride[0] * back, p[1] + stride[1] * back], light, step, fine)
+        };
+        let mut transmitted = 1.0;
+        let mut scatter = [0.0; 3];
+        // The columns are read at the steps' ends and run straight between them; the
+        // ray's climb through a step is in six parts, which read nothing more.
+        let mut before = column(0);
+        for i in 0..SOFT_STEPS {
+            let after = column(i + 1);
+            for j in 0..SOFT_PARTS {
+                let along = (j as f32 + 0.5) / SOFT_PARTS as f32;
+                let height = (i as f32 + along) / SOFT_STEPS as f32;
+                let [excess, first, second] = [0, 1, 2].map(|k| before[k] * (1.0 - along) + after[k] * along);
+                let density = Self::soft_density(excess, height);
+                if density <= 0.0 {
+                    continue;
+                }
+                let alpha = 1.0 - Self::cloud_pass(density * thick * length / SOFT_PARTS as f32);
+                let depth = (Self::soft_density(first, height + light[1] * 0.1) * 120.0
+                    + Self::soft_density(second, height + light[1] * 0.4) * 300.0)
+                    * thick;
+                // The sun straight through, and what gets round: scattered again and again,
+                // light goes four and sixteen times as deep.
+                let direct = Self::cloud_pass(depth) * (0.6 + phase * 0.10)
+                    + Self::cloud_pass(depth * 0.25) * 0.3
+                    + Self::cloud_pass(depth * 0.0625) * 0.08;
+                for (c, sum) in scatter.iter_mut().enumerate() {
+                    let source = (self.weather[5][c] + self.moon_color[c] * 1.6) * direct
+                        + self.weather[6][c] * (0.35 + height * 0.65);
+                    *sum += transmitted * alpha * source;
+                }
+                transmitted *= 1.0 - alpha;
+            }
+            if transmitted < 0.01 {
+                break;
+            }
+            before = after;
+        }
+        let fade = smooth(0.04, 0.22, dir[1]);
+        [0, 1, 2].map(|c| rgb[c] * (1.0 - fade + transmitted * fade) + scatter[c] * fade)
     }
     // Density in a 600 m slab. A column's coverage sets its billowing top; height
     // shears the noise and erosion removes material, including at the silhouette.
@@ -103,8 +239,13 @@ impl SkyData {
         let fade = smooth(0.04, 0.22, dir[1]);
         [0, 1, 2].map(|c| rgb[c] * (1.0 - fade + transmitted * fade) + scatter[c] * fade)
     }
-    /// Finite cumulus volume below a thin cirrus shell, both lit in linear HDR.
-    pub fn clouds(&self, dir: [f32; 3], mut rgb: [f32; 3]) -> [f32; 3] {
+    /// Finite cumulus volume below a thin cirrus shell, both lit in linear HDR, as a
+    /// fragment of a picture 1080 tall sees them ([`SkyData::SPREAD`]).
+    pub fn clouds(&self, dir: [f32; 3], rgb: [f32; 3]) -> [f32; 3] {
+        self.clouds_seen(dir, rgb, Self::SPREAD)
+    }
+    /// The same for a fragment `spread` radians across: the soft form draws nothing finer.
+    pub fn clouds_seen(&self, dir: [f32; 3], mut rgb: [f32; 3], spread: f32) -> [f32; 3] {
         if self.weather[0][3] < 0.5 || dir[1] <= 0.0 {
             return rgb;
         }
@@ -117,7 +258,11 @@ impl SkyData {
             let b = 6360000.0 * dir[1];
             let distance = 12720000.0 * h / ((b * b + 12720000.0 * h).sqrt() + b);
             if layer == 0 {
-                rgb = self.cumulus(dir, distance, rgb);
+                rgb = if self.weather[0][3] > 1.5 {
+                    self.soft(dir, rgb, spread)
+                } else {
+                    self.cumulus(dir, distance, rgb)
+                };
                 continue;
             }
             let p = [self.weather[4][0] + dir[0] * distance, self.weather[4][2] + dir[2] * distance];
@@ -233,5 +378,35 @@ mod tests {
                 assert!((transmitted - (-tau).exp()).abs() < 0.01);
             }
         }
+    }
+
+    #[test]
+    fn a_soft_cloud_is_lit_with_depth_and_leaves_clear_air_alone() {
+        let mut data = slab();
+        data.weather[0][3] = 2.0;
+        // A column in a cloud's body is bright at its top and shaded at its base, and
+        // brighter where the way to the sun is clear than where more cloud stands in it.
+        let lit = |excess: [f32; 3], height: f32| {
+            let depth = (SkyData::soft_density(excess[1], height + 0.08) * 120.0
+                + SkyData::soft_density(excess[2], height + 0.32) * 300.0)
+                * SOFT_THICK;
+            SkyData::cloud_pass(depth)
+        };
+        assert!(lit([2.0; 3], 0.8) > lit([2.0; 3], 0.15) * 3.0);
+        assert!(lit([2.0, -1.0, -1.0], 0.15) > lit([2.0; 3], 0.15) * 3.0);
+        assert_eq!(SkyData::soft_density(2.0, -0.01), 0.0);
+        assert_eq!(SkyData::soft_density(2.0, 1.0), 0.0);
+        // The two parts of the excess add up to all of it, whatever the step.
+        let p = data.cloud_place([730.0, -410.0]);
+        let whole = data.cloud_excess(p, 1.0, 0.0);
+        for step in [40.0, 100.0, 250.0, 900.0] {
+            let parts = data.cloud_excess(p, step, 0.0) + data.cloud_excess(p, step, 1.0);
+            assert!((parts - whole).abs() < 0.001, "step {step}: {parts}, whole {whole}");
+        }
+        // No coverage: what is behind is seen whole, HDR too.
+        data.weather[1][0] = 0.0;
+        data.texels_mut().fill([0.0; 4]);
+        let hdr = [24.0, 12.0, 6.0];
+        assert_eq!(data.clouds([0.3, 0.5, 0.8], hdr), hdr);
     }
 }

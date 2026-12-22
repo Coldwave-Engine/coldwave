@@ -1,12 +1,10 @@
 # Making a game with Coldwave
 
-Read this once; fetch a page or one call when needed. No engine source is needed.
+Read this once; fetch a page or call when needed. No engine source is needed.
 `frost reference PAGE` opens a page below; `frost reference CALL` opens its entry;
-`frost reference --search words` finds ranked entries.
-`frost reference --all` is the whole legacy reference. `frost reference --types game.toml`
-writes Luau definitions. In an editor use `reference.read {name: "PAGE or CALL"}`,
-`reference.search {words: "words"}`, or `reference.read {all: true}`; with no
-parameters `reference.read` returns this core and index.
+`frost reference --search words` finds entries. `frost reference --types game.toml`
+writes Luau definitions. In an editor use `reference.read {name: "PAGE or CALL"}` or
+`reference.search {words: "words"}`.
 
 ## Make, play, check
 
@@ -15,7 +13,7 @@ parameters `reference.read` returns this core and index.
 2. Edit `game.toml`, scenes and scripts. `frost dev game.toml` plays and reloads saves,
    keeping the game running: a script's new code, a scene's new field values. A thing
    added or removed in a scene starts the game again from its files.
-   `frost check game.toml` checks loading and reports file, line and fixes.
+   `frost check game.toml` checks loading and says file, line and fixes.
 3. Play a recording: `frost run --headless --steps 600 --state game.toml`.
    Add `--shot 600=shot.png` to see it; inspect the picture, not just the checksum.
    `--input run.toml` plays another: `recording = [ { steps = 90, move_x = 1 } ]`.
@@ -23,9 +21,11 @@ parameters `reference.read` returns this core and index.
 4. `frost test game.toml` checks the recorded run and kept shots. For a new recording,
    write `replay = { steps = 600, checksum = "0000000000000000" }` in the project
    and use `frost test --write game.toml` to accept its checksum and checkpoints.
-   Never overwrite a golden picture without its owner's approval.
-   `frost check --shots game.toml` compares shots. `frost test --restore game.toml`
-   checks that putting the game back restores its behaviour.
+   Never overwrite a kept picture without its owner's word.
+   `frost test --restore game.toml` checks that putting the game back restores its
+   behaviour.
+5. `frost playtest game.toml` says whether it can still be won: the game's pilot plays
+   it from the start to won, lost or stuck.
 
 ## Three kinds of file
 
@@ -91,11 +91,11 @@ Keep drawn edges on whole frame pixels for matching pictures across backends.
 3D: write `space = "3d"`; open `3d` before placing models or cameras.
 
 A field default `0.0` declares a float; `0` declares a whole number. Use the right
-kind in `set`. `find` may return nil. A script-only picture/model must be listed in
-`images`/`models`; list sounds in `sounds`. Script-only colliders need `[physics]`;
-script-only UI needs `[ui]`. Shared scene content belongs in `include`, not copies.
+kind in `set`. A script-only picture/model must be listed in `images`/`models`; list
+sounds in `sounds`. Script-only colliders need `[physics]`; script-only UI needs
+`[ui]`. Shared scene content belongs in `include`, not copies.
 
 Read actions, not devices. Keep long recordings in `recording = "run.toml"` under
 `[input]`. Random comes from seeded `math.random`; use `math.pow` for nonliteral
 powers. Sound is output, never game state. Animation events reach scripts next step.
-A successful load is not a successful game: play it and look at its shots.
+A load is not a game: play it and look at its shots.

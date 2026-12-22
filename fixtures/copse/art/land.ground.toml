@@ -1,0 +1,6 @@
+# 256 metres of land: land.png's heights from 0 to 12 metres, under grass.
+heights = "land.png"
+size = [256, 256]
+low = 0
+high = 12
+layers = [{ image = "grass.png", tile = 6 }]

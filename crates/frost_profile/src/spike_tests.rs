@@ -61,6 +61,31 @@ fn a_frame_whose_scripts_did_more_work_is_a_game_work_spike_named_by_its_deepest
     assert_eq!(numbers, (31..=91).collect::<Vec<_>>());
 }
 
+/// The cause of a frame of 20 ms with nine times the scripts' work, 15 ms of it in `inside`.
+fn cause_of(inside: &'static str) -> Cause {
+    settle();
+    let step = span("step");
+    let within = span(inside);
+    within.finish(15 * MS);
+    std::mem::forget(within);
+    step.finish(17 * MS);
+    std::mem::forget(step);
+    count("script_work", 900);
+    count("draw_calls", 10);
+    finish_frame(Some(20 * MS));
+    spikes()[0].verdict().cause
+}
+
+#[test]
+fn the_view_ring_s_own_spans_are_loading_ahead_of_the_game_s_work() {
+    assert_eq!(cause_of("stream.upload"), Cause::Loading);
+}
+
+#[test]
+fn a_script_s_call_of_the_grid_of_cells_is_the_game_s_work_not_loading() {
+    assert_eq!(cause_of("stream.hold"), Cause::GameWork);
+}
+
 #[test]
 fn a_span_that_took_longer_with_the_same_work_is_the_machine_not_the_game() {
     settle();

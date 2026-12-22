@@ -20,7 +20,7 @@
 //! | `sync` | Written at step 0, every `every` steps and at the end, with the world's `checksum` then: two runs agree up to the last sync they share |
 //! | `input` | A player's action changed: `down` from rest, `up` to rest, `move` between two values |
 //! | `beat` | An event a script sent, by name, with its `value` and `entity` when it has them |
-//! | `sound` | What was asked to be heard: `how` is `play`, `music`, `stop`, `volume`, `effects`, `mono`, `pause`, `resume` or `fade`. The bench has no such kind and passes it over |
+//! | `sound` | What was asked to be heard: `how` is `play`, `music`, `stop`, `volume`, `effects`, `mono`, `haptic` (felt in the hand, its kind the `name`), `pause`, `resume` or `fade`. The bench has no such kind and passes it over |
 //! | `log` | A reload (`info`), or the error that stopped the run (`error`) |
 //!
 //! The same game, input and steps write the same bytes on every machine: nothing in a
@@ -140,6 +140,7 @@ impl Record {
                     SoundRequest::Volume(volume) => json!({"how": "volume", "volume": volume}),
                     SoundRequest::EffectsVolume(volume) => json!({"how": "effects", "volume": volume}),
                     SoundRequest::Mono(on) => json!({"how": "mono", "on": on}),
+                    SoundRequest::Haptic(kind) => json!({"how": "haptic", "name": kind.name()}),
                     SoundRequest::PauseMusic => json!({"how": "pause"}),
                     SoundRequest::ResumeMusic => json!({"how": "resume"}),
                     SoundRequest::MusicVolume { volume, seconds } => {

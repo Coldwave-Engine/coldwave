@@ -1,0 +1,5 @@
+# Written by make.py from art/scan and fixed seeds: `python3 make.py` makes them again.
+art/*.glb
+art/*.places
+art/*.scatter.toml
+art/sky.png

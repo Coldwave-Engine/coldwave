@@ -74,12 +74,12 @@
 //!
 //! # `unsafe`
 //!
-//! The calls into the system's C library need `unsafe`, which is allowed in this file
-//! and in `web.rs` only. Each block says what it relies on. The window, its surface and
-//! the assets are reached through `winit`, `ndk` and `wgpu`, with no `unsafe` here: the
-//! window's surface is let go of on the thread `android_main` runs on, inside the
-//! system's wait for it, before the system takes the window (`android_window.rs`,
-//! `frost_gfx/src/surface.rs`).
+//! The calls into the system's C library need `unsafe`, which this crate allows in this
+//! file, in `web.rs` and in `ios.rs` only. Each block says what it relies on. The window,
+//! its surface and the assets are reached through `winit`, `ndk` and `wgpu`, with no
+//! `unsafe` here: the window's surface is let go of on the thread `android_main` runs on,
+//! inside the system's wait for it, before the system takes the window
+//! (`android_window.rs`, `frost_gfx/src/surface.rs`).
 #![allow(unsafe_code)]
 
 use std::cell::Cell;
@@ -411,6 +411,25 @@ pub(crate) fn refresh_rate(app: &AndroidApp) -> Option<f32> {
     jni::refresh_rate(app.vm_as_ptr(), app.activity_as_ptr())
 }
 
+/// One buzz in the player's hand ([`crate::haptic`]), by the decor view's own
+/// `performHapticFeedback`: it needs no permission, and does nothing where the person
+/// turned touch feedback off. The numbers are Android's `HapticFeedbackConstants`: a tick
+/// (6), a click (1), a heavy click (0), and from Android 11 its words for a thing done (16)
+/// and a thing refused (17), which an older one answers it did not do, so the next is
+/// asked. Android has no word for a warning, which is felt as heavy.
+pub(crate) fn haptic(kind: frost_core::Haptic) {
+    use frost_core::Haptic;
+    let Some(app) = app() else { return };
+    let asked: &[i32] = match kind {
+        Haptic::Light => &[6],
+        Haptic::Medium => &[1],
+        Haptic::Heavy | Haptic::Warning => &[0],
+        Haptic::Success => &[16, 1],
+        Haptic::Error => &[17, 0],
+    };
+    jni::haptic(app.vm_as_ptr(), app.activity_as_ptr(), asked);
+}
+
 /// Tells the system the rate the game wants its window shown at
 /// (`ANativeWindow_setFrameRate`, Android 11 and later; looked up as the program runs, so
 /// the player still starts on Android 8 to 10, which are told nothing). True when told.
@@ -444,7 +463,7 @@ pub(crate) fn ask_frame_rate(window: &NativeWindow, hz: f32) -> bool {
     }
 }
 
-/// The few JNI calls [`window_insets`] makes, by their places in the interface's tables
+/// The few JNI calls made of the window's views, by their places in the interface's tables
 /// (`jni.h`: `JNINativeInterface` and `JNIInvokeInterface`, fixed since Java 1.6).
 mod jni {
     use std::ffi::{c_char, c_int, c_void};
@@ -464,6 +483,7 @@ mod jni {
     const GET_OBJECT_CLASS: usize = 31;
     const GET_METHOD_ID: usize = 33;
     const CALL_OBJECT_METHOD_A: usize = 36;
+    const CALL_BOOLEAN_METHOD_A: usize = 39;
     const CALL_INT_METHOD_A: usize = 51;
     const CALL_FLOAT_METHOD_A: usize = 57;
     const EXCEPTION_CHECK: usize = 228;
@@ -547,6 +567,29 @@ mod jni {
             (!self.thrown()).then_some(found)
         }
 
+        /// `object.name(asked)`, true or false, or `None` for a throw.
+        ///
+        /// SAFETY: as [`Calls::method`].
+        unsafe fn told(&self, object: Object, name: &str, asked: i32) -> Option<bool> {
+            let method = self.method(object, name, "(I)Z")?;
+            let call: unsafe extern "C" fn(Env, Object, Method, *const i64) -> u8 =
+                function(self.0, CALL_BOOLEAN_METHOD_A);
+            // A `jvalue`: eight bytes, whose first four are its `int`, since every Android
+            // is little-endian.
+            let done = call(self.0, object, method, &i64::from(asked));
+            (!self.thrown()).then_some(done != 0)
+        }
+
+        /// The decor view of `activity`'s window, which is what the window shows.
+        ///
+        /// SAFETY: as [`Calls::method`].
+        unsafe fn decor(&self, activity: Object) -> Option<Object> {
+            let window = self.object(activity, "getWindow", "()Landroid/view/Window;")?;
+            let decor = self.object(window, "getDecorView", "()Landroid/view/View;");
+            self.drop_local(window);
+            decor
+        }
+
         /// The four insets `object` gives by `prefix` and Left, Top, Right, Bottom.
         ///
         /// SAFETY: as [`Calls::method`].
@@ -586,16 +629,30 @@ mod jni {
         // before returning, every call one `jni.h` declares by its place.
         unsafe {
             let calls = Calls(env(vm.cast())?);
-            let window = calls.object(activity, "getWindow", "()Landroid/view/Window;")?;
-            let decor = calls.object(window, "getDecorView", "()Landroid/view/View;");
-            calls.drop_local(window);
-            let decor = decor?;
+            let decor = calls.decor(activity)?;
             let display = calls.object(decor, "getDisplay", "()Landroid/view/Display;");
             calls.drop_local(decor);
             let display = display?;
             let hz = calls.float(display, "getRefreshRate");
             calls.drop_local(display);
             hz.filter(|hz| *hz > 0.0)
+        }
+    }
+
+    /// The first of `asked` the decor view says it did: see [`super::haptic`].
+    pub(super) fn haptic(vm: *mut c_void, activity: *mut c_void, asked: &[i32]) -> Option<i32> {
+        if vm.is_null() || activity.is_null() {
+            return None;
+        }
+        // SAFETY: as in `insets`: live VM and activity, the one local reference let go of
+        // before returning, every call one `jni.h` declares by its place.
+        unsafe {
+            let calls = Calls(env(vm.cast())?);
+            let decor = calls.decor(activity)?;
+            let did =
+                asked.iter().find(|one| calls.told(decor, "performHapticFeedback", **one) == Some(true));
+            calls.drop_local(decor);
+            did.copied()
         }
     }
 
@@ -611,10 +668,7 @@ mod jni {
         // lacks throws, which is cleared and answered with `None`.
         unsafe {
             let calls = Calls(env(vm.cast())?);
-            let window = calls.object(activity, "getWindow", "()Landroid/view/Window;")?;
-            let decor = calls.object(window, "getDecorView", "()Landroid/view/View;");
-            calls.drop_local(window);
-            let decor = decor?;
+            let decor = calls.decor(activity)?;
             let insets = calls.object(decor, "getRootWindowInsets", "()Landroid/view/WindowInsets;");
             calls.drop_local(decor);
             let insets = insets?;

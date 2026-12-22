@@ -181,6 +181,12 @@ pictures once you have looked at them.
 To be sure a change did only what you meant, say so: `frost test --says PART@STEP` fails
 if anything else moved, or if it moved earlier. It needs the game in git.
 
+After a change to the rules the old recording may press into a wall, and says nothing of
+whether the game can still be won. `frost playtest` does: a pilot, a small script beside
+the game, looks before each step and plays the game as it is now, to won, lost or stuck.
+What it pressed is a recording you can keep as the new run
+([playtest](../../reference/playtest.md)).
+
 An agent works the same way. It reads the running game, changes it while it plays, and
 plays the recorded run again. It shows you the first step that differs and holds the
 change to what it said before it asks you to accept. The

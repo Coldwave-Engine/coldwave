@@ -289,6 +289,7 @@ impl Device for Wgpu {
             }
         };
         held::report();
+        super::pour::frame();
         timing(&mut self.timer, &mut |timer| timer.collect(&self.device));
         if let Some(mut encoder) = self.encoder.take() {
             timing(&mut self.timer, &mut |timer| timer.resolve(&mut encoder));

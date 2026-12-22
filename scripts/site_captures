@@ -46,8 +46,7 @@ def plan(item):
         # A film's poster is a card's picture (960 wide, `poster_width` for more), a frame of the
         # film at `poster_at` seconds (after the engine's splash) unless `poster` names a picture.
         # Its card plays 8 s from `clip_at`, muted; the player opens the whole film, with its sound
-        # when the capture has one; the strip's first film plays `loop` seconds from `clip_at`,
-        # muted and larger. A detailed scene's films take a higher `crf`; `full` makes the film the
+        # when the capture has one. A detailed scene's films take a higher `crf`; `full` makes the film the
         # player opens 1920 wide at sixty pictures a second, in place of 1280 at thirty, and its
         # card plays the whole film, 960 wide, which is also what a phone's player opens.
         start = make.get("clip_at", 0)
@@ -60,7 +59,12 @@ def plan(item):
                  (f"{stem}.mp4", film(640, 28, 8, at=start), make["film"]),
                  (f"{stem}-{tall}.mp4", film(wide, make.get("crf", 26), sound=True, fps=fps), make["film"])]
         if make.get("loop"):
-            files.append((f"{stem}-loop.mp4", film(1280, 28, make["loop"], at=start), make["film"]))
+            # The film a page plays by itself: `loop` seconds from `clip_at`, muted, for a desktop
+            # and for a phone, and its first frame, the picture until it plays.
+            crf = make.get("crf", 28)
+            files += [(f"{stem}-loop.webp", still(1280, 76, start), make["film"]),
+                      (f"{stem}-loop.mp4", film(1280, crf, make["loop"], at=start), make["film"]),
+                      (f"{stem}-loop-phone.mp4", film(854, crf, make["loop"], at=start), make["film"])]
         return files
     if "pairs" in make:
         return [f for n, (before, after, _) in enumerate(make["pairs"], 1)

@@ -81,7 +81,7 @@ impl Painter {
     /// call `name`. `file` is where it was read from, for the error. A KTX2 file (one the
     /// game gives, or one the cook made of a picture the game asks for in blocks,
     /// `[pictures] sprites`) waits for the device to be made into its blocks
-    /// ([`Self::pictures_due`]), never into pixels; one the cook keeps as pixels is drawn so.
+    /// ([`Self::pictures_turn`]), never into pixels; one the cook keeps as pixels is drawn so.
     pub(crate) fn load_image(&mut self, name: &str, file: &Path, png: &[u8]) -> Result<(), RemoteError> {
         #[cfg(feature = "render")]
         {
@@ -403,7 +403,7 @@ impl Painter {
             for (at, page) in atlas.pages.into_iter().enumerate() {
                 let called = frost_render::page_name(name, at as u32);
                 let texture = page.texture;
-                // A page in blocks waits for the device ([`Painter::pictures_due`]).
+                // A page in blocks waits for the device ([`Painter::pictures_turn`]).
                 #[cfg(feature = "basis")]
                 let waits = match page.blocks {
                     Some(cooked) => {

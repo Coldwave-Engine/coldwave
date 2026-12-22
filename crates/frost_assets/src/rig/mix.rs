@@ -137,6 +137,7 @@ mod tests {
             seconds: 1.0,
             loops: false,
             travel: None,
+            pace: 1.0,
             channels: vec![Channel {
                 node,
                 path,

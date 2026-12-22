@@ -141,7 +141,7 @@ def write_list(path, claims, unsourced_examples, version, used=(), facts=None):
         "engine": "`frost --version`",
         "measured": "the day `scripts/site_facts` ran",
         "protocol_commands": "`frost protocol`, one line a command",
-        "command_count": "`frost help --all`, one line a command",
+        "command_count": "`frost help`, which names every command that `frost` runs",
         "error_codes": "`frost reference --all`, every `E` and `W` code it names",
         "template_count": "`frost new --list`",
         "templates": "each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json`",

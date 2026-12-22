@@ -3,7 +3,8 @@
 //! like it, so an export takes them. A level that is not there is drawn by the nearest that
 //! is. A rigged level must have its model's joints (`E0491`), so a posed thing's joints bend
 //! it as they bend the model; one painted with other materials than the model is said by
-//! `frost check` (`W0462`).
+//! `frost check` (`W0462`). A shape file's model has its levels in it, made by its cook, and
+//! is kept under a name for each ([`level_name`]).
 
 use std::path::Path;
 
@@ -15,6 +16,15 @@ pub(crate) fn level_file(name: &str, level: u8) -> Option<String> {
     let (stem, ending) = name.rsplit_once('.')?;
     let model = matches!(ending, "glb" | "gltf") && !stem.ends_with(".lod1") && !stem.ends_with(".lod2");
     model.then(|| format!("{stem}.lod{level}.{ending}"))
+}
+
+/// How the names of the levels a model was cooked with begin: no file's name.
+pub(crate) const WITHIN: &str = "level ";
+
+/// The name level `level` of the model `name` is kept by, when the model was cooked with its
+/// levels in it (a shape, `frost_assets::Model::level`).
+pub(crate) fn level_name(name: &str, level: usize) -> String {
+    format!("{WITHIN}{level} of {name}")
 }
 
 impl super::Painter {

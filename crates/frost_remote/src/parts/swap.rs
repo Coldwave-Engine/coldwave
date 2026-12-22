@@ -82,6 +82,9 @@ impl Painter {
         #[cfg(feature = "lights2d")]
         drawing.light(self.drawing.lit);
         stages_of(&mut drawing.graph, project, (source, folder), files)?;
+        if graph::reads_behind(&drawing.graph) {
+            drawing.outline();
+        }
         #[cfg(feature = "render")]
         {
             let refused =

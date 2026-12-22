@@ -16,6 +16,7 @@ macro_rules! nothing_shown {
                 flipbooks: &std::collections::HashMap::new(),
             },
             painted: &[],
+            ribbons: &[],
             clock: 0.0,
         }
     };
@@ -65,7 +66,7 @@ fn specks_follow_every_mesh_including_faded_and_blended_parts() {
         &|_| None,
         &|mesh| mesh == 2,
         &|entity| world.place(entity),
-        &[],
+        (&[], &[]),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
@@ -156,12 +157,12 @@ fn a_speck_is_its_emitter_s_model_or_picture_shows_its_cell_and_carries_its_soft
         &|_| None,
         &|_| false,
         &|entity| world.place(entity),
-        &[],
+        (&[], &[]),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
         (&[], ([0.25, 0.08], 0.0, 0.1)),
-        &crate::specks::Shown { known, painted: &painted, clock: 0.0 },
+        &crate::specks::Shown { known, painted: &painted, ribbons: &[], clock: 0.0 },
     );
     let drawn: Vec<_> = draws.iter().map(|draw| (draw.mesh, draw.own, draw.uv)).collect();
     let (trail, ends) = drawn.split_at(drawn.len() - 1);
@@ -235,12 +236,12 @@ fn a_speck_carries_its_material_and_how_it_lies_in_its_draw_and_the_effect_sheet
         &|_| None,
         &|_| false,
         &|entity| world.place(entity),
-        &[],
+        (&[], &[]),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
         (&[], ([0.25, 0.08], 0.0, 0.1)),
-        &crate::specks::Shown { known, painted: &[], clock: 0.0 },
+        &crate::specks::Shown { known, painted: &[], ribbons: &[], clock: 0.0 },
     );
     // One lying on the ground is drawn first, under the rest, and carries how it lies: its
     // turn's cosine over its size, and its sine.
@@ -305,12 +306,12 @@ fn bright_effect_sheet_specks_are_drawn_farthest_first() {
         &|_| None,
         &|_| false,
         &|entity| world.place(entity),
-        &[],
+        (&[], &[]),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
         (&[], ([0.25, 0.08], 0.0, 0.1)),
-        &crate::specks::Shown { known, painted: &[], clock: 0.0 },
+        &crate::specks::Shown { known, painted: &[], ribbons: &[], clock: 0.0 },
     );
     let glows: Vec<f32> = draws.iter().map(|draw| draw.emission[0]).collect();
     assert_eq!(glows, [3.0, 2.0], "the farther first");
@@ -404,7 +405,7 @@ fn torch_winner_is_lowest_eligible_slot_among_the_lit_lamps() {
             &|_| None,
             &|_| false,
             &|e| world.place(e),
-            &[],
+            (&[], &[]),
             &crate::tinted::Tinted::default(),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             None,
@@ -451,7 +452,7 @@ fn a_frame_lights_the_strongest_then_more_up_to_the_game_s_cap() {
             &|_| None,
             &|_| false,
             &|e| world.place(e),
-            &[],
+            (&[], &[]),
             &crate::tinted::Tinted::default(),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             None,
@@ -587,7 +588,7 @@ fn drawn(things: &[(&str, &[(&str, Value)])]) -> Vec<MeshDraw> {
         &|_| None,
         &|mesh| mesh == 1,
         &|entity| world.place(entity),
-        &[],
+        (&[], &[]),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
@@ -684,7 +685,7 @@ fn an_outline_is_the_thing_s_own_or_the_nearest_thing_s_it_is_under() {
         &|_| None,
         &|_| false,
         &|entity| world.place(entity),
-        &[],
+        (&[], &[]),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
@@ -827,7 +828,7 @@ fn the_wind_carries_specks_where_they_are_drawn_and_nothing_else() {
             &|_| None,
             &|_| false,
             &|entity| world.place(entity),
-            &[],
+            (&[], &[]),
             &crate::tinted::Tinted::default(),
             (&mut placed, &mut Vec::new(), &mut draws),
             None,

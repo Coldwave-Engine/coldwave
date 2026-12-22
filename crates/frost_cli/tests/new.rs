@@ -34,7 +34,7 @@ fn new_copies_each_template_into_a_game_that_checks_and_runs() {
         ("arena", 23),
         ("breaker", 35),
         ("blank", 4),
-        ("shooter", 36),
+        ("shooter", 37),
         ("ballast", 44),
         ("embers", 31),
         ("flint", 29),
@@ -146,6 +146,19 @@ fn new_lists_every_template_for_a_program_one_a_line() {
     // `--help` says the same of it.
     let help = frost(&["new", "--help"]);
     assert!(help.status.success() && text(&help.stdout).contains("frost new --list"));
+}
+
+/// docs/csharp.md, which the download with C# carries, says what the templates are written
+/// in: a reader looks for no template in C# that `frost new` has not.
+#[test]
+fn the_csharp_page_says_the_templates_are_in_luau_and_they_are() {
+    let page = fs::read_to_string(root().join("docs/csharp.md")).unwrap();
+    assert!(page.contains("The templates are in Luau."));
+    for line in text(&frost(&["new", "--list"]).stdout).lines() {
+        let template = root().join("fixtures").join(line.split('\t').next().unwrap());
+        let project = fs::read_to_string(template.join("game.toml")).unwrap();
+        assert!(project.contains(".luau\"]") && !project.contains(".cs\""), "{line}");
+    }
 }
 
 #[test]

@@ -54,6 +54,22 @@ fn word(x: f64) -> u32 {
     x as i64 as u32
 }
 
+/// One draw as `math.random(first?, second?)` gives it.
+pub(crate) fn drawn(rng: &mut frost_core::Rng, first: Option<f64>, second: Option<f64>) -> Result<f64> {
+    let (low, high) = match (first, second) {
+        (None, _) => return Ok(f64::from(rng.next_f32())),
+        (Some(high), None) => (1.0, high),
+        (Some(low), Some(high)) => (low, high),
+    };
+    let span = high - low + 1.0;
+    if low.fract() != 0.0 || high.fract() != 0.0 || !(1.0..=f64::from(u32::MAX)).contains(&span) {
+        return Err(mlua::Error::runtime(
+            "math.random(m, n) needs whole numbers with m <= n. Call math.random() for a number from 0 to 1.",
+        ));
+    }
+    Ok(low + f64::from(rng.below(span as u32)))
+}
+
 /// Puts the portable functions into `math` and tells the compiler they are not Luau's,
 /// and adds the two whole-number helpers Luau lacks: `bit32.mul`, the product of two
 /// 32-bit words that wraps (a plain `a * b` of two words passes 2^53, where a double

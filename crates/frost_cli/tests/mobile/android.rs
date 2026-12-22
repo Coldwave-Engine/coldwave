@@ -24,7 +24,7 @@ mod turned;
 
 /// Held by each Android test while it runs: they share the device and the folder an
 /// export leaves its apk's parts in.
-static DEVICE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(super) static DEVICE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// `adb`, for the device `ANDROID_SERIAL` names or the one there is.
 fn adb() -> Command {
@@ -163,7 +163,7 @@ impl Drop for Emulator {
     }
 }
 
-fn adb_says(args: &[&str]) -> String {
+pub(super) fn adb_says(args: &[&str]) -> String {
     let output = adb().args(args).output().unwrap();
     assert!(output.status.success(), "adb {args:?}: {}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8_lossy(&output.stdout).into_owned()

@@ -110,9 +110,10 @@ pub struct Session {
     pub(crate) size: Option<(u32, u32)>,
     /// The frame's safe insets in place of the recording's ([`Session::set_safe`]).
     pub(crate) safe_override: Option<[f32; 4]>,
-    /// How the steps run now are run, which says what a profile keeps of them: played,
-    /// but for the engine's replay of a seek and a search's try from a kept moment.
-    run: frost_profile::Run,
+    /// How the steps run now are run, which says what a profile keeps of them, and whether
+    /// their haptics are felt: played, but for the engine's replay of a seek and a search's
+    /// try from a kept moment.
+    pub(crate) run: frost_profile::Run,
     /// What loading the game cooked, and why: `game.info`'s `cooked`.
     #[cfg(all(feature = "protocol", feature = "render"))]
     pub(crate) cooked: crate::cooking::Cooked,
@@ -521,6 +522,18 @@ impl Session {
         &self.game.files
     }
 
+    /// Those of [`Session::files`] only the cook reads, for a model's rig: its rig file,
+    /// and the library its clips are from unless the game draws that model too. An export
+    /// ships the cooked model, which has the clips, and none of these.
+    #[cfg(all(feature = "render", feature = "protocol"))]
+    pub fn cook_only(&self) -> Vec<PathBuf> {
+        let folder = self.path.parent().unwrap_or(Path::new(""));
+        let painter = &self.game.painter;
+        let drawn = |file: &PathBuf| painter.model_names().any(|name| folder.join(name) == *file);
+        let only = painter.rig_files.iter().filter(|(_, library)| !library.as_ref().is_some_and(drawn));
+        only.map(|(file, _)| file.clone()).collect()
+    }
+
     /// Whether the game may animate anything: it declares clips, a scene has a `Clip` or
     /// a `Tween`, or it has scripts, any of which may call `tween`. A player for a game
     /// that does not is built without animation.
@@ -528,11 +541,12 @@ impl Session {
         self.game.animated
     }
 
-    /// Whether the game has specks: a text of it names `Emitter` or `Burst`, so the world
-    /// declares them (`parts/animation.rs`'s `speckled`). A player for a game with none is
-    /// built without them.
+    /// Whether the game has specks, or in 3D ribbons or decals: a text of it names `Emitter`,
+    /// `Burst`, `Ribbon` or `Decal`, so the engine declares them (`parts/animation.rs`'s
+    /// `effects`). A player for a game with none is built without them.
     pub fn speckled(&self) -> bool {
-        self.game.world.component(frost_core::EMITTER).is_some()
+        let has = self.game.animation.effects;
+        has.specks || has.ribbons || has.decals
     }
 
     /// Every component the game has, the engine's and then the project's, in the order
@@ -653,9 +667,7 @@ impl Session {
     /// Whether the game has recorded input to play: a recording in the project file, or in
     /// a file it names.
     pub fn has_recording(&self) -> bool {
-        !self.game.activity.recorded.is_empty()
-            || self.game.recording_file.is_some()
-            || self.game.recording.iter().any(|stretches| !stretches.is_empty())
+        self.game.has_recording()
     }
 
     /// The file the project names as its recording (`recording = "run.toml"`), while it

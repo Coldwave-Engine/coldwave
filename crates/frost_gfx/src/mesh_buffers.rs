@@ -65,3 +65,12 @@ pub(super) const GROUND_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 2] 
     }),
     Some(INSTANCES),
 ];
+
+/// A see-through thing's alpha in a pass `taa` steadies (`Mode::marks`): what is behind kept
+/// as much as it lets through, so the target's alpha is what nothing see-through covers, the
+/// mask `taa` reads (a whole thing, drawn by a plain pipeline, still writes 1).
+pub(super) const MARKED: wgpu::BlendComponent = wgpu::BlendComponent {
+    src_factor: wgpu::BlendFactor::Zero,
+    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+    operation: wgpu::BlendOperation::Add,
+};

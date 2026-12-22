@@ -1,7 +1,8 @@
 # 3D rendering
 
 Make a 3D game look the way you want: models and shapes, materials, lights and shadows,
-the sky, fog, ambient occlusion, bloom, smooth edges and effects. This page is the tour,
+the sky, fog, open land, baked and live light, reflections, ambient occlusion, bloom,
+smooth and steady edges and effects. This page is the tour,
 with one scene you can copy; every field is in the reference ([3d](../../reference/3d.md)
 and [render](../../reference/render.md)).
 
@@ -11,7 +12,7 @@ A game made with `frost new` ([Your first game](../start/first-game.md)) and [th
 
 ![Caravan at dawn: the sun low behind a mountain, long shadows over cracked earth. A Sky with shadows (its script moves Sky.time through one day), ambient occlusion, and a float frame graph: bloom, then the aces tone map and a grade effect](../../media/render/caravan-dawn.webp)
 
-That is [Caravan](../showcase.md), an open world made on the engine, and every picture on
+That is [Caravan](../showcase.md#caravan), an open world made on the engine, and every picture on
 this page is the engine's own frame: no paint-over, no other renderer. Each section below
 says which settings made its picture.
 
@@ -191,8 +192,9 @@ moves it, and a recording, a seek and a checksum all see it:
   metres up (a seventh of it at 60), and none nearer than 60 metres, so the hero stays
   sharp and a valley floor and the far plain soften more than the ridges over them: from
   60 metres up, a ridge 300 metres off keeps 72% of its colour, one 1,000 off 28%. It works the same under the physical sky, in its air.
-- Metal mirrors the sky above it, blurred by its roughness (it reflects no other things; a flat
-  floor can, with `[render] mirror`).
+- Metal mirrors the sky above it, blurred by its roughness; with `[render] ssr` and
+  [reflection probes](#reflection-probes) it reflects the things round it too, and a flat
+  floor can mirror them (`[render] mirror`).
 - Without a Sky, `Fog = { color, density }` fades lit meshes towards a colour instead.
 
 ![Embers, a template: a ruined arena under a green aurora at blue hour. Sky = { picture = "art/sky.png", time = 19.3 } paints the aurora, and a spot light standing for the moon casts the arena's shadows](../../media/render/embers-aurora.webp)
@@ -220,9 +222,18 @@ Sky = { model = "physical", look = "desert", time = 17.75 }
 
 `Ground = { file = "art/hill.ground.toml" }` is a height field from a grey PNG: drawn in
 tiles of 64 by 64 cells, each with only as much detail as its distance needs, in one
-colour or up to four pictures blended by slope and height. `ground.at(x, z)` gives the
+colour, in up to four pictures blended by slope and height, or painted (below). `ground.at(x, z)` gives the
 height, the slope and each picture's weight under a point, and `Collider = { shape =
 "ground" }` makes the physics walk on it.
+
+Open land is the same ground, painted: `layers` in its file (at most 16) draws it in
+pictures by slope, by height or by a mask, with normals of their own and cliffs read from
+three sides, and a ground may be 4096 samples a side. `Scatter = { file =
+"art/meadow.scatter.toml" }` places rocks, bushes and trees over it from a table, `Grass`
+grows blades on a layer near the eye, one `Wind` bends the grass and sways what is
+scattered, and `Sky = { fog, fog_height }` lays fog over the ground. All of it is drawing
+alone, so no recorded run's checksum moves. [The ground's reference](../../reference/ground.md)
+has every key.
 
 ## Ambient occlusion
 
@@ -312,6 +323,10 @@ way to what it found; a reflection probe is traced again four rows a step. A lam
 across a room moves its bounced light after it; a door that opens lets the light of the
 yard into the room over a few rounds; a sun that turns lights the street it now sees.
 Light bounces once more each round, so a grid kept long enough is a bake of many bounces.
+
+> **Note.** Keep the mesh of a bulb clear of the lamp's own place. For now a mesh round
+> the lamp shuts its light in as the probes are traced again, and the walls give none of
+> it back. Put the lamp just outside the bulb.
 
 The probes go round in a fixed scattered order and every ray is the bake's own, so there
 is no noise and two runs draw the same frames; `taa` hides the steps between rounds. A frame

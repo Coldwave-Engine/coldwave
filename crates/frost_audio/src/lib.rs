@@ -324,6 +324,8 @@ impl Audio {
             | SoundRequest::Music { name, .. }
             | SoundRequest::Loop { name, .. }
             | SoundRequest::Crossfade { name, .. } => self.clips.iter().any(|(known, _)| known == name),
+            // Felt, not heard.
+            SoundRequest::Haptic(_) => false,
             _ => true,
         };
         #[cfg(feature = "device")]
@@ -409,6 +411,7 @@ fn told(request: &SoundRequest, rate: u32) -> String {
         SoundRequest::Volume(volume) => format!("sound\tvolume\t{volume}"),
         SoundRequest::EffectsVolume(volume) => format!("sound\teffects\t{volume}"),
         SoundRequest::Mono(on) => format!("sound\tmono\t{}", u8::from(*on)),
+        SoundRequest::Haptic(_) => unreachable!("let go of by `Audio::play`"),
         SoundRequest::PauseMusic => "sound\tpause".to_owned(),
         SoundRequest::ResumeMusic => "sound\tresume".to_owned(),
         SoundRequest::MusicVolume { volume, seconds } => format!("sound\tfade\t{volume}\t{seconds}"),

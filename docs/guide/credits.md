@@ -26,8 +26,8 @@ Credit is required. Licence: [CC BY 4.0](https://creativecommons.org/licenses/by
 | Stoneworld Battle (music) | Kevin MacLeod (incompetech.com) | [incompetech.com](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100352) | Cut to two loops (70 s to 122 s and 175 s to 214 s of the piece), each with a cross-fade at its join; levelled; Ogg Vorbis |
 | Curse of the Scarab (music) | Kevin MacLeod (incompetech.com) | [incompetech.com](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600014) | Cut to a loop (162 s to 243 s of the piece) with a cross-fade at its join; levelled; Ogg Vorbis |
 | Tempting Secrets (music) | Kevin MacLeod (incompetech.com) | [incompetech.com](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300038) | Its opening blow (the first 10 s) as a sound, and a loop (62 s to 158 s of the piece) with a cross-fade at its join; levelled; Ogg Vorbis |
-| Amazon Lumberyard Bistro v5.2, Bistro Exterior and Bistro Interior (the Showcase's two bistro films) | Amazon Lumberyard, from the NVIDIA Open Research Content Archive | [developer.nvidia.com](https://developer.nvidia.com/orca/amazon-lumberyard-bistro) | Converted from FBX and DDS to glTF 2.0; window glass drawn opaque and small glass blended; the lamp glass's glow set dimmer for golden hour and brighter for blue hour; the engine's lamps placed at the model's own lamps; camera paths, sky, light and engine settings set up for Coldwave; drawn by Coldwave 0.5 with baked light, which is not in 0.5. No endorsement by its authors, Amazon or NVIDIA is implied |
-| Zero-Day, Measure One (the Showcase's Zero-Day film) | Mike Winkelmann (Beeple), prepared for the NVIDIA Open Research Content Archive by NVIDIA | [developer.nvidia.com](https://developer.nvidia.com/orca/beeple-zero-day) | Converted from FBX and DDS to glTF 2.0; camera paths, light and engine settings set up for Coldwave; drawn by Coldwave 0.5 with baked light and a floor that mirrors, which are not in 0.5. No endorsement by its author or NVIDIA is implied |
+| Amazon Lumberyard Bistro v5.2, Bistro Exterior and Bistro Interior (the Showcase's two bistro films, one of them on the front page too) | Amazon Lumberyard, from the NVIDIA Open Research Content Archive | [developer.nvidia.com](https://developer.nvidia.com/orca/amazon-lumberyard-bistro) | Converted from FBX and DDS to glTF 2.0; window glass drawn opaque and small glass blended; the lamp glass's glow set for the evening; the engine's lamps placed at the model's own lamps; camera paths, sky, light and engine settings set up for Coldwave. No endorsement by its authors, Amazon or NVIDIA is implied |
+| Zero-Day, Measure One (the Showcase's Zero-Day film) | Mike Winkelmann (Beeple), prepared for the NVIDIA Open Research Content Archive by NVIDIA | [developer.nvidia.com](https://developer.nvidia.com/orca/beeple-zero-day) | Converted from FBX and DDS to glTF 2.0; camera paths, light and engine settings set up for Coldwave. No endorsement by its author or NVIDIA is implied |
 | Lost Time (music) | Kevin MacLeod (incompetech.com) | [incompetech.com](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500032) | Cut to a loop (1 s to 70 s of the piece) with a cross-fade at its join; levelled; Ogg Vorbis |
 
 ## CC0 and public domain
@@ -41,17 +41,13 @@ No credit is required; these are thanked. Licence: [CC0 1.0](https://creativecom
 | Universal Base Characters, Modular Character Outfits - Fantasy, Universal Animation Library 1 and 2 (the guards, raiders and risen dead) | Quaternius (quaternius.com) | [quaternius.itch.io](https://quaternius.itch.io) |
 | Rocks, plants, props and ground textures | Poly Haven and its authors | [polyhaven.com](https://polyhaven.com) |
 | Rocks, bark, ferns, roots, trunks and ground of Sennarow (the Showcase) | Dario Barresi, Rob Tuytel, Rico Cilliers, Kless Gyzen, Jenelle van Heerden, Charlotte Baglioni, Dimitrios Savva and eye-candy.xyz (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
-| Leaf Set 022 (Sennarow's leaves) | Lennart Demes (ambientCG) | [ambientcg.com](https://ambientcg.com/view?id=LeafSet022) |
-| Space Kit 2.0 (the ships and station of Tethys Run on the home page) | Kenney (www.kenney.nl) | [kenney.nl](https://kenney.nl/assets/space-kit) |
-| Universal Base Characters, Modular Character Outfits - Fantasy, Universal Animation Library 1 and 2 (the crowd, the market's people and the ranger on the home page) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com) |
-| Ultimate Spaceships (the fighters and raiders of Tethys Run on the home page) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com) |
-| Wooden crates, wine barrel, stone and ground (Keep, on the home page) | Poly Haven and its authors | [polyhaven.com](https://polyhaven.com) |
-| Farm Buildings Pack, Farm Animal Pack, Ultimate Nature Pack, Animated Knight Pack and Modular Weapons Pack (the farm: A day, Ink, A camp at night and The wood, on the home page and the Showcase) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com) |
+| Leaf Set 022 (Sennarow's leaves, and the fallen ones in The marsh before sunrise) | Lennart Demes (ambientCG) | [ambientcg.com](https://ambientcg.com/view?id=LeafSet022) |
+| Brown Planks 05, Fine Grained Wood, Chinese Cedar Bark, Forest Ground 04 and Mossy Rock (the surfaces of The marsh before sunrise, on the home page and the Showcase) | Rob Tuytel, Charlotte Baglioni and Rico Cilliers (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
+| Farm Buildings Pack, Farm Animal Pack, Ultimate Nature Pack, Animated Knight Pack and Modular Weapons Pack (the farm: A day, in the guide to 3D rendering, and the samples Ink, A camp at night and The wood) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com) |
 | Modular Character Outfits - Fantasy and Universal Animation Library (the ranger and the woodsman of the farm) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) |
-| Survival Kit 2.0 (the tents, the fire pit and the camp's things in A camp at night) | Kenney (www.kenney.nl) | [kenney.nl](https://kenney.nl/assets/survival-kit) |
-| New Platformer Pack 1.1 (Meadow hop, on the home page and the Showcase) | Kenney (www.kenney.nl) | [kenney.nl](https://kenney.nl/assets/new-platformer-pack) |
-| Universal Animation Library (Standard): its mannequin and clips (the Showcase's mannequin and the arms of the held pistol) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com/packs/universalanimationlibrary.html) |
-| Service Pistol (the Showcase's held pistol and mannequin) | Mateusz Sadek (Poly Haven) | [polyhaven.com](https://polyhaven.com/a/service_pistol) |
+| Survival Kit 2.0 (the tents, the fire pit and the camp's things in the sample A camp at night) | Kenney (www.kenney.nl) | [kenney.nl](https://kenney.nl/assets/survival-kit) |
+| New Platformer Pack 1.1 (the sample Meadow hop) | Kenney (www.kenney.nl) | [kenney.nl](https://kenney.nl/assets/new-platformer-pack) |
+| Rocky Trail, Dead Tree Trunk and Dry Branches Medium 01 (the ground and the dead wood of Made from text, on the home page and the Showcase) | Amal Kumar, Rob Tuytel and Rico Cilliers (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
 | Swishes Sound Pack | artisticdude | [opengameart.org](https://opengameart.org/content/swishes-sound-pack) |
 | RPG Sound Pack | artisticdude | [opengameart.org](https://opengameart.org/content/rpg-sound-pack) |
 | Fantasy Sound Effects (Tinysized SFX) | Vehicle (Jan Schupke) | [opengameart.org](https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx) |
@@ -72,14 +68,14 @@ No credit is required; these are thanked. Licence: [CC0 1.0](https://creativecom
 
 ## SIL Open Font License 1.1
 
-The letters of Caravan's interface, and of Murmur's label, on the Showcase (Barlow Semi Condensed, by the Barlow Project Authors). Licence: [SIL OFL 1.1](https://openfontlicense.org/).
+The letters of Caravan's interface, in the guide to interfaces (Barlow Semi Condensed, by the Barlow Project Authors); the words on the screen in Made from text (IBM Plex Mono, by IBM). Licence: [SIL OFL 1.1](https://openfontlicense.org/).
 
 | Title | Author | Source |
 | --- | --- | --- |
 | Marcellus | Brian J. Bonislawsky, Astigmatic | [github.com](https://github.com/google/fonts/tree/main/ofl/marcellus) |
-| Fraunces (Keepfall's type, and the Showcase's frosted glass and box look: two fixed instances, cut to Latin-1) | The Fraunces Project Authors (Undercase Type) | [github.com](https://github.com/google/fonts/tree/main/ofl/fraunces) |
-| IBM Plex Sans (the Showcase's Depot Nine, Solwarden, Flint's front end and Kestle, and the corner credit of its bistro and Zero-Day films) | IBM Corp. | [github.com](https://github.com/google/fonts/tree/main/ofl/ibmplexsans) |
-| Barlow Condensed (the Showcase's Depot Nine, Solwarden and Flint's front end) | The Barlow Project Authors | [github.com](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) |
+| Fraunces (Keepfall's type, and the Showcase's box look: two fixed instances, cut to Latin-1) | The Fraunces Project Authors (Undercase Type) | [github.com](https://github.com/google/fonts/tree/main/ofl/fraunces) |
+| IBM Plex Sans (the Showcase's Depot Nine, and the corner credit of its bistro and Zero-Day films) | IBM Corp. | [github.com](https://github.com/google/fonts/tree/main/ofl/ibmplexsans) |
+| Barlow Condensed (the Showcase's Depot Nine) | The Barlow Project Authors | [github.com](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) |
 | Alegreya Sans, Medium and Bold | Juan Pablo del Peral, Huerta Tipografica | [github.com](https://github.com/google/fonts/tree/main/ofl/alegreyasans) |
 
 This site's letters are Instrument Sans, by the Instrument studio, under the same licence:

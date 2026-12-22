@@ -15,6 +15,8 @@ struct Corner {
     // Where the corner was in the frame `taa` kept, as its material's `vertex` placed it
     // then (`MOTION`); else where it is.
     @location(9) then: vec3<f32>,
+    // Where the drawn thing stands in the world: its placement's own origin.
+    @location(10) @interpolate(flat) origin: vec3<f32>,
 }
 
 // A normal turned by the 3 by 3 part of a placement, whose rows are `a`, `b` and `c`. Where the placement scales every way alike (its columns as long as each other
@@ -43,6 +45,45 @@ fn turned_normal(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>, n: vec3<f32>) -> vec3
 var<private> thing: vec4<f32>;
 // The pixel's second uv, for a material's `fragment` and `light` to read (0 in `vertex`).
 var<private> uv2: vec2<f32>;
+// Where the drawn thing stands in the world (its placement's own origin), for its
+// material's functions to read: with `chance`, what makes one tree unlike the next.
+var<private> origin: vec3<f32>;
+// In `vertex`: the corner's uv, as its pictures are read: a banner held where its uv says.
+var<private> corner_uv: vec2<f32>;
+// The corner's colour, its model's times the thing's tint (sRGB: `linear` decodes it), in
+// `vertex` and, mixed across the triangle, in `fragment`: a branch that bends by its paint,
+// a surface that reads its pictures its own way and still takes its tint.
+var<private> corner_color: vec4<f32>;
+// In `fragment`: the surface's own normal, one long, before its normal picture bends it.
+var<private> face_normal: vec3<f32>;
+// What the light reads of the surface, which `fragment` may write: the normal (one long;
+// waves, a rock read from three sides), its roughness and its metal. Each is the part's
+// own until then.
+var<private> lit_normal: vec3<f32>;
+var<private> lit_rough: f32;
+var<private> lit_metal: f32;
+// The pixel drawn, in the frame's pixels (`behind` reads the distance there).
+var<private> pixel: vec2<f32>;
+
+// Four numbers from 0 to 1 that belong to the place `at` (a sixteenth of a metre a cell):
+// the same wherever and whenever it is asked, on every backend, since it is whole numbers
+// hashed (`frost_gfx::chance` is its twin). `chance(origin)` varies a thing by where it
+// stands: its hue, its size, when it sways.
+fn chance(at: vec3<f32>) -> vec4<f32> {
+    let cell = bitcast<vec3<u32>>(vec3<i32>(floor(at * 16.0)));
+    var h = (cell.x * 0x9E3779B1u) ^ (cell.y * 0x85EBCA77u + 0x165667B1u) ^ (cell.z * 0xC2B2AE3Du);
+    var out: vec4<f32>;
+    for (var i = 0; i < 4; i++) {
+        h ^= h >> 16u;
+        h *= 0x7FEB352Du;
+        h ^= h >> 15u;
+        h *= 0x846CA68Bu;
+        h ^= h >> 16u;
+        out[i] = f32(h >> 8u) / 16777216.0;
+    }
+    return out;
+}
+
 // Whether the drawn thing's light is added to what is behind it (`Mesh.blend = "add"`).
 var<private> added: bool;
 

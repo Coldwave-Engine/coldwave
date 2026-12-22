@@ -107,11 +107,17 @@ fn distance(options: &Table, key: &str) -> Result<Option<f32>> {
     }
 }
 
-fn ask(context: &Rc<RefCell<Context>>, request: SoundRequest) -> Result<()> {
-    let sounds = &mut context.borrow_mut().sounds;
+/// Writes a request down for the host to take. `haptic.play` asks here too.
+pub(crate) fn ask(context: &Rc<RefCell<Context>>, request: SoundRequest) -> Result<()> {
+    let mut context = context.borrow_mut();
+    if context.looks {
+        // The game's own loops are in the copy of its `state` that a pilot reads.
+        return Err(mlua::Error::runtime(crate::Pilot::refusal("sound")));
+    }
+    let sounds = &mut context.sounds;
     if sounds.len() >= MOST {
         return Err(mlua::Error::runtime(format!(
-            "more than {MOST} sounds were asked for in one step. Play a sound when something happens, not on every step."
+            "more than {MOST} sounds and haptics were asked for in one step. Play one when something happens, not on every step."
         )));
     }
     sounds.push(request);

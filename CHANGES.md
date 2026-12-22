@@ -6,6 +6,197 @@ there is a way. Newest first. A change here usually moves a recorded game's chec
 play the game, see that it is still right, and write the new checksum in the project
 file (`frost test` prints it).
 
+## 0.5.3
+
+A patch of 0.5.2. Every recording 0.5.2 made plays to the same checksum, but one of a game
+with a `Foot` the body left behind in a turn, which now steps (below). What is new, in short:
+
+- `frost playtest` (`game_playtest` for an agent) plays the game with its own pilot and
+  answers won, lost or stuck, and where (`frost reference playtest`).
+- A model written as text: `NAME.shape.toml`, cooked to the model a `.glb` becomes
+  (`frost reference shapes`).
+- `haptic.play` buzzes in the player's hand, in six kinds, on an iPhone, on Android and in
+  Chrome there; and a guide to game feel.
+- A model plays a library's clips, fitted to its own body as it is cooked, and a foot the
+  body leaves behind steps after it.
+- `Decal` marks the ground and `Ribbon` follows a blade or a bolt. A material reads where
+  its thing stands, and a scatter's kind is drawn with one.
+- Outdoors: flowers in drifts, soft blades, a painted ground tinted in patches and read
+  wide from afar, soft clouds, the air of a larger world, leaves that keep their cover.
+- A big world's pictures come by level: with a view key in `[stream]`, each is on the
+  device only as fine as the frame reads it. A mesh with a material is left out of the
+  views it is out of, and `[lods] shadows` draws a scatter in a shadow map by its size there.
+- Fixed: beside a flat mirror or `ssr`, a mesh whose material has pictures of its own was
+  not drawn, and a painted ground was drawn in the wrong colours.
+- Fixed: `frost update` removed whatever stood where it keeps the frost it replaces
+  (`.coldwave.before`), a folder of your own too, and lost a part kept on another disk. It
+  now changes nothing and says so, and leaves the old part where it is.
+- The engine's now in a 3D game, so a game's own component of the name must be renamed:
+  `Flowers`, `Blades`, `Decal`, `Ribbon` (each below).
+
+Entries:
+
+- **`frost dev` warms the C# compiler again.** Since 0.5.0 the compiles that ready it for the
+  first save of a C# game failed ("warming the C# compiler with ... failed, so the first
+  saves may be slower" on standard error), for they were not of a library the engine's shows
+  its insides to. They are now. Nothing to write; no checksum moves.
+- **`frost check` names a word a field does not know.** A field with a fixed set of words
+  (`Mesh.blend`, `Light.kind`, `Shape.kind`, `Stack.dir`, `Tween.ease` and the others) took
+  any other in silence and drew or did something else: `Mesh.blend = "alpha"` was solid. The
+  check now warns (`W0428`), with the nearest word and the whole set; a game that loads still
+  loads, and no checksum moves. `W1212`, which said it of a 2D light's `kind` alone, is gone.
+- **A game buzzes in the player's hand: `haptic.play("medium")`** (`Haptic.Play` in C#),
+  with six kinds: `"light"`, `"medium"`, `"heavy"`, `"success"`, `"warning"`, `"error"`.
+  An iPhone app plays the system's own feedback of each name and an Android app its nearest,
+  and neither where the person turned haptics off. On a page Chrome on Android vibrates for a
+  short time of the engine's own; what the phone's settings do to that has not been shown, so
+  offer `haptic.on(false)` there, the switch for a settings screen. Of several in one step the
+  strongest is felt. A computer has nothing to buzz with: `frost dev` prints a line for each.
+  Output as sound is: no checksum moves, and no existing game changes; a game that adds a call
+  and records its scripts' `work` writes it again with `frost test --write`. A headless run
+  counts them (`haptics: 14 (light 9, medium 4, success 1)`), and `audio.requests` lists them
+  among the sounds. Shown so far: all six asked of an iPhone simulator (iOS 27.2), which
+  returns from each and cannot buzz, of the Android emulator, whose system lists each
+  vibration, and of Chrome on a computer, once its page was touched. No hand has felt them on
+  a real phone yet: `fixtures/haptics` has all six under buttons, and its project file the
+  command that plays it on an iPhone and on an Android phone. `frost reference haptic.play`.
+- **A guide to game feel** (`docs/guide/guides/game-feel.md`): a shake, a held step, a
+  squash, sparks, a sound that climbs and a buzz, in one function of a small game
+  (`docs/examples/keep-up`). Every call but the buzz was there before.
+- **Whether a game can still be won, in one ask: `[playtest]` and `frost playtest`.** The
+  project file says what winning, losing and getting on are, and names a pilot: a Luau
+  script, for a game in C# too, that reads the game from beside it and holds its inputs.
+  `frost playtest` (`game.playtest`, MCP's `game_playtest`) has it play the game from its
+  start and answers won, lost, stuck, out of steps or failed, at which step, with what
+  changed last and a picture. What the pilot held is kept as a recording that plays again
+  with no pilot, to the same checksum. `frost check` holds the table and the pilot to the
+  game (`E0613`, `E0614`), and an export has neither. The `shooter` template has both. No
+  checksum moves. `frost reference playtest`.
+- **`game.playtest` answers with the step the play ended at as `step`**, which was `played`.
+  `step` had been where the game served stands: read `game.info`'s for that. The error of a
+  step that failed is in its item's `said` (`message` is gone), one ask takes at most 8
+  `goals`, and a game with a `[playtest]` is played by it, to its first failed step.
+- **A goal may name a thing of a later scene** (`until` of `game.step` and `game.try`,
+  `goals` of `game.playtest`): `{field = "Foe.hp", op = "<=", value = 0, entity = "boss"}`
+  is taken from the first scene on, and is looked at once the boss is there. It was refused with
+  `E0414`, as a name no scene has still is.
+- **A model written as text: `NAME.shape.toml`.** Named parts of solids (box, sphere,
+  capsule, cylinder, cone, torus, wedge, lathe, extrude, tube), each placed, turned and
+  rounded, joined by union, smooth blend, cut or intersect, mirrored, repeated in a line or
+  a ring, tapered, twisted, bent or hollowed, painted by colour or material, bound to named
+  bones with sockets. The engine cooks it to the model a `.glb` becomes: `Mesh`, `Pose`,
+  `Bone`, `Parent.joint`, colliders, rig files, levels of detail, film and export take it
+  as they take any model. `frost cook FILE.shape.toml --stills OUT.png` says what it became
+  and draws it from four sides with no game; `assets.picture` takes `views` for the same in
+  a served game (its `yaw` and `pitch` are now left out when `views` is given, and its
+  answer has `triangles` and `views`, each with its own `view` and `bones`). `E0610`,
+  `E0611`, `E0612` for a shape that is wrong. No existing game changes: no checksum or
+  picture moves. A script's mesh may no longer be called a name ending `.shape.toml`.
+  `frost reference shapes`.
+- **A mesh drawn with a material is left out of the views it is out of.** It was drawn
+  into the picture and every shadow map wherever it stood, because a material's `vertex`
+  may move it. One whose material has no `vertex` is now left out as any other mesh is
+  (nothing to write, the same picture); for one with a `vertex`, `[render.materials]`
+  takes `reach`, the metres that function moves a point at most, and its meshes (a
+  scatter's too) are then left out of what they are that far out of (`stress/woods`,
+  125,000 trees that lean in the wind: 42.8 to 28.6 ms of the card a frame at 1080p;
+  `frost bench --draw`, release `frost`, an Apple M4 Max at a load of 25 to 65, medians of
+  three). Too small a `reach` cuts a mesh off at the picture's edge: give the most the
+  function can add (`frost reference project`).
+- **`[lods] shadows = true`: a shadow map draws a scatter's models by their size in it.**
+  Each of the sun's shadow maps then draws a scatter's place at the level its height as a
+  part of that map's asks for, by `[lods] sizes`, where it drew the picture's level: a
+  tree beside the eye is its lowest level in a far cascade. Fewer triangles are cast (in
+  `stress/woods` the card's time in the sun's maps fell from 1.05 to 0.39 ms a frame) for
+  more draws on the processor (211,000 to 269,000 there, 37 to 53 ms; measured as above):
+  for a game the card bounds. A shadow's edge is that level's, so a shot may differ. Left
+  out, nothing changes, and no checksum moves either way (`frost reference project`).
+- **A model's pictures can come by level: `[stream]` has a view ring.** With any of
+  `reach`, `keep`, `ahead`, `memory`, `device` or `first` in `[stream]`, a picture a model
+  is painted with is on the graphics device only as fine as the frame reads it and as
+  `device` has room for (its levels of 128 pixels and smaller always), and finer levels
+  arrive behind the frames of a played game. A picture beside a model (`uri` in a glTF) is
+  then cooked with every level, which it did not have: far surfaces no longer shimmer, and
+  a shot of such a game is another picture than without the keys. Always whole: a picture a
+  sprite or a sky reads too, one whose levels keep a cut-out's cover, and in a web or phone
+  export a PNG or JPEG inside its model, which `device` is not charged for. No checksum
+  moves, and a game with none of the keys draws what it drew. `[stream]` no longer needs
+  `folder`, `cells` and `size` when it gives only view keys. `E0597`, `E0598`, `W0465`;
+  `stream.read` has `view`, `stream.await` is new, `profile.spikes` has the cause
+  `loading` (`frost reference project`).
+- **A foot the body leaves behind steps after it** (Animation, `Foot`). A held foot the
+  body left `hold` behind while the clips still held it down was let go and held again at
+  once where it lagged, so in a turn on the spot it was dragged along the ground. It now
+  steps: lifted (a quarter of `hold` at most), it comes back to where the clips put it and
+  stands again there. For feet to stand in a fast turn at all, give them a `still` over the
+  speed the turn carries them at (3.7 for 420 degrees a second, half a metre out). No
+  recorded fixture moves; a game whose feet were left behind sees them step. `Foot.stepping`
+  is new, written by the engine.
+- **A model plays a library's clips, fitted to its own body as it is cooked.**
+  `art/guard.rig.toml` beside `art/guard.glb` with `clips = "library.glb"` gives the model
+  every clip of the library it has none of: joints paired by role (guessed from Mixamo,
+  Unreal, Rigify, VRM and KayKit names and the tree, or said in the file), other rest
+  poses and proportions allowed, humanoids and quadrupeds, the feet placed by the legs'
+  lengths and `Gait` and blends pacing such clips by them. `E0609` for a rig file that is
+  wrong, `W0464` for roles the model lacks. No game without a rig file changes: no
+  checksum or picture moves, and every model is cooked once more (the `model` importer is
+  15). `frost reference animation`.
+- **Flowers in the grass, soft blades, a tinted ground.** `Flowers = { colors = "0xd8362a
+  0xf4f1e4", drifts = "9 14", density = 12 }` beside a `Grass` grows kinds of flowers among
+  its blades, each in drifts of its own; `Blades = { soft = 0.7, through = 0.5 }` lights
+  the blades softly, holds a far field's cover and sinks its far edge into the ground; a
+  painted ground's `tints = [[r, g, b], [r, g, b]]` colours it and its grass in patches
+  (`frost reference ground`; `fixtures/meadow/flowers.toml`). A scatter's kind takes
+  `drift = 20` to stand in drifts. None asked for: every picture, cooked file and checksum
+  as before. `Flowers` and `Blades` are declared in every 3D game: a game's own component
+  named `Flowers` or `Blades` must be renamed.
+- **A masked material may keep its leaves' cover with distance.** A glTF material with
+  `"alphaMode": "MASK"` and `"extras": {"coverage": true}` has its picture's smaller levels
+  made to let through the share level 0 does, inside the model or beside it (`frost
+  reference render`; `fixtures/glade/woods.toml`). Asked for model by model: a model that
+  does not say it cooks to the bytes it always did.
+- **A decal marks the ground.** `Decal` on a thing of a 3D game lays a mark on whatever is
+  under it, slope, step or rock: a box `w` by `h` about the thing, `reach` up and down, in
+  its `color` or painted with `image` (laid `repeat` times along it and run along by
+  `scroll`: arrows down a path) or a shape of the engine's effect sheet (`image =
+  "effects"`, `frame = "ring"`), with `alpha`, `add`, `glow` and `soft`. It is drawn after
+  the lit world in its own colour: a glowing or a dark mark keeps the shadow under it, a
+  bright covering one does not take the shade. `Decal` is the engine's now, in a 3D game
+  whose texts name it: a game's own `Decal` must be renamed. No other game changes.
+- **A ribbon follows a blade or a bolt.** `Ribbon` on a thing of a 3D game leaves a strip
+  through where the thing was over its last `life` seconds: with `to = "tip"` between it
+  and that thing (a blade's grip and tip, each a thing under a joint or anywhere), without
+  it `width` wide, facing the camera. Its colour runs from `color` to `color_end`, it fades
+  by `fade` and narrows by `taper` toward its tail, `glow` above 1 blooms, `add` 0 covers,
+  `image` paints it (u along its age) and `depth_fade` fades it before a surface. Where it
+  was is kept in the world, a step an end, so a seek, a rollback and a still draw the same
+  strip; `on = false` stops it taking ends. `Ribbon` is the engine's now, in a 3D game
+  whose texts name it: a game's own `Ribbon` must be renamed. No other game changes.
+- **A painted ground, and a mesh whose material has pictures of its own, are drawn right
+  in a game with `[render] mirror` or `ssr`.** The ground was drawn in its weights read for
+  pictures (red and green squares, or the whole frame blown out white); its grass and such
+  a mesh were not drawn at all. They are drawn as in a game with neither, in the mirror
+  too, and show no reflection themselves. No checksum moves.
+- **A painted ground's `wide = 8` reads its layers eight times as wide from afar.** A far
+  hillside is no longer one tile over and over: each layer's pictures are mixed into
+  themselves `wide` times as wide (2 to 64) from where a pixel holds more than one of a
+  picture's own, and again from there. No `wide`: every picture and cooked ground as before.
+- **`Sky.clouds = "soft"` draws the physical sky's low clouds soft-edged and lit with
+  depth.** Their rims thin out into the air, the sun lights their tops and sides and
+  shades their bases, and a cloud low in the sky is seen from its side. Default `""`: the
+  slab as it was, every picture and checksum as before.
+- **`Sky.air` scales the physical sky's aerial perspective to a world's size.** `air = 8`
+  is eight times the air between the eye and a thing: far land fades into the sky's colour.
+  Default 1: every picture and checksum as before.
+- **A material reads where its thing stands, and a scatter's kind is drawn with one.** A
+  scatter's kind takes `material = "leaves"` and `p = [a, b, c, d]` (its `thing`). A
+  material's functions read `origin`, `chance(at)`, `corner_uv`, `corner_color`,
+  `face_normal`, the part's own pictures (`base_picture`, `normal_picture`, ...) and
+  `behind(world)`, and `fragment` may write `lit_normal`, `lit_rough`, `lit_metal`
+  (`frost reference render`; `fixtures/glade`). A game's own WGSL that declares one of
+  those names, or `pixel`, itself no longer compiles (`E0456`): rename it. `uv2` is now set
+  in `vertex` too. No picture and no checksum moves.
+
 ## 0.5.2
 
 A patch of 0.5.1. Every recording 0.5.1 made plays to the same checksum. What is new, in short:
@@ -316,8 +507,9 @@ Entries:
 
 A patch of 0.5.0. Every recording 0.5.0 made plays to the same checksum. What is new, in short:
 
-- Online play through a relay you host: `frost relay`, every packet sealed, connect
-  tokens, a key from a file, one lean `.env` (Multiplayer, "A game through a relay").
+- A relay for online play that you host, in the engine's source: `frost relay`, built with
+  `--features relay` (no download has it yet). Every packet sealed, connect tokens, a key
+  from a file, one lean `.env` (`docs/multiplayer.md`, "A game through a relay").
 - Fewer packets between players and far fewer rollbacks. The wire changed, so both
   sides of a game need 0.5.1: a 0.5.0 peer is refused in words (`E0570`, below).
 - `frost update` brings a download and its parts to the newest release, whole or not at

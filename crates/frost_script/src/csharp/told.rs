@@ -140,6 +140,11 @@ impl CsharpHost {
         self.calls.sound_id = id;
     }
 
+    /// Gives the scripts the switch `Haptic.On` turns, as [`crate::ScriptHost::set_haptics`].
+    pub fn set_haptics(&mut self, off: std::rc::Rc<std::cell::Cell<bool>>) {
+        self.calls.haptics_off = off;
+    }
+
     /// Takes what the scripts asked to be heard since the last call.
     pub fn take_sounds(&mut self) -> Vec<SoundRequest> {
         std::mem::take(&mut self.calls.sounds)

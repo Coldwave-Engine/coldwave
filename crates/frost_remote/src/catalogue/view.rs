@@ -356,7 +356,7 @@ run: run::ui_focus,
 pub(super) const AUDIO_REQUESTS: Command = Command {
     name: "audio.requests",
     summary: "Use to check which sounds a run requested even without a sound device. Sound requests are output, not gameplay state.",
-    about: "Lists what the game asked to be heard. Sound is output only: requests are written down whether or not anything plays them, and are never part of the world or its checksum.",
+    about: "Lists what the game asked to be heard, and felt in the hand. Sound and haptics are output only: requests are written down whether or not anything plays them, and are never part of the world or its checksum.",
     trust: Trust::Read,
     read_only: true,
     params: &[optional("since", Kind::Integer, "Only requests made in this step or a later one. Left out: all that are kept. To follow a game, ask again with the step of the last answer plus one.")],
@@ -367,7 +367,7 @@ pub(super) const AUDIO_REQUESTS: Command = Command {
         field(
             "requests",
             Kind::Records,
-            "The latest 256, oldest first: {step, request, name, volume, pitch, pan, seconds}. request is \"play\", \"music\", \"stop\" (after fading out over seconds), \"volume\" (of everything), \"effects\" (the volume of sounds played once), \"mono\" (everything summed to one channel, with on: true, or as mixed, false), \"pause\", \"resume\" or \"fade\" (the music's own volume moving to a level over seconds); step is the step it was made in, 0 for one made while loading; pan is where a played sound is heard from, -1 left to 1 right; name, volume, pitch, pan and seconds are null where the request has none. game.reset starts the list again, and game.restore puts it back as it was at the snapshot.",
+            "The latest 256, oldest first: {step, request, name, volume, pitch, pan, seconds}. request is \"play\", \"music\", \"stop\" (after fading out over seconds), \"volume\" (of everything), \"effects\" (the volume of sounds played once), \"mono\" (everything summed to one channel, with on: true, or as mixed, false), \"haptic\" (a buzz in the player's hand; name is its kind: light, medium, heavy, success, warning or error), \"pause\", \"resume\" or \"fade\" (the music's own volume moving to a level over seconds); step is the step it was made in, 0 for one made while loading; pan is where a played sound is heard from, -1 left to 1 right; name, volume, pitch, pan and seconds are null where the request has none. game.reset starts the list again, and game.restore puts it back as it was at the snapshot.",
         ),
         field("music", Kind::Record, "The music playing now, as the requests say: {name, since, paused}, since the step it was asked for in (0 while loading) however long ago, paused while a pause is not resumed. null before music is asked for, and once it is stopped. Put back with the game by game.restore, and by a seek as the steps played again ask."),
     ],

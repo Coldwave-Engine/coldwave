@@ -1,0 +1,36 @@
+# The copse fixture: a scatter's shadows by its size in each of the sun's maps
+# (`[lods] shadows`), under a material that says how far it moves a point (`reach`).
+# Pines of three levels on 256 metres of land, the sun's shadows in four
+# cascades, the eye going over them: a pine beside the eye casts from its finest level in
+# the nearest map and from a lower one in a far map, and one out of a view by more than
+# its reach is left out of it. Its land is art/make.py's; its pines are stress/woods'.
+#
+#   frost run --headless --steps 90 --shot copse.png fixtures/copse/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["walk.luau"]
+shots = [{ name = "copse", step = 30 }, { name = "walked", step = 240 }]
+replay = { steps = 300, checksum = "ff6ea1307cd942fb", engine = "0.5.2 r641" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "aebffc07aa933d53"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1280], [300, 1500],
+]
+
+[window]
+size = [640, 360]
+background = 0x8fa6c0
+
+[render]
+cull = true
+materials = { tree = { vertex = "art/tree.wgsl", reach = 1.0 } }
+
+[lods]
+sizes = [0.06, 0.015]
+shadows = true

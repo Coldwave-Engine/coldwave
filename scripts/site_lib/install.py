@@ -6,6 +6,8 @@ tools/install/install.sh reads three things from the site: `install` (itself),
 one `_redirects` line to the engine repository's release of that version, whose assets
 scripts/release named the same. All three come from one fact: docs/site/facts.json's
 `engine` (the release the site is built with, which the build already holds to its ven).
+An earlier release stays fetchable by its name (`COLDWAVE_VERSION=0.5.1-r577`): each one
+docs/site.toml lists under `[releases] earlier` gets its own `_redirects` line.
 
 They are written only in a build with the source public (`--public-source`): before it, the
 release they point at cannot be fetched. `check` fails a build whose pages show the line
@@ -39,6 +41,9 @@ def write(site, out):
     repository = site.config["links"]["github"]["url"]
     with open(out / "_redirects", "a") as rules:
         rules.write(f"/releases/{name}/* {repository}/releases/download/{tag}/:splat 302\n")
+        for earlier in site.config.get("releases", {}).get("earlier", []):
+            if earlier != name:
+                rules.write(f"/releases/{earlier}/* {repository}/releases/download/v{earlier.split('-')[0]}/:splat 302\n")
     with open(out / "_headers", "a") as rules:
         rules.write("/install\n  Content-Type: text/plain; charset=utf-8\n")
 

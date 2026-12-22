@@ -1,0 +1,5 @@
+# stout.gltf plays mover's clips too. Its head is called what no convention calls one, so
+# this says it; and its hands are put where the clip's are from the shoulder.
+clips = "mover.gltf"
+head = "skull"
+hands = true

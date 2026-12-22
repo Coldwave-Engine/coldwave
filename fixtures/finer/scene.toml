@@ -1,0 +1,20 @@
+# Three boards down a lane, each with a picture of its own, and the eye that walks past them.
+
+[camera]
+Transform = { x = 0, y = 1.2, z = 6 }
+Camera = { fov = 50 }
+
+[air]
+Light = { kind = "ambient", color = 0xffffff, energy = 1.0 }
+
+[rings]
+Transform = { x = -1.6, z = 3 }
+Mesh = { file = "art/rings.gltf" }
+
+[stripes]
+Transform = { x = 1.2, z = -8 }
+Mesh = { file = "art/stripes.gltf" }
+
+[squares]
+Transform = { x = -0.4, z = -54 }
+Mesh = { file = "art/squares.gltf" }

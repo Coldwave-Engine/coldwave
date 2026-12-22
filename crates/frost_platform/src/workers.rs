@@ -7,6 +7,14 @@
 //! when no thread of the pool is free, or when the system makes none: a web build has no
 //! threads, and there the waiting thread runs it all.
 //!
+//! Work nobody waits for (a picture's level decoded for a later frame) is handed over
+//! [`behind`] all other and asked about with [`Handed::done`], which never waits: a frame
+//! looks, and takes what is done. It may take many times a step's own work, so it never
+//! stands in a step's way: a thread takes it only when nothing else is queued, at most half
+//! the pool's threads have it at once, and whoever waits for other work never runs it. Once
+//! somebody does wait for it (a picture a tool takes) every thread may take it. Where there
+//! are no threads it runs when its `finish` is called, which is then the frame's own turn.
+//!
 //! A step that hands work over holds the pool [`awake`] while it does: its threads are woken
 //! once as the step begins and look for work without parking until no step holds them, so
 //! a step pays one wake and not one for each piece of work (a parked thread takes tens of
@@ -96,25 +104,49 @@ fn held(number: usize) -> bool {
     AWAKE.load(Ordering::SeqCst) > 0 && number <= WANTED.load(Ordering::SeqCst)
 }
 
-/// The program's threads: one queue of work, taken in the order it came.
-struct Pool {
-    queue: Mutex<VecDeque<Arc<Job>>>,
-    waiting: Condvar,
-    threads: Mutex<usize>,
+/// The work queued: what somebody waits for, and what is done [`behind`] it, each taken in
+/// the order it came; and how many threads have work of the second kind now, and how many
+/// wait for some.
+struct Queue {
+    first: VecDeque<Arc<Job>>,
+    behind: VecDeque<Arc<Job>>,
+    running: usize,
+    waited: usize,
 }
 
-static POOL: Pool =
-    Pool { queue: Mutex::new(VecDeque::new()), waiting: Condvar::new(), threads: Mutex::new(0) };
+impl Queue {
+    /// Whether a thread of a pool of `threads` may take work from behind now.
+    fn lets(&self, threads: usize) -> bool {
+        !self.behind.is_empty() && (self.waited > 0 || self.running < threads.div_ceil(2))
+    }
+}
+
+/// The program's threads and their work.
+struct Pool {
+    queue: Mutex<Queue>,
+    waiting: Condvar,
+    threads: Mutex<usize>,
+    /// How many threads there are: `threads`, read with no lock.
+    count: AtomicUsize,
+}
+
+static POOL: Pool = Pool {
+    queue: Mutex::new(Queue { first: VecDeque::new(), behind: VecDeque::new(), running: 0, waited: 0 }),
+    waiting: Condvar::new(),
+    threads: Mutex::new(0),
+    count: AtomicUsize::new(0),
+};
 
 impl Pool {
     /// The next work for the pool's thread `number`, waiting for some: looking without
-    /// parking for a while in a step that holds it [`awake`], parked otherwise.
-    fn take(&self, number: usize) -> Arc<Job> {
+    /// parking for a while in a step that holds it [`awake`], parked otherwise. With it,
+    /// whether it is work from [`behind`]: [`Pool::ended`] is told when it has run.
+    fn take(&self, number: usize) -> (Arc<Job>, bool) {
         let mut looking: Option<Instant> = None;
         loop {
             if QUEUED.load(Ordering::Acquire) > 0 {
                 if let Some(job) = self.try_take() {
-                    return job;
+                    return (job, false);
                 }
             }
             let since = *looking.get_or_insert_with(Instant::now);
@@ -126,21 +158,36 @@ impl Pool {
             // awake in (not this one, which it has looked through).
             let stretch = STRETCH.load(Ordering::SeqCst).wrapping_sub(usize::from(!held(number)));
             let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+            let threads = self.count.load(Ordering::Relaxed);
             PARKED.fetch_add(1, Ordering::SeqCst);
-            while queue.is_empty() && !(held(number) && STRETCH.load(Ordering::SeqCst) != stretch) {
+            while queue.first.is_empty()
+                && !queue.lets(threads)
+                && !(held(number) && STRETCH.load(Ordering::SeqCst) != stretch)
+            {
                 queue = self.waiting.wait(queue).unwrap_or_else(PoisonError::into_inner);
             }
             PARKED.fetch_sub(1, Ordering::SeqCst);
+            if queue.first.is_empty() && queue.lets(threads) {
+                if let Some(job) = queue.behind.pop_front() {
+                    queue.running += 1;
+                    return (job, true);
+                }
+            }
             looking = None;
         }
     }
 
     fn try_take(&self) -> Option<Arc<Job>> {
-        let job = self.queue.lock().unwrap_or_else(PoisonError::into_inner).pop_front();
+        let job = self.queue.lock().unwrap_or_else(PoisonError::into_inner).first.pop_front();
         if job.is_some() {
             QUEUED.fetch_sub(1, Ordering::AcqRel);
         }
         job
+    }
+
+    /// Work from [`behind`] has run.
+    fn ended(&self) {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner).running -= 1;
     }
 }
 
@@ -172,42 +219,92 @@ pub fn grow(count: usize) {
         let made = std::thread::Builder::new().name(format!("worker {number}")).spawn(move || {
             NUMBER.with(|cell| cell.set(number));
             loop {
-                POOL.take(number).run();
+                let (job, behind) = POOL.take(number);
+                job.run();
+                if behind {
+                    POOL.ended();
+                }
             }
         });
         if made.is_err() {
             return;
         }
         *threads += 1;
+        POOL.count.store(*threads, Ordering::Relaxed);
     }
 }
 
 /// Work handed to the pool, which [`Handed::finish`] waits for.
 #[must_use = "work handed over is waited for with `finish`"]
-pub struct Handed(Arc<Job>);
+pub struct Handed {
+    job: Arc<Job>,
+    behind: bool,
+}
 
-/// Queues `work` for the pool's threads.
-pub fn hand(work: Box<dyn FnOnce() + Send>) -> Handed {
-    let job = Arc::new(Job {
+/// Work that has not run yet.
+fn job(work: Box<dyn FnOnce() + Send>) -> Arc<Job> {
+    Arc::new(Job {
         work: Mutex::new(Some(work)),
         done: AtomicBool::new(false),
         parked: Mutex::new(()),
         finished: Condvar::new(),
-    });
-    POOL.queue.lock().unwrap_or_else(PoisonError::into_inner).push_back(Arc::clone(&job));
+    })
+}
+
+/// Queues `work` for the pool's threads behind all that is waited for: long work for a later
+/// frame, which no step waits for and none runs (see the top of this file).
+pub fn behind(work: Box<dyn FnOnce() + Send>) -> Handed {
+    let job = job(work);
+    POOL.queue.lock().unwrap_or_else(PoisonError::into_inner).behind.push_back(Arc::clone(&job));
+    if PARKED.load(Ordering::SeqCst) > 0 {
+        POOL.waiting.notify_one();
+    }
+    Handed { job, behind: true }
+}
+
+/// Queues `work` for the pool's threads.
+pub fn hand(work: Box<dyn FnOnce() + Send>) -> Handed {
+    let job = job(work);
+    POOL.queue.lock().unwrap_or_else(PoisonError::into_inner).first.push_back(Arc::clone(&job));
     QUEUED.fetch_add(1, Ordering::AcqRel);
     // A thread that looks for work takes it: one is woken only when some are parked.
     if PARKED.load(Ordering::SeqCst) > 0 {
         POOL.waiting.notify_one();
     }
-    Handed(job)
+    Handed { job, behind: false }
 }
 
 impl Handed {
+    /// Whether the work has run, without waiting for it and without running anything: what
+    /// a frame asks of work it handed over for a later one.
+    pub fn done(&self) -> bool {
+        self.job.done.load(Ordering::Acquire)
+    }
+
     /// Waits until the work has run. Meanwhile this thread runs queued work itself, its own
-    /// among it, so the wait ends whether or not a thread of the pool is free.
+    /// among it, so the wait ends whether or not a thread of the pool is free. Of work
+    /// [`behind`] it runs its own alone, and until it is done every thread may take some.
     pub fn finish(self) {
-        let job = self.0;
+        let job = self.job;
+        if self.behind {
+            if job.done.load(Ordering::Acquire) {
+                return;
+            }
+            let waited = |more: bool| {
+                let mut queue = POOL.queue.lock().unwrap_or_else(PoisonError::into_inner);
+                queue.waited = if more { queue.waited + 1 } else { queue.waited - 1 };
+            };
+            waited(true);
+            POOL.waiting.notify_all();
+            job.run();
+            let mut parked = job.parked.lock().unwrap_or_else(PoisonError::into_inner);
+            while !job.done.load(Ordering::Acquire) {
+                parked = job.finished.wait(parked).unwrap_or_else(PoisonError::into_inner);
+            }
+            drop(parked);
+            waited(false);
+            return;
+        }
         let mut looking: Option<Instant> = None;
         loop {
             if job.done.load(Ordering::Acquire) {
@@ -307,6 +404,49 @@ mod tests {
         assert!(seen
             .iter()
             .all(|&number| number == 0 || (1..=*POOL.threads.lock().unwrap()).contains(&number)));
+    }
+
+    #[test]
+    fn who_waits_for_a_step_s_work_never_runs_what_is_behind_it() {
+        // More of it than the pool has threads for, each held until the step's is done.
+        let (release, held) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
+        let here = std::thread::current().id();
+        let later: Vec<Handed> = (0..64)
+            .map(|_| {
+                let (release, held) = (Arc::clone(&release), Arc::clone(&held));
+                behind(Box::new(move || {
+                    if !release.load(Ordering::SeqCst) {
+                        assert_ne!(std::thread::current().id(), here, "run by who waits for other work");
+                    }
+                    let started = Instant::now();
+                    while !release.load(Ordering::SeqCst) && started.elapsed() < Duration::from_secs(20) {
+                        std::thread::yield_now();
+                    }
+                    held.fetch_add(1, Ordering::SeqCst);
+                }))
+            })
+            .collect();
+        for _ in 0..50 {
+            hand(Box::new(|| {})).finish();
+        }
+        assert_eq!(held.load(Ordering::SeqCst), 0, "a step waited for none of it");
+        release.store(true, Ordering::SeqCst);
+        for handed in later {
+            handed.finish();
+        }
+        assert_eq!(held.load(Ordering::SeqCst), 64, "and every one runs once it is waited for");
+    }
+
+    #[test]
+    fn work_nobody_waits_for_is_done_by_the_pool_and_seen_by_a_poll() {
+        grow(2);
+        let handed = behind(Box::new(|| {}));
+        let started = Instant::now();
+        while !handed.done() {
+            assert!(started.elapsed() < Duration::from_secs(30), "the pool never ran it");
+            std::thread::yield_now();
+        }
+        handed.finish();
     }
 
     #[test]

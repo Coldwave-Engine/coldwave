@@ -1,0 +1,17 @@
+# The painted fields of hills.ground.toml with `wide = 8`: from afar each layer's pictures
+# are read eight times as wide, mixed in from where a pixel holds more than one of a
+# picture's own to where it holds eight, so the far hillside is not one tile over and over.
+heights = "hills.png"
+size = [128, 128]
+low = 0
+high = 24
+blend = 0.2
+variation = 0.4
+wide = 8
+layers = [
+    { image = "grass.png", tile = 4 },
+    { image = "moss.png", tile = 5, height = [2, 4] },
+    { image = "dirt.png", tile = 3, mask = "path.png" },
+    { image = "rock.png", normal = "rock_n.png", surface = "rock_s.png", tile = 6, slope = [25, 38], triplanar = true },
+    { image = "snow.png", tile = 8, height = [15, 17] },
+]

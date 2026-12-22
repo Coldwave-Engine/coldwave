@@ -18,6 +18,7 @@ mod built;
 pub mod bytes;
 mod column;
 mod data;
+mod decal;
 mod display;
 #[cfg(feature = "specks")]
 mod emitter;
@@ -38,6 +39,7 @@ mod parent;
 mod pose;
 mod queries;
 pub mod reach;
+mod ribbon;
 mod rows;
 mod saves;
 mod schema;
@@ -58,6 +60,7 @@ pub use blend::Blend;
 pub use bones::{bone_schema, Skeleton};
 pub use built::{mesh_name_refused, Built, MESHES, MESH_CORNERS, MESH_TRIANGLES};
 pub use data::{bits, bits32, numbers_text, text_numbers, Data, DataKey};
+pub use decal::{decal_schema, decals, DECAL};
 pub use display::{Display, Tiers, FPS_MOST, SCALE_LEAST, TIERS_MOST};
 pub use emitter::{age, emit, BURST, EMITTER, MOST_SPECKS};
 #[cfg(feature = "specks")]
@@ -83,12 +86,13 @@ pub use queries::{
     ask_focus, Focused, GroundAt, Grounds, Mass, Mass3d, Probe3d, Queries, RayHit, RayHit3d, TextMeasure,
     Wheel3d, FRAME_BACKGROUND, PHYSICS_PAUSED, UI_FOCUS,
 };
+pub use ribbon::{ribbon_points, ribbon_schema, ribbons, RibbonPoint, RIBBON, RIBBON_POINTS};
 pub use rows::{Rows, RowsMut};
 pub use saves::Saves;
 pub use schema::{Field, FieldType, Given, Presets, Range, Role, Schema, Value};
 pub use screen::{screen_project, screen_ray, seen};
 pub use shake::{shake, shake_schema, SHAKE};
-pub use sound::{low_pass, LoopState, SoundRequest, HEARING};
+pub use sound::{low_pass, Haptic, LoopState, SoundRequest, HEARING};
 pub use space::{Space, TRANSFORM_3D};
 pub use spin::{spin, spin_schema, SPIN};
 

@@ -39,6 +39,9 @@ struct Kind {
     cast: bool,
     tint: frost_gfx::Color,
     sway: f32,
+    /// The material it is drawn with, by name (empty: none), and its own four numbers.
+    material: String,
+    own: [f32; 4],
     /// The largest size of any of its places, along any of its axes.
     most: f32,
     /// Each cell's middle, its reach (from the middle to its farthest place) and its places.
@@ -63,6 +66,8 @@ impl Strewn {
                     cast: kind.cast,
                     tint,
                     sway: kind.sway,
+                    material: kind.material.clone(),
+                    own: kind.p,
                     most: kind.placed.iter().flat_map(|place| place.scale).fold(0.0, f32::max),
                     cells: cells(scatter.cell, &kind.placed),
                     rows,
@@ -75,6 +80,12 @@ impl Strewn {
     /// Its kinds' models.
     pub(crate) fn models(&self) -> impl Iterator<Item = &str> {
         self.kinds.iter().map(|kind| kind.model.as_str())
+    }
+
+    /// The materials its kinds are drawn with, each with its kind's model.
+    pub(crate) fn materials(&self) -> impl Iterator<Item = (&str, &str)> {
+        let named = self.kinds.iter().filter(|kind| !kind.material.is_empty());
+        named.map(|kind| (kind.model.as_str(), kind.material.as_str()))
     }
 
     /// Whether a kind of it fades out over a band.
@@ -228,6 +239,27 @@ fn held(planes: &[[f32; 4]; 6], middle: [f32; 3], reach: f32) -> bool {
     planes.iter().all(|p| p[0] * middle[0] + p[1] * middle[1] + p[2] * middle[2] + p[3] >= -give)
 }
 
+/// The bits of the sun's maps among a draw's passes ([`frost_gfx::Batch::visibility`]): its
+/// one map or nearest cascade, then each cascade past it.
+const SUN: [u32; frost_gfx::CASCADES] = [1 << 17, 1 << 19, 1 << 20, 1 << 21];
+
+/// `[lods] shadows`: whether each of the sun's maps draws a place at the level its size in
+/// that map asks for, and the passes of each of the frame's draws that is not in every
+/// pass, by its thing's slot and its number, in their order.
+#[derive(Debug, Default)]
+pub(crate) struct Mapped {
+    pub(crate) on: bool,
+    pub(crate) passes: Vec<((u32, u32), u32)>,
+}
+
+impl Mapped {
+    /// The passes of the draw numbered `id` of its thing: every one where none is kept.
+    pub(crate) fn of(&self, id: (u32, u32)) -> u32 {
+        let found = self.passes.binary_search_by_key(&id, |(id, _)| *id);
+        found.map_or(u32::MAX, |at| self.passes[at].1)
+    }
+}
+
 /// What a picture sees and what its shadows are cast from: the view's planes, each shadow
 /// map's (the sun's or its cascades', the spot's), and whether lamps cast too (the atlas's
 /// faces, which are not gone through: a kind that casts is then drawn wherever it is).
@@ -251,9 +283,16 @@ impl Sight {
     }
 }
 
-/// What a frame's scatters are drawn by: the picture's view and the clock, and the models
-/// with their levels and the sizes and band they are chosen by (`lods.rs`).
-pub(crate) type Seen<'a> = (&'a View3, f32, &'a [crate::lods::Model], ([f32; 2], f32));
+/// What a frame's scatters are drawn by: the picture's view and the clock, the models
+/// with their levels and the sizes and band they are chosen by (`lods.rs`), and the game's
+/// materials: their names, which a kind's `material` is one of, and how far each may move
+/// a point (`visibility.rs`).
+pub(crate) type Seen<'a> =
+    (&'a View3, f32, &'a [crate::lods::Model], ([f32; 2], f32), (&'a [String], &'a [f32]));
+
+/// Where a frame's scatters' draws go: the records, each one's number, and the passes of
+/// those not in every pass.
+pub(crate) type Out<'a> = (&'a mut Vec<(u32, u32, MeshDraw)>, &'a mut Vec<u32>, &'a mut Mapped);
 
 /// The world's `Scatter` parts' draws, after `draws`, each with its number in `numbers`.
 /// A cell of a kind (its places together, a ball round them) is gone through only when it is
@@ -268,10 +307,22 @@ pub(crate) fn scatter_draws(
     (scatter, strewn): (ComponentId, &[(String, Strewn)]),
     mesh_of: &dyn Fn(&str) -> Option<(u32, u32)>,
     place_of: &dyn Fn(frost_core::Entity) -> Option<frost_core::Place>,
-    (view, clock, models, rule): Seen<'_>,
-    (draws, numbers): (&mut Vec<(u32, u32, MeshDraw)>, &mut Vec<u32>),
+    (view, clock, models, rule, (materials, moves)): Seen<'_>,
+    (draws, numbers, mapped): Out<'_>,
 ) {
+    mapped.passes.clear();
     let Some(files) = world.column_str(scatter, "file") else { return };
+    // Of each of the sun's maps, what part of its height a metre is (`[lods] shadows`).
+    // Kept in place: a frame's draws ask for no memory.
+    let mut spans = [0.0f32; frost_gfx::CASCADES];
+    let mut maps = 0;
+    if mapped.on {
+        for (span, map) in spans.iter_mut().zip(view.sun_maps()) {
+            *span = distance([map.clip[1], map.clip[5], map.clip[9]], [0.0; 3]) / 2.0;
+            maps += 1;
+        }
+    }
+    let spans = &spans[..maps];
     let wind = crate::sky::wind(world);
     let (eye, sight) = (view.eye, Sight::of(view));
     let before = draws.len();
@@ -302,6 +353,13 @@ pub(crate) fn scatter_draws(
         let mut counted = 0;
         for kind in &strewn.kinds {
             let Some(whole) = mesh_of(&kind.model) else { continue };
+            // Its material's number: one more than its place among the game's (0: none).
+            let material = materials.iter().position(|known| *known == kind.material);
+            // How far it moves a point, where it says: its cells reach that much farther. One
+            // that does not say has them measured as its models stand, not drawn everywhere.
+            let moved = material.and_then(|at| moves.get(at)).filter(|moved| moved.is_finite());
+            let moved = moved.copied().unwrap_or(0.0);
+            let material = material.map_or(0, |at| at as u32 + 1);
             // Its model among the renderer's, for its levels and its reach; one not there
             // (none is, in a test of this alone) is its one level, held wherever it is.
             let model = models.iter().find(|model| model.range(0) == whole);
@@ -319,10 +377,14 @@ pub(crate) fn scatter_draws(
                 if end > 0.0 && distance(middle, eye) - reach * stretch > end {
                     continue;
                 }
-                if !sight.holds(middle, (reach + grown) * stretch, kind.cast) {
+                let ball = (middle, (reach + grown) * stretch + moved);
+                if !sight.holds(ball.0, ball.1, kind.cast) {
                     continue;
                 }
                 cells += 1;
+                // The sun's maps the cell is in: its places are drawn at a map's level in those.
+                let inside: [bool; frost_gfx::CASCADES] =
+                    std::array::from_fn(|k| k < spans.len() && held(&sight.cast[k], ball.0, ball.1));
                 for at in places.clone() {
                     let placed = world_of(&kind.rows[at]);
                     // Past its end not drawn; over its band, through the door by its distance.
@@ -348,7 +410,24 @@ pub(crate) fn scatter_draws(
                     let chosen =
                         if fade > 0.0 { [chosen[0].map(|(level, _)| (level, fade)), None] } else { chosen };
                     let rows = swayed(placed, kind.sway, (&wind, clock));
-                    for (level, dither) in chosen.into_iter().flatten() {
+                    // The level each of the sun's maps draws it at: by its height as a part
+                    // of the map's, which is the same wherever the eye is, so none changes.
+                    let by_map =
+                        model.filter(|_| levels > 1 && kind.cast && !spans.is_empty()).map(|model| {
+                            let up = distance([placed[0][1], placed[1][1], placed[2][1]], [0.0; 3]);
+                            let tall = up * model.tall();
+                            let level =
+                                |span: &f32| rule.0.iter().filter(|size| tall * span < **size).count();
+                            std::array::from_fn::<_, { frost_gfx::CASCADES }, _>(|k| {
+                                inside[k].then(|| level(&spans[k]))
+                            })
+                        });
+                    // A level's passes: every one but the sun's maps that draw another level.
+                    let passes = |level: usize| {
+                        let other = |k: usize| by_map.is_some_and(|by| by[k].is_some_and(|l| l != level));
+                        (0..SUN.len()).filter(|k| other(*k)).fold(u32::MAX, |passes, k| passes & !SUN[k])
+                    };
+                    let mut draw = |level: usize, dither: f32, passes: u32| {
                         let (first, parts) = model.map_or(whole, |model| model.range(level));
                         for part in 0..parts {
                             let mesh = first + part;
@@ -356,8 +435,8 @@ pub(crate) fn scatter_draws(
                                 mesh,
                                 rows,
                                 color: kind.tint,
-                                material: 0,
-                                own: [0.0; 4],
+                                material,
+                                own: kind.own,
                                 look: MeshDraw::MODEL_S,
                                 emission: [0.0; 4],
                                 tile: None,
@@ -369,7 +448,22 @@ pub(crate) fn scatter_draws(
                             };
                             draws.push((mesh, entity.index(), draw));
                             let number = counted + (at * levels + level) * wide + part as usize;
-                            numbers.push(self::number(number, kind.cast));
+                            let number = self::number(number, kind.cast);
+                            numbers.push(number);
+                            if passes != u32::MAX {
+                                mapped.passes.push(((entity.index(), number), passes));
+                            }
+                        }
+                    };
+                    for (level, dither) in chosen.into_iter().flatten() {
+                        draw(level, dither, passes(level));
+                    }
+                    // A level a map asks for and the picture does not: drawn into those maps alone.
+                    for level in 0..levels {
+                        let asks = |k: &usize| by_map.is_some_and(|by| by[*k] == Some(level));
+                        let maps = (0..SUN.len()).filter(asks).fold(0, |maps, k| maps | SUN[k]);
+                        if maps != 0 && !chosen.iter().flatten().any(|(seen, _)| *seen == level) {
+                            draw(level, 0.0, maps);
                         }
                     }
                 }
@@ -377,6 +471,7 @@ pub(crate) fn scatter_draws(
             counted += kind.rows.len() * levels * wide;
         }
     }
+    mapped.passes.sort_unstable_by_key(|(id, _)| *id);
     frost_profile::count("scatter_cells", cells);
     frost_profile::count("scatter_draws", (draws.len() - before) as u64);
 }
@@ -447,6 +542,8 @@ mod tests {
             cast,
             tint: 0xff_ffff,
             sway: 0.0,
+            material: "blown".to_owned(),
+            p: [0.0; 4],
             dropped: [0; 4],
             placed,
         };
@@ -469,24 +566,87 @@ mod tests {
     /// Each draw of the scatter in `view`: its mesh, where it stands along z, its door and
     /// its number.
     fn drawn(
-        (world, scatter, strewn): &(World, ComponentId, Vec<(String, Strewn)>),
+        found: &(World, ComponentId, Vec<(String, Strewn)>),
         view: &View3,
         models: &[crate::lods::Model],
     ) -> Vec<(u32, f32, f32, u32)> {
-        let (mut draws, mut numbers) = (Vec::new(), Vec::new());
+        mapped(found, view, models, false).0
+    }
+
+    /// A frame's draws (mesh, where along z, door, number) and the passes kept of them.
+    type Told = (Vec<(u32, f32, f32, u32)>, Vec<((u32, u32), u32)>);
+
+    /// The same, and each draw's passes that are not every one (`[lods] shadows` when `on`).
+    fn mapped(
+        found: &(World, ComponentId, Vec<(String, Strewn)>),
+        view: &View3,
+        models: &[crate::lods::Model],
+        on: bool,
+    ) -> Told {
+        blown(found, view, models, on, 0.0)
+    }
+
+    /// The same, the kind's material moving a point as far as `moves`.
+    fn blown(
+        (world, scatter, strewn): &(World, ComponentId, Vec<(String, Strewn)>),
+        view: &View3,
+        models: &[crate::lods::Model],
+        on: bool,
+        moves: f32,
+    ) -> Told {
+        let (mut draws, mut numbers, mut mapped) =
+            (Vec::new(), Vec::new(), Mapped { on, passes: Vec::new() });
         scatter_draws(
             world,
             (*scatter, strewn),
             &|_| Some((0, 1)),
             &|entity| world.own_place(entity),
-            (view, 0.0, models, ([0.25, 0.08], 0.1)),
-            (&mut draws, &mut numbers),
+            (view, 0.0, models, ([0.25, 0.08], 0.1), (&["blown".to_owned()], &[moves])),
+            (&mut draws, &mut numbers, &mut mapped),
         );
-        draws
-            .iter()
-            .zip(numbers)
-            .map(|((_, _, draw), n)| (draw.mesh, draw.rows[2][3], draw.dither, n))
-            .collect()
+        let draws =
+            draws.iter().zip(numbers).map(|((_, _, draw), n)| (draw.mesh, draw.rows[2][3], draw.dither, n));
+        (draws.collect(), mapped.passes)
+    }
+
+    /// With `[lods] shadows` each of the sun's maps draws a place at the level its height
+    /// as a part of the map's asks for: a tree beside the eye is its own meshes in the
+    /// picture and in a near cascade, and level 2's in a far one, which the picture's draw
+    /// is then left out of; a tree far off is level 2 in the picture and its own meshes in
+    /// the near cascade that holds it. Without it every draw is in every pass.
+    #[test]
+    fn a_shadow_map_draws_a_place_at_the_level_its_size_in_the_map_asks_for() {
+        // A map `reach` metres from its middle to its edge: a tree two metres tall is half
+        // of one 2 metres out (level 0) and a hundredth of one 100 out (level 2).
+        let map = |reach: f32| {
+            let mut clip = [0.0; 16];
+            (clip[0], clip[5], clip[10], clip[14], clip[15]) = (1.0 / reach, 1.0 / reach, 1e-4, 0.5, 1.0);
+            Some(frost_gfx::ShadowFace {
+                shadow: frost_gfx::Shadow { clip, lift: 0.0, bias: 0.0 },
+                at: [0; 2],
+                side: 1024,
+            })
+        };
+        let mut view = looking([0.0, 1.0, 0.0]);
+        view.cascades = [map(2.0), map(100.0), None, None];
+        view.shadow = view.cascades[0].map(|face| face.shadow);
+        let (near, far) = (SUN[0], SUN[1]);
+        let id = |level: usize| (0, number(level * 2, true));
+        let at = |z: f32, on: bool| mapped(&strewn(&[[0.0, 0.0, z]], true, [0.0; 2]), &view, &tree(), on);
+        // Beside the eye: the model itself, not in the far cascade; level 2 in that alone.
+        let (draws, passes) = at(-1.5, true);
+        assert_eq!(draws.iter().map(|draw| draw.0).collect::<Vec<_>>(), [0, 3]);
+        assert_eq!(passes, [(id(0), !far), (id(2), far)]);
+        // Far off: level 2, not in the near cascade; the model itself in that alone.
+        let (draws, passes) = at(-60.0, true);
+        assert_eq!(draws.iter().map(|draw| (draw.0, draw.2)).collect::<Vec<_>>(), [(3, 0.0), (0, 0.0)]);
+        assert_eq!(passes, [(id(0), near), (id(2), !near)]);
+        // Not asked for: the picture's level in every pass, as it was.
+        let (draws, passes) = at(-1.5, false);
+        assert_eq!((draws.len(), passes.len()), (1, 0));
+        // A kind that casts none is in no map either way.
+        let quiet = mapped(&strewn(&[[0.0, 0.0, -1.5]], false, [0.0; 2]), &view, &tree(), true);
+        assert_eq!((quiet.0.len(), quiet.1.len()), (1, 0));
     }
 
     /// A cell is gone through when it is in the picture, or, for a kind that casts, in a
@@ -508,6 +668,20 @@ mod tests {
         // Past its far end a cell is not gone through, in a shadow's view or not.
         let far = drawn(&strewn(&places, true, [20.0, 30.0]), &shadowed, &tree());
         assert_eq!(far.iter().map(|draw| draw.1).collect::<Vec<_>>(), [-6.0]);
+    }
+
+    /// A cell out of the picture is gone through while its kind's material may move a point
+    /// of it into the picture; one whose material does not say how far is measured as its
+    /// models stand.
+    #[test]
+    fn a_cell_reaches_as_far_out_as_its_material_moves_a_point() {
+        let view = looking([0.0, 1.0, 0.0]);
+        // Behind the eye: a tree there reaches 2.2 metres.
+        let drawn = |z: f32, moves: f32| {
+            blown(&strewn(&[[0.0, 0.0, z]], false, [0.0; 2]), &view, &tree(), false, moves).0.len()
+        };
+        assert_eq!([drawn(5.0, 0.0), drawn(5.0, 5.0), drawn(20.0, 5.0)], [0, 1, 0]);
+        assert_eq!(drawn(5.0, f32::INFINITY), 0);
     }
 
     /// A place is drawn at the level its size in the picture asks for, by the sizes things

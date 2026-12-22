@@ -170,3 +170,22 @@ fn a_game_has_emitter_and_burst_only_when_a_text_of_it_names_one() {
     let refused = call(&mut plain, "world.spawn", json!({"components": {"Emitter": {}}}));
     assert!(!refused["error"].is_null(), "{refused}");
 }
+
+/// `Ribbon` and `Decal` are the engine's in a 3D game alone: a 2D game may have either word
+/// in a text, and ships no specks for it, and a component of its own of the name, which only
+/// its own scripts move.
+#[test]
+fn a_2d_game_has_no_ribbons_or_decals_of_the_engine_s() {
+    let project = "scene = \"s.toml\"\nscripts = [\"s.luau\"]\n\n[window]\nsize = [96, 54]\n\n\
+                   [components.Decal]\nu = 0.0\nscroll = 1.0\n\n[components.Ribbon]\nlife = 1.0\n";
+    let scene = "[prize]\nTransform = { x = 48, y = 20 }\nText = { text = \"Blue Ribbon\" }\n\
+                 Decal = { u = 0.25, scroll = 1.0 }\nRibbon = { life = 2.0 }\n";
+    let files = [("game.toml", project), ("s.toml", scene), ("s.luau", "function step(dt) end\n")]
+        .map(|(name, text)| (name.to_owned(), text.to_owned()));
+    let session = Session::from_files(Path::new("game.toml"), files).unwrap();
+    assert!(!session.speckled(), "its player is built without specks");
+    let mut server = Server::new(session, Dialect::Protocol, Trust::Write);
+    ask(&mut server, "game.step", json!({"steps": 30}));
+    let prize = ask(&mut server, "world.get", json!({"entity": "prize", "component": "Decal"}));
+    assert_eq!(prize["components"]["Decal"], json!({"u": 0.25, "scroll": 1.0}), "nothing moved it");
+}

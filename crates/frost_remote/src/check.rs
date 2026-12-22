@@ -190,6 +190,12 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
         let file = Some(path.to_owned());
         problems.push(Problem { error: false, code: "W0461".to_owned(), file, line: None, message });
     }
+    // A picture whose floor is a large share of the view ring's budget.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    if let Some(message) = game.painter.arriving.floor_warning() {
+        let file = Some(path.to_owned());
+        problems.push(Problem { error: false, code: "W0465".to_owned(), file, line: None, message });
+    }
     // A model's level of detail painted with other materials than the model.
     #[cfg(all(feature = "protocol", feature = "render"))]
     for message in game.painter.level_warnings() {
@@ -255,6 +261,30 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
                 file: Some(file.clone()),
                 line: None,
                 message: format!("W0460 {}: {loss}.", frost_platform::slashed(file)),
+            });
+        }
+    }
+    // A model whose rig file gives it clips that move joints it has none for.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    for file in &game.files {
+        if !frost_assets::is_model(&file.to_string_lossy()) {
+            continue;
+        }
+        let near = file.parent().unwrap_or(Path::new(""));
+        let beside = |other: &str| {
+            source.read_bytes(&near.join(other)).map(|b| b.into_owned()).map_err(|e| e.to_string())
+        };
+        let Ok(bytes) = source.read_bytes(file) else { continue };
+        let name = frost_platform::slashed(file);
+        if let Ok(Some(fitted)) =
+            frost_assets::rig::fitted(&name, &bytes, &beside).map(|f| f.filter(|f| !f.lacks.is_empty()))
+        {
+            problems.push(Problem {
+                error: false,
+                code: "W0464".to_owned(),
+                file: Some(near.join(&fitted.file)),
+                line: None,
+                message: format!("W0464 {name}: {}", roles_lacked(&fitted)),
             });
         }
     }
@@ -328,6 +358,12 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
     // Only a game that loaded whole is played: the steps of one that did not would
     // only fail for what is already said.
     if loaded {
+        // What winning is in this game, and the pilot that plays to it.
+        #[cfg(feature = "protocol")]
+        if let Err(error) = crate::playtest::checked(path, &game, source) {
+            let at = problems.iter().take_while(|problem| problem.error).count();
+            problems.insert(at, Problem::of(&error, folder));
+        }
         // The same sound, already found in a script's text, is not said again.
         let said = |problem: &Problem| {
             let sound = problem.message.split('"').nth(1).unwrap_or_default();
@@ -385,4 +421,18 @@ fn named_at(project: &Path, missing: &Path, source: &Source) -> Option<String> {
         let line = text.lines().position(|line| line.contains(&format!("\"{name}\"")))? + 1;
         Some(format!("{}:{line}", frost_platform::slashed(file.strip_prefix(folder).unwrap_or(file))))
     })
+}
+
+/// What `W0464` says of a model whose rig file gives it clips of joints it has none for:
+/// which, what becomes of their moves, and the model's joints by role as they were guessed.
+#[cfg(all(feature = "protocol", feature = "render"))]
+pub fn roles_lacked(fitted: &frost_assets::rig::Fitted) -> String {
+    format!(
+        "its clips are those of {}, which move joints this model has none for: {}. Each is passed over (what hangs from it still moves as it does in the clip). If the model has such a joint, say which in {}, as `{} = \"JOINT\"`. Its joints by role, as guessed: {}.",
+        fitted.library,
+        fitted.lacks.join(", "),
+        fitted.file,
+        fitted.lacks[0].replace("_fingers", "_index"),
+        fitted.roles.lines().collect::<Vec<_>>().join("; ")
+    )
 }

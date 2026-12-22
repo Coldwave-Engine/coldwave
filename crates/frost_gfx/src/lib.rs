@@ -153,10 +153,10 @@ pub use batch::{
     MORE_LIGHTS, MOST_LIGHTS, SHADOW_SIDE, SPOT_SHADOW_SIDE,
 };
 #[cfg(not(feature = "wgpu"))]
-pub use browser::{Gfx, Image, Mesh, Reading, Surface, Target};
+pub use browser::{Gfx, Image, Mesh, Pouring, Reading, Surface, Target};
 pub use error::GfxError;
 #[cfg(feature = "wgpu")]
-pub use gfx::{Gfx, Image, Reading, Target};
+pub use gfx::{Gfx, Image, Pouring, Reading, Target};
 pub use glass::GLASS_UP;
 #[cfg(feature = "shared")]
 pub use iosurface::pixels as shared_pixels;

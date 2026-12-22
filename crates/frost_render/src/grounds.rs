@@ -26,6 +26,7 @@ use frost_gfx::{GfxError, MeshData, MeshDraw, TileLevel, View3};
 
 use crate::meshes::{GroundLayer, Look};
 
+pub(crate) mod flowers;
 pub(crate) mod grass;
 mod seen;
 
@@ -86,6 +87,9 @@ pub(crate) struct Tiled {
     /// Its lowest and highest heights, in metres: a painted ground's field's (its grass
     /// reads its heights between them, `grass.rs`).
     pub(crate) heights: [f32; 2],
+    /// A painted ground's tints as its draws say them: its two (`Painted::tints`, each as
+    /// a number, never 0), and the layers they colour, a bit each; zeros: none.
+    pub(crate) tints: [f32; 3],
 }
 
 impl Tiled {
@@ -222,6 +226,7 @@ impl Tiled {
             grid,
             last: last as u32,
             heights: [0.0; 2],
+            tints: [0.0; 3],
         };
         (tiled, around)
     }
@@ -379,8 +384,14 @@ impl crate::Renderer {
         look.factors = [codes[0], codes[1], codes[2], codes[3]];
         // No cutoff (its fourth): a painted ground is never masked.
         look.glow_factor = [codes[4], codes[5], codes[6], 0.0];
-        let numbers = [codes[7], painted.blend, painted.variation, painted.layers.len() as f32];
+        // Its count of layers, and 32 times how many times as wide it is read from afar.
+        let count = (painted.layers.len() as u32 + 32 * painted.wide) as f32;
+        let numbers = [codes[7], painted.blend, painted.variation, count];
         tiled.painted = Some((numbers, atlases));
+        if painted.tints != frost_assets::ground::painted::NO_TINTS {
+            let [low, high, which] = painted.tints;
+            tiled.tints = [low.max(1) as f32, high.max(1) as f32, which as f32];
+        }
         self.set_model(name, vec![(around, look)]);
         self.grounds.push((name.to_owned(), tiled));
         Ok(())
@@ -489,7 +500,8 @@ pub(crate) fn ground_draws(
             material,
             own,
             look: MeshDraw::MODEL_S,
-            emission: [0.0; 4],
+            // A painted ground's tints (`painted.wgsl` reads them; no other ground has any).
+            emission: [tiled.tints[0], tiled.tints[1], tiled.tints[2], 0.0],
             tile: None,
             skin: 0,
             dither: 0.0,

@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use crate::catalogue::Args;
 use crate::check::Problem;
 use crate::error::RemoteError;
+use crate::game::Game;
 use crate::goal::Goal;
 use crate::session::Session;
 
@@ -294,7 +295,8 @@ pub(crate) fn game_step(session: &mut Session, args: &Args) -> Result<Value, Rem
             problem: format!("\"steps\" is {steps}, but must be from 1 to {MAX_STEPS}."),
         });
     }
-    let goal = args.get("until").map(|given| Goal::read(session, "game.step", given)).transpose()?;
+    let until = args.get("until").map(|given| Goal::read(&session.game, ("game.step", "until"), given));
+    let goal = until.transpose()?;
     let mut reached = false;
     for _ in 0..steps {
         #[cfg(feature = "script")]
@@ -305,7 +307,7 @@ pub(crate) fn game_step(session: &mut Session, args: &Args) -> Result<Value, Rem
         if session.stopped() {
             break;
         }
-        reached = goal.as_ref().is_some_and(|goal| goal.met(session));
+        reached = goal.as_ref().is_some_and(|goal| goal.met(&session.game).is_some());
         if reached {
             break;
         }
@@ -748,10 +750,11 @@ pub(crate) fn audio_requests(session: &mut Session, args: &Args) -> Result<Value
             let (kind, name, volume, pitch) = match request {
                 SoundRequest::Play { name, volume, pitch, pan } => {
                     place = Some(*pan);
-                    ("play", Some(name), Some(*volume), Some(*pitch))
+                    ("play", Some(name.as_str()), Some(*volume), Some(*pitch))
                 }
                 SoundRequest::Loop { .. } | SoundRequest::SetLoop { .. } | SoundRequest::StopLoop(_) | SoundRequest::StopLoops | SoundRequest::Crossfade { .. } => unreachable!("handled above"),
-                SoundRequest::Music { name, volume } => ("music", Some(name), Some(*volume), None),
+                SoundRequest::Music { name, volume } => ("music", Some(name.as_str()), Some(*volume), None),
+                SoundRequest::Haptic(kind) => ("haptic", Some(kind.name()), None, None),
                 SoundRequest::StopMusic { seconds: over } => {
                     seconds = Some(*over);
                     ("stop", None, None, None)
@@ -875,11 +878,16 @@ pub(crate) fn id(entity: Entity) -> String {
 
 /// Finds a living entity by name or by id. A name wins over an id.
 pub(crate) fn entity(session: &Session, text: &str) -> Result<Entity, RemoteError> {
-    let world = session.world();
+    thing(&session.game, text)
+}
+
+/// [`entity`], for a game with no session around it.
+pub(crate) fn thing(game: &Game, text: &str) -> Result<Entity, RemoteError> {
+    let world = &game.world;
     world.named(text).or_else(|| by_id(world, text)).ok_or_else(|| RemoteError::UnknownEntity {
         entity: text.to_owned(),
-        scene: session.game.scene_now.clone(),
-        step: session.steps(),
+        scene: game.scene_now.clone(),
+        step: game.time.steps(),
     })
 }
 

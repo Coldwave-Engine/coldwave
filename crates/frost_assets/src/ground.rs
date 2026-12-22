@@ -322,15 +322,17 @@ struct Said {
     low: f64,
     high: f64,
     layers: Vec<painted::Said>,
-    /// Its `blend` and `variation`, when it is painted ([`painted`]); None: it is not.
-    painted: Option<(f32, f32)>,
+    /// Its `blend`, `variation`, `wide` and `tints` ([`painted::Painted::tints`]), when it
+    /// is painted ([`painted`]); None: it is not.
+    painted: Option<(f32, f32, u32, [u32; 3])>,
 }
 
 /// The keys of a `.ground.toml`: what the cook reads, and what a schema of the file says.
-pub const KEYS: [&str; 7] = ["heights", "size", "low", "high", "layers", "blend", "variation"];
+pub const KEYS: [&str; 9] =
+    ["heights", "size", "low", "high", "layers", "blend", "variation", "wide", "tints"];
 /// The keys of one of its `layers`.
-pub const LAYER_KEYS: [&str; 8] =
-    ["image", "tile", "height", "slope", "normal", "surface", "mask", "triplanar"];
+pub const LAYER_KEYS: [&str; 9] =
+    ["image", "tile", "height", "slope", "normal", "surface", "mask", "triplanar", "tinted"];
 
 /// What a `.ground.toml` says: the picture, the size, the heights of black and white, and
 /// the layers.
@@ -381,7 +383,7 @@ fn read(source: &[u8]) -> Result<Said, String> {
             for key in layer.keys() {
                 if !LAYER_KEYS.contains(&key.get_ref().as_ref()) {
                     return Err(wrong(&format!(
-                        "has `{}`: a layer has image, tile, height or slope or mask, normal, surface and triplanar",
+                        "has `{}`: a layer has image, tile, height or slope or mask, normal, surface, triplanar and tinted",
                         key.get_ref()
                     )));
                 }
@@ -397,11 +399,12 @@ fn read(source: &[u8]) -> Result<Said, String> {
                 Some(_) => Err(wrong(&format!("has a `{key}` that is not the name of a picture"))),
             };
             let mask = text("mask")?;
-            let triplanar = match field("triplanar") {
-                None => false,
-                Some(DeValue::Boolean(on)) => *on,
-                Some(_) => return Err(wrong("has a `triplanar` that is not true or false")),
+            let flag = |key: &str, none: bool| match field(key) {
+                None => Ok(none),
+                Some(DeValue::Boolean(on)) => Ok(*on),
+                Some(_) => Err(wrong(&format!("has a `{key}` that is not true or false"))),
             };
+            let (triplanar, tinted) = (flag("triplanar", false)?, flag("tinted", true)?);
             let ruled = field("height").is_some() || field("slope").is_some();
             let rule = match (pair(field("height")), pair(field("slope"))) {
                 _ if at == 0 && (ruled || mask.is_some()) => {
@@ -425,7 +428,7 @@ fn read(source: &[u8]) -> Result<Said, String> {
             };
             let (normal, surface) = (text("normal")?, text("surface")?);
             let image = image.to_string();
-            layers.push(painted::Said { image, normal, surface, mask, rule, tile, triplanar });
+            layers.push(painted::Said { image, normal, surface, mask, rule, tile, triplanar, tinted });
         }
     }
     let share = |key: &str| match get(key) {
@@ -436,16 +439,53 @@ fn read(source: &[u8]) -> Result<Said, String> {
         },
     };
     let (blend, variation) = (share("blend")?, share("variation")?);
-    if layers.is_empty() && (blend.is_some() || variation.is_some()) {
-        return Err("its `blend` and `variation` are of its layers, and it has no `layers`".to_owned());
+    let wide = match get("wide").map(number) {
+        None => 0,
+        Some(Some(n)) if n.fract() == 0.0 && (2.0..=64.0).contains(&n) => n as u32,
+        Some(_) => return Err("its `wide` is not a whole number from 2 to 64".to_owned()),
+    };
+    // What its tinted layers' colour is multiplied by where its broad variation is lowest
+    // and where it is highest: red, green and blue each, from 0 to 2.55, kept as hundredths.
+    const TINTS: &str =
+        "its `tints` is not two colours' factors, [[r, g, b], [r, g, b]], each from 0 to 2.55";
+    let tints = match get("tints") {
+        None => None,
+        Some(DeValue::Array(pair)) if pair.len() == 2 => {
+            let factors = |item: &DeValue| match item {
+                DeValue::Array(three) if three.len() == 3 => {
+                    let bytes =
+                        three.iter().map(|n| number(n.get_ref()).filter(|n| (0.0..=2.55).contains(n)));
+                    let bytes: Option<Vec<u32>> =
+                        bytes.map(|n| n.map(|n| (n * 100.0).round() as u32)).collect();
+                    bytes.map(|bytes| bytes[0] << 16 | bytes[1] << 8 | bytes[2])
+                }
+                _ => None,
+            };
+            let both = (factors(pair[0].get_ref()), factors(pair[1].get_ref()));
+            let (Some(low), Some(high)) = both else { return Err(TINTS.to_owned()) };
+            let which = layers.iter().enumerate().map(|(at, l)| u32::from(l.tinted) << at).sum();
+            Some([low, high, which])
+        }
+        Some(_) => return Err(TINTS.to_owned()),
+    };
+    if layers.is_empty() && (blend.is_some() || variation.is_some() || wide > 0 || tints.is_some()) {
+        return Err("its `blend`, `variation`, `wide` and `tints` are of its layers, and it has no `layers`"
+            .to_owned());
+    }
+    if tints.is_none() && layers.iter().any(|l| !l.tinted) {
+        return Err("a layer's `tinted` is of the file's `tints = [[r, g, b], [r, g, b]]`, and it has none"
+            .to_owned());
     }
     let painted = blend.is_some()
         || variation.is_some()
+        || wide > 0
+        || tints.is_some()
         || layers.len() > LAYERS
         || layers
             .iter()
             .any(|l| l.normal.is_some() || l.surface.is_some() || l.mask.is_some() || l.triplanar);
-    let painted = painted.then(|| (blend.unwrap_or(0.0), variation.unwrap_or(0.0)));
+    let painted = painted
+        .then(|| (blend.unwrap_or(0.0), variation.unwrap_or(0.0), wide, tints.unwrap_or(painted::NO_TINTS)));
     Ok(Said { heights, size: [size[0] as f32, size[1] as f32], low, high, layers, painted })
 }
 
@@ -554,6 +594,10 @@ mod tests {
         // ground no reader takes.
         let bare = b"heights = \"h.png\"\nsize = [30, 60]\nvariation = 0.3\n";
         assert!(cook(bare, &beside, 0).unwrap_err().contains("no `layers`"));
+        let bare = b"heights = \"h.png\"\nsize = [30, 60]\nwide = 8\n";
+        assert!(cook(bare, &beside, 0).unwrap_err().contains("no `layers`"));
+        let one = b"heights = \"h.png\"\nsize = [30, 60]\nwide = 1\nlayers = [{ image = \"c.png\" }]\n";
+        assert!(cook(one, &beside, 0).unwrap_err().contains("whole number from 2 to 64"));
     }
 
     #[cfg(feature = "cook")]

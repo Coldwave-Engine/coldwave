@@ -264,6 +264,7 @@ pub static CATALOGUE: &[Command] = &[
     game::INPUT_KEYS,
     game::INPUT_HISTORY,
     world::STREAM_READ,
+    world::STREAM_AWAIT,
     world::WORLD_ENTITIES,
     world::WORLD_REVISION,
     world::WORLD_GET,

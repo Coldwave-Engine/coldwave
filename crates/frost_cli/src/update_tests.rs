@@ -182,3 +182,46 @@ fn a_frost_no_download_put_there_is_not_updated() {
     assert!(downloaded(&place).unwrap_err().starts_with("E0581: this frost is a part's"));
     let _ = root;
 }
+
+#[test]
+fn a_folder_of_the_person_s_own_where_the_old_frost_would_be_kept_is_left_alone() {
+    let (root, place) = machine("theirs");
+    fs::create_dir_all(place.before()).unwrap();
+    fs::write(place.before().join("notes.txt"), "mine").unwrap();
+    let before = everything(&root);
+    let said = updated(&place, OURS, false).unwrap_err();
+    assert!(
+        said.starts_with("E0586: ")
+            && said.contains(".coldwave.before")
+            && said.ends_with("Nothing was changed."),
+        "{said}"
+    );
+    assert_eq!(everything(&root), before);
+}
+
+/// A part kept outside the frost's folder stays, whole, where the new one cannot be put.
+#[cfg(unix)]
+#[test]
+fn a_part_that_cannot_be_replaced_is_still_there() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, mut place) = machine("elsewhere");
+    let parts = root.join("parts");
+    fs::rename(place.home.join("parts"), &parts).unwrap();
+    place.parts = Some(parts.clone());
+    let old = everything(&parts);
+    let mode = |mode| fs::set_permissions(&parts, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o555);
+    let done = updated(&place, OURS, false);
+    mode(0o755);
+    let Done::Updated(said, _) = done.unwrap() else { panic!("not updated") };
+    assert!(said.contains("where the old one still is: `frost install csharp` gets it"), "{said}");
+    assert_eq!(everything(&parts), old);
+    // And one that can be is, with nothing left beside it.
+    fs::remove_dir_all(&place.home).unwrap();
+    download(&place.home, "old", "old frost", "");
+    let Done::Updated(said, _) = updated(&place, OURS, false).unwrap() else { panic!("not updated") };
+    assert!(said.contains("the part csharp was updated in"), "{said}");
+    let new = parts.join("csharp").join(parts::stem_of(NEWEST, "-csharp").unwrap());
+    assert_eq!(read(&new.join("frost")), "new frost-csharp");
+    assert_eq!(fs::read_dir(&parts).unwrap().count(), 1);
+}

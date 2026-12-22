@@ -4,7 +4,7 @@ Coldwave is a game engine for 2D and 3D games, with gameplay in Luau or C#. Give
 the same input and it plays out the same way every time. So you can record someone
 playing, and replay that recording as a test after every change.
 
-Coldwave 0.5 is its first public version: a download of `frost`, the one program that
+Coldwave {{facts:engine.version}} is the current version: a download of `frost`, the one program that
 makes, plays, tests and exports a game. The editor is not in the download yet ([the editor today](start/editor.md)).
 
 These pages take you from nothing to a game on the web, the desktop and phones. New here?
@@ -61,7 +61,8 @@ The ideas everything else is built on, then each area in turn.
 
 - [How a game is made](concepts/things.md) and [steps and recorded runs](concepts/runs.md)
 - Guides: [2D](guides/2d.md), [3D](guides/3d-rendering.md), [physics](guides/physics-start.md),
-  [input](guides/input.md), [interface](guides/ui.md) and [sound](guides/audio.md)
+  [input](guides/input.md), [interface](guides/ui.md), [sound](guides/audio.md) and
+  [game feel](guides/game-feel.md)
 :::
 
 ::: door
@@ -125,13 +126,14 @@ Every call, component and protocol command, written by the engine itself.
 
 ## Try a game first
 
-@@play:flint@@
+@@play:platformer@@
 
-Flint, the first-person template, played in this page as the engine exports it for the
-web. [The showcase](showcase.md#games-to-start-from) plays every template.
+Cinder, the platformer template, played in this page as the engine exports it for the web.
+[The showcase](showcase.md#games-to-start-from) lists every template and plays those in 2D.
 
 ## Before you start
 
-Coldwave is pre-release. [What works today](status.md) says plainly what is not built
+Coldwave is before 1.0. [What works today](status.md) says plainly what is not built
 yet, and the [changelog](../../CHANGES.md) what changed lately. Every page is also plain
-Markdown at the same address with `.md`, for you and your agent.
+Markdown at the same address with `.md`, for you and your agent; the front page's and the
+Fusion page's are shorter than the pages.

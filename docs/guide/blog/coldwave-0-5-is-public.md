@@ -50,7 +50,7 @@ at a time and is not a game running at full speed; the [showcase](../showcase.md
 each picture which it is.
 
 ::: shots
-![The river of bells: a white city on terraces above a turquoise river, a great waterfall behind it](../../media/showcase/new/river-of-bells.webp)
+![The armada: a single figure in a red cloak before an immense oval gate, vast dark ships hanging over a bright horizon beyond it](../../media/showcase/new/armada.webp)
 
 ![Sennarow: lantern-lit balconies and rope bridges wound round the trunks of giant trees at night](../../media/showcase/new/sennarow.webp)
 

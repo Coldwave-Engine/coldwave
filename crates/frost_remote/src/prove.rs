@@ -679,7 +679,7 @@ fn next(
         next.push(json!({"tool": "change_prove", "args": args, "why": why}));
     }
     if survey.expected.iter().any(|one| one["holds"] != json!(true)) {
-        next.push(json!({"tool": null, "args": null, "why": "the recorded input no longer comes to what is expected: the change goes too far for this recording (try a smaller one), or the recording must be played again for it (game_try with until, then input_history)"}));
+        next.push(json!({"tool": null, "args": null, "why": "the recorded input no longer comes to what is expected: the change goes too far for this recording (try a smaller one), or the recording must be played again for it: write the edits, and the game's pilot does (game_playtest); with none, game_try with until, then input_history"}));
     }
     if test["differs"]["writer"].is_string() {
         next.push(json!({"tool": "blame_value", "args": {"entity": test["differs"]["entity"], "component": test["differs"]["component"], "field": test["differs"]["field"], "step": test["differs"]["step"]}, "why": "who wrote the first value that differs"}));

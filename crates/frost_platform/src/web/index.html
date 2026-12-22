@@ -392,6 +392,13 @@ __FUSION__
     var at = names.indexOf(name);
     if (at >= 0) hand(name, new Uint8Array(files[at]));
   };
+  // A buzz in the hand (`haptic.play`), by its kind: light, medium, heavy, success, warning,
+  // error, each in milliseconds on, off, on. Only where the browser has it (Chrome on
+  // Android), and once the player has touched the page: before that a browser refuses.
+  frost.haptic = function (kind) {
+    var touched = navigator.userActivation && navigator.userActivation.hasBeenActive;
+    if (navigator.vibrate && touched) navigator.vibrate([10, 20, 40, [15, 60, 25], [30, 80, 30], [40, 50, 40, 50, 40]][kind]);
+  };
   frost.file = function (name, text) {
     var bytes = typeof text === "string" ? new TextEncoder().encode(text) : text, at = names.indexOf(name);
     if (at < 0) { at = names.length; names.push(name); }

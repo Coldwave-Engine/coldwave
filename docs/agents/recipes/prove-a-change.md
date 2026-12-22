@@ -40,7 +40,11 @@ test fails at the first step where a part you did not name differs. Over the pro
 
 A recording is only input. After a real change to the rules (a gap is wider, an enemy is
 faster) the same presses can fall into the gap or lose early, and the run proves nothing.
-Record a new one by playing:
+
+A game with a [pilot](../../reference/playtest.md) records its own: `frost playtest` plays
+the game as it is now and says whether it can still be won. When it can, copy
+`.frost/playtest/game.toml` over the file your `recording` names (`run.toml`) and go on at
+the third point, with the step it printed. With no pilot, record a new one by playing:
 
 1. Play the game with the protocol beside it: `frost dev game.toml`, or `frost serve game.toml`
    and drive it with `input.set` and `game.step`.
@@ -49,7 +53,7 @@ Record a new one by playing:
    file named by `recording = "run.toml"`. `edits` must be empty: a write to the world
    during the session is not in the recording.
 3. Set `replay = { steps = N, checksum = "0000000000000000" }` with `N` the step you
-   reached.
+   reached, and take out `checkpoints` and `work`, which are written again when you accept.
 
 ## 4. Look before you accept
 

@@ -76,9 +76,9 @@ impl crate::Session {
 
 /// What `frost check` says of a scene's 2D lights (`world`, the scene in `file`): a light
 /// that lights no layer the scene draws on (`W1210`), lit layers no ambient light reaches,
-/// which are black wherever no lamp reaches (`W1211`, with the line to add), a kind of
-/// light a 2D game has not (`W1212`), more lights than a picture draws with (`W1213`), and a
-/// thing under a `Mask` on a lit layer, which a mask's cut draws unlit (`W1214`).
+/// which are black wherever no lamp reaches (`W1211`, with the line to add), more lights than
+/// a picture draws with (`W1213`), and a thing under a `Mask` on a lit layer, which a mask's
+/// cut draws unlit (`W1214`).
 #[cfg(feature = "protocol")]
 pub(crate) fn warnings(world: &World, file: &std::path::Path) -> Vec<(std::path::PathBuf, String)> {
     // A 3D game's `Light` has no layers: these are a 2D game's.
@@ -119,12 +119,8 @@ pub(crate) fn warnings(world: &World, file: &std::path::Path) -> Vec<(std::path:
         } else {
             format!("layers {from} to {to}")
         };
-        match kinds[row].as_str() {
-            "ambient" => ambient.push((from, to)),
-            "point" | "spot" => {}
-            other => found.push(format!(
-                "W1212 {shown}: {who} is a `{other}` light, which a 2D game has not: it lights nothing. A 2D light is a `point`, a `spot` (along its thing's `Rotation`) or `ambient`."
-            )),
+        if kinds[row] == "ambient" {
+            ambient.push((from, to));
         }
         if !drawn.iter().any(|layer| (from..=to).contains(layer)) {
             found.push(format!(

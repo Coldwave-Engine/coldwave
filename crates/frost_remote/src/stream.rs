@@ -73,7 +73,56 @@ pub(crate) fn read(
     _: &crate::catalogue::Args,
 ) -> Result<serde_json::Value, RemoteError> {
     let state = frost_core::stream_state(&session.game.world).map(crate::commands::data_value);
-    Ok(serde_json::json!({"step": session.steps(), "stream": state}))
+    Ok(serde_json::json!({"step": session.steps(), "stream": state, "view": view(session)}))
+}
+
+/// The view ring as `stream.read` says it.
+#[cfg(all(feature = "protocol", feature = "render"))]
+fn view(session: &crate::Session) -> serde_json::Value {
+    let ring = &session.game.painter.arriving;
+    let (cpu, device, pending, whole) = ring.read();
+    let budget = |bytes: u64| (bytes != u64::MAX).then_some(bytes);
+    let budgets = ring.view.map(|view| (budget(view.memory), budget(view.device))).unwrap_or_default();
+    serde_json::json!({
+        "cpu_bytes": cpu,
+        "device_bytes": device,
+        "budgets": {"memory": budgets.0, "device": budgets.1},
+        "pending": pending,
+        "by_kind": {"picture": {
+            "count": ring.ledger.entries.len(),
+            "device_bytes": device,
+            "levels_loaded": ring.ledger.loads,
+            "loaded_bytes": ring.ledger.loaded_bytes,
+        }},
+        "whole": whole,
+    })
+}
+
+#[cfg(all(feature = "protocol", not(feature = "render")))]
+fn view(_: &crate::Session) -> serde_json::Value {
+    serde_json::Value::Null
+}
+
+/// `stream.await`.
+#[cfg(feature = "protocol")]
+pub(crate) fn awaited(
+    session: &mut crate::Session,
+    args: &crate::catalogue::Args,
+) -> Result<serde_json::Value, RemoteError> {
+    let ms = args.get("timeout_ms").and_then(serde_json::Value::as_u64).unwrap_or(10_000);
+    let started = std::time::Instant::now();
+    #[cfg(feature = "render")]
+    let (whole, loaded) =
+        session.await_view(started + std::time::Duration::from_millis(ms)).map_err(|error| match error {
+            RemoteError::Awaited { pending, first, .. } => RemoteError::Awaited { pending, first, ms },
+            other => other,
+        })?;
+    #[cfg(not(feature = "render"))]
+    let (whole, loaded) = (true, 0u64);
+    let _ = ms;
+    Ok(
+        serde_json::json!({"whole": whole, "loaded_bytes": loaded, "ms": started.elapsed().as_secs_f64() * 1e3}),
+    )
 }
 
 #[cfg(test)]

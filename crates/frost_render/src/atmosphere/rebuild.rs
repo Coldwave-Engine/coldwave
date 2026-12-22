@@ -5,7 +5,7 @@ use super::{
     params::Params,
     tables::{self, Tables, R},
 };
-use frost_core::math::{acos, atan2, sqrt};
+use frost_core::math::{acos, atan2, pow, sqrt};
 use frost_gfx::{SkyData, SKY_RECTS};
 use std::sync::Arc;
 
@@ -117,7 +117,12 @@ impl Build {
                     } else {
                         (self.tables.sun(at, d), self.tables.sun(end, d))
                     };
-                    let tr = [0, 1, 2].map(|c| (first[c] / last[c].max(1e-12)).clamp(0.0, 1.0));
+                    let mut tr = [0, 1, 2].map(|c| (first[c] / last[c].max(1e-12)).clamp(0.0, 1.0));
+                    // `Sky.air` times the air on the same path: its optical depth times as
+                    // much. At 1 the table is what it was, bit for bit.
+                    if p.air != 1.0 {
+                        tr = tr.map(|through| pow(through, p.air));
+                    }
                     let tail = ((f64::from(x) / 63.0 - 0.75) / 0.25).clamp(0.0, 1.0);
                     lighting::write(
                         &mut self.data,

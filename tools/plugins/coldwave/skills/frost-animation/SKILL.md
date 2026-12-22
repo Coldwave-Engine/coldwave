@@ -143,8 +143,8 @@ writes made so far; later scripts, tweens, Spin or Follow can still move things.
 | `Foot` | `weight` | number | 1 | How far the leg is bent to where the foot is put: 0 leaves the clips' pose, 1 is all the way |
 | `Foot` | `lock` | true or false | true | Whether the foot is held where it touched down; false only puts it on the ground |
 | `Foot` | `contact` | number | 0.12 | Metres over the thing's floor under which the clips have the foot on the ground |
-| `Foot` | `still` | number | 0.6 | Metres a second under which a foot on the ground stands; faster, the clips are dragging it |
-| `Foot` | `hold` | number | 0.3 | Metres the body may leave a held foot behind before it is let go (a turn on the spot, a cut) |
+| `Foot` | `still` | number | 0.6 | Metres a second under which a foot on the ground stands; faster, the clips are dragging it. For feet to stand while the body turns on the spot, more than the turn carries them at: 3.7 at 420 degrees a second, half a metre out |
+| `Foot` | `hold` | number | 0.3 | Metres the body may leave a held foot behind before it is let go (a turn on the spot, a cut). Still held down by the clips, it steps after the body: lifted a quarter of this at most, it stands again where they put it |
 | `Foot` | `ease` | number | 0.15 | How soon a foot let go goes back to where the clips put it: each step it closes the step's share of these seconds of what it is still off by |
 | `Foot` | `drop` | number | 0.3 | Metres the body may be lowered so this foot reaches ground under the floor |
 | `Foot` | `x` | number | 0 | Written by the engine: where the foot is put, across |
@@ -158,6 +158,7 @@ writes made so far; later scripts, tweens, Spin or Follow can still move things.
 | `Foot` | `cz` | number | 0 | Written by the engine: and in depth |
 | `Foot` | `planted` | true or false | false | Written by the engine: whether it is held where it touched down |
 | `Foot` | `seen` | true or false | false | Written by the engine: whether it has been seen a step yet |
+| `Foot` | `stepping` | true or false | false | Written by the engine: whether it is stepping after a body that left it behind |
 | `Acts` | `name` | text | `""` | Which `[acts.NAME]` it plays |
 | `Acts` | `state` | text | `""` | The state it is in, written by the engine; write it to go there at once |
 | `Acts` | `was` | text | `""` | Written by the engine: the state it was in last step |

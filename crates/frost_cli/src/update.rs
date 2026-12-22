@@ -185,6 +185,13 @@ fn updated(place: &Place, ours: &str, check: bool) -> Result<Done, String> {
     if check {
         return Ok(Done::Newer(format!("{said}: `frost update` takes it")));
     }
+    let before = place.before();
+    if before.exists() && !before.join("SHA256SUMS").is_file() {
+        return Err(format!(
+            "E0586: {} is where an update keeps the frost it replaces, and what is there is no Coldwave download: move it away. Nothing was changed.",
+            slashed(&before)
+        ));
+    }
     println!("{said}");
     let work = place.work();
     let done = fetched(place, &newest, &work).and_then(|fetched| switched(place, fetched));
@@ -295,11 +302,22 @@ fn switched(place: &Place, fetched: Fetched) -> Result<Vec<String>, String> {
     for (name, unpacked) in outside {
         let Some(parts) = &place.parts else { continue };
         let at = parts.join(name);
-        let _ = std::fs::remove_dir_all(&at);
-        match std::fs::rename(&unpacked, &at) {
-            Ok(()) => told.push(format!("the part {name} was updated in {}", slashed(&at))),
+        // The old part is moved aside, and is back in its place when the new one cannot be
+        // put there (a folder on another disk).
+        let aside = parts.join(format!(".{name}.before"));
+        let _ = std::fs::remove_dir_all(&aside);
+        let put = std::fs::rename(&at, &aside).and_then(|()| {
+            std::fs::rename(&unpacked, &at).inspect_err(|_| {
+                let _ = std::fs::rename(&aside, &at);
+            })
+        });
+        match put {
+            Ok(()) => {
+                let _ = std::fs::remove_dir_all(&aside);
+                told.push(format!("the part {name} was updated in {}", slashed(&at)));
+            }
             Err(error) => told.push(format!(
-                "the part {name} could not be put in {} ({error}): `frost install {name}` gets it",
+                "the part {name} could not be put in {} ({error}), where the old one still is: `frost install {name}` gets it",
                 slashed(&at)
             )),
         }

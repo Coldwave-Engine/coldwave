@@ -55,7 +55,7 @@ use frost_core::{
 };
 
 /// How many calls there are: what a script compiled ahead of time was compiled against.
-pub(crate) const COUNT: i32 = 93;
+pub(crate) const COUNT: i32 = 95;
 
 /// The typed entries and their routines-table layout; since 3, a script's static fields
 /// cross as their numbers' bits (`Calls.Hand`, [`Calls::given`]), not as text.
@@ -178,6 +178,8 @@ pub(crate) struct Calls {
     pub(crate) order: u32,
     pub(crate) sounds: Vec<SoundRequest>,
     pub(crate) sound_id: u64,
+    /// Whether the game turned its haptics off (`Haptic.On(false)`), one with Luau's.
+    pub(crate) haptics_off: std::rc::Rc<std::cell::Cell<bool>>,
     /// The lists the script that runs keeps, by its kept fields' places (none for a field
     /// that is no list): as the world has them before the step, and as the step left them.
     pub(crate) kept: Vec<Vec<f64>>,
@@ -340,7 +342,7 @@ impl Calls {
     fn hear(&mut self, request: SoundRequest) -> Asked {
         if self.sounds.len() >= MOST_SOUNDS {
             return Err(format!(
-                "more than {MOST_SOUNDS} sounds were asked for in one step. Play a sound when something happens, not on every step"
+                "more than {MOST_SOUNDS} sounds and haptics were asked for in one step. Play one when something happens, not on every step"
             ));
         }
         self.sounds.push(request);

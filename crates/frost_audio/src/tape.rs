@@ -60,6 +60,12 @@ impl Tape {
         }
     }
 
+    /// Lets go of what is written down so far, for whoever only wants to know how loud it
+    /// was: the peak and the moments cut off go on being counted from the tape's start.
+    pub fn forget(&mut self) {
+        self.samples.clear();
+    }
+
     /// The largest sample so far as the mixer summed it (under a limit, as the limiter
     /// left it), where 1 is full scale: what was over that is on the tape, and would be
     /// in a device, cut off at 1.
@@ -123,6 +129,20 @@ mod tests {
             "silence, the blip, its end over the hum"
         );
         assert_eq!(read.samples[4..6], [0.25, 0.25]);
+    }
+
+    #[test]
+    fn a_tape_that_forgets_its_samples_still_says_how_loud_it_was() {
+        let (loud, hum) = (sound(&[24576; 3]), sound(&[8192; 8]));
+        let mut tape = Tape::new([("loud.wav", &loud), ("hum.wav", &hum)].into_iter(), 0.0);
+        for name in ["loud.wav", "loud.wav", "hum.wav"] {
+            tape.play(&SoundRequest::Play { name: name.into(), volume: 1.0, pitch: 1.0, pan: 0.0 });
+        }
+        tape.run(5);
+        tape.forget();
+        tape.run(2);
+        assert_eq!((tape.peak(), tape.clipped()), (1.75, Some((3, 0))));
+        assert_eq!(tape.file().len(), 44 + 2 * 4);
     }
 
     #[test]

@@ -7,7 +7,9 @@ what is kept.
 <!--source-->
 > **Note.** There is no download of the editor yet: you build it from its source
 > ([Install and first launch](install.md)). These pages describe the editor as it is built
-> today; a part that is not finished is marked **coming next**.
+> today; a part that is not finished is marked **coming next**. It has been run on macOS on
+> Apple silicon only: the Windows and Linux keys on these pages are what the source
+> defines, untried.
 <!--/source-->
 <!--no-source-->
 > **Note.** There is no download of the editor yet: it comes with a later release.

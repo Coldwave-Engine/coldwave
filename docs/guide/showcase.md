@@ -1,21 +1,33 @@
 # Showcase
 
-What Coldwave does, shown. **Play in your browser** is a game running live in this page; **Film** is a film, not a game running at full speed, every frame the engine's drawing. Every piece is in Coldwave 0.5 except where its card says **Not in 0.5**.
+What Coldwave does, shown. **Play in your browser** is a game running live in this page; **Film** is a film, not a game running at full speed, every frame the engine's drawing. Every piece is in Coldwave {{facts:engine.version}} except where its card says **Not in {{facts:engine.version}}**.
 
-## Five places
+## Places
 
-Five places made to find out how far the engine's drawing goes. All are films, drawn by Coldwave, frame by frame; some are too heavy to play at full speed. [About the five places](#about-the-five-places).
+Places made for this site, the newest first. Each is a film, drawn by the engine frame by frame, not a game at full speed. [What the engine did in the marsh](#the-marsh-before-sunrise).
 
 @@showcase:places@@
 
-## Large scenes and whole interfaces
+## A model is a text file
+
+A film of three models, each written as text. [How they were made](#made-from-text).
+
+@@showcase:text@@
+
+## Earlier places
+
+Places made to find out how far the engine's drawing goes. All are films, drawn by Coldwave, frame by frame; some are too heavy to play at full speed. [About the earlier places](#about-the-earlier-places).
+
+@@showcase:earlier@@
+
+## Large scenes and a whole interface
 
 The engine draws scenes far larger than a small game, and a whole game front end written
-as interface components. All five are films:
+as interface components. All four are films:
 
 - **Three large scenes**, made for testing renderers: drawn by Coldwave, frame by frame.
-- **Two game front ends** over live scenes: a film of each. They are interface
-  demonstrations, with no game behind either.
+- **A game front end** over a live scene. It is an interface demonstration, with no game
+  behind it.
 
 [About the large scenes](#large-scenes).
 
@@ -24,75 +36,56 @@ as interface components. All five are films:
 ## Every run replays exactly
 
 Give a Coldwave game the same input and it plays out the same way, step for step, on every
-platform Coldwave tests ([see Status](status.md)). A step is one sixtieth of a second of the game. These four show
-what that gives you. Keepfall runs live in this page; the others are what a test printed
-and two films.
+platform Coldwave tests ([see Status](status.md)). A step is one sixtieth of a second of the game. These three show
+what that gives you: what a test printed, Cinder live in this page, and one run of it filmed
+before and after a change.
 
 @@showcase:lead@@
 
-## Films of its own runs
-
-Coldwave is a whole engine, from physics to a city; the four above show what makes it
-different. Each is a film, not a game: a recorded run, drawn by Coldwave, frame by frame.
-
-@@showcase:films@@
-
 ## Everything else
 
-Each group below shows its first row; **Show all** opens the rest. Filter or search to find
-a piece in any group: a filtered view has its own address, so it can be shared.
+A game, the templates to play and pictures of the interface. Filter or search to find a piece
+in any group: a filtered view has its own address, so it can be shared.
 
 @@showcase:filters@@
 
-### More scenes
-
-One thing the engine draws in each: light, shadows, outlines, a flock in C# and a 2D level.
-All are films of recorded runs, drawn by Coldwave, frame by frame.
-
-@@showcase:scenes@@
-
 ### Games made with it
 
-Whole games are made with Coldwave. Two are shown: Caravan, in 3D with its gameplay in C#,
-and Scrap Riot, in 2D, ported from Unity. These are films and pictures from the games'
-own footage; neither game plays in this page.
+Scrap Riot, a whole game in 2D, ported from Unity: two films from its own footage; the game
+does not play in this page. [Caravan](#caravan) is a whole game in 3D with its gameplay in
+C#, and its source is there to read.
 
 @@showcase:games@@
 
 ### Templates you can play here
 
-Finished small games to start yours from. Every one runs live in this page, fetched only
-when you press Play; the galaxy runs live on the C# page.
+Finished small games to start yours from; Cinder, above, is one of them. Each runs live in
+this page, fetched only when you press Play. The last card is no template: a galaxy in C#,
+which runs live on the C# page. [Every template](#games-to-start-from), the two in 3D
+included, is in a table below.
 
 @@showcase:templates@@
 
 ### Interface
 
-What the engine's interface draws: frosted glass, boxes with corners, borders and glows,
-and screens written as interface components. All are pictures, and none is a game.
+What the engine's interface draws: screens written as interface components, and boxes with
+corners, borders and glows. All are pictures, and none is a game.
 
 @@showcase:interface@@
-
-### Before and after
-
-What a change to the engine did: the same picture before it and after it. Drag the line to compare.
-
-@@showcase:compare@@
 
 ## About these pieces
 
 ::: details
 ### Caravan
 You are a hired guard walking a salt-and-silk caravan across one day: off the steppe at
-dawn, through the market town of Sarai-Kum at noon, over the dunes at golden hour and into
-a mountain pass at dusk, where a golem keeps the way. If the camels die, you lose. The game
-is kept in a repository of its own and runs on the engine as it is: its 3D physics and
-character movement, its sky, its models and its interface.
+dawn, through a market town at noon, over the dunes and into a mountain pass at dusk, where a
+golem keeps the way. If the camels die, you lose. [Its source](https://github.com/Coldwave-Engine/caravan)
+is a repository of its own, and the game runs on the engine as it is.
 
 ::: did What the engine did here
 - Its recorded run of {{facts:caravan.run_steps|n}} steps is held to checksum `{{facts:caravan.run_checksum}}` by `frost test` after every change.
 - All its gameplay is C#, {{facts:caravan.cs_files|n}} files run by the engine's .NET host; a desktop export compiles them ahead of time, and a phone export compiles them for the phone with Native AOT.
-- On the web it has not been measured yet. Any C# can be exported for the web with .NET's runtime beside the player; [Fusion](guides/fusion.md), the engine's own C# compiler, which needs no .NET in the game, compiles 789 of Caravan's 832 methods.
+- On the web it has not been measured yet. Any C# can be exported for the web with .NET's runtime beside the player.
 :::
 
 Caravan uses third-party models, music and fonts, each under its licence: see the
@@ -116,21 +109,20 @@ Coldwave, with its gameplay rewritten in Luau.
 :::
 
 ::: details
-### Demos
-The films above are scenes the engine drew frame by frame from a recorded run.
-**Keepfall**, a castle on a sea cliff brought down by a trebuchet, every wall, tower and
-roof a body of the physics, is a game to play in this page, with its code to read
-([docs/examples/keepfall](../examples/keepfall/README.md)). The farm's four films are one
-place, made for this site from free models by Quaternius and Kenney, and Meadow hop is
-drawn from Kenney's pictures ([credits](credits.md)).
+### Made from text
+Three [shape files](../reference/shapes.md) made these models: a lantern (114 lines), a fox
+(469) and a carrier (291), written by Opus 5.6 in Claude Code. The words shown are the files'
+own lines. So a model can live in your project as text: change a line, and the game has the
+new model, bones included. Hair, wear and mist are the film's materials; the ground and the
+dead wood are CC0 scans ([credits](credits.md)).
 :::
 
 ::: details
-### About the five places
+### About the earlier places
 Each is a Coldwave project: a scene, its models, its materials in WGSL and a camera, stepped
 sixty times a second and drawn at every step. They were made with coding agents, Opus 5.5 in
-Claude Code and gpt-6.3-astra in Codex, whose scripts wrote the models and textures of four
-of them from nothing. Sennarow also uses free CC0 models and textures
+Claude Code and gpt-6.3-astra in Codex, whose scripts wrote the models and textures from
+nothing. Sennarow also uses free CC0 models and textures
 ([credits](credits.md)). The scenes are not in the download.
 
 A film frame is the average of eight pictures the engine drew within that sixtieth of a second, as a camera's open shutter gathers it, so small lights do not flicker as the camera flies. Nothing is painted or added.
@@ -143,104 +135,71 @@ other work running on the machine):
 | --- | ---: | ---: |
 | The armada, at the gate | 14 ms | about 70 a second |
 | Last rain at Otheryn, the terrace | 17 ms | about 59 a second |
-| The river of bells, the valley | 171 ms | about 6 a second |
 | Vaura Cut, the crater floor | 56 ms | about 18 a second |
 | Sennarow, the lantern city | 64 ms | about 16 a second |
 :::
 
 ::: details
-### Large scenes
-Three flights through scenes made for testing renderers, far larger than a small game: a
-Paris street of about two and a half million triangles, the bistro inside it, and
-Zero-Day, a machine hall of about six million triangles lit only by its own panels.
+### The marsh before sunrise
+One shot of fourteen seconds along an old causeway, made for this site
+(`docs/site/films/marsh`) and drawn by `frost film`. It is a film, not a game running: a
+picture took about 1.1 seconds to draw on an Apple M4 Max, and is the average of eight the
+engine drew within that sixtieth of a second.
 
-Each uses light bounced off walls and baked once before play, and Zero-Day a floor that
-mirrors what stands on it: both are in Coldwave 0.5, and off in a game that does not ask
-for them. One detail of the Zero-Day film is not in 0.5: the small lights mirrored in the
-floor are drawn out a little upright there, and 0.5 draws them as dots. Every frame is the
-engine's, the opening "Made with Coldwave" splash and the corner credit included. The scenes were
-converted to glTF, with their cameras, light and settings set up for the engine, and are
-not part of the download.
+::: did What the engine did here
+- The mist is the sky's own: fog that lies on the ground, and the air between the eye and a thing made six times as thick (`fog` and `air` of the [Sky](../reference/3d.md)). Four thin sheets drift through it.
+- Still water and wet boards mirror what is in the picture ([reflections on the screen](guides/3d-rendering.md#reflections-on-the-screen)).
+- The reeds, the sedge and the trees are a [scatter](guides/3d-rendering.md#ground) of 1,076 plants, every leaf a bent sheet and not a picture of one, thinner in detail as they stand farther off. One wind moves the reeds and the sedge.
+- Every surface is a [material of the scene's own](guides/3d-rendering.md#your-own-materials): the film of water, the stains and the moss on the boards, the ripples, and a tint for each reed that comes from where it stands.
+- The light round each lantern is such a material too, a soft square that faces the camera. The engine's fog does not take a lamp's light by itself.
+:::
 
-"Amazon Lumberyard Bistro" is by Amazon Lumberyard and "Zero-Day" by Mike Winkelmann
-(Beeple), both from the NVIDIA Open Research Content Archive under CC BY 4.0, with no
-endorsement by their authors, Amazon or NVIDIA ([credits](credits.md)).
+A script models every shape, the heron included (`docs/site/films/marsh/make.py`). The
+surfaces are photographs of real wood, bark, mud and stone, all CC0 ([credits](credits.md)).
 :::
 
 ::: details
-### Interface, physics and the first person
-What the engine in 0.5 draws and does, shown by demonstrations: the work is in 0.5, and
-the [changelog](../../CHANGES.md) says how to use each.
+### Large scenes
+Three flights through scenes made for testing renderers: a Paris street of about two and a
+half million triangles, the bistro inside it, and Zero-Day, a machine hall of about six
+million triangles lit only by its own panels.
+
+Each uses light bounced off walls and baked once before play, and Zero-Day a floor that
+mirrors what stands on it: both are in Coldwave {{facts:engine.version}}, and off in a game that does not ask
+for them. One detail of the Zero-Day film is not: the small lights mirrored in its floor are
+drawn out a little upright, where {{facts:engine.version}} draws dots. Every frame is the engine's, its
+corner credit and the opening splash included. The scenes were converted to glTF and lit for
+the engine, and are not in the download.
+
+Each scene's credit is on its card and on the [credits](credits.md) page.
+:::
+
+::: details
+### Interface demonstrations
+What these demonstrations show is in {{facts:engine.version}}; the [changelog](../../CHANGES.md) says how to
+use each.
 
 #### Depot Nine
 
 An interface demonstration: there is no Depot Nine game, and its files are not in the
 download. It is the front end of a polar survey game, made to see how far the engine's
-interface goes: screens written as interface components, a title screen, a
-logbook, a sledge manifest, a HUD for the march, a pause screen and settings, drawn over
-a live scene of snow, an aurora and a lit station, with a sound for each press. Its
-letters are IBM Plex Sans and Barlow Condensed, under the SIL Open Font License.
+interface goes: a title screen, a logbook, a sledge manifest, a HUD, a pause screen and
+settings, written as components over a live scene, with a sound for each press.
 
-#### Solwarden
+#### The box look
 
-An interface demonstration too: there is no Solwarden game, and its files are not in the
-download. It is the launcher of a space
-game, with news cards, patch notes, its settings and an update that downloads, is checked
-and plays, over a ringed planet the engine draws, with the sounds of each press. Its
-letters are IBM Plex Sans and Barlow Condensed.
-
-#### Kestle
-
-A demonstration made with the engine, not a product: a small robot that sorts six objects
-in a yard by real physics. It is 15 bodies on hinges and sliders with motors, driven by
-its script, and its two fingers hold what they pick up by friction alone, with no weld.
-
-Every run replays to the same checksum, a 16-digit fingerprint of the whole game's
-state: its recorded run of 12,400 steps is held to one. From one saved moment of that
-run, 64 grip forces are tried. Its game is `fixtures/kestle` in the engine's source.
-Its letters are IBM Plex Sans, under the SIL Open Font License.
-
-#### Flint's front end
-
-Flint's title, pause, score and HUD screens, written again as interface components, the
-way a web page's interface is written, and turned into the engine's own interface when
-the game is built (`fixtures/flinthud` in the engine's source). The Flint template keeps
-its earlier screens.
-
-#### Frosted glass and the box look
-
-Panels that blur what is behind them, so their words stay readable over a moving scene;
-and boxes with rounded corners, borders, soft shadows, glows and gradients, set on any
-panel or button. The before and after pictures are the same screens drawn with the box
-look and without it. Their letters are Fraunces, under the SIL Open Font License.
-
-#### The held pistol
-
-In first person, the hands and the pistol are drawn over the world with a field of view of
-their own: they no longer sink into a wall the player stands against, and they keep
-their shape on a wide screen. The pistol is Service Pistol by Mateusz Sadek, from Poly
-Haven, and the arms are cut from Quaternius's mannequin, both CC0.
-
-#### Smoother edges
-
-A 3D game that asks for four samples a pixel (`[render] msaa = 4`) draws the edge of a
-cut-out leaf or a model's outline without steps. The pictures are four times their size,
-before on the left of the line and after on the right.
-
-#### The mannequin
-
-A character that runs, jumps, crouches, aims and falls on animations made for another
-skeleton, fitted to it as the game loads (`[poses]` with `from`, and `[rigs]`): its body and
-its animations from Quaternius's Universal Animation Library (CC0), holding Service
-Pistol (Poly Haven, CC0). A demonstration: its game is not in the download.
+Boxes with rounded corners, borders, soft shadows, glows and gradients, set on any panel or
+button. The pictures are the same screens without the box look and with it.
 :::
 
 ::: details
 ### Games to start from
 Each template is a finished small game: `frost new mygame --template NAME` copies one for
-you to change, and `frost new --list` names them all. Each is a card above, played in this page as the engine exports it for the web: nothing is
-downloaded until you press its Play.
-[A first-person game, from its template](walk/first-person.md) walks through Flint.
+you to change, and `frost new --list` names them all. Those in 2D are played above, in this
+page, as the engine exports them. An export plays the run its template was recorded with:
+Cinder's comes to the checksum `{{facts:templates.platformer.test.checksum}}` on the desktop and in both of the
+browser's players, WebGPU and WebGL2 (`frost test --exported web`).
+[A first-person game, from its template](walk/first-person.md) walks through Flint and plays it.
 
 | Template | What it is | What it shows you | Recorded run | Web download, gzip |
 | --- | --- | --- | --- | --- |
@@ -256,6 +215,11 @@ downloaded until you press its Play.
 
 Every template comes with a recorded run, so `frost test` tells you at once whether a
 change altered how it plays. Each exports to iPhone and Android with one command,
-`frost export ios` or `frost export android` (with Xcode or the Android SDK). The runs and sizes are measured from `frost` {{facts:engine.version}}
-{{facts:engine.revision}}, on {{facts:measured}}.
+`frost export ios` or `frost export android` (with Xcode or the Android SDK). Runs and sizes:
+`frost` {{facts:engine.version}} {{facts:engine.revision}}, {{facts:measured}}.
+
+**Keepfall** is no template but an example in 3D, with its code to read: a castle on a sea
+cliff brought down by a trebuchet, every wall, tower and roof a body of the physics
+([docs/examples/keepfall](../examples/keepfall/README.md)). Its models and sounds are free
+ones ([credits](credits.md)).
 :::

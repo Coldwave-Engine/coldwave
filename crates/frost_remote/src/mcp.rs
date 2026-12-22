@@ -24,10 +24,11 @@ const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 const LIST_TTL_MS: u64 = 3_600_000;
 const INSTRUCTIONS: &str = "A running Coldwave game. To play input and read what came of it, one \
 game_try {inputs, read} (60 steps are a second); to see it, frame_capture. To change the game and prove it in one \
-call, change_prove {says, edits, expect}: it plays the edits beside the game and names the next call. reference_read \
-gives the core and index, a page, a call, or protocol.COMMAND for a tool's whole contract. tools_more {group} lists \
-more: game (step, seek), input, world (series), blame, change (test), copy, profile. Each tool's annotations say \
-whether it writes; project and landing commands write files, and script_reload runs supplied code.";
+call, change_prove {says, edits, expect}: it plays the edits beside the game and names the next call. To learn whether \
+the game can still be won, game_playtest: its pilot plays it from the start. reference_read gives the core and index, \
+a page, a call, or protocol.COMMAND for a tool's whole contract. tools_more {group} lists more: game (step, seek), \
+input, world (series), blame, change (test), copy, profile. Each tool's annotations say whether it writes; project \
+and landing commands write files, and script_reload runs supplied code.";
 
 /// What MCP's tools act on: the session in this process, or one this process joined.
 /// Everything else an MCP answer holds is the catalogue's, the same either way.

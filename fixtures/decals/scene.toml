@@ -1,0 +1,61 @@
+# A floor with a ramp, three steps, a rock and a pillar, and four marks on them.
+
+[eye]
+Transform = { x = 0, y = 4.6, z = 6.2, turn = { x = -40 } }
+Camera = { fov = 55 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = -60, x = -45 } }
+Light = { kind = "sun", energy = 0.9, shadows = true, range = 14 }
+
+[floor]
+Transform = { sx = 16, sz = 12 }
+Mesh = { file = "plane", tint = 0x596068 }
+
+[ramp]
+Transform = { x = -2.6, y = 0.25, z = -0.6, sx = 2.6, sy = 0.2, sz = 1.8, turn = { z = -14 } }
+Mesh = { file = "box", tint = 0x6a7078 }
+
+[step1]
+Transform = { x = 1.9, y = 0.125, z = -0.6, sx = 0.7, sy = 0.25, sz = 1.8 }
+Mesh = { file = "box", tint = 0x6a7078 }
+
+[step2]
+Transform = { x = 2.6, y = 0.25, z = -0.6, sx = 0.7, sy = 0.5, sz = 1.8 }
+Mesh = { file = "box", tint = 0x6a7078 }
+
+[step3]
+Transform = { x = 3.5, y = 0.375, z = -0.6, sx = 1.1, sy = 0.75, sz = 1.8 }
+Mesh = { file = "box", tint = 0x6a7078 }
+
+[rock]
+Transform = { x = 1.5, y = 0.1, z = 2.1, sx = 1.1, sy = 0.8, sz = 1.1 }
+Mesh = { file = "sphere", tint = 0x70685e }
+
+[pillar]
+Transform = { x = -3.3, y = 1, z = 2.2, sx = 0.4, sy = 2, sz = 0.4 }
+Mesh = { file = "box", tint = 0x80786c }
+
+# Chevrons running along x over the ramp, the floor and the steps: nine laid along it,
+# moved along by `scroll`, adding their light.
+[path]
+Transform = { x = 0, y = 0.4, z = -0.6 }
+Decal = { w = 9, h = 0.9, reach = 0.8, image = "art/chevron.png", repeat = 9, scroll = 1.5, color = 0xffa030, add = 1, glow = 2.5, soft = 0.1 }
+
+# A ring from the engine's effect sheet, opened by the script, over the floor and the rock.
+[ring]
+Transform = { x = 0.9, y = 0.2, z = 2.2 }
+Decal = { w = 1, h = 1, reach = 0.7, image = "effects", frame = "ring", color = 0xff3018, add = 1, glow = 3 }
+
+# A dark mark that covers the floor, half of it in the pillar's shadow.
+[stain]
+Transform = { x = -2.2, z = 2.4 }
+Decal = { w = 1.8, h = 1.4, reach = 0.3, color = 0x180c08, alpha = 0.8, soft = 0.7 }
+
+# One arrow turned a sixth of a turn, covering, on the floor in the light.
+[arrow]
+Transform = { x = -0.2, y = 0.1, z = 0.8, turn = { y = 60 } }
+Decal = { w = 1.2, h = 1.2, reach = 0.6, image = "art/chevron.png", color = 0xe8f0ff }

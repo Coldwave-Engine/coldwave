@@ -192,6 +192,11 @@ fn a_saved_effect_and_frame_graph_are_taken_in_place() {
     edit(&project, "steps = 40", "steps = 41");
     assert_eq!(last_taken(&mut server)["what"], "swapped");
     assert_eq!(stands(&mut server), before);
+    // Nor is what a play of it is (`[playtest]`).
+    let table = "[playtest]\nwin = { state = \"won\", value = true }\n[window]\n";
+    edit(&project, "[window]\n", table);
+    assert_eq!(last_taken(&mut server)["what"], "swapped");
+    assert_eq!(stands(&mut server), before);
     // Anything else of the project's loads the game again.
     edit(&project, "size = [320, 180]", "size = [320, 200]");
     assert_eq!(last_taken(&mut server)["what"], "restarted");
@@ -234,6 +239,62 @@ fn a_saved_model_and_its_picture_are_drawn_anew_and_the_game_goes_on() {
     assert_eq!(last_taken(&mut server)["what"], "refused");
     assert_eq!(stands(&mut server), before);
     let _ = fs::remove_dir_all(&folder);
+}
+
+/// `fixtures/finer`'s pictures come by level, each only as fine as a view reads it: one
+/// saved is drawn at once as a game loaded from the saved files draws it, whether it comes
+/// by level then or whole, and no other picture is read again for it.
+#[test]
+fn a_saved_picture_that_comes_by_level_is_drawn_as_a_fresh_game_draws_it() {
+    let test = "finer";
+    let walked = |server: &mut Server| drop(result(server, "game.step", json!({"steps": 33})));
+    let loads = |server: &mut Server| {
+        let read = result(server, "stream.read", json!({}));
+        read["view"]["by_kind"]["picture"]["levels_loaded"].as_u64().unwrap()
+    };
+    for drawn_before in [true, false] {
+        let (folder, mut server) = served("finer", test);
+        // Room for one of its pictures whole.
+        edit(&folder.join("game.toml"), "device = \"3MiB\"", "device = \"8MiB\"");
+        assert_eq!(last_taken(&mut server)["what"], "restarted");
+        walked(&mut server);
+        if drawn_before && picture(&mut server, test).is_none() {
+            return;
+        }
+        let before = stands(&mut server);
+        let large = fs::read(folder.join("art/stripes.png")).unwrap();
+        let model = fs::read_to_string(folder.join("art/stripes.gltf")).unwrap();
+        let covering = model.replace(
+            "\"name\": \"stripes\"",
+            "\"name\": \"stripes\", \"alphaMode\": \"MASK\", \"extras\": {\"coverage\": true}",
+        );
+        assert_ne!(covering, model);
+        // The board's picture turned over; one so small that it is whole; the first again;
+        // and that one whole, for its levels to keep its cover.
+        let saves = [
+            ("art/stripes.png", inverted(&large)),
+            ("art/stripes.png", frost_assets::image::encode(64, 64, &[200, 40, 40, 255].repeat(64 * 64))),
+            ("art/stripes.png", large),
+            ("art/stripes.gltf", covering.into_bytes()),
+        ];
+        for (at, (name, bytes)) in saves.into_iter().enumerate() {
+            let had = loads(&mut server);
+            save(&folder.join(name), bytes);
+            ask_for(&mut server, name);
+            let taken = last_taken(&mut server);
+            assert_eq!((taken["file"].as_str(), taken["what"].as_str()), (Some(name), Some("swapped")));
+            assert_eq!(stands(&mut server), before);
+            let Some(now) = picture(&mut server, test) else { return };
+            let fresh = Session::load(&folder.join("game.toml")).unwrap();
+            let mut fresh = Server::new(fresh, Dialect::Protocol, Trust::Write);
+            walked(&mut fresh);
+            let said = format!("save {at}, drawn before it: {drawn_before}");
+            assert!(picture(&mut fresh, test).unwrap() == now, "{said}: a fresh game draws another");
+            let came = loads(&mut server) - had;
+            assert!(came <= 11 || (at == 0 && !drawn_before), "{said}: {came} levels came for one picture");
+        }
+        let _ = fs::remove_dir_all(&folder);
+    }
 }
 
 #[test]

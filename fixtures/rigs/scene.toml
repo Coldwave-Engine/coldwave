@@ -1,0 +1,77 @@
+# Three people and two animals side by side, facing +x, walk and then run across a floor,
+# seen from the side. Behind them three people stand and strike, over and over.
+
+include = ["feet.toml"]
+
+[camera]
+Transform = { x = 3.2, y = 7.6, z = 11.5, turn = { x = -33 } }
+Camera = { fov = 34 }
+
+[sky]
+Sky = { time = 15.0, turn = -30 }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.3 }
+
+[sun]
+Transform = { turn = { y = -50, x = -35 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 14 }
+
+[floor]
+Transform = { x = 20, y = -0.05, z = 0, sx = 80, sy = 0.1, sz = 14 }
+Mesh = { file = "box", tint = 0x6f7a70 }
+
+[mover]
+Transform = { x = -0.2, z = 3.2, turn = { y = 90 } }
+Mesh = { file = "art/mover.gltf" }
+Pose = {}
+Gait = {}
+Acts = { name = "person" }
+Slide = {}
+
+[tall]
+Transform = { x = -1.8, z = 1.6, turn = { y = 90 } }
+Mesh = { file = "art/tall.gltf" }
+Pose = {}
+Gait = {}
+Acts = { name = "person" }
+Slide = {}
+
+[stout]
+Transform = { x = -0.4, z = 0, turn = { y = 90 } }
+Mesh = { file = "art/stout.gltf" }
+Pose = {}
+Gait = {}
+Acts = { name = "person" }
+Slide = {}
+
+[dog]
+Transform = { x = 2.8, z = -1.6, turn = { y = 90 } }
+Mesh = { file = "art/dog.gltf" }
+Pose = {}
+Gait = {}
+Acts = { name = "animal" }
+Slide = {}
+
+[pony]
+Transform = { x = -1.4, z = -3.4, turn = { y = 90 } }
+Mesh = { file = "art/pony.gltf" }
+Pose = {}
+Gait = {}
+Acts = { name = "animal" }
+Slide = {}
+
+[mover_strikes]
+Transform = { x = 1.4, z = -5.6, turn = { y = 30 } }
+Mesh = { file = "art/mover.gltf" }
+Pose = { clip = "strike" }
+
+[tall_strikes]
+Transform = { x = 3.4, z = -5.6, turn = { y = 30 } }
+Mesh = { file = "art/tall.gltf" }
+Pose = { clip = "strike" }
+
+[stout_strikes]
+Transform = { x = 5.4, z = -5.6, turn = { y = 30 } }
+Mesh = { file = "art/stout.gltf" }
+Pose = { clip = "strike" }

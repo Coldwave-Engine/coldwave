@@ -72,7 +72,7 @@ actors = 3
 # false a boolean, "" a string. For f64/u32 see Numbers; wrappers also fit `value`. `{ color = 0xRRGGBB }` is a whole number that an
 # editor shows as a colour. `{ entity = "" }` is a string that names an entity: an editor picks one, and `frost check` warns of a scene where it names none (W0436). `{ value = 0.5, min = 0, max = 1, step = 0.1 }` is a number with the
 # range it is meant to stay in (`step` is optional): an editor makes it a slider and
-# `frost check` warns of a scene that leaves it (W0427); a script may write any value. The engine declares its own (`Transform`, `Sprite` and the rest of this page).
+# `frost check` warns of a scene that leaves it (W0427); a script may write any value. The engine declares its own (`Transform`, `Sprite` and the rest of this page); a scene's word that is none of a field's (`Mesh.blend = "alpha"`) is `W0428`.
 # An editor shows the `#` lines above a component, or a field under
 # `[components.Player]`; nothing checks them.
 [components]
@@ -137,6 +137,12 @@ triangles = [0, 1, 2]
 # 0 changes level at once) both levels are drawn, each through a screen door that keeps
 # its share of the pixels; shadows and ambient occlusion draw both whole. Nothing farther than `far` metres from the eye is drawn, nor its shadow, nor what
 # it holds (0, or left out: no cut), each faded out through the door over the last tenth.
+# `shadows` true: each of the sun's shadow maps draws a scatter's models at the level their
+# height as a part of that map's asks for, by `sizes`, in place of the picture's level. A
+# tree beside the eye is then its lowest level in a far cascade, whose pixels are metres
+# wide, and a sun's shadows over a forest cost a fraction of their triangles, for more
+# draws on the processor: for a game the card bounds. A shadow's edge is that level's
+# (left out or false: the picture's level in every map).
 # A rigged level must have its model's joints (E0491); `frost check` says (W0462) of a level
 # painted with other materials than its model.
 [lods]
@@ -237,5 +243,11 @@ load = 1                          # square radius in cells, default 1
 drop = 2                          # hysteresis radius, >= load, default 2
 followers = ["hero"]              # union; omitted/empty: lowest placed Camera
 budget = 256                      # things entered per step, default 256
+reach = 600                       # view ring: units from the eye within which a model's picture is as fine as the frame reads it; "all": however far
+keep = 1.25                       # view ring: a picture keeps its levels out to keep x reach, 1 to 60, default 1.25
+ahead = 2.0                       # view ring: seconds along the eye's flight that are asked for before it is there, default 2
+memory = "512MiB"                 # view ring: most bytes of pictures decoded and waiting for the graphics device; a whole number, text with a unit, or "all"
+device = "768MiB"                 # view ring: most bytes of model pictures on the graphics device; a whole number, text with a unit, or "all"
+first = "floor"                   # view ring: the first frame waits for each picture's small levels, or with "whole" for its whole view
 ```
 

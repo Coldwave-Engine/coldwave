@@ -1,0 +1,209 @@
+# A fox, 0.4 m at the shoulder, facing +z: a body of blended solids, a head with a snout,
+# ears, eyes and a nose, four legs and a brush, on a skeleton whose joints say what they
+# are by the names a four-legged body's rig files know (fox.rig.toml gives it a dog's clips).
+detail = 0.008
+triangles = 4000
+
+[bone.Rump]
+at = [0, 0.40, -0.22]
+[bone.Chest]
+at = [0, 0.41, 0.16]
+parent = "Rump"
+[bone.Neck]
+at = [0, 0.47, 0.24]
+parent = "Chest"
+[bone.Head]
+at = [0, 0.58, 0.34]
+parent = "Neck"
+[bone."Tail.01"]
+at = [0, 0.42, -0.31]
+parent = "Rump"
+[bone."Tail.02"]
+at = [0, 0.45, -0.50]
+parent = "Tail.01"
+[bone."HindLeg.01.L"]
+at = [0.085, 0.36, -0.20]
+parent = "Rump"
+mirror = "x"
+[bone."HindLeg.02.L"]
+at = [0.085, 0.20, -0.22]
+parent = "HindLeg.01.L"
+mirror = "x"
+[bone."HindLeg.03.L"]
+at = [0.085, 0.04, -0.23]
+parent = "HindLeg.02.L"
+mirror = "x"
+[bone."FrontLeg.01.L"]
+at = [0.09, 0.36, 0.17]
+parent = "Chest"
+mirror = "x"
+[bone."FrontLeg.02.L"]
+at = [0.09, 0.20, 0.17]
+parent = "FrontLeg.01.L"
+mirror = "x"
+[bone."FrontLeg.03.L"]
+at = [0.09, 0.04, 0.17]
+parent = "FrontLeg.02.L"
+mirror = "x"
+
+[socket.mouth]
+at = [0, 0.56, 0.52]
+bone = "Head"
+
+# The body: a rump, a barrel and a deeper chest, run together.
+[part.rump]
+sphere = [0.10, 0.11, 0.14]
+at = [0, 0.39, -0.19]
+color = 0xd9712b
+bone = "Rump"
+
+[part.barrel]
+capsule = [0.092, 0.40]
+at = [0, 0.39, -0.02]
+turn = [90, 0, 0]
+blend = 0.05
+color = 0xd9712b
+bone = "Rump"
+
+[part.chest]
+sphere = [0.105, 0.125, 0.14]
+at = [0, 0.395, 0.15]
+blend = 0.05
+color = 0xd9712b
+bone = "Chest"
+
+[part.bib]
+sphere = [0.075, 0.10, 0.06]
+at = [0, 0.36, 0.25]
+blend = 0.04
+color = 0xf3e6d0
+bone = "Chest"
+
+[part.neck]
+capsule = [0.06, 0.22]
+at = [0, 0.50, 0.27]
+turn = [40, 0, 0]
+blend = 0.05
+color = 0xd9712b
+bone = "Neck"
+
+# The head: a skull, a snout that narrows to a nose, cheeks, ears and eyes.
+[part.skull]
+sphere = [0.078, 0.07, 0.085]
+at = [0, 0.60, 0.36]
+blend = 0.03
+color = 0xd9712b
+bone = "Head"
+
+[part.cheek]
+sphere = [0.045, 0.035, 0.04]
+at = [0.05, 0.575, 0.385]
+mirror = "x"
+blend = 0.03
+color = 0xf3e6d0
+bone = "Head"
+
+[part.snout]
+cone = [0.042, 0.02, 0.13]
+at = [0, 0.578, 0.455]
+turn = [90, 0, 0]
+round = 0.01
+blend = 0.03
+color = 0xf3e6d0
+bone = "Head"
+
+[part.nose]
+sphere = 0.017
+at = [0, 0.584, 0.522]
+color = 0x1c1a1a
+bone = "Head"
+
+[part.eye]
+sphere = 0.013
+at = [0.045, 0.625, 0.418]
+mirror = "x"
+color = 0x1c1a1a
+bone = "Head"
+
+[part.ear]
+cone = [0.04, 0.004, 0.12]
+at = [0.05, 0.695, 0.335]
+turn = [-8, 0, -14]
+mirror = "x"
+blend = 0.012
+color = 0xd9712b
+bone = "Head"
+
+[part.ear_tip]
+cone = [0.022, 0.003, 0.06]
+at = [0.0575, 0.725, 0.331]
+turn = [-8, 0, -14]
+mirror = "x"
+blend = 0.006
+color = 0x2a2220
+bone = "Head"
+
+# The legs: a shoulder or a haunch, a dark shin, a paw.
+[part.shoulder]
+capsule = [0.042, 0.22]
+at = [0.09, 0.29, 0.17]
+mirror = "x"
+blend = 0.04
+color = 0xd9712b
+bone = "FrontLeg.01.L"
+
+[part.foreleg]
+capsule = [0.03, 0.20]
+at = [0.09, 0.13, 0.17]
+mirror = "x"
+blend = 0.025
+color = 0x2a2220
+bone = "FrontLeg.02.L"
+
+[part.forepaw]
+sphere = [0.034, 0.024, 0.048]
+at = [0.09, 0.024, 0.185]
+mirror = "x"
+blend = 0.015
+color = 0x2a2220
+bone = "FrontLeg.03.L"
+
+[part.haunch]
+sphere = [0.058, 0.105, 0.085]
+at = [0.085, 0.30, -0.19]
+mirror = "x"
+blend = 0.04
+color = 0xd9712b
+bone = "HindLeg.01.L"
+
+[part.shin]
+capsule = [0.03, 0.20]
+at = [0.085, 0.13, -0.225]
+turn = [-8, 0, 0]
+mirror = "x"
+blend = 0.025
+color = 0x2a2220
+bone = "HindLeg.02.L"
+
+[part.hindpaw]
+sphere = [0.034, 0.024, 0.048]
+at = [0.085, 0.024, -0.215]
+mirror = "x"
+blend = 0.015
+color = 0x2a2220
+bone = "HindLeg.03.L"
+
+# The brush: it swells to its middle and ends in a pale tip.
+[part.tail]
+tube = [[0, 0.42, -0.30], [0, 0.47, -0.42], [0, 0.47, -0.54], [0, 0.43, -0.64]]
+radius = [0.035, 0.07]
+blend = 0.03
+color = 0xd9712b
+bone = "Tail.01"
+
+[part.tail_tip]
+sphere = [0.055, 0.055, 0.08]
+at = [0, 0.40, -0.69]
+blend = 0.04
+color = 0xf3e6d0
+bone = "Tail.02"

@@ -2,7 +2,7 @@
 //! mirror and screen-space reflections, and whether it draws a mirror ([`Lit`]).
 
 #[cfg(feature = "mirror")]
-use super::{Format, Graph, PassSpec, PipelineKind, Work, GROUND, GROUND_PLAIN, OCCLUSION};
+use super::{Format, Graph, MaterialSpec, PassSpec, PipelineKind, Work, GROUND, GROUND_PLAIN, OCCLUSION};
 
 /// What a pipeline of lit meshes reads besides the frame's light, and what it is drawn for:
 /// in a program with a flat mirror (the `mirror` feature), whether it reads ambient
@@ -30,6 +30,20 @@ impl Lit {
     /// picture, or both: `stage::Owned`) in the place of a material's own pictures.
     pub(crate) const fn reflects(&self) -> bool {
         self.mirror || self.ssr
+    }
+
+    /// What the pipeline of material `number` is drawn with in a pass drawn with this: the
+    /// same, but one with pictures of its own (`stage::own_row`: a material's, a painted
+    /// ground's layers, its grass) reads no reflections, which the pass binds where those
+    /// go (group 3): WebGL2 gives a draw sixteen pictures, and the lit pass's groups hold
+    /// fourteen with baked light (`gfx/slots.rs`). Whoever names such a pipeline's kind
+    /// asks here: the graph that makes it, the runner that finds it, a painted ground's
+    /// twins.
+    pub(crate) fn of(self, number: u32, materials: &[MaterialSpec]) -> Self {
+        match crate::stage::own_row(number, materials) {
+            Some(_) => Self { mirror: false, ssr: false, ..self },
+            None => self,
+        }
     }
 }
 
@@ -69,14 +83,10 @@ impl Graph {
             ssr: self.raster.ssr && pass.work == Work::Meshes,
         };
         let depth = pass.depth.is_some();
-        // Each material's pipeline beside the plain one. A material with pictures of its
-        // own binds them where the reflections are bound (group 3), so it reads none: WebGL2
-        // gives a draw sixteen pictures, and the lit pass's groups hold fourteen with baked
-        // light (`gfx/slots.rs`).
-        for (material, spec) in (1..).zip(&self.materials) {
-            let plain = spec.pictures.is_empty();
-            let (mirror, ssr) = (lit.mirror && plain, lit.ssr && plain);
-            pipeline_of(PipelineKind::Meshes(written, depth, material, Lit { mirror, ssr, ..lit }));
+        // Each material's pipeline beside the plain one: one with pictures of its own reads
+        // no reflections (`Lit::of`).
+        for material in 1..=self.materials.len() as u32 {
+            pipeline_of(PipelineKind::Meshes(written, depth, material, lit.of(material, &self.materials)));
         }
         // And a ground's, in its picture layers, and one in its colour.
         pipeline_of(PipelineKind::Meshes(written, depth, GROUND, lit));

@@ -1,0 +1,15 @@
+# Twelve seconds of the film, to go round on a page: the lantern is lit; the fox gets its
+# colours, then its bones, and walks off. The cuts lie in cameras.toml's.
+[camera.play]
+game = true
+
+[[cut]]
+camera = "play"
+steps = [238, 398]
+
+[[cut]]
+camera = "play"
+steps = [612, 1172]
+
+[sound]
+game = 0

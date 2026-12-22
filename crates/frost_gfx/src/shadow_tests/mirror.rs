@@ -99,3 +99,64 @@ fn with_a_mirror_the_lit_pass_reads_it_but_through_a_material_s_own_pictures() {
     assert!(device.recorded.iter().any(|pass| pass.name == "mirrored"));
     let _ = Lit::default();
 }
+
+/// What has pictures of its own is drawn by its own pipeline in every lit pass, whatever the
+/// pass reflects: a material's part, a painted ground's tiles and its grass, beside a flat
+/// mirror, `ssr` or both, in the frame's pass and in the mirror's. Such a pipeline binds its
+/// pictures where a pass binds what it reflects and so reads none (`Lit::of`); named without
+/// that rule it was not the one the graph made, and a ground's pipeline drew the part: a
+/// material's not at all, a painted ground in its weights read for pictures and its tints
+/// for a glow.
+#[test]
+fn what_has_pictures_of_its_own_is_drawn_by_its_own_pipeline_whatever_the_pass_reflects() {
+    use crate::stage::{GRASS, PAINTED};
+    for (mirror, ssr) in [(true, false), (false, true), (true, true)] {
+        let mut graph = Graph::implicit_3d();
+        graph.materials.push(MaterialSpec { name: "plain".into(), ..MaterialSpec::default() });
+        graph.materials.push(MaterialSpec {
+            name: "sea".into(),
+            pictures: vec!["foam.png".into()],
+            ..MaterialSpec::default()
+        });
+        if mirror {
+            graph = graph.mirrored(0.0, vec!["floor".into()], Size::Divided(2));
+        }
+        if ssr {
+            graph.raster.ssr = true;
+            graph = graph.steadied(1.0);
+        }
+        let mut device = Recorder::default();
+        let mut runner = Runner::new(&mut device, graph.compile().unwrap()).unwrap();
+        let draws =
+            [0, 1, 2, PAINTED, GRASS].map(|material| MeshDraw { material, ..super::bindings::mesh() });
+        let bounds = [[0., 0., 0.5, 0.1]; 5];
+        let batch = Batch {
+            meshes: &draws,
+            bounds: &bounds,
+            ..Batch::new(Color::rgb(0), Camera::pixels(64., 64.), &[])
+        };
+        runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
+        for (pass, reflects) in [("meshes", true)].into_iter().chain(mirror.then_some(("mirrored", false))) {
+            let recorded = device.recorded.iter().find(|recorded| recorded.name == pass).unwrap();
+            // Each pipeline the pass drew with: its material, and whether it reads reflections.
+            let mut drew: Vec<(u32, bool)> = recorded
+                .commands
+                .iter()
+                .filter_map(|command| match command {
+                    Command::Pipeline(id) => device.modes.iter().find(|(made, ..)| made == id),
+                    _ => None,
+                })
+                .filter_map(|(_, kind, _)| match kind {
+                    PipelineKind::Meshes(_, _, material, lit) => Some((*material, lit.reflects())),
+                    _ => None,
+                })
+                .collect();
+            drew.sort_unstable();
+            assert_eq!(
+                drew,
+                [(0, reflects), (1, reflects), (2, false), (GRASS, false), (PAINTED, false)],
+                "the {pass} pass of a game with a mirror ({mirror}) and ssr ({ssr})"
+            );
+        }
+    }
+}

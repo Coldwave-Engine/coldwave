@@ -55,7 +55,9 @@ impl Runner {
         let mut calls = 0;
         for (at, square) in squares.iter().enumerate() {
             let Some(square) = square.filter(|_| redrawn[at]) else { continue };
-            placed.select(device, batch, 17 + which as u32, square.shadow.clip, false);
+            // The sun's cascades past the nearest each have a bit of their own, after the spot's.
+            let bit = if which == 0 && at > 0 { 18 + at as u32 } else { 17 + which as u32 };
+            placed.select(device, batch, bit, square.shadow.clip, false);
             let shadows = placed.shadows[which].as_mut()?;
             let cast = match (at, shadows.buffer) {
                 (0, None) => shadows.cast,

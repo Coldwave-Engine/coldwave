@@ -28,9 +28,9 @@ fn sky_view_uv(d:vec3<f32>)->vec2<f32> {
     let y=sqrt(abs(d.y)*flat)*select(1.0,-1.0,d.y<0.0);
     return sky_uv(vec3<f32>(d.x,y,d.z));
 }
-// A pictured sky is seen from its own finer square, under the atlas from row 192 where
+// `spread` is the radians the fragment spans. A pictured sky is seen from its own finer square, under the atlas from row 192 where
 // the atlas is taller than that (`SkyData::picture_rect`); its light is from the 64.
-fn sky_radiance(dir: vec3<f32>) -> vec3<f32> {
+fn sky_radiance(dir: vec3<f32>, spread: f32) -> vec3<f32> {
     let tall = u32(view.atlas.y);
     var seen = vec4<u32>(0u, 0u, 64u, 64u);
     if tall > 192u {
@@ -40,7 +40,7 @@ fn sky_radiance(dir: vec3<f32>) -> vec3<f32> {
     let old=sky_sample(vec4<u32>(64u,0u,64u,64u),sky_view_uv(dir));
     let base=old*(1.0-view.atmosphere.w)+sky*view.atmosphere.w;
     if view.weather[0].w<0.5 {return base;}
-    return weather_clouds(dir,base+weather_night(dir)+sky_celestial(dir));
+    return weather_clouds(dir,base+weather_night(dir)+sky_celestial(dir),spread);
 }
 // The air's own light along `dir`: the tables and, with weather, the twilight's and the
 // night's glow; no cloud, star or disc. What the air between the eye and a surface

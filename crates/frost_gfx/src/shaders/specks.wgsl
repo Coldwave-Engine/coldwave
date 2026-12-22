@@ -13,7 +13,9 @@
 // surface behind it ([`met`]). Its light is its colour's times `glow` (`emission.x`, 1 for
 // one that sets none), and with `look.x` 0 or above its picture is an effect sheet
 // ([`effect`]). With `own.z` 2 more (`Emitter.face = "ground"`) it lies on the surface
-// behind each of its pixels ([`lying`]).
+// behind each of its pixels ([`lying`]), and with 4 or 5 there it is a decal ([`decal`]). A
+// ribbon's corner (`emission.w` 1) says how much of
+// it is left there, in its second uv's first number.
 @fragment
 fn speck_fragment(corner: Corner) -> @location(0) vec4<f32> {
     // Read in uniform control flow, as a sample that takes its level from its neighbours
@@ -21,6 +23,11 @@ fn speck_fragment(corner: Corner) -> @location(0) vec4<f32> {
     let painted = paint_uv(corner.uv);
     var sampled = textureSample(base_picture, paint_sampler, painted);
     let across = vec4<f32>(dpdx(painted), dpdy(painted));
+    let beside = dpdx(corner.world);
+    let below = dpdy(corner.world);
+    if corner.own.z > 3.5 {
+        return decal(corner, beside, below);
+    }
     let lies = corner.own.z > 1.5;
     var ground = vec3<f32>(0.0, 0.0, 1.0);
     if lies {
@@ -60,7 +67,8 @@ fn speck_fragment(corner: Corner) -> @location(0) vec4<f32> {
     if corner.look.x >= 0.0 {
         return effect(corner, select(sampled, made(own_uv), plain), edge * met(corner));
     }
-    let left = corner.look.w * picture.a * edge * met(corner);
+    let here = select(1.0, corner.uv2.x, corner.emission.w > 0.5);
+    let left = corner.look.w * picture.a * edge * met(corner) * here;
     let cover = corner.color.a;
     let light = linear(corner.color.rgb) * linear(picture.rgb) * corner.emission.x;
     added = true;
@@ -141,6 +149,76 @@ fn lying(corner: Corner) -> vec3<f32> {
     let moved = vec2<f32>(turn.x * d.x - turn.y * d.z, turn.y * d.x + turn.x * d.z);
     let height = abs(d.y) * length(turn) * 4.0;
     return vec3<f32>(moved, 1.0 - smoothstep(0.75, 1.0, height));
+}
+
+// A decal (`Decal`, `frost_render`'s `decals.rs`): a mark on every surface inside its box.
+// Its square is drawn before all its box may hold, turned to the eye, so each pixel's ray
+// meets a surface behind it (the `distance` pass; none, and nothing is drawn). Where that
+// surface is from the box's middle (`emission.yzw`), along the box (`look.xy`, its turn over
+// its width) and across (`look.z`, one over its height), is where in the mark it is: outside
+// the box, or more than its reach above or below the middle, nothing. Its picture is laid
+// as many times along it as the whole fours of its uv say, moved by `own.w`, and read at
+// the level of a level floor there seen through this pixel (`beside` and `below`: how the
+// square's place changes to the next pixel), so a far mark does not shimmer and one seen
+// low is not blurred more than the floor it lies on. With `own.z` 5 its picture is an
+// effect sheet, its shape and its hot core. It fades to its box's edges by `own.x` and
+// toward the reach, and into haze as far off as the surface.
+fn decal(corner: Corner, beside: vec3<f32>, below: vec3<f32>) -> vec4<f32> {
+    let bits = ahead_bits(vec2<i32>(corner.position.xy));
+    if bits == 0xffffffffu {
+        return vec4<f32>(0.0);
+    }
+    let eye = view.eye.xyz;
+    let ray = corner.world - eye;
+    let far = bitcast<f32>(bits) / max(ahead(corner.world), 1e-6);
+    let surface = eye + ray * far;
+    // The whole fours: its sheet's cell, then how often it is laid and its reach in 16ths.
+    let whole = round(corner.uv / 4.0 - vec2<f32>(0.125));
+    let more = floor(whole / 64.0);
+    let cell = whole - more * 64.0;
+    let d = surface - vec3<f32>(corner.emission.yz, corner.emission.w);
+    let p = boxed(d, corner.look);
+    let rise = abs(d.y) * 16.0 / more.y;
+    if any(abs(p) > vec2<f32>(0.5)) || rise > 1.0 {
+        return vec4<f32>(0.0);
+    }
+    let soft = corner.own.x;
+    let rim = clamp((1.0 - 2.0 * max(abs(p.x), abs(p.y))) / max(soft, 0.0001), 0.0, 1.0);
+    let edge = select(1.0, rim * rim * (3.0 - 2.0 * rim), soft > 0.0) * (1.0 - smoothstep(0.75, 1.0, rise));
+    let laid = vec2<f32>((p.x + 0.5) * more.x + corner.own.w, p.y + 0.5);
+    let own_uv = vec2<f32>(fract(laid.x), laid.y);
+    // A level floor at the surface's height, through the pixels beside and below.
+    let steep = select(-1.0, 1.0, ray.y >= 0.0) * max(abs(ray.y), 0.05 * length(ray));
+    let sx = (beside - ray * (beside.y / steep)) * far;
+    let sy = (below - ray * (below.y / steep)) * far;
+    let often = vec2<f32>(more.x, 1.0);
+    let none = paint_uv(vec2<f32>(0.0));
+    let ux = paint_uv(boxed(sx, corner.look) * often) - none;
+    let uy = paint_uv(boxed(sy, corner.look) * often) - none;
+    let sampled = textureSampleGrad(base_picture, paint_sampler, paint_uv(cell + own_uv), ux, uy);
+    let plain = corner.own.y > 0.5;
+    var there = corner;
+    there.world = surface;
+    if corner.own.z > 4.5 {
+        there.look = vec4<f32>(0.0, 0.0, 0.0, corner.look.w);
+        there.emission = vec4<f32>(corner.emission.x, 1.0, 0.0, 0.0);
+        return effect(there, select(sampled, made(own_uv), plain), edge);
+    }
+    let picture = select(sampled, vec4<f32>(1.0), plain);
+    let light = linear(corner.color.rgb) * linear(picture.rgb) * corner.emission.x;
+    added = true;
+    let faded = aired(light, surface);
+    added = false;
+    let dark = aired(vec3<f32>(0.0), surface);
+    let cover = corner.color.a;
+    return vec4<f32>(faded + dark * cover, cover) * corner.look.w * picture.a * edge;
+}
+
+// A way across the level, `v`, as a decal's box has it: along the box and across it, each
+// 1 from edge to edge (`look.xy` its turn over its width, `look.z` one over its height).
+fn boxed(v: vec3<f32>, look: vec4<f32>) -> vec2<f32> {
+    let along = v.x * look.x - v.z * look.y;
+    return vec2<f32>(along, (v.x * look.y + v.z * look.x) * look.z / length(look.xy));
 }
 
 // How much of a speck is left `own.w` units or less before the surface behind it at its

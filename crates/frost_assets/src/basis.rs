@@ -125,10 +125,16 @@ pub(crate) fn encode_on(
 
 /// [`crate::ktx2::TRANSCODER`]: makes each level but the `skip` largest into `into`.
 pub(crate) fn levels(file: &[u8], skip: u32, into: Into) -> Option<Vec<Vec<u8>>> {
+    run(file, skip, u32::MAX, into)
+}
+
+/// Makes `most` levels at most, from the one after the `skip` largest on, into `into`: one
+/// level alone with 1, for a picture drawn from fewer levels than its file has.
+pub(crate) fn run(file: &[u8], skip: u32, most: u32, into: Into) -> Option<Vec<Vec<u8>>> {
     let head = head(file).ok()?;
     let length = u32::try_from(file.len()).ok()?;
-    let count = head.levels.checked_sub(skip).filter(|count| *count > 0)?;
-    let sizes: Vec<usize> = (skip..head.levels)
+    let count = head.levels.checked_sub(skip).filter(|count| *count > 0)?.min(most);
+    let sizes: Vec<usize> = (skip..skip + count)
         .map(|level| {
             let (width, height) = crate::texture::level_size(head.width, head.height, level);
             into.bytes(width, height)

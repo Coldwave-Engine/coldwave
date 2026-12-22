@@ -73,6 +73,22 @@ lunge = { seconds = 0.9, loop = false, root = "Hips" }
 # models that borrow them, where they differ.
 [rigs]
 "art/library.glb" = { pelvis = "Hips", spine_03 = "Torso" }
+# A rig file fits a whole library to a model as it is cooked, at no cost while playing:
+# `art/hero.rig.toml` beside `art/hero.glb`, saying `clips = "library.glb"` (a path from its
+# folder), gives the model every clip of that file it has none of, rewritten for its joints.
+# Joints are paired by role, guessed from their names and the tree (Mixamo, Unreal, Rigify,
+# VRM, KayKit; two legs or four), or said: `family` ("humanoid", "quadruped"), `root`, `hips`,
+# `head`, lists `spine`, `neck`, `tail`, and for `left_` and `right_`: `shoulder`,
+# `upper_arm`, `lower_arm`, `hand`, `upper_leg`, `lower_leg`, `foot`, `toes` (a quadruped's
+# front legs are its arms), lists `thumb`, `index`, `middle`, `ring`, `little`. "" says a
+# model has none; `rig = "shared.rig.toml"` takes roles from a file several models share;
+# a library may have a rig file too. The two may rest differently (A or T, other axes,
+# another facing) and differ in joints: twist joints share the roll, others keep their rest.
+# The hips move and the feet are placed by the ratio of the legs' lengths (`hands = true`:
+# the hands too, by the arms'), and a `Gait` and a blend by the ground take such a clip's
+# `speed` times that ratio, so longer legs take longer strides and feet do not slide.
+# `frost cook FILE.glb` prints the roles of both. E0609 for a rig file that is wrong; W0464
+# (`frost check`) for roles the library moves and the model has no joint for.
 ```
 
 ## Example 4

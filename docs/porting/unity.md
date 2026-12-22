@@ -50,7 +50,7 @@ named, and the port is not called complete.
 
 ## What to expect from Unity
 
-A game laid out in scenes and prefabs comes across largely by conversion. A game that builds its world in code (common in Unity) converts little mechanically: the inventory says so, and the work is porting that code. Our test case, a 2D game first made in Unity, is such a game: its one scene holds a camera and a driver, and the converter brought across 2 of floor 1's 1,197 things; the finished hand port is the size of work the loop measures. Things with no Coldwave counterpart yet are listed in the skill (in-app purchases, haptics, sounds you can stop, custom shaders, a sprite shown outside a mask, 2D lights).
+A game laid out in scenes and prefabs comes across largely by conversion. A game that builds its world in code (common in Unity) converts little mechanically: the inventory says so, and the work is porting that code. Our test case, a 2D game first made in Unity, is such a game: its one scene holds a camera and a driver, and the converter brought across 2 of floor 1's 1,197 things; the finished hand port is the size of work the loop measures. Things with no Coldwave counterpart yet are listed in the skill (in-app purchases, sounds you can stop, custom shaders, a sprite shown outside a mask, 2D lights).
 
 ## Call sites, with the kit
 

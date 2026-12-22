@@ -131,7 +131,7 @@ impl Clone for Lineage {
 /// One world of entities and components.
 #[derive(Clone, Debug)]
 pub struct World {
-    pub(crate) skeletons: BTreeMap<String, std::sync::Arc<dyn crate::Skeleton>>,
+    pub(crate) skeletons: crate::bones::Skeletons,
     generations: Vec<u32>,
     alive: Vec<bool>,
     free: Vec<u32>,
@@ -181,7 +181,7 @@ impl World {
     /// every row.
     pub fn new() -> Self {
         Self {
-            skeletons: BTreeMap::new(),
+            skeletons: Default::default(),
             generations: Vec::new(),
             alive: Vec::new(),
             free: Vec::new(),

@@ -80,6 +80,32 @@ const NUMBERS: Kind = List(&Number);
 pub(super) const SHOT: &[Key] =
     &[key!("name", Text), key!("step", Whole), key!("overlay", Words(&["physics"]))];
 pub(super) const REPLAY: &[Key] = &[key!("steps", Whole), key!("checksum", Text), key!("engine", Text)];
+/// `[playtest]` (`project/playtest.rs`), which only a program with the protocol reads.
+#[cfg(feature = "protocol")]
+pub(super) const PLAYTEST: &[Key] = &[
+    key!("win", Table(GOAL)),
+    key!("lose", Table(GOAL)),
+    key!("progress", List(&Table(READ))),
+    key!("stuck", Whole),
+    key!("steps", Whole),
+    key!("pilot", Text),
+];
+/// A goal, as `goal.rs` reads one out of any command.
+#[cfg(feature = "protocol")]
+pub(super) const GOAL: &[Key] = &[
+    key!("scene", Text),
+    key!("event", Text),
+    key!("field", Text),
+    key!("state", Text),
+    key!("op", Words(&crate::query::OPS)),
+    key!("value", Either(&[Number, Flag, Text])),
+    key!("entity", Text),
+    key!("script", Text),
+];
+/// A goal on a value with nothing to compare it with.
+#[cfg(feature = "protocol")]
+pub(super) const READ: &[Key] =
+    &[key!("field", Text), key!("state", Text), key!("entity", Text), key!("script", Text)];
 /// What a component's field may be written as in place of a plain default.
 pub(super) const MARKED: &[Key] = &[
     key!("color", Colour),
@@ -134,7 +160,8 @@ pub(super) const STATE: &[Key] =
     &[key!("clip", Text), key!("speed", Number), key!("send", Text), key!("go", List(&Table(GO)))];
 pub(super) const ACTS: &[Key] =
     &[key!("start", Text), key!("any", List(&Table(GO))), key!("states", Map(&Table(STATE)))];
-pub(super) const LODS: &[Key] = &[key!("sizes", NUMBERS), key!("far", Number), key!("band", Number)];
+pub(super) const LODS: &[Key] =
+    &[key!("sizes", NUMBERS), key!("far", Number), key!("band", Number), key!("shadows", Flag)];
 pub(super) const FONT: &[Key] = &[
     key!("files", TEXTS),
     key!("size", Whole),
@@ -235,8 +262,13 @@ pub(super) const TUNED: &[Key] = &[
 ];
 pub(super) const TARGET: &[Key] =
     &[key!("format", Words(&["rgba8", "rgba16f", "depth"])), key!("size", Either(&[Text, Whole]))];
-pub(super) const MATERIAL: &[Key] =
-    &[key!("vertex", Text), key!("fragment", Text), key!("light", Text), key!("pictures", TEXTS)];
+pub(super) const MATERIAL: &[Key] = &[
+    key!("vertex", Text),
+    key!("fragment", Text),
+    key!("light", Text),
+    key!("pictures", TEXTS),
+    key!("reach", Number),
+];
 pub(super) const EFFECT: &[Key] = &[key!("file", Text), key!("reads", Whole), key!("pictures", TEXTS)];
 pub(super) const BLOOM: &[Key] = &[key!("threshold", Number), key!("strength", Number)];
 pub(super) const AO: &[Key] = &[key!("radius", Number), key!("strength", Number)];
@@ -327,6 +359,12 @@ pub(super) const STREAM: &[Key] = &[
     key!("drop", Whole),
     key!("followers", TEXTS),
     key!("budget", Whole),
+    key!("reach", Either(&[Number, Text])),
+    key!("keep", Number),
+    key!("ahead", Number),
+    key!("memory", Either(&[Whole, Text])),
+    key!("device", Either(&[Whole, Text])),
+    key!("first", Words(&["floor", "whole"])),
 ];
 pub(super) const HINT: &[Key] =
     &[key!("id", Whole), key!("device", Words(&["keys", "pad"])), key!("captured", Flag)];
@@ -404,6 +442,7 @@ pub const ROOT: &[Key] = &[
     key!("replay", Table(REPLAY)),
     key!("checkpoints", List(&Any)),
     key!("work", List(&Any)),
+    key!("playtest", Table(PLAYTEST)),
     key!("libraries", TEXTS),
     key!("data", TEXTS),
     key!("title", Text),

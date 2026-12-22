@@ -95,7 +95,8 @@ action, sound, interface screen and behaviour of your game as a row of a status 
 converts scenes, input and physics settings, rewrites the scripts in C#, and works
 through the rows until each one is verified by a named check. It does not call a port
 complete before that. Small Godot and Defold sample projects already port end to end,
-with their behaviour tests passing.
+with their behaviour tests passing (`fixtures/port` in the engine's source). No Unity project has
+been ported end to end with such tests yet.
 
 What it does not convert: scripts, interface, animation, particles and shaders are
 rewritten, not converted. A game that builds its world in code converts almost nothing automatically.

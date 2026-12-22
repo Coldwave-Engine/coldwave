@@ -1,0 +1,37 @@
+# Ribbons: a blade swung about a shoulder leaves a hot streak between its grip and its tip
+# (`Ribbon.to`), a bolt flying across leaves a soft glowing tail of its own width, and a
+# second bolt a covering, textured one. Each strip is the ends the world kept over the
+# ribbon's `life`, so the shots hold after a seek and in both web builds. Its `glow` is
+# above 1, so the graph draws in rgba16f and blooms what is brighter than white.
+#
+#   frost run --headless --steps 40 --shot ribbons.png fixtures/ribbons/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["swing.luau"]
+images = ["art/streak.png"]
+shots = [{ name = "swing", step = 22 }, { name = "after", step = 26 }, { name = "bolts", step = 70 }]
+replay = { steps = 120, checksum = "1da6510e673f5915", engine = "0.5.1 r620" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 2880],
+]
+
+[window]
+size = [480, 270]
+background = 0x14161c
+
+[render]
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, combined = { format = "rgba16f" } }
+passes = [
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 1 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "combined", strength = 0.35 },
+    { name = "present", effect = "aces", read = ["combined"], strength = 1 },
+    { name = "ui", draw = "layers" },
+]

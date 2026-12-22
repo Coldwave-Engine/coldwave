@@ -347,6 +347,13 @@ impl Game {
         self.interface.set_safe(safe);
     }
 
+    /// Whether there is recorded input to play, in the project file or in one it names.
+    pub(crate) fn has_recording(&self) -> bool {
+        !self.activity.recorded.is_empty()
+            || self.recording_file.is_some()
+            || self.recording.iter().any(|stretches| !stretches.is_empty())
+    }
+
     /// The step the recorded input ends at: where its longest player's track ends.
     pub(crate) fn recorded_end(&self) -> u64 {
         let actions =

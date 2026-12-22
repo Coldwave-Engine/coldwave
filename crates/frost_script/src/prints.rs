@@ -15,20 +15,32 @@ pub struct Printed {
     pub text: String,
 }
 
+/// Where the lines scripts print go.
+#[derive(Default)]
+pub(crate) enum Lines {
+    /// Straight to standard error.
+    #[default]
+    Out,
+    /// Held back ([`hold_prints`]).
+    Held(Vec<String>),
+    /// Nowhere ([`quietly`]).
+    Dropped,
+}
+
 thread_local! {
-    /// What scripts printed on this thread while their lines are held back, or `None`
-    /// while they go straight to standard error.
+    /// Where what scripts print on this thread goes.
     // Already `const { }`: clippy 1.99 flags it on the Android target all the same.
     #[allow(clippy::missing_const_for_thread_local)]
-    static HELD: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    static LINES: RefCell<Lines> = const { RefCell::new(Lines::Out) };
 }
 
 /// Writes one line a script printed: to standard error, or held back (see [`hold_prints`]).
 /// Luau's `print` and C#'s `World.Print` both write through it.
 pub(crate) fn print_line(line: &str) {
-    HELD.with_borrow_mut(|held| match held {
-        Some(lines) => lines.push(line.to_owned()),
-        None => eprintln!("{line}"),
+    LINES.with_borrow_mut(|lines| match lines {
+        Lines::Out => eprintln!("{line}"),
+        Lines::Held(lines) => lines.push(line.to_owned()),
+        Lines::Dropped => {}
     });
 }
 
@@ -37,31 +49,38 @@ pub(crate) fn print_line(line: &str) {
 /// many games and reports a line for each (`frost test`) shows a game's lines only when
 /// they matter.
 pub fn hold_prints() -> Vec<String> {
-    HELD.with_borrow_mut(|held| held.replace(Vec::new()).unwrap_or_default())
+    match LINES.replace(Lines::Held(Vec::new())) {
+        Lines::Held(lines) => lines,
+        _ => Vec::new(),
+    }
 }
 
-/// Runs `work` with what scripts on this thread `print` held back and dropped, then
-/// sends their lines where they went before: for steps that are no one's run, such as a
-/// stretch a tool plays again aside.
+/// Runs `work` with what scripts on this thread `print` dropped, then sends their lines
+/// where they went before, also when `work` panics: for steps that are no one's run, such
+/// as a stretch a tool plays again aside.
 pub fn quietly<T>(work: impl FnOnce() -> T) -> T {
-    let before = HELD.with_borrow_mut(|held| held.replace(Vec::new()));
-    let done = work();
-    HELD.with_borrow_mut(|held| *held = before);
-    done
+    struct Back(Lines);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            LINES.set(std::mem::take(&mut self.0));
+        }
+    }
+    let _back = Back(LINES.replace(Lines::Dropped));
+    work()
 }
 
 /// Holds what scripts on this thread print from now on, apart from what was held before,
 /// which it returns for [`give_back`]: a step that may run again (`fusion_again.rs`).
 #[cfg(feature = "fusion")]
-pub(crate) fn hold_aside() -> Option<Vec<String>> {
-    HELD.with_borrow_mut(|held| held.replace(Vec::new()))
+pub(crate) fn hold_aside() -> Lines {
+    LINES.replace(Lines::Held(Vec::new()))
 }
 
 /// Lets go of what was printed since [`hold_aside`] or the last call.
 #[cfg(feature = "fusion")]
 pub(crate) fn drop_held() {
-    HELD.with_borrow_mut(|held| {
-        if let Some(lines) = held {
+    LINES.with_borrow_mut(|lines| {
+        if let Lines::Held(lines) = lines {
             lines.clear();
         }
     });
@@ -70,9 +89,24 @@ pub(crate) fn drop_held() {
 /// Puts back what [`hold_aside`] returned and writes the lines held since, in order, where
 /// lines went before.
 #[cfg(feature = "fusion")]
-pub(crate) fn give_back(outer: Option<Vec<String>>) {
-    let lines = HELD.with_borrow_mut(|held| std::mem::replace(held, outer)).unwrap_or_default();
-    for line in lines {
-        print_line(&line);
+pub(crate) fn give_back(outer: Lines) {
+    if let Lines::Held(lines) = LINES.replace(outer) {
+        lines.iter().for_each(|line| print_line(line));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_printed_quietly_is_dropped_and_lines_go_where_they_went_after_it_or_a_panic() {
+        hold_prints();
+        print_line("before");
+        assert_eq!(quietly(|| (print_line("aside"), hold_prints()).1), Vec::<String>::new());
+        let stopped = std::panic::catch_unwind(|| quietly(|| std::panic::resume_unwind(Box::new(()))));
+        assert!(stopped.is_err());
+        print_line("after");
+        assert_eq!(hold_prints(), ["before", "after"]);
     }
 }
