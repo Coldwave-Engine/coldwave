@@ -1,0 +1,31 @@
+# The room of `scene.toml` (art/make.py) with no baked light: its lamp circling it once in
+# 480 steps and the door swinging open, under temporal anti-aliasing and screen-space
+# reflections alone, which keep the picture from frame to frame. Where the lamp's light has
+# gone, what `taa` keeps must go with it: drawn with `taa = { strength = 0 }`, which keeps
+# nothing, the frames are what the kept ones are held to.
+#
+#   frost run --headless --steps 480 --frames DIR fixtures/relight/smear.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["relight.luau"]
+shots = [{ name = "smear-half", step = 240 }, { name = "smear-round", step = 480 }]
+replay = { steps = 480, checksum = "3dde249068b68edb", engine = "0.5.1 r619" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "9e070fc205ca3c97"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 3328], [480, 6240],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[render]
+taa = {}
+ssr = {}

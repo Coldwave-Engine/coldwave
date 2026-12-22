@@ -4,6 +4,8 @@
 use super::{Gfx, Image};
 use crate::shelf::{capacity, Class, Pixels};
 use crate::{Filter, GfxError, Texels};
+#[cfg(feature = "baked")]
+use std::ffi::c_void;
 
 impl Gfx {
     /// Puts a picture on the device: `width` by `height` pixels as RGBA bytes, top row
@@ -97,14 +99,36 @@ pub(super) fn baked_bit(mode: &crate::raster::Mode) -> std::ffi::c_int {
     }
 }
 
-/// A game with baked light's grid (a texel of nothing until it is there) and its size,
-/// handed to `hand` for the view group made next to take (`browser_baked.h`); nothing for a
-/// game with none.
+/// What the device holds of baked light (`browser_baked.h`, `browser_relight.h`): the grid
+/// its texture has, whether it traces live light itself (once asked), and the scene it holds
+/// for that with the start its grid was made at.
 #[cfg(feature = "baked")]
-pub(super) fn grid(data: crate::run::Read<'_>, hand: impl FnOnce(&[u8], [u32; 3])) {
+#[derive(Debug, Default)]
+pub(super) struct Held {
+    pub(super) grid: Option<std::sync::Arc<Vec<u8>>>,
+    pub(super) relights: Option<bool>,
+    pub(super) scene: crate::relight::Holding,
+}
+
+/// A game with baked light's grid (a texel of nothing until it is there) and its size,
+/// handed to `hand` for the view groups made from now on (`browser_baked.h`); nothing, an
+/// empty grid, for a game with none: the bytes' pointer, alive for the call. Not when the
+/// texture has those bytes already (`Held::grid`, as wgpu's `write_baked`): a view group is made again whenever the frame's targets turn,
+/// and the grid written then would undo what live light on the card wrote into it.
+#[cfg(feature = "baked")]
+pub(super) fn grid(held: &mut Held, data: crate::run::Read<'_>, hand: impl FnOnce(*const c_void, [u32; 3])) {
+    let bytes = data.baked.filter(|_| data.bakes).map(crate::Baked::shared);
+    if bytes.is_some()
+        && held.grid.as_ref().zip(bytes.as_ref()).is_some_and(|(a, b)| std::sync::Arc::ptr_eq(a, b))
+    {
+        return;
+    }
+    held.grid = bytes;
     if data.bakes {
         let size = data.baked.map_or([1, 1, 1], crate::Baked::size);
-        hand(data.baked.map_or(&[0u8; 8][..], |baked| baked.bytes()), size);
+        hand(data.baked.map_or(&[0u8; 8][..], |baked| baked.bytes()).as_ptr().cast(), size);
+    } else {
+        hand(std::ptr::null(), [0, 0, 0]);
     }
 }
 
@@ -114,5 +138,69 @@ pub(super) fn grid(data: crate::run::Read<'_>, hand: impl FnOnce(&[u8], [u32; 3]
 impl crate::run::Part for super::Mesh {
     fn mirror(&self) -> bool {
         self.paint >> 31 == 1
+    }
+}
+
+/// A mesh on the graphics device: its corners and its triangles, two buffers on the C
+/// side, or a tiled mesh's levels, two each. Its memory there is freed when it is dropped.
+#[derive(Debug)]
+pub struct Mesh {
+    /// One level for a plain mesh, drawn whole; a tiled mesh's, finest first, a tile at a time.
+    pub(super) levels: Vec<Level>,
+    /// The bytes of every buffer it has on the device.
+    pub(super) held: u64,
+    /// Its paint's bind group.
+    pub(super) paint: u32,
+    /// A painted ground's layers' two atlases (`Paint::own`) by their numbers on the C side,
+    /// the second 16 bits up; None for a mesh with none.
+    pub(super) own: Option<u32>,
+    pub(super) raster: (bool, bool),
+    /// Whether its paint is see-through.
+    pub(super) blends: bool,
+    /// What a rewrite packs its corners and triangles into ([`Gfx::rewrite`]).
+    pub(super) packed: Vec<u8>,
+    /// Its smoothed normals' buffer and its bytes, for an outline (`outlines.rs`), once
+    /// one needs it.
+    pub(super) hull: Option<(u32, u64)>,
+}
+
+/// One level of a mesh on the device.
+#[derive(Debug)]
+pub(super) struct Level {
+    pub(super) corners: u32,
+    pub(super) indices: u32,
+    /// How many corners its triangles name: three a triangle.
+    pub(super) count: u32,
+    /// The bytes of one tile's corners; 0 for a plain mesh, whose triangles name corners
+    /// in 32 bits (a tile's in 16).
+    pub(super) tile: u64,
+    /// The bytes of its corners.
+    pub(super) size: u64,
+    /// The bytes of its triangles' buffer.
+    pub(super) room: u64,
+}
+
+impl Mesh {
+    /// Its levels, holding `held` bytes, drawn with `paint`, whose bind group is `group`.
+    pub(super) fn painted(levels: Vec<Level>, held: u64, group: u32, paint: &crate::Paint<'_>) -> Self {
+        let raster = (paint.double_sided, paint.glow_factor[3] > 0.0);
+        let own =
+            paint.own[0].map(|first| first.picture | paint.own[1].map_or(0, |image| image.picture) << 16);
+        Self { levels, held, paint: group, own, raster, blends: paint.blend, packed: Vec::new(), hull: None }
+    }
+
+    /// Whether its smoothed normals are on the device, for an outline: [`Gfx::hull`].
+    pub fn has_hull(&self) -> bool {
+        self.hull.is_some()
+    }
+
+    /// How many triangles it has: a tiled mesh, one tile of its finest level.
+    pub fn triangles(&self) -> u32 {
+        self.levels[0].count / 3
+    }
+
+    /// The bytes of every buffer it holds on the device.
+    pub fn device_bytes(&self) -> u64 {
+        self.held
     }
 }

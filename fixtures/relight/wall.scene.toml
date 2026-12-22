@@ -1,0 +1,27 @@
+# The relight room split by a thin wall at x = 0 with an opening (art/make.py), seen from
+# its +x half; the lamp is in the other half, the door shut.
+
+[camera]
+Transform = { x = 3.72, y = 1.6, z = 3.66, turn = { y = 40, x = -8 } }
+Camera = { fov = 70 }
+
+[room]
+Transform = {}
+Mesh = { file = "art/room.gltf" }
+
+[wall]
+Transform = {}
+Mesh = { file = "art/wall.gltf" }
+
+[door]
+Transform = { x = -0.6, y = 0, z = 4.15 }
+Mesh = { file = "art/door.gltf" }
+
+[lamp]
+Transform = { x = -2.0, y = 2.2, z = 0.0, sx = 0.12, sy = 0.12, sz = 0.12 }
+Mesh = { file = "sphere" }
+Emission = { color = 0xffd8a0, strength = 4 }
+Light = { kind = "point", color = 0xffc890, energy = 2.4, range = 7, shadows = true }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.12 }

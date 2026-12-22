@@ -156,8 +156,7 @@ struct Options {
     title: String,
     /// Play the recorded input for this many steps, then stand still.
     hold: Option<u64>,
-    /// Play the recorded input for this many steps, write that step's picture here, and
-    /// end, with no window.
+    /// Play the recorded input this many steps, write that step's picture here and end: no window.
     picture: Option<(u64, PathBuf)>,
     /// `--no-splash`: the game starts with no "Made with Coldwave" before it.
     no_splash: bool,
@@ -277,7 +276,7 @@ fn load(
         };
         let pack = pack.map_err(|error| error.to_string())?;
         let project = game.with_file_name("game.toml");
-        return Session::from_pack_keeping(&project, pack, place).map_err(|error| error.to_string());
+        return Session::from_pack_keeping(&project, (pack, read), place).map_err(|error| error.to_string());
     }
     let session = match read {
         Some(read) => Session::from_reader_keeping(game, read, place),
@@ -619,6 +618,7 @@ impl App for Player {
             tell!("{NAME}: no sound: {reason}. The game plays without it.");
         }
         if self.hold.is_some() {
+            self.session.still(); // A held step is shown as a still, as a picture read back is.
             self.run.add(self.session.checksum());
         }
         for _ in 0..self.hold.unwrap_or(0) {

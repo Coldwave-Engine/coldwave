@@ -47,7 +47,7 @@ fn world(rows: usize) -> World {
     for row in 0..rows {
         let thing = world.spawn();
         world.insert(thing, body).unwrap();
-        world.column_f32_mut(body, "x").unwrap()[row] = row as f32;
+        world.column_f32_mut(body, "x").unwrap().set(row, row as f32);
     }
     world
 }
@@ -132,14 +132,14 @@ fn a_compiled_step_moves_the_world_s_columns_and_keeps_its_numbers_as_the_module
         }
         assert_eq!(x.to_bits(), expected.to_bits(), "row {row}");
     }
-    assert!(world.column_f32(body, "vx").unwrap().iter().all(|vx| *vx == 60.0));
+    assert!(world.column_f32(body, "vx").unwrap().iter().all(|vx| vx == 60.0));
     let kept = format!("{:?}", world.state("main.cs"));
     assert!(kept.contains("Turns") && kept.contains("3.0"), "{kept}");
     // A world that grew is lent whole the next step.
     let thing = world.spawn();
     world.insert(thing, body).unwrap();
     host.step(&mut world, dt).unwrap();
-    assert_eq!(world.column_f32(body, "x").unwrap()[1001], 60.0f32 * dt);
+    assert_eq!(world.column_f32(body, "x").unwrap().at(1001), 60.0f32 * dt);
     fs::remove_dir_all(folder).unwrap();
 }
 
@@ -187,11 +187,13 @@ fn every_not_a_number_a_step_leaves_is_the_one_and_a_column_it_only_read_is_as_i
         let mut world = world(9);
         let body = world.component("Body").unwrap();
         // With a sign, with a payload, and one the step makes itself: infinity times zero.
-        let x = world.column_f32_mut(body, "x").unwrap();
-        (x[0], x[1], x[5]) =
-            (f32::from_bits(0xffc0_0000), f32::from_bits(0x7fc0_1234), f32::from_bits(0xffa0_0001));
-        let vx = world.column_f32_mut(body, "vx").unwrap();
-        (vx[2], vx[7]) = (f32::INFINITY, f32::from_bits(0xffc0_1234));
+        let mut x = world.column_f32_mut(body, "x").unwrap();
+        x.set(0, f32::from_bits(0xffc0_0000));
+        x.set(1, f32::from_bits(0x7fc0_1234));
+        x.set(5, f32::from_bits(0xffa0_0001));
+        let mut vx = world.column_f32_mut(body, "vx").unwrap();
+        vx.set(2, f32::INFINITY);
+        vx.set(7, f32::from_bits(0xffc0_1234));
         let mut host = host(&folder, &world, &description);
         host.step(&mut world, 0.0).unwrap();
         let x: Vec<u32> = world.column_f32(body, "x").unwrap().iter().map(|x| x.to_bits()).collect();
@@ -200,7 +202,7 @@ fn every_not_a_number_a_step_leaves_is_the_one_and_a_column_it_only_read_is_as_i
         assert_eq!([x[0], x[1], x[2], x[5], x[7]], [nan; 5], "{x:08x?}");
         assert_eq!(x[3], 3.0f32.to_bits());
         // What the step only read is not the step's to change, to the bit.
-        let read = world.column_f32(body, "vx").unwrap()[7].to_bits();
+        let read = world.column_f32(body, "vx").unwrap().at(7).to_bits();
         assert_eq!(read, if read_only { 0xffc0_1234 } else { nan }, "{name}");
         fs::remove_dir_all(folder).unwrap();
     }
@@ -253,7 +255,7 @@ fn what_a_throw_says_comes_through_the_door_in_the_host_s_words() {
     host.settle(&mut world).unwrap();
     let body = world.component("Body").unwrap();
     let mut step = |x: f32| {
-        world.column_f32_mut(body, "x").unwrap()[0] = x;
+        world.column_f32_mut(body, "x").unwrap().set(0, x);
         host.step(&mut world, 1.0 / 60.0).map_err(|error| (error.line(), error.to_string()))
     };
     let (line, said) = step(-1.0).unwrap_err();
@@ -291,16 +293,16 @@ fn static_fields_go_on_from_step_to_step_and_a_stopped_step_leaves_them_as_they_
     let body = world.component("Body").unwrap();
     let mut host = host(&folder, &world, &description);
     host.step(&mut world, 1.0 / 60.0).unwrap();
-    assert_eq!(world.column_f32(body, "x").unwrap()[0], 111.0);
+    assert_eq!(world.column_f32(body, "x").unwrap().at(0), 111.0);
     host.step(&mut world, 1.0 / 60.0).unwrap();
-    assert_eq!(world.column_f32(body, "x").unwrap()[0], 212.0);
+    assert_eq!(world.column_f32(body, "x").unwrap().at(0), 212.0);
     // A whole number divided by zero stops the step after it wrote both static fields.
-    world.column_f32_mut(body, "vx").unwrap()[0] = 0.0;
+    world.column_f32_mut(body, "vx").unwrap().set(0, 0.0);
     assert_eq!(host.step(&mut world, 1.0 / 60.0).unwrap_err().line(), Some(5));
     assert_eq!(host.step(&mut world, 1.0 / 60.0).unwrap_err().line(), Some(5));
-    world.column_f32_mut(body, "vx").unwrap()[0] = 60.0;
+    world.column_f32_mut(body, "vx").unwrap().set(0, 60.0);
     host.step(&mut world, 1.0 / 60.0).unwrap();
-    assert_eq!(world.column_f32(body, "x").unwrap()[0], 313.0, "the stopped steps kept nothing");
+    assert_eq!(world.column_f32(body, "x").unwrap().at(0), 313.0, "the stopped steps kept nothing");
     fs::remove_dir_all(folder).unwrap();
 }
 
@@ -335,25 +337,25 @@ fn a_persistent_heap_is_collected_between_steps_and_one_full_of_what_is_held_gro
     let mut world = world(3);
     let body = world.component("Body").unwrap();
     let mut host = host(&folder, &world, &description);
-    let x = |world: &World| world.column_f32(body, "x").unwrap()[0];
+    let x = |world: &World| world.column_f32(body, "x").unwrap().at(0);
     // Sixty arrays made and let go of, 48 MiB through a heap of four.
-    world.column_f32_mut(body, "vx").unwrap()[0] = -1.0;
+    world.column_f32_mut(body, "vx").unwrap().set(0, -1.0);
     for step in 1..=60 {
         host.step(&mut world, 1.0 / 60.0).unwrap_or_else(|error| panic!("step {step}: {error}"));
         assert_eq!(x(&world), step as f32);
     }
     // Four more beside the last fit, and are held; the fifth has no room, collected or not,
     // and the steps from there run again in a larger heap, each once: twenty held, 16 MB.
-    world.column_f32_mut(body, "vx").unwrap()[0] = 1.0;
+    world.column_f32_mut(body, "vx").unwrap().set(0, 1.0);
     for held in 1..=20 {
         host.step(&mut world, 1.0 / 60.0).unwrap_or_else(|error| panic!("array {held}: {error}"));
         assert_eq!(x(&world), (60 + held + 1000 * held) as f32, "array {held}, each step counted once");
     }
     // The list emptied, and from the next step on what is made anew is collected again.
-    world.column_f32_mut(body, "vx").unwrap()[0] = -2.0;
+    world.column_f32_mut(body, "vx").unwrap().set(0, -2.0);
     host.step(&mut world, 1.0 / 60.0).unwrap();
     assert_eq!(x(&world), 81.0);
-    world.column_f32_mut(body, "vx").unwrap()[0] = -1.0;
+    world.column_f32_mut(body, "vx").unwrap().set(0, -1.0);
     for step in 82..=120 {
         host.step(&mut world, 1.0 / 60.0).unwrap_or_else(|error| panic!("step {step}: {error}"));
         assert_eq!(x(&world), step as f32);
@@ -505,8 +507,8 @@ fn a_library_that_is_missing_or_is_not_one_or_is_another_engine_s_is_refused_in_
     let door = |abi: &str, step: &str, refuses: &str| {
         format!("#define ABI {abi}\n#define STEP {step}\n#define REFUSES {refuses}\n{DOOR}")
     };
-    // A newer door, and one of ABI 7, before a `World.Get`'s site was read by its key.
-    for other in ["9", "7"] {
+    // A newer door, and one of ABI 8, before a `World.Find`'s answer was lent with the ring.
+    for other in ["10", "8"] {
         let newer = folder("newer");
         stand_in(&newer, &door(other, "0", "0"));
         let said = host(&newer, &world, DESCRIBED).settle(&mut world).unwrap_err().to_string();
@@ -516,14 +518,14 @@ fn a_library_that_is_missing_or_is_not_one_or_is_another_engine_s_is_refused_in_
 
     // A door that says the step reached outside its memory, and one that refuses the call.
     let out = folder("out");
-    stand_in(&out, &door("8", "(-2147418114)", "0"));
+    stand_in(&out, &door("9", "(-2147418114)", "0"));
     let mut outside = host(&out, &world, DESCRIBED);
     outside.settle(&mut world).unwrap();
     let said = outside.step(&mut world, 0.0).unwrap_err().to_string();
     assert!(said.contains("reached outside the memory it was lent"), "{said}");
     fs::remove_dir_all(out).unwrap();
     let refuses = folder("refuses");
-    stand_in(&refuses, &door("8", "0", "(operation == 2)"));
+    stand_in(&refuses, &door("9", "0", "(operation == 2)"));
     let mut refused = host(&refuses, &world, DESCRIBED);
     refused.settle(&mut world).unwrap();
     let said = refused.step(&mut world, 0.0).unwrap_err().to_string();
@@ -557,7 +559,7 @@ fn two_games_in_one_program_and_two_threads_do_not_meet() {
                 }
                 let x = world.column_f32(body, "x").unwrap();
                 for (row, x) in x.iter().enumerate() {
-                    assert_eq!(*x, row as f32 + 200.0 * 60.0 * 0.5 * times, "row {row} of x{times}");
+                    assert_eq!(x, row as f32 + 200.0 * 60.0 * 0.5 * times, "row {row} of x{times}");
                 }
                 fs::remove_dir_all(folder).unwrap();
             })
@@ -594,12 +596,10 @@ fn measure_one_step_through_the_door_with_its_copies() {
     for _ in 0..reps {
         let mut world = world(ROWS);
         let body = world.component("Body").unwrap();
-        for (row, x) in world.column_f32_mut(body, "x").unwrap().iter_mut().enumerate() {
-            *x = (row % 320) as f32;
-        }
-        for (row, vx) in world.column_f32_mut(body, "vx").unwrap().iter_mut().enumerate() {
-            *vx = ((row % 7) as f32 - 3.0) * 20.0;
-        }
+        let rows = 0..world.len(body);
+        world.column_f32_mut(body, "x").unwrap().copy_from(rows.clone().map(|row| (row % 320) as f32));
+        let vx = rows.map(|row| ((row % 7) as f32 - 3.0) * 20.0);
+        world.column_f32_mut(body, "vx").unwrap().copy_from(vx);
         let mut host = host(&folder, &world, &description);
         host.settle(&mut world).unwrap();
         let start = std::time::Instant::now();
@@ -747,6 +747,80 @@ fn what_a_step_asks_of_the_engine_is_answered_through_the_door() {
     assert!(stopped.to_string().contains("the project has no tuning value \"nope\""), "{stopped}");
     // What it asked before it stopped is done; what it keeps is from before the step.
     assert_eq!((world.len(body), kept(&world, "Turns")), (5, 2.0));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+/// A step writes the world's own columns, and what it asks to change is done when it
+/// returns, after them: a row written where it is, then a `World.Set` of the same field
+/// of the same thing, leaves the set's value; a thing made each step gives the part more
+/// rows than it has room for between steps, so its columns move, and the next step is
+/// lent them where they then are. Nothing moves while a step runs.
+#[test]
+fn a_step_writes_the_world_s_columns_where_they_are_and_a_part_grows_between_steps() {
+    let Some(machine) = machine() else { return };
+    let folder = folder("place");
+    let source = format!(
+        "(fn step entry (params (value dt f32) (columns body (X f32 mut) (Vx f32))) (returns)
+          (set 2 (at body X (i32 1)) (bin add f32 (at body X (i32 1)) (f32 1.0)))
+          (do 3 (engine 1 0 () ({hero})))
+          (let 3 place f64 (out 0))
+          (let 3 uses f64 (out 1))
+          (set 4 (at body X (i32 0)) (f32 5.0))
+          (do 5 (engine 4 7 ((0 (local place)) (1 (local uses)) (2 (f64 0.0)) (3 (f64 9.0))) ({body} {x} (text))))
+          (do 6 (engine 5 6 () ((text) {body}))))
+        (step step (body Body))",
+        hero = text("hero"),
+        body = text("Body"),
+        x = text("x"),
+    );
+    let description = compiled(&machine, &folder, &source);
+    let mut world = world(2);
+    let body = world.component("Body").unwrap();
+    let things: Vec<_> = world.entities(body).collect();
+    world.name(things[0], "hero").unwrap();
+    let mut host = host(&folder, &world, &description);
+    let mut places = std::collections::BTreeSet::new();
+    for step in 1..=40 {
+        host.step(&mut world, 0.0).unwrap_or_else(|error| panic!("step {step}: {error}"));
+        places.insert(world.placed(body, 0).unwrap());
+        // The set is done after the row the step wrote; the other row counts the steps.
+        assert_eq!(world.get(things[0], body, "x").unwrap(), Value::F32(9.0), "step {step}");
+        assert_eq!(world.get(things[1], body, "x").unwrap(), Value::F32(1.0 + step as f32), "step {step}");
+        assert_eq!(world.len(body), 2 + step);
+        let made = world.column_f32(body, "x").unwrap();
+        assert!(made.iter().skip(2).all(|x| x == 0.0), "a thing made has the part as it begins");
+        assert!(world.column_f32(body, "vx").unwrap().iter().all(|vx| vx == 60.0));
+    }
+    assert!(places.len() > 2, "the part's columns moved as it grew: {places:?}");
+    fs::remove_dir_all(folder).unwrap();
+}
+
+/// A step that runs again finds the columns it wrote as they were: it adds one to a row
+/// before it asks the heap for more than is left, so an attempt that stopped has written
+/// the world's own column already, and the step that goes on must add one once.
+#[test]
+fn a_step_that_runs_again_finds_the_columns_it_wrote_as_they_were() {
+    let Some(machine) = machine() else { return };
+    let folder = folder("again");
+    let source = "(static S.kept f64[][+] own) \
+        (fn begin (params) (returns) (set 1 (static S.kept) (newlist f64[] (i32 0)))) \
+        (init begin) \
+        (fn step entry (params (value dt f32) (columns b (X f32 mut) (Vx f32))) (returns) \
+          (set 3 (at b X (i32 0)) (bin add f32 (at b X (i32 0)) (f32 1.0))) \
+          (set 4 (at b X (i32 1)) (at b X (i32 0))) \
+          (do 5 (list.add (static S.kept) (newarray f64 (i32 100000))))) \
+        (step step (b Body))";
+    let description = compiled(&machine, &folder, source);
+    let mut world = world(3);
+    let body = world.component("Body").unwrap();
+    let mut host = host(&folder, &world, &description);
+    // Each array is 800,008 bytes of a heap of 4,194,304: the sixth step and many after it
+    // stop for want of room and run again in a larger heap.
+    for step in 1..=24 {
+        host.step(&mut world, 1.0 / 60.0).unwrap_or_else(|error| panic!("step {step}: {error}"));
+        let x = world.column_f32(body, "x").unwrap();
+        assert_eq!((x.at(0), x.at(1), x.at(2)), (step as f32, step as f32, 2.0), "step {step}");
+    }
     fs::remove_dir_all(folder).unwrap();
 }
 

@@ -474,6 +474,29 @@ pub fn cooked_ground(
     frost_assets::Ground::from_bytes(&blob)
 }
 
+/// The scatter a `.scatter.toml` the game names makes (`frost_assets::Scatter`), through
+/// the cache as [`cooked_ground`] cooks a ground; `beside` reads its ground's files.
+pub fn cooked_scatter(
+    file: &Path,
+    bytes: &[u8],
+    beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+) -> Result<frost_assets::Scatter, String> {
+    let name = file.to_string_lossy();
+    let not = || Err("it is not a scatter: its name does not end in .scatter.toml".to_owned());
+    let uncached =
+        |profile: &str| frost_assets::cook_uncached(&name, bytes, profile, beside).unwrap_or_else(not);
+    let blob = match COOKING.get() {
+        Some((cache, profile)) => match frost_assets::cook_beside(cache, &name, bytes, profile, beside) {
+            Some(Ok(cooked)) => Ok(cooked.blob),
+            Some(Err(reason)) if reason.starts_with("the cache") => uncached(profile),
+            Some(Err(reason)) => Err(reason),
+            None => not(),
+        },
+        None => uncached("desktop"),
+    }?;
+    frost_assets::Scatter::from_bytes(&blob)
+}
+
 /// The model a glTF file the game names makes (`frost_assets::Model`), through the cache
 /// when the program named one, else cooked now and kept nowhere. `beside` reads a file the
 /// glTF names beside it (a buffer), by that name. For the scenes' `Mesh.file`.

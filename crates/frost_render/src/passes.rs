@@ -1,20 +1,23 @@
 //! A frame graph pass's numbers as the world gives them each frame: `Pass = { of,
-//! threshold, strength }` on one thing draws pass `of` with those numbers instead of its
-//! own, so a script can turn a bloom up or bend a wide view by a Panini projection as the
-//! game goes. One thing per pass.
+//! threshold, strength, p0..p7 }` on one thing draws pass `of` with those numbers instead
+//! of its own, so a script can turn a bloom up or bend a wide view by a Panini projection as
+//! the game goes; a game's own effect reads the eight more by `numbers()`. One thing per pass.
 
-use frost_core::{ComponentId, Entity, Schema, Value, World, WorldError};
+use frost_core::{ComponentId, Entity, Rows, Schema, Value, World, WorldError};
 
 const DECLARED: &str = "passes::declare declared this field with this type";
 
 /// The `Pass` part: declared in every game.
 pub(crate) fn declare(world: &mut World) -> Result<ComponentId, WorldError> {
-    world.declare(
-        Schema::new("Pass")
-            .field("of", Value::Str(String::new()))
-            .field("threshold", Value::F32(0.6))
-            .field("strength", Value::F32(1.0)),
-    )
+    let pass = Schema::new("Pass")
+        .field("of", Value::Str(String::new()))
+        .field("threshold", Value::F32(0.6))
+        .field("strength", Value::F32(1.0));
+    // The eight more came later: left out of the checksum at their default.
+    let more = crate::sprites::NUMBERS[..8]
+        .iter()
+        .fold(pass, |pass, name| pass.field(*name, Value::F32(0.0)).added(name));
+    world.declare(more)
 }
 
 impl crate::Renderer {
@@ -24,15 +27,17 @@ impl crate::Renderer {
     }
 
     /// This frame's numbers for the passes things give them: each pass's name, threshold
-    /// and strength, the lowest slot's when two give one (the load refuses that).
-    pub(crate) fn tuned<'w>(&self, world: &'w World) -> Vec<(&'w str, [f32; 2])> {
+    /// and strength, then `p0..p7`; the lowest slot's when two give one (the load refuses that).
+    pub(crate) fn tuned<'w>(&self, world: &'w World) -> Vec<(&'w str, [f32; 10])> {
         let ofs = world.column_str(self.pass, "of").expect(DECLARED);
-        let thresholds = world.column_f32(self.pass, "threshold").expect(DECLARED);
-        let strengths = world.column_f32(self.pass, "strength").expect(DECLARED);
-        let mut tuned: Vec<(&str, [f32; 2])> = Vec::new();
+        let fields =
+            ["threshold", "strength"].into_iter().chain(crate::sprites::NUMBERS[..8].iter().copied());
+        let columns: Vec<Rows<'_, f32>> =
+            fields.map(|field| world.column_f32(self.pass, field).expect(DECLARED)).collect();
+        let mut tuned: Vec<(&str, [f32; 10])> = Vec::new();
         for (row, of) in ofs.iter().enumerate() {
             if !of.is_empty() && !tuned.iter().any(|(known, _)| known == of) {
-                tuned.push((of.as_str(), [thresholds[row], strengths[row]]));
+                tuned.push((of.as_str(), std::array::from_fn(|at| columns[at].at(row))));
             }
         }
         // How far down a backdrop's blur reaches, from the strongest its glass asks.

@@ -84,6 +84,9 @@ impl Calls {
     }
 
     fn record(&mut self, world: &World, record: &Record, arena: &[u16]) -> Result<(), String> {
+        if record.op == 4 {
+            return self.set_record(world, record, arena);
+        }
         let mut numbers = [0.0; ROOM];
         numbers[..9].copy_from_slice(&[
             record.place,
@@ -96,31 +99,6 @@ impl Calls {
             record.f,
             record.g,
         ]);
-        if record.op == 4 {
-            let thing = writable(world, &numbers, "World.Set")?;
-            let (component, field) = world.field_at_key(record.handle).ok_or("invalid C# field handle")?;
-            if let Target::Real(entity) = thing {
-                if !world.has(entity, component) {
-                    return Err(format!(
-                        "the thing has no `{}`: give it the component first",
-                        world.schema(component).name()
-                    ));
-                }
-            }
-            let value = match record.handle >> 29 {
-                0 if record.kind == 0 => Value::F32(record.a as f32),
-                1 if record.kind == 0 => Value::I32(record.a as i32),
-                2 if record.kind == 0 => Value::F64(record.a),
-                3 if record.kind == 0 => Value::U32(record.a as u32),
-                4 if record.kind == 1 => Value::Bool(record.a != 0.0),
-                5 if record.kind == 2 => {
-                    Value::Str(texts(arena, record.text)?.into_iter().next().unwrap_or_default())
-                }
-                _ => return Err(format!("invalid C# value for field {}", field.name)),
-            };
-            self.change(Change::SetKey { thing, key: record.handle, value }, record.line);
-            return Ok(());
-        }
         if record.op == 80 {
             return self.kept_written(record, arena);
         }
@@ -133,6 +111,38 @@ impl Calls {
         }
         let given = texts(arena, record.text)?;
         self.run(world, i32::from(record.op), &mut numbers, &given, record.line)?;
+        Ok(())
+    }
+
+    /// A `World.Set` written down by its field's key: checked against the world the step saw,
+    /// as the call would be, and kept as the change by that key. Read straight from the
+    /// record (no call's sixteen numbers made of it), its key checked against its column.
+    fn set_record(&mut self, world: &World, record: &Record, arena: &[u16]) -> Result<(), String> {
+        let thing = writable(world, &[record.place, record.uses], "World.Set")?;
+        let component = world.key_component(record.handle).ok_or("invalid C# field handle")?;
+        if let Target::Real(entity) = thing {
+            if !world.has(entity, component) {
+                return Err(format!(
+                    "the thing has no `{}`: give it the component first",
+                    world.schema(component).name()
+                ));
+            }
+        }
+        let value = match record.handle >> 29 {
+            0 if record.kind == 0 => Value::F32(record.a as f32),
+            1 if record.kind == 0 => Value::I32(record.a as i32),
+            2 if record.kind == 0 => Value::F64(record.a),
+            3 if record.kind == 0 => Value::U32(record.a as u32),
+            4 if record.kind == 1 => Value::Bool(record.a != 0.0),
+            5 if record.kind == 2 => {
+                Value::Str(texts(arena, record.text)?.into_iter().next().unwrap_or_default())
+            }
+            _ => {
+                let field = world.field_at_key(record.handle).map_or("", |(_, field)| field.name.as_str());
+                return Err(format!("invalid C# value for field {field}"));
+            }
+        };
+        self.changes.push((Change::SetKey { thing, key: record.handle, value }, record.line, record.order));
         Ok(())
     }
 }

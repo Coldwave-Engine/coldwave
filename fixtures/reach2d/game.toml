@@ -1,0 +1,30 @@
+# Two-bone IK: a hand that reaches for a ball. Each arm is a hand under a lower bone under
+# an upper one, and the hand's `Reach` turns both bones every step, after the clips, so it
+# lands on the ball, or points the arm straight at it when it is out of reach. The hero's
+# elbow bends one way (`bend = 1`), the goblin's the other (`bend = -1`). The ball goes
+# round by a clip of keys of its own `Transform`.
+#
+#   frost run --headless --steps 240 --shot reach2d.png fixtures/reach2d/game.toml
+
+scene = "scene.toml"
+replay = { steps = 240, checksum = "bb3b3d9fd50b6900", engine = "0.5.1 r598" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [
+    { name = "step_30", step = 30 },
+    { name = "step_90", step = 90 },
+]
+
+[clips]
+orbit = { keys = [
+    { bone = "ball", field = "Transform.x", at = [0, 1, 2, 3, 4], to = [80, 96, 80, 64, 80] },
+    { bone = "ball", field = "Transform.y", at = [0, 1, 2, 3, 4], to = [76, 52, 28, 52, 76] },
+] }
+
+[input]
+recording = [{ steps = 240 }]
+
+[window]
+size = [160, 96]
+background = 0x1a1e26

@@ -1,0 +1,626 @@
+# Uneven stone: a floor with low steps across it, and eight rows of six places a blow
+# lands, each three emitters, every one a preset (made by this file's generator).
+
+[camera]
+Transform = { y = 7, z = 11, turn = { x = -32 } }
+Camera = { fov = 50 }
+Shake = { most = 1.2, recover = 1.6, seed = 7 }
+
+[air]
+Light = { kind = "ambient", color = 0xa8a6a2, energy = 0.4 }
+
+[sun]
+Transform = { turn = { y = -35, x = -55 } }
+Light = { kind = "sun", color = 0xfff4e6, energy = 0.9 }
+
+[floor]
+Transform = { sx = 30, sz = 30 }
+Mesh = { file = "plane", tint = 0xc9c2b6 }
+
+[step_0]
+Transform = { x = 0, y = 0.07, z = -5.80, sx = 14, sy = 0.14, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[step_1]
+Transform = { x = 0, y = 0.07, z = -4.00, sx = 14, sy = 0.14, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[step_2]
+Transform = { x = 0, y = 0.07, z = -2.20, sx = 14, sy = 0.14, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[step_3]
+Transform = { x = 0, y = 0.07, z = -0.40, sx = 14, sy = 0.14, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[step_4]
+Transform = { x = 0, y = 0.07, z = 1.40, sx = 14, sy = 0.14, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[step_5]
+Transform = { x = 0, y = 0.07, z = 3.20, sx = 14, sy = 0.14, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[step_6]
+Transform = { x = 0, y = 0.07, z = 5.00, sx = 14, sy = 0.14, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[step_7]
+Transform = { x = 0, y = 0.07, z = 6.80, sx = 14, sy = 0.14, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[flash_0]
+Transform = { x = -5.50, y = 0.5, z = -6.30 }
+Emitter = { preset = "impact", seed = 0 }
+
+[scorch_0]
+Transform = { x = -5.50, y = 0.05, z = -6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 1 }
+
+[sparks_0]
+Transform = { x = -5.50, y = 0.25, z = -6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 2 }
+
+[flash_1]
+Transform = { x = -3.30, y = 0.5, z = -6.30 }
+Emitter = { preset = "impact", seed = 3 }
+
+[scorch_1]
+Transform = { x = -3.30, y = 0.05, z = -6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 4 }
+
+[sparks_1]
+Transform = { x = -3.30, y = 0.25, z = -6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 5 }
+
+[flash_2]
+Transform = { x = -1.10, y = 0.5, z = -6.30 }
+Emitter = { preset = "impact", seed = 6 }
+
+[scorch_2]
+Transform = { x = -1.10, y = 0.05, z = -6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 7 }
+
+[sparks_2]
+Transform = { x = -1.10, y = 0.25, z = -6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 8 }
+
+[flash_3]
+Transform = { x = 1.10, y = 0.5, z = -6.30 }
+Emitter = { preset = "impact", seed = 9 }
+
+[scorch_3]
+Transform = { x = 1.10, y = 0.05, z = -6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 10 }
+
+[sparks_3]
+Transform = { x = 1.10, y = 0.25, z = -6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 11 }
+
+[flash_4]
+Transform = { x = 3.30, y = 0.5, z = -6.30 }
+Emitter = { preset = "impact", seed = 12 }
+
+[scorch_4]
+Transform = { x = 3.30, y = 0.05, z = -6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 13 }
+
+[sparks_4]
+Transform = { x = 3.30, y = 0.25, z = -6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 14 }
+
+[flash_5]
+Transform = { x = 5.50, y = 0.5, z = -6.30 }
+Emitter = { preset = "impact", seed = 15 }
+
+[scorch_5]
+Transform = { x = 5.50, y = 0.05, z = -6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 16 }
+
+[sparks_5]
+Transform = { x = 5.50, y = 0.25, z = -6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 17 }
+
+[flash_6]
+Transform = { x = -5.50, y = 0.5, z = -4.50 }
+Emitter = { preset = "impact", seed = 18 }
+
+[scorch_6]
+Transform = { x = -5.50, y = 0.05, z = -4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 19 }
+
+[sparks_6]
+Transform = { x = -5.50, y = 0.25, z = -4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 20 }
+
+[flash_7]
+Transform = { x = -3.30, y = 0.5, z = -4.50 }
+Emitter = { preset = "impact", seed = 21 }
+
+[scorch_7]
+Transform = { x = -3.30, y = 0.05, z = -4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 22 }
+
+[sparks_7]
+Transform = { x = -3.30, y = 0.25, z = -4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 23 }
+
+[flash_8]
+Transform = { x = -1.10, y = 0.5, z = -4.50 }
+Emitter = { preset = "impact", seed = 24 }
+
+[scorch_8]
+Transform = { x = -1.10, y = 0.05, z = -4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 25 }
+
+[sparks_8]
+Transform = { x = -1.10, y = 0.25, z = -4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 26 }
+
+[flash_9]
+Transform = { x = 1.10, y = 0.5, z = -4.50 }
+Emitter = { preset = "impact", seed = 27 }
+
+[scorch_9]
+Transform = { x = 1.10, y = 0.05, z = -4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 28 }
+
+[sparks_9]
+Transform = { x = 1.10, y = 0.25, z = -4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 29 }
+
+[flash_10]
+Transform = { x = 3.30, y = 0.5, z = -4.50 }
+Emitter = { preset = "impact", seed = 30 }
+
+[scorch_10]
+Transform = { x = 3.30, y = 0.05, z = -4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 31 }
+
+[sparks_10]
+Transform = { x = 3.30, y = 0.25, z = -4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 32 }
+
+[flash_11]
+Transform = { x = 5.50, y = 0.5, z = -4.50 }
+Emitter = { preset = "impact", seed = 33 }
+
+[scorch_11]
+Transform = { x = 5.50, y = 0.05, z = -4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 34 }
+
+[sparks_11]
+Transform = { x = 5.50, y = 0.25, z = -4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 35 }
+
+[flash_12]
+Transform = { x = -5.50, y = 0.5, z = -2.70 }
+Emitter = { preset = "impact", seed = 36 }
+
+[scorch_12]
+Transform = { x = -5.50, y = 0.05, z = -2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 37 }
+
+[sparks_12]
+Transform = { x = -5.50, y = 0.25, z = -2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 38 }
+
+[flash_13]
+Transform = { x = -3.30, y = 0.5, z = -2.70 }
+Emitter = { preset = "impact", seed = 39 }
+
+[scorch_13]
+Transform = { x = -3.30, y = 0.05, z = -2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 40 }
+
+[sparks_13]
+Transform = { x = -3.30, y = 0.25, z = -2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 41 }
+
+[flash_14]
+Transform = { x = -1.10, y = 0.5, z = -2.70 }
+Emitter = { preset = "impact", seed = 42 }
+
+[scorch_14]
+Transform = { x = -1.10, y = 0.05, z = -2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 43 }
+
+[sparks_14]
+Transform = { x = -1.10, y = 0.25, z = -2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 44 }
+
+[flash_15]
+Transform = { x = 1.10, y = 0.5, z = -2.70 }
+Emitter = { preset = "impact", seed = 45 }
+
+[scorch_15]
+Transform = { x = 1.10, y = 0.05, z = -2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 46 }
+
+[sparks_15]
+Transform = { x = 1.10, y = 0.25, z = -2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 47 }
+
+[flash_16]
+Transform = { x = 3.30, y = 0.5, z = -2.70 }
+Emitter = { preset = "impact", seed = 48 }
+
+[scorch_16]
+Transform = { x = 3.30, y = 0.05, z = -2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 49 }
+
+[sparks_16]
+Transform = { x = 3.30, y = 0.25, z = -2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 50 }
+
+[flash_17]
+Transform = { x = 5.50, y = 0.5, z = -2.70 }
+Emitter = { preset = "impact", seed = 51 }
+
+[scorch_17]
+Transform = { x = 5.50, y = 0.05, z = -2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 52 }
+
+[sparks_17]
+Transform = { x = 5.50, y = 0.25, z = -2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 53 }
+
+[flash_18]
+Transform = { x = -5.50, y = 0.5, z = -0.90 }
+Emitter = { preset = "impact", seed = 54 }
+
+[scorch_18]
+Transform = { x = -5.50, y = 0.05, z = -0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 55 }
+
+[sparks_18]
+Transform = { x = -5.50, y = 0.25, z = -0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 56 }
+
+[flash_19]
+Transform = { x = -3.30, y = 0.5, z = -0.90 }
+Emitter = { preset = "impact", seed = 57 }
+
+[scorch_19]
+Transform = { x = -3.30, y = 0.05, z = -0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 58 }
+
+[sparks_19]
+Transform = { x = -3.30, y = 0.25, z = -0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 59 }
+
+[flash_20]
+Transform = { x = -1.10, y = 0.5, z = -0.90 }
+Emitter = { preset = "impact", seed = 60 }
+
+[scorch_20]
+Transform = { x = -1.10, y = 0.05, z = -0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 61 }
+
+[sparks_20]
+Transform = { x = -1.10, y = 0.25, z = -0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 62 }
+
+[flash_21]
+Transform = { x = 1.10, y = 0.5, z = -0.90 }
+Emitter = { preset = "impact", seed = 63 }
+
+[scorch_21]
+Transform = { x = 1.10, y = 0.05, z = -0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 64 }
+
+[sparks_21]
+Transform = { x = 1.10, y = 0.25, z = -0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 65 }
+
+[flash_22]
+Transform = { x = 3.30, y = 0.5, z = -0.90 }
+Emitter = { preset = "impact", seed = 66 }
+
+[scorch_22]
+Transform = { x = 3.30, y = 0.05, z = -0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 67 }
+
+[sparks_22]
+Transform = { x = 3.30, y = 0.25, z = -0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 68 }
+
+[flash_23]
+Transform = { x = 5.50, y = 0.5, z = -0.90 }
+Emitter = { preset = "impact", seed = 69 }
+
+[scorch_23]
+Transform = { x = 5.50, y = 0.05, z = -0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 70 }
+
+[sparks_23]
+Transform = { x = 5.50, y = 0.25, z = -0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 71 }
+
+[flash_24]
+Transform = { x = -5.50, y = 0.5, z = 0.90 }
+Emitter = { preset = "impact", seed = 72 }
+
+[scorch_24]
+Transform = { x = -5.50, y = 0.05, z = 0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 73 }
+
+[sparks_24]
+Transform = { x = -5.50, y = 0.25, z = 0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 74 }
+
+[flash_25]
+Transform = { x = -3.30, y = 0.5, z = 0.90 }
+Emitter = { preset = "impact", seed = 75 }
+
+[scorch_25]
+Transform = { x = -3.30, y = 0.05, z = 0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 76 }
+
+[sparks_25]
+Transform = { x = -3.30, y = 0.25, z = 0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 77 }
+
+[flash_26]
+Transform = { x = -1.10, y = 0.5, z = 0.90 }
+Emitter = { preset = "impact", seed = 78 }
+
+[scorch_26]
+Transform = { x = -1.10, y = 0.05, z = 0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 79 }
+
+[sparks_26]
+Transform = { x = -1.10, y = 0.25, z = 0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 80 }
+
+[flash_27]
+Transform = { x = 1.10, y = 0.5, z = 0.90 }
+Emitter = { preset = "impact", seed = 81 }
+
+[scorch_27]
+Transform = { x = 1.10, y = 0.05, z = 0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 82 }
+
+[sparks_27]
+Transform = { x = 1.10, y = 0.25, z = 0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 83 }
+
+[flash_28]
+Transform = { x = 3.30, y = 0.5, z = 0.90 }
+Emitter = { preset = "impact", seed = 84 }
+
+[scorch_28]
+Transform = { x = 3.30, y = 0.05, z = 0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 85 }
+
+[sparks_28]
+Transform = { x = 3.30, y = 0.25, z = 0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 86 }
+
+[flash_29]
+Transform = { x = 5.50, y = 0.5, z = 0.90 }
+Emitter = { preset = "impact", seed = 87 }
+
+[scorch_29]
+Transform = { x = 5.50, y = 0.05, z = 0.90 }
+Emitter = { preset = "scorch", life = 1, seed = 88 }
+
+[sparks_29]
+Transform = { x = 5.50, y = 0.25, z = 0.90 }
+Emitter = { preset = "sparks", spread = 70, seed = 89 }
+
+[flash_30]
+Transform = { x = -5.50, y = 0.5, z = 2.70 }
+Emitter = { preset = "impact", seed = 90 }
+
+[scorch_30]
+Transform = { x = -5.50, y = 0.05, z = 2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 91 }
+
+[sparks_30]
+Transform = { x = -5.50, y = 0.25, z = 2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 92 }
+
+[flash_31]
+Transform = { x = -3.30, y = 0.5, z = 2.70 }
+Emitter = { preset = "impact", seed = 93 }
+
+[scorch_31]
+Transform = { x = -3.30, y = 0.05, z = 2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 94 }
+
+[sparks_31]
+Transform = { x = -3.30, y = 0.25, z = 2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 95 }
+
+[flash_32]
+Transform = { x = -1.10, y = 0.5, z = 2.70 }
+Emitter = { preset = "impact", seed = 96 }
+
+[scorch_32]
+Transform = { x = -1.10, y = 0.05, z = 2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 97 }
+
+[sparks_32]
+Transform = { x = -1.10, y = 0.25, z = 2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 98 }
+
+[flash_33]
+Transform = { x = 1.10, y = 0.5, z = 2.70 }
+Emitter = { preset = "impact", seed = 99 }
+
+[scorch_33]
+Transform = { x = 1.10, y = 0.05, z = 2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 100 }
+
+[sparks_33]
+Transform = { x = 1.10, y = 0.25, z = 2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 101 }
+
+[flash_34]
+Transform = { x = 3.30, y = 0.5, z = 2.70 }
+Emitter = { preset = "impact", seed = 102 }
+
+[scorch_34]
+Transform = { x = 3.30, y = 0.05, z = 2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 103 }
+
+[sparks_34]
+Transform = { x = 3.30, y = 0.25, z = 2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 104 }
+
+[flash_35]
+Transform = { x = 5.50, y = 0.5, z = 2.70 }
+Emitter = { preset = "impact", seed = 105 }
+
+[scorch_35]
+Transform = { x = 5.50, y = 0.05, z = 2.70 }
+Emitter = { preset = "scorch", life = 1, seed = 106 }
+
+[sparks_35]
+Transform = { x = 5.50, y = 0.25, z = 2.70 }
+Emitter = { preset = "sparks", spread = 70, seed = 107 }
+
+[flash_36]
+Transform = { x = -5.50, y = 0.5, z = 4.50 }
+Emitter = { preset = "impact", seed = 108 }
+
+[scorch_36]
+Transform = { x = -5.50, y = 0.05, z = 4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 109 }
+
+[sparks_36]
+Transform = { x = -5.50, y = 0.25, z = 4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 110 }
+
+[flash_37]
+Transform = { x = -3.30, y = 0.5, z = 4.50 }
+Emitter = { preset = "impact", seed = 111 }
+
+[scorch_37]
+Transform = { x = -3.30, y = 0.05, z = 4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 112 }
+
+[sparks_37]
+Transform = { x = -3.30, y = 0.25, z = 4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 113 }
+
+[flash_38]
+Transform = { x = -1.10, y = 0.5, z = 4.50 }
+Emitter = { preset = "impact", seed = 114 }
+
+[scorch_38]
+Transform = { x = -1.10, y = 0.05, z = 4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 115 }
+
+[sparks_38]
+Transform = { x = -1.10, y = 0.25, z = 4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 116 }
+
+[flash_39]
+Transform = { x = 1.10, y = 0.5, z = 4.50 }
+Emitter = { preset = "impact", seed = 117 }
+
+[scorch_39]
+Transform = { x = 1.10, y = 0.05, z = 4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 118 }
+
+[sparks_39]
+Transform = { x = 1.10, y = 0.25, z = 4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 119 }
+
+[flash_40]
+Transform = { x = 3.30, y = 0.5, z = 4.50 }
+Emitter = { preset = "impact", seed = 120 }
+
+[scorch_40]
+Transform = { x = 3.30, y = 0.05, z = 4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 121 }
+
+[sparks_40]
+Transform = { x = 3.30, y = 0.25, z = 4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 122 }
+
+[flash_41]
+Transform = { x = 5.50, y = 0.5, z = 4.50 }
+Emitter = { preset = "impact", seed = 123 }
+
+[scorch_41]
+Transform = { x = 5.50, y = 0.05, z = 4.50 }
+Emitter = { preset = "scorch", life = 1, seed = 124 }
+
+[sparks_41]
+Transform = { x = 5.50, y = 0.25, z = 4.50 }
+Emitter = { preset = "sparks", spread = 70, seed = 125 }
+
+[flash_42]
+Transform = { x = -5.50, y = 0.5, z = 6.30 }
+Emitter = { preset = "impact", seed = 126 }
+
+[scorch_42]
+Transform = { x = -5.50, y = 0.05, z = 6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 127 }
+
+[sparks_42]
+Transform = { x = -5.50, y = 0.25, z = 6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 128 }
+
+[flash_43]
+Transform = { x = -3.30, y = 0.5, z = 6.30 }
+Emitter = { preset = "impact", seed = 129 }
+
+[scorch_43]
+Transform = { x = -3.30, y = 0.05, z = 6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 130 }
+
+[sparks_43]
+Transform = { x = -3.30, y = 0.25, z = 6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 131 }
+
+[flash_44]
+Transform = { x = -1.10, y = 0.5, z = 6.30 }
+Emitter = { preset = "impact", seed = 132 }
+
+[scorch_44]
+Transform = { x = -1.10, y = 0.05, z = 6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 133 }
+
+[sparks_44]
+Transform = { x = -1.10, y = 0.25, z = 6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 134 }
+
+[flash_45]
+Transform = { x = 1.10, y = 0.5, z = 6.30 }
+Emitter = { preset = "impact", seed = 135 }
+
+[scorch_45]
+Transform = { x = 1.10, y = 0.05, z = 6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 136 }
+
+[sparks_45]
+Transform = { x = 1.10, y = 0.25, z = 6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 137 }
+
+[flash_46]
+Transform = { x = 3.30, y = 0.5, z = 6.30 }
+Emitter = { preset = "impact", seed = 138 }
+
+[scorch_46]
+Transform = { x = 3.30, y = 0.05, z = 6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 139 }
+
+[sparks_46]
+Transform = { x = 3.30, y = 0.25, z = 6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 140 }
+
+[flash_47]
+Transform = { x = 5.50, y = 0.5, z = 6.30 }
+Emitter = { preset = "impact", seed = 141 }
+
+[scorch_47]
+Transform = { x = 5.50, y = 0.05, z = 6.30 }
+Emitter = { preset = "scorch", life = 1, seed = 142 }
+
+[sparks_47]
+Transform = { x = 5.50, y = 0.25, z = 6.30 }
+Emitter = { preset = "sparks", spread = 70, seed = 143 }

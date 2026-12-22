@@ -384,7 +384,12 @@ fn fill(
             return Err(SceneError::NotATable { path: format!("{name}.{component_name}"), line });
         };
         world.insert(entity, component).expect("the entity was just spawned");
-        for (field_key, written) in fields {
+        // A preset is written first, so what is written beside it changes it.
+        let schema = world.schema(component);
+        let preset = schema.preset_field().map(|at| schema.fields()[at].name.clone());
+        let is_preset = |key: &str| Some(key) == preset.as_deref();
+        let given = fields.iter().filter(|(key, _)| is_preset(key.get_ref()));
+        for (field_key, written) in given.chain(fields.iter().filter(|(key, _)| !is_preset(key.get_ref()))) {
             let field_name: &str = field_key.get_ref();
             let at = lines.at(base + field_key.span().start);
             let line = Some(at);
@@ -422,6 +427,19 @@ fn fill(
                         line,
                     });
                 }
+                Err(Wrong::Preset(index)) => {
+                    return Err(SceneError::UnknownPreset {
+                        path: path(),
+                        name: written.get_ref().as_str().unwrap_or_default().to_owned(),
+                        names: schema.fields()[index]
+                            .words
+                            .unwrap_or_default()
+                            .iter()
+                            .map(|n| (*n).to_owned())
+                            .collect(),
+                        line,
+                    });
+                }
                 Err(Wrong::Type(index)) => {
                     return Err(SceneError::WrongType {
                         path: path(),
@@ -450,6 +468,7 @@ enum Wrong {
     Field,
     Name(usize),
     Type(usize),
+    Preset(usize),
 }
 
 /// What `field` written as `written` comes to in a part of `schema`.
@@ -459,6 +478,11 @@ fn wanted(schema: &Schema, field: &str, written: Lit<'_>) -> Result<Wanted, Wron
     }
     let index = schema.field_index(field).ok_or(Wrong::Field)?;
     let of = &schema.fields()[index];
+    if let Lit::Str(name) = written {
+        if schema.preset_field() == Some(index) && !name.is_empty() && schema.preset(name).is_none() {
+            return Err(Wrong::Preset(index));
+        }
+    }
     // A name the game gives one of the field's numbers (a drawn `layer`, by the project's
     // `[layers]`) is a way to write that number.
     match written {

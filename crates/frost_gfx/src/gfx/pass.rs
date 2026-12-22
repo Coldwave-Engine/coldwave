@@ -2,6 +2,27 @@
 use super::*;
 
 impl Wgpu {
+    /// A painted ground's layers' atlases (`Paint::own`) in the layout of a material's own
+    /// pictures, which each of its draws binds; None for a paint with none.
+    pub(crate) fn own_group(&mut self, paint: &crate::Paint<'_>) -> Option<wgpu::BindGroup> {
+        paint.own[0]?;
+        let (device, queue, layout) = (self.device.clone(), self.queue.clone(), self.image_layout.clone());
+        let parts = self.mesh_parts();
+        let view = |at: usize| {
+            let view = crate::gfx::view_of(paint.own[at], &parts.white, (&device, &queue, &layout));
+            wgpu::BindingResource::TextureView(view)
+        };
+        Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("frost painted atlases"),
+            layout: &parts.material.layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: view(0) },
+                wgpu::BindGroupEntry { binding: 1, resource: view(1) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&parts.sampler) },
+            ],
+        }))
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_pass(
         &mut self,
@@ -20,30 +41,42 @@ impl Wgpu {
         let indirect = self.indirect.prepare(&self.device, &self.queue, commands, meshes, (culled, active));
         let mut argument = indirect.as_ref().map_or(0, |(_, first)| *first);
         let mut instances = None;
-        // Each material's own pictures that a pipeline of this pass reads, made before the
-        // pass, which holds them while it is recorded.
-        let mut owned: Vec<(u32, wgpu::BindGroup)> = Vec::new();
+        // The own pictures a pipeline of this pass reads (a material's, an effect's), made
+        // before the pass, which holds them while it is recorded, and the group of each.
+        let mut owned: Vec<(u32, u32, wgpu::BindGroup)> = Vec::new();
         // And a flat mirror's target, which the pipelines that read it bind in their place.
         #[cfg(feature = "mirror")]
         let mut mirror = None;
         for command in commands {
             #[cfg(feature = "mirror")]
-            if let Command::Mirror(target) = *command {
-                mirror = self.mirror_group(target);
+            if let Command::Reflections { mirror: drawn, kept } = *command {
+                mirror = self.mirror_group(drawn, kept);
             }
             let Command::Pipeline(pipeline) = *command else { continue };
-            if let Some(pictures) =
-                self.owned.of(pipeline).filter(|_| owned.iter().all(|(p, _)| *p != pipeline))
+            if let Some((group, pictures)) =
+                self.owned.of(pipeline).filter(|_| owned.iter().all(|(p, ..)| *p != pipeline))
             {
-                owned.push((pipeline, self.material_group(images, pictures)));
+                owned.push((pipeline, group, self.material_group(images, pictures)));
             }
         }
+        let target =
+            |target: u32| &self.targets[target as usize].as_ref().expect("a target this device made").1;
         let (view, in_window) = match into {
             Dest::Frame(into) => (Some(&into.view), into.window),
-            Dest::Target(target) => {
-                (Some(&self.targets[target as usize].as_ref().expect("a target this device made").1), false)
-            }
+            Dest::Target(at) | Dest::Beside(at, _) => (Some(target(at)), false),
             Dest::Nothing => (None, false),
+        };
+        let beside = match into {
+            Dest::Beside(_, second) => Some(wgpu::RenderPassColorAttachment {
+                view: target(second),
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            }),
+            _ => None,
         };
         let mut encoder = self.encoder.take().unwrap_or_else(|| {
             self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default())
@@ -85,11 +118,10 @@ impl Wgpu {
                     },
                 },
             });
-            // A pass into depth alone has no colour attachment at all.
-            let colours = match colour {
-                Some(_) => std::slice::from_ref(&colour),
-                None => &[],
-            };
+            // A pass into depth alone has no colour attachment at all; a distance pass for
+            // `taa` has a second (`Dest::Beside`).
+            let colours = [colour, beside];
+            let colours = &colours[..colours.iter().take_while(|colour| colour.is_some()).count()];
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("frost quads"),
                 color_attachments: colours,
@@ -135,14 +167,16 @@ impl Wgpu {
             // On the web a pipeline may not be built yet: what it draws is left out of a
             // frame that is then not shown (`later.rs`).
             let (mut with, mut picture) = (None, 0);
+            // The group a painted ground's pipeline reads its atlases from, each mesh its own.
+            let mut by_mesh = None;
             for command in commands {
                 match *command {
                     Command::Pipeline(pipeline) => {
                         with = self.pipelines.get(pipeline).map(|(target, window)| {
                             let window = window.as_ref().filter(|_| in_window);
                             pass.set_pipeline(window.unwrap_or(target));
-                            if let Some((_, group)) = owned.iter().find(|(made, _)| *made == pipeline) {
-                                pass.set_bind_group(3, group, &[]);
+                            if let Some((_, at, group)) = owned.iter().find(|(made, ..)| *made == pipeline) {
+                                pass.set_bind_group(*at, group, &[]);
                             }
                             #[cfg(feature = "mirror")]
                             if let Some(group) = mirror.as_ref().filter(|_| self.owned.mirror(pipeline)) {
@@ -150,6 +184,7 @@ impl Wgpu {
                             }
                             pipeline
                         });
+                        by_mesh = self.owned.by_mesh(pipeline);
                     }
                     Command::Uniforms(group) => {
                         pass.set_bind_group(0, self.groups[group as usize].as_ref(), &[]);
@@ -222,6 +257,9 @@ impl Wgpu {
                     Command::Mesh { mesh, first, count, tile, outline, .. } => {
                         self.anew |= with.is_some_and(|with| self.drawn.insert((with, Drew::Mesh(mesh))));
                         if let Some(mesh) = meshes.get(mesh as usize) {
+                            if let (Some(group), Some(own)) = (by_mesh, &mesh.own) {
+                                pass.set_bind_group(group, own, &[]);
+                            }
                             if indirect.is_some() {
                                 if let Some((buffer, bytes)) = instances {
                                     let offset = u64::from(first) * crate::batch::MESH_INSTANCE_BYTES as u64;
@@ -243,7 +281,7 @@ impl Wgpu {
                     Command::Stencil(level) => pass.set_stencil_reference(level),
                     // Bound after each pipeline that reads it, above.
                     #[cfg(feature = "mirror")]
-                    Command::Mirror(_) => {}
+                    Command::Reflections { .. } => {}
                     Command::Viewport { at, side } => {
                         let side = side as f32;
                         pass.set_viewport(at[0] as f32, at[1] as f32, side, side, 0.0, 1.0);
@@ -270,16 +308,22 @@ impl Wgpu {
     /// A flat mirror's `target` as group 3, in a material's own pictures' layout: read
     /// through the effects' sampler, which is linear and held to the edges
     /// (`shaders/mirror.wgsl`). None for a target this device has not.
-    fn mirror_group(&mut self, target: u32) -> Option<wgpu::BindGroup> {
+    fn mirror_group(&mut self, mirror: Option<u32>, kept: Option<u32>) -> Option<wgpu::BindGroup> {
         let parts = self.mesh_parts();
-        let (layout, white) = (parts.material_layout.clone(), parts.white.clone());
-        let (_, view) = self.targets.get(target as usize)?.as_ref()?;
+        let (layout, white) = (parts.material.layout.clone(), parts.white.clone());
+        let view = |target: Option<u32>| {
+            let made = target.and_then(|at| self.targets.get(at as usize)?.as_ref());
+            made.map_or(&white, |(_, view)| view)
+        };
         Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("frost mirror"),
+            label: Some("frost reflections"),
             layout: &layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&white) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(view(mirror)),
+                },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(view(kept)) },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.soft) },
             ],
         }))

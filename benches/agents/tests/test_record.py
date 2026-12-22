@@ -173,10 +173,16 @@ class Trips(unittest.TestCase):
             self.assertTrue((AGENTS / task / "prompt.md").is_file(), task)
             for call in trip["calls"]:
                 trips.kind(call)
+                # Writing a run is not proof that it holds: `--write` skips the stretch
+                # played twice from a snapshot and the stored checkpoints, which a plain
+                # `frost test` after it, in the same call, plays.
+                if "frost test --write" in call.get("sh", ""):
+                    after = call["sh"].split("frost test --write", 1)[1]
+                    self.assertIn("frost test game.toml", after, task)
             self.assertEqual(len(trip["calls"]), trip["count"], task)
             self.assertLess(trip["count"], trip["before"]["calls"], task)
         self.assertEqual({task: trip["count"] for task, trip in scripted.items()},
-                         {"double-jump": 6, "regression": 4, "tune-jump": 4, "two-goals": 4})
+                         {"double-jump": 5, "regression": 4, "tune-jump": 3, "two-goals": 3})
 
 
 if __name__ == "__main__":

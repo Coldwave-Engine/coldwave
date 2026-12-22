@@ -36,6 +36,11 @@ fn quads() -> Vec<Quad> {
 }
 
 fn draw(gfx: &mut Gfx, target: &frost_gfx::Target, tuned: &[(&str, [f32; 2])]) -> Vec<u8> {
+    let tuned: Vec<(&str, [f32; 10])> = tuned
+        .iter()
+        .map(|(name, [a, b])| (*name, [*a, *b, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]))
+        .collect();
+    let tuned = &tuned[..];
     let quads = quads();
     let marks = [(5, 0), (10, 1), (30, 4)];
     let camera = Camera::pixels(SIZE.0 as f32, SIZE.1 as f32);

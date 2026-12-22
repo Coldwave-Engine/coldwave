@@ -376,6 +376,7 @@ fn a_field_that_names_an_entity_says_so_and_a_scene_where_it_names_none_is_warne
             "Node.down",
             "Node.left",
             "Node.right",
+            "Anchor.to",
             "Slider.fill",
             "Slider.label",
             "Choice.label",

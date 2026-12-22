@@ -8,6 +8,15 @@ use crate::graph::MaterialSpec;
 use crate::{Filter, Paint};
 use buffers::{GROUND_BUFFERS, MESH_BUFFERS, OUTLINE_BUFFERS};
 
+/// A see-through thing's alpha in a pass `taa` steadies (`Mode::marks`): what is behind kept
+/// as much as it lets through, so the target's alpha is what nothing see-through covers, the
+/// mask `taa` reads (a whole thing, drawn by a plain pipeline, still writes 1).
+const MARKED: wgpu::BlendComponent = wgpu::BlendComponent {
+    src_factor: wgpu::BlendFactor::Zero,
+    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+    operation: wgpu::BlendOperation::Add,
+};
+
 /// A mesh on the graphics device: its corners and its triangles, or a tiled mesh's levels.
 /// It belongs to the [`Gfx`] that made it, and its memory there is freed when it is dropped.
 #[derive(Debug)]
@@ -17,6 +26,8 @@ pub struct Mesh {
     pub(crate) levels: Vec<Level>,
     /// Its paint: its pictures, their sampler and their factors.
     pub(crate) paint: wgpu::BindGroup,
+    /// A painted ground's layers' atlases (`Paint::own`), bound with its draws as group 3.
+    pub(crate) own: Option<wgpu::BindGroup>,
     /// The bytes of every buffer it has on the device.
     held: u64,
     pub(crate) raster: (bool, bool),
@@ -113,11 +124,15 @@ pub(crate) enum Drawn {
     Depth,
 }
 
+use crate::gfx::slots::Group as Slotted;
+
 /// What every mesh pipeline shares, made when the first is built.
 #[derive(Debug)]
 pub(crate) struct MeshParts {
-    pub(crate) view_layout: wgpu::BindGroupLayout,
-    paint_layout: wgpu::BindGroupLayout,
+    /// The view's group and a part's paint: groups 0 and 1 of every lit pipeline (2 is the
+    /// spot's cookie, the quads' image layout), counted against WebGL2's slots (`gfx/slots.rs`).
+    pub(crate) view: Slotted,
+    pub(crate) paint: Slotted,
     layout: wgpu::PipelineLayout,
     /// The sky's: the view alone.
     sky_layout: wgpu::PipelineLayout,
@@ -129,7 +144,7 @@ pub(crate) struct MeshParts {
     /// The map bound when no shadows are cast: one pixel, never read.
     pub(crate) no_shadow: wgpu::TextureView,
     /// Smooth between pixels and levels, and repeating: how a surface's pictures are read.
-    sampler: wgpu::Sampler,
+    pub(crate) sampler: wgpu::Sampler,
     /// What a part has not: white (a base colour, a surface, a glow: each its factors
     /// alone) and a flat normal.
     pub(crate) white: wgpu::TextureView,
@@ -140,7 +155,7 @@ pub(crate) struct MeshParts {
     /// A material's own pictures (`MaterialSpec::pictures`), group 3 of the pipelines of a
     /// material that names any, which take `pictured` in place of `layout`; and of those
     /// that read a flat mirror, its target in their place (`gfx/pass.rs`).
-    pub(crate) material_layout: wgpu::BindGroupLayout,
+    pub(crate) material: Slotted,
     pictured: wgpu::PipelineLayout,
     /// A game with baked light's view and the layouts over it (`gfx/baked.rs`).
     #[cfg(feature = "baked")]
@@ -166,6 +181,7 @@ impl Gfx {
         let mirrored = self.runner.mirrored(paint);
         #[cfg(feature = "mirror")]
         let (paint, mirror) = (&mirrored, mirrored.mirror);
+        let own = self.wgpu.own_group(paint);
         let (paint, mut held) = self.paint_group(paint, skin.as_ref());
         held += skin_bytes;
         let indices: Vec<u8> = data.indices.iter().flat_map(|index| index.to_le_bytes()).collect();
@@ -179,6 +195,7 @@ impl Gfx {
             held,
             levels: vec![level],
             paint,
+            own,
             raster,
             blends,
             #[cfg(feature = "mirror")]
@@ -242,6 +259,7 @@ impl Gfx {
         let mirrored = self.runner.mirrored(paint);
         #[cfg(feature = "mirror")]
         let (paint, mirror) = (&mirrored, mirrored.mirror);
+        let own = self.wgpu.own_group(paint);
         let (paint, mut held) = self.paint_group(paint, None);
         let mut made = Vec::with_capacity(levels.len());
         for level in levels {
@@ -257,6 +275,7 @@ impl Gfx {
             held,
             levels: made,
             paint,
+            own,
             raster,
             blends,
             #[cfg(feature = "mirror")]
@@ -316,7 +335,7 @@ impl Gfx {
         });
         let group = self.wgpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frost paint"),
-            layout: &parts.paint_layout,
+            layout: &parts.paint.layout,
             entries: &entries,
         });
         (group, factors.size())
@@ -385,22 +404,16 @@ impl Wgpu {
                 },
                 count: None,
             };
-            let view_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("frost view"),
-                entries: &[
-                    floats(6),
-                    uniform(0, wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT),
-                    // The physical sky's data, read by whole texels.
+            let view = Slotted::new(
+                device,
+                "frost view",
+                &[
+                    // The frame's floats: the physical sky's data, then the joints (`skin.rs`).
                     wgpu::BindGroupLayoutEntry {
-                        binding: 7,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            multisampled: false,
-                        },
-                        count: None,
+                        visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                        ..floats(6)
                     },
+                    uniform(0, wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT),
                     wgpu::BindGroupLayoutEntry {
                         binding: 1,
                         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -462,7 +475,7 @@ impl Wgpu {
                         count: None,
                     },
                 ],
-            });
+            );
             let shadow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("frost shadow"),
                 entries: &[uniform(0, wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT), floats(6)],
@@ -477,62 +490,48 @@ impl Wgpu {
                 },
                 count: None,
             };
-            let paint_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("frost paint"),
-                entries: &[
-                    picture(0),
-                    picture(1),
-                    picture(2),
-                    picture(3),
+            // A part's pictures and their sampler are read where a ground's grass is placed.
+            let placed = |binding| wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ..picture(binding)
+            };
+            let paint = Slotted::new(
+                device,
+                "frost paint",
+                &[
+                    placed(0),
+                    placed(1),
+                    placed(2),
+                    placed(3),
                     wgpu::BindGroupLayoutEntry {
                         binding: 4,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                         ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                         count: None,
                     },
                     // A tiled ground's grid is read where its corners are placed.
                     uniform(5, wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT),
-                    picture(6),
+                    placed(6),
                     sampler_entry(7),
                     sampler_entry(8),
                     sampler_entry(9),
                     sampler_entry(10),
                     floats(11),
                 ],
-            });
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("frost mesh"),
-                // The view, then a part's paint.
-                bind_group_layouts: &[Some(&view_layout), Some(&paint_layout), Some(&self.image_layout)],
-                immediate_size: 0,
-            });
-            let material_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("frost material pictures"),
-                entries: &[picture(0), picture(1), sampler_entry(2)],
-            });
-            let pictured = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("frost mesh with pictures"),
-                bind_group_layouts: &[
-                    Some(&view_layout),
-                    Some(&paint_layout),
-                    Some(&self.image_layout),
-                    Some(&material_layout),
-                ],
-                immediate_size: 0,
-            });
-            let sky_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("frost sky"),
-                bind_group_layouts: &[Some(&view_layout)],
-                immediate_size: 0,
-            });
-            #[cfg(feature = "baked")]
-            let baked = super::gfx::baked::Layouts::new(
-                device,
-                [&paint_layout, &self.image_layout, &material_layout],
             );
+            let image = Slotted::of(image_layout.clone(), &crate::gfx::image_entries());
+            let material =
+                Slotted::new(device, "frost material pictures", &[picture(0), picture(1), sampler_entry(2)]);
+            let slotted = crate::gfx::slots::layout;
+            // The view, then a part's paint, then the spot's cookie; and a material's own.
+            let layout = slotted(device, "frost mesh", &[&view, &paint, &image]);
+            let pictured = slotted(device, "frost mesh with pictures", &[&view, &paint, &image, &material]);
+            let sky_layout = slotted(device, "frost sky", &[&view]);
+            #[cfg(feature = "baked")]
+            let baked = super::gfx::baked::Layouts::new(device, [&paint, &image, &material]);
             let shadow_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("frost shadow"),
-                bind_group_layouts: &[Some(&shadow_layout), Some(&paint_layout)],
+                bind_group_layouts: &[Some(&shadow_layout), Some(&paint.layout)],
                 immediate_size: 0,
             });
             let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -582,8 +581,8 @@ impl Wgpu {
                 })
                 .create_view(&wgpu::TextureViewDescriptor::default());
             MeshParts {
-                view_layout,
-                paint_layout,
+                view,
+                paint,
                 layout,
                 sky_layout,
                 shadow_layout,
@@ -594,7 +593,7 @@ impl Wgpu {
                 white: pixel([255; 4]),
                 flat: pixel([128, 128, 255, 255]),
                 no_skin,
-                material_layout,
+                material,
                 pictured,
                 #[cfg(feature = "baked")]
                 baked,
@@ -605,8 +604,8 @@ impl Wgpu {
     /// The view's uniform `buffer` bound as group 0 of the meshes, with the depth targets
     /// `maps` as the sun's and the spot's shadow maps (a pixel never read for None), the
     /// targets `[shade, ahead]` as the ambient occlusion and how far ahead each surface is
-    /// (each a white pixel for None), the frame's `joints` (`skin.rs`) and the physical
-    /// sky's data `data.sky` (a texel of nothing for None).
+    /// (each a white pixel for None) and the frame's picture `joints`: the physical sky's
+    /// data atop the joints (`skin.rs`).
     pub(crate) fn view_group(
         &mut self,
         buffer: u32,
@@ -621,11 +620,11 @@ impl Wgpu {
             return self.baked_view_group(buffer, maps, [shade, ahead], joints, data);
         }
         let buffer = self.buffers[buffer as usize].as_ref().expect("a buffer this device made").clone();
-        // The sky's data (a texel of nothing without a physical sky); the group keeps it alive.
-        let sky = self.sky_texture(data.sky);
+        #[cfg(not(feature = "baked"))]
+        let _ = data;
         let joints = self.joints_view(joints);
         let parts = self.mesh_parts();
-        let (layout, sampler) = (parts.view_layout.clone(), parts.shadow_sampler.clone());
+        let (layout, sampler) = (parts.view.layout.clone(), parts.shadow_sampler.clone());
         let (none, white) = (parts.no_shadow.clone(), parts.white.clone());
         let target = |target: Option<u32>| {
             target.and_then(|target| self.targets.get(target as usize)?.as_ref()).map(|(_, view)| view)
@@ -645,7 +644,6 @@ impl Wgpu {
                 texture(4, target(shade).unwrap_or(&white)),
                 texture(8, target(ahead).unwrap_or(&white)),
                 texture(5, target(maps[2]).unwrap_or(&none)),
-                texture(7, &sky),
                 texture(6, &joints),
             ],
         })
@@ -722,8 +720,9 @@ impl Wgpu {
         ]
     }
 
-    /// A material's own pictures as group 3: the frame's `pictures` by number (0, or one it
-    /// has not, as white), each read through the surfaces' sampler, which repeats.
+    /// A material's or an effect's own pictures, in their layout: the frame's `pictures` by
+    /// number (0, or one it has not, as white), each read through the surfaces' sampler,
+    /// which repeats.
     pub(crate) fn material_group(
         &mut self,
         images: &[crate::Image],
@@ -741,7 +740,7 @@ impl Wgpu {
         };
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frost material pictures"),
-            layout: &parts.material_layout,
+            layout: &parts.material.layout,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: view(0) },
                 wgpu::BindGroupEntry { binding: 1, resource: view(1) },
@@ -752,11 +751,13 @@ impl Wgpu {
 
     /// The pipeline of lit meshes into `format` with `shader`, tested against reversed
     /// depth when `depth` is true; for `material` [`crate::stage::GROUND`] a ground's tiles
-    /// in its layers, for [`crate::stage::GROUND_PLAIN`] in its colour.
+    /// in its layers, for [`crate::stage::GROUND_PLAIN`] in its colour, for
+    /// [`crate::stage::PAINTED`] in its painted layers, for [`crate::stage::GRASS`] its grass.
     /// [`Drawn::Specks`] are blended premultiplied, each its light added and what is behind
     /// it covered by its alpha, testing depth without writing it, as a see-through thing's
     /// pipeline does (`mode.over`);
-    /// [`Drawn::Distance`] is how far ahead each surface is, written whole.
+    /// [`Drawn::Distance`] is how far ahead each surface is, written whole, and with
+    /// `mode.motion` each surface's motion as a second target (`shaders/motion.wgsl`).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn mesh_pipeline(
         device: &wgpu::Device,
@@ -769,17 +770,24 @@ impl Wgpu {
         mode: crate::raster::Mode,
     ) -> wgpu::RenderPipeline {
         let layered = material == crate::stage::GROUND;
-        let ground = layered || material == crate::stage::GROUND_PLAIN;
+        let painted = material == crate::stage::PAINTED;
+        let grass = material == crate::stage::GRASS;
+        let ground = layered || painted || material == crate::stage::GROUND_PLAIN;
         let adds = drawn == Drawn::Specks;
         let fragment = match (drawn, ground, layered) {
+            (Drawn::Distance, true, _) if mode.motion => "ground_moving_distance_fragment",
+            (Drawn::Distance, false, _) if mode.motion => "moving_distance_fragment",
             (Drawn::Distance, true, _) => "ground_distance_fragment",
             (Drawn::Distance, false, _) => "distance_fragment",
             (_, _, true) => "ground_fragment",
+            _ if painted => "painted_fragment",
+            _ if grass => "grass_fragment",
             _ if mode.outline => "outline_fragment",
             (Drawn::Specks, _, _) => "speck_fragment",
             _ => "mesh_fragment",
         };
         let (entry, buffers): (_, &[_]) = match (ground, mode.outline) {
+            _ if grass => ("grass_vertex", &MESH_BUFFERS),
             (true, _) => ("ground_vertex", &GROUND_BUFFERS),
             (false, true) => ("outline_vertex", &OUTLINE_BUFFERS),
             (false, false) => ("mesh_vertex", &MESH_BUFFERS),
@@ -825,7 +833,7 @@ impl Wgpu {
                 // two pipelines round the same vertex differently (crowd/held lost two pixels).
                 // More only rejects less, since the lit pass still tests depth itself.
                 bias: wgpu::DepthBiasState {
-                    constant: if drawn == Drawn::Depth { -64 } else { 0 },
+                    constant: if drawn == Drawn::Depth || mode.motion { -64 } else { 0 }, // `taa`'s too
                     ..Default::default()
                 },
             }),
@@ -838,24 +846,42 @@ impl Wgpu {
                 module: shader,
                 entry_point: Some(fragment),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: match drawn {
-                        _ if mode.coverage => None,
-                        Drawn::Lit | Drawn::Specks => Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                        // The four bytes of a number are never blended.
-                        Drawn::Distance | Drawn::Depth => None,
-                    },
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
+                targets: &[
+                    Some(wgpu::ColorTargetState {
+                        format,
+                        blend: match drawn {
+                            _ if mode.coverage => None,
+                            // See-through under `taa`: alpha is what nothing see-through covers.
+                            Drawn::Lit | Drawn::Specks if mode.marks && (adds || mode.over) => {
+                                Some(wgpu::BlendState {
+                                    alpha: MARKED,
+                                    ..wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING
+                                })
+                            }
+                            Drawn::Lit | Drawn::Specks => {
+                                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)
+                            }
+                            // The four bytes of a number are never blended.
+                            Drawn::Distance | Drawn::Depth => None,
+                        },
+                        write_mask: wgpu::ColorWrites::ALL,
+                    }),
+                    // A distance pass's for `taa` writes each surface's motion beside it.
+                    mode.motion.then_some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba16Float,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    }),
+                ][..1 + usize::from(mode.motion)],
             }),
             multiview_mask: None,
             cache: None,
         })
     }
 
-    /// The depth reset before a view model (`run/views.rs`) in a pass into `format`: one
-    /// triangle over the target at the far depth, compared with nothing, writing no colour.
+    /// The depth reset before a view model (`run/views.rs`) in a pass into `format`, and the
+    /// motion beside it in a distance pass for `taa`: one triangle over the target at the far
+    /// depth, compared with nothing, writing no colour.
     pub(crate) fn reset_pipeline(
         device: &wgpu::Device,
         layout: &wgpu::PipelineLayout,
@@ -863,6 +889,9 @@ impl Wgpu {
         format: wgpu::TextureFormat,
         mode: crate::raster::Mode,
     ) -> wgpu::RenderPipeline {
+        let none = wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::empty() };
+        let motion = wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba16Float, ..none.clone() };
+        let targets = [Some(none), Some(motion)];
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("frost depth reset"),
             layout: Some(layout),
@@ -885,11 +914,7 @@ impl Wgpu {
                 module: shader,
                 entry_point: Some("reset_fragment"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::empty(),
-                })],
+                targets: &targets[..1 + usize::from(mode.motion)],
             }),
             multiview_mask: None,
             cache: None,

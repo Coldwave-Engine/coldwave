@@ -9,12 +9,10 @@
 //! - The static fields and the heap: the player's copy of the area before the step, as for
 //!   any stop (`fusion_room.rs`, `fusion_host.rs`); coroutines, jobs and the scheduler's
 //!   counters are static fields of the engine's library, and go back with them.
-//! - The world's columns. Natively a step writes a copy and the world takes it when the
-//!   step ends, but a call that reads the columns (`READS` in `fusion_room.rs`) hands what
-//!   the step wrote to the world first: the columns it is about to write are kept as the
-//!   world has them then ([`Columns`]), once an attempt, and only in a module with a heap.
-//!   A page lends the columns where they are, so the columns a step may write are kept
-//!   before each step of such a module.
+//! - The world's columns. A step writes them where they are, natively (the world's
+//!   memory is the step's, `fusion_room.rs`) and in a page: the columns a step may write
+//!   are kept as the world has them before each step ([`Columns`]), once an attempt, and
+//!   only in a module with a heap.
 //! - What the step asked to change (spawns, despawns, sets, events sent, tweens, a scene,
 //!   nav asks, meshes) waits for the step's end, and is let go of ([`Calls`] as it began):
 //!   a thing to come is numbered by how many the step made, so the step run again makes
@@ -42,28 +40,25 @@ pub(crate) struct Columns {
     pub(crate) taken: bool,
 }
 
-/// Appends a column's numbers to `bytes`, least byte first.
-macro_rules! keep {
-    ($bytes:expr, $column:expr) => {
-        $column.map(|column| column.iter().for_each(|x| $bytes.extend_from_slice(&x.to_le_bytes())))
-    };
-}
-
-/// Writes a column's numbers from `bytes`, as [`keep`] wrote them.
+/// Writes a column's numbers from `bytes`, its rows as the world's memory has them.
 macro_rules! put {
     ($column:expr, $bytes:expr, $ty:ty) => {
-        if let Some(column) = $column {
-            for (x, b) in column.iter_mut().zip($bytes.chunks_exact(size_of::<$ty>())) {
-                *x = <$ty>::from_le_bytes(b.try_into().expect("a row"));
-            }
+        if let Some(mut column) = $column {
+            let rows = $bytes.chunks_exact(size_of::<$ty>());
+            column.copy_from(rows.map(|b| <$ty>::from_le_bytes(b.try_into().expect("a row"))));
         }
     };
 }
 
 impl Columns {
     /// Keeps the world's columns the step may write (`written`; every one where it does not
-    /// say), once an attempt.
-    pub(crate) fn keep(&mut self, world: &World, (components, written): (&[Lending], &Written)) {
+    /// say) of those it takes (`used`, likewise: one it does not take it has no address
+    /// of), once an attempt.
+    pub(crate) fn keep(
+        &mut self,
+        world: &World,
+        (components, written, used): (&[Lending], &Written, &Written),
+    ) {
         if std::mem::replace(&mut self.taken, true) {
             return;
         }
@@ -71,22 +66,23 @@ impl Columns {
         self.kept.clear();
         for (at, (component, fields)) in components.iter().enumerate() {
             let may = written.get(at).and_then(Option::as_ref);
-            for (field, (name, kind)) in fields.iter().enumerate() {
-                if may.is_some_and(|may| !may[field]) || *kind == FieldType::Str {
+            let takes = used.get(at).and_then(Option::as_ref);
+            for (field, (_, kind)) in fields.iter().enumerate() {
+                let left = |list: Option<&Vec<bool>>| list.is_some_and(|list| !list[field]);
+                if left(may) || left(takes) || *kind == FieldType::Str {
                     continue;
                 }
-                self.kept.push((at, field, self.bytes.len()));
-                let bytes = &mut self.bytes;
-                match kind {
-                    FieldType::F32 => keep!(bytes, world.column_f32(*component, name)),
-                    FieldType::F64 => keep!(bytes, world.column_f64(*component, name)),
-                    FieldType::I32 => keep!(bytes, world.column_i32(*component, name)),
-                    FieldType::U32 => keep!(bytes, world.column_u32(*component, name)),
-                    FieldType::Bool => world
-                        .column_bool(*component, name)
-                        .map(|column| bytes.extend(column.iter().map(|on| u8::from(*on)))),
-                    FieldType::Str => None,
+                // Its rows as the world's memory has them: least byte first, a truth 0 or 1.
+                let width = match kind {
+                    FieldType::F64 => 8,
+                    FieldType::Bool => 1,
+                    _ => 4,
                 };
+                if let Some(placed) = world.placed(*component, field) {
+                    self.kept.push((at, field, self.bytes.len()));
+                    let rows = world.len(*component) * width;
+                    self.bytes.extend_from_slice(&world.memory()[placed..placed + rows]);
+                }
             }
         }
     }
@@ -108,8 +104,8 @@ impl Columns {
                 FieldType::I32 => put!(world.column_i32_mut(*component, name), bytes, i32),
                 FieldType::U32 => put!(world.column_u32_mut(*component, name), bytes, u32),
                 FieldType::Bool => {
-                    if let Some(column) = world.column_bool_mut(*component, name) {
-                        column.iter_mut().zip(bytes).for_each(|(on, b)| *on = *b != 0);
+                    if let Some(mut column) = world.column_bool_mut(*component, name) {
+                        column.copy_from(bytes.iter().map(|b| *b != 0));
                     }
                 }
                 FieldType::Str => {}

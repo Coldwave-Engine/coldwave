@@ -49,6 +49,20 @@ const IDLE: Duration = Duration::from_secs(600);
 /// Where the landing log is kept, from the game's folder.
 pub(super) const LOG: &str = ".frost/landings.json";
 
+/// Where the tags given copies are kept, each with its copy, beside the copies' records.
+pub(super) const TAGS: &str = ".tags.json";
+
+/// The hand of `tag` was given the copy `name`: kept, on disk too, past the copy and the session.
+pub(super) fn tag_given(session: &mut Session, tag: &str, name: &str) {
+    session.copies.tags.insert(tag.to_owned(), name.to_owned());
+    let Some(kept) = session.copies.kept.clone().filter(|kept| !kept.as_os_str().is_empty()) else { return };
+    let written = kept.join(format!("{TAGS}.new"));
+    let text = json!(session.copies.tags).to_string();
+    if fs::create_dir_all(&kept).is_ok() && fs::write(&written, text + "\n").is_ok() {
+        let _ = fs::rename(&written, kept.join(TAGS));
+    }
+}
+
 /// Where the texts of copies' bases are kept, once each, by hash, beside their records.
 pub(super) const TEXTS: &str = ".texts";
 
@@ -67,6 +81,8 @@ pub(crate) fn look(session: &mut Session) {
     let kept = home.join(KEPT);
     session.copies.kept = Some(kept.clone());
     session.copies.log = super::land::Log::load(&home.join(LOG));
+    let tags = fs::read(kept.join(TAGS)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    session.copies.tags = tags.unwrap_or_default();
     let Ok(entries) = fs::read_dir(&kept) else { return };
     let mut found: Vec<Copy> = Vec::new();
     for entry in entries.flatten() {
@@ -94,6 +110,8 @@ pub(crate) fn look(session: &mut Session) {
         found.push(Copy {
             folder: kept.join(&name),
             hand: None,
+            tag: said["for"].as_str().map(str::to_owned),
+            who: said["who"].as_str().map(str::to_owned),
             about: said["about"].as_str().unwrap_or_default().to_owned(),
             base,
             known,
@@ -118,6 +136,13 @@ pub(crate) fn look(session: &mut Session) {
     }
     found.sort_by(|one, other| (one.made, &one.name).cmp(&(other.made, &other.name)));
     let copies = &mut session.copies;
+    // A record says the tag its copy is for: a copy kept before there were `.tags.json` is
+    // still that tag's, never the person's game.
+    for copy in &found {
+        if let Some(tag) = &copy.tag {
+            copies.tags.entry(tag.clone()).or_insert_with(|| copy.name.clone());
+        }
+    }
     found.append(&mut copies.all);
     copies.all = found;
 }
@@ -136,7 +161,7 @@ pub(super) fn record(kept: &Path, copy: &Copy) {
     });
     let Some(base) = base else { return };
     let said = json!({
-        "copy": copy.name, "about": copy.about, "made": copy.made, "base": base, "says": copy.says,
+        "copy": copy.name, "for": copy.tag, "who": copy.who, "about": copy.about, "made": copy.made, "base": base, "says": copy.says,
         "test": copy.test, "tests": {"run": copy.tests.0, "failed": copy.tests.1},
         "n": copy.n.load(Ordering::Relaxed), "stood": copy.seen.last(),
     });
@@ -201,7 +226,7 @@ pub(super) fn changed(kept: &Path, copy: &Copy) -> (Value, u64) {
 
 /// The bytes the files of `folder` hold, as the game's listing finds them.
 pub(super) fn bytes(folder: &Path) -> u64 {
-    crate::source::listed(folder)
+    super::files::listed(folder)
         .iter()
         .filter_map(|path| fs::metadata(folder.join(path)).ok())
         .map(|file| file.len())
@@ -426,14 +451,89 @@ pub(crate) fn give(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
             format!("copy.give is refused: the hand of \"{tag}\" (hand {hand}) is in the copy \"{other}\", and a hand is in one copy. Give \"{name}\" to another tag, or copy.drop \"{other}\" first."),
         ));
     }
-    let (hand, file) = crate::hands::give(session, &tag, Some(mode.unwrap_or("trial")), "copy.give")?;
-    let copies = &mut session.copies;
-    let copy = copies.named(&name)?;
-    let from = copy.hand.replace(hand);
-    copies.hands.retain(|(given, _)| *given != hand);
-    copies.hands.push((hand, name.clone()));
-    recorded(session, &name);
+    let (hand, file, from) = hand_over(session, &name, &tag, mode, "copy.give")?;
     let mode = session.hands.mode(hand);
-    super::events::push(session, &name, "given", json!({"hand": hand, "from": from, "mode": mode}));
     Ok(json!({"copy": name, "hand": hand, "file": file, "from": from, "mode": mode}))
+}
+
+/// Gives the copy `name` to the hand of `tag`, in `mode` (trial when unsaid): its token and join
+/// file, and the hand it had before. A copy given to another tag forgets the name the last one
+/// went by; given back to its own, its hand goes by that name until it says another.
+fn hand_over(
+    session: &mut Session,
+    name: &str,
+    tag: &str,
+    mode: Option<&'static str>,
+    command: &str,
+) -> Result<(u32, String, Option<u32>), RemoteError> {
+    let (hand, file) = crate::hands::give(session, tag, Some(mode.unwrap_or("trial")), command)?;
+    let copies = &mut session.copies;
+    let copy = copies.named(name)?;
+    let from = copy.hand.replace(hand);
+    if copy.tag.as_deref() != Some(tag) {
+        (copy.tag, copy.who) = (Some(tag.to_owned()), None);
+    }
+    let who = copy.who.clone();
+    copies.hands.retain(|(given, _)| *given != hand);
+    copies.hands.push((hand, name.to_owned()));
+    tag_given(session, tag, name);
+    if let Some(who) = who {
+        session.hands.known_as(hand, &who);
+    }
+    recorded(session, name);
+    let mode = session.hands.mode(hand);
+    super::events::push(session, name, "given", json!({"hand": hand, "from": from, "mode": mode}));
+    Ok((hand, file, from))
+}
+
+/// What `session.token` gives the hand of `tag`, where that tag was ever given a copy: its
+/// copy's hand, while the copy is still the tag's (made for it, or given to it last: its record's
+/// `for`), its hand made again in a session started since (as `copy.give` gives it); else a
+/// refusal, never the person's game: its copy was dropped or given on. `copy`, when said, is the
+/// copy the asker holds the tag to, held in the same ask: a hand that is not that copy's is
+/// refused and given nothing. `None` for a tag never given a copy, none said: the game's hand.
+pub(crate) fn token_for(
+    session: &mut Session,
+    tag: &str,
+    copy: Option<&str>,
+    mode: Option<&'static str>,
+) -> Result<Option<(u32, String, String)>, RemoteError> {
+    look(session);
+    let had = session.copies.tags.get(tag).cloned();
+    let none = |problem: String| refused("E0473", format!("no token was given: {problem}"));
+    let name = match (had, copy) {
+        (None, None) => return Ok(None),
+        (None, Some(copy)) => {
+            return Err(none(format!("the hand of \"{tag}\" is in no copy, and not in \"{copy}\".")))
+        }
+        (Some(name), Some(copy)) if name != copy => {
+            return Err(none(format!("the hand of \"{tag}\" was given the copy \"{name}\", not \"{copy}\".")))
+        }
+        (Some(name), _) => name,
+    };
+    let held = session.copies.all.iter().find(|one| one.name == name && one.tag.as_deref() == Some(tag));
+    let Some(hand) = held.map(|one| one.hand) else {
+        return Err(none(format!("the copy \"{name}\" the hand of \"{tag}\" worked in was dropped or given to another: its hand has no game to act on any more.")));
+    };
+    let (hand, file) = match hand.filter(|hand| session.hands.tagged(tag) == Some(*hand)) {
+        Some(_) => crate::hands::give(session, tag, mode, "session.token")?,
+        None => {
+            let (hand, file, _) = hand_over(session, &name, tag, mode, "session.token")?;
+            (hand, file)
+        }
+    };
+    Ok(Some((hand, file, name)))
+}
+
+/// The hand `hand` said who it is (`session.hello`): the copy it works in keeps the name.
+pub(crate) fn said_who(session: &mut Session, hand: u32, who: &str) {
+    let Some(name) = session.copies.of_hand(hand).map(str::to_owned) else { return };
+    let Some(copy) = session.copies.all.iter_mut().find(|copy| copy.name == name && copy.hand == Some(hand))
+    else {
+        return;
+    };
+    if copy.who.as_deref() != Some(who) {
+        copy.who = Some(who.to_owned());
+        recorded(session, &name);
+    }
 }

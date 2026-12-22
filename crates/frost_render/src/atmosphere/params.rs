@@ -29,7 +29,7 @@ impl Params {
             return None;
         }
         let number = |name, default: f64| {
-            let n = f64::from(world.column_f32(id, name).expect("Sky schema")[row]);
+            let n = f64::from(world.column_f32(id, name).expect("Sky schema").at(row));
             if n.is_finite() && n >= 0.0 {
                 n
             } else {
@@ -48,9 +48,9 @@ impl Params {
         for (slot, word) in v.iter_mut().zip(preset.split_whitespace()) {
             *slot = word.parse().expect("preset number");
         }
-        let tint = world.column_i32(id, "tint").expect("Sky schema")[row] as u32;
+        let tint = world.column_i32(id, "tint").expect("Sky schema").at(row) as u32;
         let signed = |name, fallback| {
-            let n = world.column_f32(id, name).expect("Sky schema")[row];
+            let n = world.column_f32(id, name).expect("Sky schema").at(row);
             if n.is_finite() {
                 n
             } else {
@@ -71,7 +71,7 @@ impl Params {
             height: [number("cloud_height", 1800.0), number("cirrus_height", 8000.0)]
                 .map(|n| n.clamp(100.0, 20_000.0)),
             wind: [f64::from(signed("wind_x", 8.0)), f64::from(signed("wind_z", 2.0))],
-            seed: world.column_i32(id, "seed").expect("Sky schema")[row] as u64,
+            seed: world.column_i32(id, "seed").expect("Sky schema").at(row) as u64,
             phase: number("moon_phase", 0.5).clamp(0.0, 1.0),
             night: number("night_light", 1.0).clamp(0.0, 4.0),
             picture: string("picture").to_owned(),

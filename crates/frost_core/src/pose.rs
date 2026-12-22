@@ -51,6 +51,7 @@ fn follow(
     pose: crate::ComponentId,
     seconds: f32,
     selected: &std::collections::BTreeSet<Entity>,
+    blends: &[Blend],
 ) {
     let Some(gait) = world.component(GAIT).filter(|gait| world.len(*gait) > 0) else { return };
     let mut walkers: Vec<Entity> =
@@ -100,11 +101,14 @@ fn follow(
             Ok(Value::Str(now)) => now,
             _ => String::new(),
         };
+        // A blend by the ground keeps its feet to it already: its time is not hurried too.
+        let paced = blends.iter().any(|blend| blend.name == clip && blend.phase_by.is_some());
         if now != clip {
             let _ = world.set(entity, pose, "clip", Value::Str(clip));
             let _ = world.set(entity, pose, "fade", Value::F32(fade));
         }
-        let _ = world.set(entity, pose, "speed", Value::F32(rate.clamp(0.5, 2.0)));
+        let rate = if paced { 1.0 } else { rate.clamp(0.5, 2.0) };
+        let _ = world.set(entity, pose, "speed", Value::F32(rate));
     }
 }
 
@@ -125,8 +129,11 @@ pub fn pose_schema() -> Schema {
         // Where in its blend it is: the fields the blend's `by` names, copied each step.
         .field("x", Value::F32(0.0))
         .field("y", Value::F32(0.0))
+        // Written by the engine for a blend by the ground: the metres a round covers.
+        .field("stride", Value::F32(0.0))
         .added("x")
         .added("y")
+        .added("stride")
 }
 
 /// The name of `Layer`: a pose laid over another thing's joints.
@@ -174,7 +181,7 @@ pub(crate) fn begin(world: &mut World, entity: Entity, pose: crate::ComponentId,
 
 /// What a model's clip sends as it plays: the project's `[poses]`, by the clip's name. Its
 /// length and whether it goes round are said there too, so the step needs no model.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PoseEvents {
     /// The clip, by its name in the model.
     pub clip: String,
@@ -184,6 +191,13 @@ pub struct PoseEvents {
     pub looped: bool,
     /// Each event: the moment of the clip it is sent at, and its name.
     pub events: Vec<(f32, String)>,
+    /// The metres a second over the ground its feet stand still at, as it was made: a
+    /// round covers `speed * seconds` of ground (its stride). 0 when not said: a clip that
+    /// does not go anywhere (an idle).
+    pub speed: f32,
+    /// The joint whose way over the ground moves the thing playing it (root motion): the
+    /// clip is drawn in place and the thing carried as far. Empty: none.
+    pub root: String,
 }
 
 /// Moves every `Pose` on by `seconds`, in the order of their slots, its `Gait` first where
@@ -218,7 +232,7 @@ pub fn pose_entities(
     }
     let Some(pose) = world.component(POSE) else { return };
     let selected: std::collections::BTreeSet<_> = selected.iter().copied().collect();
-    follow(world, pose, seconds, &selected);
+    follow(world, pose, seconds, &selected, blends);
     let mut posed: Vec<Entity> = selected.iter().copied().filter(|e| world.has(*e, pose)).collect();
     posed.sort_unstable_by_key(|entity| entity.index());
     let text = |world: &World, entity, field: &str| match world.get(entity, pose, field) {
@@ -230,6 +244,9 @@ pub fn pose_entities(
         _ => 0.0,
     };
     let layer = world.component(LAYER);
+    // What a game with no blend by the ground and no clip with a root never pays for.
+    let paced_any = blends.iter().any(|blend| blend.phase_by.is_some());
+    let rooted = events.iter().any(|said| !said.root.is_empty());
     for entity in posed {
         let (clip, was) = (text(world, entity, "clip"), text(world, entity, "was"));
         let speed = number(world, entity, "speed").max(0.0);
@@ -254,15 +271,26 @@ pub fn pose_entities(
         }
         let point = (number(world, entity, "x"), number(world, entity, "y"));
         // How fast a pose's time goes, a second a second for a clip; a blend's counts its
-        // rounds, each as long as its clips' seconds weighted.
-        let rate = |name: &str| match blended(name) {
-            Some(blend) => {
-                1.0 / blend.seconds(&blend.weights(point.0, point.1), events).max(f32::MIN_POSITIVE)
-            }
+        // rounds, each as long as its clips' seconds weighted, or as far as their strides
+        // weighted by the ground its `phase_by` says it covers.
+        let paced = |name: &str| {
+            let (component, field) = blended(name)?.phase_by.as_ref()?;
+            crate::blend::number(world, entity, component, field)
+        };
+        let paces = match paced_any {
+            true => (paced(&clip).unwrap_or(0.0), paced(&from).unwrap_or(0.0)),
+            false => (0.0, 0.0),
+        };
+        let rate = |name: &str, pace: f32| match blended(name) {
+            Some(blend) => blend.rounds(&blend.weights(point.0, point.1), events, pace),
             None => 1.0,
         };
+        // What ground a round of a blend by the ground covers, for scripts to read.
+        if let Some(blend) = blended(&clip).filter(|blend| paced_any && blend.phase_by.is_some()) {
+            set(world, "stride", Value::F32(blend.stride(&blend.weights(point.0, point.1), events)));
+        }
         let before = number(world, entity, "time");
-        let time = before + seconds * speed * rate(&clip);
+        let time = before + seconds * speed * rate(&clip, paces.0);
         set(world, "time", Value::F32(time));
         // A blend sends the events of its heaviest clip, at their moments of it.
         let (sending, length) = match blended(&clip) {
@@ -280,12 +308,30 @@ pub fn pose_entities(
                 world.send(id, Some(entity), Some(Value::F32(at)));
             }
         }
+        // Root motion: what the clips playing carried their root, the one faded from by
+        // what is left of the fade, carries the thing.
+        if rooted {
+            let share = number(world, entity, "blend").clamp(0.0, 1.0);
+            let from_before = number(world, entity, "from_time");
+            let from_after = from_before + seconds * speed * rate(&from, paces.1);
+            let now = carried(world, entity, &clip, (before, time), events, blends, point);
+            let then = carried(world, entity, &from, (from_before, from_after), events, blends, point);
+            // A clip that carried, left with no fade for one that does not, carries no more:
+            // a mover asks for nothing rather than the last step's way.
+            let stopped =
+                clip != was && carried(world, entity, &was, (0.0, 0.0), events, blends, point).is_some();
+            if now.is_some() || then.is_some() || stopped {
+                let (now, then) = (now.unwrap_or([0.0; 3]), then.unwrap_or([0.0; 3]));
+                let gone = std::array::from_fn(|c| now[c] * share + then[c] * (1.0 - share));
+                carry(world, entity, gone, seconds);
+            }
+        }
         set(world, "then", Value::F32(time));
         // A layer's fade may be from nothing: its `blend` says it runs.
         let fading = !from.is_empty()
             || (layer.is_some_and(|layer| world.has(entity, layer)) && number(world, entity, "blend") < 1.0);
         if fading {
-            let from_time = number(world, entity, "from_time") + seconds * speed * rate(&from);
+            let from_time = number(world, entity, "from_time") + seconds * speed * rate(&from, paces.1);
             let blend = number(world, entity, "blend") + seconds / fade.max(f32::MIN_POSITIVE);
             set(world, "from_time", Value::F32(from_time));
             match blend >= 1.0 {
@@ -296,6 +342,65 @@ pub fn pose_entities(
                 false => set(world, "blend", Value::F32(blend)),
             }
         }
+    }
+}
+
+/// How far the clip or blend `name` carried the thing's root, in its model, as its time
+/// went from `before` to `after` (a blend's in rounds, each clip at its part of them):
+/// None when no clip of it says a `root`, or its model has no such travel.
+fn carried(
+    world: &World,
+    entity: Entity,
+    name: &str,
+    (before, after): (f32, f32),
+    events: &[PoseEvents],
+    blends: &[Blend],
+    point: (f32, f32),
+) -> Option<[f32; 3]> {
+    let said = |clip: &str| events.iter().find(|said| said.clip == clip && !said.root.is_empty());
+    let gone = |clip: &str, length: f32| -> Option<[f32; 3]> {
+        said(clip)?;
+        let (a, b) =
+            (world.travelled(entity, clip, before * length)?, world.travelled(entity, clip, after * length)?);
+        Some(std::array::from_fn(|c| b[c] - a[c]))
+    };
+    let Some(blend) = blends.iter().find(|blend| blend.name == name) else { return gone(name, 1.0) };
+    let mut sum = None;
+    for ((clip, _), weight) in blend.clips.iter().zip(blend.weights(point.0, point.1)) {
+        let Some(length) = said(clip).map(|said| said.seconds) else { continue };
+        if let Some(way) = gone(clip, length) {
+            let total = sum.get_or_insert([0.0f32; 3]);
+            (0..3).for_each(|c| total[c] += way[c] * weight);
+        }
+    }
+    sum
+}
+
+/// Carries a thing `gone` (in its model): a `Mover` asks to go that far in the step, as
+/// the thing is turned and sized in the world (its `vx` and `vz`, which the physics takes
+/// next step, colliding); any other thing's `Transform` moves as it is turned and sized
+/// itself, in what it is under. A layer carries nothing.
+fn carry(world: &mut World, entity: Entity, gone: [f32; 3], seconds: f32) {
+    if world.component(LAYER).is_some_and(|layer| world.has(entity, layer)) {
+        return;
+    }
+    let mover = world.component("Mover").filter(|mover| world.has(entity, *mover));
+    let place = if mover.is_some() { world.place(entity) } else { world.own_place(entity) };
+    let Some(place) = place else { return };
+    let sized = std::array::from_fn(|c| f64::from(gone[c]) * place.scale[c]);
+    let [x, _, z] = crate::quat::rotate(place.turn, sized);
+    let number = |world: &World, component, field| match world.get(entity, component, field) {
+        Ok(Value::F32(n)) => n,
+        _ => 0.0,
+    };
+    if let Some(mover) = mover {
+        let step = seconds.max(f32::MIN_POSITIVE);
+        let _ = world.set(entity, mover, "vx", Value::F32(x as f32 / step));
+        let _ = world.set(entity, mover, "vz", Value::F32(z as f32 / step));
+    } else if let Some(transform) = world.component("Transform") {
+        let (at_x, at_z) = (number(world, transform, "x"), number(world, transform, "z"));
+        let _ = world.set(entity, transform, "x", Value::F32(at_x + x as f32));
+        let _ = world.set(entity, transform, "z", Value::F32(at_z + z as f32));
     }
 }
 
@@ -329,6 +434,7 @@ fn crossed(sent: &PoseEvents, before: f32, after: f32) -> Vec<(f32, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Schema;
 
     #[test]
     fn a_pose_goes_on_and_a_changed_clip_fades_from_where_the_last_one_was() {
@@ -399,6 +505,149 @@ mod tests {
     }
 
     #[test]
+    fn a_blend_by_the_ground_goes_round_by_the_metres_covered_over_its_mix_of_strides() {
+        let mut world = World::new();
+        let pose = world.declare(pose_schema()).unwrap();
+        let hero = world.declare(Schema::new("Hero").field("speed", Value::F32(0.0))).unwrap();
+        let thing = world.spawn();
+        world.insert(thing, pose).unwrap();
+        world.insert(thing, hero).unwrap();
+        world.set(thing, pose, "clip", Value::Str("move".into())).unwrap();
+        let by = ("Hero".to_owned(), "speed".to_owned());
+        let blend = Blend {
+            name: "move".into(),
+            by: vec![by.clone()],
+            clips: vec![("idle".into(), [0.0, 0.0]), ("walk".into(), [1.4, 0.0]), ("run".into(), [4.0, 0.0])],
+            phase_by: Some(by),
+        };
+        let said = |clip: &str, seconds, speed| PoseEvents {
+            clip: clip.into(),
+            seconds,
+            looped: true,
+            speed,
+            ..Default::default()
+        };
+        let poses = [said("idle", 2.0, 0.0), said("walk", 1.0, 1.4), said("run", 0.6, 4.0)];
+        let time = |world: &World| match world.get(thing, pose, "time").unwrap() {
+            Value::F32(t) => t,
+            _ => panic!(),
+        };
+        // Half walk, half run at 2.7 m/s: 1.9 metres a round, so the feet cover 2.7 m/s.
+        world.set(thing, hero, "speed", Value::F32(2.7)).unwrap();
+        for _ in 0..60 {
+            super::pose(&mut world, 1.0 / 60.0, &poses, std::slice::from_ref(&blend));
+        }
+        assert!((time(&world) - 2.7 / 1.9).abs() < 1e-4, "{}", time(&world));
+        let Value::F32(stride) = world.get(thing, pose, "stride").unwrap() else { panic!() };
+        assert!((stride - 1.9).abs() < 1e-5, "{stride}");
+        // Standing still with the walk still mixed in (a script's point): the feet hold.
+        world.set(thing, hero, "speed", Value::F32(0.0)).unwrap();
+        let held = time(&world);
+        let mut stand = blend.clone();
+        stand.by.clear();
+        super::pose(&mut world, 1.0 / 60.0, &poses, std::slice::from_ref(&stand));
+        assert_eq!(time(&world), held);
+    }
+
+    /// A model whose clip `lunge` carries its root 2 metres a second along its +z.
+    #[derive(Debug)]
+    struct Lunging;
+
+    impl crate::Skeleton for Lunging {
+        fn joint(&self, _: &World, _: Entity, _: &str, _: &[crate::Written]) -> Result<crate::Place, String> {
+            Ok(crate::Place::ORIGIN)
+        }
+
+        fn travelled(&self, clip: &str, time: f32) -> Option<[f32; 3]> {
+            (clip == "lunge").then_some([0.0, 0.0, 2.0 * time])
+        }
+    }
+
+    #[test]
+    fn a_clip_with_a_root_carries_its_thing_as_far_as_it_turns_and_a_mover_asks_to_go_there() {
+        let mut world = World::new();
+        let transform = world.declare(crate::Space::Three.transform()).unwrap();
+        let pose = world.declare(pose_schema()).unwrap();
+        let mesh = world.declare(Schema::new("Mesh").field("file", Value::Str(String::new()))).unwrap();
+        world.set_skeleton("knight.glb", std::sync::Arc::new(Lunging));
+        let thing = world.spawn();
+        for component in [transform, pose, mesh] {
+            world.insert(thing, component).unwrap();
+        }
+        world.set(thing, mesh, "file", Value::Str("knight.glb".into())).unwrap();
+        world.set(thing, pose, "clip", Value::Str("lunge".into())).unwrap();
+        // Turned a quarter about y: its +z is the world's +x.
+        let turn = crate::quat::fields(crate::quat::turn(90.0, 0.0, 0.0));
+        for (field, value) in ["qx", "qy", "qz", "qw"].into_iter().zip(turn) {
+            world.set(thing, transform, field, Value::F32(value)).unwrap();
+        }
+        let lunge = PoseEvents {
+            clip: "lunge".into(),
+            seconds: 1.0,
+            looped: false,
+            root: "hips".into(),
+            ..Default::default()
+        };
+        let at = |world: &World, field| match world.get(thing, transform, field).unwrap() {
+            Value::F32(n) => n,
+            _ => panic!(),
+        };
+        for _ in 0..30 {
+            super::pose(&mut world, 1.0 / 60.0, std::slice::from_ref(&lunge), &[]);
+        }
+        assert!((at(&world, "x") - 1.0).abs() < 1e-4 && at(&world, "z").abs() < 1e-4, "{}", at(&world, "x"));
+        // Without `root` the same clip carries nothing.
+        let still = PoseEvents { root: String::new(), ..lunge.clone() };
+        super::pose(&mut world, 1.0 / 60.0, std::slice::from_ref(&still), &[]);
+        assert!((at(&world, "x") - 1.0).abs() < 1e-4);
+        // A mover asks for the step's way as its velocity.
+        let mover = world
+            .declare(Schema::new("Mover").field("vx", Value::F32(0.0)).field("vz", Value::F32(0.0)))
+            .unwrap();
+        world.insert(thing, mover).unwrap();
+        super::pose(&mut world, 1.0 / 60.0, std::slice::from_ref(&lunge), &[]);
+        let Value::F32(vx) = world.get(thing, mover, "vx").unwrap() else { panic!() };
+        assert!((vx - 2.0).abs() < 1e-3, "{vx}");
+        assert!((at(&world, "x") - 1.0).abs() < 1e-4, "the mover's physics moves it, not the pose");
+        // Under a thing turned and sized, it moves by its own turn in that thing's space,
+        // and the world sees the turn and the size once.
+        assert!(world.remove(thing, mover));
+        let parent = world.declare(crate::parent_schema()).unwrap();
+        let rig = world.spawn();
+        world.name(rig, "rig").unwrap();
+        world.insert(rig, transform).unwrap();
+        for (field, value) in
+            ["qx", "qy", "qz", "qw"].into_iter().zip(turn).chain(["sx", "sy", "sz"].map(|s| (s, 2.0)))
+        {
+            world.set(rig, transform, field, Value::F32(value)).unwrap();
+        }
+        for field in ["qx", "qy", "qz"] {
+            world.set(thing, transform, field, Value::F32(0.0)).unwrap();
+        }
+        world.set(thing, transform, "qw", Value::F32(1.0)).unwrap();
+        world.insert(thing, parent).unwrap();
+        world.set(thing, parent, "of", Value::Str("rig".into())).unwrap();
+        world.set(thing, pose, "time", Value::F32(0.0)).unwrap();
+        let (x, z) = (at(&world, "x"), at(&world, "z"));
+        for _ in 0..30 {
+            super::pose(&mut world, 1.0 / 60.0, std::slice::from_ref(&lunge), &[]);
+        }
+        assert!(
+            (at(&world, "z") - z - 1.0).abs() < 1e-4 && (at(&world, "x") - x).abs() < 1e-4,
+            "its own +z, a metre"
+        );
+        let placed = world.place(thing).unwrap();
+        assert!((placed.at[0] - 2.0 * f64::from(z + 1.0)).abs() < 1e-3, "two in the world: {placed:?}");
+        world.insert(thing, mover).unwrap();
+        // Left with no fade for a clip that carries nothing, it asks for nothing.
+        world.set(thing, pose, "clip", Value::Str("idle".into())).unwrap();
+        let idle = PoseEvents { clip: "idle".into(), root: String::new(), ..lunge.clone() };
+        super::pose(&mut world, 1.0 / 60.0, &[lunge.clone(), idle], &[]);
+        let Value::F32(vx) = world.get(thing, mover, "vx").unwrap() else { panic!() };
+        assert_eq!(vx, 0.0, "the lunge's way is not kept");
+    }
+
+    #[test]
     fn an_early_joint_clip_event_is_not_heard_again_next_step() {
         let mut world = World::new();
         let pose = world.declare(pose_schema()).unwrap();
@@ -410,6 +659,7 @@ mod tests {
             seconds: 1.0,
             looped: false,
             events: vec![(0.01, "step".into())],
+            ..Default::default()
         };
         super::pose_entities(&mut world, 1.0 / 60.0, &[walk], &[], &[thing]);
         assert_eq!(world.events().len(), 1, "scripts hear this step's joint clip");
@@ -425,6 +675,7 @@ mod tests {
             seconds: 1.0,
             looped: true,
             events: vec![(0.25, "step".into()), (0.75, "step".into())],
+            ..Default::default()
         };
         assert_eq!(crossed(&walk, 0.2, 0.3), [(0.25, "step".to_owned())]);
         assert_eq!(crossed(&walk, 0.25, 0.3), [], "a moment already passed is not sent again");
@@ -434,6 +685,7 @@ mod tests {
             seconds: 0.8,
             looped: false,
             events: vec![(0.8, "seated".into())],
+            ..Default::default()
         };
         assert_eq!(crossed(&sit, 0.75, 0.8), [(0.8, "seated".to_owned())]);
         assert_eq!(crossed(&sit, 1.75, 1.85), [], "held at its end, it sends nothing more");

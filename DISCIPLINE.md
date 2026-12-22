@@ -73,10 +73,17 @@ A crate may depend only on crates in a lower layer. Never sideways, never up.
   it to machine code (built only with the `fusion-native` feature, which a player has only
   for such a game): a library can only be opened and called through `unsafe`. It opens the
   game's library and makes one call, `frost_fusion_door(base, size, at, host)`, with one buffer
-  that safe code owns and its true length; no pointer of the world crosses, and the C is
-  compiled with a bounds check before every load and store, so it cannot leave the buffer
-  (docs/fusion-native.md). What the game's code asks of the engine meanwhile comes back
-  through one callback of that same file, which hands the same buffer to safe code. The maintainers allowed that one file on 3 Dec 2026, documented.
+  that safe code owns and its true length, and the C is compiled with a bounds check before
+  every load and store, so it cannot leave the buffer (docs/fusion-native.md). For a step
+  that buffer is the world's one arena, in which every column of numbers is
+  (`frost_core`'s `World::memory_mut`, safe code; docs/design/world-arena.md): its address
+  is the one pointer that crosses, and nothing else of the world does. What the game's
+  code asks of the engine meanwhile comes back through one callback of that same file,
+  which hands safe code the buffer's owner (the world), and lets C go on only over the
+  address and length it was told: the process stops otherwise, and the world refuses to
+  move its arena while a step holds it. The maintainers allowed that one file on
+  3 Dec 2026, documented, and on 21 Dec 2026 that its callback hands over the owner where
+  it handed over the buffer: no other file, and no block more.
   The eleventh, `frost_physics/src/recast.rs`, is Jolt's bargain for 3D
   navigation (Recast and Detour, C++ libraries the maintainers chose on 6 Dec 2026;
   built only with the crate's `nav3d` feature, which only a 3D game with a `[navigation]`

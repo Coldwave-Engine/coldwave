@@ -169,15 +169,22 @@ pub(in crate::fusion::emit) fn held(body: &[Stmt]) -> HashMap<String, String> {
     names.held
 }
 
-/// The local `name` holds through every `let` that only holds another (`held`).
+/// The local `name` holds through every `let` that only holds another (`held`). A field
+/// of an object kept as locals (`scalars.rs`: `squares.buckets`, a name no script's local
+/// has) is said by its object's.
 pub(super) fn author<'a>(mut name: &'a str, held: &'a HashMap<String, String>) -> &'a str {
-    for _ in 0..held.len() {
-        match held.get(name) {
-            Some(of) => name = of,
-            None => break,
+    loop {
+        for _ in 0..held.len() {
+            match held.get(name) {
+                Some(of) => name = of,
+                None => break,
+            }
+        }
+        match name.rsplit_once('.') {
+            Some((object, field)) if !field.starts_with(|c: char| c.is_ascii_digit()) => name = object,
+            _ => return name,
         }
     }
-    name
 }
 
 /// What an expression that has no lanes is, in a game author's words.

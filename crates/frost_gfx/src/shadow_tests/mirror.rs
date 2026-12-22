@@ -63,13 +63,17 @@ fn a_game_without_a_mirror_has_the_pipelines_and_bindings_it_had_before_one() {
         ];
         let own = matches!(kind, PipelineKind::Meshes(_, _, 2, _) | PipelineKind::Distance(_, _, 2));
         assert_eq!(
-            crate::stage::pictured(kind, &materials).is_some(),
+            crate::stage::pictured(kind, &materials, &[]).is_some(),
             own,
             "group 3 is a material's own pictures alone: {kind:?}"
         );
     }
     for pass in &device.recorded {
-        assert!(!pass.commands.iter().any(|command| matches!(command, Command::Mirror(_))), "{}", pass.name);
+        assert!(
+            !pass.commands.iter().any(|command| matches!(command, Command::Reflections { .. })),
+            "{}",
+            pass.name
+        );
     }
 }
 
@@ -77,7 +81,7 @@ fn a_game_without_a_mirror_has_the_pipelines_and_bindings_it_had_before_one() {
 fn with_a_mirror_the_lit_pass_reads_it_but_through_a_material_s_own_pictures() {
     let device = drawn(true);
     let pass = device.recorded.iter().find(|pass| pass.name == "meshes").unwrap();
-    let mirror = pass.commands.iter().position(|command| matches!(command, Command::Mirror(_)));
+    let mirror = pass.commands.iter().position(|command| matches!(command, Command::Reflections { .. }));
     let first = pass.commands.iter().position(|command| matches!(command, Command::Pipeline(_)));
     assert!(mirror.is_some() && mirror < first, "the mirror is named before the first pipeline");
     let mut read = 0;

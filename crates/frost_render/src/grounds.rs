@@ -8,18 +8,26 @@
 //! included.
 //!
 //! Each tile is kept at three levels: every corner, every second and every fourth (each
-//! corner of a coarser level is the finest level's corner there, with its normal). A tile is
-//! drawn at the coarsest level whose surface is nowhere further from the finest's than half
-//! a pixel of the picture, seen from the eye at its nearest; a coarser tile has a skirt, a
-//! strip a metre down each edge, which hides a crack its neighbour drawn finer might leave.
+//! corner of a coarser level is the finest level's corner there, with its normal). Past
+//! those a ground of more than 1024 samples a side is kept in wider squares too, each level's twice as wide
+//! as the one before with as many corners as a tile's coarsest (every 8th corner of 2 by 2
+//! tiles, every 16th of 4 by 4, until one square holds the whole ground), so land far from
+//! the eye costs a few triangles and a few draws however large it is. A square is drawn at
+//! the coarsest level whose surface is nowhere further from the finest's than half a pixel
+//! of the picture, seen from the eye at its nearest; a coarser one has a skirt, a strip
+//! hanging from each edge (a metre; a wide square's by twice its own most distance more),
+//! which hides a crack its neighbour drawn finer might leave.
 //!
 //! What is drawn is decided on the CPU in `f64`, from the view the picture is drawn with: it
 //! moves no world value and no checksum.
 
 use frost_core::{Mat4, World};
-use frost_gfx::{GfxError, MeshData, MeshDraw, Tile, TileLevel, View3};
+use frost_gfx::{GfxError, MeshData, MeshDraw, TileLevel, View3};
 
 use crate::meshes::{GroundLayer, Look};
+
+pub(crate) mod grass;
+mod seen;
 
 /// Cells a side of a tile.
 pub(crate) const TILE: usize = 64;
@@ -27,28 +35,57 @@ pub(crate) const TILE: usize = 64;
 /// The levels a tile is kept at: the columns between two of its corners at each.
 const STEPS: [usize; 3] = [1, 2, 4];
 
+/// Corners a side of a tile's coarsest level, and of every wider square.
+const COARSE: usize = TILE / 4 + 1;
+
+/// The most cells a side of a ground drawn by its tiles alone, as every ground was while none
+/// could be larger: only a larger one is kept in wider squares too, so no picture of a game
+/// made before them moves (a flat floor as one square is lit a level of 255 apart in places).
+const TILES_ALONE: usize = 1023;
+
 /// How far a coarser tile's skirt hangs below its edges, in metres.
 const SKIRT: f32 = 1.0;
+
+/// One level of squares wider than a tile: `span` cells a side each, `across` of them a side.
+#[derive(Debug)]
+struct Wide {
+    span: usize,
+    across: usize,
+    /// Each square's box, as a tile's (its skirt included).
+    boxes: Vec<[f64; 6]>,
+    /// Each square's most distance from the finest level's surface, in metres.
+    errors: Vec<f64>,
+}
 
 /// A ground cut into tiles, as it goes to the device and as its tiles are culled.
 #[derive(Debug)]
 pub(crate) struct Tiled {
-    /// Its levels, finest first.
+    /// Its levels, finest first: a tile's three, then each wider square's.
     pub(crate) levels: Vec<TileLevel>,
     /// Tiles a side.
     across: usize,
     /// Each tile's box in the ground's own frame (a skirt's metre below included): lowest x,
     /// y and z, then highest.
     boxes: Vec<[f64; 6]>,
-    /// For each level, each tile's most distance from the finest level's surface, in metres.
+    /// For each of a tile's levels, each tile's most distance from the finest level's
+    /// surface, in metres.
     errors: [Vec<f64>; 3],
+    /// The levels of squares wider than a tile, narrowest first; none for a ground one tile
+    /// holds.
+    wide: Vec<Wide>,
     /// In its picture layers, each tiled every so many metres; None: in its colour.
     pub(crate) layers: Option<[f32; 4]>,
+    /// In its painted layers: its draws' own four numbers (`PaintedGround::numbers`) and its
+    /// atlases' names; None: it is not painted.
+    pub(crate) painted: Option<([f32; 4], [String; 2])>,
     /// The distance between two corners along x and z, and half its size along x and z:
     /// the paint's `grid`, which the device works its corners' places out from.
     pub(crate) grid: [f32; 4],
     /// Its last column (and row).
     last: u32,
+    /// Its lowest and highest heights, in metres: a painted ground's field's (its grass
+    /// reads its heights between them, `grass.rs`).
+    pub(crate) heights: [f32; 2],
 }
 
 impl Tiled {
@@ -72,20 +109,19 @@ impl Tiled {
             normal.map(|c| c / long)
         };
         let across = last.div_ceil(TILE);
-        let mut levels = Vec::with_capacity(STEPS.len());
-        let mut errors: [Vec<f64>; 3] = Default::default();
-        for (k, step) in STEPS.into_iter().enumerate() {
-            let width = TILE / step + 1;
-            // The finest level has no skirt: four edges of corners a metre down at the others.
-            let skirted = step > 1;
-            let corners = width * width + if skirted { 4 * width } else { 0 };
+        // The squares of `span` cells with a corner every `step`, each hung with a skirt of
+        // `skirt(its most distance)` metres (None: none), into a level; and those distances.
+        let squares = |span: usize, step: usize, skirt: Option<&dyn Fn(f64) -> f32>| {
+            let (width, across) = (span / step + 1, last.div_ceil(span));
+            let corners = width * width + if skirt.is_some() { 4 * width } else { 0 };
             let mut level = TileLevel { corners: corners as u32, ..TileLevel::default() };
             level.packed.reserve(across * across * corners * 8);
+            let mut errors = Vec::with_capacity(across * across);
             for tz in 0..across {
                 for tx in 0..across {
-                    let place = |i: usize, j: usize| {
-                        ((tx * TILE + i * step).min(last), (tz * TILE + j * step).min(last))
-                    };
+                    let from = (tx * span, tz * span);
+                    let place =
+                        |i: usize, j: usize| ((from.0 + i * step).min(last), (from.1 + j * step).min(last));
                     // Its height and normal: the device works out its x and z (and so its
                     // uv, the ground's own x and z) by the same sums the one mesh's were.
                     for j in 0..width {
@@ -94,23 +130,34 @@ impl Tiled {
                             level.push(h(x, z), normal(x, z));
                         }
                     }
-                    if skirted {
+                    let moved = if skirt.is_some() { error(&h, from, (step, span), last) } else { 0.0 };
+                    if let Some(skirt) = skirt {
+                        let down = skirt(moved);
                         for edge in 0..4 {
                             for along in 0..width {
                                 let (i, j) = edge_corner(edge, along, width);
                                 let (x, z) = place(i, j);
-                                level.push(h(x, z) - SKIRT, normal(x, z));
+                                level.push(h(x, z) - down, normal(x, z));
                             }
                         }
                     }
-                    errors[k].push(if skirted { error(&h, (tx * TILE, tz * TILE), step, last) } else { 0.0 });
+                    errors.push(moved);
                 }
             }
-            level.indices = triangles(width, skirted);
+            level.indices = triangles(width, skirt.is_some());
+            (level, errors)
+        };
+        let mut levels = Vec::with_capacity(STEPS.len());
+        let mut errors: [Vec<f64>; 3] = Default::default();
+        for (k, step) in STEPS.into_iter().enumerate() {
+            // The finest level has no skirt: four edges of corners a metre down at the others.
+            let skirt: Option<&dyn Fn(f64) -> f32> = if step > 1 { Some(&|_| SKIRT) } else { None };
+            let (level, moved) = squares(TILE, step, skirt);
             levels.push(level);
+            errors[k] = moved;
         }
-        let mut boxes = Vec::with_capacity(across * across);
-        let mut whole = [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN];
+        // Each tile's lowest and highest heights, then each wider square's from those.
+        let mut spans = Vec::with_capacity(across * across);
         for tz in 0..across {
             for tx in 0..across {
                 let (mut low, mut high) = (f32::MAX, f32::MIN);
@@ -119,72 +166,64 @@ impl Tiled {
                         (low, high) = (low.min(h(x, z)), high.max(h(x, z)));
                     }
                 }
-                let along = |x: usize| f64::from(x.min(last) as f32 * dx - size[0] / 2.0);
-                let down = |z: usize| f64::from(z.min(last) as f32 * dz - size[1] / 2.0);
-                let (x0, z0) = (along(tx * TILE), down(tz * TILE));
-                let (x1, z1) = (along(tx * TILE + TILE), down(tz * TILE + TILE));
-                whole = [
-                    whole[0].min(x0),
-                    whole[1].min(f64::from(low)),
-                    whole[2].min(z0),
-                    whole[3].max(x1),
-                    whole[4].max(f64::from(high)),
-                    whole[5].max(z1),
-                ];
-                boxes.push([x0, f64::from(low - SKIRT), z0, x1, f64::from(high), z1]);
+                spans.push((low, high));
+            }
+        }
+        let along = |x: usize| f64::from(x.min(last) as f32 * dx - size[0] / 2.0);
+        let down = |z: usize| f64::from(z.min(last) as f32 * dz - size[1] / 2.0);
+        // The box of the square of `span` cells at column `tx` and row `tz` of its level,
+        // its skirt `skirt` metres down.
+        let around = |span: usize, (tx, tz): (usize, usize), skirt: f32| {
+            let tiles = span / TILE;
+            let (mut low, mut high) = (f32::MAX, f32::MIN);
+            for z in tz * tiles..((tz + 1) * tiles).min(across) {
+                for x in tx * tiles..((tx + 1) * tiles).min(across) {
+                    let (l, h) = spans[z * across + x];
+                    (low, high) = (low.min(l), high.max(h));
+                }
+            }
+            let (x0, z0, x1, z1) =
+                (along(tx * span), down(tz * span), along((tx + 1) * span), down((tz + 1) * span));
+            [x0, f64::from(low - skirt), z0, x1, f64::from(high), z1]
+        };
+        let boxes: Vec<[f64; 6]> =
+            (0..across * across).map(|at| around(TILE, (at % across, at / across), SKIRT)).collect();
+        let mut wide = Vec::new();
+        let mut span = 2 * TILE;
+        while last > TILES_ALONE && span / 2 < last {
+            let hung = |moved: f64| SKIRT + 2.0 * moved as f32;
+            let (level, errors) = squares(span, span / (COARSE - 1), Some(&hung));
+            levels.push(level);
+            let across = last.div_ceil(span);
+            let boxes = (0..across * across)
+                .map(|at| around(span, (at % across, at / across), hung(errors[at])))
+                .collect();
+            wide.push(Wide { span, across, boxes, errors });
+            span *= 2;
+        }
+        let mut whole = [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN];
+        for around in &boxes {
+            for k in 0..3 {
+                whole[k] = whole[k].min(if k == 1 { around[1] + f64::from(SKIRT) } else { around[k] });
+                whole[k + 3] = whole[k + 3].max(around[k + 3]);
             }
         }
         let corner = |k: usize| [whole[k] as f32, whole[k + 1] as f32, whole[k + 2] as f32];
         let around = MeshData { positions: vec![corner(0), corner(3)], ..MeshData::default() };
         let grid = [dx, dz, size[0] / 2.0, size[1] / 2.0];
-        let tiled = Self { levels, across, boxes, errors, layers: None, grid, last: last as u32 };
-        (tiled, around)
-    }
-
-    /// Pushes a draw for each of its tiles that the view, or the sun's view, sees, placed by
-    /// `rows` (the ground's matrix), with the `base` draw's colour, material and numbers: at
-    /// the coarsest level that moves its surface under half a pixel of a picture `tall`
-    /// pixels from top to bottom (0: every tile in full).
-    pub(crate) fn draws(&self, base: MeshDraw, view: &View3, tall: f64, out: &mut Vec<MeshDraw>) {
-        let clip = view.clip.map(f64::from);
-        let sun: Vec<[f64; 16]> = view.sun_maps().map(|shadow| shadow.clip.map(f64::from)).collect();
-        let rows = base.rows.map(|row| row.map(f64::from));
-        // How many pixels a metre at the box's nearest moves at most, a metre from the eye
-        // (with perspective) or anywhere (with none): the pixels a unit spans at a unit
-        // ahead, more off the middle of the picture (as much as the corners' slant adds), and
-        // more by as much as the ground's matrix stretches it.
-        let pixels = tall * clip[5].abs() / 2.0;
-        let perspective = clip[11] != 0.0;
-        let slant = if perspective {
-            let tan = |c: f64| if c != 0.0 { 1.0 / (c * c) } else { 0.0 };
-            1.0 + tan(clip[0]) + tan(clip[5])
-        } else {
-            1.0
+        let tiled = Self {
+            levels,
+            across,
+            boxes,
+            errors,
+            wide,
+            layers: None,
+            painted: None,
+            grid,
+            last: last as u32,
+            heights: [0.0; 2],
         };
-        let stretch = (0..3)
-            .map(|c| (rows[0][c] * rows[0][c] + rows[1][c] * rows[1][c] + rows[2][c] * rows[2][c]).sqrt())
-            .fold(0.0, f64::max);
-        let eye = view.eye.map(f64::from);
-        for (at, around) in self.boxes.iter().enumerate().take(self.across * self.across) {
-            let seen = inside(&clip, &rows, around);
-            let casts = sun.iter().any(|sun| inside(sun, &rows, around))
-                || view
-                    .spot_shadow
-                    .is_some_and(|spot| inside(&spot.shadow.clip.map(f64::from), &rows, around));
-            if !(seen || casts) {
-                continue;
-            }
-            let moved = |metres: f64| {
-                let near = if perspective { nearest(&rows, around, eye) } else { 1.0 };
-                metres * stretch * pixels * slant / near
-            };
-            let level =
-                (1..STEPS.len()).rev().find(|&k| tall > 0.0 && moved(self.errors[k][at]) < 0.5).unwrap_or(0);
-            let (column, row) = ((at % self.across * TILE) as f32, (at / self.across * TILE) as f32);
-            let place = [column, row, STEPS[level] as f32, self.last as f32];
-            let tile = Tile { level: level as u32, at: at as u32, seen, casts, place };
-            out.push(MeshDraw { tile: Some(tile), ..base });
-        }
+        (tiled, around)
     }
 }
 
@@ -226,74 +265,46 @@ fn triangles(width: usize, skirted: bool) -> Vec<u16> {
     indices
 }
 
-/// The most the surface of a tile drawn with every `step`th corner (its first corner at
-/// column and row `from`) is from the surface with every corner, in metres: what the coarse
-/// triangles make of each finest corner's height, against the height. The two surfaces are
-/// flat between the finest corners, so the most is at one of them.
-fn error(h: &dyn Fn(usize, usize) -> f32, from: (usize, usize), step: usize, last: usize) -> f64 {
+/// The most the surface of a square of `span` cells drawn with every `step`th corner (its
+/// first corner at column and row `from`) is from the surface with every corner, in metres:
+/// what the coarse triangles make of each finest corner's height, against the height. The two
+/// surfaces are flat between the finest corners, so the most is at one of them.
+fn error(
+    h: &dyn Fn(usize, usize) -> f32,
+    from: (usize, usize),
+    (step, span): (usize, usize),
+    last: usize,
+) -> f64 {
     let mut most = 0.0_f64;
-    let (x_end, z_end) = ((from.0 + TILE).min(last), (from.1 + TILE).min(last));
-    for z in from.1..=z_end {
-        for x in from.0..=x_end {
-            // The coarse cell it is in, its far corners put on the ground's edge.
-            let (cx, cz) = (from.0 + (x - from.0) / step * step, from.1 + (z - from.1) / step * step);
+    let (x_end, z_end) = ((from.0 + span).min(last), (from.1 + span).min(last));
+    let fraction = |at: usize, low: usize, high: usize| {
+        if high > low {
+            (at - low) as f64 / (high - low) as f64
+        } else {
+            0.0
+        }
+    };
+    let corner = |x: usize, z: usize| f64::from(h(x, z));
+    // Coarse cell by coarse cell, its far corners put on the ground's edge.
+    for cz in (from.1..z_end.max(from.1 + 1)).step_by(step) {
+        for cx in (from.0..x_end.max(from.0 + 1)).step_by(step) {
             let (cx1, cz1) = ((cx + step).min(last), (cz + step).min(last));
-            let fraction = |at: usize, low: usize, high: usize| {
-                if high > low {
-                    (at - low) as f64 / (high - low) as f64
-                } else {
-                    0.0
-                }
-            };
-            let (u, v) = (fraction(x, cx, cx1), fraction(z, cz, cz1));
-            let corner = |x: usize, z: usize| f64::from(h(x, z));
             let (h00, h10, h01, h11) = (corner(cx, cz), corner(cx1, cz), corner(cx, cz1), corner(cx1, cz1));
-            // Split from (cx, cz) to (cx1, cz1), as every cell is.
-            let coarse = if u >= v {
-                h00 + u * (h10 - h00) + v * (h11 - h10)
-            } else {
-                h00 + v * (h01 - h00) + u * (h11 - h01)
-            };
-            most = most.max((coarse - f64::from(h(x, z))).abs());
+            for z in cz..=cz1 {
+                for x in cx..=cx1 {
+                    let (u, v) = (fraction(x, cx, cx1), fraction(z, cz, cz1));
+                    // Split from (cx, cz) to (cx1, cz1), as every cell is.
+                    let coarse = if u >= v {
+                        h00 + u * (h10 - h00) + v * (h11 - h10)
+                    } else {
+                        h00 + v * (h01 - h00) + u * (h11 - h01)
+                    };
+                    most = most.max((coarse - corner(x, z)).abs());
+                }
+            }
         }
     }
     most
-}
-
-/// How far the eye at `eye` is from the nearest of the box `around` (in a frame `rows` places
-/// in the world): the box round its eight corners placed, 0 from inside it.
-fn nearest(rows: &[[f64; 4]; 3], around: &[f64; 6], eye: [f64; 3]) -> f64 {
-    let mut low = [f64::MAX; 3];
-    let mut high = [f64::MIN; 3];
-    for corner in 0..8 {
-        let local = [0, 1, 2].map(|k| around[k + if corner >> k & 1 == 1 { 3 } else { 0 }]);
-        let world = rows.map(|row| row[0] * local[0] + row[1] * local[1] + row[2] * local[2] + row[3]);
-        for k in 0..3 {
-            (low[k], high[k]) = (low[k].min(world[k]), high[k].max(world[k]));
-        }
-    }
-    let off: f64 = (0..3).map(|k| (low[k] - eye[k]).max(eye[k] - high[k]).max(0.0).powi(2)).sum();
-    off.sqrt()
-}
-
-/// Whether any of the box `around` (in a frame `rows` places in the world) may be inside
-/// the volume the matrix `clip` sees, depth reversed: false only when all eight of its
-/// corners are outside one of its planes.
-fn inside(clip: &[f64; 16], rows: &[[f64; 4]; 3], around: &[f64; 6]) -> bool {
-    let mut outside = [true; 6];
-    for corner in 0..8 {
-        let local = [0, 1, 2].map(|k| around[k + if corner >> k & 1 == 1 { 3 } else { 0 }]);
-        let world = rows.map(|row| row[0] * local[0] + row[1] * local[1] + row[2] * local[2] + row[3]);
-        let seen: [f64; 4] = std::array::from_fn(|r| {
-            clip[r] * world[0] + clip[4 + r] * world[1] + clip[8 + r] * world[2] + clip[12 + r]
-        });
-        let [x, y, z, w] = seen;
-        let out = [x < -w, x > w, y < -w, y > w, z < 0.0, z > w];
-        for (plane, out) in outside.iter_mut().zip(out) {
-            *plane &= out;
-        }
-    }
-    !outside.iter().any(|plane| *plane)
 }
 
 impl crate::Renderer {
@@ -337,9 +348,96 @@ impl crate::Renderer {
         Ok(())
     }
 
-    /// How many ground tiles the last picture drew at each level, finest first.
-    pub fn ground_tiles_drawn(&self) -> [u32; 3] {
-        let mut drawn = [0; 3];
+    /// Keeps a painted ground (`frost_assets::ground::painted`) as [`Self::set_ground`]
+    /// keeps a ground, drawn in its painted layers (`frost_gfx`'s `shaders/painted.wgsl`):
+    /// its weights, field and layers' atlases kept as a model's pictures are, named after
+    /// it; its tiles and its grass bind its own atlases (`frost_gfx::Paint::own`), so every
+    /// painted ground of a frame is drawn in its own layers. A ground that is not painted is
+    /// kept as it is.
+    pub fn set_painted_ground(&mut self, name: &str, ground: &frost_assets::Ground) -> Result<(), GfxError> {
+        let Some(painted) = &ground.painted else {
+            return self.set_ground(name, (ground.side, ground.size, &ground.heights), Vec::new());
+        };
+        let (mut tiled, around) = Tiled::of(ground.side, ground.size, &ground.heights);
+        self.grounds.retain(|(known, _)| known != name);
+        let mut keep = |named: String, picture: &frost_assets::Texture| {
+            let levels = std::iter::once(picture.rgba.clone()).chain(picture.mips.iter().cloned()).collect();
+            self.set_model_picture(&named, picture.width, picture.height, levels).map(|()| named)
+        };
+        let mut look = Look::default();
+        let slots = [&mut look.base, &mut look.normal, &mut look.surface, &mut look.glow];
+        for (at, (picture, slot)) in painted.pictures(ground.side).iter().zip(slots).enumerate() {
+            *slot = Some(keep(format!("{name}#weights{at}"), picture)?);
+        }
+        let (field, heights) = frost_assets::ground::painted::field(ground);
+        look.occlusion = Some(keep(format!("{name}#field"), &field)?);
+        tiled.heights = heights;
+        let [colours, surfaces] = painted.atlases();
+        let atlases =
+            [keep(format!("{name}#colours"), &colours)?, keep(format!("{name}#surfaces"), &surfaces)?];
+        let codes = painted.codes();
+        look.factors = [codes[0], codes[1], codes[2], codes[3]];
+        // No cutoff (its fourth): a painted ground is never masked.
+        look.glow_factor = [codes[4], codes[5], codes[6], 0.0];
+        let numbers = [codes[7], painted.blend, painted.variation, painted.layers.len() as f32];
+        tiled.painted = Some((numbers, atlases));
+        self.set_model(name, vec![(around, look)]);
+        self.grounds.push((name.to_owned(), tiled));
+        Ok(())
+    }
+
+    /// The ground files the world's `Ground` parts name, each once, in entity order.
+    pub fn ground_names<'a>(&self, world: &'a World) -> Vec<&'a str> {
+        let mut names: Vec<&str> = Vec::new();
+        let Some(solid) = &self.solid else { return names };
+        for name in
+            world.column_str(solid.ground, "file").expect(crate::meshes::DECLARED).iter().map(String::as_str)
+        {
+            if !name.is_empty() && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    /// A part of the model `name` on the device, painted with `paint`: a ground's as its
+    /// tiles (its one part their box), a ground's grass's read with the ground's `grid`, any
+    /// other as it is.
+    pub(crate) fn part_on(
+        &self,
+        name: &str,
+        (data, paint): (&MeshData, &frost_gfx::Paint<'_>),
+        gfx: &mut frost_gfx::Gfx,
+    ) -> Result<frost_gfx::Mesh, GfxError> {
+        let ground =
+            |name: &str| self.grounds.iter().find(|(known, _)| known == name).map(|(_, tiled)| tiled);
+        // A ground's own grid, and a painted one's own atlases: its tiles' and its grass's.
+        let own = |tiled: &Tiled| {
+            let picture = |name: &String| self.named.get(name).and_then(|at| self.uploaded.get(*at as usize));
+            let own =
+                tiled.painted.as_ref().map_or([None; 2], |(_, names)| [0, 1].map(|at| picture(&names[at])));
+            frost_gfx::Paint { grid: tiled.grid, own, ..*paint }
+        };
+        if let Some(tiled) = ground(name) {
+            return gfx.tiled(&tiled.levels, &own(tiled));
+        }
+        match name.strip_suffix(grass::MODEL).and_then(ground) {
+            Some(tiled) => gfx.mesh(data, &own(tiled)),
+            None => gfx.mesh(data, paint),
+        }
+    }
+
+    /// Whether a painted ground is kept: the device then makes its pipelines as the game
+    /// loads (`frost_gfx::Warm::painted`).
+    pub fn has_painted_ground(&self) -> bool {
+        self.grounds.iter().any(|(_, tiled)| tiled.painted.is_some())
+    }
+
+    /// How many ground tiles the last picture drew at each level, finest first: a tile's
+    /// three levels, then each level of wider squares the grounds have.
+    pub fn ground_tiles_drawn(&self) -> Vec<u32> {
+        let levels = self.grounds.iter().map(|(_, tiled)| tiled.levels.len()).max().unwrap_or(0);
+        let mut drawn = vec![0; levels.max(3)];
         for tile in self.draws.iter().filter_map(|draw| draw.tile).filter(|tile| tile.seen) {
             if let Some(count) = drawn.get_mut(tile.level as usize) {
                 *count += 1;
@@ -376,11 +474,14 @@ pub(crate) fn ground_draws(
         };
         let m = Mat4::of(&place);
         let rows = [0, 1, 2].map(|r| [m.0[r], m.0[4 + r], m.0[8 + r], m.0[12 + r]]);
-        // In its picture layers, each tiled every `own[i]` metres, when it has them.
-        let (material, own) = tiled
-            .layers
-            .map_or((frost_gfx::graph::GROUND_PLAIN, [0.0; 4]), |tiles| (frost_gfx::graph::GROUND, tiles));
-        let color = frost_gfx::Color::rgb(*color as u32 & 0xff_ffff);
+        // In its painted layers; else in its picture layers, each tiled every `own[i]`
+        // metres, when it has them.
+        let (material, own) = match (&tiled.painted, tiled.layers) {
+            (Some((numbers, _)), _) => (frost_gfx::graph::PAINTED, *numbers),
+            (None, Some(tiles)) => (frost_gfx::graph::GROUND, tiles),
+            (None, None) => (frost_gfx::graph::GROUND_PLAIN, [0.0; 4]),
+        };
+        let color = frost_gfx::Color::rgb(color as u32 & 0xff_ffff);
         let base = MeshDraw {
             mesh,
             rows,
@@ -394,6 +495,7 @@ pub(crate) fn ground_draws(
             dither: 0.0,
             outline: frost_gfx::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         };
         tiles.clear();
         tiled.draws(base, view, tall, &mut tiles);

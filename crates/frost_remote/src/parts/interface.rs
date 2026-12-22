@@ -92,6 +92,8 @@ impl Interface {
                     frame = (frame.0 * self.scale, fit as f32);
                 }
                 let mut ui = frost_ui::Ui::new(world, frame, controls, theme)?;
+                // What a node anchored to a thing of the world sees it on.
+                ui.set_world_frame((project.size.0 as f32, project.size.1 as f32));
                 ui.start_at(&start);
                 self.ui = Some(ui);
                 self.set_safe(project.safe);

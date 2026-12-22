@@ -2,7 +2,10 @@
 //! each with its pipeline.
 
 use super::{Command, Device, PipelineKind};
-use crate::batch::{runs, Camera, MeshDraw, Quad, FIELD, GLASS, INSTANCE_BYTES, PIXEL, SHAPES, WRAPPED};
+use crate::batch::{
+    runs, Camera, MeshDraw, Quad, FIELD, GLASS, INSTANCE_BYTES, MATERIAL_BITS, MATERIAL_SHIFT, PIXEL, SHAPES,
+    WRAPPED,
+};
 use crate::raster::mirrored;
 use crate::shelf::{mix, BIG_PIXELS, MIXED};
 
@@ -50,9 +53,12 @@ pub(super) fn draw_meshes<D: Device + ?Sized>(
             continue;
         }
         // A ground's pipelines are the last of the pass's, after the materials': in its
-        // layers, then in its colour (one for both where the pass has one).
+        // layers, then in its colour (one for both where the pass has one). A painted
+        // one's are twins of the first (below).
         let at = match material {
-            crate::stage::GROUND => with.by_material.len().wrapping_sub(with.grounds),
+            crate::stage::GROUND | crate::stage::PAINTED | crate::stage::GRASS => {
+                with.by_material.len().wrapping_sub(with.grounds)
+            }
             crate::stage::GROUND_PLAIN => with.by_material.len().wrapping_sub(1),
             material => material as usize,
         };
@@ -75,6 +81,20 @@ pub(super) fn draw_meshes<D: Device + ?Sized>(
             wanted = with.skinned.door(wanted);
             if let Some(physical) = with.physical {
                 wanted = physical.of(wanted);
+            }
+            // A painted ground's tiles by their painted twin (`painted.rs`); where it has none
+            // (a pass that reads reflections, one of how far ahead) by the pass's last ground
+            // pipeline: in its colour, or how far ahead a ground's tile is.
+            if material == crate::stage::PAINTED {
+                let plain = with.by_material.get(with.by_material.len().wrapping_sub(1)).copied();
+                let plain = plain.map(|plain| with.physical.map_or(plain, |physical| physical.of(plain)));
+                wanted = with.skinned.painted.ground.of(wanted).or(plain).unwrap_or(wanted);
+            }
+            // A painted ground's grass by its twin; a pass with none (of how far ahead, or
+            // one that reads reflections) draws none of it.
+            if material == crate::stage::GRASS {
+                let Some(twin) = with.skinned.painted.grass.of(wanted) else { continue };
+                wanted = twin;
             }
             // The passes it is drawn in: one, or a see-through thing's far side and then
             // its near side (mirrored, its faces turn the other way).
@@ -146,6 +166,9 @@ pub(super) struct Bound<'a> {
     pub(super) size: (u32, u32),
     /// A pass of layers' backdrop as a picture, for its boxes of glass.
     pub(super) backdrop: Option<u32>,
+    /// A pass of layers' pipelines of each material's sprites, by material number less one
+    /// (`sprite.wgsl`); empty: a material's quads are drawn as plain ones.
+    pub(super) sprites: &'a [u32],
     /// A pass of layers with a stencil: the masks it cuts ([`crate::masks`]).
     #[cfg(feature = "masks")]
     pub(super) cutting: Option<crate::masks::Cutting<'a>>,
@@ -301,6 +324,9 @@ fn draw_runs(
     // size): what `frost bench --draw` says pictures of one size or an atlas would save.
     let (mut shelf, mut sizes) = (0, 0);
     for &[image, count] in runs_of.iter() {
+        // A material's run (`batch::runs`); the shapes' run, `SHAPES`, has every bit.
+        let material = if image == SHAPES { 0 } else { (image & MATERIAL_BITS) >> MATERIAL_SHIFT };
+        let image = if material != 0 { image & !MATERIAL_BITS } else { image };
         #[cfg(feature = "lights2d")]
         let (image, pipeline) = crate::lights::run(image, pipeline, &beside);
         let picture = match image {
@@ -318,6 +344,8 @@ fn draw_runs(
                 first += count;
                 continue;
             }
+            // A material's quads, by its sprites' pipeline (`sprite.wgsl`).
+            _ if material != 0 => bound.sprites.get(material as usize - 1).copied().unwrap_or(pipeline),
             // A world quad of a pixel-perfect game (`batch::PIXEL`).
             #[cfg(feature = "pixel")]
             _ if image & PIXEL != 0 => beside[1].unwrap_or(pipeline),
@@ -327,7 +355,8 @@ fn draw_runs(
         if *current != Some(wanted) {
             frost_profile::work("quad_pipelines", 1);
             commands.push(Command::Pipeline(wanted));
-            if let (true, Some((buffer, bytes))) = (shaped, bound.shapes) {
+            // A material's quads read their numbers from the shapes' buffer too.
+            if let (true, Some((buffer, bytes))) = (shaped || material != 0, bound.shapes) {
                 commands.push(Command::Shapes(buffer, bytes));
             }
             *current = Some(wanted);
@@ -447,6 +476,7 @@ mod tests {
             dither: 0.0,
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         };
         assert!(super::prepass_opaque(&draw));
         draw.look[3] = 0.5;

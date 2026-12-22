@@ -3,6 +3,9 @@
 
 /// Width and height of the float atlas. Unused texels are zero.
 pub const SKY_SIZE: [u32; 2] = [480, 192];
+/// The most texels a side of a pictured sky's square ([`SkyData::set_picture`]): the atlas
+/// is the first rows of the frame's floats on the device, whose rows are this wide.
+pub const SKY_PICTURE_MOST: u32 = 1024;
 /// Clear sky radiance, six reflection roughness levels and aerial transmission.
 /// Previous sky: (64,0); previous reflections: (128,0); lit environment: (0,64);
 /// noise: (352,64) and (352,128); stars: (416,0).
@@ -122,8 +125,13 @@ impl SkyData {
         (self.picture > 0).then_some([0, SKY_SIZE[1], self.picture, self.picture])
     }
     /// Makes room for a pictured sky's square `side` texels a side (0: none), keeping the
-    /// rest of the atlas. A square of another size is emptied.
+    /// rest of the atlas. A square of another size is emptied. One wider than
+    /// [`SKY_PICTURE_MOST`] is refused (a panic): the device could not hold it.
     pub fn set_picture(&mut self, side: u32) {
+        assert!(
+            side <= SKY_PICTURE_MOST,
+            "a pictured sky's square is {SKY_PICTURE_MOST} texels a side at most, not {side}"
+        );
         if side == self.picture {
             return;
         }
@@ -262,11 +270,5 @@ impl SkyData {
         let [wide, tall] = self.size();
         assert_eq!(self.packed.len(), (wide * tall * 16) as usize, "prepare the sky before upload");
         &self.packed
-    }
-    /// [`Self::bytes`], to be held: the device keeps what its texture has.
-    #[cfg(feature = "wgpu")]
-    pub(crate) fn shared(&self) -> std::sync::Arc<Vec<u8>> {
-        let _ = self.bytes();
-        std::sync::Arc::clone(&self.packed)
     }
 }

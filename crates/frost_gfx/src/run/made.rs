@@ -80,7 +80,8 @@ impl Runner {
                 ));
             }
         }
-        for step in &self.graph.steps {
+        self.made.steady = self.make_steady(device);
+        for (at, step) in self.graph.steps.iter().enumerate() {
             let Work::Effect { threshold, strength, .. } = step.work else {
                 self.made.effects.push(None);
                 self.made.written.push((0, 0));
@@ -88,10 +89,25 @@ impl Runner {
             };
             let written = step.into.map_or(size, |slot| self.made.sizes[slot]);
             let buffer = device.buffer(EFFECT_BYTES, BufferUse::Uniform);
-            device.write(buffer, &effect_numbers(written, [threshold, strength], &View3::default()));
+            let own = crate::batch::own(threshold, strength);
+            device.write(buffer, &effect_numbers(written, own, &View3::default(), &[0.0; 20]));
             self.made.written.push(written);
             let read = |at: usize| self.made.slots[step.read[at.min(step.read.len() - 1)]];
-            let group = device.effect([read(0), read(1)], buffer);
+            // `taa` reads each surface's motion in the place of its distance pass's target,
+            // and third what it kept, with a second group reading the other kept target
+            // (`run/steady.rs`); any other step its two, and the first again.
+            let kept = self
+                .made
+                .steady
+                .as_ref()
+                .filter(|kept| kept.at == at)
+                .map(|kept| (kept.motion, kept.history));
+            let second = kept.map_or(read(1), |(motion, _)| motion);
+            let group =
+                device.effect([read(0), second, kept.map_or(read(0), |(_, [first, _])| first)], buffer);
+            if let (Some((_, [_, other])), Some(steady)) = (kept, self.made.steady.as_mut()) {
+                steady.second = Some(device.effect([read(0), second, other], buffer));
+            }
             self.made.effects.push(Some((group, buffer)));
         }
         // A pass of layers that reads a target reads its backdrop, bound as a picture.
@@ -104,5 +120,30 @@ impl Runner {
         }
         (self.made.size, self.made.scale) = (size, scale);
         self.made.window = window;
+    }
+
+    /// Lets go of what was made for one size of frame: the targets, each effect's group and
+    /// numbers, the backdrops bound as pictures and what `taa` kept.
+    pub(super) fn unmake<D: Device + ?Sized>(&mut self, device: &mut D) {
+        for slot in self.made.multisample.drain(..).flatten() {
+            device.free_target(slot);
+        }
+        for slot in self.made.slots.drain(..) {
+            device.free_target(slot);
+        }
+        // A target's number is given out again: what was bound by it is let go with it.
+        if let Some(placed) = self.meshes.as_mut() {
+            placed.unbind(device);
+        }
+        for (group, buffer) in self.made.effects.drain(..).flatten() {
+            device.free_group(group);
+            device.free_buffer(buffer);
+        }
+        for group in self.made.pictures.drain(..).flatten() {
+            device.free_group(group);
+        }
+        if let Some(kept) = self.made.steady.take() {
+            kept.free(device);
+        }
     }
 }

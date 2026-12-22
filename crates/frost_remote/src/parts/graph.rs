@@ -70,6 +70,10 @@ impl Drawing {
         if let Some((y, materials, size)) = project.mirror.clone() {
             graph = graph.mirrored(y, materials, size);
         }
+        // Temporal anti-aliasing after both, so it reads the occlusion's distance.
+        if let Some(strength) = project.taa {
+            graph = graph.steadied(strength);
+        }
         #[cfg(feature = "pixel")]
         {
             graph.raster.pixel = project.pixel;
@@ -246,7 +250,8 @@ pub(crate) fn read_stages(
     let refused = |reason| RemoteError::Material { code: "E0456", path: project.to_owned(), reason };
     #[cfg(all(feature = "wgpu", not(target_family = "wasm")))]
     for material in &graph.materials {
-        keep(frost_gfx::graph::check_material(&graph.materials, &material.name).map_err(refused))?;
+        let checked = frost_gfx::graph::check_material(&graph.materials, &material.name, graph.sprites());
+        keep(checked.map_err(refused))?;
     }
     for at in 0..graph.effects.len() {
         let file = folder.join(&graph.effects[at].stage.file);
@@ -300,8 +305,17 @@ impl super::Painter {
         #[cfg(feature = "render")]
         self.renderer
             .set_clock(((time.steps() as f64 - f64::from(back)) * f64::from(time.step_seconds())) as f32);
+        #[cfg(all(feature = "render", feature = "baked"))]
+        self.renderer.set_steps(time.steps());
         #[cfg(not(feature = "render"))]
         let _ = (time, back);
+    }
+
+    /// Live light starts again from its bake in the next picture, traced for the world as
+    /// it is then until it has settled: a still's light (`Session::still`).
+    pub(crate) fn still(&mut self) {
+        #[cfg(all(feature = "render", feature = "baked"))]
+        self.renderer.light_anew();
     }
 
     /// Draws the scene of a window `width` by `height` pixels with at most `budget` of

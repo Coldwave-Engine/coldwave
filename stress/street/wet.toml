@@ -1,0 +1,21 @@
+# The street after rain (ssr.toml): scene.toml with the road wet, dark and smooth, so it
+# mirrors the houses, lanterns and sky. The scene is the camera, the sky with its sun, the light that is everywhere, the ground
+# and one entity that says how many houses to make: the script makes the street as the
+# game is loaded. The sun stands still (the sky's time is never written) and the camera
+# keeps one height, so nothing the sky is worked out from changes while the game plays.
+[street]
+Street = {}
+
+[camera]
+Transform = { x = 0, y = 3.2, z = 8, turn = { x = -6 } }
+Camera = { fov = 65, far = 400 }
+
+[sky]
+Sky = { model = "physical", look = "clear", time = 16.5, turn = 35, shadows = true, reach = 60 }
+
+[air]
+Light = { kind = "ambient", color = 0x5a6c96, energy = 0.25 }
+
+[ground]
+Transform = { z = -120, sx = 60, sz = 300 }
+Mesh = { file = "plane", tint = 0x3b3933, roughness = 0.08 }

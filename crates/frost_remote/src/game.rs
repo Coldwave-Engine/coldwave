@@ -587,8 +587,15 @@ impl Game {
                         // A mover rides what scripts and clips moved under it, before what
                         // follows it moves.
                         self.physics.carry(&mut self.world);
-                        // What follows a thing moves once that thing has moved this step.
+                        // Feet are put on the ground once the bodies they stand under moved.
                         let walls = self.physics.queries();
+                        frost_core::feet(
+                            &mut self.world,
+                            self.time.step_seconds(),
+                            walls.as_deref(),
+                            Some(&self.painter.grounds),
+                        );
+                        // What follows a thing moves once that thing has moved this step.
                         let frame = [f64::from(self.size.0), f64::from(self.size.1)];
                         frost_core::follow(
                             &mut self.world,

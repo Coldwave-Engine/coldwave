@@ -366,8 +366,9 @@ impl Terrain {
     /// Every arrangement `rows` has (with `legend`'s characters its tiles, not terrains)
     /// that no key has, in the order first met, top line first.
     pub fn missing(&self, rows: &str, legend: &str) -> Vec<Missing> {
-        let lines: Vec<(usize, usize)> = found(rows).collect();
-        let grid = Grid::new(rows.as_bytes(), &lines);
+        let (bytes, lines) =
+            squashed(rows).unwrap_or_else(|| (rows.as_bytes().to_vec(), found(rows).collect()));
+        let grid = Grid::new(&bytes, &lines);
         let legend = Legend::of(legend);
         let mut found: Vec<(usize, Missing)> = Vec::new();
         let mut note = |index: usize, column: usize, line: usize, terrain: u8| {
@@ -466,6 +467,25 @@ fn found(text: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
         let start = line.as_ptr() as usize - from;
         (start, start + line.len())
     })
+}
+
+/// A map's text read a character a byte, and where its lines are in it.
+pub(crate) type Squashed = (Vec<u8>, Vec<(usize, usize)>);
+
+/// A map's text as a set reads it, a character a byte, when it has characters past ASCII:
+/// each of those is one byte that is no terrain (a terrain is ASCII), so a column is a
+/// character, as the map is drawn. None for a text of ASCII, which is read as it is.
+pub(crate) fn squashed(rows: &str) -> Option<Squashed> {
+    if rows.is_ascii() {
+        return None;
+    }
+    let (mut bytes, mut lines) = (Vec::with_capacity(rows.len()), Vec::new());
+    for line in rows.lines() {
+        let start = bytes.len();
+        bytes.extend(line.chars().map(|char| if char.is_ascii() { char as u8 } else { 0x80 }));
+        lines.push((start, bytes.len()));
+    }
+    Some((bytes, lines))
 }
 
 /// Which bytes a map's legend draws as tiles: those are never a terrain.
@@ -655,14 +675,46 @@ impl crate::Renderer {
     /// is drawn on (`[terrains]` in the project): a map that draws that picture draws a
     /// character of the set by its neighbours. In place of any given before.
     pub fn set_terrains(&mut self, sets: Vec<(String, Terrain)>) {
-        self.terrains = sets;
+        self.terrains = sets.into_iter().map(|(image, set)| (plain(&image), set)).collect();
         self.picked.clear();
     }
 
     /// The terrain set of the picture at `image`, when it has one.
     pub fn terrain(&self, image: &str) -> Option<&Terrain> {
-        self.terrains.iter().find(|(name, _)| name == image).map(|(_, set)| set)
+        set_of(&self.terrains, image)
     }
+}
+
+/// The terrain sets of a game, each by the path of the picture it is drawn on.
+pub(crate) type Sets = [(String, Terrain)];
+
+/// The set of `sets` (each named by its picture's path made [`plain`]) drawn on the picture
+/// at `image`, however a map spells that path: `art/meadow.png`, `./art/meadow.png`,
+/// `art\meadow.png` and `art/x/../meadow.png` are one picture. A path already plain, which
+/// every one but such a spelling is, is compared as it is, with nothing made.
+pub(crate) fn set_of<'a>(sets: &'a Sets, image: &str) -> Option<&'a Terrain> {
+    let named = |image: &str| sets.iter().find(|(name, _)| name == image).map(|(_, set)| set);
+    let spelled = image.contains('\\') || image.split('/').any(|part| matches!(part, "" | "." | ".."));
+    match spelled {
+        true => named(&plain(image)),
+        false => named(image),
+    }
+}
+
+/// A picture's path from the project's folder with `/` between its parts and none empty,
+/// `.` or undone by a `..` after it.
+fn plain(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|last| *last != "..") => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
 }
 
 #[cfg(test)]

@@ -109,10 +109,10 @@ impl Ranks {
         const DECLARED: &str = "Renderer::new declared this field with this type";
         let ats = world.column_i32(ordered, "at").expect(DECLARED);
         let groups = world.column_bool(ordered, "group").expect(DECLARED);
-        let step = |entity: Entity| (world.row(entity, ordered).map_or(0, |row| ats[row]), depth(entity));
+        let step = |entity: Entity| (world.row(entity, ordered).map_or(0, |row| ats.at(row)), depth(entity));
         // A mask gathers what is under it, as a group (`masked.rs`).
         let group = |entity: Entity| {
-            world.row(entity, ordered).is_some_and(|row| groups[row]) || world.row(entity, mask).is_some()
+            world.row(entity, ordered).is_some_and(|row| groups.at(row)) || world.row(entity, mask).is_some()
         };
         self.work(world, sorted.iter().map(|entry| entry.2), step, group);
         for entry in sorted.iter_mut() {

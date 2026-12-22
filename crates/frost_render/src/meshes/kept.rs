@@ -24,6 +24,8 @@ pub(super) struct Kept {
     /// The frame's specks, worked out into the room the last frame's had.
     #[cfg(feature = "specks")]
     pub(super) specks: frost_core::Specks,
+    /// The numbers of the frame's scatter's draws, the last of its records (`scatter.rs`).
+    pub(super) many: Vec<u32>,
     /// With no levels, every record as it is.
     pub(super) parts: Vec<crate::lods::Part>,
     skins: Vec<(u32, u32)>,

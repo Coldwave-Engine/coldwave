@@ -608,3 +608,68 @@ fn a_button_under_a_mask_is_pressed_only_inside_the_mask() {
     assert!(press(&mut bench, 150.0), "inside the pane");
     assert!(!press(&mut bench, 120.0), "outside it");
 }
+
+#[test]
+fn a_node_anchored_to_a_thing_follows_where_the_camera_shows_it() {
+    let mut bench = bench(Theme::default());
+    let camera =
+        bench.world.declare(frost_core::Schema::new("Camera").field("zoom", Value::F32(1.0))).unwrap();
+    let transform = bench.world.component("Transform").unwrap();
+    // A thing of the world: no `Screen`.
+    let hero = bench.world.spawn();
+    bench.world.name(hero, "hero").unwrap();
+    bench.world.insert(hero, transform).unwrap();
+    let place = |bench: &mut Bench, thing: Entity, x: f32, y: f32| {
+        bench.world.set(thing, transform, "x", Value::F32(x)).unwrap();
+        bench.world.set(thing, transform, "y", Value::F32(y)).unwrap();
+    };
+    place(&mut bench, hero, 100.0, 50.0);
+    let tag = bench.make(
+        "tag",
+        &["Node", "Anchor"],
+        &[
+            ("Node.w", Value::F32(20.0)),
+            ("Node.h", Value::F32(10.0)),
+            ("Anchor.y", Value::F32(0.0)),
+            ("Anchor.dy", Value::F32(4.0)),
+            ("Anchor.to", text("hero")),
+        ],
+    );
+    bench.ui.settle(&mut bench.world, &mut measure).unwrap();
+    // Its bottom edge four units over the hero: no camera, so the world is the frame.
+    assert_eq!(bench.at(tag), (100.0, 59.0));
+    // The hero moves and nothing of the interface is written: the tag follows at the step.
+    place(&mut bench, hero, 120.0, 50.0);
+    let input = bench.input.clone();
+    bench.ui.step(&mut bench.world, &input, &mut measure).unwrap();
+    assert_eq!(bench.at(tag), (120.0, 59.0));
+    // A camera at (60, 40) zoomed twice: the hero is drawn at (280, 110) on the frame.
+    let eye = bench.world.spawn();
+    bench.world.insert(eye, transform).unwrap();
+    bench.world.insert(eye, camera).unwrap();
+    bench.world.set(eye, camera, "zoom", Value::F32(2.0)).unwrap();
+    place(&mut bench, eye, 60.0, 40.0);
+    bench.ui.step(&mut bench.world, &input, &mut measure).unwrap();
+    assert_eq!(bench.at(tag), (280.0, 119.0));
+    // The world's frame twice the interface's (`[ui] fit`): seen there, in its units.
+    bench.ui.set_world_frame((640.0, 360.0));
+    bench.ui.step(&mut bench.world, &input, &mut measure).unwrap();
+    assert_eq!(bench.at(tag), (220.0, 109.0), "(320 + 60 * 2) / 2 across, (180 + 10 * 2) / 2 + 4 + 5 up");
+    assert_eq!(bench.seen(tag), 1.0);
+    // The hero gone: the tag is not shown, and is again when another hero comes.
+    bench.world.despawn(hero);
+    bench.ui.step(&mut bench.world, &input, &mut measure).unwrap();
+    assert_eq!(bench.seen(tag), 0.0);
+    let again = bench.world.spawn();
+    bench.world.name(again, "hero").unwrap();
+    bench.world.insert(again, transform).unwrap();
+    place(&mut bench, again, 60.0, 40.0);
+    bench.ui.step(&mut bench.world, &input, &mut measure).unwrap();
+    assert_eq!((bench.seen(tag), bench.at(tag)), (1.0, (160.0, 99.0)));
+    // In a panel that is hidden it is hidden too, wherever its thing is seen.
+    let panel = bench.make("panel", &["Node"], &[("Node.w", Value::F32(50.0)), ("Node.h", Value::F32(50.0))]);
+    bench.set(tag, "Node.parent", text("panel"));
+    bench.set(panel, "Node.shown", Value::Bool(false));
+    bench.ui.step(&mut bench.world, &input, &mut measure).unwrap();
+    assert_eq!(bench.seen(tag), 0.0, "a hidden panel hides what is anchored in it");
+}

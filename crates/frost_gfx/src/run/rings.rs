@@ -88,7 +88,14 @@ impl Rings {
                 let numbers = device.buffer(EFFECT_BYTES, BufferUse::Uniform);
                 let camera = device.buffer(16, BufferUse::Uniform);
                 let uniforms = device.uniforms(camera);
-                Kept { mask, size, group: device.effect([mask, mask], numbers), numbers, camera, uniforms }
+                Kept {
+                    mask,
+                    size,
+                    group: device.effect([mask, mask, mask], numbers),
+                    numbers,
+                    camera,
+                    uniforms,
+                }
             }
         };
         // The camera widened by the pad: as many units a pixel, on every side.

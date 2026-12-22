@@ -48,7 +48,7 @@ script is `using Coldwave;`, one `[State]` struct, a static class with `OnScene`
 | `Invoke` | `World.Timer(2, "fire")`, then `Events.Read("fire")` |
 | DOTween, LeanTween, `Animation` curves | `World.Tween(t, "Transform", "x", to, seconds)` |
 | `Animator.Play("run")` | models: `World.Set(t, "Pose", "clip", "run")`; sprites: `src_x` frames in `Step` |
-| `ParticleSystem.Play` | `World.Emit(t, count)` on a thing with an emitter (`frost reference animation`) |
+| `ParticleSystem.Play` | `World.Emit(t, count)` on a thing with an emitter (`frost reference particles`) |
 | `Debug.Log` | `World.Print("...")` |
 | `Screen.width/height` | `Frame.Size()` |
 | `Camera.main` | `World.Find("Main Camera")` (the converter keeps the name) |

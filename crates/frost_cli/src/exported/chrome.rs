@@ -8,7 +8,13 @@
 //! opening handshake, masked text frames out and unmasked ones in. Nothing here retries
 //! and nothing waits for ever: a browser that does not answer in [`WAIT`] is an error
 //! that says what was waited for. Only the process started here is ended, when the
-//! [`Page`] is dropped, and its profile folder is taken away with it.
+//! [`Page`] is dropped, and its profile folder is taken away with it. It is asked to close
+//! (`Browser.close`) and given [`CLOSING`] to go by itself, and killed only if it has not:
+//! a Chrome that closes takes away what it made outside its profile, which on a Mac is a
+//! copy of the whole application in the user's temporary folder
+//! (`X/com.google.Chrome.code_sign_clone/`), and a killed one leaves it there for good.
+//! Nothing ties such a copy to the process that made it (no name, no open file, no
+//! argument), so none is ever deleted here: another Chrome's would look the same.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -22,6 +28,10 @@ use serde_json::{json, Value};
 /// How long one answer of the browser may take: a script that plays some hundreds of
 /// steps of a heavy game and reads each world is the longest thing asked.
 const WAIT: Duration = Duration::from_secs(120);
+
+/// How long a Chrome asked to close may take before it is killed: one that is well goes in
+/// a tenth of a second.
+const CLOSING: Duration = Duration::from_secs(3);
 
 /// Where Chrome is: `FROST_CHROME`, the application on a Mac, or a program on `PATH`.
 pub(super) fn find() -> Option<PathBuf> {
@@ -140,12 +150,29 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
-        // A close frame with no reason, masked as a client's must be.
+        // Asked to close, so that it cleans up after itself; then a close frame with no
+        // reason, masked as a client's must be.
+        let close = json!({ "id": self.next, "method": "Browser.close" }).to_string();
+        let _ = self.stream.write_all(&text_frame(close.as_bytes(), [0; 4]));
         let _ = self.stream.write_all(&[0x88, 0x80, 0, 0, 0, 0]);
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        end(&mut self.child, CLOSING);
         let _ = std::fs::remove_dir_all(&self.profile);
     }
+}
+
+/// Waits `within` for `child` to end by itself and kills it if it has not. Whether it
+/// went by itself.
+pub(super) fn end(child: &mut Child, within: Duration) -> bool {
+    let until = Instant::now() + within;
+    while Instant::now() < until {
+        if matches!(child.try_wait(), Ok(Some(_)) | Err(_)) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    false
 }
 
 /// A stream that stands in until the page's own is connected: one end of a connection

@@ -195,6 +195,32 @@ impl Glowing {
         Some(tree)
     }
 
+    /// The tree as the card draws from it (`relight.wgsl`), appended to `out`: its nodes,
+    /// sixteen words each (middle, reach, light, axis, the cone's cosine and sine, parent,
+    /// first child or leaf, whether a leaf), then its leaves, two words each (triangle,
+    /// area). Where each starts, and each scene triangle's leaf (`u32::MAX`: none).
+    pub(super) fn put(&self, out: &mut Vec<u32>) -> (u32, u32, &[u32]) {
+        let nodes = out.len() as u32;
+        let f = |v: f64| (v as f32).to_bits();
+        for node in &self.nodes {
+            out.extend(node.middle.map(f));
+            out.extend([f(node.reach), f(node.power)]);
+            out.extend(node.axis.map(f));
+            out.extend(node.spread.map(f));
+            out.extend([node.parent, node.first, u32::from(node.leaf), 0, 0, 0]);
+        }
+        let tris = out.len() as u32;
+        for &(triangle, area) in &self.triangles {
+            out.extend([triangle, f(area)]);
+        }
+        (nodes, tris, &self.leaf_of)
+    }
+
+    /// How many nodes the tree has.
+    pub(super) fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
     /// The most light `node` could give a point at `p`: its light over the square of its
     /// distance (no nearer than the sphere round its box), times the cosine of the least
     /// angle its cone could face `p` by once the box's own spread is allowed for, and none

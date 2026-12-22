@@ -71,7 +71,11 @@ impl Renderer {
                 .field("tile_h", Value::I32(0))
                 .field("legend", Value::Str(String::new()))
                 .field("rows", Value::Str(String::new()))
-                .field("layer", Value::I32(0)),
+                .field("layer", Value::I32(0))
+                .field("turns", Value::Str(String::new()))
+                .added("turns")
+                .field("clips", Value::Str(String::new()))
+                .added("clips"),
         )?;
         // A 3D game's Camera is a lens; a 2D game's zooms.
         let camera = match space {
@@ -169,6 +173,8 @@ impl Renderer {
                 .field("ellipsis", Value::Bool(false))
                 .added("ellipsis"),
         )?;
+        // Last, so every part before it keeps its id.
+        let skin = world.declare(crate::skin2d::schema())?;
         let built_in = Picture {
             width: font::ATLAS.0,
             height: font::ATLAS.1,
@@ -260,9 +266,12 @@ impl Renderer {
             view_model: Default::default(),
             specks: 0,
             materials: Vec::new(),
-            material_pictures: Vec::new(),
+            own_names: Vec::new(),
+            sprites: Default::default(),
+            skins: crate::skin2d::Skins::new(skin),
             pictures: vec![built_in],
             named: HashMap::new(),
+            flipbooks: HashMap::new(),
             #[cfg(feature = "specks")]
             looks: specks::Looks::default(),
             filter: Filter::default(),
@@ -271,6 +280,8 @@ impl Renderer {
             clock: 0.0,
             error: String::new(),
             lines: tilemap::Lines::default(),
+            turned: tilemap::Lines::default(),
+            kinds: tilemap::Kinds::default(),
             #[cfg(feature = "terrain")]
             terrains: Vec::new(),
             #[cfg(feature = "terrain")]

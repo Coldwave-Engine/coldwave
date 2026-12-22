@@ -512,7 +512,12 @@ fn a_game_with_ktx2_pictures_is_told_of_the_players_that_read_them_and_fetches_t
     assert!(!text(&done.stderr).contains("fetched"), "{}", text(&done.stderr));
     assert_eq!(fs::read_to_string(out.join("gpu/frost_player.wasm")).unwrap(), "wasm gpu-ktx2");
     assert_eq!(fs::read_to_string(out.join("gl/frost_player.js")).unwrap(), "// gl-ktx2");
-    assert!(text(&done.stdout).contains("\npictures: 1, none in blocks: 16,384 bytes of graphics memory\n"));
+    // A sprite's `.ktx2` picture is held as its blocks (CHANGES.md: 2D pictures in blocks).
+    let said = text(&done.stdout);
+    assert!(
+        said.contains("\npictures: 1 of 1 picture in blocks (KTX2): 4,096 bytes of graphics memory, 16,384 with plain pictures\n"),
+        "{said}"
+    );
 
     // A file that is not the one the download names is not taken, and it says so.
     let (other, served) = download_without_ktx2("ktx2-other");

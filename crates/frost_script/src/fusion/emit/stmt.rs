@@ -36,6 +36,11 @@ impl<'a> Writer<'a> {
                 }
                 if let Expr::Local(name) = place {
                     self.learn_ranged(name, value);
+                    // Written with `new T[n]`, another local or a remainder, it is known
+                    // as one named with it is.
+                    if let Some(of) = self.values.get(name).map(|(_, of)| of.clone()) {
+                        self.given(name, &of, value)?;
+                    }
                 }
             }
             Stmt::Do(line, call) => {
@@ -77,6 +82,7 @@ impl<'a> Writer<'a> {
                 self.jump(0x0D, out);
                 // A list's index not -1 is below its arrays' length (`ranged.rs`).
                 self.enter_ranged(ranged);
+                self.learn_walk(condition);
                 self.loops.push(Loop { out, on: top });
                 self.walking += 1;
                 self.block(body)?;
@@ -208,13 +214,27 @@ impl<'a> Writer<'a> {
                     self.op(0x45);
                     self.jump(0x0D, out);
                 }
+                // Such a loop's turns are counted down inside its own test (`wide/down.rs`).
+                let down = match &strided {
+                    Some((counter, part, k, s)) => {
+                        let (i, rows) = (self.value(counter)?.0, self.part(part)?.rows);
+                        let (twin, left) = self.strides_opened(i, rows, *k, *s);
+                        Some((i, twin, left, *s))
+                    }
+                    None => None,
+                };
                 let on = self.open(0x02, EMPTY);
                 self.loops.push(Loop { out, on });
                 let outer = std::mem::replace(&mut self.vectored, false);
-                if let Some((counter, part, rows)) = &strided {
+                if let Some((counter, part, rows, _)) = &strided {
                     self.inside.push((counter.clone(), part.clone(), *rows));
                 }
+                let walked = self.walked;
+                if let Some((i, twin, ..)) = down {
+                    self.walked = Some((i, twin));
+                }
                 self.block(body)?;
+                self.walked = walked;
                 if strided.is_some() {
                     self.inside.pop();
                 }
@@ -232,11 +252,16 @@ impl<'a> Writer<'a> {
                 // A `continue` comes here past the rest of the body.
                 self.sure.only(&known);
                 self.block(after)?;
+                if let Some((_, twin, left, s)) = down {
+                    self.stepped(twin, left, s);
+                    self.code.extend_from_slice(&[0x0D, 0x00]);
+                    self.close();
+                }
                 self.jump(0x0C, top);
                 self.close();
                 self.close();
                 self.sure.only(&known);
-                if let (Some((code, outer)), Some((counter, part, _))) = (apart, &strided) {
+                if let (Some((code, outer)), Some((counter, part, ..))) = (apart, &strided) {
                     let written = std::mem::replace(&mut self.code, code);
                     let bases = std::mem::replace(&mut self.reached, outer).unwrap_or_default();
                     if !bases.is_empty() {

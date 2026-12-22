@@ -129,41 +129,25 @@ fn steepness(clip: &[f64; 16]) -> f64 {
 /// everywhere it keeps as diffuse only what it does not reflect, so a white floor under light
 /// the same every way gives that light back, no more (`tests/mirror.rs`). The sky's
 /// reflections are taken down by what it shows (`open_sky`, `stage::OPEN_SKY`), and so is
-/// baked light's glossy part, added after it (`mirror_shown`, [`baked_shine`]): where the
-/// mirror shows something it stands in for that part, so no part gets both.
-const READ: &str = "var mirror_shown = 0.0;\nif paint.look.w > 0.5 {\nlet shown = mirrored(world, n, rough);\nif shown.a >= 0.0 {\nlet shine = env_brdf(base, metal, rough, dot(n, seen));\nsum = sum * (1.0 - shine) + shown.rgb * shine * shade;\nopen_sky *= 1.0 - shown.a;\nmirror_shown = shown.a;\n}\n}\n";
+/// baked light's glossy part, added after it (`reflection_shown`, [`baked_shine`]): where the
+/// mirror shows something it stands in for that part, so no part gets both. Screen-space
+/// reflections (`ssr::READ`) read after it, where it shows nothing.
+const READ: &str = "if paint.look.w > 0.5 {\nlet shown = mirrored(world, n, rough);\nif shown.a >= 0.0 {\nlet shine = env_brdf(base, metal, rough, dot(n, seen));\nsum = sum * (1.0 - shine) + shown.rgb * shine * shade;\nopen_sky *= 1.0 - shown.a;\nreflection_shown = shown.a;\n}\n}\n";
 
-/// Baked light's two hooks (`stage::baked`): where the light that is everywhere is first
-/// summed, and before the sun's light. In a module that reads a mirror, the bake's diffuse
-/// part (which already keeps only what the surface does not reflect) waits in `baked_diffuse`
-/// and is added after the mirror's reader ([`READ`]), which scales the sum before it by the
-/// same share, so it is scaled once; and its glossy part is taken down by what the mirror
-/// shows (`mirror_shown`), which stands in for it.
-#[cfg(feature = "baked")]
-pub(crate) fn baked_hooks(wgsl: &str) -> (&'static str, &'static str) {
-    if wgsl.contains("var mirror_shown = 0.0;") {
-        (BAKED_OPEN_MIRRORED, "sum += baked_diffuse + baked_shine * (1.0 - mirror_shown);\n")
-    } else {
-        (crate::stage::BAKED_OPEN, "sum += baked_shine;\n")
-    }
-}
-
-/// [`crate::stage::BAKED_OPEN`] in a module that reads a mirror: the bake's diffuse part kept
-/// apart in `baked_diffuse`.
-#[cfg(feature = "baked")]
-const BAKED_OPEN_MIRRORED: &str = "var baked_shine = vec3<f32>(0.0);\nvar baked_diffuse = vec3<f32>(0.0);\nif baked_ready() {\nlet read = baked_light(world, n, reflect(-seen, n));\nlet baked = read[0];\nopen_sky = baked.w;\nlet shine = env_brdf(base, metal, rough, dot(n, seen));\nbaked_shine = mix(read[1].rgb, baked.rgb, rough * rough) * shine * shade;\nbaked_diffuse = baked.rgb * (1.0 - metal) * (1.0 - shine) * base * shade;\nsum = view.ambient.rgb * open_sky * base * shade;\n}\n";
-
-/// The lit module `wgsl` as a pass of `lit` draws it: with the mirror's reader hooked in
-/// where it reads one ([`READ`]); else as it is, so a game with no mirror has the text it
-/// had before there was one.
+/// The lit module `wgsl` as a pass of `lit` draws it: with the readers of what it reflects
+/// hooked in before the sun's light, the flat mirror's ([`READ`]) and then the screen's
+/// (`ssr::READ`), each with its text after the module; else as it is, so a game with no
+/// reflections has the text it had before there were any.
 pub(crate) fn composed(wgsl: String, lit: crate::graph::Lit) -> String {
-    if !lit.mirror {
+    if !lit.reflects() {
         return wgsl;
     }
     let mut wgsl = crate::stage::open_sky(wgsl);
     let at = wgsl.find(crate::stage::SUN).expect("lights.wgsl takes the sun's light");
-    wgsl.insert_str(at, READ);
-    wgsl + crate::stage::MIRROR_READER
+    let mirror = [READ, crate::stage::MIRROR_READER].map(|text| if lit.mirror { text } else { "" });
+    let ssr = [crate::ssr::READ, crate::stage::SSR_READER].map(|text| if lit.ssr { text } else { "" });
+    wgsl.insert_str(at, &[crate::stage::REFLECTED, mirror[0], ssr[0]].concat());
+    wgsl + mirror[1] + ssr[1]
 }
 
 /// A mesh on the `wgpu` backend says whether it is a flat mirror's part.
@@ -192,19 +176,19 @@ mod tests {
     }
 
     /// Baked light's glossy part is added after the mirror's reader, taken down by what the
-    /// mirror shows (`mirror_shown`), so no part gets both; and its diffuse part after the
+    /// mirror shows (`reflection_shown`), so no part gets both; and its diffuse part after the
     /// reader too, which would scale it a second time by what the surface reflects. A module
-    /// with baked light and no mirror adds both as it did before there was a mirror.
+    /// with baked light and no mirror reads its reflection probes the same way.
     #[cfg(all(feature = "baked", feature = "wgpu"))]
     #[test]
     fn where_the_mirror_shows_something_it_stands_in_for_baked_light_s_glossy_part() {
         let mode = crate::raster::Mode { baked: true, ..crate::raster::Mode::default() };
         let read = crate::graph::Lit { mirror: true, ..crate::graph::Lit::default() };
         let both = crate::stage::specialize(crate::stage::module(&[], 0, false, read), mode);
-        let shine = "sum += baked_diffuse + baked_shine * (1.0 - mirror_shown);\n";
+        let shine = "sum += baked_diffuse + baked_shine * (1.0 - reflection_shown);\n";
         assert_eq!(both.matches(shine).count(), 1);
         assert!(!both.contains("sum += baked_shine;\n"));
-        let (shown, added) = (both.find("mirror_shown = shown.a;"), both.find(shine));
+        let (shown, added) = (both.find("reflection_shown = shown.a;"), both.find(shine));
         assert!(shown.zip(added).is_some_and(|(shown, added)| shown < added), "the reader first");
         let module = naga::front::wgsl::parse_str(&both).expect("the module with both parses");
         naga::valid::Validator::new(
@@ -213,12 +197,12 @@ mod tests {
         )
         .validate(&module)
         .expect("and is valid");
+        // With no mirror the reflection probes are its reader (`stage::PROBES_READ`): the
+        // glossy part is added the same way, and as before where no probe shows anything.
         let baked = crate::stage::specialize(crate::stage::module(&[], 0, false, Default::default()), mode);
-        assert!(baked.contains("sum += baked_shine;\n") && !baked.contains("mirror_shown"));
-        assert!(
-            !baked.contains("baked_diffuse")
-                && both.contains("sum = view.ambient.rgb * open_sky * base * shade;")
-        );
+        assert_eq!(baked.matches(shine).count(), 1);
+        assert!(!baked.contains("sum += baked_shine;\n"));
+        assert!(both.contains("sum = view.ambient.rgb * open_sky * base * shade;"));
     }
 
     /// Column-major `a` times `b`.
@@ -332,7 +316,12 @@ mod tests {
         assert_eq!(graph.passes[1].read, ["mirror"]);
         let compiled = graph.compile().unwrap();
         assert_eq!(compiled.raster.samples, 4, "the frame keeps its samples; the mirror has one");
-        let lit = |mirrored: bool, mirror: bool| crate::graph::Lit { mirrored, mirror, occlusion: false };
+        let lit = |mirrored: bool, mirror: bool| crate::graph::Lit {
+            mirrored,
+            mirror,
+            occlusion: false,
+            ssr: false,
+        };
         let kinds = &compiled.pipelines;
         assert!(kinds.contains(&crate::graph::PipelineKind::Meshes(
             Format::Rgba8,

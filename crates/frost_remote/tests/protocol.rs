@@ -210,8 +210,8 @@ fn components_and_fields_say_what_they_are_where_a_reference_or_a_comment_does()
     assert!(silent.is_empty(), "{silent:?}");
     assert_eq!(
         components.len(),
-        53,
-        "the engine's 54 but `Font`, which comes with text styles, and `Emitter` and `Burst`, which come with specks, and the game's two"
+        55,
+        "the engine's 56 but `Font`, which comes with text styles, and `Emitter` and `Burst`, which come with specks, and the game's two"
     );
 }
 
@@ -252,11 +252,13 @@ fn the_world_can_be_read_and_written_field_by_field() {
             "Backdrop",
             "Repeat",
             "Wrap",
+            "Skin",
             "Spin",
             "Follow",
             "Shake",
             "Clip",
             "Tween",
+            "Reach",
             "Parent",
             "Tags",
             "Note",
@@ -264,8 +266,9 @@ fn the_world_can_be_read_and_written_field_by_field() {
             "Solid"
         ]
     );
+    let player = names.iter().position(|name| *name == "Player").unwrap();
     assert_eq!(
-        components[36]["fields"],
+        components[player]["fields"],
         json!([
             {"name": "grounded", "type": "bool", "default": false, "role": null, "range": null, "words": null, "names": [], "about": null},
             {"name": "vy", "type": "f32", "default": 0.0, "role": null, "range": null, "words": null, "names": [], "about": null}
@@ -273,7 +276,7 @@ fn the_world_can_be_read_and_written_field_by_field() {
     );
     // The project's own say where they are declared, for an editor to open; the engine's
     // do not. A field says the range it is meant to stay in, when it has one.
-    assert_eq!(components[36]["declared"], json!({"file": "game.toml", "line": 18}));
+    assert_eq!(components[player]["declared"], json!({"file": "game.toml", "line": 18}));
     assert_eq!(components[8]["declared"], json!(null));
     assert_eq!(
         (&components[8]["name"], &components[8]["fields"][0]["range"]),

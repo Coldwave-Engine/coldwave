@@ -85,6 +85,8 @@ pub struct Clip {
     moments: usize,
     ogg: bool,
     streamed: bool,
+    /// False for a sound [`Clip::on_its_way`].
+    here: bool,
     /// An Ogg Vorbis sound's file: the page is handed its samples, decoded here.
     #[cfg(all(feature = "web", feature = "ogg"))]
     file: Option<std::sync::Arc<[u8]>>,
@@ -108,6 +110,7 @@ impl Clip {
             moments: wav.samples.len() / usize::from(wav.channels),
             ogg: false,
             streamed: false,
+            here: true,
             #[cfg(all(feature = "web", feature = "ogg"))]
             file: None,
             #[cfg(feature = "mixer")]
@@ -124,6 +127,7 @@ impl Clip {
             moments: ogg.moments,
             ogg: true,
             streamed: ogg.samples.is_none(),
+            here: true,
             #[cfg(all(feature = "web", feature = "ogg"))]
             file: Some(ogg.file.clone()),
             #[cfg(feature = "mixer")]
@@ -137,6 +141,38 @@ impl Clip {
     #[cfg(not(feature = "ogg"))]
     fn read_ogg(_: &[u8]) -> Result<Self, AudioError> {
         Err(AudioError::NoOgg)
+    }
+
+    /// A sound whose file is on its way (a web page fetches it while the game plays),
+    /// known by what [`Clip::read`] would say of it: its rate, channels, length in moments
+    /// and whether it is Ogg Vorbis, and so whether it is [`Clip::streamed`]. It has no
+    /// samples: it plays nothing, and [`Clip::here`] is false, until the file read in its
+    /// place.
+    pub fn on_its_way(rate: u32, channels: u16, moments: usize, ogg: bool) -> Result<Self, AudioError> {
+        #[cfg(feature = "ogg")]
+        let streamed = ogg && moments > ogg::STREAMED_SECONDS * rate as usize;
+        #[cfg(not(feature = "ogg"))]
+        let streamed = match ogg {
+            true => return Err(AudioError::NoOgg),
+            false => false,
+        };
+        Ok(Self {
+            rate,
+            channels,
+            moments,
+            ogg,
+            streamed,
+            here: false,
+            #[cfg(all(feature = "web", feature = "ogg"))]
+            file: None,
+            #[cfg(feature = "mixer")]
+            data: mixer::Data::whole(rate, channels, &[]),
+        })
+    }
+
+    /// Whether the sound's samples are here: false for one [`Clip::on_its_way`].
+    pub fn here(&self) -> bool {
+        self.here
     }
 
     /// Whether the sound was read from an Ogg Vorbis file: a program that plays it is
@@ -208,9 +244,10 @@ impl Audio {
         }
     }
 
-    /// Opens the output's stream with the sounds given so far, when they are new: what a
-    /// game does at the end of its load, before its first step, so a stream (tens of
-    /// milliseconds on some devices) is never opened while it plays. A device whose stream
+    /// Opens the output's stream with the sounds given so far, or hands an open one the
+    /// sounds when they changed: what a game does at the end of its load, before its first
+    /// step, so a stream (tens of milliseconds on some devices) is never opened while it
+    /// plays, and one that plays is never opened again. A device whose stream
     /// cannot be opened is said, once, as a machine with none is, and plays nothing.
     pub fn ready(&mut self) {
         #[cfg(feature = "device")]
@@ -221,7 +258,7 @@ impl Audio {
     }
 
     /// Holds everything heard under `limit` of full scale (a game's `[sound] limit`), 0
-    /// for no limit: told before [`Audio::ready`], since another limit is another mixer.
+    /// for no limit: told before [`Audio::ready`], which hands it to the mixer with the sounds.
     /// A browser's page has no limiter yet and plays the sum as it is.
     pub fn limit(&mut self, limit: f32) {
         #[cfg(feature = "device")]
@@ -268,6 +305,12 @@ impl Audio {
             });
             self.given.retain(|(known, _)| known != name);
             self.given.push((name.to_owned(), file.clone()));
+        }
+        // A WAV sound that was on its way and is here, taken in by the engine, which held it
+        // to the export's SHA-256: only now may the page decode its own copy.
+        #[cfg(feature = "web")]
+        if let Some(line) = arrived(&self.clips, name, &clip) {
+            frost_platform::tell_page(&line);
         }
         self.clips.retain(|(known, _)| known != name);
         self.clips.push((name.to_owned(), clip));
@@ -372,9 +415,30 @@ fn told(request: &SoundRequest, rate: u32) -> String {
     }
 }
 
+/// The line that tells a page the WAV sound `name`, which `clips` has on its way, is here
+/// as `clip`: the page decodes its own copy of the file only once told (`web/audio.js`).
+/// None for one that was here already, or an Ogg file, whose samples the page is handed.
+#[cfg(any(feature = "web", test))]
+fn arrived(clips: &[(String, Clip)], name: &str, clip: &Clip) -> Option<String> {
+    let waited = clips.iter().any(|(known, old)| known == name && !old.here());
+    (waited && clip.here() && !clip.ogg()).then(|| format!("sound\there\t{name}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_is_told_of_a_wav_on_its_way_only_once_it_is_here() {
+        let waiting = Clip::on_its_way(22050, 1, 2205, false).unwrap();
+        let clips = vec![("hit.wav".to_owned(), waiting.clone())];
+        let here = Clip::read(&tone()).unwrap();
+        assert_eq!(arrived(&clips, "hit.wav", &here).as_deref(), Some("sound\there\thit.wav"));
+        // Not a stand-in for a stand-in, nor a sound that was here, nor another's.
+        assert_eq!(arrived(&clips, "hit.wav", &waiting), None);
+        assert_eq!(arrived(&[("hit.wav".to_owned(), here.clone())], "hit.wav", &here), None);
+        assert_eq!(arrived(&clips, "other.wav", &here), None);
+    }
 
     /// A tenth of a second of a quiet 440 Hz tone, mono, 16 bits.
     fn tone() -> Vec<u8> {

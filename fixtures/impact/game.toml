@@ -1,0 +1,38 @@
+# A heavy blow made only of the engine's presets on its own effect sheet: every second and
+# a half a strike lands on uneven stone, a `impact` flash with a white-hot core, a `scorch`
+# lying on the ground under it (across the step it falls on, never floating over the dip),
+# a burst of `sparks` streaked along their flight, and the camera's `Shake`, which turns
+# only the picture. The flash's glow is above 1, so the graph draws in rgba16f and blooms
+# what is brighter than white. Held natively and in both web builds to the lit bound.
+#
+#   frost run --headless --steps 120 --shot impact.png fixtures/impact/game.toml
+
+space = "3d"
+scene = "scene.toml"
+shots = [{ name = "strike", step = 13 }, { name = "after", step = 60 }]
+replay = { steps = 120, checksum = "2ed1a33dd7c3e49a", engine = "0.5.1 r618" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 136],
+]
+scripts = ["strike.luau"]
+
+[window]
+size = [480, 270]
+background = 0x1c1a1c
+
+[render]
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, combined = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 1 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "combined", strength = 0.35 },
+    { name = "present", effect = "aces", read = ["combined"], strength = 1 },
+    { name = "ui", draw = "layers" },
+]

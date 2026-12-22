@@ -108,16 +108,16 @@ impl Lit {
     pub(crate) fn at(
         &mut self,
         world: &World,
-        (xs, ys): (&[f32], &[f32]),
+        (xs, ys): (crate::placed::Coords<'_>, crate::placed::Coords<'_>),
         turned: &dyn Fn(Entity) -> Option<(f32, f32, f32)>,
         (eye, middle, zoom, view): ((f32, f32), (f32, f32), f32, frost_gfx::Camera),
     ) {
         let (transform, rotation) = (self.transform, self.rotation);
-        let angles = rotation.and_then(|c| world.column_f32(c, "angle")).unwrap_or(&[]);
+        let angles = rotation.and_then(|c| world.column_f32(c, "angle")).unwrap_or_default();
         let placed = |entity: Entity| {
             let row = world.row(entity, transform?)?;
-            let own = || rotation.and_then(|c| world.row(entity, c)).map_or(0.0, |at| angles[at]);
-            Some((xs[row], ys[row], turned(entity).map_or_else(own, |(angle, _, _)| angle)))
+            let own = || rotation.and_then(|c| world.row(entity, c)).map_or(0.0, |at| angles.at(at));
+            Some((xs.at(row), ys.at(row), turned(entity).map_or_else(own, |(angle, _, _)| angle)))
         };
         let framed = |x: f32, y: f32| ((x - eye.0) * zoom + middle.0, (y - eye.1) * zoom + middle.1);
         let (low, high) = (
@@ -204,7 +204,7 @@ impl Lit {
         let heights = number("height");
         let middle = [(view[0] + view[2]) / 2.0, (view[1] + view[3]) / 2.0];
         for (row, entity) in world.entities(light).enumerate() {
-            let layers = (froms[row], tos[row]);
+            let layers = (froms.at(row), tos.at(row));
             self.named.push(layers);
             let kind = match kinds[row].as_str() {
                 "spot" => Kind::Spot,
@@ -213,19 +213,19 @@ impl Lit {
                 // `sun` and anything else: refused as the scene loads (`frost check`).
                 _ => continue,
             };
-            let rgb = colors[row] as u32;
+            let rgb = colors.at(row) as u32;
             let channel = |shift: u32| f32::from(((rgb >> shift) & 0xff) as u8) / 255.0;
-            let energy = energies[row].clamp(0.0, 4.0);
+            let energy = energies.at(row).clamp(0.0, 4.0);
             let read = Read {
                 kind,
                 color: [16, 8, 0].map(|shift| channel(shift) * energy),
-                range: ranges[row],
-                inner: inners[row],
-                outer: outers[row],
+                range: ranges.at(row),
+                inner: inners.at(row),
+                outer: outers.at(row),
                 layers,
-                shadows: cfg!(feature = "shadows2d") && shadowed[row],
+                shadows: cfg!(feature = "shadows2d") && shadowed.at(row),
                 #[cfg(feature = "normals2d")]
-                height: heights[row],
+                height: heights.at(row),
             };
             if let Some(ranked) = ranked(&read, entity, placed, framed, (zoom, view, middle)) {
                 self.ranked.push(ranked);

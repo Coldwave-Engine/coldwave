@@ -58,7 +58,7 @@ fn a_street_of_two_hundred_lamps_is_the_native_picture_in_both_web_builds_within
     let printed = String::from_utf8(native.stdout).unwrap();
     let checksum = printed.lines().find_map(|line| line.strip_prefix("world checksum: ")).unwrap().to_owned();
     let (width, height, native) = rgb(&fs::read(&shot).unwrap());
-    let single = bound::single_sample(&game, &folder, &step);
+    let single = bound::single_sample(&game, &folder, &step, false);
     let export = frost().args(["export", "web"]).arg(&game).arg("--out").arg(&out).output().unwrap();
     assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
     let (port, reports) = serve(out.clone());

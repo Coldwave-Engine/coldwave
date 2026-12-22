@@ -236,23 +236,6 @@ fn encoded(
     })
 }
 
-#[cfg(feature = "cook")]
-/// A picture grown to a whole number of 4 pixels each way with clear pixels to its right
-/// and below, which nothing draws: an atlas's page, whose frames say where each picture is
-/// and are placed by the page's size, so the page itself is whole blocks.
-pub fn padded(width: u32, height: u32, rgba: &[u8]) -> (u32, u32, Vec<u8>) {
-    let (wide, high) = (width.next_multiple_of(4), height.next_multiple_of(4));
-    if (wide, high) == (width, height) {
-        return (width, height, rgba.to_vec());
-    }
-    let mut out = vec![0u8; (wide * high * 4) as usize];
-    for (row, line) in rgba.chunks_exact((width * 4) as usize).enumerate() {
-        let at = row * (wide * 4) as usize;
-        out[at..at + line.len()].copy_from_slice(line);
-    }
-    (wide, high, out)
-}
-
 #[cfg(all(test, feature = "cook"))]
 mod tests {
     use super::*;
@@ -320,15 +303,9 @@ mod tests {
     }
 
     #[test]
-    fn the_colour_under_a_clear_pixel_does_not_count_and_a_page_is_padded_with_clear_pixels() {
+    fn the_colour_under_a_clear_pixel_does_not_count() {
         assert_eq!(moved(&[9, 9, 9, 0], &[200, 0, 50, 0]), Moved { db: f64::INFINITY, worst: 0 });
         assert_eq!(moved(&[0, 0, 0, 255], &[8, 0, 0, 255]).worst, 8);
-        let (w, h, page) = padded(2, 1, &[1, 2, 3, 4, 5, 6, 7, 8]);
-        assert_eq!((w, h, page.len()), (4, 4, 64));
-        assert_eq!(
-            (&page[..8], page[8..].iter().all(|byte| *byte == 0)),
-            (&[1, 2, 3, 4, 5, 6, 7, 8][..], true)
-        );
     }
 
     #[test]

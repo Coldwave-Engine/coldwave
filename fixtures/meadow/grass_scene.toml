@@ -1,0 +1,22 @@
+# The meadow of scene.toml with grass grown on its grass layer near the eye, bent by a
+# south-westerly wind that gusts.
+# The camera stands in the valley, south of the peak, looking north up the path at it.
+
+[camera]
+Transform = { x = -8, y = 7, z = 30, turn = { y = -20, x = -6 } }
+Camera = { fov = 60 }
+
+[sky]
+Sky = { time = 15, turn = 180, haze = 25, haze_far = 90 }
+
+[meadow]
+Transform = {}
+Ground = { file = "art/hills.ground.toml" }
+Scatter = { file = "art/meadow.scatter.toml" }
+Grass = { layers = "0", density = 80, tall = 0.45, far = 45 }
+
+[air]
+Wind = { turn = 60, strength = 5, gusts = 0.6 }
+
+[read]
+Weights = {}

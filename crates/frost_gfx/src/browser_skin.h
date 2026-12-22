@@ -1,7 +1,8 @@
 // Skinning on the device (skin.rs, shaders/skin.wgsl), included by browser.c before the
-// mesh paint: pictures of 32-bit floats the vertex stage reads whole, rows of SKIN_ROW
-// texels. A skinned mesh's corners' joints are its paint's binding 7; the frame's joints,
-// three texels a joint, are a target the frame graph writes each frame, bound with the view.
+// mesh paint: pictures of 32-bit floats the shaders read whole, rows of SKIN_ROW texels.
+// A skinned mesh's corners' joints are its paint's binding 11; the frame's picture, the
+// physical sky's data in its first rows and then the joints, three texels a joint, is a
+// target the frame graph writes, bound with the view.
 
 #define SKIN_ROW 1024u
 
@@ -39,15 +40,17 @@ uint32_t frost_webgpu_joints(uint32_t rows) {
     return put((void **)&targets, &target_count, &target, sizeof target);
 }
 
-// Writes `size` bytes, whole rows, from the top of the joints picture `joints`.
-void frost_webgpu_write_joints(uint32_t joints, const void *bytes, size_t size) {
+// Writes `size` bytes, whole rows, into the frame's picture `joints` from row `first`.
+void frost_webgpu_write_joints(uint32_t joints, uint32_t first, const void *bytes, size_t size) {
     if (joints >= target_count || !targets[joints].texture) return;
     uint32_t rows = (uint32_t)(size / (SKIN_ROW * 16));
     uint32_t most = wgpuTextureGetHeight(targets[joints].texture);
-    if (rows > most) rows = most;
+    if (first >= most) return;
+    if (rows > most - first) rows = most - first;
     if (!rows) return;
     WGPUTexelCopyTextureInfo to = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
     to.texture = targets[joints].texture;
+    to.origin.y = first;
     WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
     layout.bytesPerRow = SKIN_ROW * 16;
     layout.rowsPerImage = rows;

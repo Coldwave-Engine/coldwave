@@ -153,7 +153,23 @@ says how they are counted). For the runs of the tasks both engines ran:
   (`game_try` the largest, 21 k characters over all 26 runs).
 
 So the next round of cutting tokens is fewer round trips (answers that settle a question in one
-call), not shorter tool descriptions. Nothing was changed for it here.
+call), not shorter tool descriptions.
+
+**Since these runs (not yet measured with a model).** What Coldwave puts in every
+request, counted by `python3 -I benches/agents/lib/carried.py --frost PATH/frost`, went from
+about 2,500 tokens to 930 for Claude Code: a game gets the one skill `frost-core` instead of
+25 (each skill's description was listed in every request, and no run used one), a shorter
+`AGENTS.md` that says to read the game's files and prove a small change in one play instead
+of reading the reference first, and ten MCP tools listed instead of nineteen (the step, seek,
+input and series tools that `game_try` does in one call are opened with `tools_more`; a
+client that lists schemas carries 4,400 tokens a request instead of 8,600). `frost test
+--write` now says what the accepted run changed, so a meant change is accepted and explained
+in one call: the scripted trips (`trips.json`) take 5, 3, 3 and 4 calls where they took 6, 4,
+4 and 4. Whether the pilot's tasks now cost no more than Godot's is for a run with a model:
+
+```sh
+scripts/agent-bench matrix --tasks double-jump,coin-twice,tune-jump,late-bug,new-enemy,two-goals,regression --engines coldwave,godot --runs 2 --coldwave DOWNLOAD --godot GODOT_DIR --out OUT --model opus --yes --budget 25
+```
 
 ## What this does not show
 

@@ -88,6 +88,18 @@ pub(crate) static PARTS: &[Part] = &[
         ),
     },
     Part {
+        name: "ffmpeg",
+        gives: "`frost film`'s MP4 files (without it `frost film --frames` writes PNG files)",
+        needs: "",
+        found: |env| {
+            let named = env.folder("FROST_FFMPEG").filter(|named| named.is_file());
+            named.or_else(|| env.find("ffmpeg")).map(|found| slashed(&found))
+        },
+        get: Get::Theirs(
+            "install ffmpeg (macOS: `brew install ffmpeg`; Debian and Ubuntu: `sudo apt install ffmpeg`; others: https://ffmpeg.org/download.html) and put it on PATH, or name it with FROST_FFMPEG",
+        ),
+    },
+    Part {
         name: "ios",
         gives: "`frost export ios`",
         needs: "a Mac",
@@ -494,7 +506,7 @@ mod tests {
         let all = listed(&env);
         assert_eq!(
             all.iter().map(|part| part.name).collect::<Vec<_>>(),
-            ["csharp", "dotnet", "debugger", "ios", "android"]
+            ["csharp", "dotnet", "debugger", "ffmpeg", "ios", "android"]
         );
         for part in all.iter().filter(|part| part.name != "csharp") {
             assert!(part.found.is_none(), "{}", part.name);
@@ -515,10 +527,14 @@ mod tests {
         }
         fs::write(&debugger, "").unwrap();
         env.vars.insert("FROST_NETCOREDBG".into(), debugger.clone().into());
+        let ffmpeg = root.join("tools/ffmpeg");
+        fs::write(&ffmpeg, "").unwrap();
+        env.vars.insert("FROST_FFMPEG".into(), ffmpeg.clone().into());
         env.vars.insert("ANDROID_HOME".into(), sdk.into());
         env.vars.insert("DEVELOPER_DIR".into(), xcode.clone().into());
         let found = |name: &str| listed(&env).into_iter().find(|part| part.name == name).unwrap().found;
         assert_eq!(found("debugger"), Some(slashed(&debugger)));
+        assert_eq!(found("ffmpeg"), Some(slashed(&ffmpeg)));
         assert_eq!(found("ios"), Some(slashed(&xcode)));
         assert!(found("android").is_some_and(|found| found.contains("ndk/27.2.12479018")));
         assert!(found("dotnet").is_none());

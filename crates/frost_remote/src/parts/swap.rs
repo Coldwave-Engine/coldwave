@@ -87,7 +87,7 @@ impl Painter {
             let refused =
                 |code| move |reason| RemoteError::Material { code, path: project.to_owned(), reason };
             let set = |renderer: &mut frost_render::Renderer, graph: &frost_gfx::graph::Graph| {
-                renderer.set_materials(&graph.materials);
+                renderer.set_materials(&graph.materials, &graph.effects);
                 renderer.set_passes(graph.passes.iter().map(|pass| pass.name.clone()).collect());
                 renderer.set_sky_size(graph.raster.sky);
                 renderer.set_lighting(&graph.raster);

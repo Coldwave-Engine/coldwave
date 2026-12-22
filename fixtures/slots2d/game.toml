@@ -1,0 +1,31 @@
+# Slots: which picture a part of a skeleton shows, and in what order, chosen by a clip.
+# The hand is a thing under the arm's bone with a `Sprite` of an atlas: the clip's keys of
+# text swap its frame (an open hand, then a fist) and its keys of a whole number its layer
+# (in front of the body as the arm swings down, behind it as it swings back). A text and a
+# whole number hold each key until the next; the arm's angle moves in a straight line.
+#
+#   frost run --headless --steps 120 --shot slots2d.png fixtures/slots2d/game.toml
+
+scene = "scene.toml"
+replay = { steps = 120, checksum = "cd8388c530add995", engine = "0.5.1 r598" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [
+    { name = "step_30", step = 30 },
+    { name = "step_90", step = 90 },
+]
+
+[clips]
+grab = { keys = [
+    { bone = "arm", field = "Rotation.angle", at = [0, 1, 2], to = [0, -180, 0] },
+    { bone = "hand", field = "Sprite.frame", at = [0, 1], to = ["open", "fist"] },
+    { bone = "hand", field = "Sprite.layer", at = [0, 1], to = [2, -1] },
+] }
+
+[input]
+recording = [{ steps = 120 }]
+
+[window]
+size = [160, 96]
+background = 0x1a1e26

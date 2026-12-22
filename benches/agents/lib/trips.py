@@ -59,7 +59,9 @@ def start(task, game):
 
 
 def play(task, trip, frost, work):
-    """Plays one trip: None when every call did what it says, else what went wrong."""
+    """Plays one trip: what went wrong (None when every call did what it says), and each
+    call's answer in bytes as the agent would read it (a file read: its bytes; an edit: 0,
+    the harness's own short answer; a shell call: what it printed)."""
     game = work / task / "game"
     scratch = work / task / "tmp"
     scratch.mkdir(parents=True)
@@ -67,27 +69,31 @@ def play(task, trip, frost, work):
     env = dict(os.environ, PATH=str(Path(frost).parent) + os.pathsep + os.environ.get("PATH", ""),
                TMPDIR=str(scratch), FROST_CACHE=str(work / task / "cache"))
     solution = bench.SOLUTIONS / task / "coldwave"
+    sizes = []
     for n, call in enumerate(trip["calls"], 1):
         what = kind(call)
         if what == "read":
             missing = [name for name in call["read"] if not (game / name).is_file()]
             if missing:
-                return "call %d reads %s, which the start has not" % (n, ", ".join(missing))
+                return "call %d reads %s, which the start has not" % (n, ", ".join(missing)), sizes
+            sizes.append(sum((game / name).stat().st_size for name in call["read"]))
         elif what == "edit":
             kept = solution / (call["edit"] + bench.KEPT)
             if not kept.is_file():
-                return "call %d edits %s, which the solution has not" % (n, call["edit"])
+                return "call %d edits %s, which the solution has not" % (n, call["edit"]), sizes
             shutil.copyfile(kept, game / call["edit"])
+            sizes.append(0)
         else:
             done = subprocess.run(["/bin/sh", "-c", call["sh"]], cwd=game, env=env, capture_output=True, text=True,
                                   timeout=600)
             said = done.stdout + done.stderr
+            sizes.append(len(said.encode()))
             if done.returncode != call.get("exit", 0):
-                return "call %d `%s` ended %d, not %d:\n%s" % (n, call["sh"], done.returncode, call.get("exit", 0), said)
+                return "call %d `%s` ended %d, not %d:\n%s" % (n, call["sh"], done.returncode, call.get("exit", 0), said), sizes
             for words in call.get("says", []):
                 if words not in said:
-                    return "call %d `%s` did not say %r:\n%s" % (n, call["sh"], words, said)
-    return None
+                    return "call %d `%s` did not say %r:\n%s" % (n, call["sh"], words, said), sizes
+    return None, sizes
 
 
 def main():
@@ -99,13 +105,14 @@ def main():
     failed = 0
     with tempfile.TemporaryDirectory(prefix="trips-") as work:
         for task in args.tasks or sorted(trips):
-            wrong = play(task, trips[task], Path(args.frost).resolve(), Path(work))
+            wrong, sizes = play(task, trips[task], Path(args.frost).resolve(), Path(work))
             calls = len(trips[task]["calls"])
             if wrong:
                 failed += 1
                 print("%s: FAILED: %s" % (task, wrong))
             else:
-                print("%s: %d calls, each as it says (%d before)" % (task, calls, trips[task]["before"]["calls"]))
+                print("%s: %d calls, each as it says (%d before), %d bytes of answers" % (
+                    task, calls, trips[task]["before"]["calls"], sum(sizes)))
     print("trips: %d played, %d failed" % (len(args.tasks or trips), failed))
     return 1 if failed else 0
 

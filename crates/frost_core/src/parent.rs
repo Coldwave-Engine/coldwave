@@ -123,6 +123,23 @@ impl World {
             .filter(|&parent| self.is_alive(parent))
     }
 
+    /// The bone `bone` of the 2D skeleton `from` is in, as a clip's key or a skin names it:
+    /// the thing named `NAME/BONE`, `NAME` the name of `from` or else of the nearest thing it
+    /// is under that has such a bone, or else the thing named `BONE`. So one clip or skin
+    /// moves every skeleton built with the same bones (`hero/arm`, `goblin/arm`).
+    pub fn bone(&self, from: Entity, bone: &str) -> Option<Entity> {
+        let mut at = Some(from);
+        for _ in 0..crate::DEEPEST {
+            let Some(thing) = at else { break };
+            let own = self.name_of(thing).and_then(|name| self.named(&format!("{name}/{bone}")));
+            if own.is_some() {
+                return own;
+            }
+            at = self.parent(thing);
+        }
+        self.named(bone)
+    }
+
     /// The entities directly under `entity`, in the order of their slots.
     pub fn children(&self, entity: Entity) -> Vec<Entity> {
         let (Some(parent), Some(name)) = (self.parent_component(), self.name_of(entity)) else {

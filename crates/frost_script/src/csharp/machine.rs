@@ -684,7 +684,7 @@ mod tests {
 
     #[test]
     fn the_headers_and_the_door_are_the_ones_the_door_s_names_expect() {
-        assert!(DOOR.contains("frost_fusion_door") && DOOR.contains("#define FROST_FUSION_ABI 8"));
+        assert!(DOOR.contains("frost_fusion_door") && DOOR.contains("#define FROST_FUSION_ABI 9"));
         assert!(
             RUNTIME_H.contains("WASM_RT_MEMCHECK_BOUNDS_CHECK") && SIMD_H.contains("simde/wasm/simd128.h")
         );

@@ -1,166 +1,139 @@
-//! One packed column of values: the storage for a single field of a component.
+//! One packed column of values: the storage for a single field of a component. A column
+//! of numbers is rows of bytes in the world's arena (`arena.rs`), least byte first, a
+//! true-or-false one byte (0 or 1); a column of text is a list of its own.
 
+use crate::arena::Arena;
 use crate::data::{bits, bits32};
+use crate::rows::Rows;
 use crate::schema::{FieldType, Value};
 
 #[derive(Clone, Debug)]
 pub(crate) enum Column {
-    F32(Vec<f32>),
-    I32(Vec<i32>),
-    F64(Vec<f64>),
-    U32(Vec<u32>),
-    Bool(Vec<bool>),
+    /// Numbers of one kind: where the first row is in the component's block.
+    Numbers {
+        kind: FieldType,
+        at: usize,
+    },
     Str(Vec<String>),
 }
 
+/// How many bytes a row of a kind of number is; none for text, which is not in the arena.
+pub(crate) fn width(kind: FieldType) -> usize {
+    match kind {
+        FieldType::F32 | FieldType::I32 | FieldType::U32 => 4,
+        FieldType::F64 => 8,
+        FieldType::Bool => 1,
+        FieldType::Str => 0,
+    }
+}
+
 impl Column {
-    /// Feeds every value into a running FNV-1a hash, in row order.
-    pub(crate) fn hash_into(&self, hash: &mut u64) {
-        match self {
-            // Every not-a-number as one value: see `data::bits`.
-            Column::F32(v) => v.iter().for_each(|x| fnv(hash, &bits32(*x).to_le_bytes())),
-            Column::F64(v) => v.iter().for_each(|x| fnv(hash, &bits(*x).to_le_bytes())),
-            Column::I32(v) => v.iter().for_each(|x| fnv(hash, &x.to_le_bytes())),
-            Column::U32(v) => v.iter().for_each(|x| fnv(hash, &x.to_le_bytes())),
-            Column::Bool(v) => v.iter().for_each(|x| fnv(hash, &[u8::from(*x)])),
-            Column::Str(v) => v.iter().for_each(|x| {
-                fnv(hash, &(x.len() as u64).to_le_bytes());
-                fnv(hash, x.as_bytes());
-            }),
-        }
-    }
-
-    /// Whether every value is `value` (of the column's type): true for no rows.
-    pub(crate) fn all(&self, value: &Value) -> bool {
-        match (self, value) {
-            (Column::F32(v), Value::F32(x)) => v.iter().all(|y| bits32(*y) == bits32(*x)),
-            (Column::F64(v), Value::F64(x)) => v.iter().all(|y| bits(*y) == bits(*x)),
-            (Column::I32(v), Value::I32(x)) => v.iter().all(|y| y == x),
-            (Column::U32(v), Value::U32(x)) => v.iter().all(|y| y == x),
-            (Column::Bool(v), Value::Bool(x)) => v.iter().all(|y| y == x),
-            (Column::Str(v), Value::Str(x)) => v.iter().all(|y| y == x),
-            _ => false,
-        }
-    }
-
-    /// About how many bytes the column's values take.
-    pub(crate) fn bytes(&self) -> usize {
-        match self {
-            Column::F32(v) => v.len() * 4,
-            Column::F64(v) => v.len() * 8,
-            Column::I32(v) => v.len() * 4,
-            Column::U32(v) => v.len() * 4,
-            Column::Bool(v) => v.len(),
-            Column::Str(v) => v.iter().map(|x| size_of::<String>() + x.len()).sum(),
-        }
-    }
-
-    pub(crate) fn new(ty: FieldType) -> Self {
-        match ty {
-            FieldType::F32 => Column::F32(Vec::new()),
-            FieldType::F64 => Column::F64(Vec::new()),
-            FieldType::I32 => Column::I32(Vec::new()),
-            FieldType::U32 => Column::U32(Vec::new()),
-            FieldType::Bool => Column::Bool(Vec::new()),
+    pub(crate) fn new(kind: FieldType) -> Self {
+        match kind {
             FieldType::Str => Column::Str(Vec::new()),
+            kind => Column::Numbers { kind, at: 0 },
         }
     }
 
     #[inline]
     pub(crate) fn field_type(&self) -> FieldType {
         match self {
-            Column::F32(_) => FieldType::F32,
-            Column::F64(_) => FieldType::F64,
-            Column::I32(_) => FieldType::I32,
-            Column::U32(_) => FieldType::U32,
-            Column::Bool(_) => FieldType::Bool,
+            Column::Numbers { kind, .. } => *kind,
             Column::Str(_) => FieldType::Str,
         }
     }
+}
 
-    /// Appends a value. The caller has already checked the type.
-    pub(crate) fn push(&mut self, value: &Value) {
-        match (self, value) {
-            (Column::F32(v), Value::F32(x)) => v.push(*x),
-            (Column::F64(v), Value::F64(x)) => v.push(*x),
-            (Column::I32(v), Value::I32(x)) => v.push(*x),
-            (Column::U32(v), Value::U32(x)) => v.push(*x),
-            (Column::Bool(v), Value::Bool(x)) => v.push(*x),
-            (Column::Str(v), Value::Str(x)) => v.push(x.clone()),
-            _ => unreachable!("column type is checked when the schema is declared"),
+/// Feeds every row of a column of numbers into a running FNV-1a hash, in row order.
+pub(crate) fn hash_into(kind: FieldType, rows: &[u8], hash: &mut u64) {
+    match kind {
+        // Every not-a-number as one value: see `data::bits`.
+        FieldType::F32 => rows_into(hash, rows, |row| bits32(f32::from_le_bytes(row)).to_le_bytes()),
+        FieldType::F64 => rows_into(hash, rows, |row| bits(f64::from_le_bytes(row)).to_le_bytes()),
+        // A whole number's bytes are fed as they are kept, and a true-or-false is 0 or 1.
+        FieldType::Bool => rows_into(hash, rows, |row: [u8; 1]| row),
+        _ => rows_into(hash, rows, |row: [u8; 4]| row),
+    }
+}
+
+/// [`fnv`] over rows of `N` bytes, each as `fed` gives it: the hash kept at hand from the
+/// first row to the last.
+#[inline]
+fn rows_into<const N: usize>(hash: &mut u64, rows: &[u8], fed: impl Fn([u8; N]) -> [u8; N]) {
+    let mut folded = *hash;
+    for row in rows.as_chunks::<N>().0 {
+        for byte in fed(*row) {
+            folded = (folded ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
         }
     }
+    *hash = folded;
+}
 
-    /// Appends a value without copying its text. The caller has already checked the type.
-    pub(crate) fn push_owned(&mut self, value: Value) {
-        match (self, value) {
-            (Column::Str(v), Value::Str(x)) => v.push(x),
-            (column, value) => column.push(&value),
-        }
+/// Whether every row of a column of numbers is `value` (of the column's kind): true for
+/// no rows.
+pub(crate) fn all(kind: FieldType, rows: &[u8], value: &Value) -> bool {
+    match (kind, value) {
+        (FieldType::F32, Value::F32(x)) => Rows::<f32>::new(rows).iter().all(|y| bits32(y) == bits32(*x)),
+        (FieldType::F64, Value::F64(x)) => Rows::<f64>::new(rows).iter().all(|y| bits(y) == bits(*x)),
+        (FieldType::I32, Value::I32(x)) => Rows::<i32>::new(rows).iter().all(|y| y == *x),
+        (FieldType::U32, Value::U32(x)) => Rows::<u32>::new(rows).iter().all(|y| y == *x),
+        (FieldType::Bool, Value::Bool(x)) => Rows::<bool>::new(rows).iter().all(|y| y == *x),
+        _ => false,
     }
+}
 
-    /// Overwrites a row. The caller has already checked the type.
-    #[inline]
-    pub(crate) fn set(&mut self, row: usize, value: &Value) {
-        match (self, value) {
-            (Column::F32(v), Value::F32(x)) => v[row] = *x,
-            (Column::F64(v), Value::F64(x)) => v[row] = *x,
-            (Column::I32(v), Value::I32(x)) => v[row] = *x,
-            (Column::U32(v), Value::U32(x)) => v[row] = *x,
-            (Column::Bool(v), Value::Bool(x)) => v[row] = *x,
-            (Column::Str(v), Value::Str(x)) => v[row].clone_from(x),
-            _ => unreachable!("value type is checked by World::set"),
-        }
+/// Overwrites row `row` of the column of numbers that starts at `at` of the arena. The
+/// caller has already checked the kind.
+#[inline]
+pub(crate) fn set(arena: &mut Arena, at: usize, row: usize, value: &Value) {
+    match value {
+        Value::F32(x) => *arena.row_mut(at + row * 4) = x.to_le_bytes(),
+        Value::F64(x) => *arena.row_mut(at + row * 8) = x.to_le_bytes(),
+        Value::I32(x) => *arena.row_mut(at + row * 4) = x.to_le_bytes(),
+        Value::U32(x) => *arena.row_mut(at + row * 4) = x.to_le_bytes(),
+        Value::Bool(x) => *arena.row_mut(at + row) = [u8::from(*x)],
+        Value::Str(_) => unreachable!("value type is checked by World::set"),
     }
+}
 
-    /// Whether a row holds `value`, as two [`Value`]s are equal: a number by its bits.
-    #[inline]
-    pub(crate) fn holds(&self, row: usize, value: &Value) -> bool {
-        match (self, value) {
-            (Column::F32(v), Value::F32(x)) => bits32(v[row]) == bits32(*x),
-            (Column::F64(v), Value::F64(x)) => bits(v[row]) == bits(*x),
-            (Column::I32(v), Value::I32(x)) => v[row] == *x,
-            (Column::U32(v), Value::U32(x)) => v[row] == *x,
-            (Column::Bool(v), Value::Bool(x)) => v[row] == *x,
-            (Column::Str(v), Value::Str(x)) => v[row] == *x,
-            _ => false,
-        }
+/// Whether row `row` of the column of `kind` that starts at `at` of the arena holds
+/// `value`, as two [`Value`]s are equal: a number by its bits.
+#[inline]
+pub(crate) fn holds(kind: FieldType, arena: &Arena, at: usize, row: usize, value: &Value) -> bool {
+    match (kind, value) {
+        (FieldType::F32, Value::F32(x)) => bits32(f32::from_le_bytes(arena.row(at + row * 4))) == bits32(*x),
+        (FieldType::F64, Value::F64(x)) => bits(f64::from_le_bytes(arena.row(at + row * 8))) == bits(*x),
+        (FieldType::I32, Value::I32(x)) => i32::from_le_bytes(arena.row(at + row * 4)) == *x,
+        (FieldType::U32, Value::U32(x)) => u32::from_le_bytes(arena.row(at + row * 4)) == *x,
+        (FieldType::Bool, Value::Bool(x)) => (arena.row::<1>(at + row)[0] != 0) == *x,
+        _ => false,
     }
+}
 
-    #[inline]
-    pub(crate) fn get(&self, row: usize) -> Value {
-        match self {
-            Column::F32(v) => Value::F32(v[row]),
-            Column::F64(v) => Value::F64(v[row]),
-            Column::I32(v) => Value::I32(v[row]),
-            Column::U32(v) => Value::U32(v[row]),
-            Column::Bool(v) => Value::Bool(v[row]),
-            Column::Str(v) => Value::Str(v[row].clone()),
-        }
+/// What row `row` of the column of `kind` that starts at `at` of the arena holds.
+#[inline]
+pub(crate) fn get(kind: FieldType, arena: &Arena, at: usize, row: usize) -> Value {
+    match kind {
+        FieldType::F32 => Value::F32(f32::from_le_bytes(arena.row(at + row * 4))),
+        FieldType::F64 => Value::F64(f64::from_le_bytes(arena.row(at + row * 8))),
+        FieldType::I32 => Value::I32(i32::from_le_bytes(arena.row(at + row * 4))),
+        FieldType::U32 => Value::U32(u32::from_le_bytes(arena.row(at + row * 4))),
+        FieldType::Bool => Value::Bool(arena.row::<1>(at + row)[0] != 0),
+        FieldType::Str => unreachable!("text is not kept as rows of numbers"),
     }
+}
 
-    /// Removes a row by moving the last row into its place, so the column stays packed.
-    pub(crate) fn swap_remove(&mut self, row: usize) {
-        match self {
-            Column::F32(v) => {
-                v.swap_remove(row);
-            }
-            Column::I32(v) => {
-                v.swap_remove(row);
-            }
-            Column::F64(v) => {
-                v.swap_remove(row);
-            }
-            Column::U32(v) => {
-                v.swap_remove(row);
-            }
-            Column::Bool(v) => {
-                v.swap_remove(row);
-            }
-            Column::Str(v) => {
-                v.swap_remove(row);
-            }
-        }
+/// What row `row` of the column of `kind` that starts at `at` of the arena holds, as a
+/// script reads a number: a true-or-false is 0 or 1. `None` for text.
+#[inline]
+pub(crate) fn number(kind: FieldType, arena: &Arena, at: usize, row: usize) -> Option<f64> {
+    match kind {
+        FieldType::F32 => Some(f64::from(f32::from_le_bytes(arena.row(at + row * 4)))),
+        FieldType::I32 => Some(f64::from(i32::from_le_bytes(arena.row(at + row * 4)))),
+        FieldType::F64 => Some(f64::from_le_bytes(arena.row(at + row * 8))),
+        FieldType::U32 => Some(f64::from(u32::from_le_bytes(arena.row(at + row * 4)))),
+        FieldType::Bool => Some(f64::from(u8::from(arena.row::<1>(at + row)[0] != 0))),
+        FieldType::Str => None,
     }
 }
 

@@ -36,6 +36,11 @@ namespace Coldwave
     [FusionCompile]
     public sealed class FusedDictionary<TKey, TValue> where TKey : IEquatable<TKey>
     {
+        // How many slots there are: as many buckets as entries. It is the first field, and
+        // written only right before both arrays are made again (`Initialize`, `Resize`):
+        // where a dictionary never leaves its method, Fusion then knows each array is as
+        // long as this says, through every loop (`emit/sized.rs`).
+        int size;
         // The first entry of each bucket, counted from one (0: none).
         int[]? buckets;
         FusedEntry<TKey, TValue>[]? entries;
@@ -58,7 +63,7 @@ namespace Coldwave
 
         void Initialize(int capacity)
         {
-            int size = Prime(capacity);
+            size = Prime(capacity);
             buckets = new int[size];
             entries = new FusedEntry<TKey, TValue>[size];
             freeList = -1;
@@ -87,14 +92,18 @@ namespace Coldwave
 
         int Bucket(int hash) => (int)((uint)hash % (uint)buckets!.Length);
 
-        /// The slot of `key`, or -1 when it is not there.
+        /// The slot of `key`, or -1 when it is not there. A chain ends at a slot that is not
+        /// one (-1, as an unsigned number past every slot): the walk's test is the index's
+        /// own compare, as .NET writes it.
         public int Find(TKey key)
         {
-            if (buckets == null) return -1;
+            int[]? heads = buckets;
+            if (heads == null) return -1;
             int hash = Hash(key);
             FusedEntry<TKey, TValue>[] slots = entries!;
-            int at = buckets[Bucket(hash)] - 1;
-            while (at >= 0)
+            int bucket = (int)((uint)hash % (uint)heads.Length);
+            int at = heads[bucket] - 1;
+            while ((uint)at < (uint)slots.Length)
             {
                 ref FusedEntry<TKey, TValue> slot = ref slots[at];
                 if (slot.Hash == hash && slot.Key.Equals(key)) return at;
@@ -115,10 +124,11 @@ namespace Coldwave
         {
             if (buckets == null) Initialize(0);
             int hash = Hash(key);
-            int bucket = Bucket(hash);
+            int[] heads = buckets!;
             FusedEntry<TKey, TValue>[] slots = entries!;
-            int at = buckets![bucket] - 1;
-            while (at >= 0)
+            int bucket = (int)((uint)hash % (uint)heads.Length);
+            int at = heads[bucket] - 1;
+            while ((uint)at < (uint)slots.Length)
             {
                 ref FusedEntry<TKey, TValue> found = ref slots[at];
                 if (found.Hash == hash && found.Key.Equals(key))
@@ -140,18 +150,19 @@ namespace Coldwave
                 if (used == slots.Length)
                 {
                     Resize();
+                    heads = buckets!;
                     slots = entries!;
-                    bucket = Bucket(hash);
+                    bucket = (int)((uint)hash % (uint)heads.Length);
                 }
                 index = used;
                 used++;
             }
             ref FusedEntry<TKey, TValue> slot = ref slots[index];
             slot.Hash = hash;
-            slot.Next = buckets![bucket] - 1;
+            slot.Next = heads[bucket] - 1;
             slot.Key = key;
             slot.Value = value;
-            buckets[bucket] = index + 1;
+            heads[bucket] = index + 1;
             Version++;
             return true;
         }
@@ -159,18 +170,20 @@ namespace Coldwave
         // Twice as many slots, each entry in the slot it had, the buckets made again.
         void Resize()
         {
-            int size = Prime(2 * used);
-            FusedEntry<TKey, TValue>[] more = new FusedEntry<TKey, TValue>[size];
-            Array.Copy(entries!, more, used);
-            entries = more;
+            FusedEntry<TKey, TValue>[] old = entries!;
+            size = Prime(2 * used);
             buckets = new int[size];
+            entries = new FusedEntry<TKey, TValue>[size];
+            int[] heads = buckets;
+            FusedEntry<TKey, TValue>[] more = entries;
+            Array.Copy(old, more, used);
             for (int index = 0; index < used; index++)
             {
                 ref FusedEntry<TKey, TValue> slot = ref more[index];
                 if (slot.Next < -1) continue;
-                int bucket = Bucket(slot.Hash);
-                slot.Next = buckets[bucket] - 1;
-                buckets[bucket] = index + 1;
+                int bucket = (int)((uint)slot.Hash % (uint)heads.Length);
+                slot.Next = heads[bucket] - 1;
+                heads[bucket] = index + 1;
             }
         }
 
@@ -183,7 +196,7 @@ namespace Coldwave
             FusedEntry<TKey, TValue>[] slots = entries!;
             int last = -1;
             int at = buckets[bucket] - 1;
-            while (at >= 0)
+            while ((uint)at < (uint)slots.Length)
             {
                 ref FusedEntry<TKey, TValue> slot = ref slots[at];
                 if (slot.Hash == hash && slot.Key.Equals(key))

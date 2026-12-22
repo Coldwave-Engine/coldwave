@@ -35,7 +35,11 @@ impl Reader<'_> {
     }
 
     /// `[poses]` and `[acts]` of the project's `root`.
-    pub(super) fn poses(&self, root: Table<'_, '_>) -> Result<(Vec<PoseEvents>, Acting), ProjectError> {
+    pub(super) fn poses(
+        &self,
+        root: Table<'_, '_>,
+        sprites: &[&str],
+    ) -> Result<(Vec<PoseEvents>, Acting), ProjectError> {
         let mut poses = Vec::new();
         let mut acting = Acting::default();
         let entries = match find(root, "poses") {
@@ -50,7 +54,7 @@ impl Reader<'_> {
                 acting.blends.push(self.blend(name.get_ref(), &path, clip, item)?);
                 continue;
             }
-            if let Some(by) = find(clip, "by") {
+            if let Some(by) = find(clip, "by").or_else(|| find(clip, "phase_by")) {
                 return Err(self.bad(
                     &format!("{path}.by"),
                     "is what a blend's clips are placed by: give it `clips` too.",
@@ -74,6 +78,20 @@ impl Reader<'_> {
                     .as_bool()
                     .ok_or_else(|| self.wrong(&format!("{path}.loop"), "true or false", item))?,
                 None => true,
+            };
+            let speed = match find(clip, "speed") {
+                Some(item) => {
+                    let speed = self.number(&format!("{path}.speed"), item)?;
+                    if !(speed.is_finite() && speed >= 0.0) {
+                        return Err(self.bad(
+                            &format!("{path}.speed"),
+                            "is the metres a second over the ground the clip's feet stand still at: 0 or more.",
+                            item,
+                        ));
+                    }
+                    speed
+                }
+                None => 0.0,
             };
             let mut events = Vec::new();
             if let Some(item) = find(clip, "events") {
@@ -113,12 +131,25 @@ impl Reader<'_> {
                 }
                 acting.borrowed.push((name.get_ref().to_string(), file));
             }
-            poses.push(PoseEvents { clip: name.get_ref().to_string(), seconds, looped, events });
+            let root = match find(clip, "root") {
+                Some(item) => self.string(&format!("{path}.root"), item)?,
+                None => String::new(),
+            };
+            poses.push(PoseEvents { clip: name.get_ref().to_string(), seconds, looped, events, speed, root });
         }
         // A blend's clips play in step, each at the same part of its length: the step
         // needs every one's length, which `[poses]` says.
         for blend in &acting.blends {
             let item = find(root, "poses").expect("a blend is in [poses]");
+            let moves =
+                blend.clips.iter().any(|(clip, _)| poses.iter().any(|s| s.clip == *clip && s.speed > 0.0));
+            if blend.phase_by.is_some() && !moves {
+                return Err(self.bad(
+                    &format!("poses.{}.phase_by", blend.name),
+                    "goes round by the ground, over the stride of its clips: give the ones that go somewhere the `speed` they were made at, as `walk = { seconds = 1.0, speed = 1.4 }`.",
+                    find(root, "poses").expect("a blend is in [poses]"),
+                ));
+            }
             for (clip, _) in &blend.clips {
                 if !poses.iter().any(|said| said.clip == *clip) {
                     return Err(self.bad(
@@ -145,7 +176,8 @@ impl Reader<'_> {
         if let Some(item) = find(root, "acts") {
             for (name, item) in self.table("acts", item)? {
                 let path = format!("acts.{}", name.get_ref());
-                acting.acts.push(self.acts(name.get_ref(), &path, item, &poses, &acting.blends)?);
+                let timed = (&poses[..], &acting.blends[..], sprites);
+                acting.acts.push(self.acts(name.get_ref(), &path, item, timed)?);
             }
         }
         Ok((poses, acting))
@@ -159,7 +191,7 @@ impl Reader<'_> {
         table: Table<'_, '_>,
         item: Item<'_, '_>,
     ) -> Result<Blend, ProjectError> {
-        for key in ["seconds", "loop", "events", "from"] {
+        for key in ["seconds", "loop", "events", "from", "speed", "root"] {
             if let Some(found) = find(table, key) {
                 return Err(self.bad(
                     &format!("{path}.{key}"),
@@ -195,6 +227,23 @@ impl Reader<'_> {
                 ));
             }
         }
+        let phase_by = match find(table, "phase_by") {
+            Some(found) => {
+                let key = format!("{path}.phase_by");
+                let named = self.string(&key, found)?;
+                let field =
+                    named.split_once('.').filter(|(c, f)| !c.is_empty() && !f.is_empty() && !f.contains('.'));
+                let Some((component, field)) = field else {
+                    return Err(self.bad(
+                        &key,
+                        "names the field of metres a second the blend goes round by, as `Comp.field`: `phase_by = \"Gait.speed\"`.",
+                        found,
+                    ));
+                };
+                Some((component.to_owned(), field.to_owned()))
+            }
+            None => None,
+        };
         let key = format!("{path}.clips");
         let clips_item = find(table, "clips").expect("a blend has clips");
         let mut clips: Vec<(String, [f32; 2])> = Vec::new();
@@ -241,7 +290,7 @@ impl Reader<'_> {
                 find(table, "by").unwrap_or(item),
             ));
         }
-        Ok(Blend { name: name.to_owned(), by, clips })
+        Ok(Blend { name: name.to_owned(), by, clips, phase_by })
     }
 
     /// One set of `[acts]`: its states, their transitions and where it starts.
@@ -250,8 +299,7 @@ impl Reader<'_> {
         name: &str,
         path: &str,
         item: Item<'_, '_>,
-        poses: &[PoseEvents],
-        blends: &[Blend],
+        (poses, blends, sprites): (&[PoseEvents], &[Blend], &[&str]),
     ) -> Result<Acts, ProjectError> {
         let table = self.table(path, item)?;
         self.only(table, &format!("{path}."), &super::keys::names(super::keys::ACTS))?;
@@ -285,12 +333,17 @@ impl Reader<'_> {
                 Some(item) => self.gos(&format!("{key}.go"), item)?,
                 None => Vec::new(),
             };
-            let timed = blends.iter().any(|b| b.name == clip) || poses.iter().any(|p| p.clip == clip);
+            // A model's clip says its length in `[poses]`; a sprite's clip (`[clips]`, or an
+            // Aseprite file's tag, `FILE/TAG`, made a clip as the file loads) knows its own.
+            let timed = blends.iter().any(|b| b.name == clip)
+                || poses.iter().any(|p| p.clip == clip)
+                || sprites.contains(&clip.as_str())
+                || clip.contains('/');
             if let Some((at, _)) = go.iter().enumerate().find(|(_, go)| go.when.contains(&When::Done)) {
                 if !timed {
                     return Err(self.bad(
                         &format!("{key}.go[{at}].when"),
-                        &format!("says `done`, which needs the clip's length: write `[poses] {clip} = {{ seconds = ... }}`."),
+                        &format!("says `done`, which needs the clip's length: write `[poses] {clip} = {{ seconds = ... }}` for a model's clip, or declare it under `[clips]` for a sprite's."),
                         item,
                     ));
                 }

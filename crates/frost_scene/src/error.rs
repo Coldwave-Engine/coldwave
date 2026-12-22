@@ -70,6 +70,18 @@ pub enum SceneError {
         /// The 1-based line it was written on.
         line: Option<usize>,
     },
+    /// A part's preset (`Emitter.preset`) is written with a name that is none of its
+    /// presets.
+    UnknownPreset {
+        /// `entity.Component.field`.
+        path: String,
+        /// The name as written.
+        name: String,
+        /// The presets the part has.
+        names: Vec<String>,
+        /// The 1-based line it was written on.
+        line: Option<usize>,
+    },
     /// A field holds a value of the wrong type.
     WrongType {
         /// `entity.Component.field`.
@@ -95,6 +107,7 @@ impl SceneError {
             SceneError::NameTaken { .. } => "E0106",
             SceneError::Include { .. } => "E0107",
             SceneError::UnknownName { .. } => "E0108",
+            SceneError::UnknownPreset { .. } => "E0109",
         }
     }
 
@@ -108,6 +121,7 @@ impl SceneError {
             | SceneError::NameTaken { line, .. }
             | SceneError::Include { line }
             | SceneError::UnknownName { line, .. }
+            | SceneError::UnknownPreset { line, .. }
             | SceneError::WrongType { line, .. } => *line,
         }
     }
@@ -168,6 +182,14 @@ impl fmt::Display for SceneError {
                 write!(
                     f,
                     "`{path}` is \"{name}\", which is no name the game gives.{meant} Its names: {}. Write one of them, or the whole number.",
+                    names.join(", ")
+                )
+            }
+            SceneError::UnknownPreset { path, name, names, .. } => {
+                let meant = frost_core::meant::did_you_mean(name, names.iter().map(String::as_str));
+                write!(
+                    f,
+                    "`{path}` is \"{name}\", which is no preset.{meant} The presets: {}.",
                     names.join(", ")
                 )
             }

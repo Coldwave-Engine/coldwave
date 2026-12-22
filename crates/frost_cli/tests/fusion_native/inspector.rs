@@ -165,11 +165,12 @@ fn loops_of(machine: &str) -> Vec<Vec<String>> {
 
 /// A list written four rows at a time counts its writes once after the turns (a load, an
 /// add and a store with its check were in every turn): the benchmark's `Scale` loop, a list
-/// of floats times a number in place, is six instructions a turn of machine code here, a
-/// load, a multiply, a store that moves its address on, the counter, a compare and the
-/// branch back.
+/// of floats times a number in place, is five instructions a turn of machine code here, a
+/// load, a multiply, a store that moves its address on, the count of turns taken down and
+/// the branch back while any is left (`emit/wide/down.rs`: it was six, with the counter
+/// and a compare).
 #[test]
-fn a_list_written_four_rows_at_a_time_turns_in_six_instructions() {
+fn a_list_written_four_rows_at_a_time_turns_in_five_instructions() {
     let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let game = root().join("benches/fusion/game.toml");
     let output = frost(&["fusion", "inspect", "--json", "--functions", game.to_str().unwrap()], &[]);
@@ -188,7 +189,7 @@ fn a_list_written_four_rows_at_a_time_turns_in_six_instructions() {
         })
         .min_by_key(Vec::len)
         .expect("a wide loop that multiplies");
-    assert_eq!(scaled.len(), 6, "{scaled:?}");
+    assert_eq!(scaled.len(), 5, "{scaled:?}");
 }
 
 /// A loop of `wind.cs` before and after the change `fusion.inspect` hints at: the gust

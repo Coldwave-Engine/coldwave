@@ -222,6 +222,7 @@ pub(crate) fn through_eye<T>(
             near,
             far,
             ortho,
+            shift: [0.0; 2],
         };
         session.game.painter.look_from(Some((eye, size)));
         let answer = asked(session);
@@ -261,6 +262,11 @@ fn places(number: f32) -> f64 {
 pub(crate) fn hit(session: &Session, drawn: &Drawn) -> Value {
     let world = session.world();
     let node = world.component("Node").is_some_and(|node| world.has(drawn.entity, node));
+    // The terrain a map draws in that cell, for a brush (`[terrains]`).
+    #[cfg(feature = "terrain")]
+    let terrain = |cell| session.game.painter.terrain_at(world, drawn.entity, cell).map(String::from);
+    #[cfg(not(feature = "terrain"))]
+    let terrain = |_: (u32, u32)| None::<String>;
     let turned = drawn
         .turned
         .map(|([x, y, w, h], angle)| json!({"x": x, "y": y, "w": w, "h": h, "angle": places(angle)}));
@@ -268,7 +274,7 @@ pub(crate) fn hit(session: &Session, drawn: &Drawn) -> Value {
         "entity": id(drawn.entity),
         "name": world.name_of(drawn.entity),
         "kind": drawn.kind,
-        "tile": drawn.tile.map(|(column, row)| json!({"column": column, "row": row})),
+        "tile": drawn.tile.map(|cell| json!({"column": cell.0, "row": cell.1, "terrain": terrain(cell)})),
         "node": node,
         "layer": drawn.layer,
         "alpha": drawn.alpha,

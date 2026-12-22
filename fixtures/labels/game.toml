@@ -1,0 +1,36 @@
+# Interface on things of the world (`Anchor.to`): a name and a health bar over a hero who
+# walks right and back, a prompt over a sign post, all placed each step where the camera,
+# which follows the hero at twice the size, shows them. The prompt leaves the frame with
+# its post as the hero walks on and comes back with it; nothing of the interface is
+# written by the script.
+#
+#   frost run --headless --steps 150 --shot labels.png fixtures/labels/game.toml
+
+scene = "scene.toml"
+scripts = ["walk.luau"]
+seed = 1
+shots = [
+    { name = "start", step = 1 },
+    { name = "walked", step = 70 },
+    { name = "back", step = 150 },
+]
+replay = { steps = 150, checksum = "fc00b145a8e7f9ff", engine = "0.5.1 r598" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [150, 1050],
+]
+
+[input]
+actions = ["walk"]
+recording = [{ steps = 10 }, { steps = 60, walk = 1 }, { steps = 70, walk = -1 }, { steps = 10 }]
+
+[input.keys]
+walk = [{ negative = "Left", positive = "Right" }]
+
+[window]
+size = [320, 180]
+background = 0x1b2030

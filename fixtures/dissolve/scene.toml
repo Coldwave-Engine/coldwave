@@ -1,0 +1,29 @@
+# The frame is 160 by 96, y up. Each creature is its 16 by 16 picture drawn twice its size,
+# its edges on whole pixels; the bar is 16 high, so the noise is a texel a pixel up it.
+
+[struck]
+Transform = { x = 24, y = 56 }
+Sprite = { image = "art/hero.png", w = 32, h = 32 }
+Material = { of = "flash", p1 = 1, p2 = 1, p3 = 1 }
+
+[fading]
+Transform = { x = 64, y = 56 }
+Sprite = { image = "art/hero.png", w = 32, h = 32 }
+Material = { of = "dissolve", p1 = 1, p2 = 0.5, p3 = 0.125 }
+
+[ringed]
+Transform = { x = 104, y = 56 }
+Sprite = { image = "art/hero.png", w = 32, h = 32 }
+Material = { of = "outline", p0 = 1, p1 = 0.875, p2 = 0.25 }
+
+[plain]
+Transform = { x = 140, y = 56 }
+Sprite = { image = "art/hero.png", w = 32, h = 32 }
+
+[bar]
+Transform = { x = 80, y = 16 }
+Rect = { w = 128, h = 16, color = 0x8ad0f2 }
+Material = { of = "dissolve", p1 = 1, p2 = 1, p3 = 1 }
+
+[dusk]
+Pass = { of = "grade", p0 = 1, p1 = 1, p2 = 1 }

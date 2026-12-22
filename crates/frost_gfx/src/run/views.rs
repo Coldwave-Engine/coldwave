@@ -1,8 +1,10 @@
-//! The view's bind groups: with the shadow maps and ambient occlusion a pass reads, and
-//! with the physical sky's data and the baked light the frame has.
+//! The view's bind groups: with the shadow maps and ambient occlusion a pass reads, the
+//! frame's picture of the physical sky's data and the joints (`skin.rs`), and the baked
+//! light the frame has.
 //!
 //! A view model's draws ([`crate::Batch::held`]): what a first-person game holds, drawn
-//! last in each pass that draws meshes, through a view of its own ([`crate::View3::held`]:
+//! last in each pass that draws meshes (and in a graph with `taa` in its distance pass, so
+//! `taa` has its distance and its motion), through a view of its own ([`crate::View3::held`]:
 //! its own lens, no haze or fog) over instances of its own, written whole each frame (a rig
 //! is a few draws). In a pass with depth, the depth is first taken back to the farthest
 //! (`shaders/reset.wgsl`: one triangle, no colour, no new pass), so the world is before none
@@ -14,6 +16,37 @@ use crate::batch::{pack_meshes, MESH_INSTANCE_BYTES};
 #[cfg(feature = "3d")]
 use crate::grid::TAIL_BYTES;
 use crate::view3::VIEW_BYTES;
+
+/// What the lit meshes of `step` read, by the devices' numbers: its ambient occlusion and
+/// how far ahead each surface is, bound in its view group; and, in a program with
+/// reflections, a flat mirror's target and, with `ssr`, what `taa` kept, which are named
+/// first in `commands` and bound apart (`mirror::reflections`).
+pub(super) fn lit_reads(
+    step: &crate::graph::Step,
+    made: &super::Made,
+    ssr: bool,
+    commands: &mut Vec<Command>,
+) -> [Option<u32>; 2] {
+    let mut read = [None; 2];
+    #[cfg(feature = "mirror")]
+    let mut mirrored = None;
+    for (slot, name) in step.read.iter().zip(&step.names.1) {
+        #[cfg(feature = "mirror")]
+        if super::mirror::is_mirror(name) {
+            mirrored = Some(made.slots[*slot]);
+            continue;
+        }
+        read[usize::from(name != crate::graph::OCCLUSION)] = Some(made.slots[*slot]);
+    }
+    #[cfg(feature = "mirror")]
+    {
+        let kept = made.steady.as_ref().filter(|_| ssr).map(super::steady::Kept::kept);
+        super::mirror::reflections(mirrored, kept, commands);
+    }
+    #[cfg(not(feature = "mirror"))]
+    let _ = (ssr, commands);
+    read
+}
 
 impl Meshes {
     /// Makes the tail of the lights past the strongest of `view` (`grid.rs`), when it has
@@ -72,29 +105,36 @@ impl Meshes {
         }
     }
 
-    /// Follows the frame's physical sky and baked light (`view`'s): when either is another
-    /// than the view groups were bound with, the plain group is bound again with them, and
-    /// the lit one when next asked for.
-    pub(super) fn follow_sky<D: Device + ?Sized>(&mut self, device: &mut D, view: &crate::View3) {
-        let atmosphere = &view.atmosphere;
-        let same = match (&self.sky, atmosphere) {
+    /// Follows the frame's physical sky and baked light (`view`'s): the sky is written into
+    /// the frame's picture (`skin.rs`); when the baked light is another than the view groups
+    /// were bound with, the plain group is bound again with it, and the lit one when next
+    /// asked for.
+    pub(super) fn follow_sky<D: Device + ?Sized>(
+        &mut self,
+        device: &mut D,
+        view: &crate::View3,
+        scratch: &mut Vec<u8>,
+    ) {
+        self.sky_for(device, view.atmosphere.as_ref(), scratch);
+        #[cfg(feature = "baked")]
+        let same = match (&self.baked, &view.baked) {
             (Some(a), Some(b)) => a.same_texture(b),
             (None, None) => true,
             _ => false,
         };
+        // The same size of texture with other texels (live light): written in place, and
+        // every group bound to it reads the new.
         #[cfg(feature = "baked")]
-        let same = same
-            && match (&self.baked, &view.baked) {
-                (Some(a), Some(b)) => a.same_texture(b),
-                (None, None) => true,
-                _ => false,
-            };
-        if !same {
-            self.sky = atmosphere.clone();
-            #[cfg(feature = "baked")]
-            {
+        if let (false, Some(a), Some(b)) = (same, &self.baked, &view.baked) {
+            if a.size() == b.size() {
+                device.relight(b);
                 self.baked = view.baked.clone();
+                return;
             }
+        }
+        #[cfg(feature = "baked")]
+        if !same {
+            self.baked = view.baked.clone();
             device.free_group(self.group);
             self.group = device.view(self.view, None, None, None, [None; 2], self.joints.0, self.read());
             if let Some((lit, _)) = self.lit.take() {
@@ -129,7 +169,8 @@ struct Made {
 
 impl Meshes {
     /// Writes the frame's view model, when it has one: its view (the frame's `view` seen
-    /// through its own clip, with no haze or fog) and its instances.
+    /// through its own clip, as `view` has it: drawn aside with the world under `taa`, with
+    /// no haze or fog) and its instances.
     pub(super) fn write_held<D: Device + ?Sized>(
         &mut self,
         device: &mut D,
@@ -137,7 +178,7 @@ impl Meshes {
         view: &crate::View3,
         scratch: &mut Vec<u8>,
     ) {
-        let Some(clip) = batch.view.held.filter(|_| !batch.held.is_empty()) else { return };
+        let Some(clip) = view.held.filter(|_| !batch.held.is_empty()) else { return };
         // With room for the tail of the lights past the strongest once the frame's has it.
         #[cfg(feature = "3d")]
         let bytes = VIEW_BYTES + if self.grown { TAIL_BYTES } else { 0 };
@@ -180,7 +221,6 @@ impl Meshes {
         let atlas = self.atlas.as_ref().map(|atlas| atlas.map).filter(|_| cast);
         let wanted = [map(0), map(1), atlas];
         let joints = self.joints.0;
-        let sky = self.sky.clone();
         #[cfg(feature = "baked")]
         let (baked, bakes) = (self.baked.clone(), self.bakes);
         let made = self.held.made.as_mut()?;
@@ -198,11 +238,12 @@ impl Meshes {
                     [None; 2],
                     joints,
                     super::Read {
-                        sky: sky.as_deref(),
                         #[cfg(feature = "baked")]
                         baked: baked.as_deref(),
                         #[cfg(feature = "baked")]
                         bakes,
+                        #[cfg(not(feature = "baked"))]
+                        none: std::marker::PhantomData,
                     },
                 );
                 made.group = Some((group, wanted));
@@ -211,22 +252,23 @@ impl Meshes {
         }
     }
 
-    /// Adds to `commands` the frame's view model's draws, last in a pass of meshes, when it has one, with `with`'s
-    /// pipelines over its own instances and view; returns how many. In a pass with depth
-    /// (`reset`: its lit pipeline's kind and samples) the depth reset is drawn first, made
-    /// the first time it is asked for: a game with no view model makes none.
+    /// Adds to `commands` the frame's view model's draws, last in a pass of meshes or of
+    /// their distance, when it has one, with `with`'s pipelines over its own instances and
+    /// view; returns how many. In a pass with depth (`reset`: its pipeline's kind, and the
+    /// samples and motion of its mode) the depth reset is drawn first, made the first time
+    /// it is asked for: a game with no view model makes none.
     pub(super) fn hold<D: Device + ?Sized>(
         &mut self,
         device: &mut D,
         batch: &crate::Batch<'_>,
-        (cast, reset): (bool, Option<(&crate::graph::PipelineKind, u32)>),
+        (cast, reset): (bool, Option<(&crate::graph::PipelineKind, crate::raster::Mode)>),
         (commands, with, meshes): (&mut Vec<Command>, &super::draws::Drawn<'_>, &[D::Mesh]),
     ) -> u64 {
         let Some((instances, group)) = self.held_bound(device, batch, cast) else { return 0 };
         let mut calls = 0;
-        if let Some((kind, samples)) = reset {
+        if let Some((kind, mode)) = reset {
             let known = self.held.resets.iter().find(|(lit, _)| *lit == with.pipeline).map(|(_, made)| *made);
-            let mode = crate::raster::Mode { samples, reset: true, ..crate::raster::Mode::default() };
+            let mode = crate::raster::Mode { reset: true, ..mode };
             let made = known.or_else(|| device.pipeline(kind, &[], &[], mode).ok());
             if let Some(made) = made {
                 if known.is_none() {
@@ -251,8 +293,8 @@ impl Meshes {
             )
     }
 
-    /// Lets go of the view's group, to be bound again when next asked: after the joints
-    /// picture or the sky's data it binds was made anew.
+    /// Lets go of the view's group, to be bound again when next asked: after the frame's
+    /// picture or the baked light it binds was made anew.
     pub(crate) fn unbind_held<D: Device + ?Sized>(&mut self, device: &mut D) {
         if let Some((group, _)) = self.held.made.as_mut().and_then(|made| made.group.take()) {
             device.free_group(group);
@@ -282,28 +324,30 @@ impl Meshes {
     }
 }
 
-/// What a view group reads besides the frame's targets: the physical sky's data and the
-/// baked light, each a texel of nothing when the frame has none.
+/// What a view group reads besides the frame's targets and picture: the baked light, a
+/// texel of nothing when the frame has none.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Read<'a> {
-    pub(crate) sky: Option<&'a crate::SkyData>,
     #[cfg(feature = "baked")]
     pub(crate) baked: Option<&'a crate::Baked>,
     /// Whether the game has baked light: its view groups have the grid's bindings (a texel
     /// of nothing until its grid is there), a game with none's have not.
     #[cfg(feature = "baked")]
     pub(crate) bakes: bool,
+    #[cfg(not(feature = "baked"))]
+    pub(crate) none: std::marker::PhantomData<&'a ()>,
 }
 
 impl Meshes {
     /// What the frame's view groups read now.
     pub(crate) fn read(&self) -> Read<'_> {
         Read {
-            sky: self.sky.as_deref(),
             #[cfg(feature = "baked")]
             baked: self.baked.as_deref(),
             #[cfg(feature = "baked")]
             bakes: self.bakes,
+            #[cfg(not(feature = "baked"))]
+            none: std::marker::PhantomData,
         }
     }
 }

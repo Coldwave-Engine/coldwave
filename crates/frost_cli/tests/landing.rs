@@ -276,6 +276,37 @@ fn a_change_that_differs_only_where_it_said_lands_and_the_game_takes_it_in() {
     assert!(served.call("copy.landed", json!({"after": 1}))["entries"].as_array().unwrap().is_empty());
 }
 
+/// What a picture check leaves in a copy (a held `frost test --write` there, or an older
+/// proof: `shots/NAME.new.png`, `shots/NAME.diff.png`) is not its change: never listed or
+/// landed, and the person's own left as it is (the Party film's Cy landed four of them).
+#[test]
+fn a_copy_s_picture_check_leftovers_are_never_listed_or_landed() {
+    let Some(game) = made("leftovers") else { return };
+    let home = game.parent().unwrap().to_owned();
+    let mut served = Served::start(&game);
+    let folder = served.copy(json!({"name": "faster"}));
+    fs::write(folder.join("go.luau"), go(1, FASTER)).unwrap();
+    for leftover in ["shots/late.new.png", "shots/late.diff.png"] {
+        fs::copy(folder.join("shots/late.png"), folder.join(leftover)).unwrap();
+    }
+    fs::copy(home.join("shots/mid.png"), home.join("shots/mid.new.png")).unwrap();
+    let listed = served.call("copy.list", json!({}));
+    let files: Vec<&str> = listed["copies"][0]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(files, ["go.luau"], "{listed}");
+    let landed = served.call("copy.land", json!({"copy": "faster", "says": ["Transform.x@362"]}));
+    assert_eq!(landed["landed"], true, "{landed}");
+    let mut written = wrote(&landed);
+    written.sort();
+    assert_eq!(written, ["game.toml", "go.luau", "shots/late.png"], "{landed}");
+    assert!(!home.join("shots/late.new.png").exists() && !home.join("shots/late.diff.png").exists());
+    assert!(home.join("shots/mid.new.png").is_file(), "the person's own is theirs");
+}
+
 /// A game served by its bare file name, from its folder, as the `.mcp.json` that `frost
 /// new` writes serves it: its copy has the game's files, and lands (`E0476` said the copy
 /// had no game.toml, since its folder, the empty path, was read as none).

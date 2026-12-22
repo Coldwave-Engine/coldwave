@@ -22,7 +22,11 @@ no parts remain; review every page before accepting. A whole record with context
 large to fit is refused: narrow the comparison. Fields are grouped by entity and
 component; a writer is the first differing field's known location.
 
-`frost review` (`--copy NAME` for a copy) walks the pending `.new.png` pictures of the game's named shots. Each
+A shot that changed is kept as evidence in the proof's own folder, `.frost/prove/shots/` (`NAME.new.png`,
+the frame now, and `NAME.diff.png`, what changed), never among the game's files, so it never goes with a
+copy, a landing or a commit; a shot as it was leaves nothing there.
+
+`frost review` (`--copy NAME` for a copy) walks those pending `.new.png` pictures of the game's named shots. Each
 entry prints the diff and pending image paths. Open those paths in an image viewer,
 then enter `accept`, `reject`, or `skip` (the default, also on end of input). Only accept
 writes anything: it validates the pending PNG, copies those exact bytes over the kept

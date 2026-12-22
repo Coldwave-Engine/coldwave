@@ -305,6 +305,10 @@ impl Renderer {
     pub fn device_changed(&mut self) {
         self.on_device.clear();
         self.uploaded.clear();
+        // The engine's effect sheet is read from no file: it is made again here, as a host
+        // reads a game's model pictures again.
+        #[cfg(feature = "specks")]
+        self.remake_effects();
     }
 
     /// Puts the pictures on the device if they are not there, and again those that

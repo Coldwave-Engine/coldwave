@@ -10,26 +10,137 @@
 // nothing, as a surface there does. The engine's plain square (`own.y` 1) reads no picture,
 // so the run of any painted square may draw it (`frost_render`'s `specks::ride`); and with
 // `own.w` above 0 (`Emitter.depth_fade`) it fades out over that many units before the
-// surface behind it ([`met`]).
+// surface behind it ([`met`]). Its light is its colour's times `glow` (`emission.x`, 1 for
+// one that sets none), and with `look.x` 0 or above its picture is an effect sheet
+// ([`effect`]). With `own.z` 2 more (`Emitter.face = "ground"`) it lies on the surface
+// behind each of its pixels ([`lying`]).
 @fragment
 fn speck_fragment(corner: Corner) -> @location(0) vec4<f32> {
-    let sampled = textureSample(base_picture, paint_sampler, paint_uv(corner.uv));
-    let picture = select(sampled, vec4<f32>(1.0), corner.own.y > 0.5);
+    // Read in uniform control flow, as a sample that takes its level from its neighbours
+    // must be; a lying square reads again where it lies, at the level of the square's own.
+    let painted = paint_uv(corner.uv);
+    var sampled = textureSample(base_picture, paint_sampler, painted);
+    let across = vec4<f32>(dpdx(painted), dpdy(painted));
+    let lies = corner.own.z > 1.5;
+    var ground = vec3<f32>(0.0, 0.0, 1.0);
+    if lies {
+        ground = lying(corner);
+        sampled = textureSampleGrad(base_picture, paint_sampler, paint_uv(corner.uv + ground.xy), across.xy, across.zw);
+    }
+    let uv = corner.uv + ground.xy;
+    let plain = corner.own.y > 0.5;
+    let picture = select(sampled, vec4<f32>(1.0), plain);
     let soft = corner.own.x;
     // The square's own uv: a picture's cell (`own.z` 1) is reached by whole cells, which
     // `fract` takes off. Any other's uv is read as it is: a pixel at its rim may lie a little
     // past the square, where `fract` would wrap it to the far side.
-    let own_uv = select(corner.uv, fract(corner.uv), corner.own.z > 0.5);
+    let cells = corner.own.z - select(0.0, 2.0, lies) > 0.5;
+    let own_uv = select(uv, fract(corner.uv) + ground.xy, cells);
     let rim = clamp((1.0 - 2.0 * length(own_uv - vec2<f32>(0.5))) / max(soft, 0.0001), 0.0, 1.0);
     let edge = select(1.0, rim * rim * (3.0 - 2.0 * rim), soft > 0.0);
+    if lies {
+        // Only where the surface under it lies within the square, and near its height.
+        let inside = all(own_uv >= vec2<f32>(0.0)) && all(own_uv <= vec2<f32>(1.0));
+        let kept = select(0.0, ground.z, inside) * edge;
+        let sheet = select(sampled, made(own_uv), plain);
+        // Hazed as far off as where it lies, not where its square is drawn (`NEARER`).
+        var lain = corner;
+        lain.world = view.eye.xyz + (corner.world - view.eye.xyz) / NEARER;
+        if corner.look.x >= 0.0 {
+            return effect(lain, sheet, kept);
+        }
+        let light = linear(corner.color.rgb) * linear(picture.rgb) * corner.emission.x;
+        added = true;
+        let faded = aired(light, lain.world);
+        added = false;
+        let dark = aired(vec3<f32>(0.0), lain.world);
+        let cover = corner.color.a;
+        return vec4<f32>(faded + dark * cover, cover) * corner.look.w * picture.a * kept;
+    }
+    if corner.look.x >= 0.0 {
+        return effect(corner, select(sampled, made(own_uv), plain), edge * met(corner));
+    }
     let left = corner.look.w * picture.a * edge * met(corner);
     let cover = corner.color.a;
-    let light = linear(corner.color.rgb) * linear(picture.rgb);
+    let light = linear(corner.color.rgb) * linear(picture.rgb) * corner.emission.x;
     added = true;
     let faded = aired(light, corner.world);
     added = false;
     let covered = aired(light, corner.world);
     return vec4<f32>(covered - (covered - faded) * (1.0 - cover), cover) * left;
+}
+
+// How far past the dissolve map an eroded part fades out: a soft edge, not a cut.
+const ERODED: f32 = 0.16;
+
+// A speck drawn from an effect sheet (`Emitter.core`, `shade`, `erode`), as the material of
+// a high-end game's effects is: red its shape, green its hot core, blue the order it is
+// eaten in, alpha its dark halo. Its light is its colour times the shape and, whitened, times
+// the core and `core` (`emission.y`), all times `glow` (`emission.x`); it covers what is
+// behind it by its shape times how solid it is (`color.a`, 1 - `add`) and by its halo times
+// `shade` (`emission.z`), so a pale shape reads on pale ground, and by its light where that
+// is as bright as white; and every part of it whose
+// dissolve map is below how far it is eroded (`look.x`) is eaten, over a soft edge. In haze
+// its light fades to nothing and what it covers to the haze's colour, as a speck's does.
+// `edge` is how much of it is left by its rim, the surface behind and where it lies.
+fn effect(corner: Corner, sheet: vec4<f32>, edge: f32) -> vec4<f32> {
+    let eaten = corner.look.x * (1.0 + ERODED) - ERODED;
+    let cut = clamp((sheet.b - eaten) / ERODED, 0.0, 1.0);
+    let tint = linear(corner.color.rgb);
+    // The core is the colour run hotter, each channel held at white as film holds it: an
+    // orange flame's core turns yellow, a blue one's cyan, and a dull red stays red.
+    let hot = min(tint * 4.0, vec3<f32>(1.0)) * sheet.g * corner.emission.y;
+    let light = (tint * sheet.r + hot) * cut * corner.emission.x;
+    // What is as bright as white is as solid as it is bright: a hot ember or a flame's core
+    // keeps its colour over pale ground instead of washing out with it, and marks itself
+    // for `taa` (alpha is what it covers), which then takes its moving light from the new
+    // frame rather than from what was there before, so a thin ember does not fade away.
+    let bright = min(max(light.r, max(light.g, light.b)), 1.0);
+    let made = (sheet.r * corner.color.a + sheet.a * corner.emission.z) * cut;
+    let cover = clamp(max(made, bright * bright), 0.0, 1.0);
+    added = true;
+    let faded = aired(light, corner.world);
+    added = false;
+    let dark = aired(vec3<f32>(0.0), corner.world);
+    return vec4<f32>(faded + dark * cover, cover) * corner.look.w * edge;
+}
+
+// The sheet the engine's plain square is, read as an effect sheet: round, white-hot at its
+// middle, eaten from its rim in, with a halo a little wider than it.
+fn made(uv: vec2<f32>) -> vec4<f32> {
+    let middle = clamp(1.0 - 2.0 * length(uv - vec2<f32>(0.5)), 0.0, 1.0);
+    let shape = middle * middle * (3.0 - 2.0 * middle);
+    let hot = clamp(2.0 * middle - 1.0, 0.0, 1.0);
+    return vec4<f32>(shape, hot * hot, middle, clamp(1.6 * middle, 0.0, 1.0));
+}
+
+// How near the eye a lying square is drawn, as a share of the way (`facing.rs`'s
+// `NEARER`): the same pixels as where it lies, before every surface it may lie on.
+const NEARER: f32 = 0.25;
+
+// Where on a square lying on the ground (`Emitter.face = "ground"`) the surface behind this
+// pixel is, as a move of its uv, and how much of it is kept there. The square is drawn
+// `NEARER` of the way from the eye, over the pixels of where it lies, so its uv here is
+// where this pixel's ray meets its own flat plane; the surface the ray meets (from the
+// `distance` pass, how far ahead it is) may be above or below that plane, and its uv is
+// moved by the difference across the ground, turned and scaled as the square is
+// (`look.y` the cosine of its turn over its size, `own.w` the sine). So it lies on uneven
+// ground, stairs and slopes. What is more than a quarter of its size above or below its
+// plane is not it, and fades out. With no `distance` pass it lies on its plane.
+fn lying(corner: Corner) -> vec3<f32> {
+    let eye = view.eye.xyz;
+    let ray = corner.world - eye;
+    let plane = eye + ray / NEARER;
+    var surface = plane;
+    let bits = ahead_bits(vec2<i32>(corner.position.xy));
+    if bits != 0xffffffffu {
+        surface = eye + ray * (bitcast<f32>(bits) / max(ahead(corner.world), 1e-6));
+    }
+    let d = surface - plane;
+    let turn = vec2<f32>(corner.look.y, corner.own.w);
+    let moved = vec2<f32>(turn.x * d.x - turn.y * d.z, turn.y * d.x + turn.x * d.z);
+    let height = abs(d.y) * length(turn) * 4.0;
+    return vec3<f32>(moved, 1.0 - smoothstep(0.75, 1.0, height));
 }
 
 // How much of a speck is left `own.w` units or less before the surface behind it at its

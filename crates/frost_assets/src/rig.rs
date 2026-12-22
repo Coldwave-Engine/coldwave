@@ -26,7 +26,9 @@ pub use crate::gltf::buffer_files;
 
 mod mix;
 mod retarget;
+mod travel;
 pub use mix::{add, change, fade, lay};
+pub use travel::Travel;
 
 /// A model's nodes and what moves them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -97,6 +99,8 @@ pub struct Clip {
     /// Whether it ends where it began.
     pub loops: bool,
     pub(crate) channels: Vec<Channel>,
+    /// The ground its root covers, once taken out of it ([`Rig::take_travel`]).
+    pub travel: Option<Travel>,
 }
 
 /// One part of one node a clip moves, with its keys.
@@ -256,7 +260,7 @@ pub fn read(file: &[u8], beside: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Re
         let seconds =
             channels.iter().filter_map(|channel| channel.times.last()).fold(0.0f32, |a, b| a.max(*b));
         let loops = !channels.is_empty() && channels.iter().all(Channel::ends_where_it_began);
-        let mut clip = Clip { name, seconds, loops, channels };
+        let mut clip = Clip { name, seconds, loops, channels, travel: None };
         if loops {
             clip.go_round();
         }
@@ -835,7 +839,7 @@ impl Rig {
             let name = read.text()?;
             let seconds = read.float()?;
             let (loops, channels) = (read.word()? != 0, read.word()?);
-            let mut clip = Clip { name, seconds, loops, channels: Vec::new() };
+            let mut clip = Clip { name, seconds, loops, channels: Vec::new(), travel: None };
             for _ in 0..channels {
                 let (node, path, how, keys) =
                     (read.word()? as usize, read.word()?, read.word()?, read.word()? as usize);
@@ -934,7 +938,13 @@ mod tests {
             channel(2, 2, &[1.0; 3], &[1.0001, 1.0, 1.0]),
         ];
         assert!(idle.iter().all(Channel::ends_where_it_began));
-        let clip = |channels: Vec<Channel>| Clip { name: "c".into(), seconds: 1.0, loops: false, channels };
+        let clip = |channels: Vec<Channel>| Clip {
+            name: "c".into(),
+            seconds: 1.0,
+            loops: false,
+            channels,
+            travel: None,
+        };
         assert_eq!(clip(idle.to_vec()).miss(), None);
         // A trot whose leg turns 2.65 degrees short: named, by node, kind and how far.
         let trot = clip(vec![idle[0].clone(), channel(4, 1, &turn(0.0), &turn(2.65))]);

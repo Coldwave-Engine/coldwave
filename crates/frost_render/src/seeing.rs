@@ -65,6 +65,7 @@ impl Renderer {
             visibility: &self.casting.visibility,
             bounds: &self.casting.bounds.packed,
             held: &self.view_model.draws,
+            numbers: &self.sprites.numbers,
         };
         gfx.render(target, &batch, &self.uploaded, &self.on_device);
         Ok(())

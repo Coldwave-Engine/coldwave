@@ -354,7 +354,7 @@ pub(super) fn held_checksums_on_android(apk: &Exported) {
     );
 }
 
-pub(super) fn held_on_android(apk: &Exported, lit: bool) {
+pub(super) fn held_on_android(apk: &Exported, look: Look) {
     let native = apk.held.as_ref().unwrap();
     let (step, checksum) = (native.step, &native.checksum);
     let lines = android_launch(&apk.app, &apk.id, &format!("--hold {step}"));
@@ -390,13 +390,13 @@ pub(super) fn held_on_android(apk: &Exported, lit: bool) {
         let picture = adb().args(["exec-out", "screencap", "-p"]).output().unwrap();
         fs::write(&screen, &picture.stdout).unwrap();
         let (width, height, _) = rgb(&picture.stdout);
-        if (width > height) == wide(&safe) && not_the_game(&picture.stdout, &native.colours, lit).is_none() {
+        if (width > height) == wide(&safe) && not_the_game(&picture.stdout, &native.colours, look).is_none() {
             break;
         }
     }
     android_stop(&apk.id);
     assert_eq!(held, native.lines());
-    shows_the_game(&screen, &native.colours, lit);
+    shows_the_game(&screen, &native.colours, look);
     fitted_in_the_safe_area(apk, &safe, &screen);
     println!(
         "{} at step {step}: checksum {checksum}, run checksum {} on Android; its screen is {}",
@@ -759,6 +759,8 @@ fn games_play_to_frost_run_s_checksum_on_android_and_a_finger_reaches_their_fing
     let flat = exported("android", "2d", Some(150));
     let plain = without_single_task(&flat);
     let lit = exported("android", "wheels", Some(600));
+    // Pictures in blocks, made into the device's own as the game loads.
+    let blocks = exported("android", "blocks", Some(90));
     let fingers = exported("android", "fingers", None);
     let tap = exported("android", "tap", None);
     let bleed = exported("android", "bleed", None);
@@ -770,9 +772,10 @@ fn games_play_to_frost_run_s_checksum_on_android_and_a_finger_reaches_their_fing
     let _emulator = Emulator::start();
     line_with(&android_launch(&caught.app, &caught.id, ""), super::caught::CAUGHT, 60);
     android_stop(&caught.id);
-    held_on_android(&flat, false);
-    held_on_android(&lit, true);
-    held_on_android(&embers, true);
+    held_on_android(&flat, Look::Flat);
+    held_on_android(&lit, Look::Lit);
+    held_on_android(&blocks, Look::Painted);
+    held_on_android(&embers, Look::Lit);
     let replay = fs::read_to_string(fixture("embers").join("game.toml")).unwrap();
     let run = &embers.held.as_ref().unwrap().run;
     assert!(replay.contains(&format!("replay = {{ steps = 2653, checksum = \"{run}\"")), "{run}");

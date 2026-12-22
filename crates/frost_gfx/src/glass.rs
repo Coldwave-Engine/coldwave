@@ -99,7 +99,7 @@ impl Graph {
 /// the level below it (`glass_up.wgsl`: at a strength that rounds to 0 sixteenths of 256
 /// it gives the level it read, exactly): every `glass_down` and `glass_up` pass deeper than
 /// that. The picture is the same bytes; the work below the reach of the blur is not done.
-pub(crate) fn unread(steps: &[Step], tuned: &[(&str, [f32; 2])], drawn: bool, out: &mut Vec<bool>) {
+pub(crate) fn unread(steps: &[Step], tuned: &[(&str, [f32; 10])], drawn: bool, out: &mut Vec<bool>) {
     out.clear();
     let level = |name: &str, kind: &str| name.strip_prefix(kind)?.parse::<u32>().ok();
     let blur = |step: &Step| match &step.work {
@@ -170,14 +170,14 @@ mod tests {
     #[test]
     fn a_frame_leaves_out_the_blur_below_its_reach_and_all_of_it_with_no_glass_drawn() {
         let graph = Graph::implicit().glassed(5).compile().expect("compiles");
-        let left = |tuned: &[(&str, [f32; 2])], drawn: bool| {
+        let left = |tuned: &[(&str, [f32; 10])], drawn: bool| {
             let mut out = Vec::new();
             unread(&graph.steps, tuned, drawn, &mut out);
             let names = graph.steps.iter().zip(out).filter(|(_, left)| *left);
             names.map(|(step, _)| step.name.clone()).collect::<Vec<_>>()
         };
         // 12 pixels of blur: the passes up from 32, 16 and 8 take nothing deeper.
-        let strengths = crate::GLASS_UP.map(|pass| (pass, [0.0, 0.0]));
+        let strengths = crate::GLASS_UP.map(|pass| (pass, [0.0; 10]));
         let mut twelve = strengths;
         (twelve[3].1[1], twelve[4].1[1]) = (1.0, 1.0);
         assert_eq!(
@@ -185,7 +185,7 @@ mod tests {
             ["glass_down_16", "glass_down_32", "glass_down_64", "glass_up_32", "glass_up_16"]
         );
         assert_eq!(left(&strengths, true).len(), 9, "only the pass down to 2 and the one up from it");
-        let full = crate::GLASS_UP.map(|pass| (pass, [0.0, 1.0]));
+        let full = crate::GLASS_UP.map(|pass| (pass, crate::batch::own(0.0, 1.0)));
         assert_eq!(left(&full, true), Vec::<String>::new(), "a blur that reaches down runs every pass");
         assert_eq!(left(&full, false).len(), 11, "no glass drawn, no blur");
         assert_eq!(left(&[], true), Vec::<String>::new(), "the passes' own strengths: 1");

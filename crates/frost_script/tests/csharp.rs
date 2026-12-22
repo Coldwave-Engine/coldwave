@@ -640,7 +640,7 @@ public static class Names
     host.load("names.cs", script).unwrap();
     host.settle(&mut world).unwrap();
     host.step(&mut world, 0.0).unwrap();
-    assert_eq!(world.column_i32(part, "tile_h").unwrap(), [8, 31]);
+    assert_eq!(world.column_i32(part, "tile_h").unwrap().to_vec(), vec![8, 31]);
 
     let (mut world, _) = declare(true);
     let mut host = CsharpHost::new();

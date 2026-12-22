@@ -94,10 +94,49 @@ pub(super) fn copy_game(
     to: &Path,
     recorded: bool,
     id: Option<&str>,
-    profile: &str,
+    profile: (&str, &frost_remote::Pictures),
     (files, over): (Packing, &[(String, Vec<u8>)]),
 ) -> Result<Vec<String>, RunError> {
-    fs::create_dir_all(to).map_err(written(to))?;
+    let shipped = shipped_over(names, recorded, id, profile, over)?;
+    write_game(to, &shipped, files)
+}
+
+/// [`copy_game`] for a web page that starts on its first scene's files
+/// (docs/design/web-loading.md): the files the page fetches while the game plays
+/// ([`Session::later_files`]) are written loose beside the others, which hold
+/// `later.toml`, the list of them. Gives the names fetched first (as `copy_game` does) and
+/// those fetched later, in that order. A game with a file of its own named `later.toml`
+/// is fetched whole, as before.
+pub(super) fn copy_web(
+    session: &Session,
+    names: &[(PathBuf, String)],
+    to: &Path,
+    (recorded, id): (bool, Option<&str>),
+    (files, over): (Packing, &[(String, Vec<u8>)]),
+) -> Result<(Vec<String>, Vec<String>), RunError> {
+    let shipped = shipped_over(names, recorded, id, ("web", session.pictures_chosen()), over)?;
+    let (later, text) = match shipped.iter().any(|(name, _)| name == frost_remote::LATER) {
+        true => (Vec::new(), String::new()),
+        false => session.later_files(&shipped),
+    };
+    let (waiting, mut first): (Vec<_>, Vec<_>) =
+        shipped.into_iter().partition(|(name, _)| later.contains(name));
+    if !later.is_empty() {
+        first.push((frost_remote::LATER.to_owned(), text.into_bytes()));
+    }
+    let written = write_game(to, &first, files)?;
+    write_game(to, &waiting, Packing::Loose)?;
+    Ok((written, later))
+}
+
+/// The game's files as [`shipped_files`] makes them, but for those `over` names.
+fn shipped_over(
+    names: &[(PathBuf, String)],
+    recorded: bool,
+    id: Option<&str>,
+    profile: (&str, &frost_remote::Pictures),
+    over: &[(String, Vec<u8>)],
+) -> Result<Vec<(String, Vec<u8>)>, RunError> {
     let mut shipped = shipped_files(names, recorded, id, profile)?;
     for (name, text) in over {
         match shipped.iter_mut().find(|(shipped, _)| shipped == name) {
@@ -105,17 +144,24 @@ pub(super) fn copy_game(
             None => shipped.push((name.clone(), text.clone())),
         }
     }
+    Ok(shipped)
+}
+
+/// Writes `shipped` into `to`, each file under its name, or sealed in one pack there, and
+/// gives the names written.
+fn write_game(to: &Path, shipped: &[(String, Vec<u8>)], files: Packing) -> Result<Vec<String>, RunError> {
+    fs::create_dir_all(to).map_err(written(to))?;
     if files == Packing::Loose {
-        for (name, bytes) in &shipped {
+        for (name, bytes) in shipped {
             let to = to.join(name);
             let parent = to.parent().unwrap_or(Path::new(""));
             fs::create_dir_all(parent).map_err(written(parent))?;
             fs::write(&to, bytes).map_err(written(&to))?;
         }
-        return Ok(shipped.into_iter().map(|(name, _)| name).collect());
+        return Ok(shipped.iter().map(|(name, _)| name.clone()).collect());
     }
     let pack = to.join(frost_remote::PACK);
-    fs::write(&pack, frost_assets::pack::write(&shipped)).map_err(written(&pack))?;
+    fs::write(&pack, frost_assets::pack::write(shipped)).map_err(written(&pack))?;
     Ok(vec![frost_remote::PACK.to_owned()])
 }
 
@@ -128,18 +174,16 @@ pub(crate) static TIMED: std::sync::OnceLock<String> = std::sync::OnceLock::new(
 /// an export leaves behind (`shots`, `replay`, a recording in a file), so the exported game
 /// still checks. Each model is cooked for `profile` (`frost_remote::model_profile`: its
 /// pictures in blocks, or plain where the project file asks for them), and each sprite's
-/// picture and atlas the project asks for in blocks (`[pictures] sprites`) is cooked into
-/// them where they are faithful. What `frost export` writes and what its costs say
+/// picture and atlas `pictures` asks for in blocks (the loaded game's `[pictures]`,
+/// `Session::pictures_chosen`, with what its use holds as pixels) is cooked into them
+/// where they are faithful. What `frost export` writes and what its costs say
 /// (`crate::costs`) are both these bytes.
 pub(crate) fn shipped_files(
     names: &[(PathBuf, String)],
     recorded: bool,
     id: Option<&str>,
-    profile: &str,
+    (profile, pictures): (&str, &frost_remote::Pictures),
 ) -> Result<Vec<(String, Vec<u8>)>, RunError> {
-    // A model the project shows with plain pictures is cooked with them (`[pictures]`).
-    let project = names.first().and_then(|(file, _)| fs::read_to_string(file).ok());
-    let pictures = project.as_deref().map(frost_remote::pictures_of).unwrap_or_default();
     let plain = |name: &str| name.strip_suffix(".vmsh").is_some_and(|model| pictures.plain_for(model));
     // A sprite's picture or an atlas the project asks for in blocks is cooked into them.
     let blocks = |name: &str| match name.strip_suffix(".vatl") {

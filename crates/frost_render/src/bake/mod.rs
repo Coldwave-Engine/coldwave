@@ -17,22 +17,33 @@
 //! arithmetic follows, which Rust never fuses.
 
 mod bvh;
+mod card;
 mod glow;
+mod live;
+mod reflect;
 mod scene;
+mod seen;
 mod trace;
 
-pub use scene::Part;
+pub use card::Instance;
+pub use live::{Lighting, Live, Moved, Pace};
+pub(crate) use scene::Light;
+pub use scene::{plain_surface, stands_still, Part};
 pub use trace::bake;
 
 /// The code a bake is made by, its tests left out (`code`): in its cache key, so a bake made
 /// by other code is not taken, and a change to a test bakes nothing again.
-const CODE: [&str; 6] = [
+const CODE: [&str; 10] = [
     include_str!("mod.rs"),
     include_str!("bvh.rs"),
     include_str!("glow.rs"),
     include_str!("trace.rs"),
+    include_str!("seen.rs"),
+    include_str!("reflect.rs"),
     include_str!("scene.rs"),
     include_str!("../../../frost_gfx/src/baked.rs"),
+    include_str!("../../../frost_gfx/src/reflection.rs"),
+    include_str!("../../../frost_gfx/src/visibility.rs"),
 ];
 
 /// The bake's code with each file's tests left out: what comes before its `#[cfg(test)]`.
@@ -96,11 +107,40 @@ pub struct Settings {
     /// Denser grids in boxes inside it, where the camera goes: low and high corners and
     /// spacing each, at most [`frost_gfx::BAKED_BOXES`].
     pub boxes: Vec<([f32; 3], [f32; 3], f32)>,
+    /// Its reflection probes (`[render.baked] reflections`).
+    pub reflections: Reflections,
+    /// Each probe keeps what it sees, so light does not leak through thin walls
+    /// (`[render.baked] visibility`; `frost_gfx`'s `visibility.rs`).
+    pub visibility: bool,
 }
+
+/// Where a bake's reflection probes are (`reflect.rs`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Reflections {
+    /// None.
+    #[default]
+    None,
+    /// One in each denser box and a few across the grid's box (`reflect::auto`).
+    Auto,
+    /// Each where it gathers its light and the box it answers for, low and high corners.
+    Placed(Vec<Place>),
+}
+
+/// Where a reflection probe gathers its light, and its box's low and high corners.
+pub type Place = ([f32; 3], [f32; 3], [f32; 3]);
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { spacing: 1.0, rays: 256, glows: 256, bounces: 3, bounds: None, boxes: Vec::new() }
+        Self {
+            spacing: 1.0,
+            rays: 256,
+            glows: 256,
+            bounces: 3,
+            bounds: None,
+            boxes: Vec::new(),
+            reflections: Reflections::None,
+            visibility: false,
+        }
     }
 }
 
@@ -109,8 +149,14 @@ impl Settings {
     pub fn key_text(&self) -> String {
         let bounds = self.bounds.map_or("auto".to_owned(), |(l, h)| format!("{l:?} {h:?}"));
         let boxes: String = self.boxes.iter().map(|(l, h, s)| format!("box {l:?} {h:?} {s}\n")).collect();
+        // A bake with no reflection probe has the key it had before there were any.
+        let reflections = match &self.reflections {
+            Reflections::None => String::new(),
+            other => format!("reflections {other:?}\n"),
+        };
+        let visibility = if self.visibility { "visibility\n" } else { "" };
         format!(
-            "bake {}\ncode {}\nspacing {}\nrays {}\nglows {}\nbounces {}\nbounds {bounds}\n{boxes}",
+            "bake {}\ncode {}\nspacing {}\nrays {}\nglows {}\nbounces {}\nbounds {bounds}\n{boxes}{reflections}{visibility}",
             trace::VERSION,
             frost_assets::sha256::sha256(code().as_bytes()),
             self.spacing,

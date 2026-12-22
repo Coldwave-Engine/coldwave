@@ -1,0 +1,41 @@
+# Tilemaps: two maps on two layers, 128 kinds of tile (more than ASCII's 95), tiles turned
+# and mirrored by `turns`, and water that plays a clip on the game's clock (`clips`). The
+# back map is the whole picture, a character a cell, tinted behind the other; the front is
+# a frame drawn from one corner and two edges turned, two fans, a lamp and a floor whose
+# tiles are characters past ASCII, solid to a falling crate. tiles.luau turns a fan and
+# lights and puts out the lamp as it plays, writing `turns` and `rows`. make.py draws the
+# picture and prints its legend.
+#
+#   frost run --headless --steps 120 --shot tiles.png fixtures/tiles/game.toml
+
+scene = "scene.toml"
+scripts = ["tiles.luau"]
+seed = 1
+shots = [
+    { name = "step_1", step = 1 },
+    { name = "step_40", step = 40 },
+    { name = "step_120", step = 120 },
+]
+replay = { steps = 120, checksum = "62744e6f522ee473", engine = "0.5.1 r598" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 358],
+]
+
+# Four cells of the map's own picture, the water's waves going down.
+[clips]
+water = { frame = [8, 8], at = [32, 56], count = 4, fps = 4 }
+
+[physics]
+
+[input]
+recording = [{ steps = 120 }]
+
+[window]
+size = [160, 96]
+background = 0x101018
+pixel = true

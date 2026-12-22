@@ -254,3 +254,23 @@ fn a_wrong_atlas_says_why() {
     let read = Atlas::from_bytes(&Atlas { frames: vec![turned.clone()], ..atlas }.to_bytes()).unwrap();
     assert_eq!(read.frames, [turned], "version 2 keeps the turn, the trim and the pivot");
 }
+
+/// A page whose sides are no whole number of 4 pixels goes into blocks at its own size: its
+/// last blocks hold its edge again, as a lone picture's do, never clear pixels a blend at
+/// the edge of its last frame would read, and a sprite of the page is the page's size.
+#[cfg(feature = "cook")]
+#[test]
+fn an_odd_page_in_blocks_keeps_its_size_and_its_edge() {
+    let rgba: Vec<u8> =
+        (0..30 * 18u32).flat_map(|at| [(at % 30 * 8) as u8, (at / 30 * 12) as u8, 90, 255]).collect();
+    let atlas = Atlas {
+        frames: Vec::new(),
+        pages: vec![Page { texture: Texture::picture(30, 18, rgba), blocks: None }],
+    };
+    let made =
+        Atlas::from_bytes(&Atlas::in_blocks(atlas.to_bytes(), Some(crate::Faithful::Any)).unwrap()).unwrap();
+    let page = &made.pages[0];
+    assert_eq!((page.texture.width, page.texture.height), (30, 18), "its own size");
+    let (file, _) = Texture::ktx2_in(page.blocks.as_ref().unwrap()).unwrap();
+    assert_eq!(crate::ktx2::head(file).unwrap(), crate::ktx2::Head { width: 30, height: 18, levels: 1 });
+}

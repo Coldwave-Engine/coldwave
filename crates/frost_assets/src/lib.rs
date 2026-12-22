@@ -63,18 +63,21 @@ pub mod pattern;
 #[cfg(feature = "cook")]
 pub mod picture;
 pub mod rig;
+pub mod scatter;
 mod texture;
 
 pub use atlas::Atlas;
 pub use blocks::Faithful;
 pub use ground::Ground;
+pub use scatter::Scatter;
 
 /// The code of the cook's refusal of a file, by its reason (as the end of a sentence about
 /// the file): `E0530` a frame larger than the largest page, `E0532` an atlas's pattern, `E0527`
 /// a model part left with no triangle, `E0534` a JPEG picture that cannot be read (the
 /// file itself, or one inside it or named by it), `E0537` a packed buffer view that does not
 /// unpack, `E0538` a KTX2 picture that cannot be read, `E0539` a KTX2 picture where the game
-/// asks for a plain one and there is none, and `E0526` the rest.
+/// asks for a plain one and there is none, `E0595` a cooked file whose source is not there,
+/// and `E0526` the rest.
 pub fn refusal_code(reason: &str) -> &'static str {
     if reason.starts_with(atlas::TOO_LARGE) {
         "E0530"
@@ -90,10 +93,17 @@ pub fn refusal_code(reason: &str) -> &'static str {
         "E0539"
     } else if reason.contains(KTX2_REFUSED) {
         "E0538"
+    } else if reason.starts_with(NO_SOURCE) {
+        "E0595"
     } else {
         "E0526"
     }
 }
+
+/// How the refusal of a cooked file with no source begins (`E0595`): a game that holds
+/// only what a cook made (`NAME.vsct`, `.vgrd`, `.vmsh`, `.vatl`) plays, and cannot be
+/// cooked again for an export or weighed.
+pub const NO_SOURCE: &str = "it is a cooked file, and the file it was cooked from is not beside it";
 
 /// What every refusal of a KTX2 picture has in it, after "it" or the picture's name
 /// (`E0538`), known here to a program that reads none too.

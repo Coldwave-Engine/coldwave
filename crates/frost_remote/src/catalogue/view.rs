@@ -211,9 +211,24 @@ pub(super) const RENDER_PASSES: Command = Command {
         field("culled", Kind::Texts, "The passes dropped because nothing they write reaches the frame."),
         field("targets", Kind::Records, "One {name, format, size, texture, shares} per target declared: format \"rgba8\" or \"rgba16f\"; size \"frame\", \"frame/N\" or pixels; texture the texture it is drawn into, null when every pass using it was dropped; shares the other targets in the same texture, never alive at once with it."),
         field("textures", Kind::Integer, "How many textures the targets take."),
-        field("pipelines", Kind::Records, "One {draws: \"quads\", \"shapes\", \"meshes\" or \"sky\"} or {effect} per pipeline, with the format it writes: all made when the graph was made ready, none while playing."),
+        field("pipelines", Kind::Records, "One {draws: \"quads\", \"shapes\", \"meshes\", \"sprites\" (a material's, with material) or \"sky\"} or {effect} per pipeline, with the format it writes: all made when the graph was made ready, none while playing."),
     ],
     run: run::render_passes,
+};
+
+pub(super) const RENDER_REFLECTIONS: Command = Command {
+    name: "render.reflections",
+    summary: "Use to trace a 3D game's reflection probes again now, after its scene changed, where its light is kept live.",
+    about: "Traces every reflection probe of the game's baked light ([render.baked] reflections) again whole, in the next frame drawn (a frame.capture, or a frame in a window), from the scene as it stands then: the moving things where they are, its lights as they are. Live light ([render.baked] live) traces a few rows of one probe a step on its own, so a probe it has not come back to yet shows the scene as it was; this brings them all up to date at once. Rendering only: the world, its step and its checksum are untouched, and a game that stands still draws the next frame with them. A game whose light is not kept live has none of what tracing needs, and nothing changes.",
+    trust: Trust::Read,
+    read_only: true,
+    params: &[],
+    result: &[
+        STEP,
+        field("live", Kind::Scalar, "true when the game keeps its light live, so the probes are traced again; false when it does not, and nothing changes."),
+        field("probes", Kind::Integer, "How many reflection probes are traced again: 0 when live is false or the game has none."),
+    ],
+    run: run::render_reflections,
 };
 
 pub(super) const EVENTS_READ: Command = Command {

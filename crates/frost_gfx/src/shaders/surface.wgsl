@@ -12,6 +12,9 @@ struct Corner {
     // The corner's second uv (a model's TEXCOORD_1, else its first, not moved by the
     // thing's own `Mesh.u` and `Mesh.v`).
     @location(8) uv2: vec2<f32>,
+    // Where the corner was in the frame `taa` kept, as its material's `vertex` placed it
+    // then (`MOTION`); else where it is.
+    @location(9) then: vec3<f32>,
 }
 
 // A normal turned by the 3 by 3 part of a placement, whose rows are `a`, `b` and `c`. Where the placement scales every way alike (its columns as long as each other
@@ -59,9 +62,13 @@ fn more() -> array<vec4<f32>, 2> {
     return array<vec4<f32>, 2>(view.materials[MATERIAL * 4u + 2u], view.materials[MATERIAL * 4u + 3u]);
 }
 
+// How many seconds before the step drawn `clock()` reads: 0, but while `mesh_vertex`
+// places a corner where it was in the frame `taa` kept (`MOTION`).
+var<private> ago: f32;
+
 // The seconds of the step drawn: the step's own, so a frame put back, a seek and a replay
 // draw the same picture (`Material` numbers a script writes are the other way to move).
 fn clock() -> f32 {
-    return view.clock.x;
+    return view.clock.x - ago;
 }
 

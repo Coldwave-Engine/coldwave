@@ -9,13 +9,14 @@ use frost_gfx::SpotShadow;
 macro_rules! nothing_shown {
     () => {
         crate::specks::Shown {
-            known: crate::specks::Known {
+            known: crate::flipbook::Known {
                 named: &std::collections::HashMap::new(),
                 pictures: &[],
                 frames: &Default::default(),
                 flipbooks: &std::collections::HashMap::new(),
             },
             painted: &[],
+            clock: 0.0,
         }
     };
 }
@@ -59,7 +60,7 @@ fn specks_follow_every_mesh_including_faded_and_blended_parts() {
         &world,
         &crate::posed::Posing::default(),
         None,
-        (1.0, 180.0),
+        (1.0, 180.0, 3.0),
         (&mesh_of, &|_| None),
         &|_| None,
         &|mesh| mesh == 2,
@@ -68,6 +69,7 @@ fn specks_follow_every_mesh_including_faded_and_blended_parts() {
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
+        (&[], ([0.25, 0.08], 0.0, 0.1)),
         &nothing_shown!(),
     );
     assert_eq!(draws.iter().map(|draw| draw.mesh).collect::<Vec<_>>(), [0, 2, 1, 3, 3]);
@@ -75,7 +77,7 @@ fn specks_follow_every_mesh_including_faded_and_blended_parts() {
     for ((key, slot), draw) in placed[3..].iter().zip(&draws[3..]) {
         assert_eq!((*key, *slot), (u32::MAX, burst.index()));
         assert_eq!(draw.look, MeshDraw::MODEL_S);
-        assert_eq!(draw.emission, [0.0; 4]);
+        assert_eq!(draw.emission, [1.0, 0.0, 0.0, 0.0], "a glow of 1, no core, no halo");
         assert_eq!(draw.tile, None);
     }
 }
@@ -141,7 +143,7 @@ fn a_speck_is_its_emitter_s_model_or_picture_shows_its_cell_and_carries_its_soft
     }];
     let (frames, flipbooks) = (Default::default(), Default::default());
     let known =
-        crate::specks::Known { named: &named, pictures: &pictures, frames: &frames, flipbooks: &flipbooks };
+        crate::flipbook::Known { named: &named, pictures: &pictures, frames: &frames, flipbooks: &flipbooks };
     let size = [0.5f32.to_bits(), 1.0f32.to_bits()];
     let painted = [(0, size, "speck art.png 3f000000 3f800000".to_owned())];
     let (mut placed, mut draws) = (Vec::new(), Vec::new());
@@ -149,7 +151,7 @@ fn a_speck_is_its_emitter_s_model_or_picture_shows_its_cell_and_carries_its_soft
         &world,
         &crate::posed::Posing::default(),
         None,
-        (1.0, 180.0),
+        (1.0, 180.0, 3.0),
         (&mesh_of, &|_| None),
         &|_| None,
         &|_| false,
@@ -158,7 +160,8 @@ fn a_speck_is_its_emitter_s_model_or_picture_shows_its_cell_and_carries_its_soft
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
-        &crate::specks::Shown { known, painted: &painted },
+        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        &crate::specks::Shown { known, painted: &painted, clock: 0.0 },
     );
     let drawn: Vec<_> = draws.iter().map(|draw| (draw.mesh, draw.own, draw.uv)).collect();
     let (trail, ends) = drawn.split_at(drawn.len() - 1);
@@ -179,6 +182,140 @@ fn a_speck_is_its_emitter_s_model_or_picture_shows_its_cell_and_carries_its_soft
     assert!(placed.iter().all(|(key, _)| *key == u32::MAX));
 }
 
+/// A speck's glow, core and shade go in its draw's emission (no speck is lit) and how much
+/// it is eroded where its roughness would be, below 0 for a picture of colour; a burst of
+/// the engine's effect sheet is read as one whatever its emitter sets, and its trail never.
+#[test]
+fn a_speck_carries_its_material_and_how_it_lies_in_its_draw_and_the_effect_sheet_is_read_as_one() {
+    let mut world = World::new();
+    let transform = world.declare(frost_core::Space::Three.transform()).unwrap();
+    let camera = world.declare(camera()).unwrap();
+    let parts =
+        Components::declare(&mut world, camera, frost_gfx::Three::new().expect("a test of 3D has 3D"))
+            .unwrap();
+    let emitter = world.declare(frost_core::emitter_schema()).unwrap();
+    world.declare(frost_core::burst_schema()).unwrap();
+    let look: [&[(&str, Value)]; 4] = [
+        &[("glow", Value::F32(2.0))],
+        &[
+            ("face", Value::Str("ground".to_owned())),
+            ("size", Value::F32(0.5)),
+            ("size_end", Value::F32(0.5)),
+            ("speed", Value::F32(0.0)),
+        ],
+        &[("core", Value::F32(1.0)), ("shade", Value::F32(0.5)), ("erode_end", Value::F32(1.0))],
+        &[
+            ("image", Value::Str("effects".to_owned())),
+            ("trail", Value::F32(0.2)),
+            ("speed", Value::F32(4.0)),
+        ],
+    ];
+    for fields in look {
+        let source = world.spawn();
+        world.insert(source, transform).unwrap();
+        world.insert(source, emitter).unwrap();
+        for (field, value) in fields {
+            world.set(source, emitter, field, value.clone()).unwrap();
+        }
+        frost_core::emit(&mut world, source, 1.0).unwrap();
+    }
+    frost_core::age(&mut world, 0.25).unwrap();
+    let mesh_of = |file: &str| (file == "speck").then_some((3, 1));
+    let (named, pictures, frames, flipbooks) =
+        (Default::default(), Vec::new(), Default::default(), Default::default());
+    let known =
+        crate::flipbook::Known { named: &named, pictures: &pictures, frames: &frames, flipbooks: &flipbooks };
+    let (mut placed, mut draws) = (Vec::new(), Vec::new());
+    parts.build(
+        &world,
+        &crate::posed::Posing::default(),
+        None,
+        (1.0, 180.0, 0.0),
+        (&mesh_of, &|_| None),
+        &|_| None,
+        &|_| false,
+        &|entity| world.place(entity),
+        &[],
+        &crate::tinted::Tinted::default(),
+        (&mut placed, &mut Vec::new(), &mut draws),
+        None,
+        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        &crate::specks::Shown { known, painted: &[], clock: 0.0 },
+    );
+    // One lying on the ground is drawn first, under the rest, and carries how it lies: its
+    // turn's cosine over its size, and its sine.
+    let ground = &draws[0];
+    assert_eq!((ground.own[2], ground.own[3], ground.look[1]), (2.0, 0.0, 2.0), "lying first");
+    // A dark halo covers what is behind it, so the rest are drawn farthest first: each is
+    // found by what it carries.
+    let drawn: Vec<_> = draws[1..].iter().map(|draw| (draw.emission, draw.look[0], draw.own[1])).collect();
+    let count = |want: ([f32; 4], f32, f32)| drawn.iter().filter(|one| **one == want).count();
+    assert_eq!(count(([2.0, 0.0, 0.0, 0.0], -1.0, 1.0)), 1, "glow alone: a picture of colour");
+    assert_eq!(count(([1.0, 1.0, 0.5, 0.0], 0.25, 1.0)), 1, "a quarter of its life, a quarter eroded");
+    assert_eq!(
+        count(([1.0, 0.0, 0.0, 0.0], 0.0, 1.0)),
+        1,
+        "the effect sheet (not made here: the square), read as one"
+    );
+    let trail = count(([1.0, 0.0, 0.0, 0.0], -1.0, 1.0));
+    assert_eq!(trail + 3, drawn.len(), "and its trail, never a sheet: {drawn:?}");
+}
+
+/// An effect sheet's speck covers what is behind it where it is as bright as white, even
+/// one that only adds and has no halo: so specks are drawn farthest first, and the nearer
+/// one, let go first, is not drawn over by the farther.
+#[test]
+fn bright_effect_sheet_specks_are_drawn_farthest_first() {
+    let mut world = World::new();
+    let transform = world.declare(frost_core::Space::Three.transform()).unwrap();
+    let camera = world.declare(camera()).unwrap();
+    let parts =
+        Components::declare(&mut world, camera, frost_gfx::Three::new().expect("a test of 3D has 3D"))
+            .unwrap();
+    let emitter = world.declare(frost_core::emitter_schema()).unwrap();
+    world.declare(frost_core::burst_schema()).unwrap();
+    for (z, glow) in [(-2.0, 2.0), (-8.0, 3.0)] {
+        let source = world.spawn();
+        world.insert(source, transform).unwrap();
+        world.insert(source, emitter).unwrap();
+        world.set(source, transform, "z", Value::F32(z)).unwrap();
+        for (field, value) in [
+            ("image", Value::Str("effects".to_owned())),
+            ("add", Value::F32(1.0)),
+            ("speed", Value::F32(0.0)),
+            ("glow", Value::F32(glow)),
+        ] {
+            world.set(source, emitter, field, value).unwrap();
+        }
+        frost_core::emit(&mut world, source, 1.0).unwrap();
+    }
+    frost_core::age(&mut world, 0.1).unwrap();
+    let mesh_of = |file: &str| (file == "speck").then_some((3, 1));
+    let (named, pictures, frames, flipbooks) =
+        (Default::default(), Vec::new(), Default::default(), Default::default());
+    let known =
+        crate::flipbook::Known { named: &named, pictures: &pictures, frames: &frames, flipbooks: &flipbooks };
+    let (mut placed, mut draws) = (Vec::new(), Vec::new());
+    parts.build(
+        &world,
+        &crate::posed::Posing::default(),
+        None,
+        (1.0, 180.0, 0.0),
+        (&mesh_of, &|_| None),
+        &|_| None,
+        &|_| false,
+        &|entity| world.place(entity),
+        &[],
+        &crate::tinted::Tinted::default(),
+        (&mut placed, &mut Vec::new(), &mut draws),
+        None,
+        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        &crate::specks::Shown { known, painted: &[], clock: 0.0 },
+    );
+    let glows: Vec<f32> = draws.iter().map(|draw| draw.emission[0]).collect();
+    assert_eq!(glows, [3.0, 2.0], "the farther first");
+}
+
 /// A plain square is drawn by the run of the painted square before it, or else after it,
 /// and never by a model's: the order is the same and only the mesh changes.
 #[test]
@@ -196,6 +333,7 @@ fn plain_specks_ride_the_painted_run_beside_them_and_never_a_model_s() {
         dither: 0.0,
         outline: MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     };
     // 3 the plain square, 6 and 7 painted squares, 4 a game's model.
     let mut specks = [
@@ -261,7 +399,7 @@ fn torch_winner_is_lowest_eligible_slot_among_the_lit_lamps() {
             world,
             &crate::posed::Posing::default(),
             None,
-            (1.0, 180.0),
+            (1.0, 180.0, 3.0),
             (&|_| None, &|_| None),
             &|_| None,
             &|_| false,
@@ -270,6 +408,7 @@ fn torch_winner_is_lowest_eligible_slot_among_the_lit_lamps() {
             &crate::tinted::Tinted::default(),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             None,
+            (&[], ([0.25, 0.08], 0.0, 0.1)),
             &nothing_shown!(),
         )
     };
@@ -307,7 +446,7 @@ fn a_frame_lights_the_strongest_then_more_up_to_the_game_s_cap() {
             world,
             &crate::posed::Posing::default(),
             None,
-            (1.0, 180.0),
+            (1.0, 180.0, 3.0),
             (&|_| None, &|_| None),
             &|_| None,
             &|_| false,
@@ -316,6 +455,7 @@ fn a_frame_lights_the_strongest_then_more_up_to_the_game_s_cap() {
             &crate::tinted::Tinted::default(),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             None,
+            (&[], ([0.25, 0.08], 0.0, 0.1)),
             &nothing_shown!(),
         )
     };
@@ -347,6 +487,7 @@ fn torch_keeps_ground_chunks_outside_the_camera_as_casters() {
         dither: 0.0,
         outline: frost_gfx::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     };
     let mut draws = Vec::new();
     ground.draws(base, &view, 360.0, &mut draws);
@@ -441,7 +582,7 @@ fn drawn(things: &[(&str, &[(&str, Value)])]) -> Vec<MeshDraw> {
         &world,
         &crate::posed::Posing::default(),
         None,
-        (1.0, 180.0),
+        (1.0, 180.0, 3.0),
         (&mesh_of, &|_| None),
         &|_| None,
         &|mesh| mesh == 1,
@@ -450,6 +591,7 @@ fn drawn(things: &[(&str, &[(&str, Value)])]) -> Vec<MeshDraw> {
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
+        (&[], ([0.25, 0.08], 0.0, 0.1)),
         &nothing_shown!(),
     );
     // In entity order, whatever order they are drawn in.
@@ -537,7 +679,7 @@ fn an_outline_is_the_thing_s_own_or_the_nearest_thing_s_it_is_under() {
         &world,
         &crate::posed::Posing::default(),
         None,
-        (1.0, 180.0),
+        (1.0, 180.0, 3.0),
         (&mesh_of, &|_| None),
         &|_| None,
         &|_| false,
@@ -546,6 +688,7 @@ fn an_outline_is_the_thing_s_own_or_the_nearest_thing_s_it_is_under() {
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
+        (&[], ([0.25, 0.08], 0.0, 0.1)),
         &nothing_shown!(),
     );
     let mut by_slot: Vec<_> = placed.into_iter().map(|(_, slot)| slot).zip(draws).collect();
@@ -652,5 +795,61 @@ fn a_cascade_keeps_a_point_on_the_same_part_of_its_pixel_however_the_eye_moves_o
                 assert!(off.min(1.0 - off) < 1e-3, "cascade {k}: {a:?} then {b:?}");
             }
         }
+    }
+}
+
+/// A world with a `Wind` draws each speck carried as far as it blew over the speck's age
+/// (`frost_core::Wind::carried`), and nothing of the world moves.
+#[test]
+fn the_wind_carries_specks_where_they_are_drawn_and_nothing_else() {
+    let mut world = World::new();
+    let transform = world.declare(frost_core::Space::Three.transform()).unwrap();
+    let camera = world.declare(camera()).unwrap();
+    let parts =
+        Components::declare(&mut world, camera, frost_gfx::Three::new().expect("a test of 3D has 3D"))
+            .unwrap();
+    let emitter = world.declare(frost_core::emitter_schema()).unwrap();
+    world.declare(frost_core::burst_schema()).unwrap();
+    let source = world.spawn();
+    world.insert(source, transform).unwrap();
+    world.insert(source, emitter).unwrap();
+    frost_core::emit(&mut world, source, 2.0).unwrap();
+    frost_core::age(&mut world, 0.5).unwrap();
+    let mesh_of = |file: &str| (file == "speck").then_some((0, 1));
+    let drawn = |world: &World| {
+        let (mut placed, mut draws) = (Vec::new(), Vec::new());
+        parts.build(
+            world,
+            &crate::posed::Posing::default(),
+            None,
+            (1.0, 180.0, 3.0),
+            (&mesh_of, &|_| None),
+            &|_| None,
+            &|_| false,
+            &|entity| world.place(entity),
+            &[],
+            &crate::tinted::Tinted::default(),
+            (&mut placed, &mut Vec::new(), &mut draws),
+            None,
+            (&[], ([0.25, 0.08], 0.0, 0.1)),
+            &crate::specks::Shown { clock: 3.0, ..nothing_shown!() },
+        );
+        draws.iter().map(|draw| [draw.rows[0][3], draw.rows[1][3], draw.rows[2][3]]).collect::<Vec<_>>()
+    };
+    let still = drawn(&world);
+    let wind = world.component("Wind").expect("declared with the meshes' parts");
+    let air = world.spawn();
+    world.insert(air, wind).unwrap();
+    // Toward -x at 4 metres a second, steady: a speck half a second old is 2 metres along.
+    world.set(air, wind, "turn", Value::F32(90.0)).unwrap();
+    world.set(air, wind, "strength", Value::F32(4.0)).unwrap();
+    world.set(air, wind, "gusts", Value::F32(0.0)).unwrap();
+    let before = world.checksum();
+    let blown = drawn(&world);
+    assert_eq!(world.checksum(), before);
+    assert!(!still.is_empty() && still.len() == blown.len());
+    for (still, blown) in still.iter().zip(&blown) {
+        assert!((blown[0] - (still[0] - 2.0)).abs() < 1e-3, "{still:?} {blown:?}");
+        assert_eq!((blown[1], blown[2]), (still[1], still[2]));
     }
 }

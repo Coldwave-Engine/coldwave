@@ -339,7 +339,7 @@ impl Session {
         read: fn(&Path) -> Result<Vec<u8>, String>,
         place: impl FnOnce(Option<&str>, bool) -> Option<SavePlace>,
     ) -> Result<Self, RemoteError> {
-        let source = Source::Reader(read);
+        let source = Source::host(read, path.parent().unwrap_or(Path::new("")));
         let (id, uses) = asked(path, &source);
         Self::from_source(path, source, place(id.as_deref(), uses), &[], None)
     }
@@ -354,13 +354,16 @@ impl Session {
     /// opened ([`crate::Pack::open`], [`crate::Pack::from_bytes`]): the same loader as a game's own files,
     /// each read from the pack. `path` names the project file, `game.toml`, in the folder
     /// the pack stands for; C# compiled ahead of time is read from that folder on disk.
+    /// `host`, a web page's, reads the files the page fetches while the game plays, which
+    /// are beside the pack and not in it (`later.rs`).
     pub fn from_pack_keeping(
         path: &Path,
-        pack: crate::Pack,
+        (pack, host): (crate::Pack, Option<frost_platform::GameReader>),
         place: impl FnOnce(Option<&str>, bool) -> Option<SavePlace>,
     ) -> Result<Self, RemoteError> {
         let folder = path.parent().unwrap_or(Path::new("")).to_owned();
-        let source = Source::Pack { folder, pack: std::sync::Arc::new(pack) };
+        let source =
+            Source::Pack { folder, pack: std::sync::Arc::new(pack), host, later: Default::default() };
         let (id, uses) = asked(path, &source);
         Self::from_source(path, source, place(id.as_deref(), uses), &[], None)
     }

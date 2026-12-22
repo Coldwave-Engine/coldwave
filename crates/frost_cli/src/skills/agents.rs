@@ -96,21 +96,29 @@ impl Agent {
         (self.server)(&command())
     }
 
-    /// The game's files for this harness: the skills under its folder and its MCP file.
-    pub(crate) fn files(&self) -> Files {
+    /// The game's files for this harness: its MCP file and, under its skills folder, the
+    /// core skill and each other skill `record` holds there. Every skill's name and
+    /// description is listed to the model in every request it makes, so a game starts
+    /// with the one that indexes the rest; each other skill is a page of `frost reference`.
+    pub(crate) fn files(&self, record: &Files) -> Files {
+        let kept = |path: &str| {
+            let folder = format!("{}/{}/", self.skills, path.split('/').next().unwrap_or_default());
+            folder.ends_with("/frost-core/") || record.keys().any(|had| had.starts_with(&folder))
+        };
         let mut files: Files = frost_remote::reference::skills()
             .into_iter()
+            .filter(|(path, _)| kept(path))
             .map(|(path, text)| (format!("{}/{path}", self.skills), text))
             .collect();
         files.insert(self.mcp.into(), self.server());
         files
     }
 
-    /// The harnesses a game's installation record holds skills for, in [`AGENTS`]' order.
+    /// The harnesses a game's installation record holds files for, skills or MCP file, in
+    /// [`AGENTS`]' order: one whose skills were all removed is still set up by its MCP file.
     pub(crate) fn installed(record: &Files) -> Vec<&'static Agent> {
-        AGENTS
-            .iter()
-            .filter(|agent| record.keys().any(|path| path.starts_with(&format!("{}/", agent.skills))))
-            .collect()
+        let holds =
+            |agent: &Agent, path: &str| path == agent.mcp || path.starts_with(&format!("{}/", agent.skills));
+        AGENTS.iter().filter(|agent| record.keys().any(|path| holds(agent, path))).collect()
     }
 }

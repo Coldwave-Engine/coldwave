@@ -86,9 +86,11 @@ pub(super) const SESSION_TOKEN: Command = Command {
     params: &[
         field("tag", Kind::Text, "The editor's own name for the conversation or task this hand is, 1 to 64 characters: one hand and one token per tag."),
         optional("mode", Kind::Text, "\"plan\", \"ask\", \"trial\" or \"free\": the hand's mode from now. Left out: \"free\" for a new hand, as it is for one given before."),
+        optional("copy", Kind::Text, "The copy the asker holds the tag to: a token is given only if the tag's hand is that copy's, else refused (E0473) and none given, in one ask."),
     ],
     result: &[
         field("tag", Kind::Text, "The tag."),
+        field("copy", Kind::Text, "The world the token acts on: the copy its hand is in, null for the game. A tag ever given a copy (copy.make for, copy.give to, kept on disk past the copy and the session) is given that copy's hand, made again in a session started since, or refused (E0473) once the copy was dropped or given to another: never the game."),
         field("hand", Kind::Integer, "The tag's hand, as session.hands numbers it: what session.mode takes."),
         field("mode", Kind::Text, "Its mode now."),
         field("file", Kind::Text, "The join file written: the session's own join file's name with .handN after it, holding {address, token, game, engine, pid, read_only: false, tag, hand}. The token is in the file only."),

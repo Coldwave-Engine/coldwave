@@ -21,7 +21,7 @@
   //   ?gesture=1   for checks: make a key press of the page's own before the game
   //                starts, and wait until the sounds are decoded
   //   ?tape=5,15   for checks, with hold and report: see `tape` below
-  var audio = frost.audio = { state: "locked", decoded: 0, started: [], told: [], buffers: {}, filling: {}, given: [], voices: [], loops: new Map(), cross: null, master: 1, effects: 1, level: 1, mono: false, fade: null, paused: false, wanted: null, music: null };
+  var audio = frost.audio = { here: {}, state: "locked", decoded: 0, started: [], told: [], buffers: {}, filling: {}, given: [], voices: [], loops: new Map(), cross: null, master: 1, effects: 1, level: 1, mono: false, fade: null, paused: false, wanted: null, music: null };
   var sounds = __SOUNDS__;
   var EASE = 0.00103122, FADE = 455 / 48000;
   // When a request takes hold: now, or for a check the time it is given for.
@@ -79,26 +79,38 @@
     if (!Context) { audio.state = "none"; return; }
     wire(new Context());
     audio.state = "decoding";
-    audio.ready = Promise.all(sounds.map(function (name) {
-      return fileOf(name).then(function (file) {
-        // "OggS": the engine's to decode.
-        if (new Uint32Array(file.slice(0, 4))[0] === 0x5367674f) return null;
-        return new Promise(function (done) {
-          // Decoding takes the bytes away, and the engine is handed the same file: a copy.
-          audio.context.decodeAudioData(file.slice(0), function (buffer) {
-            audio.buffers[name] = buffer;
-            audio.decoded += 1;
-            done();
-          }, done);
-        });
-      });
-    })).then(function () {
+    // A file fetched while the game plays is decoded once the engine took it in ("here").
+    var here = sounds.filter(function (name) { return later.indexOf(name) < 0 || audio.here[name]; });
+    audio.ready = Promise.all(here.map(decode)).then(function () {
       audio.state = "ready";
       if (!audio.paused) begin();
       audio.loops.forEach(beginLoop);
     });
   }
   ["keydown", "pointerdown", "touchend"].forEach(function (kind) { window.addEventListener(kind, unlock); });
+  // Decodes the sound `name` with the browser's audio: a WAV file. An Ogg file is the
+  // engine's to decode, and one the page does not have yet is decoded when it arrives.
+  function decode(name) {
+    return fileOf(name).then(function (file) {
+      // "OggS": the engine's to decode.
+      if (!file || new Uint32Array(file.slice(0, 4))[0] === 0x5367674f) return null;
+      return new Promise(function (done) {
+        // Decoding takes the bytes away, and the engine is handed the same file: a copy.
+        audio.context.decodeAudioData(file.slice(0), function (buffer) {
+          audio.buffers[name] = buffer;
+          audio.decoded += 1;
+          done();
+        }, done);
+      });
+    });
+  }
+  // A sound whose file arrived while the game plays (docs/design/web-loading.md): the
+  // music asked for while it was on its way, or a loop of it, starts now it is here.
+  function came() {
+    if (audio.state !== "ready") return;
+    if (!audio.music && !audio.paused) begin();
+    audio.loops.forEach(beginLoop);
+  }
 
   // Starts a sound, from `offset` seconds into it, through a gain of its own into
   // `into`. With a `pan` that is not 0 it is to one side: the left is heard at
@@ -193,6 +205,7 @@
     audio.given.push("given " + name + " " + total + " " + ("0000000" + filling.hash.toString(16)).slice(-8));
     delete audio.filling[name];
     audio.loops.forEach(beginLoop);
+    came();
   };
   // Persistent effects are kept while the browser is locked, including changes.
   function beginLoop(loop) {
@@ -227,6 +240,12 @@
     var part = line.split("\t"), music = audio.music;
     if (part[0] !== "sound") return;
     audio.told.push(line);
+    // A WAV file fetched while the game plays, taken in by the engine: the page's copy is
+    // the file exported, and decoded now (before the first press, by the press).
+    if (part[1] === "here") {
+      audio.here[part[2]] = true;
+      if (audio.context) decode(part[2]).then(came);
+    }
     if (part[1] === "loop") {
       var id = part[2];
       stopLoop(id);

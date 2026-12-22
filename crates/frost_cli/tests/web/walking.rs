@@ -65,7 +65,7 @@ fn the_first_person_template_walks_by_the_keys_on_its_page_with_the_pointer_held
         // Past the splash, and the loader out of the way.
         run(
             &mut tools,
-            "frost.shown.then(() => new Promise(done => setTimeout(done, 2500))).then(() => new Promise(done => { const through = () => !document.getElementById('loader'); if (through()) return done(1); new MutationObserver((_, o) => { if (through()) { o.disconnect(); done(1); } }).observe(document.body, { childList: true, subtree: true }); }))",
+            "frost.shown.then(() => new Promise(done => setTimeout(done, 3500))).then(() => new Promise(done => { const through = () => !document.getElementById('loader'); if (through()) return done(1); new MutationObserver((_, o) => { if (through()) { o.disconnect(); done(1); } }).observe(document.body, { childList: true, subtree: true }); }))",
         );
         let told = |tools: &mut devtools::DevTools| {
             run(tools, "window.told.join('\\n')").as_str().unwrap_or_default().to_owned()

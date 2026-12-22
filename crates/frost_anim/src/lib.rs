@@ -10,6 +10,8 @@
 
 mod ease;
 mod error;
+mod keys;
+mod reach;
 
 use frost_core::{ComponentId, Entity, Handle, Schema, Value, World, WorldError};
 
@@ -18,6 +20,7 @@ pub use ease::EASES;
 /// The words `Tween.loop` holds: once, from the start again for ever, there and back for ever.
 const LOOPS: [&str; 3] = ["", "restart", "pingpong"];
 pub use error::AnimError;
+pub use keys::Keys;
 
 /// Animation as a game's author reads it, in Markdown: the two components, clips in the
 /// project file, the easings. This crate's documentation includes it and `frost reference`
@@ -68,6 +71,10 @@ pub struct Clip {
     pub frames: Vec<String>,
     /// The order it shows them in.
     pub order: Order,
+    /// A clip of keys: the bones it moves and how (`keys.rs`). Such a clip is one frame as
+    /// long as its keys (`count` 1, `fps` one over their seconds) and writes no `Sprite`.
+    /// Empty for a clip of frames.
+    pub keys: Vec<Keys>,
 }
 
 impl Clip {
@@ -78,6 +85,17 @@ impl Clip {
             Order::Forward | Order::Reverse => self.count,
             Order::PingPong if self.looped => (2 * self.count).saturating_sub(2).max(1),
             Order::PingPong => 2 * self.count - 1,
+        }
+    }
+
+    /// How long it plays before it starts again (or ends), in seconds at speed 1: what a
+    /// state's `done` waits for (`frost_core::act`).
+    pub fn seconds(&self) -> f32 {
+        // A clip of keys lasts until its last key, as it is written: its rate, one over
+        // that, gives it back rounded, a little short of the last key.
+        match self.keys.iter().map(Keys::seconds).reduce(f32::max) {
+            Some(last) => last,
+            None => self.shown() as f32 / self.fps,
         }
     }
 
@@ -99,6 +117,11 @@ impl Clip {
 }
 
 const DECLARED: &str = "Animator::new declared this field";
+
+/// The rounds a looped clip's time is taken back by one at a time in a step: far more than a
+/// game gives (a clip started 30 seconds into a round of a fifth of one takes 150), so every
+/// recorded game keeps its times; past them, by the remainder.
+const ROUNDS: u32 = 1 << 16;
 
 /// What one playing clip does this step, worked out before anything is written.
 struct Shown {
@@ -184,10 +207,12 @@ pub struct Animator {
     moved: Vec<Moved>,
     tweens: Vec<Entity>,
     resolved: Resolved,
+    /// The bones' turns a step's `Reach`es work out (`reach.rs`).
+    reached: Vec<(Entity, f32)>,
 }
 
 impl Animator {
-    /// Declares `Clip` and `Tween` on `world` and keeps the game's clips.
+    /// Declares `Clip`, `Tween` and `Reach` on `world` and keeps the game's clips.
     pub fn new(world: &mut World, clips: Vec<Clip>) -> Result<Self, WorldError> {
         let clip = world.declare(
             Schema::new("Clip")
@@ -212,6 +237,7 @@ impl Animator {
                 .words("loop", &LOOPS)
                 .field("done", Value::Str(String::new())),
         )?;
+        world.declare(reach::schema())?;
         Ok(Self {
             clips,
             clip,
@@ -221,6 +247,7 @@ impl Animator {
             moved: Vec::new(),
             tweens: Vec::new(),
             resolved: Resolved::default(),
+            reached: Vec::new(),
         })
     }
 
@@ -249,13 +276,14 @@ impl Animator {
     }
 
     /// One fixed step of `dt` seconds: every playing clip moves on and shows its frame,
-    /// then every tween writes its field. Entities are taken in the order the world
+    /// every `Reach` turns its arm toward its target, then every tween writes its field. Entities are taken in the order the world
     /// keeps them, so the same world steps the same way everywhere. Events sent here
     /// are kept for the scripts of the next step ([`World::keep_events`]).
     pub fn step(&mut self, world: &mut World, dt: f32) -> Result<(), AnimError> {
         world.keep_events();
         self.fired.clear();
         self.play(world, dt)?;
+        reach::step(world, &mut self.reached);
         self.tween(world, dt)?;
         for (entity, name, value) in self.fired.drain(..) {
             let id = world.declare_event(&name);
@@ -276,6 +304,14 @@ impl Animator {
         {
             return Err(self.no_clip(world, entity, name));
         }
+        // Every bone a clip of keys moves, for each thing playing one.
+        for (entity, name) in world.entities(self.clip).zip(names) {
+            let Some(clip) = self.find(name).map(|at| &self.clips[at]) else { continue };
+            for track in &clip.keys {
+                keys::aim(world, entity, &clip.name, track)?;
+            }
+        }
+        reach::check(world)?;
         let text = |field| world.column_str(self.tween, field).expect(DECLARED);
         let (components, fields, eases) = (text("component"), text("field"), text("ease"));
         let dones = text("done");
@@ -324,8 +360,8 @@ impl Animator {
             };
             let clip = &self.clips[at];
             let shown = clip.shown();
-            let (before, length) = (times[row], shown as f32 / clip.fps);
-            let mut time = before + dt * speeds[row].max(0.0);
+            let (before, length) = (times.at(row), clip.seconds());
+            let mut time = before + dt * speeds.at(row).max(0.0);
             // The frames that come up in this step: those whose start lies in it. The
             // first frame comes up in the step a clip starts.
             let first = if before == 0.0 { 0 } else { (before * clip.fps) as u32 + 1 };
@@ -341,9 +377,17 @@ impl Animator {
                 }
             }
             if clip.looped {
-                // Kept small, so that an hour in it is as exact as its first second.
-                while time >= 2.0 * length {
+                // Kept small, so that an hour in it is as exact as its first second. A round
+                // too short for a step to take away (a clip of keys a moment long, a speed past
+                // sense) is found by the remainder: the loop never stands still.
+                for _ in 0..ROUNDS {
+                    if time < 2.0 * length || time - length == time {
+                        break;
+                    }
                     time -= length;
+                }
+                if time >= 2.0 * length {
+                    time = length + time % length;
                 }
             } else if time >= length {
                 if before < length && !clip.end.is_empty() {
@@ -359,6 +403,13 @@ impl Animator {
             let clip = &self.clips[shown.clip];
             write(world, shown.entity, self.clip, "time", Value::F32(shown.time));
             write(world, shown.entity, self.clip, "frame", Value::I32(shown.frame as i32));
+            if !clip.keys.is_empty() {
+                // A clip of keys goes round as a clip of frames does: its time in this round.
+                let seconds = clip.seconds();
+                let time = if clip.looped { shown.time % seconds } else { shown.time.min(seconds) };
+                keys::pose(world, shown.entity, &clip.name, &clip.keys, time);
+                continue;
+            }
             let Some(sprite) = sprite.filter(|sprite| world.has(shown.entity, *sprite)) else { continue };
             let part = match clip.frames.get(shown.frame as usize) {
                 // A frame of an atlas, by name, whole.
@@ -487,15 +538,15 @@ fn moves(
                 world,
                 tween,
                 dt,
-                (slots[row], generations[row]),
-                times[row],
-                lasts[row],
+                (slots.at(row), generations.at(row)),
+                times.at(row),
+                lasts.at(row),
                 says & AGAIN != 0,
             ));
             continue;
         }
-        let target = world.entity_at(slots[row] as u32);
-        let Some(target) = target.filter(|target| target.generation() == generations[row] as u32) else {
+        let target = world.entity_at(slots.at(row) as u32);
+        let Some(target) = target.filter(|target| target.generation() == generations.at(row) as u32) else {
             moved.push(Moved::gone(tween));
             continue;
         };
@@ -505,14 +556,14 @@ fn moves(
             Some(field) => field,
             None => number_field(world, &text("component")[row], &text("field")[row])?,
         };
-        let time = times[row] + dt;
-        let over = time >= lasts[row];
-        let along = if over { 1.0 } else { time / lasts[row] };
+        let time = times.at(row) + dt;
+        let over = time >= lasts.at(row);
+        let along = if over { 1.0 } else { time / lasts.at(row) };
         let which =
             resolved.eases[row].ok_or_else(|| AnimError::NoEase { ease: text("ease")[row].clone() })?;
         let eased = ease::at(which, along);
         // The end is the end exactly, whatever the easing's last bit says.
-        let now = if over { tos[row] } else { froms[row] + (tos[row] - froms[row]) * eased };
+        let now = if over { tos.at(row) } else { froms.at(row) + (tos.at(row) - froms.at(row)) * eased };
         let again = over && says & AGAIN != 0;
         moved.push(Moved {
             tween,
@@ -520,7 +571,7 @@ fn moves(
             // A target that has lost the component is left alone, and the tween waits.
             field: world.has(target, field.component()).then_some((field, kind)),
             now,
-            time: if again { time - lasts[row].max(dt) } else { time },
+            time: if again { time - lasts.at(row).max(dt) } else { time },
             over: over && !again,
             turn: again && says & PINGPONG != 0,
             done: says & DONE != 0,
@@ -580,6 +631,24 @@ fn number_field(
         Value::Bool(_) | Value::Str(_) => return Err(missing("which is not a number")),
     };
     Ok((world.field(kind, field).expect("found just above"), field_type))
+}
+
+/// The text field a clip's keys of text name, refused when it is not there or holds no text.
+fn text_field(
+    world: &World,
+    component: &str,
+    field: &str,
+) -> Result<(Handle, frost_core::FieldType), AnimError> {
+    let missing =
+        |problem| AnimError::NoField { component: component.to_owned(), field: field.to_owned(), problem };
+    let kind = world.component(component).ok_or_else(|| missing("and no component has that name"))?;
+    let named = world.schema(kind).fields().iter().find(|named| named.name == field);
+    match named.ok_or_else(|| missing("and the component has no such field"))?.default {
+        Value::Str(_) => {
+            Ok((world.field(kind, field).expect("found just above"), frost_core::FieldType::Str))
+        }
+        _ => Err(missing("which is not a text, and the keys are texts")),
+    }
 }
 
 /// Writes a resolved field, and only when the value is another.

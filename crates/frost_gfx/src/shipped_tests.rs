@@ -74,8 +74,8 @@ const MESH_WRITTEN: &[(&str, &str)] = &[
     ("screen", include_str!("shaders/screen.wgsl")),
 ];
 
-/// The engine's effects as written, in `BUILT_IN`'s order.
-const EFFECTS_WRITTEN: [(&str, &str); 11] = [
+/// The engine's effects as written, in `BUILT_IN`'s order, then `taa_keep`.
+const EFFECTS_WRITTEN: [(&str, &str); 13] = [
     ("copy", include_str!("effects/copy.wgsl")),
     ("bright", include_str!("effects/bright.wgsl")),
     ("blur", include_str!("effects/blur.wgsl")),
@@ -87,6 +87,9 @@ const EFFECTS_WRITTEN: [(&str, &str); 11] = [
     ("resample", include_str!("effects/resample.wgsl")),
     ("glass_down", include_str!("effects/glass_down.wgsl")),
     ("glass_up", include_str!("effects/glass_up.wgsl")),
+    ("taa", include_str!("effects/taa.wgsl")),
+    // Not one a graph names: the runner's own, after `taa` (`run/steady.rs`).
+    ("taa_keep", include_str!("effects/taa_keep.wgsl")),
 ];
 
 #[cfg(feature = "3d")]
@@ -97,10 +100,13 @@ fn every_text_the_program_carries_is_its_files_stripped() {
         assert_eq!(*carried, stripped(written), "{name}");
     }
     assert_eq!(stage::MESH_MODULES.len(), MESH_WRITTEN.len());
-    for ((name, carried), (written_name, written)) in BUILT_IN.iter().zip(EFFECTS_WRITTEN) {
+    for ((name, carried), (written_name, written)) in
+        BUILT_IN.iter().chain([&stage::KEEP]).zip(EFFECTS_WRITTEN)
+    {
         assert_eq!(name, &written_name);
         assert_eq!(*carried, stripped(written), "{name}");
     }
+    assert_eq!(BUILT_IN.len() + 1, EFFECTS_WRITTEN.len());
     #[cfg(all(feature = "pixel", feature = "masks"))]
     assert_eq!(
         crate::QUADS,
@@ -118,6 +124,8 @@ fn every_text_the_program_carries_is_its_files_stripped() {
     assert_eq!(stage::BAKED_READER, stripped(include_str!("shaders/baked.wgsl")));
     #[cfg(feature = "mirror")]
     assert_eq!(stage::MIRROR_READER, stripped(include_str!("shaders/mirror.wgsl")));
+    #[cfg(feature = "mirror")]
+    assert_eq!(stage::SSR_READER, stripped(include_str!("shaders/ssr.wgsl")));
 }
 
 /// The proof: every module the engine compiles, made from the files as written and as
@@ -184,6 +192,7 @@ fn every_module_the_engine_makes_is_the_same_module_carried_as_written() {
             many: true,
             outline: true,
             after: true,
+            motion: true,
             baked: true,
             ..Default::default()
         };

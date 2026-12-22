@@ -1,0 +1,27 @@
+# The yard of the relight room (art/make.py), seen from beside the orange wall, looking
+# back at the house through its open door. The physical sky is the only sun.
+
+[camera]
+Transform = { x = 3.2, y = 1.7, z = 9.4, turn = { y = 18, x = -4 } }
+Camera = { fov = 60, far = 100000 }
+
+[sky]
+Sky = { model = "physical", time = 18, turn = 100, shadows = true, reach = 40 }
+
+[room]
+Transform = {}
+Mesh = { file = "art/room.gltf" }
+
+[door]
+Transform = { x = -0.6, y = 0, z = 4.15, qy = -0.766, qw = 0.643 }
+Mesh = { file = "art/door.gltf" }
+
+[ball]
+Transform = { x = 1.6, y = 0.5, z = 6.5 }
+Mesh = { file = "sphere", metallic = 1, roughness = 0.08 }
+
+[lamp]
+Transform = { x = 0.0, y = 2.2, z = 1.5, sx = 0.12, sy = 0.12, sz = 0.12 }
+Mesh = { file = "sphere" }
+Emission = { color = 0xffd8a0, strength = 4 }
+Light = { kind = "point", color = 0xffc890, energy = 2.4, range = 7 }

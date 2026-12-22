@@ -25,7 +25,8 @@ pub(crate) fn lit(quad: &Quad) -> u32 {
 /// added).
 #[inline]
 pub(crate) fn word(quad: &Quad, instance: &mut [u8; INSTANCE_BYTES]) {
-    if let Some(lights) = quad.lights {
+    // A material's quad is drawn unlit, and keeps how much it is added.
+    if let Some(lights) = quad.lights.filter(|_| quad.material == 0) {
         instance[40..44].copy_from_slice(&lights.to_le_bytes());
     }
 }

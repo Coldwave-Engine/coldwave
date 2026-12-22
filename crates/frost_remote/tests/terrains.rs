@@ -16,9 +16,14 @@ use serde_json::{json, Value};
 const MEADOW: &str = "../../fixtures/terrain/art/meadow.png";
 
 fn session(terrains: &str, rows: &str, legend: &str, tile: u32) -> Result<Session, String> {
+    spelled(terrains, "meadow.png", (rows, legend, tile))
+}
+
+/// [`session`] with the map's picture spelled `image`.
+fn spelled(terrains: &str, image: &str, (rows, legend, tile): (&str, &str, u32)) -> Result<Session, String> {
     let project = format!("scene = \"s.toml\"\n\n{terrains}");
     let scene = format!(
-        "[map]\nTransform = {{ x = 0, y = 0 }}\n\n[map.Tilemap]\nimage = \"meadow.png\"\ntile = {tile}\nlegend = \"{legend}\"\nrows = \"\"\"\n{rows}\n\"\"\"\n"
+        "[map]\nTransform = {{ x = 0, y = 0 }}\n\n[map.Tilemap]\nimage = \"{image}\"\ntile = {tile}\nlegend = \"{legend}\"\nrows = \"\"\"\n{rows}\n\"\"\"\n"
     );
     let picture = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(MEADOW)).unwrap();
     let files = vec![
@@ -53,6 +58,18 @@ fn an_arrangement_no_key_has_is_named_with_its_place_and_what_is_drawn_meanwhile
         "W1206 s.toml: `map` has terrain `g` of the terrain set of meadow.png with no tile for the neighbours .../.gg/... (first at column 1, line 1 of its rows from 0 at the top; 1 in all): it draws the tile at column 0, row 0 of the picture meanwhile. Draw a tile for it and add its key, `.../.gg/...`, to the set's `keys`, or change the map."
     );
     assert!(said[1].contains("neighbours .../gg./..."), "{said:?}");
+}
+
+#[test]
+fn a_map_that_spells_the_set_s_picture_otherwise_draws_and_is_checked_by_the_set() {
+    // The set is drawn on `meadow.png`; the map names `./meadow.png`, the same file.
+    let game = spelled(TWO, "./meadow.png", ("....\n.gg.\n....", "", 16)).expect("the game loads");
+    let said: Vec<String> = game.problems().into_iter().map(|problem| problem.message).collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(
+        said[0].starts_with("W1206 s.toml: `map` has terrain `g` of the terrain set of ./meadow.png"),
+        "{said:?}"
+    );
 }
 
 #[test]
@@ -169,4 +186,34 @@ fn every_way_the_world_is_replaced_draws_the_tiles_a_fresh_game_draws() {
     at(&mut server, 120, "a script swapped");
     call(&mut server, "game.reset", json!({}));
     at(&mut server, 0, "the game loaded again");
+}
+
+/// What a terrain brush reads: `game.info` lists the sets with their terrains, and
+/// `frame.at` says which terrain a map's cell under a pixel draws, none for a legend's tile.
+#[test]
+fn game_info_lists_the_sets_and_frame_at_says_the_terrain_under_a_pixel() {
+    let mut server = fixture();
+    let info = call(&mut server, "game.info", json!({}));
+    assert_eq!(
+        info["result"]["terrains"],
+        json!([
+            {"name": "meadow", "image": "art/meadow.png", "match": "both", "terrains": "g"},
+            {"name": "shore", "image": "art/shore.png", "match": "corners", "terrains": "sw"},
+        ])
+    );
+    // Every map cell under a grid of pixels, by the terrain frame.at says it draws.
+    let mut seen = std::collections::BTreeMap::new();
+    for y in (8..192).step_by(16) {
+        for x in (8..320).step_by(16) {
+            let answer = call(&mut server, "frame.at", json!({"x": x, "y": y}));
+            for hit in answer["result"]["hits"].as_array().into_iter().flatten() {
+                if !hit["tile"].is_null() {
+                    *seen.entry(hit["tile"]["terrain"].to_string()).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    for terrain in ["\"g\"", "\"s\"", "\"w\"", "null"] {
+        assert!(seen.contains_key(terrain), "{terrain} under no pixel: {seen:?}");
+    }
 }

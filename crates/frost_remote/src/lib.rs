@@ -686,6 +686,8 @@ mod edits;
 mod error;
 #[cfg(feature = "protocol")]
 mod events;
+#[cfg(all(feature = "protocol", feature = "render"))]
+pub mod film;
 #[cfg(feature = "protocol")]
 mod flame;
 mod game;
@@ -703,6 +705,7 @@ mod intel;
 mod kept;
 #[cfg(feature = "protocol")]
 mod keyframes;
+mod later;
 #[cfg(feature = "protocol")]
 mod mcp;
 #[cfg(feature = "net")]
@@ -821,6 +824,12 @@ pub use error::{AtlasError, RemoteError};
 /// The sealed pack an export writes (`frost_assets::pack`): what a player opens and checks,
 /// then loads with [`Session::from_pack_keeping`].
 pub use frost_assets::pack::{Pack, PackError, NAME as PACK};
+/// The file beside an exported game's project that says which of its files a web page
+/// fetches while it plays (`later.rs`).
+pub use later::FILE as LATER;
+/// The size, deflated, at or under which a file a web export ships is fetched first.
+#[cfg(feature = "protocol")]
+pub use later::SMALL;
 #[cfg(feature = "protocol")]
 pub use mcp::{answer as mcp_answer, Tools as McpTools, REVISION as MCP_REVISION};
 pub use play::{Control, ControlKind, Play};
@@ -869,6 +878,8 @@ pub use parts::meshes::model_pictures_decoded;
 pub use parts::{scene_scale, SCENE_SCALES};
 #[cfg(all(feature = "protocol", feature = "render"))]
 pub use picture::{smaller_png, text_of, with_text, SET};
+#[cfg(feature = "protocol")]
+pub use prove_shots::evidence as proof_evidence;
 #[cfg(feature = "protocol")]
 pub use record::Record;
 pub use reloads::{Changed, Reload};

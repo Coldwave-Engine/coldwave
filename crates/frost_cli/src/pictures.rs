@@ -87,11 +87,12 @@ mod tests {
         assert!(pictures.iter().filter(|picture| picture.in_blocks()).count() >= 2, "{pictures:?}");
         let sum = Pictured::of(pictures);
         assert!(sum.gpu_bytes < sum.gpu_bytes_plain, "{sum:?}");
-        // A sprite's KTX2 picture is read as RGBA: the reader is needed, and nothing is in blocks.
+        // A sprite's KTX2 picture is held as its blocks: the reader is needed, and a quarter
+        // of its pixels' memory.
         let sprite = Session::load(&game.with_file_name("sprite.toml")).unwrap();
         assert!(sprite.basis());
         let sum = Pictured::of(sprite.pictures());
-        assert_eq!((sum.count, sum.in_blocks, sum.gpu_bytes), (1, 0, sum.gpu_bytes_plain));
+        assert_eq!((sum.count, sum.in_blocks, sum.gpu_bytes), (1, 1, sum.gpu_bytes_plain / 4));
     }
 
     /// A copy of fixtures/packed whose project files end in `more`, to load another way.

@@ -199,6 +199,15 @@ impl Hands {
         Some(self.list.get((hand as usize).checked_sub(1)?)?.mode)
     }
 
+    /// Hand `hand`, known by its tag until it says who it is, goes by `who` (the name its copy
+    /// kept for it from an earlier session).
+    pub(crate) fn known_as(&mut self, hand: u32, who: &str) {
+        let Some(hand) = (hand as usize).checked_sub(1).and_then(|at| self.list.get_mut(at)) else { return };
+        if hand.tag.as_deref() == Some(hand.who.as_str()) {
+            who.clone_into(&mut hand.who);
+        }
+    }
+
     /// The hand given a token of its own for `tag` (`session.token`, `copy.make {for}`).
     pub(crate) fn tagged(&self, tag: &str) -> Option<u32> {
         let at = self.list.iter().position(|hand| hand.own_token && hand.tag.as_deref() == Some(tag))?;
@@ -470,6 +479,7 @@ pub(crate) fn hello(session: &mut Session, args: &Args) -> Result<Value, RemoteE
     let mode = mode.or((held && !reading).then_some("plan"));
     let step = session.steps();
     let hand = session.hands.say(who, agent, model, tag, mode, step);
+    crate::copies::said_who(session, hand, who);
     // The mode it acts in on this connection.
     let mode = if session.hands.planning() { Some("plan") } else { session.hands.mode(hand) };
     Ok(json!({"hand": hand, "who": who, "kind": if agent { "agent" } else { "person" }, "mode": mode}))
@@ -509,9 +519,18 @@ pub(crate) fn token(session: &mut Session, args: &Args) -> Result<Value, RemoteE
         )));
     }
     let mode = mode_said(args, "session.token")?;
-    let (number, file) = give(session, tag, mode, "session.token")?;
+    // A tag given a copy works in that copy or nowhere, whichever session of the game it asks;
+    // the answer says which world the token acts on (`copy`, null for the game).
+    let held = Some(args.text("copy")).filter(|copy| !copy.is_empty());
+    let (number, file, copy) = match crate::copies::token_for(session, tag, held, mode)? {
+        Some((number, file, copy)) => (number, file, Some(copy)),
+        None => {
+            let (number, file) = give(session, tag, mode, "session.token")?;
+            (number, file, None)
+        }
+    };
     let mode = session.hands.mode(number);
-    Ok(json!({"tag": tag, "hand": number, "mode": mode, "file": file}))
+    Ok(json!({"tag": tag, "hand": number, "mode": mode, "file": file, "copy": copy}))
 }
 
 /// The mode a command's `mode` names: `None` when it was left out, refused when it is

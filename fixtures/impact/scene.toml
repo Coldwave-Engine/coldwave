@@ -1,0 +1,38 @@
+# Uneven stone: a floor, a low step and a slab tilted into it. Where the strikes land,
+# three emitters, each one preset with what is written beside it; the script lets them go.
+
+[camera]
+Transform = { y = 2.2, z = 4.2, turn = { x = -24 } }
+Camera = { fov = 45 }
+Shake = { most = 1.5, recover = 1.6, seed = 7 }
+
+[air]
+Light = { kind = "ambient", color = 0xa8a6a2, energy = 0.4 }
+
+[sun]
+Transform = { turn = { y = -35, x = -55 } }
+Light = { kind = "sun", color = 0xfff4e6, energy = 0.9 }
+
+[floor]
+Transform = { sx = 12, sz = 10 }
+Mesh = { file = "plane", tint = 0xc9c2b6 }
+
+[step]
+Transform = { x = 0.45, y = 0.08, z = 0.13, sx = 1.2, sy = 0.16, sz = 2.4 }
+Mesh = { file = "box", tint = 0xbdb5a8 }
+
+[slab]
+Transform = { x = -0.7, y = 0.02, z = 0.5, sx = 0.9, sy = 0.1, sz = 0.9, turn = { z = 6, x = -4 } }
+Mesh = { file = "box", tint = 0xb3ab9e }
+
+[flash]
+Transform = { y = 0.5 }
+Emitter = { preset = "impact", seed = 1 }
+
+[scorch]
+Transform = { y = 0.05 }
+Emitter = { preset = "scorch", seed = 2 }
+
+[sparks]
+Transform = { y = 0.25 }
+Emitter = { preset = "sparks", spread = 70, seed = 3 }

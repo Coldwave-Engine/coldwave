@@ -35,6 +35,11 @@ pub struct Raster {
     /// Only in a program with baked light.
     #[cfg(feature = "baked")]
     pub baked: bool,
+    /// Screen-space reflections (`[render] ssr`, `ssr.rs`): the lit meshes trace what they
+    /// reflect in the picture `taa` kept, which the graph must have. Only in a program with
+    /// reflections (the `mirror` feature).
+    #[cfg(feature = "mirror")]
+    pub ssr: bool,
 }
 impl Default for Raster {
     fn default() -> Self {
@@ -53,6 +58,8 @@ impl Default for Raster {
             lit: false,
             #[cfg(feature = "baked")]
             baked: false,
+            #[cfg(feature = "mirror")]
+            ssr: false,
         }
     }
 }
@@ -90,6 +97,16 @@ pub(crate) struct Mode {
     /// The hull drawn again after its thing (`AFTER` in `outline.wgsl`): it writes the depth
     /// where the line is, and its colour only where its own surface is not hidden.
     pub after: bool,
+    /// A distance pass's for `taa` (`steady.rs`): it writes each surface's motion as a
+    /// second target too (`MOTION` and `shaders/motion.wgsl`).
+    pub motion: bool,
+    /// And its material's functions read the clock: each corner is placed again at the kept
+    /// frame's (`MOTION`). One whose don't moves only with the camera, and is placed once.
+    pub clocked: bool,
+    /// A meshes pass's whose picture `taa` steadies: its see-through twins (`over`) and its
+    /// specks take what they cover from the target's alpha, the mask by which `taa` gives
+    /// the new frame more of a pixel (`steady.rs`). Its other pipelines are as they were.
+    pub marks: bool,
     /// The depth reset before a view model (`run/views.rs`, `shaders/reset.wgsl`): one
     /// triangle over the target at the far depth, compared with nothing, writing no
     /// colour; of a lit meshes pipeline's format and samples.
@@ -116,6 +133,9 @@ impl Default for Mode {
             side: 0,
             outline: false,
             after: false,
+            motion: false,
+            clocked: false,
+            marks: false,
             reset: false,
             #[cfg(feature = "baked")]
             baked: false,
@@ -133,6 +153,10 @@ pub(crate) fn check(graph: &Graph) -> Result<(), GraphError> {
     let bad = |pass: &str, what: &str| GraphError::NotDrawn { pass: pass.to_owned(), what: what.to_owned() };
     if ![1, 4].contains(&graph.raster.samples) {
         return Err(bad("render.msaa", "must be 1 or 4"));
+    }
+    #[cfg(feature = "mirror")]
+    if graph.raster.ssr && !graph.passes.iter().any(|pass| crate::steady::steadies(&pass.work)) {
+        return Err(bad("render.ssr", "traces reflections in what `taa` kept; add `[render] taa = {}`"));
     }
     if graph.raster.samples == 1 {
         return Ok(());
@@ -169,7 +193,8 @@ impl crate::graph::PipelineKind {
             | crate::graph::PipelineKind::Shapes(format)
             | crate::graph::PipelineKind::Mixed(format)
             | crate::graph::PipelineKind::Sky(format)
-            | crate::graph::PipelineKind::Ring(format) => format,
+            | crate::graph::PipelineKind::Ring(format)
+            | crate::graph::PipelineKind::Sprite(format, _) => format,
             #[cfg(feature = "pixel")]
             crate::graph::PipelineKind::Pixel(format) => format,
             #[cfg(feature = "masks")]

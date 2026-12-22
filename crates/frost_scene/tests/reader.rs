@@ -52,11 +52,13 @@ fn world(taken: bool) -> World {
         .field("qz", Value::F32(0.0))
         .field("qw", Value::F32(1.0));
     world.declare(transform).unwrap();
-    let sprite = world
-        .declare(
-            Schema::new("Sprite").field("image", Value::Str(String::new())).field("layer", Value::I32(0)),
-        )
-        .unwrap();
+    // A preset, `look`, which sorts after the fields it gives and is written before them.
+    let sprite = Schema::new("Sprite")
+        .field("image", Value::Str(String::new()))
+        .field("layer", Value::I32(0))
+        .field("look", Value::Str(String::new()))
+        .presets("look", DIM, &["dim"]);
+    let sprite = world.declare(sprite).unwrap();
     world.name_values(sprite, "layer", &[("back".to_owned(), 0), ("actors".to_owned(), 3)]);
     let wide = Schema::new("Wide")
         .field("n", Value::U32(0))
@@ -86,6 +88,8 @@ fn world(taken: bool) -> World {
     world
 }
 
+const DIM: frost_core::Presets =
+    &[("dim", &[("image", frost_core::Given::Text("dim.png")), ("layer", frost_core::Given::Whole(3))])];
 const KEYS: [&str; 9] = ["-", "_", "0", "9", "A", "Z", "a", "z", "a-"];
 const PARTS: [&str; 6] = ["Transform", "Sprite", "Wide", "Keys", "Empty", "a-B_9"];
 
@@ -341,6 +345,9 @@ fn value(draw: &mut Draw, part: &str, field: &str, odd: bool) -> String {
         }
         .to_owned(),
         ("Sprite", "image") => string(draw, how),
+        ("Sprite", "look") => {
+            draw.one(if odd { &["\"dim\"", "\"\"", "\"nope\""] } else { &["\"dim\"", "\"\""] }).to_owned()
+        }
         ("Wide", "b") => if how == Odd::Any {
             draw.one(&["True", "tru", "false2", "1"])
         } else {
@@ -355,7 +362,7 @@ fn value(draw: &mut Draw, part: &str, field: &str, odd: bool) -> String {
 fn fields_of(part: &str) -> &'static [&'static str] {
     match part {
         "Transform" => &["x", "y", "turn", "qw"],
-        "Sprite" => &["image", "layer"],
+        "Sprite" => &["image", "layer", "look"],
         "Wide" => &["n", "d", "b", "i"],
         "Keys" => &KEYS,
         _ => &[],

@@ -5,7 +5,7 @@
 //! composed places, `placed.rs`), with `frost_core`'s matrices, so the list is the same bits on every
 //! machine and in the browser.
 
-use frost_core::{ComponentId, Entity, Place, Schema, Value, World, WorldError};
+use frost_core::{ComponentId, Entity, Place, Rows, Schema, Value, World, WorldError};
 use frost_gfx::{Camera, Color, Gfx, GfxError, MeshData, MeshDraw, View3};
 
 /// The 3D components a 3D game has: its `Camera` (declared with the 3D fields),
@@ -19,6 +19,11 @@ pub(crate) struct Components {
     pub(crate) sky: ComponentId,
     fog: ComponentId,
     pub(crate) ground: ComponentId,
+    /// `Scatter`, and the scatters kept by file (`scatter.rs`).
+    pub(crate) scatter: ComponentId,
+    pub(crate) strewn: Vec<(String, crate::scatter::Strewn)>,
+    /// `Grass`, and the grass models made (`grounds/grass.rs`).
+    pub(crate) grass: crate::grounds::grass::Grown,
     emission: ComponentId,
     outline: ComponentId,
     /// Whether the last list built had a thing with an `Outline`.
@@ -34,10 +39,10 @@ pub(crate) struct Components {
     /// [`frost_gfx::MOST_LIGHTS`] unless the game asks fewer.
     #[cfg(feature = "3d")]
     lights: usize,
-    /// The game's baked light (`Renderer::set_baked`), read in place of the light that is
-    /// everywhere.
+    /// The game's baked light (`Renderer::set_baked`, `set_live`), read in place of the
+    /// light that is everywhere.
     #[cfg(feature = "baked")]
-    pub(crate) baked: Option<std::sync::Arc<frost_gfx::Baked>>,
+    pub(crate) baked: crate::bake::Light,
     /// Held only by a program that draws 3D: without it none of this is made, and nothing
     /// reached only through it is in the program ([`frost_gfx::Three`]).
     _three: frost_gfx::Three,
@@ -45,8 +50,7 @@ pub(crate) struct Components {
 
 /// The fields of `Material` that hold its numbers: the first eight handed to its functions
 /// (`p`), the next eight read by `more()`.
-const NUMBERS: [&str; 16] =
-    ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15"];
+use crate::sprites::NUMBERS;
 
 pub(crate) const DECLARED: &str = "meshes::Components declared this field with this type";
 
@@ -119,6 +123,10 @@ pub struct Eye {
     /// its top, in world units, in place of `fov`. With no far plane it sees
     /// 10,000 units past its near one.
     pub ortho: Option<f32>,
+    /// How far the picture is moved aside, in clip space across and up: a part of a pixel,
+    /// as `frost_gfx::steady::jitter` places it, for a film's moments (`frost film`). Every
+    /// point lands that far aside, near or far. `[0.0, 0.0]`: not moved.
+    pub shift: [f32; 2],
 }
 
 use lens::flat_lens;
@@ -204,44 +212,16 @@ impl Components {
                 .added("u")
                 .added("v"),
         )?;
-        let numbers = NUMBERS.iter().enumerate().fold(
-            Schema::new("Material").field("of", Value::Str(String::new())),
-            |schema, (at, name)| {
-                // The second eight came later: left out of the checksum at their default.
-                let schema = schema.field(*name, Value::F32(0.0));
-                if at >= 8 {
-                    schema.added(name)
-                } else {
-                    schema
-                }
-            },
-        );
-        let material = world.declare(numbers)?;
-        let light = world.declare(
-            Schema::new("Light")
-                .field("kind", Value::Str("point".to_owned()))
-                .words("kind", &["point", "spot", "sun", "ambient"])
-                .color("color", 0xffffff)
-                .field("energy", Value::F32(1.0))
-                .field("range", Value::F32(10.0))
-                .field("inner", Value::F32(20.0))
-                .field("outer", Value::F32(30.0))
-                .field("shadows", Value::Bool(false))
-                .field("night", Value::Bool(false))
-                .field("cookie", Value::Str(String::new()))
-                .added("cookie")
-                .added("inner")
-                .added("outer")
-                .added("shadows")
-                .added("night")
-                .field("cascades", Value::I32(1))
-                .added("cascades"),
-        )?;
+        let material = world.declare(crate::sprites::material_schema(NUMBERS.len()))?;
+        let light = world.declare(crate::lamps::schema())?;
         let sky = world.declare(crate::sky::schema())?;
+        world.declare(crate::sky::wind_schema())?;
         let fog = world.declare(crate::fog::schema())?;
         let ground = world.declare(
             Schema::new("Ground").field("file", Value::Str(String::new())).color("color", 0x7c8a5c),
         )?;
+        let scatter = world.declare(crate::scatter::schema())?;
+        let grass = crate::grounds::grass::Grown::new(world.declare(crate::grounds::grass::schema())?);
         // Light of a thing's own, its colour times its strength: a flash, a lit sign.
         let emission = world
             .declare(Schema::new("Emission").color("color", 0xffffff).field("strength", Value::F32(0.0)))?;
@@ -261,6 +241,9 @@ impl Components {
             sky,
             fog,
             ground,
+            scatter,
+            strewn: Vec::new(),
+            grass,
             emission,
             outline,
             outlining: Default::default(),
@@ -272,7 +255,7 @@ impl Components {
             #[cfg(feature = "3d")]
             lights: frost_gfx::MOST_LIGHTS,
             #[cfg(feature = "baked")]
-            baked: None,
+            baked: Default::default(),
         })
     }
 
@@ -307,9 +290,9 @@ impl Components {
     }
 
     /// Each thing's own far cut (`Mesh.far`), by its row, when any thing has one.
-    pub(crate) fn far_of<'a>(&self, world: &'a World) -> Option<&'a [f32]> {
+    pub(crate) fn far_of<'a>(&self, world: &'a World) -> Option<Rows<'a, f32>> {
         let fars = world.column_f32(self.mesh, "far").expect(DECLARED);
-        fars.iter().any(|far| *far > 0.0).then_some(fars)
+        fars.iter().any(|far| far > 0.0).then_some(fars)
     }
 
     /// Fills `draws` (by material, mesh, then entity slot, so a run of one mesh in one
@@ -329,7 +312,7 @@ impl Components {
         world: &World,
         posed: &crate::posed::Posing,
         eye: Option<&Eye>,
-        (aspect, tall): (f32, f64),
+        (aspect, tall, clock): (f32, f64, f32),
         (mesh_of, tiled): Found<'_>,
         picture_of: &dyn Fn(&str) -> Option<u32>,
         see_through: crate::lods::Blended<'_>,
@@ -338,6 +321,7 @@ impl Components {
         tinted: &crate::tinted::Tinted,
         out: order::Out<'_>,
         levels: Option<crate::lods::Levels<'_>>,
+        models: (&[crate::lods::Model], ([f32; 2], f32, f32)),
         #[cfg(feature = "specks")] shown: &crate::specks::Shown<'_>,
     ) -> View3 {
         let geometry = frost_profile::span("render.geometry");
@@ -361,16 +345,17 @@ impl Components {
         // game) times that of every thing it is under, as a 2D thing's is; and its colour,
         // `Mesh.tint` times its `Tint` and that of every thing it is under, as a 2D one's.
         let (opacity, tint) = (world.component("Opacity"), world.component("Tint"));
-        let alphas = opacity.and_then(|opacity| world.column_f32(opacity, "alpha")).unwrap_or(&[]);
-        let colours = tint.and_then(|tint| world.column_i32(tint, "color")).unwrap_or(&[]);
+        let alphas = opacity.and_then(|opacity| world.column_f32(opacity, "alpha")).unwrap_or_default();
+        let colours = tint.and_then(|tint| world.column_i32(tint, "color")).unwrap_or_default();
         let mut inherited = self.inherited.borrow_mut();
         if let (Some(opacity), Some(tint)) = (opacity, tint) {
             inherited.keep(world, opacity, tint);
         }
         let lineage = inherited.as_ref();
         let opacity_of = |entity: Entity| {
-            let own =
-                opacity.and_then(|opacity| world.row(entity, opacity)).map_or(1.0, |at| alphas[at].min(1.0));
+            let own = opacity
+                .and_then(|opacity| world.row(entity, opacity))
+                .map_or(1.0, |at| alphas.at(at).min(1.0));
             let above = lineage
                 .as_ref()
                 .and_then(|lineage| lineage.of_entity(entity))
@@ -392,10 +377,10 @@ impl Components {
             let (chain, _) = world.parents(entity);
             for one in std::iter::once(entity).chain(chain) {
                 if let Some(at) = world.row(one, self.emission) {
-                    let rgb = glows[at] as u32;
+                    let rgb = glows.at(at) as u32;
                     for (c, shift) in [16, 8, 0].into_iter().enumerate() {
                         out[c] +=
-                            frost_core::linear_of(((rgb >> shift) & 0xff) as u8) * strengths[at].max(0.0);
+                            frost_core::linear_of(((rgb >> shift) & 0xff) as u8) * strengths.at(at).max(0.0);
                     }
                 }
             }
@@ -418,12 +403,12 @@ impl Components {
             else {
                 return MeshDraw::NO_OUTLINE;
             };
-            let rgb = lines[at] as u32;
+            let rgb = lines.at(at) as u32;
             let channel = |shift: u32| f32::from(((rgb >> shift) & 0xff) as u8) / 255.0;
-            [widths[at].max(0.0), channel(16), channel(8), channel(0)]
+            [widths.at(at).max(0.0), channel(16), channel(8), channel(0)]
         };
         let colour_of = |entity: Entity, mesh_tint: i32| {
-            let own = tint.and_then(|tint| world.row(entity, tint)).map_or(0xff_ffff, |at| colours[at]);
+            let own = tint.and_then(|tint| world.row(entity, tint)).map_or(0xff_ffff, |at| colours.at(at));
             let above = lineage
                 .as_ref()
                 .and_then(|lineage| lineage.of_entity(entity))
@@ -439,7 +424,7 @@ impl Components {
         for at in 0..kept.pending.len() {
             let row = kept.pending[at];
             let entity = kept.entities[row];
-            let (file, tint, name) = (&files[row], &tints[row], &named[row]);
+            let (file, tint, name) = (&files[row], tints.at(row), &named[row]);
             let skin = posed.of(entity.index()).map_or(0, |(skin, _)| skin);
             kept.start(&draws);
             let Some(rows) = kept.places[at] else { continue };
@@ -447,10 +432,10 @@ impl Components {
                 continue;
             }
             let Some(mesh) = mesh_of(file) else { continue };
-            let color = colour_of(entity, *tint);
+            let color = colour_of(entity, tint);
             let material = number_of(name);
-            let own = owns.map(|column| column[row]);
-            let uv = shifts.map(|column| column[row]);
+            let own = owns.map(|column| column.at(row));
+            let uv = shifts.map(|column| column.at(row));
             let blend = match blends[row].as_str() {
                 "blend" => MeshDraw::BLEND,
                 "add" => MeshDraw::ADD,
@@ -473,12 +458,12 @@ impl Components {
                 let by =
                     tints.and_then(|tints| tints.get((mesh - first) as usize)).copied().unwrap_or(0xff_ffff);
                 let color =
-                    if by == 0xff_ffff { color } else { colour_of(entity, crate::tinted::times(*tint, by)) };
+                    if by == 0xff_ffff { color } else { colour_of(entity, crate::tinted::times(tint, by)) };
                 // How the part is blended, its model's say made its own: a see-through one
                 // tests depth and writes none, unless the thing says it writes.
                 let how = if blend == 0.0 && see_through(mesh) { MeshDraw::BLEND } else { blend };
                 let how = if how > 0.5 { how + writes } else { how };
-                let look = [roughs[row], metals[row], how, opacity];
+                let look = [roughs.at(row), metals.at(row), how, opacity];
                 let draw = MeshDraw {
                     mesh,
                     rows,
@@ -492,6 +477,7 @@ impl Components {
                     dither: 0.0,
                     outline,
                     uv,
+                    solid: false,
                 };
                 draws.push((material << 24 | mesh, entity.index(), draw));
             }
@@ -502,7 +488,7 @@ impl Components {
         let extras = frost_profile::span("render.extras");
         // The specks of the bursts emitters let go, after every mesh (`specks.rs`).
         #[cfg(feature = "specks")]
-        crate::specks::speck_draws(world, shown, mesh_of, place.turn, (&mut kept.specks, &mut draws));
+        crate::specks::speck_draws(world, shown, mesh_of, &place, (&mut kept.specks, &mut draws));
         // A Ground is drawn as the tiles of its heights in view, in its colour, with no
         // material, or in its picture layers.
         crate::grounds::ground_draws(
@@ -513,11 +499,34 @@ impl Components {
             (&view, tall),
             &mut draws,
         );
+        // A scatter's places last of all, each with its own number (`scatter.rs`).
+        let mut many = draws.len();
+        kept.many.clear();
+        let found = (self.scatter, &self.strewn[..]);
+        crate::scatter::scatter_draws(
+            world,
+            found,
+            mesh_of,
+            place_of,
+            (&view, clock, models.0, (models.1 .0, models.1 .2)),
+            (&mut draws, &mut kept.many),
+        );
+        // And grass near the eye, a patch a draw, numbered beside them (`grounds/grass.rs`).
+        let found = (mesh_of, tiled);
+        crate::grounds::grass::grass_draws(
+            world,
+            self,
+            found,
+            place_of,
+            view.eye,
+            (&mut draws, &mut kept.many),
+        );
         drop(extras);
         let extras = !draws.is_empty();
         if extras {
             // After every mesh, in one list with them.
             draws.splice(0..0, kept.draws.iter().copied());
+            many += kept.draws.len();
         }
         let mut changed = kept.rebuilt || kept.extras || extras || kept.levels != levels.is_some();
         let compatible = !extras && !kept.extras && kept.levels == levels.is_some();
@@ -526,13 +535,15 @@ impl Components {
         kept.extras = extras;
         kept.levels = levels.is_some();
         let source = if extras { &draws[..] } else { &kept.draws[..] };
+        // With no extras there are no places: every draw is the kept ones.
+        let many = if extras { many } else { source.len() };
         let parts = if let Some((table, rule, cache)) = levels {
             let (lods_changed, parts) = crate::lods::apply(
                 world,
                 (self.mesh, self.far_of(world), (reusable, stable), [&kept.changes, &kept.appearance]),
                 (table, rule, cache),
                 (&view, see_through),
-                source,
+                (source, many),
             );
             changed |= lods_changed;
             parts
@@ -544,7 +555,8 @@ impl Components {
             }
             &kept.parts
         };
-        kept.output_changed = kept.order.apply((source, parts), place.at, changed, out);
+        let numbered = (&kept.many[..], many);
+        kept.output_changed = kept.order.apply((source, parts), numbered, place.at, changed, out);
         kept.made = draws;
         view
     }
@@ -554,21 +566,10 @@ impl Components {
 impl crate::Renderer {
     /// The mesh files the world's `Mesh` components name, each once, in entity order: in
     /// a 3D game; none in a 2D one.
-    pub fn mesh_names<'a>(&self, world: &'a World) -> Vec<&'a str> {
+    pub fn mesh_names<'a>(&'a self, world: &'a World) -> Vec<&'a str> {
         let mut names: Vec<&str> = Vec::new();
-        for name in self.solid.iter().flat_map(|solid| solid.files(world)) {
-            if !name.is_empty() && !names.contains(&name) {
-                names.push(name);
-            }
-        }
-        names
-    }
-
-    /// The ground files the world's `Ground` parts name, each once, in entity order.
-    pub fn ground_names<'a>(&self, world: &'a World) -> Vec<&'a str> {
-        let mut names: Vec<&str> = Vec::new();
-        let Some(solid) = &self.solid else { return names };
-        for name in world.column_str(solid.ground, "file").expect(DECLARED).iter().map(String::as_str) {
+        let strewn = self.solid.iter().flat_map(|solid| solid.strewn.iter().flat_map(|(_, s)| s.models()));
+        for name in self.solid.iter().flat_map(|solid| solid.files(world)).chain(strewn) {
             if !name.is_empty() && !names.contains(&name) {
                 names.push(name);
             }
@@ -579,26 +580,6 @@ impl crate::Renderer {
     /// The models handed over, by name, in the order they came.
     pub fn model_names(&self) -> Vec<String> {
         self.meshes.iter().map(|(name, _)| name.clone()).collect()
-    }
-
-    /// The frame graph's materials, in its order: their names, which `Mesh.material` and
-    /// `Material.of` name, and the pictures of their own they read.
-    pub fn set_materials(&mut self, materials: &[frost_gfx::graph::MaterialSpec]) {
-        self.lods.cache = crate::lods::cache::Cache::default();
-        self.materials = materials.iter().map(|material| material.name.clone()).collect();
-        self.material_pictures = materials.iter().map(|material| material.pictures.clone()).collect();
-    }
-
-    /// Each material's own pictures as the frame's pictures' numbers (one more than their
-    /// place; 0 for none, or one not loaded).
-    fn own_pictures(&self) -> [[u32; frost_gfx::graph::PICTURES]; frost_gfx::graph::MATERIALS] {
-        let mut out = [[0; frost_gfx::graph::PICTURES]; frost_gfx::graph::MATERIALS];
-        for (at, names) in self.material_pictures.iter().enumerate().take(out.len()) {
-            for (slot, name) in names.iter().enumerate().take(frost_gfx::graph::PICTURES) {
-                out[at][slot] = self.named.get(name).map_or(0, |picture| picture + 1);
-            }
-        }
-        out
     }
 
     /// What the game's raster asks of its lights: whether they cast shadows (`[render]
@@ -679,10 +660,11 @@ impl crate::Renderer {
         }
         #[cfg(feature = "specks")]
         if self.solid.is_some() {
-            self.make_speck_faces(world);
+            self.make_speck_faces(world, gfx)?;
         }
         #[cfg(not(feature = "specks"))]
         let _ = world;
+        self.grow_grass(world);
         let parts = self.meshes.iter().map(|(_, parts)| parts.len()).sum::<usize>();
         if self.on_device.len() == parts {
             return self.rewrite_meshes(gfx);
@@ -690,16 +672,8 @@ impl crate::Renderer {
         self.held.rewritten.clear();
         let mut made = Vec::with_capacity(parts);
         for (name, parts) in &self.meshes {
-            // A ground goes as its tiles, its one part their box.
-            let tiled = self.grounds.iter().find(|(known, _)| known == name).map(|(_, tiled)| tiled);
             for (data, look) in parts {
-                made.push(match tiled {
-                    Some(tiled) => {
-                        let paint = frost_gfx::Paint { grid: tiled.grid, ..self.paint_of(look) };
-                        gfx.tiled(&tiled.levels, &paint)?
-                    }
-                    None => gfx.mesh(data, &self.paint_of(look))?,
-                });
+                made.push(self.part_on(name, (data, &self.paint_of(look)), gfx)?);
             }
         }
         self.on_device = made;
@@ -737,7 +711,7 @@ impl crate::Renderer {
     }
 
     /// How a part `look`s, with its pictures as they are on the device.
-    fn paint_of<'a>(&'a self, look: &'a Look) -> frost_gfx::Paint<'a> {
+    pub(crate) fn paint_of<'a>(&'a self, look: &'a Look) -> frost_gfx::Paint<'a> {
         let picture = |name: &Option<String>| {
             let at = name.as_deref().and_then(|name| self.named.get(name))?;
             self.uploaded.get(*at as usize)
@@ -755,6 +729,7 @@ impl crate::Renderer {
             samplers: look.samplers,
             blend: look.blend,
             grid: [0.0; 4],
+            own: [None; 2],
             // A flat mirror's parts are told by the model's material (`[render] mirror`).
             #[cfg(feature = "mirror")]
             material: look.material.as_ref().map(|(_, name)| name.as_str()),
@@ -815,7 +790,7 @@ impl crate::Renderer {
         self.physical_sky(world, &mut view);
         #[cfg(feature = "baked")]
         {
-            view.baked = self.solid.as_ref().and_then(|solid| solid.baked.clone());
+            view.baked = self.solid.as_ref().and_then(|solid| solid.baked.grid.clone());
         }
         Some(view)
     }
@@ -828,7 +803,7 @@ impl crate::Renderer {
         // A program without 3D draws no meshes ([`frost_gfx::Three`]).
         if frost_gfx::Three::new().is_none() {
             self.draws.clear();
-            return View3::default();
+            return self.flat_view();
         }
         if let Some((mesh, tints)) = self.solid.as_ref().map(|solid| (solid.mesh, solid.tints)) {
             self.tinted.keep(world, (mesh, tints), &self.meshes);
@@ -839,7 +814,7 @@ impl crate::Renderer {
         }
         let Some(solid) = &self.solid else {
             self.draws.clear();
-            return View3::default();
+            return self.flat_view();
         };
         let (wide, tall) = ((frame.right - frame.left).abs(), (frame.top - frame.bottom).abs());
         let aspect = if tall > 0.0 { wide / tall } else { 1.0 };
@@ -866,17 +841,13 @@ impl crate::Renderer {
         let pixels = f64::from(self.target_tall) * f64::from(up);
         let use_levels = self.has_lods() || solid.far_of(world).is_some();
         let rule = self.lods.rule();
-        let levels = self
-            .lods
-            .table
-            .as_deref()
-            .filter(|_| use_levels)
-            .map(|table| (table, rule, &mut self.lods.cache));
+        let table = self.lods.table.as_deref();
+        let levels = table.filter(|_| use_levels).map(|table| (table, rule, &mut self.lods.cache));
         let mut view = solid.build(
             world,
             &self.posing,
             eye,
-            (aspect, pixels),
+            (aspect, pixels, self.clock),
             (&mesh_of, &tiled),
             &|name| self.named.get(name).copied(),
             &see_through,
@@ -885,16 +856,18 @@ impl crate::Renderer {
             &self.tinted,
             (&mut self.placed, &mut self.casting.ids, &mut self.draws),
             levels,
+            (table.unwrap_or_default(), rule),
             // What the specks show: their pictures' models were made as the meshes went up.
             #[cfg(feature = "specks")]
             &crate::specks::Shown {
-                known: crate::specks::Known {
+                known: crate::flipbook::Known {
                     named: &self.named,
                     pictures: &self.pictures,
                     frames: &self.frames,
-                    flipbooks: &self.looks.flipbooks,
+                    flipbooks: &self.flipbooks,
                 },
                 painted: &self.looks.painted,
+                clock: self.clock,
             },
         );
         let output_changed = solid.kept.borrow().output_changed;
@@ -903,7 +876,8 @@ impl crate::Renderer {
         self.physical_sky(world, &mut view);
         #[cfg(feature = "baked")]
         {
-            view.baked = self.solid.as_ref().and_then(|solid| solid.baked.clone());
+            self.relight(world, &view);
+            view.baked = self.solid.as_ref().and_then(|solid| solid.baked.grid.clone());
         }
         // The specks were put last, under the one key no mesh has.
         self.specks = self.placed.iter().rev().take_while(|(key, _)| *key == u32::MAX).count() as u32;
@@ -988,6 +962,7 @@ impl crate::Renderer {
 
 mod checks;
 mod kept;
+mod materials;
 pub(crate) mod order;
 #[cfg(test)]
 mod tests;

@@ -42,7 +42,7 @@ mod undo;
 pub(crate) use claims::claim;
 pub(crate) use diff::diff;
 pub(crate) use events::events;
-pub(crate) use keep::{give, park};
+pub(crate) use keep::{give, park, said_who, token_for};
 pub(crate) use land::{land, landed, landed_parts, overlap, rebase};
 pub(crate) use queue::{flush, queue};
 pub(crate) use undo::undo;
@@ -82,6 +82,10 @@ pub(crate) struct Copies {
     /// Each hand given a copy, with the copy's name: kept when the copy is dropped or
     /// given to another hand, so that hand is never taken back into the person's game.
     hands: Vec<(u32, String)>,
+    /// The same by tag, which outlives the session: each tag ever given a copy (`copy.make
+    /// {for}`, `copy.give`), with that copy, kept on disk beside the copies' records
+    /// (`keep::TAGS`). A hand of such a tag is given its copy's token or none (`keep::token_for`).
+    tags: std::collections::BTreeMap<String, String>,
     /// The landings, and those held (`land.rs`).
     log: land::Log,
     /// The landings asked for with `copy.queue` and not landed yet, in the order asked.
@@ -121,6 +125,11 @@ struct Copy {
     name: String,
     folder: PathBuf,
     hand: Option<u32>,
+    /// Whom it was made for (`copy.make {for}`) or last given to (`copy.give`): its hand's
+    /// tag, and the name that hand said it goes by. Kept in its record, so a session started
+    /// again lists it by them and gives the hand of that tag its copy again (`keep::rejoin`).
+    tag: Option<String>,
+    who: Option<String>,
     about: String,
     base: files::Base,
     /// Whether its base is known: false for a folder found with no record of one, which
@@ -542,6 +551,8 @@ pub(crate) fn make(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
         name: name.clone(),
         folder: folder.clone(),
         hand,
+        tag: hand.map(|_| tag.to_owned()),
+        who: None,
         about: about.to_owned(),
         base,
         known: true,
@@ -557,6 +568,9 @@ pub(crate) fn make(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
         at,
     });
     keep::recorded(session, &name);
+    if hand.is_some() {
+        keep::tag_given(session, tag, &name);
+    }
     session.copies.unmade.remove(&name);
     let of_names: Vec<&str> = of.iter().map(String::as_str).collect();
     events::push(session, &name, "made", json!({"about": about, "of": of_names}));
@@ -699,7 +713,8 @@ pub(crate) fn list(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
         listed.push(json!({
             "copy": copy.name,
             "hand": copy.hand,
-            "who": hands.who(hand).map(|(who, _)| who),
+            "who": hands.who(hand).map(|(who, _)| who).or(copy.who.as_deref()),
+            "for": copy.tag,
             "about": copy.about,
             "mode": copy.hand.and_then(|hand| hands.mode(hand)),
             "state": state,

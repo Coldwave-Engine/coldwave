@@ -24,6 +24,26 @@ pub(crate) struct Baking {
     /// The things that move, by name, with what is under them: left out of the bake, and
     /// lit by it as they go.
     pub(crate) moving: Vec<String>,
+    /// Its reflection probes: `reflections = "auto"` or `[{ at, from, to }]`.
+    pub(crate) reflections: Reflecting,
+    /// Kept live as the game plays (`live = { probes, rays }`): how many probes are traced
+    /// again a step (64) and how many rays each sends (128); None, baked once.
+    pub(crate) live: Option<(u32, u32)>,
+    /// Each probe keeps what it sees, so light does not leak through a thin wall
+    /// (`visibility = true`); off, the probes round a point are mixed by nearness alone.
+    pub(crate) visibility: bool,
+}
+
+/// Where a bake's reflection probes are (`frost_render::bake::Reflections`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) enum Reflecting {
+    /// None.
+    #[default]
+    None,
+    /// `"auto"`: one in each denser box and a few across the grid.
+    Auto,
+    /// Each where it gathers its light, and the box it answers for.
+    Placed(Vec<([f32; 3], [f32; 3], [f32; 3])>),
 }
 
 impl Default for Baking {
@@ -36,6 +56,9 @@ impl Default for Baking {
             bounds: None,
             boxes: Vec::new(),
             moving: Vec::new(),
+            reflections: Reflecting::None,
+            live: None,
+            visibility: false,
         }
     }
 }
@@ -121,7 +144,94 @@ impl Reader<'_> {
         if let Some(item) = find(table, "moving") {
             baking.moving = self.strings("render.baked.moving", item)?;
         }
+        if let Some(item) = find(table, "reflections") {
+            baking.reflections = self.reflections(item)?;
+        }
+        if let Some(item) = find(table, "live") {
+            let live = self.table("render.baked.live", item)?;
+            self.only(live, "render.baked.live.", &super::keys::names(super::keys::BAKED_LIVE))?;
+            let mut pace = (64, 128);
+            if let Some(item) = find(live, "probes") {
+                pace.0 = self.whole(
+                    "render.baked.live.probes",
+                    item,
+                    1,
+                    4096,
+                    "how many probes are traced again a step",
+                )? as u32;
+            }
+            if let Some(item) = find(live, "rays") {
+                pace.1 =
+                    self.whole("render.baked.live.rays", item, 16, 1024, "how many rays each sends")? as u32;
+            }
+            baking.live = Some(pace);
+        }
+        if let Some(item) = find(table, "visibility") {
+            baking.visibility = item
+                .get_ref()
+                .as_bool()
+                .ok_or_else(|| self.wrong("render.baked.visibility", "true or false", item))?;
+        }
         Ok(baking)
+    }
+
+    /// `[render.baked] reflections`: `"auto"`, or up to `frost_gfx::REFLECTIONS` probes, each
+    /// its `at` inside its box `from` to `to`.
+    fn reflections(&self, item: Item<'_, '_>) -> Result<Reflecting, ProjectError> {
+        let path = "render.baked.reflections";
+        if item.get_ref().as_str() == Some("auto") {
+            return Ok(Reflecting::Auto);
+        }
+        let expected = "\"auto\" or a list of probes, `{ at, from, to }` each";
+        let list = item.get_ref().as_array().ok_or_else(|| self.wrong(path, expected, item))?;
+        if list.len() > frost_gfx::REFLECTIONS {
+            return Err(ProjectError::BadValue {
+                path: path.to_owned(),
+                problem: format!(
+                    "has {} probes, and a scene has at most {}: give one probe a box that holds what two did.",
+                    list.len(),
+                    frost_gfx::REFLECTIONS
+                ),
+                line: self.line(item.span().start),
+            });
+        }
+        let mut placed = Vec::new();
+        for (at, one) in list.iter().enumerate() {
+            let path = format!("{path}[{at}]");
+            let probe = self.table(&path, one)?;
+            self.only(probe, &format!("{path}."), &super::keys::names(super::keys::BAKED_REFLECTION))?;
+            let span = self.span(probe, one, &path)?;
+            let point = find(probe, "at").map(|item| self.point(&format!("{path}.at"), item)).transpose()?;
+            let (Some((from, to)), Some(point)) = (span, point) else {
+                return Err(ProjectError::BadValue {
+                    path,
+                    problem:
+                        "is a reflection probe: write where it sees from, `at`, and its box, `from` and `to`."
+                            .to_owned(),
+                    line: self.line(one.span().start),
+                });
+            };
+            if !(0..3).all(|k| from[k] < point[k] && point[k] < to[k]) {
+                return Err(ProjectError::BadValue {
+                    path: format!("{path}.at"),
+                    problem: "is outside the probe's box: put `at` between `from` and `to`.".to_owned(),
+                    line: self.line(one.span().start),
+                });
+            }
+            placed.push((point, from, to));
+        }
+        Ok(Reflecting::Placed(placed))
+    }
+
+    /// Three numbers, `[x, y, z]`.
+    fn point(&self, path: &str, item: Item<'_, '_>) -> Result<[f32; 3], ProjectError> {
+        let list = item.get_ref().as_array().filter(|list| list.len() == 3);
+        let list = list.ok_or_else(|| self.wrong(path, "three numbers, [x, y, z]", item))?;
+        let mut out = [0.0; 3];
+        for (at, value) in list.iter().enumerate() {
+            out[at] = self.number(&format!("{path}[{at}]"), value)?;
+        }
+        Ok(out)
     }
 
     /// A table's `spacing`, from 0.05 to 100 metres.

@@ -3,7 +3,7 @@
 
 pub(crate) use crate::view3::VIEW_BYTES;
 pub use crate::view3::{
-    LightShadow, PointLight, Shadow, ShadowFace, SkyView, SpotShadow, View3, ATLAS_FACES, ATLAS_SIDE,
+    Before, LightShadow, PointLight, Shadow, ShadowFace, SkyView, SpotShadow, View3, ATLAS_FACES, ATLAS_SIDE,
     CASCADES, LIGHTS, MORE_LIGHTS, MOST_LIGHTS, SHADOW_SIDE, SPOT_SHADOW_SIDE,
 };
 
@@ -86,6 +86,14 @@ pub struct Quad {
     /// line, its edges smoothed by the shader. `None` fills it. A shape has no image,
     /// but a [`ShapeKind::Field`], whose edge is in its image.
     pub shape: Option<Shape>,
+    /// The material it is drawn through, in a graph that draws its materials on sprites
+    /// ([`crate::graph::Graph::sprites`]): its place among the graph's materials plus one,
+    /// and its numbers, by their place in [`Batch::numbers`]. 0: none, drawn as ever. A
+    /// quad with one is drawn as a plain quad is placed, as no shape, unlit and pixel for
+    /// pixel as at the target's (never the pixel-perfect pipeline's), in no mask.
+    pub material: u8,
+    /// Where its material's eight numbers are in [`Batch::numbers`].
+    pub numbers: u32,
 }
 /// What a shape is: the ellipse the quad's rectangle holds, filled or as a band, a line
 /// along the rectangle's width, a glyph's field, or a box with rounded corners and its shadows.
@@ -120,6 +128,13 @@ pub enum ShapeKind {
     /// `to` thick, where a box of its own size less `from` on every side, moved by
     /// [`Shape::offset`] and blurred by `width`, does not reach.
     Inset,
+    /// A triangle of the quad's picture (a 2D skin's, bent by its bones): the quad's colour
+    /// times its image, as a quad's, inside three corners of its own. Its corners and their
+    /// places on the picture are two rows of [`Batch::numbers`] from [`Quad::numbers`]:
+    /// each corner's x and y from the rectangle's middle as parts of its width and height
+    /// (from -0.5 to 0.5), then each one's place on the picture as [`Quad::uv`] says it
+    /// (`triangle.rs`). The quad's rectangle holds the three; its other fields are unused.
+    Triangle,
 }
 
 /// A shape inside a quad's rectangle, in the quad's own units (after any scale).
@@ -202,6 +217,8 @@ impl Quad {
             #[cfg(feature = "normals2d")]
             normal: 0,
             shape: None,
+            material: 0,
+            numbers: 0,
         }
     }
 }
@@ -301,13 +318,13 @@ pub struct Batch<'a> {
     /// it, and left out of the sun's shadow map.
     pub specks: u32,
     /// Numbers a pass is drawn with this frame instead of its own: its name, threshold
-    /// and strength.
-    pub tuned: &'a [(&'a str, [f32; 2])],
+    /// and strength, then the eight more an effect reads by `numbers()` (a `Pass`'s `p0..p7`).
+    pub tuned: &'a [(&'a str, [f32; 10])],
     /// How the meshes are seen and lit.
     pub view: View3,
     /// The joints skinned meshes are bent by this frame ([`MeshDraw::skin`]): three
     /// numbers of four a joint, the rows of the 3 by 4 matrix that takes a corner of the
-    /// mesh to where the joint has it.
+    /// mesh to where the joint has it. At most [`crate::MOST_JOINTS`]: more are refused.
     pub joints: &'a [[f32; 4]],
     /// Which faces of the shadow atlas each of `meshes` casts into, one bit a face (bit 0
     /// the first of [`View3::faces`]): a mesh is drawn into a face only where its bounds
@@ -330,6 +347,9 @@ pub struct Batch<'a> {
     /// shadowed ones' maps, a row each, which a light's [`Light2d::shadow`](crate::Light2d) names.
     #[cfg(feature = "lights2d")]
     pub lights: (&'a [crate::Light2d], &'a [crate::lit2d::shadows::Map]),
+    /// The eight numbers of each quad's material ([`Quad::numbers`]), read with the clock
+    /// (`View3::clock`) and the materials' own pictures (`View3::pictures`). Empty: none.
+    pub numbers: &'a [[f32; 8]],
 }
 /// A mesh as it is put on the device: its corners, each with a normal and a colour, and
 /// its triangles, three corners each, counted anticlockwise as they face the viewer.
@@ -401,6 +421,12 @@ pub struct MeshDraw {
     /// Added to each of its corners' uv before its pictures are read (`Mesh.u` and `Mesh.v`):
     /// a face moved to another cell of its sheet, a belt scrolled. 0, 0: as the model has them.
     pub uv: [f32; 2],
+    /// Seen from outside alone, as a scatter's places are: its faces turned away from the
+    /// eye are put a little farther (`mesh_vertex`), so where they meet those turned to it,
+    /// at its outline, a pixel whose middle both cover shows the face turned to the eye on
+    /// every backend. Without it the two depths there differ in their last bits, each
+    /// backend rounding its own way, and the nearer is a toss.
+    pub solid: bool,
 }
 
 impl MeshDraw {
@@ -561,7 +587,8 @@ pub(crate) fn pack_mesh(draw: &MeshDraw) -> [u8; MESH_INSTANCE_BYTES] {
     words[21..24].copy_from_slice(&[0, 1, 2].map(|at| draw.emission[at].to_bits()));
     words[24] = draw.dither.to_bits();
     words[25..29].copy_from_slice(&tile.map(f32::to_bits));
-    words[29] = draw.skin;
+    // Joints are counted far below the top bit, which says the thing is solid.
+    words[29] = draw.skin | u32::from(draw.solid) << 31;
     words[30..32].copy_from_slice(&draw.uv.map(f32::to_bits));
     let mut bytes = [0; MESH_INSTANCE_BYTES];
     for (bytes, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
@@ -594,6 +621,7 @@ impl<'a> Batch<'a> {
             #[cfg(feature = "lights2d")]
             lights: (&[], &[]),
             bounds: &[],
+            numbers: &[],
         }
     }
     /// The quads of the layers from `from` to `to`, both included: where they start and
@@ -611,6 +639,12 @@ impl<'a> Batch<'a> {
         (start, at(&|layer| layer > to).max(start))
     }
 }
+/// A pass's own numbers as [`Batch::tuned`] gives them: its threshold and strength, and the
+/// eight more at 0.
+pub(crate) const fn own(threshold: f32, strength: f32) -> [f32; 10] {
+    [threshold, strength, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+}
+
 /// Bytes one quad takes in the instance buffer. Matches the layout in `gfx.rs` and in
 /// `browser.c`: the last four are its picture's place on its shelf (`shelf::word`).
 pub(crate) const INSTANCE_BYTES: usize = 48;
@@ -667,6 +701,12 @@ pub(crate) fn packed(quad: &Quad, margin: f32, words: &[u32], out: &mut Vec<u8>)
 }
 /// Set in a run's image number when the image repeats ([`Quad::wrap`]).
 pub(crate) const WRAPPED: u32 = 1 << 31;
+
+/// Where a run's image number holds the material its quads are drawn through
+/// ([`Quad::material`]): 0 for none, else the material's place plus one.
+pub(crate) const MATERIAL_SHIFT: u32 = 22;
+/// The bits of [`MATERIAL_SHIFT`]'s number: up to fifteen, past the [`crate::graph::MATERIALS`] a graph has.
+pub(crate) const MATERIAL_BITS: u32 = 15 << MATERIAL_SHIFT;
 
 /// The run of quads that are shapes: they are drawn with the shapes' pipeline.
 pub(crate) const SHAPES: u32 = u32::MAX;
@@ -734,6 +774,7 @@ fn kind_number(kind: ShapeKind) -> f32 {
         ShapeKind::Box => 5.0,
         ShapeKind::Shadow => 6.0,
         ShapeKind::Inset => 7.0,
+        ShapeKind::Triangle => 8.0,
     }
 }
 /// Whether a quad is a box of glass ([`Shape::glass`]).
@@ -751,15 +792,22 @@ fn shelved(quad: &Quad, firsts: &[u32]) -> Option<u32> {
 /// rounded is a shape: a [`ShapeKind::Box`] when it has none of its own, and each carries
 /// its clip. A box with glass is glass only among the quads `glassed`, those drawn over a
 /// backdrop. Returns whether any quad is a shape: when none is, nothing need be written.
+///
+/// A quad with a material ([`Quad::material`]) has its eight numbers there instead, from
+/// `numbers`, and then `clock`, the seconds of the step drawn (`sprite.wgsl`); a
+/// [`ShapeKind::Triangle`] its corners, from `numbers` too (`triangle.rs`).
 pub(crate) fn pack_shapes(
     quads: &[Quad],
     clips: &[(u32, u32, [f32; 4], f32)],
     (images, margin, glassed): (&[u32], f32, std::ops::Range<usize>),
+    (numbers, clock): (&[[f32; 8]], f32),
     out: &mut Vec<u8>,
 ) -> bool {
     out.clear();
     let rounded = |(_, _, _, radius): &&(u32, u32, [f32; 4], f32)| *radius > 0.0;
-    if quads.iter().all(|quad| quad.shape.is_none()) && !clips.iter().any(|clip| rounded(&clip)) {
+    if quads.iter().all(|quad| quad.shape.is_none() && quad.material == 0)
+        && !clips.iter().any(|clip| rounded(&clip))
+    {
         return false;
     }
     out.reserve(quads.len() * SHAPE_BYTES);
@@ -768,6 +816,18 @@ pub(crate) fn pack_shapes(
         let at = at as u32;
         while clip.next_if(|(_, past, _, _)| *past <= at).is_some() {}
         let held = clip.peek().filter(|(from, ..)| *from <= at).map(|(_, _, rect, radius)| (*rect, *radius));
+        if quad.shape.is_some_and(|shape| shape.kind == ShapeKind::Triangle) {
+            crate::triangle::pack(numbers, quad.numbers, held, out);
+            continue;
+        }
+        if quad.material != 0 {
+            let own = numbers.get(quad.numbers as usize).copied().unwrap_or_default();
+            for value in own.into_iter().chain([clock]) {
+                out.extend_from_slice(&value.to_le_bytes());
+            }
+            out.extend_from_slice(&[0; SHAPE_BYTES - 36]);
+            continue;
+        }
         let shape = match (quad.shape, held) {
             (Some(shape), _) => Some(shape),
             (None, Some(_)) => Some(Shape::plain(ShapeKind::Box, 0.0, 0.0, 0.0, 0.0)),
@@ -835,6 +895,16 @@ pub(crate) fn runs(quads: &[Quad], images: &[u32], flags: (bool, bool, bool), ou
     for quad in quads {
         let at = shelved(quad, images);
         let wrapped = |at: u32| if quad.wrap { (at + 1) | WRAPPED } else { at + 1 };
+        // A material's quads are a run of their own, by material and shelf, with no say in
+        // the way the quads around them go.
+        if quad.material != 0 {
+            let image = at.map_or(0, wrapped) | u32::from(quad.material.min(15)) << MATERIAL_SHIFT;
+            match out.last_mut() {
+                Some([last, count]) if *last == image => *count += 1,
+                _ => out.push([image, 1]),
+            }
+            continue;
+        }
         // Drawn by the pixel pipeline: only in a program with it.
         #[cfg(feature = "pixel")]
         let pixel = if quad.pixel { PIXEL } else { 0 };
@@ -845,7 +915,7 @@ pub(crate) fn runs(quads: &[Quad], images: &[u32], flags: (bool, bool, bool), ou
         let image = match (quad.shape.map(|shape| shape.kind), at) {
             _ if glassy(quad) => GLASS,
             (Some(ShapeKind::Field), Some(at)) => (at + 1) | FIELD,
-            (Some(ShapeKind::Box), Some(at)) => wrapped(at) | FIELD,
+            (Some(ShapeKind::Box | ShapeKind::Triangle), Some(at)) => wrapped(at) | FIELD,
             (None, Some(at)) if rounded => wrapped(at) | FIELD,
             (Some(_), _) => SHAPES,
             (None, None) if shaping && pixel == 0 => SHAPES,
@@ -884,105 +954,5 @@ pub(crate) fn padded_row_bytes(row_bytes: u32, align: u32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn floats(bytes: &[u8]) -> Vec<f32> {
-        bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect()
-    }
-
-    #[test]
-    fn a_hex_colour_splits_into_opaque_channels() {
-        assert_eq!(Color::rgb(0xf2364b), Color { r: 0xf2, g: 0x36, b: 0x4b, a: 255 });
-    }
-
-    #[test]
-    fn a_pixel_camera_maps_the_corners_to_clip_space() {
-        let [sx, sy, ox, oy] = floats(&Camera::pixels(960.0, 540.0).uniform())[..] else { unreachable!() };
-        assert_eq!((0.0 * sx + ox, 0.0 * sy + oy), (-1.0, 1.0), "top-left");
-        assert_eq!((960.0 * sx + ox, 540.0 * sy + oy), (1.0, -1.0), "bottom-right");
-    }
-
-    #[test]
-    fn a_world_camera_has_y_up_and_any_origin() {
-        let camera = Camera { left: -8.0, right: 8.0, bottom: -4.5, top: 4.5 };
-        let [sx, sy, ox, oy] = floats(&camera.uniform())[..] else { unreachable!() };
-        assert_eq!((8.0 * sx + ox, 4.5 * sy + oy), (1.0, 1.0), "top-right");
-        assert_eq!((0.0 * sx + ox, 0.0 * sy + oy), (0.0, 0.0), "centre");
-    }
-
-    #[test]
-    fn quads_pack_to_48_bytes_each_in_order() {
-        let quad = Quad {
-            rotation: 0.5,
-            uv: [0.25, 0.0, 0.75, 1.0],
-            add: 0.5,
-            ..Quad::flat(1.0, 2.0, 3.0, 4.0, Color::rgb(0x0a0b0c))
-        };
-        let mut bytes = vec![9; 5];
-        pack(&[quad, Quad { x: -1.0, image: Some(0), ..quad }], 1.0, &[7], &mut bytes);
-        assert_eq!(bytes.len(), 2 * INSTANCE_BYTES);
-        assert_eq!(floats(&bytes[..20]), [1.0, 2.0, 3.0, 4.0, 0.5]);
-        assert_eq!(bytes[20..24], [0x0a, 0x0b, 0x0c, 255]);
-        assert_eq!(floats(&bytes[24..44]), [0.25, 0.0, 0.75, 1.0, 0.5]);
-        assert_eq!(bytes[44..48], [0; 4], "a flat quad's place is 0");
-        assert_eq!(floats(&bytes[48..52]), [-1.0]);
-        assert_eq!(bytes[92..96], 7u32.to_le_bytes(), "a picture's place");
-    }
-
-    #[test]
-    fn a_range_of_layers_is_the_quads_from_its_lowest_mark_to_the_next_beyond_it() {
-        let quads = [Quad::flat(0.0, 0.0, 1.0, 1.0, Color::rgb(0)); 7];
-        let camera = Camera::pixels(1.0, 1.0);
-        // Layers -5 (quads 0 and 1), 0 (2 to 4) and 100 (5); quad 6 is a bar.
-        let marks = [(-5, 0), (0, 2), (100, 5)];
-        let batch = Batch { layers: &marks, over: 6, ..Batch::new(Color::rgb(0), camera, &quads) };
-        assert_eq!(batch.layers_of(i32::MIN, i32::MAX), (0, 6), "every layer, not the bar");
-        assert_eq!(batch.layers_of(-1000, 99), (0, 5));
-        assert_eq!(batch.layers_of(100, 1000), (5, 6));
-        assert_eq!(batch.layers_of(1, 99), (5, 5), "no layer in between: nothing");
-        assert_eq!(batch.layers_of(200, 300), (6, 6));
-        let flat = Batch::new(Color::rgb(0), camera, &quads);
-        assert_eq!((flat.layers_of(-1, 1), flat.layers_of(1, 2)), ((0, 7), (7, 7)), "one layer, 0");
-    }
-
-    #[test]
-    fn quads_that_follow_each_other_with_one_image_are_one_run() {
-        let flat = Quad::flat(0.0, 0.0, 1.0, 1.0, Color::rgb(0));
-        let of = |image| Quad { image: Some(image), ..flat };
-        let mut found = vec![[9, 9]];
-        runs(&[flat, flat, of(0), of(0), of(1), flat, of(7)], &[0, 1], (false, false, true), &mut found);
-        // Image 7 was not given to the draw, so it is a flat colour like the quad before.
-        assert_eq!(found, [[0, 2], [1, 2], [2, 1], [0, 2]]);
-        runs(&[], &[0, 1], (false, false, true), &mut found);
-        assert!(found.is_empty());
-        // Two pictures on one shelf are one run, named by the first of them.
-        runs(&[of(1), of(0), of(1)], &[0, 0], (false, false, true), &mut found);
-        assert_eq!(found, [[1, 3]]);
-        // A flat quad goes the way of the run before it: after a shape, by the shapes'
-        // pipeline, joining that run whatever it reads; a picture is the quads' own.
-        let field = Quad { shape: Some(Shape::plain(ShapeKind::Field, 0.0, 0.0, 4.0, 0.0)), ..of(1) };
-        let shapes = [flat, field, flat, field, of(0), flat, field];
-        runs(&shapes, &[0, 1], (false, false, true), &mut found);
-        assert_eq!(found, [[0, 1], [2 | FIELD, 3], [1, 1], [0, 1], [2 | FIELD, 1]]);
-        runs(&shapes[..3], &[0, 1], (false, true, true), &mut found);
-        assert_eq!(found, [[2 | FIELD, 3]], "the shapes' pipeline bound before: the first joins");
-        runs(&shapes, &[0, 1], (false, false, false), &mut found);
-        assert_eq!(found.len(), 7, "with no shapes' pipeline every change of kind is a run");
-    }
-
-    #[cfg(feature = "wgpu")]
-    #[test]
-    fn row_padding_is_rounded_up_and_stripped() {
-        assert_eq!(padded_row_bytes(12, 256), 256);
-        assert_eq!(padded_row_bytes(256, 256), 256);
-        assert_eq!(padded_row_bytes(960 * 4, 256), 3840);
-        assert_eq!(padded_row_bytes(1000 * 4, 256), 4096);
-
-        // Two rows of three bytes, each padded to five.
-        let padded = [1, 2, 3, 0, 0, 4, 5, 6, 0, 0];
-        assert_eq!(unpad_rows(&padded, 5, 3, 2), [1, 2, 3, 4, 5, 6]);
-        // The last row may arrive without its padding.
-        assert_eq!(unpad_rows(&padded[..8], 5, 3, 2), [1, 2, 3, 4, 5, 6]);
-    }
-}
+#[path = "batch_tests.rs"]
+mod tests;

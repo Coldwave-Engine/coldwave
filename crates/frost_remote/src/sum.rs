@@ -717,9 +717,9 @@ pub fn same_paired(one: &Session, other: &Session, only: Option<&str>, without: 
 
 /// One field's column, read once for every row.
 enum Column<'w> {
-    F32(&'w [f32]),
-    I32(&'w [i32]),
-    Bool(&'w [bool]),
+    F32(frost_core::Rows<'w, f32>),
+    I32(frost_core::Rows<'w, i32>),
+    Bool(frost_core::Rows<'w, bool>),
     Str(&'w [String]),
     None,
 }
@@ -742,9 +742,9 @@ impl<'w> Column<'w> {
     /// Folds row `row`'s value as [`value`] folds it.
     fn fold(&self, hash: &mut u64, row: usize) {
         let got = match self {
-            Column::F32(values) => values.get(row).map(|value| frost_core::Value::F32(*value)),
-            Column::I32(values) => values.get(row).map(|value| frost_core::Value::I32(*value)),
-            Column::Bool(values) => values.get(row).map(|value| frost_core::Value::Bool(*value)),
+            Column::F32(values) => values.get(row).map(frost_core::Value::F32),
+            Column::I32(values) => values.get(row).map(frost_core::Value::I32),
+            Column::Bool(values) => values.get(row).map(frost_core::Value::Bool),
             Column::Str(values) => {
                 if let Some(text) = values.get(row) {
                     fnv(hash, &[4]);

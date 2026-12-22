@@ -26,13 +26,13 @@ fn world() -> World {
         world.insert(thing, body).unwrap();
     }
     for (name, rows) in [("x", [0, 70, 199]), ("vx", [3, 64, 130])] {
-        let column = world.column_f32_mut(body, name).unwrap();
+        let mut column = world.column_f32_mut(body, name).unwrap();
         for (row, bits) in rows.into_iter().zip(ODD) {
-            column[row] = f32::from_bits(bits);
+            column.set(row, f32::from_bits(bits));
         }
     }
     for name in ["far", "seen"] {
-        world.column_f64_mut(body, name).unwrap()[5] = f64::from_bits(ODD64);
+        world.column_f64_mut(body, name).unwrap().set(5, f64::from_bits(ODD64));
     }
     world
 }
@@ -46,11 +46,12 @@ fn stepped(script: &str) -> ([u32; 3], [u32; 3], u64, u64) {
     host.settle(&mut world).unwrap();
     host.step(&mut world, 0.5).unwrap();
     let body = world.component("Body").unwrap();
-    let bits =
-        |name: &str, rows: [usize; 3]| rows.map(|row| world.column_f32(body, name).unwrap()[row].to_bits());
-    let wide = |name: &str| world.column_f64(body, name).unwrap()[5].to_bits();
+    let bits = |name: &str, rows: [usize; 3]| {
+        rows.map(|row| world.column_f32(body, name).unwrap().at(row).to_bits())
+    };
+    let wide = |name: &str| world.column_f64(body, name).unwrap().at(5).to_bits();
     // Nothing but a not-a-number is touched: a row that was a number is the step's number.
-    assert_eq!(world.column_f32(body, "vx").unwrap()[1], 1.0);
+    assert_eq!(world.column_f32(body, "vx").unwrap().at(1), 1.0);
     (bits("x", [0, 70, 199]), bits("vx", [3, 64, 130]), wide("far"), wide("seen"))
 }
 
@@ -85,8 +86,8 @@ fn what_a_step_may_write_has_one_not_a_number_and_what_it_only_read_is_as_it_was
     host.step(&mut world, 0.5).unwrap();
     let body = world.component("Body").unwrap();
     let x = world.column_f32(body, "x").unwrap();
-    assert_eq!([x[3].to_bits(), x[64].to_bits(), x[130].to_bits()], ONE);
-    assert_eq!(x[1], 0.5);
+    assert_eq!([x.at(3).to_bits(), x.at(64).to_bits(), x.at(130).to_bits()], ONE);
+    assert_eq!(x.at(1), 0.5);
 }
 
 #[test]
@@ -162,7 +163,7 @@ public static class Main
     host.settle(&mut world).unwrap();
     host.step(&mut world, 0.5).unwrap();
     let body = world.component("Body").unwrap();
-    let far = &world.column_f64(body, "far").unwrap()[..5];
+    let far = &world.column_f64(body, "far").unwrap().to_vec()[..5];
     assert_eq!(
         far,
         [ONE64 as i64 as f64, f64::from(ONE[0]), ONE64 as i64 as f64, f64::from(0x7e00), f64::from(ONE[0])]

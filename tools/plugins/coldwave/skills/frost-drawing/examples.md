@@ -17,24 +17,6 @@ Text = { text = "0", size = 4, color = 0xd9b98a, layer = 9 }
 ## Example 2
 
 ```toml
-[ground]
-Transform = { x = 0, y = 0 }
-
-[ground.Tilemap]
-image = "tiles.png"
-tile = 16
-legend = "#=^"
-rows = """
-..........
-....C.....
-...===..^.
-##########
-"""
-```
-
-## Example 3
-
-```toml
 # Quality tiers: each a name for keys of this file written otherwise for the game drawn in
 # it. A game starts in none; a script asks for one, all its keys at once, with
 # `frame.tier("low")`, and a player's choice is a name in a save. At most 16. In no checksum

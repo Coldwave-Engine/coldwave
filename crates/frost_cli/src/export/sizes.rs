@@ -14,8 +14,9 @@ use crate::run::RunError;
 /// What each kind of browser downloads from an exported folder, the two plain builds and
 /// then the two threaded ones when the folder has them: the page (with `page`),
 /// one build of the player, for a game in C# .NET's runtime and the scripts beside it
-/// (`dotnet/_framework/`), and everything under `game/`.
-pub(crate) fn measure(out: &Path, page: bool) -> Result<Vec<Download>, RunError> {
+/// (`dotnet/_framework/`), and everything under `game/`, the files of `later` (named from
+/// `game/`) apart: the page fetches those while the game plays.
+pub(crate) fn measure(out: &Path, page: bool, later: &[String]) -> Result<Vec<Download>, RunError> {
     let unread = |path: &Path| {
         let path = path.to_owned();
         move |error: std::io::Error| {
@@ -65,13 +66,16 @@ pub(crate) fn measure(out: &Path, page: bool) -> Result<Vec<Download>, RunError>
             .map(|name| format!("{}/{name}", build.folder))
             .collect();
         player.sort();
-        let mut files = Vec::new();
+        let (mut files, mut fetched) = (Vec::new(), Vec::new());
         let page = page.then(|| "index.html".to_owned());
         for path in page.into_iter().chain(player).chain(dotnet.iter().cloned()).chain(game.iter().cloned()) {
             let bytes = fs::read(out.join(&path)).map_err(unread(&out.join(&path)))?;
-            files.push((path, bytes.len() as u64, gzip(&bytes)));
+            let waits =
+                path.strip_prefix("game/").is_some_and(|name| later.iter().any(|later| later == name));
+            let into = if waits { &mut fetched } else { &mut files };
+            into.push((path, bytes.len() as u64, gzip(&bytes)));
         }
-        downloads.push(Download { build: build.folder, files });
+        downloads.push(Download { build: build.folder, files, later: fetched });
     }
     Ok(downloads)
 }
@@ -115,10 +119,25 @@ pub(crate) fn briefly(downloads: &[Download]) -> String {
     let gzipped = |build: &str| downloads.iter().find(|d| d.build == build).map(|d| size(d.total().1));
     match (gzipped("gpu"), gzipped("gl")) {
         (Some(gpu), Some(gl)) => {
-            format!(": a web page a browser downloads in {gpu} ({gl} where it has no WebGPU)")
+            format!(
+                ": a web page a browser downloads in {gpu} ({gl} where it has no WebGPU){}",
+                while_it_plays(downloads)
+            )
         }
-        (Some(one), None) | (None, Some(one)) => format!(": a web page a browser downloads in {one}"),
+        (Some(one), None) | (None, Some(one)) => {
+            format!(": a web page a browser downloads in {one}{}", while_it_plays(downloads))
+        }
         (None, None) => String::new(),
+    }
+}
+
+/// What a page fetches while the game plays, as the one line says it: nothing when it
+/// fetches everything first.
+fn while_it_plays(downloads: &[Download]) -> String {
+    let later = downloads.first().map_or(&[][..], |download| &download.later[..]);
+    match later.iter().map(|(_, _, gzip)| gzip).sum::<u64>() {
+        0 => String::new(),
+        bytes => format!(", then {} more while it plays", size(bytes)),
     }
 }
 
@@ -143,6 +162,18 @@ pub(crate) fn report(downloads: &[Download]) -> String {
             &format!("{} downloads {} bytes, {} with gzip:\n", build.browser, grouped(raw), grouped(gzip));
         for (path, raw, gzip) in &download.files {
             text += &format!("  {path:<24} {:>11} {:>11}\n", grouped(*raw), grouped(*gzip));
+        }
+        if !download.later.is_empty() {
+            let (raw, gzip) =
+                download.later.iter().fold((0, 0), |(raw, gzip), (_, a, b)| (raw + a, gzip + b));
+            text += &format!(
+                "  and while the game plays, {} bytes, {} with gzip:\n",
+                grouped(raw),
+                grouped(gzip)
+            );
+            for (path, raw, gzip) in &download.later {
+                text += &format!("  {path:<24} {:>11} {:>11}\n", grouped(*raw), grouped(*gzip));
+            }
         }
     }
     text

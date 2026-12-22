@@ -125,32 +125,66 @@ fn export(target: &str, game: &Path, to: &Path, more: &[&str]) -> String {
     said.lines().find_map(|line| line.strip_prefix("the app's id is ")).unwrap().to_owned()
 }
 
-/// Requires the picture a phone took of a held step to show the game: for a flat 2D
-/// game, every colour that covers 0.2% of the native picture covers 0.05% of the screen
-/// (a frame cut off by the screen's edge loses its ground); for a lit 3D one, whose
-/// shading each GPU rounds its own way, the native picture's most common colour. And
-/// for every game, at least three of the native picture's own colours, each on at least
+/// How the picture of a held step is judged on a phone's screen ([`shows_the_game`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look {
+    /// A flat 2D game: every colour that covers 0.2% of the native picture covers 0.05% of
+    /// the screen (a frame cut off by the screen's edge loses its ground).
+    Flat,
+    /// A lit 3D game, whose shading each GPU rounds its own way: the native picture's most
+    /// common colour.
+    Lit,
+    /// Painted pictures in blocks, as [`Look::Flat`], each colour counted with those within
+    /// [`NEAR`] levels of it: the device makes the blocks into its own kind (a phone has
+    /// ASTC alone), and scaling the frame blends a painted colour into its neighbours.
+    Painted,
+}
+
+/// How many levels of each channel apart a screen's colour may be from a native picture's
+/// to count as it, for [`Look::Painted`]: blocks change a painted picture by a few levels
+/// (`frost_assets::blocks`' guard holds them to 40 dB); a black screen, one colour or
+/// another app's is tens of levels from every one.
+const NEAR: u8 = 6;
+
+/// Requires the picture a phone took of a held step to show the game, by `look`. And for
+/// every game, at least three of the native picture's own colours, each on at least
 /// 0.005% of the screen: a frame fitted inside the safe area leaves background
 /// around it, so a small part of a nearly empty frame (Wheels' red: 0.049% natively,
 /// 0.0225% of an iPhone's screen) covers about half its native share, while a black
 /// screen, one colour or another app's has none of the native colours exactly.
-fn shows_the_game(screen: &Path, native: &[([u8; 3], f64)], lit: bool) {
-    if let Some(why) = not_the_game(&fs::read(screen).unwrap(), native, lit) {
+fn shows_the_game(screen: &Path, native: &[([u8; 3], f64)], look: Look) {
+    if let Some(why) = not_the_game(&fs::read(screen).unwrap(), native, look) {
         panic!("{}: {why}", screen.display());
     }
 }
 
 /// Why a picture does not show the game, as [`shows_the_game`] judges it, or `None`.
-fn not_the_game(png: &[u8], native: &[([u8; 3], f64)], lit: bool) -> Option<String> {
+fn not_the_game(png: &[u8], native: &[([u8; 3], f64)], look: Look) -> Option<String> {
+    let screen = shares(png);
+    let exact: std::collections::HashMap<[u8; 3], f64> = screen.iter().copied().collect();
+    // What of the screen a native colour covers: its own share, or for a painted game the
+    // shares of every colour near it.
+    let covers = |colour: &[u8; 3]| -> f64 {
+        match look {
+            Look::Painted => screen
+                .iter()
+                .filter(|(seen, _)| seen.iter().zip(colour).all(|(a, b)| a.abs_diff(*b) <= NEAR))
+                .map(|(_, share)| share)
+                .sum(),
+            Look::Flat | Look::Lit => exact.get(colour).copied().unwrap_or(0.0),
+        }
+    };
     let seen = colours(png, 0.0005);
-    let wanted =
-        native.iter().take_while(|(_, covers)| *covers >= 0.002).take(if lit { 1 } else { usize::MAX });
-    if let Some((colour, _)) = wanted.into_iter().find(|(colour, _)| !seen.contains(colour)) {
+    let wanted = native.iter().take_while(|(_, covers)| *covers >= 0.002).take(if look == Look::Lit {
+        1
+    } else {
+        usize::MAX
+    });
+    if let Some((colour, _)) = wanted.into_iter().find(|(colour, _)| covers(colour) < 0.0005) {
         return Some(format!("{colour:?} is not on it (it has {seen:?})"));
     }
-    let shown = colours(png, 0.00005);
     let own: Vec<_> =
-        native.iter().map(|(colour, _)| *colour).filter(|colour| shown.contains(colour)).collect();
+        native.iter().map(|(colour, _)| *colour).filter(|colour| covers(colour) >= 0.00005).take(3).collect();
     (own.len() < 3).then(|| {
         format!(
             "only {} of the native picture's own colours are on 0.005% of it: {own:?} (it has {seen:?})",
@@ -491,7 +525,7 @@ fn lines_of(from: impl Read + Send + 'static) -> Receiver<String> {
 
 /// Plays an app in the simulator held at its step and requires `frost run`'s checksum and
 /// the game on the screen.
-fn held_in_the_simulator(simulator: &Simulator, app: &Exported, lit: bool) {
+fn held_in_the_simulator(simulator: &Simulator, app: &Exported, look: Look) {
     let native = app.held.as_ref().unwrap();
     let (step, checksum) = (native.step, &native.checksum);
     let (lines, launch) = simulator.launch(&app.app, &app.id, &["--hold", &step.to_string()]);
@@ -503,7 +537,7 @@ fn held_in_the_simulator(simulator: &Simulator, app: &Exported, lit: bool) {
     simulator.simctl(&["io", &simulator.udid, "screenshot", &screen.to_string_lossy()]);
     simulator.stop(&app.id, launch);
     assert_eq!(held, native.lines());
-    shows_the_game(&screen, &native.colours, lit);
+    shows_the_game(&screen, &native.colours, look);
     fitted_in_the_safe_area(app, &safe, &screen);
     println!(
         "{} at step {step}: checksum {checksum} in the simulator; its screen is {}",
@@ -537,24 +571,27 @@ fn a_2d_game_and_a_3d_game_with_physics_play_to_frost_run_s_checksum_in_the_ipho
     }
     let (flat, lit) = (exported("ios", "2d", Some(150)), exported("ios", "wheels", Some(600)));
     let pong = exported("ios", "pong", Some(PONG_HELD));
+    // Pictures in blocks, made into the device's own as the game loads.
+    let blocks = exported("ios", "blocks", Some(90));
     let embers = exported("ios", "embers", None);
     let caught = caught::exported("ios");
     // Played on each iOS the tests pick, one simulator at a time.
     for place in places() {
         let tag = place.tag();
         let simulator = Simulator::at(place);
-        play_on_ios(&simulator, &tag, [&flat, &lit, &pong, &embers, &caught]);
+        play_on_ios(&simulator, &tag, [&flat, &lit, &blocks, &pong, &embers, &caught]);
     }
 }
 
 /// The iOS test on one simulator; its pictures are named with `tag`, so each iOS keeps its
 /// own.
-fn play_on_ios(simulator: &Simulator, tag: &str, [flat, lit, pong, embers, caught]: [&Exported; 5]) {
+fn play_on_ios(simulator: &Simulator, tag: &str, [flat, lit, blocks, pong, embers, caught]: [&Exported; 6]) {
     let (lines, launch) = simulator.launch(&caught.app, &caught.id, &[]);
     line_with(&lines, caught::CAUGHT, 60);
     simulator.stop(&caught.id, launch);
-    held_in_the_simulator(simulator, flat, false);
-    held_in_the_simulator(simulator, lit, true);
+    held_in_the_simulator(simulator, flat, Look::Flat);
+    held_in_the_simulator(simulator, lit, Look::Lit);
+    held_in_the_simulator(simulator, blocks, Look::Painted);
     // Away is another app in front (the Settings app); back is the game's own launch,
     // which brings the running app forward.
     let udid = simulator.udid.clone();
@@ -703,7 +740,7 @@ fn held_after_away(
     // Back: the screen shows the held picture again a moment after.
     std::thread::sleep(Duration::from_secs(2));
     shot(screen);
-    shows_the_game(screen, &native.colours, false);
+    shows_the_game(screen, &native.colours, Look::Flat);
     println!("pong held at step {PONG_HELD}, away and back at {again}: {}", screen.display());
 }
 
@@ -770,18 +807,39 @@ fn the_screen_shows_the_game_by_three_of_its_own_colours() {
         ([21, 23, 28], [58, 65, 82], [255, 0, 77], [255, 163, 0], [41, 173, 255]);
     let native = [(back, 0.9795), (ground, 0.0194), (red, 0.00049), (blue, 0.00036), (orange, 0.00017)];
     let phone = made_picture(back, &[(ground, 9_300), (red, 225), (orange, 110), (blue, 102)]);
-    assert_eq!(not_the_game(&phone, &native, true), None);
+    assert_eq!(not_the_game(&phone, &native, Look::Lit), None);
     // Two of its colours, a screen of one colour, another app's: not the game.
     let two = made_picture(back, &[(ground, 9_300), (red, 40)]);
-    let why = not_the_game(&two, &native, true).unwrap();
+    let why = not_the_game(&two, &native, Look::Lit).unwrap();
     assert!(why.starts_with("only 2 of the native picture's own colours are on 0.005% of it"), "{why}");
-    assert!(not_the_game(&made_picture(back, &[]), &native, true).is_some());
+    assert!(not_the_game(&made_picture(back, &[]), &native, Look::Lit).is_some());
     let elsewhere = made_picture([255, 255, 255], &[([0, 0, 0], 20_000), ([0, 120, 255], 5_000)]);
-    assert!(not_the_game(&elsewhere, &native, true).unwrap().contains("[21, 23, 28] is not on it"));
+    assert!(not_the_game(&elsewhere, &native, Look::Lit).unwrap().contains("[21, 23, 28] is not on it"));
     // A flat 2D game keeps its rule: each colour on 0.2% natively is on 0.05% of the screen.
     let thin = made_picture(back, &[(ground, 400), (red, 225), (orange, 110), (blue, 102)]);
-    assert!(not_the_game(&thin, &native, false).unwrap().contains("[58, 65, 82] is not on it"));
-    assert_eq!(not_the_game(&phone, &native, false), None);
+    assert!(not_the_game(&thin, &native, Look::Flat).unwrap().contains("[58, 65, 82] is not on it"));
+    assert_eq!(not_the_game(&phone, &native, Look::Flat), None);
+    // A painted picture in blocks: on the screen each colour is a level or two off, split
+    // among its neighbours, which the painted rule counts and the flat one does not.
+    let (sky, hill, stone) = ([44, 74, 142], [90, 130, 60], [120, 110, 100]);
+    let painted = [(sky, 0.6), (hill, 0.2), (stone, 0.01)];
+    let screen = made_picture(
+        back,
+        &[
+            ([44, 73, 142], 200_000),
+            ([45, 74, 143], 100_000),
+            ([91, 130, 61], 90_000),
+            ([120, 111, 99], 4_000),
+        ],
+    );
+    assert_eq!(not_the_game(&screen, &painted, Look::Painted), None);
+    assert!(not_the_game(&screen, &painted, Look::Flat).unwrap().contains("[44, 74, 142] is not on it"));
+    assert!(
+        not_the_game(&made_picture(back, &[]), &painted, Look::Painted).is_some(),
+        "the background alone"
+    );
+    let far = made_picture(back, &[([54, 84, 152], 300_000), ([100, 140, 70], 90_000)]);
+    assert!(not_the_game(&far, &painted, Look::Painted).is_some(), "ten levels off is another picture");
 }
 
 #[path = "mobile/android.rs"]

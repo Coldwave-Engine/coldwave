@@ -36,6 +36,7 @@ fn draw(mesh: u32, x: f32, z: f32) -> MeshDraw {
         dither: 0.0,
         outline: frost_gfx::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     }
 }
 
@@ -103,7 +104,7 @@ fn cached_lods_match_cold_projection_through_changes_restores_and_band_edges() {
             (mesh, fars, (![0, 6, 8, 10, 12].contains(&frame), false), [&changes; 2]),
             (&table, rule, &mut cache),
             (&view, &|_| false),
-            &input,
+            (&input, input.len()),
         );
         let got = drawn(got.1, &input);
         frost_profile::end_frame();
@@ -123,7 +124,7 @@ fn cached_lods_match_cold_projection_through_changes_restores_and_band_edges() {
             (mesh, fars, (false, ![0, 10, 12].contains(&frame)), [&changes; 2]),
             (&table, rule, &mut stable),
             (&view, &|_| false),
-            &input,
+            (&input, input.len()),
         );
         let patched = drawn(patched, &input);
         assert_eq!(format!("{patched:?}"), format!("{expected:?}"), "patched frame {frame}");

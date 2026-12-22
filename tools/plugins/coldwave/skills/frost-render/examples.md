@@ -31,8 +31,10 @@
 # Draw sky/meshes into rgba16f, read that with aces, draw layers afterward (UI/text
 # unchanged). WebGL2 needs renderable/filterable/blendable
 # half-float support (E0208 otherwise). frame.at names presentation unread.
-# `materials` (3D, alone or with passes): `vertex`, `fragment` and/or `light` WGSL
-# files for Mesh (see Meshes); one not compiling is refused at load, file/line (E0456).
+# `materials` (alone or with passes): `vertex`, `fragment` and/or `light` WGSL
+# files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
+# things with a `Material` (see Sprites). One not compiling is refused at load,
+# file/line (E0456).
 # `bloom = { threshold = 0.85, strength = 1.5 }` (defaults; alone or with materials)
 # softens brightness above threshold (0..1), adding it strength times. Generated
 # passes `bright`, `soften`, `bloom` accept Pass numbers. All 2D blooms; in 3D,
@@ -48,14 +50,53 @@
 # brought back to each pixel by its distance). Fixed sample pattern: no shimmer, one
 # picture every run. Screen-space: what is hidden or off screen shades nothing; see-through and
 # masked parts shade nothing. frame.at names it unread.
+# `taa = { strength = 1 }` (defaults; 3D, alone or with any of the above, custom passes
+# included): temporal anti-aliasing, which stops small lights and lines thinner than a
+# pixel flickering as the camera moves. Each frame is drawn a part of a pixel aside
+# (eight places), and pass `taa` mixes it into what it kept, found again where the
+# camera moved by each pixel's distance, held to the colours round it, and let go when
+# the camera cuts; `strength` (0..1) is how much of it stays (1: a thirty-second new
+# where things stand, up to 0.15 where they move). Adds `taa`
+# after the first meshes pass (target `taa_steady`, which later passes read in its
+# place), `taa_seen` (target `taa_distance`, `taa_depth`) unless `ao` gives the distance,
+# and, for meshes drawn into `frame`, `taa_scene` and the copy `taa_shown`, to the
+# engine's passes or the game's own alike: a game does not place `taa` by hand (its
+# passes cannot draw a `distance`). What a material's
+# `vertex` moves by the clock is followed; a thing a script moves, or a posed mesh, is
+# held to the colours round it.
+# `ssr = {}` (3D, beside `taa`): screen-space reflections. Each lit surface smoother than
+# roughness 0.6 follows its reflection through the picture `taa` kept the frame before,
+# tested against that frame's distances, and shows what it hits in place of the sky's
+# reflection, softer as it is rougher, fading at the screen's edges and where it misses
+# (off screen, behind what nothing shows): there the sky stays. Adds no pass or target. A
+# material with pictures of its own traces none.
 # `baked = { spacing = 1, rays = 256, glows = 256, bounces = 3, from, to, moving = [] }` (3D): light
 # bounced round the still meshes (sun, lamps, sky, ambient, glowing materials), baked at
 # load into probes `spacing` metres apart (box `from`/`to` [x, y, z], else round the meshes)
 # added to the ambient light and the sky's, those times the share a probe sees; `moving`
 # names things left out;
 # `boxes = [{ from, to, spacing }]` (up to 3) are denser grids where the camera goes.
+# `reflections = [{ at, from, to }]` (up to 8) or `"auto"`: reflection probes, each what
+# is seen from `at` in every way, baked with the light, in four levels from sharp to rough,
+# and read box-projected onto its box `from`/`to` (`at` inside it), the smallest box first,
+# fading over its edge; a smooth surface shows them where `ssr` finds nothing (off screen,
+# behind) and in place of the sky's reflection without `ssr`. `"auto"`: one a denser box,
+# then the grid in cells up to 8 m, larger when that is more than the eight in all
+# (a 32 m square: 2 by 3). The same texture and look on every backend.
+# `live = { probes = 64, rays = 128 }`: the light kept up as the game plays, `probes`
+# traced again a step (1..4096; rays 16..1024) with the lights, sun and sky of the frame
+# and the `moving` things where they stand, each half way to what it found, and a
+# reflection probe four rows a step: a lamp moved or a door opened changes the room's
+# bounced light over a few rounds. On the card where the device has compute (desktop,
+# WebGPU), on the processor in WebGL2; never the checksum. `render.reflections` traces
+# every reflection probe again at once.
+# `visibility = true`: each probe keeps how far it sees every way (mean and mean square
+# over an 8 by 8 octahedral map), and a point weighs the eight probes round it by whether
+# they can see it, so light does not leak through a wall thinner than `spacing` (a 5 cm
+# wall: 0.003 of the lit side's light, 0.89 without). 256 bytes a probe more; off unless asked.
 # Kept in the cook cache by everything it read; `frost export` writes `SCENE.baked`.
-# frame.at names its share `baked`. Over 256, 85 and 256 probes along x, y and z: E0484.
+# frame.at names its share `baked`, and reflection probes unread. Over 256, 85 and 256
+# probes along x, y and z: E0484.
 # `mirror = { y, materials = ["floor"], size = "frame/2" }` (3D, alone or with
 # any of the above): a flat mirror in the plane at height `y`. The parts painted with the
 # models' `materials` (by their files' names) that lie in it (within 2 cm) facing up show
@@ -70,7 +111,11 @@
 # Read helpers: one(px), two(px) (whole pixels, same bytes across backends),
 # under_one(at), under_two(at), one_size(), one_soft(uv), two_soft(uv) (between pixels:
 # devices may round a level apart), lens(). Constants: WHOLE_LEVELS (the targets read
-# and written are all rgba8), BRIGHT_FLOAT (the one written is float). No clock: animate via Pass numbers. Compilation errors name file/line (E0456).
+# and written are all rgba8), BRIGHT_FLOAT (the one written is float). No clock: animate via Pass numbers;
+# `numbers()` gives its `p0..p7` as two vec4s. `pictures = ["art/lut.png"]` (up to 2):
+# its own pictures, read as picture_0, picture_1 (picture_sampler repeats), as a material's;
+# textureLoad reads whole texels, the same bytes on every backend. Compilation errors name
+# file/line (E0456).
 [render]
 # HDR resolves rgba16f before aces, then UI.
 # msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. A smoothed edge's pixel may be one level off in WebGL2 (its own rounding)

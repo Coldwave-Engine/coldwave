@@ -15,10 +15,12 @@
 //! (`--picture-at`) or driven by its page; `frost run --splash SECONDS` draws it over a
 //! picture to see it.
 
-/// Seconds the splash holds before it fades by itself.
-pub const HOLD: f32 = 1.20;
+/// Seconds the splash holds before it fades by itself: its line opens, its ring is drawn,
+/// its name comes in, and it is still a moment while a light rises behind the line
+/// (`frost_render`'s `splash/horizon.rs`, which keeps the same two numbers).
+pub const HOLD: f32 = 1.85;
 /// Seconds it takes to fade into the game.
-pub const FADE: f32 = 0.30;
+pub const FADE: f32 = 0.35;
 /// Seconds before a press can skip it, so that a key still held from starting the game
 /// does not.
 pub const SKIP_AFTER: f32 = 0.30;
@@ -66,7 +68,7 @@ mod tests {
         let (_, half) = clock.now(HOLD + FADE / 2.0, false).unwrap();
         assert!((half - 0.5).abs() < 1e-4, "{half}");
         assert_eq!(clock.now(SPLASH_SECONDS, false), None);
-        assert!((1.2..=1.6).contains(&SPLASH_SECONDS));
+        assert!((2.0..=2.4).contains(&SPLASH_SECONDS));
     }
 
     #[test]

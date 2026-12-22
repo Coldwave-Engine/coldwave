@@ -4,7 +4,10 @@
 //! picture, made with it, two texels a corner; the frame's joints are one picture the
 //! frame graph keeps ([`crate::run`]), three texels a joint, written each frame from
 //! [`crate::Batch::joints`] and made taller (by powers of two) when they outgrow it.
-//! Both are rows of [`ROW`] texels.
+//! Both are rows of [`ROW`] texels. The frame's picture holds the physical sky's atlas in
+//! its first rows ([`sky_rows`]), which the fragment stage reads, and the joints under it:
+//! one picture of the engine's own floats, so a lit pipeline binds one where it bound two
+//! (`slots.rs`).
 
 use crate::batch::MeshData;
 
@@ -17,6 +20,19 @@ pub(crate) const MOST_ROWS: u32 = 2048;
 
 /// Bytes one texel takes: four 32-bit floats.
 pub(crate) const TEXEL: usize = 16;
+
+/// The rows the physical sky's atlas takes atop the frame's picture at most: its own and its
+/// largest picture's. The joints have the rows under them whether a frame has a sky or not,
+/// so a sky never takes joints from a frame.
+const SKY_ROWS: u32 = crate::SKY_SIZE[1] + crate::SKY_PICTURE_MOST;
+const _: () = assert!(crate::SKY_SIZE[0] <= ROW && crate::SKY_PICTURE_MOST <= ROW, "a sky's row fits a row");
+
+/// The rows the joints have, under the largest sky.
+const JOINT_ROWS: u32 = MOST_ROWS - SKY_ROWS;
+
+/// The most joints a frame poses ([`crate::Batch::joints`], three texels each): 283,989.
+/// A frame that poses more is refused (a panic), never cut short.
+pub const MOST_JOINTS: usize = (JOINT_ROWS * ROW / 3) as usize;
 
 /// A skinned mesh's corners as its picture has them, in whole rows, and how many rows:
 /// each corner's four joints (as floats, which hold them whole), then its four weights.
@@ -43,16 +59,45 @@ pub(crate) fn corner_texels(data: &MeshData) -> Option<(Vec<u8>, u32)> {
     Some((out, rows))
 }
 
-/// The rows the frame's joints picture needs for `joints` texels: a power of two, at least one.
+/// The rows the frame's picture needs for `joints` texels under the sky's: a power of two
+/// of them, at least one, within the rows the joints have.
 pub(crate) fn joint_rows(joints: usize) -> u32 {
-    (joints as u32).div_ceil(ROW).max(1).next_power_of_two().min(MOST_ROWS)
+    (joints as u32).div_ceil(ROW).max(1).next_power_of_two().min(JOINT_ROWS)
 }
 
-/// The frame's joints as the picture's whole rows hold them, at most `rows`.
-pub(crate) fn joint_bytes(joints: &[[f32; 4]], rows: u32, out: &mut Vec<u8>) {
+/// The rows the physical sky's atlas takes atop the frame's picture (`view.atlas.y`): its
+/// height, none without one. It is never wider than a row ([`crate::SKY_PICTURE_MOST`]).
+pub(crate) fn sky_rows(sky: Option<&crate::SkyData>) -> u32 {
+    sky.map_or(0, |sky| sky.size()[1])
+}
+
+/// The runs of rows, each `wide` bytes, in which `new` differs from `old`: (first, count).
+fn changed(old: &[u8], new: &[u8], wide: usize) -> Vec<(usize, usize)> {
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for (at, (old, new)) in old.chunks(wide).zip(new.chunks(wide)).enumerate() {
+        match runs.last_mut() {
+            _ if old == new => {}
+            Some((first, count)) if *first + *count == at => *count += 1,
+            _ => runs.push((at, 1)),
+        }
+    }
+    runs
+}
+
+/// The sky's atlas rows `first..first + count`, each widened to a whole row of the picture.
+fn sky_bytes(sky: &crate::SkyData, (first, count): (usize, usize), out: &mut Vec<u8>) {
+    let wide = sky.size()[0] as usize * TEXEL;
     out.clear();
-    let most = (rows * ROW) as usize;
-    for texel in &joints[..joints.len().min(most)] {
+    for row in sky.bytes()[first * wide..(first + count) * wide].chunks(wide) {
+        out.extend_from_slice(row);
+        out.resize(out.len() + ROW as usize * TEXEL - wide, 0);
+    }
+}
+
+/// The frame's joints as the picture's whole rows hold them.
+pub(crate) fn joint_bytes(joints: &[[f32; 4]], out: &mut Vec<u8>) {
+    out.clear();
+    for texel in joints {
         for value in texel {
             out.extend_from_slice(&value.to_le_bytes());
         }
@@ -73,36 +118,81 @@ pub fn door_keeps(at: (u32, u32), door: f32) -> bool {
 }
 
 impl crate::run::Meshes {
-    /// Writes the frame's `joints` into the joints picture, made taller first when they
-    /// outgrow it (and the view's groups bound to it again).
+    /// Writes the frame's `joints` into its picture under the sky's rows, the picture made
+    /// taller first when they outgrow it. More than [`MOST_JOINTS`] are refused.
     pub(crate) fn joints_for<D: crate::run::Device + ?Sized>(
         &mut self,
         device: &mut D,
         joints: &[[f32; 4]],
         scratch: &mut Vec<u8>,
     ) {
-        let rows = crate::skin::joint_rows(joints.len());
+        let posed = joints.len().div_ceil(3);
+        assert!(posed <= MOST_JOINTS, "a frame poses {posed} joints, and {MOST_JOINTS} at most");
+        let sky = sky_rows(self.sky.as_deref());
+        let rows = sky + joint_rows(joints.len());
         if rows > self.joints.1 {
-            device.free_target(self.joints.0);
-            self.joints = (device.joints(rows), rows);
-            device.free_group(self.group);
-            self.group = device.view(self.view, None, None, None, [None; 2], self.joints.0, self.read());
-            // Made again with the new picture when next bound.
-            if let Some((lit, _)) = self.lit.take() {
-                device.free_group(lit);
-            }
-            self.unbind_held(device);
-            #[cfg(feature = "mirror")]
-            self.rebind_mirror(device);
-            for shadows in self.shadows.iter_mut().flatten() {
-                device.free_group(shadows.cast);
-                shadows.cast = device.shadow_group(shadows.buffer.unwrap_or(self.view), self.joints.0);
-            }
+            self.floats_of(device, rows, scratch);
         }
         if !joints.is_empty() {
-            crate::skin::joint_bytes(joints, self.joints.1, scratch);
-            device.write_joints(self.joints.0, scratch);
+            joint_bytes(joints, scratch);
+            device.write_joints(self.joints.0, sky, scratch);
         }
+    }
+
+    /// Writes the sky the frame has into the first rows of its picture, only the rows that
+    /// changed since the last written there; the picture made again first when the sky
+    /// takes other rows than it had (each rebuilt slice of a live sky writes a few rows).
+    pub(crate) fn sky_for<D: crate::run::Device + ?Sized>(
+        &mut self,
+        device: &mut D,
+        sky: Option<&std::sync::Arc<crate::SkyData>>,
+        scratch: &mut Vec<u8>,
+    ) {
+        let (was, now) = (sky_rows(self.sky.as_deref()), sky_rows(sky.map(|sky| &**sky)));
+        let same = match (&self.sky, sky) {
+            (Some(a), Some(b)) => a.same_texture(b),
+            (None, None) => true,
+            _ => false,
+        };
+        let old = std::mem::replace(&mut self.sky, sky.cloned());
+        if now != was {
+            // The joints move with the sky's rows: written again by the frame's `joints_for`.
+            let rows = now + self.joints.1.saturating_sub(was).max(1);
+            self.floats_of(device, rows, scratch);
+        } else if !same {
+            let (Some(old), Some(sky)) = (old, sky) else { return };
+            let wide = sky.size()[0] as usize * TEXEL;
+            for rows in changed(old.bytes(), sky.bytes(), wide) {
+                sky_bytes(sky, rows, scratch);
+                device.write_joints(self.joints.0, rows.0 as u32, scratch);
+            }
+        }
+    }
+
+    /// Makes the frame's picture again with `rows` rows, with the sky's in its first ones,
+    /// and binds the view's groups and the shadows' to it again.
+    fn floats_of<D: crate::run::Device + ?Sized>(
+        &mut self,
+        device: &mut D,
+        rows: u32,
+        scratch: &mut Vec<u8>,
+    ) {
+        device.free_target(self.joints.0);
+        self.joints = (device.joints(rows), rows);
+        if let Some(sky) = self.sky.clone() {
+            sky_bytes(&sky, (0, sky.size()[1] as usize), scratch);
+            device.write_joints(self.joints.0, 0, scratch);
+        }
+        device.free_group(self.group);
+        self.group = device.view(self.view, None, None, None, [None; 2], self.joints.0, self.read());
+        // Made again with the new picture when next bound.
+        if let Some((lit, _)) = self.lit.take() {
+            device.free_group(lit);
+        }
+        self.unbind_held(device);
+        #[cfg(feature = "mirror")]
+        self.rebind_mirror(device);
+        self.rebind_casts(device);
     }
 }
 
@@ -124,6 +214,9 @@ pub(crate) struct Skinned {
     /// loads, or the first time a frame draws a thing fading.
     doors: Vec<(u32, u32)>,
     doors_tried: bool,
+    /// Each lit ground pipeline's painted twin (`painted.rs`), kept beside the pipelines it
+    /// is made from, so every pass that draws meshes finds it.
+    pub(crate) painted: crate::painted::Painted,
 }
 
 impl Skinned {
@@ -165,7 +258,12 @@ impl Skinned {
             return;
         }
         use crate::graph::PipelineKind;
-        let lit = self.made.iter().filter(|(_, kind, _)| matches!(kind, PipelineKind::Meshes(..)));
+        // A distance pass's too: it may fill the meshes' own depth (`steady.rs`), where a pixel
+        // the door leaves out would hide the level of detail that fades in behind it.
+        let lit = self
+            .made
+            .iter()
+            .filter(|(_, kind, _)| matches!(kind, PipelineKind::Meshes(..) | PipelineKind::Distance(..)));
         let mut made = Vec::new();
         for (id, kind, mode) in lit {
             let bent = self.lit.iter().find(|(plain, _)| plain == id).map(|(_, bent)| *bent);
@@ -240,7 +338,8 @@ impl Skinned {
             if let Ok(bent) = device.pipeline(kind, materials, effects, skin) {
                 self.lit.push((*id, bent));
                 // Doors already made: the skinned one's too, so a posed thing fades as well.
-                if self.doors_tried && matches!(kind, crate::graph::PipelineKind::Meshes(..)) {
+                use crate::graph::PipelineKind::{Distance, Meshes};
+                if self.doors_tried && matches!(kind, Meshes(..) | Distance(..)) {
                     let door = crate::raster::Mode { dither: true, ..skin };
                     if let Ok(through) = device.pipeline(kind, materials, effects, door) {
                         self.doors.push((bent, through));
@@ -298,7 +397,7 @@ mod device {
     use crate::gfx::Wgpu;
 
     impl Wgpu {
-        /// A picture of `rows` rows of 32-bit float texels the vertex stage reads, filled
+        /// A picture of `rows` rows of 32-bit float texels the shaders read whole, filled
         /// with `bytes` (whole rows) when they are given.
         pub(crate) fn float_picture(&self, rows: u32, bytes: Option<&[u8]>) -> wgpu::Texture {
             let size = wgpu::Extent3d { width: ROW, height: rows, depth_or_array_layers: 1 };
@@ -313,15 +412,15 @@ mod device {
                 view_formats: &[],
             });
             if let Some(bytes) = bytes {
-                self.write_rows(&texture, bytes);
+                self.write_rows(&texture, 0, bytes);
             }
             texture
         }
 
-        /// Writes `bytes`, whole rows, from the top of a float picture.
-        pub(crate) fn write_rows(&self, texture: &wgpu::Texture, bytes: &[u8]) {
+        /// Writes `bytes`, whole rows, into a float picture from row `first`.
+        pub(crate) fn write_rows(&self, texture: &wgpu::Texture, first: u32, bytes: &[u8]) {
             let row = ROW * TEXEL as u32;
-            let rows = (bytes.len() as u32 / row).min(texture.height());
+            let rows = (bytes.len() as u32 / row).min(texture.height().saturating_sub(first));
             if rows == 0 {
                 return;
             }
@@ -329,7 +428,7 @@ mod device {
                 wgpu::TexelCopyTextureInfo {
                     texture,
                     mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
+                    origin: wgpu::Origin3d { x: 0, y: first, z: 0 },
                     aspect: wgpu::TextureAspect::All,
                 },
                 &bytes[..(rows * row) as usize],
@@ -350,10 +449,10 @@ mod device {
             crate::gfx::put(&mut self.targets, (texture, view))
         }
 
-        /// Writes the frame's joints into the picture `joints` made.
-        pub(crate) fn write_joints_picture(&mut self, joints: u32, bytes: &[u8]) {
+        /// Writes whole rows into the frame's picture `joints` made, from row `first`.
+        pub(crate) fn write_joints_picture(&mut self, joints: u32, first: u32, bytes: &[u8]) {
             if let Some(Some((texture, _))) = self.targets.get(joints as usize) {
-                self.write_rows(texture, bytes);
+                self.write_rows(texture, first, bytes);
             }
         }
 
@@ -392,6 +491,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_rows_that_differ_are_written_and_neighbours_go_together() {
+        let old = vec![0u8; 80];
+        let mut new = old.clone();
+        assert!(changed(&old, &new, 16).is_empty());
+        (new[17], new[40], new[79]) = (1, 1, 1);
+        assert_eq!(changed(&old, &new, 16), [(1, 2), (4, 1)]);
+    }
+
+    #[test]
     fn a_skinned_mesh_s_corners_are_two_texels_each_in_whole_rows() {
         let data = MeshData {
             positions: vec![[0.0; 3]; 3],
@@ -410,10 +518,40 @@ mod tests {
     #[test]
     fn the_joints_picture_grows_by_powers_of_two_and_is_written_in_whole_rows() {
         assert_eq!([0, 1, 1024, 1025, 5000].map(joint_rows), [1, 1, 1, 2, 8]);
+        // Under the largest sky's rows, within the most a picture has.
+        assert_eq!(joint_rows(MOST_JOINTS * 3), MOST_ROWS - SKY_ROWS);
         let mut out = Vec::new();
-        joint_bytes(&[[1.0, 2.0, 3.0, 4.0]; 3], 1, &mut out);
+        joint_bytes(&[[1.0, 2.0, 3.0, 4.0]; 3], &mut out);
         assert_eq!(out.len(), ROW as usize * TEXEL);
         assert_eq!(f32::from_le_bytes(out[44..48].try_into().unwrap()), 4.0);
         assert!(out[48..].iter().all(|byte| *byte == 0));
+    }
+
+    /// A pictured sky's square is never wider than a row of the frame's floats, which hold
+    /// it: a wider one is refused as it is asked for, not cut to a row as it is written.
+    #[test]
+    #[should_panic(expected = "texels a side at most")]
+    fn a_sky_picture_wider_than_a_row_is_refused() {
+        crate::SkyData::default().set_picture(ROW + 32);
+    }
+
+    #[test]
+    fn the_sky_atop_the_frames_picture_is_its_rows_each_widened_to_a_whole_row() {
+        let mut sky = crate::SkyData::default();
+        for (at, texel) in sky.texels_mut().iter_mut().enumerate() {
+            *texel = [at as f32; 4];
+        }
+        sky.prepare_upload();
+        let [wide, tall] = sky.size();
+        assert_eq!(sky_rows(Some(&sky)), tall);
+        assert_eq!(sky_rows(None), 0);
+        assert!(wide <= ROW, "a sky's atlas fits a row of the picture");
+        let mut out = Vec::new();
+        sky_bytes(&sky, (1, 2), &mut out);
+        assert_eq!(out.len(), 2 * ROW as usize * TEXEL);
+        let row = wide as usize * TEXEL;
+        assert_eq!(out[..row], sky.bytes()[row..2 * row]);
+        assert!(out[row..ROW as usize * TEXEL].iter().all(|byte| *byte == 0));
+        assert_eq!(out[ROW as usize * TEXEL..][..row], sky.bytes()[2 * row..3 * row]);
     }
 }

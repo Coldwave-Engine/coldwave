@@ -1,0 +1,30 @@
+# A thin wall: the relight room split in two by a wall 5 cm thick with an opening
+# (art/wall.gltf), the lamp on its -x side going to and fro, the camera on the other. The
+# probes are 0.75 m apart, so the eight round a point on the far side include some on the
+# lamp's; `visibility` has each probe keep what it sees, and those that cannot see the
+# point count next to nothing, so the lamp's bounced light comes through the opening and
+# not through the wall. Without it the far side of a 5 cm wall is given nine tenths of the
+# near side's light.
+#
+#   frost run --headless --steps 240 --shot wall.png fixtures/relight/wall.toml
+
+space = "3d"
+scene = "wall.scene.toml"
+scripts = ["wall.luau"]
+shots = [{ name = "wall-near", step = 120 }, { name = "wall-back", step = 240 }]
+replay = { steps = 240, checksum = "3c3e6867d1413423", engine = "0.5.1 r619" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 960],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[render]
+baked = { spacing = 0.75, moving = ["lamp"], live = { probes = 128, rays = 96 }, visibility = true }

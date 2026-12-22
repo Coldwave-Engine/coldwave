@@ -7,7 +7,7 @@ use frost_gfx::{Baked, Grid, Probe, BAKED_SIDE};
 
 use super::bvh::{cross, dot, Bvh};
 use super::glow::{sequence, showing, Glowing};
-use super::{Scene, Settings};
+use super::{Scene, Settings, Surface};
 
 /// The bake's own version: in every cache key, raised whenever what it makes of a scene
 /// changes.
@@ -18,7 +18,7 @@ const CHUNK: usize = 64;
 /// How far off a surface a ray from it starts, in metres.
 const LIFT: f32 = 0.002;
 /// The share of a probe's rays that may meet the back of a face before it is inside a wall.
-const CLOSED: f64 = 0.25;
+pub(super) const CLOSED: f64 = 0.25;
 /// The most a surface gives back of the light that reaches it, so passes cannot add up.
 const ALBEDO: f32 = 0.95;
 /// How likely a ray from a probe goes any one way, per unit of solid angle: its rays are
@@ -29,7 +29,7 @@ const Y0: f64 = 0.282_095;
 const Y1: f64 = 0.488_603;
 
 /// `rays` directions spread evenly over the sphere: a spiral of equal areas.
-fn spiral(rays: u32) -> Vec<[f64; 3]> {
+pub(super) fn spiral(rays: u32) -> Vec<[f64; 3]> {
     // The golden angle in degrees.
     let golden = 180.0 * (3.0 - 5.0f64.sqrt());
     (0..rays)
@@ -42,21 +42,108 @@ fn spiral(rays: u32) -> Vec<[f64; 3]> {
         .collect()
 }
 
-/// The bake as it goes: the scene, its tree, and what each probe sees.
-struct Tracer<'a> {
-    scene: &'a Scene,
+/// What a bake builds once of a scene's still meshes: their tree, each triangle's normal and
+/// the glowing surfaces.
+pub(super) struct Built {
+    pub(super) tree: Bvh,
+    pub(super) normals: Vec<[f32; 3]>,
+    pub(super) glowing: Option<Glowing>,
+}
+
+impl Built {
+    pub(super) fn new(scene: &Scene) -> Self {
+        Self {
+            tree: Bvh::new(scene.triangles.clone()),
+            normals: normals(&scene.triangles),
+            glowing: Glowing::new(scene),
+        }
+    }
+}
+
+/// Each triangle's unit normal, by its corners' winding.
+fn normals(triangles: &[[[f32; 3]; 3]]) -> Vec<[f32; 3]> {
+    triangles
+        .iter()
+        .map(|[a, b, c]| {
+            let n = cross([0, 1, 2].map(|k| b[k] - a[k]), [0, 1, 2].map(|k| c[k] - a[k]));
+            let long = dot(n, n).sqrt().max(1e-30);
+            n.map(|v| v / long)
+        })
+        .collect()
+}
+
+/// The things that move, as they stand now, traced beside the still ones (live light,
+/// `live.rs`): their triangles in the world, each with its surface.
+pub(super) struct Moving {
     tree: Bvh,
     normals: Vec<[f32; 3]>,
-    directions: Vec<[f64; 3]>,
-    glowing: Option<Glowing>,
+    surfaces: Vec<Surface>,
+}
+
+impl Moving {
+    /// None for no triangle.
+    pub(super) fn new(triangles: Vec<[[f32; 3]; 3]>, surfaces: Vec<Surface>) -> Option<Self> {
+        (!triangles.is_empty()).then(|| Self {
+            normals: normals(&triangles),
+            tree: Bvh::new(triangles),
+            surfaces,
+        })
+    }
+}
+
+/// What a ray met first: how far, on which side, the surface's normal and the surface, and
+/// the still triangle (None for a moving one, which no glow is drawn on).
+#[derive(Clone, Copy)]
+pub(super) struct Hit {
+    pub(super) t: f32,
+    front: bool,
+    normal: [f32; 3],
+    surface: Surface,
+    triangle: Option<u32>,
+}
+
+/// The bake as it goes: the scene, its tree, what moves, and what each probe sees.
+pub(super) struct Tracer<'a> {
+    pub(super) scene: &'a Scene,
+    pub(super) built: &'a Built,
+    pub(super) moving: Option<&'a Moving>,
+    pub(super) directions: Vec<[f64; 3]>,
     /// Points drawn on the glowing surfaces from each probe.
-    glows: u32,
+    pub(super) glows: u32,
 }
 
 impl Tracer<'_> {
+    /// What a ray from `at` along `dir` meets first within `most`, still or moving; any it
+    /// meets when `any`.
+    pub(super) fn cast(&self, at: [f32; 3], dir: [f32; 3], most: f32, any: bool) -> Option<Hit> {
+        let scene = self.scene;
+        let still = self.built.tree.cast(at, dir, most, any).map(|met| Hit {
+            t: met.t,
+            front: met.front,
+            normal: self.built.normals[met.triangle as usize],
+            surface: scene.surfaces[scene.surface_of[met.triangle as usize] as usize],
+            triangle: Some(met.triangle),
+        });
+        if any && still.is_some() {
+            return still;
+        }
+        let moved = self.moving.and_then(|moving| {
+            let met = moving.tree.cast(at, dir, still.map_or(most, |hit| hit.t), any)?;
+            let i = met.triangle as usize;
+            Some(Hit {
+                t: met.t,
+                front: met.front,
+                normal: moving.normals[i],
+                surface: moving.surfaces[i],
+                triangle: None,
+            })
+        });
+        moved.or(still)
+    }
+
     /// Whether nothing stands between `at` and `most` along `dir`.
     fn clear(&self, at: [f32; 3], dir: [f32; 3], most: f32) -> bool {
-        self.tree.cast(at, dir, most, true).is_none()
+        self.cast(at, dir, most, true).is_none()
     }
 
     /// One point drawn on the glowing surfaces for `from` (the `i`th of the sequence, down
@@ -64,7 +151,7 @@ impl Tracer<'_> {
     /// glow, and how likely that way was to be drawn (per unit of solid angle), or None where
     /// nothing glows or could light it, it shows its back, or something stands between.
     fn glow_seen(&self, from: [f32; 3], i: u32, shift: [f64; 3]) -> Option<([f32; 3], [f32; 3], f64)> {
-        let glowing = self.glowing.as_ref()?;
+        let glowing = self.built.glowing.as_ref()?;
         let drawn = glowing.draw(self.scene, from, scrambled(sequence(i), shift))?;
         let surface = self.scene.surfaces[self.scene.surface_of[drawn.triangle as usize] as usize];
         let to = [0, 1, 2].map(|k| drawn.at[k] - from[k]);
@@ -74,7 +161,7 @@ impl Tracer<'_> {
         }
         let towards = to.map(|v| v / distance);
         let cosine =
-            showing(self.normals[drawn.triangle as usize], towards.map(|v| -v), surface.double_sided);
+            showing(self.built.normals[drawn.triangle as usize], towards.map(|v| -v), surface.double_sided);
         if cosine <= 0.0 || !self.clear(from, towards, distance - LIFT * 2.0) {
             return None;
         }
@@ -123,7 +210,7 @@ impl Tracer<'_> {
     }
 
     /// How bright what a ray that leaves the scene along `dir` brings is.
-    fn away(&self, dir: [f32; 3]) -> f32 {
+    pub(super) fn away(&self, dir: [f32; 3]) -> f32 {
         let light = self.sky_seen(dir);
         0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2]
     }
@@ -140,7 +227,7 @@ impl Tracer<'_> {
     }
 
     /// The light that is everywhere and the sky's radiance along `dir`.
-    fn sky_seen(&self, dir: [f32; 3]) -> [f32; 3] {
+    pub(super) fn sky_seen(&self, dir: [f32; 3]) -> [f32; 3] {
         let mut light = self.scene.ambient;
         if let Some(sky) = &self.scene.sky {
             let seen = sky.sample([0, 64, 64, 64], frost_gfx::sky_uv(dir));
@@ -149,12 +236,40 @@ impl Tracer<'_> {
         light
     }
 
+    /// What the surface `hit` met by a ray from `at` along `dir` gives back towards `at`,
+    /// glow aside: its colour times the light that reaches it there, the sun's and the
+    /// lights' (`direct`) and the grid's (`before`, the scene's light and the share of the
+    /// everywhere light and the sky's it sees).
+    fn given_back(&self, at: [f32; 3], dir: [f32; 3], hit: &Hit, before: &Baked) -> [f32; 3] {
+        let point = [0, 1, 2].map(|k| at[k] + dir[k] * hit.t);
+        let n = if dot(hit.normal, dir) > 0.0 { hit.normal.map(|v| -v) } else { hit.normal };
+        let mut reaching = self.direct(point, n);
+        let (bounced, share) = before.light(point, n);
+        let open = self.everywhere(n);
+        (0..3).for_each(|c| reaching[c] += bounced[c] + open[c] * share);
+        [0, 1, 2].map(|c| hit.surface.albedo[c].min(ALBEDO) * reaching[c])
+    }
+
+    /// The light that comes to `at` along `-dir`, from what a ray along `dir` meets: the sky
+    /// where it meets nothing, the back of a face as nothing, else what the surface gives back
+    /// (`given_back`) and its glow. A reflection probe's texel (`reflect.rs`).
+    pub(super) fn radiance(&self, at: [f32; 3], dir: [f32; 3], before: &Baked) -> [f32; 3] {
+        match self.cast(at, dir, f32::MAX, false) {
+            None => self.sky_seen(dir),
+            Some(hit) if !hit.front && !hit.surface.double_sided => [0.0; 3],
+            Some(hit) => {
+                let back = self.given_back(at, dir, &hit, before);
+                [0, 1, 2].map(|c| back[c] + hit.surface.glow[c])
+            }
+        }
+    }
+
     /// One probe's light in one pass: what the scene gives it, the brightness of the light
     /// that is everywhere and the sky's it sees, and how many of its rays met a back; the
     /// pass before's grid lighting what its rays meet. With no pass before, the first, only
     /// what it sees of the sky and the backs: what the next lights the surfaces its rays meet
     /// by, so the sky's light given back is never more than they see of it.
-    fn probe(&self, index: usize, at: [f32; 3], before: Option<&Baked>) -> Gathered {
+    pub(super) fn probe(&self, index: usize, at: [f32; 3], before: Option<&Baked>) -> Gathered {
         let mut sh = [[0.0f64; 4]; 3];
         let mut sky = [0.0f64; 6];
         let mut backs = 0;
@@ -164,49 +279,36 @@ impl Tracer<'_> {
         for d in &self.directions {
             let dir = d.map(|v| v as f32);
             let basis = [Y0, Y1 * f64::from(dir[1]), Y1 * f64::from(dir[2]), Y1 * f64::from(dir[0])];
-            let light = match self.tree.cast(at, dir, f32::MAX, false) {
+            let light = match self.cast(at, dir, f32::MAX, false) {
                 None => {
                     let bright = f64::from(self.away(dir));
                     sky.iter_mut().zip(facing(dir)).for_each(|(s, f)| *s += bright * f);
                     [0.0; 3]
                 }
-                Some(met) => {
-                    let surface = self.scene.surfaces[self.scene.surface_of[met.triangle as usize] as usize];
-                    if !met.front && !surface.double_sided {
+                Some(hit) => {
+                    if !hit.front && !hit.surface.double_sided {
                         backs += 1;
                         [0.0; 3]
                     } else if let Some(before) = before {
-                        let hit = [0, 1, 2].map(|k| at[k] + dir[k] * met.t);
-                        let mut n = self.normals[met.triangle as usize];
-                        if dot(n, dir) > 0.0 {
-                            n = n.map(|v| -v);
-                        }
-                        let mut reaching = self.direct(hit, n);
-                        // The scene's light and the sky's share there, from the pass before.
-                        let (bounced, share) = before.light(hit, n);
-                        let open = self.everywhere(n);
-                        (0..3).for_each(|c| reaching[c] += bounced[c] + open[c] * share);
+                        let reaching = self.given_back(at, dir, &hit, before);
                         // Its glow, weighed against the points drawn on the glowing surfaces
-                        // (the balance heuristic of multiple importance sampling).
-                        let shared = self.glowing.as_ref().map_or(0.0, |glowing| {
-                            let cosine = showing(
-                                self.normals[met.triangle as usize],
-                                dir.map(|v| -v),
-                                surface.double_sided,
-                            );
-                            let d = f64::from(met.t);
-                            if cosine > 0.0 {
-                                glowing.density(at, met.triangle) * d * d / f64::from(cosine)
-                            } else {
-                                0.0
+                        // (the balance heuristic of multiple importance sampling); a moving
+                        // surface's is never drawn, so its rays bring all of it.
+                        let shared = match (self.built.glowing.as_ref(), hit.triangle) {
+                            (Some(glowing), Some(triangle)) => {
+                                let cosine = showing(hit.normal, dir.map(|v| -v), hit.surface.double_sided);
+                                let d = f64::from(hit.t);
+                                if cosine > 0.0 {
+                                    glowing.density(at, triangle) * d * d / f64::from(cosine)
+                                } else {
+                                    0.0
+                                }
                             }
-                        });
+                            _ => 0.0,
+                        };
                         // Both counts weigh it: the rays sent and the points drawn.
                         let own = sent * RAY / (sent * RAY + drawn * shared);
-                        [0, 1, 2].map(|c| {
-                            (f64::from(surface.glow[c]) * own) as f32
-                                + surface.albedo[c].min(ALBEDO) * reaching[c]
-                        })
+                        [0, 1, 2].map(|c| (f64::from(hit.surface.glow[c]) * own) as f32 + reaching[c])
                     } else {
                         [0.0; 3]
                     }
@@ -239,7 +341,7 @@ impl Tracer<'_> {
 /// A probe's own shift of the sequence of points drawn on the glowing surfaces, from its
 /// place in the list of probes: three numbers from 0 to 1, a SplitMix64 mix of the place
 /// (whole numbers alone, the same bits everywhere).
-fn probe_shift(index: usize) -> [f64; 3] {
+pub(super) fn probe_shift(index: usize) -> [f64; 3] {
     let mut state = index as u64;
     [0, 1, 2].map(|_| {
         state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -258,7 +360,7 @@ fn scrambled(u: [f64; 3], shift: [f64; 3]) -> [f64; 3] {
 
 /// What one probe gathers in a pass: the scene's light (red, green, blue), the brightness
 /// of the sky it sees, and how many of its rays met a back.
-type Gathered = ([[f64; 4]; 3], [f64; 6], usize);
+pub(super) type Gathered = ([[f64; 4]; 3], [f64; 6], usize);
 
 /// Bakes `scene` by `settings` on `threads` threads: the grid of probes, or why not.
 pub fn bake(scene: &Scene, settings: &Settings, threads: usize) -> Result<Baked, String> {
@@ -291,26 +393,23 @@ pub fn bake(scene: &Scene, settings: &Settings, threads: usize) -> Result<Baked,
             ));
         }
         let origin = [0, 1, 2].map(|k| (low[k] + high[k]) / 2.0 - (counts[k] - 1) as f32 * spacing / 2.0);
-        grids.push(Grid { origin, spacing, counts: counts.map(|c| c as u32), probes: Vec::new() });
+        grids.push(Grid {
+            origin,
+            spacing,
+            counts: counts.map(|c| c as u32),
+            probes: Vec::new(),
+            moments: Vec::new(),
+        });
     }
     if grids.iter().map(|grid| grid.counts[2]).sum::<u32>() > BAKED_SIDE[2] {
         return Err(format!("the grids are more than {} probes deep along z together: give the boxes a larger `spacing` or less depth", BAKED_SIDE[2]));
     }
-    let normals = scene
-        .triangles
-        .iter()
-        .map(|[a, b, c]| {
-            let n = cross([0, 1, 2].map(|k| b[k] - a[k]), [0, 1, 2].map(|k| c[k] - a[k]));
-            let long = dot(n, n).sqrt().max(1e-30);
-            n.map(|v| v / long)
-        })
-        .collect();
+    let built = Built::new(scene);
     let tracer = Tracer {
         scene,
-        tree: Bvh::new(scene.triangles.clone()),
-        normals,
+        built: &built,
+        moving: None,
         directions: spiral(settings.rays.max(4)),
-        glowing: Glowing::new(scene),
         glows: settings.glows.max(1),
     };
     // Every probe of every grid, one list: its grid, and its place in the world.
@@ -329,6 +428,10 @@ pub fn bake(scene: &Scene, settings: &Settings, threads: usize) -> Result<Baked,
         let dir = d.map(|v| v as f32);
         let bright = f64::from(tracer.away(dir));
         whole.iter_mut().zip(facing(dir)).for_each(|(s, f)| *s += bright * f);
+    }
+    // What each probe sees, once, of the still meshes: every pass's grid is read with it.
+    if settings.visibility {
+        super::seen::trace(&tracer, &mut grids, &places, threads);
     }
     let total = places.len();
     let mut open = vec![true; total];
@@ -360,6 +463,7 @@ pub fn bake(scene: &Scene, settings: &Settings, threads: usize) -> Result<Baked,
         if pass == 0 {
             let rays = tracer.directions.len() as f64;
             open = done.iter().map(|(_, _, backs)| (*backs as f64) < rays * CLOSED).collect();
+            super::seen::blind(&mut grids, &open);
         }
         // Irradiance divided by pi: the constant band times 1, the linear ones times 2/3; the
         // basis is named y, z, x and the grid reads x, y, z.
@@ -375,20 +479,34 @@ pub fn bake(scene: &Scene, settings: &Settings, threads: usize) -> Result<Baked,
         for grid in &mut made {
             fill_closed(&mut grid.probes, grid.counts);
         }
-        before = Some(Baked::new(made).ok_or("the grids could not be made")?);
+        let unmade = match settings.visibility {
+            // Each probe's map of what it sees fills 32 texels after the grids, in a texture
+            // at most 256 a side: about 85 by 85 probes across at any height.
+            true => "with `visibility` the grids' probes and what each sees are more than a texture of 256 a side holds: give `spacing` more, or `from` and `to` a smaller box",
+            false => "the grids could not be made",
+        };
+        before = Some(Baked::new(made).ok_or(unmade)?);
     }
-    before.ok_or_else(|| "nothing was baked".to_owned())
+    let baked = before.ok_or_else(|| "nothing was baked".to_owned())?;
+    // The reflection probes, lit by the grid as it is now.
+    let places = super::reflect::places(&settings.reflections, (low, high), &settings.boxes);
+    if places.is_empty() {
+        return Ok(baked);
+    }
+    let reflections = super::reflect::capture(&tracer, &baked, &places, threads);
+    Baked::with_reflections(baked.grids, reflections)
+        .ok_or_else(|| "a reflection probe's box is empty: give each `to` more than its `from`".to_owned())
 }
 
 /// Spherical harmonics of radiance as irradiance divided by pi, `[a, bx, by, bz]`: the
 /// constant band times 1, the linear ones times 2/3, the basis (named y, z, x) read x, y, z.
-fn convolved(c: [f64; 4]) -> [f32; 4] {
+pub(super) fn convolved(c: [f64; 4]) -> [f32; 4] {
     [c[0] * Y0, c[3] * Y1 * 2.0 / 3.0, c[1] * Y1 * 2.0 / 3.0, c[2] * Y1 * 2.0 / 3.0].map(|v| v as f32)
 }
 
 /// How much a ray along `dir` counts for a surface facing +x, -x, +y, -y, +z and -z: the
 /// cosine, 0 behind it.
-fn facing(dir: [f32; 3]) -> [f64; 6] {
+pub(super) fn facing(dir: [f32; 3]) -> [f64; 6] {
     let d = dir.map(f64::from);
     [d[0], -d[0], d[1], -d[1], d[2], -d[2]].map(|v| v.max(0.0))
 }
@@ -396,7 +514,7 @@ fn facing(dir: [f32; 3]) -> [f64; 6] {
 /// What a probe sees of the light that is everywhere and the sky's each way, over the same
 /// with nothing in the way (`whole`), held to 0 to 1 (all of it where there is none); as
 /// [`Probe::sky`] holds it.
-fn shares(seen: &[f64; 6], whole: &[f64; 6]) -> [f32; 8] {
+pub(super) fn shares(seen: &[f64; 6], whole: &[f64; 6]) -> [f32; 8] {
     let mut out = [0.0f32; 8];
     for k in 0..6 {
         out[k] = if whole[k] > 0.0 { (seen[k] / whole[k]).clamp(0.0, 1.0) as f32 } else { 1.0 };
@@ -411,7 +529,7 @@ const FILLS: usize = 4;
 /// Gives each closed probe (inside a wall, under the ground) the mean of its neighbours that
 /// are open or were filled, a step at a time ([`FILLS`]), so the card's filter, which mixes
 /// the eight probes round a point as they are, mixes lit probes only near a wall.
-fn fill_closed(probes: &mut [Probe], [cx, cy, cz]: [u32; 3]) {
+pub(super) fn fill_closed(probes: &mut [Probe], [cx, cy, cz]: [u32; 3]) {
     let index = |x: i64, y: i64, z: i64| (x + i64::from(cx) * (y + i64::from(cy) * z)) as usize;
     let mut known: Vec<bool> = probes.iter().map(|probe| probe.open).collect();
     for _ in 0..FILLS {
@@ -467,7 +585,7 @@ fn fill_closed(probes: &mut [Probe], [cx, cy, cz]: [u32; 3]) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// No light that is everywhere: the scene's own light alone.
@@ -479,11 +597,11 @@ mod tests {
         let (scene, share) = baked.light(at, n);
         [0, 1, 2].map(|c| scene[c] + ambient[c] * share)
     }
-    use crate::bake::Surface;
+    use crate::bake::{Reflections, Surface};
 
     /// A closed box of 4 by 3 by 4 metres, its faces turned in, a red wall at -x, a
     /// glowing panel on the ceiling, and nothing else lighting it.
-    fn room() -> Scene {
+    pub(in crate::bake) fn room() -> Scene {
         let mut scene = Scene::default();
         let quad = |scene: &mut Scene, a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3], s: u32| {
             scene.triangles.push([a, b, c]);
@@ -510,7 +628,7 @@ mod tests {
         scene
     }
 
-    fn settings() -> Settings {
+    pub(in crate::bake) fn settings() -> Settings {
         Settings {
             spacing: 1.0,
             rays: 64,
@@ -518,6 +636,8 @@ mod tests {
             bounces: 2,
             bounds: Some(([-2.5, -0.5, -2.5], [2.5, 3.5, 2.5])),
             boxes: Vec::new(),
+            reflections: Reflections::None,
+            visibility: false,
         }
     }
 
@@ -531,6 +651,21 @@ mod tests {
         let lamps = lamps(0.001);
         let lit = Settings { bounds: Some(([-1.0, -1.0, -1.0], [1.0, 1.0, 1.0])), ..settings() };
         assert_eq!(bake(&lamps, &lit, 1).unwrap().to_bytes(), bake(&lamps, &lit, 3).unwrap().to_bytes());
+    }
+
+    /// A reflection probe in the middle of the room: looking at the red wall (-x) it sees red,
+    /// across the room the white wall the panel lights, and the same bytes on any threads.
+    #[test]
+    fn a_reflection_probe_sees_the_red_wall_and_the_room_it_stands_in() {
+        let placed = vec![([0.0, 1.5, 0.0], [-2.0, 0.0, -2.0], [2.0, 3.0, 2.0])];
+        let settings = Settings { reflections: Reflections::Placed(placed), ..settings() };
+        let baked = bake(&room(), &settings, 2).unwrap();
+        assert_eq!(baked.reflections.len(), 1);
+        let (red, shown) = baked.reflected([0.0, 1.5, 0.0], [-1.0, 0.0, 0.0], 0.0);
+        let (white, _) = baked.reflected([0.0, 1.5, 0.0], [1.0, 0.0, 0.0], 0.0);
+        assert_eq!(shown, 1.0);
+        assert!(red[0] > 4.0 * red[1] && white[1] > 0.5 * white[0] && white[1] > 0.01, "{red:?} {white:?}");
+        assert_eq!(bake(&room(), &settings, 1).unwrap().to_bytes(), baked.to_bytes());
     }
 
     /// A square `side` across at `at`, facing the way `n` (one of the axes) says, as two
@@ -587,6 +722,8 @@ mod tests {
             bounces: 1,
             bounds: Some(([0.0; 3], [0.0; 3])),
             boxes: Vec::new(),
+            reflections: Reflections::None,
+            visibility: false,
         };
         let baked = bake(&scene, &one, 1).unwrap();
         assert_eq!(baked.grids[0].probes.len(), 1);
@@ -625,6 +762,8 @@ mod tests {
             bounces: 1,
             bounds: Some(([0.0; 3], [1.0; 3])),
             boxes: Vec::new(),
+            reflections: Reflections::None,
+            visibility: false,
         };
         let baked = bake(&scene, &open, 1).unwrap();
         for n in [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]] {
@@ -667,6 +806,8 @@ mod tests {
             bounces: 1,
             bounds: Some(([-1.0, 1.0, -1.0], [1.0, 2.0, 1.0])),
             boxes: Vec::new(),
+            reflections: Reflections::None,
+            visibility: false,
         };
         let baked = bake(&scene, &open, 2).unwrap();
         for n in [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]] {
@@ -712,7 +853,16 @@ mod tests {
     }
 
     fn grid(from: [f32; 3], to: [f32; 3], spacing: f32, rays: u32, bounces: u32) -> Settings {
-        Settings { spacing, rays, glows: rays, bounces, bounds: Some((from, to)), boxes: Vec::new() }
+        Settings {
+            spacing,
+            rays,
+            glows: rays,
+            bounces,
+            bounds: Some((from, to)),
+            boxes: Vec::new(),
+            reflections: Reflections::None,
+            visibility: false,
+        }
     }
 
     /// A wall at x = 0 facing +x, albedo 0.8, lit by a sun at 45 degrees, over a black floor:

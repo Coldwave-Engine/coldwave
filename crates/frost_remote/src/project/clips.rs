@@ -32,6 +32,18 @@ pub(crate) struct ClipSpec {
     pub(crate) order: u8,
     /// The line it is written on, for an error about its frames.
     pub(crate) line: Option<usize>,
+    /// A clip of keys: what it moves (`frost_anim`'s `keys.rs`). Empty for a clip of frames.
+    pub(crate) keys: Vec<KeysSpec>,
+}
+
+/// The keys of one field of one bone, as a clip's `keys` writes them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct KeysSpec {
+    pub(crate) bone: String,
+    pub(crate) component: String,
+    pub(crate) field: String,
+    /// Each key's time, in seconds, and the field's value then: a number or a text.
+    pub(crate) keys: Vec<(f32, frost_core::Value)>,
 }
 
 impl Reader<'_> {
@@ -46,6 +58,10 @@ impl Reader<'_> {
                 problem: problem.to_owned(),
                 line: self.line(item.span().start),
             };
+            if let Some(keys) = find(clip, "keys") {
+                clips.push(self.keyed(name.get_ref(), &path, clip, keys)?);
+                continue;
+            }
             let pair = |key: &str, low: u64| -> Result<Option<(i32, i32)>, ProjectError> {
                 let Some(item) = find(clip, key) else { return Ok(None) };
                 let key = format!("{path}.{key}");
@@ -194,9 +210,131 @@ impl Reader<'_> {
                 frames,
                 order,
                 line: self.line(item.span().start),
+                keys: Vec::new(),
             });
         }
         Ok(clips)
+    }
+
+    /// A clip of keys at `path`: its `keys`, each a bone's `field` (`"Rotation.angle"`) at
+    /// the times `at` (from 0, growing) taking the values `to`; whether it loops and the
+    /// event it sends at its end. It is one frame as long as its last key.
+    fn keyed(
+        &self,
+        name: &str,
+        path: &str,
+        clip: super::Table<'_, '_>,
+        item: Item<'_, '_>,
+    ) -> Result<ClipSpec, ProjectError> {
+        let bad = |key: String, problem: &str, item: Item<'_, '_>| ProjectError::BadValue {
+            path: key,
+            problem: problem.to_owned(),
+            line: self.line(item.span().start),
+        };
+        let frames = ["image", "frame", "at", "count", "fps", "events", "frames", "order"];
+        if let Some((key, item)) = frames.iter().find_map(|key| Some((key, find(clip, key)?))) {
+            return Err(bad(
+                format!("{path}.{key}"),
+                "is for a clip of frames; a clip of `keys` moves bones, and is as long as its last key.",
+                item,
+            ));
+        }
+        let key = format!("{path}.keys");
+        let list = item.get_ref().as_array().ok_or_else(|| self.wrong(&key, "a list of tables", item))?;
+        let mut keys = Vec::new();
+        for (at, item) in list.iter().enumerate() {
+            let key = format!("{key}[{at}]");
+            let table = self.table(&key, item)?;
+            self.only(table, &format!("{key}."), &super::keys::names(super::keys::CLIP_KEYS))?;
+            let needs = "needs a `bone`, a `field` (as \"Rotation.angle\"), the times `at` and the values `to`: `{ bone = \"arm\", field = \"Rotation.angle\", at = [0, 0.5, 1], to = [0, 40, 0] }`.";
+            let [Some(bone), Some(field), Some(times), Some(values)] =
+                ["bone", "field", "at", "to"].map(|name| find(table, name))
+            else {
+                return Err(bad(key, needs, item));
+            };
+            let field_key = format!("{key}.field");
+            let written = self.string(&field_key, field)?;
+            let Some((component, field)) = written.split_once('.') else {
+                return Err(bad(
+                    field_key,
+                    "is a component and its field, as \"Rotation.angle\" or \"Transform.x\".",
+                    field,
+                ));
+            };
+            let numbers = |name: &str, item: Item<'_, '_>| -> Result<Vec<f32>, ProjectError> {
+                let key = format!("{key}.{name}");
+                let list =
+                    item.get_ref().as_array().ok_or_else(|| self.wrong(&key, "a list of numbers", item))?;
+                list.iter().enumerate().map(|(at, item)| self.number(&format!("{key}[{at}]"), item)).collect()
+            };
+            // The values: numbers, or texts (a slot's picture), all of one kind.
+            let texts = values
+                .get_ref()
+                .as_array()
+                .and_then(|list| list.first())
+                .is_some_and(|first| first.get_ref().as_str().is_some());
+            let values: Vec<frost_core::Value> = match texts {
+                true => self
+                    .strings(&format!("{key}.to"), values)?
+                    .into_iter()
+                    .map(frost_core::Value::Str)
+                    .collect(),
+                false => numbers("to", values)?.into_iter().map(frost_core::Value::F32).collect(),
+            };
+            let times = numbers("at", times)?;
+            let growing = times.first() == Some(&0.0) && times.windows(2).all(|two| two[0] < two[1]);
+            if !growing || times.len() != values.len() {
+                return Err(bad(
+                    key,
+                    "has its keys' times in `at`, from 0 and growing, and as many values in `to`.",
+                    item,
+                ));
+            }
+            let bone = self.string(&format!("{key}.bone"), bone)?;
+            let (component, field) = (component.to_owned(), field.to_owned());
+            keys.push(KeysSpec { bone, component, field, keys: times.into_iter().zip(values).collect() });
+        }
+        let seconds = keys.iter().filter_map(|keys| keys.keys.last()).map(|(at, _)| *at).fold(0.0, f32::max);
+        if seconds <= 0.0 {
+            return Err(bad(
+                key,
+                "has no key past 0 seconds: a clip of keys lasts until its last key.",
+                item,
+            ));
+        }
+        let looped = match find(clip, "loop") {
+            Some(item) => item
+                .get_ref()
+                .as_bool()
+                .ok_or_else(|| self.wrong(&format!("{path}.loop"), "true or false", item))?,
+            None => true,
+        };
+        let end = match find(clip, "end") {
+            Some(item) if looped => {
+                return Err(bad(
+                    format!("{path}.end"),
+                    "is sent when a clip ends, and this clip loops. Add `loop = false`.",
+                    item,
+                ))
+            }
+            Some(item) => self.string(&format!("{path}.end"), item)?,
+            None => String::new(),
+        };
+        Ok(ClipSpec {
+            name: name.to_owned(),
+            image: String::new(),
+            frame: (0, 0),
+            at: (0, 0),
+            count: 1,
+            fps: 1.0 / seconds,
+            looped,
+            events: Vec::new(),
+            end,
+            frames: Vec::new(),
+            order: 0,
+            line: self.line(item.span().start),
+            keys,
+        })
     }
 }
 
@@ -283,5 +421,39 @@ mod tests {
         );
         assert!(named(&["run_0..3"]).unwrap_err().contains("\"run_3\""), "a range through a name it has not");
         assert!(named(&["idle..3"]).unwrap_err().contains("no range"));
+    }
+}
+
+#[cfg(test)]
+mod keyed {
+    use crate::project::parse;
+
+    #[test]
+    fn a_clip_of_keys_is_one_frame_as_long_as_its_last_key_and_says_what_it_lacks() {
+        let with = |clip: &str| format!("scene = \"a\"\n[clips]\nwave = {clip}\n");
+        let wave = "{ loop = false, end = \"waved\", keys = [{ bone = \"arm\", field = \"Rotation.angle\", at = [0, 0.5, 2], to = [0, 40, 0] }] }";
+        let clips = parse(&with(wave)).unwrap().unwrap().clips;
+        let clip = &clips[0];
+        assert_eq!((clip.count, clip.fps, clip.looped, clip.end.as_str()), (1, 0.5, false, "waved"));
+        let keys = &clip.keys[0];
+        assert_eq!(
+            (keys.bone.as_str(), keys.component.as_str(), keys.field.as_str()),
+            ("arm", "Rotation", "angle")
+        );
+        let number = frost_core::Value::F32;
+        assert_eq!(keys.keys, [(0.0, number(0.0)), (0.5, number(40.0)), (2.0, number(0.0))]);
+        // A slot's picture: keys of text.
+        let slot = "{ keys = [{ bone = \"hand\", field = \"Sprite.frame\", at = [0, 1], to = [\"open\", \"fist\"] }] }";
+        let texts = &parse(&with(slot)).unwrap().unwrap().clips[0].keys[0].keys;
+        assert_eq!(texts[1], (1.0, frost_core::Value::Str("fist".into())));
+        let refused = |clip: &str| parse(&with(clip)).unwrap_err().to_string();
+        let framed = refused("{ fps = 8, keys = [] }");
+        assert!(framed.contains("clips.wave.fps") && framed.contains("clip of frames"), "{framed}");
+        let late = refused(
+            "{ keys = [{ bone = \"arm\", field = \"Rotation.angle\", at = [0.5, 1], to = [0, 1] }] }",
+        );
+        assert!(late.contains("from 0 and growing"), "{late}");
+        let whole = refused("{ keys = [{ bone = \"arm\", field = \"angle\", at = [0, 1], to = [0, 1] }] }");
+        assert!(whole.contains("clips.wave.keys[0].field"), "{whole}");
     }
 }

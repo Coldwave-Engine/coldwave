@@ -22,17 +22,12 @@ const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 /// How long a client may keep the tool list, in milliseconds. The list is fixed for the
 /// life of the process.
 const LIST_TTL_MS: u64 = 3_600_000;
-const INSTRUCTIONS: &str = "A running Coldwave game. Start with reference_read for the core and index; \
-use reference_search to find a page or call, and reference_read with protocol.COMMAND for a tool's full contract \
-(a tool's list gives each parameter's first sentence). The core of the loop is listed; tools_more {group} lists more. \
-Read the game with game_info, world_query and world_get. To play input and read what came of it, use one \
-game_try {inputs, read}, not input_set, game_step and world_get in turn (60 steps are one second); inspect frame_capture. \
-From a shell, `frost run --headless --steps N --state --input run.toml game.toml` plays \
-`recording = [ { steps = 90, move_x = 1 } ]` and prints what scripts keep, and \
-`frost blame game.toml --input run.toml --step N hero.Transform.y` reads one field there. Change the game and prove it in one call with \
-change_prove {says, edits, expect}: it plays the edits beside the game, says how the run's ending changed and \
-names the next call; write the edits once it passes. Tool descriptions and annotations identify writes; \
-project and landing commands can write files, and script_reload runs supplied code.";
+const INSTRUCTIONS: &str = "A running Coldwave game. To play input and read what came of it, one \
+game_try {inputs, read} (60 steps are a second); to see it, frame_capture. To change the game and prove it in one \
+call, change_prove {says, edits, expect}: it plays the edits beside the game and names the next call. reference_read \
+gives the core and index, a page, a call, or protocol.COMMAND for a tool's whole contract. tools_more {group} lists \
+more: game (step, seek), input, world (series), blame, change (test), copy, profile. Each tool's annotations say \
+whether it writes; project and landing commands write files, and script_reload runs supplied code.";
 
 /// What MCP's tools act on: the session in this process, or one this process joined.
 /// Everything else an MCP answer holds is the catalogue's, the same either way.

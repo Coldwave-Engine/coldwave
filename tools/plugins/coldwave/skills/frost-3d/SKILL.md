@@ -1,11 +1,11 @@
 ---
 name: frost-3d
-description: Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky, ground or a following camera.
+description: Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky or a following camera.
 ---
 
 # 3d
 
-Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky, ground or a following camera.
+Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky or a following camera.
 
 | In a script | Does |
 | --- | --- |
@@ -37,7 +37,6 @@ origin they lose their fine part (at 8 km a step is about a millimetre).
 | `quat.mul(ax, ay, az, aw, bx, by, bz, bw)` | Turning by `b`, then by `a`, as one turn |
 | `quat.slerp(ax, ay, az, aw, bx, by, bz, bw, t)` | The turn `t` of the way from `a` to `b`, the short way, at an even speed |
 | `quat.rotate(qx, qy, qz, qw, x, y, z)` | The vector `x, y, z` turned: three numbers |
-| `ground.at(x, z)` | In a 3D game, the ground under `x`, `z`: `{ entity, height, nx, ny, nz, layers }` of the lowest thing whose `Ground` is there (its surface's y, its normal, each picture layer's weight), or nil where no ground is. The protocol's `ground.at` answers the same |
 
 The `quat` functions work out each number from the same 64-bit arithmetic on every
 machine and in a browser, and `place` rounds to the field's 32 bits as `set` does.
@@ -156,6 +155,11 @@ when a scene entity has `Sky`.
   With `haze_far > haze`, meshes and ground fade smoothly into the current horizon
   colour from `haze` units from the eye to fully at `haze_far`. Below the horizon the
   sky becomes horizon colour too, melting the world's edge into it.
+  `fog = 0.01, fog_height = 30` adds ground fog to either sky: `fog` thick per unit at
+  y = 0, thinning by e each `fog_height` units up, met only past `haze` from the eye, so
+  low ground and far valleys fill with the horizon's colour (the physical sky's air) while
+  heights and what is near stay clear. Worked out along each ray in closed form. Default
+  `fog = 0`: none, every picture as before.
   A `draw = "sky"` pass draws horizon, zenith, ground and sun disc over its whole target,
   before meshes. Games whose scripts alone make Sky, or with their own `[render]`,
   name that pass: `{ name = "sky", draw = "sky" }`. A scene's Sky with explicit passes
@@ -210,37 +214,6 @@ Additional fields (examples show one override; include `model = "physical"` or `
   distance from the eye in world units. Nonpositive density is off; try `0.058`.
   Sky takes precedence. Background stays unchanged; set it to the fog colour if wanted.
   `frame.at` explains fog; no beam scattering.
-
-- `Ground = { file = "art/hill.ground.toml", color = 0x7c8a5c }` is a height field, drawn
-  lit in one colour where its thing's Transform puts its middle (its turn and scale are not
-  read). The file is a few lines of TOML: `heights = "hill.png"` (a grey PNG beside it,
-  16 bits a sample or 8, square, its side even and from 4 to 1024 samples, row 0 at -z),
-  `size = [64, 64]` (metres across x and z), `low = 0` and `high = 4` (the heights of
-  black and white). The cook makes it into metres once (`frost export` ships it cooked,
-  `NAME.vgrd`); each cell is two triangles split from its corner nearest -x and -z. It is
-  drawn in tiles of 64 by 64 cells, each only when its box is in the view (one draw a
-  tile, which `render.passes` counts; the sun's shadow pass draws those the sun sees), with
-  every corner, every second or every fourth: the fewest that move its surface less than
-  half a pixel from where the eye sees it (a coarser tile hangs a skirt a metre down its
-  edges, so no crack shows beside a finer one). Each corner keeps its normal in two 16-bit
-  numbers and its place is worked out on the device, so a ground's picture may differ by
-  one level in up to about one pixel in a thousand from the same ground drawn as one mesh.
-  The
-  protocol's `ground.at {x, z}` says the height and the slope there. `E0490`: a ground the
-  cook cannot read. `W0459` (`frost check`, `frost export web`): a ground over 512 samples a side, said
-  with what its tiles hold on the device with every level: about 12 MB of buffers at 1024
-  (one mesh of it would hold 80 MB), which a phone or a browser may need for the rest of
-  the game. A `Collider = { shape = "ground" }` beside it makes the 3D physics
-  collide with it (Jolt's height field, each height kept to 8 bits within its 2 by 2
-  block, so it is off what `ground.at` says by at most a 510th of how much the block's
-  heights differ).
-  `layers = [{ image = "grass.png", tile = 4 }, { image = "rock.png", tile = 6, slope =
-  [25, 38] }, { image = "snow.png", tile = 8, height = [15, 17] }]` (at most 4) draws it in
-  pictures, each repeating every `tile` metres over x and z, in place of its `color`: the
-  first everywhere, each later one over those before it from none at its first number to
-  all at its second (smoothly), by the slope in degrees (of the drawn surface, its normal
-  mixed across each triangle) or by the height in the world. Its pictures are cooked into
-  the ground with every level. `ground.at` says each layer's weight there by the same rule.
 
 - The 2D layers are drawn over the meshes as in a 2D game: seen from the Camera's `x`
   and `y` with its `zoom`, and a `Screen` thing stays where the frame puts it. `zoom`

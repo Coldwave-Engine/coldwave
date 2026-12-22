@@ -4,7 +4,7 @@ Paint a level with what each cell *is* (grass, water, sand) and let the engine p
 tile: the edge where grass meets sand, the inner corner, the shore. The map stays text,
 one character a cell, and every tile is picked from the cells round it, the same on every
 machine. This page sets up the two common kinds of set in five minutes; every rule is in
-the [drawing reference](../../reference/drawing.md) under Terrains.
+the [tilemaps reference](../../reference/tilemaps.md) under Terrains.
 
 ::: assumes
 A tilemap ([2D](2d.md)): a picture cut into cells, a `legend` and `rows`.

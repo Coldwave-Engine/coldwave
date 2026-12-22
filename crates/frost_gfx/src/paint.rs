@@ -37,6 +37,10 @@ pub struct Paint<'a> {
     /// A tiled ground's: the distance between two corners along x and along z, and half
     /// its size along x and along z, which its corners' places are worked out from.
     pub grid: [f32; 4],
+    /// A painted ground's layers' two atlases, colours then surfaces, and its grass's: bound
+    /// with each of its draws as a material's own pictures are (`stage::PAINTED`), so every
+    /// painted ground of a frame is drawn in its own layers.
+    pub own: [Option<&'a Image>; 2],
     /// The name of the model's material it is painted with, if any: a flat mirror's
     /// materials are named so ([`crate::graph::Work::Mirror`]).
     #[cfg(feature = "mirror")]
@@ -62,6 +66,7 @@ impl Default for Paint<'_> {
             samplers: [crate::Sampler::default(); 5],
             blend: false,
             grid: [0.0; 4],
+            own: [None; 2],
             #[cfg(feature = "mirror")]
             material: None,
             #[cfg(feature = "mirror")]

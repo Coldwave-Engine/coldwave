@@ -233,7 +233,7 @@ fn drawn(rows: &str, legend: &str, set: Option<&Terrain>) -> Vec<[f32; 8]> {
     };
     let mut quads = Vec::new();
     let all = [-1e6, -1e6, 1e6, 1e6];
-    crate::tilemap::layout(rows, &lines, legend, sheet, (0.0, 0.0), all, |quad| {
+    crate::tilemap::laid(rows, &lines, legend, sheet, all, |quad| {
         quads.push([quad.x, quad.y, quad.w, quad.h, quad.uv[0], quad.uv[1], quad.uv[2], quad.uv[3]])
     });
     quads
@@ -296,6 +296,27 @@ fn a_corner_set_draws_on_the_points_cut_to_the_map() {
     // A cell of the legend beside it draws in its own place, after the points.
     let quads = drawn("gD", "D", Some(&set));
     assert_eq!(quads.last().unwrap()[..4], [24.0, 8.0, 16.0, 16.0]);
+}
+
+#[test]
+fn a_map_past_ascii_picks_its_terrain_by_characters() {
+    // Cell 0 is the legend's tile; the terrain's lone tile cell 1, with a neighbour east 2,
+    // west 3. Each character past ASCII is one cell, as `.` is: no terrain.
+    let set = Terrain::read("both", "--- ... ... ...\n--- .g. .gg gg.\n--- ... ... ...").unwrap();
+    let plain = drawn("Dgg.g.\n..g...", "D", Some(&set));
+    assert_eq!(drawn("Dgg\u{e9}g\u{6c34}\n..g\u{1f332}..", "D", Some(&set)), plain);
+    assert_eq!(set.missing("gg\u{6c34}g", ""), set.missing("gg.g", ""));
+    // Written past ASCII after it was kept, and back: as picked afresh.
+    let mut kept = crate::picked::Kept::default();
+    let entity = frost_core::World::new().spawn();
+    for text in ["g.g\ngg.", "g\u{e9}g\ngg.", "g.g\ngg\u{e9}", "g.g\ngg."] {
+        let lines: Vec<_> = found(text).collect();
+        let now = kept.of(entity, ("t.png", &set), text, &lines, "").cells.clone();
+        let afresh =
+            crate::picked::Kept::default().of(entity, ("t.png", &set), text, &lines, "").cells.clone();
+        assert_eq!(now, afresh, "{text}");
+        kept.drawn();
+    }
 }
 
 #[test]
@@ -450,10 +471,23 @@ fn laying_a_map_out_is_counted_by_hand() {
             tall: 0,
             terrain: picked,
         };
-        crate::tilemap::layout(&rows, &lines, "#", sheet, (0.0, 0.0), [-1e6, -1e6, 1e6, 1e6], |quad| {
-            sum += quad.uv[0]
-        });
+        crate::tilemap::laid(&rows, &lines, "#", sheet, [-1e6, -1e6, 1e6, 1e6], |quad| sum += quad.uv[0]);
         kept.drawn();
     }
     println!("{kind}: {rounds} rounds, writes {writes}, {sum}");
+}
+
+#[test]
+fn a_map_spelling_the_picture_s_path_otherwise_finds_its_set() {
+    let set = Terrain::read("corners", "gg\ngg").unwrap();
+    let sets = vec![(plain("./art//meadow.png"), set)];
+    assert_eq!(sets[0].0, "art/meadow.png", "the project's spelling made plain");
+    for spelled in
+        ["art/meadow.png", "./art/meadow.png", "art\\meadow.png", "art/x/../meadow.png", "art//meadow.png"]
+    {
+        assert!(set_of(&sets, spelled).is_some(), "{spelled}");
+    }
+    for other in ["meadow.png", "art/meadow.PNG", "../art/meadow.png", "art/x/meadow.png"] {
+        assert!(set_of(&sets, other).is_none(), "{other}");
+    }
 }

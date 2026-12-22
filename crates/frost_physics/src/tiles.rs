@@ -16,13 +16,11 @@ struct Grid {
 }
 
 impl Grid {
-    /// Reads `rows` (one line a row, the top row first) and marks the tiles whose
-    /// character is in `wanted`.
+    /// Reads `rows` (one line a row, the top row first, a character a tile) and marks the
+    /// tiles whose character is in `wanted`.
     fn read(rows: &str, wanted: &str) -> Self {
-        let mut rows: Vec<Vec<bool>> = rows
-            .lines()
-            .map(|line| line.bytes().map(|tile| wanted.as_bytes().contains(&tile)).collect())
-            .collect();
+        let mut rows: Vec<Vec<bool>> =
+            rows.lines().map(|line| line.chars().map(|tile| wanted.contains(tile)).collect()).collect();
         rows.reverse();
         Self { rows }
     }
@@ -169,6 +167,16 @@ mod tests {
         assert_eq!(outlines("ab\n#", "ab#").len(), 1);
         assert!(outlines("ab\n#", "").is_empty());
         assert!(outlines("", "#").is_empty());
+    }
+
+    #[test]
+    fn a_character_past_ascii_is_one_tile() {
+        // Each of these is two to four bytes, and one column.
+        assert_eq!(
+            outlines("\u{e9}\u{6c34}#\u{1f332}", "\u{6c34}\u{1f332}"),
+            [vec![(1, 0), (2, 0), (2, 1), (1, 1)], vec![(3, 0), (4, 0), (4, 1), (3, 1)]]
+        );
+        assert_eq!(tops("\u{3b1}\u{3b1}.\u{3b1}", "\u{3b1}"), [((0, 1), (2, 1)), ((3, 1), (4, 1))]);
     }
 
     #[test]

@@ -78,10 +78,10 @@ pub(crate) type Ahead = ();
 impl Painter {
     /// Decodes a PNG file (in a tool, a JPEG too), or takes its texture from the cook's
     /// cache when the program named one (`cooking.rs`), and keeps it as the picture sprites
-    /// call `name`. `file` is where it was read from, for the error. A picture the game asks
-    /// for in blocks (`[pictures] sprites`) is a KTX2 file as an export ships it, or is
-    /// cooked into one here, and waits for the device to be made into its blocks
-    /// ([`Self::pictures_due`]); one the cook keeps as pixels is drawn so.
+    /// call `name`. `file` is where it was read from, for the error. A KTX2 file (one the
+    /// game gives, or one the cook made of a picture the game asks for in blocks,
+    /// `[pictures] sprites`) waits for the device to be made into its blocks
+    /// ([`Self::pictures_due`]), never into pixels; one the cook keeps as pixels is drawn so.
     pub(crate) fn load_image(&mut self, name: &str, file: &Path, png: &[u8]) -> Result<(), RemoteError> {
         #[cfg(feature = "render")]
         {
@@ -101,7 +101,8 @@ impl Painter {
     }
 
     /// The blocks the cook is asked to make the picture `name` into, read from `png`: as the
-    /// game asks for it (`[pictures]`), and none of a KTX2 file, which is kept as it is.
+    /// game asks for it and uses it (`Pictures::blocks_for`), and none of a KTX2
+    /// file, which is kept as it is.
     #[cfg(all(feature = "render", feature = "protocol"))]
     fn asked(&self, name: &str, png: &[u8]) -> Option<frost_assets::Faithful> {
         #[cfg(feature = "basis")]
@@ -127,20 +128,21 @@ impl Painter {
         let bad = |reason: String| RemoteError::Image { path: file.to_owned(), reason };
         let pixels = match cooked {
             #[cfg(feature = "basis")]
-            Some(Ok(Cooked2d::Blocks(made))) if self.asked(name, png).is_some() => {
+            Some(Ok(Cooked2d::Blocks(made))) => {
                 self.kinds.sprite(name, png).map_err(bad)?;
                 return self.in_blocks(name, made).map_err(bad);
             }
-            // A KTX2 file the game gives: its blocks, or its pixels, as the game asks.
-            Some(Ok(Cooked2d::Blocks(_))) | None => None,
+            #[cfg(not(feature = "basis"))]
+            Some(Ok(Cooked2d::Blocks(_))) => None,
+            None => None,
             Some(Ok(Cooked2d::Pixels(texture))) => Some((texture.width, texture.height, texture.rgba)),
             Some(Err(reason)) => return Err(bad(reason)),
         };
         self.keep_pixels(name, file, png, pixels)
     }
 
-    /// Keeps the picture `name` read from `png`: a KTX2 file of a game that asks for blocks
-    /// as its blocks, else as `pixels`, decoded here when there are none.
+    /// Keeps the picture `name` read from `png`: a KTX2 file as its blocks, else as
+    /// `pixels`, decoded here when there are none.
     #[cfg(feature = "render")]
     fn keep_pixels(
         &mut self,
@@ -151,35 +153,120 @@ impl Painter {
     ) -> Result<(), RemoteError> {
         let bad = |reason: String| RemoteError::Image { path: file.to_owned(), reason };
         #[cfg(feature = "basis")]
-        let blocks = {
+        {
             self.kinds.sprite(name, png).map_err(bad)?;
-            let blocks = self.kinds.chosen.blocks_for(name);
-            if blocks.is_some() && frost_assets::ktx2::is(png) {
+            // As its blocks, but where the game's use needs its pixels (a sky's light).
+            if frost_assets::ktx2::is(png) && self.kinds.chosen.used_for(name).is_none() {
                 return self.in_blocks(name, png.to_vec()).map_err(bad);
             }
-            blocks
-        };
+        }
         let (width, height, pixels) = match pixels {
             Some(pixels) => pixels,
             None => decoded(png).map_err(bad)?,
         };
         #[cfg(feature = "basis")]
-        self.kinds.page(
-            name,
-            (width, height),
-            (frost_assets::ktx2::is(png), false),
-            super::basis::kept(blocks),
-        );
+        self.kinds.page(name, (width, height), (frost_assets::ktx2::is(png), false), self.kinds.kept(name));
         self.renderer.set_image(name, width, height, pixels).map_err(|error| bad(error.to_string()))
     }
 
-    /// Cooks the lone pictures among `names` on several threads at once, each for
-    /// [`Self::picture_from`] to keep in its turn: the first load of a game with many
-    /// pictures, and most of all one that asks for them in blocks, takes a core's time
-    /// each. What a picture cooks to is the same bytes whatever is cooked beside it. A file
+    /// Keeps the picture `name`, whose file is on its way (`later.rs`), as a clear picture
+    /// of its `size`: known, measured and framed as it will be, drawn as nothing, until
+    /// its file is read in its place ([`Self::picture_from`], as a saved picture is).
+    pub(crate) fn on_its_way(&mut self, name: &str, (width, height): (u32, u32)) -> Result<(), RemoteError> {
+        #[cfg(feature = "render")]
+        {
+            let clear = vec![0; width as usize * height as usize * 4];
+            let refused = |error: frost_gfx::GfxError| RemoteError::Image {
+                path: std::path::PathBuf::from(name),
+                reason: error.to_string(),
+            };
+            self.renderer.set_image(name, width, height, clear).map_err(refused)?;
+            self.on_its_way.borrow_mut().push((name.to_owned(), false));
+        }
+        #[cfg(not(feature = "render"))]
+        let _ = (name, width, height);
+        Ok(())
+    }
+
+    /// Says once, for each picture on its way that `world` names, that it is drawn as
+    /// nothing until it arrives. Says; changes nothing.
+    #[cfg(feature = "render")]
+    pub(super) fn tell_on_its_way(&self, world: &frost_core::World) {
+        let mut waiting = self.on_its_way.borrow_mut();
+        if waiting.iter().all(|(_, told)| *told) {
+            return;
+        }
+        for name in self.renderer.image_names(world) {
+            if let Some((_, told)) = waiting.iter_mut().find(|(waiting, told)| waiting == name && !told) {
+                *told = true;
+                println!("{name} has not arrived yet: it is drawn as nothing until it does");
+            }
+        }
+    }
+
+    /// Notes which of the pictures `names` (`folder` the game's), and the files beside them,
+    /// are held as pixels whatever `[pictures]` asks but for a picture `ktx2` names
+    /// (`Pictures::used`): one under `SMALL` pixels where the project leaves `sprites` out
+    /// ("small"; never a KTX2 file, which is blocks already); one a lit game draws with its
+    /// normal map, and that normal map, which pair as pixels alone ("normal", `lit2d.rs`);
+    /// and what a scene of the game uses so (`Kinds::uses`, every scene's world scanned):
+    /// a light's cookie or a sky, read from edge to edge ("whole"), and a picture a sprite
+    /// repeats past a side of it that is no whole number of 4 pixels, which blocks cannot
+    /// wrap ("repeat", `frost_render::wraps_past`; a `Repeat` a script adds later is
+    /// `E0557`). Before the pictures are cooked: an export cooks by the session's
+    /// `[pictures]`, so it ships what this load draws.
+    #[cfg(all(feature = "render", feature = "protocol"))]
+    fn hold_as_pixels(&mut self, names: &[String], (folder, source): (&Path, &Source)) {
+        let size_of = |name: &str| head(source, &folder.join(name)).and_then(|head| size(&head)).ok();
+        let mut used: Vec<(String, &'static str)> = Vec::new();
+        let mut hold = |name: &str, why| {
+            if !used.iter().any(|(known, _)| known == name) {
+                used.push((name.to_owned(), why));
+            }
+        };
+        if self.kinds.chosen.sprites_in_blocks.is_none() {
+            let small =
+                |(width, height): (u32, u32)| u64::from(width) * u64::from(height) < crate::project::SMALL;
+            let lone = |name: &&String| !is_atlas(name) && !name.to_ascii_lowercase().ends_with(".ktx2");
+            for name in names.iter().filter(lone) {
+                if size_of(name).is_some_and(small) {
+                    hold(name, "small");
+                }
+            }
+        }
+        #[cfg(feature = "normals2d")]
+        if self.drawing.lit {
+            for name in names {
+                let Some(normal) = super::lit2d::normal_name(name) else { continue };
+                if source.head(&folder.join(&normal), 1).is_ok() {
+                    hold(name, "normal");
+                    hold(&normal, "normal");
+                }
+            }
+        }
+        for (name, part) in std::mem::take(&mut self.kinds.uses) {
+            match part {
+                None => hold(&name, "whole"),
+                Some(part) if size_of(&name).is_some_and(|size| frost_render::wraps_past(size, part)) => {
+                    hold(&name, "repeat")
+                }
+                Some(_) => {}
+            }
+        }
+        let named = |name: &str| self.kinds.chosen.asked_for(name) == Some(frost_assets::Faithful::Any);
+        used.retain(|(name, _)| !named(name));
+        self.kinds.chosen.used = used;
+    }
+
+    /// Notes which pictures the game holds as pixels whatever it asks
+    /// ([`Self::hold_as_pixels`]), then cooks the lone pictures among `names` on
+    /// several threads at once, each for [`Self::picture_from`] to keep in its turn: the
+    /// first load of a game with many pictures, and most of all one that asks for them in
+    /// blocks, takes a core's time each. What a picture cooks to is the same bytes whatever is cooked beside it. A file
     /// that does not read is left to `picture_from`, which says so.
     #[cfg(all(feature = "render", feature = "protocol"))]
-    pub(crate) fn cook_ahead(&self, names: &[String], folder: &Path, source: &Source) -> Ahead {
+    pub(crate) fn cook_ahead(&mut self, names: &[String], (folder, source): (&Path, &Source)) -> Ahead {
+        self.hold_as_pixels(names, (folder, source));
         let jobs: Vec<_> = names
             .iter()
             .filter(|name| !is_atlas(name))
@@ -216,11 +303,17 @@ impl Painter {
             #[cfg(not(all(feature = "render", feature = "protocol")))]
             let () = *ahead;
             #[cfg(all(feature = "render", feature = "protocol"))]
-            if let Some((png, cooked)) = ahead.remove(name) {
-                let loaded = self.keep_image(name, &file, &png, cooked);
-                return (file, loaded);
-            }
+            let loaded = match ahead.remove(name) {
+                Some((png, cooked)) => self.keep_image(name, &file, &png, cooked),
+                None => source.read_bytes(&file).and_then(|png| self.load_image(name, &file, &png)),
+            };
+            #[cfg(not(all(feature = "render", feature = "protocol")))]
             let loaded = source.read_bytes(&file).and_then(|png| self.load_image(name, &file, &png));
+            // A picture that was on its way is here, kept as pixels or as blocks.
+            #[cfg(feature = "render")]
+            if loaded.is_ok() {
+                self.on_its_way.get_mut().retain(|(waiting, _)| waiting != name);
+            }
             return (file, loaded);
         }
         let cooked = folder.join(format!("{name}.vatl"));
@@ -321,8 +414,8 @@ impl Painter {
                         true
                     }
                     None => {
-                        // A page is padded to whole blocks: one kept as pixels was not faithful in them.
-                        let kept = self.kinds.chosen.blocks_for(name).map(|_| "faithful");
+                        // A page of any size goes into blocks: one kept as pixels was not faithful in them.
+                        let kept = self.kinds.kept(name);
                         self.kinds.page(&called, (texture.width, texture.height), (false, false), kept);
                         false
                     }
@@ -388,10 +481,10 @@ impl Painter {
 }
 
 impl Painter {
-    /// Gives the renderer every clip of `animation` for specks to play
-    /// (`Emitter.clip`): its frames in the order shown, each the part of its picture or
-    /// the atlas frame it names.
-    #[cfg(all(feature = "anim", feature = "render", feature = "specks"))]
+    /// Gives the renderer every clip of `animation` for specks (`Emitter.clip`) and tiles
+    /// (`Tilemap.clips`) to play: its frames in the order shown, each the part of its
+    /// picture or the atlas frame it names.
+    #[cfg(all(feature = "anim", feature = "render"))]
     pub(crate) fn hand_flipbooks(&mut self, animation: &super::Animation) {
         for clip in animation.animator.clips() {
             let frames = clip.sequence().into_iter().map(|at| match clip.frames.get(at as usize) {
@@ -452,6 +545,7 @@ impl super::Animation {
             }
             self.animator.set_frames(&spec.name, frames);
         }
+        self.clips_changed();
         Ok(())
     }
 }
@@ -502,7 +596,9 @@ impl super::Animation {
                     end: String::new(),
                     frames: clip.frames.iter().map(u32::to_string).collect(),
                     order: frost_anim::Order::Forward,
+                    keys: Vec::new(),
                 });
+                self.clips_changed();
             }
         }
         // Only what waited for them: the rest was said as the scene loaded.

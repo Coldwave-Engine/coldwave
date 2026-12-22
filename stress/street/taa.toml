@@ -1,0 +1,46 @@
+# Stress: the street (game.toml) with temporal anti-aliasing, `[render] taa`: the same game,
+# its run held by `frost test` to the same checksum, since nothing drawn is in the world.
+# What is measured beside game.toml is what `taa` costs a frame: its passes (`taa_seen` is
+# not drawn here, ambient occlusion's distance is read) and how the lanterns, rails and
+# roof edges hold still as the camera walks.
+#
+#   frost bench --draw stress/street/game.toml stress/street/taa.toml
+#   frost run --headless --steps 300 --frames DIR stress/street/taa.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["street.luau"]
+models = [
+    "../../docs/examples/keepfall/art/town/wall.glb", "../../docs/examples/keepfall/art/town/wall-door.glb",
+    "../../docs/examples/keepfall/art/town/wall-window-shutters.glb", "../../docs/examples/keepfall/art/town/wall-wood.glb",
+    "../../docs/examples/keepfall/art/town/wall-wood-window-shutters.glb", "../../docs/examples/keepfall/art/town/roof-gable.glb",
+    "../../docs/examples/keepfall/art/town/chimney.glb", "../../docs/examples/keepfall/art/town/tree.glb",
+    "../../docs/examples/keepfall/art/town/tree-high.glb", "../../docs/examples/keepfall/art/town/lantern.glb",
+    "../../docs/examples/keepfall/art/town/cart.glb", "../../docs/examples/keepfall/art/town/stall-red.glb",
+    "../../docs/examples/keepfall/art/town/stall-green.glb", "plane",
+]
+seed = 1
+replay = { steps = 300, checksum = "73cd4149883ae225", engine = "0.5.0 r553" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "6a53d1e71737bb63"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1280], [300, 1500],
+]
+
+[window]
+size = [960, 540]
+background = 0x1a2230
+
+[render]
+msaa = 4
+taa = {}
+ao = { radius = 1, strength = 0.8 }
+bloom = { threshold = 0.85, strength = 1 }
+
+[components]
+Street = { houses = 40 }

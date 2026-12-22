@@ -17,6 +17,15 @@ const WORTH_SAYING: u64 = 16 << 20;
 /// Where a person or an agent reads how.
 const READ: &str = "`frost reference optimize` (Graphics memory)";
 
+/// Why a picture the game asks for in blocks is held as pixels (`Picture::kept`), and what
+/// the line says of it.
+pub const KEPT: [(&str, &str); 4] = [
+    ("faithful", "blocks would change them too much"),
+    ("normal", "drawn with a normal map"),
+    ("repeat", "repeated past a side no multiple of 4"),
+    ("whole", "read whole by a light's cookie or a sky"),
+];
+
 /// The sums over a game's pictures.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Pictured {
@@ -30,8 +39,9 @@ pub struct Pictured {
     /// would make into blocks.
     pub could_sprites: usize,
     /// Of the sprites' pictures and atlases the game asks for in blocks, how many are held as
-    /// pixels because blocks change them more than the game lets them.
-    pub kept: usize,
+    /// pixels, by why (`KEPT`: blocks change them more than the game lets them, a normal
+    /// map, a `Repeat`, a light's cookie or a sky).
+    pub kept: [usize; 4],
     /// The bytes a device with blocks holds of them all.
     pub gpu_bytes: u64,
     /// The same with every picture as RGBA.
@@ -52,7 +62,9 @@ impl Pictured {
             let could = !picture.in_blocks() && picture.block_bytes().is_some() && picture.kept.is_none();
             sum.could += usize::from(could);
             sum.could_sprites += usize::from(could && !picture.model);
-            sum.kept += usize::from(picture.kept.is_some());
+            if let Some(at) = KEPT.iter().position(|(why, _)| picture.kept == Some(why)) {
+                sum.kept[at] += 1;
+            }
             sum.gpu_bytes += picture.gpu_bytes();
             sum.gpu_bytes_plain += picture.rgba_bytes();
             sum.gpu_bytes_blocks += picture.block_bytes().unwrap_or_else(|| picture.rgba_bytes());
@@ -79,10 +91,20 @@ impl Pictured {
                 "pictures: {blocks} of {count} {pictures} in blocks (KTX2): {held} bytes of graphics memory, {plain} with plain pictures"
             ),
         };
-        let kept = match self.kept {
-            0 => String::new(),
-            kept => {
-                format!("; {kept} asked for in blocks kept as pixels (blocks would change them too much)")
+        let whys: Vec<(usize, &str)> = self
+            .kept
+            .iter()
+            .zip(KEPT)
+            .filter(|(count, _)| **count > 0)
+            .map(|(count, (_, why))| (*count, why))
+            .collect();
+        let kept = match whys.as_slice() {
+            [] => String::new(),
+            [(count, why)] => format!("; {count} asked for in blocks kept as pixels ({why})"),
+            whys => {
+                let count: usize = whys.iter().map(|(count, _)| count).sum();
+                let said: Vec<String> = whys.iter().map(|(count, why)| format!("{count} {why}")).collect();
+                format!("; {count} asked for in blocks kept as pixels ({})", said.join(", "))
             }
         };
         line + &kept
@@ -162,7 +184,7 @@ pub fn pictures_report(session: &Session) -> Value {
         "count": sum.count,
         "in_blocks": sum.in_blocks,
         "could_be_in_blocks": sum.could,
-        "kept_as_pixels": {"faithful": sum.kept},
+        "kept_as_pixels": KEPT.iter().zip(sum.kept).map(|((why, _), count)| (why.to_string(), json!(count))).collect::<serde_json::Map<_, _>>(),
         "gpu_bytes": sum.gpu_bytes,
         "gpu_bytes_plain": sum.gpu_bytes_plain,
         "gpu_bytes_blocks": sum.gpu_bytes_blocks,
@@ -244,14 +266,24 @@ mod tests {
     #[test]
     fn a_sprite_s_picture_in_blocks_counts_so_and_one_kept_as_pixels_says_why() {
         let blocks = Picture { blocks: true, ktx2: true, ..picture("art/key.png", 256, 1, false, false) };
-        let pixel_art = Picture { kept: Some("faithful"), ..picture("art/hero.png", 64, 1, false, false) };
+        let pixel_art_again =
+            || Picture { kept: Some("faithful"), ..picture("art/hero.png", 64, 1, false, false) };
+        let pixel_art = pixel_art_again();
         let odd = Picture { blocks: true, ktx2: true, ..picture("art/odd.png", 30, 1, false, false) };
         let sum = Pictured::of(&[blocks, pixel_art, odd]);
-        assert_eq!((sum.in_blocks, sum.could, sum.kept), (2, 0, 1));
+        assert_eq!((sum.in_blocks, sum.could, sum.kept), (2, 0, [1, 0, 0, 0]));
         assert_eq!(sum.gpu_bytes, 256 * 256 + 64 * 64 * 4 + 8 * 8 * 16);
         assert_eq!(
             sum.line(),
             "pictures: 2 of 3 pictures in blocks (KTX2): 82,944 bytes of graphics memory, 282,128 with plain pictures; 1 asked for in blocks kept as pixels (blocks would change them too much)"
+        );
+        let lit = Picture { kept: Some("normal"), ..picture("art/wall.png", 64, 1, false, false) };
+        let sum = Pictured::of(&[pixel_art_again(), lit]);
+        assert_eq!(sum.kept, [1, 1, 0, 0]);
+        assert!(
+            sum.line().ends_with("; 2 asked for in blocks kept as pixels (1 blocks would change them too much, 1 drawn with a normal map)"),
+            "{}",
+            sum.line()
         );
     }
 }

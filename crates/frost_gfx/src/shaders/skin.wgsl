@@ -2,9 +2,9 @@
 // `mesh_vertex` and `shadow_vertex` (the one call in `vertex.wgsl` marked GPU skinning), so
 // the picture and every shadow map have the same corners. A corner of a skinned mesh has
 // four joints and how much each moves it, two texels of its mesh's `skin_corners` (joints,
-// then weights); a joint is three texels of the frame's `joints`, the rows of the 3 by 4
-// matrix that takes a corner of its mesh to where the joint has it, worked out on the CPU
-// once a pose. A thing's `skin` is its first joint there plus one; 0 is a thing drawn as
+// then weights); a joint is three texels of the frame's joints (`frame_floats` under the
+// sky's rows, `view.wgsl`), the rows of the 3 by 4 matrix that takes a corner of its mesh
+// to where the joint has it, worked out on the CPU once a pose. A thing's `skin` is its first joint there plus one; 0 is a thing drawn as
 // its mesh is, which reads nothing here. Sums and products as the CPU's posing did them:
 // the joints' matrices added by weight, a weight of 0 left out, then the corner placed by
 // the sum, its tangent turned by it and its normal as a placement turns one (`turned_normal`
@@ -16,7 +16,6 @@
 
 const SKIN_ROW: u32 = 1024u;
 
-@group(0) @binding(6) var joints: texture_2d<f32>;
 @group(1) @binding(11) var skin_corners: texture_2d<f32>;
 
 struct Bent {
@@ -26,7 +25,7 @@ struct Bent {
 }
 
 fn joint_texel(at: u32) -> vec4<f32> {
-    return textureLoad(joints, vec2<u32>(at % SKIN_ROW, at / SKIN_ROW), 0);
+    return textureLoad(frame_floats, vec2<u32>(at % SKIN_ROW, at / SKIN_ROW + u32(view.atlas.y)), 0);
 }
 
 fn corner_texel(at: u32) -> vec4<f32> {
@@ -38,7 +37,9 @@ fn one_long(v: vec3<f32>) -> vec3<f32> {
     return select(v, v / long, long > 0.0);
 }
 
-fn bent(corner: u32, skin: u32, position: vec3<f32>, normal: vec3<f32>, tangent: vec4<f32>) -> Bent {
+fn bent(corner: u32, word: u32, position: vec3<f32>, normal: vec3<f32>, tangent: vec4<f32>) -> Bent {
+    // The instance's word of joints; its top bit says the thing is solid (`vertex.wgsl`).
+    let skin = word & 0x7fffffffu;
     if skin == 0u {
         return Bent(position, normal, tangent);
     }

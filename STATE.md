@@ -7,11 +7,28 @@ Fifteen crates exist:
 
 - `frost_core`: entities, run-time component schemas, packed columns, queries, change
   detection, events, fixed time, seeded random, input records, snapshots and a checksum.
+  Every column of numbers of every part is rows of little-endian bytes in the world's one
+  arena (`arena.rs`: one list of bytes, its first byte on a 16-byte boundary, spare room
+  zero; a part's columns are one block, `world/store.rs`, which moves to the arena's end
+  with twice the rows when it is full, and the arena is packed when more than half is
+  left behind), so a column is an offset and a length and is read and written through a
+  view (`Rows`, `RowsMut`, `rows.rs`), never a slice of numbers; text is kept beside it.
+  The checksum and a snapshot's bytes are of the values and are what they were
+  (`docs/design/world-arena.md`). For a host whose code takes addresses into one memory
+  (`world/memory.rs`): the arena as one buffer with a head below the columns that is the
+  host's own (`head`, `memory`, `memory_mut`, `placed`, `lists_into_memory`), a mark on
+  the head (`head_mark`, `mark_head`) and `hold_memory`, under which a column that would
+  have to move panics instead.
   And `Space` (`space.rs`): a game is 2D, or 3D when its project file says `space = "3d"`,
   which gives its one `Transform` ten fields (`x`, `y`, `z`, a quaternion `qx` to `qw`, a
   scale `sx` to `sz`; right-handed, y up, metres) where a 2D game keeps `{ x, y }` and every
   2D checksum stays as it was; and `quat`, the turns scenes (`turn = { x, y, z }` in
   degrees) and scripts (`quat`, `place`) make, the same bits everywhere (`libm`).
+  A schema may name a text field its presets' (`Schema::presets`, `Given`): writing a
+  preset's name there writes each field it gives first (`World::set`, the one place every
+  writer passes; `E0007` a name that is none), so what a scene or script writes beside it
+  changes it. `Emitter.preset` is the one so far (`emitter/presets.rs`: `fire`, `embers`,
+  `sparks`, `impact`, `scorch`, `dissolve`, each a layer of an effect on the engine's sheet).
   `fixtures/placed` places 1,000 things a step that way. And the meshes scripts build
   (`built.rs`, `world/meshes.rs`; `mesh.make`, `mesh.rewrite`): kept by name beside
   the scripts' `state`, shared copy-on-write by snapshots, in the checksum by a hash of
@@ -32,7 +49,10 @@ Fifteen crates exist:
   collider's shape is its written size times its thing's scale in the world, read with it
   and made again when it changes (`read::scale` in `frost_physics`); a round shape scaled
   unevenly, or any scaled by 0, is `E0471` (`read::fits`), which `world.set` refuses
-  before it writes (`Physics::scaled`).
+  before it writes (`Physics::scaled`). For 2D skeletons: `World::bone` (a bone by its
+  name under a thing or the things above it, which clips' keys and skins find bones by) and
+  `reach::two_bone` (two-bone IK's sums in the chain's plane, which `frost_anim`'s `Reach`
+  uses and a 3D limb can).
 - `frost_platform`: the window and its event loop, keys mapped to input actions, and a file
   watch that polls modification times. The only crate that touches `winit`. On the web it
   is the browser side: the canvas, the frame callback, key events, the page
@@ -76,18 +96,75 @@ Fifteen crates exist:
   `STEM/TAG` given to the animator as a game loads, `frost_remote`'s `parts/atlases.rs`;
   `frost export` ships the atlas and writes the clips into the shipped `[clips]`, and a
   player has the `aseprite` feature, `is_atlas` taking the name, only for such a game).
+  A ground (`src/ground.rs`, `VGRD` 2) is square, 4 to 4096 samples a side (an odd side
+  too: 4081 is 4 km a metre a sample), drawn by `frost_render`'s `grounds.rs` in tiles of
+  64 cells at three levels and, over 1024 a side, in wider squares of 2 by 2 tiles and up
+  (`Wide`; `grounds/seen.rs` chooses from the widest down by one half-pixel rule; skirts
+  close every border), and read whole by `ground.at` and Jolt's height field. It is painted (`src/ground/painted.rs`, `VGRD` 3: up to
+  16 layers, each with a colour, normal and surface picture, a painted `mask`, `triplanar`,
+  the file's `blend` and `variation`) when its file asks for any of it; its weights are
+  worked out as it cooks, and `Painted::atlases` and `codes` are what the device reads.
+  `frost_gfx` draws it by twins of the ground's lit pipelines (`painted.rs`,
+  `shaders/painted.wgsl`), made only when `Warm::painted`, its layers' atlases bound as a
+  material's own pictures for each of its meshes' draws (`Paint::own`, a mesh's own bind
+  group natively and `SET_MATERIAL` before its draw in a page, so each painted ground of a
+  frame is drawn in its own layers); `frost_render::Renderer::set_painted_ground`;
+  `fixtures/meadow`.
+  A scatter (`src/scatter.rs`, importer `scatter`, `VSCT` 1) is a `.scatter.toml`'s kinds
+  placed over the ground it names as it cooks: cell by cell from a seeded splitmix hash,
+  kept by slope, height and the summed weight of named layers (each drop counted by its
+  reason), tilted, sunk and sized, by + - * / and square roots alone (`sin_cos`), so the
+  same bytes everywhere. A kind with `places` is placed by a text file instead, a line a
+  place (`scatter/places.rs`; put in cell order by the cook; left out of an export, which
+  ships the table), and needs no ground. A cooked file with no source beside it plays and
+  is refused by `E0595` where an export or `frost check --costs` would cook it
+  (`frost_assets::NO_SOURCE`, `frost_cli`'s `models.rs`). A frame goes through a kind's
+  cells, not its places: a cell (a ball round its places, grown by its model's reach) out
+  of the picture, of every shadow map's view (`Sight`) and past the kind's far end is one
+  test; each place of a cell gone through is drawn at its model's level by the things' rule
+  (`lods::levels_of`), numbered by place, level and part. A swaying kind's places change
+  every frame in a wind (the lean is worked out on the processor), so the shadow squares
+  they are in are drawn again; in still air they are kept. `frost_render`'s `scatter.rs` (`Scatter`, `Renderer::set_scatter`,
+  loaded by `frost_remote`'s `parts/scatters.rs` before the models, `E0590`) draws each kind's
+  places within its far end after every other draw, faded over its band through the screen
+  door, numbered from `frost_gfx::MANY` so `run/slots.rs` finds their slots by number;
+  drawing data alone (no thing, no collider, the checksum does not move with how many).
+  `fixtures/meadow` scatters 4,986; `frost reference ground`.
+  Grass (`frost_render`'s `grounds/grass.rs`, `Grass`) grows on a painted ground near the
+  eye with no cook: a 4-metre patch model of blades in rank order (a jittered grid, ranks
+  shuffled, the first half a second part for far patches) made per ground as the meshes
+  go up (`grow_grass`), drawn one instanced patch a draw, numbered beside a scatter's
+  (`MANY`, second bit), casting nothing; `frost_gfx`'s `shaders/grass.wgsl` (`stage::GRASS`,
+  twins of the lit ground pipelines in `painted.rs`, made when `Warm::grass`) puts each
+  blade on the field's height, keeps it by the summed weights of its layers, distance and
+  rank, and colours it from the first layer's atlas square. The paint group's pictures are
+  seen by the vertex stage for it. `budget` shortens `far`; `Renderer::set_phone` (from
+  `frost_platform::PHONE`) a blade of one triangle, less far and fewer.
+  `fixtures/meadow/grass.toml` (with a gusting `Wind`).
+  The wind is `frost_core::Wind` (`wind.rs`: `of`, `at`, the velocity at a point and time
+  from a mean, its gustiness and two rolling waves, and `carried`, its closed-form sum over
+  an age), the same formula as `frost_gfx`'s `wind_at` in `shaders/view.wgsl` (a test in
+  `frost_render`'s `sky.rs` holds the text to the constants). `frost_render`'s `Wind` (the
+  lowest thing's, `sky::wind`) goes into the view block's `wind` vector (`View3::wind`,
+  before the clock), which grass leans by (`grass_wind`, on the device); a scatter's place
+  of a kind that sways leans by a shear of its rows on the CPU (`scatter::swayed`, so
+  `mesh_vertex` is untouched and its shadow leans too), and `specks.rs` draws each speck
+  and its trail carried. A scatter kind's `sway` is a tail of `VSCT` written only when a
+  kind sways.
 - `frost_scene`: TOML scenes, load and save. A scene is cut into runs of things (`cut.rs`), and each run
   is read by the scene reader (`read.rs`: the few forms scenes are written in, straight from the bytes, no
   tree), which gives up on anything it is not sure of before it makes anything, and the general `toml` parser
   then reads that run, so every error is the parser's. `tests/reader.rs` and `frost_remote`'s
   `tests/scene_reader.rs` load texts both ways (`parser_only`) and compare; run them after a `toml` upgrade.
+  Both write a part's preset field before the fields beside it, whatever their order
+  (`E0109` a name that is no preset); Luau's `spawn` does too.
   The reader is the `reader` feature: every program with the protocol has it, and `frost export` gives it to the
   player of a game that loads 64 KB of scene text or more at once (a scene with what it includes, or every streamed
   cell: `Session::large_scenes`), where it saves more than its 2.4 KB (WebGPU) and 3.2 KB (WebGL2) with gzip cost a download (the empty game's web players with it against without); a smaller
   scene loads in microseconds either way (`tests/shipped.rs`, `tests/web/three.rs`).
 - `frost_script`: a sandboxed Luau host. Scripts define `step(dt)`, read and write the world
   and input records, keep a `state` table, and can be reloaded while the game runs. A
-  script that never ends or allocates without bound is stopped with an error. No JIT. With its `dotnet` feature, C# too: Luau's whole API as calls that write when the step returns (`docs/csharp.md`; the parity table is `parity.tsv`, held by `tests/csharp_parity.rs` and printed as the C# side of each call's reference entry and by `frost reference csharp.calls`; a `[State]` struct keeps numbers, truths, things and a `List<>` of numbers or truths, which crosses apart from the numbers: asked for by `KeptList` calls and written back as one record of the write buffer, `csharp/calls/kept.rs`, and kept in the world as a Luau list by `lent.rs`'s `Keeping`; `fixtures/csharp/vigil` is Vigil in C#, the Luau one's world to the bit; `E0482` where there is no C#; a static class marked `[FusionCompile]` is held to what Fusion, the compiler `frost export web` uses, compiles, and `[Fifth]`, its obsolete old name, still marks it until the next release with warning `W0314`, `csharp/renamed.rs`); its `csharp` feature alone loads a script compiled ahead of time (`frost export desktop` of a game in C#, Native AOT, `csharp/ship.rs`; `E0311` names the package an SDK lacks), which is what a player of a game in C# has; on a phone the same library is compiled for the phone and put into the app (`frost export ios` and `android`, `csharp/phone.rs`: an iOS framework, an Android `libvenscripts.so`), which the player opens by the names in `csharp::PHONE`; the phone's runtime is a package fetched once with `--fetch`, of the one version `phone::NATIVE_AOT`. `frost export web` of a game in C# Fusion does not compile whole puts Microsoft's .NET runtime for a browser beside the player (a game it compiles whole, every method of every script, goes to every export as Fusion's code when it asks, `[csharp] fusion = "native"`; the default stays .NET's until Fusion's speed is measured: docs/fusion-native.md) (`FROST_CSHARP_WEB=0`: Fusion only; `csharp/web.rs`, `dotnet/Web.cs`, `frost_platform`'s `web/csharp.js`; three packages read from a download's `csharp-web/` or the folder `FROST_CSHARP_WEB_PACKAGES` names, fetched only with `--fetch`; its licence and notices in `dotnet/`; `W0316` for files and sockets a page has not; `tests/web_csharp.rs`). On every one of these routes .NET runs with invariant globalization: `frost` starts it so (`csharp/sdk.rs`'s `GLOBALIZATION`), every export's project sets it (`ship.rs`'s `COMMON`), so text with no rule named is compared by code units everywhere; `fixtures/csharp/text` and `tests/csharp_aot.rs` hold `frost run` and a desktop export to one world. A game's C# libraries are compiled with each script and are not it: every route writes their paths into `libraries.txt` for the generator (`Generator.cs`), which takes `Step`, `OnScene` and `OnRestore` from the script's own file alone and refuses a second `Step` there; `compiled.rs` says every error of a compile (`sdk.rs`'s `errors`, in one order, ten at most: `ScriptError::CsharpSeveral`), and an error raised in a library carries the library (`ScriptError::Runtime`'s `library`, from the file `Host.cs` names); `frost_cli`'s `tests/csharp/libraries.rs` holds each. The kit for C# brought from another engine (`docs/kit.md`, `dotnet/kit/` with its design note in `README.md`) is such libraries, not the engine's API: `frost add kit` (`frost_cli`'s `add.rs`, `frost_remote::add_libraries`) writes `Vector2/3/4`, `Quaternion`, `Color`, `Mathf`, `Random`, `Clock`, `Sequence` and `ThingView` into a game's `kit/`; `tests/csharp_kit.rs` holds every member to a value by hand or by `System.Numerics`, `fixtures/csharp/kit` is a game on it whose `kit/` a test holds to the engine's byte for byte; a `[State]` struct keeps a struct of public numbers as a table under the field's name (`Generator.cs`'s `Numbers`, `lent.rs`'s `Keeping`); and a coroutine (a `static` method that returns `IEnumerator` with a `yield`) runs by the engine's `Coroutine` (`lib/Coroutine.cs`), kept in the world where it stopped on every route (`Fusion.Coroutines.cs` reads its slots and where each is live; under .NET `Kept.Dyn` reads the compiler's iterator, in Fusion `fusion/resume.rs` makes it a state machine; `CW108` refuses what neither can keep; `tests/csharp/coroutines.rs`, `tests/fusion_oracle/coroutines.cs`, `fixtures/csharp/coroutines`); loops on threads are the engine's `Parallel` (`lib/Parallel.cs`: chunks cut by the range alone, run on `frost_platform::workers` through the routine `Chunks`, `csharp/threads.rs`; `FROST_SCRIPT_THREADS`, `E0582`, which sets Fusion's machine code's chunks of rows too), each iteration held to writing only its own row or slot and .NET's `Task`, `async`, `Thread` and `Parallel` refused (`CW111`, `Scripts.Threads.cs`), Fusion writing `Parallel.For` as the loop it is (`Fusion.Parallel.cs`); `fixtures/csharp/parallel` plays its run at 1, 2, 4 and 8 threads.
+  script that never ends or allocates without bound is stopped with an error. No JIT. With its `dotnet` feature, C# too: Luau's whole API as calls that write when the step returns (`docs/csharp.md`; a step Fusion compiled asks through each call's site, which keeps up to 16 sets of names with what each resolved to, a field key or a thing found, so a call whose bytes it has seen is answered with no name looked up, and the answers that hold for a whole step, a `World.Find` of a name and an `Input.Get` or `Held` of an action written in the code, are lent with the ring and read in the module with no call: `csharp/calls/sites.rs`, `fusion/emit/engine.rs`, door ABI 9, measured per call in docs/fusion-native.md; natively the step's memory is the world's own arena, so a column it takes is lent as its place there and nothing of it is copied in or out, `fusion_room.rs`, with the door's callback handed the world, `fusion_native.rs`; a set either route writes down is read straight from its record into the change by its key, checked once against the world the step saw, `queue.rs`'s `set_record`, and done by `World::set_at_key`, whose key is checked against its column, `World::key_component`; the parity table is `parity.tsv`, held by `tests/csharp_parity.rs` and printed as the C# side of each call's reference entry and by `frost reference csharp.calls`; a `[State]` struct keeps numbers, truths, things and a `List<>` of numbers or truths, which crosses apart from the numbers: asked for by `KeptList` calls and written back as one record of the write buffer, `csharp/calls/kept.rs`, and kept in the world as a Luau list by `lent.rs`'s `Keeping`; `fixtures/csharp/vigil` is Vigil in C#, the Luau one's world to the bit; `E0482` where there is no C#; a static class marked `[FusionCompile]` is held to what Fusion, the compiler `frost export web` uses, compiles, and `[Fifth]`, its obsolete old name, still marks it until the next release with warning `W0314`, `csharp/renamed.rs`); its `csharp` feature alone loads a script compiled ahead of time (`frost export desktop` of a game in C#, Native AOT, `csharp/ship.rs`; `E0311` names the package an SDK lacks), which is what a player of a game in C# has; on a phone the same library is compiled for the phone and put into the app (`frost export ios` and `android`, `csharp/phone.rs`: an iOS framework, an Android `libvenscripts.so`), which the player opens by the names in `csharp::PHONE`; the phone's runtime is a package fetched once with `--fetch`, of the one version `phone::NATIVE_AOT`. `frost export web` of a game in C# Fusion does not compile whole puts Microsoft's .NET runtime for a browser beside the player (a game it compiles whole, every method of every script, goes to every export as Fusion's code when it asks, `[csharp] fusion = "native"`; the default stays .NET's until Fusion's speed is measured: docs/fusion-native.md, whose eleven kernels `scripts/fusion-bench` measures against C and `benches/fusion/burst` against Unity's Burst; a dictionary that stays in its method has its arrays known as long as its own count of slots through every loop, `fusion/emit/sized.rs`, and machine code's four-row loops are counted down with their rows' addresses summed in 64 bits from the bound read once before them, two vectors a turn where a turn only holds, counts and writes its own rows, `fusion/emit/wide/down.rs`) (`FROST_CSHARP_WEB=0`: Fusion only; `csharp/web.rs`, `dotnet/Web.cs`, `frost_platform`'s `web/csharp.js`; three packages read from a download's `csharp-web/` or the folder `FROST_CSHARP_WEB_PACKAGES` names, fetched only with `--fetch`; its licence and notices in `dotnet/`; `W0316` for files and sockets a page has not; `tests/web_csharp.rs`). On every one of these routes .NET runs with invariant globalization: `frost` starts it so (`csharp/sdk.rs`'s `GLOBALIZATION`), every export's project sets it (`ship.rs`'s `COMMON`), so text with no rule named is compared by code units everywhere; `fixtures/csharp/text` and `tests/csharp_aot.rs` hold `frost run` and a desktop export to one world. A game's C# libraries are compiled with each script and are not it: every route writes their paths into `libraries.txt` for the generator (`Generator.cs`), which takes `Step`, `OnScene` and `OnRestore` from the script's own file alone and refuses a second `Step` there; `compiled.rs` says every error of a compile (`sdk.rs`'s `errors`, in one order, ten at most: `ScriptError::CsharpSeveral`), and an error raised in a library carries the library (`ScriptError::Runtime`'s `library`, from the file `Host.cs` names); `frost_cli`'s `tests/csharp/libraries.rs` holds each. The kit for C# brought from another engine (`docs/kit.md`, `dotnet/kit/` with its design note in `README.md`) is such libraries, not the engine's API: `frost add kit` (`frost_cli`'s `add.rs`, `frost_remote::add_libraries`) writes `Vector2/3/4`, `Quaternion`, `Color`, `Mathf`, `Random`, `Clock`, `Sequence` and `ThingView` into a game's `kit/`; `tests/csharp_kit.rs` holds every member to a value by hand or by `System.Numerics`, `fixtures/csharp/kit` is a game on it whose `kit/` a test holds to the engine's byte for byte; a `[State]` struct keeps a struct of public numbers as a table under the field's name (`Generator.cs`'s `Numbers`, `lent.rs`'s `Keeping`); and a coroutine (a `static` method that returns `IEnumerator` with a `yield`) runs by the engine's `Coroutine` (`lib/Coroutine.cs`), kept in the world where it stopped on every route (`Fusion.Coroutines.cs` reads its slots and where each is live; under .NET `Kept.Dyn` reads the compiler's iterator, in Fusion `fusion/resume.rs` makes it a state machine; `CW108` refuses what neither can keep; `tests/csharp/coroutines.rs`, `tests/fusion_oracle/coroutines.cs`, `fixtures/csharp/coroutines`); loops on threads are the engine's `Parallel` (`lib/Parallel.cs`: chunks cut by the range alone, run on `frost_platform::workers` through the routine `Chunks`, `csharp/threads.rs`; `FROST_SCRIPT_THREADS`, `E0582`, which sets Fusion's machine code's chunks of rows too), each iteration held to writing only its own row or slot and .NET's `Task`, `async`, `Thread` and `Parallel` refused (`CW111`, `Scripts.Threads.cs`), Fusion writing `Parallel.For` as the loop it is (`Fusion.Parallel.cs`); `fixtures/csharp/parallel` plays its run at 1, 2, 4 and 8 threads.
 - `frost_gfx`: a graphics device that draws a batch of quads, each a flat colour or a part
   of an image times a colour, into an off-screen target whose pixels can be read back, or
   into a window with vsync. A picture quads draw is a layer of a 2D array texture of its
@@ -131,7 +208,10 @@ Fifteen crates exist:
   uniform block (`grid.rs`: 16 by 8 tiles and 32 slices of depth, each a mask of the lights
   whose reach can meet it, made on the CPU in `f64` with room, so a card that rounds a cell
   otherwise still finds every light that reaches the point). No binding, texture or layout is
-  added (WebGL2's sixteen textures are the lit pass's whole), the view's buffer is made
+  added (WebGL2's sixteen textures are the lit pass's whole: `gfx/slots.rs` counts each mesh
+  pipeline's as its layout is made and refuses one over, which a test makes them all for;
+  the physical sky's data is the first rows of the frame's joints picture, `skin.rs`, so the
+  view binds one picture of floats for both), the view's buffer is made
   longer once, when a frame first has more, and a frame with none draws with the plain
   pipelines, so a game that never has more draws the bytes it drew before
   (`shadow_tests/many.rs`). The twin `lit.rs` loops over every light, skipping those out of
@@ -143,9 +223,87 @@ Fifteen crates exist:
   target padded past the frame, then a ring round it laid over the pass's target in whole
   levels, so it is one picture natively and in both browsers (`tests/draw/outlines.rs`
   holds every pixel to the same arithmetic on the CPU); at strength 0 it draws nothing.
-  A picture that is read back (a capture, a shot, `--picture-at`) is drawn again, once the
-  card has finished it, when the frame held a pipeline's first draw of a mesh or a picture
-  (`Gfx::drew_anew`, `Session::draw_to_read`): on an Apple card such a draw read a
+  Screen-space reflections (`[render] ssr`, `Raster::ssr`; `src/ssr.rs`, `shaders/ssr.wgsl`):
+  in a graph with `taa`, the lit pipelines of its meshes passes (`Lit::ssr`; never a material
+  with pictures of its own) trace each surface's reflection through the picture `taa_keep`
+  kept the frame before, against that frame's distances in its alpha, through its camera
+  (`View3::before`, `kept` in `moved.w`): even steps across the screen (one a six pixels,
+  6 to 32), five halvings, a thickness of 0.1 m, a fiftieth of the distance or the ray's
+  step; five reads round the hit as wide as the roughness's cone; faded at the edges, at
+  its 100 m reach and from roughness 0.3 to 0.6. Hooked after a flat mirror's reader
+  (`mirror::composed`); both share `reflection_shown`, which baked light's glossy part is
+  taken down by. Bound with the mirror's target as group 3 (`Command::Reflections`, binding
+  1; a white pixel for either not read), on wgpu and in the WebGPU C.
+  Temporal anti-aliasing (`[render] taa`, `Graph::steadied`; `src/steady.rs`,
+  `src/run/steady.rs`, `effects/taa.wgsl`, `effects/taa_keep.wgsl`): a graph with a `taa`
+  pass draws its meshes each frame a part of a pixel aside (eight places, Halton 2 and 3,
+  counted in frames drawn), and `taa` mixes the frame into what it kept: found again by
+  each pixel's motion, which the graph's `distance` pass (ambient occlusion's when the
+  graph has one) writes as a second, half-float target of the runner's (`Dest::Beside`,
+  `Mode::motion`, `shaders/motion.wgsl`; with one sample and no `ao`, `taa_seen` draws
+  into the meshes' own depth with the prepass's bias, so the lit pass tests it and lights
+  only what shows): `mesh_vertex` places each corner again, for a material whose functions
+  read the clock (`Mode::clocked`), at the kept frame's clock (`clock()` reads the private `ago` less) and sees it through that
+  frame's camera (`View3::before`); the sky by the two cameras alone. Its see-through
+  pipelines and specks blend alpha so the target's alpha is what nothing see-through covers
+  (`Mode::marks`, `mesh.rs`'s `MARKED`, 16 more on `adds` in the WebGPU C), and `taa`
+  takes up to half the new frame there and writes alpha 1; held to the colours
+  round the pixel, with a margin only where the surface is the one kept there and stands
+  still, no wider than the kept colours round it are apart beyond the frame's (a margin
+  of its own held a moved lamp's light and trail, and its reflection on a polished floor,
+  a margin above the frame for as long as the view stood still;
+  `fixtures/relight/smear.toml`, a room with a circling lamp, and the draw test
+  `light_that_changed_and_a_thing_that_moved_on_...`). What it wrote is kept with each
+  pixel's distance by `taa_keep`, run by the runner
+  into a half-float target of its own after `taa`; a camera that jumps (`steady::cut`)
+  keeps nothing. Every effect is bound with a third target for it (binding 4, `three_soft`;
+  the first again for any other) and a block of 112 bytes, on wgpu and in the WebGPU C
+  alike, so WebGL2 runs the same passes. It keeps into two targets in turn and counts what
+  a frame kept only once the next begins, so a browser's frame not shown (a pipeline not
+  built yet) keeps nothing; the web test `a_room_with_temporal_anti_aliasing_...` holds
+  both web builds to the native picture. A `taa` writing `frame` is refused. A thing a
+  script moves and a posed mesh are followed as if still (their placement and joints the
+  frame before are not kept), only held to their neighbours' colours. A view model is drawn
+  last in the distance pass too, after its depth reset (`Mode::reset` with `Mode::motion`,
+  `adds` 11 in the WebGPU C), so it is followed as it moves with the eye. Each distance pass
+  writes the motion beside its own target, of its own size (`run/steady.rs`). Tests: `steady_tests.rs`, `tests/draw/steady.rs`;
+  `stress/street/taa.toml` is the street with it, held by `frost test` to the street's
+  checksum.
+  A picture that is read back (a capture, a shot, `frame.at`, `--picture-at`) is a still
+  (`Session::draw_to_read`, `Session::still`): what a frame keeps for the next is not the
+  world's (`taa`'s picture and the place it stands aside, which `ssr` is traced in, move
+  with the frames drawn; live light with the light of each), so a still keeps nothing of
+  the frames before (`Gfx::still`: `taa` forgets, and the frame is the one it starts from,
+  in the first of its places, with no reflections on the screen) and starts live light
+  from its bake again, traced 32 times round every probe for the world as it is
+  (`Renderer::light_anew`, `STILL` in `bake/scene.rs`: the light it settles to, however
+  many steps the world has run). It is the world's picture alone: the same for a game
+  played to a step, put back to it, drawn at every step on the way or at none, read once
+  or twice (`frost_remote`'s `tests/tape.rs`, `a_game_put_back_draws_...` and
+  `a_shot_is_the_same_picture_whether_or_not_...`, over `fixtures/relight`'s four
+  recordings; `first_frame.rs`'s `a_step_read_again_with_taa_is_the_same_frame`). A player
+  holding a step (`--hold`, `?hold=`) shows it as a still too, which the web tests hold
+  to the native one. Before, the first picture a process read was `taa`'s first frame and
+  each later one was mixed with the one read before it, however many steps back, and live
+  light kept what its six rounds had left of the light it was drawn with before. A
+  window's frames, `frame.show` and `frost bench --draw` are not stills and trace what
+  they did. Measured on an M4 Max, the debug profile, 640 by 360, at a load of 17: a still
+  of `fixtures/relight` with live light 215 to 305 ms on the card and 1.2 to 1.4 s on the
+  processor (6 rounds, as a frame after a seek: 40 and 205 to 230 ms); with `taa` alone a
+  frame's 1 to 4 ms. How many rounds: a round leaves two thirds to five sixths of what is
+  left; `wall.toml` is 53 levels of 255 from settled after 6, within one level after 24,
+  on 286 of 230,400 pixels after 32; `game.toml` and `dusk.toml` are settled to the byte
+  at 32. Settled, `wall.toml`'s near half is black where its bake lit it by up to 112
+  levels: the lamp's own ball, which moves and so is left out of the bake, shuts its
+  point light in for the live tracer. Not built: a still with `taa`'s eight places drawn
+  (steady edges and `ssr` in a shot): measured, such a picture natively and in a browser
+  are a level apart on 254 of 230,400 pixels and up to 8 on 7 (the kept picture is half
+  floats, mixed eight times), past the lit bound of the web tests, which is the
+  maintainers'; a still's rounds each going all the way to what they trace, which would
+  halve them.
+  The still is drawn again, once the card has finished it, when the frame held
+  a pipeline's first draw of a mesh or a picture
+  (`Gfx::drew_anew`): on an Apple card such a draw read a
   picture's levels otherwise at surfaces' edges, so a large game's first frame differed from
   every later one (`tests/first_frame.rs`, `frost_cli`'s `tests/repeats.rs`).
   With its `shared` feature (`frost_remote`'s `show`, which `frost` has and a player never
@@ -157,7 +315,48 @@ Fifteen crates exist:
   picture or a part of one, tinted, flipped), a `Text` (the one built-in pixel font,
   printable ASCII, at a whole-number size) or a `Tilemap` (a grid of characters, each a
   tile of one tileset picture; the map is a text field scripts can read and change)
-  become one quad batch, ordered by layer. With the `terrain` feature a character the
+  become one quad batch, ordered by layer. A map's characters may be any (`src/tilemap.rs`'s
+  `Kinds`: ASCII by table, the rest by search; a column is a character, in the renderer,
+  the terrain picker (`terrain::squashed`), the 2D shadows and `frost_physics`'s
+  `TileCollider`), and its `turns` (an `.added` field, lines like `rows`) mirror and turn
+  each tile by quarters (the quad's `uv` and `rotation`, so normal maps follow). Its
+  `clips` (`.added`, `"~ = water"`) give a character a clip of `[clips]`, played on the
+  step's clock (`Renderer::set_clock`) by the flipbooks specks play (`src/flipbook.rs`,
+  in every build, handed over with animation): no world state, and a kept batch is kept
+  only at the same clock while a map plays one (`kept.rs`). `E0589` refuses an entry naming
+  no clip (`Renderer::missing_tile_clip`, read with the named versions). `fixtures/tiles`
+  holds all of it: two layers, 128 kinds, turns, water, a crate on a floor past ASCII. A
+  `Skin` (declared last, `of`, `layer`) draws a 2D skin handed over by `Renderer::set_skin`
+  (`[skins]`): points weighted to bones, each where its bones' `World::place`s put it, found
+  by `World::bone` as a clip's keys find theirs (`src/skin2d.rs`, found again when names,
+  parents or `Skin` rows change); each triangle a quad of `frost_gfx`'s
+  `ShapeKind::Triangle`, its corners (parts of its box) and their places on the picture two
+  rows of `Batch::numbers`, packed into the shapes' buffer (`frost_gfx`'s `triangle.rs`) and
+  placed by `quad.wgsl`'s `shape_vertex`: no new pipeline, buffer or browser code, the
+  shapes' 92 bytes and instances' 48 as they were. `check_skins` refuses a skin the project
+  has not or a bone no thing is (`E0608`). Picking asks a triangle's box. `fixtures/skin2d`,
+  the same bytes natively and in both web builds. In a
+  game whose frame graph draws no meshes (`Graph::sprites`), a thing's `Material` (declared
+  by `frost_remote` only when the graph has materials, `of` and `p0..p7`,
+  `material_schema`) draws each quad it makes but a shape's through its material's
+  `fragment` (`src/sprites.rs`: each Material row read once a build, a quad naming its row
+  in `Batch::numbers`; `frost_gfx`'s `sprite.wgsl` and `gfx/sprite.rs`, `browser_sprite.h`:
+  a pipeline of each material beside each of quads, made at load; a run breaks on the
+  material, `batch::MATERIAL_BITS`; its numbers and the step's clock in its entry of the
+  shapes' buffer, so instances stay 48 bytes; its pictures as group 3, as a mesh's).
+  `uv`, `color`, `p`, `clock()` and `texel(dx, dy)`; unlit, not pixel-snapped, plain
+  under a Mask. `E0437` an undeclared one, `E0456` one that does not compile or has a
+  `vertex` or `light`. A `Pass` gives a game's own effect eight more numbers (`p0..p7`,
+  `.added`; `numbers()` in `effect.wgsl`, the block 64 bytes, `Batch::tuned` ten numbers a
+  pass). A game's own effect reads pictures of its own (`[render.effects] NAME.pictures`, at
+  most 2, `picture_0`/`picture_1`): its row of the frame's table is past the materials'
+  (`stage::OWNERS`, `View3::pictures`, `Renderer::set_materials(materials, effects)` in
+  frost_render's `meshes/materials.rs`),
+  bound as group 1 in the material pictures' layout (`stage::Owned::of` gives the group;
+  wgpu's `effect_layout_for`, the browser's `effect_pictured_layout` and `SET_MATERIAL`'s
+  group word; which pipeline the browser's C is asked for is worked out in the safe
+  `browser_recipe.rs`). `fixtures/dissolve` (flash, dissolve, outline, then a grade by `numbers()`
+  and its own picture) natively and in both web builds; `tests/swap.rs` takes a saved one in place. With the `terrain` feature a character the
   project's `[terrains]` gives a map's picture is a terrain, its tile picked from the cells
   round it (`src/terrain.rs`: the keys, the rule; `src/picked.rs`: each map's tiles kept
   and picked again only where its text changed; `fixtures/terrain`, W1206 to W1208). A `Camera` entity says which part of the world
@@ -184,6 +383,35 @@ Fifteen crates exist:
   (`Device::picture`, `Command::Picture`; `quad.wgsl`'s `frosted`), byte for byte the CPU's
   (`tests/draw/glass.rs`); how far the blur reaches is the `glass_up` passes' strength,
   set each frame from the strongest `Backdrop.blur` (`boxes::glass_strengths`).
+  A 3D game's specks (`src/specks.rs`, `shaders/specks.wgsl`) are the speck square, painted
+  with a picture, or a game's model, drawn after the meshes in one premultiplied pipeline.
+  Their material is the six numbers of a high-end game's effects: `glow` (light times it,
+  into an HDR graph's bloom), `core`, `shade` and `erode` to `erode_end`, which read the
+  picture as an effect sheet (red its shape, green its hot core, blue the order it
+  dissolves in, alpha its dark halo; the plain square makes its own), with `add` how solid
+  it is and `fade` or `alphas` how much is left. They ride in the draw's emission and its
+  roughness, which no speck reads, so the instance is as it was and a speck that sets none
+  is drawn to the bit as before. The engine's own sheet, `image = "effects"`
+  (`src/specks/sheet.rs`), is eight shapes drawn by code (`disc`, `flame`, `spark`,
+  `streak`, `ring`, `crack`, `puff`, `burst`), made with its levels when a world first names
+  it, the same bytes everywhere, and never asked of the game's files.
+  How a speck faces (`Emitter.face`, `src/specks/facing.rs`): the eye; along its flight,
+  from where it was `stretch` seconds before (`Speck.from`, worked out in the same closed
+  form); or lying on the ground. A lying square is drawn a quarter of the way from the eye,
+  over the same pixels, before every speck, and `speck_fragment`'s `lying` moves its uv by
+  where the surface behind each pixel is (the `distance` pass, which `face = "ground"` asks
+  for as `depth_fade` does) and leaves out what is far above or below its plane: a decal
+  with no decal pass. With an orthographic camera it does not lie right.
+  A 3D camera's `Shake` (`frost_core`'s, declared last in a 3D game so no part moves) turns
+  its picture by its `x` and `y` in degrees, about its own up and right
+  (`meshes/view.rs`' `shaken`), and moves nothing else: its `Transform` and what follows it
+  are as they were.
+  A speck drawn from an effect sheet covers what is behind it where its light is as bright
+  as white, so hot things keep their colour on pale ground and mark themselves for `taa`,
+  whose `taa_keep` keeps -1 for the distance of a pixel see-through things covered
+  (it reads the frame `taa` read as its third target), so the next frame holds nothing of
+  what they left past the colours round it: an ember neither fades out under `taa` nor
+  leaves a trail (`fixtures/forge`, `fixtures/impact`; `stress/fires`, `stress/impacts`).
   Baked light (`[render.baked]`, `src/bake/`): a 3D game's still meshes traced on the CPU
   (a BVH, one fixed spiral of rays a probe, a pass a bounce, the engine's falloff and cones
   with shadow rays, glowing materials, pictures read through the device's own transcoder)
@@ -202,6 +430,58 @@ Fifteen crates exist:
   pixel, bindings 9 and 10 of the view group; up to three denser `boxes`). Its reader is hooked into
   the lit module (`stage::baked`, `OPEN_SKY`) and its bindings are in the view's layout (`baked_view_layout`)
   of a game with the table alone, so a game without it compiles, binds and draws as before; all of it, the reader of a scene's grid and the WebGPU C's (`browser_baked.h`, `FROST_BAKED`) among it, is the `baked` feature of `frost_gfx`, `frost_render`, `frost_remote` and `frost_player`, which `frost export` gives a game with the table alone (`Session::bakes`), so a game without it ships the player it shipped before (a player without it refuses `[render] baked` as a key it does not know); `fixtures/bounce` is its game.
+  Reflection probes (`[render.baked] reflections`, `bake/reflect.rs`; `frost_gfx`'s
+  `reflection.rs`): up to eight, placed or `"auto"` (one a denser box, then cells of at most
+  8 m), each captured by the bake's own tracer (`Tracer::radiance`) after its last bounce
+  into an octahedral map 64 texels a side with three rougher levels (a 2 by 2 mean, then
+  GGX-weighted from a 16 by 16 source), kept in the grid's VBAK bytes (version 6) and as
+  more z-slices of its one texture, with the view's `baked` head (`HEAD` 33: the slab's
+  height, the count, and each probe's centre, box and fade), so they take no binding and
+  WebGPU, WebGL2 and wgpu read the same texels. The lit module reads them (`stage::probed`,
+  `PROBES_READ`, `baked_reflected` in `shaders/baked.wgsl`) after the mirror's and `ssr`'s
+  readers, on what `reflection_shown` leaves, box-projected, smallest box first, each fading
+  over min(a fifth of its shortest side, 1 m): every lit module with baked light has the
+  reader, which with no probe adds nothing; `Baked::reflected` is its twin, which `frame.at` does not run (it names the probes unread).
+  Live light (`[render.baked] live`, `bake/live.rs`): `Live` keeps the still meshes' tree
+  (`trace::Built`) and traces again `probes` of the grid each world step (`Renderer::set_steps`,
+  caught up to six rounds when frames were not drawn, back to the bake when the world goes
+  back; for a still from the bake and 32 rounds, `Renderer::light_anew`), in a fixed order scattered by a stride, with the frame's lights, sun and sky and
+  the `moving` things' triangles (`trace::Moving`, a second tree made each step), each
+  half way to what it found, closed probes filled again; four rows of a reflection probe a
+  step. Its grid is written in place (`Baked::set_probes`, `set_reflection`;
+  `Device::relight`, a texture of the same size kept and written, on wgpu and in the WebGPU
+  C's `frost_webgpu_baked`). Same bytes on any number of threads; never in the world.
+  `fixtures/relight` (a room with a door that opens and a lamp that circles it) is its game.
+  On a device with compute (`Gfx::relights`: wgpu but WebGL2, and the WebGPU C) the probes
+  are traced on the card instead (`Renderer::solid_on` asks before the frame and hands the
+  steps after): `bake/card.rs` lays the bake's trees (`Bvh::put`, the glow tree's `put`),
+  triangles, surfaces and closed-probe levels into words once, each moving thing's shape
+  tree once by its mesh, and each frame's light and things (`Instance`: rows both ways,
+  surface) and each step's probes; `frost_gfx::Relit` carries them; `gfx/relight.rs` and
+  `browser_relight.h` run `relight.wgsl`, the twin of the tracer (`trace`: a probe a
+  workgroup of 64; `settle`: hysteresis, the four fill levels, `textureStore` into the
+  grid's texture), the grid kept in a storage buffer and put back when the light starts
+  again. The reflection probes' rows are still traced on the processor (lit by the bake's
+  grid) and handed over as texture slices (`Baked::reflection_slice`). Tests: `bake/live.rs`'s
+  `the_card_traces_the_grid_the_processor_does` (a lamp, a glowing panel, a wall, a scaled
+  glowing shade: within 1e-3 of the brightest), its reflection hand-over and recapture;
+  `frost_cli`'s `web/live.rs`. `render.reflections` (`commands/render.rs`) asks `Live::recapture`:
+  every reflection probe whole in the next frame drawn. Per-probe visibility
+  (`[render.baked] visibility = true`, `frost_gfx`'s `visibility.rs`): the bake traces each
+  probe's map of distances once of the still meshes (`Tracer::moments`: mean and mean square
+  on an 8 by 8 octahedral map, rays weighed by cosine to the 50th, held to two spacings; a
+  closed probe's map all 0; `bake/seen.rs`), kept in `Grid::moments` and after the reflection probes'
+  slices of the texture (a tile of 10 by 10 texels a probe, the map with the texels across
+  its fold round it, read by the card's filter; `Baked::head`'s layout vector names the depth),
+  in VBAK version 7 (a bake without is version 6, its bytes unchanged). The eight probes are
+  weighed by Chebyshev and a backface term (DDGI) in `Grid::mixed`, `baked.wgsl`'s
+  `baked_seen` and `relight.wgsl`'s `mixed` (scene word `MOMENTS`). Tests: `visibility.rs`,
+  `baked.rs`'s bytes and layout, `bake/live.rs`'s leak (5 cm: 0.89 to 0.003) and the card's
+  grid with it, `frost_remote`'s `tests/light.rs` (device against twin) and `tests/baked.rs`
+  (`fixtures/relight/wall.toml`), `frost_cli`'s `web/live.rs`. `FROST_LIVE_ON_PROCESSOR=1`
+  has native wgpu trace live light on the processor, as WebGL2 does, for that web test
+  alone. Not built: reflection rows on the card; what a probe sees is not traced again
+  as things move.
 - `frost_physics`: 2D physics on Box2D (C source in `crates/frost_physics/box2d`, built by
   `build.rs`; `shim.c` is the only code that includes its headers and `ffi.rs` the only
   `unsafe`). It keeps one Box2D world equal to five components (`Body`, `Collider`,
@@ -277,7 +557,10 @@ Fifteen crates exist:
   feature (stb_vorbis, vendored in `crates/frost_audio/stb`), Ogg Vorbis files (and says what
   is wrong with one that cannot be played), and has two outputs behind one API, picked by a
   Cargo feature: the machine's sound device on a desktop, and the browser's own audio on
-  the web, where the engine tells the page what to play. Both do the same few things and
+  the web, where the engine tells the page what to play. The device is opened once, when
+  the game's sounds are first known; sounds or a limit that change later (a sound saved
+  in `frost dev`, a project reloaded) are handed to the playing mixer (`mixer/handoff.rs`),
+  so the music, the loops and every sound whose clip did not change go on. Both do the same few things and
   the script API offers nothing else: play a sound at a volume and a pitch, loop one
   music track, stop it, hold it and let it go on, fade the music's own volume, set the
   volume of the sounds played once (`sound.effects`) and a master volume, sum the whole mix
@@ -312,6 +595,11 @@ Fifteen crates exist:
   move the focus, accept uses it, back goes back, the pointer hovers, clicks and drags;
   a `Bar` shows a number. A use sends the event the node names, which scripts read in
   the same step, and a pointer press that began on a node is not the scripts' to read.
+  `Anchor.to` (`.added`) places a node on the point a thing of the world is seen at
+  (`frost_core::seen`: the 2D camera as drawn, or `screen_project` in 3D; hidden behind
+  the camera or gone), looked at again each step (`src/seen.rs`): only nodes whose point
+  moved are placed again (`fixtures/labels`). `depth` (hidden by what stands in front) is
+  not built.
   It writes `Transform`, `Rect`, `Sprite` and `Text` by name, and what a node takes from
   the nodes it is in (hidden, faded, grown) into `Inherit`, a component of its own that
   the renderer multiplies in by name and that a node is given when it needs one: a node's own `Opacity` and `Scale` are the author's. A node with a `Scroll` is a view (`src/scroll.rs`): it moves what it
@@ -353,7 +641,29 @@ Fifteen crates exist:
   `Sprite`'s part or its `frame`; a `Tween` entity, which a script
   makes with `tween(...)`, takes one number field of an entity to a value over a time
   with one of nine easings. It knows no other subsystem: it reads and writes components
-  by name. Everything it keeps is in the world, so the checksum covers it.
+  by name. Everything it keeps is in the world, so the checksum covers it. A sprite's clip
+  may be chosen by the project's `[acts]` instead of a script: `Acts` beside the `Clip`
+  plays a state graph (`frost_core::act`, the one a 3D `Pose` plays; states name clips,
+  transitions test fields, events and `done`), stepped before the clips; `game.info`'s
+  `acts` gives the graphs (`fixtures/acts2d`, `tests/anim.rs`). 2D bones are things under
+  things (`Parent`, each a `Transform` and a `Rotation`), and a clip of `keys` (`src/keys.rs`;
+  `[clips] NAME.keys`, read by `frost_remote`'s `project/clips.rs`) moves their number
+  fields from key to key in a straight line, one frame as long as its last key, its bones
+  found as `PLAYER/BONE` or `BONE` (`E1005` a missing one, at load), chosen by a script or
+  by `[acts]` as a sprite's clip is (`fixtures/bones2d`, the same bytes natively and in both
+  web builds). A bone is found from the player by `World::bone` (the player's or a thing
+  above it's name, a slash, the bone's; else the bone's), which a 2D skin finds its bones
+  by too (`frost_render`'s `skin2d.rs`). A key's values are `Value`s: numbers run in a
+  straight line, whole numbers and texts hold each key until the next (`Keys::held`), so a
+  slot's picture (`Sprite.frame`, `Skin.of`) and draw order (`Sprite.layer`, `Order.at`)
+  are keys too (`fixtures/slots2d`, the same bytes natively and in both web builds).
+  `Reach` (`src/reach.rs`, `target`, `bend`, `weight`) is two-bone IK on the end of an arm:
+  stepped after the clips and before the tweens, it turns the two bones above it so the end
+  lands on its target (`frost_core::reach::two_bone`, the law of cosines in the chain's
+  plane, `libm`'s `atan2` and `acos`, for a 3D limb to use too), mixed by `weight` the
+  shorter way round; the bones' lengths are their children's places; `E1006` an arm or a
+  target that is not there (`fixtures/reach2d`, the same bytes natively and in both web
+  builds). Not built yet: a Spine importer.
 - `frost_remote`: a session (one game loaded from files or from texts in memory, stepping),
   the real-time loop that plays one from the keyboard (`Play`), and the protocol that
   serves it: the command catalogue, JSON-RPC over standard streams or a local TCP port, and
@@ -368,6 +678,22 @@ Fifteen crates exist:
   (`src/schedule.rs`): input, interface, physics, scripts, animation, layout (the interface
   again, reading no input, so a menu a script showed is laid out and has its focus in that
   step), events.
+  `src/film/` is the films of a recorded run (docs/film.md): `track.rs` reads a camera file
+  (cameras by keys, follow, orbit or the game's own; cuts at a rate or held; letterbox,
+  fades, the sound's volume) with every error at its line and column (`E0596`, from
+  `KEYS`); `plan.rs` plays the run once, keeps each named thing's place at each step and
+  lays the cuts out as frames and the moments of each (`E0591` where file and run do not
+  fit); `camera.rs` makes a camera's eye or 2D view at any moment from those places;
+  `pixels.rs` averages a frame's moments in linear light and encodes RGB for ffmpeg; `Held`
+  holds the filmed run to the recording's checksums (`E0593`). A moment is drawn by
+  `session/screen/moments.rs` (`Session::film_picture`: the world between two steps, as a
+  window draws it, from an `Eye` shifted by a part of a pixel, `Eye::shift`, or a 2D view)
+  and never written to the world. A film's frames follow one another as a window's do,
+  each with what the one before kept (`taa`'s picture, which `ssr` is traced in; live
+  light a step on), so none is a still; one that held a pipeline's first draw is drawn
+  again as the same frame (`Gfx::draw_again`). `film.check` and `film.still` are its
+  protocol commands (`serve.rs`); `film.still`'s pictures and `--still`'s are stills
+  (`Session::still` before each).
 - `frost_player`: the program a game ships as. `frost_player GAME.toml` plays a project in a
   window; built for the web it is the module the exported page loads. One Cargo feature per
   subsystem (`script`, `render`, `audio`, `anim`, `fonts`, `pads`), so a game without scripts ships no Luau,
@@ -385,7 +711,7 @@ Fifteen crates exist:
   `dev.rs` puts the window and the session together; it holds no gameplay and no protocol
   code. `parts.rs` is the table of parts (`csharp`, ours, fetched from this version's
   release, held to its sha256 and unpacked under `~/.coldwave/parts`; `dotnet`, `debugger`,
-  `ios`, `android`, others', found and named): `frost install`, `frost remove`, the list
+  `ffmpeg`, `ios`, `android`, others', found and named): `frost install`, `frost remove`, the list
   after `frost doctor`'s checks, and the handing of every command to the part `csharp`'s
   `frost` by one built without `dotnet`. `update.rs` is `frost update [--check | --undo]`:
   the newest release named by `releases/latest.txt` where the installer reads it
@@ -396,6 +722,11 @@ Fifteen crates exist:
   (a checkout's build, a part's own frost), `E0586` a fetch, a sum or a source that differs or a
   move that fails, with nothing changed, `E0587` nothing to undo. Then the new CHANGES.md's
   entries since this revision (`changes::added`). `update_tests.rs` updates from a folder.
+  `film.rs` is `frost film` (docs/film.md): the plan of `frost_remote::film`, each moment
+  drawn and summed as the run is played forward once, each frame piped raw to an ffmpeg
+  found on PATH (`film/encode.rs`: `E0592` with none, `E0594` when it fails), the cuts
+  joined and the game's taped sound laid under them, and `film.txt` the record of how it was
+  made. `tests/film.rs` films Flint and Pong.
   `recordings.rs` is `frost test GAME.toml --recordings DIR [--write]`: every `.toml` under DIR
   a recording's own file with the `replay` and `checkpoints` it comes to
   (`frost_remote::recording_replay`), each played on a fresh load of the game by `test.rs`'s
@@ -496,8 +827,8 @@ never its contents; nothing extracts one. `frost dev`, `frost run`, `frost serve
 test` and the editor read the game's own files, never a pack; `frost test --exported` plays
 the pack. `crates/frost_cli/tests/shipped/sealed.rs` holds every template's packed player to
 `frost run`'s checksum, loose to the pack's bytes, and a changed byte refused. No installer, no signing. Played live, every exported player
-first shows "Made with Coldwave" for 1.5 seconds (`[window] splash`, `frost_render/src/splash.rs`
-draws it, `frost_remote/src/splash.rs` times it), the game loaded but not stepped under it,
+first shows "Made with Coldwave" for 2.2 seconds (`[window] splash`, `frost_render/src/splash.rs`
+and `splash/horizon.rs` draw it: a hairline opens, the ring is drawn round it in one stroke, the name comes in, a cold light rises behind the line; at most 87 quads and about 4 screens of fill a frame. `frost_remote/src/splash.rs` times it; `tools/splash/` makes its clip, with a sound the player does not play), the game loaded but not stepped under it,
 so its step 0 and checksums are those of a game with none; `docs/export.md`, Made with Coldwave. Every exported player, native
 or web, is built with the `ship` profile in `Cargo.toml` (size first, fat LTO,
 stripped; `ship-abort`, the same with panics aborting, for a player with no Luau), with this machine's folders written short in the file names its panics and C's asserts keep (`home`, `cargo/registry/…`, `rust/library/…`: `export/build.rs`'s `remapped`, for Rust and for the C the build scripts compile; the checkout's own crates are named from it, `crates/…`), so no export carries the name of whoever built it (`tests/nameless/mod.rs` holds the shipped and web tests' exports to it, `scripts/nameless.py` the release's and the site's), each kind in its own folders under `target/players/`, and a built player is
@@ -521,8 +852,9 @@ for a real phone and a store. `frost devices` (`devices.rs`) lists phones, emula
 simulators and pairs a phone over Wi-Fi; `--play` (`export/play.rs`, and `frost play
 GAME.apk`) prefers a phone, `--device` picks one, and at a terminal it follows the game's log. A game in C# has its scripts compiled by Native AOT into a shared library
 the export puts into the app; the player is the one every game has (`docs/csharp.md`, On a phone). `FROST_IOS_TESTS=1` and `FROST_ANDROID_TESTS=1 cargo test -p
-frost_cli --test mobile` hold `fixtures/2d` and `fixtures/wheels` to `frost run`'s checksum in
-a simulator the test makes and in a running emulator, and the Android one taps
+frost_cli --test mobile` hold `fixtures/2d`, `fixtures/wheels` and `fixtures/blocks` (its pictures
+in blocks, made into the device's own, judged on the screen within a few levels) to `frost run`'s
+checksum in a simulator the test makes and in a running emulator, and the Android one taps
 `fixtures/fingers`' slots, holds the run's checksum and the player's own picture
 (`--picture-at`) of `fixtures/2d` and Embers, ends a game and starts it again, changes a
 setting under it, sends Embers away and back thirteen times, and (a second test,
@@ -545,7 +877,7 @@ WebSocket at `/dev`, as the protocol's `script.reload` message; a script that do
 compile is stopped at the server, and a saved scene or project file makes the tabs load
 the game again (a changed picture too). `frost play DIR` serves a folder the export wrote as
 it is, with the same server and no reload, so the export itself is what plays. The canvas keeps the shape of the project's frame
-(`[window] size`), as large as fits the window, with the page's colour around it. While the player downloads, the page shows a
+(`[window] size`), as large as fits the window, with the page's colour around it. The page starts on what the first scene draws and plays (`Session::first_need`: at step 0, and in the recorded run until the first scene ends): the project's lone pictures (PNG, JPEG or KTX2, a picture the export cooked into blocks too; no 2D normal map) and its sounds that it does not need and that are over `SMALL` (32,000 bytes deflated, a round trip's worth on Lighthouse's mobile profile) are written loose beside the pack, each named with its SHA-256 and its head (a picture's size; a sound's rate, channels, length and kind) in `game/later.toml` (`frost_remote`'s `later.rs`, `Session::later_files`; `frost_cli`'s `copy_web`), and fetched by the page while the game plays (`frost.later`, `frost.fetched`) and handed over as a saved file is (`frost.file`). A host's game (a `Source::Reader`, or a `Source::Pack` with the page as its `host`, which takes a file beside it only by that SHA-256) keeps one not here by its head: a clear picture of its size (`Painter::on_its_way`), a sound with no samples (`frost_audio::Clip::on_its_way`), each said once when first named; it arrives as `Changed::Redrawn` or `Changed::Swapped`, never in the world (`docs/design/web-loading.md`; `tests/later.rs`). Atlases, models, JPEG kept as JPEG and streamed music are phase 2. While the player downloads, the page shows a
 loader: the engine's mark, a one-pixel line of the bytes that have arrived, and the size
 of the download. It is markup inside the page and fetches nothing. The project's `[web]`
 table restyles it (`title`, `background`, `accent`) or removes it (`loader = "none"`,
@@ -755,7 +1087,7 @@ a unit (the longer side at most 4096), for an editor that sees more than the cam
 frame's units, and only the rectangle drawn (and the tiles made for it) follow the view, so a `Screen` thing stays on
 the camera's rectangle at its scale (`Renderer::render_seeing`, `crates/frost_render/src/seeing.rs`); the answer's `view_size` is the size it was drawn at. `frame.at`, `frame.in` and
 `blame.pixel` take the same `view` and count that picture's pixels; the game and its checksum are untouched; a 3D game
-is not drawn from a view (`E0449`) but from an `eye`: `frame.capture`, `frame.at`, `frame.in` and `frame.view` take `eye: {at, turn, fov?, near?, far?, ortho?}` and draw, pick and measure a 3D game from there in place of its camera, for that answer only (`through_eye` in `crates/frost_remote/src/commands/frame.rs` sets `Renderer::look_from` and takes it back; the layers are left out; nothing of the game changes; an eye in a 2D game is `E0449`). With an eye, the command's `width` and `height` are the picture's size, exactly (`Painter::look_from` makes the frame that size for the answer, and `Session::draw` draws into a target of it), fov is held from bottom to top, `ortho` is a lens with no perspective (`flat_lens` in `crates/frost_render/src/meshes.rs`; `Seen::flat` in `commands/solid.rs` picks and measures through it), the capture's `view` is null, and an eye with a graph `target` is refused in words. `frame.at` in a 3D game answers `drawn`, what is drawn at the pixel: of every thing with a `Mesh`, the triangle the ray through the pixel's middle meets first, as drawn (its matrix and its pose's shapes, `Solid::model`), whatever colliders the game has (`solid::drawn` in `commands/solid.rs`, `Painter::met_drawn`), with part, mesh, primitive, triangle and material; its `hits` are still every collider and model box the ray meets, which can be in front of what is drawn. `drawn` also says how the pixel is lit: `light`, each light's share of its brightness with the frame's words for why, and `color`, from `frost_gfx::lit` (`crates/frost_gfx/src/lit.rs`), `mesh.wgsl`'s `lit()` line for line in `f32` with its haze (`lit::haze`, `hazed_pixel`: the Sky's haze an entry of `light` whose share is how far into the horizon), the sun's shadow map read where the pass reads it (`Gfx::shadow_map`: a depth map is copied out whole, 16 MB, so `Session::shadow_texels` keeps the copy while the step, the world's checksum, the edits, the map's matrix and a pose asked are the same: a held frame is copied once however many pixels are asked, `tests/shadow_held.rs`; 0.45 ms median a `frame.at` in stress/office, 8.3 ms the first) and the surface from the part's corners, the tint and the look (pictures and a material's functions are not read: `unread` names them); `crates/frost_remote/tests/light.rs` holds the twin's pixel to the device's within one level on a grid lit by every kind of light, so a change to the WGSL the twin does not follow fails there (and on a hazed grid); what the twin does not follow yet it names in `unread`, never a colour it did not work out. `blame.pixel` names that thing among its hits, with who made it and who placed it (`tests/pixel3d.rs`, which holds it against the device's picture; 0.34 ms in stress/office). A `frame.at` hit of kind `Mesh` says the `part` of the model the ray meets (`Painter::part_met` in `crates/frost_remote/src/parts/meshes.rs`: the nearest triangle, with the mesh, primitive and material names `keep_model` kept from the file). `render.passes` gives each pass's `draw_calls` in the last picture drawn (`Runner::drawn` in `crates/frost_gfx/src/run.rs`) and `cpu_ms`, the milliseconds the engine took on the CPU to record it and hand it to the device (`Runner::took`: a measurement, in no checksum or picture; the GPU's own time is not said). A 3D game's `frame.capture` and `frame.view` answer `view_projection`, the 16 numbers (column-major, world to clip) its meshes were drawn with (`Renderer::view_projection`, kept by each draw in `crates/frost_render/src/meshes.rs`); a 2D game's do not. A 3D game's `Sky = { time, turn }` gives the meshes' sun and the sky's light from its time of day (`crates/frost_render/src/sky.rs`, on the CPU in `f64` through `quat`) and is drawn by a pass `draw = "sky"` (`Work::Sky`, `crates/frost_gfx/src/sky.wgsl`, one triangle bound to the meshes' view block, which gained the sky's vectors at its end), first in the implicit graph of a game whose scene names a Sky; `fixtures/sky` is its day. For an editor of posed things, `frame.capture`, `frame.at` and `frame.in` take `pose: {entity, clip, time?}`, a thing drawn at that clip and time for the one answer with nothing of the world read or written for it (`Painter::ask_pose`, `with_pose` in `commands/frame.rs`); `frame.capture {overlay: "skeleton"}` draws the bones of every posed thing over the full frame before it is shrunk, as the pose drawn places them (`Painter::draw_skeletons` in `crates/frost_remote/src/parts/posing.rs`; refused in a game with no rigged model); `assets.cooked` says a model's `clips` and `bones`, and `game.info` the project's `poses`. `frame.capture {step}` draws the picture a `game.seek` to that step would show, without seeking: the run a seek winds through (the game loaded from its files, stepped on its recording, at rest past its end; not input held live), played aside from the keyframe at or before it (`Session::aside_from_keyframe`, this game put back after) or on a game loaded aside from the same files and drawn on this session's device (`Session::at_recorded_step` in `session/screen.rs`); refused past the furthest of the steps played, the recording and the replay. `frame.capture {from, inputs?, steps?}` draws what `game.try` of those inputs from snapshot `from` then a capture would, byte for byte, without moving the game (`search::capture_from`, `Session::aside_from_snapshot` in `snapshot.rs`: stepped by `Game::step` alone, so no save is written to the place and no sound is heard); refused when the game had a client's change at a step inside the stretch, naming it, or a script swapped since the snapshot. Both are tested in `crates/frost_remote/tests/recorded.rs`; step 600 costs about 10 to 30 ms. `input.history` returns the
+is not drawn from a view (`E0449`) but from an `eye`: `frame.capture`, `frame.at`, `frame.in` and `frame.view` take `eye: {at, turn, fov?, near?, far?, ortho?}` and draw, pick and measure a 3D game from there in place of its camera, for that answer only (`through_eye` in `crates/frost_remote/src/commands/frame.rs` sets `Renderer::look_from` and takes it back; the layers are left out; nothing of the game changes; an eye in a 2D game is `E0449`). With an eye, the command's `width` and `height` are the picture's size, exactly (`Painter::look_from` makes the frame that size for the answer, and `Session::draw` draws into a target of it), fov is held from bottom to top, `ortho` is a lens with no perspective (`flat_lens` in `crates/frost_render/src/meshes.rs`; `Seen::flat` in `commands/solid.rs` picks and measures through it), the capture's `view` is null, and an eye with a graph `target` is refused in words. `frame.at` in a 3D game answers `drawn`, what is drawn at the pixel: of every thing with a `Mesh`, the triangle the ray through the pixel's middle meets first, as drawn (its matrix and its pose's shapes, `Solid::model`), whatever colliders the game has (`solid::drawn` in `commands/solid.rs`, `Painter::met_drawn`), with part, mesh, primitive, triangle and material; its `hits` are still every collider and model box the ray meets, which can be in front of what is drawn. `drawn` also says how the pixel is lit: `light`, each light's share of its brightness with the frame's words for why, and `color`, from `frost_gfx::lit` (`crates/frost_gfx/src/lit.rs`), `mesh.wgsl`'s `lit()` line for line in `f32` with its haze (`lit::haze`, `hazed_pixel`: the Sky's haze an entry of `light` whose share is how far into the horizon; and the Sky's ground fog, `Sky = { fog, fog_height }`, `lit::ground_fog`, `fog.wgsl`'s `ground_fog`: a fog thinning by e each `fog_height` up, its integral along the ray in closed form, met past `haze`, riding in the sky vectors' spare `w`s; an entry `ground_fog` of `light`, or under a physical sky a part of `aerial`, which says so), the sun's shadow map read where the pass reads it (`Gfx::shadow_map`: a depth map is copied out whole, 16 MB, so `Session::shadow_texels` keeps the copy while the step, the world's checksum, the edits, the map's matrix and a pose asked are the same: a held frame is copied once however many pixels are asked, `tests/shadow_held.rs`; 0.45 ms median a `frame.at` in stress/office, 8.3 ms the first) and the surface from the part's corners, the tint and the look (pictures and a material's functions are not read: `unread` names them); `crates/frost_remote/tests/light.rs` holds the twin's pixel to the device's within one level on a grid lit by every kind of light, so a change to the WGSL the twin does not follow fails there (and on a hazed grid); what the twin does not follow yet it names in `unread`, never a colour it did not work out. `blame.pixel` names that thing among its hits, with who made it and who placed it (`tests/pixel3d.rs`, which holds it against the device's picture; 0.34 ms in stress/office). A `frame.at` hit of kind `Mesh` says the `part` of the model the ray meets (`Painter::part_met` in `crates/frost_remote/src/parts/meshes.rs`: the nearest triangle, with the mesh, primitive and material names `keep_model` kept from the file). `render.passes` gives each pass's `draw_calls` in the last picture drawn (`Runner::drawn` in `crates/frost_gfx/src/run.rs`) and `cpu_ms`, the milliseconds the engine took on the CPU to record it and hand it to the device (`Runner::took`: a measurement, in no checksum or picture; the GPU's own time is not said). A 3D game's `frame.capture` and `frame.view` answer `view_projection`, the 16 numbers (column-major, world to clip) its meshes were drawn with (`Renderer::view_projection`, kept by each draw in `crates/frost_render/src/meshes.rs`); a 2D game's do not. A 3D game's `Sky = { time, turn }` gives the meshes' sun and the sky's light from its time of day (`crates/frost_render/src/sky.rs`, on the CPU in `f64` through `quat`) and is drawn by a pass `draw = "sky"` (`Work::Sky`, `crates/frost_gfx/src/sky.wgsl`, one triangle bound to the meshes' view block, which gained the sky's vectors at its end), first in the implicit graph of a game whose scene names a Sky; `fixtures/sky` is its day. For an editor of posed things, `frame.capture`, `frame.at` and `frame.in` take `pose: {entity, clip, time?}`, a thing drawn at that clip and time for the one answer with nothing of the world read or written for it (`Painter::ask_pose`, `with_pose` in `commands/frame.rs`); `frame.capture {overlay: "skeleton"}` draws the bones of every posed thing over the full frame before it is shrunk, as the pose drawn places them (`Painter::draw_skeletons` in `crates/frost_remote/src/parts/posing.rs`; refused in a game with no rigged model); `assets.cooked` says a model's `clips` and `bones`, and `game.info` the project's `poses`. `frame.capture {step}` draws the picture a `game.seek` to that step would show, without seeking: the run a seek winds through (the game loaded from its files, stepped on its recording, at rest past its end; not input held live), played aside from the keyframe at or before it (`Session::aside_from_keyframe`, this game put back after) or on a game loaded aside from the same files and drawn on this session's device (`Session::at_recorded_step` in `session/screen.rs`); refused past the furthest of the steps played, the recording and the replay. `frame.capture {from, inputs?, steps?}` draws what `game.try` of those inputs from snapshot `from` then a capture would, byte for byte, without moving the game (`search::capture_from`, `Session::aside_from_snapshot` in `snapshot.rs`: stepped by `Game::step` alone, so no save is written to the place and no sound is heard); refused when the game had a client's change at a step inside the stretch, naming it, or a script swapped since the snapshot. Both are tested in `crates/frost_remote/tests/recorded.rs`; step 600 costs about 10 to 30 ms. `input.history` returns the
 session's input as a project file's `recording`, which `frost run` replays to the same
 checksum; `script.state` reads what scripts keep. `frost protocol` lists the
 commands and `frost protocol NAME` describes one. Whoever connects may run every command,
@@ -824,7 +1156,7 @@ step with one physics worker and four). `copy.list` never waits for a copy's thr
 listed as it last stood, with `busy: true`. A file a copy took away is taken away in its test (`Folders::gone`; `hands`
 lists it `gone: true`). The session's join files (its own and each hand's, tokens) are never copied into a copy.
 
-`change.prove {says, edits?, expect?, folder?, copy?, before?, with?, against?}` (`crates/frost_remote/src/prove.rs`, MCP `change_prove`) is a change and its proof in one ask: `edits` (`{path, find, replace}`, `find` there once, or `{path, text}`) are written into `.frost/prove/edits` and played as `change.test`'s `folder`, the game's files untouched; the test's verdict is followed by both games played to the end of the change's recording beside each other (skipped for a change that passes saying nothing), which gives `differs_all` (each part they differ in that was not said, `{part, first}`, a component narrowed to its named things, at most 12), `outcome` (how the two runs end where they differ: the fields of the project's own components on things paired by name or alone in having it, the plain values at the top of each script's `state`, the scene; at most 12) and `expect` (`{field|state, op?, value}` held on the change's run where it ends); `passes` is the test's and every expect's, `line` leads with the ending, and `next` is up to three `{tool, args, why}`. A test against a commit is not played to its end (`why_no_outcome`). `crates/frost_cli/tests/prove.rs`. An MCP client is listed the core of the loop first (`frost_remote::CORE`, 19 tools, 21 KB of descriptions where every tool's were 86 KB; each parameter's hint cut to its first sentence, the whole being `reference_read {name: "protocol.COMMAND"}`'s); `tools.more {group}` (a command name's part before its dot, or `all`) answers the group's tools, and over MCP its connection is listed them from then on and told so (`notifications/tools/list_changed`, after the reply; `initialize` says `listChanged`), kept per connection in `Hands::opened`, and by `frost mcp --join` itself; `frost mcp --tools all` lists every tool from the start; any tool can be called listed or not (`crates/frost_remote/src/tools.rs`). Every core answer, asked as an agent first asks it, is at most 4 KB of text on Cinder (`crates/frost_cli/tests/budget.rs`; the reference is held by budgets.toml, `profile.steps` by the profiler's own summary). The answers of the loop end with the ask to make next: `change.test`, `game.check`, `game.try`, `input.history`, `copy.make`, `copy.land`, `blame.value` and `blame.input` add `next`, up to three `{tool, args, why}` (`tool` the MCP tool with `args` ready to send, or null for a step outside the protocol), worked out from the command's parameters and answer in one place (`crates/frost_remote/src/next.rs`, applied in `catalogue::call`, the field declared as `next::NEXT`); a `game.try` whose `until` was not reached adds `at_end`, where the goal's field or key stood (`Goal::now`). `game.playtest {steps?, goals?, budget?}` gathers those answers into one report of a play on the recording, loaded aside: failed steps with file and line, sound over full scale (`W0438`) or silent, actions no binding reaches, and goals neither the recording nor a search of `game.try`s (nothing held, then each action held) reaches, each item with its step and one `next`; things that left the frame are not in it, as nothing the engine answers follows them (`crates/frost_remote/src/playtest.rs`).
+`change.prove {says, edits?, expect?, folder?, copy?, before?, with?, against?}` (`crates/frost_remote/src/prove.rs`, MCP `change_prove`) is a change and its proof in one ask: `edits` (`{path, find, replace}`, `find` there once, or `{path, text}`) are written into `.frost/prove/edits` and played as `change.test`'s `folder`, the game's files untouched; the test's verdict is followed by both games played to the end of the change's recording beside each other (skipped for a change that passes saying nothing), which gives `differs_all` (each part they differ in that was not said, `{part, first}`, a component narrowed to its named things, at most 12), `outcome` (how the two runs end where they differ: the fields of the project's own components on things paired by name or alone in having it, the plain values at the top of each script's `state`, the scene; at most 12) and `expect` (`{field|state, op?, value}` held on the change's run where it ends); `passes` is the test's and every expect's, `line` leads with the ending, and `next` is up to three `{tool, args, why}`. A test against a commit is not played to its end (`why_no_outcome`). `crates/frost_cli/tests/prove.rs`. An MCP client is listed the core of the loop first (`frost_remote::CORE`, 10 tools, 11 KB of descriptions where every tool's were 86 KB: what `game.try` and `change.prove` each do in one call is not listed beside them; each parameter's hint cut to its first sentence, the whole being `reference_read {name: "protocol.COMMAND"}`'s); `tools.more {group}` (a command name's part before its dot, or `all`) answers the group's tools, and over MCP its connection is listed them from then on and told so (`notifications/tools/list_changed`, after the reply; `initialize` says `listChanged`), kept per connection in `Hands::opened`, and by `frost mcp --join` itself; `frost mcp --tools all` lists every tool from the start; any tool can be called listed or not (`crates/frost_remote/src/tools.rs`). Every core answer, asked as an agent first asks it, is at most 4 KB of text on Cinder (`crates/frost_cli/tests/budget.rs`; the reference is held by budgets.toml, `profile.steps` by the profiler's own summary). The answers of the loop end with the ask to make next: `change.test`, `game.check`, `game.try`, `input.history`, `copy.make`, `copy.land`, `blame.value` and `blame.input` add `next`, up to three `{tool, args, why}` (`tool` the MCP tool with `args` ready to send, or null for a step outside the protocol), worked out from the command's parameters and answer in one place (`crates/frost_remote/src/next.rs`, applied in `catalogue::call`, the field declared as `next::NEXT`); a `game.try` whose `until` was not reached adds `at_end`, where the goal's field or key stood (`Goal::now`). `game.playtest {steps?, goals?, budget?}` gathers those answers into one report of a play on the recording, loaded aside: failed steps with file and line, sound over full scale (`W0438`) or silent, actions no binding reaches, and goals neither the recording nor a search of `game.try`s (nothing held, then each action held) reaches, each item with its step and one `next`; things that left the frame are not in it, as nothing the engine answers follows them (`crates/frost_remote/src/playtest.rs`).
 
 A copy lands (`crates/frost_remote/src/copies/land.rs`). A `change.test {copy}` of a copy's changes alone tests them as its landing does (what passes is accepted into the copy's `.frost/changes`, its saved tests played too), and a `copy.land` of the same change, said the same, on the landing the copy is based on, with nothing landed under it, reuses that passing answer (`test.reused: true`) and writes what it accepted instead of playing it again (`copies/proved.rs`; keyed by the says, the landing, the parts landed and the hash of each file the copy changed or took away; Cinder's landing went from 5.3 s to 30 ms). A game served by a bare file name (`frost mcp game.toml`, as `.mcp.json` starts it) has the empty path for its folder: `source::listed` reads it as the folder the program runs in, as `refs::listed` did (it was read as none, and `copy.make` refused `E0476`). `copy.land {copy?, says?}` merges what the copy changed since its
 base onto the game's files as they are now: a `.toml` (a scene, a project file) by thing, part and field (`copies/fields.rs`:
@@ -1044,7 +1376,7 @@ SHA-256 now, and `changed` when it is no longer the file the note recorded as it
 cache: a picture's `{width, height, levels, srgb}`, an atlas's `frames` (`{name, x, y, w,
 h, page, rotated, trim, pivot}`) and `pages`, a model's `parts` (`{mesh, part, vertices, triangles, left_out,
 material}`), and the cache `key`; every field always, null where it does not apply. A file
-the cook refuses is an answer with `problem` (its code first), not a failed command. `assets.picture {path, width, height, yaw, pitch, distance?, clip?, time?, skeleton?}` draws one model file alone for an asset viewer, in a world and on a device of its own (`crates/frost_remote/src/studio.rs`), so the game is untouched: framed to its box at rest, a fixed plain light, at a moment of a glTF clip (`frost_assets::rig`: nodes moved, a skin bent on the CPU; the cook keeps `JOINTS_0` and `WEIGHTS_0`, model importer 4), its bones over it; a picture or an atlas as itself. `fixtures/arm` is its model, `tests/picture.rs` keeps `pictures/wave.png`. A game plays a model's clips by `Pose` (`frost_core::pose` steps it in every 3D build; the cook keeps the rig in the model, VMSH 4; `Painter::pose_things` poses each thing on the CPU into a model of its own, `Renderer::set_posed` and `reshape_model`): `fixtures/arm` is a recorded game of it. `fixtures/figure` is the engine's person (`art/make.py`; a copy anywhere under `fixtures/` is held to it by `new.rs`), with a `Gait` (`frost_core::pose`, idle, walk or run by ground speed) and a clip's events (the project's `[poses]`); `Painter::pose_things` (`parts/posing.rs`) poses once a clip and step (4 steps under 64 pixels tall), only what the picture or the sun's shadow map sees, into a pool of posed models written in place (`Gfx::reshape`); `stress/figures` and `stress/office` measure it, `bench.rs` holds the office's counted work.
+the cook refuses is an answer with `problem` (its code first), not a failed command. `assets.picture {path, width, height, yaw, pitch, distance?, clip?, time?, skeleton?}` draws one model file alone for an asset viewer, in a world and on a device of its own (`crates/frost_remote/src/studio.rs`), so the game is untouched: framed to its box at rest, a fixed plain light, at a moment of a glTF clip (`frost_assets::rig`: nodes moved, a skin bent on the CPU; the cook keeps `JOINTS_0` and `WEIGHTS_0`, model importer 4), its bones over it; a picture or an atlas as itself. `fixtures/arm` is its model, `tests/picture.rs` keeps `pictures/wave.png`. A game plays a model's clips by `Pose` (`frost_core::pose` steps it in every 3D build; the cook keeps the rig in the model, VMSH 4; `Painter::pose_things` poses each thing on the CPU into a model of its own, `Renderer::set_posed` and `reshape_model`): `fixtures/arm` is a recorded game of it. `fixtures/figure` is the engine's person (`art/make.py`; a copy anywhere under `fixtures/` is held to it by `new.rs`), with a `Gait` (`frost_core::pose`, idle, walk or run by ground speed) and a clip's events (the project's `[poses]`); a blend with `phase_by` goes round by the ground covered over its mix of strides (`[poses]` `speed`, `Blend::stride` and `Blend::rounds` in `frost_core::blend`, `Pose.stride`), so feet keep to the ground at any mix, two or four; a clip with `[poses]` `root` is root motion: its joint's way over the ground is taken out of the clip as the game loads (`Rig::take_travel`, `frost_assets/src/rig/travel.rs`, before a clip is made to go round) and the thing is carried as far each step (`Skeleton::travelled`, `World::travelled`; `carried` and `carry` in `frost_core::pose`: a `Mover`'s `vx`, `vz`, else its `Transform`); a `Foot` thing (`frost_core::feet`, after the poses and the physics' carry: the foot put on the ground under where the clips put it, by a ray down or the grounds, planted while the clips hold it on the ground and still, all of it in the world) bends that leg there as the pose's last stage (`bones_fit.rs`, `fit`: the body lowered at the joint above every leg, two-bone reach by `frost_core::reach::two_bone`, the 2D skeleton's sums, the foot turned to the ground), read unfitted by the step (`Skeleton::joint_unfitted`); `fixtures/feet` (a person and a dog over slopes, `art/make.py`) measures how far standing feet slide, by `tests/feet.rs`: 15.5 and 28.7 cm a metre by time, 12.4 and 26.5 by the ground, 2.5 and 3.3 with `Foot`; `Painter::pose_things` (`parts/posing.rs`) poses once a clip and step (4 steps under 64 pixels tall), only what the picture or the sun's shadow map sees, into a pool of posed models written in place (`Gfx::reshape`); `stress/figures` and `stress/office` measure it, `bench.rs` holds the office's counted work.
 `frost export` writes `credits.txt` beside the game from the notes, and `frost check` and `frost
 export` warn with `W1410` of a file a service made or a person brought with neither a
 licence in its note nor the service's terms saved (`NAME.EXT.terms.txt`), and `frost check`

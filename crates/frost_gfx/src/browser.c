@@ -45,6 +45,7 @@ static WGPUPipelineLayout pipeline_layout, mixing_pipeline_layout;
 // module: its function, then what every effect is run with (effect.wgsl).
 static WGPUBindGroupLayout effect_layout;
 static WGPUPipelineLayout effect_pipeline_layout;
+static WGPUPipelineLayout effect_pictured_layout;  // with its own pictures (browser_paint.h)
 static WGPUSampler soft;
 // What the meshes' view is bound through, made with the first mesh pipeline (each
 // pipeline compiles its own module, with its material's functions).
@@ -200,23 +201,23 @@ static WGPUShaderModule compile(const char *wgsl, size_t wgsl_len, const char *l
     return module;
 }
 
-// Makes what every effect pipeline shares: the layout of two targets read, a sampler and
-// a uniform block, and the sampler.
+// Makes what every effect pipeline shares: the layout of two targets read, a sampler, a
+// uniform block and a third target read (what `taa` kept), and the sampler.
 static void open_effects(void) {
-    WGPUBindGroupLayoutEntry entries[4] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
-                                           WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
-    for (uint32_t i = 0; i < 4; i++) {
+    WGPUBindGroupLayoutEntry entries[5] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
+                                           WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
+                                           WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+    for (uint32_t i = 0; i < 5; i++) {
         entries[i].binding = i;
         entries[i].visibility = WGPUShaderStage_Fragment;
-    }
-    for (uint32_t i = 0; i < 2; i++) {
+        if (i == 2 || i == 3) continue;
         entries[i].texture.sampleType = WGPUTextureSampleType_Float;
         entries[i].texture.viewDimension = WGPUTextureViewDimension_2D;
     }
     entries[2].sampler.type = WGPUSamplerBindingType_Filtering;
     entries[3].buffer.type = WGPUBufferBindingType_Uniform;
     WGPUBindGroupLayoutDescriptor layout_d = WGPU_BIND_GROUP_LAYOUT_DESCRIPTOR_INIT;
-    layout_d.entryCount = 4;
+    layout_d.entryCount = 5;
     layout_d.entries = entries;
     effect_layout = wgpuDeviceCreateBindGroupLayout(device, &layout_d);
     WGPUPipelineLayoutDescriptor pipeline_layout_d = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
@@ -391,20 +392,23 @@ void frost_webgpu_target_free(uint32_t target) {
     targets[target] = (Target){NULL, NULL};
 }
 
-// Group 0 of an effect: two targets, the effects' sampler, its uniforms. Returns its number.
-uint32_t frost_webgpu_effect(uint32_t first, uint32_t second, uint32_t uniforms) {
-    if (first >= target_count || second >= target_count || uniforms >= buffer_count) return UINT32_MAX;
-    WGPUBindGroupEntry bound[4] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
+// Group 0 of an effect: two targets, the effects' sampler, its uniforms, a third target.
+// Returns its number.
+uint32_t frost_webgpu_effect(uint32_t first, uint32_t second, uint32_t third, uint32_t uniforms) {
+    if (first >= target_count || second >= target_count || third >= target_count || uniforms >= buffer_count)
+        return UINT32_MAX;
+    WGPUBindGroupEntry bound[5] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT,
                                    WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
-    for (uint32_t i = 0; i < 4; i++) bound[i].binding = i;
+    for (uint32_t i = 0; i < 5; i++) bound[i].binding = i;
     bound[0].textureView = targets[first].view;
     bound[1].textureView = targets[second].view;
     bound[2].sampler = soft;
     bound[3].buffer = buffers[uniforms];
-    bound[3].size = 32;  // size, threshold, strength, then the lens (run.rs EFFECT_BYTES)
+    bound[3].size = 144;  // size, threshold, strength, the lens, eight more, then taa's (run.rs EFFECT_BYTES)
+    bound[4].textureView = targets[third].view;
     WGPUBindGroupDescriptor d = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
     d.layout = effect_layout;
-    d.entryCount = 4;
+    d.entryCount = 5;
     d.entries = bound;
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(device, &d);
     return put((void **)&groups, &group_count, &group, sizeof group);
@@ -423,48 +427,16 @@ static const WGPUBlendState over_premultiplied = {
     {WGPUBlendOperation_Add, WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha},
     {WGPUBlendOperation_Add, WGPUBlendFactor_One, WGPUBlendFactor_OneMinusSrcAlpha}};
 
+#include "browser_quads.h"
+
 // Builds the quad pipeline for one target format; with `shapes`, the shapes' pipeline,
 // which reads a second buffer (batch.rs's pack_shapes) beside the instance.
 static void quad_pipeline(WGPUTextureFormat into, int asked) {
     // Below 16, which; above, how it meets a mask's stencil (browser_mask.h).
     int shapes = asked & 15, stencil = asked >> 4;
-    // One instance: centre, size, rotation, colour, image part, how much it is added, and
-    // its picture's layer (at location 14, past the shapes'). The same layout as gfx.rs.
-    WGPUVertexAttribute attributes[7];
-    const WGPUVertexFormat formats[7] = {WGPUVertexFormat_Float32x2, WGPUVertexFormat_Float32x2,
-                                         WGPUVertexFormat_Float32,   WGPUVertexFormat_Uint8x4,
-                                         WGPUVertexFormat_Float32x4, WGPUVertexFormat_Float32,
-                                         WGPUVertexFormat_Uint32};
-    const uint64_t offsets[7] = {0, 8, 16, 20, 24, 40, 44};
-    for (uint32_t i = 0; i < 7; i++) {
-        attributes[i] = (WGPUVertexAttribute)WGPU_VERTEX_ATTRIBUTE_INIT;
-        attributes[i].format = formats[i];
-        attributes[i].offset = offsets[i];
-        attributes[i].shaderLocation = i < 6 ? i : 14;
-    }
-    WGPUVertexBufferLayout buffers[2] = {WGPU_VERTEX_BUFFER_LAYOUT_INIT, WGPU_VERTEX_BUFFER_LAYOUT_INIT};
-    buffers[0].stepMode = WGPUVertexStepMode_Instance;
-    buffers[0].arrayStride = INSTANCE_BYTES;
-    buffers[0].attributeCount = 7;
-    buffers[0].attributes = attributes;
-    // A shape's own numbers, as gfx.rs reads them: kind, width, from, to; dash, two more
-    // and a clip's radius; corners; three colours; the clip; a box's fill beyond them.
-    WGPUVertexAttribute shape[8];
-    const WGPUVertexFormat shaped[8] = {WGPUVertexFormat_Float32x4, WGPUVertexFormat_Float32x4,
-                                        WGPUVertexFormat_Float32x4, WGPUVertexFormat_Uint8x4,
-                                        WGPUVertexFormat_Uint8x4,   WGPUVertexFormat_Uint8x4,
-                                        WGPUVertexFormat_Float32x4, WGPUVertexFormat_Float32x4};
-    const uint64_t places[8] = {0, 16, 32, 48, 52, 56, 60, 76};
-    for (uint32_t i = 0; i < 8; i++) {
-        shape[i] = WGPU_VERTEX_ATTRIBUTE_INIT;
-        shape[i].format = shaped[i];
-        shape[i].offset = places[i];
-        shape[i].shaderLocation = 6 + i;
-    }
-    buffers[1].stepMode = WGPUVertexStepMode_Instance;
-    buffers[1].arrayStride = SHAPE_BYTES;
-    buffers[1].attributeCount = 8;
-    buffers[1].attributes = shape;
+    WGPUVertexAttribute attributes[7], shape[8];
+    WGPUVertexBufferLayout buffers[2];
+    quad_buffers(attributes, shape, buffers);
 
     // The shader multiplies colour by alpha (see quad.wgsl): "over", as in gfx.rs.
     WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
@@ -496,7 +468,7 @@ static void quad_pipeline(WGPUTextureFormat into, int asked) {
 }
 
 // Builds an effect's pipeline, by its entry point in effect.wgsl, for one target format.
-static void effect_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int over) {
+static void effect_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int over, int pictured) {
     // An effect writes every pixel of its target whole; an outline's ring is laid over it.
     WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
     target.format = into;
@@ -509,7 +481,7 @@ static void effect_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int
     fragment.targets = &target;
     WGPURenderPipelineDescriptor pipeline_d = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
     pipeline_d.label = text("frost effect");
-    pipeline_d.layout = effect_pipeline_layout;
+    pipeline_d.layout = pictured ? effect_pictured_layout : effect_pipeline_layout;
     pipeline_d.vertex.module = module;
     pipeline_d.vertex.entryPoint = text("cover");
     pipeline_d.primitive.topology = WGPUPrimitiveTopology_TriangleList;
@@ -524,13 +496,24 @@ uint32_t frost_webgpu_pipeline(int half, int shapes) {
     return ask((Recipe){.kind = QUADS, .half = half, .a = shapes});
 }
 
-// Asks for an effect's pipeline from `wgsl` (its function, then effect.wgsl), as
-// frost_webgpu_pipeline does. Returns its number, or UINT32_MAX when the browser refused
-// its module.
-uint32_t frost_webgpu_effect_pipeline(const char *wgsl, size_t wgsl_len, int half, int over) {
-    WGPUShaderModule module = compile(wgsl, wgsl_len, "frost effect");
+static int sprite_layout(int pictured);
+static int open_meshes(void);
+
+// Asks for the pipeline of a module of one function of the game's or the engine's, as
+// frost_webgpu_pipeline does: from `wgsl`, an effect's (its function, then effect.wgsl) run
+// over its target for `how` 0, with its own pictures as group 1 for 4, or laid over it for
+// 1 (an outline's ring), or a material's sprites' (its `fragment`, its own pictures,
+// sprite.wgsl) for 2, with its pictures as group 3 for 3 (browser_sprite.h). Returns its
+// number, or UINT32_MAX when the browser refused its module.
+uint32_t frost_webgpu_effect_pipeline(const char *wgsl, size_t wgsl_len, int half, int how) {
+    int sprite = how == 2 || how == 3;
+    if (sprite && !sprite_layout(how == 3)) return UINT32_MAX;
+    if (how == 4 && !open_meshes()) return UINT32_MAX;
+    WGPUShaderModule module = compile(wgsl, wgsl_len, sprite ? "frost sprite" : "frost effect");
     if (!module) return UINT32_MAX;
-    uint32_t made = ask((Recipe){.kind = EFFECT, .half = half, .a = over, .module = module});
+    Recipe recipe = {.kind = EFFECT, .half = half, .a = how == 1, .pictured = (uint8_t)(how == 4), .module = module};
+    if (sprite) recipe = (Recipe){.kind = SPRITE, .half = half, .pictured = (uint8_t)(how == 3), .module = module};
+    uint32_t made = ask(recipe);
     wgpuShaderModuleRelease(module);
     return made;
 }
@@ -539,8 +522,10 @@ uint32_t frost_webgpu_effect_pipeline(const char *wgsl, size_t wgsl_len, int hal
 #include "browser_skin.h"
 #ifdef FROST_BAKED
 #include "browser_baked.h"
+#include "browser_relight.h"
 #endif
 #include "browser_paint.h"
+#include "browser_sprite.h"
 #ifdef FROST_MIRROR
 #include "browser_mirror.h"
 #endif
@@ -573,15 +558,24 @@ uint32_t frost_webgpu_shadow_group(uint32_t buffer, uint32_t joints) {
 // colour; instances of three rows and a colour; reversed depth when `depth`.
 // With `into` WGPUTextureFormat_Undefined, the sun's shadow pipeline instead: the same
 // corners, `shadow_vertex`, into reversed depth alone. With `ground` a ground's tiles (1 in
-// its layers, 2 in its colour): corners of a height and a folded normal, `ground_vertex`.
+// its layers, 2 in its colour, 4 in its painted layers): corners of a height and a folded normal, `ground_vertex`;
+// with `ground` 5 its grass: a mesh's corners, `grass_vertex` and `grass_fragment`, both faces.
 // With `adds` 3, lit as with 0, testing depth without writing it (a see-through thing);
 // with 4 and 5 the same, drawing only the faces turned away and only those turned to the eye.
 // With `adds` 1, specks, testing depth without writing it; with 2, how
-// far ahead each surface is, the four bytes of a number, never blended; with 6, depth
+// far ahead each surface is, the four bytes of a number, never blended (10: and each
+// surface's motion as a second, half-float target, motion.wgsl); with 6, depth
 // alone (the prepass); with 7 and 8, an outline's hull before its thing and after it
-// (outline.wgsl).
+// (outline.wgsl); with 9, the depth reset before a view model, and 11 that of a distance pass
+// for `taa` (reset.wgsl).
+// With 16 more, a see-through thing's or a speck's alpha is blended as mesh.rs's MARKED (a
+// pass `taa` steadies: the target's alpha is what nothing see-through covers).
 static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int depth, int ground, int adds, uint32_t samples, uint32_t faces, int coverage, int pictured) {
-    if (adds == 9) { reset_pipeline(module, into, samples); return; } // browser_paint.h
+    int marks = adds & 16;
+    adds &= 15;
+    if (adds == 9 || adds == 11) { reset_pipeline(module, into, samples, adds == 11); return; } // browser_paint.h
+    int moving = adds == 10;
+    if (moving) adds = 2;
     int shadow = into == WGPUTextureFormat_Undefined;
     // A shadow pipeline with `ground` 3 clears a square of its map to far (kept.rs): no
     // corners, one triangle, `far_vertex`, written whatever the depth there.
@@ -589,6 +583,8 @@ static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int d
     if (far) ground = 0;
     int prepass = adds == 6;
     int outline = adds == 7 || adds == 8; // a hull before its thing and after it (outlines.rs)
+    int grass = ground == 5;
+    if (grass) ground = 0;
     WGPUVertexAttribute tiled[2] = {WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT};
     tiled[0].format = WGPUVertexFormat_Float32;
     tiled[1].format = WGPUVertexFormat_Snorm16x2;
@@ -649,22 +645,31 @@ static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int d
     target.format = into;
     target.blend = &blend;
     target.writeMask = WGPUColorWriteMask_All;
+    if (marks && (adds == 1 || (adds >= 3 && adds <= 5))) {
+        blend.alpha = (WGPUBlendComponent){WGPUBlendOperation_Add, WGPUBlendFactor_Zero, WGPUBlendFactor_OneMinusSrcAlpha};
+    }
     if (adds == 2 || coverage) target.blend = NULL;
     WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
     fragment.module = module;
-    fragment.entryPoint = text(adds == 2 ? (ground ? "ground_distance_fragment" : "distance_fragment")
-                                         : outline ? "outline_fragment"
-                                         : ground == 1 ? "ground_fragment"
-                                         : adds == 1 ? "speck_fragment" : "mesh_fragment");
-    fragment.targetCount = 1;
-    fragment.targets = &target;
+    fragment.entryPoint = text(moving ? (ground ? "ground_moving_distance_fragment" : "moving_distance_fragment")
+                               : adds == 2 ? (ground ? "ground_distance_fragment" : "distance_fragment")
+                               : outline ? "outline_fragment"
+                               : ground == 1 ? "ground_fragment"
+                               : ground == 4 ? "painted_fragment"
+                               : grass ? "grass_fragment"
+                               : adds == 1 ? "speck_fragment" : "mesh_fragment");
+    WGPUColorTargetState targets[2] = {target, WGPU_COLOR_TARGET_STATE_INIT};
+    targets[1].format = WGPUTextureFormat_RGBA16Float;
+    targets[1].writeMask = WGPUColorWriteMask_All;
+    fragment.targetCount = moving ? 2 : 1;
+    fragment.targets = targets;
     WGPUDepthStencilState tested = WGPU_DEPTH_STENCIL_STATE_INIT;
     tested.format = WGPUTextureFormat_Depth32Float;
     // A speck (1) and a see-through thing (3, lit as 0 is) test depth and write none.
     tested.depthWriteEnabled = (adds == 1 || (adds >= 3 && adds <= 5) || adds == 7) ? WGPUOptionalBool_False : WGPUOptionalBool_True;
     // Reversed: nearer is more. A hull decides itself what hides it (outline.wgsl).
     tested.depthCompare = (outline || far) ? WGPUCompareFunction_Always : WGPUCompareFunction_Greater;
-    tested.depthBias = prepass ? -64 : 0;
+    tested.depthBias = (prepass || moving) ? -64 : 0; // `taa`'s distance may fill the lit pass's depth (steady.rs)
 
     WGPURenderPipelineDescriptor pipeline_d = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
     pipeline_d.label = text(shadow ? "frost shadow" : "frost mesh");
@@ -679,6 +684,7 @@ static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int d
     pipeline_d.vertex.entryPoint = text(far ? "far_vertex"
                                         : shadow ? (ground ? "ground_shadow_vertex" : "shadow_vertex")
                                                : outline ? "outline_vertex"
+                                               : grass ? "grass_vertex"
                                                : (ground ? "ground_vertex" : "mesh_vertex"));
     pipeline_d.vertex.bufferCount = far ? 0 : outline ? 3 : 2;
     pipeline_d.vertex.buffers = layouts;
@@ -781,7 +787,9 @@ enum {
 // corners (first byte and length), then the level's 16-bit triangles and how many.
 #include "browser_indirect.h"
 
-void frost_webgpu_pass(uint32_t into, uint32_t depth, const double *clear, const uint32_t *commands, uint32_t count, uint32_t multisample) {
+// `beside` is a second target the pass's pipelines write, cleared to zeros first (a
+// distance pass's motion, run/steady.rs), or UINT32_MAX.
+void frost_webgpu_pass(uint32_t into, uint32_t beside, uint32_t depth, const double *clear, const uint32_t *commands, uint32_t count, uint32_t multisample) {
     // A pass whose pipelines are not all built leaves out what they draw: in a frame
     // that is not shown (browser_later.h).
     frame_missing |= !pass_ready(commands, count, into == CANVAS);
@@ -801,10 +809,15 @@ void frost_webgpu_pass(uint32_t into, uint32_t depth, const double *clear, const
     color.loadOp = clear ? WGPULoadOp_Clear : WGPULoadOp_Load;
     color.storeOp = sampled < target_count && (multisample >> 31) ? WGPUStoreOp_Discard : WGPUStoreOp_Store;
     if (clear) color.clearValue = (WGPUColor){clear[0], clear[1], clear[2], clear[3]};
+    WGPURenderPassColorAttachment colors[2] = {color, WGPU_RENDER_PASS_COLOR_ATTACHMENT_INIT};
+    colors[1].view = beside < target_count ? targets[beside].view : NULL;
+    colors[1].loadOp = WGPULoadOp_Clear;
+    colors[1].storeOp = WGPUStoreOp_Store;
+    colors[1].clearValue = (WGPUColor){0.0, 0.0, 0.0, 0.0};
     WGPURenderPassDescriptor pass_d = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
     pass_d.label = text("frost pass");
-    pass_d.colorAttachmentCount = into == NOTHING ? 0 : 1;
-    pass_d.colorAttachments = into == NOTHING ? NULL : &color;
+    pass_d.colorAttachmentCount = into == NOTHING ? 0 : colors[1].view ? 2 : 1;
+    pass_d.colorAttachments = into == NOTHING ? NULL : colors;
     WGPURenderPassDepthStencilAttachment tested = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
     uint32_t depth_target = depth & 0x7fffffff;
     if (depth != UINT32_MAX && depth_target < target_count && targets[depth_target].view) {
@@ -839,9 +852,9 @@ void frost_webgpu_pass(uint32_t into, uint32_t depth, const double *clear, const
             if (c[1] < group_count && groups[c[1]]) wgpuRenderPassEncoderSetBindGroup(pass, 0, groups[c[1]], 0, NULL);
             break;
         case SET_MATERIAL: {
-            // A material's own two pictures, their numbers in one word (0: white).
+            // Own two pictures, their numbers in one word (0: white), as group c[2].
             const uint32_t slots[2] = {c[1] & 0xffff, c[1] >> 16};
-            bind_material(pass, slots);
+            bind_material(pass, slots, c[2]);
             break;
         }
         case SET_BACKDROP:  // a target as group 1 (browser_glass.h)
@@ -859,8 +872,8 @@ void frost_webgpu_pass(uint32_t into, uint32_t depth, const double *clear, const
             }
             break;
 #ifdef FROST_MIRROR
-        case SET_MIRROR:  // a flat mirror's target as group 3 (browser_mirror.h)
-            bind_mirror(pass, c[1]);
+        case SET_MIRROR:  // a flat mirror's target and taa's kept picture as group 3 (browser_mirror.h)
+            bind_mirror(pass, c[1], c[2]);
             break;
 #endif
         case SET_INSTANCES:

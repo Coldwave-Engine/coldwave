@@ -3,7 +3,9 @@
 //! pipeline's first draws of a mesh or a picture read the picture's levels otherwise at the
 //! edges of surfaces on an Apple card, so a game's first shot failed now and then; a picture
 //! that is read back is drawn again when it holds one (`Gfx::drew_anew`).
-//! `frost_cli`'s `tests/repeats.rs` holds a scene made to show it, across processes.
+//! `frost_cli`'s `tests/repeats.rs` holds a scene made to show it, across processes. And a
+//! picture read again at one step is the same still, though `taa` keeps what a frame drew
+//! for the next: a picture read back keeps nothing of the frames before (`Gfx::still`).
 
 mod common;
 
@@ -56,4 +58,29 @@ fn every_3d_game_s_first_picture_is_the_picture_drawn_after_it() {
         "the first picture differs from the one drawn after it:\n{}",
         differ.join("\n")
     );
+}
+
+/// A picture read again at one step is that step's still again, in a game with `taa`,
+/// whose frames keep a picture for the next and stand aside of it: three reads at a step
+/// well into the game, with frames read before it, are the same bytes.
+#[test]
+fn a_step_read_again_with_taa_is_the_same_frame() {
+    let Some(mut session) = load_game(&root().join("fixtures/relight/game.toml")) else { return };
+    for step in 0..40 {
+        session.step_recorded().unwrap();
+        if step % 10 == 9 {
+            match session.pixels() {
+                Ok(_) => {}
+                Err(error) if error.code() == "E0201" => return println!("SKIPPED: no graphics adapter"),
+                Err(error) => panic!("{error}"),
+            }
+        }
+    }
+    session.step_recorded().unwrap();
+    let first = session.pixels().unwrap();
+    for _ in 0..2 {
+        let again = session.pixels().unwrap();
+        let apart = first.2.as_chunks::<4>().0.iter().zip(again.2.as_chunks::<4>().0).filter(|(a, b)| a != b);
+        assert_eq!(apart.count(), 0, "the step's picture read again is another");
+    }
 }

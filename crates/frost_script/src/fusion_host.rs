@@ -2,7 +2,7 @@
 //! synchronous call differs. In a browser the page instantiates one module in the
 //! player's memory and the columns are lent where they are. On a desktop or a phone
 //! (the `fusion-native` feature) the module is machine code in a library of the game's,
-//! and the columns are copied into its memory and back (`fusion_room.rs`).
+//! and its memory is the world's own, the columns where they are (`fusion_room.rs`).
 #[cfg(not(feature = "fusion-native"))]
 use crate::lent::Lent;
 use crate::{
@@ -623,7 +623,7 @@ impl FusionHost {
         let result: Result<i32, String> = {
             // The columns it may write, as the world has them: it writes the world's own.
             if self.heap {
-                self.columns.keep(world, (given.0, given.1));
+                self.columns.keep(world, given);
             }
             self.lent.fill(world, given.0);
             let [start, end, room, room_end] =
@@ -656,7 +656,7 @@ impl FusionHost {
                 start,
                 end,
                 // The ring the step writes its sets down in (`csharp/calls/pending.rs`).
-                calls.ring_here(),
+                calls.ring_here(world),
                 room,
                 room_end,
             ];

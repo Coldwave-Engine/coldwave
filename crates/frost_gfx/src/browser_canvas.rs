@@ -112,6 +112,18 @@ impl Gfx {
     /// picture's bytes during the call that puts it there, so there is nothing to wait for.
     pub fn settle(&self) {}
 
+    /// The last frame is drawn again as it was: what it kept for the next frame is not
+    /// counted twice. Never asked here, since a browser's frame is never drawn again.
+    pub fn draw_again(&mut self) {
+        self.runner.again();
+    }
+
+    /// Begins a still: the next frame keeps nothing of the frames drawn before (`taa`'s).
+    /// Never asked here, since a browser's backend draws no picture to read.
+    pub fn still(&mut self) {
+        self.runner.still();
+    }
+
     /// Whether the last frame drew a pipeline's first draw of a thing: never said by the
     /// browser's backend, which draws no picture to read (`E0206`).
     pub fn drew_anew(&self) -> bool {

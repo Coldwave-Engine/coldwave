@@ -72,10 +72,10 @@ pub(super) fn phone_game(
     names: &[(PathBuf, String)],
     to: &Path,
     recorded: bool,
-    id: Option<&str>,
+    (id, pictures): (Option<&str>, &frost_remote::Pictures),
     files: (Packing, &[(String, Vec<u8>)]),
 ) -> Result<Vec<String>, RunError> {
-    copy_game(names, to, recorded, id, "phone", files)
+    copy_game(names, to, recorded, id, ("phone", pictures), files)
 }
 
 /// Exports the game for the iPhone simulator, or with `device` for an iPhone, and
@@ -151,7 +151,8 @@ pub(crate) fn ios(
     let id = save_id(session, game);
     let described = fused.as_ref().map(super::csharp::Fused::described).unwrap_or_default();
     let over = super::files::over(session, game, &names, described)?;
-    let shipped = phone_game(&names, &app.join("game"), recorded, made_id(&id), (packing, &over))?;
+    let named = (made_id(&id), session.pictures_chosen());
+    let shipped = phone_game(&names, &app.join("game"), recorded, named, (packing, &over))?;
     let credited = crate::credits::write(session, &game_name(session, game), out)?;
     // Inside the app: what is handed on is the app, not the folder it was exported to.
     let mut libraries = players.libraries(session, kind, "wgpu", Some(triple))?;
@@ -226,7 +227,8 @@ pub(crate) fn android(
     let id = save_id(session, game);
     let described = fused.as_ref().map(super::csharp::Fused::described).unwrap_or_default();
     let over = super::files::over(session, game, &names, described)?;
-    let shipped = phone_game(&names, &assets.join("game"), recorded, made_id(&id), (packing, &over))?;
+    let named = (made_id(&id), session.pictures_chosen());
+    let shipped = phone_game(&names, &assets.join("game"), recorded, named, (packing, &over))?;
     let listed: String = shipped.iter().map(|file| format!("{file}\n")).collect();
     fs::write(assets.join("frost-files.txt"), listed).map_err(written(&assets))?;
     // Inside the apk, among its assets: what is handed on is the apk.

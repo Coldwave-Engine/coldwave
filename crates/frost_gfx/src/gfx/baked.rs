@@ -10,17 +10,20 @@ use super::Wgpu;
 #[derive(Debug)]
 pub(crate) struct Layouts {
     /// The view with the grid and its sampler.
-    pub(crate) view: wgpu::BindGroupLayout,
+    pub(crate) view: crate::gfx::slots::Group,
     /// The lit meshes', the sky's and the lit meshes' of a material with pictures of its own.
     pipelines: [wgpu::PipelineLayout; 3],
 }
 
 impl Layouts {
-    /// The view with the grid, its nine bindings as `mesh.rs` makes the plain view's (kept
+    /// The view with the grid, its eight bindings as `mesh.rs` makes the plain view's (kept
     /// apart, so a program without baked light makes that one as it always did) and the
     /// grid's two after; and the lit, sky and pictured layouts over it, then `[paint, image,
     /// material]` as the plain ones have them.
-    pub(crate) fn new(device: &wgpu::Device, [paint, image, material]: [&wgpu::BindGroupLayout; 3]) -> Self {
+    pub(crate) fn new(
+        device: &wgpu::Device,
+        [paint, image, material]: [&crate::gfx::slots::Group; 3],
+    ) -> Self {
         let fragment = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -35,10 +38,10 @@ impl Layouts {
         let (d2, depth) = (wgpu::TextureViewDimension::D2, wgpu::TextureSampleType::Depth);
         let float = |filterable| wgpu::TextureSampleType::Float { filterable };
         let entries = [
-            // The joints, read whole by the vertex stage (`skin.rs`).
+            // The frame's floats: the physical sky's data, then the joints (`skin.rs`).
             wgpu::BindGroupLayoutEntry {
                 binding: 6,
-                visibility: wgpu::ShaderStages::VERTEX,
+                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
                 ty: texture(float(false), d2),
                 count: None,
             },
@@ -52,7 +55,6 @@ impl Layouts {
                 },
                 count: None,
             },
-            fragment(7, texture(float(false), d2)),
             fragment(1, texture(depth, d2)),
             fragment(3, texture(depth, d2)),
             fragment(2, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison)),
@@ -63,23 +65,12 @@ impl Layouts {
             fragment(9, texture(float(true), wgpu::TextureViewDimension::D3)),
             fragment(10, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
         ];
-        let view = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("frost view, baked"),
-            entries: &entries,
-        });
-        let over = |label, after: &[Option<&wgpu::BindGroupLayout>]| {
-            let mut layouts = vec![Some(&view)];
-            layouts.extend_from_slice(after);
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(label),
-                bind_group_layouts: &layouts,
-                immediate_size: 0,
-            })
-        };
+        let view = crate::gfx::slots::Group::new(device, "frost view, baked", &entries);
+        let over = crate::gfx::slots::layout;
         let pipelines = [
-            over("frost mesh, baked", &[Some(paint), Some(image)]),
-            over("frost sky, baked", &[]),
-            over("frost mesh with pictures, baked", &[Some(paint), Some(image), Some(material)]),
+            over(device, "frost mesh, baked", &[&view, paint, image]),
+            over(device, "frost sky, baked", &[&view]),
+            over(device, "frost mesh with pictures, baked", &[&view, paint, image, material]),
         ];
         Self { view, pipelines }
     }
@@ -105,7 +96,6 @@ impl Wgpu {
         data: crate::run::Read<'_>,
     ) -> wgpu::BindGroup {
         let buffer = self.buffers[buffer as usize].as_ref().expect("a buffer this device made").clone();
-        let sky = self.sky_texture(data.sky);
         let grid = self.baked_texture(data.baked);
         let grid_sampler = self.device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("frost baked"),
@@ -115,7 +105,7 @@ impl Wgpu {
         });
         let joints = self.joints_view(joints);
         let parts = self.mesh_parts();
-        let (layout, sampler) = (parts.baked.view.clone(), parts.shadow_sampler.clone());
+        let (layout, sampler) = (parts.baked.view.layout.clone(), parts.shadow_sampler.clone());
         let (none, white) = (parts.no_shadow.clone(), parts.white.clone());
         let target = |target: Option<u32>| {
             target.and_then(|target| self.targets.get(target as usize)?.as_ref()).map(|(_, view)| view)
@@ -135,7 +125,6 @@ impl Wgpu {
                 texture(4, target(shade).unwrap_or(&white)),
                 texture(8, target(ahead).unwrap_or(&white)),
                 texture(5, target(maps[2]).unwrap_or(&none)),
-                texture(7, &sky),
                 texture(6, &joints),
                 texture(9, &grid),
                 wgpu::BindGroupEntry { binding: 10, resource: wgpu::BindingResource::Sampler(&grid_sampler) },
@@ -143,45 +132,76 @@ impl Wgpu {
         })
     }
 
-    /// The baked light's texture (`baked.rs`): made once a grid, kept while the frame has
-    /// that grid; a texel of nothing for None.
+    /// The baked light's texture (`baked.rs`): made once a size, kept while the frame has a
+    /// grid of that size, and written again when its texels are others (live light); a
+    /// texel of nothing for None.
     fn baked_texture(&mut self, baked: Option<&crate::Baked>) -> wgpu::TextureView {
-        let (size, bytes) = match baked {
-            Some(baked) => (baked.size(), baked.shared()),
-            None => ([1, 1, 1], Arc::new(vec![0; 8])),
+        let Some(baked) = baked else {
+            return self.texture_of([1, 1, 1], &[0; 8]).create_view(&wgpu::TextureViewDescriptor::default());
         };
-        let kept = self.baked.take().filter(|(kept, _)| Arc::ptr_eq(kept, &bytes));
-        let texture = match kept {
-            Some((_, texture)) => texture,
-            None => {
-                let [width, height, depth] = size;
-                let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some("frost baked"),
-                    size: wgpu::Extent3d { width, height, depth_or_array_layers: depth },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D3,
-                    format: wgpu::TextureFormat::Rgba16Float,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                    view_formats: &[],
-                });
-                self.queue.write_texture(
-                    texture.as_image_copy(),
-                    &bytes,
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(width * 8),
-                        rows_per_image: Some(height),
-                    },
-                    wgpu::Extent3d { width, height, depth_or_array_layers: depth },
-                );
-                texture
+        self.write_baked(baked);
+        let (_, texture) = self.baked.as_ref().expect("written just now");
+        texture.create_view(&wgpu::TextureViewDescriptor::default())
+    }
+
+    /// Puts `baked`'s texels in the texture kept for it: the one kept when it is the same
+    /// size (written again only when its texels are others), else a new one.
+    pub(crate) fn write_baked(&mut self, baked: &crate::Baked) {
+        let bytes = baked.shared();
+        let size = baked.size();
+        match self.baked.take() {
+            Some((kept, texture)) if Arc::ptr_eq(&kept, &bytes) => self.baked = Some((kept, texture)),
+            Some((_, texture))
+                if [texture.width(), texture.height(), texture.depth_or_array_layers()] == size =>
+            {
+                self.write_texels(&texture, size, &bytes);
+                self.baked = Some((bytes, texture));
             }
-        };
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        if baked.is_some() {
-            self.baked = Some((bytes, texture));
+            _ => {
+                let texture = self.texture_of(size, &bytes);
+                self.baked = Some((bytes, texture));
+            }
         }
-        view
+    }
+
+    /// A 3D texture of half floats `size` texels, holding `bytes`.
+    fn texture_of(&self, [width, height, depth]: [u32; 3], bytes: &[u8]) -> wgpu::Texture {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("frost baked"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: depth },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D3,
+            format: wgpu::TextureFormat::Rgba16Float,
+            // Live light on the card writes it from compute where the device can (`relight.rs`).
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | if self.relights() {
+                    wgpu::TextureUsages::STORAGE_BINDING
+                } else {
+                    wgpu::TextureUsages::empty()
+                },
+            view_formats: &[],
+        });
+        self.write_texels(&texture, [width, height, depth], bytes);
+        texture
+    }
+
+    pub(crate) fn write_texels(
+        &self,
+        texture: &wgpu::Texture,
+        [width, height, depth]: [u32; 3],
+        bytes: &[u8],
+    ) {
+        self.queue.write_texture(
+            texture.as_image_copy(),
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 8),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d { width, height, depth_or_array_layers: depth },
+        );
     }
 }

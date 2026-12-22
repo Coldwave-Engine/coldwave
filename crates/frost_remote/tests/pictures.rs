@@ -357,7 +357,7 @@ fn a_picture_of_no_whole_blocks_is_held_in_blocks_and_drawn_as_its_pixels_are() 
             let held = session.pictures()[0].clone();
             frame(test, &mut session).map(|shot| (held, shot))
         };
-        let Some((plain, pixels)) = shot("") else { return };
+        let Some((plain, pixels)) = shot("sprites = \"plain\"") else { return };
         let (blocks, drawn) = shot("ktx2 = [\"odd.png\"]").unwrap();
         assert!(!plain.in_blocks() && blocks.in_blocks(), "{sprite}");
         assert_eq!((blocks.width, blocks.height, blocks.gpu_bytes()), (30, 18, 8 * 5 * 16), "its own size");
@@ -382,6 +382,69 @@ fn a_repeat_past_a_side_held_in_blocks_that_run_past_it_is_refused_on_every_devi
     }
     // Inside the picture nothing is past it, and its pixels repeat as ever.
     assert_eq!(repeated(", src_x = 4, src_w = 20, src_h = 18", "ktx2 = [\"odd.png\"]"), Ok(()));
-    assert_eq!(repeated(", src_w = 60", ""), Ok(()));
+    assert_eq!(repeated(", src_w = 60", "sprites = \"plain\""), Ok(()));
     assert_eq!(repeated(", src_w = 60", "sprites = \"blocks\"\nplain = [\"odd.png\"]"), Ok(()));
+    // Asked for in blocks, a picture a scene repeats past such a side is held as its pixels
+    // by the load, and said so; one repeated inside it goes into blocks. With `sprites` left
+    // out a picture this small is not asked for in blocks at all.
+    let held = |sprite: &str, pictures: &str| {
+        let files = odd_game(sprite, "Repeat = {}\n", pictures);
+        let session = Session::from_files(Path::new("game.toml"), files).unwrap();
+        let picture = session.pictures().iter().find(|picture| picture.name == "odd.png").cloned().unwrap();
+        (picture.in_blocks(), picture.kept, session.pictures_chosen().blocks_for("odd.png").is_some())
+    };
+    let asked = "sprites = \"blocks\"";
+    assert_eq!(held(", src_w = 60", asked), (false, Some("repeat"), false), "an export ships its pixels too");
+    assert_eq!(held(", src_x = 4, src_w = 20, src_h = 18", asked), (true, None, true));
+    assert_eq!(held(", src_x = 4, src_w = 20, src_h = 18", ""), (false, None, false));
+}
+
+#[test]
+fn a_sprite_s_ktx2_picture_is_held_as_its_blocks_whatever_sprites_says() {
+    let crate_ktx2 = std::fs::read(fixtures().join("../packed/art/crate.ktx2")).unwrap();
+    for pictures in ["", "sprites = \"plain\""] {
+        let files = vec![
+            ("game.toml".into(), format!("scene = \"s.toml\"\n[pictures]\n{pictures}\n").into_bytes()),
+            (
+                "s.toml".into(),
+                b"[box]\nTransform = { x = 0, y = 0 }\nSprite = { image = \"crate.ktx2\" }\n".to_vec(),
+            ),
+            ("crate.ktx2".into(), crate_ktx2.clone()),
+        ];
+        let session = Session::from_files(Path::new("game.toml"), files).unwrap();
+        let held = &session.pictures()[0];
+        assert!(held.ktx2 && held.in_blocks() && held.kept.is_none(), "{pictures:?}: {held:?}");
+        assert_eq!(held.gpu_bytes(), held.rgba_bytes() / 4, "a quarter of its pixels'");
+    }
+}
+
+#[test]
+fn what_a_game_uses_as_pixels_is_held_so_in_every_scene_beside_it_and_given_as_ktx2() {
+    // A lit game's normal maps beside its pictures are pixels too: an export never makes
+    // one into blocks, which the light could not read.
+    let lit = Session::load(&fixtures().join("../lights2d/normals.toml")).unwrap();
+    for normal in ["art/stones_n.png", "art/shield_n.png"] {
+        assert_eq!(lit.pictures_chosen().blocks_for(normal), None, "{normal}");
+    }
+    // A repeat past an odd side in a scene the game goes to later is seen at load.
+    let mut files = odd_game("", "", "sprites = \"blocks\"");
+    files[0].1 = [b"scenes = [\"b.toml\"]\n".as_slice(), &files[0].1].concat();
+    let later =
+        b"[belt]\nTransform = { x = 0, y = 0 }\nSprite = { image = \"odd.png\", src_w = 60 }\nRepeat = {}\n";
+    files.push(("b.toml".into(), later.to_vec()));
+    let session = Session::from_files(Path::new("game.toml"), files).unwrap();
+    let odd = session.pictures().iter().find(|picture| picture.name == "odd.png").cloned().unwrap();
+    assert_eq!((odd.in_blocks(), odd.kept), (false, Some("repeat")));
+    // A light's cookie given as KTX2 is read as its pixels, as a light reads it.
+    let crate_ktx2 = std::fs::read(fixtures().join("../packed/art/crate.ktx2")).unwrap();
+    let scene =
+        b"[torch]\nTransform = { z = 3 }\nLight = { kind = \"spot\", range = 20, cookie = \"crate.ktx2\" }\n";
+    let files = vec![
+        ("game.toml".into(), b"space = '3d'\nscene = 's.toml'\n".to_vec()),
+        ("s.toml".into(), scene.to_vec()),
+        ("crate.ktx2".into(), crate_ktx2),
+    ];
+    let session = Session::from_files(Path::new("game.toml"), files).unwrap();
+    let cookie = &session.pictures()[0];
+    assert!(cookie.ktx2 && !cookie.in_blocks() && cookie.kept == Some("whole"), "{cookie:?}");
 }

@@ -358,6 +358,8 @@ fn a_launched_game_steps_sixty_times_a_second_unless_told_otherwise() {
         editor.top(),
         ("step".to_owned(), frost_platform::slashed(&game.with_file_name("count.luau")), 8)
     );
+    // A person looks at the stop a while: the time stopped is not time the game is behind.
+    std::thread::sleep(Duration::from_millis(100));
     let started = std::time::Instant::now();
     editor.request("continue", json!({"threadId": 1}));
     let output = editor.output_until("step\t3\n");

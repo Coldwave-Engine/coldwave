@@ -2,7 +2,7 @@
  "about": "The shortest sequence of calls that does a task on Coldwave with what its first answers say: one entry a tool call of an agent (lib/trips.py says the kinds). `count` is how many calls `calls` holds, the number a change to the surface is held to; `before` is the same task on the surface of 0.5.0 r556, the published runs' engine, counted by hand from what that surface said, with the calls it added; it is not played. Token and time numbers are not here: only a run with a model can give those.",
  "tasks": {
   "double-jump": {
-   "count": 6,
+   "count": 5,
    "before": {
     "calls": 9,
     "added": [
@@ -14,9 +14,8 @@
     {"read": ["game.toml", "main.luau", "level.toml"]},
     {"edit": "game.toml"},
     {"edit": "main.luau"},
-    {"sh": "frost check game.toml && frost test game.toml", "exit": 1,
-     "says": ["at step 0 hero.Hero.air_jumps is 0 and was not there", "`frost test --write` writes the new checksums"]},
-    {"sh": "frost test --write game.toml && frost test game.toml", "says": ["tested 1 game: all passed"]},
+    {"sh": "frost check game.toml && frost test --write game.toml && frost test game.toml",
+     "says": ["the run now differs at step 0 hero.Hero.air_jumps is 0 and was not there", "tested 1 game: all passed"]},
     {"sh": "printf 'recording = [ { steps = 20 }, { steps = 1, jump = 1 }, { steps = 20 }, { steps = 1, jump = 1 }, { steps = 10 }, { steps = 1, jump = 1 } ]\\n' > \"$TMPDIR/dj.toml\" && for s in 21 42 53; do frost blame game.toml --input \"$TMPDIR/dj.toml\" --step $s hero.Hero.vy; done",
      "says": ["hero.Hero.vy is 496.66666 at step 21", "hero.Hero.vy is 496.66666 at step 42", "hero.Hero.vy is 239.9999 at step 53"]}
    ]
@@ -41,7 +40,7 @@
    ]
   },
   "tune-jump": {
-   "count": 4,
+   "count": 3,
    "before": {
     "calls": 6,
     "added": [
@@ -52,14 +51,12 @@
    "calls": [
     {"read": ["game.toml", "main.luau", "level.toml"]},
     {"edit": "main.luau"},
-    {"sh": "printf 'recording = [ { steps = 89, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 110, move_x = 1 } ]\\n' > \"$TMPDIR/run.toml\" && frost blame game.toml --input \"$TMPDIR/run.toml\" --step 200 hero.Transform.x && frost blame game.toml --input \"$TMPDIR/run.toml\" --step 200 hero.Hero.grounded && frost check game.toml && frost test game.toml",
-     "exit": 1,
-     "says": ["hero.Transform.x is 880.0 at step 200", "hero.Hero.grounded is 1 at step 200", "If the change is meant, `frost test --write`"]},
-    {"sh": "frost test --write game.toml && frost test game.toml", "says": ["tested 1 game: all passed"]}
+    {"sh": "printf 'recording = [ { steps = 89, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 110, move_x = 1 } ]\\n' > \"$TMPDIR/run.toml\" && frost blame game.toml --input \"$TMPDIR/run.toml\" --step 200 hero.Transform.x && frost blame game.toml --input \"$TMPDIR/run.toml\" --step 200 hero.Hero.grounded && frost check game.toml && frost test --write game.toml && frost test game.toml",
+     "says": ["hero.Transform.x is 880.0 at step 200", "hero.Hero.grounded is 1 at step 200", "the run now differs at step", "tested 1 game: all passed"]}
    ]
   },
   "two-goals": {
-   "count": 4,
+   "count": 3,
    "before": {
     "calls": 6,
     "added": [
@@ -70,10 +67,8 @@
    "calls": [
     {"read": ["game.toml", "main.luau", "level.toml"]},
     {"edit": "main.luau"},
-    {"sh": "printf 'recording = [ { steps = 89, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 110, move_x = 1 } ]\\n' > \"$TMPDIR/run.toml\" && for f in hero.Transform.x hero.Hero.grounded saw.Transform.x; do frost blame game.toml --input \"$TMPDIR/run.toml\" --step 140 $f; done && frost check game.toml && frost test game.toml",
-     "exit": 1,
-     "says": ["hero.Transform.x is 640.0 at step 140", "hero.Hero.grounded is 1 at step 140", "saw.Transform.x is 6", "The game as committed", "it fails this test too"]},
-    {"sh": "frost test --write game.toml && frost test game.toml", "says": ["tested 1 game: all passed"]}
+    {"sh": "printf 'recording = [ { steps = 89, move_x = 1 }, { steps = 1, move_x = 1, jump = 1 }, { steps = 110, move_x = 1 } ]\\n' > \"$TMPDIR/run.toml\" && for f in hero.Transform.x hero.Hero.grounded saw.Transform.x; do frost blame game.toml --input \"$TMPDIR/run.toml\" --step 140 $f; done && frost check game.toml && frost test --write game.toml && frost test game.toml",
+     "says": ["hero.Transform.x is 640.0 at step 140", "hero.Hero.grounded is 1 at step 140", "saw.Transform.x is 6", "tested 1 game: all passed"]}
    ]
   }
  }

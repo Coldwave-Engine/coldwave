@@ -135,18 +135,22 @@ mod shelf;
 mod shipped;
 mod skin;
 pub mod split;
+#[cfg(feature = "mirror")]
+mod ssr;
 mod stage;
+pub mod steady;
 #[cfg(feature = "wgpu")]
 mod surface;
 mod texels;
 mod tiles;
+mod triangle;
 mod view3;
 mod window;
 
 pub use batch::{
-    Batch, Camera, Color, Filter, LightShadow, MeshData, MeshDraw, PointLight, Quad, Shadow, ShadowFace,
-    Shape, ShapeKind, SkyView, SpotShadow, View3, ATLAS_FACES, ATLAS_SIDE, CASCADES, LIGHTS, MORE_LIGHTS,
-    MOST_LIGHTS, SHADOW_SIDE, SPOT_SHADOW_SIDE,
+    Batch, Before, Camera, Color, Filter, LightShadow, MeshData, MeshDraw, PointLight, Quad, Shadow,
+    ShadowFace, Shape, ShapeKind, SkyView, SpotShadow, View3, ATLAS_FACES, ATLAS_SIDE, CASCADES, LIGHTS,
+    MORE_LIGHTS, MOST_LIGHTS, SHADOW_SIDE, SPOT_SHADOW_SIDE,
 };
 #[cfg(not(feature = "wgpu"))]
 pub use browser::{Gfx, Image, Mesh, Reading, Surface, Target};
@@ -159,11 +163,11 @@ pub use iosurface::pixels as shared_pixels;
 #[cfg(feature = "wgpu")]
 pub use mesh::Mesh;
 pub use paint::Paint;
-pub use run::Warm;
+pub use run::{slots::MANY, Warm};
 #[cfg(feature = "shared")]
 pub use shared::{Shared, Shown};
 pub use shelf::Pixels;
-pub use skin::door_keeps;
+pub use skin::{door_keeps, MOST_JOINTS};
 #[cfg(feature = "wgpu")]
 pub use surface::Surface;
 pub use texels::Texels;
@@ -209,6 +213,7 @@ mod grid;
 mod many;
 mod outlines;
 mod over;
+mod painted;
 mod physical;
 pub use raster::Raster;
 
@@ -217,12 +222,23 @@ mod baked;
 #[path = "lit/clouds.rs"]
 mod clouds;
 #[cfg(feature = "baked")]
+mod reflection;
+#[cfg(feature = "baked")]
+pub mod relight;
+#[cfg(feature = "baked")]
 pub use baked::{Baked, Grid, Probe, BAKED_BOXES, BAKED_SIDE};
+#[cfg(feature = "baked")]
+pub use reflection::{
+    fold, level_side, texel_way, unfold, Reflection, REFLECTIONS, REFLECTION_LEVELS, REFLECTION_SIDE,
+};
+#[cfg(feature = "baked")]
+pub use relight::Relit;
+#[cfg(feature = "baked")]
+mod visibility;
+#[cfg(feature = "baked")]
+pub use visibility::{Moments, SEEN, SEEN_FAR, SEEN_SIDE};
 mod sky_data;
-pub use sky_data::{sky_basis, sky_uv, SkyData, SKY_RECTS, SKY_SIZE};
-
-#[cfg(feature = "wgpu")]
-mod sky_upload;
+pub use sky_data::{sky_basis, sky_uv, SkyData, SKY_PICTURE_MOST, SKY_RECTS, SKY_SIZE};
 
 #[path = "lit/celestial.rs"]
 mod celestial;

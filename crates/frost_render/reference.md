@@ -37,12 +37,15 @@
 | `Tilemap` | `legend` | text | `""` | Which character draws which cell: the first character the first cell, and so on. A character that is not here draws nothing |
 | `Tilemap` | `rows` | text | `""` | The map: one line of characters a row of tiles, the top row first |
 | `Tilemap` | `layer` | whole number | 0 | Drawing order, shared with the others |
+| `Tilemap` | `turns` | text | `""` | How each tile is turned: lines like `rows`, a character for the tile in the same place. `1` to `3` turn it that many quarters anticlockwise, `4` mirrors it left to right, `5` to `7` mirror it and then turn it 1 to 3 quarters. Any other character, or none, leaves it as drawn |
+| `Tilemap` | `clips` | text | `""` | Characters that play a clip of `[clips]` wherever they are, parted by commas: `"~ = water, * = torch"`. A clip the game has not, an entry not so written, or a clip of atlas frames kept turned or trimmed stops it with `E0589` |
 | `Camera` | | | | Makes the entity the camera, whose place is the middle of the frame |
 | `Camera` | `zoom` | number | 1 | How many frame units one world unit covers. Not above 0 is 1 |
 | `Pass` | | | | Gives a frame graph pass its numbers this frame: one thing a pass |
-| `Pass` | `of` | text | `""` | The pass's name in `[render]`: `bright`, `add`, `panini`, `aces`, an outline: these read numbers (`frost check` warns of another, W0457) |
+| `Pass` | `of` | text | `""` | The pass's name in `[render]`: `bright`, `add`, `panini`, `aces`, an outline or a game's own effect: these read numbers (`frost check` warns of another, W0457) |
 | `Pass` | `threshold` | number | 0.6 | Its threshold, as the pass's own |
 | `Pass` | `strength` | number | 1 | Bloom strength, Panini distance, ACES exposure, or how much of an outline's ring is drawn (0 none) |
+| `Pass` | `p0`..`p7` | number | 0 | Eight more for a game's own effect, which reads them by `numbers()` |
 | `Screen` | | | | Keeps the entity in place on the frame: the camera does not move it |
 | `Opacity` | | | | Makes what the entity, and everything under it (`Parent`), draws see-through, or hides it: a parent at 0.5 over a child at 0.5 is 0.25 |
 | `Opacity` | `alpha` | number | 1 | How much of what the entity draws covers what is behind: 1 all of it, 0.5 half. Not above 0 hides the entity: nothing is drawn for it. Above 1 is 1 |
@@ -127,6 +130,9 @@
 | `Wrap` | | | | Breaks the entity's `Text` into lines no wider than a width |
 | `Wrap` | `w` | number | 0 | The entity's `Text` starts a new line before a word that would pass this width, in units. 0: it does not |
 | `Wrap` | `ellipsis` | true or false | false | Truncate each explicit line to `w` with `...` instead of wrapping; dots shorten when the width cannot fit them |
+| `Skin` | | | | Draws a 2D skin: a picture bent by a skeleton's bones |
+| `Skin` | `of` | text | `""` | The skin, by its name under `[skins]` in the project file. Empty draws nothing |
+| `Skin` | `layer` | whole number | 0 | Drawing order, shared with the others |
 
 - **Axes.** A game sees its
   whole frame, with the origin at the bottom-left corner, x growing to the right and y
@@ -169,6 +175,14 @@
   It is in units, not a share of the size, so it does not follow a size that changes:
   for a bar that empties towards one end, hold it by that end with `Pivot` once and
   shrink it with `Scale.x` (0 to 1), rather than writing `Rect.w` and `Pivot.x` together.
+- **Skins.** `Skin = { of = "arm" }` draws the project's `[skins.arm]`: a picture, points
+  on it, and triangles between them. Each point lists the bones that move it, with its place
+  in each bone's own units and a `weight` (adding up to 1), and is drawn at the weighted sum
+  of where they put it: a point moved by two bones bends the picture smoothly between them.
+  Bones are things under things, moved by clips of keys (see Bones), found from the
+  thing as a clip finds its own: `hero/upper` for a skin on `hero`, or else `upper`.
+  `Opacity`, `Tint` and `Blend` apply. A skin the project has not, or a bone no thing is,
+  stops the load with `E0608`.
 - **Blend.** An entity with `Blend` is added to what is behind it: its colours make the
   picture lighter and hide nothing, which is how a glow, a flame, a spark or a beam of
   light is drawn. Black adds nothing, so a picture of light on black needs no alpha.
@@ -265,6 +279,21 @@ another part of one sheet. Pictures are sampled the way the project file's
 `[window] filter` says, the same for all of them: `"nearest"` for pixel art, which is the
 default, or `"linear"`.
 
+**Materials on sprites.** In a game whose frame graph draws no meshes, `Material = { of =
+"flash", p0..p7 }` on a thing draws every quad it draws (its Sprite, Rect, letters or tiles;
+not a Shape) through that material's `fragment`, with the thing's own numbers:
+`[render.materials] flash = { fragment = "flash.wgsl" }` (no `vertex` or `light` there).
+`fn fragment(uv: vec2<f32>, color: vec4<f32>, p: array<vec4<f32>, 2>) -> vec4<f32>`: `uv`
+is the point on the quad, 0, 0 at its top left to 1, 1; `color` its picture there times
+its tint and opacity; `p` the numbers. It returns the colour drawn, straight alpha.
+`clock()` is the step's seconds, so a replay draws the same; `texel(dx, dy)` is the
+picture's texel that far from the pixel's, clear outside the part shown (an outline).
+`pictures` (at most 2) are `picture_0` and `picture_1`, as in 3D: `textureLoad` reads
+them whole, the same on every device. A hit flash: `return vec4<f32>(select(color.rgb,
+p[0].yzw, p[0].x > 0.5), color.a);`. Drawn unlit, not pixel-snapped, and plain inside a
+`Mask`. A material's file saved is drawn from the next frame. `E0437`: a material
+undeclared; `E0456`: one that does not compile, at its file and line.
+
 # Atlases
 
 `NAME.atlas.toml` puts pictures on pages of at most 4096 by 4096, each a frame with a
@@ -306,8 +335,41 @@ Here `#` draws the first cell of `tiles.png`, `=` the second and `^` the third. 
 and `C` are not in the legend, so they draw nothing: a game's script can read `rows`
 (it is a field like any other) and put a coin where it finds a `C`, test what
 character is under a foot, or change a character with `set` to break a block. Lines
-may differ in length. The legend and the rows are ASCII. Only the tiles the camera
-sees are sent to the device, and a whole map is one draw call.
+may differ in length. A character is any one, past ASCII too (`é`, `水`), so a legend
+names as many kinds as its picture has cells. Only the tiles the camera sees are sent to
+the device, and a whole map is one draw call.
+
+**Turned tiles.** `turns` turns or mirrors the tile in the same place, one character a
+cell, so one picture of a corner draws all four. Here `r` is a corner whose arms reach
+right and down, `-` the top edge and `|` the left edge:
+
+```toml
+legend = "r-|"
+rows = """
+r--r
+|..|
+r--r
+"""
+turns = """
+...3
+...4
+1662
+"""
+```
+
+`1`, `2` and `3` turn the corner into the other three; `4` mirrors the left edge into the
+right one, `6` (mirrored, then a half turn) the top edge into the bottom one. A tile turns
+about its cell's middle; one that is not square, turned a quarter, reaches past its cell.
+A turn changes what is drawn, not a `TileCollider`; a script reads and writes `turns` as
+it does `rows`.
+
+**Animated tiles.** `clips = "~ = water"` draws every `~` of the map as the clip `water`
+of `[clips]` shows it now, whatever the legend says of `~`, all in step on the game's
+clock: the seconds of the step drawn, so a recording, a seek and a snapshot draw the same
+frame, and a paused game holds it. A clip with no `image` is cells of the map's own
+picture (`water = { frame = [16, 16], at = [0, 32], count = 4, fps = 6 }`); one on an atlas
+plays its frames. Its `order` and `loop` hold (a clip that does not loop stays on its last
+frame); its events are a `Clip`'s alone. A `turns` character turns a clip's tile too.
 
 **Terrains.** A character the project's `[terrains]` gives the map's picture is a terrain:
 it draws the tile the cells round it call for. The set's `keys` are the picture drawn again
@@ -549,6 +611,11 @@ when a scene entity has `Sky`.
   With `haze_far > haze`, meshes and ground fade smoothly into the current horizon
   colour from `haze` units from the eye to fully at `haze_far`. Below the horizon the
   sky becomes horizon colour too, melting the world's edge into it.
+  `fog = 0.01, fog_height = 30` adds ground fog to either sky: `fog` thick per unit at
+  y = 0, thinning by e each `fog_height` units up, met only past `haze` from the eye, so
+  low ground and far valleys fill with the horizon's colour (the physical sky's air) while
+  heights and what is near stay clear. Worked out along each ray in closed form. Default
+  `fog = 0`: none, every picture as before.
   A `draw = "sky"` pass draws horizon, zenith, ground and sun disc over its whole target,
   before meshes. Games whose scripts alone make Sky, or with their own `[render]`,
   name that pass: `{ name = "sky", draw = "sky" }`. A scene's Sky with explicit passes
@@ -606,7 +673,7 @@ when a scene entity has `Sky`.
 - `Ground = { file = "art/hill.ground.toml", color = 0x7c8a5c }` is a height field, drawn
   lit in one colour where its thing's Transform puts its middle (its turn and scale are not
   read). The file is a few lines of TOML: `heights = "hill.png"` (a grey PNG beside it,
-  16 bits a sample or 8, square, its side even and from 4 to 1024 samples, row 0 at -z),
+  16 bits a sample or 8, square, its side from 4 to 4096 samples, row 0 at -z),
   `size = [64, 64]` (metres across x and z), `low = 0` and `high = 4` (the heights of
   black and white). The cook makes it into metres once (`frost export` ships it cooked,
   `NAME.vgrd`); each cell is two triangles split from its corner nearest -x and -z. It is
@@ -614,25 +681,88 @@ when a scene entity has `Sky`.
   tile, which `render.passes` counts; the sun's shadow pass draws those the sun sees), with
   every corner, every second or every fourth: the fewest that move its surface less than
   half a pixel from where the eye sees it (a coarser tile hangs a skirt a metre down its
-  edges, so no crack shows beside a finer one). Each corner keeps its normal in two 16-bit
+  edges, so no crack shows beside a finer one). A ground of more than 1024 samples a side
+  (4 km of land a metre a sample is one file of 4081) is kept in wider squares too, 2 by 2
+  tiles, 4 by 4 and so on, each one draw of 16 by 16 cells chosen by the same half pixel,
+  so land far off costs a few draws; `ground.at` and the physics read every sample
+  whatever is drawn. Each corner keeps its normal in two 16-bit
   numbers and its place is worked out on the device, so a ground's picture may differ by
   one level in up to about one pixel in a thousand from the same ground drawn as one mesh.
   The
   protocol's `ground.at {x, z}` says the height and the slope there. `E0490`: a ground the
   cook cannot read. `W0459` (`frost check`, `frost export web`): a ground over 512 samples a side, said
   with what its tiles hold on the device with every level: about 12 MB of buffers at 1024
-  (one mesh of it would hold 80 MB), which a phone or a browser may need for the rest of
+  (one mesh of it would hold 80 MB) and 190 MB at 4096, which a phone or a browser may need for the rest of
   the game. A `Collider = { shape = "ground" }` beside it makes the 3D physics
   collide with it (Jolt's height field, each height kept to 8 bits within its 2 by 2
   block, so it is off what `ground.at` says by at most a 510th of how much the block's
   heights differ).
   `layers = [{ image = "grass.png", tile = 4 }, { image = "rock.png", tile = 6, slope =
-  [25, 38] }, { image = "snow.png", tile = 8, height = [15, 17] }]` (at most 4) draws it in
+  [25, 38] }, { image = "snow.png", tile = 8, height = [15, 17] }]` (at most 16) draws it in
   pictures, each repeating every `tile` metres over x and z, in place of its `color`: the
   first everywhere, each later one over those before it from none at its first number to
   all at its second (smoothly), by the slope in degrees (of the drawn surface, its normal
   mixed across each triangle) or by the height in the world. Its pictures are cooked into
   the ground with every level. `ground.at` says each layer's weight there by the same rule.
+  A ground is painted when it has more than 4 layers or any of these: a layer's `mask =
+  "path.png"` (a grey PNG of the heights' size: how much it covers there, in place of a
+  slope or height), `normal = "rock_n.png"` (tangent space, green up) and `surface =
+  "rock_s.png"` (occlusion, roughness and height in red, green and blue), each picture
+  of every layer one size, and `triplanar = true` (read from three sides, for a cliff);
+  the file's `blend = 0.2` (how deep the pictures' heights blend the layers' edges, 0 to
+  1) and `variation = 0.3` (how much the colour varies over tens of metres, against
+  tiling). Its weights are worked out once, as it cooks, its `height` rules by its own
+  heights as if it stood at 0 (placed higher or lower, it keeps them); each point is
+  drawn in its four strongest layers, a tile to 204.7 metres. Several painted grounds in a
+  frame are each drawn in their own layers; none in a mirror (there it is in its `color`).
+- `Scatter = { file = "art/meadow.scatter.toml" }` draws rocks, bushes, trees and flowers
+  over a ground as data, not as things: no place is a thing of the world, none moves a
+  checksum, none is a collider. The file names its ground (`ground = "hills.ground.toml"`,
+  beside it, placed in the thing's frame: give it the Ground's Transform), a `seed` and a
+  `cell` (metres, 16), and `kinds = [{ model = "Rock_3.glb", density = 2, slope = [0, 40],
+  sink = 0.2, tilt = 1, scale = [0.6, 1.4], far = [90, 110] }, ...]`. The cook places each
+  kind cell by cell, `density` places a hundred square metres, and keeps one only where
+  the ground's slope is within `slope` (degrees), its height within `height` (metres) and
+  the summed weight of its `layers` (the ground's layers named by their pictures,
+  `layers = ["grass.png"]`) is at least `least` (0.5; thinned toward it); it turns it
+  about up by `turn` (degrees, `[0, 360]`), sizes it by `scale` and its height by `tall`
+  (ranges), leans it toward the ground's normal by `tilt` (0 to 1), sinks it `sink` metres
+  times its size, multiplies its colours by `tint` (0xRRGGBB) and lets a `Wind` sway it by
+  `sway` (0 none, to 4: a flower 1, a tree 0.2). Every number comes from a seeded hash and
+  + - * / alone, so a file is the same places on every machine (`frost export` ships it
+  cooked, `NAME.vsct`). A kind may be placed by hand or by a tool instead:
+  `{ model = "Pine.glb", places = "pines.places", far = [300, 340] }` reads its places from
+  that text file beside the scatter, a line a place in the thing's frame, numbers with
+  spaces between: `x y z`, then its turn `x y z w` (none: upright), then its size, one
+  number or along `x y z` (none: 1); `#` starts a comment. Such a kind has no `density` or
+  rules (only `far`, `cast`, `tint`, `sway`), any order of lines draws, and a scatter whose
+  kinds all have `places` needs no `ground`. Each kind is drawn out to `far = [start, end]`
+  metres from the eye, fading through the screen door over the band (none: always), into
+  shadows unless `cast = false`; one instanced run a mesh, culled against the view on the
+  device. A kind's model with levels beside it (`Pine.lod1.glb`, `Pine.lod2.glb`) is drawn
+  at the level each place's size in the picture asks for, by `[lods] sizes` and `band` as a
+  thing with a `Mesh` is: two levels through the door within a band, nothing pops. Places
+  are gone through a `cell` at a time: a cell out of the picture, past its kind's `far` and
+  in no shadow's view costs one test, so a land of 135,000 places costs what the picture
+  holds (a flat mirror shows the places the picture or a shadow holds). `E0590`: a scatter
+  the cook cannot place.
+- `Grass = { layers = "0", density = 60, tall = 0.45, far = 40 }` beside a painted `Ground`
+  grows blades on it near the eye, drawn and not things: none moves a checksum, none is a
+  collider, none casts a shadow. `layers` are the ground's layers it grows on, by their
+  places in the ground file (`"0 1"`; none: the first), as thick as they weigh there
+  (none on the path a mask paints); `density` blades a square metre where they weigh all,
+  `tall` metres high, coloured as the first layer's picture times `color` (0xRRGGBB).
+  Fewer and wider with distance, gone by `far` metres; `budget` (300,000) is the most
+  blades it may draw, and makes `far` shorter where needed. A phone draws a blade as one
+  triangle, 0.6 as far and a quarter of the budget. One instanced draw a 4-metre patch.
+  Things on one ground file grow the first one's `density` and `tall`.
+- `Wind = { turn = 60, strength = 3, gusts = 0.5 }` (the lowest thing's) blows the way a
+  thing turned `turn` degrees about up faces (0: toward -z), `strength` metres a second,
+  its gusts (`gusts`, 0 steady to 1, none to twice as strong) rolling along it: grass
+  bends with it, a scatter's kinds lean with it by their `sway`, shadows too, and specks
+  are carried as far as it blew where they are over their age. Drawing alone, one formula
+  on the CPU and the device (`frost_core::Wind`): no checksum moves. Clouds keep the
+  Sky's `wind_x` and `wind_z`.
 - The 2D layers are drawn over the meshes as in a 2D game: seen from the Camera's `x`
   and `y` with its `zoom`, and a `Screen` thing stays where the frame puts it. `zoom`
   never touches the meshes' view: to frame a 3D scene, move the Camera or change `fov`.

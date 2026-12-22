@@ -43,9 +43,9 @@
 //! An atlas of one page whose every frame is whole, unturned and has no pivot is written
 //! as version 1 (one page, no more to a frame), the bytes it always cooked to.
 //!
-//! A page in blocks is grown to a whole number of 4 pixels each way with clear pixels
-//! (`blocks::padded`), which no frame reaches, and kept as its pixels where blocks would
-//! change it more than the game lets them (`blocks.rs`).
+//! A page in blocks keeps its size: where a side is no whole number of 4 pixels its last
+//! blocks run past it holding its edge again, as a lone picture's do, and it is kept as its
+//! pixels where blocks would change it more than the game lets them (`blocks.rs`).
 
 use crate::mesh::{Reader, Writer};
 use crate::texture::Texture;
@@ -163,9 +163,12 @@ impl Atlas {
         let Some(faithful) = faithful else { return Ok(cooked) };
         let mut atlas = Self::from_bytes(&cooked)?;
         for page in &mut atlas.pages {
-            let texture = &page.texture;
-            let (width, height, rgba) = crate::blocks::padded(texture.width, texture.height, &texture.rgba);
-            if let crate::blocks::Made::Blocks(file) = crate::blocks::make(width, height, &rgba, faithful)? {
+            let Texture { width, height, .. } = page.texture;
+            // At its own size, as a lone picture: its last blocks hold its edge again, which a
+            // blend at the edge reads as it reads the pixels' (`blocks::make`).
+            if let crate::blocks::Made::Blocks(file) =
+                crate::blocks::make(width, height, &page.texture.rgba, faithful)?
+            {
                 *page = Page {
                     texture: Texture { width, height, rgba: Vec::new(), colour: true, mips: Vec::new() },
                     blocks: Some(Texture::ktx2_bytes(&file, true, 0)?),

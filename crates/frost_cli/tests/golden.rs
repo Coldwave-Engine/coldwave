@@ -141,7 +141,10 @@ fn review_only_accept_writes_the_exact_pending_pixels() {
     let (old, new) = (png(50), png(100));
     fs::create_dir(folder.join("shots")).unwrap();
     fs::write(folder.join("shots/test.png"), &old).unwrap();
-    fs::write(folder.join("shots/test.new.png"), &new).unwrap();
+    // Pending where a proof keeps it: in its own folder, never the game's.
+    let pending = folder.join(".frost/prove/shots/test.new.png");
+    fs::create_dir_all(pending.parent().unwrap()).unwrap();
+    fs::write(&pending, &new).unwrap();
     for (choice, expected, code) in [("reject\n", &old, 1), ("skip\n", &old, 1), ("accept\n", &new, 0)] {
         let mut child = Command::new(env!("CARGO_BIN_EXE_frost"))
             .current_dir(&folder)
@@ -156,7 +159,7 @@ fn review_only_accept_writes_the_exact_pending_pixels() {
         assert_eq!(output.status.code(), Some(code), "{} {:?}", out(&output), output.stderr);
         assert_eq!(fs::read(folder.join("shots/test.png")).unwrap(), *expected);
     }
-    assert!(!folder.join("shots/test.new.png").exists());
+    assert!(!pending.exists());
 }
 
 #[test]

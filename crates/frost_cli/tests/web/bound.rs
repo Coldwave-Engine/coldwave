@@ -100,8 +100,10 @@ pub(crate) fn blocks_held(backend: &str, native: &[u8], web: &[u8]) -> Result<()
 
 /// The native picture of step `step` of the game at `game` as it is with one sample a
 /// pixel, when its project file asks for four (`msaa = 4`); None when it does not. The
-/// fixture is copied into `folder` with that one line changed, and drawn from there.
-pub(crate) fn single_sample(game: &Path, folder: &Path, step: &str) -> Option<Vec<u8>> {
+/// fixture is copied into `folder` with that one line changed, and drawn from there; with
+/// `processor`, its live light traced on the processor (`FROST_LIVE_ON_PROCESSOR`), as WebGL2
+/// traces it.
+pub(crate) fn single_sample(game: &Path, folder: &Path, step: &str, processor: bool) -> Option<Vec<u8>> {
     let project = fs::read_to_string(game).unwrap();
     if !project.lines().any(|line| line.trim() == "msaa = 4") {
         return None;
@@ -110,15 +112,24 @@ pub(crate) fn single_sample(game: &Path, folder: &Path, step: &str) -> Option<Ve
     copy_folder(game.parent().unwrap(), &copy);
     let single = copy.join(game.file_name().unwrap());
     fs::write(&single, project.replace("\nmsaa = 4\n", "\nmsaa = 1\n")).unwrap();
-    let shot = folder.join("native-one-sample.png");
+    let (_, (.., picture)) = native(&single, &folder.join("native-one-sample.png"), step, processor);
+    Some(picture)
+}
+
+/// `frost run --headless --steps STEP --shot SHOT GAME`, with its view projection printed,
+/// and live light traced on the processor when `processor`, as WebGL2 traces it
+/// (`FROST_LIVE_ON_PROCESSOR`): what it printed and the picture.
+pub(crate) fn native(game: &Path, shot: &Path, step: &str, processor: bool) -> (String, (u32, u32, Vec<u8>)) {
     let run = frost()
         .args(["run", "--headless", "--steps", step, "--shot"])
-        .arg(&shot)
-        .arg(&single)
+        .arg(shot)
+        .arg(game)
+        .env("FROST_VIEW_PROJECTION", "1")
+        .env("FROST_LIVE_ON_PROCESSOR", if processor { "1" } else { "0" })
         .output()
         .unwrap();
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
-    Some(rgb(&fs::read(&shot).unwrap()).2)
+    (String::from_utf8(run.stdout).unwrap(), rgb(&fs::read(shot).unwrap()))
 }
 
 /// Copies a fixture's files, but nothing a tool left in it (`.frost`).

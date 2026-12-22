@@ -300,6 +300,13 @@ impl Reading<'_> {
     }
 }
 
+/// How many bytes `bytes` come to deflated at the level a pack stores a text with: within
+/// a few bytes of what a web host sends them as with gzip.
+#[cfg(feature = "cook")]
+pub fn deflated(bytes: &[u8]) -> usize {
+    miniz_oxide::deflate::compress_to_vec(bytes, 9).len()
+}
+
 /// Writes a pack of `files`, each a name (`/` between its parts) and its bytes, in that
 /// order. A file that is text is stored deflated; any other as it is, as the cook made it.
 /// The same files give the same bytes on every machine.

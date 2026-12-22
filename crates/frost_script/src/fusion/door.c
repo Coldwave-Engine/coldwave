@@ -7,7 +7,7 @@
 // `longjmp` on Windows) and `memcpy` (and, where the compiler emulates thread-locals, as for Android below API 29, what that
 // emulation calls: pthread's keys and `malloc`, once a thread).
 //
-// The ABI, version 8 (1 until the step's arena came, above which the loan may now sit; 2
+// The ABI, version 9 (1 until the step's arena came, above which the loan may now sit; 2
 // until the game's code could ask the engine, which is what `host` answers; 3 until the
 // module counted its own calls, where wasm2c's count had an answer of its own here; 4 until a
 // loop's rows could be cut into chunks, which `host` may run on several threads; 5 until a
@@ -15,7 +15,10 @@
 // knows no sites would take for a call it does not know; 6 until the statics area said
 // its own size and had a room the loan names, where its heap was of a fixed size; 7 until a
 // `World.Get`'s site was read by the field key its host lent, `fusion::ENGINE_READ`, where a
-// host that knows no such call would lend a key a set of the module writes with).
+// host that knows no such call would lend a key a set of the module writes with; 8 until a
+// `World.Find` and an `Input.Get` or `Held` of names written in the code were read from the
+// answers the host lent with the ring, `fusion::ENGINE_STEADY`, which a host that knows no
+// such mark would take for a call it does not know).
 // `frost_fusion_door(base, size, at, host)`:
 //   base, size  the memory the module's 32-bit addresses are offsets into. The player owns
 //               it; nothing here keeps `base` after the call returns.
@@ -81,7 +84,7 @@ typedef sigjmp_buf frost_jmp;
 #include "wasm-rt.h"
 #include "game.h"
 
-#define FROST_FUSION_ABI 8
+#define FROST_FUSION_ABI 9
 // An address outside the memory: never met unless the module or the loan is wrong.
 #define FROST_FUSION_OUT (-2147418114) /* -0x7FFF0002 */
 

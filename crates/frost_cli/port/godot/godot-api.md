@@ -31,7 +31,7 @@ second; what the game remembers is in `state`.
 | `Tween` (`create_tween().tween_property`) | `tween(e, "Transform", "x", to, seconds, { ease = "out_quad" })` |
 | `AnimationPlayer.play("run")` | sprites: change `Sprite.src_x` in `step`; models: `set(e, "Pose", "clip", "run")` |
 | `AnimatedSprite2D.play()` | `src_x`/`src_y` frames in `step` (the converter placed the first frame) |
-| `GPUParticles2D.emitting = true` | `emit(e, count)` (`frost reference animation`) |
+| `GPUParticles2D.emitting = true` | `emit(e, count)` (`frost reference particles`) |
 | `AudioStreamPlayer.play()` | `sound.play("sfx/hit.wav")`; music: `music.play` |
 | `randf()`, `randi_range(a, b)` | `math.random()`, `math.random(a, b)` (seeded by the project's `seed`) |
 | `ConfigFile`, `FileAccess` saves | `save.get("slot")`, `save.set("slot", table)` |
@@ -39,7 +39,7 @@ second; what the game remembers is in `state`.
 | Autoload singleton | a library (`libraries`, `library("lib/game.luau")`) plus `state` in one script |
 | `print()` | `print()` |
 | `get_viewport_rect().size` | `frame.size()` |
-| `TileMap.set_cell` | `set(map, "Tilemap", "rows", text)` (`frost reference drawing`) |
+| `TileMap.set_cell` | `set(map, "Tilemap", "rows", text)` (`frost reference tilemaps`) |
 | `Control` UI, `Button.pressed` | UI nodes (`frost reference ui`) |
 
 No counterpart today (mark such rows `blocked:` with the gap after a `frost reference

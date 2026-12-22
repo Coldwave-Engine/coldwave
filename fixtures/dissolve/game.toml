@@ -1,0 +1,49 @@
+# Materials on sprites: a game whose frame graph draws no meshes draws a thing with a
+# `Material` through that material's `fragment`, with the thing's own numbers. Three of
+# one creature: `flash` turns the first white for six steps of every fifty (a hit flash),
+# `dissolve` eats the second over a noise picture of its own, burning at the edge, and
+# `outline` rings the third with a line a texel wide that blinks by the step's clock. A
+# bar dissolves too, a rectangle through the same material with numbers of its own; the
+# fourth creature has none, and is drawn as ever. Then the whole picture is graded by an
+# effect of the game's own, `grade`, which reads the eight more numbers a `Pass` gives it
+# (`numbers()`): it dims to blue and back; and a picture of its own (`picture_0`), which
+# dims the frame's edge and two blocks of it more. dissolve.luau moves all the numbers.
+#
+#   frost run --headless --steps 90 --shot dissolve.png fixtures/dissolve/game.toml
+
+scene = "scene.toml"
+scripts = ["dissolve.luau"]
+shots = [
+    { name = "step_1", step = 1 },
+    { name = "step_32", step = 32 },
+    { name = "step_50", step = 50 },
+]
+replay = { steps = 90, checksum = "46dac3472fbde19d", engine = "0.5.1 r598" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [90, 1260],
+]
+
+[render]
+targets = { picture = {} }
+effects = { grade = { file = "grade.wgsl", pictures = ["art/edge.png"] } }
+passes = [
+    { name = "world", draw = "layers", into = "picture" },
+    { name = "grade", effect = "grade", read = ["picture"] },
+]
+
+[render.materials]
+flash = { fragment = "flash.wgsl" }
+dissolve = { fragment = "dissolve.wgsl", pictures = ["art/noise.png"] }
+outline = { fragment = "outline.wgsl" }
+
+[input]
+recording = [{ steps = 90 }]
+
+[window]
+size = [160, 96]
+background = 0x202430

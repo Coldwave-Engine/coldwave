@@ -1,0 +1,41 @@
+# A forge on pale stone: a hearth against a wall, its fire in three emitters, each one
+# preset with what is written beside it.
+
+[camera]
+Transform = { y = 0.95, z = 2.2, turn = { x = -8 } }
+Camera = { fov = 45 }
+
+[air]
+Light = { kind = "ambient", color = 0xa8a6a2, energy = 0.35 }
+
+[sun]
+Transform = { turn = { y = -35, x = -55 } }
+Light = { kind = "sun", color = 0xfff4e6, energy = 0.7 }
+
+[glow]
+Transform = { y = 0.7, z = 0.25 }
+Light = { kind = "point", color = 0xff8a3a, energy = 0.9, range = 2.5 }
+
+[floor]
+Transform = { sx = 12, sz = 10 }
+Mesh = { file = "plane", tint = 0xd9d2c6 }
+
+[wall]
+Transform = { y = 1.5, z = -0.75, sx = 6, sy = 3, sz = 0.3 }
+Mesh = { file = "box", tint = 0xd4ccbf }
+
+[hearth]
+Transform = { y = 0.18, sx = 1.5, sy = 0.36, sz = 1.0 }
+Mesh = { file = "box", tint = 0xcbc2b4 }
+
+[fire]
+Transform = { y = 0.6 }
+Emitter = { preset = "fire", seed = 1 }
+
+[embers]
+Transform = { y = 0.6 }
+Emitter = { preset = "embers", seed = 2 }
+
+[sparks]
+Transform = { y = 0.5 }
+Emitter = { preset = "sparks", rate = 3, speed = 3.5, seed = 3 }

@@ -17,6 +17,10 @@ pub(crate) struct Animation {
     /// The blends of `[poses]` and the acts of `[acts]`.
     acting: crate::project::Acting,
     early: Vec<frost_core::Entity>,
+    /// How long each sprite clip plays, for a state's `done` (`frost_core::act`): made at
+    /// the first step that asks, and again when the clips change ([`Animation::clips_changed`]).
+    #[cfg(feature = "anim")]
+    timed: Option<Vec<frost_core::PoseEvents>>,
 }
 
 /// Whether a game has specks, decided from its texts before anything is declared: a game
@@ -84,6 +88,11 @@ impl Animation {
         if project.space != frost_core::Space::Three {
             world.declare(frost_core::follow_schema_2d()).map_err(declare)?;
             world.declare(frost_core::shake_schema()).map_err(declare)?;
+            // A 2D game's acts play its sprites' clips: declared only in a game that has
+            // some, so every other game's parts keep their ids.
+            if !project.acting.acts.is_empty() {
+                world.declare(frost_core::acts_schema()).map_err(declare)?;
+            }
         }
         if project.space == frost_core::Space::Three {
             world.declare(frost_core::follow_schema()).map_err(declare)?;
@@ -92,6 +101,8 @@ impl Animation {
             world.declare(frost_core::gait_schema()).map_err(declare)?;
             world.declare(frost_core::acts_schema()).map_err(declare)?;
             world.declare(frost_core::layer_schema()).map_err(declare)?;
+            // Last, so every part declared before it keeps its place.
+            world.declare(frost_core::shake_schema()).map_err(declare)?;
         }
         #[cfg(feature = "anim")]
         {
@@ -112,17 +123,35 @@ impl Animation {
                     2 => frost_anim::Order::PingPong,
                     _ => frost_anim::Order::Forward,
                 },
+                keys: clip
+                    .keys
+                    .iter()
+                    .map(|keys| frost_anim::Keys {
+                        bone: keys.bone.clone(),
+                        component: keys.component.clone(),
+                        field: keys.field.clone(),
+                        keys: keys.keys.clone(),
+                    })
+                    .collect(),
             });
-            Ok(Self {
+            let made = Self {
                 animator: frost_anim::Animator::new(world, clips.collect()).map_err(declare)?,
                 poses: project.poses.clone(),
                 acting: project.acting.clone(),
                 early: Vec::new(),
-            })
+                timed: None,
+            };
+            // After the animator's parts, so theirs keep their ids.
+            if project.space == frost_core::Space::Three {
+                world.declare(frost_core::foot_schema()).map_err(declare)?;
+            }
+            Ok(made)
         }
         #[cfg(not(feature = "anim"))]
         {
-            let _ = world;
+            if project.space == frost_core::Space::Three {
+                world.declare(frost_core::foot_schema()).map_err(declare)?;
+            }
             match project.unread_clips {
                 false => Ok(Self {
                     poses: project.poses.clone(),
@@ -158,16 +187,27 @@ impl Animation {
     /// 3D build), then clips and tweens play.
     pub(crate) fn step(&mut self, world: &mut World, dt: f32) -> Result<(), RemoteError> {
         frost_core::spin(world, dt);
-        // Acts and poses are a 3D world's: a program without 3D has none. Each statement is
-        // left out by the feature itself ([`frost_gfx::Three`]): in a block, `later` would
-        // be let go sooner, and a 3D player's code would not be what it was.
+        // Poses are a 3D world's, acts a 3D one's or a 2D one's with clips: a program
+        // without either has none. Each statement is left out by the feature itself
+        // ([`frost_gfx::Three`]): in a block, `later` would be let go sooner, and a 3D
+        // player's code would not be what it was.
         // What acts send as a state is entered is read by scripts next step, as a clip's is.
-        #[cfg(feature = "3d")]
-        if world.component(frost_core::ACTS).is_some_and(|acts| world.len(acts) > 0) {
+        #[cfg(any(feature = "3d", feature = "anim"))]
+        let acting = world.component(frost_core::ACTS).is_some_and(|acts| world.len(acts) > 0);
+        #[cfg(any(feature = "3d", feature = "anim"))]
+        if acting {
             world.keep_events();
         }
-        #[cfg(feature = "3d")]
-        frost_core::act(world, dt, &self.acting.acts, &self.poses, &self.acting.blends).map_err(
+        #[cfg(feature = "anim")]
+        if acting && self.timed.is_none() {
+            self.timed = Some(self.animator.clips().iter().map(timed).collect());
+        }
+        #[cfg(feature = "anim")]
+        let clips = self.timed.as_deref().unwrap_or_default();
+        #[cfg(all(feature = "3d", not(feature = "anim")))]
+        let clips: &[frost_core::PoseEvents] = &[];
+        #[cfg(any(feature = "3d", feature = "anim"))]
+        frost_core::act(world, dt, &self.acting.acts, (&self.poses, clips), &self.acting.blends).map_err(
             |reason| RemoteError::Material {
                 code: "E0606",
                 path: "the running game".into(),
@@ -198,6 +238,13 @@ impl Animation {
         }
     }
 
+    /// Says the game's clips changed (an atlas named their frames, an Aseprite file's tags
+    /// became clips): how long each plays is made again at the next step.
+    #[cfg(feature = "anim")]
+    pub(crate) fn clips_changed(&mut self) {
+        self.timed = None;
+    }
+
     /// Refuses a world in which an entity plays a clip the game does not have, or a
     /// tween names no number field or no easing: found as a scene starts, not a step later.
     pub(crate) fn check(&self, world: &World) -> Result<(), RemoteError> {
@@ -217,5 +264,19 @@ impl Animation {
             let _ = world;
             Ok(())
         }
+    }
+}
+
+/// How long a sprite clip plays, as a state's `done` reads it ([`frost_anim::Clip::seconds`]).
+#[cfg(feature = "anim")]
+fn timed(clip: &frost_anim::Clip) -> frost_core::PoseEvents {
+    frost_core::PoseEvents {
+        clip: clip.name.clone(),
+        seconds: clip.seconds(),
+        looped: clip.looped,
+        events: Vec::new(),
+        // A sprite's clip covers no ground and carries nothing by a root.
+        speed: 0.0,
+        root: String::new(),
     }
 }

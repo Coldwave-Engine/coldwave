@@ -175,7 +175,11 @@ pub struct WebPage<'a> {
     /// Every file of the game (the project file among them). The page fetches them from
     /// `game/` beside itself and hands them to the engine.
     pub files: &'a [String],
-    /// The files among `files` that are sounds (WAV). The page plays them with the
+    /// The files the page fetches while the game plays, in that order, after `files`
+    /// (docs/design/web-loading.md): each is handed to the engine as it arrives, as a saved
+    /// file is, and the engine draws or plays it as nothing until then.
+    pub later: &'a [String],
+    /// The files among `files` and `later` that are sounds (WAV). The page plays them with the
     /// browser's audio when the engine asks; with none, it carries no sound code.
     pub sounds: &'a [String],
     /// The game's id, when its scripts save: the page keeps the slots in the browser's
@@ -330,6 +334,10 @@ fn written(page: &WebPage, csharp: bool) -> String {
         .replace("__UNDER__", if page.under { "true" } else { "false" })
         .replace("\"__PROJECT__\"", &quoted(page.project))
         .replace("__FILES__", &format!("[{}]", list.join(", ")))
+        .replace(
+            "__LATER__",
+            &format!("[{}]", page.later.iter().map(|file| quoted(file)).collect::<Vec<_>>().join(", ")),
+        )
 }
 
 /// The page's web-app manifest (`manifest.webmanifest`, beside it): a phone that keeps the
@@ -404,6 +412,7 @@ mod tests {
             title,
             project,
             files,
+            later: &[],
             sounds: &[],
             saves: None,
             name: None,

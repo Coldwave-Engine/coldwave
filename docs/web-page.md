@@ -100,6 +100,19 @@ const times = await frost.shown;   // { ready_ms: 2140.5, shown_ms: 3912.0, show
 `shown_step` is the step the first picture is of. The native player prints the same moment
 as a line, `first picture at step 0 after 1.84 s`, from the program's start.
 
+The page waits for what the first scene draws and plays and for small files. The game's
+large other pictures and sounds (`game/later.toml` names them) are fetched while it plays, four at a time, and each
+is drawn or heard from the frame after it arrives; until then it is drawn or played as
+nothing, which no recording notices (`docs/design/web-loading.md`). `frost.later` counts
+them, `{ files, arrived, received, failed }` (`received` in bytes), and `frost.fetched` is
+a promise kept when every one has come or failed. A page asked to hold a step (`?hold=N`)
+starts the game once every file is here, so the held picture is the whole game's, and
+shows that the game could not start when one did not arrive:
+
+```js
+await frost.fetched;   // frost.later: { files: 10, arrived: 10, received: 652117, failed: 0 }
+```
+
 What a frame draws with, its pipelines, is built when a frame first draws with it: with
 WebGPU by the browser beside the page, on its own threads, every one of the frame's at
 once, and the rest after the first picture, a few at a time, before a frame needs them;

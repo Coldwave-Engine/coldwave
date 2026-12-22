@@ -152,6 +152,90 @@ None of this is stepped: each speck is worked out from its burst's seed and age,
 seek, a replay or a browser draws the same specks, and drawing them writes nothing
 (`fixtures/hitsparks`).
 
+### Which way a 3D speck faces
+
+`face` says how its square is turned. `"eye"`, the default, faces the camera. `"velocity"`
+runs along the way it flies, from where it was `stretch` seconds before to where it is, as
+wide as its size: sparks and embers that streak (in 2D too). `"ground"` lies on whatever
+surface is under each of its pixels, turned by `turn` about up: across steps, slopes and
+rubble, never floating over a dip or cut by a bump, and never on a wall more than a quarter
+of its size above or below it. A scorch, a crack or a ring of light on the floor is one
+lying speck with no decal system. It reads how far ahead each surface is, as `depth_fade`
+does, and needs a camera with perspective.
+
+```toml
+[scorch]
+Transform = {}
+Emitter = { rate = 1, life = 4, speed = 0, size = 1.6, size_end = 1.6, image = "effects", frame = "crack", color = 0x000000, add = 0, shade = 0.9, face = "ground" }
+```
+
+### How a 3D speck's light is made
+
+High-end effects are mostly one material with a few numbers, not many systems. A 3D speck
+has them: `glow` multiplies its light (above 1 it is brighter than white and blooms, in a
+graph that draws into `rgba16f`), and its picture can be an effect sheet, whose four
+channels are its shape (red), its hot core (green), the order it dissolves in (blue) and a
+dark halo (alpha). `core` whitens the hot core, `shade` lays the halo under it so a pale
+flame still reads on pale stone, and `erode` to `erode_end` eats it along its dissolve map
+over its life, so a flame breaks up from its tip and a flash dies from its middle out.
+How solid it is stays `add` (0 covers), and how much is left `fade` or `alphas`. Setting any
+of `core`, `shade` or the erode reads the picture as a sheet; the engine's own,
+`image = "effects"`, always is, and its frames are shapes drawn by the engine: `disc`,
+`flame`, `spark`, `streak`, `ring`, `crack`, `puff`, `burst`. The plain square read as a
+sheet is round, hot in its middle and eaten from its rim.
+
+```toml
+[flame]
+Transform = { y = 0.1 }
+Emitter = { rate = 9, life = 0.6, speed = 0.9, spread = 8, size = 0.5, size_end = 0.25, image = "effects", frame = "flame", color = 0xff8a30, color_end = 0xa02000, glow = 2.2, core = 1, shade = 0.5, erode_end = 0.85 }
+```
+
+### Effects by name
+
+`preset` starts an emitter as one of the engine's effects, drawn from its own sheet with
+the numbers above, and anything written beside it changes that one thing:
+
+| Preset | Is |
+| --- | --- |
+| `fire` | Licking flames with hot cores and a dark halo, eaten from the tip as they rise |
+| `embers` | Motes drifting up on the heat, streaked along their flight, cooling to dull red |
+| `sparks` | Fast hot streaks that fall and die: a burst from `emit(thing, n)`, or a `rate` |
+| `impact` | A strike's flash, white-hot, gone in a fifth of a second: `emit(thing, 1)` |
+| `scorch` | A crack burnt into the ground it lies on, dissolving away: `emit(thing, 1)` |
+| `dissolve` | A grey puff that swells and breaks up: dust, smoke, a thing vanishing |
+
+An effect is a few of them. A forge fire (`fixtures/forge`):
+
+```toml
+[fire]
+Transform = { y = 0.6 }
+Emitter = { preset = "fire" }
+
+[embers]
+Transform = { y = 0.6 }
+Emitter = { preset = "embers" }
+
+[sparks]
+Transform = { y = 0.5 }
+Emitter = { preset = "sparks", rate = 3, speed = 3.5 }
+```
+
+A heavy blow (`fixtures/impact`): `impact`, `scorch` and `sparks` emitters where it lands,
+and a script that lets them go with the camera's `Shake`:
+
+```lua
+emit(find("flash"), 1)
+emit(find("scorch"), 1)
+emit(find("sparks"), 24)
+set(find("camera"), "Shake", "trauma", 0.8)
+```
+
+The numbers are for 3D, in metres. A script that writes fields one by one writes `preset`
+first; writing it again starts from the preset again. Glow above 1 blooms only in a graph
+that draws in `rgba16f`. Measured on an Apple M4 Max at 1920 by 1080, against the same scene
+without them: a hall of 100 forge fires (`stress/fires`) costs the card 0.15 to 0.3 ms a
+frame in four more draws, and 48 blows at once 0.2 to 0.35 ms in one more.
+
 ## Spinning
 
 `Spin = { rate = 90 }` turns a thing at a steady rate with no script, in degrees a second:

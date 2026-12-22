@@ -149,7 +149,9 @@ fn every_stress_game_is_a_project_with_a_replay_and_none_is_a_fixture() {
         "bodies/game.toml",
         "built/game.toml",
         "figures/game.toml",
+        "fires/game.toml",
         "game/game.toml",
+        "impacts/game.toml",
         "interface/game.toml",
         "knights/game.toml",
         "lamps/game.toml",
@@ -163,6 +165,7 @@ fn every_stress_game_is_a_project_with_a_replay_and_none_is_a_fixture() {
         "sprites/50k.toml",
         "sprites/game.toml",
         "street/game.toml",
+        "street/taa.toml",
         "tilemap/game.toml",
         "voices/game.toml",
     ];

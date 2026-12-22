@@ -26,18 +26,102 @@ struct BakedGrid {
 }
 
 fn baked_grid(g: u32, world: vec3<f32>, n: vec3<f32>) -> BakedGrid {
+    if view.baked[8].z > 0.0 {
+        return baked_seen(g, world, n);
+    }
     let head = view.baked[2u * g];
     let more = view.baked[2u * g + 1u];
     let size = vec3<f32>(textureDimensions(baked_volume));
     let p = clamp((world + n * (head.w * 0.25) - head.xyz) / head.w, vec3<f32>(0.0), more.yzw - 1.0);
     let at = vec3<f32>(p.x + 0.5, p.y + 0.5, p.z + 0.5 + more.x) / size;
-    let up = 0.2;
+    // How far up the texture one slab is: a fifth, or less where the reflection probes'
+    // slices are taller than five slabs (`Baked::head`).
+    let up = view.baked[8].x;
     let r = textureSampleLevel(baked_volume, baked_sampler, at, 0.0);
     let g1 = textureSampleLevel(baked_volume, baked_sampler, vec3<f32>(at.x, at.y + up, at.z), 0.0);
     let b = textureSampleLevel(baked_volume, baked_sampler, vec3<f32>(at.x, at.y + 2.0 * up, at.z), 0.0);
     let sky = textureSampleLevel(baked_volume, baked_sampler, vec3<f32>(at.x, at.y + 3.0 * up, at.z), 0.0);
     let sky2 = textureSampleLevel(baked_volume, baked_sampler, vec3<f32>(at.x, at.y + 4.0 * up, at.z), 0.0);
     return BakedGrid(r, g1, b, sky, sky2);
+}
+
+// Visibility (`[render.baked] visibility`, `visibility.rs`, whose names these share): the
+// eight probes read one by one, each weighed by how near it is and how well it sees the
+// point, the weights made to sum to one. Each probe's map is a tile of 10 by 10 texels, the
+// 8 by 8 with the texel across the fold round it, the tiles side by side from the depth the
+// view gives (`Baked::head`, `Baked::moment_at`), after the reflection probes' slices, so
+// the card's filter mixes a way's four texels in one read. Twin: `Grid::mixed`.
+
+// The mean distance and mean square probe `p`'s map gives along `dir`. Twin: `along`.
+fn baked_along(p: u32, dir: vec3<f32>) -> vec2<f32> {
+    let size = vec3<f32>(textureDimensions(baked_volume));
+    let across = u32(size.x) / 10u;
+    let up = u32(size.y) / 10u;
+    let row = p / across;
+    let corner = vec3<f32>(f32((p - row * across) * 10u), f32(row % up * 10u), view.baked[8].z + f32(row / up));
+    let at = corner + vec3<f32>(1.0 + baked_fold(dir) * 8.0, 0.5);
+    return textureSampleLevel(baked_volume, baked_sampler, at / size, 0.0).xy;
+}
+
+// How much probe `p` at `probe` counts for a surface at `world` facing `n`, read at `read`,
+// before how near it is. Twin: `weight`.
+fn baked_weight(p: u32, probe: vec3<f32>, world: vec3<f32>, n: vec3<f32>, read: vec3<f32>) -> f32 {
+    let toward = probe - world;
+    let near = length(toward);
+    let facing = select(1.0, dot(toward, n) / near, near > 1e-6);
+    let back = max((facing + 1.0) * 0.5, 1e-4);
+    var w = back * back + 0.2;
+    let to = read - probe;
+    let far = length(to);
+    if far > 1e-6 {
+        let m = baked_along(p, to / far);
+        if far > m.x {
+            // At least a ten-thousandth of the mean squared (`visibility::VARIANCE`).
+            let variance = max(abs(m.x * m.x - m.y), 1e-4 * m.x * m.x);
+            let past = far - m.x;
+            let chance = variance / (variance + past * past);
+            w *= chance * chance * chance;
+        }
+    }
+    w = max(w, 1e-6);
+    if w < 0.2 {
+        w *= w * w / 0.04;
+    }
+    return w;
+}
+
+fn baked_seen(g: u32, world: vec3<f32>, n: vec3<f32>) -> BakedGrid {
+    let head = view.baked[2u * g];
+    let more = view.baked[2u * g + 1u];
+    let c = vec3<u32>(more.yzw);
+    let read = world + n * (head.w * 0.25);
+    let p = clamp((read - head.xyz) / head.w, vec3<f32>(0.0), more.yzw - 1.0);
+    let base = min(vec3<u32>(floor(p)), max(c, vec3<u32>(2u)) - 2u);
+    let f = p - vec3<f32>(base);
+    let slab = u32(round(view.baked[8].x * f32(textureDimensions(baked_volume).y)));
+    // The grid's first probe in the list of every grid's.
+    var first = 0u;
+    for (var k = 0u; k < g; k++) {
+        let counts = vec3<u32>(view.baked[2u * k + 1u].yzw);
+        first += counts.x * counts.y * counts.z;
+    }
+    var sum = BakedGrid(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
+    var total = 0.0;
+    for (var k = 0u; k < 8u; k++) {
+        let o = vec3<u32>(k & 1u, (k >> 1u) & 1u, (k >> 2u) & 1u);
+        let cell = min(base + o, c - 1u);
+        let near = select(1.0 - f, f, o == vec3<u32>(1u));
+        let i = first + cell.x + c.x * (cell.y + c.y * cell.z);
+        let w = near.x * near.y * near.z * baked_weight(i, head.xyz + vec3<f32>(cell) * head.w, world, n, read);
+        let at = vec3<u32>(cell.x, cell.y, cell.z + u32(more.x));
+        sum.r += textureLoad(baked_volume, at, 0) * w;
+        sum.g += textureLoad(baked_volume, at + vec3<u32>(0u, slab, 0u), 0) * w;
+        sum.b += textureLoad(baked_volume, at + vec3<u32>(0u, 2u * slab, 0u), 0) * w;
+        sum.sky += textureLoad(baked_volume, at + vec3<u32>(0u, 3u * slab, 0u), 0) * w;
+        sum.more += textureLoad(baked_volume, at + vec3<u32>(0u, 4u * slab, 0u), 0) * w;
+        total += w;
+    }
+    return BakedGrid(sum.r / total, sum.g / total, sum.b / total, sum.sky / total, sum.more / total);
 }
 
 fn baked_mix(a: BakedGrid, b: BakedGrid, w: f32) -> BakedGrid {
@@ -99,4 +183,62 @@ fn baked_light(world: vec3<f32>, n: vec3<f32>, r: vec3<f32>) -> array<vec4<f32>,
     let scene = max(vec3<f32>(baked_at(grid.r, n), baked_at(grid.g, n), baked_at(grid.b, n)), vec3<f32>(0.0));
     let toward = max(vec3<f32>(baked_at(grid.r, r), baked_at(grid.g, r), baked_at(grid.b, r)), vec3<f32>(0.0));
     return array<vec4<f32>, 2>(vec4<f32>(scene * inside, 1.0 - (1.0 - seen) * inside), vec4<f32>(toward * inside, 0.0));
+}
+
+// Where the way `d` lies on a reflection probe's octahedral map, 0 to 1 each way.
+// Twin: `reflection::fold`.
+fn baked_fold(d: vec3<f32>) -> vec2<f32> {
+    let o = d / (abs(d.x) + abs(d.y) + abs(d.z));
+    var xz = o.xz;
+    if d.y < 0.0 {
+        xz = (1.0 - abs(o.zx)) * select(vec2<f32>(-1.0), vec2<f32>(1.0), o.xz >= vec2<f32>(0.0));
+    }
+    return xz * 0.5 + 0.5;
+}
+
+// Level `level` of the reflection probe in slice `slice`, read along `d` between its four
+// nearest texels, held a half texel in from the level's edge. The levels stand side by
+// side in the slice, 64, 32, 16 and 8 texels a side. Twin: `Reflection::sample`.
+fn baked_level(slice: f32, level: u32, d: vec3<f32>) -> vec3<f32> {
+    let side = f32(64u >> level);
+    let left = select(select(select(112.0, 96.0, level == 2u), 64.0, level == 1u), 0.0, level == 0u);
+    let size = vec3<f32>(textureDimensions(baked_volume));
+    let p = clamp(baked_fold(d) * side - 0.5, vec2<f32>(0.0), vec2<f32>(side - 1.0));
+    let at = vec3<f32>(left + p.x + 0.5, p.y + 0.5, slice + 0.5) / size;
+    return textureSampleLevel(baked_volume, baked_sampler, at, 0.0).rgb;
+}
+
+// What the reflection probes show a surface at `world` of roughness `rough` reflecting along
+// `r`: the light (rgb) and how much of its reflection they stand for (a, 0 to 1). Each probe
+// whose box holds the point, smallest box first, over what those before it left, counting
+// fully a fade in from its box's edge; its way followed to its box's wall and seen from the
+// probe (box projection), turned back towards `r` as the surface is rougher; its two levels
+// round `rough * 3` mixed. Twin: `reflection::reflected`.
+fn baked_reflected(world: vec3<f32>, r: vec3<f32>, rough: f32) -> vec4<f32> {
+    let count = u32(view.baked[8].y);
+    var sum = vec3<f32>(0.0);
+    var left = 1.0;
+    for (var i = 0u; i < count; i++) {
+        let head = view.baked[9u + 3u * i];
+        let low = view.baked[10u + 3u * i];
+        let high = view.baked[11u + 3u * i];
+        let edge = min(world - low.xyz, high.xyz - world) / low.w;
+        let w = clamp(min(edge.x, min(edge.y, edge.z)), 0.0, 1.0) * left;
+        if w > 0.0 {
+            let tiny = select(vec3<f32>(-1e-6), vec3<f32>(1e-6), r >= vec3<f32>(0.0));
+            let safe = select(r, tiny, abs(r) < vec3<f32>(1e-6));
+            let far = max((high.xyz - world) / safe, (low.xyz - world) / safe);
+            let leave = max(min(far.x, min(far.y, far.z)), 0.0);
+            let hit = world + r * leave - head.xyz;
+            let way = hit / max(length(hit), 1e-6);
+            let d = way + (r - way) * (rough * rough);
+            let level = min(clamp(rough, 0.0, 1.0) * 3.0, 3.0);
+            let below = u32(floor(level));
+            let above = min(below + 1u, 3u);
+            let light = mix(baked_level(head.w, below, d), baked_level(head.w, above, d), level - f32(below));
+            sum += light * w;
+            left -= w;
+        }
+    }
+    return vec4<f32>(sum, 1.0 - left);
 }

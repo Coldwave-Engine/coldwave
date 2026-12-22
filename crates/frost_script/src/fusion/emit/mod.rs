@@ -29,6 +29,7 @@ mod layout;
 mod made;
 mod places;
 mod ranged;
+mod sized;
 mod statics;
 mod stmt;
 mod stops;
@@ -45,6 +46,7 @@ mod wide {
     pub(super) mod chunks;
     pub(super) mod codes;
     mod counted;
+    mod down;
     pub(super) mod looked;
     mod musl;
     mod names;
@@ -100,6 +102,9 @@ struct Writer<'a> {
     reached: Option<Vec<u32>>,
     /// In a turn of several vectors: how many rows past the counter this vector's are.
     ahead: u32,
+    /// In the turns of a loop counted down (`wide/down.rs`, machine code's module): the
+    /// counter and its twin in 64 bits, which a row's address is summed from.
+    walked: Option<(u32, u32)>,
     why: Option<String>,
     /// Each loop over a part's rows, by its line: none for four rows at a time, or why not.
     said: Vec<(u32, Option<String>)>,
@@ -224,6 +229,7 @@ pub(super) fn written(
                 arrays: Vec::new(),
                 reached: None,
                 ahead: 0,
+                walked: None,
                 why: None,
                 said: Vec::new(),
                 hand: Vec::new(),
@@ -248,7 +254,10 @@ pub(super) fn written(
                 results: Vec::new(),
                 refusing: false,
                 passes: options.passes,
-                sure: sure::Sure::default(),
+                sure: sure::Sure::sized(
+                    if options.passes.checks { sized::family(function) } else { Vec::new() },
+                    options.passes.covered && options.passes.machine,
+                ),
                 family: if options.passes.checks {
                     ranged::family(module, &function.body)
                 } else {

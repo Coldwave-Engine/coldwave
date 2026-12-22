@@ -1,0 +1,33 @@
+# The same house from its yard as the sun goes down: the sky's time moves from 18:00 to
+# 19:00 over 600 steps, so live light (`live`) follows the light the sun and the sky give
+# the yard and the room as it fades, and the lamp inside comes to light the doorway.
+#
+#   frost run --headless --steps 600 --shot dusk.png fixtures/relight/dusk.toml
+
+space = "3d"
+scene = "dusk.scene.toml"
+scripts = ["dusk.luau"]
+shots = [{ name = "dusk-six", step = 120 }, { name = "dusk-seven", step = 600 }]
+replay = { steps = 600, checksum = "21ac0f3e0c122b85", engine = "0.5.1 r619" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "933d8749161819a2"], [512, "61f9067c90243323"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1024], [512, 2048], [600, 2400],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[render]
+taa = {}
+ssr = {}
+baked = { spacing = 0.75, moving = ["door", "lamp"], live = { probes = 128, rays = 96 }, reflections = [
+    { at = [0, 1.5, 0], from = [-4, 0, -4], to = [4, 3, 4] },
+    { at = [0, 1.6, 8], from = [-8, -0.5, 4.3], to = [8, 6, 14] },
+] }

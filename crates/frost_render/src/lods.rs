@@ -69,6 +69,23 @@ pub(crate) struct Model {
 }
 
 impl Model {
+    /// A model whose box is `low` to `high`, with these meshes on the device at its three
+    /// levels.
+    #[cfg(test)]
+    pub(crate) fn of(ranges: [(u32, u32); 3], low: [f32; 3], high: [f32; 3]) -> Self {
+        Self { ranges, places: [0, 1, 2], low, high, materials: Vec::new() }
+    }
+
+    /// Its meshes on the device at `level` (0, 1 or 2): the first and how many.
+    pub(crate) fn range(&self, level: usize) -> (u32, u32) {
+        self.ranges[level.min(2)]
+    }
+
+    /// How far from its origin its box reaches, at rest.
+    pub(crate) fn reach(&self) -> f32 {
+        (0..3).map(|a| self.low[a].abs().max(self.high[a].abs()).powi(2)).sum::<f32>().sqrt()
+    }
+
     /// Its box made that of `positions` again: a mesh a script wrote over.
     pub(crate) fn fit(&mut self, positions: &[[f32; 3]]) {
         let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
@@ -162,7 +179,7 @@ impl Renderer {
     pub fn far_cut(&self, world: &World, entity: Entity) -> f32 {
         let own = self.solid.as_ref().and_then(|solid| {
             let row = world.row(entity, solid.mesh)?;
-            world.column_f32(solid.mesh, "far")?.get(row).copied().filter(|far| *far > 0.0)
+            world.column_f32(solid.mesh, "far")?.get(row).filter(|far| *far > 0.0)
         });
         own.unwrap_or(self.lods.far)
     }
@@ -183,6 +200,24 @@ impl Lods {
     pub(crate) fn rule(&self) -> ([f32; 2], f32, f32) {
         (self.sizes, self.far, self.band)
     }
+}
+
+/// The levels `model` placed by `rows` is drawn at in `view`, each (0, 1 or 2) with its door
+/// (0: whole): one, or two within a band of a size. The things' own rule ([`apply`]), for
+/// what is drawn and is no thing: a scatter's place.
+pub(crate) fn levels_of(
+    model: &Model,
+    rows: [[f32; 4]; 3],
+    (sizes, band): ([f32; 2], f32),
+    view: &View3,
+) -> [Option<(usize, f32)>; 2] {
+    let (left, level, share) = cache::own(model, rows, 0.0, sizes, band, view);
+    let Some(drawn) = cache::choose(model, left, level, share) else { return [None; 2] };
+    let of = |(place, door): (usize, f32)| {
+        let level = model.places.iter().position(|known| *known == place).unwrap_or(0);
+        (level, if door >= 1.0 { 0.0 } else { door })
+    };
+    [Some(of(drawn.first)), drawn.second.map(of)]
 }
 
 /// What one thing is drawn as: its level, through a door, and a second level in a band.
@@ -234,17 +269,22 @@ pub(crate) mod cache;
 /// The `Mesh` component and each thing's own far cut, whether nothing was rebuilt and
 /// whether what was kept its places in the list, and the changes since the last frame: every
 /// one, and those of a surface (all but a place).
-pub(crate) type Things<'a> =
-    (frost_core::ComponentId, Option<&'a [f32]>, (bool, bool), [&'a crate::changes::Changes; 2]);
+pub(crate) type Things<'a> = (
+    frost_core::ComponentId,
+    Option<frost_core::Rows<'a, f32>>,
+    (bool, bool),
+    [&'a crate::changes::Changes; 2],
+);
 
 /// What is drawn of `draws` once each thing's level is chosen, as the cache keeps it, and
-/// whether any of it differs from the last frame's.
+/// whether any of it differs from the last frame's. Its records from the number beside
+/// it on (a scatter's places, which fade by their own distance) are drawn as they came.
 pub(crate) fn apply<'a>(
     world: &World,
     mesh: Things<'_>,
     (table, rule, cache): Levels<'a>,
     (view, blended): (&View3, Blended<'_>),
-    draws: &[(u32, u32, MeshDraw)],
+    draws: (&[(u32, u32, MeshDraw)], usize),
 ) -> (bool, &'a [Part]) {
     cache.apply(world, mesh, table, rule, (view, blended), draws)
 }
@@ -283,6 +323,7 @@ mod tests {
             dither: 0.0,
             outline: frost_gfx::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         };
         // Body white, seal red, as `build` made them at level 0; far enough for level 1.
         let source = vec![(0, 7, draw(0, 0xffffff)), (1, 7, draw(1, 0xff2020))];
@@ -305,7 +346,7 @@ mod tests {
             (mesh, None, (false, false), [&changes; 2]),
             (&table, ([0.25, 0.01], 0.0, 0.0), &mut drawn),
             (&view, &|_| false),
-            &source,
+            (&source, source.len()),
         );
         let colours: Vec<(u32, u32)> = parts
             .iter()

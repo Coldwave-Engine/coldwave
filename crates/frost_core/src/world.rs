@@ -3,12 +3,14 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use crate::arena::Arena;
 use crate::blame::{Change, Tracker, Writer};
 use crate::column::Column;
 use crate::data::{self, Data};
 use crate::error::WorldError;
 use crate::event::{Event, EventId};
-use crate::schema::{Schema, Value};
+use crate::rows::{Rows, RowsMut};
+use crate::schema::{FieldType, Schema, Value};
 use crate::time::Rng;
 
 mod between;
@@ -18,13 +20,16 @@ mod checksum;
 mod entities;
 mod keys;
 mod lent;
+mod memory;
 mod meshes;
 mod parents;
 mod places;
+mod store;
 mod writes;
 pub use between::Moment;
 pub use checksum::Part;
 pub use lent::Taken;
+use store::Store;
 
 const NO_ROW: u32 = u32::MAX;
 
@@ -80,29 +85,6 @@ impl Handle {
     }
 }
 
-/// Storage for one component: a column per field, plus the entity of each row.
-#[derive(Clone, Debug)]
-struct Store {
-    schema: Schema,
-    columns: Vec<Column>,
-    /// Entity slot of each row, in row order.
-    rows: Vec<u32>,
-    /// Row of each entity slot, or `NO_ROW`.
-    row_of: Vec<u32>,
-    /// Change tick of the last write to each row.
-    changed: Vec<u32>,
-    /// The version of each column: see [`World::version`].
-    versions: Vec<u64>,
-    /// The version of the last write to each row, any field of it: see
-    /// [`World::written_since`].
-    stamps: Vec<u64>,
-    writes: writes::Writes,
-    /// The version of the set of rows: which entities have the component.
-    shape: u64,
-    /// The version of the last time a row was removed.
-    lost: u64,
-}
-
 /// Where versions come from: one count for the whole program, so that no two writes
 /// anywhere share one. A world's own count would not do: a world put back from a copy
 /// and then written to would reach a number its other future also reached.
@@ -146,33 +128,6 @@ impl Clone for Lineage {
     }
 }
 
-impl Store {
-    #[inline]
-    fn row(&self, index: u32) -> Option<usize> {
-        match self.row_of.get(index as usize) {
-            Some(&row) if row != NO_ROW => Some(row as usize),
-            _ => None,
-        }
-    }
-
-    fn remove(&mut self, index: u32) -> bool {
-        let Some(row) = self.row(index) else { return false };
-        for column in &mut self.columns {
-            column.swap_remove(row);
-        }
-        self.rows.swap_remove(row);
-        self.changed.swap_remove(row);
-        self.stamps.swap_remove(row);
-        self.shape = next_version();
-        self.lost = self.shape;
-        self.row_of[index as usize] = NO_ROW;
-        if let Some(&moved) = self.rows.get(row) {
-            self.row_of[moved as usize] = row as u32;
-        }
-        true
-    }
-}
-
 /// One world of entities and components.
 #[derive(Clone, Debug)]
 pub struct World {
@@ -181,6 +136,8 @@ pub struct World {
     alive: Vec<bool>,
     free: Vec<u32>,
     stores: Vec<Store>,
+    /// Where every column of numbers is kept: see `arena.rs`.
+    arena: Arena,
     by_name: BTreeMap<String, ComponentId>,
     change_tick: u32,
     events: Vec<Event>,
@@ -229,6 +186,7 @@ impl World {
             alive: Vec::new(),
             free: Vec::new(),
             stores: Vec::new(),
+            arena: Arena::default(),
             by_name: BTreeMap::new(),
             change_tick: 1,
             events: Vec::new(),
@@ -257,22 +215,8 @@ impl World {
             return Err(WorldError::DuplicateComponent(schema.name().to_owned()));
         }
         let id = ComponentId(self.stores.len() as u32);
-        let columns: Vec<Column> =
-            schema.fields().iter().map(|f| Column::new(f.default.field_type())).collect();
-        let count = columns.len();
         self.by_name.insert(schema.name().to_owned(), id);
-        self.stores.push(Store {
-            schema,
-            columns,
-            rows: Vec::new(),
-            row_of: Vec::new(),
-            changed: Vec::new(),
-            versions: vec![0; count],
-            stamps: Vec::new(),
-            writes: writes::Writes::default(),
-            shape: 0,
-            lost: 0,
-        });
+        self.stores.push(Store::new(schema));
         if self.schema(id).name() == crate::PARENT {
             self.parents.component = Some(id);
         }
@@ -321,8 +265,14 @@ impl World {
         self.reshaped = store.shape;
         store.stamps.push(store.shape);
         store.writes.push(store.shape, entity.index);
-        for (column, field) in store.columns.iter_mut().zip(store.schema.fields()) {
-            column.push(&field.default);
+        let rows = store.rows.len();
+        if store.room(&mut self.arena, rows, rows - 1) && self.arena.sparse() {
+            self.pack();
+        }
+        let store = &mut self.stores[component.0 as usize];
+        for column in 0..store.columns.len() {
+            let default = store.schema.fields()[column].default.clone();
+            store.push(&mut self.arena, column, default);
         }
         self.resolve_parent(entity, component);
         Ok(())
@@ -330,7 +280,8 @@ impl World {
 
     /// Removes a component. Returns false if the entity did not have it.
     pub fn remove(&mut self, entity: Entity, component: ComponentId) -> bool {
-        let removed = self.is_alive(entity) && self.stores[component.0 as usize].remove(entity.index);
+        let removed =
+            self.is_alive(entity) && self.stores[component.0 as usize].remove(&mut self.arena, entity.index);
         if let Some(tracker) = self.tracker.as_mut().filter(|_| removed) {
             tracker.removed(entity, component);
         }
@@ -356,6 +307,9 @@ impl World {
         value: Value,
     ) -> Result<(), WorldError> {
         let (row, column) = self.locate(entity, component, field)?;
+        if self.stores[component.0 as usize].schema.preset_field() == Some(column) {
+            self.preset(entity, component, &value)?;
+        }
         let store = &mut self.stores[component.0 as usize];
         let expected = store.columns[column].field_type();
         if expected != value.field_type() {
@@ -367,14 +321,41 @@ impl World {
             });
         }
         if let Some(tracker) = &mut self.tracker {
-            tracker.wrote(entity, component, column, || store.columns[column].get(row), &value);
+            tracker.wrote(entity, component, column, || store.get(&self.arena, column, row), &value);
         }
-        store.columns[column].set(row, &value);
+        store.set(&mut self.arena, column, row, &value);
         store.changed[row] = self.change_tick;
         store.versions[column] = next_version();
         store.stamps[row] = store.versions[column];
         store.writes.push(store.versions[column], entity.index);
         self.resolve_parent(entity, component);
+        Ok(())
+    }
+
+    /// Writes each field the preset `value` names gives, before the field that names it is
+    /// written ([`Schema::presets`]), every field any preset gives put back to its default
+    /// first, so a preset written after another is that preset alone; nothing for an empty
+    /// name or another type.
+    fn preset(&mut self, entity: Entity, component: ComponentId, value: &Value) -> Result<(), WorldError> {
+        let Value::Str(name) = value else { return Ok(()) };
+        if name.is_empty() {
+            return Ok(());
+        }
+        let schema = &self.stores[component.0 as usize].schema;
+        let Some(given) = schema.preset(name) else {
+            let names = schema.fields()[schema.preset_field().unwrap_or_default()].words.unwrap_or_default();
+            return Err(WorldError::UnknownPreset {
+                component: schema.name().to_owned(),
+                name: name.clone(),
+                names: Box::new(names.iter().map(|name| (*name).to_owned()).collect()),
+            });
+        };
+        for (field, value) in schema.preset_defaults() {
+            self.set(entity, component, field, value)?;
+        }
+        for (field, value) in given {
+            self.set(entity, component, field, value.value())?;
+        }
         Ok(())
     }
 
@@ -387,7 +368,7 @@ impl World {
             return;
         }
         let Ok((row, column)) = self.locate(entity, component, field) else { return };
-        let now = self.stores[component.0 as usize].columns[column].get(row);
+        let now = self.stores[component.0 as usize].get(&self.arena, column, row);
         if let Some(tracker) = &mut self.tracker {
             tracker.wrote(entity, component, column, || old, &now);
         }
@@ -471,7 +452,7 @@ impl World {
     /// Reads one field.
     pub fn get(&self, entity: Entity, component: ComponentId, field: &str) -> Result<Value, WorldError> {
         let (row, column) = self.locate(entity, component, field)?;
-        Ok(self.stores[component.0 as usize].columns[column].get(row))
+        Ok(self.stores[component.0 as usize].get(&self.arena, column, row))
     }
 
     /// How many entities have the component.
@@ -494,12 +475,9 @@ impl World {
     }
 
     /// A packed `f32` column, for systems. `None` if the field is missing or not `f32`.
-    pub fn column_f32(&self, component: ComponentId, field: &str) -> Option<&[f32]> {
+    pub fn column_f32(&self, component: ComponentId, field: &str) -> Option<Rows<'_, f32>> {
         let store = &self.stores[component.0 as usize];
-        match &store.columns[store.schema.field_index(field)?] {
-            Column::F32(values) => Some(values),
-            _ => None,
-        }
+        store.numbers(&self.arena, store.schema.field_index(field)?, FieldType::F32).map(Rows::new)
     }
 
     /// A packed text column, for systems. `None` if the field is missing or not text.
@@ -513,39 +491,29 @@ impl World {
 
     /// A packed whole-number column, for systems. `None` if the field is missing or not
     /// a whole number.
-    pub fn column_i32(&self, component: ComponentId, field: &str) -> Option<&[i32]> {
+    pub fn column_i32(&self, component: ComponentId, field: &str) -> Option<Rows<'_, i32>> {
         let store = &self.stores[component.0 as usize];
-        match &store.columns[store.schema.field_index(field)?] {
-            Column::I32(values) => Some(values),
-            _ => None,
-        }
+        store.numbers(&self.arena, store.schema.field_index(field)?, FieldType::I32).map(Rows::new)
     }
 
     /// A packed true-or-false column, for systems. `None` if the field is missing or not
     /// true or false.
-    pub fn column_bool(&self, component: ComponentId, field: &str) -> Option<&[bool]> {
+    pub fn column_bool(&self, component: ComponentId, field: &str) -> Option<Rows<'_, bool>> {
         let store = &self.stores[component.0 as usize];
-        match &store.columns[store.schema.field_index(field)?] {
-            Column::Bool(values) => Some(values),
-            _ => None,
-        }
+        store.numbers(&self.arena, store.schema.field_index(field)?, FieldType::Bool).map(Rows::new)
     }
 
     /// A packed, writable `f32` column, for systems.
-    pub fn column_f32_mut(&mut self, component: ComponentId, field: &str) -> Option<&mut [f32]> {
+    pub fn column_f32_mut(&mut self, component: ComponentId, field: &str) -> Option<RowsMut<'_, f32>> {
         let tick = self.change_tick;
         let store = &mut self.stores[component.0 as usize];
         let index = store.schema.field_index(field)?;
-        match &mut store.columns[index] {
-            Column::F32(values) => {
-                store.changed.fill(tick);
-                store.versions[index] = next_version();
-                store.stamps.fill(store.versions[index]);
-                store.writes.reset(store.versions[index]);
-                Some(values)
-            }
-            _ => None,
-        }
+        store.place(index).filter(|(kind, ..)| *kind == FieldType::F32)?;
+        store.changed.fill(tick);
+        store.versions[index] = next_version();
+        store.stamps.fill(store.versions[index]);
+        store.writes.reset(store.versions[index]);
+        store.numbers_mut(&mut self.arena, index, FieldType::F32).map(RowsMut::new)
     }
 
     /// The row an entity occupies in a component's columns, for systems that read
@@ -621,7 +589,7 @@ impl World {
             return None;
         }
         let store = &self.stores[field.component.0 as usize];
-        Some(store.columns[field.column as usize].get(store.row(entity.index)?))
+        Some(store.get(&self.arena, field.column as usize, store.row(entity.index)?))
     }
 
     /// Writes a field of an entity, as [`World::set`] does. False, and nothing written,
@@ -646,30 +614,41 @@ impl World {
         let (Some(row), column) = (store.row(entity.index), field.column as usize) else { return false };
         // A number where nobody keeps who writes, which is nearly every write of a game:
         // one look at the column's type where the general way below takes three.
-        if let (Column::F32(values), Value::F32(new), None) =
-            (&mut store.columns[column], value, &self.tracker)
+        if let (Some((FieldType::F32, at)), Value::F32(new), None) =
+            (store.start(column), value, &self.tracker)
         {
-            if changed && data::bits32(values[row]) == data::bits32(*new) {
+            let kept = self.arena.row_mut(at + row * 4);
+            if changed && data::bits32(f32::from_le_bytes(*kept)) == data::bits32(*new) {
                 return false;
             }
-            values[row] = *new;
-        } else {
-            if store.columns[column].field_type() != value.field_type() {
-                return false;
-            }
-            if changed && store.columns[column].holds(row, value) {
-                return false;
-            }
-            if let Some(tracker) = &mut self.tracker {
-                tracker.wrote(entity, field.component, column, || store.columns[column].get(row), value);
-            }
-            store.columns[column].set(row, value);
+            *kept = new.to_le_bytes();
+        } else if !self.write_any(entity, field, row, value, changed) {
+            return false;
         }
+        let store = &mut self.stores[field.component.0 as usize];
         store.changed[row] = self.change_tick;
         store.versions[column] = next_version();
         store.stamps[row] = store.versions[column];
         store.writes.push(store.versions[column], entity.index);
         self.resolve_parent(entity, field.component);
+        true
+    }
+
+    /// [`World::write`]'s write of a value that is not a plain number, or while who writes
+    /// is kept: false when nothing is to be written.
+    #[inline(never)]
+    fn write_any(&mut self, entity: Entity, field: Handle, row: usize, value: &Value, changed: bool) -> bool {
+        let (store, column) = (&mut self.stores[field.component.0 as usize], field.column as usize);
+        if store.columns[column].field_type() != value.field_type() {
+            return false;
+        }
+        if changed && store.holds(&self.arena, column, row, value) {
+            return false;
+        }
+        if let Some(tracker) = &mut self.tracker {
+            tracker.wrote(entity, field.component, column, || store.get(&self.arena, column, row), value);
+        }
+        store.set(&mut self.arena, column, row, value);
         true
     }
 
@@ -856,10 +835,7 @@ impl World {
         let stores: usize = self
             .stores
             .iter()
-            .map(|store| {
-                let columns: usize = store.columns.iter().map(Column::bytes).sum();
-                columns + (store.rows.len() + store.row_of.len() + store.changed.len()) * 4
-            })
+            .map(|store| store.bytes() + (store.rows.len() + store.row_of.len() + store.changed.len()) * 4)
             .sum();
         let states: usize = self.states.iter().map(|(name, (state, _))| name.len() + state.bytes()).sum();
         let meshes: usize = self.meshes.iter().map(|(name, kept)| name.len() + kept.mesh.bytes()).sum();
@@ -957,13 +933,14 @@ impl Default for World {
 /// is left out while every row holds its default, so those games keep their checksum;
 /// once a row holds anything else it goes in after a tag of its own (its name), so two
 /// worlds that differ in which such field is set never feed the same bytes.
-pub(crate) fn hash_column(hash: &mut u64, column: &Column, field: &crate::schema::Field) {
+fn hash_column(hash: &mut u64, world: &World, store: &Store, column: usize) {
+    let field = &store.schema.fields()[column];
     if field.added {
-        if column.all(&field.default) {
+        if store.all(&world.arena, column, &field.default) {
             return;
         }
         data::text(hash, "added");
         data::text(hash, &field.name);
     }
-    column.hash_into(hash);
+    store.hash_into(&world.arena, column, hash);
 }

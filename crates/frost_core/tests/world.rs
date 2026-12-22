@@ -102,10 +102,8 @@ fn a_system_is_a_function_over_packed_columns() {
         let e = world.spawn();
         world.insert(e, t).unwrap();
     }
-    for x in world.column_f32_mut(t, "x").unwrap() {
-        *x += 1.5;
-    }
-    assert!(world.column_f32(t, "x").unwrap().iter().all(|&x| x == 1.5));
+    world.column_f32_mut(t, "x").unwrap().update(|x| x + 1.5);
+    assert!(world.column_f32(t, "x").unwrap().iter().all(|x| x == 1.5));
     assert!(world.column_f32(t, "missing").is_none());
 }
 

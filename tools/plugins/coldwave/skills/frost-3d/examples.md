@@ -34,12 +34,6 @@ local x, y, z, w = quat.slerp(0, 0, 0, 1, 0, 1, 0, 0, 0.5)
 local x, y, z = quat.rotate(0, 0, 0, 1, 1, 0, 0)
 ```
 
-## `ground.at`
-
-```lua
-local ground = ground.at(0, 0)
-```
-
 ## `screen.project`
 
 ```lua

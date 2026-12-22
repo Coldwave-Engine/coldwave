@@ -124,19 +124,13 @@ impl Image {
     }
 
     /// The picture as a 2D texture of its own, copied out of its layer the first time it is
-    /// asked for. Only meshes ask, so a program without 3D has no copy.
+    /// asked for: by meshes, and by a material's own pictures (`sprite.wgsl` too).
     pub(crate) fn plain(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         layout: &wgpu::BindGroupLayout,
     ) -> &Plain {
-        #[cfg(not(feature = "3d"))]
-        {
-            let _ = (device, queue, layout);
-            self.plain.get().expect("a program without 3D binds only a mesh's own pictures")
-        }
-        #[cfg(feature = "3d")]
         self.plain.get_or_init(|| {
             let (shelf, layer) =
                 self.placed.as_ref().expect("a picture with no copy of its own is on a shelf");
@@ -189,7 +183,6 @@ pub(crate) fn view_of<'a>(
 
 /// The size of `level` of a picture `own` pixels on a shelf of `class`, as a copy names it:
 /// whole blocks.
-#[cfg(feature = "3d")]
 fn level_size(class: &Class, (width, height): (u32, u32), level: u32) -> wgpu::Extent3d {
     let (_, [width, height]) = class.texels.written((width >> level).max(1), (height >> level).max(1));
     wgpu::Extent3d { width, height, depth_or_array_layers: 1 }

@@ -30,7 +30,7 @@
 
 use std::ffi::c_void;
 
-use frost_core::{ComponentId, Data, DataKey, FieldType, World};
+use frost_core::{ComponentId, Data, DataKey, FieldType, Rows, RowsMut, World};
 
 /// A component whose columns a step is lent: its fields in the schema's order.
 pub(crate) type Lending = (ComponentId, Vec<(String, FieldType)>);
@@ -89,16 +89,16 @@ impl Lent {
                 pointers.push(match kind {
                     FieldType::F32 => world
                         .column_f32_mut(*component, name)
-                        .map_or(std::ptr::null_mut(), |column| column.as_mut_ptr().cast()),
+                        .map_or(std::ptr::null_mut(), |mut column| column.as_mut_ptr().cast()),
                     FieldType::F64 => world
                         .column_f64_mut(*component, name)
-                        .map_or(std::ptr::null_mut(), |column| column.as_mut_ptr().cast()),
+                        .map_or(std::ptr::null_mut(), |mut column| column.as_mut_ptr().cast()),
                     FieldType::I32 => world
                         .column_i32_mut(*component, name)
-                        .map_or(std::ptr::null_mut(), |column| column.as_mut_ptr().cast()),
+                        .map_or(std::ptr::null_mut(), |mut column| column.as_mut_ptr().cast()),
                     FieldType::U32 => world
                         .column_u32_mut(*component, name)
-                        .map_or(std::ptr::null_mut(), |column| column.as_mut_ptr().cast()),
+                        .map_or(std::ptr::null_mut(), |mut column| column.as_mut_ptr().cast()),
                     FieldType::Bool => {
                         world.column_bool(*component, name).map_or(std::ptr::null_mut(), |column| {
                             if self.used == self.truths.len() {
@@ -113,7 +113,7 @@ impl Lent {
                             self.used += 1;
                             (copy.component, copy.id, copy.field) = (at, *component, field);
                             copy.bytes.clear();
-                            copy.bytes.extend(column.iter().map(|on| u8::from(*on)));
+                            column.iter().for_each(|on| copy.bytes.push(u8::from(on)));
                             copy.bytes.as_mut_ptr().cast()
                         })
                     }
@@ -190,10 +190,8 @@ impl Lent {
         }
         for copy in &self.truths[..self.used] {
             let (component, fields) = &components[copy.component];
-            if let Some(column) = world.column_bool_mut(*component, &fields[copy.field].0) {
-                for (on, byte) in column.iter_mut().zip(&copy.bytes) {
-                    *on = *byte != 0;
-                }
+            if let Some(mut column) = world.column_bool_mut(*component, &fields[copy.field].0) {
+                column.copy_from(copy.bytes.iter().map(|byte| *byte != 0));
             }
         }
     }
@@ -214,12 +212,14 @@ impl Lent {
 /// A script .NET runs can read a number's bits (`BitConverter`), and then sees its
 /// processor's inside the step, as any program does; what it leaves is one value still.
 ///
-pub(crate) fn one_nan32(column: &mut [f32]) {
-    for some in column.chunks_mut(64) {
-        if some.iter().fold(false, |any, x| any | x.is_nan()) {
-            for x in some {
-                if x.is_nan() {
-                    *x = f32::NAN;
+pub(crate) fn one_nan32(mut column: RowsMut<'_, f32>) {
+    let rows = column.len();
+    for start in (0..rows).step_by(64) {
+        let some = start..(start + 64).min(rows);
+        if some.clone().fold(false, |any, row| any | column.at(row).is_nan()) {
+            for row in some {
+                if column.at(row).is_nan() {
+                    column.set(row, f32::NAN);
                 }
             }
         }
@@ -227,28 +227,31 @@ pub(crate) fn one_nan32(column: &mut [f32]) {
 }
 
 /// Whether a column has a not-a-number that is not the one. It only reads, every row.
-pub(crate) fn odd32(column: &[f32]) -> bool {
+pub(crate) fn odd32(column: Rows<'_, f32>) -> bool {
+    // By its bits: a not-a-number is past infinity once its sign is let go of.
     let one = f32::NAN.to_bits();
-    column
-        .chunks(1024)
-        .any(|some| some.iter().fold(false, |any, x| any | (x.is_nan() & (x.to_bits() != one))))
+    let odd = |any, x: f32| any | ((x.to_bits() & 0x7fff_ffff > 0x7f80_0000) & (x.to_bits() != one));
+    (0..column.len()).step_by(1024).any(|start| column.part(start, 1024).iter().fold(false, odd))
 }
 
 /// [`odd32`] for a column of `double`.
-pub(crate) fn odd64(column: &[f64]) -> bool {
+pub(crate) fn odd64(column: Rows<'_, f64>) -> bool {
     let one = f64::NAN.to_bits();
-    column
-        .chunks(1024)
-        .any(|some| some.iter().fold(false, |any, x| any | (x.is_nan() & (x.to_bits() != one))))
+    let odd = |any, x: f64| {
+        any | ((x.to_bits() & (u64::MAX >> 1) > f64::INFINITY.to_bits()) & (x.to_bits() != one))
+    };
+    (0..column.len()).step_by(1024).any(|start| column.part(start, 1024).iter().fold(false, odd))
 }
 
 /// [`one_nan32`] for a column of `double`: `f64::NAN` (`7ff8000000000000`).
-pub(crate) fn one_nan64(column: &mut [f64]) {
-    for some in column.chunks_mut(64) {
-        if some.iter().fold(false, |any, x| any | x.is_nan()) {
-            for x in some {
-                if x.is_nan() {
-                    *x = f64::NAN;
+pub(crate) fn one_nan64(mut column: RowsMut<'_, f64>) {
+    let rows = column.len();
+    for start in (0..rows).step_by(64) {
+        let some = start..(start + 64).min(rows);
+        if some.clone().fold(false, |any, row| any | column.at(row).is_nan()) {
+            for row in some {
+                if column.at(row).is_nan() {
+                    column.set(row, f64::NAN);
                 }
             }
         }
@@ -650,6 +653,8 @@ pub(crate) fn schema(world: &World) -> String {
 
 #[cfg(test)]
 mod one {
+    use frost_core::{Schema, Value, World};
+
     use super::{one_nan32, one_nan64};
 
     #[test]
@@ -662,21 +667,34 @@ mod one {
         for (at, bits) in [0, 63, 64, 127, 205].into_iter().zip(odd) {
             column[at] = f32::from_bits(bits);
         }
-        one_nan32(&mut column);
+        let mut world = World::new();
+        let schema = |name: &str, fresh: Value| Schema::new(name).field("x", fresh);
+        let singles = world.declare(schema("Singles", Value::F32(0.0))).unwrap();
+        let wide = world.declare(schema("Doubles", Value::F64(0.0))).unwrap();
+        let none = world.declare(schema("None", Value::F32(0.0))).unwrap();
+        for part in std::iter::repeat_n(singles, column.len()).chain(std::iter::repeat_n(wide, 4)) {
+            let thing = world.spawn();
+            world.insert(thing, part).unwrap();
+        }
+        world.column_f32_mut(singles, "x").unwrap().copy_from(column);
+        one_nan32(world.column_f32_mut(singles, "x").unwrap());
+        let column = world.column_f32(singles, "x").unwrap().to_vec();
         for (at, (now, was)) in column.iter().zip(&numbers).enumerate() {
             match [0, 63, 64, 127, 205].contains(&at) {
                 true => assert_eq!(now.to_bits(), 0x7fc0_0000, "row {at}"),
                 false => assert_eq!(now.to_bits(), was.to_bits(), "row {at}"),
             }
         }
-        let mut doubles =
+        let doubles =
             [1.5, f64::from_bits(0xfff8_0000_0000_0000), -0.0, f64::from_bits(0x7ff0_0000_0000_0001)];
-        one_nan64(&mut doubles);
+        world.column_f64_mut(wide, "x").unwrap().copy_from(doubles);
+        one_nan64(world.column_f64_mut(wide, "x").unwrap());
+        let doubles: [f64; 4] = world.column_f64(wide, "x").unwrap().to_vec().try_into().unwrap();
         let bits = doubles.map(f64::to_bits);
         assert_eq!(
             bits,
             [1.5f64.to_bits(), 0x7ff8_0000_0000_0000, (-0.0f64).to_bits(), 0x7ff8_0000_0000_0000]
         );
-        one_nan32(&mut []);
+        one_nan32(world.column_f32_mut(none, "x").unwrap());
     }
 }

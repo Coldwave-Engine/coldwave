@@ -1,27 +1,33 @@
 //! Bounded write journals for sparse render invalidation. An old reader or a whole
 //! column write falls back to row stamps; no reader can silently miss a write.
 use super::{distrusted, ComponentId, Entity, World};
-use std::collections::VecDeque;
 
 const KEPT: usize = 4096;
 
+/// The last [`KEPT`] writes of a component, oldest first from `first` and round: a ring
+/// in a plain list, so that keeping a write is a store and two counts.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Writes {
-    entries: VecDeque<(u64, u32)>,
+    entries: Vec<(u64, u32)>,
+    /// Where the oldest is, once the list is full.
+    first: usize,
     lost: u64,
 }
 
 impl Writes {
     #[inline]
     pub(super) fn push(&mut self, version: u64, slot: u32) {
-        if self.entries.len() == KEPT {
-            self.lost = self.entries.pop_front().expect("full journal").0;
+        if self.entries.len() < KEPT {
+            self.entries.push((version, slot));
+        } else {
+            self.lost = std::mem::replace(&mut self.entries[self.first], (version, slot)).0;
+            self.first = (self.first + 1) % KEPT;
         }
-        self.entries.push_back((version, slot));
     }
 
     pub(super) fn reset(&mut self, version: u64) {
         self.entries.clear();
+        self.first = 0;
         self.lost = version;
     }
 }
@@ -37,10 +43,15 @@ impl World {
             self.written_since(component, mark).for_each(visit);
             return;
         }
-        let first = store.writes.entries.partition_point(|(version, _)| *version <= mark);
-        for &(_, slot) in store.writes.entries.range(first..) {
-            if store.row(slot).is_some() {
-                visit(Entity { index: slot, generation: self.generations[slot as usize] });
+        // Versions rise from the oldest on, so in each half of the ring those after `mark`
+        // are its end.
+        let (new, old) = store.writes.entries.split_at(store.writes.first);
+        for half in [old, new] {
+            let first = half.partition_point(|(version, _)| *version <= mark);
+            for &(_, slot) in &half[first..] {
+                if store.row(slot).is_some() {
+                    visit(Entity { index: slot, generation: self.generations[slot as usize] });
+                }
             }
         }
     }
@@ -70,7 +81,7 @@ mod tests {
                     world.set(entities[50], c, "x", Value::F32(2.0)).unwrap();
                 }
                 1 => {
-                    world.column_f32_mut(c, "x").unwrap()[9] = 4.0;
+                    world.column_f32_mut(c, "x").unwrap().set(9, 4.0);
                 }
                 2 => {
                     world.set(entities[50], c, "x", Value::F32(3.0)).unwrap();

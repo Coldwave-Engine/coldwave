@@ -1,0 +1,47 @@
+# 2D skins: a picture bent by a skeleton's bones. The arm is one picture on ten points,
+# each moved by the bones it lists (its place in each bone's units, and a weight), and
+# eight triangles between them. Its two bones are things under the figure, turned by a
+# clip of keys, and the points between shoulder and hand are moved by both, more by the
+# nearer, so the arm bends smoothly about the elbow. The goblin draws the same skin on bones of the same names, at half
+# the speed.
+#
+#   frost run --headless --steps 120 --shot skin2d.png fixtures/skin2d/game.toml
+
+scene = "scene.toml"
+replay = { steps = 120, checksum = "60f05e15f311ae6c", engine = "0.5.1 r598" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [
+    { name = "step_1", step = 1 },
+    { name = "step_60", step = 60 },
+]
+
+[skins.arm]
+image = "art/arm.png"
+points = [
+    { at = [0, 0], bones = [{ bone = "upper", x = 0, y = 8 }] },
+    { at = [0, 8], bones = [{ bone = "upper", x = 0, y = -8 }] },
+    { at = [6, 0], bones = [{ bone = "upper", x = 12, y = 8, weight = 0.75 }, { bone = "lower", x = -12, y = 8, weight = 0.25 }] },
+    { at = [6, 8], bones = [{ bone = "upper", x = 12, y = -8, weight = 0.75 }, { bone = "lower", x = -12, y = -8, weight = 0.25 }] },
+    { at = [12, 0], bones = [{ bone = "upper", x = 24, y = 8, weight = 0.5 }, { bone = "lower", x = 0, y = 8, weight = 0.5 }] },
+    { at = [12, 8], bones = [{ bone = "upper", x = 24, y = -8, weight = 0.5 }, { bone = "lower", x = 0, y = -8, weight = 0.5 }] },
+    { at = [18, 0], bones = [{ bone = "upper", x = 36, y = 8, weight = 0.25 }, { bone = "lower", x = 12, y = 8, weight = 0.75 }] },
+    { at = [18, 8], bones = [{ bone = "upper", x = 36, y = -8, weight = 0.25 }, { bone = "lower", x = 12, y = -8, weight = 0.75 }] },
+    { at = [24, 0], bones = [{ bone = "lower", x = 24, y = 8 }] },
+    { at = [24, 8], bones = [{ bone = "lower", x = 24, y = -8 }] },
+]
+triangles = [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7, 6, 7, 8, 8, 7, 9]
+
+[clips]
+bend = { keys = [
+    { bone = "upper", field = "Rotation.angle", at = [0, 1, 2], to = [0, 20, 0] },
+    { bone = "lower", field = "Rotation.angle", at = [0, 1, 2], to = [0, 70, 0] },
+] }
+
+[input]
+recording = [{ steps = 120 }]
+
+[window]
+size = [160, 96]
+background = 0x1a1e26

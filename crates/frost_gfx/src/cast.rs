@@ -186,6 +186,28 @@ impl Runner {
     }
 }
 
+impl super::Meshes {
+    /// Makes every group a shadow is drawn with again, over the frame's floats as they are
+    /// now (`skin.rs` makes them again when they grow or the sky takes other rows): the sun's
+    /// and the spot's, each of the sun's cascades past the nearest, and each face of the atlas.
+    pub(crate) fn rebind_casts<D: Device + ?Sized>(&mut self, device: &mut D) {
+        let (view, joints) = (self.view, self.joints.0);
+        let mut again = |buffer: u32, cast: &mut u32| {
+            device.free_group(*cast);
+            *cast = device.shadow_group(buffer, joints);
+        };
+        for shadows in self.shadows.iter_mut().flatten() {
+            again(shadows.buffer.unwrap_or(view), &mut shadows.cast);
+            for (buffer, cast) in &mut shadows.cascades {
+                again(*buffer, cast);
+            }
+        }
+        for (buffer, cast) in self.atlas.iter_mut().flat_map(|atlas| &mut atlas.faces) {
+            again(*buffer, cast);
+        }
+    }
+}
+
 /// Counts a map's squares this frame: those drawn again and those kept as they were.
 fn counted(asked: usize, drawn: usize) {
     frost_profile::count("shadow_squares_drawn", drawn as u64);

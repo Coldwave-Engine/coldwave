@@ -43,12 +43,21 @@ pub(crate) struct Orders {
     /// How many orders were ever written, and how many were ever read.
     written: AtomicUsize,
     read: AtomicUsize,
+    /// What the game's thread does as the mixer next takes an order, in a test.
+    #[cfg(test)]
+    pub(crate) meanwhile: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Orders {
     pub(crate) fn new() -> Self {
         let slots = std::array::from_fn(|_| std::array::from_fn(|_| AtomicU64::new(0)));
-        Self { slots, written: AtomicUsize::new(0), read: AtomicUsize::new(0) }
+        Self {
+            slots,
+            written: AtomicUsize::new(0),
+            read: AtomicUsize::new(0),
+            #[cfg(test)]
+            meanwhile: Default::default(),
+        }
     }
 
     /// Adds an order, from the game's thread. Returns whether there was room.
@@ -90,8 +99,18 @@ impl Orders {
         true
     }
 
+    /// Whether an order waits, from the mixer's thread. One seen here was given after
+    /// everything the game's thread did before it, as a new table given (`mixer/handoff.rs`).
+    pub(crate) fn waiting(&self) -> bool {
+        self.read.load(Ordering::Relaxed) != self.written.load(Ordering::Acquire)
+    }
+
     /// Takes the oldest order, from the mixer's thread.
     pub(crate) fn take(&self) -> Option<Order> {
+        #[cfg(test)]
+        if let Some(meanwhile) = self.meanwhile.lock().unwrap().take() {
+            meanwhile();
+        }
         let read = self.read.load(Ordering::Relaxed);
         if read == self.written.load(Ordering::Acquire) {
             return None;

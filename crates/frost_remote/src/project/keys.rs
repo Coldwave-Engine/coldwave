@@ -96,6 +96,9 @@ const FIELD: Kind = Either(&[Number, Flag, Text, Table(MARKED)]);
 #[cfg(any(feature = "anim", feature = "protocol"))]
 pub(super) const CLIP_EVENT: &[Key] = &[key!("frame", Whole), key!("name", Text)];
 #[cfg(any(feature = "anim", feature = "protocol"))]
+pub(super) const CLIP_KEYS: &[Key] =
+    &[key!("bone", Text), key!("field", Text), key!("at", NUMBERS), key!("to", Either(&[NUMBERS, TEXTS]))];
+#[cfg(any(feature = "anim", feature = "protocol"))]
 pub(super) const CLIP: &[Key] = &[
     key!("image", Text),
     key!("frame", WHOLES),
@@ -107,7 +110,13 @@ pub(super) const CLIP: &[Key] = &[
     key!("end", Text),
     key!("frames", Either(&[Text, TEXTS])),
     key!("order", Words(&["forward", "reverse", "pingpong"])),
+    key!("keys", List(&Table(CLIP_KEYS))),
 ];
+pub(super) const SKIN_BONE: &[Key] =
+    &[key!("bone", Text), key!("x", Number), key!("y", Number), key!("weight", Number)];
+pub(super) const SKIN_POINT: &[Key] = &[key!("at", NUMBERS), key!("bones", List(&Table(SKIN_BONE)))];
+pub(super) const SKIN: &[Key] =
+    &[key!("image", Text), key!("points", List(&Table(SKIN_POINT))), key!("triangles", WHOLES)];
 pub(super) const POSE_EVENT: &[Key] = &[key!("at", Number), key!("name", Text)];
 pub(super) const POSE: &[Key] = &[
     key!("seconds", Number),
@@ -116,6 +125,9 @@ pub(super) const POSE: &[Key] = &[
     key!("by", Either(&[Text, TEXTS])),
     key!("clips", Map(&Either(&[Number, NUMBERS]))),
     key!("from", Text),
+    key!("speed", Number),
+    key!("phase_by", Text),
+    key!("root", Text),
 ];
 pub(super) const GO: &[Key] = &[key!("to", Text), key!("when", Either(&[Text, TEXTS])), key!("fade", Number)];
 pub(super) const STATE: &[Key] =
@@ -225,12 +237,15 @@ pub(super) const TARGET: &[Key] =
     &[key!("format", Words(&["rgba8", "rgba16f", "depth"])), key!("size", Either(&[Text, Whole]))];
 pub(super) const MATERIAL: &[Key] =
     &[key!("vertex", Text), key!("fragment", Text), key!("light", Text), key!("pictures", TEXTS)];
-pub(super) const EFFECT: &[Key] = &[key!("file", Text), key!("reads", Whole)];
+pub(super) const EFFECT: &[Key] = &[key!("file", Text), key!("reads", Whole), key!("pictures", TEXTS)];
 pub(super) const BLOOM: &[Key] = &[key!("threshold", Number), key!("strength", Number)];
 pub(super) const AO: &[Key] = &[key!("radius", Number), key!("strength", Number)];
+pub(super) const TAA: &[Key] = &[key!("strength", Number)];
 #[cfg(feature = "mirror")]
 pub(super) const MIRROR: &[Key] =
     &[key!("y", Number), key!("materials", TEXTS), key!("size", Either(&[Text, Whole]))];
+#[cfg(feature = "mirror")]
+pub(super) const SSR: &[Key] = &[];
 pub(super) const SKY: &[Key] = &[key!("size", Whole)];
 pub(super) const PASS: &[Key] = &[
     key!("name", Text),
@@ -258,7 +273,15 @@ pub(super) const BAKED: &[Key] = &[
     key!("to", NUMBERS),
     key!("boxes", List(&Table(BAKED_BOX))),
     key!("moving", TEXTS),
+    key!("reflections", Either(&[Words(&["auto"]), List(&Table(BAKED_REFLECTION))])),
+    key!("live", Table(BAKED_LIVE)),
+    key!("visibility", Flag),
 ];
+#[cfg(feature = "baked")]
+pub(super) const BAKED_LIVE: &[Key] = &[key!("probes", Whole), key!("rays", Whole)];
+#[cfg(feature = "baked")]
+pub(super) const BAKED_REFLECTION: &[Key] =
+    &[key!("at", NUMBERS), key!("from", NUMBERS), key!("to", NUMBERS)];
 #[cfg(feature = "baked")]
 pub(super) const BAKED_BOX: &[Key] = &[key!("from", NUMBERS), key!("to", NUMBERS), key!("spacing", Number)];
 pub(super) const RENDER: &[Key] = &[
@@ -268,8 +291,11 @@ pub(super) const RENDER: &[Key] = &[
     key!("effects", Map(&Table(EFFECT))),
     key!("bloom", Table(BLOOM)),
     key!("ao", Table(AO)),
+    key!("taa", Table(TAA)),
     #[cfg(feature = "mirror")]
     key!("mirror", Table(MIRROR)),
+    #[cfg(feature = "mirror")]
+    key!("ssr", Table(SSR)),
     key!("sky", Table(SKY)),
     #[cfg(feature = "baked")]
     key!("baked", Table(BAKED)),
@@ -389,6 +415,7 @@ pub const ROOT: &[Key] = &[
     key!("clips", Map(&Table(CLIP))),
     key!("poses", Map(&Table(POSE))),
     key!("acts", Map(&Table(ACTS))),
+    key!("skins", Map(&Table(SKIN))),
     key!("rigs", Map(&Map(&Text))),
     key!("lods", Table(LODS)),
     key!("pictures", Table(PICTURES)),

@@ -143,6 +143,11 @@ impl fmt::Display for RemoteError {
                 "E0490: {} cannot be a ground: {reason}.",
                 slashed(path)
             ),
+            RemoteError::Scatter { path, reason } => write!(
+                f,
+                "E0590: {} cannot be scattered: {reason}. A `.scatter.toml` names its ground and its kinds (`frost reference ground`, Scatter).",
+                slashed(path)
+            ),
             RemoteError::Image { path, reason } if super::coded(reason).is_some() => write!(
                 f,
                 "{}: {} cannot be shown as a picture: {reason}.",
@@ -157,6 +162,20 @@ impl fmt::Display for RemoteError {
             RemoteError::BadTints { entity, tints, why } => write!(
                 f,
                 "E0483: the Tints of entity {entity} has `list = \"{tints}\"`, which cannot tint its model: {why}. Write each material as its name or `#` and its place, then `=` and a colour `0xRRGGBB`, parted by commas, as `Tints = {{ list = \"wax_seal = 0xff3020\" }}`. See `frost reference 3d`."
+            ),
+            RemoteError::TileClip { entity, entry, named: true, known } => write!(
+                f,
+                "E0589: the Tilemap of entity {entity} plays the clip \"{entry}\" in `clips`, which is not a clip of this game.{} Its clips: {}. Use one of those, or declare \"{entry}\" under `[clips]` in the project file. See `frost reference tilemaps`.",
+                meant(entry, known),
+                list(known)
+            ),
+            RemoteError::TileClip { entity, entry, .. } => write!(
+                f,
+                "E0589: the Tilemap of entity {entity} has \"{entry}\" in `clips`, which is not a character, `=` and the name of a clip. Write each the way `~ = water` is, parted by commas. See `frost reference tilemaps`."
+            ),
+            RemoteError::TileFrame { entity, clip, frame } => write!(
+                f,
+                "E0589: the Tilemap of entity {entity} plays the clip \"{clip}\", whose frame \"{frame}\" its atlas keeps turned or trimmed, and a tile draws a frame whole over its cell. Pack the atlas this clip plays with no rotation and no trimming, or play the cells of the map's own picture. See `frost reference tilemaps`."
             ),
             RemoteError::NoModel { entity, model, .. } if frost_core::mesh_name_refused(model).is_none() => write!(
                 f,
@@ -257,6 +276,8 @@ impl fmt::Display for RemoteError {
             RemoteError::Copy { code, problem } => write!(f, "{code}: {problem}"),
             #[cfg(feature = "protocol")]
             RemoteError::Sim { code, problem } => write!(f, "{code}: {problem}"),
+            #[cfg(all(feature = "protocol", feature = "render"))]
+            RemoteError::Film { code, problem } => write!(f, "{code}: {problem}"),
             #[cfg(feature = "net")]
             RemoteError::Net { code, problem } => write!(f, "{code}: {problem}"),
             #[cfg(feature = "protocol")]

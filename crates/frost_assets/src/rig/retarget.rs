@@ -216,7 +216,18 @@ impl Rig {
                 values: hip_places,
             });
         }
-        Some(Clip { name: clip.name.clone(), seconds: clip.seconds, loops: clip.loops, channels })
+        Some(Clip {
+            name: clip.name.clone(),
+            seconds: clip.seconds,
+            loops: clip.loops,
+            channels,
+            // Its root motion, taken out of the clip before it was borrowed, goes with it, as
+            // much larger as the hips' move.
+            travel: clip.travel.as_ref().map(|travel| super::Travel {
+                times: travel.times.clone(),
+                at: travel.at.iter().map(|at| at.map(|c| c * ratio)).collect(),
+            }),
+        })
     }
 }
 
@@ -262,6 +273,7 @@ mod tests {
             name: "raise".into(),
             seconds: 1.0,
             loops: false,
+            travel: None,
             channels: vec![
                 Channel {
                     node: 2,
@@ -288,6 +300,12 @@ mod tests {
         let names = [("hips".to_owned(), "Hips".to_owned()), ("arm".to_owned(), "Arm".to_owned())];
         let borrowed = own.borrow(&source, &clip, &names).expect("bound by the map");
         assert_eq!((borrowed.name.as_str(), borrowed.seconds), ("raise", 1.0));
+        assert_eq!(borrowed.travel, None, "a clip with no root motion lends none");
+        let travel = super::super::Travel { times: vec![0.0, 1.0], at: vec![[0.0; 3], [0.0, 0.0, 1.0]] };
+        let walking = Clip { travel: Some(travel), ..clip.clone() };
+        let walked = own.borrow(&source, &walking, &names).expect("bound by the map");
+        let [x, y, z] = walked.travelled(1.0).expect("it lends its root motion");
+        assert!(x == 0.0 && y == 0.0 && (z - 2.0).abs() < 1e-5, "a metre, by hips twice as high: {z}");
         // At its end, this model's arm is turned in the model as the clip's is, from its rest.
         let end = own.turns(&own.locals(Some((&borrowed, 1.0))));
         let rest = own.turns(&own.locals(None));

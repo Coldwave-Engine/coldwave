@@ -16,7 +16,30 @@
 //! same lights, and a world with no more than [`LIGHTS`] that reach the view lights them
 //! all at their full strength, as it did before there were more.
 
+use frost_core::{Schema, Value};
 use frost_gfx::{PointLight, LIGHTS, MOST_LIGHTS};
+
+/// The `Light` part.
+pub(crate) fn schema() -> Schema {
+    Schema::new("Light")
+        .field("kind", Value::Str("point".to_owned()))
+        .words("kind", &["point", "spot", "sun", "ambient"])
+        .color("color", 0xffffff)
+        .field("energy", Value::F32(1.0))
+        .field("range", Value::F32(10.0))
+        .field("inner", Value::F32(20.0))
+        .field("outer", Value::F32(30.0))
+        .field("shadows", Value::Bool(false))
+        .field("night", Value::Bool(false))
+        .field("cookie", Value::Str(String::new()))
+        .added("cookie")
+        .added("inner")
+        .added("outer")
+        .added("shadows")
+        .added("night")
+        .field("cascades", Value::I32(1))
+        .added("cascades")
+}
 
 /// How far over the best light left out a drawn light's rank must be to be drawn at its
 /// full strength: a quarter.

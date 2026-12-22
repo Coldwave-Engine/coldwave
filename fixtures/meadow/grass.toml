@@ -1,0 +1,28 @@
+# The meadow (game.toml) with grass: blades grown on the painted grass layer near the eye,
+# as thick as that layer weighs, thinning with distance and gone by 45 metres, bent by a
+# gusting wind (`frost reference ground`, Grass and Wind). Drawing alone: its world is the
+# meadow's.
+#
+#   frost run --headless --steps 60 --shot grass.png fixtures/meadow/grass.toml
+
+space = "3d"
+scene = "grass_scene.toml"
+scripts = ["look.luau"]
+shots = [{ name = "grass", step = 60 }]
+replay = { steps = 60, checksum = "75de456b5c057203", engine = "0.5.1 r589" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 4800],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+# What look.luau reads under three places, as game.toml says.
+Weights = { path = "", side = "", top = "" }

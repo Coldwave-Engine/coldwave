@@ -1,0 +1,45 @@
+# Stress: a hall of 100 forge fires, each the engine's `fire`, `embers` and `sparks`
+# presets on its own effect sheet over a stone brazier, in a graph that draws in rgba16f
+# and blooms. `tuning.fires` is how many burn (the rest are still): the bench takes
+# `--set tuning.fires=0` for the hall alone, so the fires' own cost is the difference.
+# The camera drifts slowly along the hall. What is measured: working the specks out,
+# putting them in order (farthest first, since their halos cover), and drawing them, one
+# instanced draw of the sheet.
+#
+#   frost bench --draw stress/fires/game.toml
+#   frost bench --draw --set tuning.fires=0 stress/fires/game.toml
+
+space = "3d"
+scene = "scene.toml"
+replay = { steps = 300, checksum = "7db67a6b648212a7", engine = "0.5.1 r590" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "e4bdca63363c42c0"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1536], [300, 1800],
+]
+scripts = ["fires.luau"]
+seed = 1
+
+[tuning]
+fires = { value = 100, min = 0, max = 100 }
+
+[window]
+size = [1920, 1080]
+background = 0x1c1a1c
+
+[render]
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow = { format = "rgba16f", size = "frame/4" }, soft = { format = "rgba16f", size = "frame/4" }, combined = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow", threshold = 1 },
+    { name = "soften", effect = "blur", read = ["glow"], into = "soft" },
+    { name = "bloom", effect = "add", read = ["radiance", "soft"], into = "combined", strength = 0.35 },
+    { name = "present", effect = "aces", read = ["combined"], strength = 1 },
+    { name = "ui", draw = "layers" },
+]

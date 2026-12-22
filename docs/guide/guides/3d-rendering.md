@@ -37,6 +37,11 @@ Its project file:
 | A scale | `sx`, `sy`, `sz` |
 
 - A `Camera` looks along its own -z; the lowest thing with one sees.
+- `Shake = { most = 2 }` beside it shakes the picture when a script adds to `trauma` (0 to
+  1) on a hit: the camera turns up to `most` degrees times trauma squared, settling by
+  `recover` a second. Only the picture turns; the camera's `Transform`, what follows it and
+  what reads it do not, and a replay shakes the same way. A degree or two reads as a heavy
+  blow; more is rarely kind.
 - With no `[render]` table the frame is the sky, then the meshes, then the 2D layers over
   them (the interface, text).
 
@@ -181,6 +186,11 @@ moves it, and a recording, a seek and a checksum all see it:
 
 - `haze` and `haze_far` fade meshes and ground into the horizon's colour between two
   distances, melting the world's edge into the sky.
+- `fog` and `fog_height` fill the low ground with that colour too: `Sky = { haze = 60,
+  fog = 0.01, fog_height = 30 }` is fog thick at the ground and thinning by e every 30
+  metres up (a seventh of it at 60), and none nearer than 60 metres, so the hero stays
+  sharp and a valley floor and the far plain soften more than the ridges over them: from
+  60 metres up, a ridge 300 metres off keeps 72% of its colour, one 1,000 off 28%. It works the same under the physical sky, in its air.
 - Metal mirrors the sky above it, blurred by its roughness (it reflects no other things; a flat
   floor can, with `[render] mirror`).
 - Without a Sky, `Fog = { color, density }` fades lit meshes towards a colour instead.
@@ -228,7 +238,9 @@ Light that bounces: a lamp's glow on the wall beside it, a red wall tinting the 
 room lit only by a glowing panel, the corner a window does not see left dark.
 `[render.baked]` works it out once, from the meshes that stand still, into a grid of
 probes that the lit pass reads in place of the light that is everywhere. Things that move
-are lit by the grid as they go. Nothing is worked out while playing.
+are lit by the grid as they go. With `live` the grid is kept up as the game plays
+([Live light](#live-light)); with `reflections` the bake also gives smooth surfaces what
+they reflect ([Reflection probes](#reflection-probes)).
 
 1. Add the table to the project file:
 
@@ -266,19 +278,131 @@ before. `[render] ao` still darkens it. Past the grid's box the light is as with
 | `from`, `to` | round the still meshes | The box the probes fill, `[x, y, z]` each: where the camera goes, in a large scene |
 | `boxes` | `[]` | Up to three denser grids where the camera goes, `{ from, to, spacing }` each: close up where it matters, coarse elsewhere. A surface near a box's edge mixes the two over one spacing of the whole grid |
 | `moving` | `[]` | Things that move, by name, with what is under them: left out of the bake. Posed models and bodies the physics moves are left out by themselves |
+| `reflections` | none | Up to eight reflection probes, `{ at, from, to }` each, or `"auto"` ([below](#reflection-probes)) |
+| `live` | none | `{ probes = 64, rays = 128 }`: the grid kept up as the game plays ([below](#live-light)) |
 
 `frame.at` names the grid's share of a pixel as `baked`. A grid of more than 256 probes
 along x or z, or 85 up y, is refused (`E0484`): give a larger `spacing` or a smaller box.
 `fixtures/bounce` is a room lit this way, and `flat.toml` beside it the same room without.
 
+### Reflection probes
+
+`reflections = [{ at = [0, 1.5, 0], from = [-4, 0, -4], to = [4, 3, 4] }]` bakes, with the
+light, what is seen from `at` in every way, sharp and at three levels rougher. A smooth
+surface inside the box `from`/`to` reads it along its reflection as though the probe's
+picture lay on the box's walls (box projection), so a polished floor shows the walls of
+the room where they are, not where the probe stands. Boxes may overlap: the smallest is
+read first and the larger fill what it leaves, each fading over the last fifth of its
+shortest side (a metre at most). With `[render] ssr` a surface shows the probes where the
+screen has no answer (off its edge, behind something); without it, in place of the sky's
+reflection. `reflections = "auto"` places them for you: one for each of `boxes`, then the
+grid in cells of at most 8 metres. Up to eight; the project file is refused, with the
+line, for more or for an `at` outside its box.
+
+They live in the grid's own texture, so they cost no picture slot, and WebGPU, WebGL2 and
+the desktop read the same texels the same way: one picture everywhere. Each is 64 texels
+a side, folded onto a square (octahedral), four levels: about 0.2 MB each in half floats.
+
+### Live light
+
+`live = { probes = 64, rays = 128 }` keeps the grid up as the game plays: each step the
+next `probes` of the grid are traced again, by the bake's own tracer, with the lamps, sun
+and sky of the frame and the things `moving` names where they stand, and each moves half
+way to what it found; a reflection probe is traced again four rows a step. A lamp carried
+across a room moves its bounced light after it; a door that opens lets the light of the
+yard into the room over a few rounds; a sun that turns lights the street it now sees.
+Light bounces once more each round, so a grid kept long enough is a bake of many bounces.
+
+The probes go round in a fixed scattered order and every ray is the bake's own, so there
+is no noise and two runs draw the same frames; `taa` hides the steps between rounds. A frame
+drawn after a seek or a long stretch undrawn traces what it missed, up to six rounds, in one
+go. A picture that is read back (a shot, a capture, `frost run --shot`) starts from the bake
+and goes 32 times round every probe for the world as it is, the light it settles to, so
+it is the same picture however the game came to that step. It takes a few tenths of a
+second on the card and over a second on the processor. What the world is, the checksum,
+never depends on it. A frame drawn with no `live` is lit by the bake as before.
+
+Where the device has compute (the desktop, and WebGPU in a browser) the probes are traced
+on the card (`relight.wgsl`): the bake's trees go to the card once, the things that move go
+as their own shapes and where they stand each frame, and the grid is kept on the card and
+written into its texture in place, with the same order, the same half-way step and the same
+filling of closed probes. On WebGL2, which has no compute, the processor traces them, on a
+quarter of its threads (one on the web). A test holds the two to the same grid. Measured on
+an M4 Max on `fixtures/relight` at 1080p (release build, load about 5; medians):
+
+| probes a step | card: card time | card: processor time | processor path: processor time |
+| --- | --- | --- | --- |
+| 64 | 0.35 ms | 0.21 ms | 0.78 ms |
+| 128 | 0.35 ms | 0.21 ms | 1.15 ms |
+| 256 | 0.37 ms | 0.20 ms | 1.86 ms |
+| 1,024 | 0.68 ms | 0.21 ms | |
+
+On the card a step costs much the same up to a few hundred probes, so a game can trace
+more of them a step and follow a change sooner. The processor's part on the card path is
+the reflection probes' rows, which are still traced there. A round is every open probe once
+(about 1,340 in that room: 42, 21 and 11 steps a round at 64, 128 and 256 a step, 2 at
+1,024). After a lamp jumps across a room a tenth of the way is left after six rounds and a
+twentieth after eight, on either path (measured in the tests' room, `bake/live.rs`): in
+that room at 128 a step, 126 frames, two seconds at 60 a second; at 1,024 a step, 12.
+
+`render.reflections` traces every reflection probe again, whole, in the next frame drawn,
+for an agent or a tool that changed the scene and wants every probe up to date at once
+rather than a few rows a step.
+
+### Visibility: no light through thin walls
+
+A point is lit by the eight probes round it, and a probe on the other side of a wall
+thinner than the spacing counts as much as one on its own side: light leaks through. In
+the tests' room (`bake/live.rs`, probes 1 m apart, a lamp on one side of a wall), the far
+side of the wall is given this much of the near side's light:
+
+| wall | without | `visibility = true` |
+| --- | --- | --- |
+| 5 cm | 0.89 | 0.003 |
+| 20 cm | 0.23 | 0.002 |
+| 50 cm | 0.002 | 0.000 |
+
+`visibility = true` in `[render.baked]` has each probe keep how far it sees every way: the
+mean distance to what its rays meet and the mean of its square, on an 8 by 8 octahedral map,
+traced once of the still meshes when the bake is made. A point then weighs each of the eight
+probes by the chance the probe sees it (Chebyshev's bound from those two numbers, read a
+quarter spacing off the surface) and by whether the probe stands in front of it, then by how
+near it is, and the weights are made to sum to one: the visibility of Majercik and others'
+irradiance fields (DDGI, 2019). A probe inside a wall sees nothing and counts for nothing, so
+a closed room is not lit through its walls by the probes outside it either (its light that is
+everywhere comes in by its doors and windows alone). One mechanism in the lit pass, in the
+processor's twin and in live light's tracers on the card and on the processor, so a frame is
+the same on the desktop, in WebGPU and WebGL2; `fixtures/relight/wall.toml` is its game (a
+5 cm wall with an opening, the lamp on one side: its light comes through the opening, not the
+wall), and a test holds the device's pixels to the twin's.
+
+It costs 256 bytes a probe in the shipped grid, 800 in the texture (each probe's map a tile
+of 10 by 10 texels, its edges the texels across the fold, so the card's filter reads a way in
+one read; a probe is 40 bytes of the texture without) and 512 in live light's scene on the
+card. The lit pass reads the eight probes one by one where it filtered them in five reads.
+Measured on `fixtures/relight` at 1920 by 1080 (a release build, `frost bench --draw`, 240
+steps, medians, an Apple M4 Max at a load of 26 to 30, so take them as a rough guide; the
+processor path is native forced to WebGL2's with the tests' `FROST_LIVE_ON_PROCESSOR=1`):
+
+| ms a frame | without | `visibility = true` |
+| --- | --- | --- |
+| lit pass, on the card | 0.78 | 1.33 |
+| live light, on the card | 0.36 | 0.37 |
+| live light's processor time, card path | 0.24 | 0.28 |
+| live light, on the processor | 1.34 | 1.74 |
+| whole frame, card path | 2.3 | 2.9 |
+
+Off unless a game asks: a game baked before keeps its look and its bytes.
+
 ::: limit
-What it does not do yet: a light that moves, or a sun that turns, keeps its bounce where
-it was baked (bake again for another time of day); a wall thinner than half the spacing
-may let light leak through to the other side; probes are irradiance only, so they do not
-give shiny reflections; see-through surfaces (but for glowing glass), posed models and
+What it does not do yet: without `live` a light that moves, or a sun that turns, keeps its
+bounce where it was baked (bake again for another time of day); live light is traced on
+the processor in WebGL2, so a grid of tens of thousands of probes takes many rounds to
+follow a change there; without `visibility` a wall thinner than half the spacing may let
+light leak through to the other side, and with it what a probe sees is of the still meshes,
+so a door that moves does not change it; see-through surfaces (but for glowing glass), posed models and
 grounds neither block nor bounce light; a picture is read at each triangle's corners and
-middle, so fine detail inside a triangle is lost; no per-probe guard is left against a
-wall: the card's filter mixes the eight probes round a point as they are.
+middle, so fine detail inside a triangle is lost.
 A glowing surface lights the room at its own strength (`KHR_materials_emissive_strength`):
 lamp glass made for looks, at a strength of a few, lights little round it at an evening's
 exposure; give a lamp the strength of a lamp.
@@ -308,6 +432,52 @@ maps it: the [render reference](../../reference/render.md) shows the passes.
 coverage on masked materials. `cull = true` and `samplers = true` follow a glTF's
 double-sided flags and its texture filters; both are off by default so older games draw
 as they did.
+
+## Steady edges: temporal anti-aliasing
+
+`[render] taa = {}` stops small lights, railings and lines thinner than a pixel
+flickering as the camera moves. Each frame is drawn a part of a pixel aside of the last
+(eight places, round and round), and the `taa` pass mixes it into what it kept from the
+frames before, found again where each pixel's surface was. A still
+view settles near the average of its eight places, not exactly on it: each frame adds a
+thirty-second of itself, so older frames weigh less, bright pixels are tamed before they
+are mixed, and what was kept is held to the colours round the pixel now. Measured, its
+flicker is close to an offline film's eight pictures a frame (see [status](../status.md)). `strength` (0 to 1, 1 by default) is how much of the frames before stays.
+
+It follows the camera and what a material's `vertex` moves by the clock (a flag, leaves in
+the wind): the pass that draws how far ahead each surface is also writes where it was the
+frame before. A thing a script moves, or a walker's joints, is held to the colours round
+it, so it leaves no trail, but it is steadied less. Light that changes (a lamp carried
+round a room, a light put out) is followed the same way: what it lit is held to the
+colours round it now, and nothing of the old light stays (`fixtures/relight/smear.toml`
+is a room with a lamp that circles it). Where mist, falling water or another
+see-through thing covers a pixel, more of the new frame goes in, since what it shows
+moves by itself. It shares ambient occlusion's distance
+pass, or draws one of its own when the game has no `ao`. With your own passes it is added the same way,
+after your first pass that draws meshes; you do not place it by hand. Its passes
+are effects, which every backend runs, WebGL2 too. `stress/street/taa.toml` is the street of the
+stress scenes with it, and [status](../status.md) has what it costs and what it steadies.
+
+A picture that is read back (a shot, a capture, `frost run --shot`, a player's
+`--picture-at`) is a still: it keeps nothing of the frames drawn before it, so it is the
+frame `taa` starts from, in the first of its places, and a shot is the same picture
+whether the game was played to its step, put back to it, or drawn on the way or not.
+Only a window's frames follow each other: the steady edges, and the reflections on the
+screen below, are in what a window shows and not in a shot.
+
+## Reflections on the screen
+
+`[render] ssr = {}`, beside `taa`, makes smooth surfaces reflect what is on the screen: a
+wet road the houses and lanterns, a polished floor what stands on it. Each lit surface
+smoother than roughness 0.6 follows its reflection through the picture `taa` kept the
+frame before, in even steps across the screen, until it passes behind a surface there,
+and shows that surface in place of the sky's reflection, softer as it is rougher. What
+the screen does not show (off its edge, behind something, the far side of a thing) it
+cannot reflect: there it fades back to the sky's reflection. It draws no pass and keeps
+no target of its own. A material with pictures of its own reflects none (its pictures
+take the place the reflections are read from). `stress/street/ssr.toml` is the street
+after rain with it. With baked [reflection probes](#reflection-probes) what the screen
+cannot show is read from them instead of the sky.
 
 ## Your own frame graph and effects
 

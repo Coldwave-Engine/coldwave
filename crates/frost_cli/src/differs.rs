@@ -82,6 +82,18 @@ pub(crate) fn witnesses(game: &Path, against: Option<&Path>) -> Vec<Witness> {
     all
 }
 
+/// What a failure's lead ends with: the way to accept it.
+const MEANT: &str = " If the change is meant, `frost test --write` writes the new checksums.";
+
+/// What a run `frost test --write` accepts changed, as a failing test says it, so that one
+/// call accepts a meant change and says what it changed. A failure's JSON `differs` is
+/// not set by it.
+pub(crate) fn moved(game: &Path, upto: u64, against: Option<&Path>) -> Option<String> {
+    let lead = told(game, upto, against).lead;
+    take_found();
+    lead.map(|lead| format!("; the run now differs {}", lead.replace(MEANT, "")))
+}
+
 /// A sentence to add to a failure of the game at `game`, whose run was found to differ
 /// from what the project records by step `upto`. Empty when there is nothing true to
 /// add: nothing was accepted and the folder is not in a git repository, or neither
@@ -109,7 +121,7 @@ pub(crate) fn told(game: &Path, upto: u64, against: Option<&Path>) -> Told {
                 found(kind, detail);
                 return Told {
                     lead: Some(format!(
-                        "{finding} That is the first step that differs from {named}{since}. If the change is meant, `frost test --write` writes the new checksums."
+                        "{finding} That is the first step that differs from {named}{since}.{MEANT}"
                     )),
                     ..Told::default()
                 };

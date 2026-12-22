@@ -109,3 +109,53 @@ fn a_scene_with_a_tween_that_names_no_field_fails_the_load_and_the_check_says_wh
     assert!(problems[0].message.starts_with("E1004: the `Tween` of `pulse` names no field to change"));
     std::fs::remove_dir_all(&folder).unwrap();
 }
+
+/// Acts beside a sprite's `Clip` (fixtures/acts2d): the graph in the project file, not the
+/// script, chooses the clip. On its recording the hero stands, runs, stands, jumps, falls,
+/// lands (its landing played to its end once, `done`), stands, and jumps running to land
+/// running: each state entered at the step its condition first held, its clip with it.
+#[test]
+fn a_sprite_s_acts_choose_its_clip_from_its_fields_and_events() {
+    let session = Session::load(&fixtures().join("../acts2d/game.toml")).unwrap();
+    let mut server = Server::new(session, Dialect::Protocol, Trust::Write);
+    // The graph as an editor reads it.
+    let info = call(&mut server, "game.info", json!({}));
+    let acts = &info["result"]["acts"][0];
+    assert_eq!((acts["name"].as_str(), acts["start"].as_str()), (Some("hero"), Some("idle")));
+    assert_eq!(acts["any"], json!([{"to": "jump", "when": ["on jump"], "fade": 0.0}]));
+    let land = acts["states"].as_array().unwrap().iter().find(|state| state["name"] == "land").unwrap();
+    assert_eq!(land["go"][0]["when"], json!(["done", "Hero.vx != 0"]));
+    let mut entered: Vec<(u64, String)> = Vec::new();
+    for step in 1..=194u64 {
+        call(&mut server, "game.seek", json!({"step": step}));
+        let hero = call(&mut server, "world.get", json!({"entity": "hero"}));
+        let parts = &hero["result"]["components"];
+        let state = parts["Acts"]["state"].as_str().unwrap().to_owned();
+        assert_eq!(
+            parts["Clip"]["name"].as_str(),
+            Some(state.as_str()),
+            "step {step}: each state plays its clip"
+        );
+        if entered.last().is_none_or(|(_, last)| *last != state) {
+            entered.push((step, state));
+        }
+    }
+    let entered: Vec<(u64, &str)> = entered.iter().map(|(step, state)| (*step, state.as_str())).collect();
+    assert_eq!(
+        entered,
+        [
+            (1, "idle"),
+            (21, "run"),
+            (51, "idle"),
+            (61, "jump"),
+            (83, "fall"),
+            (104, "land"),
+            // The landing's two frames at 10 a second: 12 steps.
+            (116, "idle"),
+            (123, "jump"),
+            (145, "fall"),
+            (166, "land"),
+            (178, "run"),
+        ]
+    );
+}

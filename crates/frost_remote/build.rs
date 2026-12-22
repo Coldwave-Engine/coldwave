@@ -29,8 +29,10 @@ fn main() {
         "Emitter",
         "Fog",
         "Follow",
+        "Foot",
         "Gait",
         "Gradient",
+        "Grass",
         "Ground",
         "Halo",
         "Layer",
@@ -40,12 +42,16 @@ fn main() {
         "Outline",
         "Pass",
         "Pose",
+        "Reach",
+        "Scatter",
         "Scroll",
         "Shake",
+        "Skin",
         "Sky",
         "Tags",
         "Tints",
         "ViewModel",
+        "Wind",
     ] {
         let named = format!("`{name}`");
         let revision = entries

@@ -113,3 +113,17 @@ fn the_frame_coder_writes_and_reads_the_rfcs_own_frames() {
     assert_eq!(port_in("DevTools listening on ws://127.0.0.1:53211/devtools/browser/0b1c"), Some(53211));
     assert_eq!(port_in("[123:INFO:CONSOLE:1] \"hello\""), None);
 }
+
+/// A browser asked to close is given its time to go by itself, which is how it cleans up
+/// after itself, and only one that stays is killed.
+#[test]
+fn a_program_that_ends_by_itself_is_not_killed_and_one_that_stays_is() {
+    use std::process::Command;
+    use std::time::Duration;
+    let mut goes = Command::new("sleep").arg("0.05").spawn().unwrap();
+    assert!(chrome::end(&mut goes, Duration::from_secs(10)), "it was given ten seconds");
+    assert_eq!(goes.wait().unwrap().code(), Some(0), "it ended by itself");
+    let mut stays = Command::new("sleep").arg("30").spawn().unwrap();
+    assert!(!chrome::end(&mut stays, Duration::from_millis(50)));
+    assert_eq!(stays.wait().unwrap().code(), None, "it was killed");
+}

@@ -3296,6 +3296,277 @@ none stopped on .NET's lines, and 384 characters handed over where 385 stop. The
 prints with made texts every step, and is held to .NET through the native door, every
 byte of every column after each of 120 steps.
 
+### What each call costs the host, counted, and made cheaper (21 Dec 2026)
+
+Vigil's whole step was level with .NET ahead of time (about 209,000 instructions a step, as
+played), and the host was thought to be most of Fusion's step. **Counted first.** A
+throwaway build (not in the engine) read the calling thread's instructions retired
+(`thread_selfcounts`) around each part of a step and of each call the host answers, kept by
+the call's number, and wrote the sums at steps 300 and 3700 of Vigil's recording (`frost
+bench --warm 10`, as played; the difference over the 3,400 steps). Each probe's own cost (about
+1,580 a read) is taken off; the inner parts were counted in runs of their own, so no probe
+sits inside another counted one, but a call's row still carries the switched-off probes
+around its parts (about 150). The door's own crossing, C's side (the module's call, the
+import, the callback: about 115 a call, "A `World.Get` read by its key" above), is outside
+these rows.
+
+Where Fusion's step went (instructions a step):
+
+| part | before | after |
+| --- | ---: | ---: |
+| the script's whole turn (`run_fused`: the step, what it asked done, the hand-out) | 184,240 | 156,785 |
+| the module's call (`fusion.native`): its own code and every call the host answers in it | 77,377 | 50,779 |
+| of which the host's answers to the calls | 47,333 | 20,196 |
+| the ring's records handed over at the step's end (`end_pending`: 64 number sets at 195, 4 text sets at 920, a spawn at 5,800) | 27,735 | 27,601 |
+| what was asked done after the step (`csharp::done`: 77 sets at 271) | 31,634 | 29,626 |
+| the columns copied in, and back | 8,478 + 7,362 | 9,408 + 7,421 |
+| the static fields handed out, what the script keeps stored | 12,796 | 13,056 |
+| the rest of the engine's step (systems, the frame), the whole less the turn | about 25,000 | about 29,000 |
+
+So the host's answers were a quarter of the turn, not most of it; as much again is the
+step's changes handed over and done after it, which .NET's route pays the same way (its
+library writes the same records, the same drain and the same changes take them).
+
+Per call (instructions in the host, a call; calls a step, Vigil):
+
+| call | a step, before / after | whole, before | after | its texts read | the answer, the name looked up in it | the ring gathered first |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `World.Find` | 8.96 / 6.00 | 1,829 | 1,275 | 581 -> 198 | 350 -> 214 | 333 -> 429 |
+| `World.Set` by names (a field name the step made: Vigil's `Write` of a new mote) | 7.84 / 7.84 | 2,706 | 1,088 | 1,009 -> 186 | 1,141 -> 397 | 70 -> 71 |
+| `Input.Get` | 1.91 / 0 | 1,011 | none asked | 125 | 290 | 61 |
+| `Input.Held` | 1.96 / 0 | 1,013 | none asked | 130 | 282 | 63 |
+| `World.Random` | 1.15 / 1.15 | 1,006 | 901 | 149 | 179 | 143 |
+| `Sound.Play` of a sound at no thing and no place | 0.12 / 0.12 | 15,263 | 2,299 | 142 | 1,461 | 309; and the columns copied back first, 12,898 -> 37 |
+| `World.Spawn` | 0.48 / 0.48 | 3,838 | 3,691 | 268 | 2,973 | 64 |
+| `World.Despawn` | 0.48 / 0.48 | 2,010 | 1,906 | 149 | 210 | 1,115 |
+
+What a set by names asked to change cost again after the step: 501 a change (by the names)
+before, 271 after (by the key). The ring gathered before a `Find` grows because fewer calls
+cross: the records it gathers were written down all the same, and are gathered once.
+
+**What changed** (the same worlds; every run checksum the same):
+
+- **A site keeps up to 16 sets of names, each with what it resolved to** (`csharp/calls/
+  sites.rs`, `Site`, `Said`). A site whose texts the step makes may give several: Vigil's
+  `World.Set(one.E, "Mote", fields[at], numbers[at])` names sixteen fields in turn, and
+  `Words(name, text)`'s `World.Find(name)` three things. A site kept one set and read its
+  texts again whenever they changed: every call of such a site decoded its texts, looked the
+  component and the field up by name and made the field's name a `String`. Now each set is
+  kept with its bytes, its field key (held to the names once a step, as before) and the thing
+  a `Find` of it found, held to `World::names_version`; a call whose bytes are one of them
+  (the last call's first, then the one after it, as a loop over a list of names gives them)
+  is answered with nothing decoded, nothing allocated and no name looked up. A text that
+  changes beside the same names (a HUD's) is read again in its own room, as it was. A set by
+  names from a site is the change by its key (`Change::SetKey`, as a set the module writes
+  down), which is what the change by names did: the same checks, said the same way, at the
+  same moment, and the same write. A `World.Find` from a site looks the name up again only
+  when the world's names changed, which no step does while it runs (what it spawns, names
+  and despawns is done when it returns).
+- **A `World.Find` of a name written in the code, and an `Input.Get` or `Input.Held` of an
+  action written in the code, are read where the step runs, with no call** (`emit/engine.rs`,
+  `steady_first`; `csharp/calls/sites.rs`, `Steady`; ABI 9). Their answer holds for the
+  whole step: the world's names do not change while it runs, and neither does the frame's
+  input. Asked with a ring (a native door or a page), such a call is marked
+  `fusion::ENGINE_STEADY` beside its number; the host answers it as before and lends the
+  answer with the ring from the next step on: the table's word for the site (the table a
+  set's key is in) says where after the text area two numbers are, the thing's place and
+  uses, or the player and the answer. As each step begins, a thing is found again when the
+  world's names changed, and an input read for the step; one that cannot be (an action or a
+  player the game no longer has) is lent as none, and the call is asked and refused on its
+  line as ever. In the module the site's word is read; with a word, the two numbers are the
+  answer (an input's only for the player lent), and nothing crosses and nothing is numbered
+  in the step's order, as for a read by a key. Such calls take numbers no other of them has
+  (`Data::site`, as sets and gets did), so a site's word is one call's. A module with no
+  ring (node's stand-in, `calls.txt`) asks by the names as before, unmarked.
+- **A `Sound.Play` at no thing and no place copies nothing back** (`fusion_room.rs`,
+  `reads`): it reads no column (`rules::placed_in` pans it to the middle), and the copy back
+  of every column the step may write was almost all of what it cost.
+
+Vigil, as played (`frost bench --warm 10`, steps 300 to 3700, five rounds of the four in
+turn, medians; release `frost`; loads 15 to 17), run checksum `f17753dfd5475a42` on every
+route:
+
+| Vigil, a step | before | after |
+| --- | ---: | ---: |
+| Fusion | 209,695 | 185,930 |
+| .NET ahead of time | 208,715 | 204,227 |
+| Fusion / .NET | 1.00 | 0.91 |
+
+.NET's moves too: its `World.Set` of a field name the step made is the change by its key now
+on every route (`calls.rs`, looked up by the names each call there, for its calls have no
+site), 501 to 271 a change.
+
+**The kernels**: none asks the engine, and their module, its C and its units are byte for
+byte what they were (`benches/fusion`, exported before and after: `game.c`, `game.wasm` and
+every unit the same; only `door.c`'s ABI number differs, which no step runs), so their step
+alone is what it was (the table of 15 Dec above).
+
+**What is left**, from the counts after:
+
+- The step's changes handed over and done after it: about 57,000 instructions a step, most of
+  it Vigil's 77 sets (195 to read a set's record into a change, 271 to do the change), the
+  same on .NET's route.
+  A set's record could be done as it is read, with no change between; it is the engine's
+  core, shared by both routes, and was not touched here.
+- A call that still crosses costs the host 900 to 1,300 and C's side about 115: the six
+  `World.Find`s of a name the step made (`"heart" + at`, a name handed to `Words`) and the
+  sets by a made name. Only an answer known before the call avoids the call.
+- **The arena storage change would take** what the columns cost to copy: 9,408 in and 7,421
+  back a step for Vigil's one lent part (16 columns), 9% of its step, and the copy back
+  before a call that reads the world (`World.Get` of a lent part, `Placed`, a sound at a
+  thing or a place). `World.Find`, the inputs and the sets gain nothing from it.
+- The static fields handed out and what the script keeps stored, 13,000 a step, and the
+  turn's beginning (what the script keeps read from the world, the random source), 7,900.
+
+### A step's sets handed over and done for less, on both routes (21 Dec 2026)
+
+After the calls, the next part of Vigil's step was what both routes pay alike: the sets a
+step writes down (.NET's library and Fusion's module write the same 96-byte record), read
+into a change at the step's end (`queue.rs`, `drain`) and done once the step has
+returned (`apply.rs`). Vigil writes down 77 a step. Counted (a throwaway test that drains
+and does 77 sets of a 16-field part on 1,000 things, 2,000 times, instructions retired
+per set; the probe's own cost spread over the 77, about 20, is in each number):
+
+| a set | before | after |
+| --- | ---: | ---: |
+| read into a change (`drain`) | 197 | 148 |
+| done (`apply`) | 244 | 227 |
+| `World::set_at_key` alone | 209 | 205 |
+| `World::put` alone (the write and its change marks) | 177 | 177 |
+
+What went: a set's record made into a call's sixteen numbers before it was read
+(`set_record` reads the record itself); the thing's check (`writable`) a call that was
+not inlined, with its error's text in line (now `#[cold]`, `gone`); the key checked
+against the schema's field, by name of its type, twice (`World::key_component` looks
+at the column once, in `drain` and in `set_at_key`); and two aliveness checks where a
+set to a live thing needs one. The checks are the same and said the same way, at the
+same moment; what is written, and every change mark, is the same.
+
+What is left is the write itself (`World::put`: the column, the row's tick, the
+column's version, the row's stamp and the journal of writes, about 130 of the 177),
+and the change between `drain` and `apply`, which must be: a set is checked against
+the world the step saw, as .NET's library checks it, and done after what came before it
+in the step's order (a thing it made, a thing it despawned), when that is done.
+
+Vigil, as played (`frost bench --warm 10`, steps 300 to 3700, five rounds of the four in
+turn, medians; release `frost`; loads 7 to 9), run checksum `f17753dfd5475a42` on every
+route:
+
+| Vigil, a step | before | after |
+| --- | ---: | ---: |
+| Fusion | 185,948 | 180,436 |
+| .NET ahead of time | 206,596 | 200,073 |
+| Fusion / .NET | 0.90 | 0.90 |
+
+### A made name's `World.Find` looked up in the module: measured, and dropped (21 Dec 2026)
+
+Built, measured and taken out again the same day; do not build it again for this gain.
+Vigil still asks about six `World.Find`s a step of a name the step makes
+(`World.Find("heart" + at)`). The host lent each such site's names (up to 16: length,
+units, a hash, the thing found) with the ring and the module looked the name up itself,
+with no call (ABI 10). It took about 1,000 instructions off Vigil's step (180,968 to
+180,098 at loads 11 to 14; 180,213 to 178,741 in three rounds at loads 7 to 9: about
+0.5%, near the noise) for some 250 lines in the emitter and the host and a new ABI. The
+counts above had promised more: their probes left about 150 a part in each call's row,
+so such a `Find` costs the host about 700 and C's side 115, not 1,275, and the module's
+own lookup (the hash, a walk over the names, one comparison of units) costs a few hundred
+in its place. A `World.Set` of a field whose name the step made must cross whatever is
+lent: .NET's library makes its checks on its line, where a `try` catches their refusal.
+
+### A step runs over the world's own memory: the columns are not copied (21 Dec 2026)
+
+The maintainers' decision of 21 Dec 2026: the copies go by changing how the world stores
+its columns, in safe Rust, not by another file with `unsafe`. So the world keeps every
+column of numbers in one arena (`frost_core`, `arena.rs`; docs/design/world-arena.md),
+and the memory of a step under Fusion's machine code is that arena: a head the room lays
+out below the columns (the module's own memory, the step's arena, the statics area, the
+loan, the ring, the tables, the three lists), then every column where it is. A column
+the step takes is lent as its place in that buffer. `copy_in!`, `back` and the list of
+calls that had to see a copy back first are deleted: there is one way. The C is the
+same (ABI 9; a game exported before plays as it is) and is still checked against the
+one buffer before every load and store.
+
+What it took, in the order it landed:
+
+1. **Views.** A column is read and written through `Rows` and `RowsMut`, not a slice:
+   safe Rust has no way from bytes to `&[f32]`.
+2. **The arena.** Rows of bytes, least first, a part's columns one block; the checksum
+   and a snapshot are of the values and did not move, on any route.
+3. **The door hands over the world.** `fusion_native.rs`'s callback hands safe code the
+   buffer's owner where it handed it the buffer (allowed by the maintainers the same
+   day): no file and no block more, C goes on only over the address and length it was
+   told, and the world refuses to move its arena while a step holds it.
+4. **What is left of the copies.** After a step the columns of the parts it was lent
+   are taken as written (the marks, as before), each column of numbers the script may
+   write is read once for a not-a-number that is not the one, and a truth is made 0 or 1.
+   The three lists are still copied in: they are the world's index. A module with a
+   persistent heap keeps the columns it takes and may write before each step, as whole
+   runs of bytes, because such a step may stop and run again. The statics area stays
+   the room's own between steps: copied into the head only when the head's mark says
+   the last step did not leave it there, and taken back after a step that ended.
+
+**Measured.** An M4 Max, release builds, the machine shared with five other builders
+all day (load 10 to 80), so times are ROUGH and instructions are the steadier number.
+`before` is the branch at `bd4f67556`, before any of the above.
+
+The kernels, `frost bench`'s `csharp` span in milliseconds a step (100,000 rows; medians
+of five processes of 600 steps, the two builds taken in turn, load 9 to 13; both builds
+end on the same world for every kernel), and the hand-written C beside it
+(`scripts/fusion-bench`, three rounds, the same hour):
+
+| kernel | Fusion before | Fusion now | | .NET AOT before | .NET AOT now | times C, now |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| integrate | 0.0690 | 0.0448 | -35% | 0.2087 | 0.2101 | 2.47x |
+| bounds | 0.0961 | 0.0739 | -23% | 0.3725 | 0.3836 | 2.61x |
+| branchy | 0.0955 | 0.0730 | -24% | 0.1696 | 0.1794 | 1.22x |
+| nested | 0.1072 | 0.0818 | -24% | 0.4187 | 0.4042 | 1.19x |
+| table | 0.1293 | 0.1207 | -7% | 0.2630 | 0.2703 | 1.62x |
+| text | 0.0188 | 0.0118 | -37% | 0.0710 | 0.0711 | 8.77x |
+| maths | 0.1476 | 0.1350 | -9% | 0.3490 | 0.3479 | 1.87x |
+| fill | 0.0620 | 0.0509 | -18% | 0.3310 | 0.3311 | 1.58x |
+| arrays | 0.0697 | 0.0722 | +4% | 0.2555 | 0.2554 | 2.41x |
+| vectors | 0.0925 | 0.0718 | -22% | 0.1361 | 0.1431 | 2.47x |
+| sums | 0.0415 | 0.0280 | -33% | 0.0843 | 0.0844 | 1.47x |
+
+A second run of the same table at a load of 40 to 80 was too rough to read and is not
+kept. By instructions the kernels do not agree with the clock: over 2,000 steps
+`integrate` retires 3.5% fewer a step (817,956 to 789,559), `bounds` 6.5% more
+(1,394,072 to 1,484,006) and `fill` 22% more (525,691 to 639,857). A copy is few
+instructions a byte and much time; the pass that reads a written column for a
+not-a-number, and the columns a heap module keeps before its step, are the other way
+round. `arrays` is the one kernel no faster by the clock: its statics area is 400 KB of
+arrays written anew each step, taken back page by page.
+
+Vigil, instructions a step over steps 300 to 3,700 of its recording as played (seven
+processes a build, in turn): **181,984 to 182,611 under Fusion** (spread 2 to 3%: no
+change), and 202,265 to 205,418 under .NET ahead of time (+1.6%). Vigil lends one small
+part, so the copies were 17,000 of its instructions, and what replaced them (the marks,
+the pass for a not-a-number, the columns kept before each step because its module has a
+heap, the statics area taken back) costs about the same; the rest of its step is calls
+of the engine, which read and write the world through rows of bytes now. That is the
++1.6% under .NET, and it is the cost of the arena to a game in C#: looked for in the
+samples and not found in any one function.
+
+Games that never use Fusion, instructions a step as played (`frost bench`, steps 60 to
+300, the builds in turn): `stress/sprites` 5,307,219 to 5,249,214, `stress/bodies`
+34,536,278 to 34,382,845, `stress/scripted` 59,066,453 to 59,499,330 (+0.7%, spread
+0.15%). The journal of writes became a ring in a plain list on the way (a `VecDeque`'s
+push was 8% of `sprites` once the rest was level), which is why two are under.
+
+**Held.** Every recording replays: 283 games under `frost test fixtures demos stress
+docs/examples`, the 32 in C# (Vigil `f17753dfd5475a42`), and no checksum, picture or
+budget was written. The oracle (`session::fusion`) holds Fusion to .NET at every step.
+New tests: the arena against plain lists through 6,000 seeded changes
+(`world/store.rs`), a head and a hold (`arena.rs`, `world/memory.rs`), a step that
+writes a row where it is, sets the same field through the engine and makes a thing each
+step while the part outgrows its block twice, and a step that writes a row and then
+fills the heap, so that it runs again (`tests/fusion_native.rs`).
+
+**Not done.** .NET's host still lends a truth column as a copy of bytes (`lent.rs`),
+which the arena makes needless. The pass for a not-a-number reads every written column
+whole; the C could say whether it made one. A module with a heap could keep its columns
+only once its heap is nearly full.
+
 ## As a scene starts
 
 Since 8 Dec 2026 a script Fusion compiles may have an `OnScene(string scene)` or
@@ -3403,9 +3674,10 @@ what is heard, after each of its 180 steps, and its 181 kept checksums.
 ## The door
 
 One C function is the whole surface between the player and the game's code
-(`crates/frost_script/src/fusion/door.c`, ABI version 5; 1 until the step's arena came, 2
-until the game's code could ask the engine, 3 until the module counted its own calls, 4
-until a loop's chunks could run on threads):
+(`crates/frost_script/src/fusion/door.c`, ABI version 9, which `door.c` says what each
+version added to: 1 until the step's arena came, 2 until the game's code could ask the
+engine, 3 until the module counted its own calls, 4 until a loop's chunks could run on
+threads, 8 until a `World.Find`'s and an input's answer was lent with the ring):
 
 ```c
 int32_t frost_fusion_door(uint8_t* base, uint64_t size, uint32_t at, const struct frost_fusion_host* host);
@@ -4772,6 +5044,183 @@ code or text of Unity's is in this project, and none was read (DISCIPLINE, secti
 
 ## What was measured
 
+### Against C and Burst (21 Dec 2026)
+
+The eleven kernels were measured against Unity's Burst as well as against C, each written
+once more as a Burst job, by `benches/fusion/burst` (its README is the method and the
+clean-room rule: our own C# against the public API, nothing of Unity's read). The base is
+the release, 0.5.1. Instructions retired a step, the step alone, 200 plays of the twelve
+steps, medians of three interleaved rounds at a load of 34; Burst's are its Default
+(Unity 6000.7.0f1, Burst 2.0.0, safety checks off), **measured on 0.5.1's day and not
+since**:
+
+| kernel | C, clang -O3 | Fusion, 0.5.1 | Fusion / C | Burst, on 0.5.1's day | Burst / C |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| integrate | 250,182 | 354,339 | 1.42 | 299,790 | 1.20 |
+| bounds | 675,250 | 754,367 | 1.12 | 749,787 | 1.11 |
+| branchy | 2,000,183 | 1,037,581 | 0.52 | 2,299,020 | 1.15 |
+| nested | 1,270,426 | 1,788,828 | 1.41 | 1,490,206 | 1.17 |
+| table | 1,511,504 | 3,027,448 | 2.00 | 1,286,902 | 0.85 |
+| text | 24,115 | 30,963 | 1.28 | 30,879 | 1.28 |
+| maths | 1,787,013 | 2,435,270 | 1.36 | 2,239,784 | 1.25 |
+| fill | 131,327 | 170,009 | 1.29 | 262,119 | 2.00 |
+| arrays | 153,854 | 196,374 | 1.28 | 462,745 | 3.01 |
+| vectors | 675,138 | 775,165 | 1.15 | 649,780 | 0.96 |
+| sums | 231,459 | 250,194 | 1.08 | 149,765 | 0.65 |
+
+What follows is what was done about it, a change a part.
+
+#### The dictionary: 2.00 to 1.27 times C
+
+`table` was the furthest behind: some 50 instructions for a lookup where the C has 25. Read
+from its machine code, none of it was hashing or probing twice. It was what the step did
+not know: the dictionary's arrays and their length were fields of a struct in locals,
+which no proof looks into, and the loop that fills the table is the loop that makes it
+larger, so whatever was known of the arrays was let go of at its top. So every bucket and
+every entry read its array's length from memory, compared, and was checked again by the C.
+Four things, each small:
+
+- **A dictionary that never leaves its method is plain locals** (`fusion/scalars.rs`): a
+  field of an object that does not escape was a field of a struct local; it is a local of
+  its own, `d.buckets`, so everything `emit/sure.rs` knows of a local it knows of it.
+- **Sized arrays** (`emit/sized.rs`). Over a whole method: an array's local is *sized by*
+  a local `n` when every statement that names or writes the array gives it `new T[n]`
+  (that `n`) or none, and every statement that names or writes `n` is followed at once,
+  in the same block, by statements that give each such array `new T[n]` or none again,
+  and by nothing else until they have. Neither is a parameter, a loop's counter or a
+  `foreach`'s element, and the method has no `try`. A local is written by statements
+  alone (no `ref` is to a local), so wherever a statement begins such an array is none or
+  exactly `n` long, and in machine code's module its last byte was read by a checked read
+  when it was made. Those two facts are then known from the method's first line and never
+  let go of, through any loop; whether the array is none is still asked where it is used.
+  `FusedDictionary` keeps its slots' count in a field `size`, written only right before
+  both arrays are made again, so its `buckets` and `entries` are sized by it.
+- **What a walk's own test says.** In the body of `while ((uint)at < (uint)slots.Length)`
+  the index is below the length: the dictionary's chain now ends as .NET's does, at an
+  index that is no slot, so the loop's test is the index's compare and there is no second.
+  A local named with `x % n` is below `n`; a local named with another array's local is
+  known as that one is; `a.Length` of an array known to be `n` long is `n`, not a read;
+  and a `ref` to an element inside an array read whole is covered for all it refers to.
+- **The library** (`dotnet/lib/FusedDictionary.cs`): `Find`, `Insert` and `Resize` take the
+  arrays into locals once and work out a bucket from the local's length.
+
+The order of the entries, the free list, what is kept from step to step (`kept.rs`: the
+count, the free list and the slots, not `size`) and every stop are as they were, and the
+oracle's trees were made again by the walk. No check is dropped: an index is still
+compared (with the local, once), and an access the C no longer checks lies inside an array
+whose end a checked read reached.
+
+| instructions a step | C | Fusion before | Fusion after | after / C |
+| --- | ---: | ---: | ---: | ---: |
+| table | 1,511,528 | 3,027,448 | 1,923,694 | 1.27 |
+
+(One round of 200 plays at a load of 70; a count does not move with the load.) What is
+left over the C, which is the same table (a prime count of slots, a division for the
+bucket): the tests for a table not made yet and for a remainder by zero at each lookup,
+the entry's stored hash compared before its key where the C compares the key alone, and
+the arrays made larger through the arena's checked allocation.
+
+#### The loop's shape: counted down, one pointer a column
+
+A four-row loop cost ten instructions a vector in `sums` where six do it, and fourteen in
+`integrate` where twelve do. Read from the machine code, the four over were the loop
+itself: each turn built every address again from a 32-bit counter (`ubfiz`), added to the
+counter and compared it. An earlier try (15 Dec, below: "measured with one counter and
+with each sum known not to wrap, 10 instructions a vector either way") gave the C compiler
+one 32-bit counter and stopped there. What it needs is a counter it can see does not wrap, and WebAssembly's
+32-bit one, as wasm2c writes it, is unsigned and may: tried by hand on the kept C, a
+count-down alone, an unsigned test and a test against a known limit each left the ten;
+an index that is a 64-bit number in the C gave the six. So, in machine code's module
+(`emit/wide/down.rs`):
+
+- **The turns are counted once and counted down.** Before the loop, in 64 bits where
+  nothing wraps: `(last - i)` rounded up to whole turns, exactly as many as `i < last`
+  would have passed, since the body writes neither. A turn takes one off and goes round
+  while any is left.
+- **The counter has a twin in 64 bits**, as much as the counter when the loop starts and
+  going up with it, and a row's address is the column's address plus four times the twin,
+  summed in 64 bits by the module itself. `csharp/scaled.rs` hands the C compiler that sum
+  as the address of a covered access.
+- **A loop written by hand with vectors** (`for (; i + 4 <= rows; i += 4)`) keeps its own
+  test and is counted down inside it: when the test passes, the turns it will go on
+  passing are counted (`(rows - k - i) / s + 1`, in 64 bits), an inner loop does them,
+  and the test as written is asked again and fails. One turn where the count is not
+  above zero, so it is the loop as written for every `i` and `rows` there are.
+
+**The bound is still checked, once, before the loop, and it is what proves the sum.**
+Nothing about a check changed: `reach` reads, with wasm2c's own check, the last byte the
+loop touches from each address it goes up from, the address plus four bytes for every row
+below `last`, summed in 64 bits, and stops the step if that is past the memory or past an
+address at all. The memory is one stretch shorter than 4 GiB. The twin is a row from the
+loop's first, which is zero or more, to below `last`. So the column's address plus four
+times the twin is below the end that read reached: the 64-bit sum has no high half, it is
+the very address the 32-bit sum was, and it lies inside the memory. The oracle's C keeps
+every check and also holds each such sum to having no high half; it ran every fixture.
+The same operations run on the same numbers in the same order: no sum is split, no
+multiply and add fused, and the outputs are the tapes' bits.
+
+Proving that showed a hole in the loop written by hand, closed here: its proof took any
+step and any start not below zero, and `i += 2147483647` makes the test's sum wrap below
+zero, pass, and read a row far outside the memory with no check. A step is now at most 64
+rows and the start a written number up to 2^30; with `rows` under 2^30 (the read before
+the loop found four bytes a row) nothing in the test can wrap (`sure.rs`, `strided`).
+
+| instructions a step | C | Fusion, 0.5.1 | after the dictionary | after the loop's shape | / C |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| integrate | 250,222 | 354,339 | 354,339 | 304,543 | 1.22 |
+| bounds | 675,173 | 754,367 | 754,367 | 704,605 | 1.04 |
+| branchy | 2,000,236 | 1,037,581 | 1,037,581 | 1,012,769 | 0.51 |
+| nested | 1,270,502 | 1,788,828 | 1,788,828 | 1,640,669 | 1.29 |
+| table | 1,511,527 | 3,027,448 | 1,923,694 | 1,923,883 | 1.27 |
+| text | 24,101 | 30,963 | 30,963 | 30,990 | 1.29 |
+| maths | 1,787,015 | 2,435,270 | 2,435,270 | 2,435,333 | 1.36 |
+| fill | 131,327 | 170,009 | 170,009 | 137,185 | 1.04 |
+| arrays | 153,904 | 196,374 | 196,374 | 185,122 | 1.20 |
+| vectors | 675,141 | 775,165 | 775,165 | 675,320 | 1.00 |
+| sums | 231,392 | 250,194 | 250,194 | 150,233 | 0.65 |
+
+(One round of 200 plays, all eleven, at a load of 13 to 25. "After the dictionary" was
+measured for `table` alone; the others' code did not change in it.) `sums` is at Burst's
+count of 0.5.1's day (149,765) and `integrate` within 2% of it (299,790); `fill`,
+`vectors` and `bounds` are at the C. The page's module is byte for byte what it was: a
+browser's engine checks every access itself and makes its own loop.
+
+#### Two vectors a turn
+
+`nested` counts into a whole number, eight rows a turn in Burst's code (the study's
+listing of our kernel) and four in ours. A turn that only holds values, adds whole numbers up and writes its own
+rows now does two vectors (`turning` in `emit/wide/write.rs`): the second vector's steps
+after the first's, each as a turn of its own would have done them. So every operation is
+done on the same numbers in the same order, and only the counting between the two is
+gone; a whole-number sum is still one sum, added to twice. **A turn that adds floats up
+is never one of these** (its rows are added one after the other into one sum, and stay
+so), nor one that looks rows up, has an `if`'s arm or calls a routine. A loop that only
+writes keeps its sixteen rows a turn. Machine code's module alone.
+
+| instructions a step | C | Fusion, 0.5.1 | after the loop's shape | two vectors a turn | / C | Burst, 0.5.1's day / C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| integrate | 250,196 | 354,339 | 304,543 | 279,843 | 1.12 | 1.20 |
+| bounds | 675,172 | 754,367 | 704,605 | 679,925 | 1.01 | 1.11 |
+| branchy | 2,000,189 | 1,037,581 | 1,012,769 | 1,012,785 | 0.51 | 1.15 |
+| nested | 1,270,441 | 1,788,828 | 1,640,669 | 1,496,270 | 1.18 | 1.17 |
+| table | 1,511,546 | 3,027,448 | 1,923,883 | 1,923,888 | 1.27 | 0.85 |
+| text | 24,051 | 30,963 | 30,990 | 30,967 | 1.29 | 1.28 |
+| maths | 1,786,986 | 2,435,270 | 2,435,333 | 2,435,327 | 1.36 | 1.25 |
+| fill | 131,352 | 170,009 | 137,185 | 137,247 | 1.04 | 2.00 |
+| arrays | 153,857 | 196,374 | 185,122 | 185,222 | 1.20 | 3.01 |
+| vectors | 675,223 | 775,165 | 675,320 | 675,280 | 1.00 | 0.96 |
+| sums | 231,471 | 250,194 | 150,232 | 150,232 | 0.65 | 0.65 |
+
+(One round of 200 plays, all eleven, at a load of 16 to 22.) Against Burst's counts of
+0.5.1's day Fusion is now ahead on `integrate`, `bounds`, `branchy`, `fill` and `arrays`,
+level on `sums`, `nested` and `text`, and behind on `table` (1.27 against 0.85: the job
+counts into Unity's own native hash map, another table than .NET's, which the C and ours
+are), `maths` (the sine and cosine, not in this work) and `vectors` (1.00 against
+0.96). Burst was not measured again: these are its numbers from the study.
+
+What is left in `nested` over the C was not read from the machine code this time; the
+outer loop's rows go one at a time in both.
+
 ### Kernels against C, and real games against .NET: the one method (15 Dec 2026)
 
 Every number here is **instructions retired**, never a time: a time on this machine is a
@@ -5572,19 +6021,20 @@ must say nothing was built, and must play to its recorded checksum.
 
 1. **The default.** A game Fusion compiles whole is Fusion's when asked; making it the
    default is `BY_DEFAULT`, once the open world's speed is measured beside its size.
-   A mixed game's marked scripts are Fusion's only when asked. More speed than the copies
-   give, if a game needs it, is a reserved region ("Columns in place: measured, and not
-   taken").
+   A mixed game's marked scripts are Fusion's only when asked. The columns are lent in
+   place since 21 Dec 2026 ("A step runs over the world's own memory").
 2. **Mixed games on a phone, and run in a browser.** A desktop export compiles a mixed
    game two ways ("Which games", "Mixed games"). A phone's is .NET's whole (two libraries
    in an app are built and signed two ways, not tried). The web's is written, asked for
    with `FROST_CSHARP_WEB=mixed`, and was not run in a browser ("Which games"). Per method is not planned ("Mixed
    games").
 3. **What a call costs, and what is not asked yet.** Natively a call goes through the
-   door's callback and copies the step's written columns back when it reads the world;
+   door's callback, with the world (nothing is copied back for it since 21 Dec 2026);
    calls answered as direct C calls with typed handles, and link-time optimisation across
-   them (the spike: 60 million calls from 46 ms to 31 ms), are not done, and no call was
-   timed. Not Fusion's yet: calls that give a list back, `Events.Read`, `Save`, `Net`, the rest of `Ui` and of `Physics`, and `Sound.Loop`. A tape
+   them (the spike: 60 million calls from 46 ms to 31 ms), are not done. What each call
+   costs the host is counted ("What each call costs the host, counted, and made cheaper",
+   21 Dec 2026): a call that crosses is 900 to 1,300 instructions there; the step's changes
+   handed over and done after it are as much again as all its calls, on both routes. Not Fusion's yet: calls that give a list back, `Events.Read`, `Save`, `Net`, the rest of `Ui` and of `Physics`, and `Sound.Loop`. A tape
    (`FROST_FUSION_TAPE`) does not keep the engine's answers, so the replay through another
    processor's library is no proof of a step that asks: the x86_64 gate holds only steps
    that ask nothing.

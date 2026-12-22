@@ -1,0 +1,61 @@
+# A person and a dog side by side, facing +x, start on the flat, climb a 14 degree ramp,
+# cross the top and go down an 18 degree one, seen from the side by a camera drive.luau
+# keeps beside them.
+
+[camera]
+Transform = { x = -12.75, y = 2.2, z = 7, turn = { x = -10 } }
+Camera = { fov = 36 }
+
+[sky]
+Sky = { time = 15.0, turn = -30 }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.3 }
+
+[sun]
+Transform = { turn = { y = -50, x = -35 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 14 }
+
+[field]
+Transform = { z = 0 }
+Ground = { file = "art/slopes.ground.toml" }
+
+[strider]
+Transform = { x = -14.5, y = 0.6, z = -1.0, turn = { y = 90 } }
+Mesh = { file = "art/strider.gltf" }
+Pose = {}
+Gait = {}
+Acts = { name = "strider" }
+Slide = {}
+
+[strider_foot_l]
+Foot = { of = "strider", joint = "foot_l", contact = 0.035 }
+Parent = { of = "strider" }
+
+[strider_foot_r]
+Foot = { of = "strider", joint = "foot_r", contact = 0.035 }
+Parent = { of = "strider" }
+
+[hound]
+Transform = { x = -11, y = 0.6, z = 1.0, turn = { y = 90 } }
+Mesh = { file = "art/hound.gltf" }
+Pose = {}
+Gait = {}
+Acts = { name = "hound" }
+Slide = {}
+
+[hound_foot_bl]
+Foot = { of = "hound", joint = "foot_bl", contact = 0.035, drop = 0.15 }
+Parent = { of = "hound" }
+
+[hound_foot_br]
+Foot = { of = "hound", joint = "foot_br", contact = 0.035, drop = 0.15 }
+Parent = { of = "hound" }
+
+[hound_foot_fl]
+Foot = { of = "hound", joint = "foot_fl", contact = 0.035, drop = 0.15 }
+Parent = { of = "hound" }
+
+[hound_foot_fr]
+Foot = { of = "hound", joint = "foot_fr", contact = 0.035, drop = 0.15 }
+Parent = { of = "hound" }

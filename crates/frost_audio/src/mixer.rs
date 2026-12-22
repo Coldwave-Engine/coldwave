@@ -221,8 +221,13 @@ pub(crate) struct Mixer {
     /// The device's moments a second, and samples a moment.
     rate: u32,
     pub(crate) channels: usize,
-    /// What holds the sum under the game's limit, for a game that has one.
+    /// What holds the sum under the game's limit, for a game that has one, and that limit.
     limiter: Option<Limiter>,
+    limit: f32,
+    /// Where a playing device's mixer is handed new sounds, and the number of the last
+    /// it took.
+    handoff: Option<Arc<handoff::Handoff>>,
+    taken: u64,
     /// How loud the sum has been: as it was heard, so under a limit, after it.
     pub(crate) loud: Loud,
 }
@@ -241,17 +246,17 @@ pub(crate) struct Loud {
 
 impl Mixer {
     pub(crate) fn new(orders: Arc<Orders>, table: Arc<[Data]>, rate: u32, channels: usize) -> Self {
-        let voices = Vec::with_capacity(ROOM);
+        let fresh = Fresh::new(table, 0.0, rate);
         Self {
             orders,
             #[cfg(feature = "ogg")]
-            streams: table.iter().map(|data| data.file.clone().and_then(Stream::open)).collect(),
+            streams: fresh.streams,
             #[cfg(feature = "ogg")]
             tail: vec![0.0; TAIL * 2],
             #[cfg(feature = "ogg")]
-            cross_streams: table.iter().map(|data| data.file.clone().and_then(Stream::open)).collect(),
-            table,
-            voices,
+            cross_streams: fresh.cross_streams,
+            table: fresh.table,
+            voices: Vec::with_capacity(ROOM),
             loops: Vec::with_capacity(32),
             cross: None,
             incoming: None,
@@ -271,6 +276,9 @@ impl Mixer {
             rate,
             channels,
             limiter: None,
+            limit: 0.0,
+            handoff: None,
+            taken: 0,
             loud: Loud::default(),
         }
     }
@@ -279,6 +287,7 @@ impl Mixer {
     /// as it is for 0. Its room is made here, before the device asks for anything.
     pub(crate) fn limited(mut self, limit: f32) -> Self {
         self.limiter = (limit > 0.0).then(|| Limiter::new(limit, self.rate));
+        self.limit = limit;
         self
     }
 
@@ -368,7 +377,11 @@ impl Mixer {
     /// Fills `out` with the next samples, each from -1 to 1: the channels of each moment
     /// side by side. Whatever sums to more than the range is held at its edge.
     pub(crate) fn fill(&mut self, out: &mut [f32]) {
-        while let Some(order) = self.orders.take() {
+        // New sounds come before the orders given after them, which wait while they cannot:
+        // a table is looked for after an order is seen, so one given before it is taken first.
+        self.take_fresh();
+        while self.orders.waiting() && self.take_fresh() {
+            let Some(order) = self.orders.take() else { break };
             match order {
                 Order::Loop(id, clip, state) => self.start_loop(id, clip, state),
                 Order::SetLoop(id, set) => self.set_loop(id, set),
@@ -546,9 +559,13 @@ impl Mixer {
     }
 }
 
+mod handoff;
 mod limit;
 mod loops;
 
+pub(crate) use handoff::Fresh;
+#[cfg(feature = "device")]
+pub(crate) use handoff::Handoff;
 use limit::Limiter;
 use loops::Low;
 

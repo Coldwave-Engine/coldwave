@@ -101,7 +101,7 @@ pub(crate) fn warnings(world: &World, file: &std::path::Path) -> Vec<(std::path:
         let layers = world.column_i32(component, "layer").unwrap_or_default();
         for (row, entity) in world.entities(component).enumerate() {
             if screen.and_then(|screen| world.row(entity, screen)).is_none() {
-                let layer = layers.get(row).copied().unwrap_or(0);
+                let layer = layers.get(row).unwrap_or(0);
                 drawn.push(layer);
                 if under_mask(world, entity) {
                     masked.push((entity, layer));
@@ -113,7 +113,7 @@ pub(crate) fn warnings(world: &World, file: &std::path::Path) -> Vec<(std::path:
     let mut ambient = Vec::new();
     for (row, entity) in world.entities(light).enumerate() {
         let who = world.name_of(entity).map_or_else(|| "a light".to_owned(), |name| format!("`{name}`"));
-        let (from, to) = (froms[row], tos[row]);
+        let (from, to) = (froms.at(row), tos.at(row));
         let layers = if (from, to) == (i32::MIN, i32::MAX) {
             "every layer".to_owned()
         } else {
@@ -135,7 +135,7 @@ pub(crate) fn warnings(world: &World, file: &std::path::Path) -> Vec<(std::path:
     let lit: Vec<i32> = drawn
         .iter()
         .copied()
-        .filter(|layer| froms.iter().zip(tos).any(|(from, to)| (*from..=*to).contains(layer)))
+        .filter(|layer| froms.iter().zip(tos).any(|(from, to)| (from..=to).contains(layer)))
         .collect();
     if let Some(dark) = lit.iter().find(|layer| !ambient.iter().any(|(from, to)| (from..=to).contains(layer)))
     {

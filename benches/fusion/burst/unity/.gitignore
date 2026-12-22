@@ -1,0 +1,16 @@
+# Unity's own: made when the project is opened or built, never kept here.
+/Library/
+/Temp/
+/Logs/
+/Builds/
+/UserSettings/
+/ProjectSettings/
+/obj/
+/Packages/packages-lock.json
+*.meta
+*.slnx
+*.csproj
+# Written by `bench jobs` from the kernels' list.
+/Assets/Bench/Jobs.cs
+/Assets/Bench.unity
+/.vscode/

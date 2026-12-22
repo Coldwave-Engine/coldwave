@@ -1,0 +1,184 @@
+use super::*;
+
+/// The meadow fixture's art folder.
+fn art() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/meadow/art")
+}
+
+fn beside(name: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(art().join(name)).map_err(|error| format!("{name}: {error}"))
+}
+
+fn cooked(source: &str) -> Result<Scatter, String> {
+    Scatter::from_bytes(&cook(source.as_bytes(), &beside)?)
+}
+
+#[test]
+fn the_meadow_s_scatter_is_the_same_bytes_every_time_and_reads_back_as_it_was_written() {
+    let source = std::fs::read(art().join("meadow.scatter.toml")).unwrap();
+    let bytes = cook(&source, &beside).unwrap();
+    assert_eq!(cook(&source, &beside).unwrap(), bytes);
+    let scatter = Scatter::from_bytes(&bytes).unwrap();
+    assert_eq!(scatter.to_bytes(), bytes);
+    assert_eq!(scatter.kinds.len(), 8);
+    // The table's hash, so the same file gives the same places on every machine and route.
+    let counts: Vec<(usize, [u32; 4])> =
+        scatter.kinds.iter().map(|kind| (kind.placed.len(), kind.dropped)).collect();
+    assert_eq!(
+        crate::sha256::sha256(&bytes)[..23],
+        *"sha256:373576d88306e7a8",
+        "{} places: {counts:?}",
+        scatter.count()
+    );
+}
+
+#[test]
+fn a_place_stands_only_where_its_kind_s_rules_let_it_and_every_drop_is_counted() {
+    let file = |kind: &str| format!("ground = \"hills.ground.toml\"\nseed = 3\ncell = 8\nkinds = [{kind}]\n");
+    let all = cooked(&file("{ model = \"a.glb\", density = 4 }")).unwrap();
+    let flat = cooked(&file("{ model = \"a.glb\", density = 4, slope = [0, 10] }")).unwrap();
+    let low = cooked(&file("{ model = \"a.glb\", density = 4, height = [0, 3] }")).unwrap();
+    let rock =
+        cooked(&file("{ model = \"a.glb\", density = 4, layers = [\"rock.png\"], least = 0.5 }")).unwrap();
+    let ground = crate::Ground::from_bytes(
+        &crate::ground::cook(&beside("hills.ground.toml").unwrap(), &beside, 4).unwrap(),
+    )
+    .unwrap();
+    let wanted = all.kinds[0].placed.len() + all.kinds[0].dropped.iter().sum::<u32>() as usize;
+    for (scatter, reason) in [(&flat, 1), (&low, 2), (&rock, 3)] {
+        let kind = &scatter.kinds[0];
+        assert!(kind.dropped[reason] > 0 && !kind.placed.is_empty(), "{:?}", kind.dropped);
+        // The same draws: every place either stands or is counted where it was dropped.
+        assert_eq!(kind.placed.len() + kind.dropped.iter().sum::<u32>() as usize, wanted);
+    }
+    for place in &flat.kinds[0].placed {
+        let (_, normal) = ground.at(place.at[0], place.at[2]).unwrap();
+        assert!(normal[1] >= sin_cos(10f64.to_radians()).1 as f32 - 1e-6);
+    }
+    for place in &low.kinds[0].placed {
+        assert!(ground.at(place.at[0], place.at[2]).unwrap().0 <= 3.0);
+    }
+    let rock_layer = 3;
+    for place in &rock.kinds[0].placed {
+        let height = ground.at(place.at[0], place.at[2]).unwrap().0;
+        assert!(ground.weights(place.at[0], place.at[2], height)[rock_layer] >= 0.5);
+    }
+}
+
+#[test]
+fn a_place_is_sunk_by_its_size_and_leans_toward_the_slope_by_its_tilt() {
+    let file = |extra: &str| {
+        let kind = format!("model = \"a.glb\", density = 2, scale = [2, 2], tall = [1.5, 1.5]{extra}");
+        format!("ground = \"hills.ground.toml\"\nkinds = [{{ {kind} }}]\n")
+    };
+    let upright = cooked(&file("")).unwrap();
+    let sunk = cooked(&file(", sink = 0.1")).unwrap();
+    let leaning = cooked(&file(", tilt = 1")).unwrap();
+    let ground = crate::Ground::from_bytes(
+        &crate::ground::cook(&beside("hills.ground.toml").unwrap(), &beside, 4).unwrap(),
+    )
+    .unwrap();
+    for ((a, b), c) in upright.kinds[0].placed.iter().zip(&sunk.kinds[0].placed).zip(&leaning.kinds[0].placed)
+    {
+        assert_eq!(a.scale, [2.0, 3.0, 2.0]);
+        assert!((a.at[1] - b.at[1] - 0.3).abs() < 1e-4, "sunk 0.1 times 2 times 1.5");
+        // Turned about up alone, and leaning: its up is the ground's normal.
+        assert!(a.turn[0].abs() < 1e-6 && a.turn[2].abs() < 1e-6);
+        let [x, y, z, w] = c.turn;
+        let up = [2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)];
+        let (_, normal) = ground.at(c.at[0], c.at[2]).unwrap();
+        for axis in 0..3 {
+            assert!((up[axis] - normal[axis]).abs() < 1e-4, "{up:?} {normal:?}");
+        }
+    }
+}
+
+#[test]
+fn the_angles_are_worked_out_alike_everywhere_and_close_to_the_machine_s() {
+    for step in -720..=720 {
+        let x = f64::from(step) * 0.0137;
+        let (sine, cosine) = sin_cos(x);
+        assert!((sine - x.sin()).abs() < 1e-14 && (cosine - x.cos()).abs() < 1e-14, "{x}");
+    }
+}
+
+#[test]
+fn a_file_that_is_not_a_scatter_says_what_is_wrong_with_it() {
+    let refused = |text: &str| cooked(text).unwrap_err();
+    assert!(refused("seed = 1\n").contains("ground"));
+    assert!(refused("ground = \"hills.ground.toml\"\nwind = 1\nkinds = []\n").contains("`wind`"));
+    let layer =
+        refused("ground = \"hills.ground.toml\"\nkinds = [{ model = \"a.glb\", layers = [\"sand.png\"] }]\n");
+    assert!(layer.contains("grass.png"), "{layer}");
+    let range = refused("ground = \"hills.ground.toml\"\nkinds = [{ model = \"a.glb\", far = [50, 10] }]\n");
+    assert!(range.contains("`far`"), "{range}");
+    assert!(Scatter::from_bytes(b"VSCT").is_err());
+}
+
+#[test]
+fn a_kind_s_sway_is_kept_after_the_places_and_a_table_that_sways_nothing_is_as_it_was() {
+    let file = |sway: &str| {
+        format!(
+            "ground = \"hills.ground.toml\"\ncell = 8\nkinds = [{{ model = \"a.glb\", density = 1 }}, \
+             {{ model = \"b.glb\", density = 1{sway} }}]\n"
+        )
+    };
+    let still = cook(file("").as_bytes(), &beside).unwrap();
+    let swaying = cook(file(", sway = 0.5").as_bytes(), &beside).unwrap();
+    assert_eq!(swaying.len(), still.len() + 8, "a sway for each kind, after every place");
+    assert_eq!(swaying[..still.len()], still[..]);
+    let read = Scatter::from_bytes(&swaying).unwrap();
+    assert_eq!(read.kinds.iter().map(|kind| kind.sway).collect::<Vec<_>>(), [0.0, 0.5]);
+    assert_eq!(read.to_bytes(), swaying);
+    assert!(Scatter::from_bytes(&still).unwrap().kinds.iter().all(|kind| kind.sway == 0.0));
+    let wrong = cook(file(", sway = 9").as_bytes(), &beside).unwrap_err();
+    assert!(wrong.contains("sway"), "{wrong}");
+}
+
+/// A file that would place more than `MOST` is refused having placed one more, not all of
+/// them first: three kinds as dense as can be over the fields are 4.9 million places.
+#[test]
+fn a_scatter_past_its_most_stops_placing_and_is_refused() {
+    let kind = "{ model = \"a.glb\", density = 10000 }";
+    let source =
+        format!("ground = \"hills.ground.toml\"\nseed = 3\ncell = 8\nkinds = [{kind}, {kind}, {kind}]\n");
+    let refused = cooked(&source).unwrap_err();
+    assert!(refused.contains(&format!("places {}", MOST + 1)), "{refused}");
+}
+
+/// A kind with `places` stands where its file says, beside kinds placed by seed, whose
+/// places it does not move; a scatter of such kinds alone names no ground; and what a
+/// kind with places may not say is refused by its name.
+#[test]
+fn a_kind_with_places_stands_where_its_file_says_and_moves_no_seeded_place() {
+    let read = |name: &str| match name {
+        "pines.places" => Ok(b"40 1 40\n-3 2.5 -9  0 1 0 0  2\n".to_vec()),
+        other => beside(other),
+    };
+    let cooked = |text: &str| Scatter::from_bytes(&cook(text.as_bytes(), &read)?);
+    let seeded = "{ model = \"a.glb\", density = 2 }";
+    let placed = "{ model = \"pine.glb\", places = \"pines.places\", far = [80, 90], cast = false }";
+    let alone = cooked(&format!("ground = \"hills.ground.toml\"\ncell = 8\nkinds = [{seeded}]\n")).unwrap();
+    let both =
+        cooked(&format!("ground = \"hills.ground.toml\"\ncell = 8\nkinds = [{seeded}, {placed}]\n")).unwrap();
+    assert_eq!(both.kinds[0], alone.kinds[0], "the seeded kind is as it was");
+    let pines = &both.kinds[1];
+    assert_eq!((pines.far, pines.cast, pines.dropped), ([80.0, 90.0], false, [0; 4]));
+    // In cell order: the one at -z first.
+    assert_eq!(pines.placed.len(), 2);
+    assert_eq!((pines.placed[0].at, pines.placed[0].scale), ([-3.0, 2.5, -9.0], [2.0; 3]));
+    assert_eq!(pines.placed[1].at, [40.0, 1.0, 40.0]);
+    // No ground: the places are the whole of it.
+    let bare = cooked(&format!("cell = 8\nkinds = [{placed}]\n")).unwrap();
+    assert_eq!(bare.kinds[0], *pines);
+    assert_eq!(files(format!("cell = 8\nkinds = [{placed}]\n").as_bytes(), &read).unwrap(), ["pines.places"]);
+    assert_eq!(places_of(format!("kinds = [{placed}]\n").as_bytes()), ["pines.places"]);
+
+    let refused = |text: &str| cooked(text).unwrap_err();
+    let rules = refused("kinds = [{ model = \"a.glb\", places = \"pines.places\", density = 2 }]\n");
+    assert!(rules.contains("`density` beside `places`"), "{rules}");
+    let nowhere = refused("kinds = [{ model = \"a.glb\", density = 2 }]\n");
+    assert!(nowhere.contains("has no `places`") && nowhere.contains("ground"), "{nowhere}");
+    let line = refused("kinds = [{ model = \"a.glb\", places = \"hills.ground.toml\" }]\n");
+    assert!(line.starts_with("its places, hills.ground.toml: line "), "{line}");
+}

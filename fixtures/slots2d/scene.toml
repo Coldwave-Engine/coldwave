@@ -1,0 +1,22 @@
+# A body, an arm turned about the shoulder at its top, and a hand at the arm's end whose
+# picture and layer the clip chooses. y is up.
+
+[hero]
+Transform = { x = 80, y = 40 }
+Rect = { w = 16, h = 32, color = 0x5a8fd8 }
+Clip = { name = "grab" }
+
+["hero/arm"]
+Parent = { of = "hero" }
+Transform = { y = 12 }
+Rotation = {}
+
+["hero/arm_bar"]
+Parent = { of = "hero/arm" }
+Transform = { x = 16 }
+Rect = { w = 32, h = 4, color = 0xe8c070, layer = 1 }
+
+["hero/hand"]
+Parent = { of = "hero/arm" }
+Transform = { x = 36 }
+Sprite = { image = "art/hands.atlas.toml", frame = "open", w = 16, h = 16, layer = 2 }

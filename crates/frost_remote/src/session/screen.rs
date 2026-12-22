@@ -8,6 +8,8 @@ use super::*;
 use std::path::Path;
 
 mod between;
+#[cfg(all(feature = "protocol", feature = "render"))]
+mod moments;
 #[cfg(feature = "protocol")]
 mod shot;
 #[cfg(feature = "show")]
@@ -28,11 +30,14 @@ impl Session {
         false
     }
 
-    /// Whether the game has a flat mirror (`[render] mirror` in its project file, as read):
+    /// Whether the game has a flat mirror or screen-space reflections (`[render] mirror` or
+    /// `ssr` in its project file, as read):
     /// what gives its player the mirror's pass and reader (`frost export`).
     pub fn mirrors(&self) -> bool {
         #[cfg(feature = "mirror")]
-        return self.game.read_as.as_ref().is_some_and(|project| project.mirror.is_some());
+        return self.game.read_as.as_ref().is_some_and(|project| {
+            project.mirror.is_some() || project.render.as_ref().is_some_and(|graph| graph.raster.ssr)
+        });
         #[cfg(not(feature = "mirror"))]
         false
     }
@@ -515,20 +520,39 @@ impl Session {
         self.screen.as_mut().map(|screen| screen.gfx.pipelines_ready())
     }
 
-    /// Draws the world as it is now, off-screen, for a picture that is read back: as
-    /// [`Session::draw`] does, and again once the card has finished it when the frame was
-    /// the first draw of a pipeline with one of its things (`Gfx::drew_anew`), so the
-    /// picture is the settled one, the first a process draws as every one after it.
+    /// Draws the world as it is now, off-screen, for a picture that is read back: a still
+    /// ([`Session::still`]), so a game played to a step, put back to it, drawn on the way
+    /// or not, or read twice draws one picture there. It is drawn again, once the card has
+    /// finished it, when the frame was the first draw of a pipeline with one of its things
+    /// (`Gfx::drew_anew`), so the picture is the settled one, the first a process draws as
+    /// every one after it.
     fn draw_to_read(&mut self) -> Result<(), RemoteError> {
+        self.device()?;
+        self.still();
         self.draw()?;
-        let gfx = &self.screen.as_ref().expect("drawing opened the device").gfx;
+        let gfx = &mut self.screen.as_mut().expect("drawing opened the device").gfx;
         if gfx.drew_anew() {
-            gfx.settle();
+            gfx.still();
             // The picture counts once in its frame (`profile.frame`), as in its step's record.
             frost_profile::drawing_again();
             self.draw()?;
         }
         Ok(())
+    }
+
+    /// The next picture drawn is a still: the world's picture alone. What a frame keeps
+    /// for the next is not the world's: `taa`'s picture and the place it stands aside,
+    /// which screen-space reflections are traced in, move with the frames drawn, and live
+    /// light with the light of each. A still keeps nothing of the frames before
+    /// (`Gfx::still`) and starts live light from its bake again, traced for the world as
+    /// it is until it has settled (`Renderer::light_anew`). What a picture read back is,
+    /// and what a player shows of a step it holds. Nothing without a graphics device yet,
+    /// whose first frame keeps nothing.
+    pub fn still(&mut self) {
+        if let Some(screen) = &mut self.screen {
+            screen.gfx.still();
+        }
+        self.game.painter.still();
     }
 
     /// Draws the world as it is now, off-screen, for a picture to be read: a physical sky

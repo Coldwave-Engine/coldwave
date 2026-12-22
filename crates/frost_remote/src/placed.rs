@@ -23,7 +23,7 @@ pub(crate) fn warnings(world: &World, file: &Path) -> Vec<(PathBuf, String)> {
         let Some(at) = world.row(entity, transform) else { continue };
         let who = world.name_of(entity).map_or_else(|| "an entity".to_owned(), |name| format!("`{name}`"));
         let file_name = frost_platform::slashed(file);
-        if [qx[at], qy[at], qz[at], qw[at]] == [0.0; 4] {
+        if [qx.at(at), qy.at(at), qz.at(at), qw.at(at)] == [0.0; 4] {
             found.push((
                 file.to_owned(),
                 format!(
@@ -33,8 +33,10 @@ pub(crate) fn warnings(world: &World, file: &Path) -> Vec<(PathBuf, String)> {
         }
         // Where it is in the world: under a placed parent, where the parents put it.
         let place = match world.parent(entity) {
-            Some(_) => world.place(entity).map_or([xs[at], ys[at], zs[at]], |p| p.at.map(|n| n as f32)),
-            None => [xs[at], ys[at], zs[at]],
+            Some(_) => {
+                world.place(entity).map_or([xs.at(at), ys.at(at), zs.at(at)], |p| p.at.map(|n| n as f32))
+            }
+            None => [xs.at(at), ys.at(at), zs.at(at)],
         };
         let far = place.iter().map(|n| n.abs()).fold(0.0_f32, f32::max);
         if far > FAR {

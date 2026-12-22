@@ -13,7 +13,9 @@ struct GroundCorner {
 
 fn ground_corner(index: u32, height: f32, tile: vec4<f32>) -> GroundCorner {
     let step = u32(tile.z);
-    let width = 64u / step + 1u;
+    // A tile's own levels have a corner every 1, 2 or 4 columns of its 64; a wider square
+    // (2 by 2 tiles and up) as many corners as a tile's coarsest, further apart.
+    let width = 64u / min(step, 4u) + 1u;
     let last = u32(tile.w);
     var i = index % width;
     var j = index / width;
@@ -58,7 +60,7 @@ fn ground_vertex(
     let world = vertex(placed, numbers());
     let turned = turned_normal(row0.xyz, row1.xyz, row2.xyz, normal);
     let clip = view.clip * vec4<f32>(world, 1.0);
-    return Corner(clip, world, turned, unorm8(tint), corner.uv, own, vec4<f32>(0.0), vec4<f32>(-1.0, -1.0, 0.0, 1.0), vec4<f32>(0.0), corner.uv);
+    return Corner(clip, world, turned, unorm8(tint), corner.uv, own, vec4<f32>(0.0), vec4<f32>(-1.0, -1.0, 0.0, 1.0), vec4<f32>(0.0), corner.uv, world);
 }
 
 // A ground tile's corners where the sun's map has them.

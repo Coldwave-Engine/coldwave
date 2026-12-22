@@ -1,6 +1,8 @@
 //! Compact schema keys for a foreign caller. These contain no address and survive a
 //! scene change with the same schema. Malformed keys are refused before indexing.
 use super::{Column, ComponentId, Entity, World};
+use crate::column;
+use crate::schema::FieldType;
 
 impl World {
     /// A compact component key, valid while this world's schema is unchanged.
@@ -17,15 +19,7 @@ impl World {
         if index >= 1 << 13 {
             return None;
         }
-        let kind = match store.columns.get(index)? {
-            Column::F32(_) => 0,
-            Column::I32(_) => 1,
-            Column::F64(_) => 2,
-            Column::U32(_) => 3,
-            Column::Bool(_) => 4,
-            Column::Str(_) => 5,
-        };
-        Some(component | ((index as u32) << 16) | (kind << 29))
+        Some(component | ((index as u32) << 16) | (kind(store.columns.get(index)?) << 29))
     }
 
     /// The schema field named by a compact key, checked against its encoded kind.
@@ -48,11 +42,18 @@ impl World {
     /// Writes by a resolved field key, with the same tracking and change detection as
     /// `set`. False for a stale entity, malformed key, absent component or wrong type.
     pub fn set_at_key(&mut self, entity: Entity, key: u32, value: crate::Value) -> bool {
-        let Some((component, _)) = self.field_at_key(key) else {
-            return false;
-        };
-        let field = super::Handle { component, column: (key >> 16) & 0x1fff };
-        self.put(entity, field, &value)
+        let Some(component) = self.key_component(key) else { return false };
+        self.put(entity, super::Handle { component, column: (key >> 16) & 0x1fff }, &value)
+    }
+
+    /// The component of a key whose field is there with the kind it says: what
+    /// [`World::field_at_key`] checks, with one look at the column where the schema's
+    /// field is three.
+    #[inline]
+    pub fn key_component(&self, key: u32) -> Option<ComponentId> {
+        let store = self.stores.get((key & 0xffff) as usize)?;
+        let column = store.columns.get(((key >> 16) & 0x1fff) as usize)?;
+        (kind(column) == key >> 29).then_some(ComponentId(key & 0xffff))
     }
 
     /// Reads a numeric or boolean field directly, without a name lookup or `Value`.
@@ -63,19 +64,26 @@ impl World {
         }
         let store = self.stores.get((key & 0xffff) as usize)?;
         let row = store.row(entity.index)?;
-        let column = store.columns.get(((key >> 16) & 0x1fff) as usize)?;
-        match (key >> 29, column) {
-            (0, Column::F32(values)) => values.get(row).map(|&v| f64::from(v)),
-            (1, Column::I32(values)) => values.get(row).map(|&v| f64::from(v)),
-            (2, Column::F64(values)) => values.get(row).copied(),
-            (3, Column::U32(values)) => values.get(row).map(|&v| f64::from(v)),
-            (4, Column::Bool(values)) => values.get(row).map(|&v| f64::from(u8::from(v))),
-            _ => None,
-        }
+        let (kind, at) = store.start(((key >> 16) & 0x1fff) as usize)?;
+        // The key says the kind the script read the field as: another kind is no number.
+        let said = [FieldType::F32, FieldType::I32, FieldType::F64, FieldType::U32, FieldType::Bool];
+        (said.get((key >> 29) as usize) == Some(&kind)).then(|| column::number(kind, &self.arena, at, row))?
     }
 
     /// Whether a live entity has the component named by a compact schema key.
     pub fn has_key(&self, entity: Entity, key: u32) -> bool {
         self.is_alive(entity) && self.stores.get(key as usize).is_some_and(|s| s.row(entity.index).is_some())
+    }
+}
+
+/// The kind a key gives a column's type (`World::field_key`).
+fn kind(column: &Column) -> u32 {
+    match column.field_type() {
+        FieldType::F32 => 0,
+        FieldType::I32 => 1,
+        FieldType::F64 => 2,
+        FieldType::U32 => 3,
+        FieldType::Bool => 4,
+        FieldType::Str => 5,
     }
 }

@@ -42,7 +42,7 @@ fn a_game_in_csharp_plays_to_frost_run_s_checksums_in_the_iphone_simulator() {
     let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let embers = embers("ios");
     let simulator = Simulator::start();
-    held_in_the_simulator(&simulator, &embers, true);
+    held_in_the_simulator(&simulator, &embers, Look::Lit);
 }
 
 #[test]
@@ -56,7 +56,7 @@ fn a_game_in_csharp_plays_to_frost_run_s_checksums_on_android() {
     // The scripts' library is held to 16 KB pages as the player is (`store.rs`).
     android::store::play_takes(&embers, &["libfrost_player.so", "libvenscripts.so"], false);
     let _emulator = android::Emulator::start();
-    android::held_on_android(&embers, true);
+    android::held_on_android(&embers, Look::Lit);
 }
 
 /// The C# game Fusion has whole, whose `replay` holds its run's checksum at its end.

@@ -80,11 +80,26 @@
 //!   from memory is never trusted for it, as the read cannot stop a step the access would
 //!   not (the array was made whole in the memory, by the arena or the persistent heap).
 //!
+//! - **sized** (`sized.rs`): an array's local that is none or as long as a local `n`
+//!   wherever a statement begins, by every write of either in the whole method. For it
+//!   "as long as `n`" and, in machine code's module, "an array's whole" are known from the
+//!   method's start and never let go of: a loop that makes the table larger does not cost
+//!   the loop its proofs. Whether it is none is asked as of any array.
+//! - **another name**: a local named with another local's value is not none, as long and
+//!   reached whole as the other is known to be: the same address.
+//! - **a remainder by a length, kept**: a local named with `x % n` of unsigned numbers,
+//!   `n` a local or the length of an array known as long as one, is below it (a remainder
+//!   by zero stops the step).
+//! - **a walk's own test**: in the body of `while ((uint)i < (uint)a.Length)` (or `< n`),
+//!   `i` is below what it was compared with, until it is written: the test is the index's
+//!   compare, made once.
+//!
 //! The idea of proving an index from the loop's own bounds, and a reference from an
 //! earlier use, is NetWasm's (`Analysis/Arrays/ArrayBoundsCheckEliminationPlanner.cs`,
 //! `Analysis/NullChecks/`; its Community License: nothing of it is copied). There it is a
 //! proof over a graph of blocks; here the trees are still the C#'s own shape, so it is a
 //! walk in the order the code is written.
+use super::layout::size_align;
 use super::stmt::{inside, rebinds};
 use super::*;
 use crate::fusion::tree::Builtin;
@@ -204,9 +219,23 @@ pub(super) struct Sure {
     /// A local holding -1 or a whole number below a local's value: an element of an array
     /// whose every element is (`ranged.rs`).
     ranged: Vec<(String, String)>,
+    /// The method's arrays that are none or as long as a local wherever a statement begins
+    /// (`sized.rs`): what `long` and `whole` say of them is never let go of.
+    sized: Vec<(String, String)>,
 }
 
 impl Sure {
+    /// What is known as a method starts: its sized arrays (`sized.rs`), each as long as its
+    /// local and, where `whole` (machine code's module), read to its last byte when made.
+    pub(super) fn sized(family: Vec<(String, String)>, whole: bool) -> Sure {
+        let long: Vec<_> = family.iter().map(|(array, n)| (array.clone(), Long::Local(n.clone()))).collect();
+        Sure { whole: if whole { long.clone() } else { Vec::new() }, long, sized: family, ..Sure::default() }
+    }
+
+    fn is_sized(&self, array: &str, long: &Long) -> bool {
+        matches!(long, Long::Local(n) if self.sized.iter().any(|(a, m)| a == array && m == n))
+    }
+
     /// `name` holds -1 or a number below `n` (`ranged.rs`).
     pub(super) fn range(&mut self, name: &str, n: &str) {
         let fact = (name.to_owned(), n.to_owned());
@@ -223,11 +252,18 @@ impl Sure {
     /// Nothing is known of `name` any more: it is named or written here.
     pub(super) fn forget(&mut self, name: &str) {
         self.some.retain(|one| one != name);
-        self.long.retain(|(array, long)| array != name && *long != Long::Local(name.to_owned()));
+        let sized = std::mem::take(&mut self.sized);
+        let kept = |array: &String, long: &Long| matches!(long, Long::Local(n) if sized.iter().any(|(a, m)| a == array && m == n));
+        self.long.retain(|(array, long)| {
+            kept(array, long) || (array != name && *long != Long::Local(name.to_owned()))
+        });
         self.within.retain(|(counter, array)| counter != name && array != name);
         self.reached.retain(|reached| reached.of.names().all(|one| one != name));
         self.least.retain(|one| one != name);
-        self.whole.retain(|(array, long)| array != name && *long != Long::Local(name.to_owned()));
+        self.whole.retain(|(array, long)| {
+            kept(array, long) || (array != name && *long != Long::Local(name.to_owned()))
+        });
+        self.sized = sized;
         self.below.retain(|(index, long)| index != name && *long != Long::Local(name.to_owned()));
         self.ranged.retain(|(j, n)| j != name && n != name);
     }
@@ -572,16 +608,25 @@ impl<'a> Writer<'a> {
     }
 
     /// A loop written by hand `k` rows a turn (`Vector128`), before it is entered: the
-    /// counter and the part, where its condition is `i + k <= rows`, its only statement
-    /// after a turn `i += s`, nothing in its body (which has no loop) writes the counter,
-    /// and the counter is not below zero as it starts. Every turn then has rows `i` to
-    /// `i + k - 1` of the part: they are not compared with the rows again.
+    /// counter, the part, `k` and `s`, where its condition is `i + k <= rows`, its only
+    /// statement after a turn `i += s`, nothing in its body (which has no loop) writes the
+    /// counter, and the counter starts at a written number from 0 to 2^30. Every turn then
+    /// has rows `i` to `i + k - 1` of the part, which are not compared with the rows again.
+    ///
+    /// Nothing wraps: `k` and `s` are at most 64, and a turn that reads a row covered has
+    /// had the loop's read before it (`reach`) find four bytes for each of `rows` rows from
+    /// a column's address inside a memory shorter than 4 GiB, so `rows` is under 2^30. The
+    /// first test is then of numbers under 2^30 + 64, and each later one of an `i` at most
+    /// `s` past one that passed: `i + k <= rows` is true only where it is true of the whole
+    /// numbers, and then `i` is zero or more and its `k` rows are rows. (Before 21 Dec 2026
+    /// `s` was any number and the start any not below zero: `i += 2147483647` made the sum
+    /// wrap below zero, the test pass, and a covered read reach outside the memory.)
     pub(super) fn strided(
         &self,
         condition: Option<&Expr>,
         after: &[Stmt],
         body: &[Stmt],
-    ) -> Option<(String, String, u32)> {
+    ) -> Option<(String, String, u32, u32)> {
         let Some(Expr::Binary(Binary::Le, Scalar::I32, sum, bound)) = condition else { return None };
         let (Expr::Binary(Binary::Add, Scalar::I32, counter, k), Expr::Rows(part)) = (&**sum, &**bound)
         else {
@@ -593,8 +638,9 @@ impl<'a> Writer<'a> {
         else {
             return None;
         };
-        let stepped = matches!((&**again, &**step), (Expr::Local(again), Expr::Const(Scalar::I32, s))
-            if again == i && (*s as u32 as i32) >= 1);
+        let Expr::Const(Scalar::I32, s) = &**step else { return None };
+        let s = *s as u32;
+        let stepped = matches!(&**again, Expr::Local(again) if again == i) && (1..=64).contains(&s);
         let sound = self.passes.checks
             && self.reaches()
             && (1..=64).contains(&k)
@@ -604,7 +650,7 @@ impl<'a> Writer<'a> {
             && self.sure.least.contains(i)
             && !body.iter().any(|stmt| rebinds(stmt, i))
             && plain(body);
-        sound.then(|| (i.clone(), part.clone(), k))
+        sound.then(|| (i.clone(), part.clone(), k, s))
     }
 
     /// The element `of[at]` as a thing, if the locals that find it say which: an array's or
@@ -695,14 +741,29 @@ impl<'a> Writer<'a> {
     pub(super) fn named(&mut self, name: &str, of: &Type, value: Option<&Expr>) -> Result<(), String> {
         self.sure.forget(name);
         let (true, Some(value)) = (self.passes.checks, value) else { return Ok(()) };
-        if matches!(of, Type::Ref(_)) {
+        if let Type::Ref(to) = of {
+            // A reference to an element inside an array read to its last byte: all of what
+            // it refers to is covered, while it is that reference (its address is taken as
+            // it is named, so what the array or the index become after does not matter).
+            if let Expr::Ref(place) | Expr::Addr(place) = value {
+                if let Expr::Index(array, at) = &**place {
+                    if self.element_of(array, at).is_some_and(|element| self.whole_reached(&element)) {
+                        let end = size_align(self.module, to)?.0;
+                        self.sure.reached.push(Reached {
+                            of: Of::At(name.to_owned()),
+                            end,
+                            firsts: Vec::new(),
+                        });
+                    }
+                }
+            }
             return Ok(());
         }
         let made = match value {
             Expr::Lasting(made) => made,
             made => made,
         };
-        if matches!((of, made), (Type::Scalar(Scalar::I32), Expr::Const(Scalar::I32, bits)) if (*bits as u32 as i32) >= 0)
+        if matches!((of, made), (Type::Scalar(Scalar::I32), Expr::Const(Scalar::I32, bits)) if (*bits as u32) <= 1 << 30)
         {
             self.sure.least.push(name.to_owned());
         }
@@ -712,25 +773,114 @@ impl<'a> Writer<'a> {
         if let (Type::Array(_), Expr::Filled(_, values)) = (of, made) {
             self.sure.long.push((name.to_owned(), Long::Is(values.len() as u32)));
         }
-        if let (Type::Array(_), Expr::NewArray(_, length)) = (of, made) {
-            match &**length {
-                Expr::Const(Scalar::I32, bits) if (*bits as u32 as i32) >= 0 => {
-                    self.sure.long.push((name.to_owned(), Long::Is(*bits as u32)));
-                }
-                Expr::Local(count) if count != name && self.own(length).is_some() => {
-                    self.sure.long.push((name.to_owned(), Long::Local(count.clone())));
-                }
-                _ => {}
-            }
-            if let Some((_, long)) =
-                self.sure.long.last().filter(|(array, _)| array == name && self.reaches())
-            {
-                let long = long.clone();
-                self.read_whole(name, &long)?;
-            }
-        }
+        self.given(name, of, made)?;
         self.learn_ranged(name, made);
         Ok(())
+    }
+
+    /// The local `name` was just named with `value`, or written with it (what was known of
+    /// it already let go of): what the value says of it that is not about its being named.
+    pub(super) fn given(&mut self, name: &str, of: &Type, made: &Expr) -> Result<(), String> {
+        if !self.passes.checks {
+            return Ok(());
+        }
+        if let (Type::Array(_), Expr::NewArray(_, length)) = (of, made) {
+            self.made_long(name, length)?;
+        }
+        // Another name for what a local holds: known as that local is.
+        let array = matches!(of, Type::Array(_));
+        if let Some(other) = self.own(made).filter(|other| array && *other != name).map(str::to_owned) {
+            if self.sure.some.contains(&other) {
+                self.sure.some.push(name.to_owned());
+            }
+            for known in [&mut self.sure.long, &mut self.sure.whole] {
+                if let Some((_, long)) = known.iter().find(|(array, _)| *array == other).cloned() {
+                    if long != Long::Local(name.to_owned()) {
+                        known.push((name.to_owned(), long));
+                    }
+                }
+            }
+        }
+        if matches!(of, Type::Scalar(Scalar::I32 | Scalar::U32)) {
+            if let Some(long) = self.remainder_by(made) {
+                self.learn_below(&Expr::Local(name.to_owned()), &long);
+            }
+        }
+        Ok(())
+    }
+
+    /// The array's local `name` was just given `new T[length]`: it is as long as `length`,
+    /// a local or a written number, until either is named or written, and in machine
+    /// code's module its last byte is read ([`Writer::read_whole`]).
+    fn made_long(&mut self, name: &str, length: &Expr) -> Result<(), String> {
+        let long = match length {
+            Expr::Const(Scalar::I32, bits) if (*bits as u32 as i32) >= 0 => Long::Is(*bits as u32),
+            Expr::Local(count) if count != name && self.own(length).is_some() => Long::Local(count.clone()),
+            _ => return Ok(()),
+        };
+        if !self.sure.is_sized(name, &long) {
+            self.sure.long.push((name.to_owned(), long.clone()));
+        }
+        if self.reaches() {
+            self.read_whole(name, &long)?;
+        }
+        Ok(())
+    }
+
+    /// What a value just worked out is below, where it is an unsigned remainder by a
+    /// local of its own, or by the length of an array known to be as long as a local or a
+    /// number (through the casts between `int` and `uint`, and as what a folded method
+    /// gives). The remainder is the last thing worked out, so what it divided by is as it
+    /// is now; by zero it stops the step.
+    fn remainder_by(&self, value: &Expr) -> Option<Long> {
+        use Scalar::{I32, U32};
+        let mut value = value;
+        while let Expr::Conv(I32 | U32, I32 | U32, inner) | Expr::Block(_, Some(inner), _) = value {
+            value = inner;
+        }
+        let Expr::Binary(Binary::Rem, U32, _, by) = value else { return None };
+        let mut by = &**by;
+        while let Expr::Conv(I32 | U32, I32 | U32, inner) = by {
+            by = inner;
+        }
+        match by {
+            Expr::Length(of) => self.known_length(of),
+            Expr::Local(n) if self.passes.checks && self.own(by).is_some() => Some(Long::Local(n.clone())),
+            _ => None,
+        }
+    }
+
+    /// In the body of `while (i < n)` of unsigned numbers, after its test: the counter `i`
+    /// (a local of its own) is below what it was compared with. That is a local of its
+    /// own, or an array's length: then what the array is known to be as long as, or, of an
+    /// array's own local with nothing known, the array itself (`i` is inside it, and it is
+    /// not none: reading its length stopped the step otherwise; an array's length never
+    /// changes). The body's first write of `i` lets go of it.
+    pub(super) fn learn_walk(&mut self, condition: &Expr) {
+        use Scalar::{I32, U32};
+        let Expr::Binary(Binary::Lt, U32, at, to) = condition else { return };
+        let peel = |mut of: &'_ Expr| {
+            while let Expr::Conv(I32 | U32, I32 | U32, inner) = of {
+                of = inner;
+            }
+            of.clone()
+        };
+        let (at, to) = (peel(at), peel(to));
+        let (Some(index), true) = (self.own(&at).map(str::to_owned), self.passes.checks) else { return };
+        match &to {
+            Expr::Local(n) if self.own(&to).is_some() && *n != index => {
+                self.learn_below(&at, &Long::Local(n.clone()));
+            }
+            Expr::Length(of) if matches!(self.element(of), Ok((places::Gone::Array, _))) => {
+                if let Some(long) = self.known_length(of) {
+                    self.learn_below(&at, &long);
+                } else if let Some(array) = self.own(of).filter(|array| *array != index).map(str::to_owned) {
+                    self.learn_some(of);
+                    self.sure.within.push((index, array));
+                }
+            }
+            _ => {}
+        }
     }
 
     /// A loop is entered: what it names or writes anywhere is not known inside it, since
@@ -815,76 +965,5 @@ impl<'a> Writer<'a> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::fusion::passes::Passes;
-
-    /// The checks of a module of these trees, with these passes: of an index written and
-    /// proved, of none written and proved.
-    fn checks(source: &str, passes: Passes) -> [u32; 4] {
-        let module = crate::fusion::read::read(&crate::fusion::text::parse(source).unwrap()).unwrap();
-        // By the name a test outside the emitter counts by (`tests/fusion_oracle/speed.rs`).
-        use crate::fusion::emit::CHECKS as counted;
-        counted.with(|checks| checks.set([0; 5]));
-        emit(&module, &Options { vectors: true, exports: HashMap::new(), door: None, passes }).unwrap();
-        let all = counted.with(std::cell::Cell::get);
-        [all[0], all[1], all[2], all[3]]
-    }
-
-    #[test]
-    fn a_loop_s_own_bound_proves_its_index_and_a_write_of_the_array_or_the_bound_does_not() {
-        let looped = |before: &str, bound: &str, body: &str| {
-            format!(
-                "(fn f entry (params (value n i32) (value m i32)) (returns i32)
-  (let 1 a i32[] (newarray i32 (local n)))
-  (let 2 t i32 (i32 0))
-  {before}
-  (for 3 i (i32 0) {bound}
-    (set 3 (local t) (bin add i32 (local t) (index (local a) (local i))))
-    {body})
-  (return 4 (local t)))"
-            )
-        };
-        // By its own length, and by the local it was made with: no check of the index, and
-        // none of the array against none, which was just made.
-        for bound in ["(length (local a))", "(local n)"] {
-            assert_eq!(checks(&looped("", bound, ""), Passes::ALL)[..3], [0, 1, 0], "{bound}");
-            assert_eq!(checks(&looped("", bound, ""), Passes::NONE)[..2], [1, 0], "{bound}");
-        }
-        // Not by another local, nor once the local it was made with is written, before
-        // the loop or in it, nor once the array's own local is.
-        for (before, bound, body) in [
-            ("", "(local m)", ""),
-            ("(set 2 (local n) (local m))", "(local n)", ""),
-            ("", "(length (local a))", "(set 3 (local a) (newarray i32 (i32 1)))"),
-            ("(while 2 (bin lt i32 (local t) (i32 0))", "(local n)", ") (set 3 (local n) (local m))"),
-        ] {
-            let source = looped(before, bound, body);
-            assert_eq!(checks(&source, Passes::ALL)[..2], [1, 0], "{source}");
-        }
-    }
-
-    #[test]
-    fn where_j_is_not_i_was_false_j_is_i_and_below_n_as_i_is() {
-        // `a[j]` compared with n in the arm; past `if (j != i)` with no `else`, j is i (a
-        // counter below n) on the other path: the second `a[j]` is not compared again.
-        let source = |condition: &str| {
-            format!(
-                "(fn f entry (params (value n i32) (value j i32) (value m i32)) (returns i32)
-  (let 1 a i32[] (newarray i32 (local n)))
-  (let 2 t i32 (i32 0))
-  (for 3 i (i32 0) (local n)
-    (if 4 {condition} ((set 4 (local t) (index (local a) (local j)))) ())
-    (set 5 (local t) (bin add i32 (local t) (index (local a) (local j)))))
-  (return 6 (local t)))"
-            )
-        };
-        let proved = source("(bin ne i32 (local j) (local i))");
-        assert_eq!(checks(&proved, Passes::ALL)[..2], [1, 1], "{proved}");
-        // Not for `==`, nor for a local that is not known below n.
-        for condition in ["(bin eq i32 (local j) (local i))", "(bin ne i32 (local j) (local m))"] {
-            let source = source(condition);
-            assert_eq!(checks(&source, Passes::ALL)[..2], [2, 0], "{source}");
-        }
-    }
-}
+#[path = "sure_tests.rs"]
+mod tests;

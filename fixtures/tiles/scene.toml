@@ -1,0 +1,70 @@
+# The frame is 160 by 96, y up: twenty columns and twelve rows of 8-unit tiles. A map's
+# place is its bottom-left corner.
+
+# The picture itself, a character a cell in the legend's order, behind the front map.
+[back]
+Transform = { x = 16, y = 24 }
+Tint = { color = 0x8088a0 }
+
+[back.Tilemap]
+image = "art/tiles.png"
+tile = 8
+layer = -1
+legend = '''!"#$%&'()*+,-/0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏαβγδεζηθικλμνξοπρστυ'''
+rows = '''
+!"#$%&'()*+,-/01
+23456789:;<=>?@A
+BCDEFGHIJKLMNOPQ
+RSTUVWXYZ[\]^_`a
+bcdefghijklmnopq
+rstuvwxyz{|}ÀÁÂÃ
+ÄÅÆÇÈÉÊËÌÍÎÏαβγδ
+εζηθικλμνξοπρστυ'''
+
+# The front: `ε` is a corner (its arms along its top and its left), `ζ` the top edge and `η`
+# the left edge, each turned or mirrored by `turns` into the other three corners and edges;
+# `θ` a fan, `ρ` a lamp, `ν` to `π` the floor, `~` water that plays the clip `water`.
+[front]
+Transform = { x = 0, y = 0 }
+TileCollider = { solid = "εζηνξοπ" }
+
+[front.Tilemap]
+image = "art/tiles.png"
+tile = 8
+legend = '''!"#$%&'()*+,-/0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏαβγδεζηθικλμνξοπρστυ'''
+clips = "~ = water"
+rows = """
+εζζζζζζζζζζζζζζζζζζε
+η..................η
+η....θ.......θ.....η
+η..................η
+η.........ρ........η
+η..................η
+η..................η
+η..................η
+η..................η
+ηνξοπ~~~~~~πνξοπνξοη
+ηπνξοπνξοπνξοπνξοπνη
+εζζζζζζζζζζζζζζζζζζε
+"""
+turns = """
+...................3
+...................4
+.....1.......6.....4
+...................4
+...................4
+...................4
+...................4
+...................4
+...................4
+...................4
+...................4
+16666666666666666662
+"""
+
+# A crate that falls onto the floor.
+[crate]
+Transform = { x = 124, y = 80 }
+Rect = { w = 8, h = 8, color = 0xd08040, layer = 1 }
+Collider = { w = 8, h = 8 }
+Body = {}

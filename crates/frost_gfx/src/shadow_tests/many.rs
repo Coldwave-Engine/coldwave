@@ -20,6 +20,7 @@ fn mesh() -> MeshDraw {
         dither: 0.,
         outline: MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     }
 }
 

@@ -56,11 +56,21 @@ pub(crate) fn chrome() -> PathBuf {
         .expect("no Chrome was found; set FROST_CHROME to its path")
 }
 
-/// Headless Chrome on one page, with a profile folder of its own. Killed and cleaned up
-/// when dropped; only the process started here is touched.
+/// How long a Chrome asked to close may take before it is killed: one that is well goes in
+/// a tenth of a second.
+const CLOSING: Duration = Duration::from_secs(3);
+
+/// Headless Chrome on one page, with a profile folder of its own. Closed and cleaned up
+/// when dropped; only the process started here is touched. It is asked to close and
+/// killed only if it does not ([`Browser::end`]): a Chrome that closes takes away the copy
+/// of the whole application it made in the user's temporary folder on a Mac
+/// (`X/com.google.Chrome.code_sign_clone/`), and a killed one leaves it there for good.
+/// Nothing ties such a copy to the process that made it, so none is deleted here.
 pub(crate) struct Browser {
     pub(crate) child: Child,
     pub(crate) profile: PathBuf,
+    /// Whether the test asked for DevTools itself, and so reads the line naming its port.
+    devtools: bool,
 }
 
 impl Browser {
@@ -69,8 +79,10 @@ impl Browser {
     }
 
     /// The same, with more of Chrome's switches: `--remote-debugging-port=0` for a test
-    /// that drives the page through DevTools (tests/devtools/).
+    /// that drives the page through DevTools (tests/devtools/). Every Chrome has that
+    /// port, since it is asked to close through it.
     pub(crate) fn open_with(url: &str, profile: PathBuf, more: &[&str]) -> Self {
+        const DEVTOOLS: &str = "--remote-debugging-port=0";
         let child = Command::new(chrome())
             .args(["--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-extensions"])
             .args([
@@ -82,24 +94,46 @@ impl Browser {
                 "--autoplay-policy=no-user-gesture-required",
             ])
             .arg(format!("--user-data-dir={}", profile.display()))
-            .args(more)
+            .arg(DEVTOOLS)
+            .args(more.iter().filter(|switch| **switch != DEVTOOLS))
             .arg(url)
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
             .expect("Chrome starts");
-        Self { child, profile }
+        Self { child, profile, devtools: more.contains(&DEVTOOLS) }
+    }
+
+    /// Ends the browser: asks it to close (`Browser.close`, over the DevTools port it
+    /// wrote into its profile), waits [`CLOSING`] for it to go, and kills it only if it
+    /// is still there. Whether it went by itself.
+    pub(crate) fn end(&mut self) -> bool {
+        let _ = ask_to_close(&self.profile);
+        let until = Instant::now() + CLOSING;
+        while Instant::now() < until {
+            if matches!(self.child.try_wait(), Ok(Some(_)) | Err(_)) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        false
     }
 
     /// The lines the page prints to its console, as they come.
     pub(crate) fn console(&mut self) -> Receiver<String> {
         let (lines, receiver) = mpsc::channel();
         let errors = BufReader::new(self.child.stderr.take().unwrap());
+        let devtools = self.devtools;
         std::thread::spawn(move || {
             for line in errors.lines().map_while(Result::ok) {
-                // With DevTools on, Chrome's line naming its port is passed on as it is.
+                // Chrome's line naming its DevTools port is passed on as it is to a test
+                // that asked for DevTools, and to no other.
                 if line.contains("DevTools listening on ") {
-                    let _ = lines.send(line);
+                    if devtools {
+                        let _ = lines.send(line);
+                    }
                     continue;
                 }
                 // Chrome writes: [pid:tid:time:INFO:CONSOLE:71] "the text", source: ...
@@ -115,10 +149,38 @@ impl Browser {
 
 impl Drop for Browser {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.end();
         let _ = fs::remove_dir_all(&self.profile);
     }
+}
+
+/// Sends `Browser.close` to the Chrome whose profile folder is `profile`: its
+/// `DevToolsActivePort` file names the port and the browser's own socket. `None` when it
+/// could not be asked (a Chrome that has not written the file yet, or is gone).
+fn ask_to_close(profile: &Path) -> Option<()> {
+    let said = fs::read_to_string(profile.join("DevToolsActivePort")).ok()?;
+    let mut said = said.lines();
+    let (port, path) = (said.next()?.parse::<u16>().ok()?, said.next()?);
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
+    stream.set_read_timeout(Some(CLOSING)).ok()?;
+    write!(
+        stream,
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+         Sec-WebSocket-Key: Y29sZHdhdmUtZXhwb3J0cw==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    )
+    .ok()?;
+    // The answer's head a byte at a time, then one text frame, masked as a client's must
+    // be (with zeros, which leave the text as it is).
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        let mut byte = [0u8; 1];
+        stream.read_exact(&mut byte).ok()?;
+        head.push(byte[0]);
+    }
+    let close = br#"{"id":1,"method":"Browser.close"}"#;
+    let mut frame = vec![0x81, 0x80 | close.len() as u8, 0, 0, 0, 0];
+    frame.extend_from_slice(close);
+    stream.write_all(&frame).ok()
 }
 
 /// What a page posted to `/report`.
@@ -183,7 +245,9 @@ pub(crate) fn answer(mut stream: TcpStream, folder: &Path, reports: &Sender<Repo
         let _ = reports.send(Report { backend, lines, download, sounds, png });
         ("204 No Content", "text/plain", Vec::new())
     } else {
-        let file = folder.join(if path.is_empty() { "index.html" } else { path });
+        // A name as the page asks for it, each part escaped, as a static host takes it.
+        let path = percent_decoded(path);
+        let file = folder.join(if path.is_empty() { "index.html" } else { &path });
         let kind = match file.extension().and_then(|extension| extension.to_str()) {
             Some("html") => "text/html",
             Some("js") => "text/javascript",
@@ -242,4 +306,23 @@ pub(crate) fn rgb(png: &[u8]) -> (u32, u32, Vec<u8>) {
         .flat_map(|pixel| if grey { [pixel[0]; 3] } else { [pixel[0], pixel[1], pixel[2]] })
         .collect();
     (info.width, info.height, rgb)
+}
+
+/// The files `frost export web` into `out` wrote beside the pack for the page to fetch
+/// while the game plays, named from `game/`: those the pack's `later.toml` names
+/// (docs/design/web-loading.md). The page's loader does not count them.
+pub(crate) fn later_files(out: &Path) -> Vec<String> {
+    let pack = frost_remote::Pack::open(&out.join("game/game.pack")).unwrap();
+    let later =
+        pack.read(frost_remote::LATER).map(|text| String::from_utf8(text).unwrap()).unwrap_or_default();
+    let names = later.lines().filter_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"'));
+    names.map(str::to_owned).collect()
+}
+
+/// Whether `frost export web` into `out` wrote the game's file `name` (from `game/`):
+/// sealed in `game/game.pack`, or beside it as one of its [`later_files`].
+pub(crate) fn exported(out: &Path, name: &str) -> bool {
+    let pack = frost_remote::Pack::open(&out.join("game/game.pack")).unwrap();
+    pack.read(name).is_ok()
+        || (later_files(out).iter().any(|later| later == name) && out.join("game").join(name).is_file())
 }

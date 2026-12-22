@@ -18,10 +18,14 @@ pub(crate) enum Command {
     Picture(u32),
     /// The selected spot's picture as group 2; 0 is the existing white pixel.
     Cookie(u32),
-    /// A flat mirror's target, by the device's number, which each pipeline of the pass
-    /// that reads it binds as group 3 (`stage::Owned::mirror`).
+    /// What the pass's lit pipelines reflect, by the devices' numbers: a flat mirror's
+    /// target and the picture `taa` kept (`ssr.rs`), each None where it reads none. Each
+    /// pipeline that reads them binds both as group 3 (`stage::Owned::mirror`).
     #[cfg(feature = "mirror")]
-    Mirror(u32),
+    Reflections {
+        mirror: Option<u32>,
+        kept: Option<u32>,
+    },
     /// Bind group 0 of an effect: the targets it reads and its uniforms.
     Effect(u32),
     /// The instance buffer, and how many bytes of it this pass uses.
@@ -69,6 +73,10 @@ pub(crate) enum Command {
 pub(crate) enum Dest<'a, V: ?Sized> {
     Frame(&'a V),
     Target(u32),
+    /// A target, and a second its pipelines write beside it, cleared to zeros first: a
+    /// distance pass's and each surface's motion (half floats), in a graph with `taa`
+    /// (`steady.rs`).
+    Beside(u32, u32),
     /// No colour: a pass into its depth target alone (the sun's shadow map).
     Nothing,
 }

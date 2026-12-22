@@ -3,7 +3,8 @@
 //! beside where the model was (`frost_assets::Model`), and each atlas (`.atlas.toml`) as
 //! the atlas cooked from it, `NAME.vatl` (`frost_assets::Atlas`), and each ground
 //! (`.ground.toml`) as the ground cooked from it, `NAME.vgrd` (`frost_assets::Ground`), and
-//! neither the file itself nor the pictures it names;
+//! neither the file itself nor the pictures it names; each scatter (`.scatter.toml`) as the
+//! scatter cooked from it, `NAME.vsct` (`frost_assets::Scatter`);
 //! an atlas's pictures go only inside it. The player reads that file in its place
 //! (`frost_remote`'s `Painter::mesh_from` and `Painter::picture_from`).
 //!
@@ -85,6 +86,17 @@ pub(crate) fn cooked_names(names: &mut Vec<(PathBuf, String)>) {
         })
         .collect();
     names.retain(|(file, _)| !heights.contains(file));
+    // A scatter's places (the files its kinds name) go only inside the cooked scatter.
+    let places: Vec<PathBuf> = names
+        .iter()
+        .filter(|(_, name)| name.to_ascii_lowercase().ends_with(".scatter.toml"))
+        .flat_map(|(file, _)| {
+            let named =
+                fs::read(file).map(|bytes| frost_assets::scatter::places_of(&bytes)).unwrap_or_default();
+            named.into_iter().map(|named| file.parent().unwrap_or(Path::new("")).join(named))
+        })
+        .collect();
+    names.retain(|(file, _)| !places.contains(file));
     for (_, name) in names.iter_mut() {
         if is_model(name) {
             name.push_str(".vmsh");
@@ -92,6 +104,8 @@ pub(crate) fn cooked_names(names: &mut Vec<(PathBuf, String)>) {
             name.push_str(".vatl");
         } else if name.to_ascii_lowercase().ends_with(".ground.toml") {
             name.push_str(".vgrd");
+        } else if name.to_ascii_lowercase().ends_with(".scatter.toml") {
+            name.push_str(".vsct");
         }
     }
 }
@@ -111,7 +125,7 @@ pub(crate) fn shipped(file: &Path, to_name: &str, profile: &str) -> Result<Vec<u
             None => shipped_picture(source).map_err(refused),
         };
     }
-    if ![".vmsh", ".vatl", ".vgrd"].iter().any(|end| to_name.ends_with(end)) {
+    if ![".vmsh", ".vatl", ".vgrd", ".vsct"].iter().any(|end| to_name.ends_with(end)) {
         return fs::read(file)
             .map_err(|error| RunError::Write { path: file.to_owned(), reason: error.to_string() });
     }
@@ -139,10 +153,18 @@ pub(crate) fn shipped(file: &Path, to_name: &str, profile: &str) -> Result<Vec<u
         }
         _ => None,
     };
-    let cooked = cached.unwrap_or_else(|| {
-        frost_assets::cook_uncached_listed(&name, &source, profile, &beside, &listed)
-            .expect("its importer takes it")
-    });
+    // No importer takes a file that is itself what a cook made (a game holding `NAME.vsct`
+    // and no `NAME`): it plays, and there is nothing to cook it from.
+    let cooked = cached
+        .or_else(|| frost_assets::cook_uncached_listed(&name, &source, profile, &beside, &listed))
+        .unwrap_or_else(|| {
+            let end = to_name.rsplit('.').next().unwrap_or_default();
+            let from = to_name.strip_suffix(&format!(".{end}")).unwrap_or(to_name);
+            Err(format!(
+                "{} ({from}): write that file, which the game is exported from (a scatter's places are text, a file a kind names with `places`)",
+                frost_assets::NO_SOURCE
+            ))
+        });
     cooked.map_err(refused)
 }
 

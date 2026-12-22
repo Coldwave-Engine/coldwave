@@ -11,7 +11,8 @@ use crate::error::RemoteError;
 use crate::session::Session;
 
 /// The fields a client gave a component, as values of their types: what the
-/// `components` of `world.spawn` give each one, and the `fields` of `world.insert`.
+/// `components` of `world.spawn` give each one, and the `fields` of `world.insert`. A
+/// preset comes first, so what is given beside it changes it, as in a scene.
 fn values<'a>(
     world: &World,
     name: &str,
@@ -27,6 +28,8 @@ fn values<'a>(
         };
         values.push((field.as_str(), field_from(&known.default, given, &format!("{name}.{field}"))?));
     }
+    let preset = schema.preset_field().map(|at| schema.fields()[at].name.as_str());
+    values.sort_by_key(|(field, _)| Some(*field) != preset);
     Ok(values)
 }
 
@@ -202,15 +205,16 @@ pub(crate) fn world_insert(session: &mut Session, args: &Args) -> Result<Value, 
     let given =
         values(world, name, component, args.get("fields").and_then(Value::as_object).unwrap_or(&empty))?;
     // Every field is written, the defaults too, so that blame names the client as the
-    // writer of the whole part, as it names it the maker of an entity it spawned.
-    let fields: Vec<(String, FieldValue)> = world
+    // writer of the whole part, as it names it the maker of an entity it spawned: the
+    // defaults of those not given first, then those given, a preset first among them.
+    let defaults = world
         .schema(component)
         .fields()
         .iter()
-        .map(|field| {
-            let given = given.iter().find(|(named, _)| *named == field.name).map(|(_, value)| value);
-            (field.name.clone(), given.unwrap_or(&field.default).clone())
-        })
+        .filter(|field| !given.iter().any(|(named, _)| *named == field.name));
+    let fields: Vec<(String, FieldValue)> = defaults
+        .map(|field| (field.name.clone(), field.default.clone()))
+        .chain(given.iter().map(|(field, value)| ((*field).to_owned(), value.clone())))
         .collect();
     settled(session, |world| {
         world.insert(entity, component).map_err(RemoteError::World)?;

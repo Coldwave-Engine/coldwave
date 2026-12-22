@@ -45,14 +45,14 @@ pub(crate) struct Placed {
     lean: f32,
 }
 
-/// A box that nodes are placed in: a node's, or the frame.
+/// A box that nodes are placed in: a node's, the frame, or the point a thing is seen at.
 #[derive(Clone, Copy)]
-struct Area {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    shown: bool,
+pub(crate) struct Area {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) w: f32,
+    pub(crate) h: f32,
+    pub(crate) shown: bool,
 }
 
 impl Area {
@@ -140,6 +140,8 @@ pub(crate) struct Scratch {
     /// What `place_some` works with, kept so that placing a few nodes again asks for no
     /// memory once these have grown.
     partial: Partial,
+    /// Where the things nodes are anchored to are seen (`Anchor.to`).
+    pub(crate) seen: crate::seen::Seen,
 }
 
 /// [`place_some`]'s lists, by node: placed again, taking a look again, pending, under one
@@ -297,7 +299,7 @@ fn put(
         let node = placed[at];
         let bleeds = truth(world, node.entity, ids.fields.anchor[6]);
         let frame_part = if bleeds { whole_frame } else { safe_part };
-        let inside = node.parent.map_or(frame_part, |parent| placed[parent].area());
+        let mut inside = node.parent.map_or(frame_part, |parent| placed[parent].area());
         let taken = node.parent.map(|parent| &mut scratch.taken[parent]);
         let fit = node.parent.map(|parent| scratch.fits[parent]).unwrap_or_default();
         let spot = match node.parent.map(|parent| placed[parent].entity) {
@@ -309,7 +311,14 @@ fn put(
                 placed[at].cell = taken.1 as i32;
                 Some(celled(ids, world, parent, &inside, &node, taken))
             }
-            _ if world.has(node.entity, ids.anchor) => Some(anchored(&ids.fields, world, &inside, &node)),
+            _ if world.has(node.entity, ids.anchor) => {
+                // Anchored to a thing of the world: to the point it is seen at, shown where
+                // that is seen and what it is in is shown.
+                if let Some(seen) = scratch.seen.area(at) {
+                    inside = Area { shown: seen.shown && inside.shown, ..seen };
+                }
+                Some(anchored(&ids.fields, world, &inside, &node))
+            }
             _ => None,
         };
         let least = |field| number(world, node.entity, ids.node, field);
@@ -859,8 +868,8 @@ pub(crate) fn steady(world: &World, placed: &[Placed]) -> Result<(), UiError> {
     let (slots, generations, components, fields) =
         (whole("slot"), whole("generation"), words("component"), words("field"));
     for (row, _) in components.iter().enumerate().filter(|(_, name)| *name == "Transform") {
-        let target = world.entity_at(slots[row] as u32);
-        let target = target.filter(|target| target.generation() == generations[row] as u32);
+        let target = world.entity_at(slots.at(row) as u32);
+        let target = target.filter(|target| target.generation() == generations.at(row) as u32);
         if let Some(node) = placed.iter().find(|node| Some(node.entity) == target && node.moved) {
             return Err(UiError::Tweened { node: called(world, node.entity), field: fields[row].clone() });
         }

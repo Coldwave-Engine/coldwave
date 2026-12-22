@@ -82,10 +82,13 @@ impl Data {
     /// number, so a shared one is slower, never answered wrongly. But a `World.Set`'s and a
     /// `World.Get`'s number is also where the module finds the field key it writes the set
     /// down with (`written.rs`) or reads the number by (`engine.rs`), which the module does
-    /// not hold to the names: such a call takes the next number no other set or get of the
-    /// module has (only then does its number depend on another call of the game, one in
-    /// about `SITES / (sets + gets)`).
+    /// not hold to the names, and so is a `World.Find`'s and an `Input.Get`'s or `Held`'s,
+    /// where the module finds the answer the host lent (`engine.rs`, `steady_first`): such a
+    /// call takes the next number no other of these calls of the module has (only then does
+    /// its number depend on another call of the game, one in about `SITES / (such calls)`).
     pub(super) fn site(&mut self, said: Vec<u8>) -> u32 {
+        /// `World.Find`, `World.Get`, `World.Set`, `Input.Get`, `Input.Held`.
+        const KEYED: [u32; 5] = [1, 3, 4, 11, 12];
         if let Some(site) = self.sites.get(&said) {
             return *site;
         }
@@ -93,8 +96,8 @@ impl Data {
             .iter()
             .fold(0x811c_9dc5u32, |hash, byte| (hash ^ u32::from(*byte)).wrapping_mul(0x0100_0193));
         let mut site = 1 + hash % (SITES - 1);
-        if [3u32, 4].iter().any(|op| said.get(..4) == Some(&op.to_le_bytes()[..])) {
-            // With every number a set's or a get's, the call has none: asked by its names.
+        if KEYED.iter().any(|op| said.get(..4) == Some(&op.to_le_bytes()[..])) {
+            // With every number such a call's, the call has none: asked by its names.
             let free = (0..SITES)
                 .map(|turn| 1 + (site - 1 + turn) % (SITES - 1))
                 .find(|at| !self.keyed.contains(at));
@@ -283,8 +286,14 @@ impl<'a> Writer<'a> {
             let first = self.local_of(of)?;
             self.get(first + 1);
         } else {
+            // Not none (the step stops here otherwise): then what it is known to be as long
+            // as is its length, with nothing read (`sure.rs`).
             let base = self.pointer(of)?;
-            self.load32(base, COUNT);
+            match self.known_length(of) {
+                Some(sure::Long::Local(count)) => self.get(self.value(&count)?.0),
+                Some(sure::Long::Is(count)) => self.whole(count as i32),
+                None => self.load32(base, COUNT),
+            }
         }
         Ok(())
     }

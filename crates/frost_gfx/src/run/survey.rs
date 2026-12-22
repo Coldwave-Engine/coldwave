@@ -16,14 +16,16 @@ pub(super) struct Survey {
     pub(super) any: Any,
 }
 
-/// Whether any draw is posed, seen through a door, blended, outlined, or a tile the
-/// camera's pass leaves out.
+/// Whether any draw is posed, seen through a door, blended, outlined, a painted ground's or its grass's,
+/// or a tile the camera's pass leaves out.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Any {
     pub(super) skin: bool,
     pub(super) door: bool,
     pub(super) over: bool,
     pub(super) outline: bool,
+    pub(super) painted: bool,
+    pub(super) grass: bool,
     pub(super) hidden: bool,
 }
 
@@ -33,6 +35,8 @@ impl Any {
         self.door |= draw.dither != 0.0;
         self.over |= draw.over();
         self.outline |= draw.outlined();
+        self.painted |= draw.material == crate::stage::PAINTED;
+        self.grass |= draw.material == crate::stage::GRASS;
         self.hidden |= draw.tile.is_some_and(|tile| !tile.seen);
     }
 
@@ -42,6 +46,8 @@ impl Any {
             door: self.door | other.door,
             over: self.over | other.over,
             outline: self.outline | other.outline,
+            painted: self.painted | other.painted,
+            grass: self.grass | other.grass,
             hidden: self.hidden | other.hidden,
         }
     }
@@ -90,6 +96,7 @@ mod tests {
             dither: 0.0,
             outline: MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         };
         // Enough for several parts, with each odd one in the last.
         let mut draws = vec![plain; LEAST * 4 + 7];
@@ -103,7 +110,18 @@ mod tests {
         draws[end - 4].rows[0][0] = -1.0;
         draws[end - 5].outline = [2.0, 0.0, 0.0, 0.0];
         survey.keep(&draws, true);
-        assert_eq!(survey.any, Any { skin: true, door: true, over: true, outline: true, hidden: false });
+        assert_eq!(
+            survey.any,
+            Any {
+                skin: true,
+                door: true,
+                over: true,
+                outline: true,
+                painted: false,
+                grass: false,
+                hidden: false
+            }
+        );
         assert!(draws.iter().zip(&survey.keys).all(|(draw, kept)| key(draw, true) == *kept));
         assert!(draws.iter().zip(&survey.opaque).all(|(draw, kept)| prepass_opaque(draw) == *kept));
         survey.keep(&[], true);

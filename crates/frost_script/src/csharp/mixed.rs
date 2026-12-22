@@ -67,6 +67,8 @@ impl CsharpHost {
     /// player, the game's own library on a desktop or a phone.
     pub fn fuse(&mut self, host: FusionHost) {
         self.fused.host = Some(host);
+        // Its sites are its own: what another module's resolved and lent is let go of.
+        self.calls.forget_sites();
     }
 
     /// Says where the game's own files are, for the library of what Fusion compiled.

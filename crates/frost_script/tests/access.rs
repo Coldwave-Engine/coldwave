@@ -66,9 +66,7 @@ fn access_costs() {
         }
     });
     measure("Rust column write/stamps", || {
-        for x in world.column_f32_mut(part, "x").unwrap() {
-            *x = black_box(1.0);
-        }
+        world.column_f32_mut(part, "x").unwrap().update(|_| black_box(1.0));
     });
     measure("checksum", || {
         black_box(world.checksum());

@@ -1,0 +1,53 @@
+# The feet fixture: a person and a dog cross slopes at speeds their clips were not all made
+# for (art/make.py makes both, their clips and the ground). Each plays one blend of its
+# gaits that goes round by the ground it covers (`phase_by`), and each foot is a `Foot`:
+# put on the ground under it, held there while it stands, the leg bent to it and the body
+# lowered for it. measure.luau adds up how far each foot slides while it stands and how
+# far each walker goes, into its `Slide`; crates/frost_remote/tests/feet.rs plays this game
+# as it is and as it would be without each part, and holds the slides apart.
+#
+#   frost run --headless --steps 360 --shot feet.png fixtures/feet/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["measure.luau", "drive.luau"]
+seed = 21
+replay = { steps = 360, checksum = "4ec0e460ec317d6e", engine = "0.5.1 r618" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "5e48699669b17d69"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 24185], [360, 34263],
+]
+shots = [{ name = "uphill", step = 150 }, { name = "top", step = 270 }, { name = "down", step = 360 }]
+
+[window]
+size = [960, 540]
+background = 0x9fb4c4
+
+[components]
+# What measure.luau keeps for each walker: the metres its standing feet slid, all of them
+# added, and the metres it went.
+Slide = { slide = 0.0, metres = 0.0 }
+
+[poses]
+idle = { seconds = 2.0 }
+walk = { seconds = 0.714286, speed = 1.4 }
+run = { seconds = 0.526316, speed = 4.0 }
+move = { by = "Gait.speed", phase_by = "Gait.speed", clips = { idle = 0, walk = 1.4, run = 4.0 } }
+stand = { seconds = 2.0 }
+amble = { seconds = 0.514286, speed = 1.0 }
+trot = { seconds = 0.407407, speed = 2.4 }
+gaits = { by = "Gait.speed", phase_by = "Gait.speed", clips = { stand = 0, amble = 1.0, trot = 2.4 } }
+
+[acts.strider]
+start = "move"
+states.move = {}
+
+[acts.hound]
+start = "gaits"
+states.gaits = {}

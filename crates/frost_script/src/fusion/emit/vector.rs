@@ -63,11 +63,10 @@ impl<'a> Writer<'a> {
                         bases.push(pointer);
                     }
                     let address = self.fresh(I32);
+                    let Expr::Local(counter) = &**index else { unreachable!("`stays_for` took a local") };
+                    let counter = self.value(counter)?.0;
                     self.get(pointer);
-                    self.expr(index)?;
-                    self.whole(2);
-                    self.op(0x74);
-                    self.op(0x6A);
+                    self.row_on(counter);
                     self.set(address);
                     return Ok((address, 0, covered));
                 }

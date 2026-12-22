@@ -1,4 +1,4 @@
-Fusion compiles integrate.cs, bounds.cs, branchy.cs, nested.cs, table.cs, text.cs, maths.cs, fill.cs, arrays.cs, vectors.cs, sums.cs: a module of 46,489 bytes; 13 of 18 loops over rows go four rows at a time.
+Fusion compiles integrate.cs, bounds.cs, branchy.cs, nested.cs, table.cs, text.cs, maths.cs, fill.cs, arrays.cs, vectors.cs, sums.cs: a module of 47,250 bytes; 13 of 18 loops over rows go four rows at a time.
   arrays.cs:14    arrays_step     four rows at a time
   arrays.cs:19    arrays_step     four rows at a time
   arrays.cs:26    arrays_step     four rows at a time, on threads in chunks of 4,096 rows

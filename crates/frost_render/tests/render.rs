@@ -125,10 +125,15 @@ fn the_reference_s_table_is_the_components_the_renderer_declares() {
     }
     let cells = |line: &str| line.split('|').take(4).map(str::trim).collect::<Vec<_>>().join(" | ");
     let declared: Vec<String> = declared.iter().map(|line| cells(line)).collect();
+    // A row of a run of fields, `p0`..`p7`, is a line for each.
+    let run = |line: String| -> Vec<String> {
+        let Some((before, after)) = line.split_once("`p0`..`p7`") else { return vec![line] };
+        (0..8).map(|at| format!("{before}`p{at}`{after}")).collect()
+    };
     let table: Vec<String> = frost_render::REFERENCE
         .lines()
         .filter(|line| line.starts_with("| `"))
-        .map(|line| cells(&line[1..]))
+        .flat_map(|line| run(cells(&line[1..])))
         .collect();
     assert_eq!(table, declared, "every field, with its type and default, in the order declared");
 }
@@ -245,8 +250,10 @@ fn a_material_is_given_its_numbers_by_one_thing_and_named_only_when_declared() {
     let mut world = World::new();
     world.declare(frost_core::Space::Three.transform()).unwrap();
     let mut renderer = Renderer::in_space(&mut world, false, frost_core::Space::Three).unwrap();
-    renderer
-        .set_materials(&[frost_gfx::graph::MaterialSpec { name: "road".to_owned(), ..Default::default() }]);
+    renderer.set_materials(
+        &[frost_gfx::graph::MaterialSpec { name: "road".to_owned(), ..Default::default() }],
+        &[],
+    );
     let (mesh, material) = (world.component("Mesh").unwrap(), world.component("Material").unwrap());
     let thing = |world: &mut World, name: &str, part, field: &str, value: &str| {
         let e = world.spawn();

@@ -18,10 +18,26 @@ pub(super) struct Slots {
     touched: Vec<bool>,
     /// Whether two draws have one identity, and so one slot.
     shared: bool,
+    /// Of each thing with many draws ([`MANY`]), the slot of each by its number.
+    many: Vec<(u32, Vec<usize>)>,
+}
+
+/// A part's number from this up (below the tiles' and the specks') names one of a thing's
+/// many draws, a scatter's placements, by its place among them: found by that number, not
+/// by walking the thing's chain, so ten thousand under one thing cost what ten do.
+pub const MANY: u32 = 0x2000_0000;
+
+/// A part's place among its thing's many draws, when it is one.
+fn many_of(part: u32) -> Option<usize> {
+    (part >> 29 == 1).then_some((part & !MANY) as usize)
 }
 
 impl Slots {
     fn find(&self, (entity, part): (u32, u32)) -> Option<usize> {
+        if let Some(at) = many_of(part) {
+            let (_, slots) = self.many.iter().find(|(owner, _)| *owner == entity)?;
+            return slots.get(at).copied().filter(|slot| *slot != usize::MAX);
+        }
         let mut at = self.heads.get(entity as usize).copied().flatten();
         while let Some(slot) = at {
             if self.owners[slot].1 == part {
@@ -99,7 +115,16 @@ impl Slots {
             if self.alive[slot] || self.owners[slot].0 == u32::MAX {
                 continue;
             }
-            let owner = self.owners[slot].0 as usize;
+            let (owner, part) = self.owners[slot];
+            self.owners[slot].0 = u32::MAX;
+            self.free.push(slot);
+            if let Some(at) = many_of(part) {
+                if let Some((_, slots)) = self.many.iter_mut().find(|(known, _)| *known == owner) {
+                    slots[at] = usize::MAX;
+                }
+                continue;
+            }
+            let owner = owner as usize;
             let mut at = self.heads[owner];
             let mut previous = None;
             while let Some(current) = at {
@@ -114,8 +139,6 @@ impl Slots {
                 previous = at;
                 at = self.next[current];
             }
-            self.owners[slot].0 = u32::MAX;
-            self.free.push(slot);
         }
     }
 
@@ -138,8 +161,19 @@ impl Slots {
             self.draws.len() - 1
         };
         self.owners[slot] = owner;
-        self.next[slot] = self.heads[entity];
-        self.heads[entity] = Some(slot);
+        if let Some(at) = many_of(owner.1) {
+            let known = self.many.iter().position(|(known, _)| *known == owner.0);
+            let known = known.unwrap_or_else(|| {
+                self.many.push((owner.0, Vec::new()));
+                self.many.len() - 1
+            });
+            let slots = &mut self.many[known].1;
+            slots.resize(slots.len().max(at + 1), usize::MAX);
+            slots[at] = slot;
+        } else {
+            self.next[slot] = self.heads[entity];
+            self.heads[entity] = Some(slot);
+        }
         self.dirty[slot] = true;
         self.draws[slot] = *draw;
         slot
@@ -163,6 +197,7 @@ mod tests {
             dither: 0.0,
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         }
     }
     #[test]
@@ -185,6 +220,29 @@ mod tests {
         assert_eq!(slots.draws.len(), 3);
         assert!(slots.dirty[slots.order[0]], "a reused entity never inherits stale bytes");
     }
+    #[test]
+    fn a_thing_s_many_draws_keep_their_slots_by_number_as_some_go_and_come() {
+        let mut slots = Slots::default();
+        let draws: Vec<MeshDraw> = (0..10_000).map(|at| draw(at as f32)).collect();
+        let ids: Vec<(u32, u32)> = (0..10_000).map(|at| (7, MANY | at)).collect();
+        slots.keep(&draws, &ids);
+        let first = slots.order.clone();
+        // Every other one goes: the rest keep their slots and nothing is written again.
+        let (kept, kept_ids): (Vec<MeshDraw>, Vec<(u32, u32)>) =
+            draws.iter().zip(&ids).step_by(2).map(|(draw, id)| (*draw, *id)).unzip();
+        slots.keep(&kept, &kept_ids);
+        assert_eq!(slots.order, first.iter().step_by(2).copied().collect::<Vec<_>>());
+        assert!(slots.dirty.iter().all(|dirty| !dirty));
+        assert!(!slots.shared);
+        // They come back: into the freed slots, each written once.
+        slots.keep(&draws, &ids);
+        assert_eq!(slots.draws.len(), 10_000);
+        assert_eq!(slots.dirty.iter().filter(|dirty| **dirty).count(), 5_000);
+        for (at, slot) in slots.order.iter().enumerate() {
+            assert_eq!(slots.draws[*slot].rows[0][3], at as f32);
+        }
+    }
+
     #[test]
     fn dirty_uploads_and_visible_gather_reconstruct_every_packed_byte() {
         let mut slots = Slots::default();

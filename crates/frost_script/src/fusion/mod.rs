@@ -37,6 +37,12 @@ pub const ENGINE_SITE: u32 = 16;
 /// module was lent with its ring (`emit/engine.rs`, `csharp/calls/sites.rs`): no call of
 /// .NET's library has it (theirs are numbered below `calls::COUNT`).
 pub const ENGINE_READ: u32 = 0x7F00;
+/// Beside a call's own number, marks a `World.Find` of a name written in the code, or an
+/// `Input.Get` or `Input.Held` of an action written in the code, asked by a module that has
+/// a ring: its answer holds for the whole step, and the host lends it with the ring from the
+/// next step on, for the module to read in place of asking (`emit/engine.rs`, `steady_first`;
+/// `csharp/calls/sites.rs`, `Steady`). No call of .NET's library has it.
+pub const ENGINE_STEADY: u32 = 0x8000;
 /// Its licence, for the list of what a game exported with it has in it.
 pub const RANDOM_LICENCE: &str = include_str!("../../dotnet-random/LICENSE.TXT");
 /// musl's sine and cosine two lanes at a time, as trees: added by the emitter to a module

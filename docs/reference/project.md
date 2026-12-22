@@ -109,6 +109,22 @@ ss ss ss ss
 ```
 
 ```toml
+# Optional: 2D skins, which a `Skin` draws: a picture bent by a skeleton's bones. Each point
+# is a place `at` on the `image` (in pixels) and the `bones` that move it: each bone's name,
+# the point's place in its units (`x` along it, `y` across; left out: 0) and its `weight`
+# (left out: 1), the weights adding up to 1. `triangles` are three points each, by their
+# place among the points from 0. See Skeletons.
+[skins.arm]
+image = "art/arm.png"
+points = [
+    { at = [0, 0], bones = [{ bone = "upper", y = 8 }] },
+    { at = [0, 8], bones = [{ bone = "upper", y = -8 }] },
+    { at = [24, 0], bones = [{ bone = "upper", x = 48, y = 8, weight = 0.5 }, { bone = "lower", x = 24, y = 8, weight = 0.5 }] },
+]
+triangles = [0, 1, 2]
+```
+
+```toml
 # Optional: levels of detail and the far cut, the picture's alone (no checksum moves). A
 # model `x.glb` with `x.lod1.glb` and `x.lod2.glb` beside it (either may be left out: the
 # nearest present is drawn) is drawn at level 1 below the first of `sizes` (parts of the
@@ -137,14 +153,17 @@ band = 0.10
 [pictures]
 use = "plain"
 ktx2 = ["art/hull.glb"]
-# Optional: "blocks" cooks every sprite's and tilemap's picture and every atlas into a KTX2 file of
-# blocks, made into the device's own as the game loads (ASTC, BC7, ETC2): a quarter of the
-# graphics memory. Kept as its pixels: a picture blocks would change visibly (40 dB with
-# `filter = "linear"`, 8 levels with "nearest", which keeps pixel art crisp) and one `plain`
-# names; `ktx2` makes one into blocks whatever they change. A picture whose side is no
-# multiple of 4 pixels is held in whole blocks, so a sprite with a `Repeat` cannot run past
-# that side (`E0557`: name the picture in `plain`). Left out: "plain". Not with `use = "plain"`.
-# sprites = "blocks"
+# Optional: "blocks" cooks every sprite's and tilemap's picture and every atlas into a KTX2
+# file of blocks, made into the device's own as the game loads (ASTC, BC7, ETC2): a quarter
+# of the graphics memory. Kept as its pixels: a picture blocks would change visibly (40 dB
+# with `filter = "linear"`, 8 levels with "nearest", which keeps pixel art crisp), one
+# `plain` names, one a lit game draws with its normal map, a light's cookie or a sky, and
+# one a scene's `Repeat` runs past a side of that is no multiple of 4 pixels; `ktx2` makes
+# one into blocks whatever they change (a `Repeat` past such a side of it is then `E0557`,
+# as is one a script adds). Left out: the same, but a picture under 256 by 256 pixels keeps
+# its pixels, so a game of small pictures ships no KTX2 reader. "plain": every picture's
+# pixels. A `.ktx2` picture is always held as its blocks.
+# sprites = "plain"
 # Optional. "blocks" cooks each PNG or
 # JPEG picture inside a model into a KTX2 file of blocks with every level (a colour in sRGB;
 # a normal map, metal and roughness, occlusion as linear data), made into the device's own as

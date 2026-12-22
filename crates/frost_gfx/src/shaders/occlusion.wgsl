@@ -79,6 +79,17 @@ fn ahead_bytes(world: vec3<f32>) -> vec4<f32> {
 // draws it whole (not under its mask, and not see-through).
 @fragment
 fn distance_fragment(corner: Corner) -> @location(0) vec4<f32> {
+    return distance_of(corner);
+}
+
+// The same, as a function: a pass that writes each surface's motion too calls it
+// (`motion.wgsl`).
+fn distance_of(corner: Corner) -> vec4<f32> {
+    // Levels of detail: in a DITHER module only the door's pixels, as the lit pass draws
+    // them, so a distance that fills the meshes' depth hides nothing they leave out.
+    if DITHER && !kept(corner.position.xy, corner.emission.w) {
+        discard;
+    }
     let c = cos(paint.look.x);
     let s = sin(paint.look.x);
     let scaled = corner.uv * paint.uv.xy;

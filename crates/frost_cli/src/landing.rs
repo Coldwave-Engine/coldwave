@@ -134,19 +134,21 @@ pub(crate) fn review(options: Options) -> Result<u8, RunError> {
     }
     let session = Session::load(&game)?;
     let shots = session.folder().join("shots");
+    // What a proof found, in its own folder (`frost_remote::proof_evidence`), never the game's.
+    let found = frost_remote::proof_evidence(session.folder());
     let pending: Vec<_> = session
         .shots()
         .iter()
-        .filter(|shot| shots.join(format!("{}.new.png", shot.name)).is_file())
+        .filter(|shot| found.join(format!("{}.new.png", shot.name)).is_file())
         .collect();
     let total = pending.len();
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut left = 0;
     for shot in pending {
-        let new = shots.join(format!("{}.new.png", shot.name));
+        let new = found.join(format!("{}.new.png", shot.name));
         let kept = shots.join(format!("{}.png", shot.name));
-        let diff = shots.join(format!("{}.diff.png", shot.name));
+        let diff = found.join(format!("{}.diff.png", shot.name));
         eprintln!(
             "{} · step {}\n  diff: {}\n  new:  {}",
             shot.name,

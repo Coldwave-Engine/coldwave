@@ -551,10 +551,13 @@ project file's `[components]` table, and scripts read and write both kinds the s
 | `Tilemap` | `legend` | text | `""` | Which character draws which cell: the first character the first cell, and so on. A character that is not here draws nothing |
 | `Tilemap` | `rows` | text | `""` | The map: one line of characters a row of tiles, the top row first |
 | `Tilemap` | `layer` | whole number | 0 | Drawing order, shared with the others |
+| `Tilemap` | `turns` | text | `""` | How each tile is turned: lines like `rows`, a character for the tile in the same place. `1` to `3` turn it that many quarters anticlockwise, `4` mirrors it left to right, `5` to `7` mirror it and then turn it 1 to 3 quarters. Any other character, or none, leaves it as drawn |
+| `Tilemap` | `clips` | text | `""` | Characters that play a clip of `[clips]` wherever they are, parted by commas: `"~ = water, * = torch"`. A clip the game has not, an entry not so written, or a clip of atlas frames kept turned or trimmed stops it with `E0589` |
 | `Camera` | `zoom` | number | 1 | How many frame units one world unit covers. Not above 0 is 1 |
-| `Pass` | `of` | text | `""` | The pass's name in `[render]`: `bright`, `add`, `panini`, `aces`, an outline: these read numbers (`frost check` warns of another, W0457) |
+| `Pass` | `of` | text | `""` | The pass's name in `[render]`: `bright`, `add`, `panini`, `aces`, an outline or a game's own effect: these read numbers (`frost check` warns of another, W0457) |
 | `Pass` | `threshold` | number | 0.6 | Its threshold, as the pass's own |
 | `Pass` | `strength` | number | 1 | Bloom strength, Panini distance, ACES exposure, or how much of an outline's ring is drawn (0 none) |
+| `Pass` | `p0`..`p7` | number | 0 | Eight more for a game's own effect, which reads them by `numbers()` |
 | `Screen` | | | | Keeps the entity in place on the frame: the camera does not move it |
 | `Opacity` | `alpha` | number | 1 | How much of what the entity draws covers what is behind: 1 all of it, 0.5 half. Not above 0 hides the entity: nothing is drawn for it. Above 1 is 1 |
 | `Tint` | `color` | whole number | `0xffffff` | The colour multiplied by; white changes nothing |
@@ -620,6 +623,8 @@ project file's `[components]` table, and scripts read and write both kinds the s
 | `Font` | `style` | text | `""` | The text style the entity's `Text` is written in: a name under `[fonts]` in the project file. `""` is the built-in font |
 | `Wrap` | `w` | number | 0 | The entity's `Text` starts a new line before a word that would pass this width, in units. 0: it does not |
 | `Wrap` | `ellipsis` | true or false | false | Truncate each explicit line to `w` with `...` instead of wrapping; dots shorten when the width cannot fit them |
+| `Skin` | `of` | text | `""` | The skin, by its name under `[skins]` in the project file. Empty draws nothing |
+| `Skin` | `layer` | whole number | 0 | Drawing order, shared with the others |
 
 - **Axes.** A game sees its
   whole frame, with the origin at the bottom-left corner, x growing to the right and y
@@ -662,6 +667,14 @@ project file's `[components]` table, and scripts read and write both kinds the s
   It is in units, not a share of the size, so it does not follow a size that changes:
   for a bar that empties towards one end, hold it by that end with `Pivot` once and
   shrink it with `Scale.x` (0 to 1), rather than writing `Rect.w` and `Pivot.x` together.
+- **Skins.** `Skin = { of = "arm" }` draws the project's `[skins.arm]`: a picture, points
+  on it, and triangles between them. Each point lists the bones that move it, with its place
+  in each bone's own units and a `weight` (adding up to 1), and is drawn at the weighted sum
+  of where they put it: a point moved by two bones bends the picture smoothly between them.
+  Bones are things under things, moved by clips of keys (see Bones), found from the
+  thing as a clip finds its own: `hero/upper` for a skin on `hero`, or else `upper`.
+  `Opacity`, `Tint` and `Blend` apply. A skin the project has not, or a bone no thing is,
+  stops the load with `E0608`.
 - **Blend.** An entity with `Blend` is added to what is behind it: its colours make the
   picture lighter and hide nothing, which is how a glow, a flame, a spark or a beam of
   light is drawn. Black adds nothing, so a picture of light on black needs no alpha.
@@ -758,6 +771,21 @@ another part of one sheet. Pictures are sampled the way the project file's
 `[window] filter` says, the same for all of them: `"nearest"` for pixel art, which is the
 default, or `"linear"`.
 
+**Materials on sprites.** In a game whose frame graph draws no meshes, `Material = { of =
+"flash", p0..p7 }` on a thing draws every quad it draws (its Sprite, Rect, letters or tiles;
+not a Shape) through that material's `fragment`, with the thing's own numbers:
+`[render.materials] flash = { fragment = "flash.wgsl" }` (no `vertex` or `light` there).
+`fn fragment(uv: vec2<f32>, color: vec4<f32>, p: array<vec4<f32>, 2>) -> vec4<f32>`: `uv`
+is the point on the quad, 0, 0 at its top left to 1, 1; `color` its picture there times
+its tint and opacity; `p` the numbers. It returns the colour drawn, straight alpha.
+`clock()` is the step's seconds, so a replay draws the same; `texel(dx, dy)` is the
+picture's texel that far from the pixel's, clear outside the part shown (an outline).
+`pictures` (at most 2) are `picture_0` and `picture_1`, as in 3D: `textureLoad` reads
+them whole, the same on every device. A hit flash: `return vec4<f32>(select(color.rgb,
+p[0].yzw, p[0].x > 0.5), color.a);`. Drawn unlit, not pixel-snapped, and plain inside a
+`Mask`. A material's file saved is drawn from the next frame. `E0437`: a material
+undeclared; `E0456`: one that does not compile, at its file and line.
+
 ### Atlases
 
 `NAME.atlas.toml` puts pictures on pages of at most 4096 by 4096, each a frame with a
@@ -799,8 +827,41 @@ Here `#` draws the first cell of `tiles.png`, `=` the second and `^` the third. 
 and `C` are not in the legend, so they draw nothing: a game's script can read `rows`
 (it is a field like any other) and put a coin where it finds a `C`, test what
 character is under a foot, or change a character with `set` to break a block. Lines
-may differ in length. The legend and the rows are ASCII. Only the tiles the camera
-sees are sent to the device, and a whole map is one draw call.
+may differ in length. A character is any one, past ASCII too (`é`, `水`), so a legend
+names as many kinds as its picture has cells. Only the tiles the camera sees are sent to
+the device, and a whole map is one draw call.
+
+**Turned tiles.** `turns` turns or mirrors the tile in the same place, one character a
+cell, so one picture of a corner draws all four. Here `r` is a corner whose arms reach
+right and down, `-` the top edge and `|` the left edge:
+
+```toml
+legend = "r-|"
+rows = """
+r--r
+|..|
+r--r
+"""
+turns = """
+...3
+...4
+1662
+"""
+```
+
+`1`, `2` and `3` turn the corner into the other three; `4` mirrors the left edge into the
+right one, `6` (mirrored, then a half turn) the top edge into the bottom one. A tile turns
+about its cell's middle; one that is not square, turned a quarter, reaches past its cell.
+A turn changes what is drawn, not a `TileCollider`; a script reads and writes `turns` as
+it does `rows`.
+
+**Animated tiles.** `clips = "~ = water"` draws every `~` of the map as the clip `water`
+of `[clips]` shows it now, whatever the legend says of `~`, all in step on the game's
+clock: the seconds of the step drawn, so a recording, a seek and a snapshot draw the same
+frame, and a paused game holds it. A clip with no `image` is cells of the map's own
+picture (`water = { frame = [16, 16], at = [0, 32], count = 4, fps = 6 }`); one on an atlas
+plays its frames. Its `order` and `loop` hold (a clip that does not loop stays on its last
+frame); its events are a `Clip`'s alone. A `turns` character turns a clip's tile too.
 
 **Terrains.** A character the project's `[terrains]` gives the map's picture is a terrain:
 it draws the tile the cells round it call for. The set's `keys` are the picture drawn again
@@ -1042,6 +1103,11 @@ when a scene entity has `Sky`.
   With `haze_far > haze`, meshes and ground fade smoothly into the current horizon
   colour from `haze` units from the eye to fully at `haze_far`. Below the horizon the
   sky becomes horizon colour too, melting the world's edge into it.
+  `fog = 0.01, fog_height = 30` adds ground fog to either sky: `fog` thick per unit at
+  y = 0, thinning by e each `fog_height` units up, met only past `haze` from the eye, so
+  low ground and far valleys fill with the horizon's colour (the physical sky's air) while
+  heights and what is near stay clear. Worked out along each ray in closed form. Default
+  `fog = 0`: none, every picture as before.
   A `draw = "sky"` pass draws horizon, zenith, ground and sun disc over its whole target,
   before meshes. Games whose scripts alone make Sky, or with their own `[render]`,
   name that pass: `{ name = "sky", draw = "sky" }`. A scene's Sky with explicit passes
@@ -1099,7 +1165,7 @@ when a scene entity has `Sky`.
 - `Ground = { file = "art/hill.ground.toml", color = 0x7c8a5c }` is a height field, drawn
   lit in one colour where its thing's Transform puts its middle (its turn and scale are not
   read). The file is a few lines of TOML: `heights = "hill.png"` (a grey PNG beside it,
-  16 bits a sample or 8, square, its side even and from 4 to 1024 samples, row 0 at -z),
+  16 bits a sample or 8, square, its side from 4 to 4096 samples, row 0 at -z),
   `size = [64, 64]` (metres across x and z), `low = 0` and `high = 4` (the heights of
   black and white). The cook makes it into metres once (`frost export` ships it cooked,
   `NAME.vgrd`); each cell is two triangles split from its corner nearest -x and -z. It is
@@ -1107,25 +1173,88 @@ when a scene entity has `Sky`.
   tile, which `render.passes` counts; the sun's shadow pass draws those the sun sees), with
   every corner, every second or every fourth: the fewest that move its surface less than
   half a pixel from where the eye sees it (a coarser tile hangs a skirt a metre down its
-  edges, so no crack shows beside a finer one). Each corner keeps its normal in two 16-bit
+  edges, so no crack shows beside a finer one). A ground of more than 1024 samples a side
+  (4 km of land a metre a sample is one file of 4081) is kept in wider squares too, 2 by 2
+  tiles, 4 by 4 and so on, each one draw of 16 by 16 cells chosen by the same half pixel,
+  so land far off costs a few draws; `ground.at` and the physics read every sample
+  whatever is drawn. Each corner keeps its normal in two 16-bit
   numbers and its place is worked out on the device, so a ground's picture may differ by
   one level in up to about one pixel in a thousand from the same ground drawn as one mesh.
   The
   protocol's `ground.at {x, z}` says the height and the slope there. `E0490`: a ground the
   cook cannot read. `W0459` (`frost check`, `frost export web`): a ground over 512 samples a side, said
   with what its tiles hold on the device with every level: about 12 MB of buffers at 1024
-  (one mesh of it would hold 80 MB), which a phone or a browser may need for the rest of
+  (one mesh of it would hold 80 MB) and 190 MB at 4096, which a phone or a browser may need for the rest of
   the game. A `Collider = { shape = "ground" }` beside it makes the 3D physics
   collide with it (Jolt's height field, each height kept to 8 bits within its 2 by 2
   block, so it is off what `ground.at` says by at most a 510th of how much the block's
   heights differ).
   `layers = [{ image = "grass.png", tile = 4 }, { image = "rock.png", tile = 6, slope =
-  [25, 38] }, { image = "snow.png", tile = 8, height = [15, 17] }]` (at most 4) draws it in
+  [25, 38] }, { image = "snow.png", tile = 8, height = [15, 17] }]` (at most 16) draws it in
   pictures, each repeating every `tile` metres over x and z, in place of its `color`: the
   first everywhere, each later one over those before it from none at its first number to
   all at its second (smoothly), by the slope in degrees (of the drawn surface, its normal
   mixed across each triangle) or by the height in the world. Its pictures are cooked into
   the ground with every level. `ground.at` says each layer's weight there by the same rule.
+  A ground is painted when it has more than 4 layers or any of these: a layer's `mask =
+  "path.png"` (a grey PNG of the heights' size: how much it covers there, in place of a
+  slope or height), `normal = "rock_n.png"` (tangent space, green up) and `surface =
+  "rock_s.png"` (occlusion, roughness and height in red, green and blue), each picture
+  of every layer one size, and `triplanar = true` (read from three sides, for a cliff);
+  the file's `blend = 0.2` (how deep the pictures' heights blend the layers' edges, 0 to
+  1) and `variation = 0.3` (how much the colour varies over tens of metres, against
+  tiling). Its weights are worked out once, as it cooks, its `height` rules by its own
+  heights as if it stood at 0 (placed higher or lower, it keeps them); each point is
+  drawn in its four strongest layers, a tile to 204.7 metres. Several painted grounds in a
+  frame are each drawn in their own layers; none in a mirror (there it is in its `color`).
+- `Scatter = { file = "art/meadow.scatter.toml" }` draws rocks, bushes, trees and flowers
+  over a ground as data, not as things: no place is a thing of the world, none moves a
+  checksum, none is a collider. The file names its ground (`ground = "hills.ground.toml"`,
+  beside it, placed in the thing's frame: give it the Ground's Transform), a `seed` and a
+  `cell` (metres, 16), and `kinds = [{ model = "Rock_3.glb", density = 2, slope = [0, 40],
+  sink = 0.2, tilt = 1, scale = [0.6, 1.4], far = [90, 110] }, ...]`. The cook places each
+  kind cell by cell, `density` places a hundred square metres, and keeps one only where
+  the ground's slope is within `slope` (degrees), its height within `height` (metres) and
+  the summed weight of its `layers` (the ground's layers named by their pictures,
+  `layers = ["grass.png"]`) is at least `least` (0.5; thinned toward it); it turns it
+  about up by `turn` (degrees, `[0, 360]`), sizes it by `scale` and its height by `tall`
+  (ranges), leans it toward the ground's normal by `tilt` (0 to 1), sinks it `sink` metres
+  times its size, multiplies its colours by `tint` (0xRRGGBB) and lets a `Wind` sway it by
+  `sway` (0 none, to 4: a flower 1, a tree 0.2). Every number comes from a seeded hash and
+  + - * / alone, so a file is the same places on every machine (`frost export` ships it
+  cooked, `NAME.vsct`). A kind may be placed by hand or by a tool instead:
+  `{ model = "Pine.glb", places = "pines.places", far = [300, 340] }` reads its places from
+  that text file beside the scatter, a line a place in the thing's frame, numbers with
+  spaces between: `x y z`, then its turn `x y z w` (none: upright), then its size, one
+  number or along `x y z` (none: 1); `#` starts a comment. Such a kind has no `density` or
+  rules (only `far`, `cast`, `tint`, `sway`), any order of lines draws, and a scatter whose
+  kinds all have `places` needs no `ground`. Each kind is drawn out to `far = [start, end]`
+  metres from the eye, fading through the screen door over the band (none: always), into
+  shadows unless `cast = false`; one instanced run a mesh, culled against the view on the
+  device. A kind's model with levels beside it (`Pine.lod1.glb`, `Pine.lod2.glb`) is drawn
+  at the level each place's size in the picture asks for, by `[lods] sizes` and `band` as a
+  thing with a `Mesh` is: two levels through the door within a band, nothing pops. Places
+  are gone through a `cell` at a time: a cell out of the picture, past its kind's `far` and
+  in no shadow's view costs one test, so a land of 135,000 places costs what the picture
+  holds (a flat mirror shows the places the picture or a shadow holds). `E0590`: a scatter
+  the cook cannot place.
+- `Grass = { layers = "0", density = 60, tall = 0.45, far = 40 }` beside a painted `Ground`
+  grows blades on it near the eye, drawn and not things: none moves a checksum, none is a
+  collider, none casts a shadow. `layers` are the ground's layers it grows on, by their
+  places in the ground file (`"0 1"`; none: the first), as thick as they weigh there
+  (none on the path a mask paints); `density` blades a square metre where they weigh all,
+  `tall` metres high, coloured as the first layer's picture times `color` (0xRRGGBB).
+  Fewer and wider with distance, gone by `far` metres; `budget` (300,000) is the most
+  blades it may draw, and makes `far` shorter where needed. A phone draws a blade as one
+  triangle, 0.6 as far and a quarter of the budget. One instanced draw a 4-metre patch.
+  Things on one ground file grow the first one's `density` and `tall`.
+- `Wind = { turn = 60, strength = 3, gusts = 0.5 }` (the lowest thing's) blows the way a
+  thing turned `turn` degrees about up faces (0: toward -z), `strength` metres a second,
+  its gusts (`gusts`, 0 steady to 1, none to twice as strong) rolling along it: grass
+  bends with it, a scatter's kinds lean with it by their `sway`, shadows too, and specks
+  are carried as far as it blew where they are over their age. Drawing alone, one formula
+  on the CPU and the device (`frost_core::Wind`): no checksum moves. Clouds keep the
+  Sky's `wind_x` and `wind_z`.
 - The 2D layers are drawn over the meshes as in a 2D game: seen from the Camera's `x`
   and `y` with its `zoom`, and a `Screen` thing stays where the frame puts it. `zoom`
   never touches the meshes' view: to frame a 3D scene, move the Camera or change `fov`.
@@ -1181,7 +1310,7 @@ atlas are one picture; other pictures interleaved on one layer cost a call each.
 
 ## Animation
 
-Two components move things without a line of script per step. Both are stepped after
+Three components move things without a line of script per step. All are stepped after
 the scripts, so what a script decides in a step is on the frame drawn after it.
 
 | Component | Field | Type | Default | Meaning |
@@ -1201,6 +1330,9 @@ the scripts, so what a script decides in a step is on the frame drawn after it.
 | `Tween` | `ease` | text | `"linear"` | How it gets there: see Easings |
 | `Tween` | `loop` | text | `""` | `""` once, `"restart"` from the start again for ever, `"pingpong"` there and back for ever |
 | `Tween` | `done` | text | `""` | The event sent, about the changed entity, when it ends. Empty sends none |
+| `Reach` | `target` | text | `""` | The thing to reach, by its name (found as a clip's bone is) |
+| `Reach` | `bend` | number | 1 | Which way the elbow bends: 0 or more anticlockwise, less than 0 clockwise |
+| `Reach` | `weight` | number | 1 | How much of the reach is taken over the clips' pose, 0 to 1: fade it in and out |
 
 - **Clips.** A clip is a run of frames on one picture, equal cells from left to right,
   declared once in the project file:
@@ -1215,6 +1347,33 @@ the scripts, so what a script decides in a step is on the frame drawn after it.
   `loop = false`; then it stays on its last frame (the first, there and back). To change clip, set `name` and set `time` to 0; setting only `name` carries on
   from the same moment, which is how a run and a run-with-sword stay in step. A name
   that is no clip stops the step with `E1001`.
+- **Bones.** A 2D skeleton is things under things: each bone a thing with a `Transform` and
+  a `Rotation` under its parent (`Parent = { of = "hero" }`), and what hangs from a bone
+  (a `Rect`, a `Sprite`) a thing under it, drawn where the bone puts it. A clip of `keys`
+  moves bones: `sway = { keys = [{ bone = "arm", field = "Rotation.angle", at = [0, 0.5, 1],
+  to = [-10, 10, -10] }] }`, each key a number field at its times, in a straight line
+  between, the clip as long as its last key. `Clip = { name = "sway" }` on the skeleton's
+  top thing plays it; its bone `arm` is the thing named `hero/arm` (the player's name, a
+  slash, the bone's), or else `arm`, so one clip moves every skeleton with those bones. The
+  pose is the bones' fields: the checksum, a snapshot and a recording hold it. A bone no
+  thing is stops the load with `E1005`.
+- **Reach.** `Reach = { target = "ball" }` on the end of an arm (a hand under the lower
+  bone, under the upper) turns the two bones' `Rotation` each step, after the clips, so the
+  hand lands on the target, or the arm points straight at it when it is out of reach. The
+  bones' lengths are where their children are. `weight` mixes it with the clips' pose,
+  the shorter way round. An arm missing a bone, a `Transform` or a `Rotation`, or a target
+  no thing is, stops the load with `E1006`.
+- **Slots.** A key's `to` may be texts: `{ bone = "hand", field = "Sprite.frame", at = [0, 1],
+  to = ["open", "fist"] }` swaps the picture a part of the skeleton shows (a `Sprite`'s
+  frame, or a `Skin`'s `of`). A text and a whole number hold each key until the next, with
+  no line between, so keys of `Sprite.layer` (or `Order.at`) change the draw order at their
+  times.
+- **States.** `Acts = { name = "hero" }` beside the `Clip` lets the project's
+  `[acts.hero]` choose the clip instead of a script: each state plays the clip of its name
+  (or its `clip`), and goes to another when a transition's conditions hold, a field
+  (`Hero.vx != 0`), an event about the entity this step (`on jump`) or its clip played to
+  its end once (`done`), checked each step before the clips play. The state is in the
+  world (`Acts.state`), so a recording replays it (the project page's `[acts]`).
 - **Clip events.** A clip may send events as frames come up:
   `events = [{ frame = 2, name = "footstep" }]` sends `footstep` about the entity, with
   the frame as its value, each time frame 2 comes up. `end = "landed"` on a clip that
@@ -1573,6 +1732,7 @@ explicit line with `...`, shortened further if even the dots cannot fit.
 | `Anchor` | `stretch_x` | true or false | false | True: from the left edge of what it is in to the right, less `dx` at each end |
 | `Anchor` | `stretch_y` | true or false | false | The same from bottom to top, less `dy` at each end |
 | `Anchor` | `bleed` | true or false | false | A node in nothing is placed by the whole frame, under a phone's notch and home bar: a backdrop's. Left false, by the frame's safe part (`frame.safe()`), so a HUD keeps clear of them |
+| `Anchor` | `to` | text | `""` | A thing of the world, by name: the node is placed on the point where the camera shows it, in place of what it is in, and hidden while it is not seen |
 | `Stack` | `dir` | text | `"down"` | Which way its nodes follow one another: `"down"`, `"up"`, `"right"` or `"left"` |
 | `Stack` | `gap` | number | 0 | The space between one and the next |
 | `Stack` | `pad` | number | 0 | The space kept clear inside its edges |
@@ -1630,6 +1790,13 @@ explicit line with `...`, shortened further if even the dots cannot fit.
   where its `Anchor` says; else where its `Transform` is. A node in nothing is anchored
   to the frame: `Anchor = { x = 1, y = 1, dx = -8, dy = -8 }` is eight units in from
   the top right corner.
+- **On a thing of the world.** `Anchor = { to = "hero", y = 0, dy = 6 }` keeps a node's
+  bottom edge six units above where the hero is drawn, wherever the hero and the camera
+  go: a name, a health bar, a prompt over a door. It is placed each step on the point the
+  camera shows the thing at (`x` and `y` say which point of the node, `dx` and `dy` how
+  far from it), drawn on top of the world, and hidden while the thing is not seen (behind
+  a 3D camera, or gone). The node is `Screen` like any other; what it holds is placed in
+  it as ever.
 - **Stretching.** `Anchor = { stretch_x = true, dx = 8 }` makes a node as wide as what
   it is in, less eight units at each side; with `stretch_y` too it fills the box: a
   backdrop is a node in nothing with both, and `pointer = false` unless it should
@@ -1914,11 +2081,32 @@ focus = 0xf2a53b
 # or a list of names, patterns and ranges. Shown at `fps` a second (left out: 10), in its
 # `order` ("forward", "reverse" or "pingpong", there and back; left out: forward). It loops
 # unless `loop = false`. `events` are sent as a frame comes up, and `end` when a clip
-# that does not loop is over. See Animation.
+# that does not loop is over. A clip of `keys` moves a 2D skeleton's bones instead: each key
+# a bone's `field` (as "Rotation.angle") at the times `at` (seconds, from 0, growing)
+# taking the values `to`, in a straight line between (texts and whole numbers, as a slot's
+# "Sprite.frame" and "Sprite.layer", hold each key until the next); it lasts until its last key, and takes
+# `loop` and `end` alone. A bone is a thing under the one playing it, named after that one
+# and a slash (`hero/arm`) or named as the key says, so one clip moves every skeleton with
+# those bones (E1005 names a missing one). See Animation.
 [clips]
 run = { image = "art/hero.png", frame = [16, 16], at = [0, 16], count = 6, fps = 12, events = [{ frame = 2, name = "footstep" }] }
 land = { frame = [16, 16], at = [0, 32], count = 3, loop = false, end = "landed" }
 wave = { image = "art/hero.atlas.toml", frames = "wave_*", fps = 8, order = "pingpong" }
+sway = { keys = [{ bone = "arm", field = "Rotation.angle", at = [0, 0.5, 1], to = [-10, 10, -10] }] }
+
+# Optional: 2D skins, which a `Skin` draws: a picture bent by a skeleton's bones. Each point
+# is a place `at` on the `image` (in pixels) and the `bones` that move it: each bone's name,
+# the point's place in its units (`x` along it, `y` across; left out: 0) and its `weight`
+# (left out: 1), the weights adding up to 1. `triangles` are three points each, by their
+# place among the points from 0. See Skeletons.
+[skins.arm]
+image = "art/arm.png"
+points = [
+    { at = [0, 0], bones = [{ bone = "upper", y = 8 }] },
+    { at = [0, 8], bones = [{ bone = "upper", y = -8 }] },
+    { at = [24, 0], bones = [{ bone = "upper", x = 48, y = 8, weight = 0.5 }, { bone = "lower", x = 24, y = 8, weight = 0.5 }] },
+]
+triangles = [0, 1, 2]
 
 # Optional: what a model's clip sends as a 3D thing's `Pose` plays it, by the clip's name:
 # each event's name and the moment of the clip it is sent at (`at`, in seconds), about the
@@ -1937,16 +2125,28 @@ wave = { image = "art/hero.atlas.toml", frames = "wave_*", fps = 8, order = "pin
 # any layout in two), each at the same part of its own length so feet stay in step, every
 # one said here with its `seconds`. `by` names the fields copied into `Pose.x` and `y` each
 # step (left out: a script writes them). A blend's `time` counts rounds; its heaviest clip
-# sends its events.
+# sends its events. `phase_by` makes it go round by the ground covered, not by time, so
+# feet keep to the ground at any mix and speed, two or four of them: a clip's `speed` is
+# the metres a second its feet stand still at as it was made, its stride that times its
+# `seconds` (none said: 0, an idle), the mix's stride its clips' weighted (`Pose.stride`),
+# and each step the time goes on by the metres a second the field `phase_by` names (either
+# way) times the step, over that stride; by time while no clip of the mix goes anywhere.
+# `root` names the joint whose way over the ground (across, not up) moves the thing playing
+# the clip (root motion: a lunge, a start or a stop that goes as far as it was made to): the
+# clip is drawn in place and each step the thing goes as far as the joint went, turned and
+# sized as the thing is, a blend's clips by their weights, a fade's two by its share. A
+# `Mover` asks for it as its `vx` and `vz` (the physics moves it next step, colliding);
+# any other thing's `Transform` moves. E0574 for a model with no joint of that name.
 # `from` borrows a clip of another model file (loaded with the game) for every model that
 # has none of its name: bound once by joint names (or `[rigs]`), each joint turned in the
 # model as the clip's turns from its rest, the hips' move scaled by their height at rest;
 # both rigs must stand alike at rest. E0604 for a file with no such clip.
 [poses]
-walk = { seconds = 1.0, events = [{ at = 0.25, name = "step" }, { at = 0.75, name = "step" }] }
-run = { seconds = 0.6 }
-move = { by = "Gait.speed", clips = { walk = 1.4, run = 4.0 } }
+walk = { seconds = 1.0, speed = 1.4, events = [{ at = 0.25, name = "step" }, { at = 0.75, name = "step" }] }
+run = { seconds = 0.6, speed = 4.0 }
+move = { by = "Gait.speed", phase_by = "Gait.speed", clips = { walk = 1.4, run = 4.0 } }
 strike = { seconds = 1.5, loop = false, from = "art/library.glb" }
+lunge = { seconds = 0.9, loop = false, root = "Hips" }
 
 # Optional: a file clips are borrowed from, and the name each of its joints has in the
 # models that borrow them, where they differ.
@@ -1960,7 +2160,9 @@ strike = { seconds = 1.5, loop = false, from = "art/library.glb" }
 # `go`, and fades over its `fade`. A condition: `Comp.field` (true, not 0), `not Comp.field`,
 # `Comp.field > 2` (`< <= > >= == !=`, or text in quotes), `on jump` (an event about the
 # thing this step: a trigger), `done` (the clip has played to its end once; needs its
-# `[poses]` seconds). A field is the thing's, or that of the thing its `Layer` is over: a
+# `[poses]` seconds, or a sprite's clip of `[clips]`). Beside a sprite's `Clip` (2D) a state
+# plays the clip of `[clips]` it names on the sprite, from its first frame, at its speed,
+# with no fade. A field is the thing's, or that of the thing its `Layer` is over: a
 # thing with a `Pose` of its own (and acts, if it likes) and a `Layer` lays that pose over
 # the joints of the thing `of` names from `from` down, after its pose and before its `Bone`s.
 [acts.hero]
@@ -1996,14 +2198,17 @@ band = 0.10
 [pictures]
 use = "plain"
 ktx2 = ["art/hull.glb"]
-# Optional: "blocks" cooks every sprite's and tilemap's picture and every atlas into a KTX2 file of
-# blocks, made into the device's own as the game loads (ASTC, BC7, ETC2): a quarter of the
-# graphics memory. Kept as its pixels: a picture blocks would change visibly (40 dB with
-# `filter = "linear"`, 8 levels with "nearest", which keeps pixel art crisp) and one `plain`
-# names; `ktx2` makes one into blocks whatever they change. A picture whose side is no
-# multiple of 4 pixels is held in whole blocks, so a sprite with a `Repeat` cannot run past
-# that side (`E0557`: name the picture in `plain`). Left out: "plain". Not with `use = "plain"`.
-# sprites = "blocks"
+# Optional: "blocks" cooks every sprite's and tilemap's picture and every atlas into a KTX2
+# file of blocks, made into the device's own as the game loads (ASTC, BC7, ETC2): a quarter
+# of the graphics memory. Kept as its pixels: a picture blocks would change visibly (40 dB
+# with `filter = "linear"`, 8 levels with "nearest", which keeps pixel art crisp), one
+# `plain` names, one a lit game draws with its normal map, a light's cookie or a sky, and
+# one a scene's `Repeat` runs past a side of that is no multiple of 4 pixels; `ktx2` makes
+# one into blocks whatever they change (a `Repeat` past such a side of it is then `E0557`,
+# as is one a script adds). Left out: the same, but a picture under 256 by 256 pixels keeps
+# its pixels, so a game of small pictures ships no KTX2 reader. "plain": every picture's
+# pixels. A `.ktx2` picture is always held as its blocks.
+# sprites = "plain"
 # Optional. "blocks" cooks each PNG or
 # JPEG picture inside a model into a KTX2 file of blocks with every level (a colour in sRGB;
 # a normal map, metal and roughness, occlusion as linear data), made into the device's own as
@@ -2245,8 +2450,10 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # Draw sky/meshes into rgba16f, read that with aces, draw layers afterward (UI/text
 # unchanged). WebGL2 needs renderable/filterable/blendable
 # half-float support (E0208 otherwise). frame.at names presentation unread.
-# `materials` (3D, alone or with passes): `vertex`, `fragment` and/or `light` WGSL
-# files for Mesh (see Meshes); one not compiling is refused at load, file/line (E0456).
+# `materials` (alone or with passes): `vertex`, `fragment` and/or `light` WGSL
+# files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
+# things with a `Material` (see Sprites). One not compiling is refused at load,
+# file/line (E0456).
 # `bloom = { threshold = 0.85, strength = 1.5 }` (defaults; alone or with materials)
 # softens brightness above threshold (0..1), adding it strength times. Generated
 # passes `bright`, `soften`, `bloom` accept Pass numbers. All 2D blooms; in 3D,
@@ -2262,14 +2469,53 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # brought back to each pixel by its distance). Fixed sample pattern: no shimmer, one
 # picture every run. Screen-space: what is hidden or off screen shades nothing; see-through and
 # masked parts shade nothing. frame.at names it unread.
+# `taa = { strength = 1 }` (defaults; 3D, alone or with any of the above, custom passes
+# included): temporal anti-aliasing, which stops small lights and lines thinner than a
+# pixel flickering as the camera moves. Each frame is drawn a part of a pixel aside
+# (eight places), and pass `taa` mixes it into what it kept, found again where the
+# camera moved by each pixel's distance, held to the colours round it, and let go when
+# the camera cuts; `strength` (0..1) is how much of it stays (1: a thirty-second new
+# where things stand, up to 0.15 where they move). Adds `taa`
+# after the first meshes pass (target `taa_steady`, which later passes read in its
+# place), `taa_seen` (target `taa_distance`, `taa_depth`) unless `ao` gives the distance,
+# and, for meshes drawn into `frame`, `taa_scene` and the copy `taa_shown`, to the
+# engine's passes or the game's own alike: a game does not place `taa` by hand (its
+# passes cannot draw a `distance`). What a material's
+# `vertex` moves by the clock is followed; a thing a script moves, or a posed mesh, is
+# held to the colours round it.
+# `ssr = {}` (3D, beside `taa`): screen-space reflections. Each lit surface smoother than
+# roughness 0.6 follows its reflection through the picture `taa` kept the frame before,
+# tested against that frame's distances, and shows what it hits in place of the sky's
+# reflection, softer as it is rougher, fading at the screen's edges and where it misses
+# (off screen, behind what nothing shows): there the sky stays. Adds no pass or target. A
+# material with pictures of its own traces none.
 # `baked = { spacing = 1, rays = 256, glows = 256, bounces = 3, from, to, moving = [] }` (3D): light
 # bounced round the still meshes (sun, lamps, sky, ambient, glowing materials), baked at
 # load into probes `spacing` metres apart (box `from`/`to` [x, y, z], else round the meshes)
 # added to the ambient light and the sky's, those times the share a probe sees; `moving`
 # names things left out;
 # `boxes = [{ from, to, spacing }]` (up to 3) are denser grids where the camera goes.
+# `reflections = [{ at, from, to }]` (up to 8) or `"auto"`: reflection probes, each what
+# is seen from `at` in every way, baked with the light, in four levels from sharp to rough,
+# and read box-projected onto its box `from`/`to` (`at` inside it), the smallest box first,
+# fading over its edge; a smooth surface shows them where `ssr` finds nothing (off screen,
+# behind) and in place of the sky's reflection without `ssr`. `"auto"`: one a denser box,
+# then the grid in cells up to 8 m, larger when that is more than the eight in all
+# (a 32 m square: 2 by 3). The same texture and look on every backend.
+# `live = { probes = 64, rays = 128 }`: the light kept up as the game plays, `probes`
+# traced again a step (1..4096; rays 16..1024) with the lights, sun and sky of the frame
+# and the `moving` things where they stand, each half way to what it found, and a
+# reflection probe four rows a step: a lamp moved or a door opened changes the room's
+# bounced light over a few rounds. On the card where the device has compute (desktop,
+# WebGPU), on the processor in WebGL2; never the checksum. `render.reflections` traces
+# every reflection probe again at once.
+# `visibility = true`: each probe keeps how far it sees every way (mean and mean square
+# over an 8 by 8 octahedral map), and a point weighs the eight probes round it by whether
+# they can see it, so light does not leak through a wall thinner than `spacing` (a 5 cm
+# wall: 0.003 of the lit side's light, 0.89 without). 256 bytes a probe more; off unless asked.
 # Kept in the cook cache by everything it read; `frost export` writes `SCENE.baked`.
-# frame.at names its share `baked`. Over 256, 85 and 256 probes along x, y and z: E0484.
+# frame.at names its share `baked`, and reflection probes unread. Over 256, 85 and 256
+# probes along x, y and z: E0484.
 # `mirror = { y, materials = ["floor"], size = "frame/2" }` (3D, alone or with
 # any of the above): a flat mirror in the plane at height `y`. The parts painted with the
 # models' `materials` (by their files' names) that lie in it (within 2 cm) facing up show
@@ -2284,7 +2530,11 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # Read helpers: one(px), two(px) (whole pixels, same bytes across backends),
 # under_one(at), under_two(at), one_size(), one_soft(uv), two_soft(uv) (between pixels:
 # devices may round a level apart), lens(). Constants: WHOLE_LEVELS (the targets read
-# and written are all rgba8), BRIGHT_FLOAT (the one written is float). No clock: animate via Pass numbers. Compilation errors name file/line (E0456).
+# and written are all rgba8), BRIGHT_FLOAT (the one written is float). No clock: animate via Pass numbers;
+# `numbers()` gives its `p0..p7` as two vec4s. `pictures = ["art/lut.png"]` (up to 2):
+# its own pictures, read as picture_0, picture_1 (picture_sampler repeats), as a material's;
+# textureLoad reads whole texels, the same bytes on every backend. Compilation errors name
+# file/line (E0456).
 [render]
 # HDR resolves rgba16f before aces, then UI.
 # msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. A smoothed edge's pixel may be one level off in WebGL2 (its own rounding)
@@ -2518,10 +2768,10 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Follow` | `fit_most` | number | 1 | 2D: the most `fit` zooms in |
 | `Shake` | `trauma` | number | 0 | 0 to 1. Set it on a hit: 0.3 a knock, 1 a blast |
 | `Shake` | `recover` | number | 1 | Trauma lost a second |
-| `Shake` | `most` | number | 8 | Units the picture moves at a trauma of 1 |
-| `Shake` | `rate` | number | 15 | How many times a second the shake turns |
+| `Shake` | `most` | number | 8 | Units the picture moves at a trauma of 1 (3D: degrees turned) |
+| `Shake` | `rate` | number | 15 | Turns a second |
 | `Shake` | `seed` | whole number | 0 | Picks the shake: equal seeds shake alike |
-| `Shake` | `time` | number | 0 | Engine-written seconds of shaking, 0 when still |
+| `Shake` | `time` | number | 0 | Engine-written seconds shaken, 0 if still |
 | `Shake` | `x` | number | 0 | Engine-written: how far the picture is moved right |
 | `Shake` | `y` | number | 0 | Engine-written: how far the picture is moved up |
 | `Pose` | `clip` | text | `""` | The clip, by its name in the model (`assets.picture` lists them). Set it to play another: `set(thing, "Pose", "clip", "run")`, read it to know which plays. Empty, or a name the model has not, is the rest |
@@ -2535,6 +2785,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Pose` | `then` | number | 0 | Written by the engine: the time it ended the last step at, which a fade starts from |
 | `Pose` | `x` | number | 0 | Where in the blend its `clip` names it is: what the blend's `by` names, copied each step, or a script's |
 | `Pose` | `y` | number | 0 | And the second number, for a blend by two |
+| `Pose` | `stride` | number | 0 | Written by the engine for a blend with `phase_by`: the metres of ground a round of its mix covers, its clips' `speed` times `seconds` weighted |
 | `Gait` | `idle` | text | `"idle"` | The clip below `walk_at` |
 | `Gait` | `walk` | text | `"walk"` | The clip from `walk_at` |
 | `Gait` | `run` | text | `"run"` | The clip from `run_at` |
@@ -2547,6 +2798,26 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Gait` | `z` | number | 0 | Written by the engine: and in depth |
 | `Gait` | `seen` | true or false | false | Written by the engine: whether it has been seen a step yet |
 | `Gait` | `speed` | number | 0 | Written by the engine: metres a second it went over the ground this step |
+| `Foot` | `of` | text | `""` | The name of the posed thing whose foot it is |
+| `Foot` | `joint` | text | `""` | The foot's joint in its model; the two above it are the leg |
+| `Foot` | `weight` | number | 1 | How far the leg is bent to where the foot is put: 0 leaves the clips' pose, 1 is all the way |
+| `Foot` | `lock` | true or false | true | Whether the foot is held where it touched down; false only puts it on the ground |
+| `Foot` | `contact` | number | 0.12 | Metres over the thing's floor under which the clips have the foot on the ground |
+| `Foot` | `still` | number | 0.6 | Metres a second under which a foot on the ground stands; faster, the clips are dragging it |
+| `Foot` | `hold` | number | 0.3 | Metres the body may leave a held foot behind before it is let go (a turn on the spot, a cut) |
+| `Foot` | `ease` | number | 0.15 | How soon a foot let go goes back to where the clips put it: each step it closes the step's share of these seconds of what it is still off by |
+| `Foot` | `drop` | number | 0.3 | Metres the body may be lowered so this foot reaches ground under the floor |
+| `Foot` | `x` | number | 0 | Written by the engine: where the foot is put, across |
+| `Foot` | `y` | number | 0 | Written by the engine: and up |
+| `Foot` | `z` | number | 0 | Written by the engine: and in depth |
+| `Foot` | `nx` | number | 0 | Written by the engine: the ground's up there, across |
+| `Foot` | `ny` | number | 1 | Written by the engine: and up |
+| `Foot` | `nz` | number | 0 | Written by the engine: and in depth |
+| `Foot` | `cx` | number | 0 | Written by the engine: where the clips put it on the ground this step, across |
+| `Foot` | `cy` | number | 0 | Written by the engine: and up |
+| `Foot` | `cz` | number | 0 | Written by the engine: and in depth |
+| `Foot` | `planted` | true or false | false | Written by the engine: whether it is held where it touched down |
+| `Foot` | `seen` | true or false | false | Written by the engine: whether it has been seen a step yet |
 | `Acts` | `name` | text | `""` | Which `[acts.NAME]` it plays |
 | `Acts` | `state` | text | `""` | The state it is in, written by the engine; write it to go there at once |
 | `Acts` | `was` | text | `""` | Written by the engine: the state it was in last step |
@@ -2582,11 +2853,19 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Emitter` | `spin` | number | 0 | Degrees a second it turns, half to all of this, either way |
 | `Emitter` | `trail` | number | 0 | Seconds of where it was drawn behind it, a ribbon thinning and fading to its tail (in 3D facing the eye). 0: none |
 | `Emitter` | `depth_fade` | number | 0 | 3D: units before the surface behind a speck over which it fades out, so smoke meets a floor or wall with no hard line. Above 0 the game draws how far ahead each surface is. 0: none |
+| `Emitter` | `glow` | number | 1 | 3D: its light times this; above 1 it glows in an HDR graph's bloom |
+| `Emitter` | `core` | number | 0 | 3D: how much its effect sheet's hot core (green) whitens it |
+| `Emitter` | `shade` | number | 0 | 3D: how dark its sheet's halo (alpha) lies under it, 0 to 1, so a pale shape reads on pale ground |
+| `Emitter` | `erode` | number | 0 | 3D: how much of it its sheet's dissolve map (blue) has eaten at its start, 0 to 1 |
+| `Emitter` | `erode_end` | number | 0 | 3D: and at its end. Any of `core`, `shade`, `erode` set reads `image` as an effect sheet (red its shape) |
+| `Emitter` | `face` | text | `""` | 3D: `"eye"` (empty) faces the camera; `"velocity"` runs along its flight; `"ground"` lies on the surface under it, its `turn` about up. `E0563`: another word |
+| `Emitter` | `stretch` | number | 0 | With `face = "velocity"`: seconds of its flight it spans, tail to head |
+| `Emitter` | `preset` | text | `""` | Starts it as an engine effect: `fire`, `embers`, `sparks`, `impact`, `scorch`, `dissolve`; what is written beside it changes it. `E0109`: another |
 | `Emitter` | `sizes` | text | `""` | Its size over its life, keys spread evenly from start to end, straight between: `"2 6 0"`. Empty: `size` to `size_end`. At most 32 keys (`E0563`) |
 | `Emitter` | `colors` | text | `""` | Its colour over its life, the same way: `"0xffffff 0xff8000 0x200000"`. Empty: `color` to `color_end` |
 | `Emitter` | `alphas` | text | `""` | How much of it is left over its life, 0 to 1: `"0 1 0"` fades in and out. Empty: by `fade` |
 | `Emitter` | `speeds` | text | `""` | Its launch speed over its life, as a share: `"1 0"` slows to a stop. Gravity and `radial` are not scaled |
-| `Emitter` | `image` | text | `""` | A picture, or an atlas, each speck is drawn as, `size` wide, tinted by its colour (`0xffffff` leaves it). In 3D the speck square painted with it, unlit; `model` comes first |
+| `Emitter` | `image` | text | `""` | A picture, or an atlas, each speck is drawn as, `size` wide, tinted by its colour (`0xffffff` leaves it). In 3D the speck square painted with it, unlit; `model` comes first. `"effects"`: the engine's effect sheet, frames `disc`, `flame`, `spark`, `streak`, `ring`, `crack`, `puff`, `burst` |
 | `Emitter` | `frame` | text | `""` | The frame of the atlas `image` it shows |
 | `Emitter` | `clip` | text | `""` | A clip of the project's `[clips]` each speck plays from its start, at the clip's `fps`, round again or held on its last |
 | `Emitter` | `cells_across` | whole number | 1 | A sheet of cells in what a speck shows (its `image`, its frame or clip, or its `model`'s picture, whose uvs cover the top left cell), this many across and `cells_down` down, played once over its life, left to right and then down |

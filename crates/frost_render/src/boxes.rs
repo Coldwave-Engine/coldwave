@@ -4,7 +4,7 @@
 //! `Backdrop` makes the box glass: what the frame graph blurred under its layer shows under
 //! its fill (`frost_gfx`'s `glass.rs`). A thing with none of them draws the quad it always did.
 
-use frost_core::{ComponentId, Entity, Range, Schema, Value, World, WorldError};
+use frost_core::{ComponentId, Entity, Range, Rows, Schema, Value, World, WorldError};
 use frost_gfx::{Color, Quad, Shape, ShapeKind};
 
 /// The four components, declared in every 2D and 3D game: each is optional, and a game
@@ -84,13 +84,13 @@ impl Ids {
 /// The columns of the four, read once a frame.
 pub(crate) struct Columns<'a> {
     ids: Ids,
-    corners: [&'a [f32]; 5],
-    border: (&'a [f32], &'a [i32], &'a [f32], &'a [f32]),
-    halo: (&'a [i32], [&'a [f32]; 5], &'a [bool]),
-    ring: (&'a [f32], &'a [i32], &'a [f32]),
-    gradient: (&'a [i32], &'a [f32], &'a [i32], &'a [f32]),
-    radial: (&'a [bool], [&'a [f32]; 3]),
-    backdrop: [&'a [f32]; 2],
+    corners: [Rows<'a, f32>; 5],
+    border: (Rows<'a, f32>, Rows<'a, i32>, Rows<'a, f32>, Rows<'a, f32>),
+    halo: (Rows<'a, i32>, [Rows<'a, f32>; 5], Rows<'a, bool>),
+    ring: (Rows<'a, f32>, Rows<'a, i32>, Rows<'a, f32>),
+    gradient: (Rows<'a, i32>, Rows<'a, f32>, Rows<'a, i32>, Rows<'a, f32>),
+    radial: (Rows<'a, bool>, [Rows<'a, f32>; 3]),
+    backdrop: [Rows<'a, f32>; 2],
 }
 
 /// How one box looks, in its own units before any scale.
@@ -167,30 +167,35 @@ impl<'a> Columns<'a> {
             return None;
         }
         let corners = rows[0].map_or([0.0; 4], |at| {
-            let r = self.corners[0][at].max(0.0);
-            [1, 2, 3, 4].map(|side| match self.corners[side][at] {
+            let r = self.corners[0].at(at).max(0.0);
+            [1, 2, 3, 4].map(|side| match self.corners[side].at(at) {
                 own if own >= 0.0 => own,
                 _ => r,
             })
         });
         let border = rows[1].map(|at| {
             let (widths, colors, alphas, _) = self.border;
-            (widths[at].max(0.0), color(colors[at], alphas[at]))
+            (widths.at(at).max(0.0), color(colors.at(at), alphas.at(at)))
         });
-        let light = rows[1].map_or(0.0, |at| self.border.3[at].clamp(0.0, 1.0));
+        let light = rows[1].map_or(0.0, |at| self.border.3.at(at).clamp(0.0, 1.0));
         let halo = rows[2].map(|at| {
             let (colors, [alphas, xs, ys, blurs, spreads], insets) = self.halo;
-            (color(colors[at], alphas[at]), [xs[at], ys[at], blurs[at].max(0.0), spreads[at]], insets[at])
+            (
+                color(colors.at(at), alphas.at(at)),
+                [xs.at(at), ys.at(at), blurs.at(at).max(0.0), spreads.at(at)],
+                insets.at(at),
+            )
         });
-        let ring = rows[2].map(|at| (self.ring.0[at], color(self.ring.1[at], self.ring.2[at])));
+        let ring = rows[2].map(|at| (self.ring.0.at(at), color(self.ring.1.at(at), self.ring.2.at(at))));
         let ring = ring.filter(|(width, color)| *width > 0.0 && color.a > 0);
         let gradient = rows[3].map(|at| {
             let (tos, alphas, vias, angles) = self.gradient;
-            let via = (vias[at] >= 0).then(|| color(vias[at], 1.0));
-            (color(tos[at], alphas[at]), via, angles[at])
+            let via = (vias.at(at) >= 0).then(|| color(vias.at(at), 1.0));
+            (color(tos.at(at), alphas.at(at)), via, angles.at(at))
         });
-        let radial = rows[3].filter(|at| self.radial.0[*at]).map(|at| self.radial.1.map(|column| column[at]));
-        let glass = rows[4].map(|at| (self.backdrop[0][at].max(0.0), self.backdrop[1][at].max(0.0)));
+        let radial =
+            rows[3].filter(|at| self.radial.0.at(*at)).map(|at| self.radial.1.map(|column| column.at(at)));
+        let glass = rows[4].map(|at| (self.backdrop[0].at(at).max(0.0), self.backdrop[1].at(at).max(0.0)));
         Some(Look { corners, border, halo, ring, gradient, radial, light, glass })
     }
 }
@@ -323,13 +328,15 @@ pub(crate) fn scale(shape: &mut Shape, by: f32) {
 /// for the strongest blur of a frame's glass, `pixels` pixels of the target: the blur
 /// reaches about 1.5 pixels times two to the power of how many levels it goes down (one to
 /// six), and a blur between two of those mixes the last level in part.
-pub(crate) fn glass_strengths(pixels: f32) -> [(&'static str, [f32; 2]); 5] {
+pub(crate) fn glass_strengths(pixels: f32) -> [(&'static str, [f32; 10]); 5] {
     let depth = (pixels.max(1.5) / 1.5).log2().clamp(1.0, 6.0);
     // From the deepest pass up: the pass into a 2^(level - 1)th takes level `level`.
-    let mut out = [("", [0.0; 2]); 5];
+    let mut out = [("", [0.0; 10]); 5];
     for (at, pass) in frost_gfx::GLASS_UP.into_iter().enumerate() {
         let from = (5 - at) as f32;
-        out[at] = (pass, [0.0, (depth - from).clamp(0.0, 1.0)]);
+        let mut numbers = [0.0; 10];
+        numbers[1] = (depth - from).clamp(0.0, 1.0);
+        out[at] = (pass, numbers);
     }
     out
 }

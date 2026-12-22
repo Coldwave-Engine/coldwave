@@ -209,3 +209,25 @@ fn a_number_the_game_names_is_written_by_its_name_or_as_itself() {
     assert!(matches!(wrong, SceneError::WrongType { .. }), "{wrong}");
     load(&mut world, "[e]\nSprite = { image = \"actors\" }\n").unwrap();
 }
+
+/// A part's preset is written before the fields beside it, whatever their order, so they
+/// change it; a name that is no preset is refused with the presets.
+#[test]
+fn a_preset_is_written_first_and_the_fields_beside_it_change_it() {
+    const GLOW: frost_core::Presets =
+        &[("dim", &[("image", frost_core::Given::Text("dim.png")), ("layer", frost_core::Given::Whole(3))])];
+    let mut world = World::new();
+    let lamp = Schema::new("Lamp")
+        .field("image", Value::Str(String::new()))
+        .field("layer", Value::I32(0))
+        .field("look", Value::Str(String::new()))
+        .presets("look", GLOW, &["dim"]);
+    let lamp = world.declare(lamp).unwrap();
+    load(&mut world, "[a]\nLamp = { image = \"mine.png\", look = \"dim\" }\n").unwrap();
+    let a = world.named("a").unwrap();
+    assert_eq!(world.get(a, lamp, "image"), Ok(Value::Str("mine.png".to_owned())));
+    assert_eq!(world.get(a, lamp, "layer"), Ok(Value::I32(3)));
+    let refused = load(&mut world, "[b]\nLamp = { look = \"dime\" }\n").unwrap_err();
+    assert!(matches!(refused, SceneError::UnknownPreset { .. }), "{refused}");
+    assert_eq!(refused.to_string(), "E0109 line 2: `b.Lamp.look` is \"dime\", which is no preset. Did you mean \"dim\"? The presets: dim.");
+}

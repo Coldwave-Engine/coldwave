@@ -1,8 +1,12 @@
-// Owns vertex; reads shared View/paint as needed. No clock or history.
+// Owns vertex; reads shared View/paint as needed. No history but the place a corner had
+// in the frame `taa` kept (`MOTION`).
 // Whether the pass bends corners by their joints (`skin.wgsl`): `stage::specialize` sets it.
 const SKIN: bool = false;
 // Whether the pass draws through a screen door (`screen.wgsl`): `stage::specialize` sets it.
 const DITHER: bool = false;
+// Whether the pass finds where each corner was in the frame `taa` kept (`motion.wgsl`): a
+// distance pass's in a graph with `taa`. `stage::specialize` sets it.
+const MOTION: bool = false;
 @vertex
 fn mesh_vertex(
     @builtin(vertex_index) index: u32,
@@ -37,9 +41,25 @@ fn mesh_vertex(
     let world = vertex(placed, numbers());
     let turned = turned_normal(row0.xyz, row1.xyz, row2.xyz, normal);
     let along = vec3<f32>(dot(row0.xyz, tangent.xyz), dot(row1.xyz, tangent.xyz), dot(row2.xyz, tangent.xyz));
-    let clip = view.clip * vec4<f32>(world, 1.0);
+    var clip = view.clip * vec4<f32>(world, 1.0);
+    // A solid thing's corner on a face turned away from the eye, a 4096th farther in depth
+    // (`MeshDraw::solid`): where such a face meets one turned to the eye at the thing's
+    // outline, both cover the pixels along it at one depth to the last bits, which each
+    // backend rounds its own way. Pushed, the face turned to the eye is drawn there on all
+    // of them; a solid thing's faces turned away are hidden by its own everywhere else.
+    if (skin >> 31u) == 1u && dot(turned, view.eye.xyz - world) < 0.0 {
+        clip.z *= 1.0 - 1.0 / 4096.0;
+    }
+    // And where its material's `vertex` placed it at that frame's clock: what moves by the
+    // clock moves; the thing's place and its joints are this frame's.
+    var then = world;
+    if MOTION {
+        ago = view.moved.z;
+        then = vertex(placed, numbers());
+        ago = 0.0;
+    }
     // Its uv moved by the thing's own (`Mesh.u`, `Mesh.v`): as a model with those uvs is.
-    return Corner(clip, world, turned, unorm8(color) * unorm8(tint), uvs.xy + shift, own, vec4<f32>(along, tangent.w), look, emission, uvs.zw);
+    return Corner(clip, world, turned, unorm8(color) * unorm8(tint), uvs.xy + shift, own, vec4<f32>(along, tangent.w), look, emission, uvs.zw, then);
 }
 
 // What clears one square of a shadow map that keeps its others (`kept.rs`): one triangle

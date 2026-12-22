@@ -153,6 +153,6 @@ mod tests {
         assert_eq!(printed.contains("| `Rotation` | | | |"), PARTS_SAID);
         assert!(printed.contains("| `Screen` | | | |"), "a component with no fields keeps its only row");
         // Everything else of the page is all there.
-        assert_eq!(printed.lines().count() + if PARTS_SAID { 0 } else { 56 }, page().lines().count());
+        assert_eq!(printed.lines().count() + if PARTS_SAID { 0 } else { 59 }, page().lines().count());
     }
 }

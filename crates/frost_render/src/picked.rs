@@ -116,7 +116,12 @@ fn pick(
     legend: &str,
     same: bool,
 ) {
-    let grid = Grid::new(rows.as_bytes(), lines);
+    // A text past ASCII is read a character a byte; what changed is found in it as it is.
+    let squashed = crate::terrain::squashed(rows);
+    let grid = match &squashed {
+        Some((bytes, at)) => Grid::new(bytes, at),
+        None => Grid::new(rows.as_bytes(), lines),
+    };
     let legend_bytes = Legend::of(legend);
     let corners = set.matching() == crate::terrain::Match::Corners;
     let shape = (corners, grid.widest, grid.count);

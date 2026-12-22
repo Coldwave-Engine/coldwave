@@ -115,6 +115,7 @@ mod tests {
             dither: 0.0,
             outline: frost_gfx::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         }
     }
     #[test]

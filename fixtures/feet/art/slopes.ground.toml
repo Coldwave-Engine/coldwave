@@ -1,0 +1,6 @@
+# The slopes the walkers cross: 48 metres each way whose heights are slopes.png (made by
+# make.py), black at 0 and white at 4 metres.
+heights = "slopes.png"
+size = [48, 48]
+low = 0
+high = 4

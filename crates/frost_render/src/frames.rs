@@ -198,8 +198,7 @@ impl Frames {
     }
 
     /// The frame called `frame` of the atlas called `atlas`, with the name of its page's
-    /// picture: what a speck shows of an atlas.
-    #[cfg(feature = "specks")]
+    /// picture: what a speck or a clip's tile shows of an atlas.
     pub(crate) fn paged(&self, atlas: &str, frame: &str) -> Option<(Framed, &str)> {
         let (frames, pages) = self.of.get(atlas)?;
         let framed = *frames.get(frame)?;
@@ -235,6 +234,18 @@ impl Frames {
     }
 }
 
+/// Whether a picture is one the renderer makes itself, which no file of a game is: the
+/// specks' effect sheet.
+fn engine_made(name: &str) -> bool {
+    #[cfg(feature = "specks")]
+    return crate::specks::is_effects(name);
+    #[cfg(not(feature = "specks"))]
+    {
+        let _ = name;
+        false
+    }
+}
+
 impl Renderer {
     /// The name of every sprite, tilemap and light cookie picture in `world`, as often as it
     /// is used, then every picture a text's icon shows. Empty names are left out. An icon
@@ -246,11 +257,11 @@ impl Renderer {
     /// The versions of what [`Renderer::missing_image`], [`Renderer::missing_frame`] and
     /// [`Renderer::missing_font`] read of `world`: every sprite's and tilemap's `image`,
     /// each light's `cookie`, every sprite's `frame` and which sprites have a `Repeat`
-    /// ([`Renderer::repeated_frame`]), the meshes' model files, every `Font`'s `style`
-    /// and every `Emitter`'s `image`. While they are what they were when all found
-    /// nothing, and no picture or style was taken from the renderer since, all still find
-    /// nothing.
-    pub fn named_versions(&self, world: &World) -> [u64; 10] {
+    /// ([`Renderer::repeated_frame`]), the meshes' model files, every `Font`'s `style`,
+    /// every `Emitter`'s `image` and every tilemap's `clips` ([`Renderer::missing_tile_clip`]).
+    /// While they are what they were when all found nothing, and no picture or style was
+    /// taken from the renderer since, all still find nothing.
+    pub fn named_versions(&self, world: &World) -> [u64; 11] {
         let version =
             |component, field| world.version(component, field).expect("Renderer::new declared this field");
         // A game with no `Font` has no style to have changed.
@@ -271,6 +282,7 @@ impl Renderer {
                 .component(frost_core::EMITTER)
                 .and_then(|emitter| world.version(emitter, "image"))
                 .unwrap_or(0),
+            version(self.tilemap, "clips"),
         ]
     }
 
@@ -294,7 +306,7 @@ impl Renderer {
                 let names = world.column_str(component, field).unwrap_or_default();
                 let named = world.entities(component).zip(names);
                 named
-                    .filter(|(_, name)| !name.is_empty())
+                    .filter(|(_, name)| !name.is_empty() && !engine_made(name))
                     .map(move |(entity, name)| (entity, name.as_str(), what))
             })
     }
@@ -348,11 +360,39 @@ impl Renderer {
         })
     }
 
+    /// The picture and the part (`src_x`, `src_y`, `src_w`, `src_h`) of each sprite of
+    /// `world` that has a `Repeat`, in the order of the sprites: a load holds a picture as
+    /// its pixels where such a part wraps past a side of it that blocks cannot wrap
+    /// ([`wraps_past`]).
+    pub fn repeated_parts<'a>(&self, world: &'a World) -> Vec<(&'a str, [i32; 4])> {
+        let images = world.column_str(self.sprite, "image").expect("Renderer::new declared this field");
+        let part = ["src_x", "src_y", "src_w", "src_h"]
+            .map(|field| world.column_i32(self.sprite, field).expect("Renderer::new declared this field"));
+        world
+            .entities(self.sprite)
+            .enumerate()
+            .filter(|(_, entity)| world.row(*entity, self.repeat).is_some())
+            .map(|(row, _)| (images[row].as_str(), part.map(|column| column.at(row))))
+            .collect()
+    }
+
+    /// The pictures a light's cookie or a sky of `world` names, which a mesh's light reads
+    /// from edge to edge and not as a quad's part: a load holds them as their pixels.
+    pub fn whole_images<'a>(&self, world: &'a World) -> Vec<&'a str> {
+        let mut found: Vec<&str> = Vec::new();
+        for (_, name, what) in self.named_images(world) {
+            if matches!(what, "light cookie" | "sky") && !found.contains(&name) {
+                found.push(name);
+            }
+        }
+        found
+    }
+
     /// The first sprite of `world` with a `Repeat` whose part runs past a side of its
     /// picture that is held in blocks running past it too (a picture the cook made into
-    /// blocks, that side no whole number of 4 pixels): its entity and its image. What is
-    /// past the picture there is its edge again, not its other side, so such a sprite is
-    /// refused rather than drawn wrong, on every device alike.
+    /// blocks, [`wraps_past`]): its entity and its image. What is past the picture there is
+    /// its edge again, not its other side, so such a sprite is refused rather than drawn
+    /// wrong, on every device alike.
     pub fn repeated_past<'a>(&self, world: &'a World) -> Option<(Entity, &'a str)> {
         let images = world.column_str(self.sprite, "image").expect("Renderer::new declared this field");
         let part = ["src_x", "src_y", "src_w", "src_h"]
@@ -360,12 +400,7 @@ impl Renderer {
         world.entities(self.sprite).enumerate().find_map(|(row, entity)| {
             world.row(entity, self.repeat)?;
             let picture = &self.pictures[*self.named.get(images[row].as_str())? as usize];
-            let past = |side: u32, from: i32, length: i32| {
-                let end = if length > 0 { from + length } else { side as i32 };
-                !side.is_multiple_of(4) && (from < 0 || end > side as i32)
-            };
-            let past = past(picture.width, part[0][row], part[2][row])
-                || past(picture.height, part[1][row], part[3][row]);
+            let past = wraps_past((picture.width, picture.height), part.map(|column| column.at(row)));
             (picture.cooked && past).then_some((entity, images[row].as_str()))
         })
     }
@@ -381,6 +416,17 @@ impl Renderer {
         names.sort_unstable();
         names
     }
+}
+
+/// Whether a `Repeat` of the part `[x, y, w, h]` (a length of 0 or less: to the side) of a
+/// picture of `size` runs past a side that is no whole number of 4 pixels: where a picture in
+/// blocks holds its edge again, not its other side.
+pub fn wraps_past(size: (u32, u32), [x, y, w, h]: [i32; 4]) -> bool {
+    let past = |side: u32, from: i32, length: i32| {
+        let end = if length > 0 { from + length } else { side as i32 };
+        !side.is_multiple_of(4) && (from < 0 || end > side as i32)
+    };
+    past(size.0, x, w) || past(size.1, y, h)
 }
 
 #[cfg(test)]

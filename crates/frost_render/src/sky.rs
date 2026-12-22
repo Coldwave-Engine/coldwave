@@ -10,7 +10,9 @@ use frost_core::{quat, Schema, Value};
 /// kind "sun" does (`shadows`, around `reach` units of what the camera looks at, which is
 /// that light's `range`, in as many `cascades`): it is the sun in a world with a Sky, so it takes over that
 /// light's switch; and its haze, from `haze` to `haze_far` units from the eye, where the
-/// meshes fade into the horizon's colour (none while `haze_far` is not beyond `haze`).
+/// meshes fade into the horizon's colour (none while `haze_far` is not beyond `haze`);
+/// and its ground fog, `fog` thick at y = 0 and about a third as thick each `fog_height` higher,
+/// in the air past `haze` (none while `fog` is 0).
 /// Each left out of the checksum while it holds its default.
 pub(crate) fn schema() -> Schema {
     Schema::new("Sky")
@@ -62,6 +64,32 @@ pub(crate) fn schema() -> Schema {
         .added("night_light")
         .field("cascades", Value::I32(1))
         .added("cascades")
+        .field("fog", Value::F32(0.0))
+        .added("fog")
+        .field("fog_height", Value::F32(50.0))
+        .added("fog_height")
+}
+
+/// The `Wind` part: the way it blows (`turn`, degrees about up, 0 toward -z, as a thing
+/// turned so faces), how hard (`strength`, metres a second) and how gusty (`gusts`, 0 to
+/// 1), which bends grass, sways a scatter's kinds by their `sway` and carries specks
+/// (`frost_core::Wind`, one formula on the CPU and the device). Drawing alone.
+pub(crate) fn wind_schema() -> Schema {
+    Schema::new("Wind")
+        .field("turn", Value::F32(0.0))
+        .field("strength", Value::F32(3.0))
+        .field("gusts", Value::F32(0.5))
+}
+
+/// The wind of the lowest thing with a `Wind`, or none.
+pub(crate) fn wind(world: &frost_core::World) -> frost_core::Wind {
+    let Some(wind) = world.component("Wind") else { return frost_core::Wind::default() };
+    let Some((row, _)) = world.entities(wind).enumerate().min_by_key(|(_, entity)| entity.index()) else {
+        return frost_core::Wind::default();
+    };
+    let field = |name: &str| world.column_f32(wind, name).map_or(0.0, |column| column.at(row));
+    let finite = |n: f32| if n.is_finite() { n } else { 0.0 };
+    frost_core::Wind::of(finite(field("turn")), finite(field("strength")), finite(field("gusts")))
 }
 
 /// How far the sun's path leans from straight up, in degrees, towards -z: at noon it
@@ -199,5 +227,30 @@ mod tests {
         assert!(night.light[2] > night.light[0] && night.light[2] < 0.1, "{:?}", night.light);
         assert!(night.zenith.iter().all(|c| *c < 0.1) && night.glow == [0.0; 3]);
         assert!(noon.ambient[2] > night.ambient[2] * 4.0);
+    }
+
+    #[test]
+    fn the_device_s_wind_is_the_one_formula_and_the_lowest_wind_blows() {
+        // `wind_at` in the view's shader, as `frost_core::Wind::at` works it out.
+        use frost_core::wind::{GUST_FASTER, GUST_LONG, GUST_SHORT};
+        let wgsl = include_str!("../../frost_gfx/src/shaders/view.wgsl");
+        for line in [
+            format!("let a1 = 6.283185307179586 / {GUST_LONG:.1} * (u - c * t);"),
+            format!("let a2 = 6.283185307179586 / {GUST_SHORT:.1} * (0.8 * u + 0.6 * v - {GUST_FASTER:.1} * c * t);"),
+            "let roll = 1.0 + 0.6 * sin(a1) + 0.4 * sin(a2);".to_owned(),
+            "return w * (1.0 - view.wind.z + view.wind.z * roll);".to_owned(),
+            "let c = max(strength, 1.0);".to_owned(),
+        ] {
+            assert!(wgsl.contains(&line), "view.wgsl has no `{line}`");
+        }
+        let mut world = frost_core::World::new();
+        assert_eq!(wind(&world), frost_core::Wind::default(), "no Wind, no wind");
+        let id = world.declare(wind_schema()).unwrap();
+        let (first, second) = (world.spawn(), world.spawn());
+        for (entity, strength) in [(second, 9.0), (first, 4.0)] {
+            world.insert(entity, id).unwrap();
+            world.set(entity, id, "strength", frost_core::Value::F32(strength)).unwrap();
+        }
+        assert_eq!(wind(&world), frost_core::Wind::of(0.0, 4.0, 0.5));
     }
 }

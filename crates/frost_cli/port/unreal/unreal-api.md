@@ -34,7 +34,7 @@ forward x).
 | `FMath::RandRange` | `World.Random(a, b)` |
 | `FMath::Sin`, `Atan2` | `Maths.Sin`, `Maths.Atan2` |
 | Animation Blueprints, montages | `World.Set(t, "Pose", "clip", "run")` and a script choosing clips |
-| Niagara, Cascade | `World.Emit(t, count)` (`frost reference animation`) |
+| Niagara, Cascade | `World.Emit(t, count)` (`frost reference particles`) |
 | UMG widgets | UI nodes (`frost reference ui`) |
 | `UE_LOG` | `World.Print` |
 

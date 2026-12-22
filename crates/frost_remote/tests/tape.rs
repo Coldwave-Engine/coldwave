@@ -214,12 +214,14 @@ fn a_moment_kept_after_a_client_s_write_or_a_reload_is_put_back_whole_and_one_be
 /// interface keep beside it. A game put back has to draw what it drew: at each of a
 /// fixture's shots the game is kept twice, a while before the shot and at it, and after
 /// the run is over each is put back (and the first stepped on to the shot's step) and
-/// drawn again. Skips itself on a machine with no graphics adapter.
+/// drawn again. `fixtures/relight`'s four recordings are all played: what their frames keep
+/// for the next (`taa`'s picture, live light's grid) is what a picture read back starts
+/// again (`Session::draw_to_read`). Skips itself on a machine with no graphics adapter.
 #[test]
 fn a_game_put_back_draws_the_picture_it_drew_the_first_time() {
     let test = "a_game_put_back_draws_the_picture_it_drew_the_first_time";
     let mut drawn = 0;
-    for game in &games("fixtures") {
+    for game in games("fixtures").iter().chain(&relit()) {
         let mut session = Session::load(game).unwrap();
         let Some(replay) = session.replay().cloned() else { continue };
         let shots: Vec<(String, u64, bool)> =
@@ -264,4 +266,61 @@ fn a_game_put_back_draws_the_picture_it_drew_the_first_time() {
         }
     }
     assert!(drawn >= 60, "{drawn} pictures were compared");
+}
+
+/// `fixtures/relight`'s recordings beside its `game.toml`: the yard at dusk (`taa`, `ssr`
+/// and live light), the lamp without a bake (`taa` and `ssr` alone) and the thin wall (live
+/// light alone).
+fn relit() -> Vec<PathBuf> {
+    ["dusk", "smear", "wall"].map(|name| root().join(format!("fixtures/relight/{name}.toml"))).to_vec()
+}
+
+/// A shot is the world's picture, not the frames' before it: a game drawn at every step on
+/// the way, as a window draws it, and one drawn at its shots alone, as a test draws it,
+/// draw the same picture at each shot, and a shot read twice is the same. Frames keep
+/// `taa`'s picture and the place it stands aside for the next, and live light the light of
+/// each: `fixtures/relight`'s four recordings have both, each alone and together.
+#[test]
+fn a_shot_is_the_same_picture_whether_or_not_the_steps_before_it_were_drawn() {
+    let test = "a_shot_is_the_same_picture_whether_or_not_the_steps_before_it_were_drawn";
+    for game in &std::iter::once(root().join("fixtures/relight/game.toml")).chain(relit()).collect::<Vec<_>>()
+    {
+        let shots = |every_step: bool| -> Option<Vec<Vec<u8>>> {
+            let mut session = Session::load(game).unwrap();
+            let replay = session.replay().cloned().unwrap();
+            let at: Vec<u64> = session.shots().iter().map(|shot| shot.step).collect();
+            assert!(!at.is_empty(), "{}: no shots", game.display());
+            let mut pictures = Vec::new();
+            for step in 1..=replay.steps {
+                session.step_recorded().unwrap();
+                if every_step {
+                    match session.draw_as_played() {
+                        Err(error) if common::no_adapter(test, &json!(error.code())) => return None,
+                        drawn => drawn.unwrap(),
+                    }
+                }
+                if at.contains(&step) {
+                    let picture = match session.pixels() {
+                        Err(error) if common::no_adapter(test, &json!(error.code())) => return None,
+                        picture => picture.unwrap().2,
+                    };
+                    assert!(
+                        session.pixels().unwrap().2 == picture,
+                        "{}: step {step} read twice",
+                        game.display()
+                    );
+                    pictures.push(picture);
+                }
+            }
+            Some(pictures)
+        };
+        let (Some(played), Some(alone)) = (shots(true), shots(false)) else { return };
+        for (at, (played, alone)) in played.iter().zip(&alone).enumerate() {
+            assert!(
+                played == alone,
+                "{}: shot {at} drawn after every step before it is another picture than drawn alone",
+                game.display()
+            );
+        }
+    }
 }

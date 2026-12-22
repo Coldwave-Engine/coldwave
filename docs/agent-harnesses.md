@@ -15,17 +15,19 @@ Each harness gets the files it reads, as its makers document them, and nothing e
 | `codex` | `.agents/skills/` | `.codex/config.toml` | start `codex` in the folder and trust the project: Codex reads a project's config only then |
 | `cursor` | `.cursor/skills/` | `.cursor/mcp.json` | open the folder in Cursor |
 
-All three read `AGENTS.md`, which every game has. The skills are one for each reference
-page, `frost-core` first; a harness reads their short descriptions and a skill when the
-task needs it, and examples for larger pages live in the linked `examples.md` beside the
-skill. Nothing needs the engine's source checkout.
+All three read `AGENTS.md`, which every game has. A game gets one skill, `frost-core`: the
+core and the index of reference pages. A harness lists every skill's name and description
+in every request it makes, so each other page is read when needed (`frost reference PAGE`)
+rather than listed; `frost skills add NAME` (`frost skills --list` names them) installs
+one as a skill too, and `frost skills --here` keeps it. Nothing needs the engine's source
+checkout.
 
 The MCP file registers `frost mcp game.toml` as a stdio server named `frost`, naming the
 `frost` that wrote it by its absolute path, so the harness needs no `frost` on its PATH
 (a downloaded `frost` is often run as `./frost`). It loads a
-separate game session: `game_step` advances live input, `game_seek` plays a recording,
-and `frame_capture` shows the result. The client is listed the core of the loop first (19
-tools, about a quarter of every tool's descriptions); `tools_more {group: "debug"}` lists a
+separate game session: `game_try` plays input and reads what came of it in one call,
+and `frame_capture` shows the result. The client is listed the core of the loop first (10
+tools, about an eighth of every tool's descriptions); `tools_more {group: "debug"}` lists a
 group more for that client, and `frost mcp game.toml --tools all` lists every tool from
 the start. `change_prove {says, edits, expect}` makes a change and proves it in one call. To share an editor's already-running game,
 configure the server to use `frost mcp --join-file PATH` with the editor's join file.

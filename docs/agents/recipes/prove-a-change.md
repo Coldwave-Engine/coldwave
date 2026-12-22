@@ -15,7 +15,7 @@ frost prove game.toml --against accepted
 
 It plays the game on disk beside the accepted one on the same recorded input and lists
 every part that differs, from which step, and the script line that wrote it, then each
-kept picture that changed with a `.diff.png` beside it. A change that moves nothing
+kept picture that changed, with what changed in `.frost/prove/shots/` (never the game's files). A change that moves nothing
 answers `SAME` in one call. If the first difference is not the thing you meant to
 change, stop: the change does more than you think. `frost test game.toml` gives the
 first difference alone.

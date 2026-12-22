@@ -65,6 +65,10 @@ pub fn cook_listed(
             Ok(files) => files,
             Err(reason) => return Some(Err(reason)),
         },
+        "scatter" => match crate::scatter::files(source, beside) {
+            Ok(files) => files,
+            Err(reason) => return Some(Err(reason)),
+        },
         _ => Vec::new(),
     };
     let mut read: Vec<(String, Vec<u8>)> = Vec::new();
@@ -111,7 +115,7 @@ const BLOCKS: &str = "+blocks=";
 
 /// What a picture in blocks is made by, in its key: the encoder's settings in `encode.cpp`
 /// and the rule of `blocks.rs`. Raised by hand when either changes what is made.
-const BLOCKS_MADE: &str = "uastc-1";
+const BLOCKS_MADE: &str = "uastc-2";
 
 /// `profile` for a 2D picture or an atlas made into blocks held by `faithful`, or as it is.
 pub fn profile_in_blocks(profile: &str, faithful: Option<crate::Faithful>) -> String {
@@ -157,6 +161,7 @@ fn make(
         "atlas" => crate::atlas::cook(source, listed, beside)
             .and_then(|atlas| crate::Atlas::in_blocks(atlas, blocks)),
         "ground" => crate::ground::cook(source, beside, crate::texture::most_for(profile)),
+        "scatter" => crate::scatter::cook(source, beside),
         "aseprite" => crate::aseprite::cook(source, blocks),
         "model" => {
             let (profile, plain) = plainly(profile);

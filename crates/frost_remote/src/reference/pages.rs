@@ -3,11 +3,15 @@
 pub(super) const PAGES: &[(&str, &str)] = &[
     ("scripts", "Use when writing Luau gameplay, spawning or finding entities, reading or changing fields, sharing libraries, loading data or switching scenes."),
     ("drawing", "Use when drawing 2D sprites, rectangles or tilemaps, moving a camera, changing colour, layers, rotation or scale."),
-    ("3d", "Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky, ground or a following camera."),
+    ("tilemaps", "Use when drawing a level from text with tilemaps, their tile kinds, turned or animated tiles and terrains."),
+    ("3d", "Use when building a 3D scene, placing meshes, adding a point light or sun, setting sky or a following camera."),
+    ("ground", "Use when shaping 3D land, a height-field ground and its painted layers, asking its height, or scattering rocks, bushes and trees over it."),
     ("physics", "Use when making a player jump, move or collide, adding bodies or sensors, casting rays or pushing objects in 2D or 3D."),
     ("navigation", "Use when finding a path round walls and obstacles in 2D or 3D, walking it, or setting how large an agent is."),
     ("joints", "Use when connecting bodies with joints, building wheels, vehicles, ropes, hinges or 3D constraints."),
-    ("animation", "Use when animating sprites or models, playing clips and poses, tweening fields, emitting particles or handling animation events."),
+    ("animation", "Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events."),
+    ("skeletons", "Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins bent by bones, or an arm that reaches for a target (two-bone IK)."),
+    ("particles", "Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script."),
     ("sound", "Use when playing a sound on hit, adding sound effects or music, adjusting volume, fading or positioning audio."),
     ("input", "Use when binding keyboard, mouse, touch or gamepad controls, reading player actions or setting up multiplayer input."),
     ("ui", "Use when building menus, buttons, sliders or HUD layout, or changing focus."),
@@ -39,8 +43,11 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
         "tween" | "bone" => return "animation",
         "screen" => return "3d",
         "Parent" if first == "Parent.joint" => return "animation",
-        "quat" | "place" | "ground" | "Follow" => return "3d",
+        "quat" | "place" | "Follow" => return "3d",
+        "ground" => return "ground",
         "Shake" => return "drawing",
+        "Reach" | "Skin" => return "skeletons",
+        "Tilemap" => return "tilemaps",
         "frame" if first == "frame.fps" || first == "frame.scale" || first == "frame.tier" => {
             return "render"
         }
@@ -53,8 +60,10 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
             return if matches!(first, "physics.wheels" | "physics.joint") { "joints" } else { "physics" }
         }
         "Joint" | "Vehicle" => return "joints",
-        "Pose" | "Gait" | "Acts" | "Layer" | "Rig" | "Bone" | "Clip" | "Tween" | "Spin" | "Emitter"
-        | "Burst" | "emit" => return "animation",
+        "Emitter" | "Burst" | "emit" => return "particles",
+        "Pose" | "Gait" | "Foot" | "Acts" | "Layer" | "Rig" | "Bone" | "Clip" | "Tween" | "Spin" => {
+            return "animation"
+        }
         "Text" | "Font" | "Wrap" | "Shadow" | "Outline" => return "text",
         "Corners" | "Border" | "Halo" | "Gradient" | "Backdrop" => return "looks",
         _ => (),
@@ -84,8 +93,18 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
             {
                 "render"
             }
+            "meshes"
+                if text.starts_with("- `Ground")
+                    || text.starts_with("- `Scatter")
+                    || text.starts_with("- `Grass")
+                    || text.starts_with("- `Wind") =>
+            {
+                "ground"
+            }
             "meshes" => "3d",
             "text" => "ui",
+            "tilemaps" => "tilemaps",
+            _ if text.starts_with("- **Skins") => "skeletons",
             _ if text.starts_with("- **Pose")
                 || text.starts_with("- **Gait")
                 || text.starts_with("- **Rig") =>
@@ -98,6 +117,13 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
         "physics" if text.starts_with("- **Order.") => "event-flow",
         "physics" if text.starts_with("- **Navigation") => "navigation",
         "physics" => "physics",
+        "animation"
+            if text.starts_with("- **Bones")
+                || text.starts_with("- **Reach")
+                || text.starts_with("- **Slots") =>
+        {
+            "skeletons"
+        }
         "animation" => "animation",
         "ui" => "ui",
         "project" => project(text),

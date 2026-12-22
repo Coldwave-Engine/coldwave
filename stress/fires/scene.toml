@@ -1,0 +1,1618 @@
+# A hall of stone: a floor, and ten rows of ten braziers, each with a fire, its embers and
+# its sparks, every one a preset (made by this file's generator; the script stills the
+# ones past `tuning.fires`).
+
+[camera]
+Transform = { y = 6.5, z = 14, turn = { x = -24 } }
+Camera = { fov = 50 }
+
+[air]
+Light = { kind = "ambient", color = 0xa8a6a2, energy = 0.4 }
+
+[sun]
+Transform = { turn = { y = -35, x = -55 } }
+Light = { kind = "sun", color = 0xfff4e6, energy = 0.8 }
+
+[floor]
+Transform = { sx = 30, sz = 30 }
+Mesh = { file = "plane", tint = 0xcfc8bc }
+
+[brazier_0]
+Transform = { x = -9.90, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_0]
+Transform = { x = -9.90, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 0 }
+
+[embers_0]
+Transform = { x = -9.90, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 1 }
+
+[sparks_0]
+Transform = { x = -9.90, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 2 }
+
+[brazier_1]
+Transform = { x = -7.70, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_1]
+Transform = { x = -7.70, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 3 }
+
+[embers_1]
+Transform = { x = -7.70, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 4 }
+
+[sparks_1]
+Transform = { x = -7.70, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 5 }
+
+[brazier_2]
+Transform = { x = -5.50, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_2]
+Transform = { x = -5.50, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 6 }
+
+[embers_2]
+Transform = { x = -5.50, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 7 }
+
+[sparks_2]
+Transform = { x = -5.50, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 8 }
+
+[brazier_3]
+Transform = { x = -3.30, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_3]
+Transform = { x = -3.30, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 9 }
+
+[embers_3]
+Transform = { x = -3.30, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 10 }
+
+[sparks_3]
+Transform = { x = -3.30, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 11 }
+
+[brazier_4]
+Transform = { x = -1.10, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_4]
+Transform = { x = -1.10, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 12 }
+
+[embers_4]
+Transform = { x = -1.10, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 13 }
+
+[sparks_4]
+Transform = { x = -1.10, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 14 }
+
+[brazier_5]
+Transform = { x = 1.10, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_5]
+Transform = { x = 1.10, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 15 }
+
+[embers_5]
+Transform = { x = 1.10, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 16 }
+
+[sparks_5]
+Transform = { x = 1.10, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 17 }
+
+[brazier_6]
+Transform = { x = 3.30, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_6]
+Transform = { x = 3.30, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 18 }
+
+[embers_6]
+Transform = { x = 3.30, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 19 }
+
+[sparks_6]
+Transform = { x = 3.30, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 20 }
+
+[brazier_7]
+Transform = { x = 5.50, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_7]
+Transform = { x = 5.50, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 21 }
+
+[embers_7]
+Transform = { x = 5.50, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 22 }
+
+[sparks_7]
+Transform = { x = 5.50, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 23 }
+
+[brazier_8]
+Transform = { x = 7.70, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_8]
+Transform = { x = 7.70, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 24 }
+
+[embers_8]
+Transform = { x = 7.70, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 25 }
+
+[sparks_8]
+Transform = { x = 7.70, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 26 }
+
+[brazier_9]
+Transform = { x = 9.90, y = 0.2, z = -9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_9]
+Transform = { x = 9.90, y = 0.6, z = -9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 27 }
+
+[embers_9]
+Transform = { x = 9.90, y = 0.6, z = -9.90 }
+Emitter = { preset = "embers", seed = 28 }
+
+[sparks_9]
+Transform = { x = 9.90, y = 0.5, z = -9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 29 }
+
+[brazier_10]
+Transform = { x = -9.90, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_10]
+Transform = { x = -9.90, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 30 }
+
+[embers_10]
+Transform = { x = -9.90, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 31 }
+
+[sparks_10]
+Transform = { x = -9.90, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 32 }
+
+[brazier_11]
+Transform = { x = -7.70, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_11]
+Transform = { x = -7.70, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 33 }
+
+[embers_11]
+Transform = { x = -7.70, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 34 }
+
+[sparks_11]
+Transform = { x = -7.70, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 35 }
+
+[brazier_12]
+Transform = { x = -5.50, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_12]
+Transform = { x = -5.50, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 36 }
+
+[embers_12]
+Transform = { x = -5.50, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 37 }
+
+[sparks_12]
+Transform = { x = -5.50, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 38 }
+
+[brazier_13]
+Transform = { x = -3.30, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_13]
+Transform = { x = -3.30, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 39 }
+
+[embers_13]
+Transform = { x = -3.30, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 40 }
+
+[sparks_13]
+Transform = { x = -3.30, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 41 }
+
+[brazier_14]
+Transform = { x = -1.10, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_14]
+Transform = { x = -1.10, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 42 }
+
+[embers_14]
+Transform = { x = -1.10, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 43 }
+
+[sparks_14]
+Transform = { x = -1.10, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 44 }
+
+[brazier_15]
+Transform = { x = 1.10, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_15]
+Transform = { x = 1.10, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 45 }
+
+[embers_15]
+Transform = { x = 1.10, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 46 }
+
+[sparks_15]
+Transform = { x = 1.10, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 47 }
+
+[brazier_16]
+Transform = { x = 3.30, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_16]
+Transform = { x = 3.30, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 48 }
+
+[embers_16]
+Transform = { x = 3.30, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 49 }
+
+[sparks_16]
+Transform = { x = 3.30, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 50 }
+
+[brazier_17]
+Transform = { x = 5.50, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_17]
+Transform = { x = 5.50, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 51 }
+
+[embers_17]
+Transform = { x = 5.50, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 52 }
+
+[sparks_17]
+Transform = { x = 5.50, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 53 }
+
+[brazier_18]
+Transform = { x = 7.70, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_18]
+Transform = { x = 7.70, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 54 }
+
+[embers_18]
+Transform = { x = 7.70, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 55 }
+
+[sparks_18]
+Transform = { x = 7.70, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 56 }
+
+[brazier_19]
+Transform = { x = 9.90, y = 0.2, z = -7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_19]
+Transform = { x = 9.90, y = 0.6, z = -7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 57 }
+
+[embers_19]
+Transform = { x = 9.90, y = 0.6, z = -7.70 }
+Emitter = { preset = "embers", seed = 58 }
+
+[sparks_19]
+Transform = { x = 9.90, y = 0.5, z = -7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 59 }
+
+[brazier_20]
+Transform = { x = -9.90, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_20]
+Transform = { x = -9.90, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 60 }
+
+[embers_20]
+Transform = { x = -9.90, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 61 }
+
+[sparks_20]
+Transform = { x = -9.90, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 62 }
+
+[brazier_21]
+Transform = { x = -7.70, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_21]
+Transform = { x = -7.70, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 63 }
+
+[embers_21]
+Transform = { x = -7.70, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 64 }
+
+[sparks_21]
+Transform = { x = -7.70, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 65 }
+
+[brazier_22]
+Transform = { x = -5.50, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_22]
+Transform = { x = -5.50, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 66 }
+
+[embers_22]
+Transform = { x = -5.50, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 67 }
+
+[sparks_22]
+Transform = { x = -5.50, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 68 }
+
+[brazier_23]
+Transform = { x = -3.30, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_23]
+Transform = { x = -3.30, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 69 }
+
+[embers_23]
+Transform = { x = -3.30, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 70 }
+
+[sparks_23]
+Transform = { x = -3.30, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 71 }
+
+[brazier_24]
+Transform = { x = -1.10, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_24]
+Transform = { x = -1.10, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 72 }
+
+[embers_24]
+Transform = { x = -1.10, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 73 }
+
+[sparks_24]
+Transform = { x = -1.10, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 74 }
+
+[brazier_25]
+Transform = { x = 1.10, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_25]
+Transform = { x = 1.10, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 75 }
+
+[embers_25]
+Transform = { x = 1.10, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 76 }
+
+[sparks_25]
+Transform = { x = 1.10, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 77 }
+
+[brazier_26]
+Transform = { x = 3.30, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_26]
+Transform = { x = 3.30, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 78 }
+
+[embers_26]
+Transform = { x = 3.30, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 79 }
+
+[sparks_26]
+Transform = { x = 3.30, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 80 }
+
+[brazier_27]
+Transform = { x = 5.50, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_27]
+Transform = { x = 5.50, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 81 }
+
+[embers_27]
+Transform = { x = 5.50, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 82 }
+
+[sparks_27]
+Transform = { x = 5.50, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 83 }
+
+[brazier_28]
+Transform = { x = 7.70, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_28]
+Transform = { x = 7.70, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 84 }
+
+[embers_28]
+Transform = { x = 7.70, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 85 }
+
+[sparks_28]
+Transform = { x = 7.70, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 86 }
+
+[brazier_29]
+Transform = { x = 9.90, y = 0.2, z = -5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_29]
+Transform = { x = 9.90, y = 0.6, z = -5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 87 }
+
+[embers_29]
+Transform = { x = 9.90, y = 0.6, z = -5.50 }
+Emitter = { preset = "embers", seed = 88 }
+
+[sparks_29]
+Transform = { x = 9.90, y = 0.5, z = -5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 89 }
+
+[brazier_30]
+Transform = { x = -9.90, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_30]
+Transform = { x = -9.90, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 90 }
+
+[embers_30]
+Transform = { x = -9.90, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 91 }
+
+[sparks_30]
+Transform = { x = -9.90, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 92 }
+
+[brazier_31]
+Transform = { x = -7.70, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_31]
+Transform = { x = -7.70, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 93 }
+
+[embers_31]
+Transform = { x = -7.70, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 94 }
+
+[sparks_31]
+Transform = { x = -7.70, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 95 }
+
+[brazier_32]
+Transform = { x = -5.50, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_32]
+Transform = { x = -5.50, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 96 }
+
+[embers_32]
+Transform = { x = -5.50, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 97 }
+
+[sparks_32]
+Transform = { x = -5.50, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 98 }
+
+[brazier_33]
+Transform = { x = -3.30, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_33]
+Transform = { x = -3.30, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 99 }
+
+[embers_33]
+Transform = { x = -3.30, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 100 }
+
+[sparks_33]
+Transform = { x = -3.30, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 101 }
+
+[brazier_34]
+Transform = { x = -1.10, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_34]
+Transform = { x = -1.10, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 102 }
+
+[embers_34]
+Transform = { x = -1.10, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 103 }
+
+[sparks_34]
+Transform = { x = -1.10, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 104 }
+
+[brazier_35]
+Transform = { x = 1.10, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_35]
+Transform = { x = 1.10, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 105 }
+
+[embers_35]
+Transform = { x = 1.10, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 106 }
+
+[sparks_35]
+Transform = { x = 1.10, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 107 }
+
+[brazier_36]
+Transform = { x = 3.30, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_36]
+Transform = { x = 3.30, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 108 }
+
+[embers_36]
+Transform = { x = 3.30, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 109 }
+
+[sparks_36]
+Transform = { x = 3.30, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 110 }
+
+[brazier_37]
+Transform = { x = 5.50, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_37]
+Transform = { x = 5.50, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 111 }
+
+[embers_37]
+Transform = { x = 5.50, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 112 }
+
+[sparks_37]
+Transform = { x = 5.50, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 113 }
+
+[brazier_38]
+Transform = { x = 7.70, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_38]
+Transform = { x = 7.70, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 114 }
+
+[embers_38]
+Transform = { x = 7.70, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 115 }
+
+[sparks_38]
+Transform = { x = 7.70, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 116 }
+
+[brazier_39]
+Transform = { x = 9.90, y = 0.2, z = -3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_39]
+Transform = { x = 9.90, y = 0.6, z = -3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 117 }
+
+[embers_39]
+Transform = { x = 9.90, y = 0.6, z = -3.30 }
+Emitter = { preset = "embers", seed = 118 }
+
+[sparks_39]
+Transform = { x = 9.90, y = 0.5, z = -3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 119 }
+
+[brazier_40]
+Transform = { x = -9.90, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_40]
+Transform = { x = -9.90, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 120 }
+
+[embers_40]
+Transform = { x = -9.90, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 121 }
+
+[sparks_40]
+Transform = { x = -9.90, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 122 }
+
+[brazier_41]
+Transform = { x = -7.70, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_41]
+Transform = { x = -7.70, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 123 }
+
+[embers_41]
+Transform = { x = -7.70, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 124 }
+
+[sparks_41]
+Transform = { x = -7.70, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 125 }
+
+[brazier_42]
+Transform = { x = -5.50, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_42]
+Transform = { x = -5.50, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 126 }
+
+[embers_42]
+Transform = { x = -5.50, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 127 }
+
+[sparks_42]
+Transform = { x = -5.50, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 128 }
+
+[brazier_43]
+Transform = { x = -3.30, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_43]
+Transform = { x = -3.30, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 129 }
+
+[embers_43]
+Transform = { x = -3.30, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 130 }
+
+[sparks_43]
+Transform = { x = -3.30, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 131 }
+
+[brazier_44]
+Transform = { x = -1.10, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_44]
+Transform = { x = -1.10, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 132 }
+
+[embers_44]
+Transform = { x = -1.10, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 133 }
+
+[sparks_44]
+Transform = { x = -1.10, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 134 }
+
+[brazier_45]
+Transform = { x = 1.10, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_45]
+Transform = { x = 1.10, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 135 }
+
+[embers_45]
+Transform = { x = 1.10, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 136 }
+
+[sparks_45]
+Transform = { x = 1.10, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 137 }
+
+[brazier_46]
+Transform = { x = 3.30, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_46]
+Transform = { x = 3.30, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 138 }
+
+[embers_46]
+Transform = { x = 3.30, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 139 }
+
+[sparks_46]
+Transform = { x = 3.30, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 140 }
+
+[brazier_47]
+Transform = { x = 5.50, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_47]
+Transform = { x = 5.50, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 141 }
+
+[embers_47]
+Transform = { x = 5.50, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 142 }
+
+[sparks_47]
+Transform = { x = 5.50, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 143 }
+
+[brazier_48]
+Transform = { x = 7.70, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_48]
+Transform = { x = 7.70, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 144 }
+
+[embers_48]
+Transform = { x = 7.70, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 145 }
+
+[sparks_48]
+Transform = { x = 7.70, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 146 }
+
+[brazier_49]
+Transform = { x = 9.90, y = 0.2, z = -1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_49]
+Transform = { x = 9.90, y = 0.6, z = -1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 147 }
+
+[embers_49]
+Transform = { x = 9.90, y = 0.6, z = -1.10 }
+Emitter = { preset = "embers", seed = 148 }
+
+[sparks_49]
+Transform = { x = 9.90, y = 0.5, z = -1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 149 }
+
+[brazier_50]
+Transform = { x = -9.90, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_50]
+Transform = { x = -9.90, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 150 }
+
+[embers_50]
+Transform = { x = -9.90, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 151 }
+
+[sparks_50]
+Transform = { x = -9.90, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 152 }
+
+[brazier_51]
+Transform = { x = -7.70, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_51]
+Transform = { x = -7.70, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 153 }
+
+[embers_51]
+Transform = { x = -7.70, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 154 }
+
+[sparks_51]
+Transform = { x = -7.70, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 155 }
+
+[brazier_52]
+Transform = { x = -5.50, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_52]
+Transform = { x = -5.50, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 156 }
+
+[embers_52]
+Transform = { x = -5.50, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 157 }
+
+[sparks_52]
+Transform = { x = -5.50, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 158 }
+
+[brazier_53]
+Transform = { x = -3.30, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_53]
+Transform = { x = -3.30, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 159 }
+
+[embers_53]
+Transform = { x = -3.30, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 160 }
+
+[sparks_53]
+Transform = { x = -3.30, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 161 }
+
+[brazier_54]
+Transform = { x = -1.10, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_54]
+Transform = { x = -1.10, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 162 }
+
+[embers_54]
+Transform = { x = -1.10, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 163 }
+
+[sparks_54]
+Transform = { x = -1.10, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 164 }
+
+[brazier_55]
+Transform = { x = 1.10, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_55]
+Transform = { x = 1.10, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 165 }
+
+[embers_55]
+Transform = { x = 1.10, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 166 }
+
+[sparks_55]
+Transform = { x = 1.10, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 167 }
+
+[brazier_56]
+Transform = { x = 3.30, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_56]
+Transform = { x = 3.30, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 168 }
+
+[embers_56]
+Transform = { x = 3.30, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 169 }
+
+[sparks_56]
+Transform = { x = 3.30, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 170 }
+
+[brazier_57]
+Transform = { x = 5.50, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_57]
+Transform = { x = 5.50, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 171 }
+
+[embers_57]
+Transform = { x = 5.50, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 172 }
+
+[sparks_57]
+Transform = { x = 5.50, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 173 }
+
+[brazier_58]
+Transform = { x = 7.70, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_58]
+Transform = { x = 7.70, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 174 }
+
+[embers_58]
+Transform = { x = 7.70, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 175 }
+
+[sparks_58]
+Transform = { x = 7.70, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 176 }
+
+[brazier_59]
+Transform = { x = 9.90, y = 0.2, z = 1.10, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_59]
+Transform = { x = 9.90, y = 0.6, z = 1.10 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 177 }
+
+[embers_59]
+Transform = { x = 9.90, y = 0.6, z = 1.10 }
+Emitter = { preset = "embers", seed = 178 }
+
+[sparks_59]
+Transform = { x = 9.90, y = 0.5, z = 1.10 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 179 }
+
+[brazier_60]
+Transform = { x = -9.90, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_60]
+Transform = { x = -9.90, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 180 }
+
+[embers_60]
+Transform = { x = -9.90, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 181 }
+
+[sparks_60]
+Transform = { x = -9.90, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 182 }
+
+[brazier_61]
+Transform = { x = -7.70, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_61]
+Transform = { x = -7.70, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 183 }
+
+[embers_61]
+Transform = { x = -7.70, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 184 }
+
+[sparks_61]
+Transform = { x = -7.70, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 185 }
+
+[brazier_62]
+Transform = { x = -5.50, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_62]
+Transform = { x = -5.50, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 186 }
+
+[embers_62]
+Transform = { x = -5.50, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 187 }
+
+[sparks_62]
+Transform = { x = -5.50, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 188 }
+
+[brazier_63]
+Transform = { x = -3.30, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_63]
+Transform = { x = -3.30, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 189 }
+
+[embers_63]
+Transform = { x = -3.30, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 190 }
+
+[sparks_63]
+Transform = { x = -3.30, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 191 }
+
+[brazier_64]
+Transform = { x = -1.10, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_64]
+Transform = { x = -1.10, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 192 }
+
+[embers_64]
+Transform = { x = -1.10, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 193 }
+
+[sparks_64]
+Transform = { x = -1.10, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 194 }
+
+[brazier_65]
+Transform = { x = 1.10, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_65]
+Transform = { x = 1.10, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 195 }
+
+[embers_65]
+Transform = { x = 1.10, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 196 }
+
+[sparks_65]
+Transform = { x = 1.10, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 197 }
+
+[brazier_66]
+Transform = { x = 3.30, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_66]
+Transform = { x = 3.30, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 198 }
+
+[embers_66]
+Transform = { x = 3.30, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 199 }
+
+[sparks_66]
+Transform = { x = 3.30, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 200 }
+
+[brazier_67]
+Transform = { x = 5.50, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_67]
+Transform = { x = 5.50, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 201 }
+
+[embers_67]
+Transform = { x = 5.50, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 202 }
+
+[sparks_67]
+Transform = { x = 5.50, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 203 }
+
+[brazier_68]
+Transform = { x = 7.70, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_68]
+Transform = { x = 7.70, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 204 }
+
+[embers_68]
+Transform = { x = 7.70, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 205 }
+
+[sparks_68]
+Transform = { x = 7.70, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 206 }
+
+[brazier_69]
+Transform = { x = 9.90, y = 0.2, z = 3.30, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_69]
+Transform = { x = 9.90, y = 0.6, z = 3.30 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 207 }
+
+[embers_69]
+Transform = { x = 9.90, y = 0.6, z = 3.30 }
+Emitter = { preset = "embers", seed = 208 }
+
+[sparks_69]
+Transform = { x = 9.90, y = 0.5, z = 3.30 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 209 }
+
+[brazier_70]
+Transform = { x = -9.90, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_70]
+Transform = { x = -9.90, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 210 }
+
+[embers_70]
+Transform = { x = -9.90, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 211 }
+
+[sparks_70]
+Transform = { x = -9.90, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 212 }
+
+[brazier_71]
+Transform = { x = -7.70, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_71]
+Transform = { x = -7.70, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 213 }
+
+[embers_71]
+Transform = { x = -7.70, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 214 }
+
+[sparks_71]
+Transform = { x = -7.70, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 215 }
+
+[brazier_72]
+Transform = { x = -5.50, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_72]
+Transform = { x = -5.50, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 216 }
+
+[embers_72]
+Transform = { x = -5.50, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 217 }
+
+[sparks_72]
+Transform = { x = -5.50, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 218 }
+
+[brazier_73]
+Transform = { x = -3.30, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_73]
+Transform = { x = -3.30, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 219 }
+
+[embers_73]
+Transform = { x = -3.30, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 220 }
+
+[sparks_73]
+Transform = { x = -3.30, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 221 }
+
+[brazier_74]
+Transform = { x = -1.10, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_74]
+Transform = { x = -1.10, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 222 }
+
+[embers_74]
+Transform = { x = -1.10, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 223 }
+
+[sparks_74]
+Transform = { x = -1.10, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 224 }
+
+[brazier_75]
+Transform = { x = 1.10, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_75]
+Transform = { x = 1.10, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 225 }
+
+[embers_75]
+Transform = { x = 1.10, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 226 }
+
+[sparks_75]
+Transform = { x = 1.10, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 227 }
+
+[brazier_76]
+Transform = { x = 3.30, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_76]
+Transform = { x = 3.30, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 228 }
+
+[embers_76]
+Transform = { x = 3.30, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 229 }
+
+[sparks_76]
+Transform = { x = 3.30, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 230 }
+
+[brazier_77]
+Transform = { x = 5.50, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_77]
+Transform = { x = 5.50, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 231 }
+
+[embers_77]
+Transform = { x = 5.50, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 232 }
+
+[sparks_77]
+Transform = { x = 5.50, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 233 }
+
+[brazier_78]
+Transform = { x = 7.70, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_78]
+Transform = { x = 7.70, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 234 }
+
+[embers_78]
+Transform = { x = 7.70, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 235 }
+
+[sparks_78]
+Transform = { x = 7.70, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 236 }
+
+[brazier_79]
+Transform = { x = 9.90, y = 0.2, z = 5.50, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_79]
+Transform = { x = 9.90, y = 0.6, z = 5.50 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 237 }
+
+[embers_79]
+Transform = { x = 9.90, y = 0.6, z = 5.50 }
+Emitter = { preset = "embers", seed = 238 }
+
+[sparks_79]
+Transform = { x = 9.90, y = 0.5, z = 5.50 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 239 }
+
+[brazier_80]
+Transform = { x = -9.90, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_80]
+Transform = { x = -9.90, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 240 }
+
+[embers_80]
+Transform = { x = -9.90, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 241 }
+
+[sparks_80]
+Transform = { x = -9.90, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 242 }
+
+[brazier_81]
+Transform = { x = -7.70, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_81]
+Transform = { x = -7.70, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 243 }
+
+[embers_81]
+Transform = { x = -7.70, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 244 }
+
+[sparks_81]
+Transform = { x = -7.70, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 245 }
+
+[brazier_82]
+Transform = { x = -5.50, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_82]
+Transform = { x = -5.50, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 246 }
+
+[embers_82]
+Transform = { x = -5.50, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 247 }
+
+[sparks_82]
+Transform = { x = -5.50, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 248 }
+
+[brazier_83]
+Transform = { x = -3.30, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_83]
+Transform = { x = -3.30, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 249 }
+
+[embers_83]
+Transform = { x = -3.30, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 250 }
+
+[sparks_83]
+Transform = { x = -3.30, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 251 }
+
+[brazier_84]
+Transform = { x = -1.10, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_84]
+Transform = { x = -1.10, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 252 }
+
+[embers_84]
+Transform = { x = -1.10, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 253 }
+
+[sparks_84]
+Transform = { x = -1.10, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 254 }
+
+[brazier_85]
+Transform = { x = 1.10, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_85]
+Transform = { x = 1.10, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 255 }
+
+[embers_85]
+Transform = { x = 1.10, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 256 }
+
+[sparks_85]
+Transform = { x = 1.10, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 257 }
+
+[brazier_86]
+Transform = { x = 3.30, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_86]
+Transform = { x = 3.30, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 258 }
+
+[embers_86]
+Transform = { x = 3.30, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 259 }
+
+[sparks_86]
+Transform = { x = 3.30, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 260 }
+
+[brazier_87]
+Transform = { x = 5.50, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_87]
+Transform = { x = 5.50, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 261 }
+
+[embers_87]
+Transform = { x = 5.50, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 262 }
+
+[sparks_87]
+Transform = { x = 5.50, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 263 }
+
+[brazier_88]
+Transform = { x = 7.70, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_88]
+Transform = { x = 7.70, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 264 }
+
+[embers_88]
+Transform = { x = 7.70, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 265 }
+
+[sparks_88]
+Transform = { x = 7.70, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 266 }
+
+[brazier_89]
+Transform = { x = 9.90, y = 0.2, z = 7.70, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_89]
+Transform = { x = 9.90, y = 0.6, z = 7.70 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 267 }
+
+[embers_89]
+Transform = { x = 9.90, y = 0.6, z = 7.70 }
+Emitter = { preset = "embers", seed = 268 }
+
+[sparks_89]
+Transform = { x = 9.90, y = 0.5, z = 7.70 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 269 }
+
+[brazier_90]
+Transform = { x = -9.90, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_90]
+Transform = { x = -9.90, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 270 }
+
+[embers_90]
+Transform = { x = -9.90, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 271 }
+
+[sparks_90]
+Transform = { x = -9.90, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 272 }
+
+[brazier_91]
+Transform = { x = -7.70, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_91]
+Transform = { x = -7.70, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 273 }
+
+[embers_91]
+Transform = { x = -7.70, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 274 }
+
+[sparks_91]
+Transform = { x = -7.70, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 275 }
+
+[brazier_92]
+Transform = { x = -5.50, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_92]
+Transform = { x = -5.50, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 276 }
+
+[embers_92]
+Transform = { x = -5.50, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 277 }
+
+[sparks_92]
+Transform = { x = -5.50, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 278 }
+
+[brazier_93]
+Transform = { x = -3.30, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_93]
+Transform = { x = -3.30, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 279 }
+
+[embers_93]
+Transform = { x = -3.30, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 280 }
+
+[sparks_93]
+Transform = { x = -3.30, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 281 }
+
+[brazier_94]
+Transform = { x = -1.10, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_94]
+Transform = { x = -1.10, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 282 }
+
+[embers_94]
+Transform = { x = -1.10, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 283 }
+
+[sparks_94]
+Transform = { x = -1.10, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 284 }
+
+[brazier_95]
+Transform = { x = 1.10, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_95]
+Transform = { x = 1.10, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 285 }
+
+[embers_95]
+Transform = { x = 1.10, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 286 }
+
+[sparks_95]
+Transform = { x = 1.10, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 287 }
+
+[brazier_96]
+Transform = { x = 3.30, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_96]
+Transform = { x = 3.30, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 288 }
+
+[embers_96]
+Transform = { x = 3.30, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 289 }
+
+[sparks_96]
+Transform = { x = 3.30, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 290 }
+
+[brazier_97]
+Transform = { x = 5.50, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_97]
+Transform = { x = 5.50, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 291 }
+
+[embers_97]
+Transform = { x = 5.50, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 292 }
+
+[sparks_97]
+Transform = { x = 5.50, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 293 }
+
+[brazier_98]
+Transform = { x = 7.70, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_98]
+Transform = { x = 7.70, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 294 }
+
+[embers_98]
+Transform = { x = 7.70, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 295 }
+
+[sparks_98]
+Transform = { x = 7.70, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 296 }
+
+[brazier_99]
+Transform = { x = 9.90, y = 0.2, z = 9.90, sx = 0.7, sy = 0.4, sz = 0.7 }
+Mesh = { file = "box", tint = 0xbfb7aa }
+
+[fire_99]
+Transform = { x = 9.90, y = 0.6, z = 9.90 }
+Emitter = { preset = "fire", size = 0.4, w = 0.2, seed = 297 }
+
+[embers_99]
+Transform = { x = 9.90, y = 0.6, z = 9.90 }
+Emitter = { preset = "embers", seed = 298 }
+
+[sparks_99]
+Transform = { x = 9.90, y = 0.5, z = 9.90 }
+Emitter = { preset = "sparks", rate = 2, speed = 3, seed = 299 }

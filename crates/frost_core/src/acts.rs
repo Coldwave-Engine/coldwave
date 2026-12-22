@@ -1,7 +1,9 @@
 //! `Acts`: a thing's states, declared in the project and stepped by the engine.
 //! `Acts = { name = "knight" }` beside a `Pose` plays the states of `[acts.knight]`: each
 //! state a clip or a blend of `[poses]`, left for another when a transition's conditions
-//! hold, faded over the transition's seconds. It is `Gait`'s shape with the rules written
+//! hold, faded over the transition's seconds. Beside a sprite's `Clip` (2D) the same acts
+//! play the game's `[clips]`: a state's clip is the sprite's, from its start, at the state's
+//! speed, with no fade (a sprite shows one frame). It is `Gait`'s shape with the rules written
 //! in the project: what decides the pose is the world (the fields of the thing, the events
 //! about it this step), and what the acts write is the world (`Pose`, and where they are),
 //! so the checksum, a snapshot and a recording hold every state it was in.
@@ -11,7 +13,7 @@ use crate::{Blend, Entity, PoseEvents, Schema, Value, World};
 /// The component's name.
 pub const ACTS: &str = "Acts";
 
-/// The `Acts` component, declared in every 3D game.
+/// The `Acts` component, declared in every 3D game and in a 2D game with `[acts]`.
 pub fn acts_schema() -> Schema {
     Schema::new(ACTS)
         .field("name", Value::Str(String::new()))
@@ -167,6 +169,32 @@ impl When {
     }
 }
 
+impl When {
+    /// The condition as a project writes it, which [`When::parse`] reads back.
+    pub fn text(&self) -> String {
+        let mark = |order: &Order| match order {
+            Order::Less => "<",
+            Order::AtMost => "<=",
+            Order::More => ">",
+            Order::AtLeast => ">=",
+            Order::Equal => "==",
+            Order::Unequal => "!=",
+        };
+        match self {
+            When::Done => "done".to_owned(),
+            When::On(event) => format!("on {event}"),
+            When::Field { component, field, test } => match test {
+                Test::True => format!("{component}.{field}"),
+                Test::False => format!("not {component}.{field}"),
+                Test::Number(order, number) => format!("{component}.{field} {} {number}", mark(order)),
+                Test::Text(same, word) => {
+                    format!("{component}.{field} {} {word:?}", if *same { "==" } else { "!=" })
+                }
+            },
+        }
+    }
+}
+
 impl Acts {
     /// The state of this name.
     pub fn state(&self, name: &str) -> Option<&State> {
@@ -174,26 +202,34 @@ impl Acts {
     }
 }
 
-/// Steps every thing with `Acts` and a `Pose`, in the order of their slots: one whose
-/// `state` a script changed goes there at once; one in a state takes the first transition
-/// whose conditions hold (those from any state first), if one does. Entering a state sets
-/// the pose's clip, from its start, at the state's speed, with the fade begun at once.
-/// An `Acts` that names no declared acts, or a state they do not have, is an error
-/// (E0606), as is a condition on a field that is not.
+/// The component a 2D sprite plays a clip with (`frost_anim`'s), which acts beside it drive.
+const CLIP: &str = "Clip";
+
+/// Steps every thing with `Acts` and a `Pose` or a sprite's `Clip`, in the order of their
+/// slots: one whose `state` a script changed goes there at once; one in a state takes the
+/// first transition whose conditions hold (those from any state first), if one does.
+/// Entering a state sets the pose's clip, from its start, at the state's speed, with the
+/// fade begun at once; or the sprite's clip, from its start, at that speed. `said` is how
+/// long each clip of a model lasts, `clips` each sprite clip's (for `done`). An `Acts` that
+/// names no declared acts, or a state they do not have, is an error (E0606), as is a
+/// condition on a field that is not.
 pub fn act(
     world: &mut World,
     seconds: f32,
     declared: &[Acts],
-    said: &[PoseEvents],
+    (said, clips): (&[PoseEvents], &[PoseEvents]),
     blends: &[Blend],
 ) -> Result<(), String> {
-    let (Some(acts), Some(pose)) = (world.component(ACTS), world.component(crate::POSE)) else {
-        return Ok(());
-    };
+    let Some(acts) = world.component(ACTS) else { return Ok(()) };
     if world.len(acts) == 0 {
         return Ok(());
     }
-    let mut actors: Vec<Entity> = world.entities(acts).filter(|e| world.has(*e, pose)).collect();
+    let (pose, clip) = (world.component(crate::POSE), world.component(CLIP));
+    let plays = |world: &World, entity, part: Option<crate::ComponentId>| {
+        part.is_some_and(|part| world.has(entity, part))
+    };
+    let mut actors: Vec<Entity> =
+        world.entities(acts).filter(|e| plays(world, *e, pose) || plays(world, *e, clip)).collect();
     actors.sort_unstable_by_key(|entity| entity.index());
     let text = |world: &World, entity, field: &str| match world.get(entity, acts, field) {
         Ok(Value::Str(text)) => text,
@@ -222,8 +258,12 @@ pub fn act(
                 let now = set.state(&state).ok_or_else(|| unknown(&name, &state))?;
                 let from_any = set.any.iter().filter(|go| go.to != state);
                 let mut taken = None;
+                let lengths = match plays(world, entity, pose) {
+                    true => (said, blends),
+                    false => (clips, &[][..]),
+                };
                 for go in from_any.chain(&now.go) {
-                    if holds(world, entity, go, now, said, blends)? {
+                    if holds(world, entity, go, now, lengths)? {
                         taken = Some((go.to.clone(), go.fade));
                         break;
                     }
@@ -233,14 +273,28 @@ pub fn act(
         };
         let Some((to, fade)) = entered else { continue };
         let next = set.state(&to).ok_or_else(|| unknown(&name, &to))?;
-        crate::pose::begin(world, entity, pose, next.clip.clone(), fade);
-        for (field, value) in [
-            ("clip", Value::Str(next.clip.clone())),
-            ("fade", Value::F32(fade)),
-            ("time", Value::F32(0.0)),
-            ("speed", Value::F32(next.speed)),
-        ] {
-            let _ = world.set(entity, pose, field, value);
+        match pose.filter(|pose| world.has(entity, *pose)) {
+            Some(pose) => {
+                crate::pose::begin(world, entity, pose, next.clip.clone(), fade);
+                for (field, value) in [
+                    ("clip", Value::Str(next.clip.clone())),
+                    ("fade", Value::F32(fade)),
+                    ("time", Value::F32(0.0)),
+                    ("speed", Value::F32(next.speed)),
+                ] {
+                    let _ = world.set(entity, pose, field, value);
+                }
+            }
+            // A sprite's clip: shown from its first frame as the clips play this step.
+            None => {
+                for (field, value) in [
+                    ("name", Value::Str(next.clip.clone())),
+                    ("time", Value::F32(0.0)),
+                    ("speed", Value::F32(next.speed)),
+                ] {
+                    let _ = clip.map(|clip| world.set(entity, clip, field, value));
+                }
+            }
         }
         for (field, value) in
             [("state", Value::Str(to.clone())), ("was", Value::Str(to)), ("since", Value::F32(0.0))]
@@ -259,22 +313,28 @@ fn unknown(name: &str, state: &str) -> String {
     format!("E0606: `{state}` is no state of `[acts.{name}]`; write one it has")
 }
 
-/// Whether every condition of `go` holds for `entity` in the state `now`.
+/// Whether every condition of `go` holds for `entity` in the state `now`, whose clips last
+/// as `said` and `blends` say (a model's, or a sprite's with no blends).
 fn holds(
     world: &World,
     entity: Entity,
     go: &Go,
     now: &State,
-    said: &[PoseEvents],
-    blends: &[Blend],
+    (said, blends): (&[PoseEvents], &[Blend]),
 ) -> Result<bool, String> {
     for when in &go.when {
         let held = match when {
             When::Done => {
-                let time = match world.component(crate::POSE).map(|pose| world.get(entity, pose, "time")) {
-                    Some(Ok(Value::F32(time))) => time,
-                    _ => 0.0,
-                };
+                // The time of the pose, or of the sprite's clip, which a looping clip keeps
+                // past its length once it has gone round.
+                let part = [crate::POSE, CLIP].into_iter().filter_map(|name| world.component(name));
+                let time = part.filter(|part| world.has(entity, *part)).find_map(|part| {
+                    match world.get(entity, part, "time") {
+                        Ok(Value::F32(time)) => Some(time),
+                        _ => None,
+                    }
+                });
+                let time = time.unwrap_or(0.0);
                 let length = match blends.iter().any(|blend| blend.name == now.clip) {
                     true => 1.0,
                     false => said.iter().find(|s| s.clip == now.clip).map_or(f32::INFINITY, |s| s.seconds),

@@ -18,11 +18,11 @@
 #include <stdio.h>
 
 // What builds a pipeline: its kind's function in browser.c and what it is called with.
-enum { QUADS, EFFECT, MESH, SKY };
+enum { QUADS, EFFECT, MESH, SKY, SPRITE };
 typedef struct {
     uint8_t kind;
     uint8_t half;
-    // QUADS: shapes. EFFECT: over. MESH: depth, ground, adds, coverage; shadow when
+    // QUADS: shapes. EFFECT: over; its own pictures when `pictured`. SPRITE: a material's own pictures when `pictured`. MESH: depth, ground, adds, coverage; shadow when
     // `shadow`, with a group of the material's own pictures when `pictured` (with baked
     // light, its second bit: over the view of a game with it). SKY: that view when `pictured`.
     int a, b, c, d;
@@ -58,9 +58,10 @@ static int frame_missing, frame_shown;
 #define WARMING 4
 
 static void quad_pipeline(WGPUTextureFormat into, int shapes);
-static void effect_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int over);
+static void effect_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int over, int pictured);
 static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int depth, int ground, int adds, uint32_t samples, uint32_t faces, int coverage, int pictured);
 static void sky_pipeline(WGPUShaderModule module, WGPUTextureFormat into, uint32_t samples);
+static void sprite_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int pictured);
 #ifdef FROST_BAKED
 // Whether the sky's pipeline being built is a game with baked light's (browser_baked.h).
 static int sky_baked;
@@ -111,7 +112,8 @@ static void begin(uint32_t slot, int twin) {
     asking.twin = twin;
     switch (r->kind) {
     case QUADS: quad_pipeline(into, r->a); break;
-    case EFFECT: effect_pipeline(r->module, into, r->a); break;
+    case EFFECT: effect_pipeline(r->module, into, r->a, r->pictured); break;
+    case SPRITE: sprite_pipeline(r->module, into, r->pictured); break;
     case MESH: mesh_pipeline(r->module, into, r->a, r->b, r->c, r->samples, r->faces, r->d, r->pictured); break;
 #ifdef FROST_BAKED
     case SKY: sky_baked = r->pictured; sky_pipeline(r->module, into, r->samples); break;

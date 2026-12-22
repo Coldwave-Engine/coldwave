@@ -32,9 +32,9 @@ fn pong_s_sounds_are_started_by_the_browser_s_audio_after_a_key_press_and_droppe
     let export = frost().args(["export", "web"]).arg(&game).arg("--out").arg(&out).output().unwrap();
     assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
     println!("{}", String::from_utf8(export.stdout).unwrap());
-    // In the pack the page fetches, and reads the sounds out of.
-    let pack = frost_remote::Pack::open(&out.join("game/game.pack")).unwrap();
-    assert!(pack.read("sounds/hit.wav").is_ok());
+    // Fetched by the page, which reads the sounds out of what it fetched: no sound is
+    // played in the first frame, so they are fetched while the game plays.
+    assert!(exported(&out, "sounds/hit.wav"));
 
     let (port, reports) = serve(out.clone());
     for (backend, gesture) in [("gl", true), ("gpu", true), ("gl", false)] {

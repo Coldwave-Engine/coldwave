@@ -380,8 +380,15 @@ mod draw {
         let back = frost_core::quat::rotate(turn, [0.0, 0.0, distance]);
         let at: [f64; 3] = std::array::from_fn(|axis| middle[axis] + back[axis]);
         let near = (distance - radius * 1.5).max(distance * 0.01).max(1e-4) as f32;
-        let eye =
-            frost_render::Eye { at, turn, fov: Some(FOV), near: Some(near), far: Some(0.0), ortho: None };
+        let eye = frost_render::Eye {
+            at,
+            turn,
+            fov: Some(FOV),
+            near: Some(near),
+            far: Some(0.0),
+            ortho: None,
+            shift: [0.0; 2],
+        };
         painter.look_from(Some((eye, asked.size)));
         // The sun shines from the eye's upper left, whichever way it looks.
         let light = frost_core::quat::mul(turn, frost_core::quat::turn(-30.0, -40.0, 0.0));

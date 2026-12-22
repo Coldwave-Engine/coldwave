@@ -1,7 +1,7 @@
 //! Which tools an MCP client is listed. Every command of the catalogue is an MCP tool,
 //! and listing all of them cost a client about 90 KB of descriptions before its first
 //! call (108 tools, about 22,000 tokens, in a client that does not defer tools). A client
-//! is listed the core of the loop at first, [`CORE`], about a tenth of that; `tools.more`
+//! is listed the core of the loop at first, [`CORE`], about an eighth of that; `tools.more`
 //! opens a group (the part of a command's name before its dot) for its connection, and
 //! `frost mcp --tools all` lists every tool from the start. Any tool can be called
 //! whether it is listed or not.
@@ -15,26 +15,22 @@ use crate::catalogue::CATALOGUE;
 use crate::error::RemoteError;
 
 /// The commands every MCP client is listed: the loop of making a change and proving it.
+/// What `game.try` does in one call (`input.set`, `game.step`, a read) and what
+/// `change.prove` does (`change.test`, copies) is not listed beside it: a model listed both
+/// takes the many calls, and a client that does not defer tools carries every listed tool's
+/// schema in every request. Going to a recorded step (`game.seek`), a field's series and
+/// profiling are not the loop of a change; `tools.more` opens any of them.
 pub const CORE: &[&str] = &[
     "reference.read",
     "reference.search",
     "tools.more",
     "game.info",
     "game.check",
-    "game.step",
-    "game.seek",
     "game.try",
-    "input.set",
     "world.query",
     "world.get",
-    "world.series",
     "frame.capture",
     "change.prove",
-    "change.test",
-    "blame.value",
-    "copy.make",
-    "copy.land",
-    "profile.steps",
 ];
 
 static EVERY: AtomicBool = AtomicBool::new(false);

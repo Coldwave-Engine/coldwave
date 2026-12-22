@@ -58,14 +58,15 @@ fn the_splash_is_over_the_picture_only_while_it_is_asked_for() {
         Err(error) if error.code() == "E0201" => return println!("SKIPPED: no graphics adapter"),
         Err(error) => panic!("{error}"),
     };
-    session.show_splash(Some((0.9, 1.0)));
+    // Held whole, the ring closed.
+    session.show_splash(Some((1.6, 1.0)));
     let (width, height, covered) = session.pixels().unwrap();
     assert_ne!(covered, plain.2);
-    // Its ground at a corner, the brand's Ink.
-    let near = |at: usize, rgb: [u8; 3]| covered[at..at + 3].iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 2);
-    assert!(near(0, [0x0a, 0x0e, 0x13]), "{:?}", &covered[..4]);
+    // Its ground at a corner: dark, a cold gradient under grain.
+    assert!(covered[..3].iter().all(|&c| c < 0x30), "{:?}", &covered[..4]);
     // The mark's ice somewhere above the middle.
-    let ice = (0..height / 2).any(|y| near(((y * width + width / 2) * 4) as usize, [0xd3, 0xe5, 0xee]));
+    let bright = |at: usize| covered[at..at + 3].iter().all(|&c| c > 0xc0);
+    let ice = (0..height / 2).any(|y| bright(((y * width + width / 2) * 4) as usize));
     assert!(ice, "the ring's crest is drawn");
     session.show_splash(None);
     assert_eq!(session.pixels().unwrap(), plain, "gone, the game's own picture");

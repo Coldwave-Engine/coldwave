@@ -30,7 +30,7 @@ fn double_and_unsigned_scene_text_roundtrips() {
         assert_eq!(first.checksum(), second.checksum(), "{value}");
         assert_eq!(frost_scene::save(&second), text);
         let part = second.component("Probe").unwrap();
-        assert_eq!(second.column_u32(part, "word").unwrap(), &[u32::MAX]);
+        assert_eq!(second.column_u32(part, "word").unwrap().to_vec(), vec![u32::MAX]);
     }
     for value in ["-1", "4294967296", "1.5", "nan", "true"] {
         let error = frost_scene::load(&mut world(), &format!("[probe.Probe]\nword = {value}")).unwrap_err();

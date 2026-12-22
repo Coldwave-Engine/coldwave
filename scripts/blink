@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""The share of pixels that blink in a run of frames: brighter or darker in grey than both
+the frame before and the frame after by more than 20 levels: the count the showcase
+films were measured by. What temporal anti-aliasing (`[render] taa`) is measured
+by: draw the same frames with it and without, and count each.
+
+    frost run --headless --steps 300 --frames DIR stress/street/game.toml
+    frost run --headless --steps 300 --frames DIR2 stress/street/taa.toml
+    scripts/blink DIR DIR2 [--skip 24]
+
+The first frames are skipped (`--skip`, 24 by default): `taa` has kept nothing yet. Reads
+the PNG files in name order through ffmpeg; no other dependency."""
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser.add_argument("folders", nargs="+", type=Path)
+parser.add_argument("--skip", type=int, default=24)
+args = parser.parse_args()
+
+
+def size(png):
+    """Width and height of a PNG, from its header."""
+    head = png.read_bytes()[16:24]
+    return int.from_bytes(head[:4], "big"), int.from_bytes(head[4:], "big")
+
+
+for folder in args.folders:
+    files = sorted(folder.glob("*.png"))[args.skip:]
+    if len(files) < 3:
+        sys.exit(f"{folder}: fewer than three frames after the first {args.skip}")
+    width, height = size(files[0])
+    grey = []
+    for png in files:
+        raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(png), "-vf", "format=gray", "-f",
+                              "rawvideo", "-"], capture_output=True, check=True).stdout
+        grey.append(raw[:width * height])
+    blinks = 0
+    for before, now, after in zip(grey, grey[1:], grey[2:]):
+        blinks += sum(1 for p, q, r in zip(before, now, after)
+                      if (q - p > 20 and q - r > 20) or (p - q > 20 and r - q > 20))
+    share = 100 * blinks / (width * height * (len(grey) - 2))
+    print(f"{folder}: {share:.3f}% of pixels blink, {len(grey)} frames of {width} by {height}")

@@ -65,13 +65,13 @@ fn whole_numbers_and_truths_are_written_through_their_columns_and_count_as_writt
         (world.version(mote, "kind").unwrap(), world.version(mote, "lit").unwrap(), world.version(mote, "x"));
     let mark = world.mark();
 
-    world.column_i32_mut(mote, "kind").unwrap()[1] = 7;
+    world.column_i32_mut(mote, "kind").unwrap().set(1, 7);
     assert_eq!(world.get(entities[1], mote, "kind"), Ok(Value::I32(7)));
     assert_ne!(world.version(mote, "kind").unwrap(), kind);
     assert_eq!(world.version(mote, "lit").unwrap(), lit, "the other column is as it was");
     assert_eq!(world.written_since(mote, mark).count(), 3, "every row counts as written");
 
-    world.column_bool_mut(mote, "lit").unwrap()[2] = true;
+    world.column_bool_mut(mote, "lit").unwrap().set(2, true);
     assert_eq!(world.get(entities[2], mote, "lit"), Ok(Value::Bool(true)));
     assert_ne!(world.version(mote, "lit").unwrap(), lit);
     assert_eq!(world.version(mote, "x"), x);
@@ -80,8 +80,8 @@ fn whole_numbers_and_truths_are_written_through_their_columns_and_count_as_writt
     assert!(world.column_i32_mut(mote, "lit").is_none());
     assert!(world.column_bool_mut(mote, "kind").is_none());
     assert!(world.column_i32_mut(mote, "missing").is_none());
-    assert_eq!(world.column_i32(mote, "kind").unwrap(), [1, 7, 1]);
-    assert_eq!(world.column_bool(mote, "lit").unwrap(), [false, false, true]);
+    assert_eq!(world.column_i32(mote, "kind").unwrap().to_vec(), vec![1, 7, 1]);
+    assert_eq!(world.column_bool(mote, "lit").unwrap().to_vec(), vec![false, false, true]);
 }
 
 /// Columns taken together leave the world as taking each in turn leaves it, to the byte of
@@ -112,13 +112,13 @@ fn columns_taken_together_are_marked_as_columns_taken_one_by_one() {
     let (mut all, _) = made();
     let (y, mark, tick) =
         ([one.version(mote, "y"), all.version(mote, "y")], all.mark(), all.change_tick() - 1);
-    one.column_i32_mut(mote, "kind").unwrap()[1] = 7;
-    one.column_bool_mut(mote, "lit").unwrap()[2] = true;
-    one.column_f32_mut(mote, "x").unwrap()[4] = 0.5;
+    one.column_i32_mut(mote, "kind").unwrap().set(1, 7);
+    one.column_bool_mut(mote, "lit").unwrap().set(2, true);
+    one.column_f32_mut(mote, "x").unwrap().set(4, 0.5);
     let mut taken = all.take_columns(mote, ["kind", "lit", "x", "missing"]);
-    taken.i32("kind").unwrap()[1] = 7;
-    taken.bool("lit").unwrap()[2] = true;
-    taken.f32("x").unwrap()[4] = 0.5;
+    taken.i32("kind").unwrap().set(1, 7);
+    taken.bool("lit").unwrap().set(2, true);
+    taken.f32("x").unwrap().set(4, 0.5);
     // Only what was taken, and only as what it is.
     assert!(taken.f64("y").is_none() && taken.i32("lit").is_none() && taken.f32("missing").is_none());
     assert_eq!(bytes(&all), bytes(&one));
@@ -177,7 +177,7 @@ fn the_version_of_who_has_a_component_moves_with_every_change_of_who_and_with_no
     // has not this one, is not who has it.
     world.insert(a, mote).unwrap();
     world.set(a, mote, "kind", Value::I32(3)).unwrap();
-    world.column_i32_mut(mote, "kind").unwrap()[1] = 7;
+    world.column_i32_mut(mote, "kind").unwrap().set(1, 7);
     world.insert(a, body).unwrap();
     world.remove(a, body);
     let passer = world.spawn();

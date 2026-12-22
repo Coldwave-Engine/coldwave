@@ -15,7 +15,7 @@ use super::meshes::Due;
 use super::Painter;
 use crate::error::RemoteError;
 #[cfg(feature = "protocol")]
-use crate::project::baked::Baking;
+use crate::project::baked::{Baking, Reflecting};
 use crate::source::Source;
 
 /// The file beside a scene an exported game's grid is in.
@@ -35,6 +35,10 @@ pub(crate) struct Lighting {
     #[cfg(feature = "protocol")]
     pub(crate) baking: Baking,
     pub(crate) source: Source,
+    /// Live light (`[render.baked] live`): how fast, and the things that move. A player's;
+    /// the tools' is in `baking`.
+    #[cfg(not(feature = "protocol"))]
+    pub(crate) live: Option<(frost_render::bake::Pace, Vec<String>)>,
 }
 
 impl Painter {
@@ -55,6 +59,8 @@ impl Painter {
             #[cfg(feature = "protocol")]
             baking: baking.clone(),
             source: source.clone(),
+            #[cfg(not(feature = "protocol"))]
+            live: baking.live.map(|pace| (pace_of(pace), baking.moving.clone())),
         });
         let baked = self.bake_light(world, scene)?;
         #[cfg(feature = "protocol")]
@@ -89,7 +95,24 @@ impl Painter {
             let _ = world;
             match light.source.read_shared(&file_of(scene)) {
                 Ok(blob) => frost_gfx::Baked::from_bytes(&blob).map(|baked| {
-                    self.renderer.set_baked(Some(Arc::new(baked)));
+                    let baked = Arc::new(baked);
+                    self.renderer.set_baked(Some(Arc::clone(&baked)));
+                    // A player reads no picture for the bake: what moves and what stands
+                    // still are their corners' colours to live light.
+                    if let Some((pace, moving)) = &light.live {
+                        let still = |entity| frost_render::bake::stands_still(world, entity, moving);
+                        let camera = self.camera;
+                        let scene = self.renderer.bake_scene(
+                            world,
+                            camera,
+                            &still,
+                            &frost_render::bake::plain_surface,
+                        );
+                        let live = scene.map(|scene| {
+                            (frost_render::bake::Live::new(scene, baked, *pace), moving.clone())
+                        });
+                        self.renderer.set_live(live);
+                    }
                     None
                 }),
                 Err(_) => {
@@ -113,13 +136,13 @@ impl Painter {
         source: &Source,
     ) -> Result<Option<(std::time::Duration, usize)>, String> {
         let started = std::time::Instant::now();
-        let still = |entity: Entity| still(world, entity, &baking.moving);
+        let still = |entity: Entity| frost_render::bake::stands_still(world, entity, &baking.moving);
         // Each surface's pictures, base and glow, by name: their colours are read only when
         // the bake is made, and the key names the pictures by a print of their bytes.
         let painted = std::cell::RefCell::new(Vec::new());
         let surface = |part: &frost_render::bake::Part<'_>| {
             painted.borrow_mut().push(([part.look.base.clone(), part.look.glow.clone()], part.look.uv));
-            surface_of(part)
+            frost_render::bake::plain_surface(part)
         };
         let camera = self.camera;
         let Some(mut scene_of) = self.renderer.bake_scene(world, camera, &still, &surface) else {
@@ -133,6 +156,12 @@ impl Painter {
             bounces: baking.bounces,
             bounds: baking.bounds,
             boxes: baking.boxes.clone(),
+            reflections: match &baking.reflections {
+                Reflecting::None => frost_render::bake::Reflections::None,
+                Reflecting::Auto => frost_render::bake::Reflections::Auto,
+                Reflecting::Placed(placed) => frost_render::bake::Reflections::Placed(placed.clone()),
+            },
+            visibility: baking.visibility,
         };
         let mut pictures: Vec<&String> = painted.iter().flat_map(|(names, _)| names).flatten().collect();
         pictures.sort();
@@ -158,10 +187,12 @@ impl Painter {
         }
         let key = frost_assets::Key::of_text(&text);
         let cache = crate::cooking::cache().map(|(cache, _)| cache);
-        if let Some(baked) =
-            cache.and_then(|cache| cache.get(&key)).and_then(|blob| frost_gfx::Baked::from_bytes(&blob).ok())
-        {
-            self.renderer.set_baked(Some(Arc::new(baked)));
+        let cached =
+            cache.and_then(|cache| cache.get(&key)).and_then(|blob| frost_gfx::Baked::from_bytes(&blob).ok());
+        // Live light traces the scene as the bake does, its pictures read: so they are, bake
+        // or not.
+        if let (Some(baked), None) = (&cached, baking.live) {
+            self.renderer.set_baked(Some(Arc::new(baked.clone())));
             return Ok(None);
         }
         // Now the pictures, each read once, and each triangle's own colour and glow in them.
@@ -170,16 +201,35 @@ impl Painter {
             .filter_map(|name| Some((*name, super::painted::Small::of(&bytes_of(name)?)?)))
             .collect();
         super::painted::paint(&mut scene_of, &painted, &small);
-        // Half the machine's cores: a bake is a cook, and the machine is shared.
-        let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).max(1));
-        let baked = frost_render::bake::bake(&scene_of, &settings, threads)?;
-        if let Some(cache) = cache {
-            // A cache that cannot be written is never the game's problem: it bakes again.
-            let _ = cache.put(&key, &baked.to_bytes());
-        }
+        let fresh = cached.is_none();
+        let baked = match cached {
+            Some(baked) => baked,
+            None => {
+                // Half the machine's cores: a bake is a cook, and the machine is shared.
+                let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).max(1));
+                let baked = frost_render::bake::bake(&scene_of, &settings, threads)?;
+                if let Some(cache) = cache {
+                    // A cache that cannot be written is never the game's problem: it bakes again.
+                    let _ = cache.put(&key, &baked.to_bytes());
+                }
+                baked
+            }
+        };
         let probes = baked.probes();
-        self.renderer.set_baked(Some(Arc::new(baked)));
-        Ok(Some((started.elapsed(), probes)))
+        let baked = Arc::new(baked);
+        self.renderer.set_baked(Some(Arc::clone(&baked)));
+        if let Some(pace) = baking.live {
+            let live = frost_render::bake::Live::new(scene_of, baked, pace_of(pace));
+            self.renderer.set_live(Some((live, baking.moving.clone())));
+        }
+        Ok(fresh.then(|| (started.elapsed(), probes)))
+    }
+
+    /// Every reflection probe traced again whole in the next frame drawn
+    /// (`render.reflections`): how many; None without live light.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn recapture_reflections(&mut self) -> Option<usize> {
+        self.renderer.recapture_reflections()
     }
 
     /// The grid the game is lit by, as `frost export` writes it beside the scene.
@@ -189,50 +239,9 @@ impl Painter {
     }
 }
 
-/// Whether `entity` stands still for the bake: not named in `moving`, nor under a thing that
-/// is, and not a body the physics moves.
-#[cfg(feature = "protocol")]
-fn still(world: &World, entity: Entity, moving: &[String]) -> bool {
-    let parent = world.component("Parent");
-    let body = world.component("Body");
-    let mut at = Some(entity);
-    for _ in 0..33 {
-        let Some(thing) = at else { return true };
-        if world.name_of(thing).is_some_and(|name| moving.iter().any(|m| m == name)) {
-            return false;
-        }
-        let kind = body.and_then(|body| world.get(thing, body, "kind").ok());
-        if matches!(kind, Some(frost_core::Value::Str(kind)) if kind != "static") {
-            return false;
-        }
-        let over = parent.and_then(|parent| world.get(thing, parent, "of").ok());
-        at = match over {
-            Some(frost_core::Value::Str(name)) if !name.is_empty() => world.named(&name),
-            _ => None,
-        };
-    }
-    true
-}
-
-/// What a part of a model is to the bake before its pictures are read: its corners'
-/// colour averaged in linear light, and its glow's colour.
-#[cfg(feature = "protocol")]
-fn surface_of(part: &frost_render::bake::Part<'_>) -> frost_render::bake::Surface {
-    let colors = &part.data.colors;
-    let corners = if colors.is_empty() {
-        [1.0; 3]
-    } else {
-        let mut sum = [0.0f64; 3];
-        for color in colors {
-            (0..3).for_each(|c| sum[c] += f64::from(frost_core::linear_of(color[c])));
-        }
-        sum.map(|s| (s / colors.len() as f64) as f32)
-    };
-    frost_render::bake::Surface {
-        albedo: corners,
-        glow: [0, 1, 2].map(|c| part.look.glow_factor[c]),
-        double_sided: part.look.double_sided,
-    }
+/// Live light's pace from `[render.baked] live`'s probes and rays.
+fn pace_of((probes, rays): (u32, u32)) -> frost_render::bake::Pace {
+    frost_render::bake::Pace { probes, rays }
 }
 
 /// A picture's bytes as the model has them: the cooked texture inside it, or the file

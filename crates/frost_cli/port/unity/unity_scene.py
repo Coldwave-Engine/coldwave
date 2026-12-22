@@ -51,7 +51,7 @@ IGNORED = {GAMEOBJECT, TRANSFORM, AUDIO_LISTENER, 222, 1660057539, 29, 104, 157,
 KNOWN_NOTES = {
     95: ("Animator", "port its clips: sprite frames by a script changing Sprite.src_x, models by Pose.clip (frost reference animation)"),
     111: ("Animation", "as Animator"),
-    198: ("ParticleSystem", "rebuild with emit() (frost reference animation)"),
+    198: ("ParticleSystem", "rebuild with emit() (frost reference particles)"),
     199: ("ParticleSystemRenderer", "goes with its ParticleSystem"),
     1839: ("Tilemap", "rebuild as a Coldwave Tilemap: a legend and rows (frost reference drawing)"),
     483693784: ("TilemapRenderer", "goes with its Tilemap"),

@@ -25,6 +25,7 @@ mod environment;
 mod export;
 mod exported;
 mod face;
+mod film;
 mod fusion;
 mod golden;
 mod help;
@@ -221,6 +222,13 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("frost update: {error}");
+                ExitCode::from(2)
+            }
+        },
+        Some("film") => match film::film(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("frost film: {error}");
                 ExitCode::from(2)
             }
         },

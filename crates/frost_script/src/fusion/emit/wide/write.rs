@@ -97,19 +97,13 @@ impl Writer<'_> {
     fn wide_address(&mut self, i: u32, part: &str, name: &str) -> Result<(), String> {
         let pointer = self.column(part, name)?.0;
         self.up_from(pointer);
-        self.get(i);
-        self.whole(2);
-        self.op(0x74);
-        self.op(0x6A);
+        self.row_on(i);
         Ok(())
     }
 
     fn element_address(&mut self, i: u32, first: u32) {
         self.up_from(first);
-        self.get(i);
-        self.whole(2);
-        self.op(0x74);
-        self.op(0x6A);
+        self.row_on(i);
     }
 
     /// Leaves a value's vector on the stack: for a pair, its low half or its high half.
@@ -278,19 +272,34 @@ impl Writer<'_> {
         // the stores before it): one that writes arrays alone has its loads first instead.
         let writes = !body.iter().any(Step::reads);
         let puts = body.iter().all(|step| matches!(step, Step::Put(..) | Step::Changed(_)));
-        if self.reached.is_some() && (writes || puts) {
+        // And two vectors a turn where a turn only holds values, adds whole numbers up and
+        // writes its own rows: the second vector's steps after the first's, each as a
+        // turn of its own would do them, so every operation is done on the same numbers
+        // in the same order and only the counting between them goes. Not a turn that adds
+        // floats up (`Step::Fold`: one row after the other, never two sums), looks rows
+        // up, has an `if`'s arm or calls a routine.
+        let twice = body
+            .iter()
+            .all(|step| matches!(step, Step::Hold(..) | Step::Store(..) | Step::Put(..) | Step::Changed(_)));
+        let rows = match (self.reached.is_some(), writes || puts, twice && self.reaches()) {
+            (true, true, _) => 16,
+            (true, false, true) => 8,
+            _ => 4,
+        };
+        if rows > 4 {
             let most = self.fresh(I32);
             self.get(i);
             self.get(last);
             self.get(i);
             self.op(0x6B);
-            self.whole(-16);
+            self.whole(-rows);
             self.op(0x71);
             self.op(0x6A);
             self.set(most);
-            match writes {
-                true => self.turns(i, most, part, body, 4)?,
-                false => self.loaded(i, most, part, body)?,
+            match (writes, rows) {
+                (true, _) => self.turns(i, most, part, body, 4)?,
+                (false, 16) => self.loaded(i, most, part, body)?,
+                _ => self.turns(i, most, part, body, 2)?,
             }
         }
         self.turns(i, last, part, body, 1)
@@ -304,12 +313,7 @@ impl Writer<'_> {
     /// own index alone and two arrays are one allocation or two that never overlap
     /// (`arrays.rs`), so no array is read at another row than the one being written.
     fn loaded(&mut self, i: u32, last: u32, part: &str, body: &[Step]) -> Result<(), String> {
-        let out = self.open(0x02, EMPTY);
-        let top = self.open(0x03, EMPTY);
-        self.get(i);
-        self.get(last);
-        self.op(0x4E);
-        self.jump(0x0D, out);
+        let turn = self.turn_opened(i, last, 16);
         for step in body {
             let Step::Put(first, node) = step else { continue };
             let values = [(); 4].map(|()| self.fresh(V128));
@@ -326,38 +330,21 @@ impl Writer<'_> {
             }
         }
         self.ahead = 0;
-        self.get(i);
-        self.whole(16);
-        self.op(0x6A);
-        self.set(i);
-        self.jump(0x0C, top);
-        self.close();
-        self.close();
+        self.turn_closed(i, turn);
         Ok(())
     }
 
     /// A loop of `vectors` times four rows a turn, from `i` while it is below `last`.
     fn turns(&mut self, i: u32, last: u32, part: &str, body: &[Step], vectors: u32) -> Result<(), String> {
-        let out = self.open(0x02, EMPTY);
-        let top = self.open(0x03, EMPTY);
-        self.get(i);
-        self.get(last);
-        self.op(0x4E);
-        self.jump(0x0D, out);
+        let turn = self.turn_opened(i, last, 4 * vectors);
         for vector in 0..vectors {
             self.ahead = 4 * vector;
             for step in body {
-                self.turn_step(i, part, step, out)?;
+                self.turn_step(i, part, step, turn.out)?;
             }
         }
         self.ahead = 0;
-        self.get(i);
-        self.whole(4 * vectors as i32);
-        self.op(0x6A);
-        self.set(i);
-        self.jump(0x0C, top);
-        self.close();
-        self.close();
+        self.turn_closed(i, turn);
         Ok(())
     }
 

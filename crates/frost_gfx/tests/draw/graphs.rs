@@ -192,6 +192,7 @@ pub(super) fn placed(mesh: u32, x: f32, y: f32, z: f32) -> MeshDraw {
         dither: 0.0,
         outline: frost_gfx::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     }
 }
 
@@ -605,13 +606,15 @@ fn specks_add_their_light_or_cover_the_meshes_and_hide_behind_them() {
     let green = Color { r: 0, g: 128, b: 0, a: 0 };
     let grey = Color { r: 128, g: 128, b: 128, a: 255 };
     let half = [-1.0, -1.0, 0.0, 0.5];
+    // A speck's light is its colour times its glow (`emission.x`), 1 for one that sets none.
+    let speck = |x, y, z| MeshDraw { emission: [1.0, 0.0, 0.0, 0.0], ..placed(1, x, y, z) };
     let draws = [
         placed(0, 0.0, 0.0, -4.0),
         // In front of the cube, over its left half, and behind it, over its right half.
-        MeshDraw { color: blue, ..placed(1, -0.5, 0.0, -2.5) },
-        MeshDraw { color: green, ..placed(1, 0.5, 0.0, -6.0) },
+        MeshDraw { color: blue, ..speck(-0.5, 0.0, -2.5) },
+        MeshDraw { color: green, ..speck(0.5, 0.0, -6.0) },
         // In front of the cube, over its top, covering it and half faded.
-        MeshDraw { color: grey, look: half, ..placed(1, 0.0, 0.6, -2.5) },
+        MeshDraw { color: grey, look: half, ..speck(0.0, 0.6, -2.5) },
     ];
     let batch =
         Batch { meshes: &draws, specks: 3, view, ..Batch::new(BACKGROUND, Camera::pixels(64.0, 64.0), &[]) };
@@ -651,19 +654,24 @@ fn a_material_whose_function_does_not_compile_is_refused_at_its_own_line() {
 
 fn game_effect(name: &str, reads: usize, wgsl: &str) -> EffectSpec {
     let stage = Stage { file: format!("effects/{name}.wgsl"), wgsl: wgsl.to_owned() };
-    EffectSpec { name: name.to_owned(), reads, stage }
+    EffectSpec { name: name.to_owned(), reads, stage, pictures: Vec::new() }
 }
 
-/// The graph that runs `effect` over a picture of a few quads, into the frame.
+/// The graph that runs `effect` over a picture of a few quads, into a target copied to the
+/// frame (`taa` writes no frame).
 fn through(effect_name: &str, reads: usize, effects: Vec<EffectSpec>) -> Graph {
     let read: &[&str] = if reads == 2 { &["scene", "scene"] } else { &["scene"] };
-    let mut run = pass("run", effect(effect_name), FRAME, read);
+    let mut run = pass("run", effect(effect_name), "out", read);
     if let Work::Effect { threshold, strength, .. } = &mut run.work {
         (*threshold, *strength) = (0.3, 0.7);
     }
     Graph {
-        targets: vec![scene("scene", Size::Frame)],
-        passes: vec![pass("world", layers(i32::MIN, i32::MAX), "scene", &[]), run],
+        targets: vec![scene("scene", Size::Frame), scene("out", Size::Frame)],
+        passes: vec![
+            pass("world", layers(i32::MIN, i32::MAX), "scene", &[]),
+            run,
+            pass("show", effect("copy"), FRAME, &["out"]),
+        ],
         materials: Vec::new(),
         effects,
         raster: Default::default(),
@@ -712,6 +720,11 @@ fn a_game_s_effects_are_eight_at_most_named_apart_from_the_engine_s_and_read_one
         refused(vec![game_effect("blur", 1, wgsl)], "blur"),
         "effect `blur` has the name of one of the engine's effects: name it another way"
     );
+    // Nor the one the runner keeps `taa`'s picture with, which no graph names.
+    assert_eq!(
+        refused(vec![game_effect("taa_keep", 1, wgsl)], "taa_keep"),
+        "effect `taa_keep` has the name of one of the engine's effects: name it another way"
+    );
     assert_eq!(
         refused(vec![game_effect("wide", 3, wgsl)], "wide"),
         "effect `wide` reads 3 targets: an effect reads 1 or 2"
@@ -719,7 +732,7 @@ fn a_game_s_effects_are_eight_at_most_named_apart_from_the_engine_s_and_read_one
     let unknown = refused(vec![game_effect("scan", 1, wgsl)], "scam");
     assert!(
         unknown.ends_with(
-            "which is not an effect: copy, bright, blur, add, panini, aces, ao, ao_blur, resample, glass_down, glass_up, scan"
+            "which is not an effect: copy, bright, blur, add, panini, aces, ao, ao_blur, resample, glass_down, glass_up, taa, scan"
         ),
         "{unknown}"
     );
@@ -735,3 +748,7 @@ mod tonemap;
 
 #[path = "occlusion.rs"]
 mod occlusion;
+
+#[cfg(feature = "3d")]
+#[path = "steady.rs"]
+mod steady;

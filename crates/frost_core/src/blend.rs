@@ -9,11 +9,18 @@
 //! made to sum to 1. In one number that is the two neighbours mixed in a straight line; in
 //! two it is smooth over any layout, with no triangles to find and only `+ - * /`, so
 //! every machine gets the same bits.
+//!
+//! A blend with `phase_by` goes round by the ground covered, not by time: each of its clips
+//! that says the `speed` it was made at covers `speed * seconds` metres a round (its
+//! stride), the mix covers its clips' strides weighted ([`Blend::stride`]), and each step
+//! its time goes on by the metres the field `phase_by` names says it went (metres a second,
+//! times the step) over that stride. So the feet cover the ground the body does at any mix
+//! and any speed, two feet or four: every clip of a gait set shares the one phase.
 
 use crate::{ComponentId, Entity, PoseEvents, Value, World};
 
 /// A blend of clips, as the project's `[poses]` declares it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Blend {
     /// Its name: what a `Pose.clip` names to play it.
     pub name: String,
@@ -22,6 +29,9 @@ pub struct Blend {
     pub by: Vec<(String, String)>,
     /// Each clip, by its name in the model, and its point (y 0 in a blend of one number).
     pub clips: Vec<(String, [f32; 2])>,
+    /// The field, as (component, field), whose metres a second the blend goes round by,
+    /// over its stride: none when it goes round by time.
+    pub phase_by: Option<(String, String)>,
 }
 
 impl Blend {
@@ -68,6 +78,31 @@ impl Blend {
                 weight * said.iter().find(|s| s.clip == *clip).map_or(1.0, |s| s.seconds)
             })
             .sum()
+    }
+
+    /// The metres of ground one round of it covers at these weights: each clip's stride
+    /// (the `speed` `[poses]` says it was made at, times its seconds; 0 for a clip that
+    /// says none) weighted.
+    pub fn stride(&self, weights: &[f32], said: &[PoseEvents]) -> f32 {
+        self.clips
+            .iter()
+            .zip(weights)
+            .map(|((clip, _), weight)| {
+                weight * said.iter().find(|s| s.clip == *clip).map_or(0.0, |s| s.speed * s.seconds)
+            })
+            .sum()
+    }
+
+    /// How many rounds a second it goes at these weights: by time, one round in its
+    /// [`Blend::seconds`]; by the ground (`phase_by`), the `pace` (metres a second, either
+    /// way) over its [`Blend::stride`], and by time again while no clip of the mix covers
+    /// any ground (an idle alone).
+    pub fn rounds(&self, weights: &[f32], said: &[PoseEvents], pace: f32) -> f32 {
+        let stride = self.stride(weights, said);
+        match self.phase_by.is_some() && stride > 0.0 {
+            true => pace.abs() / stride,
+            false => 1.0 / self.seconds(weights, said).max(f32::MIN_POSITIVE),
+        }
     }
 
     /// The clip with the most weight (the first of those with as much): the one whose
@@ -125,6 +160,7 @@ mod tests {
             name: "move".into(),
             by: Vec::new(),
             clips: clips.iter().map(|(name, at)| ((*name).to_owned(), *at)).collect(),
+            phase_by: None,
         }
     }
 
@@ -140,8 +176,12 @@ mod tests {
         near(walk.weights(2.7, 0.0), [0.0, 0.5, 0.5]);
         near(walk.weights(9.0, 0.0), [0.0, 0.0, 1.0]);
         near(walk.weights(-3.0, 0.0), [1.0, 0.0, 0.0]);
-        let said =
-            |clip: &str, seconds| PoseEvents { clip: clip.into(), seconds, looped: true, events: Vec::new() };
+        let said = |clip: &str, seconds| PoseEvents {
+            clip: clip.into(),
+            seconds,
+            looped: true,
+            ..Default::default()
+        };
         let poses = [said("idle", 2.0), said("walk", 1.0), said("run", 0.6)];
         assert!((walk.seconds(&walk.weights(2.7, 0.0), &poses) - 0.8).abs() < 1e-5);
         assert_eq!(walk.heaviest(&walk.weights(3.0, 0.0)), 2);
@@ -167,5 +207,30 @@ mod tests {
         assert_eq!((w[2], w[3]), (0.0, 0.0), "nothing of back or left: {w:?}");
         // The same bits each time: only + - * / go into them.
         assert_eq!(strafe.weights(-0.3, 0.8), strafe.weights(-0.3, 0.8));
+    }
+
+    #[test]
+    fn a_blend_by_the_ground_covers_its_mix_of_strides_a_round_and_an_idle_alone_goes_by_time() {
+        let mut gaits = blend(&[("idle", [0.0, 0.0]), ("walk", [1.4, 0.0]), ("run", [4.0, 0.0])]);
+        let said = |clip: &str, seconds, speed| PoseEvents {
+            clip: clip.into(),
+            seconds,
+            looped: true,
+            speed,
+            ..Default::default()
+        };
+        let poses = [said("idle", 2.0, 0.0), said("walk", 1.0, 1.4), said("run", 0.6, 4.0)];
+        // Half walk, half run: 0.7 + 1.2 metres a round.
+        let mixed = gaits.weights(2.7, 0.0);
+        assert!((gaits.stride(&mixed, &poses) - 1.9).abs() < 1e-5);
+        assert!((gaits.rounds(&mixed, &poses, 2.7) - 1.0 / 0.8).abs() < 1e-5, "by time until phase_by");
+        gaits.phase_by = Some(("Gait".into(), "speed".into()));
+        assert!((gaits.rounds(&mixed, &poses, 2.7) - 2.7 / 1.9).abs() < 1e-5, "by the ground");
+        assert!((gaits.rounds(&mixed, &poses, -2.7) - 2.7 / 1.9).abs() < 1e-5, "either way");
+        // Between idle and walk the walk's share covers the ground: one walk round a second.
+        let started = gaits.weights(0.35, 0.0);
+        assert!((gaits.rounds(&started, &poses, 0.35) - 1.0).abs() < 1e-5);
+        let still = gaits.weights(0.0, 0.0);
+        assert_eq!(gaits.rounds(&still, &poses, 0.0), 0.5, "an idle alone breathes by time");
     }
 }

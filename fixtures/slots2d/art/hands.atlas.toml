@@ -1,0 +1,4 @@
+# The hand sheet cut into its two cells: an open hand and a fist.
+sheet = "hands.png"
+grid = [8, 8]
+names = ["open", "fist"]

@@ -31,8 +31,13 @@ parser.add_argument('--csharp', action='store_true', help='Measure C# boids')
 parser.add_argument('--columns', action='store_true', help='Measure the Luau column variant under the same main.luau name')
 parser.add_argument('--draw', action='store_true')
 parser.add_argument('--profile', action='store_true')
-parser.add_argument('--out', type=Path, required=True)
+parser.add_argument('--out', type=Path)
+parser.add_argument('--projects', type=Path,
+                    help='Write each tuned project into its own folder here (DEMO-SIZE) and measure nothing: '
+                         'what scripts/phone-bench and a page measure, the same steps as here')
 args = parser.parse_args()
+if not args.out and not args.projects:
+    parser.error('--out or --projects is required')
 if args.sizes and not args.demo:
     parser.error('--sizes requires --demo')
 if args.csharp and args.demo != 'boids':
@@ -65,7 +70,8 @@ result = dict(date=datetime.datetime.now(datetime.timezone.utc).isoformat(),
               machine=platform.platform(), cpu=platform.processor(), build=args.build,
               frost=unmachined(str(frost)), draw=args.draw, csharp=args.csharp, columns=args.columns, runs=[])
 env = dict(os.environ, FROST_CACHE=str(ROOT / 'target/frost-cache'))
-args.out.parent.mkdir(parents=True, exist_ok=True)
+if args.out:
+    args.out.parent.mkdir(parents=True, exist_ok=True)
 for demo in ([args.demo] if args.demo else CASES):
     key, sizes, steps = CASES[demo]
     for size in (args.sizes or sizes):
@@ -78,11 +84,21 @@ for demo in ([args.demo] if args.demo else CASES):
             source = (folder / ('csharp.toml' if args.csharp else 'game.toml')).read_text()
             source, matched = re.subn(rf'(?m)^({key} = \{{ value = )\d+', rf'\g<1>{size}', source)
             assert matched == 1, f'no unique tuning.{key}'
+            # A size past the tuning's `max` raises it: a project refuses a value outside.
+            source = re.sub(rf'(?m)^({key} = \{{.*max = )(\d+)', lambda m: m[1] + str(max(size, int(m[2]))), source)
             # Constant populations for measurements; interactive addition is exercised
-            # by the gate replay. Boids keeps its gather pulse; pyramid keeps its shot.
+            # by the gate replay. Boids keeps its gather pulse; pyramid keeps its shot. The
+            # recording is as long as the run, no key pressed, so a phone's `--measure` and a
+            # page's `frost.frames` play the steps `frost bench` does.
             if demo == 'bunnymark':
-                source = re.sub(r'(?m)^recording = .*$', 'recording = []', source)
+                source = re.sub(r'(?m)^recording = .*$', f'recording = [{{ steps = {steps} }}]', source)
             project.write_text(source)
+            if args.projects:
+                kept = args.projects / f'{demo}-{size}{"-columns" if args.columns else ""}'
+                shutil.rmtree(kept, ignore_errors=True)
+                shutil.copytree(folder, kept)
+                print(f'{demo} {key}={size}: {kept / "game.toml"}', flush=True)
+                continue
             command = [str(frost), 'bench', '--json', '--steps', str(steps), '--warm', '30']
             if args.draw:
                 command.append('--draw')

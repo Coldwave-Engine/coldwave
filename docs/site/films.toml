@@ -3,13 +3,12 @@
 #
 # [film.NAME]
 #   game       the project file, from the repository's top
-#   steps      the first and last step drawn; every = 2 draws every second step (30 a second)
-#   size       what the engine draws, WxH
-#   orbit      a camera that circles: { at, radius, height, from (degrees), speed (degrees a second) }
-#   chase      a camera beside a thing: { of, back, up, side, lead, aim }
+#   steps      the first and last step drawn; every = 2 draws every second step (30 a second);
+#              one step is a still
+#   size       what the engine draws, WxH (`frost film`, the game's own camera, eight
+#              moments a frame)
 #   hide       interface nodes hidden; blank: texts emptied
 #   no_recording  the copy plays with no recorded input
-#   reload     { step, file, find, replace }: the file with one change swapped in before that step
 #   crop       an ffmpeg crop of each frame before it is scaled
 #   encode     H.264 films made: { out, width, crf }
 #   poster     pictures made: { out, width, at (0.0 to 1.0 of the way through, or a frame) }

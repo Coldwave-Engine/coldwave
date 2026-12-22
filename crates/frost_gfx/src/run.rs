@@ -56,6 +56,8 @@ struct Made {
     written: Vec<(u32, u32)>,
     /// Each pass of layers' backdrop bound as a picture, for the passes that read one.
     pictures: Vec<Option<u32>>,
+    /// What `taa` kept of the frames before (`run/steady.rs`), in a graph with one.
+    steady: Option<steady::Kept>,
 }
 
 /// What a graph that draws meshes keeps on the device besides.
@@ -79,9 +81,9 @@ pub(crate) struct Meshes {
     /// A flat mirror's view, when the graph has one (`run/mirror.rs`).
     #[cfg(feature = "mirror")]
     pub(crate) mirror: Option<mirror::Glass>,
-    /// The joints picture skinned meshes are bent by (`skin.rs`), and its rows.
+    /// The frame's picture of the sky's data and the joints (`skin.rs`), and its rows.
     pub(crate) joints: (u32, u32),
-    /// The physical sky's data every view group binds, while the frame has one.
+    /// The physical sky the frame's picture holds, while the frame has one.
     pub(crate) sky: Option<std::sync::Arc<crate::SkyData>>,
     pub(crate) held: views::Held,
     /// Whether the view's buffer holds the tail of the lights past the strongest
@@ -104,8 +106,8 @@ pub(crate) struct Meshes {
 #[derive(Debug)]
 pub(crate) struct Shadows {
     map: u32,
-    pub(crate) buffer: Option<u32>,
-    pub(crate) cast: u32,
+    buffer: Option<u32>,
+    cast: u32,
     pipelines: Vec<u32>,
     cascades: Vec<(u32, u32)>,
 }
@@ -205,8 +207,10 @@ impl Runner {
     /// Makes ready what `graph` needs on `device`: every pipeline, the camera's uniforms
     /// and the instance buffer.
     pub(crate) fn new<D: Device + ?Sized>(device: &mut D, graph: Compiled) -> Result<Self, GfxError> {
-        let tonemap =
-            graph.steps.iter().any(|step| matches!(&step.work, Work::Effect { name, .. } if name == "aces"));
+        let effect = |named: &str| {
+            graph.steps.iter().any(|step| matches!(&step.work, Work::Effect { name, .. } if name == named))
+        };
+        let (tonemap, steadied) = (effect("aces"), effect(crate::steady::TAA));
         device.samplers(graph.raster.samplers);
         let mode = |kind: &PipelineKind| Mode {
             #[cfg(not(feature = "mirror"))]
@@ -230,7 +234,7 @@ impl Runner {
             hdr: tonemap && kind.format() == Format::Rgba16Float,
             #[cfg(feature = "baked")]
             baked: graph.raster.baked,
-            ..Mode::default()
+            ..steady::mode(steadied, kind, &graph.materials)
         };
         let pipelines: Vec<u32> = graph
             .pipelines
@@ -298,6 +302,10 @@ impl Runner {
                 PipelineKind::Distance(format, depth, 0) => beside(&[crate::stage::GROUND], &|material| {
                     PipelineKind::Distance(format, depth, material)
                 }),
+                // A material's sprites beside each pipeline of quads, by material number.
+                PipelineKind::Quads(format) => {
+                    beside(&[], &|material| PipelineKind::Sprite(format, material))
+                }
                 _ => Vec::new(),
             })
             .collect();
@@ -445,26 +453,6 @@ impl Runner {
         }
     }
 
-    fn unmake<D: Device + ?Sized>(&mut self, device: &mut D) {
-        for slot in self.made.multisample.drain(..).flatten() {
-            device.free_target(slot);
-        }
-        for slot in self.made.slots.drain(..) {
-            device.free_target(slot);
-        }
-        // A target's number is given out again: what was bound by it is let go with it.
-        if let Some(placed) = self.meshes.as_mut() {
-            placed.unbind(device);
-        }
-        for (group, buffer) in self.made.effects.drain(..).flatten() {
-            device.free_group(group);
-            device.free_buffer(buffer);
-        }
-        for group in self.made.pictures.drain(..).flatten() {
-            device.free_group(group);
-        }
-    }
-
     /// Draws a frame `size` pixels into `into`: every pass of the graph, in order, then one submit.
     pub(crate) fn frame<D: Device + ?Sized>(
         &mut self,
@@ -517,7 +505,14 @@ impl Runner {
         // The blur's passes below its reach, or all of it with no glass drawn: left out.
         let drawn = quads[glassed.clone()].iter().any(crate::batch::glassy);
         crate::glass::unread(&self.graph.steps, batch.tuned, drawn, &mut self.unread);
-        let shaped = pack_shapes(quads, batch.clips, (&self.seen.firsts, margin, glassed), &mut self.scratch);
+        let materials = (batch.numbers, batch.view.clock);
+        let shaped = pack_shapes(
+            quads,
+            batch.clips,
+            (&self.seen.firsts, margin, glassed),
+            materials,
+            &mut self.scratch,
+        );
         if shaped {
             if count > self.shapes_capacity {
                 self.shapes_capacity = count.next_power_of_two();
@@ -529,10 +524,12 @@ impl Runner {
             self.sent[1].write(device, self.shapes, &self.scratch);
         }
         self.sent[2].write(device, self.camera, &batch.camera.uniform());
+        // The materials' and effects' own pictures, which a pipeline that reads them binds.
+        device.own_pictures(&batch.view.pictures);
         let clear = batch.clear;
         let clear = [clear.r, clear.g, clear.b, clear.a].map(|c| f64::from(c) / 255.0);
         if let Some(placed) = &mut self.meshes {
-            placed.follow_sky(device, &batch.view);
+            placed.follow_sky(device, &batch.view, &mut self.scratch);
             let count = batch.meshes.len() as u64;
             placed.upload_instances(device, batch, &self.graph, &mut self.scratch);
             // The pixels a unit spans at a unit ahead, from the height drawn into.
@@ -542,6 +539,9 @@ impl Runner {
             // for a view that says no height.
             let units = Some(view.frame_pixel[3]).filter(|units| *units > 0.0);
             view.frame_pixel[3] = units.map_or(1.0, |units| size.1 as f32 * self.scale / units);
+            if let Some(kept) = self.made.steady.as_mut() {
+                kept.jitter(&mut view);
+            }
             #[cfg(feature = "mirror")]
             placed.mirror_view(device, &self.graph, &mut view);
             // The lights past the strongest, after the view's own block, in a frame that has them.
@@ -553,7 +553,6 @@ impl Runner {
                 device.write_at(placed.view, VIEW_BYTES, &placed.tail);
             }
             placed.write_held(device, batch, &view, &mut self.scratch);
-            device.material_pictures(&batch.view.pictures);
             frost_profile::count("meshes", count);
             placed.joints_for(device, batch.joints, &mut self.scratch);
         }
@@ -589,6 +588,7 @@ impl Runner {
             camera: batch.camera,
             size,
             backdrop: None,
+            sprites: &[],
             #[cfg(feature = "masks")]
             cutting: None,
         };
@@ -616,6 +616,7 @@ impl Runner {
                 Work::Layers { from, to } => {
                     let (start, end) = batch.layers_of(from, to);
                     let pipes = (pipeline, self.shapes_of[step.pipeline]);
+                    let bound = Bound { sprites: &self.materials_of[step.pipeline], ..bound };
                     #[cfg(feature = "masks")]
                     let at = (step.pipeline, self.graph.pipelines[step.pipeline].format(), pipes);
                     #[cfg(feature = "masks")]
@@ -626,6 +627,10 @@ impl Runner {
                         (start..end, quads.len() as u32),
                         &mut stencil,
                     );
+                    // A pass with a stencil draws a material's quads as plain ones.
+                    #[cfg(feature = "masks")]
+                    let bound =
+                        Bound { sprites: if stencil.is_some() { &[] } else { bound.sprites }, ..bound };
                     // The last pass into the frame draws the bars after its own quads, in
                     // one run when they follow on.
                     let bars = step.bars.then_some(batch.over as usize..quads.len());
@@ -655,16 +660,11 @@ impl Runner {
                     }
                 }
                 Work::Meshes => {
-                    // What it reads: its ambient occlusion, and how far ahead each surface is (and
-                    // a flat mirror, bound apart).
-                    let mut read = [None; 2];
-                    for (slot, name) in step.read.iter().zip(&step.names.1) {
-                        #[cfg(feature = "mirror")]
-                        if mirror::read(name, self.made.slots[*slot], &mut self.commands) {
-                            continue;
-                        }
-                        read[usize::from(name != crate::graph::OCCLUSION)] = Some(self.made.slots[*slot]);
-                    }
+                    #[cfg(feature = "mirror")]
+                    let ssr = self.graph.raster.ssr;
+                    #[cfg(not(feature = "mirror"))]
+                    let ssr = false;
+                    let read = views::lit_reads(step, &self.made, ssr, &mut self.commands);
                     let placed = self.meshes.as_mut().expect("made for a graph with a meshes pass");
                     placed.select(device, batch, 16, batch.view.clip, self.graph.raster.cull);
                     let group = placed.bound(device, cast, read);
@@ -728,8 +728,8 @@ impl Runner {
                         }
                     }
                     // Over a depth target, the depth is taken back to the farthest first.
-                    let reset =
-                        step.depth.map(|_| (&self.graph.pipelines[step.pipeline], self.graph.raster.samples));
+                    let lit = Mode { samples: self.graph.raster.samples, ..Mode::default() };
+                    let reset = step.depth.map(|_| (&self.graph.pipelines[step.pipeline], lit));
                     calls += placed.hold(device, batch, (cast, reset), (&mut self.commands, &with, meshes));
                     if step.bars && !multisampled {
                         let bars = self.pipelines[self.bars];
@@ -780,6 +780,13 @@ impl Runner {
                         placed.group,
                         meshes,
                     );
+                    // With `taa`, the view model last as the lit pass draws it: `taa` reads its motion.
+                    if self.made.steady.is_some() {
+                        let motion = Mode { motion: true, ..Mode::default() };
+                        let reset = step.depth.map(|_| (&self.graph.pipelines[step.pipeline], motion));
+                        calls +=
+                            placed.hold(device, batch, (false, reset), (&mut self.commands, &with, meshes));
+                    }
                 }
                 #[cfg(feature = "mirror")]
                 Work::Mirror { .. } => {
@@ -860,12 +867,16 @@ impl Runner {
                 }
                 Work::Effect { threshold, strength, .. } => {
                     let (group, buffer) = self.made.effects[at].expect("made with the targets");
+                    let group = self.made.steady.as_ref().map_or(group, |kept| kept.group(at, group));
                     // This frame's numbers: the pass's own, or what the batch gives it.
                     let numbers = batch.tuned.iter().find(|(name, _)| *name == step.name);
-                    let numbers = numbers.map_or([threshold, strength], |(_, numbers)| *numbers);
+                    let numbers =
+                        numbers.map_or(crate::batch::own(threshold, strength), |(_, numbers)| *numbers);
                     let (w, h) = self.made.written[at];
                     frost_profile::work("effect_pixels", u64::from(w) * u64::from(h));
-                    device.write(buffer, &effect_numbers(self.made.written[at], numbers, &batch.view));
+                    let steady = self.steady_numbers(at);
+                    device
+                        .write(buffer, &effect_numbers(self.made.written[at], numbers, &batch.view, &steady));
                     self.commands.push(Command::Pipeline(pipeline));
                     self.commands.push(Command::Effect(group));
                     self.commands.push(Command::Draw { vertices: 3, first: 0, count: 1 });
@@ -885,6 +896,10 @@ impl Runner {
                 }
             }
             let target = step.into.map_or(Dest::Frame(into), |slot| Dest::Target(self.made.slots[slot]));
+            let target = match &self.made.steady {
+                Some(kept) => kept.beside(at, target),
+                None => target,
+            };
             let depth = stencil.or(step.depth.map(|(slot, first)| (self.made.slots[slot], first)));
             let mut clear = clear;
             if step.work == Work::Distance {
@@ -908,6 +923,9 @@ impl Runner {
                 let clear = step.clear.then_some(clear);
                 let things = (images, meshes, &self.seen.sets[..]);
                 device.pass(&step.name, target, depth, clear, commands, things, multisample);
+                if let Some(kept) = self.made.steady.as_mut() {
+                    kept.keep(device, at, (images, meshes, &self.seen.sets[..]));
+                }
             }
             if step.bars && multisampled {
                 self.commands.clear();
@@ -937,9 +955,9 @@ impl Runner {
     }
 }
 
-/// Bytes an effect's uniform block takes: its target's size, threshold and strength, and
-/// the lens.
-pub(crate) const EFFECT_BYTES: u64 = 32;
+/// Bytes an effect's uniform block takes: its target's size, threshold and strength, the
+/// lens, its eight more numbers, and `taa`'s reprojection and numbers (`run/steady.rs`).
+pub(crate) const EFFECT_BYTES: u64 = 144;
 
 mod effect_numbers;
 use effect_numbers::effect_numbers;
@@ -951,6 +969,7 @@ mod made;
 mod masks;
 mod rings;
 mod sent;
+mod steady;
 #[cfg(feature = "masks")]
 mod stencil;
 mod survey;
@@ -973,4 +992,4 @@ mod shadow_tests;
 #[path = "instances.rs"]
 pub(crate) mod instances;
 #[path = "slots.rs"]
-mod slots;
+pub(crate) mod slots;

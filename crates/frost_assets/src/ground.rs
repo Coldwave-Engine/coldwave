@@ -20,18 +20,29 @@
 //!
 //! The cook makes it into a [`Ground`] (`VGRD`): the heights as `f32`, worked out in
 //! `f64` from whole numbers, so the same on every machine. The picture is square, its side
-//! even and from 4 to 1024 samples (what the 3D physics' height field takes).
+//! from 4 to 4096 samples: 4 kilometres of land a metre a sample is one ground, which the
+//! renderer draws in tiles, the far ones coarser (`frost_render`'s `grounds.rs`).
 //!
 //! `VGRD` layout, little-endian: "VGRD", version u32 (2), side u32, size f32 x 2, then
 //! side * side heights f32, row by row from -z; then the layers, u32, each its tile f32,
 //! its rule u32 (0 none, 1 height, 2 slope), from and to f32 (a slope's as 1 - cos of its
 //! angle, what the shader compares the normal's y with), and its picture's cooked bytes,
 //! their length u32 first.
+//!
+//! A painted ground (more layers, each with a normal and a surface picture, painted masks,
+//! height blending: [`painted`]) is `VGRD` 3, which has its painted layers where version 2
+//! has its layers. A file that asks for none of it cooks to the version 2 bytes it always did.
+
+pub mod painted;
+
+pub use painted::{Painted, PaintedLayer};
 
 use crate::Texture;
 
 const MAGIC: &[u8; 4] = b"VGRD";
 const VERSION: u32 = 2;
+/// The version of a painted ground's bytes.
+const PAINTED: u32 = 3;
 
 /// The most layers a ground has.
 pub const LAYERS: usize = 4;
@@ -59,7 +70,7 @@ pub struct Layer {
 }
 
 /// The fewest and the most samples a side.
-pub const SIDES: (u32, u32) = (4, 1024);
+pub const SIDES: (u32, u32) = (4, 4096);
 
 /// A ground's heights, as cooked.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +83,8 @@ pub struct Ground {
     pub heights: Vec<f32>,
     /// Its picture layers, at most [`LAYERS`]; none: drawn in its `Ground.color`.
     pub layers: Vec<Layer>,
+    /// Its painted layers, in place of `layers`: a painted ground's ([`painted`]).
+    pub painted: Option<Painted>,
 }
 
 /// 0 to 1 from `from` to `to`, smoothly; a step at `from` when they are equal.
@@ -89,10 +102,15 @@ impl Ground {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(20 + self.heights.len() * 4);
         out.extend_from_slice(MAGIC);
-        out.extend_from_slice(&VERSION.to_le_bytes());
+        let version = if self.painted.is_some() { PAINTED } else { VERSION };
+        out.extend_from_slice(&version.to_le_bytes());
         out.extend_from_slice(&self.side.to_le_bytes());
         for value in self.size.iter().chain(&self.heights) {
             out.extend_from_slice(&value.to_le_bytes());
+        }
+        if let Some(painted) = &self.painted {
+            painted.write(&mut out);
+            return out;
         }
         out.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());
         for layer in &self.layers {
@@ -114,10 +132,11 @@ impl Ground {
 
     /// A ground from its `VGRD` bytes.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let bad = || "it is not a cooked ground (VGRD 2)".to_owned();
+        let bad = || "it is not a cooked ground (VGRD 2 or 3)".to_owned();
         let rest = bytes.strip_prefix(MAGIC).ok_or_else(bad)?;
         let word = |at: usize| rest.get(at..at + 4).map(|b| [b[0], b[1], b[2], b[3]]).ok_or_else(bad);
-        if u32::from_le_bytes(word(0)?) != VERSION {
+        let version = u32::from_le_bytes(word(0)?);
+        if version != VERSION && version != PAINTED {
             return Err(bad());
         }
         let side = u32::from_le_bytes(word(4)?);
@@ -129,6 +148,10 @@ impl Ground {
         let size = [float(8)?, float(12)?];
         let heights = (0..count).map(|at| float(16 + at * 4)).collect::<Result<Vec<f32>, String>>()?;
         let mut at = 16 + count * 4;
+        if version == PAINTED {
+            let painted = Painted::read(rest, at, side).ok_or_else(bad)?;
+            return Ok(Self { side, size, heights, layers: Vec::new(), painted: Some(painted) });
+        }
         let many = u32::from_le_bytes(word(at)?) as usize;
         at += 4;
         let mut layers = Vec::new();
@@ -149,7 +172,7 @@ impl Ground {
         if many > LAYERS || at != rest.len() {
             return Err(bad());
         }
-        Ok(Self { side, size, heights, layers })
+        Ok(Self { side, size, heights, layers, painted: None })
     }
 
     /// The metres between two samples along x and along z.
@@ -208,10 +231,33 @@ impl Ground {
     /// the world: from the last layer down, each covers what is left by its rule, the
     /// first all of the rest. The steepness is that of the corners' normals mixed across
     /// the triangle, as the drawn mesh has it. Empty with no layers or off the edge.
+    ///
+    /// A painted ground's are its cooked weights there, mixed between the four samples
+    /// round the point as the device mixes them, before its pictures' heights blend them.
     pub fn weights(&self, x: f32, z: f32, y: f32) -> Vec<f32> {
         let [dx, dz] = self.spacing();
         let (u, v) = ((x + self.size[0] / 2.0) / dx, (z + self.size[1] / 2.0) / dz);
         let last = (self.side - 1) as f32;
+        if let Some(painted) = &self.painted {
+            if !(0.0..=last).contains(&u) || !(0.0..=last).contains(&v) {
+                return Vec::new();
+            }
+            let (i, j) = ((u.floor() as u32).min(self.side - 2), (v.floor() as u32).min(self.side - 2));
+            let (fu, fv) = (u - i as f32, v - j as f32);
+            let mut mixed = vec![0.0; painted.layers.len()];
+            for (di, dj, share) in [
+                (0, 0, (1.0 - fu) * (1.0 - fv)),
+                (1, 0, fu * (1.0 - fv)),
+                (0, 1, (1.0 - fu) * fv),
+                (1, 1, fu * fv),
+            ] {
+                for (out, weight) in mixed.iter_mut().zip(painted.sample(self.side, i + di, j + dj)) {
+                    *out += weight * share;
+                }
+            }
+            let sum: f32 = mixed.iter().sum();
+            return mixed.into_iter().map(|w| if sum > 0.0 { w / sum } else { 0.0 }).collect();
+        }
         if self.layers.is_empty() || !(0.0..=last).contains(&u) || !(0.0..=last).contains(&v) {
             return Vec::new();
         }
@@ -248,7 +294,17 @@ impl Ground {
 #[cfg(feature = "cook")]
 pub(crate) fn files(source: &[u8]) -> Result<Vec<String>, String> {
     let said = read(source)?;
-    Ok(std::iter::once(said.heights).chain(said.layers.into_iter().map(|layer| layer.0)).collect())
+    let pictures = said.layers.into_iter().flat_map(|layer| {
+        std::iter::once(layer.image).chain([layer.normal, layer.surface, layer.mask].into_iter().flatten())
+    });
+    Ok(std::iter::once(said.heights).chain(pictures).collect())
+}
+
+/// The picture of each layer of a `.ground.toml`, in its order: what a scatter names a
+/// layer by (`scatter.rs`).
+#[cfg(feature = "cook")]
+pub(crate) fn layer_images(source: &[u8]) -> Result<Vec<String>, String> {
+    Ok(read(source)?.layers.into_iter().map(|layer| layer.image).collect())
 }
 
 /// Every picture a `.ground.toml` names (its heights and its layers'), by its path from
@@ -258,10 +314,6 @@ pub fn pictures_of(source: &[u8]) -> Vec<String> {
     files(source).unwrap_or_default()
 }
 
-/// A layer as a `.ground.toml` writes it: its picture, tile and rule.
-#[cfg(feature = "cook")]
-type Written = (String, f32, Rule);
-
 /// What a `.ground.toml` says.
 #[cfg(feature = "cook")]
 struct Said {
@@ -269,13 +321,16 @@ struct Said {
     size: [f32; 2],
     low: f64,
     high: f64,
-    layers: Vec<Written>,
+    layers: Vec<painted::Said>,
+    /// Its `blend` and `variation`, when it is painted ([`painted`]); None: it is not.
+    painted: Option<(f32, f32)>,
 }
 
 /// The keys of a `.ground.toml`: what the cook reads, and what a schema of the file says.
-pub const KEYS: [&str; 5] = ["heights", "size", "low", "high", "layers"];
+pub const KEYS: [&str; 7] = ["heights", "size", "low", "high", "layers", "blend", "variation"];
 /// The keys of one of its `layers`.
-pub const LAYER_KEYS: [&str; 4] = ["image", "tile", "height", "slope"];
+pub const LAYER_KEYS: [&str; 8] =
+    ["image", "tile", "height", "slope", "normal", "surface", "mask", "triplanar"];
 
 /// What a `.ground.toml` says: the picture, the size, the heights of black and white, and
 /// the layers.
@@ -316,8 +371,8 @@ fn read(source: &[u8]) -> Result<Said, String> {
         let DeValue::Array(list) = given else {
             return Err("its `layers` is not a list of tables".to_owned());
         };
-        if list.len() > LAYERS {
-            return Err(format!("it has {} layers, and a ground has at most {LAYERS}", list.len()));
+        if list.len() > painted::MOST {
+            return Err(format!("it has {} layers, and a ground has at most {}", list.len(), painted::MOST));
         }
         for (at, item) in list.iter().enumerate() {
             let wrong = |what: &str| format!("its layer {} {what}", at + 1);
@@ -326,7 +381,7 @@ fn read(source: &[u8]) -> Result<Said, String> {
             for key in layer.keys() {
                 if !LAYER_KEYS.contains(&key.get_ref().as_ref()) {
                     return Err(wrong(&format!(
-                        "has `{}`: a layer has image, tile, and height or slope",
+                        "has `{}`: a layer has image, tile, height or slope or mask, normal, surface and triplanar",
                         key.get_ref()
                     )));
                 }
@@ -336,11 +391,28 @@ fn read(source: &[u8]) -> Result<Said, String> {
             };
             let tile = field("tile").map_or(Some(1.0), number).filter(|tile| *tile > 0.0);
             let tile = tile.ok_or_else(|| wrong("has a `tile` that is not a number above 0"))? as f32;
+            let text = |key: &str| match field(key) {
+                None => Ok(None),
+                Some(DeValue::String(name)) => Ok(Some(name.to_string())),
+                Some(_) => Err(wrong(&format!("has a `{key}` that is not the name of a picture"))),
+            };
+            let mask = text("mask")?;
+            let triplanar = match field("triplanar") {
+                None => false,
+                Some(DeValue::Boolean(on)) => *on,
+                Some(_) => return Err(wrong("has a `triplanar` that is not true or false")),
+            };
+            let ruled = field("height").is_some() || field("slope").is_some();
             let rule = match (pair(field("height")), pair(field("slope"))) {
-                _ if at == 0 && (field("height").is_some() || field("slope").is_some()) => {
-                    return Err(wrong("is the first, which is everywhere: it has no height or slope"))
+                _ if at == 0 && (ruled || mask.is_some()) => {
+                    return Err(wrong("is the first, which is everywhere: it has no height, slope or mask"))
                 }
-                (None, None) if at == 0 => Rule::None,
+                _ if ruled && mask.is_some() => {
+                    return Err(wrong(
+                        "has a mask and a rule: it covers by one of `mask`, `height` or `slope`",
+                    ))
+                }
+                (None, None) if at == 0 || mask.is_some() => Rule::None,
                 (Some([from, to]), None) => Rule::Height(from as f32, to as f32),
                 // Degrees from level, kept as how far the normal's y is from 1.
                 (None, Some([from, to])) if (0.0..=90.0).contains(&from) && (0.0..=90.0).contains(&to) => {
@@ -351,10 +423,30 @@ fn read(source: &[u8]) -> Result<Said, String> {
                     "needs one of `height = [from, to]` (metres) or `slope = [from, to]` (degrees, 0 to 90)",
                 )),
             };
-            layers.push((image.to_string(), tile, rule));
+            let (normal, surface) = (text("normal")?, text("surface")?);
+            let image = image.to_string();
+            layers.push(painted::Said { image, normal, surface, mask, rule, tile, triplanar });
         }
     }
-    Ok(Said { heights, size: [size[0] as f32, size[1] as f32], low, high, layers })
+    let share = |key: &str| match get(key) {
+        None => Ok(None),
+        Some(value) => match number(value) {
+            Some(n) if (0.0..=1.0).contains(&n) => Ok(Some(n as f32)),
+            _ => Err(format!("its `{key}` is not a number from 0 to 1")),
+        },
+    };
+    let (blend, variation) = (share("blend")?, share("variation")?);
+    if layers.is_empty() && (blend.is_some() || variation.is_some()) {
+        return Err("its `blend` and `variation` are of its layers, and it has no `layers`".to_owned());
+    }
+    let painted = blend.is_some()
+        || variation.is_some()
+        || layers.len() > LAYERS
+        || layers
+            .iter()
+            .any(|l| l.normal.is_some() || l.surface.is_some() || l.mask.is_some() || l.triplanar);
+    let painted = painted.then(|| (blend.unwrap_or(0.0), variation.unwrap_or(0.0)));
+    Ok(Said { heights, size: [size[0] as f32, size[1] as f32], low, high, layers, painted })
 }
 
 /// A `.ground.toml` cooked: its pictures read through `beside`, its samples made metres
@@ -369,22 +461,26 @@ pub(crate) fn cook(
     let file = &said.heights;
     let (width, height, samples) =
         crate::image::grey(&beside(file)?).map_err(|reason| format!("its heights, {file}: {reason}"))?;
-    if width != height || width % 2 != 0 || !(SIDES.0..=SIDES.1).contains(&width) {
+    if width != height || !(SIDES.0..=SIDES.1).contains(&width) {
         return Err(format!(
-            "its heights, {file}, are {width} by {height} samples, and a ground's are square, even and from {} to {} a side",
+            "its heights, {file}, are {width} by {height} samples, and a ground's are square and from {} to {} a side",
             SIDES.0, SIDES.1
         ));
     }
     let (low, high) = (said.low, said.high);
     let heights =
         samples.iter().map(|sample| (low + f64::from(*sample) * (high - low) / 65535.0) as f32).collect();
-    let mut layers = Vec::new();
-    for (image, tile, rule) in said.layers {
+    let mut ground = Ground { side: width, size: said.size, heights, layers: Vec::new(), painted: None };
+    if let Some(shares) = said.painted {
+        ground.painted = Some(painted::cook(&ground, said.layers, shares, beside, most)?);
+        return Ok(ground.to_bytes());
+    }
+    for painted::Said { image, tile, rule, .. } in said.layers {
         let (w, h, rgba) = crate::picture::decode(&beside(&image)?)
             .map_err(|reason| format!("its layer's picture, {image}: {reason}"))?;
-        layers.push(Layer { tile, rule, picture: Texture::made(w, h, rgba, true, most) });
+        ground.layers.push(Layer { tile, rule, picture: Texture::made(w, h, rgba, true, most) });
     }
-    Ok(Ground { side: width, size: said.size, heights, layers }.to_bytes())
+    Ok(ground.to_bytes())
 }
 
 #[cfg(test)]
@@ -394,7 +490,7 @@ mod tests {
     fn slope() -> Ground {
         // Four samples a side over 3 metres: one metre apart, rising 1 a metre along x.
         let heights = (0..16).map(|at| (at % 4) as f32).collect();
-        Ground { side: 4, size: [3.0, 3.0], heights, layers: Vec::new() }
+        Ground { side: 4, size: [3.0, 3.0], heights, layers: Vec::new(), painted: None }
     }
 
     #[test]
@@ -418,7 +514,8 @@ mod tests {
         assert_eq!(ground.at(1.5, 1.5).map(|(h, _)| h), Some(3.0));
         assert_eq!(ground.at(1.6, 0.0), None);
         // A ridge along the diagonal: each triangle has its own slope.
-        let mut ridge = Ground { side: 4, size: [3.0, 3.0], heights: vec![0.0; 16], layers: Vec::new() };
+        let mut ridge =
+            Ground { side: 4, size: [3.0, 3.0], heights: vec![0.0; 16], layers: Vec::new(), painted: None };
         ridge.heights[4 + 1] = 1.0; // x 1, z 1
         let below = ridge.at(-0.6, -1.4).unwrap().0; // u 0.9, v 0.1 in the first cell
         let above = ridge.at(-1.4, -0.6).unwrap().0; // u 0.1, v 0.9
@@ -446,10 +543,17 @@ mod tests {
         let ground = Ground::from_bytes(&cook(text, &beside, 0).unwrap()).unwrap();
         assert_eq!((ground.side, ground.size), (4, [30.0, 60.0]));
         assert_eq!((ground.heights[0], ground.heights[15]), (-2.0, 10.5));
+        let small = grey(3, ::png::BitDepth::Eight, &[0; 9]);
+        let refused = cook(text, &|_: &str| Ok(small.clone()), 0).unwrap_err();
+        assert!(refused.contains("square and from 4 to 4096"), "{refused}");
+        // An odd side is a whole number of cells too: 5 samples, 4 cells.
         let odd = grey(5, ::png::BitDepth::Eight, &[0; 25]);
-        let refused = cook(text, &|_: &str| Ok(odd.clone()), 0).unwrap_err();
-        assert!(refused.contains("square, even"), "{refused}");
+        assert_eq!(Ground::from_bytes(&cook(text, &|_: &str| Ok(odd.clone()), 0).unwrap()).unwrap().side, 5);
         assert!(cook(b"size = [1, 1]", &beside, 0).unwrap_err().contains("heights"));
+        // A painted ground's shares with no layers to paint: refused, not cooked to a
+        // ground no reader takes.
+        let bare = b"heights = \"h.png\"\nsize = [30, 60]\nvariation = 0.3\n";
+        assert!(cook(bare, &beside, 0).unwrap_err().contains("no `layers`"));
     }
 
     #[cfg(feature = "cook")]
@@ -501,5 +605,10 @@ mod tests {
             0,
         );
         assert!(refused.unwrap_err().contains("is the first, which is everywhere"));
+        assert_eq!(
+            super::files(text).unwrap().len(),
+            4,
+            "a ground no key paints names its pictures as before"
+        );
     }
 }

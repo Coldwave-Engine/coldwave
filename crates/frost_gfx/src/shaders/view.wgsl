@@ -40,7 +40,8 @@ struct View {
     // Perspective spot map; x is the selected light index plus one (0: off).
     spot_shadow: mat4x4<f32>,
     spot_shadowed: vec4<f32>,
-    // `x`: how many lights cast shadows into the atlas (0: it is never read).
+    // `x`: how many lights cast shadows into the atlas (0: it is never read); `y`: how many
+    // rows of `frame_floats` the physical sky's atlas takes, above the joints.
     atlas: vec4<f32>,
     // Each light's shadow in the atlas: its first face plus one (0: none), how many faces
     // (6 for a point, 1 for a spot), how much of its shadow is drawn.
@@ -54,9 +55,39 @@ struct View {
     // How much of clip space one unit of the frame spans, across and up, and of the world
     // one unit ahead of the eye; and how many pixels of the picture one is (`outline.wgsl`).
     frame_pixel: vec4<f32>,
+    // The frame `taa` kept (`steady.rs`), which a distance pass finds each surface's motion
+    // from (`motion.wgsl`): the world to clip space then, not moved aside; and how far this
+    // frame is moved aside in clip space (xy) and how many seconds before this step's that
+    // frame's clock read (z), and 1 where `taa` holds that frame's picture, which
+    // screen-space reflections are traced in (w, `ssr.wgsl`). Zeros in a frame without `taa`.
+    before: mat4x4<f32>,
+    moved: vec4<f32>,
+    // The wind (`frost_core::Wind`): its mean velocity over x and z, metres a second, and
+    // how gusty it is (`wind_at`).
+    wind: vec4<f32>,
     // `x`: the seconds of the step drawn (`clock()`); `y`: 1 for a view model's draws,
     // which read no ambient occlusion and no physical sky's air.
     clock: vec4<f32>,
+}
+
+// The wind's velocity over x and z at `at` (the world's x and z) at `t` seconds:
+// `frost_core::Wind::at`, the one formula, here in single precision. Its mean times one less
+// its gustiness plus its gustiness times two waves' roll, one along it as fast as it blows
+// (at least a metre a second), one slant across it faster.
+fn wind_at(at: vec2<f32>, t: f32) -> vec2<f32> {
+    let w = view.wind.xy;
+    let strength = length(w);
+    if strength <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    let way = w / strength;
+    let u = dot(at, way);
+    let v = at.y * way.x - at.x * way.y;
+    let c = max(strength, 1.0);
+    let a1 = 6.283185307179586 / 37.0 * (u - c * t);
+    let a2 = 6.283185307179586 / 13.0 * (0.8 * u + 0.6 * v - 1.3 * c * t);
+    let roll = 1.0 + 0.6 * sin(a1) + 0.4 * sin(a2);
+    return w * (1.0 - view.wind.z + view.wind.z * roll);
 }
 
 // One face of the shadow atlas: a light's perspective map in a square of it. `tile` is
@@ -78,8 +109,9 @@ struct Face {
 @group(0) @binding(5) var atlas_map: texture_depth_2d;
 // How open each pixel of the frame is (`effects/ao.wgsl`): a white pixel when `AO` is false.
 @group(0) @binding(4) var occlusion_map: texture_2d<f32>;
-// The physical sky's data, read by whole texels: a texel of nothing without one.
-@group(0) @binding(7) var sky_data: texture_2d<f32>;
+// The frame's floats, read by whole texels (`skin.rs`): the physical sky's atlas in the
+// first `view.atlas.y` rows (none without one), then the joints (`skin.wgsl`).
+@group(0) @binding(6) var frame_floats: texture_2d<f32>;
 
 // A part's factors: metal, roughness, the normal picture's strength and the occlusion's;
 // its glow's colour, and the alpha under which a corner of it is not drawn (0: none); the

@@ -17,6 +17,7 @@ fn mesh() -> MeshDraw {
         dither: 0.,
         outline: MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     }
 }
 
@@ -78,4 +79,45 @@ fn each_cascade_is_drawn_into_its_square_of_the_one_map_and_only_the_nearest_cle
     batch.view.cascades = [None; CASCADES];
     runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
     assert_eq!(sun_passes(&device), [(Some((map, true)), None)]);
+}
+
+/// The frame's picture of floats made again, taller for more joints, is what every shadow
+/// is drawn with from then on: the sun's nearest cascade, each of its others and each face
+/// of the atlas, whose groups were made before it.
+#[test]
+fn every_shadow_group_is_bound_again_to_the_frame_s_floats_made_again() {
+    let mut device = Recorder::default();
+    let mut runner = Runner::new(&mut device, Graph::implicit_3d().compile().unwrap()).unwrap();
+    let draws = [mesh(); 2];
+    let mut batch = Batch { meshes: &draws, ..Batch::new(Color::rgb(0), Camera::pixels(64., 64.), &[]) };
+    let shadow = Shadow { clip: batch.view.clip, lift: 0.01, bias: 0.0001 };
+    let side = SHADOW_SIDE / 2;
+    for k in 0..CASCADES as u32 {
+        let at = [(k % 2) * side, (k / 2) * side];
+        batch.view.cascades[k as usize] = Some(ShadowFace { shadow, at, side });
+    }
+    batch.view.shadow = Some(shadow);
+    for k in 0..2 {
+        batch.view.faces[k] = Some(ShadowFace { shadow, at: [k as u32 * 512, 0], side: 512 });
+    }
+    runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
+    let first = runner.meshes.as_ref().unwrap().joints.0;
+    // Six thousand texels: eight rows, where the picture had one.
+    let many = vec![[0.0; 4]; 6_000];
+    batch.joints = &many;
+    runner.forget_shadows();
+    let from = device.recorded.len();
+    runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
+    let joints = runner.meshes.as_ref().unwrap().joints.0;
+    assert_ne!(joints, first, "made again");
+    let mut groups = 0;
+    for pass in device.recorded[from..].iter().filter(|pass| pass.name.starts_with("shadow.")) {
+        for command in &pass.commands {
+            if let Command::View(group) = command {
+                assert_eq!(device.shadow_groups.get(group), Some(&joints), "{}", pass.name);
+                groups += 1;
+            }
+        }
+    }
+    assert!(groups >= CASCADES + 2, "the sun's four squares and two faces: {groups}");
 }

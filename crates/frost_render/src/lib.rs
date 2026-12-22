@@ -5,8 +5,7 @@
 //! entity is drawn when it has a `Transform` and one or more of `Rect`, `Sprite`, `Text`
 //! and `Tilemap`. A `Camera` chooses the part of the world that is seen, `Screen`
 //! keeps an entity where it is on the frame whatever the camera does, `Rotation` turns
-//! its rectangle and sprite, and `Opacity`
-//! makes what an entity draws see-through, or hides it.
+//! its rectangle and sprite, and `Opacity` makes what an entity draws see-through, or hides it.
 //! [`Renderer::new`] declares the eight components, and this is their reference.
 //!
 #![doc = include_str!("../reference.md")]
@@ -34,6 +33,7 @@ mod faces;
 #[cfg(feature = "fonts")]
 mod field;
 mod fit;
+mod flipbook;
 mod fog;
 mod font;
 #[cfg(feature = "fonts")]
@@ -62,8 +62,10 @@ mod posed;
 mod rendering;
 #[cfg(feature = "fonts")]
 mod runs;
+mod scatter;
 mod seeing;
 mod shown;
+mod skin2d;
 mod sky;
 mod slice;
 mod slow;
@@ -71,6 +73,7 @@ mod solids;
 #[cfg(feature = "specks")]
 mod specks;
 mod splash;
+mod sprites;
 #[cfg(feature = "terrain")]
 mod terrain;
 mod text;
@@ -84,8 +87,9 @@ use pictures::Picture;
 
 use std::collections::HashMap;
 
-pub use frames::{page_name, Framed};
-use frost_core::{ComponentId, Entity, World};
+pub use flipbook::{Flipbook, Leaf};
+pub use frames::{page_name, wraps_past, Framed};
+use frost_core::{ComponentId, Entity, Rows, World};
 use frost_gfx::{
     Batch, Camera, Color, Gfx, GfxError, Image, Mesh, MeshDraw, Presented, Quad, Surface, Target,
 };
@@ -93,11 +97,12 @@ pub use frost_gfx::{Filter, MeshData};
 pub use hit::{Drawn, Hit};
 pub use known::ModelsKnown;
 pub use meshes::{Eye, GroundLayer, Look, Parts};
+use placed::Coords;
 pub use shown::Shown;
+pub use skin2d::{Skin, SkinPoint};
 pub use solids::{Solid, Solids};
-#[cfg(feature = "specks")]
-pub use specks::{Flipbook, Leaf};
 pub use splash::{Splash, SPLASH_IN};
+pub use sprites::material_schema;
 #[cfg(feature = "terrain")]
 pub use terrain::{Match, Missing, Terrain, TerrainError, MOST_TERRAINS};
 #[cfg(feature = "fonts")]
@@ -257,13 +262,20 @@ pub struct Renderer {
     specks: u32,
     /// The graph's materials, by name, in its order.
     materials: Vec<String>,
-    /// Each material's own pictures, by name (`MaterialSpec::pictures`).
-    material_pictures: Vec<Vec<String>>,
+    /// In a 2D game, each `Material` row the batch's quads are drawn through (`sprites.rs`).
+    sprites: sprites::Sprites,
+    /// The skins `Skin` draws, bent by their bones (`skin2d.rs`).
+    skins: skin2d::Skins,
+    /// The own pictures of each row of the frame's table, by name: each material's
+    /// (`MaterialSpec::pictures`), then past `MATERIALS` each of the game's effects'.
+    own_names: Vec<Vec<String>>,
     /// The font, then every picture handed over, in the order they came.
     pictures: Vec<Picture>,
     /// Where each named picture is in `pictures`.
     named: HashMap<String, u32>,
-    /// What specks may show: the clips they play and the speck models painted with pictures.
+    /// The clips specks and tiles play, by name ([`Renderer::set_flipbook`]).
+    flipbooks: HashMap<String, flipbook::Flipbook>,
+    /// The speck models painted with pictures.
     #[cfg(feature = "specks")]
     looks: specks::Looks,
     /// How named pictures are sampled.
@@ -277,8 +289,11 @@ pub struct Renderer {
     clock: f32,
     /// What a `Text` whose `source` is `"error"` shows: the error that stopped the game.
     error: String,
-    /// Where the lines of every tilemap's rows are.
+    /// Where the lines of every tilemap's rows are, and of its turns.
     lines: tilemap::Lines,
+    turned: tilemap::Lines,
+    /// What each character of the map drawn draws.
+    kinds: tilemap::Kinds,
     /// The terrain sets, each by the path of the picture it is drawn on ([`Renderer::set_terrains`]).
     #[cfg(feature = "terrain")]
     terrains: Vec<(String, terrain::Terrain)>,
@@ -287,29 +302,6 @@ pub struct Renderer {
     picked: picked::Kept,
 }
 impl Renderer {
-    /// Gives the game a text style: a name a `Font` component asks for, what it is made
-    /// of (a size in pixels to the em, 4 to 200, and whether its glyphs are distance
-    /// fields), and one to eight TrueType or OpenType font files.
-    /// Each character is drawn from the first of them that has it. A name that is
-    /// already known gets the new fonts, which is how a changed file is shown.
-    ///
-    /// The files must be the game's own: the library that reads them (stb_truetype)
-    /// trusts what a font file says about itself and must never be given a file from a player or the network.
-    #[cfg(feature = "fonts")]
-    pub fn set_font(&mut self, style: &str, made: TextStyle, files: Vec<Vec<u8>>) -> Result<(), FontError> {
-        self.faces.borrow_mut().set(style, made, files, &mut self.pictures, &mut self.stale)
-    }
-
-    /// Gives back what the renderer can make again, for a system short of memory: the
-    /// glyphs drawn so far and every glyph page but the first (the faces' `forget`).
-    /// The next picture draws what it shows afresh. The answer is the bytes given back.
-    pub fn let_go(&mut self) -> usize {
-        #[cfg(feature = "fonts")]
-        return self.faces.borrow_mut().forget(&mut self.pictures, &mut self.stale, true);
-        #[cfg(not(feature = "fonts"))]
-        0
-    }
-
     /// The pictures a second a `Text` whose `source` is `"fps"` shows in a picture taken
     /// off-screen, or before a window has shown a second of them ([`Shown::rate`]): the
     /// game's own, so that a shot is the same on every machine. 60 until set.
@@ -327,25 +319,6 @@ impl Renderer {
     /// game, which a shipped player's fatal card says (`fatal`). Empty until set.
     pub fn set_error(&mut self, line: &str) {
         line.clone_into(&mut self.error);
-    }
-
-    /// The first `Font` of `world` whose `style` is not one the renderer was given: its
-    /// entity and that name. An empty style is the built-in font and is never reported.
-    pub fn missing_font<'a>(&self, world: &'a World) -> Option<(Entity, &'a str)> {
-        let font = self.font?;
-        let styles = world.column_str(font, "style").expect("Renderer::with declared this field");
-        let mut asked = world.entities(font).zip(styles).filter(|(_, style)| !style.is_empty());
-        asked.find(|(_, style)| !self.has_style(style)).map(|(entity, style)| (entity, style.as_str()))
-    }
-
-    fn has_style(&self, style: &str) -> bool {
-        #[cfg(feature = "fonts")]
-        return self.faces.borrow().find(style).is_some();
-        #[cfg(not(feature = "fonts"))]
-        {
-            let _ = style;
-            false
-        }
     }
 
     /// Clears a window to `clear`, draws `world` as seen by `camera`, and hands the frame
@@ -401,7 +374,7 @@ impl Renderer {
         self.draw_notice(fitted, size);
         self.target_tall = surface.height();
         drop(prepare);
-        let view = self.solid(world, camera, fitted);
+        let view = self.solid_on(gfx, world, camera, fitted);
         self.hulls(gfx);
         let _finish = frost_profile::span("render.finish");
         self.drawn_clip = self.solid.is_some().then_some(view.clip);
@@ -429,6 +402,7 @@ impl Renderer {
             visibility: &self.casting.visibility,
             bounds: &self.casting.bounds.packed,
             held: &self.view_model.draws,
+            numbers: &self.sprites.numbers,
         };
         gfx.present(surface, &batch, &self.uploaded, &self.on_device)
     }
@@ -448,8 +422,8 @@ impl Renderer {
         self.places.keep(world, self.transform);
         let placed = self.places.as_ref();
         let (xs, ys) = match &placed {
-            Some(placed) => (&placed.xs[..], &placed.ys[..]),
-            None => (number(self.transform, "x"), number(self.transform, "y")),
+            Some(placed) => (Coords::Composed(&placed.xs), Coords::Composed(&placed.ys)),
+            None => (Coords::Own(number(self.transform, "x")), Coords::Own(number(self.transform, "y"))),
         };
         // Its turn and scale too, in 2D: a 3D game's picture is drawn unturned, as ever.
         let flat = self.rotation.is_some();
@@ -464,6 +438,8 @@ impl Renderer {
         };
         let mapped = world.version(self.tilemap, "rows").expect(DECLARED);
         self.lines.keep(mapped, words(self.tilemap, "rows"));
+        let turned = world.version(self.tilemap, "turns").expect(DECLARED);
+        self.turned.keep(turned, words(self.tilemap, "turns"));
         let color = |hex: i32| Color::rgb(hex as u32 & 0x00ff_ffff);
         let (middle, eye, zoom) = self.eye(world, view);
         // Pixel-perfect: the camera on whole frame units, and each quad of the world.
@@ -471,19 +447,26 @@ impl Renderer {
         let eye = if pixel { fit::eye(eye, middle, zoom) } else { eye };
         let screen = self.screen;
         let (opacity, alphas) = (self.opacity, number(self.opacity, "alpha"));
+        // A 2D thing's `Material`: the quads it draws go through it (`sprites.rs`).
+        self.sprites.read(world, &self.materials, self.solid.is_none());
+        // A 2D skin's triangles, their corners in rows after the materials' (`skin2d.rs`).
+        self.skins.triangles(world, (&self.named, &self.pictures), &mut self.sprites.numbers);
+        let sprites = &self.sprites;
         // What a thing takes from the things it is under: their Opacity and Tint.
         let (tint, tints_of) = (self.tint, whole(self.tint, "color"));
         self.inherited.keep(world, self.opacity, self.tint);
         let lineage = self.inherited.as_ref();
         // In a 3D game there is no 2D `Rotation` or `Scale` (`Renderer::in_space`).
-        let (rotation, angles) = (self.rotation, self.rotation.map_or(&[][..], |c| number(c, "angle")));
+        let (rotation, angles) =
+            (self.rotation, self.rotation.map_or(Rows::default(), |c| number(c, "angle")));
         let (pivot, pivots) = (self.pivot, (number(self.pivot, "x"), number(self.pivot, "y")));
         #[cfg(feature = "lights2d")]
         self.lit.at(world, (xs, ys), &composed, (eye, middle, zoom, view));
         // A rectangle or a sprite turned, anticlockwise in degrees, about its centre or about its
         // pivot: the point of it, counted from its centre, that stands on `Transform`. `offset` is
         // where the quad's own centre is from the entity's: a piece of a sliced sprite is not at its middle.
-        let scales = self.scale.map_or((&[][..], &[][..]), |c| (number(c, "x"), number(c, "y")));
+        let scales =
+            self.scale.map_or((Rows::default(), Rows::default()), |c| (number(c, "x"), number(c, "y")));
         let scale = self.scale;
         // How many times larger an entity is drawn, across and up, about the point that
         // stands on `Transform`. Below 0 mirrors it.
@@ -499,12 +482,12 @@ impl Renderer {
         clip_rects.clear();
         let taken = |entity: Entity| {
             let (inherit, alphas, xs, ys, _) = columns?;
-            row_of(entity, inherit).map(|at| (alphas[at], xs[at], ys[at]))
+            row_of(entity, inherit).map(|at| (alphas.at(at), xs.at(at), ys.at(at)))
         };
         // How far the interface turns a node, with all it draws, about `Transform`: in
         // radians, 0 for anything else and for an `Inherit` declared without a turn.
         let spun = |entity: Entity| {
-            let turn = columns.and_then(|(inherit, .., turns)| Some(turns?[row_of(entity, inherit)?]));
+            let turn = columns.and_then(|(inherit, .., turns)| Some(turns?.at(row_of(entity, inherit)?)));
             turn.map_or(0.0, f32::to_radians)
         };
         let grown = |entity: Entity| {
@@ -512,17 +495,17 @@ impl Renderer {
                 Some((_, x, y)) => (x, y),
                 None => scale
                     .and_then(|c| row_of(entity, c))
-                    .map_or((1.0, 1.0), |at| (scales.0[at], scales.1[at])),
+                    .map_or((1.0, 1.0), |at| (scales.0.at(at), scales.1.at(at))),
             };
             taken(entity).map_or(own, |(_, x, y)| (own.0 * x, own.1 * y))
         };
         let turned = |entity: Entity, quad: Quad, offset: (f32, f32)| {
             let rotation = match composed(entity) {
                 Some((angle, _, _)) => angle.to_radians(),
-                None => rotation.and_then(|c| row_of(entity, c)).map_or(0.0, |at| angles[at].to_radians()),
+                None => rotation.and_then(|c| row_of(entity, c)).map_or(0.0, |at| angles.at(at).to_radians()),
             };
             let rotation = rotation + spun(entity);
-            let held = row_of(entity, pivot).map_or((0.0, 0.0), |at| (pivots.0[at], pivots.1[at]));
+            let held = row_of(entity, pivot).map_or((0.0, 0.0), |at| (pivots.0.at(at), pivots.1.at(at)));
             let by = grown(entity);
             let quad = Quad { w: quad.w * by.0, h: quad.h * by.1, ..quad };
             let (x, y) = ((offset.0 - held.0) * by.0, (offset.1 - held.1) * by.1);
@@ -538,7 +521,7 @@ impl Renderer {
         // higher first, so the lower one is in front.
         let depth_of = |entity: Entity| {
             row_of(entity, y_sort).map_or(f32::NEG_INFINITY, |at| {
-                world.row(entity, transform).map_or(0.0, |row| -(ys[row] + feet[at]))
+                world.row(entity, transform).map_or(0.0, |row| -(ys.at(row) + feet.at(at)))
             })
         };
         let sorted = &mut self.sorted;
@@ -551,7 +534,7 @@ impl Renderer {
         let ui_scale = if self.ui_fit == 0 { 1.0 } else { (view.top - view.bottom) / self.ui_fit as f32 };
         // An entity's opacity scales the alpha of all it draws; none left, none drawn.
         let alpha_of = |entity: Entity| {
-            let alpha = row_of(entity, opacity).map_or(1.0, |at| alphas[at].min(1.0));
+            let alpha = row_of(entity, opacity).map_or(1.0, |at| alphas.at(at).min(1.0));
             let alpha = taken(entity).map_or(alpha, |(inherited, _, _)| alpha * inherited);
             let above = lineage.as_ref().and_then(|lineage| lineage.of_entity(entity));
             (above.map_or(alpha, |(above, _)| alpha * above), above)
@@ -567,11 +550,11 @@ impl Renderer {
             #[cfg(feature = "shadows2d")]
             self.lit.shadows.take(world, (entity, &quad), &row_of);
             let a = (f32::from(quad.color.a) * alpha.min(1.0)).round() as u8;
-            let add = row_of(entity, blend).map_or(quad.add, |at| adds[at].clamp(0.0, 1.0));
+            let add = row_of(entity, blend).map_or(quad.add, |at| adds.at(at).clamp(0.0, 1.0));
             // Its own Tint and those of the things above it multiply its colours.
             let mut by = above.map_or([1.0; 3], |(_, tinted)| tinted);
             if let Some(at) = row_of(entity, tint) {
-                let rgb = tints_of[at] as u32;
+                let rgb = tints_of.at(at) as u32;
                 for (c, shift) in [16, 8, 0].into_iter().enumerate() {
                     by[c] *= f32::from(((rgb >> shift) & 0xff) as u8) / 255.0;
                 }
@@ -586,6 +569,8 @@ impl Renderer {
             let mut quad = Quad { color, add, ..quad };
             if let Some(shape) = &mut quad.shape {
                 boxes::dim(shape, alpha, by);
+            } else if let Some((material, numbers)) = sprites.of(world, entity) {
+                (quad.material, quad.numbers) = (material, numbers);
             }
             let on_screen = row_of(entity, screen).is_some();
             let framed = |x: f32, y: f32| match on_screen {
@@ -658,12 +643,13 @@ impl Renderer {
                 continue;
             }
             // The fill's own alpha, its byte rounded once; 1 is the colour as it always was.
-            let a = (fills[row].clamp(0.0, 1.0) * 255.0).round() as u8;
-            let fill = Color { a, ..color(colors[row]) };
-            let quad = turned(entity, Quad::flat(xs[at], ys[at], ws[row], hs[row], fill), (0.0, 0.0));
+            let a = (fills.at(row).clamp(0.0, 1.0) * 255.0).round() as u8;
+            let fill = Color { a, ..color(colors.at(row)) };
+            let quad =
+                turned(entity, Quad::flat(xs.at(at), ys.at(at), ws.at(row), hs.at(row), fill), (0.0, 0.0));
             match looked(entity) {
-                Some((look, by)) => look.emit(quad, by, |quad| push(layers[row], entity, quad)),
-                None => push(layers[row], entity, quad),
+                Some((look, by)) => look.emit(quad, by, |quad| push(layers.at(row), entity, quad)),
+                None => push(layers.at(row), entity, quad),
             }
         }
 
@@ -672,8 +658,14 @@ impl Renderer {
         #[cfg(feature = "specks")]
         if self.solid.is_none() {
             let (named, pictures, frames, flipbooks) =
-                (&self.named, &self.pictures, &self.frames, &self.looks.flipbooks);
-            specks::flat(world, specks::Known { named, pictures, frames, flipbooks }, &mut push);
+                (&self.named, &self.pictures, &self.frames, &self.flipbooks);
+            specks::flat(world, flipbook::Known { named, pictures, frames, flipbooks }, &mut push);
+        }
+
+        for &(layer, entity, quad) in &self.skins.made {
+            if !unseen(entity) {
+                push(layer, entity, quad);
+            }
         }
 
         // Shapes: a ring, a disc or a line in a rectangle drawn as a Rect is. Its stroke and
@@ -695,16 +687,16 @@ impl Renderer {
                 by.0.abs().min(by.1.abs()) * if row_of(entity, screen).is_some() { 1.0 } else { zoom };
             let shape = frost_gfx::Shape::plain(
                 kind,
-                widths[row].max(0.0) * thick,
-                froms[row].to_radians(),
-                tos[row].to_radians(),
-                dashes[row].max(0.0) * thick,
+                widths.at(row).max(0.0) * thick,
+                froms.at(row).to_radians(),
+                tos.at(row).to_radians(),
+                dashes.at(row).max(0.0) * thick,
             );
             let quad = Quad {
                 shape: Some(shape),
-                ..Quad::flat(xs[at], ys[at], ws[row], hs[row], color(colors[row]))
+                ..Quad::flat(xs.at(at), ys.at(at), ws.at(row), hs.at(row), color(colors.at(row)))
             };
-            push(layers[row], entity, turned(entity, quad, (0.0, 0.0)));
+            push(layers.at(row), entity, turned(entity, quad, (0.0, 0.0)));
         }
 
         let names = words(self.sprite, "image");
@@ -737,28 +729,29 @@ impl Renderer {
             let picture = &self.pictures[image as usize];
             let (width, height) = (picture.width as f32, picture.height as f32);
             let spread = picture.spread();
-            let src = part.map(|column| column[row]);
+            let src = part.map(|column| column.at(row));
             // A sprite is one piece, or with `Slice` up to nine.
             let borders =
-                row_of(entity, self.slice).map_or([0.0; 4], |cut| borders.map(|side| side[cut] as f32));
+                row_of(entity, self.slice).map_or([0.0; 4], |cut| borders.map(|side| side.at(cut) as f32));
             let wrap = row_of(entity, self.repeat).is_some();
             // A repeat reads the whole page: a repeated frame is never drawn wrong, only
             // refused (E0533) at the end of the step.
             if wrap && framed[row].is_some() {
                 continue;
             }
-            let flip = (flip_x[row], flip_y[row]);
+            let flip = (flip_x.at(row), flip_y.at(row));
             // A frame trimmed, turned or with a pivot: worked out on its first picture.
             if let Some(frames::Row { framed, .. }) = framed[row].filter(|row| !row.framed.plain()) {
                 if unseen(entity) {
                     continue;
                 }
-                let asked = frames::Asked { src, size: (ws[row], hs[row]), borders, flip };
-                frames::pieces(&framed, (width, height), asked, |piece| {
+                let asked = frames::Asked { src, size: (ws.at(row), hs.at(row)), borders, flip };
+                // Placed on the page's pixels, read on the device's (a page in blocks may run past them).
+                frames::pieces(&framed, (spread.0 as f32, spread.1 as f32), asked, |piece| {
                     let quad = Quad {
                         image: Some(image),
                         uv: piece.uv,
-                        ..Quad::flat(xs[at], ys[at], piece.size.0, piece.size.1, color(tints[row]))
+                        ..Quad::flat(xs.at(at), ys.at(at), piece.size.0, piece.size.1, color(tints.at(row)))
                     };
                     let quad = turned(entity, quad, piece.offset);
                     let quad = match piece.turned {
@@ -769,7 +762,7 @@ impl Renderer {
                         }
                     };
                     let made = count.get();
-                    push(layers[row], entity, quad);
+                    push(layers.at(row), entity, quad);
                     if piece.turned && count.get() != made {
                         quarters.push(made);
                     }
@@ -786,14 +779,17 @@ impl Renderer {
                         if w > 0.0 { w } else { width - left },
                         if h > 0.0 { h } else { height - top },
                     ];
-                    if covers[row] {
-                        slice::covered(part, (ws[row], hs[row]))
+                    if covers.at(row) {
+                        slice::covered(part, (ws.at(row), hs.at(row)))
                     } else {
                         part
                     }
                 }
             };
-            let size = (if ws[row] > 0.0 { ws[row] } else { w }, if hs[row] > 0.0 { hs[row] } else { h });
+            let size = (
+                if ws.at(row) > 0.0 { ws.at(row) } else { w },
+                if hs.at(row) > 0.0 { hs.at(row) } else { h },
+            );
             let spread = (spread.0 as f32, spread.1 as f32);
             let cut = slice::Cut { size, part: [left, top, w, h], image: spread, borders, flip };
             // A picture in one piece takes the look of a box: its corners cut it.
@@ -806,12 +802,12 @@ impl Renderer {
                     image: Some(image),
                     uv: cell.uv,
                     wrap,
-                    ..Quad::flat(xs[at], ys[at], cell.size.0, cell.size.1, color(tints[row]))
+                    ..Quad::flat(xs.at(at), ys.at(at), cell.size.0, cell.size.1, color(tints.at(row)))
                 };
                 let quad = turned(entity, quad, cell.offset);
                 match look {
-                    Some((look, by)) => look.emit(quad, by, |quad| push(layers[row], entity, quad)),
-                    None => push(layers[row], entity, quad),
+                    Some((look, by)) => look.emit(quad, by, |quad| push(layers.at(row), entity, quad)),
+                    None => push(layers.at(row), entity, quad),
                 }
             });
         }
@@ -823,8 +819,8 @@ impl Renderer {
                 return quad;
             }
             Quad {
-                x: xs[at] + (quad.x - xs[at]) * by.0,
-                y: ys[at] + (quad.y - ys[at]) * by.1,
+                x: xs.at(at) + (quad.x - xs.at(at)) * by.0,
+                y: ys.at(at) + (quad.y - ys.at(at)) * by.1,
                 w: quad.w * by.0,
                 h: quad.h * by.1,
                 ..quad
@@ -836,9 +832,9 @@ impl Renderer {
             if turn == 0.0 {
                 return quad;
             }
-            let ((sin, cos), (x, y)) = (turn.sin_cos(), (quad.x - xs[at], quad.y - ys[at]));
+            let ((sin, cos), (x, y)) = (turn.sin_cos(), (quad.x - xs.at(at), quad.y - ys.at(at)));
             let rotation = quad.rotation + turn;
-            Quad { x: xs[at] + (x * cos - y * sin), y: ys[at] + (x * sin + y * cos), rotation, ..quad }
+            Quad { x: xs.at(at) + (x * cos - y * sin), y: ys.at(at) + (x * sin + y * cos), rotation, ..quad }
         };
         // A text the view writes, never the world: the frame rate, measured where shown,
         // and the error that stopped the game.
@@ -885,54 +881,29 @@ impl Renderer {
         text::letters(texts, |layer, entity, at, quad| push(layer, entity, lettered(entity, at, quad)));
         self.error = error;
 
-        // Tilemaps: only the tiles that can be seen. A map on the screen is seen through
-        // the frame itself, any other through the camera.
-        let (names, legends, rows) =
-            (words(self.tilemap, "image"), words(self.tilemap, "legend"), words(self.tilemap, "rows"));
-        let (tiles, layers) = (whole(self.tilemap, "tile"), whole(self.tilemap, "layer"));
-        let talls = whole(self.tilemap, "tile_h");
+        // Tilemaps: only the tiles that can be seen (`tilemap.rs`).
         self.tiles_from = count.get();
         let half = ((view.right - view.left).abs() / 2.0, (view.top - view.bottom).abs() / 2.0);
         let seen = seen.map_or((eye, (half.0 / zoom, half.1 / zoom)), seeing::reach);
-        for (row, entity) in world.entities(self.tilemap).enumerate() {
-            let Some(at) = world.row(entity, self.transform) else { continue };
-            let Some(&image) = self.named.get(names[row].as_str()) else { continue };
-            let picture = &self.pictures[image as usize];
-            let ((centre, reach), origin) = match world.row(entity, screen) {
-                Some(_) => ((middle, half), (xs[at], ys[at])),
-                None => (seen, (xs[at], ys[at])),
-            };
-            let sheet = tilemap::Sheet {
-                image,
-                width: picture.width,
-                height: picture.height,
-                spread: picture.spread(),
-                tile: tiles[row],
-                tall: talls[row],
-                #[cfg(feature = "terrain")]
-                terrain: self.terrains.iter().find(|(name, _)| *name == names[row]).map(|(_, set)| {
-                    let (lines, map) = (self.lines.of(row), (&rows[row], &legends[row]));
-                    self.picked.of(entity, (&names[row], set), map.0, lines, map.1)
-                }),
-                #[cfg(not(feature = "terrain"))]
-                terrain: std::marker::PhantomData,
-            };
-            // The view in the map's own units: a map drawn scaled about its place shows the
-            // part of its grid that the view, scaled back, covers.
-            let by = grown(entity);
-            if by.0 == 0.0 || by.1 == 0.0 {
-                continue;
-            }
-            let back = |seen: f32, at: f32, by: f32| at + (seen - at) / by;
-            let (left, right) =
-                (back(centre.0 - reach.0, xs[at], by.0), back(centre.0 + reach.0, xs[at], by.0));
-            let (bottom, top) =
-                (back(centre.1 - reach.1, ys[at], by.1), back(centre.1 + reach.1, ys[at], by.1));
-            let window = [left.min(right), bottom.min(top), left.max(right), bottom.max(top)];
-            tilemap::layout(&rows[row], self.lines.of(row), &legends[row], sheet, origin, window, |quad| {
-                push(layers[row], entity, about(entity, at, quad));
-            });
-        }
+        let maps = tilemap::Maps {
+            world,
+            ids: (self.tilemap, self.transform, screen),
+            places: (xs, ys),
+            known: flipbook::Known {
+                named: &self.named,
+                pictures: &self.pictures,
+                frames: &self.frames,
+                flipbooks: &self.flipbooks,
+            },
+            clock: self.clock,
+            lines: (&self.lines, &self.turned),
+            kinds: &mut self.kinds,
+            #[cfg(feature = "terrain")]
+            sets: &self.terrains,
+            #[cfg(feature = "terrain")]
+            picked: &mut self.picked,
+        };
+        tilemap::draw(maps, ((middle, half), seen), &grown, &mut push);
 
         #[cfg(feature = "terrain")]
         self.picked.drawn();

@@ -795,6 +795,7 @@ fn played(game: &Path, session: &mut Session, mode: Mode, accept_shots: bool) ->
     // The project file as it was before an Accept writes it: what `--unaccept` of the
     // game's first Accept waits for it to be again.
     let then = write.then(|| fs::read(game).ok()).flatten();
+    let mut moved = String::new();
     let replayed = match session.replay().cloned() {
         // What to write for a first recording, where one was asked to be written.
         None if write => "nothing to write (no `replay` in the project). For its first recording write `replay = { steps = 600, checksum = \"0000000000000000\" }` in the project file, with the steps to play, and run this again: it writes the real checksum over the zeros".to_owned(),
@@ -823,6 +824,9 @@ fn played(game: &Path, session: &mut Session, mode: Mode, accept_shots: bool) ->
                     format!("{steps} steps to run checksum {sum:016x}, as written")
                 }
                 (true, _) => {
+                    if !old && !same(&now, &replay) {
+                        moved = crate::differs::moved(game, steps, against()).unwrap_or_default();
+                    }
                     let text = fs::read_to_string(game).ok().and_then(|text| with_replay(&text, &now));
                     let text = text.map(|text| with_test_of(game, session, text));
                     if let Err(error) = text.ok_or_else(|| "it has no `replay`".to_owned()).and_then(|text| {
@@ -865,7 +869,7 @@ fn played(game: &Path, session: &mut Session, mode: Mode, accept_shots: bool) ->
     // against it, whatever its shots say.
     let replayed = match (write, session.replay().is_some()) {
         (true, true) => match crate::accepted::keep(game, &read(session), then.as_deref()) {
-            Ok(kept) => format!("{replayed}, kept as accepted in {}", slashed(&kept)),
+            Ok(kept) => format!("{replayed}, kept as accepted in {}{moved}", slashed(&kept)),
             Err(why) => {
                 return (false, format!("{replayed}, and what was accepted could not be kept: {why}"))
             }

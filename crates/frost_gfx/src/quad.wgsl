@@ -102,7 +102,8 @@ fn mixed_fragment(corner: Corner) -> @location(0) vec4<f32> {
 // multisampling. A field (kind 4) is a shape whose distance is not worked out but read
 // from the image's alpha: a glyph, sharp at any size. A box (kind 5) has rounded corners,
 // a border and a gradient; a shadow (6) and an inset shadow (7) are a box's, worked out
-// from its distance with no pass that blurs. Any of them may be cut by a rounded clip.
+// from its distance with no pass that blurs. A triangle (8) is a part of its picture between
+// corners of its own. Any of them may be cut by a rounded clip.
 
 struct ShapeCorner {
     @builtin(position) position: vec4<f32>,
@@ -148,12 +149,19 @@ fn shape_vertex(
     @location(14) layer: u32,
 ) -> ShapeCorner {
     let corner = vec2<f32>(f32(index & 1u), f32(index >> 1u));
-    let local = (corner - 0.5) * size;
+    var local = (corner - 0.5) * size;
+    var at = vec2<f32>(mix(uv.x, uv.z, corner.x), mix(uv.w, uv.y, corner.y));
+    if u32(shape.x + 0.5) == 8u {
+        // A triangle (`triangle.rs`): the first three corners on its own, as parts of the
+        // rectangle from its middle, the fourth on the third.
+        let k = min(index, 2u);
+        local = select(select(more.yz, vec2<f32>(shape.w, more.x), k == 1u), shape.yz, k == 0u) * size;
+        at = select(select(fill.xy, corners.zw, k == 1u), corners.xy, k == 0u);
+    }
     let c = cos(rotation);
     let s = sin(rotation);
     let world = center + vec2<f32>(local.x * c - local.y * s, local.x * s + local.y * c);
     let position = vec4<f32>(world * camera.scale + camera.offset, 0.0, 1.0);
-    let at = vec2<f32>(mix(uv.x, uv.z, corner.x), mix(uv.w, uv.y, corner.y));
     return ShapeCorner(
         position, unorm8(color), local, abs(size) * 0.5, add, shape, more, vec4<f32>(at, world), corners,
         unorm8(border), unorm8(last), unorm8(middle), clip, fill, layer & LAYER,
@@ -389,6 +397,15 @@ fn shape_fragment(corner: ShapeCorner) -> @location(0) vec4<f32> {
     let field = sampled.a;
     let across = fwidth(corner.at.xy) * vec2<f32>(textureDimensions(image));
     let seen = fwidth(corner.at.zw);
+    if kind == 8u {
+        // A triangle: its picture times its colour, as a quad's, in whole levels as a box's.
+        var drawn = times_alpha(sampled * corner.color);
+        if corner.more.w > 0.0 {
+            drawn = drawn * clipped(corner, seen);
+        }
+        let out = vec4<f32>(drawn.rgb, drawn.a * (1.0 - clamp(corner.add, 0.0, 1.0)));
+        return floor(out * 255.0 + vec4<f32>(0.5)) / 255.0;
+    }
     if kind >= 5u {
         var drawn = boxed(corner, kind, pixel, sampled);
         if corner.more.w > 0.0 {

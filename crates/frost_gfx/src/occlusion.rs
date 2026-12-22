@@ -96,7 +96,7 @@ mod tests {
     use super::*;
     use crate::graph::{Lit, PipelineKind};
     #[cfg(feature = "mirror")]
-    const SHADED: Lit = Lit { occlusion: true, mirror: false, mirrored: false };
+    const SHADED: Lit = Lit { occlusion: true, mirror: false, mirrored: false, ssr: false };
     #[cfg(not(feature = "mirror"))]
     const SHADED: Lit = true;
 

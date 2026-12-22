@@ -171,7 +171,7 @@ fn normalize(a: [f32; 3]) -> [f32; 3] {
 }
 
 mod fog;
-pub use fog::{covered_pixel, haze, hazed_pixel};
+pub use fog::{covered_pixel, ground_fog, haze, hazed_pixel};
 
 mod brdf;
 mod lights;

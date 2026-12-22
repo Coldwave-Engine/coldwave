@@ -35,7 +35,7 @@
 
 use super::*;
 use crate::fusion::tree::{ENGINE_BACK, ENGINE_ROOM, ENGINE_SAID, ENGINE_TEXTS, ENGINE_UNITS};
-use crate::fusion::ENGINE_SITE;
+use crate::fusion::{ENGINE_SITE, ENGINE_STEADY};
 
 /// Where a call's sixteen numbers are.
 pub(super) const NUMBERS: i32 = 64;
@@ -117,6 +117,7 @@ impl<'a> Writer<'a> {
             self.open(0x04, EMPTY);
         }
         let read = self.read_first(op, site, texts, &held, line);
+        let steady = if set.is_none() && !read { self.steady_first(op, site, texts, &held) } else { None };
         // How it is asked, for whoever asks what a step pays for (`crate::fusion::Call`).
         let how = match (&set, read) {
             (Some(set), _) => match set.get(1) {
@@ -155,7 +156,17 @@ impl<'a> Writer<'a> {
         self.said(texts, made.map(|(text, _)| text))?;
         let op = op & !ENGINE_BACK;
         let word = (op | site << ENGINE_SITE) as i32;
-        for word in [word, NUMBERS, TEXTS, LENGTHS, texts.len() as i32] {
+        // With a ring, a call whose answer holds for the step says so, for the host to lend it.
+        match steady {
+            Some(ring) => {
+                self.whole(word | ENGINE_STEADY as i32);
+                self.whole(word);
+                self.get(ring);
+                self.op(0x1B);
+            }
+            None => self.whole(word),
+        }
+        for word in [NUMBERS, TEXTS, LENGTHS, texts.len() as i32] {
             self.whole(word);
         }
         match back {
@@ -192,7 +203,7 @@ impl<'a> Writer<'a> {
         self.stop();
         self.refusing = false;
         self.close();
-        if set.is_some() || read {
+        if set.is_some() || read || steady.is_some() {
             self.close();
         }
         self.asks = true;
@@ -288,6 +299,78 @@ impl<'a> Writer<'a> {
         self.jump(0x0D, read);
         self.close();
         true
+    }
+
+    /// A `World.Find` of a name written in the code, and an `Input.Get` or `Input.Held` of an
+    /// action written in the code, read from the ring when the host lent their site's answer
+    /// for this step (`csharp/calls/sites.rs`, `Steady`): the table's word for the site is
+    /// where in the ring two numbers are, the thing's place and uses, or the player asked for
+    /// and the answer (which holds only for that player). Nothing is asked then, and nothing
+    /// numbered in the step's order, as for a read by a key. Otherwise the call is asked by
+    /// its names, marked [`ENGINE_STEADY`] when there is a ring. Opens the block the call by
+    /// names is in, and gives the local the ring is in.
+    fn steady_first(&mut self, op: u32, site: u32, texts: &[Expr], held: &[(u32, u32)]) -> Option<u32> {
+        let player = match (op, held) {
+            (1, []) => None,
+            (11 | 12, [(0, player)]) => Some(*player),
+            _ => return None,
+        };
+        if site == 0 || !matches!(texts, [Expr::Text(_)]) {
+            return None;
+        }
+        let (ring, at) = (self.fresh(I32), self.fresh(I32));
+        let found = self.open(0x02, EMPTY);
+        let ask = self.open(0x02, EMPTY);
+        // No ring, a table too short for the site, or nothing lent for it: asked by the names.
+        self.whole(0);
+        self.memory(true, Scalar::I32, super::written::RING_AT);
+        self.set(ring);
+        self.get(ring);
+        self.op(0x45);
+        self.jump(0x0D, ask);
+        self.get(ring);
+        self.memory(true, Scalar::I32, 8);
+        self.whole(site as i32);
+        self.op(0x4D);
+        self.jump(0x0D, ask);
+        self.get(ring);
+        self.memory(true, Scalar::I32, 16 + 4 * site);
+        self.set(at);
+        self.get(at);
+        self.whole(-1);
+        self.op(0x46);
+        self.jump(0x0D, ask);
+        // Where the two numbers are.
+        self.get(ring);
+        self.get(at);
+        self.op(0x6A);
+        self.set(at);
+        match player {
+            // The thing: its place and uses, the call's first two numbers.
+            None => {
+                for offset in [0, 8] {
+                    self.whole(NUMBERS);
+                    self.get(at);
+                    self.memory(true, Scalar::F64, offset);
+                    self.memory(false, Scalar::F64, offset);
+                }
+            }
+            // The answer, lent for one player.
+            Some(player) => {
+                self.get(at);
+                self.memory(true, Scalar::F64, 0);
+                self.get(player);
+                self.op(0x62);
+                self.jump(0x0D, ask);
+                self.whole(NUMBERS);
+                self.get(at);
+                self.memory(true, Scalar::F64, 8);
+                self.memory(false, Scalar::F64, 0);
+            }
+        }
+        self.jump(0x0C, found);
+        self.close();
+        Some(ring)
     }
 
     /// A call whose texts are all written in the code says the same each time: its site's

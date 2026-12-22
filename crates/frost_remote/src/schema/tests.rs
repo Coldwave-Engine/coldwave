@@ -394,7 +394,7 @@ fn a_ground_file_s_schema_is_the_cook_s_keys_in_the_reference_s_words() {
             described += 1;
         }
     }
-    assert_eq!(described, 8);
+    assert_eq!(described, 14);
 }
 
 #[test]

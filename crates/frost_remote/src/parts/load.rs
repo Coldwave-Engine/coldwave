@@ -53,20 +53,20 @@ fn strays(world: &World, file: &Path) -> Vec<(PathBuf, String)> {
     found
 }
 
-/// The `Pass` parts of `world` that give their numbers to a pass of `graph` that reads
-/// neither (`copy`, `blur`, or a pass that draws), as warnings about the scene in `file`.
+/// The `Pass` parts of `world` giving numbers to a pass of `graph` that reads neither (`copy`,
+/// `blur`, a pass that draws; a game's own effect reads what it reads), as warnings of `file`.
 fn numberless(world: &World, graph: &frost_gfx::graph::Graph, file: &Path) -> Vec<(PathBuf, String)> {
     let Some(pass) = world.component("Pass") else { return Vec::new() };
     let Some(ofs) = world.column_str(pass, "of") else { return Vec::new() };
     let mut found = Vec::new();
     for (entity, of) in world.entities(pass).zip(ofs) {
         let Some(spec) = graph.passes.iter().find(|spec| spec.name == *of) else { continue };
+        let reads = |name: &str| {
+            matches!(name, "bright" | "add" | "panini" | "ao" | "ao_blur")
+                || graph.effects.iter().any(|own| own.name == name)
+        };
         let what = match &spec.work {
-            frost_gfx::graph::Work::Effect { name, .. }
-                if matches!(name.as_str(), "bright" | "add" | "panini" | "ao" | "ao_blur") =>
-            {
-                continue;
-            }
+            frost_gfx::graph::Work::Effect { name, .. } if reads(name) => continue,
             frost_gfx::graph::Work::Outline { .. } => continue,
             frost_gfx::graph::Work::Effect { name, .. } => format!("runs `{name}`"),
             _ => "draws".to_owned(),
@@ -329,7 +329,8 @@ impl Game {
         }
         // What is asked of these texts below, asked now: they are a copy of every scene, as
         // large as the scenes, let go before the scene is loaded beside them.
-        let in_scene = |text: &String| text.contains("Clip =") || text.contains("Tween =");
+        let in_scene =
+            |text: &String| ["Clip =", "Tween =", "Reach ="].iter().any(|part| text.contains(part));
         let streamed_animated = settings.stream.is_some() && named.iter().any(in_scene);
         let speckled = super::animation::speckled(named, &text, project.as_ref(), source, path)?;
         #[cfg(all(feature = "render", feature = "basis"))]
@@ -468,7 +469,7 @@ impl Game {
                     strays.extend(self::unnamed(&trial, &file));
                     unstyled.extend(painter.check_styles(&trial).err());
                 }
-                pictured.extend(painter.image_names(&trial));
+                pictured.extend(painter.scanned_images(&trial));
                 scenes.push((name.clone(), parts));
             }
         }
@@ -478,7 +479,7 @@ impl Game {
             .map(|spec| crate::stream::load(spec, source, &folder, &world, &mut files))
             .transpose()?;
         if let Some((grid, trial)) = &mut streamed {
-            pictured.extend(painter.image_names(trial));
+            pictured.extend(painter.scanned_images(trial));
             let names: std::collections::BTreeSet<_> =
                 grid.cells.iter().flat_map(|c| c.things.iter().map(|(n, _)| n.as_str())).collect();
             for (_, parts) in &scenes {
@@ -495,7 +496,7 @@ impl Game {
             found.extend(unstyled);
         }
         // Whether the game animates anything: it has clips, a scene gives an entity one of
-        // the two components, or it has scripts, any of which may start a tween (by a
+        // the three components, or it has scripts, any of which may start a tween (by a
         // name of its own for `tween`, or from a library: nothing in the text says).
         // An exported player links animation only then.
         #[cfg(feature = "anim")]
@@ -621,6 +622,7 @@ impl Game {
         if whole {
             pass(found, scripts.settle(&mut world))?;
         }
+        let later = source.later();
         let mut sounds = Sounds::new();
         #[cfg(feature = "audio")]
         {
@@ -628,8 +630,7 @@ impl Game {
         }
         for name in &project.sounds {
             let file = folder.join(name);
-            let read = source.read_bytes(&file);
-            pass(found, read.and_then(|wav| sounds.load(name, &file, &wav)))?;
+            pass(found, later.sound((&mut sounds, source), (name, &file), source.read_bytes(&file)))?;
             files.push(file);
         }
         if found.is_some() && project.for_web {
@@ -673,27 +674,24 @@ impl Game {
         if whole {
             pass(found, interface.settle(&mut world, &mut painter))?;
         }
-        // The pictures the project lists, then those the scene's sprites name, then the materials' own.
+        // The pictures the project lists, then those the scene's sprites name, then the
+        // materials' and effects' own.
         let mut images = Vec::new();
-        let owned = project
-            .render
-            .iter()
-            .flat_map(|graph| &graph.materials)
-            .flat_map(|material| material.pictures.clone());
+        let owned = project.render.iter().flat_map(frost_gfx::graph::Graph::own_pictures).cloned();
         for name in
-            project.images.iter().cloned().chain(painter.image_names(&world)).chain(pictured).chain(owned)
+            project.images.iter().cloned().chain(painter.scanned_images(&world)).chain(pictured).chain(owned)
         {
             if !images.contains(&name) {
                 images.push(name);
             }
         }
         #[cfg(all(feature = "render", feature = "protocol"))]
-        let mut ahead = painter.cook_ahead(&images, &folder, source);
+        let mut ahead = painter.cook_ahead(&images, (&folder, source));
         #[cfg(not(all(feature = "render", feature = "protocol")))]
         let mut ahead = ();
         for (at, name) in images.iter().enumerate() {
             let (file, loaded) = painter.picture_from(name, &folder, source, &mut ahead);
-            pass(found, loaded)?;
+            pass(found, later.picture((&mut painter, source), (name, &file), loaded))?;
             files.push(file);
             #[cfg(feature = "normals2d")]
             files.extend(painter.normal_of(name, &folder, source));
@@ -705,7 +703,7 @@ impl Game {
         pass(found, animation.name_frames(&project, &painter, path))?;
         #[cfg(all(feature = "anim", feature = "protocol", feature = "render"))]
         pass(found, animation.tag_clips(&painter, path, &world))?;
-        #[cfg(all(feature = "anim", feature = "render", feature = "specks"))]
+        #[cfg(all(feature = "anim", feature = "render"))]
         painter.hand_flipbooks(&animation);
         // A 3D game's materials and the models its meshes name.
         let checked = (path, found.is_some());

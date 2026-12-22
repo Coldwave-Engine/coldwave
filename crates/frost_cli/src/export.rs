@@ -76,7 +76,7 @@ mod icon;
 mod iphone;
 mod key;
 mod licences;
-mod mobile;
+pub(crate) mod mobile;
 mod packed;
 mod pages;
 mod play;
@@ -93,9 +93,9 @@ pub(crate) use csharp::declined;
 pub(crate) use csharp::Routes;
 use csharp::{ship, shippable};
 use features::features;
-use files::copy_game;
 pub(crate) use files::game_files;
 pub(crate) use files::Packing;
+use files::{copy_game, copy_web};
 pub(crate) use files::{project_named, shipped_files};
 pub(crate) use iphone::{
     app as play_app, iphones, report as iphones_report, rows as iphone_rows, Tools as IphoneTools,
@@ -183,6 +183,9 @@ pub(crate) struct Download {
     /// The files, as paths inside the exported folder, with their size and their size
     /// compressed with gzip at its best level.
     pub(crate) files: Vec<(String, u64, u64)>,
+    /// The files the page fetches while the game plays (docs/design/web-loading.md), the
+    /// same way: no part of what it waits for, all of what it sends.
+    pub(crate) later: Vec<(String, u64, u64)>,
 }
 
 impl Download {
@@ -711,6 +714,7 @@ fn desktop_with(
     let over =
         files::over(session, game, &names, fused.as_ref().map(csharp::Fused::described).unwrap_or_default())?;
     let files = (files, over.as_slice());
+    let profile = ("desktop", session.pictures_chosen());
     let shipped;
     if let Some((players, built)) = found {
         let name = format!(
@@ -721,7 +725,7 @@ fn desktop_with(
         let from = built.join(format!("frost_player{}", std::env::consts::EXE_SUFFIX));
         fs::copy(from, out.join(&name)).map_err(written(&out.join(&name)))?;
         program = Some(name);
-        shipped = copy_game(&names, &out.join("game"), recorded, made_id(&id), "desktop", files)?;
+        shipped = copy_game(&names, &out.join("game"), recorded, made_id(&id), profile, files)?;
         credited = crate::credits::write(session, &game_name(session, game), out)?;
         let mut libraries = players.libraries(session, "desktop", "wgpu", None)?;
         if let (Some(libraries), Some(fused)) = (&mut libraries, &fused) {
@@ -730,7 +734,7 @@ fn desktop_with(
         let dotnet = sharp(session) && (fused.is_none() || csharp::mixed());
         licensed = licences::write(out, &[("", libraries)], dotnet)?;
     } else {
-        shipped = copy_game(&names, &out.join("game"), recorded, made_id(&id), "desktop", files)?;
+        shipped = copy_game(&names, &out.join("game"), recorded, made_id(&id), profile, files)?;
     }
     let ahead = match &fused {
         Some(fused) => {
@@ -828,7 +832,18 @@ pub(crate) fn web(
     }
     let id = save_id(session, game);
     let over = files::over(session, game, &names, csharp::described_web(fusion.as_ref(), &fused))?;
-    let shipped = copy_game(&names, &out.join("game"), recorded, made_id(&id), "web", (files, &over))?;
+    // A page starts on what the first scene needs and fetches the rest while it plays;
+    // what `frost dev --web` serves is fetched whole, as it is.
+    let (shipped, later) = match dev {
+        true => {
+            let profile = ("web", session.pictures_chosen());
+            (
+                copy_game(&names, &out.join("game"), recorded, made_id(&id), profile, (files, &over))?,
+                Vec::new(),
+            )
+        }
+        false => copy_web(session, &names, &out.join("game"), (recorded, made_id(&id)), (files, &over))?,
+    };
     crate::credits::write(session, &game_name(session, game), out)?;
     // .NET's runtime for a game in C#, published beside the players: a library this export
     // carries as it is, and so one of the list's, with the texts it came with.
@@ -858,7 +873,7 @@ pub(crate) fn web(
     let web = session.web();
     let (tab, on_loader) = page_names(session, game);
     // The page tells its loader how much is to come, so the rest is measured first.
-    let sizes: Vec<(u64, u64)> = measure(out, false)?
+    let sizes: Vec<(u64, u64)> = measure(out, false, &later)?
         .iter()
         .map(|download| {
             let size = |wanted: bool| {
@@ -888,6 +903,7 @@ pub(crate) fn web(
         title: &tab,
         project: &listed[0],
         files: &listed,
+        later: &later,
         sounds: session.sounds(),
         saves: id.as_ref().map(|(id, _)| id.as_str()),
         name: engine.named,
@@ -908,7 +924,8 @@ pub(crate) fn web(
         fs::write(&manifest, frost_platform::web_manifest(&shown)).map_err(written(&manifest))?;
     }
 
-    measure(out, true)
+    let downloads = measure(out, true, &later)?;
+    Ok(downloads)
 }
 
 /// What a web export's page calls the game: the name of the browser tab, and the name

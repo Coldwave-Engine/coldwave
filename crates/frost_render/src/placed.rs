@@ -4,8 +4,27 @@
 //! and read by the whole batch. A game where nothing is under a placed parent pays one
 //! look and keeps its columns.
 
-use frost_core::{ComponentId, Entity, Place, World, PARENT};
+use frost_core::{ComponentId, Entity, Place, Rows, World, PARENT};
 use frost_gfx::split;
+
+/// One of `Transform.x` and `Transform.y` by row, as the batch reads it: the world's own
+/// column, or a frame's composed one where a thing is under a placed parent.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Coords<'a> {
+    Own(Rows<'a, f32>),
+    Composed(&'a [f32]),
+}
+
+impl Coords<'_> {
+    /// The value at a row. Panics past the last row, as a slice does.
+    #[inline]
+    pub(crate) fn at(self, row: usize) -> f32 {
+        match self {
+            Self::Own(rows) => rows.at(row),
+            Self::Composed(rows) => rows[row],
+        }
+    }
+}
 
 /// The composed places of one frame.
 #[derive(Debug)]
@@ -33,7 +52,7 @@ impl Placed {
         if under.is_empty() {
             return None;
         }
-        let column = |field| world.column_f32(transform, field).map(<[f32]>::to_vec).unwrap_or_default();
+        let column = |field| world.column_f32(transform, field).map(Rows::to_vec).unwrap_or_default();
         let mut placed = Self { xs: column("x"), ys: column("y"), places: Vec::new() };
         for (entity, row, place) in under {
             placed.xs[row] = place.at[0] as f32;
@@ -123,8 +142,8 @@ impl Cache {
                     *worked = entity.and_then(|entity| composed(world, entity, own));
                 }
             });
-            let xs = world.column_f32(transform, "x").unwrap_or(&[]);
-            let ys = world.column_f32(transform, "y").unwrap_or(&[]);
+            let xs = world.column_f32(transform, "x").unwrap_or_default();
+            let ys = world.column_f32(transform, "y").unwrap_or_default();
             for (&slot, worked) in dirty.iter().zip(&self.worked) {
                 let Some(entity) = world.entity_at(slot) else { continue };
                 let Some(row) = world.row(entity, transform) else { continue };
@@ -134,8 +153,8 @@ impl Cache {
                     *place = *worked;
                     *place
                 });
-                placed.xs[row] = world_place.map_or(xs[row], |place| place.at[0] as f32);
-                placed.ys[row] = world_place.map_or(ys[row], |place| place.at[1] as f32);
+                placed.xs[row] = world_place.map_or(xs.at(row), |place| place.at[0] as f32);
+                placed.ys[row] = world_place.map_or(ys.at(row), |place| place.at[1] as f32);
             }
         }
         &self.placed
@@ -177,15 +196,15 @@ impl crate::Renderer {
         let zooms = number(self.camera, "zoom");
         let cameras = world.entities(self.camera).zip(zooms);
         let seen =
-            cameras.filter_map(|(entity, zoom)| Some((entity, world.row(entity, self.transform)?, *zoom)));
+            cameras.filter_map(|(entity, zoom)| Some((entity, world.row(entity, self.transform)?, zoom)));
         match seen.min_by_key(|(entity, _, _)| entity.index()) {
             // A camera under a placed parent looks from where the parents put it.
             Some((entity, at, zoom)) => {
                 let eye = match world.parent(entity) {
-                    Some(_) => {
-                        world.place(entity).map_or((xs[at], ys[at]), |p| (p.at[0] as f32, p.at[1] as f32))
-                    }
-                    None => (xs[at], ys[at]),
+                    Some(_) => world
+                        .place(entity)
+                        .map_or((xs.at(at), ys.at(at)), |p| (p.at[0] as f32, p.at[1] as f32)),
+                    None => (xs.at(at), ys.at(at)),
                 };
                 // A `Shake` moves the picture, not the camera.
                 let shaken = world.component(frost_core::SHAKE).filter(|shake| world.has(entity, *shake));

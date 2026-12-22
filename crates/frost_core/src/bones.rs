@@ -23,6 +23,20 @@ pub trait Skeleton: std::fmt::Debug + Send + Sync {
     /// A named node's current pose in the model, before its entity's world placement,
     /// with the values of `written` read in place of their columns ([`Written`]).
     fn joint(&self, world: &World, entity: Entity, name: &str, written: &[Written]) -> Result<Place, String>;
+
+    /// [`Skeleton::joint`] as the clips, blends, layers and `Bone`s place it, before the
+    /// feet are fitted to the ground (`Foot`): what a foot step reads.
+    fn joint_unfitted(&self, world: &World, entity: Entity, name: &str) -> Result<Place, String> {
+        self.joint(world, entity, name, &[])
+    }
+
+    /// How far the model's clip `clip` has carried its root over the ground `time` seconds
+    /// into it, in the model (root motion, `[poses]` `root`): None for a clip that carries
+    /// nothing.
+    fn travelled(&self, clip: &str, time: f32) -> Option<[f32; 3]> {
+        let _ = (clip, time);
+        None
+    }
 }
 
 impl World {
@@ -45,6 +59,25 @@ impl World {
             return Err(bad());
         };
         self.skeletons.get(&file).ok_or_else(bad)?.joint(self, entity, name, written)
+    }
+
+    /// [`World::joint`] before the feet are fitted ([`Skeleton::joint_unfitted`]).
+    pub fn joint_unfitted(&self, entity: Entity, name: &str) -> Result<Place, String> {
+        let bad = || "E0574: a joint needs a loaded skinned Mesh; give the thing one".to_owned();
+        let mesh = self.component("Mesh").ok_or_else(bad)?;
+        let Value::Str(file) = self.get(entity, mesh, "file").map_err(|_| bad())? else {
+            return Err(bad());
+        };
+        let joint = self.skeletons.get(&file).ok_or_else(bad)?.joint_unfitted(self, entity, name)?;
+        let owner = self.place(entity).ok_or("E0574: a joint's thing needs a Transform; give it one")?;
+        Ok(owner.compose(&joint))
+    }
+
+    /// [`Skeleton::travelled`] of the model the thing's `Mesh` names.
+    pub fn travelled(&self, entity: Entity, clip: &str, time: f32) -> Option<[f32; 3]> {
+        let mesh = self.component("Mesh")?;
+        let Ok(Value::Str(file)) = self.get(entity, mesh, "file") else { return None };
+        self.skeletons.get(&file)?.travelled(clip, time)
     }
 
     /// A named joint's position, rotation and scale in the world, without drawing.

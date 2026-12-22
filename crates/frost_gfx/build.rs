@@ -28,6 +28,8 @@ fn main() {
             println!("cargo:rerun-if-changed=src/browser_indirect.h");
             println!("cargo:rerun-if-changed=src/browser_cull.h");
             println!("cargo:rerun-if-changed=src/browser_paint.h");
+            println!("cargo:rerun-if-changed=src/browser_sprite.h");
+            println!("cargo:rerun-if-changed=src/browser_quads.h");
             println!("cargo:rerun-if-changed=src/browser_sky.h");
             println!("cargo:rerun-if-changed=src/browser_glass.h");
             println!("cargo:rerun-if-changed=src/browser_mask.h");

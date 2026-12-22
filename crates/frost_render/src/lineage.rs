@@ -32,11 +32,11 @@ impl Lineage {
             let mut any = false;
             for up in chain {
                 if let Some(row) = world.row(up, opacity) {
-                    alpha *= alphas[row].clamp(0.0, 1.0);
+                    alpha *= alphas.at(row).clamp(0.0, 1.0);
                     any = true;
                 }
                 if let Some(row) = world.row(up, tint) {
-                    let rgb = colours[row] as u32;
+                    let rgb = colours.at(row) as u32;
                     for (c, shift) in [16, 8, 0].into_iter().enumerate() {
                         tinted[c] *= f32::from(((rgb >> shift) & 0xff) as u8) / 255.0;
                     }

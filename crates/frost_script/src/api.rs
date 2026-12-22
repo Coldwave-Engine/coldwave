@@ -489,6 +489,7 @@ pub(crate) fn world_error(error: WorldError) -> mlua::Error {
         WorldError::DuplicateName(name) => format!(
             "another entity is already named \"{name}\". A name belongs to one entity at a time: despawn the one that has it first, or spawn this one without a name and keep its number in `state`. See `frost reference spawn`."
         ),
+        WorldError::UnknownPreset { .. } => return mlua::Error::runtime(error),
         // Scripts cannot declare components, and `set` checks the type before it writes.
         WorldError::DuplicateComponent(_) | WorldError::TypeMismatch { .. } => return mlua::Error::runtime(error),
     };
@@ -740,8 +741,13 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>
         let filled = named.and_then(|()| {
             made.iter().try_for_each(|(component, fields)| {
                 world.insert(entity, *component).map_err(world_error)?;
-                fields
-                    .iter()
+                // A preset is written first, so what is written beside it changes it.
+                let schema = world.schema(*component);
+                let preset = schema.preset_field().map(|at| schema.fields()[at].name.clone());
+                let is_preset = |field: &String| Some(field) == preset.as_ref();
+                let given = fields.iter().filter(|(field, _)| is_preset(field));
+                given
+                    .chain(fields.iter().filter(|(field, _)| !is_preset(field)))
                     .try_for_each(|(field, written)| write(world, entity, *component, field, written))
             })
         });

@@ -37,8 +37,10 @@ use crate::lent::Lent;
 
 mod apply;
 pub(crate) use apply::apply;
+mod input;
 mod interface;
 mod kept;
+mod keyed;
 mod loops;
 mod mesh;
 mod more;
@@ -225,6 +227,10 @@ pub(crate) struct Calls {
     /// gave (`calls/sites.rs`): a step Fusion compiled's alone, so a game on .NET links none.
     #[cfg(feature = "fusion")]
     pub(crate) site: usize,
+    /// Whether the call being answered is one whose answer the host may lend for the step
+    /// (`crate::fusion::ENGINE_STEADY`, `calls/sites.rs`).
+    #[cfg(feature = "fusion")]
+    pub(crate) steady: bool,
     #[cfg(feature = "fusion")]
     pub(crate) sites: Vec<Option<sites::Site>>,
     /// Room for the bytes of a page's call from a site, kept to be used again.
@@ -296,11 +302,18 @@ pub(super) fn real(world: &World, numbers: &[f64], call: &str) -> Result<Entity,
     }
 }
 
+#[inline]
 pub(super) fn writable(world: &World, numbers: &[f64], call: &str) -> Result<Target, String> {
-    match thing(world, numbers[0], numbers[1]) {
-        Some(target) => Ok(target),
-        None if numbers[0] == 0.0 => Err(format!("`{call}` was given no thing (`Thing.None`)")),
-        None => Err(format!("`{call}` was given a thing that is gone")),
+    thing(world, numbers[0], numbers[1]).ok_or_else(|| gone(numbers[0], call))
+}
+
+/// Why a thing given as numbers is none of the world's.
+#[cold]
+fn gone(place: f64, call: &str) -> String {
+    if place == 0.0 {
+        format!("`{call}` was given no thing (`Thing.None`)")
+    } else {
+        format!("`{call}` was given a thing that is gone")
     }
 }
 
@@ -336,26 +349,6 @@ impl Calls {
 
     pub(super) fn change(&mut self, change: Change, line: u32) {
         self.changes.push((change, line, self.order));
-    }
-
-    fn action(&self, player: f64, name: &str) -> Result<(PlayerId, frost_core::ActionId), String> {
-        let player = self.player(player)?;
-        let action = self.map.action(name).ok_or_else(|| {
-            format!("no input action is named \"{name}\". Check the spelling against the game's input map")
-        })?;
-        Ok((player, action))
-    }
-
-    /// One of the game's players, counted from 0, or the error that says how many it has.
-    fn player(&self, player: f64) -> Result<PlayerId, String> {
-        let frame = self.frame.as_ref().ok_or("input is read inside a step")?;
-        let players = frame.players();
-        if player.fract() != 0.0 || !(0.0..f64::from(players)).contains(&player) {
-            return Err(format!(
-                "there is no player {player}. This game has {players}, counted from 0. The project file sets how many with `players` under `[input]`"
-            ));
-        }
-        Ok(PlayerId(player as u8))
     }
 
     fn random(&mut self, numbers: &mut [f64]) -> Asked {
@@ -469,8 +462,10 @@ impl Calls {
                 Ok(Answer::Numbers)
             }
             1 => {
-                let found = world.named(text(0)).map(Target::Real);
+                let found = self.site_found(world, text(0)).map(Target::Real);
                 numbers[..2].copy_from_slice(&numbers_of(found));
+                #[cfg(feature = "fusion")]
+                self.lend_steady(world, op, text(0), numbers_of(found));
                 Ok(Answer::Numbers)
             }
             2 => {
@@ -528,6 +523,9 @@ impl Calls {
             }
             4 => {
                 let target = writable(world, numbers, "World.Set")?;
+                if let Some(asked) = self.set_by_key(world, target, numbers, texts, line) {
+                    return asked;
+                }
                 let component = component(world, text(0))?;
                 let field = text(1).to_owned();
                 let now = default_of(world, component, &field)?;
@@ -614,13 +612,10 @@ impl Calls {
             }
             10 => self.random(numbers),
             11 | 12 => {
-                let (player, action) = self.action(numbers[0], text(0))?;
-                let frame = self.frame.as_ref().ok_or("input is read inside a step")?;
-                numbers[0] = if op == 11 {
-                    f64::from(frame.get(player, action))
-                } else {
-                    f64::from(u8::from(frame.held(player, action)))
-                };
+                let asked = numbers[0];
+                numbers[0] = self.input(op, asked, text(0))?;
+                #[cfg(feature = "fusion")]
+                self.lend_steady(world, op, text(0), [asked, numbers[0]]);
                 Ok(Answer::Numbers)
             }
             77..=79 => self.loop_call(world, op, numbers, text(0)),

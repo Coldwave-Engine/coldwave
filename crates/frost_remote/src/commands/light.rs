@@ -112,6 +112,10 @@ pub(crate) fn light(session: &mut Session, met: &Met) -> Result<Option<Value>, R
                 .to_owned(),
         );
     }
+    #[cfg(feature = "baked")]
+    if view.baked.as_ref().is_some_and(|baked| !baked.reflections.is_empty()) {
+        unread.push("the reflection probes (`[render.baked] reflections`) are not read; the bake's glossy part stands for what they show".to_owned());
+    }
     if view.spot_shadow.is_some() {
         unread.push("the spot shadow map is not read; its light is evaluated as unoccluded".to_owned());
     }
@@ -198,11 +202,16 @@ pub(crate) fn light(session: &mut Session, met: &Met) -> Result<Option<Value>, R
     let mut named = sources(world, &view, &point, &terms, &reaches, (sun_facing, sunlit));
     let mut whole = brightness(terms.sum());
     let mut aerial = None;
+    // The Sky's ground fog lets this much of the light through (1 with none).
+    let through = lit::ground_fog(&view, [0, 1, 2].map(|c| point.at[c] - view.eye[c]));
     if let Some(data) = &view.atmosphere {
         let off = [0, 1, 2].map(|c| point.at[c] - view.eye[c]);
-        let transmission = data.transmission(off);
+        let transmission = data.transmission(off).map(|t| t * through);
         let length = (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt().max(0.000001);
-        let sky = data.radiance(off.map(|v| v / length));
+        // The air's own light, under the clouds' shade, as the device composes it: no disc,
+        // star or cloud behind the surface is in it.
+        let shade = if data.weather[0][3] > 0.5 { data.weather[4][3] } else { 1.0 };
+        let sky = data.air(off.map(|v| v / length)).map(|c| c * shade);
         let air = [0, 1, 2].map(|c| sky[c] * (1.0 - transmission[c]));
         for (_, _, term, _) in &mut named {
             for c in 0..3 {
@@ -213,7 +222,8 @@ pub(crate) fn light(session: &mut Session, met: &Met) -> Result<Option<Value>, R
         aerial = Some(brightness(air) / (whole + brightness(air)).max(1e-12));
     }
     // The haze fades what the lights give into the sky's horizon: theirs is what it leaves.
-    let hazed = aerial.unwrap_or_else(|| f64::from(lit::haze(&view, point.at)));
+    let haze_only = f64::from(lit::haze(&view, point.at));
+    let hazed = aerial.unwrap_or(1.0 - (1.0 - haze_only) * f64::from(through));
     let name_of = |entity: Entity| world.name_of(entity).map_or(crate::commands::id(entity), str::to_owned);
     // A lamp that gives this pixel nothing because it is off, not among those drawn or
     // too far away is counted by why, not listed: a lamp-lit level listed every lamp it
@@ -245,17 +255,40 @@ pub(crate) fn light(session: &mut Session, met: &Met) -> Result<Option<Value>, R
             world.component("Sky").and_then(|sky| world.entities(sky).min_by_key(|entity| entity.index()));
         let off = [0, 1, 2].map(|k| f64::from(point.at[k] - view.eye[k]));
         let far = places(off.iter().map(|n| n * n).sum::<f64>().sqrt());
-        let why = if hazed <= 0.0 {
+        let why = if haze_only <= 0.0 {
             format!("{far} away, nearer than the haze begins ({start})")
-        } else if hazed >= 1.0 {
+        } else if haze_only >= 1.0 {
             format!("{far} away, past where the haze is whole ({end}): all horizon")
         } else {
             format!(
                 "{far} away: {} of the way into the horizon (the haze is from {start} to {end})",
-                places(hazed)
+                places(haze_only)
             )
         };
-        light.push(json!({"name": sky.map(name_of), "kind": "haze", "share": places(hazed), "why": why}));
+        light.push(json!({"name": sky.map(name_of), "kind": "haze", "share": places(haze_only), "why": why}));
+    }
+    // Past the haze, what the ground fog takes of what is left: in the physical sky's air
+    // it is part of the aerial share, which says so.
+    if let Some([thick, height, start]) = view.ground_fog.filter(|_| through < 1.0) {
+        let sky =
+            world.component("Sky").and_then(|sky| world.entities(sky).min_by_key(|entity| entity.index()));
+        let what =
+            format!("ground fog {thick} thick at y = 0, thinning by e each {height} up, from {start} away");
+        match aerial {
+            Some(_) => {
+                let air = light.iter_mut().find(|entry| entry["kind"] == "aerial").expect("pushed above");
+                air["why"] = json!(format!(
+                    "{}; {what} lets {} through",
+                    air["why"].as_str().unwrap_or(""),
+                    places(f64::from(through))
+                ));
+            }
+            None => {
+                let share = (1.0 - haze_only) * (1.0 - f64::from(through));
+                let why = format!("{what}: {} of the way into the horizon", places(1.0 - f64::from(through)));
+                light.push(json!({"name": sky.map(name_of), "kind": "ground_fog", "share": places(share), "why": why}));
+            }
+        }
     }
     if let Some(fog) = view.fog {
         let entity = world.component("Fog").and_then(|fog| world.entities(fog).min_by_key(|e| e.index()));
@@ -307,8 +340,8 @@ fn sources(
     let mut suns: Vec<Entity> = Vec::new();
     let mut lamps: Vec<(Entity, &'static str, bool)> = Vec::new();
     for (row, entity) in world.entities(light).enumerate() {
-        let rgb = colors[row] as u32;
-        let channel = |shift: u32| frost_core::linear_of(((rgb >> shift) & 0xff) as u8) * energies[row];
+        let rgb = colors.at(row) as u32;
+        let channel = |shift: u32| frost_core::linear_of(((rgb >> shift) & 0xff) as u8) * energies.at(row);
         let color = [channel(16), channel(8), channel(0)];
         match kinds[row].as_str() {
             "ambient" => {

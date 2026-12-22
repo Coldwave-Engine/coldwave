@@ -38,7 +38,8 @@ pub(super) fn write(out: &Path, downloads: &[Download]) -> Result<String, RunErr
     let brotli = on_path("brotli");
     // Each file once: the two browsers share the page, the game and .NET's files.
     let mut sizes: BTreeMap<&str, Packed> = BTreeMap::new();
-    for (path, raw, _) in downloads.iter().flat_map(|download| &download.files) {
+    // The files fetched while the game plays are sent too: packed the same way.
+    for (path, raw, _) in downloads.iter().flat_map(|download| download.files.iter().chain(&download.later)) {
         if sizes.contains_key(path.as_str()) {
             continue;
         }

@@ -36,10 +36,16 @@ fn installs_identical_skills_and_keeps_a_person_s_harness_files() {
     assert!(said.contains("kept ./.mcp.json"));
     assert_eq!(fs::read_to_string(root.join("AGENTS.md")).unwrap(), "My rules\n");
     assert_eq!(fs::read_to_string(root.join(".mcp.json")).unwrap(), "My servers\n");
+    // A game starts with the core skill alone; one added stays when installed again.
+    assert!(!root.join(".claude/skills/frost-physics").exists());
+    frost(&root, &["skills", "add", "frost-physics"]);
     let skill = root.join(".claude/skills/frost-physics/SKILL.md");
     fs::write(&skill, "My physics notes\n").unwrap();
     assert!(frost(&root, &["skills", "--here"]).contains("kept ./.claude/skills/frost-physics/SKILL.md"));
     assert_eq!(fs::read_to_string(skill).unwrap(), "My physics notes\n");
+    let core = root.join(".claude/skills/frost-core/SKILL.md");
+    fs::write(&core, "My notes\n").unwrap();
+    assert!(frost(&root, &["skills", "--here"]).contains("kept ./.claude/skills/frost-core/SKILL.md"));
     fs::remove_dir_all(root).unwrap();
 }
 

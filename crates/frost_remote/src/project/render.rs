@@ -149,13 +149,13 @@ impl Reader<'_> {
         };
         let bloom = [bloom, ao.map(|(_, numbers)| numbers)];
         let options = bloom.iter().any(Option::is_some)
-            || ["msaa", "cull", "samplers", "sky", "scale", "shadows", "cascades"]
+            || ["msaa", "cull", "samplers", "sky", "scale", "shadows", "cascades", "taa"]
                 .iter()
                 .any(|key| find(table, key).is_some());
         #[cfg(feature = "3d")]
         let options = options || find(table, "lights").is_some();
         #[cfg(feature = "mirror")]
-        let options = options || find(table, "mirror").is_some();
+        let options = options || find(table, "mirror").is_some() || find(table, "ssr").is_some();
         #[cfg(feature = "baked")]
         let options = options || find(table, "baked").is_some();
         if options
@@ -199,19 +199,7 @@ impl Reader<'_> {
                         .map(|file| file.map(|file| Stage { file, wgsl: String::new() }))
                 };
                 let (vertex, fragment, light) = (stage("vertex")?, stage("fragment")?, stage("light")?);
-                // Its own pictures: what its functions read as `picture_0` to `picture_3`.
-                let pictures = match find(material, "pictures") {
-                    Some(item) => self.strings(&format!("{path}.pictures"), item)?,
-                    None => Vec::new(),
-                };
-                if pictures.len() > frost_gfx::graph::PICTURES {
-                    let problem = format!(
-                        "names {} pictures, but a material reads {} at most (`picture_0` and `picture_1`): a browser with WebGL 2 has sixteen picture slots, and the engine's own lighting takes fourteen. Pack more into one picture's red, green, blue and alpha.",
-                        pictures.len(),
-                        frost_gfx::graph::PICTURES
-                    );
-                    return Err(bad(format!("{path}.pictures"), problem, item));
-                }
+                let pictures = self.own_pictures(material, &path, "a material")?;
                 let name = name.get_ref().to_string();
                 let material = MaterialSpec { name, vertex, fragment, light, pictures };
                 if material.stages().into_iter().all(Option::is_none) {
@@ -242,7 +230,8 @@ impl Reader<'_> {
                     }
                 };
                 let stage = Stage { file, wgsl: String::new() };
-                graph.effects.push(EffectSpec { name: name.get_ref().to_string(), reads, stage });
+                let pictures = self.own_pictures(effect, &path, "an effect")?;
+                graph.effects.push(EffectSpec { name: name.get_ref().to_string(), reads, stage, pictures });
                 effect_lines.push((path, self.line(item.span().start)));
             }
         }
@@ -500,6 +489,93 @@ impl Reader<'_> {
         Ok(Some((y, materials, size)))
     }
 
+    /// `[render] taa = { strength }`: temporal anti-aliasing (`frost_gfx::steady`), how much
+    /// of what was kept stays from 0 to 1 (1 when left out). Only a 3D game's, whose graph
+    /// draws meshes.
+    pub(super) fn taa_of(
+        &self,
+        item: Item<'_, '_>,
+        space: frost_core::Space,
+        graph: &Graph,
+    ) -> Result<Option<f32>, ProjectError> {
+        let Some(item) = self.table("render", item).ok().and_then(|table| find(table, "taa")) else {
+            return Ok(None);
+        };
+        let bad = |path: &str, problem: String, item: Item<'_, '_>| ProjectError::BadValue {
+            path: path.to_owned(),
+            problem,
+            line: self.line(item.span().start),
+        };
+        let taa = self.table("render.taa", item)?;
+        self.only(taa, "render.taa.", &super::keys::names(super::keys::TAA))?;
+        let strength = find(taa, "strength").map_or(Ok(1.0), |at| self.number("render.taa.strength", at))?;
+        if !(0.0..=1.0).contains(&strength) {
+            let problem =
+                format!("is {strength}, but it is how much of the frames before stays, from 0 (none) to 1.");
+            return Err(bad("render.taa.strength", problem, item));
+        }
+        if space == frost_core::Space::Two {
+            let problem = "steadies a 3D game's meshes, and this game is 2D (`space = \"3d\"` makes one 3D)."
+                .to_owned();
+            return Err(bad("render.taa", problem, item));
+        }
+        let explicit = !graph.passes.is_empty();
+        if explicit && !graph.passes.iter().any(|pass| pass.work == Work::Meshes) {
+            let problem = "steadies the passes that draw meshes, and none of this game's `passes` has `draw = \"meshes\"`.".to_owned();
+            return Err(bad("render.taa", problem, item));
+        }
+        if explicit {
+            if let Err(error) = graph.clone().steadied(strength).compile() {
+                let problem = format!("does not run with this game's passes: {error}. It adds the targets `taa_steady`, `taa_scene`, `taa_distance` and `taa_depth` and the passes `taa_seen`, `taa` and `taa_shown`: name the game's own another way.");
+                return Err(bad("render.taa", problem, item));
+            }
+        }
+        Ok(Some(strength))
+    }
+
+    /// `[render] ssr = {}`: screen-space reflections (`frost_gfx`'s `ssr.rs`), traced in what
+    /// `taa` kept, so only beside `[render] taa`.
+    #[cfg(feature = "mirror")]
+    pub(super) fn ssr_of(&self, item: Item<'_, '_>, taa: Option<f32>) -> Result<bool, ProjectError> {
+        let Some(item) = self.table("render", item).ok().and_then(|table| find(table, "ssr")) else {
+            return Ok(false);
+        };
+        let ssr = self.table("render.ssr", item)?;
+        self.only(ssr, "render.ssr.", &super::keys::names(super::keys::SSR))?;
+        if taa.is_none() {
+            return Err(ProjectError::BadValue {
+                path: "render.ssr".to_owned(),
+                problem: "traces reflections in the picture temporal anti-aliasing keeps, and this game has none (`taa = {}` beside it gives it one).".to_owned(),
+                line: self.line(item.span().start),
+            });
+        }
+        Ok(true)
+    }
+
+    /// A material's or an effect's own `pictures` in its table at `path`, at most two: what
+    /// its functions read as `picture_0` and `picture_1`. `what` is what it is, as said.
+    fn own_pictures(
+        &self,
+        table: super::Table<'_, '_>,
+        path: &str,
+        what: &str,
+    ) -> Result<Vec<String>, ProjectError> {
+        let Some(item) = find(table, "pictures") else { return Ok(Vec::new()) };
+        let pictures = self.strings(&format!("{path}.pictures"), item)?;
+        if pictures.len() <= frost_gfx::graph::PICTURES {
+            return Ok(pictures);
+        }
+        Err(ProjectError::BadValue {
+            path: format!("{path}.pictures"),
+            problem: format!(
+                "names {} pictures, but {what} reads {} at most (`picture_0` and `picture_1`): a browser with WebGL 2 has sixteen picture slots, and the engine's own lighting takes fourteen. Pack more into one picture's red, green, blue and alpha.",
+                pictures.len(),
+                frost_gfx::graph::PICTURES
+            ),
+            line: self.line(item.span().start),
+        })
+    }
+
     /// A target's size: "frame", "frame/N" for the frame's size divided by N (2 to 16),
     /// or a whole number of pixels each way.
     fn size(&self, path: &str, item: Item<'_, '_>) -> Result<Size, ProjectError> {
@@ -609,6 +685,48 @@ passes = [
         );
     }
 
+    #[cfg(feature = "mirror")]
+    #[test]
+    fn screen_space_reflections_need_temporal_anti_aliasing() {
+        let game = |render: &str| format!("scene = \"a\"\nspace = \"3d\"\n[render]\n{render}\n");
+        let ssr = |render: &str| parse(&game(render)).unwrap().unwrap().render.is_some_and(|g| g.raster.ssr);
+        assert!(ssr("taa = {}\nssr = {}"));
+        assert!(!ssr("taa = {}"), "not asked, not there");
+        let refused = |render: &str| parse(&game(render)).unwrap_err().to_string();
+        assert!(
+            refused("ssr = {}").contains("`render.ssr` traces reflections in the picture"),
+            "{}",
+            refused("ssr = {}")
+        );
+        assert!(refused("taa = {}\nssr = { steps = 8 }").contains("render.ssr.steps"));
+    }
+
+    #[test]
+    fn temporal_anti_aliasing_is_a_strength_for_a_game_that_draws_meshes() {
+        let game = |render: &str| format!("scene = \"a\"\nspace = \"3d\"\n[render]\n{render}\n");
+        let read = |render: &str| parse(&game(render)).unwrap().unwrap();
+        assert_eq!(read("taa = {}").taa, Some(1.0), "as steady as it gets");
+        assert_eq!(read("taa = { strength = 0.5 }").taa, Some(0.5));
+        assert_eq!(read("ao = {}").taa, None, "not asked, not there");
+        let passes = "targets = { hdr = { format = \"rgba16f\" }, depth = { format = \"depth\" } }\npasses = [{ name = \"world\", draw = \"meshes\", into = \"hdr\", depth = \"depth\" }, { name = \"tone\", effect = \"aces\", read = [\"hdr\"] }]";
+        assert_eq!(read(&format!("taa = {{}}\n{passes}")).taa, Some(1.0), "with a game's own passes too");
+        let refused = |render: &str| parse(&game(render)).unwrap_err().to_string();
+        for (render, said) in [
+            ("taa = { strength = 1.5 }", "`render.taa.strength` is 1.5, but it is how much"),
+            ("taa = { places = 8 }", "render.taa.places"),
+            ("taa = 1", "render.taa"),
+            ("taa = {}\npasses = [{ name = \"ui\", draw = \"layers\" }]", "none of this game's `passes` has"),
+            (
+                &format!("taa = {{}}\n{}", passes.replace("hdr = {", "taa_steady = {}, hdr = {")),
+                "`render.taa` does not run",
+            ),
+        ] {
+            assert!(refused(render).contains(said), "{render}: {}", refused(render));
+        }
+        let flat = parse("scene = \"a\"\n[render]\ntaa = {}\n").unwrap_err().to_string();
+        assert!(flat.contains("`render.taa` steadies a 3D game's meshes, and this game is 2D"), "{flat}");
+    }
+
     #[test]
     fn an_outline_pass_rings_a_range_of_layers_with_the_author_s_colours_and_widths() {
         let text = "scene = \"a\"\n[render]\npasses = [\n{ name = \"floor\", draw = \"layers\", to = 9 },\n{ name = \"rings\", draw = \"outline\", from = 10, to = 19 },\n{ name = \"world\", draw = \"layers\", from = 10 },\n]\n";
@@ -697,6 +815,19 @@ passes = [
         assert!(clash.contains("render.effects.blur") && clash.contains("line 3"), "{clash}");
         let none = parse(&text.replace("{ file = \"lines.wgsl\" }", "{}")).unwrap_err().to_string();
         assert!(none.contains("`render.effects.lines` has no `file`"), "{none}");
+        // Its own pictures, two at most, as a material's.
+        let lut =
+            text.replace("{ file = \"lines.wgsl\" }", "{ file = \"lines.wgsl\", pictures = [\"lut.png\"] }");
+        let graph = parse(&lut).unwrap().unwrap().render.unwrap();
+        assert_eq!(graph.effects[0].pictures, ["lut.png"]);
+        assert!(graph.effects[1].pictures.is_empty());
+        let three = parse(&lut.replace("[\"lut.png\"]", "[\"a.png\", \"b.png\", \"c.png\"]"))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            three.contains("render.effects.lines.pictures") && three.contains("an effect reads 2 at most"),
+            "{three}"
+        );
     }
 
     #[test]
@@ -705,7 +836,7 @@ passes = [
             format!("scene = \"a\"\n[render]\ntargets = {{ scene = {{}} }}\npasses = [\n{passes}\n]\n")
         };
         let cases = [
-            (with("{ name = \"a\", draw = \"layers\", into = \"scene\" },\n{ name = \"b\", effect = \"sparkle\", read = [\"scene\"] },"), "E0408 line 6: `render.passes[1]` does not run: pass `b` runs `sparkle`, which is not an effect: copy, bright, blur, add, panini, aces, ao, ao_blur, resample, glass_down, glass_up."),
+            (with("{ name = \"a\", draw = \"layers\", into = \"scene\" },\n{ name = \"b\", effect = \"sparkle\", read = [\"scene\"] },"), "E0408 line 6: `render.passes[1]` does not run: pass `b` runs `sparkle`, which is not an effect: copy, bright, blur, add, panini, aces, ao, ao_blur, resample, glass_down, glass_up, taa."),
             (with("{ name = \"a\", effect = \"copy\", read = [\"scene\"] },"), "E0408 line 5: `render.passes[0]` does not run: pass `a` reads `scene`, which no pass before it writes."),
             (with("{ name = \"a\", draw = \"layers\", into = \"scene\" },"), "E0408 line 2: `render` does not run: no pass writes `frame`, so nothing would be seen."),
             (with("{ name = \"scene\", draw = \"layers\" },"), "E0408 line 5: `render.passes[0]` does not run: `scene` is named twice"),

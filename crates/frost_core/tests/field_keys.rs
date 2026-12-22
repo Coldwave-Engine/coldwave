@@ -23,7 +23,7 @@ fn every_number_kind_reads_through_a_key_and_stale_entities_do_not() {
         assert_eq!(world.clone().number_at_key(thing, key), Some(expected));
     }
     let key = world.field_key(part, "a").unwrap();
-    world.column_f32_mut(part, "a").unwrap()[0] = 9.0;
+    world.column_f32_mut(part, "a").unwrap().set(0, 9.0);
     assert_eq!(world.number_at_key(thing, key), Some(9.0));
     assert_eq!(world.number_at_key(thing, world.field_key(part, "text").unwrap()), None);
     assert_eq!(world.number_at_key(thing, u32::MAX), None);

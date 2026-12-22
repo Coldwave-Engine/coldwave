@@ -1,0 +1,47 @@
+# The world: ground, a sign post and the hero, seen through a camera at twice the size.
+
+[camera]
+Transform = { x = 80, y = 40 }
+Camera = { zoom = 2 }
+
+[ground]
+Transform = { x = 160, y = 10 }
+Rect = { w = 640, h = 20, color = 0x3a4252 }
+
+[post]
+Transform = { x = 120, y = 30 }
+Rect = { w = 4, h = 20, color = 0xa08050 }
+
+[hero]
+Transform = { x = 80, y = 28 }
+Rect = { w = 8, h = 16, color = 0xf2364b, layer = 1 }
+
+# The interface: each node's bottom edge a few units over where the camera shows its thing.
+
+[name]
+Transform = {}
+Screen = {}
+Node = { w = 40, h = 10 }
+Anchor = { to = "hero", y = 0, dy = 20 }
+Text = { text = "HERO", color = 0xffffff, layer = 9 }
+
+[health]
+Transform = {}
+Screen = {}
+Node = { w = 30, h = 4 }
+Anchor = { to = "hero", y = 0, dy = 34 }
+Rect = { color = 0x5ad25a, layer = 9 }
+
+[prompt]
+Transform = {}
+Screen = {}
+Node = { w = 44, h = 12 }
+Anchor = { to = "post", y = 0, dy = 24 }
+Rect = { color = 0x202838, layer = 9 }
+
+[prompt_words]
+Transform = {}
+Screen = {}
+Node = { parent = "prompt" }
+Anchor = {}
+Text = { text = "READ", color = 0xd9b98a, layer = 10 }

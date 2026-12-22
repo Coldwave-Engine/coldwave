@@ -139,7 +139,11 @@ fn plan(world: &World, run: &mut Run<'_>, named: bool) -> Option<()> {
             run.made.push(Made::Part(component));
             let schema = world.schema(component);
             let Lit::Table(from, to) = part.value else { return None };
-            for field in &run.fields[from as usize..to as usize] {
+            // A preset is written first, so what is written beside it changes it.
+            let fields = &run.fields[from as usize..to as usize];
+            let preset = schema.preset_field().map(|at| schema.fields()[at].name.as_str());
+            let given = fields.iter().filter(|field| Some(field.key) == preset);
+            for field in given.chain(fields.iter().filter(|field| Some(field.key) != preset)) {
                 run.made.push(match load::wanted_by(schema, field.key, field.value)? {
                     Wanted::Set(value) => Made::Set(field.line, field.key, value),
                     Wanted::Turn => {

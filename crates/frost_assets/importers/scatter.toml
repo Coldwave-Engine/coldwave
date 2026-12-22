@@ -1,0 +1,8 @@
+# Scatters. A .scatter.toml file names a ground (beside it) and a table of kinds, each a
+# model with its density and rules; the cook places every kind over the ground cell by
+# cell from a seeded hash, drops what its rules refuse and keeps the rest (VSCT), the same
+# bytes on every machine and for every profile.
+name = "scatter"
+# Raised by hand whenever the cooked bytes of any source would change.
+version = 1
+extensions = ["scatter.toml"]

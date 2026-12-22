@@ -1,0 +1,53 @@
+# Two figures of the same bones: a body, an arm turned about its shoulder and a forearm
+# turned about its elbow, each drawn by a bar that hangs from its bone. y is up.
+
+[hero]
+Transform = { x = 48, y = 20 }
+Rect = { w = 16, h = 32, color = 0x5a8fd8 }
+Clip = {}
+Acts = { name = "hero" }
+
+["hero/arm"]
+Parent = { of = "hero" }
+Transform = { x = 8, y = 12 }
+Rotation = {}
+
+["hero/arm_bar"]
+Parent = { of = "hero/arm" }
+Transform = { x = 8 }
+Rect = { w = 16, h = 4, color = 0xe8c070 }
+
+["hero/forearm"]
+Parent = { of = "hero/arm" }
+Transform = { x = 16 }
+Rotation = {}
+
+["hero/forearm_bar"]
+Parent = { of = "hero/forearm" }
+Transform = { x = 6 }
+Rect = { w = 12, h = 4, color = 0xf0d890 }
+
+[goblin]
+Transform = { x = 112, y = 16 }
+Rect = { w = 12, h = 24, color = 0x6cb070 }
+Clip = { name = "wave", speed = 0.5 }
+
+["goblin/arm"]
+Parent = { of = "goblin" }
+Transform = { x = 6, y = 8 }
+Rotation = {}
+
+["goblin/arm_bar"]
+Parent = { of = "goblin/arm" }
+Transform = { x = 6 }
+Rect = { w = 12, h = 4, color = 0xc07050 }
+
+["goblin/forearm"]
+Parent = { of = "goblin/arm" }
+Transform = { x = 12 }
+Rotation = {}
+
+["goblin/forearm_bar"]
+Parent = { of = "goblin/forearm" }
+Transform = { x = 5 }
+Rect = { w = 10, h = 4, color = 0xe09070 }

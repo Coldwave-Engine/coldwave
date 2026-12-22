@@ -1,0 +1,42 @@
+//! The frame graph's materials and the game's own effects as the renderer knows them: the
+//! materials' names, which `Mesh.material` and `Material.of` name, and the pictures of
+//! their own each reads, which the frame's table gives the device by number.
+
+use frost_gfx::View3;
+
+impl crate::Renderer {
+    /// The frame graph's materials, in its order: their names, which `Mesh.material` and
+    /// `Material.of` name, and the pictures of their own they read; and those its own
+    /// `effects` read.
+    pub fn set_materials(
+        &mut self,
+        materials: &[frost_gfx::graph::MaterialSpec],
+        effects: &[frost_gfx::graph::EffectSpec],
+    ) {
+        use frost_gfx::graph::MATERIALS;
+        self.lods.cache = crate::lods::cache::Cache::default();
+        self.materials = materials.iter().map(|material| material.name.clone()).collect();
+        let mut rows: Vec<Vec<String>> = materials.iter().map(|material| material.pictures.clone()).collect();
+        rows.resize(MATERIALS, Vec::new());
+        rows.extend(effects.iter().map(|effect| effect.pictures.clone()));
+        self.own_names = rows;
+    }
+
+    /// Each material's and effect's own pictures as the frame's pictures' numbers (one more
+    /// than their place; 0 for none, or one not loaded).
+    pub(super) fn own_pictures(&self) -> [[u32; frost_gfx::graph::PICTURES]; frost_gfx::graph::OWNERS] {
+        let mut out = [[0; frost_gfx::graph::PICTURES]; frost_gfx::graph::OWNERS];
+        for (at, names) in self.own_names.iter().enumerate().take(out.len()) {
+            for (slot, name) in names.iter().enumerate().take(frost_gfx::graph::PICTURES) {
+                out[at][slot] = self.named.get(name).map_or(0, |picture| picture + 1);
+            }
+        }
+        out
+    }
+
+    /// The view of a game that draws no meshes: what its materials read on its sprites,
+    /// the step's clock and their own pictures (`sprites.rs`).
+    pub(super) fn flat_view(&self) -> View3 {
+        View3 { clock: self.clock, pictures: self.own_pictures(), ..View3::default() }
+    }
+}

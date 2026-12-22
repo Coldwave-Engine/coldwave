@@ -31,6 +31,7 @@ fn run() -> Clip {
         end: String::new(),
         frames: Vec::new(),
         order: Order::Forward,
+        keys: Vec::new(),
     }
 }
 
@@ -299,7 +300,7 @@ fn a_tween_of_what_is_not_a_number_or_by_an_easing_that_is_not_one_stops_the_ste
     let bad = tween(&mut world, door, "label", 1.0, 1.0);
     assert_eq!(
         animator.step(&mut world, DT).unwrap_err().to_string(),
-        "E1003: a tween changes `Place.label`, which is not a number. A tween changes a field that holds a number or a whole number."
+        "E1003: a tween changes `Place.label`, which is not a number. A tween, and a clip's key, changes a field that holds a number or a whole number; a clip's keys of text, a text field."
     );
     world.set(bad, kind, "field", Value::Str("y".into())).unwrap();
     assert!(matches!(animator.step(&mut world, DT), Err(AnimError::NoField { .. })));
@@ -442,4 +443,243 @@ fn a_timer_rings_on_time_and_again_when_it_loops() {
     assert!(!world.is_alive(once), "and goes");
     assert_eq!(ticks, 4, "a looped timer rings each quarter second");
     assert!(world.is_alive(looped));
+}
+
+#[test]
+fn a_clip_of_keys_moves_the_bones_of_the_thing_that_plays_it_by_their_names() {
+    let (mut world, _) = world();
+    let rotation = world.declare(Schema::new("Rotation").field("angle", Value::F32(0.0))).unwrap();
+    let keys = |bone: &str| frost_anim::Keys {
+        bone: bone.into(),
+        component: "Rotation".into(),
+        field: "angle".into(),
+        keys: vec![(0.0, Value::F32(0.0)), (1.0, Value::F32(60.0))],
+    };
+    // One frame as long as its keys, as the project reader makes it.
+    let wave = Clip { name: "wave".into(), count: 1, fps: 1.0, keys: vec![keys("arm")], ..run() };
+    let lost = Clip { name: "lost".into(), keys: vec![keys("leg")], ..wave.clone() };
+    let mut animator = Animator::new(&mut world, vec![wave, lost]).unwrap();
+    let clip = world.component("Clip").unwrap();
+    let (hero, goblin) = (with(&mut world, &[clip]), with(&mut world, &[clip]));
+    world.name(hero, "hero").unwrap();
+    world.name(goblin, "goblin").unwrap();
+    // The hero's own arm, by its name and a slash; the goblin's, the thing called `arm`.
+    let (own, plain) = (with(&mut world, &[rotation]), with(&mut world, &[rotation]));
+    world.name(own, "hero/arm").unwrap();
+    world.name(plain, "arm").unwrap();
+    for thing in [hero, goblin] {
+        world.set(thing, clip, "name", Value::Str("wave".into())).unwrap();
+    }
+    animator.check(&world).unwrap();
+    for _ in 0..30 {
+        animator.step(&mut world, DT).unwrap();
+    }
+    assert!((number(&world, own, rotation, "angle") - 30.0).abs() < 1e-3, "half way, half the angle");
+    assert_eq!(number(&world, own, rotation, "angle"), number(&world, plain, rotation, "angle"));
+    // A bone no thing is: said as the game loads, with what to name it.
+    world.set(hero, clip, "name", Value::Str("lost".into())).unwrap();
+    let said = animator.check(&world).unwrap_err();
+    assert_eq!(said.code(), "E1005");
+    assert!(said.to_string().contains("`hero/leg`"), "{said}");
+}
+
+/// A clip of keys ends on its last key, however its length is written, and one a moment long,
+/// or one sped past sense, goes round without standing the step still.
+#[test]
+fn a_clip_of_keys_ends_on_its_last_key_and_a_round_of_a_moment_goes_round() {
+    let (mut world, sprite) = world();
+    let track = |keys: Vec<(f32, Value)>| frost_anim::Keys {
+        bone: "hand".into(),
+        component: "Sprite".into(),
+        field: "frame".into(),
+        keys,
+    };
+    let text = |text: &str| Value::Str(text.into());
+    // As the project reader makes them: one frame, its rate one over the last key's time.
+    let keyed = |name: &str, last: f32, looped: bool| Clip {
+        name: name.into(),
+        count: 1,
+        fps: 1.0 / last,
+        looped,
+        events: Vec::new(),
+        keys: vec![track(vec![(0.0, text("open")), (last, text("fist"))])],
+        ..run()
+    };
+    let clips = vec![keyed("grab", 0.03, false), keyed("blink", 1e-10, true)];
+    assert_eq!(clips[0].seconds(), 0.03, "its last key, not one over its rate");
+    let mut animator = Animator::new(&mut world, clips).unwrap();
+    let clip = world.component("Clip").unwrap();
+    let hero = with(&mut world, &[clip]);
+    world.name(hero, "hero").unwrap();
+    world.set(hero, clip, "name", Value::Str("grab".into())).unwrap();
+    let hand = with(&mut world, &[sprite]);
+    world.name(hand, "hero/hand").unwrap();
+    animator.check(&world).unwrap();
+    for _ in 0..3 {
+        animator.step(&mut world, DT).unwrap();
+    }
+    assert_eq!(world.get(hand, sprite, "frame").unwrap(), text("fist"), "the last key is reached");
+    world.set(hero, clip, "name", Value::Str("blink".into())).unwrap();
+    for _ in 0..3 {
+        animator.step(&mut world, DT).unwrap();
+    }
+    world.set(hero, clip, "speed", Value::F32(1e30)).unwrap();
+    animator.step(&mut world, DT).unwrap();
+    let time = number(&world, hero, clip, "time");
+    assert!(time.is_finite() && time < 3e-10, "kept within its rounds: {time}");
+}
+
+/// A looped clip started many rounds in (a script giving each its own `time`, as a row of
+/// creatures out of step) is taken back a round at a time, as it always was: a recording of
+/// it replays to the same times.
+#[test]
+fn a_looped_clip_started_many_rounds_in_is_taken_back_a_round_at_a_time() {
+    let (mut world, sprite) = world();
+    let mut animator = Animator::new(&mut world, vec![Clip { fps: 9.0, ..run() }]).unwrap();
+    let clip = world.component("Clip").unwrap();
+    let walker = with(&mut world, &[clip, sprite]);
+    world.set(walker, clip, "name", Value::Str("run".into())).unwrap();
+    world.set(walker, clip, "time", Value::F32(31.37)).unwrap();
+    animator.check(&world).unwrap();
+    animator.step(&mut world, DT).unwrap();
+    let (length, mut time) = (4.0f32 / 9.0, 31.37f32 + DT);
+    while time >= 2.0 * length {
+        time -= length;
+    }
+    assert_eq!(number(&world, walker, clip, "time").to_bits(), time.to_bits());
+}
+
+/// A slot: a thing of the skeleton whose picture and draw order a clip swaps. Keys of a text
+/// and of a whole number hold each key's value until the next, with no line between.
+#[test]
+fn a_clip_s_keys_of_text_and_whole_numbers_hold_each_key_until_the_next() {
+    let (mut world, sprite) = world();
+    let order = world.declare(Schema::new("Order").field("at", Value::I32(0))).unwrap();
+    let track = |field: &str, keys: Vec<(f32, Value)>| frost_anim::Keys {
+        bone: "hand".into(),
+        component: if field == "at" { "Order" } else { "Sprite" }.into(),
+        field: field.into(),
+        keys,
+    };
+    let text = |text: &str| Value::Str(text.into());
+    let grab = Clip {
+        name: "grab".into(),
+        count: 1,
+        fps: 1.0,
+        keys: vec![
+            track("frame", vec![(0.0, text("open")), (0.5, text("fist"))]),
+            track("at", vec![(0.0, Value::F32(-1.0)), (0.5, Value::F32(2.0)), (1.0, Value::F32(2.0))]),
+        ],
+        ..run()
+    };
+    let wrong = Clip {
+        name: "wrong".into(),
+        keys: vec![track("at", vec![(0.0, text("a")), (1.0, text("b"))])],
+        ..run()
+    };
+    let mut animator = Animator::new(&mut world, vec![grab, wrong]).unwrap();
+    let clip = world.component("Clip").unwrap();
+    let hero = with(&mut world, &[clip]);
+    world.name(hero, "hero").unwrap();
+    world.set(hero, clip, "name", Value::Str("grab".into())).unwrap();
+    let hand = with(&mut world, &[sprite, order]);
+    world.name(hand, "hero/hand").unwrap();
+    animator.check(&world).unwrap();
+    let seen =
+        |world: &World| (world.get(hand, sprite, "frame").unwrap(), world.get(hand, order, "at").unwrap());
+    for _ in 0..20 {
+        animator.step(&mut world, DT).unwrap();
+    }
+    assert_eq!(seen(&world), (text("open"), Value::I32(-1)), "held, not a line, before the second key");
+    for _ in 0..20 {
+        animator.step(&mut world, DT).unwrap();
+    }
+    assert_eq!(seen(&world), (text("fist"), Value::I32(2)));
+    // Keys of text for a field of numbers: said as the game loads.
+    world.set(hero, clip, "name", Value::Str("wrong".into())).unwrap();
+    let said = animator.check(&world).unwrap_err();
+    assert!(said.to_string().contains("not a text"), "{said}");
+}
+
+/// Two-bone IK: a hand at the end of two bones lands on its target, the elbow bent the way
+/// asked; half a weight goes half way from the clips' pose.
+#[test]
+fn a_reach_turns_two_bones_so_the_end_of_the_arm_lands_on_its_target() {
+    let (mut world, _) = world();
+    let transform = world
+        .declare(Schema::new("Transform").field("x", Value::F32(0.0)).field("y", Value::F32(0.0)))
+        .unwrap();
+    let rotation = world.declare(Schema::new("Rotation").field("angle", Value::F32(0.0))).unwrap();
+    let parent = world.declare(frost_core::parent_schema()).unwrap();
+    let mut animator = Animator::new(&mut world, Vec::new()).unwrap();
+    let reach = world.component("Reach").unwrap();
+    let thing = |world: &mut World, name: &str, under: Option<&str>, x: f32| {
+        let e = world.spawn();
+        world.name(e, name).unwrap();
+        world.insert(e, transform).unwrap();
+        world.set(e, transform, "x", Value::F32(x)).unwrap();
+        if let Some(of) = under {
+            world.insert(e, parent).unwrap();
+            world.set(e, parent, "of", Value::Str(of.into())).unwrap();
+            world.insert(e, rotation).unwrap();
+        }
+        e
+    };
+    thing(&mut world, "hero", None, 10.0);
+    let upper = thing(&mut world, "hero/upper", Some("hero"), 0.0);
+    let lower = thing(&mut world, "hero/lower", Some("hero/upper"), 3.0);
+    let hand = thing(&mut world, "hero/hand", Some("hero/lower"), 4.0);
+    assert!(world.remove(hand, rotation));
+    let ball = thing(&mut world, "ball", None, 15.0);
+    world.set(ball, transform, "y", Value::F32(0.0)).unwrap();
+    world.insert(hand, reach).unwrap();
+    world.set(hand, reach, "target", Value::Str("ball".into())).unwrap();
+    animator.check(&world).unwrap();
+    // The ball 5 from the shoulder: a 3-4-5 triangle, the elbow bent anticlockwise.
+    animator.step(&mut world, DT).unwrap();
+    let at = world.place(hand).unwrap().at;
+    assert!((at[0] - 15.0).abs() < 1e-4 && at[1].abs() < 1e-4, "{at:?}");
+    assert!(number(&world, lower, rotation, "angle") > 0.0 && number(&world, upper, rotation, "angle") < 0.0);
+    // Bent the other way, the same point.
+    world.set(hand, reach, "bend", Value::F32(-1.0)).unwrap();
+    animator.step(&mut world, DT).unwrap();
+    let at = world.place(hand).unwrap().at;
+    assert!((at[0] - 15.0).abs() < 1e-4 && at[1].abs() < 1e-4, "{at:?}");
+    assert!(number(&world, lower, rotation, "angle") < 0.0);
+    // Out of reach: straight toward it.
+    world.set(ball, transform, "y", Value::F32(40.0)).unwrap();
+    animator.step(&mut world, DT).unwrap();
+    assert!(
+        (number(&world, upper, rotation, "angle") - 82.875).abs() < 0.01,
+        "{}",
+        number(&world, upper, rotation, "angle")
+    );
+    assert!(number(&world, lower, rotation, "angle").abs() < 1e-3);
+    // Half a weight from a straight arm at rest: half the turn.
+    world.set(hand, reach, "weight", Value::F32(0.5)).unwrap();
+    world.set(upper, rotation, "angle", Value::F32(0.0)).unwrap();
+    animator.step(&mut world, DT).unwrap();
+    assert!((number(&world, upper, rotation, "angle") - 41.44).abs() < 0.01);
+    // The upper bone scaled to twice its size: the arm is twice as long, 6 and 8, and the
+    // hand lands on a ball 10 away.
+    let scale =
+        world.declare(Schema::new("Scale").field("x", Value::F32(1.0)).field("y", Value::F32(1.0))).unwrap();
+    world.insert(upper, scale).unwrap();
+    for side in ["x", "y"] {
+        world.set(upper, scale, side, Value::F32(2.0)).unwrap();
+    }
+    world.set(hand, reach, "weight", Value::F32(1.0)).unwrap();
+    world.set(ball, transform, "y", Value::F32(0.0)).unwrap();
+    world.set(ball, transform, "x", Value::F32(20.0)).unwrap();
+    animator.step(&mut world, DT).unwrap();
+    let at = world.place(hand).unwrap().at;
+    assert!(
+        (at[0] - 20.0).abs() < 1e-4 && at[1].abs() < 1e-4,
+        "a scaled arm reaches as far as it is long: {at:?}"
+    );
+    // A target no thing is: said as the game loads.
+    world.set(hand, reach, "target", Value::Str("moon".into())).unwrap();
+    let said = animator.check(&world).unwrap_err();
+    assert_eq!(said.code(), "E1006");
+    assert!(said.to_string().contains("\"moon\""), "{said}");
 }

@@ -393,7 +393,7 @@ mod tests {
     }
 
     fn game_files() -> crate::skills::Files {
-        crate::skills::game_files(&[crate::skills::DEFAULT_AGENT])
+        crate::skills::game_files(&[crate::skills::DEFAULT_AGENT], &Default::default())
     }
 
     #[test]

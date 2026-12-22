@@ -280,7 +280,13 @@ fn a_light_past_the_strongest_gives_what_it_would_as_one_of_them() {
 fn under_baked_light_the_same_every_way_a_white_surface_gives_that_light_back() {
     let light = 0.625f32; // a half float exactly, as the probes keep it
     let probe = frost_gfx::Probe { sh: [[light, 0.0, 0.0, 0.0]; 3], sky: [1.0; 8], open: true };
-    let grid = frost_gfx::Grid { origin: [-2.0; 3], spacing: 1.0, counts: [5; 3], probes: vec![probe; 125] };
+    let grid = frost_gfx::Grid {
+        origin: [-2.0; 3],
+        spacing: 1.0,
+        counts: [5; 3],
+        probes: vec![probe; 125],
+        moments: Vec::new(),
+    };
     let baked = frost_gfx::Baked::new(vec![grid]).map(std::sync::Arc::new);
     let view = View3 { eye: [0.0, 0.0, 3.0], baked, ..View3::default() };
     for (normal, at) in
@@ -309,4 +315,49 @@ fn under_baked_light_the_same_every_way_a_white_surface_gives_that_light_back() 
 
 fn light_of(view: &View3, p: &LitPoint) -> [f32; 3] {
     light(view, p, 1.0).0.sum()
+}
+
+/// A Sky's ground fog: none at all without one (to the bit), none nearer than its start,
+/// thicker low than high, and the closed form is the ray's integral of a fog thinning by e
+/// each `height` up (summed here in ten thousand small steps).
+#[test]
+fn ground_fog_is_the_integral_of_an_exponential_air_and_none_without_one() {
+    use frost_gfx::lit::{ground_fog, hazed_pixel, Terms};
+    let sky = SkyView { horizon: [0.4; 3], ..SkyView::default() };
+    let clear = View3 { sky: Some(sky), eye: [0.0, 2.0, 0.0], ..View3::default() };
+    let foggy = View3 { ground_fog: Some([0.05, 4.0, 10.0]), ..clear.clone() };
+    let terms = Terms { ambient: [0.25; 3], ..Terms::default() };
+    for off in [[0.0, -1.0, 30.0], [3.0, 0.0, -80.0], [0.0, 40.0, 50.0]] {
+        assert_eq!(ground_fog(&clear, off).to_bits(), 1.0_f32.to_bits());
+        let at = [off[0], off[1] + 2.0, off[2]];
+        assert_eq!(hazed_pixel(&clear, &terms, at), terms.pixel());
+    }
+    assert_eq!(ground_fog(&foggy, [0.0, -1.0, 9.0]), 1.0, "nearer than its start");
+    let no_sky = View3 { sky: None, ..foggy.clone() };
+    assert_eq!(ground_fog(&no_sky, [0.0, -1.0, 90.0]), 1.0, "only with a sky");
+    for off in [[0.0, -1.5, 60.0], [0.0, 0.0, 200.0], [20.0, 30.0, 90.0], [0.0, 6.0, 0.5]] {
+        let far = off.iter().map(|n| f64::from(*n) * f64::from(*n)).sum::<f64>().sqrt();
+        let (start, steps) = (10.0_f64, 10_000);
+        let mut depth = 0.0;
+        if far > start {
+            let step = (far - start) / f64::from(steps);
+            for i in 0..steps {
+                let t = start + (f64::from(i) + 0.5) * step;
+                let y = 2.0 + f64::from(off[1]) / far * t;
+                depth += 0.05 * (-y / 4.0).exp() * step;
+            }
+        }
+        let through = f64::from(ground_fog(&foggy, off));
+        assert!((through - (-depth).exp()).abs() < 1e-4, "{off:?}: {through} against {}", (-depth).exp());
+    }
+    // Seen from high up, straight down: the air from 85 m to the ground, e^-1 at a fog of
+    // 1 thinning by e a metre, however little of it is near the eye.
+    let above = View3 { eye: [0.0, 85.0, 0.0], ground_fog: Some([1.0, 1.0, 0.0]), ..clear.clone() };
+    let down = ground_fog(&above, [0.0, -85.0, 0.0]);
+    assert!((down - (-1.0f32).exp()).abs() < 1e-3, "{down}");
+    let low = ground_fog(&foggy, [0.0, -1.9, 120.0]);
+    let high = ground_fog(&foggy, [0.0, 30.0, 120.0]);
+    assert!(low < 0.2 && high > low + 0.3, "low {low}, high {high}");
+    let pixel = hazed_pixel(&foggy, &terms, [0.0, 0.1, 120.0]);
+    assert!(pixel.iter().all(|&c| c.abs_diff(102) <= 6), "deep in it the pixel is the horizon's: {pixel:?}");
 }

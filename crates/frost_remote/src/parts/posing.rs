@@ -224,7 +224,23 @@ impl super::Painter {
             for rigged in &mut self.rigged {
                 // The one owner while a game loads; a rig that is shared already is copied.
                 let Some(rig) = rigged.rig.as_mut().map(std::sync::Arc::make_mut) else { continue };
-                let Some(clip) = rig.clips.iter_mut().find(|clip| clip.name == said.clip) else { continue };
+                let Some(at) = rig.clips.iter().position(|clip| clip.name == said.clip) else { continue };
+                // Root motion is taken out first, so a clip that walks off goes round in place.
+                if !said.root.is_empty() {
+                    let mut named = rig.nodes.iter().enumerate().filter(|(_, node)| node.name == said.root);
+                    let Some((node, _)) = named.next().filter(|_| named.next().is_none()) else {
+                        return Err(crate::error::RemoteError::Material {
+                            code: "E0574",
+                            path: project.to_owned(),
+                            reason: format!(
+                                "`[poses] {}` takes its root motion from `{}`, which {} has not once: name one of its joints, as `root = \"Hips\"`",
+                                said.clip, said.root, rigged.name
+                            ),
+                        });
+                    };
+                    rig.take_travel(at, node);
+                }
+                let clip = &mut rig.clips[at];
                 match (said.looped, clip.loops) {
                     // Made to go round with no tick where it starts again (`Clip::go_round`).
                     (true, false) => clip.go_round(),
@@ -387,7 +403,8 @@ impl super::Painter {
             let _ = self.drawing.ready(gfx);
         }
         // Likewise a speck that fades before a surface (`Emitter.depth_fade`) in a game whose
-        // scenes and scripts did not name it: the graph that draws how far ahead each is.
+        // scenes and scripts did not name it, or one that lies on the ground (`face`, which
+        // only this finds): the graph that draws how far ahead each is.
         #[cfg(feature = "3d")]
         if !self.drawing.outlined && fades(world) {
             let _late = frost_profile::span("pipeline.late");
@@ -401,19 +418,21 @@ impl super::Painter {
         {
             self.can_draw.many |= !self.can_draw.many && self.renderer.can_light_more(world);
         }
+        self.can_draw.grass |= !self.can_draw.grass && self.renderer.has_grass(world);
         self.warm_variants(gfx);
         self.pose_joints(world);
     }
 
     /// Has the device make the variants of the lit pipelines the game can draw with (its
     /// warm list, `frost_gfx`'s `run/warm.rs`): posed for a rigged model, through a door for
-    /// levels of detail or a far cut, and what its scenes and scripts name ([`super::graph::drawn_with`]).
+    /// levels of detail or a far cut, a painted ground's, and what its scenes and scripts name ([`super::graph::drawn_with`]).
     /// Before the first picture, so none is made while it plays; again before each, which
     /// makes only those of pipelines made since.
     pub(crate) fn warm_variants(&mut self, gfx: &mut frost_gfx::Gfx) {
         let models = frost_gfx::Warm {
             posed: !self.rigged.is_empty(),
-            doors: self.renderer.has_lods(),
+            doors: self.renderer.has_doors(),
+            painted: self.renderer.has_painted_ground(),
             ..Default::default()
         };
         gfx.warm(self.can_draw.or(models));
@@ -515,10 +534,10 @@ impl super::Painter {
                 ((steps + every / 2) / every * every) as u32
             };
             let (mut clip, mut time) =
-                (row.map_or(-1, |r| clip_of(&clips[r])), row.map_or(0.0, |r| times[r]));
-            let blend = row.map_or(1.0, |r| blends[r]);
+                (row.map_or(-1, |r| clip_of(&clips[r])), row.map_or(0.0, |r| times.at(r)));
+            let blend = row.map_or(1.0, |r| blends.at(r));
             let mut from = row.map_or(-1, |r| clip_of(&froms[r]));
-            let from_time = row.map_or(0.0, |r| from_times[r]);
+            let from_time = row.map_or(0.0, |r| from_times.at(r));
             // A pose asked for this picture alone (`frame.capture {pose}`): its clip at its
             // time, with no fade; nothing of the world is read for it, nor written.
             let asked = self.pose_asked.as_ref().filter(|(slot, _, _)| *slot == entity.index());
@@ -668,11 +687,11 @@ impl super::Painter {
 mod memory_tests;
 
 /// The things posed at their own moment exactly, by slot, in order: every thing that holds
-/// another at a joint, every thing a `Bone` or a `Layer` names, and every thing whose pose
+/// another at a joint, every thing a `Bone`, a `Layer` or a `Foot` names, and every thing whose pose
 /// plays or fades from a blend; and all but the first of those alone.
 fn exactly(world: &World, blends: &[frost_core::Blend]) -> (Vec<u32>, Vec<u32>) {
     let mut owned = Vec::new();
-    for part in ["Bone", frost_core::LAYER] {
+    for part in ["Bone", frost_core::LAYER, frost_core::FOOT] {
         if let Some(part) = world.component(part) {
             let names = world.column_str(part, "of").unwrap_or(&[]);
             owned.extend(names.iter().filter_map(|name| world.named(name)).map(|entity| entity.index()));
@@ -827,14 +846,14 @@ fn seen(view: &[f32; 16], placed: &[f32; 16], (min, max): ([f32; 3], [f32; 3])) 
     !outside.iter().any(|out| *out)
 }
 
-/// Whether an emitter or a burst of `world` has specks that fade before a surface.
+/// Whether an emitter or a burst of `world` has specks that fade before a surface or lie on
+/// the ground: both read how far ahead each surface is.
 #[cfg(feature = "3d")]
 fn fades(world: &World) -> bool {
-    [frost_core::EMITTER, frost_core::BURST].iter().any(|name| {
-        world
-            .component(name)
-            .and_then(|part| world.column_f32(part, "depth_fade"))
-            .is_some_and(|fades| fades.iter().any(|fade| *fade > 0.0))
+    [frost_core::EMITTER, frost_core::BURST].iter().filter_map(|name| world.component(name)).any(|part| {
+        let fade =
+            world.column_f32(part, "depth_fade").is_some_and(|fades| fades.iter().any(|fade| fade > 0.0));
+        fade || world.column_str(part, "face").is_some_and(|faces| faces.iter().any(|face| face == "ground"))
     })
 }
 

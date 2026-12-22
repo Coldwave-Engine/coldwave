@@ -12,21 +12,21 @@ pub(super) fn columns(world: &World, components: &[Lending]) -> Vec<Vec<Vec<fros
     use frost_core::Value;
     let column = |component, name: &str, kind: &FieldType| -> Vec<Value> {
         match kind {
-            FieldType::F32 => world
-                .column_f32(component, name)
-                .map_or(Vec::new(), |c| c.iter().map(|x| Value::F32(*x)).collect()),
-            FieldType::F64 => world
-                .column_f64(component, name)
-                .map_or(Vec::new(), |c| c.iter().map(|x| Value::F64(*x)).collect()),
-            FieldType::I32 => world
-                .column_i32(component, name)
-                .map_or(Vec::new(), |c| c.iter().map(|x| Value::I32(*x)).collect()),
-            FieldType::U32 => world
-                .column_u32(component, name)
-                .map_or(Vec::new(), |c| c.iter().map(|x| Value::U32(*x)).collect()),
-            FieldType::Bool => world
-                .column_bool(component, name)
-                .map_or(Vec::new(), |c| c.iter().map(|x| Value::Bool(*x)).collect()),
+            FieldType::F32 => {
+                world.column_f32(component, name).map_or(Vec::new(), |c| c.iter().map(Value::F32).collect())
+            }
+            FieldType::F64 => {
+                world.column_f64(component, name).map_or(Vec::new(), |c| c.iter().map(Value::F64).collect())
+            }
+            FieldType::I32 => {
+                world.column_i32(component, name).map_or(Vec::new(), |c| c.iter().map(Value::I32).collect())
+            }
+            FieldType::U32 => {
+                world.column_u32(component, name).map_or(Vec::new(), |c| c.iter().map(Value::U32).collect())
+            }
+            FieldType::Bool => {
+                world.column_bool(component, name).map_or(Vec::new(), |c| c.iter().map(Value::Bool).collect())
+            }
             FieldType::Str => Vec::new(),
         }
     };

@@ -1,8 +1,10 @@
 //! An object that never leaves its method is its fields (docs/fusion-native.md, "The
 //! optimiser"): `new C(...)` held in a local, and only ever read and written field by
 //! field through that local or another name for it, takes nothing from the step's arena.
-//! Its local becomes a struct of the class's fields, which the emitter keeps in locals of
-//! the function, and every other name for it becomes that one name.
+//! Each of its fields becomes a local of the method, `NAME.FIELD`, and every other name
+//! for it becomes that one name. A field is then a local like any other to what follows:
+//! what the emitter proves of locals (`emit/sure.rs`: an array made `new T[n]` is as long
+//! as `n`, an address is not none) it proves of an object's fields that never left.
 //!
 //! It runs over the trees after folding, when a constructor and the small methods called
 //! on the object are in the method's own trees, and what they do with `this` can be seen.
@@ -27,8 +29,8 @@
 //!   `let` did not run.
 //!
 //! Then the two forms cannot be told apart: a new object's fields are zero and so are the
-//! struct's; a field is one place under every name, and so is the struct's field once
-//! the names are one; and none of the names is ever none, so the checks that leave with
+//! locals as they are named; a field is one place under every name, and so is its local
+//! once the names are one (no `ref` is to a field of it: that use lets it leave); and none of the names is ever none, so the checks that leave with
 //! the object never stopped a step. One thing does differ, and is .NET's way: a step that
 //! made so many of these objects that the arena was full stopped on Fusion's own mark
 //! (.NET has no such stop), and now goes on.
@@ -305,25 +307,22 @@ fn fields<'a>(module: &'a Module, name: &str) -> Option<&'a [(String, Type)]> {
     module.structure(name).map(|one| one.fields.as_slice())
 }
 
-/// The name of the struct of a class's fields: the class's own name stands for an object
-/// wherever the trees have it (`fold::objects`), so the struct has another, which no
-/// class or struct of a script can have.
-fn held(class: &str) -> String {
-    format!("{class}~held")
+/// The local a field of an object under `root` is: a name no local of a script has (the
+/// walk's own have a number after the dot, a field's name starts with none).
+fn local(root: &str, field: &str) -> String {
+    format!("{root}.{field}")
 }
 
-/// A struct called `named` of the fields of `name`, with every field zero, as a new
-/// object's are.
-fn zero(module: &Module, name: &str, named: String) -> Expr {
-    let set = fields(module, name).unwrap_or(&[]).iter().map(|(field, of)| {
-        let value = match of {
-            Type::Scalar(scalar) => Expr::Const(*scalar, 0),
-            Type::Struct(inner) => zero(module, inner, inner.clone()),
-            other => Expr::Null(other.clone()),
-        };
-        (field.clone(), value)
-    });
-    Expr::New(named, set.collect())
+/// A value of this type with every part zero, as a new object's fields are.
+fn zero(module: &Module, of: &Type) -> Expr {
+    match of {
+        Type::Scalar(scalar) => Expr::Const(*scalar, 0),
+        Type::Struct(inner) => {
+            let set = fields(module, inner).unwrap_or(&[]).iter();
+            Expr::New(inner.clone(), set.map(|(field, of)| (field.clone(), zero(module, of))).collect())
+        }
+        other => Expr::Null(other.clone()),
+    }
 }
 
 /// The statements of an expression that gives one of the object's names: a folded method
@@ -340,7 +339,7 @@ fn done(value: Expr) -> Vec<Stmt> {
 
 struct Replaced<'a> {
     module: &'a Module,
-    /// The roots that become structs, with their classes, and every other name of each.
+    /// The roots that become their fields, with their classes, and every other name of each.
     roots: HashMap<String, String>,
     names: HashMap<String, String>,
 }
@@ -361,17 +360,15 @@ impl Rewrite for Replaced<'_> {
                 Some(root) => Expr::Local(root.clone()),
                 None => Expr::Local(name),
             },
-            // The struct is never none.
+            // The fields are never none.
             Expr::NotNull(of) if self.is_root(&of).is_some() => *of,
-            // What a folded method gave was the object: now it is the struct.
-            Expr::Block(first, Some(value), of) => {
-                let of = match self.is_root(&value) {
-                    Some(class) => Some(Type::Struct(held(class))),
-                    None => of,
-                };
-                Expr::Block(self.lets(first), Some(value), of)
-            }
-            Expr::Block(first, None, of) => Expr::Block(self.lets(first), None, of),
+            Expr::Field(of, field) => match &*of {
+                Expr::Local(root) if self.roots.contains_key(root) => Expr::Local(local(root, &field)),
+                _ => Expr::Field(of, field),
+            },
+            // What a folded method gave as the object is only ever given a name, which
+            // `lets` takes away with the value: its statements stay.
+            Expr::Block(first, value, of) => Expr::Block(self.lets(first), value, of),
             Expr::Body(body, of) => Expr::Body(self.lets(body), of),
             other => other,
         }
@@ -379,38 +376,44 @@ impl Rewrite for Replaced<'_> {
 }
 
 impl Replaced<'_> {
-    /// The `let`s of these statements, and of those in them, written again: a root's makes
-    /// the struct, and another name's is gone, what worked it out still done. What is
+    /// The `let`s of these statements, and of those in them, written again: a root's names
+    /// each field's local, zero, and another name's is gone, what worked it out still done. What is
     /// inside an expression has been through this already ([`Rewrite::after`]).
     fn lets(&self, body: Vec<Stmt>) -> Vec<Stmt> {
         let again = |body: Vec<Stmt>| self.lets(body);
         body.into_iter()
-            .map(|stmt| match stmt {
+            .flat_map(|stmt| match stmt {
                 Stmt::Let(line, name, _, Expr::NewObject(_)) if self.roots.contains_key(&name) => {
-                    let class = self.roots[&name].clone();
-                    let value = zero(self.module, &class, held(&class));
                     // Under the author's name when the walk's was put in its place.
-                    let name = self.names.get(&name).cloned().unwrap_or(name);
-                    Stmt::Let(line, name, Type::Struct(held(&class)), value)
+                    let root = self.names.get(&name).unwrap_or(&name);
+                    fields(self.module, &self.roots[&name])
+                        .unwrap_or(&[])
+                        .iter()
+                        .map(|(field, of)| {
+                            Stmt::Let(line, local(root, field), of.clone(), zero(self.module, of))
+                        })
+                        .collect()
                 }
                 Stmt::Let(line, name, _, value) if self.names.contains_key(&name) => {
-                    Stmt::Do(line, Expr::Block(done(value), None, None))
+                    vec![Stmt::Do(line, Expr::Block(done(value), None, None))]
                 }
-                Stmt::If(line, condition, yes, no) => Stmt::If(line, condition, again(yes), again(no)),
-                Stmt::While(line, condition, body) => Stmt::While(line, condition, again(body)),
-                Stmt::For(line, counter, from, to, body) => Stmt::For(line, counter, from, to, again(body)),
+                Stmt::If(line, condition, yes, no) => vec![Stmt::If(line, condition, again(yes), again(no))],
+                Stmt::While(line, condition, body) => vec![Stmt::While(line, condition, again(body))],
+                Stmt::For(line, counter, from, to, body) => {
+                    vec![Stmt::For(line, counter, from, to, again(body))]
+                }
                 Stmt::Loop(line, before, condition, after, body) => {
-                    Stmt::Loop(line, again(before), condition, again(after), again(body))
+                    vec![Stmt::Loop(line, again(before), condition, again(after), again(body))]
                 }
-                Stmt::Each(line, name, of, over, body) => Stmt::Each(line, name, of, over, again(body)),
-                other => other,
+                Stmt::Each(line, name, of, over, body) => vec![Stmt::Each(line, name, of, over, again(body))],
+                other => vec![other],
             })
             .collect()
     }
 }
 
-/// The method's trees with its objects that never leave it as structs, and their classes.
-fn function(module: &Module, function: &Function) -> Option<(Vec<Stmt>, Vec<String>)> {
+/// The method's trees with each of its objects that never leave it as its fields' locals.
+fn function(module: &Module, function: &Function) -> Option<Vec<Stmt>> {
     let mut found = Found::default();
     for param in &function.params {
         let (Param::Value(name, _) | Param::State(name, _) | Param::Columns(name, _)) = param;
@@ -456,9 +459,6 @@ fn function(module: &Module, function: &Function) -> Option<(Vec<Stmt>, Vec<Stri
         .filter(|(_, root)| roots.contains_key(*root))
         .map(|(name, root)| (name.clone(), authors.get(root).unwrap_or(root).clone()))
         .collect();
-    let mut classes: Vec<String> = roots.values().cloned().collect();
-    classes.sort();
-    classes.dedup();
     let mut roots = roots;
     for (root, author) in &authors {
         names.insert(root.clone(), author.clone());
@@ -466,25 +466,16 @@ fn function(module: &Module, function: &Function) -> Option<(Vec<Stmt>, Vec<Stri
     }
     let mut replaced = Replaced { module, names, roots };
     let body = fold::block(&mut replaced, &function.body);
-    Some((replaced.lets(body), classes))
+    Some(replaced.lets(body))
 }
 
-/// Makes every object that never leaves its method a struct of its fields, in every
-/// method of the module, and adds the struct of each class that has such an object.
+/// Makes every object that never leaves its method its fields, each a local, in every
+/// method of the module.
 pub fn replace(module: &mut Module) {
     let bodies: Vec<_> = module.functions.iter().map(|one| function(module, one)).collect();
     for (at, body) in bodies.into_iter().enumerate() {
-        let Some((body, classes)) = body else { continue };
-        module.functions[at].body = body;
-        for class in classes {
-            if module.structs.iter().all(|one| one.name != held(&class)) {
-                let fields = fields(module, &class).unwrap_or(&[]).to_vec();
-                module.structs.push(crate::fusion::tree::Struct {
-                    name: held(&class),
-                    fields,
-                    object: false,
-                });
-            }
+        if let Some(body) = body {
+            module.functions[at].body = body;
         }
     }
 }
@@ -493,7 +484,7 @@ pub fn replace(module: &mut Module) {
 mod tests {
     use super::*;
 
-    /// How many objects of these trees' method `f` became structs.
+    /// How many objects of these trees' method `f` became their fields.
     fn replaced(body: &str) -> usize {
         let source = format!(
             "(class C (X i32) (Next C))
@@ -506,7 +497,7 @@ mod tests {
         fold::objects(&mut module);
         replace(&mut module);
         let f = module.functions.iter().find(|one| one.name == "f").unwrap();
-        format!("{:?}", f.body).matches("Struct(\"C~held\"), New(").count()
+        format!("{:?}", f.body).matches("\"o.X\", Scalar(I32), Const(I32, 0))").count()
     }
 
     #[test]

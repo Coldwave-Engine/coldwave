@@ -11,7 +11,7 @@ type Levels<'a> = (&'a [Model], ([f32; 2], f32, f32), &'a mut Vec<(u32, [(usize,
 /// [`Renderer::level_table`]'s.
 pub(super) fn reference(
     world: &World,
-    (mesh, fars): (frost_core::ComponentId, Option<&[f32]>),
+    (mesh, fars): (frost_core::ComponentId, Option<frost_core::Rows<'_, f32>>),
     (table, (sizes, far, band), drawn): Levels<'_>,
     view: &View3,
     draws: &mut Vec<(u32, u32, MeshDraw)>,
@@ -66,7 +66,7 @@ pub(super) fn reference(
         let away = (0..3).map(|a| (centre[a] - view.eye[a]).powi(2)).sum::<f32>().sqrt();
         // Its own far cut, else the project's.
         let row = fars.and(world.entity_at(slot)).and_then(|entity| world.row(entity, mesh));
-        let cut = row.and_then(|row| fars?.get(row)).copied().filter(|cut| *cut > 0.0).unwrap_or(far);
+        let cut = row.and_then(|row| fars?.get(row)).filter(|cut| *cut > 0.0).unwrap_or(far);
         let left = match cut > 0.0 {
             true => ((cut - away) / (cut * FADE)).clamp(0.0, 1.0),
             false => 1.0,

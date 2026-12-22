@@ -1,0 +1,34 @@
+# Two figures, each a body, a skin and the two bones that bend it: an upper arm turned
+# about the shoulder and a lower arm turned about the elbow, 24 units along it. y is up.
+
+[hero]
+Transform = { x = 16, y = 20 }
+Rect = { w = 16, h = 40, color = 0x5a8fd8 }
+Skin = { of = "arm", layer = 1 }
+Clip = { name = "bend" }
+
+["hero/upper"]
+Parent = { of = "hero" }
+Transform = { x = 8, y = 12 }
+Rotation = {}
+
+["hero/lower"]
+Parent = { of = "hero/upper" }
+Transform = { x = 24 }
+Rotation = {}
+
+[goblin]
+Transform = { x = 96, y = 16 }
+Rect = { w = 12, h = 28, color = 0x6cb070 }
+Skin = { of = "arm", layer = 1 }
+Clip = { name = "bend", speed = 0.5 }
+
+["goblin/upper"]
+Parent = { of = "goblin" }
+Transform = { x = 6, y = 8 }
+Rotation = {}
+
+["goblin/lower"]
+Parent = { of = "goblin/upper" }
+Transform = { x = 24 }
+Rotation = {}

@@ -8,6 +8,27 @@ use frost_core::World;
 use frost_render::Match;
 
 impl super::Painter {
+    /// The terrain a map draws at its cell `(column, row)` (from 0 at the left and at the
+    /// first line of its `rows`): the character there when the set of the map's picture has
+    /// it as a terrain and its legend does not. What `frame.at` says of a tile, so a brush
+    /// knows which terrain it is over.
+    pub(crate) fn terrain_at(
+        &self,
+        world: &World,
+        entity: frost_core::Entity,
+        (column, row): (u32, u32),
+    ) -> Option<char> {
+        let map = world.component("Tilemap")?;
+        let words = |field| match world.get(entity, map, field) {
+            Ok(frost_core::Value::Str(text)) => Some(text),
+            _ => None,
+        };
+        let (image, legend, rows) = (words("image")?, words("legend")?, words("rows")?);
+        let found = rows.lines().nth(row as usize)?.chars().nth(column as usize)?;
+        let set = self.renderer.terrain(&image)?;
+        (set.terrains().any(|terrain| terrain == found) && !legend.contains(found)).then_some(found)
+    }
+
     /// The warnings about the maps of `world`, the scene in `file`: one line each,
     /// starting with the code.
     pub(crate) fn terrain_warnings(&self, world: &World, file: &Path) -> Vec<(PathBuf, String)> {
@@ -29,11 +50,11 @@ impl super::Painter {
                     "W1207 {shown}: {who} has `{both}` in its legend, and {of} has it as a terrain: the map draws the legend's tile there, as a map does with no set. Take it out of the legend to draw the terrain, or give the tile another character."
                 ));
             }
-            let tall = if talls[at] == 0 { tiles[at] } else { talls[at] };
-            if set.matching() == Match::Corners && (tiles[at] % 2 != 0 || tall % 2 != 0) {
+            let tall = if talls.at(at) == 0 { tiles.at(at) } else { talls.at(at) };
+            if set.matching() == Match::Corners && (tiles.at(at) % 2 != 0 || tall % 2 != 0) {
                 found.push(format!(
                     "W1208 {shown}: {who} has cells {} by {tall} and {of} is a corner set, whose tiles at the map's edge are drawn half: a half of an odd size falls between two pixels, where screens may differ. Draw the tiles an even number of pixels wide and high.",
-                    tiles[at]
+                    tiles.at(at)
                 ));
             }
             for missing in set.missing(&rows[at], &legends[at]) {

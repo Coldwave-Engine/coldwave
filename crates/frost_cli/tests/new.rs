@@ -39,7 +39,9 @@ fn new_copies_each_template_into_a_game_that_checks_and_runs() {
         ("embers", 31),
         ("flint", 29),
     ] {
-        let files = files + frost_remote::reference::skills().len() + 3; // Skills, AGENTS, MCP, manifest.
+        let core =
+            frost_remote::reference::skills().into_iter().filter(|(path, _)| path.starts_with("frost-core/"));
+        let files = files + core.count() + 3; // The core skill, AGENTS, MCP, manifest.
         let folder = free(&format!("new-{template}"));
         let made = frost(&["new", folder.to_str().unwrap(), "--template", template]);
         assert!(made.status.success(), "{}", text(&made.stderr));

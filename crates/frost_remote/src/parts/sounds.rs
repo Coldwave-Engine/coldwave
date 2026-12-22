@@ -24,6 +24,9 @@ pub(crate) struct Sounds {
     /// What the sum of everything heard is held under (`[sound] limit`), 0 for no limit.
     #[cfg(feature = "audio")]
     pub(crate) limit: f32,
+    /// The sounds on their way a step has asked for, each said once.
+    #[cfg(feature = "audio")]
+    told: Vec<String>,
 }
 
 impl Sounds {
@@ -35,6 +38,8 @@ impl Sounds {
             asked: Vec::new(),
             #[cfg(feature = "audio")]
             limit: 0.0,
+            #[cfg(feature = "audio")]
+            told: Vec::new(),
         }
     }
 
@@ -54,6 +59,32 @@ impl Sounds {
         #[cfg(not(feature = "audio"))]
         {
             let _ = (file, wav);
+            Err(RemoteError::NoAudio { sound: name.to_owned() })
+        }
+    }
+
+    /// Keeps the sound `name`, whose file is on its way (`later.rs`), by what its file
+    /// says of it (rate, channels, length in moments, Ogg Vorbis or not): refused or
+    /// allowed as the file will be, heard as nothing until it is read in its place
+    /// ([`Self::swap`], as a saved sound is).
+    pub(crate) fn on_its_way(
+        &mut self,
+        name: &str,
+        file: &Path,
+        (rate, channels, moments, ogg): (u32, u16, usize, bool),
+    ) -> Result<(), RemoteError> {
+        #[cfg(feature = "audio")]
+        {
+            let clip = frost_audio::Clip::on_its_way(rate, channels, moments, ogg).map_err(|error| {
+                RemoteError::Sound { path: file.to_owned(), code: error.code(), about: error.about() }
+            })?;
+            self.names.push(name.to_owned());
+            self.clips.push(clip);
+            Ok(())
+        }
+        #[cfg(not(feature = "audio"))]
+        {
+            let _ = (file, rate, channels, moments, ogg);
             Err(RemoteError::NoAudio { sound: name.to_owned() })
         }
     }
@@ -128,6 +159,19 @@ impl Sounds {
             {
                 if !self.names.contains(name) {
                     return Err(RemoteError::NoSound { sound: name.clone(), loaded: self.names.clone() });
+                }
+            }
+            // A sound on its way plays nothing: said once, the first time a step asks for it.
+            #[cfg(feature = "audio")]
+            if let SoundRequest::Play { name, .. }
+            | SoundRequest::Music { name, .. }
+            | SoundRequest::Loop { name, .. }
+            | SoundRequest::Crossfade { name, .. } = &request
+            {
+                let at = self.names.iter().position(|known| known == name);
+                if at.is_some_and(|at| !self.clips[at].here()) && !self.told.contains(name) {
+                    println!("{name} has not arrived yet: it plays nothing until it does");
+                    self.told.push(name.clone());
                 }
             }
             #[cfg(feature = "audio")]

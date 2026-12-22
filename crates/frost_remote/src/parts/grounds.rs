@@ -82,6 +82,12 @@ impl super::Painter {
         name: &str,
         ground: &frost_assets::Ground,
     ) -> Result<(), RemoteError> {
+        let bad =
+            |error: frost_gfx::GfxError| RemoteError::Ground { path: name.into(), reason: error.to_string() };
+        let heights = (ground.side, ground.size, &ground.heights[..]);
+        if ground.painted.is_some() {
+            return self.renderer.set_painted_ground(name, ground).map_err(bad);
+        }
         let layers = ground
             .layers
             .iter()
@@ -98,9 +104,7 @@ impl super::Painter {
                 frost_render::GroundLayer { tile: layer.tile, by_slope, from, to, width, height, levels }
             })
             .collect();
-        let bad =
-            |error: frost_gfx::GfxError| RemoteError::Ground { path: name.into(), reason: error.to_string() };
-        self.renderer.set_ground(name, (ground.side, ground.size, &ground.heights), layers).map_err(bad)
+        self.renderer.set_ground(name, heights, layers).map_err(bad)
     }
 
     /// Hands every ground to the renderer again: after the device changed, the layers'

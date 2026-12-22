@@ -198,3 +198,58 @@ fn the_loop_s_answers_name_the_next_ask() {
     assert_eq!(blamed["next"][0]["why"], "read go.luau:7, the line that wrote it", "{blamed}");
     assert_eq!(blamed["next"][1]["tool"], "world_series", "{blamed}");
 }
+
+/// The Party film: an agent's proof in the person's game wrote the frame now and what changed
+/// of each shot that changed into the game's `shots/`, and a landing took them along. A proof
+/// keeps them in its own folder, never among the game's files, and `frost review` accepts the
+/// frame from there.
+#[test]
+fn a_proof_keeps_what_it_found_of_a_shot_out_of_the_game() {
+    let game = made("pictures");
+    let project = fs::read_to_string(&game).unwrap();
+    fs::write(&game, format!("shots = [{{ name = \"end\", step = 600 }}]\n{project}")).unwrap();
+    let took = Command::new(env!("CARGO_BIN_EXE_frost"))
+        .args(["test", "--write", game.to_str().unwrap()])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&took.stdout);
+    if said.contains("no graphics adapter") {
+        eprintln!("SKIPPED: no graphics adapter to take the shot with");
+        return;
+    }
+    let folder = game.parent().unwrap();
+    let shots = || {
+        let mut names: Vec<String> = fs::read_dir(folder.join("shots"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(shots(), ["end.png"], "{said}");
+    let mut served = Served::start(&game);
+    let proved =
+        served.call("change.prove", json!({"says": ["ball.Transform", "game.Game"], "edits": slower()}));
+    let found = &proved["test"]["shots"][0];
+    assert_eq!((&found["name"], &found["changed"]), (&json!("end"), &json!(true)), "{proved}");
+    assert_eq!(
+        (found["new"].as_str().unwrap(), found["diff"].as_str().unwrap()),
+        (".frost/prove/shots/end.new.png", ".frost/prove/shots/end.diff.png")
+    );
+    assert_eq!(shots(), ["end.png"], "nothing of the proof is the game's");
+    drop(served);
+
+    let pending = fs::read(folder.join(".frost/prove/shots/end.new.png")).unwrap();
+    let mut review = Command::new(env!("CARGO_BIN_EXE_frost"))
+        .current_dir(folder)
+        .arg("review")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    review.stdin.take().unwrap().write_all(b"accept\n").unwrap();
+    let reviewed = review.wait_with_output().unwrap();
+    assert!(reviewed.status.success(), "{}", String::from_utf8_lossy(&reviewed.stdout));
+    assert_eq!(fs::read(folder.join("shots/end.png")).unwrap(), pending);
+    assert_eq!(shots(), ["end.png"]);
+}

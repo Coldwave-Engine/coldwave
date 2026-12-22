@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Fusion, plain C and Unity's Burst on the eleven kernels (benches/fusion/burst/README.md).
+
+    bench jobs                        writes unity/Assets/Bench/Jobs.cs: each kernel a Burst job
+    bench build                       jobs, then the macOS player by Unity (UNITY names its program)
+    bench measure [--rounds N]        rounds of C, Fusion's step alone and the player, in turn
+    bench report                      the tables of the last measure, medians over its rounds
+    bench compare                     every route's outputs held to C's, by hash
+
+Fusion's side is what `scripts/fusion-bench --only fusion,door` left in `--fusion`
+(target/fusion-bench): each kernel's library, tape and replay. Everything this writes goes
+under `--out` (target/burst-bench). Nothing is downloaded; Unity is the reader's own.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import statistics
+import subprocess
+import sys
+import time
+
+here = Path(__file__).resolve().parent
+root = here.parent.parent.parent
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument('what', choices=['jobs', 'build', 'measure', 'report', 'compare'])
+p.add_argument('--out', default=str(root / 'target/burst-bench'), help='where the player, the C and the numbers go')
+p.add_argument('--fusion', default=str(root / 'target/fusion-bench'), help="scripts/fusion-bench's folder")
+p.add_argument('--player', help='a built player (default: the one `build` makes under --out)')
+p.add_argument('--rounds', type=int, default=5)
+p.add_argument('--most-load', type=float, default=6.0, help='measure waits for a load average under this')
+p.add_argument('--wait-minutes', type=float, default=0, help='how long measure waits for it (default: not at all)')
+a = p.parse_args()
+out = Path(a.out).resolve()
+out.mkdir(parents=True, exist_ok=True)
+player = Path(a.player) if a.player else out / 'bench.app'
+kernels = 'integrate bounds branchy nested table text maths fill arrays vectors sums'.split()
+ROWS, STEPS = 100000, 400
+
+# Each kernel's job: its name, its fields, its call of the kernel (unity/Assets/Bench/Kernels.cs).
+JOBS = [
+    ('Empty', 'public NativeArray<int> State;', 'K.Empty(State);'),
+    ('Integrate', 'public NativeArray<float> X, Y, Vx, Vy; public float Dt;', 'K.Integrate(X, Y, Vx, Vy, Dt);'),
+    ('Bounds', 'public NativeArray<float> X, Y, Vx, Vy;', 'K.Bounds(X, Y, Vx, Vy);'),
+    ('Branchy', 'public NativeArray<float> X, Heat; public NativeArray<int> Hp; public float Dt;', 'K.Branchy(X, Heat, Hp, Dt);'),
+    ('Nested', 'public NativeArray<float> X, Y; public NativeArray<int> Cell;', 'K.Nested(X, Y, Cell);'),
+    ('Table', 'public NativeArray<float> X, Y; public NativeArray<int> Crowd;', 'K.Table(X, Y, Crowd);'),
+    ('Text', 'public NativeArray<int> Hp, Written;', 'K.TextGrowing(Hp, Written);'),
+    ('TextFixed', 'public NativeArray<int> Hp, Written;', 'K.TextFixed(Hp, Written);'),
+    ('Maths', 'public NativeArray<float> X, Heat; public NativeArray<double> Swing;', 'K.Maths(X, Heat, Swing);'),
+    ('Fill', 'public Bag Bag; public NativeArray<int> Filled;', 'K.Fill(ref Bag, Filled);'),
+    ('FillKeep', 'public Bag Bag; public NativeArray<int> Filled;', 'K.FillKeep(ref Bag, Filled);'),
+    ('Arrays', 'public NativeArray<float> Left, Right, Sum, Added; public NativeList<float> Scaled; public float Dt;',
+     'K.Arrays(Left, Right, Sum, Scaled, Added, Dt);'),
+    ('Vectors', 'public NativeArray<float> X, Y, Vx, Vy;', 'K.Vectors(X, Y, Vx, Vy);'),
+    ('Sums', 'public NativeArray<float> X, Vx, Total; public float Dt;', 'K.Sums(X, Vx, Total, Dt);'),
+]
+MODES = [('Job', ''), ('Strict', ', FloatMode = FloatMode.Strict'), ('Fast', ', FloatMode = FloatMode.Fast'),
+         ('Det', ', FloatMode = FloatMode.Deterministic')]
+
+
+def jobs():
+    lines = ['// Written by `bench jobs`: each kernel as a Burst job, in FloatMode.Default (Job), Strict, Fast and Deterministic (Det).',
+             'using Unity.Burst;', 'using Unity.Collections;', 'using Unity.Jobs;', '']
+    for name, fields, call in JOBS:
+        for suffix, mode in MODES:
+            lines += [f'[BurstCompile(CompileSynchronously = true, OptimizeFor = OptimizeFor.Performance{mode})]',
+                      f'public struct {name}{suffix} : IJob', '{', f'    {fields}', f'    public void Execute() {{ {call} }}', '}', '']
+    (here / 'unity/Assets/Bench/Jobs.cs').write_text('\n'.join(lines))
+
+
+def said(args, env=None):
+    return subprocess.run([str(x) for x in args], capture_output=True, text=True, env=env).stdout
+
+
+def cref():
+    made = out / 'cref'
+    subprocess.run(['cc', '-O3', '-ffp-contract=off', '-fno-fast-math', '-I', str(here.parent), str(here / 'cref.c'), '-o', str(made)], check=True)
+    return made
+
+
+def measure():
+    c, fusion = cref(), Path(a.fusion).resolve()
+    began = time.time()
+    while os.getloadavg()[0] >= a.most_load and time.time() - began < a.wait_minutes * 60:
+        time.sleep(60)
+    res = {'most_load': a.most_load, 'quiet': os.getloadavg()[0] < a.most_load, 'when': time.strftime('%Y-%m-%d %H:%M:%S'), 'rounds': []}
+    for r in range(a.rounds):
+        one = {'load_before': os.getloadavg()[0], 'c': {}, 'fusion': {}}
+        for k in kernels:
+            m = re.match(r'\S+ ns (\d+) instructions (\d+) least (\d+)', said([c, k, ROWS, STEPS]))
+            one['c'][k] = {'ns': int(m[1]), 'instructions': int(m[3])}
+            w = fusion / f'{k}.cs'
+            m = re.search(r'script 0: (\d+) ns a step \(\d+ calls\), (\d+) instructions', said([w / 'replay-door', w / 'door.dylib', w / 'tape.bin', 200, 1]))
+            if m:
+                one['fusion'][k] = {'ns': int(m[1]), 'instructions': int(m[2])}
+        program = next((player / 'Contents/MacOS').glob('*'), None) if player.is_dir() else None
+        if program:
+            b = out / f'burst{r}.json'
+            subprocess.run([str(program), '-batchmode', '-nographics', '-benchOut', str(b), '-benchLabel', f'round {r}', '-logFile', str(out / 'player.log')],
+                           capture_output=True)
+            one['burst'] = json.loads(b.read_text())
+        one['load_after'] = os.getloadavg()[0]
+        res['rounds'].append(one)
+        (out / 'measure.json').write_text(json.dumps(res, indent=1) + '\n')
+
+
+def burst(rounds, kernel, route, key):
+    found = [statistics.median(x[key]) for r in rounds for x in r.get('burst', {}).get('routes', []) if x['kernel'] == kernel and x['route'] == route]
+    return statistics.median(found) if found else None
+
+
+def cell(value, by=1.0):
+    return '' if value is None else f'{value / by:,.0f}' if by == 1.0 else f'{value / by:,.1f}'
+
+
+def ratio(x, y):
+    return f'{x / y:.2f}' if x and y else ''
+
+
+def report():
+    m = json.loads((out / 'measure.json').read_text())
+    rounds = m['rounds']
+    loads = [r['load_before'] for r in rounds] + [rounds[-1]['load_after']]
+    print(f"Taken {m['when']}; load average {min(loads):.1f} to {max(loads):.1f}"
+          + ('' if m['quiet'] else f" (NOT under {m['most_load']:g} at the start: read the instructions, not the times)") + f"; {len(rounds)} rounds.\n")
+    routes = [('burst', 'Burst Default'), ('burst_strict', 'Burst Strict'), ('burst_fast', 'Burst Fast'),
+              ('burst_deterministic', 'Burst Deterministic'), ('managed', 'IL2CPP (no Burst)')]
+    for title, key, burst_key, by in (('Instructions retired a step (the process, proc_pid_rusage)', 'instructions', 'instructions_least', 1.0),
+                                      ('Microseconds a step (median step, median of rounds)', 'ns', 'ns', 1e3)):
+        print(title + '\n')
+        print('| kernel | C (clang -O3) | Fusion, the step alone | ' + ' | '.join(name for _, name in routes) + ' | Fusion / C | Burst / C | Fusion / Burst |')
+        print('| --- |' + ' ---: |' * (len(routes) + 5))
+        for k in kernels:
+            c = statistics.median(r['c'][k][key] for r in rounds)
+            had = [r['fusion'][k][key] for r in rounds if k in r['fusion']]
+            f = statistics.median(had) if had else None
+            b = [burst(rounds, k, route, burst_key) for route, _ in routes]
+            print(f'| {k} | {cell(c, by)} | {cell(f, by)} | ' + ' | '.join(cell(x, by) for x in b) + f' | {ratio(f, c)} | {ratio(b[0], c)} | {ratio(f, b[0])} |')
+        print()
+    if burst(rounds, 'call_x1000', 'job_run', 'ns'):
+        print("A call from managed code into Burst's (a thousand a step)\n\n| way | instructions a call | ns a call |\n| --- | ---: | ---: |")
+        for route in ('job_run', 'job_schedule_complete', 'direct_call'):
+            print(f"| {route} | {burst(rounds, 'call_x1000', route, 'instructions_least') / 1000:,.0f} | {burst(rounds, 'call_x1000', route, 'ns') / 1000:,.1f} |")
+
+
+# The arrays each kernel leaves, as cref.c and Bench.cs name them.
+LEFT = {'integrate': ['X', 'Y'], 'bounds': ['X', 'Y', 'VX', 'VY'], 'vectors': ['X', 'Y', 'VX', 'VY'], 'branchy': ['HEAT', 'HP'],
+        'nested': ['CELL'], 'table': ['crowd'], 'text': ['written'], 'text_fixed': ['written'], 'maths': ['swing'],
+        'fill': ['filled', 'items'], 'fill_keep': ['filled', 'items'], 'arrays': ['left', 'right', 'summed', 'scaled', 'added'],
+        'sums': ['total']}
+
+
+def compare():
+    c = cref()
+    rounds = json.loads((out / 'measure.json').read_text())['rounds']
+    first = next((r['burst'] for r in rounds if 'burst' in r), None)
+    if first is None:
+        sys.exit('no player was measured: `bench build`, then `bench measure`')
+    hashes = {}
+    for k in LEFT:
+        name = {'text_fixed': 'text', 'fill_keep': 'fill'}.get(k, k)
+        hashes[k] = dict(pair.split('=') for pair in said([c, name, first['rows'], first['steps']]).splitlines()[1].split())
+    print('| kernel | route | outputs against C |\n| --- | --- | --- |')
+    wrong = 0
+    for r in first['routes']:
+        k = r['kernel']
+        if k not in LEFT:
+            continue
+        got = dict(pair.split('=') for pair in r['hashes'].split())
+        differ = [n for n in LEFT[k] if got[n] != hashes[k][n]]
+        wrong += bool(differ) and r['route'] != 'burst_fast'
+        print(f"| {k} | {r['route']} | {'DIFFER: ' + ', '.join(differ) if differ else 'same bits'} |")
+    # Burst's fast mode is allowed other bits (it reorders and fuses); every other route is not.
+    sys.exit(1 if wrong else 0)
+
+
+def build():
+    jobs()
+    unity = os.environ.get('UNITY')
+    if not unity:
+        sys.exit('UNITY names no program: set it to the Unity editor (on macOS, .../Unity.app/Contents/MacOS/Unity)')
+    done = subprocess.run([unity, '-batchmode', '-nographics', '-projectPath', str(here / 'unity'), '-executeMethod', 'BenchBuild.Build',
+                           '-buildOut', str(out / 'bench.app'), '-logFile', str(out / 'build.log')])
+    sys.exit(done.returncode)
+
+
+{'jobs': jobs, 'build': build, 'measure': measure, 'report': report, 'compare': compare}[a.what]()

@@ -78,6 +78,16 @@ fn step(step: &Step) -> Value {
     pass
 }
 
+/// `render.reflections`: every reflection probe traced again whole in the next frame drawn,
+/// where the game keeps its light live.
+pub(crate) fn render_reflections(session: &mut Session, _: &Args) -> Result<Value, RemoteError> {
+    #[cfg(feature = "baked")]
+    let probes = session.game.painter.recapture_reflections();
+    #[cfg(not(feature = "baked"))]
+    let probes: Option<usize> = None;
+    Ok(json!({"step": session.steps(), "live": probes.is_some(), "probes": probes.unwrap_or(0)}))
+}
+
 pub(crate) fn render_passes(session: &mut Session, _: &Args) -> Result<Value, RemoteError> {
     let compiled = session.game.painter.compiled();
     let targets: Vec<Value> = session
@@ -122,6 +132,11 @@ pub(crate) fn render_passes(session: &mut Session, _: &Args) -> Result<Value, Re
                 let material = named.map(|material| material.name.as_str());
                 let draws = if matches!(kind, PipelineKind::Meshes(..)) { "meshes" } else { "distance" };
                 json!({"draws": draws, "format": format(*into), "depth": depth, "material": material})
+            }
+            PipelineKind::Sprite(into, material) => {
+                let named = material.checked_sub(1).and_then(|at| compiled.materials.get(at as usize));
+                let material = named.map(|material| material.name.as_str());
+                json!({"draws": "sprites", "format": format(*into), "material": material})
             }
             PipelineKind::Sky(into) => json!({"draws": "sky", "format": format(*into)}),
             PipelineKind::Ring(into) => json!({"draws": "outline", "format": format(*into)}),

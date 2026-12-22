@@ -1,0 +1,12 @@
+# The hero: a sprite whose clip its acts choose, and the ground it lands on.
+
+[ground]
+Transform = { x = 80, y = 8 }
+Rect = { w = 160, h = 16, color = 0x3a4252 }
+
+[hero]
+Transform = { x = 40, y = 24 }
+Sprite = { image = "art/hero.png", w = 16, h = 16 }
+Clip = {}
+Acts = { name = "hero" }
+Hero = {}

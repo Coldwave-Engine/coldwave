@@ -31,7 +31,8 @@ __LOADER__<script>
 // The address may carry options, for checks and for debugging:
 //   ?backend=gl  or  ?backend=gpu   use that build instead of choosing
 //   ?size=960x540                   give the canvas this size instead of fitting the window
-//   ?hold=N                         play the recorded input for N steps, then stand still
+//   ?hold=N                         play the recorded input for N steps, then stand still,
+//                                   started once every file of the game is here
 //   ?splash=0                       start the game with no "Made with Coldwave" first
 //   ?report=/path                   with hold: POST the held picture (a PNG) to this
 //                                   path on the same host, with the build that drew it,
@@ -47,6 +48,8 @@ __LOADER__<script>
   var canvas = document.getElementById("canvas");
   var project = "__PROJECT__";
   var names = __FILES__;
+  // The files the first scene does not need, fetched while the game plays (below).
+  var later = __LATER__;
   var lines = [];
   // Bytes of the player and the game, as the export measured them, per build: the
   // WebAssembly file, and everything else.
@@ -146,12 +149,52 @@ __LOADER__<script>
     throw new Error("this browser does not take WebAssembly's SIMD, exceptions or references, which the player is compiled with");
   }__CSHARP__
 
+  // A file of the game's address: each part of its name escaped (`art/level#2.png`).
+  function address(name) {
+    return "game/" + name.split("/").map(encodeURIComponent).join("/");
+  }
   var files = await Promise.all(names.map(function (name) {
-    return fetch("game/" + name).then(function (reply) {
+    return fetch(address(name)).then(function (reply) {
       if (!reply.ok) throw new Error("game/" + name + ": " + reply.status);
       return reply.arrayBuffer();
     });
   })).catch(failed);
+  // What the page waits for, counted before any file it fetches while the game plays.
+  var game = files.reduce(function (sum, file) { return sum + file.byteLength; }, 0);
+  // The files the game's first scene does not need (docs/design/web-loading.md): fetched
+  // now, while it starts and plays, four at a time in their order. Each is handed to the
+  // engine as it arrives, as a saved file is (`frost.file`); until then the engine draws
+  // or plays it as nothing. One that does not arrive is said and counted, and the game
+  // plays on without it. `frost.later` counts them; `frost.fetched` is kept when each has
+  // come or failed. A sound the page decodes itself waits for the engine to say it took
+  // the file in, held to the export's SHA-256 (`audio.js`, "here").
+  frost.later = { "files": later.length, "arrived": 0, "received": 0, "failed": 0 };
+  frost.fetched = (function () {
+    var next = 0;
+    function one() {
+      if (next >= later.length) return Promise.resolve();
+      var name = later[next++];
+      return fetch(address(name)).then(function (reply) {
+        if (!reply.ok) throw new Error(reply.status);
+        return reply.arrayBuffer();
+      }).then(function (bytes) {
+        frost.later["arrived"] += 1;
+        frost.later["received"] += bytes.byteLength;
+        // Before the player starts, it is one of the files the game loads from, which the
+        // load holds to the export's SHA-256 (refused, the game does not start).
+        if (frost.started) frost.file(name, new Uint8Array(bytes));
+        else {
+          names.push(name);
+          files.push(bytes);
+          if (frost.audio) frost.audio.here[name] = true;
+        }
+      }, function (error) {
+        frost.later["failed"] += 1;
+        console.log("game/" + name + " did not arrive (" + error + "): the game plays on without it");
+      }).then(one);
+    }
+    return Promise.all([one(), one(), one(), one()]);
+  })();
   // A file of the game by its name: as fetched, or out of the sealed pack an export wrote
   // (`game.pack`: frost_assets' pack.rs has its format), for what the page itself reads of
   // the game, its sounds. The engine checks the pack whole before it plays any of it.
@@ -217,7 +260,6 @@ __FUSION__
   }
   var wasm = sizes[frost.folder][0], rest = sizes[frost.folder][1];
   frost.expected = wasm + rest;
-  var game = files.reduce(function (sum, file) { return sum + file.byteLength; }, 0);
   arrived(game);
   if (options.get("backend") === "gpu" && !device) {
     document.title = "No WebGPU in this browser";
@@ -610,6 +652,13 @@ __FUSION__
 __CONTROLS__
   place();
 __DEV__
+  // A held step (`?hold`) is a picture of the whole game at that step, for a check: the
+  // player starts once every file is here, the ones fetched while a game plays too, and
+  // not at all when one did not arrive.
+  if (options.has("hold")) {
+    await frost.fetched;
+    if (frost.later["failed"]) failed(new Error(frost.later["failed"] + " of the game's files did not arrive"));
+  }
   var script = document.createElement("script");
   script.src = frost.folder + "/__PLAYER__.js";
   // The script file is the rest of the download, after the game's files.

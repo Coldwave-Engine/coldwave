@@ -6,6 +6,312 @@ there is a way. Newest first. A change here usually moves a recorded game's chec
 play the game, see that it is still right, and write the new checksum in the project
 file (`frost test` prints it).
 
+## 0.5.2
+
+A patch of 0.5.1. Every recording 0.5.1 made plays to the same checksum. What is new, in short:
+
+- Open land in 3D: a painted ground of up to 16 layers and 4096 samples a side, scatter,
+  grass, one wind and ground fog (`frost reference ground`).
+- Light in 3D, each off unless a game asks: `taa`, `ssr`, reflection probes, live light,
+  and baked light that does not leak through thin walls.
+- Animation: feet that stand on the ground, root motion and blends by the ground covered;
+  in 2D, skeletons moved by clips of keys, skins, two-bone reach and `[acts]`.
+- 2D drawing: a material on a sprite, a game's own effect with pictures and numbers of its
+  own, tile clips and turns, and large pictures held in blocks.
+- `frost film` films a recorded run from cameras outside the game.
+- A C# step Fusion compiled runs over the world's own memory and asks the engine less. A
+  game exported with Fusion before is exported again (below).
+- A web page starts on its first scene's files and fetches the rest while the game plays.
+- The engine's now, so a game's own component of the name must be renamed: `Reach`,
+  `Skin`, `Foot`, `Wind`, `Grass`, `Scatter`, and `Shake` in a 3D game (each below).
+
+Entries:
+
+- **A C# step Fusion compiled is lent the world's columns where they are**: nothing is
+  copied into the step's memory or back (the benchmark's kernels of 100,000 rows: 7 to
+  37% less time a step on ten of eleven, one 4% more; Vigil, which lends one small part,
+  the same). A game exported before plays as it is. The same worlds and checksums. For a
+  program that uses `frost_core`: a column is a view (`Rows`, `RowsMut`: `at`, `set`,
+  `iter`, `to_vec`), not a slice.
+- **A C# step's `World.Set`s cost less on every route**: each set a step writes down is
+  read and done with fewer checks made twice (Vigil, as played: about 440 instructions a
+  set to 375; its step 185,900 to 180,400 as Fusion's machine code, 206,600 to 200,100
+  under .NET). The same checks, errors, worlds and checksums.
+- **A C# step Fusion compiled asks the engine less, and each call costs the host less.** A
+  `World.Find` of a name written in the code and an `Input.Get` or `Input.Held` of an action
+  written in the code are read where the step runs, from what the host lent for the step,
+  with no call; a call whose names the step made (a field from a list of names, a `Find` of
+  a name a method was handed) is answered from what its place in the code resolved before,
+  with nothing decoded and no name looked up; a `Sound.Play` at no thing and no place copies
+  no column back. Vigil, as played: 209,700 instructions a step to 185,900, where .NET ahead
+  of time takes 204,200 (a `World.Set` of a field name made at run time is done by its key
+  on every route now, which takes .NET's from 208,700). A game exported before is exported
+  again (its library's ABI is 9). The same worlds and checksums.
+- **A scatter's kinds are drawn by their models' levels of detail, a cell at a time.** A
+  kind whose model has `NAME.lod1` and `NAME.lod2` beside it is drawn at the level each
+  place's size in the picture asks for, as a thing with a `Mesh` is (`[lods] sizes`,
+  `band`): to keep every place at its model, take the level files away from beside it. A cell of places out of the picture and of every shadow's
+  view is no longer handed to the device; a flat mirror therefore shows only the places
+  the picture or a shadow holds. No checksum moves.
+- **A scatter's places can be written.** A kind with `places = "pines.places"` stands
+  where that text file says, a line a place (`x y z`, then its turn, then its size); a
+  scatter of such kinds needs no `ground`. Seeded kinds are placed as before. A game that
+  holds only a cooked file (`NAME.vsct` and no `NAME`) still plays, and `frost export` and
+  `frost check --costs` now refuse it with `E0595` where they stopped with a panic.
+- **A ground may be 4096 samples a side, and its side may be odd.** 4 km of land a metre a
+  sample is one `.ground.toml` (heights of 4081 by 4081). Far land is drawn in wider
+  squares (2 by 2 tiles and up), near land as before; a ground of up to 1024 a side is
+  drawn exactly as it was. A heights picture of an odd side was refused (`E0490`) and
+  now loads.
+- **Two painted grounds in one scene are each drawn in their own layers.** The second was
+  drawn in the first's pictures, with nothing said. A game with one painted ground, or
+  none, is drawn as before.
+- **`frost film` films a recorded run from cameras outside the game.** A camera file
+  (`--cameras shots.toml`) moves cameras by keys, behind or round a thing, or as the game's
+  own; cuts may slow the run or hold it still while the camera moves; each frame averages
+  eight moments (motion blur), the game's sound is laid under, and ffmpeg on PATH writes
+  the MP4. The game is untouched: nothing to change in a game, and a run whose checksum is
+  not its recording's is refused (`E0593`). docs/film.md. The site's films are drawn by it
+  now, and `docs/site/films.toml`'s `orbit` and `chase` (which no entry used) are gone.
+- **A picture read back is a still: the world's picture alone.** A shot, a capture,
+  `frame.at`, `frost run --shot`, a player's `--picture-at` and a held step (`--hold`,
+  `?hold=`) keep nothing of the frames drawn before: with `taa` the picture is the frame
+  it starts from (the first of its places, no `ssr` reflections), and live light
+  (`[render.baked] live`) starts from its bake and goes 32 times round every probe for
+  the world as it is, the light it settles to (a few tenths of a second a picture on the
+  card, over a second on the processor). A game put back to a step, played on to it, or
+  drawn on the way or not, draws the same picture there; before, the first picture a
+  process read was `taa`'s first frame and each later one was mixed with the one read
+  before it, and live light showed what its last six rounds had come to. A kept shot of a
+  game with live light, and one after the first of a game with `taa`, changes: look at it
+  and accept it (`frost test --write --accept-shots`). Other games' pictures, every
+  checksum and a window's frames are as they were.
+- **A hand reaches for a target: two-bone IK.** `Reach = { target = "ball" }` on the end
+  of an arm (a hand under the lower bone, under the upper) turns the two bones each step,
+  after the clips, so the hand lands on the target or points at it from out of
+  reach; `bend` chooses the elbow's side and `weight` fades it over the clips' pose. An arm
+  missing a bone or a target no thing is stops the load (`E1006`). `Reach` is the engine's
+  now: a game's own `Reach` must be renamed. The sums are `frost_core::reach::two_bone`,
+  for a 3D limb to use too.
+- **A clip swaps a skeleton's pictures and their order.** A key's `to` may be texts:
+  `{ bone = "hand", field = "Sprite.frame", at = [0, 1], to = ["open", "fist"] }` swaps a
+  slot's picture at its times. Keys of a whole number (`Sprite.layer`, `Order.at`) now hold
+  each key until the next, as Spine's draw order does, where they ran in a straight line,
+  rounded; keys of a number are as they were. Keys of text for a number field, or of numbers
+  for a text field, stop the load (`E1003`).
+- **A 2D skin bends a picture with its bones.** `Skin = { of = "arm" }` draws the project's
+  `[skins.arm]`: an `image`, `points` on it (each a place `at` in pixels and the `bones` that
+  move it, with its place in each bone's units and a `weight`) and `triangles` between them.
+  Each point is drawn where its bones put it, weighted, so a picture bends smoothly about a
+  joint as clips of keys turn the bones. A skin the project has not, or a bone no thing is,
+  stops the load (`E0608`). `Skin` is the engine's now: a game's own `Skin` must be renamed.
+  A clip's key now also finds its bone under a thing the player is under.
+- **A clip can move a 2D skeleton.** Bones are things under things (`Parent`), each with a
+  `Transform` and a `Rotation`; a clip of `keys` moves their number fields from key to key:
+  `[clips] sway = { keys = [{ bone = "arm", field = "Rotation.angle", at = [0, 0.5, 1], to =
+  [-10, 10, -10] }] }`. `Clip = { name = "sway" }` on the skeleton's top thing plays it, and
+  `[acts]` chooses it as it chooses a sprite's clip. A bone is the thing named `PLAYER/BONE`,
+  or else `BONE`, so one clip moves every skeleton with those bones; a missing one stops the
+  load (`E1005`). A clip of frames is as it was. `E1003`'s words now name a clip's key too.
+- **A game's own effect reads pictures of its own.** `[render.effects] grade = { file =
+  "grade.wgsl", pictures = ["art/lut.png"] }` (at most 2): the effect reads them as
+  `picture_0` and `picture_1` through `picture_sampler`, as a material reads its own, and
+  they are loaded with what draws them. They are bound as the effect's group 1, beside its
+  targets and numbers, so its layout leaves no group empty on any backend. An effect with
+  none, and the engine's own, are as they were.
+- **A `Pass` gives a game's own effect eight more numbers.** `Pass = { of = "grade", p0..p7 }`
+  (`.added` fields): the effect reads them by `numbers()`, two `vec4<f32>`, beside its
+  threshold and strength. An effect's block is 64 bytes where it was 32. `frost check` no
+  longer warns (`W0457`) of a `Pass` given to a game's own effect, which may read any of
+  them. A game with no such numbers is as it was; no checksum changes.
+- **A 2D thing can be drawn through a material.** In a game whose frame graph draws no
+  meshes, `Material = { of = "flash", p0..p7 }` on a thing draws its sprite, rectangle,
+  letters or tiles through that material's `fragment`: `[render.materials] flash = {
+  fragment = "flash.wgsl" }`, `fn fragment(uv, color, p) -> vec4<f32>`, with `clock()`,
+  `texel(dx, dy)` and up to two pictures of its own (`frost reference drawing`). Such a
+  game's material with a `vertex` or a `light`, or no `fragment`, is refused (`E0456`). A
+  game with no materials is as it was; no checksum changes.
+- **A node can stand on a thing of the world.** `Anchor = { to = "hero", y = 0, dy = 6 }`
+  places a node on the point where the camera shows the hero (2D or 3D), each step, and
+  hides it while the hero is not seen. A game with no `to` is as it was; no checksum
+  changes.
+- **A tile can play a clip.** `Tilemap.clips = "~ = water"` draws every `~` of the map as
+  the clip `water` of `[clips]` shows it on the game's clock (the step drawn), all in step;
+  a clip with no `image` plays cells of the map's picture. An entry that names no clip of
+  the game, or is not written as one, stops the game with `E0589`, as does a clip of atlas
+  frames one of which the atlas keeps turned or trimmed (a tile draws a frame whole over its
+  cell). A map with no clips is as it was; no checksum changes.
+- **A tilemap reads a character a cell, past ASCII too, and turns its tiles.** A legend may
+  name as many kinds as its picture has cells (`é`, `水`), each one column of `rows` and of
+  a `TileCollider`, where before such a character was read as two to four. `Tilemap.turns`
+  (lines like `rows`) turns a tile by quarters (`1` to `3`) or mirrors it (`4`, and `5` to
+  `7` mirrored and turned). Tilemaps have a reference page of their own, `frost reference
+  tilemaps`. A map of ASCII is as it was; no checksum changes.
+- **A 2D sprite's clip can be chosen by a state graph in the project file.** `Acts = {
+  name = "hero" }` beside a sprite's `Clip` plays `[acts.hero]`, the acts a 3D `Pose`
+  plays: each state the clip of `[clips]` it names, left when a transition's conditions
+  hold (a field, `on EVENT`, or `done`, its clip played to its end once). `game.info` gives
+  every graph as `acts`. A game with no `[acts]` is as it was; no checksum changes.
+- **A map finds its terrain set however it spells the picture's path.** A `Tilemap` whose
+  `image` is `./art/meadow.png` (or `art\meadow.png`, `art/x/../meadow.png`) draws the
+  terrains `[terrains]` gives `art/meadow.png`, and `frost check` checks it by that set;
+  before, only the exact spelling did, and such a map drew its terrain characters as
+  nothing. No checksum changes.
+- **A sound saved again while the game plays no longer stops the music.** The sound
+  device is opened once; new sounds or a new `[sound] limit` are handed to the mixer as it
+  plays, so only what plays the changed sound stops, with no click. Nothing to change.
+- **A new "Made with Coldwave" splash, 2.2 seconds where it was 1.5.** A hairline opens
+  across the dark, the ring is drawn round it in one stroke, the name comes in wide, and
+  a cold light rises behind the line before it fades into the game. A press still skips
+  it after 0.3 seconds. No checksum moves: the game is not stepped under it, as before.
+  `[window] splash = false` still starts with the game's own first frame.
+- **Ground fog: `Sky = { fog = 0.01, fog_height = 30 }`** (3D rendering, "The sky"). Fog
+  thick at y = 0 and thinning by e each `fog_height` up, met only past the Sky's `haze`
+  start: low ground and far valleys fill with the horizon's colour (the physical sky's air)
+  while heights and what is near the eye stay clear, the depth an open world reads by. Under
+  the painted sky and the physical one; the ray's integral in closed form, no pass, no target.
+  `frame.at` says how much of a pixel it takes. Default `fog = 0`: no checksum or picture moves.
+- **`taa` lets go of light that changed.** In a still view a moving lamp, its light and
+  its reflection on a polished floor (`ssr`) left a trail, and the room grew lighter where
+  the lamp had been: what `taa` kept was held a margin above the frame. That margin is now
+  no wider than what the kept picture shows round a pixel beyond the frame (a line thinner
+  than a pixel the frame missed), so changed light is followed. Pictures with `taa` move
+  where light changes; no checksum moves, nothing to change in a game.
+- **Emitter presets: `Emitter = { preset = "fire" }`** (Animation, "Effects by name"):
+  `fire`, `embers`, `sparks`, `impact`, `scorch` and `dissolve`, drawn from the engine's
+  effect sheet, each changed by what is written beside it. New; no checksum moves.
+- **Under `taa`, what see-through things covered is not held into the next frame** past
+  the colours round it, so a moving spark, smoke or water leaves no trail; nothing to
+  write. A speck drawn from an effect sheet now covers what is behind it where its light is
+  as bright as white.
+- **`Shake` in a 3D game** turns the camera's picture by up to `most` degrees (3D
+  rendering, "A 3D game"). New there; a 3D game's own part named `Shake` must be renamed.
+- **A 3D speck's `face`: `"eye"`, `"velocity"` (with `stretch`) or `"ground"`** (Animation,
+  "Which way a 3D speck faces"). New; empty faces the camera as before, so nothing moves.
+- **A 3D speck's light: `glow`, `core`, `shade`, `erode`, `erode_end` on `Emitter`**
+  (Animation, "How a 3D speck's light is made"). New, each holding its old look by
+  default: no checksum moves and no speck is drawn otherwise. `image = "effects"` now names
+  the engine's effect sheet (eight shapes it draws itself); a game's own picture of that
+  bare name, with no folder or ending, must be renamed.
+- **Feet that stand on the ground: `Foot`** (Animation, 3D). A thing a foot,
+  `Foot = { of = "knight", joint = "foot_l" }`, puts that foot on the ground under where
+  the clips put it (colliders, grounds, else the floor), holds it where it touched down
+  while the clips keep it there and still, bends the leg to it by two-bone reach and lowers
+  the body for the lowest foot: in the picture, shadows, `bone` and `Parent.joint`. New and
+  opt-in; no checksum moves in a game with none. A game's own component named `Foot`
+  must be renamed (`E0528` names it).
+- **Root motion: `[poses]` `root`** (Animation). `lunge = { seconds = 0.9, loop = false,
+  root = "Hips" }` draws the clip in place and carries the thing as far as that joint went
+  over the ground, turned and sized as the thing is; a `Mover` gets it as `vx` and `vz`,
+  over what its script wrote that step. New and opt-in; no checksum moves without it.
+- **A blend can go round by the ground covered: `[poses]` `phase_by`** (Animation). A
+  clip says the `speed` its feet stand still at (`walk = { seconds = 1.0, speed = 1.4 }`);
+  a blend with `phase_by = "Gait.speed"` advances its time by the metres that field says
+  the thing went over its clips' strides weighted, written to `Pose.stride`, so feet keep
+  to the ground at any mix. New and opt-in: a blend without it goes by time as before, no
+  checksum moves. A `Gait` playing such a blend leaves its `Pose.speed` at 1.
+- **One wind.** `Wind = { turn, strength, gusts }` (the lowest thing's) bends grass, sways a
+  scatter's kinds by their new `sway` (0, none, to 4) and carries specks, by one formula on
+  the CPU and the device (`frost_core::Wind`, there for bones and cloth to come); drawing
+  alone, no checksum moves (`frost reference ground`, `Wind`). A scatter table that sways
+  nothing cooks to the bytes it did. `Wind` is declared in every 3D game: a game's own
+  component named `Wind` must be renamed.
+- **Grass on a painted ground.** `Grass = { layers = "0", density = 60, tall = 0.45, far =
+  40 }` beside a painted `Ground` grows blades near the eye where its layers weigh, fewer
+  and wider with distance and gone by `far`, at most `budget` blades (`frost reference
+  ground`, `Grass`; `fixtures/meadow/grass.toml`). Drawing alone: no blade is a thing, none
+  moves a checksum or casts a shadow. `Grass` is declared in every 3D game: a game's own
+  component named `Grass` must be renamed.
+- **Scatter: rocks, bushes, trees and flowers over a ground as data.** `Scatter = { file =
+  "art/meadow.scatter.toml" }` names a table of kinds (a model, its density, its slope,
+  height and ground-layer rules, sink, tilt, size and turn ranges, tint, far band, shadow)
+  that the cook places over the ground it names, cell by cell from a seed, the same on every
+  machine, and `frost export` ships cooked (`NAME.vsct`). Its places are drawn with the
+  instanced runs and the device's culling, fading through the screen door over each kind's
+  band: drawing data alone, no thing, no collider and no checksum moves however many
+  (`frost reference ground`, `Scatter`; `fixtures/meadow`, 4,986 places). `E0590`: a scatter
+  the cook cannot place. `Scatter` is declared in every 3D game: a game's own component
+  named `Scatter` must be renamed.
+- **A painted ground: up to 16 layers, painted masks, normals, triplanar cliffs.** A
+  `.ground.toml` with more than four layers, a layer's `mask`, `normal`, `surface` or
+  `triplanar`, or the file's `blend` or `variation` is cooked as a painted ground (`VGRD` 3)
+  and drawn in its painted layers (`frost reference 3d`, `Ground`; `fixtures/meadow`). A
+  ground file that names none of it cooks to the bytes it did, and draws and plays as before.
+  Nothing to change in a game.
+- **A picture read again at one step is the same picture in a game with `taa`**: a capture,
+  `frame.at` or a shot read twice at a step is that frame drawn again, where the second was
+  drawn a part of a pixel aside and mixed with the first. A game's run and checksums are
+  unchanged; a game with `taa` read at each step as before draws as before.
+- **Baked light without leaks through thin walls: `[render.baked] visibility = true`** (3D
+  rendering, "Visibility: no light through thin walls"): each probe keeps how far it sees
+  every way, and a point weighs the eight probes round it by whether they can see it, so the
+  far side of a 5 cm wall is given 0.003 of the lit side's light instead of 0.89. In the lit
+  pass, the processor's twin and both of live light's tracers, the same on the desktop, in
+  WebGPU and WebGL2. 256 bytes a probe more in the grid, 800 in the texture, and about
+  0.55 ms more of the card's lit pass at 1080p. Off unless a game asks; a game without it keeps its look and its baked bytes (version 6).
+  A sealed room with it is no longer lit through its walls by the probes outside.
+- **Live light is traced on the card where the device has compute** (3D rendering, "Live
+  light"): on the desktop and in WebGPU the probes of `[render.baked] live` are traced by a
+  compute shader, about 0.35 ms of the card a frame and 0.2 ms of the processor at 64 to 256
+  probes a step, where the processor took 0.8 to 1.9 ms; WebGL2 traces them on the processor
+  as before. The grid is the same; a reflection probe on that path is lit by the bake's grid
+  rather than the live one. `render.reflections` (protocol, MCP) traces every reflection probe
+  again in the next frame drawn. No checksum moves.
+- **Live light: `[render.baked] live = { probes = 64, rays = 128 }`** (3D rendering,
+  "Live light"): the baked grid kept up as the game plays, so a lamp moved or a door
+  opened changes the room's bounced light over a few rounds. New, and off unless a game
+  asks; no checksum moves.
+- **Reflection probes: `[render.baked] reflections = [{ at, from, to }]` or `"auto"`**
+  (3D rendering, "Reflection probes"): smooth surfaces reflect the room, box-projected,
+  where `ssr` finds nothing and in place of the sky's reflection. A game with baked light
+  bakes again once (the grid's bytes are version 6); export again so a player reads the
+  new `SCENE.baked`. No checksum moves.
+- **A web page starts on its first scene's files and fetches the rest while the game
+  plays** (docs/design/web-loading.md). `frost export web` puts the pictures and sounds
+  over 32 KB that the first scene does not draw or play (at step 0, and in the recorded run
+  until that scene ends) beside the pack, named in `game/later.toml`; until
+  one arrives it is drawn or heard as nothing, and the page's console says so once. No
+  checksum changes: the world reads of such a file only its name, its size and whether it
+  is a long Ogg, which are known from the start. To have a file from the first frame, name
+  it in the first scene or play it in `on_scene`. `frost dev --web` serves every file first,
+  as before.
+- **WebGL2: baked light beside a material's own pictures, or beside a flat mirror, draws.**
+  Such a game stopped in a browser without WebGPU (seventeen pictures for sixteen slots);
+  the physical sky's data now shares the joints' picture. Nothing to change in a game.
+  A frame poses at most 283,989 joints, with a sky or without (`frost_gfx::MOST_JOINTS`);
+  more stop the game with that said, where they were cut short and bent things wrongly.
+- **Screen-space reflections: `[render] ssr = {}`** beside `taa` (3D rendering,
+  "Reflections on the screen"). New, and off unless a game asks; no game draws otherwise.
+  A flat mirror's pass command now carries `taa`'s kept picture too.
+- **Temporal anti-aliasing: `[render] taa = { strength = 1 }`** (3D rendering, "Steady
+  edges"). New, and off unless a game asks; no game draws otherwise. Every effect is now
+  bound with a third target and a larger uniform block (`three_soft`, `reproject`,
+  `steady` in `effect.wgsl`), which a game's own effect may ignore. A game's own pass
+  named `taa`, or a target named `taa_steady`, `taa_scene`, `taa_distance` or
+  `taa_depth`, must be renamed in a game that turns it on. A picture read back that is
+  drawn again (`Gfx::draw_again`) is the same frame. In a game with it, a material's
+  `vertex` runs twice a corner in the pass that draws each surface's distance, at the
+  step's clock and at the frame before's (`clock()` reads each in turn), so what it moves
+  by the clock is followed; it must give the same place for the same clock. Its meshes
+  pass leaves in alpha what nothing see-through covers, which `taa` reads, and `taa`'s
+  picture is whole (alpha 1). No checksum changes.
+- **A 2D game's large pictures are held in blocks unless it says otherwise**.
+  `[pictures] sprites` left out now cooks every sprite's and tilemap's picture of 256 by
+  256 pixels or more, and every atlas, into the device's blocks where they hold it
+  faithfully (40 dB with `filter = "linear"`, 8 levels with "nearest"): a quarter of the
+  graphics memory (a 154-picture 2D game: 227 MB to 63 MB). Those pictures move by a few
+  levels; no checksum moves. A smaller picture keeps its pixels, so a game of small
+  pictures draws and ships as before. So do a picture a lit game draws with its normal
+  map and that normal map, a light's cookie or a sky, and one a `Repeat` in any of the
+  game's scenes runs past a side of that is no multiple of 4 (`kept_as_pixels` says why:
+  `normal`, `whole`, `repeat`). An atlas's page in blocks keeps its size. A sprite's
+  `.ktx2` picture is held as its blocks, but as a cookie or a sky; it was made into RGBA
+  unless the game asked for blocks. A web export of a game with a picture in blocks
+  carries the KTX2 reader (about 133 KB with gzip), and its page fetches a large one the
+  first scene does not draw while the game plays, as its KTX2 file, as any picture. For
+  the pictures as they were: `sprites = "plain"` under `[pictures]`; for every picture in
+  blocks, `sprites = "blocks"`.
+
 ## 0.5.1
 
 A patch of 0.5.0. Every recording 0.5.0 made plays to the same checksum. What is new, in short:
@@ -21,6 +327,32 @@ A patch of 0.5.0. Every recording 0.5.0 made plays to the same checksum. What is
 
 Entries:
 
+- **A game's agent files are lighter, and `frost test --write` says what it accepted.**
+  `frost new` and `frost skills --here` give a game one skill, `frost-core`, in place of
+  one a reference page: a harness lists every skill in every request. Each other page is
+  `frost reference PAGE`; `frost skills add NAME` installs one, and `--here` keeps it (a
+  game that has them keeps them). Its `AGENTS.md` is shorter. `frost mcp` lists ten tools
+  first, not nineteen: `game_step`, `game_seek`, `input_set`, `world_series`,
+  `change_test`, `blame_value`, `copy_make`, `copy_land` and `profile_steps` are opened by
+  `tools_more {group}` and can be called as before. A `--write` that changes a run now
+  names the first value that differs and the line that wrote it, as a failing test does.
+  No checksum changes.
+
+- **A proof keeps its pictures out of the game: `.frost/prove/shots/`.** `frost prove` and
+  `change.prove` wrote the frame now and what changed of a shot that changed beside the kept
+  picture (`shots/NAME.new.png`, `shots/NAME.diff.png`), into the game's own files, where a copy's
+  landing or a commit took them along. They are now in the proof's own folder, and `frost review`
+  reads them there. `frost test --write` still holds a changed picture beside the kept one;
+  such a picture in a copy (`shots/NAME.new.png`, `NAME.diff.png`) is never its change: never
+  listed in `copy.list`'s files, landed or rebased.
+- **A copy keeps whom it was made for across a restart.** Its record keeps the tag of
+  `copy.make {for}` (or `copy.give {to}`) and the name its hand said it goes by: served again,
+  `copy.list` lists it by them (`for`, `who`) with no hand, and `session.token` for that tag
+  gives the hand its copy again. Before, that tag was given a hand in the person's game. A tag
+  ever given a copy is kept too (`.frost/copies/.tags.json`): once its copy is dropped or given
+  to another, `session.token` refuses it (`E0473`) instead of giving it the game, and its
+  answer says the world the token acts on (`copy`, null for the game); `copy` in the ask holds
+  the tag to that copy in the same ask.
 - **Multiplayer between two versions of the engine is refused in words: `E0570`**
   (Multiplayer's "What is refused, and why"). What peers send each other is smaller and
   is version 2 of its wire, which a program from before 19 Dec 2026 does not read: a host

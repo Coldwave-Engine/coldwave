@@ -96,10 +96,23 @@ pub(crate) enum Source {
     Memory(Vec<(PathBuf, std::sync::Arc<Vec<u8>>)>),
     /// A sealed pack an export wrote (`frost_assets::pack`), checked whole when it was
     /// opened: each file is found by its path from `folder`, the project file's folder.
-    Pack { folder: PathBuf, pack: std::sync::Arc<frost_assets::pack::Pack> },
-    /// A host that can read a file again (the browser's fetched files or an APK).
-    /// No file bytes are kept here: resets and device recovery ask the host anew.
-    Reader(fn(&Path) -> Result<Vec<u8>, String>),
+    /// A file a web page fetches while the game plays is beside the pack, not in it: it is
+    /// read from `host`, when the page has it, and held to its SHA-256 ([`Source::later`]).
+    Pack {
+        folder: PathBuf,
+        pack: std::sync::Arc<frost_assets::pack::Pack>,
+        host: Option<frost_platform::GameReader>,
+        later: std::cell::OnceCell<crate::later::Later>,
+    },
+    /// A host that can read a file again (the browser's fetched files or an APK): each file
+    /// by its path from `folder`, the project file's folder. No file bytes are kept here:
+    /// resets and device recovery ask the host anew. A file it fetches while the game plays
+    /// is held to its SHA-256 ([`Source::later`]).
+    Reader {
+        read: frost_platform::GameReader,
+        folder: PathBuf,
+        later: std::cell::OnceCell<crate::later::Later>,
+    },
     /// Folders over the game's: a file the game names is read from the first folder of
     /// `over` that has it, by its path from the project file's folder (`folder`), and
     /// from `under` when none does. A file in `gone` (a folder of `over` joined to its
@@ -124,6 +137,61 @@ impl Source {
         Source::Memory(files.into_iter().map(named).collect())
     }
 
+    /// A host that reads the game's files, each by its path from `folder`.
+    pub(crate) fn host(read: frost_platform::GameReader, folder: &Path) -> Self {
+        Source::Reader { read, folder: folder.to_owned(), later: Default::default() }
+    }
+
+    /// What the game's `later.toml` says (`later.rs`), read once: the files a web page
+    /// fetches while the game plays. Nothing for a game that is not a host's (on disk, in
+    /// memory), which has none, and for one with no such file of the export's.
+    pub(crate) fn later(&self) -> &crate::later::Later {
+        static NONE: std::sync::OnceLock<crate::later::Later> = std::sync::OnceLock::new();
+        let (folder, later) = match self {
+            Source::Reader { folder, later, .. } | Source::Pack { folder, later, .. } => (folder, later),
+            _ => return NONE.get_or_init(Default::default),
+        };
+        later.get_or_init(|| {
+            let text = match self {
+                Source::Pack { pack, .. } => pack.read(crate::later::FILE).ok(),
+                Source::Reader { read, .. } => read(&folder.join(crate::later::FILE)).ok(),
+                _ => None,
+            };
+            crate::later::Later::read(&String::from_utf8_lossy(&text.unwrap_or_default()))
+        })
+    }
+
+    /// `bytes`, read from a host as the file at `path`, when they are that file: one the
+    /// game's `later.toml` names is taken only with the SHA-256 it gives, whichever host it
+    /// came from.
+    fn sealed<'a>(&self, folder: &Path, path: &Path, bytes: Vec<u8>) -> Result<Cow<'a, [u8]>, RemoteError> {
+        let name = inside(folder, path).unwrap_or_default();
+        let later = self.later();
+        match name == crate::later::FILE || later.head(&name).is_none() || later.holds(&name, &bytes) {
+            true => Ok(Cow::Owned(bytes)),
+            false => Err(RemoteError::Read {
+                path: path.to_owned(),
+                reason: format!(
+                    "it is not the file this game was exported with: its SHA-256 is not the one {} gives it. Install the game again, or export it again",
+                    crate::later::FILE
+                ),
+            }),
+        }
+    }
+
+    /// Whether the host has handed over the file at `path`, good or not: false for one
+    /// on its way (`later.rs`) that has not arrived. Every other source has what it has.
+    pub(crate) fn arrived(&self, path: &Path) -> bool {
+        match self {
+            Source::Reader { read, .. } => read(path).is_ok(),
+            Source::Pack { folder, pack, host, .. } => {
+                inside(folder, path).is_some_and(|name| pack.read(&name).is_ok())
+                    || host.is_some_and(|host| host(path).is_ok())
+            }
+            _ => true,
+        }
+    }
+
     /// The file system, with nothing read from it yet.
     pub(crate) fn disk() -> Self {
         Source::Disk(Default::default(), Default::default(), Default::default())
@@ -139,7 +207,7 @@ impl Source {
                 Some((_, contents)) => contents[..contents.len().min(count)].to_vec(),
                 None => return Err(failed("the file was not handed to the program".to_owned())),
             },
-            (Source::Reader(_) | Source::Pack { .. }, _) => {
+            (Source::Reader { .. } | Source::Pack { .. }, _) => {
                 let bytes = self.raw(path)?;
                 bytes[..bytes.len().min(count)].to_vec()
             }
@@ -175,9 +243,16 @@ impl Source {
                 .find(|(name, _)| named(name, path))
                 .map(|(_, contents)| Cow::Borrowed(contents.as_slice()))
                 .ok_or_else(|| failed("the file was not handed to the program".to_owned())),
-            Source::Reader(read) => read(path).map(Cow::Owned).map_err(failed),
-            Source::Pack { folder, pack } => match inside(folder, path) {
-                Some(name) => pack.read(&name).map(Cow::Owned).map_err(|error| failed(error.to_string())),
+            Source::Reader { read, folder, .. } => self.sealed(folder, path, read(path).map_err(failed)?),
+            Source::Pack { folder, pack, host, .. } => match inside(folder, path) {
+                Some(name) => match (pack.read(&name), host) {
+                    (Err(frost_assets::pack::PackError::Missing { .. }), Some(host))
+                        if self.later().head(&name).is_some() =>
+                    {
+                        self.sealed(folder, path, host(path).map_err(failed)?)
+                    }
+                    (read, _) => read.map(Cow::Owned).map_err(|error| failed(error.to_string())),
+                },
                 None => {
                     Err(failed("the file is outside the game's folder, and so not in its pack".to_owned()))
                 }
@@ -315,8 +390,8 @@ impl Source {
                 looked.borrow_mut().push((folder.to_owned(), Some(names.clone())));
                 names
             }
-            Source::Reader(_) => Vec::new(),
-            Source::Pack { folder: game, pack } => {
+            Source::Reader { .. } => Vec::new(),
+            Source::Pack { folder: game, pack, .. } => {
                 let under = inside(game, folder).map(|named| format!("{named}/")).unwrap_or_default();
                 let names = pack.list().filter_map(|(name, _)| name.strip_prefix(under.as_str()));
                 names.map(str::to_owned).collect()
@@ -693,7 +768,7 @@ mod tests {
 /// A path of the game as its name in a pack: from `folder`, with `/` between its parts,
 /// a `..` taking back the part before it. `None` for a path outside `folder`; the empty
 /// name for `folder` itself.
-fn inside(folder: &Path, path: &Path) -> Option<String> {
+pub(crate) fn inside(folder: &Path, path: &Path) -> Option<String> {
     let mut parts: Vec<String> = Vec::new();
     for part in path.strip_prefix(folder).ok()?.components() {
         match part {
@@ -760,7 +835,7 @@ mod bytes {
 
     #[test]
     fn host_bytes_have_no_owner_after_the_consumer_drops_them() {
-        let source = Source::Reader(|_| Ok(vec![7; 4096]));
+        let source = Source::host(|_| Ok(vec![7; 4096]), Path::new(""));
         let bytes = source.read_shared(Path::new("model.vmsh")).unwrap();
         let weak = std::sync::Arc::downgrade(&bytes);
         assert_eq!(std::sync::Arc::strong_count(&bytes), 1);
@@ -778,6 +853,10 @@ mod bytes {
             static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         }
         fn read(path: &Path) -> Result<Vec<u8>, String> {
+            // A host is asked for the list of files on their way (`later.rs`); this one has none.
+            if path == Path::new(crate::later::FILE) {
+                return Err("the page has no such file".to_owned());
+            }
             if path == Path::new("scene.toml") {
                 return Ok(
                     b"[hero]\nTransform = { x = 0.0, y = 0.0 }\nSprite = { image = 'hero.png' }".to_vec()
@@ -810,6 +889,10 @@ mod bytes {
             static FILES: std::cell::RefCell<(String, usize)> = const { std::cell::RefCell::new((String::new(), 0)) };
         }
         fn read(path: &Path) -> Result<Vec<u8>, String> {
+            // A host is asked for the list of files on their way (`later.rs`); this one has none.
+            if path == Path::new(crate::later::FILE) {
+                return Err("the page has no such file".to_owned());
+            }
             FILES.with_borrow_mut(|(scene, reads)| {
                 assert_eq!(path, Path::new("scene.toml"));
                 *reads += 1;

@@ -45,13 +45,13 @@ fn a_movement_system_reads_one_column_and_writes_another() {
     let moves: Vec<(usize, f32)> = world
         .query(&[pos, vel])
         .map(|e| {
-            let v = world.column_f32(vel, "x").unwrap()[world.row(e, vel).unwrap()];
+            let v = world.column_f32(vel, "x").unwrap().at(world.row(e, vel).unwrap());
             (world.row(e, pos).unwrap(), v * 0.5)
         })
         .collect();
-    let xs = world.column_f32_mut(pos, "x").unwrap();
+    let mut xs = world.column_f32_mut(pos, "x").unwrap();
     for (row, dx) in moves {
-        xs[row] += dx;
+        xs.set(row, xs.at(row) + dx);
     }
 
     assert_eq!(world.get(movers[2], pos, "x"), Ok(Value::F32(1.0)));

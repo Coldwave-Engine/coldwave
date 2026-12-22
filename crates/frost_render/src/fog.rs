@@ -7,11 +7,11 @@ pub(crate) fn schema() -> Schema {
 
 pub(crate) fn read(world: &World, fog: ComponentId) -> Option<[f32; 4]> {
     let (row, _) = world.entities(fog).enumerate().min_by_key(|(_, entity)| entity.index())?;
-    let density = world.column_f32(fog, "density")?[row];
+    let density = world.column_f32(fog, "density")?.at(row);
     if !density.is_finite() || density <= 0.0 {
         return None;
     }
-    let color = world.column_i32(fog, "color")?[row] as u32;
+    let color = world.column_i32(fog, "color")?.at(row) as u32;
     let channel = |shift: u32| ((color >> shift) & 255_u32) as f32 / 255.0;
     Some([channel(16), channel(8), channel(0), density])
 }
@@ -52,5 +52,25 @@ mod tests {
         let view = renderer.frame_lighting(&world, camera).unwrap();
         assert_eq!(view.haze, Some([0.0, 20.0]));
         assert!(view.fog.is_none());
+    }
+
+    #[test]
+    fn a_skys_ground_fog_reaches_the_view_past_its_haze_and_none_by_default() {
+        let mut world = World::new();
+        let mut renderer = crate::Renderer::in_space(&mut world, false, frost_core::Space::Three).unwrap();
+        let sky = world.component("Sky").unwrap();
+        let day = world.spawn();
+        world.insert(day, sky).unwrap();
+        let camera = Camera::pixels(64.0, 64.0);
+        assert_eq!(renderer.frame_lighting(&world, camera).unwrap().ground_fog, None);
+        world.set(day, sky, "fog", Value::F32(0.02)).unwrap();
+        world.set(day, sky, "haze", Value::F32(40.0)).unwrap();
+        assert_eq!(renderer.frame_lighting(&world, camera).unwrap().ground_fog, Some([0.02, 50.0, 40.0]));
+        world.set(day, sky, "fog_height", Value::F32(8.0)).unwrap();
+        assert_eq!(renderer.frame_lighting(&world, camera).unwrap().ground_fog, Some([0.02, 8.0, 40.0]));
+        for thick in [0.0, -1.0, f32::NAN] {
+            world.set(day, sky, "fog", Value::F32(thick)).unwrap();
+            assert_eq!(renderer.frame_lighting(&world, camera).unwrap().ground_fog, None, "{thick}");
+        }
     }
 }

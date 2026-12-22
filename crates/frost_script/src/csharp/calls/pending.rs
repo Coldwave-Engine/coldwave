@@ -43,6 +43,10 @@ pub(crate) struct Pending {
     /// in a step, holds for the rest of it (`sites.rs`), as no schema changes while one runs.
     #[cfg(feature = "fusion")]
     pub(crate) steps: u64,
+    /// The answers lent with the ring, each where its site's word in the table says
+    /// (`sites.rs`, `Steady`), after the text area.
+    #[cfg(feature = "fusion")]
+    pub(super) steady: Vec<super::sites::Steady>,
 }
 
 /// The calls that hand over what is written down before they are answered (`Calls.cs`).
@@ -105,19 +109,33 @@ impl Calls {
     pub(super) fn site_number(&mut self, _: &World, _: frost_core::Entity, _: &str, _: &str) -> Option<f64> {
         None
     }
+
+    pub(super) fn site_found(&mut self, world: &World, name: &str) -> Option<frost_core::Entity> {
+        world.named(name)
+    }
+
+    pub(super) fn site_key(&mut self, world: &World, component: &str, field: &str) -> Option<u32> {
+        world.field_key(world.component(component)?, field)
+    }
 }
 
 impl Calls {
     #[cfg(feature = "fusion")]
     /// How many bytes the ring a step is lent takes: its head, the sites' keys, its records.
     pub(crate) fn ring_bytes(&self) -> usize {
-        (HEAD + self.pending.keys.len()).next_multiple_of(8) + RING * RECORD + 8 + 2 * TEXT_UNITS
+        (HEAD + self.pending.keys.len()).next_multiple_of(8)
+            + RING * RECORD
+            + 8
+            + 2 * TEXT_UNITS
+            + 16 * self.pending.steady.len()
     }
 
     #[cfg(feature = "fusion")]
     /// The ring as a step begins: empty, with the key of every `World.Set` site resolved so far
-    /// (`u32::MAX` for one not yet), which the module looks its sites' up in.
-    pub(crate) fn lend_ring(&self, ring: &mut [u8]) {
+    /// (`u32::MAX` for one not yet), which the module looks its sites' up in, and each answer
+    /// lent for the step ([`Calls::steadied`], which holds them to the world first), two
+    /// numbers after the text area, where its site's word says.
+    pub(crate) fn lend_ring(&mut self, ring: &mut [u8]) {
         let keys = &self.pending.keys;
         let records = (HEAD + keys.len()).next_multiple_of(8);
         for (at, value) in [0, RING, keys.len() / 4, records].into_iter().enumerate() {
@@ -127,6 +145,14 @@ impl Calls {
         let area = records + RING * RECORD;
         ring[area..area + 4].fill(0);
         ring[area + 4..area + 8].copy_from_slice(&(TEXT_UNITS as u32).to_le_bytes());
+        let mut at = area + 8 + 2 * TEXT_UNITS;
+        for lent in &self.pending.steady {
+            let word = if lent.holds { at as u32 } else { u32::MAX };
+            ring[HEAD + lent.site * 4..HEAD + lent.site * 4 + 4].copy_from_slice(&word.to_le_bytes());
+            ring[at..at + 8].copy_from_slice(&lent.pair[0].to_le_bytes());
+            ring[at + 8..at + 16].copy_from_slice(&lent.pair[1].to_le_bytes());
+            at += 16;
+        }
     }
 
     /// The key the call's site resolved, for the module to find with the ring from the next
@@ -142,7 +168,7 @@ impl Calls {
 
     /// The records the step wrote into its ring since the last call, written down in the
     /// order they were asked, each numbered in the step's order; the ring is empty after.
-    fn gather(&mut self, ring: &mut [u8]) -> Result<(), String> {
+    pub(crate) fn gather(&mut self, ring: &mut [u8]) -> Result<(), String> {
         let bad = || {
             "Fusion's compiled step wrote a change the engine cannot read: export the game again".to_owned()
         };
@@ -232,9 +258,10 @@ impl Calls {
 
     /// A page's ring as a step begins ([`Calls::lend_ring`]), and its address.
     #[cfg(all(feature = "fusion", not(feature = "fusion-native")))]
-    pub(crate) fn ring_here(&mut self) -> usize {
+    pub(crate) fn ring_here(&mut self, world: &World) -> usize {
         let mut ring = std::mem::take(&mut self.pending.ring);
         ring.resize(self.ring_bytes(), 0);
+        self.steadied(world);
         self.lend_ring(&mut ring);
         let at = ring.as_mut_ptr() as usize;
         self.pending.ring = ring;
@@ -245,7 +272,8 @@ impl Calls {
     #[cfg(all(feature = "fusion", not(feature = "fusion-native")))]
     pub(crate) fn end_pending_here(&mut self, world: &World, result: i32) -> i32 {
         let mut ring = std::mem::take(&mut self.pending.ring);
-        let ended = self.end_pending(world, result, &mut ring);
+        let gathered = self.gather(&mut ring);
+        let ended = self.end_pending(world, result, gathered);
         self.pending.ring = ring;
         ended
     }
@@ -259,12 +287,13 @@ impl Calls {
         self.pending.steps += 1;
     }
 
-    /// The step ended with `result` (0, or a stop): what is still written down is handed
-    /// over, and a refusal of it is how the step ends, whatever it ended with, as under
-    /// .NET (`dotnet.rs`, `finished`).
+    /// The step ended with `result` (0, or a stop), and what its ring still held was
+    /// `gathered` ([`Calls::gather`]): what is written down is handed over, and a refusal
+    /// of it is how the step ends, whatever it ended with, as under .NET (`dotnet.rs`,
+    /// `finished`).
     #[cfg(feature = "fusion")]
-    pub(crate) fn end_pending(&mut self, world: &World, result: i32, ring: &mut [u8]) -> i32 {
-        if let Err(message) = self.gather(ring) {
+    pub(crate) fn end_pending(&mut self, world: &World, result: i32, gathered: Result<(), String>) -> i32 {
+        if let Err(message) = gathered {
             self.failure = message;
             self.pending.on = false;
             return -(crate::fusion::ENGINE_REFUSED as i32);
@@ -295,7 +324,7 @@ impl Calls {
         // A read by a site's key (`sites.rs`): the number and 1, or 0 for the call to be
         // asked by its names. A page's columns are lent in place, so none is the step's copy.
         if op == super::sites::READ {
-            let read = self.read(world, [numbers[0], numbers[1], numbers[2]], |_| false);
+            let read = self.read(world, [numbers[0], numbers[1], numbers[2]]);
             numbers[..2].copy_from_slice(&[read.unwrap_or(0.0), f64::from(u8::from(read.is_some()))]);
             return Some(Ok(Answer::Numbers));
         }

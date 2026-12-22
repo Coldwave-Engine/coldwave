@@ -53,11 +53,49 @@ fn aside(line: &str, sum: &str) -> bool {
     temporary && to != sum && assigns && line.ends_with(';') && line.matches(';').count() == 1
 }
 
+/// The sum the lines before `end` leave in `var` where the module made it in 64 bits
+/// itself, as a loop counted down writes a row's address (`fusion/emit/wide/down.rs`):
+/// `A = base; J = (u64)(A); K = twin; M = shift; K <<= (M & 63); J += K; A = (u32)(J);`,
+/// the base a 32-bit local and the twin a 64-bit one. The access is covered, so the
+/// address it is at, the sum's low half, is inside the memory; and the sum has no high
+/// half: before the loop one checked read found the base and every row's bytes below an
+/// address's end (`reach`), and the twin is a row of those. The oracle's C holds every
+/// such sum to that (`held`), as it does the others.
+fn summed_wide(lines: &[&str], end: usize, var: &str) -> Option<String> {
+    if end < 7 {
+        return None;
+    }
+    let [l0, l1, l2, l3, l4, l5, l6] = [0, 1, 2, 3, 4, 5, 6].map(|k| lines[end - 7 + k].trim());
+    let (a, base) = moved(l0)?;
+    let (j, widened) = l1.strip_suffix(");")?.split_once(" = (u64)(")?;
+    let (k, twin) = moved(l2)?;
+    let (m, shift) = l3.strip_suffix("ull;")?.split_once(" = ")?;
+    let shift = shift.parse::<u32>().ok().filter(|shift| *shift <= 4)?;
+    let local = |name: &str| name.starts_with("var_l") || name.starts_with("var_p");
+    let wide = |name: &str| name.starts_with("var_j");
+    let fits = a == var
+        && widened == a
+        && a.starts_with("var_i")
+        && wide(j)
+        && wide(k)
+        && wide(m)
+        && j != k
+        && k != m
+        && j != m
+        && local(base)
+        && local(twin)
+        && base != twin
+        && l4 == format!("{k} <<= ({m} & 63);")
+        && l5 == format!("{j} += {k};")
+        && l6 == format!("{a} = (u32)({j});");
+    fits.then(|| format!("((u64){base} + ({twin} << {shift}))"))
+}
+
 /// The base and index locals and the shift of the sum the lines before `at` leave in
 /// `var`: `A = base; C = index; D = size; C *= D; A += C;` (or `D = shift; C <<= (D & 31);`,
 /// as a loop four rows at a time writes it) then at most `T = A; A = T;`, then any lines
 /// [`aside`] of it. The base and the index are locals or parameters.
-fn summed<'a>(lines: &[&'a str], at: usize, var: &str) -> Option<(&'a str, &'a str, u32)> {
+fn summed(lines: &[&str], at: usize, var: &str) -> Option<String> {
     let mut end = at;
     while end > 0 && aside(lines[end - 1], var) {
         end -= 1;
@@ -71,6 +109,9 @@ fn summed<'a>(lines: &[&'a str], at: usize, var: &str) -> Option<(&'a str, &'a s
         }
     }
     let tee = (end != sum).then(|| moved(lines[end]).map(|(tee, _)| tee)).flatten();
+    if let Some(wide) = summed_wide(lines, end, var) {
+        return Some(wide);
+    }
     if end < 5 {
         return None;
     }
@@ -101,7 +142,7 @@ fn summed<'a>(lines: &[&'a str], at: usize, var: &str) -> Option<(&'a str, &'a s
         && c != d
         && l4 == format!("{a} += {c};")
         && tee.is_none_or(|tee| tee != base && tee != index);
-    (locals && fits).then_some((base, index, shift))
+    (locals && fits).then(|| format!("((u64){base} + ((u64){index} << {shift}))"))
 }
 
 /// wasm2c's C with each covered element access of that shape scaled (above).
@@ -120,19 +161,18 @@ pub(super) fn c(c: &str, held: bool) -> String {
             let open = rest.find("(u64)(")? + after;
             let close = line[open + 6..].find(')')? + open + 6;
             let var = &line[open + 6..close];
-            let (base, index, shift) = summed(&lines, if held { at - 1 } else { at }, var)?;
-            Some((open, close, var, base, index, shift))
+            let sum = summed(&lines, if held { at - 1 } else { at }, var)?;
+            Some((open, close, var, sum))
         });
         match found.flatten() {
-            Some((_, _, var, base, index, shift)) if held => {
-                out += &format!(
-                    "  if ((u64){base} + ((u64){index} << {shift}) != (u64)({var})) __builtin_trap();\n"
-                );
+            Some((_, _, var, sum)) if held => {
+                let sum = &sum[1..sum.len() - 1];
+                out += &format!("  if ({sum} != (u64)({var})) __builtin_trap();\n");
                 out += line;
             }
-            Some((open, close, _, base, index, shift)) => {
+            Some((open, close, _, sum)) => {
                 out += &line[..open];
-                out += &format!("((u64){base} + ((u64){index} << {shift}))");
+                out += &sum;
                 out += &line[close + 1..];
             }
             None => out += line,
@@ -169,6 +209,39 @@ mod tests {
         assert_eq!(c(&written, false), written);
         let same = LOAD.replace("var_l140", "var_l25");
         assert_eq!(c(&same, false), same);
+    }
+
+    /// A row's address in a loop counted down: the module's own sum in 64 bits, kept in a
+    /// local on the way as a loop written by hand keeps it.
+    const WALKED: &str = "    var_i0 = var_p3;
+    var_j0 = (u64)(var_i0);
+    var_j1 = var_l17;
+    var_j2 = 2ull;
+    var_j1 <<= (var_j2 & 63);
+    var_j0 += var_j1;
+    var_i0 = (u32)(var_j0);
+    var_l8 = var_i0;
+    var_i0 = var_l8;
+    var_o1 = v128_load_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, (u64)(var_i0));
+";
+
+    #[test]
+    fn a_sum_the_module_made_in_64_bits_is_the_address_and_nothing_else_is() {
+        let made = c(WALKED, false);
+        assert!(made.ends_with("v128_load_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, ((u64)var_p3 + (var_l17 << 2)));\n"), "{made}");
+        assert_eq!(made.lines().count(), WALKED.lines().count());
+        // A twin that is no local, a base that is no local, another shift, a sum not
+        // narrowed to the address, a shift by the sum, a checked load: as written.
+        for kept in [
+            WALKED.replace("var_j1 = var_l17;", "var_j1 = var_j3;"),
+            WALKED.replace("var_i0 = var_p3;", "var_i0 = var_i4;"),
+            WALKED.replace("var_j2 = 2ull;", "var_j2 = 7ull;"),
+            WALKED.replace("var_i0 = (u32)(var_j0);", "var_i0 = (u32)(var_j1);"),
+            WALKED.replace("(var_j2 & 63)", "(var_j0 & 63)"),
+            WALKED.replace("v128_load_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, ", "v128_load_default32(wasm_rt_local_memory_base, wasm_rt_local_memory_size, instance->w2c_env_memory, "),
+        ] {
+            assert_eq!(c(&kept, false), kept);
+        }
     }
 
     /// A loop four rows at a time, as wasm2c writes it: the sum by a shift, and a store's

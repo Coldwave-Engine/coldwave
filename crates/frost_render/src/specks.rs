@@ -3,122 +3,14 @@
 //! tinted by its colour, turned by its turn and spin; and behind it its trail, a ribbon of
 //! quads through where it was, thinning and fading to its tail.
 
-use std::collections::HashMap;
+mod facing;
+mod sheet;
 
-use frost_core::{quat, Entity, Mat4, Place, Specks, World, BURST, TRAIL_POINTS};
+use frost_core::{quat, Entity, Place, Rows, Specks, World, BURST, TRAIL_POINTS};
 use frost_gfx::{Color, MeshDraw, Quad};
 
-use crate::frames::Frames;
-use crate::pictures::Picture;
+use crate::flipbook::{Face, Known};
 use crate::Renderer;
-
-/// A clip a speck may play, as the renderer draws it: its frames in the order shown (a
-/// ping-pong clip's there and back already laid out), each the part of `image` it shows
-/// or the name of a frame of the atlas `image`, at `fps` frames a second, round again or
-/// held on its last.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Flipbook {
-    /// The picture, or the atlas, its frames are on.
-    pub image: String,
-    /// Its frames, in the order shown.
-    pub frames: Vec<Leaf>,
-    /// Frames a second.
-    pub fps: f32,
-    /// Whether it starts again after its last frame.
-    pub looped: bool,
-}
-
-/// One frame of a [`Flipbook`].
-#[derive(Clone, Debug, PartialEq)]
-pub enum Leaf {
-    /// The part of its picture: left, top, width and height, in pixels.
-    Part([i32; 4]),
-    /// A frame of its atlas, by name.
-    Frame(String),
-}
-
-impl Renderer {
-    /// Gives specks the clip called `name` to play: a burst whose `clip` names it shows
-    /// each speck's frame of it for the speck's age. Given again, it is the new one.
-    pub fn set_flipbook(&mut self, name: &str, book: Flipbook) {
-        self.looks.flipbooks.insert(name.to_owned(), book);
-    }
-}
-
-/// What a speck is drawn from: the picture (by its place among the pictures and its name)
-/// and the part of it, as uv (left, top, right, bottom, from 0 to 1), with its height for a
-/// width of one. `None` draws a square of colour.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Face<'a> {
-    pub(crate) at: u32,
-    pub(crate) name: &'a str,
-    pub(crate) uv: [f32; 4],
-    pub(crate) tall: f32,
-}
-
-/// What the renderer knows of pictures, for the specks.
-pub(crate) struct Known<'a> {
-    pub(crate) named: &'a HashMap<String, u32>,
-    pub(crate) pictures: &'a [Picture],
-    pub(crate) frames: &'a Frames,
-    pub(crate) flipbooks: &'a HashMap<String, Flipbook>,
-}
-
-impl<'a> Known<'a> {
-    /// The picture of `image` and the uv of `part` (left, top, width, height in pixels)
-    /// on it, with its height for a width of one.
-    fn part(&self, image: &str, part: [f32; 4]) -> Option<Face<'a>> {
-        let (name, at) = self.named.get_key_value(image)?;
-        let picture = self.pictures.get(*at as usize)?;
-        let (w, h) = picture.spread();
-        let [left, top, wide, high] = part;
-        let (w, h) = (w as f32, h as f32);
-        let uv = [left / w, top / h, (left + wide) / w, (top + high) / h];
-        Some(Face { at: *at, name, uv, tall: if wide > 0.0 { high / wide } else { 1.0 } })
-    }
-
-    /// The whole picture `image`, or its atlas frame `frame`.
-    fn framed(&self, image: &str, frame: &str) -> Option<Face<'a>> {
-        if frame.is_empty() {
-            let picture = self.pictures.get(*self.named.get(image)? as usize)?;
-            return self.part(image, [0.0, 0.0, picture.width as f32, picture.height as f32]);
-        }
-        let (framed, page) = self.frames.paged(image, frame)?;
-        self.part(page, framed.rect.map(|n| n as f32))
-    }
-
-    /// What a speck of `age` seconds of a burst with this `image`, `frame` and `clip` shows,
-    /// cut to the cell of its `sheet` (`frost_core::Speck::sheet`).
-    pub(crate) fn face(
-        &self,
-        [image, frame, clip]: [&str; 3],
-        age: f32,
-        sheet: [f32; 4],
-    ) -> Option<Face<'a>> {
-        let face = match self.flipbooks.get(clip).filter(|book| !book.frames.is_empty()) {
-            None if image.is_empty() => return None,
-            None => self.framed(image, frame)?,
-            Some(book) => {
-                let shown = (age.max(0.0) * book.fps) as usize;
-                let count = book.frames.len();
-                let at = if book.looped { shown % count } else { shown.min(count - 1) };
-                let image = if book.image.is_empty() { image } else { &book.image };
-                match &book.frames[at] {
-                    Leaf::Part(part) => self.part(image, part.map(|n| n as f32))?,
-                    Leaf::Frame(name) => self.framed(image, name)?,
-                }
-            }
-        };
-        if sheet == [0.0, 0.0, 1.0, 1.0] {
-            return Some(face);
-        }
-        let [left, top, right, bottom] = face.uv;
-        let (wide, high) = (right - left, bottom - top);
-        let [x, y, w, h] = sheet;
-        let uv = [left + wide * x, top + high * y, left + wide * (x + w), top + high * (y + h)];
-        Some(Face { uv, tall: face.tall * h / w, ..face })
-    }
-}
 
 /// The texts of a burst that say what its specks show: `image`, `frame` and `clip`.
 pub(crate) fn shown(world: &World, burst: Entity) -> [String; 3] {
@@ -165,15 +57,23 @@ pub(crate) fn quads(world: &World, specks: Specks, known: &Known, mut push: impl
             }
         }
         let color = Color { r, g, b, a };
+        // Facing the way it flies, it runs from where it was `stretch` before to where it
+        // is, as wide as it is big; any other way, it is turned by its own turn.
+        let (dx, dy) = (speck.at[0] - speck.from[0], speck.at[1] - speck.from[1]);
+        let long = (dx * dx + dy * dy).sqrt();
+        let (rotation, wide, middle) = match speck.face == frost_core::Face::Velocity && long > 1e-6 {
+            true => (dy.atan2(dx), long + speck.size, [speck.at[0] - dx / 2.0, speck.at[1] - dy / 2.0]),
+            false => (speck.turn, speck.size, [speck.at[0], speck.at[1]]),
+        };
         let quad = match known.face([image, frame, clip], speck.age, speck.sheet) {
-            None => Quad::flat(speck.at[0], speck.at[1], speck.size, speck.size, color),
+            None => Quad::flat(middle[0], middle[1], wide, speck.size, color),
             Some(face) => Quad {
                 image: Some(face.at),
                 uv: face.uv,
-                ..Quad::flat(speck.at[0], speck.at[1], speck.size, speck.size * face.tall, color)
+                ..Quad::flat(middle[0], middle[1], wide, speck.size * face.tall, color)
             },
         };
-        push(speck.layer, speck.burst, Quad { add, rotation: speck.turn, ..quad });
+        push(speck.layer, speck.burst, Quad { add, rotation, ..quad });
     }
 }
 
@@ -182,11 +82,10 @@ pub(crate) fn quads(world: &World, specks: Specks, known: &Known, mut push: impl
 /// models. Found by the first two, so a frame names no model.
 pub(crate) type Painted = (u32, [u32; 2], String);
 
-/// What a renderer keeps of what specks show: the clips they may play, by name
-/// ([`Renderer::set_flipbook`]), and the speck models it painted with pictures.
+/// What a renderer keeps of what specks show beside the clips they may play
+/// ([`Renderer::set_flipbook`]): the speck models it painted with pictures.
 #[derive(Debug, Default)]
 pub(crate) struct Looks {
-    pub(crate) flipbooks: HashMap<String, Flipbook>,
     pub(crate) painted: Vec<Painted>,
 }
 
@@ -195,6 +94,8 @@ pub(crate) struct Looks {
 pub(crate) struct Shown<'a> {
     pub(crate) known: Known<'a>,
     pub(crate) painted: &'a [Painted],
+    /// The seconds of the step drawn, which the wind carries specks by.
+    pub(crate) clock: f32,
 }
 
 /// The name of the engine's speck square painted with the picture `name`, read through a
@@ -230,7 +131,16 @@ impl Renderer {
     /// the square is. Before the meshes go to the device, so a new one is drawn at once.
     /// Each burst's columns are read once, and nothing is made or named when every face
     /// wanted has its model.
-    pub(crate) fn make_speck_faces(&mut self, world: &World) {
+    /// The engine's effect sheet, when a world first names it, is made and put on `gfx`
+    /// first, so the squares painted with it read it.
+    pub(crate) fn make_speck_faces(
+        &mut self,
+        world: &World,
+        gfx: &frost_gfx::Gfx,
+    ) -> Result<(), frost_gfx::GfxError> {
+        if self.make_effects(world) {
+            self.upload(gfx)?;
+        }
         // A painted model let go (a script's meshes forgotten by name) is made again.
         let meshes = &self.meshes;
         self.looks.painted.retain(|(.., name)| meshes.iter().any(|(known, _)| known == name));
@@ -240,7 +150,7 @@ impl Renderer {
                 named: &self.named,
                 pictures: &self.pictures,
                 frames: &self.frames,
-                flipbooks: &self.looks.flipbooks,
+                flipbooks: &self.flipbooks,
             };
             let painted = &self.looks.painted;
             let mut want = |face: &Face| {
@@ -253,18 +163,18 @@ impl Renderer {
                 let burst = Some(part) == world.component(BURST);
                 let words = |field: &str| world.column_str(part, field).unwrap_or(&[]);
                 let [models, images, frames, clips] = ["model", "image", "frame", "clip"].map(words);
-                let cells = |field: &str| world.column_i32(part, field).unwrap_or(&[]);
+                let cells = |field: &str| world.column_i32(part, field).unwrap_or_default();
                 let [across, down] = ["cells_across", "cells_down"].map(cells);
-                let times = world.column_f32(part, "time").filter(|_| burst).unwrap_or(&[]);
+                let times = world.column_f32(part, "time").filter(|_| burst).unwrap_or_default();
                 for row in 0..world.len(part) {
                     let [image, frame, clip] = [images, frames, clips].map(|column| text_at(column, row));
                     if !text_at(models, row).is_empty() || (image.is_empty() && clip.is_empty()) {
                         continue;
                     }
                     // A face's part is as large in every cell of its sheet: the first's.
-                    let whole = |column: &[i32]| column.get(row).map_or(1.0, |n| (*n).max(1) as f32);
+                    let whole = |column: Rows<'_, i32>| column.get(row).map_or(1.0, |n| n.max(1) as f32);
                     let sheet = [0.0, 0.0, 1.0 / whole(across), 1.0 / whole(down)];
-                    let age = times.get(row).copied().unwrap_or(0.0);
+                    let age = times.get(row).unwrap_or(0.0);
                     if let Some(face) = known.face([image, frame, clip], age, sheet) {
                         want(&face);
                     }
@@ -272,12 +182,12 @@ impl Renderer {
             }
         }
         if wanted.is_empty() {
-            return;
+            return Ok(());
         }
         let Some(square) =
             self.meshes.iter().find(|(known, _)| known == "speck").map(|(_, parts)| parts.clone())
         else {
-            return;
+            return Ok(());
         };
         for (at, size) in wanted {
             let Some(picture) =
@@ -296,6 +206,47 @@ impl Renderer {
             self.set_model(&name, parts);
             self.looks.painted.push((at, size, name));
         }
+        Ok(())
+    }
+}
+
+/// Whether `image` is the engine's effect sheet, which no file of a game is.
+pub(crate) fn is_effects(image: &str) -> bool {
+    image == sheet::EFFECTS
+}
+
+impl Renderer {
+    /// Makes the engine's effect sheet (`sheet.rs`) the first time an emitter or a burst
+    /// of `world` names it as its `image`, with a frame for each of its shapes: says
+    /// whether it did, and the pictures must go to the device again before the meshes
+    /// painted with it.
+    fn make_effects(&mut self, world: &World) -> bool {
+        if self.named.contains_key(sheet::EFFECTS) {
+            return false;
+        }
+        let named = [frost_core::EMITTER, BURST].iter().any(|part| {
+            let column = world.component(part).and_then(|part| world.column_str(part, "image"));
+            column.is_some_and(|images| images.iter().any(|image| is_effects(image)))
+        });
+        if !named {
+            return false;
+        }
+        let (wide, high, levels) = sheet::levels();
+        let made = self.set_model_picture(sheet::EFFECTS, wide, high, levels).is_ok();
+        if made {
+            self.set_frames(sheet::EFFECTS, sheet::frames());
+        }
+        made
+    }
+
+    /// The engine's effect sheet made again when a world named it: on a new device its
+    /// pixels, let go once they were on the old one, are wanted again, and no file holds
+    /// them ([`Renderer::device_changed`]).
+    pub(crate) fn remake_effects(&mut self) {
+        if self.named.contains_key(sheet::EFFECTS) {
+            let (wide, high, levels) = sheet::levels();
+            let _ = self.set_model_picture(sheet::EFFECTS, wide, high, levels);
+        }
     }
 }
 
@@ -308,21 +259,24 @@ type Drawn = (u32, u32, MeshDraw);
 type Drawing = (Entity, Option<(u32, u32)>, Option<[f32; 2]>, bool);
 
 /// The specks of the bursts emitters let go (`frost_core::specks`, worked out into `specks`,
-/// whose room is kept from frame to frame) in a 3D game seen from a camera turned `eye`, as
-/// draws: each the engine's `speck` square, the square painted with its burst's picture
-/// (`shown`), or the model its burst names, turned as the eye is, so it faces it, and then
-/// by its own turn about the eye's line, as big as the speck and in its colour, unlit, its
+/// whose room is kept from frame to frame) in a 3D game seen from a camera placed at `seen`,
+/// as draws: each the engine's `speck` square, the square painted with its burst's
+/// picture (`shown`), or the model its burst names, placed for the way it faces
+/// (`facing.rs`: turned as the eye is and then by its own turn about the eye's line, along
+/// the way it flies, or lying on the ground), as big as the speck and in its colour, unlit, its
 /// uv moved to the cell its sheet has come to. Its alpha is how much it covers what is
 /// behind it rather than adds to it, its opacity how much of it is left, and its own four
 /// numbers how soft its rim is, whether it is the plain square (which any painted square's
 /// run may draw, [`ride`]), whether its uv is moved by whole cells, and how far before a
 /// surface it fades out (`shaders/main.wgsl`, `speck_fragment`). Behind it, its trail: the
-/// plain square stretched along each piece of where it was, across the eye's line.
+/// plain square stretched along each piece of where it was, across the eye's line. A world
+/// with a `Wind` has carried each, and its trail with it, as far as it blew where the speck
+/// is over its age (`frost_core::Wind::carried`): drawing alone, the world's specks stay.
 pub(crate) fn speck_draws(
     world: &World,
     shown: &Shown,
     mesh_of: &dyn Fn(&str) -> Option<(u32, u32)>,
-    eye: quat::Quat,
+    seen: &Place,
     (specks, draws): (&mut frost_core::Specks, &mut Vec<Drawn>),
 ) {
     specks.fill(world, true);
@@ -330,13 +284,22 @@ pub(crate) fn speck_draws(
     let words = |field: &str| world.column_str(burst, field).unwrap_or(&[]);
     let [models, images, frames, clips] = ["model", "image", "frame", "clip"].map(words);
     let speck = mesh_of("speck");
-    let forward = quat::rotate(eye, [0.0, 0.0, -1.0]);
+    let forward = quat::rotate(seen.turn, [0.0, 0.0, -1.0]);
+    let wind = crate::sky::wind(world);
+    let blown = wind.strength() > 0.0;
     let mut model: Option<Drawing> = None;
+    // Whether the burst's picture is the engine's effect sheet, read as one whatever its
+    // emitter sets.
+    let mut effects = false;
     for one in &specks.list {
+        let carried =
+            if blown { wind.carried([one.at[0], one.at[2]], shown.clock, one.age) } else { [0.0; 2] };
+        let blow = |at: [f32; 3]| [at[0] + carried[0], at[1], at[2] + carried[1]];
         if model.is_none_or(|(of, ..)| of != one.burst) {
             let row = world.row(one.burst, burst).unwrap_or(usize::MAX);
             let file = text_at(models, row);
             let [image, frame, clip] = [images, frames, clips].map(|column| text_at(column, row));
+            effects = file.is_empty() && is_effects(image);
             let face = (file.is_empty() && !(image.is_empty() && clip.is_empty()))
                 .then(|| shown.known.face([image, frame, clip], one.age, one.sheet))
                 .flatten();
@@ -359,25 +322,30 @@ pub(crate) fn speck_draws(
         let cells = if shift.is_some() && !plain { 1.0 } else { 0.0 };
         let [r, g, b] = one.color;
         let fade = one.depth_fade.max(0.0);
-        let draw = |rows: [[f32; 4]; 3], alpha: f32, soft: f32, plain: bool, uv: [f32; 2]| MeshDraw {
-            mesh: 0,
-            rows,
-            color: Color { r, g, b, a: ((1.0 - one.add.clamp(0.0, 1.0)) * 255.0).round() as u8 },
-            material: 0,
-            own: [soft, if plain { 1.0 } else { 0.0 }, if plain { 0.0 } else { cells }, fade],
-            look: [-1.0, -1.0, 0.0, alpha],
-            emission: [0.0; 4],
-            tile: None,
-            skin: 0,
-            dither: 0.0,
-            outline: frost_gfx::MeshDraw::NO_OUTLINE,
-            uv,
-        };
+        // Its light times `glow`, its core and halo, in its emission (no speck is lit); how
+        // much of it is eroded where its roughness would be, below 0 for a picture of
+        // colour, not an effect sheet (`speck_fragment`).
+        let draw =
+            |rows: [[f32; 4]; 3], alpha: f32, soft: f32, plain: bool, uv: [f32; 2], erode: f32| MeshDraw {
+                mesh: 0,
+                rows,
+                color: Color { r, g, b, a: ((1.0 - one.add.clamp(0.0, 1.0)) * 255.0).round() as u8 },
+                material: 0,
+                own: [soft, if plain { 1.0 } else { 0.0 }, if plain { 0.0 } else { cells }, fade],
+                look: [erode, -1.0, 0.0, alpha],
+                emission: [one.glow, one.core, one.shade, 0.0],
+                tile: None,
+                skin: 0,
+                dither: 0.0,
+                outline: frost_gfx::MeshDraw::NO_OUTLINE,
+                uv,
+                solid: false,
+            };
         if let (Some(at), Some((square, _))) = (one.trail, speck) {
             let points = &specks.trails[at as usize..at as usize + frost_core::TRAIL_POINTS];
             let last = (frost_core::TRAIL_POINTS - 1) as f64;
             for (k, pair) in points.windows(2).enumerate() {
-                let (from, to) = (pair[0].map(f64::from), pair[1].map(f64::from));
+                let (from, to) = (blow(pair[0]).map(f64::from), blow(pair[1]).map(f64::from));
                 let along = [0, 1, 2].map(|i| to[i] - from[i]);
                 let long = along.iter().map(|n| n * n).sum::<f64>().sqrt();
                 let across = cross(along, forward);
@@ -392,26 +360,34 @@ pub(crate) fn speck_draws(
                 let mid = [0, 1, 2].map(|i| (from[i] + to[i]) / 2.0);
                 let rows =
                     [0, 1, 2].map(|r| [along[r], across[r] * thick, normal[r], mid[r]].map(|n| n as f32));
-                let piece =
-                    MeshDraw { mesh: square, ..draw(rows, one.opacity * share as f32, 0.0, true, [0.0; 2]) };
+                // A trail is a ribbon of its colour, never cut from a sheet.
+                let piece = draw(rows, one.opacity * share as f32, 0.0, true, [0.0; 2], -1.0);
+                let piece = MeshDraw { mesh: square, ..piece };
                 draws.push((u32::MAX, one.burst.index(), piece));
             }
         }
-        let size = f64::from(one.size);
-        let at = one.at.map(f64::from);
-        let half = f64::from(one.turn) / 2.0;
-        let turn = if one.turn == 0.0 {
-            eye
-        } else {
-            quat::mul(eye, [0.0, 0.0, frost_core::math::sin(half), frost_core::math::cos(half)])
-        };
-        let m = Mat4::of(&Place { at, turn, scale: [size; 3] });
-        let rows = [0, 1, 2].map(|r| [m.0[r], m.0[4 + r], m.0[8 + r], m.0[12 + r]]);
+        // A square lying on the ground carries how it lies where its depth fade and its
+        // roughness's twin would be, and says so by two more on its own third number. It is
+        // placed where the wind carried it, its path with it.
+        let carried_one = frost_core::Speck { at: blow(one.at), from: blow(one.from), ..*one };
+        let facing::Placed { rows, lying } =
+            facing::place(&carried_one, (seen.at, seen.turn), shift.is_some());
+        let erode = one.erode.or(effects.then_some(0.0)).unwrap_or(-1.0);
         for mesh in first..first + count {
-            let drawn = MeshDraw { mesh, ..draw(rows, one.opacity, one.soft.clamp(0.0, 1.0), plain, uv) };
+            let mut drawn =
+                MeshDraw { mesh, ..draw(rows, one.opacity, one.soft.clamp(0.0, 1.0), plain, uv, erode) };
+            if let Some([along, across]) = lying {
+                (drawn.own[2], drawn.own[3], drawn.look[1]) = (drawn.own[2] + 2.0, across, along);
+            }
             draws.push((u32::MAX, one.burst.index(), drawn));
         }
     }
+}
+
+/// Whether a speck's draw is a square lying on the ground (`facing.rs`): drawn before every
+/// other speck, under them.
+pub(crate) fn lies(draw: &MeshDraw) -> bool {
+    draw.own[2] > 1.5
 }
 
 /// Lets each plain square of `specks` (the frame's last draws, in the order they are drawn)

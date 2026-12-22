@@ -83,6 +83,6 @@ public static class Bits {
     ] {
         world.set(e, part, "x", Value::F64(f64::from_bits(bits))).unwrap();
         host.step(&mut world, 1.0 / 60.0).unwrap();
-        assert_eq!(world.column_f64(part, "copy").unwrap()[0].to_bits(), bits);
+        assert_eq!(world.column_f64(part, "copy").unwrap().at(0).to_bits(), bits);
     }
 }

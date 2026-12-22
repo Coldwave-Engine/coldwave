@@ -60,6 +60,8 @@ pub(crate) struct Project {
     /// The project has clips, which this program cannot play.
     #[cfg(not(feature = "anim"))]
     pub(crate) unread_clips: bool,
+    /// The 2D skins, in name order (`project/skins.rs`).
+    pub(crate) skins: Vec<skins::SkinSpec>,
     /// The line of the project file each of `components` is declared on.
     pub(crate) declared: Vec<usize>,
     /// Whether the game is 2D or 3D (`space`), which decides `Transform`'s fields.
@@ -183,6 +185,9 @@ pub(crate) struct Project {
     /// with baked light.
     #[cfg(feature = "baked")]
     pub(crate) baked: Option<baked::Baking>,
+    /// `[render] taa`: temporal anti-aliasing's strength, added to the graph the engine
+    /// makes or the game's own, after its ambient occlusion and mirror.
+    pub(crate) taa: Option<f32>,
     /// `[render] mirror`: a flat mirror's height, materials and target's size.
     #[cfg(feature = "mirror")]
     pub(crate) mirror: Option<(f32, Vec<String>, frost_gfx::graph::Size)>,
@@ -237,6 +242,7 @@ impl Default for Project {
             pictures: Pictures { nearest: true, ..Pictures::default() },
             #[cfg(not(feature = "anim"))]
             unread_clips: false,
+            skins: Vec::new(),
             declared: Vec::new(),
             seed: 0,
             size: (960, 540),
@@ -295,6 +301,7 @@ impl Default for Project {
             ao: None,
             #[cfg(feature = "baked")]
             baked: None,
+            taa: None,
             #[cfg(feature = "mirror")]
             mirror: None,
             tiers: Vec::new(),
@@ -484,7 +491,21 @@ pub(crate) fn parse(text: &str) -> Result<Option<Project>, ProjectError> {
             }
         }
     }
-    (project.poses, project.acting) = reader.poses(root)?;
+    if let Some(item) = find(root, "skins") {
+        project.skins = reader.skins(item)?;
+        // A skin's picture is loaded with the game, as a clip's is.
+        for skin in &project.skins {
+            if !project.images.contains(&skin.image) {
+                project.images.push(skin.image.clone());
+            }
+        }
+    }
+    // A 2D game's acts play its sprites' clips, each of which knows its own length.
+    #[cfg(feature = "anim")]
+    let sprites: Vec<&str> = project.clips.iter().map(|clip| clip.name.as_str()).collect();
+    #[cfg(not(feature = "anim"))]
+    let sprites: Vec<&str> = Vec::new();
+    (project.poses, project.acting) = reader.poses(root, &sprites)?;
     if let Some(item) = find(root, "lods") {
         project.lods = reader.lods(item)?;
     }
@@ -532,6 +553,13 @@ pub(crate) fn parse(text: &str) -> Result<Option<Project>, ProjectError> {
         {
             project.mirror = reader.mirror_of(item, project.space, &graph)?;
         }
+        project.taa = reader.taa_of(item, project.space, &graph)?;
+        #[cfg(feature = "mirror")]
+        let graph = {
+            let mut graph = graph;
+            graph.raster.ssr = reader.ssr_of(item, project.taa)?;
+            graph
+        };
         (project.render, project.bloom, project.ao) = (Some(graph), bloom, ao);
         #[cfg(feature = "baked")]
         {
@@ -901,6 +929,7 @@ mod render;
 mod replay;
 mod saves;
 mod shots;
+mod skins;
 #[cfg(feature = "terrain")]
 mod terrains;
 mod tiers;
@@ -923,6 +952,8 @@ pub(crate) use input::unbounded;
 pub use input::{ControlsLook, FingerSlot, KeyBinding, PointerBinding};
 pub(crate) use net::Netted;
 pub(crate) use physics::Physical;
+#[cfg(feature = "protocol")]
+pub(crate) use pictures::SMALL;
 pub use pictures::{pictures_in, pictures_of, Pictures};
 pub(crate) use poses::Acting;
 pub use profile::{profile_report, Profile};

@@ -10,7 +10,7 @@
 
 use std::f32::consts::PI;
 
-use frost_core::{ComponentId, Entity, World};
+use frost_core::{ComponentId, Entity, Rows, World};
 
 use crate::error::Problem;
 use crate::ffi::{Body, Joint, Kind, Link, Motion, Space};
@@ -53,9 +53,9 @@ struct Columns<'w> {
     joint: ComponentId,
     /// `kind`, `from` and `to`.
     texts: [&'w [String]; 3],
-    numbers: [&'w [f32]; 12],
+    numbers: [Rows<'w, f32>; 12],
     /// `limit` and `collide`.
-    flags: [&'w [bool]; 2],
+    flags: [Rows<'w, bool>; 2],
 }
 
 impl<'w> Columns<'w> {
@@ -93,12 +93,12 @@ impl<'w> Columns<'w> {
 
     /// A number field by its place in [`NUMBERS`], or 0 when the entity has none.
     fn number(&self, entity: Entity, at: usize) -> f32 {
-        self.world.row(entity, self.joint).map_or(0.0, |row| self.numbers[at][row])
+        self.world.row(entity, self.joint).map_or(0.0, |row| self.numbers[at].at(row))
     }
 
     /// `limit` (0) or `collide` (1), or false when the entity has none.
     fn flag(&self, entity: Entity, which: usize) -> bool {
-        self.world.row(entity, self.joint).is_some_and(|row| self.flags[which][row])
+        self.world.row(entity, self.joint).is_some_and(|row| self.flags[which].at(row))
     }
 }
 

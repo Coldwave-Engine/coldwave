@@ -1,0 +1,18 @@
+# The painted fields: 128 metres each way, hills.png's heights from 0 to 24 metres, in five
+# painted layers: grass everywhere, moss on the hillsides above 2 metres, a dirt path painted by path.png,
+# rock where it is steeper than 25 degrees (all of it by 38) read from three sides with its
+# own normal and surface, and snow above 15 metres (all of it by 17). Their edges are
+# blended by the pictures' heights, and the colour varies over tens of metres.
+heights = "hills.png"
+size = [128, 128]
+low = 0
+high = 24
+blend = 0.2
+variation = 0.4
+layers = [
+    { image = "grass.png", tile = 4 },
+    { image = "moss.png", tile = 5, height = [2, 4] },
+    { image = "dirt.png", tile = 3, mask = "path.png" },
+    { image = "rock.png", normal = "rock_n.png", surface = "rock_s.png", tile = 6, slope = [25, 38], triplanar = true },
+    { image = "snow.png", tile = 8, height = [15, 17] },
+]

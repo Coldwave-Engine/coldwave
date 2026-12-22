@@ -1,5 +1,6 @@
 //! Transform fields resolved at declaration, shared by every caller of own_place.
-use super::{Column, ComponentId, Entity, Handle, World};
+use super::{ComponentId, Entity, Handle, World};
+use crate::schema::FieldType;
 use crate::{quat, Place};
 
 #[derive(Clone, Debug, Default)]
@@ -40,12 +41,12 @@ impl World {
             let Some(field) = field else { return otherwise };
             let store = &self.stores[field.component.0 as usize];
             let row = if field.component == transform { Some(row) } else { store.row(entity.index()) };
-            match (&store.columns[field.column as usize], row) {
-                (Column::F32(values), Some(row)) => {
+            match (store.start(field.column as usize), row) {
+                (Some((FieldType::F32, at)), Some(row)) => {
                     let over = written.iter().rev().find(|(e, at, _)| *e == entity && *at == field);
                     f64::from(match over {
                         Some((_, _, crate::Value::F32(n))) => *n,
-                        _ => values[row],
+                        _ => f32::from_le_bytes(self.arena.row(at + row * 4)),
                     })
                 }
                 _ => otherwise,

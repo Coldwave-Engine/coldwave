@@ -287,7 +287,7 @@ fn group(session: &mut Session, members: &[Queued], out: &mut Flushed) -> Result
                 .map(|one| (one.path.clone(), one.result.clone()))
                 .collect();
             if at + 1 == taken.len() {
-                for path in crate::source::listed(&staged) {
+                for path in super::files::listed(&staged) {
                     let after = fs::read(staged.join(&path)).ok();
                     let now = mine.get(&path).cloned().unwrap_or_else(|| fs::read(home.join(&path)).ok());
                     if after != now {

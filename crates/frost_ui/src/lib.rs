@@ -15,6 +15,7 @@ mod layout;
 #[cfg(feature = "screens")]
 pub mod screens;
 mod scroll;
+mod seen;
 mod widgets;
 
 use frost_core::{
@@ -213,7 +214,10 @@ impl Ui {
                     // Placed by the whole frame, under a phone's notch and home bar, in
                     // place of its safe part: a backdrop's. Left out, the safe part.
                     .field("bleed", Value::Bool(false))
-                    .added("bleed"),
+                    .added("bleed")
+                    // Placed on where a thing of the world is seen, not on what it is in.
+                    .entity("to", "")
+                    .added("to"),
             )?,
             stack: world.declare(
                 Schema::new("Stack")
@@ -354,6 +358,7 @@ impl Ui {
         if world.is_empty(self.ids.node) {
             return Ok(());
         }
+        self.scratch.seen.look(&self.ids, world, self.frame);
         // Nobody wrote to the interface since it was laid out, and nobody asked for the
         // focus: all of this would come to what is there.
         let asked = matches!(world.state(frost_core::UI_FOCUS), Some(frost_core::Data::Table(_)));
@@ -399,7 +404,7 @@ impl Ui {
         else {
             return false;
         };
-        self.left_since(world, mark, false)
+        self.scratch.seen.moved.is_empty() && self.left_since(world, mark, false)
     }
 
     /// Works the boxes out into `placed`, unless they were worked out in this world with
@@ -409,7 +414,7 @@ impl Ui {
         let now = (world.lineage(), world.names_version(), self.frame, self.safe);
         if let Some((lineage, mark, names, frame, safe)) = self.placed_at {
             if (lineage, names, frame, safe) == now {
-                if self.left_since(world, mark, true) {
+                if self.scratch.seen.moved.is_empty() && self.left_since(world, mark, true) {
                     return Ok(());
                 }
                 // Only some nodes changed: those and what they reach are placed again.
@@ -429,6 +434,7 @@ impl Ui {
                         let count = dirty.written.len() + dirty.transformed.len() + dirty.faded.len();
                         frost_profile::count("ui.moved", count as u64);
                         self.placed_at = Some((now.0, world.mark(), now.1, now.2, now.3));
+                        self.scratch.seen.moved.clear();
                         return Ok(());
                     }
                 }
@@ -447,6 +453,7 @@ impl Ui {
             measure,
         )?;
         self.placed_at = Some((now.0, world.mark(), now.1, now.2, now.3));
+        self.scratch.seen.moved.clear();
         Ok(())
     }
 
@@ -489,6 +496,8 @@ impl Ui {
         written.extend(rows(Some(ids.anchor)));
         written.extend(rows(world.component("Text")));
         written.extend(rows(Some(ids.scroll)));
+        // A node whose thing is seen elsewhere (`Anchor.to`).
+        written.extend_from_slice(&self.scratch.seen.moved);
         let transformed = rows(world.component("Transform"));
         let mut faded = Vec::new();
         for name in ["Opacity", "Scale", "Corners"] {
@@ -610,6 +619,7 @@ impl Ui {
         if world.is_empty(self.ids.node) {
             return Ok(false);
         }
+        self.scratch.seen.look(&self.ids, world, self.frame);
         // The boxes kept are still the boxes, unless somebody wrote to the interface.
         let left = {
             let _span = frost_profile::span("ui.check");
@@ -667,6 +677,14 @@ impl Ui {
         }
     }
 
+    /// Says how large the world's frame is in world units (the window's), when the
+    /// interface's own units are others (`[ui] fit`): a node anchored `to` a thing is
+    /// placed where the camera shows the thing on that frame, in the interface's units.
+    /// The same as the interface's frame until said.
+    pub fn set_world_frame(&mut self, size: (f32, f32)) {
+        self.scratch.seen.world = Some(size);
+    }
+
     /// Names the node that takes the focus when nothing has it and that node can: the
     /// first button of a menu, say. Without one, or when it cannot, the highest usable
     /// node does.
@@ -686,6 +704,7 @@ impl Ui {
         if world.is_empty(self.ids.node) {
             return Ok(Vec::new());
         }
+        self.scratch.seen.look(&self.ids, world, self.frame);
         layout::place(
             &self.ids,
             world,

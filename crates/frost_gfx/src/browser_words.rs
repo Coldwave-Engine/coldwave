@@ -15,27 +15,34 @@ pub(super) fn encode(
     out: &mut Vec<u32>,
 ) {
     out.clear();
-    // A flat mirror's target, which each pipeline that reads it binds after it as group 3.
+    // A flat mirror's target and what `taa` kept, which each pipeline that reads them binds
+    // after it as group 3 (u32::MAX for none: a white pixel).
     #[cfg(feature = "mirror")]
-    let mut mirror = u32::MAX;
+    let mut reflections = [u32::MAX; 2];
+    // The group a painted ground's pipeline reads its atlases from, each mesh its own.
+    let mut by_mesh = None;
     for command in commands {
+        if let Command::Pipeline(pipeline) = *command {
+            by_mesh = owned.by_mesh(pipeline);
+        }
         #[cfg(feature = "mirror")]
         match *command {
-            Command::Mirror(target) => {
-                mirror = target;
+            Command::Reflections { mirror, kept } => {
+                reflections = [mirror, kept].map(|target| target.unwrap_or(u32::MAX));
                 continue;
             }
             Command::Pipeline(pipeline) if owned.mirror(pipeline) => {
-                out.extend_from_slice(&[1, pipeline, 0, 0, 22, mirror, 0, 0]);
+                let [mirror, kept] = reflections;
+                out.extend_from_slice(&[1, pipeline, 0, 0, 22, mirror, kept, 0]);
                 continue;
             }
             _ => {}
         }
         let words: [u32; 4] = match *command {
-            // A material with pictures of its own binds them after its pipeline: its two
-            // picture numbers on the C side, in one word (0: white).
+            // A pipeline with pictures of its own binds them after it: their two numbers on
+            // the C side in one word (0: white), then the group (`stage::Owned`).
             Command::Pipeline(pipeline) => match owned.of(pipeline) {
-                Some(pictures) => {
+                Some((group, pictures)) => {
                     let slot = |at: usize| {
                         pictures[at]
                             .checked_sub(1)
@@ -43,7 +50,7 @@ pub(super) fn encode(
                             .map_or(0, |image| image.picture)
                     };
                     out.extend_from_slice(&[1, pipeline, 0, 0]);
-                    [17, slot(0) | slot(1) << 16, 0, 0]
+                    [17, slot(0) | slot(1) << 16, group, 0]
                 }
                 None => [1, pipeline, 0, 0],
             },
@@ -81,7 +88,7 @@ pub(super) fn encode(
             Command::Stencil(level) => [19, level, 0, 0],
             Command::Effect(group) | Command::View(group) => [6, group, 0, 0],
             #[cfg(feature = "mirror")]
-            Command::Mirror(_) => continue,
+            Command::Reflections { .. } => continue,
             Command::Shapes(buffer, bytes) => [7, buffer, bytes as u32, (bytes >> 32) as u32],
             Command::MeshInstances(buffer, bytes) => [10, buffer, bytes as u32, (bytes >> 32) as u32],
             Command::Mesh { mesh, first, count, tile, outline, .. } => {
@@ -110,6 +117,9 @@ pub(super) fn encode(
                 out.extend_from_slice(&[11, mesh.paint & !(1 << 31), 0, 0]);
                 if outline {
                     out.extend_from_slice(&[15, hull, 0, 0]);
+                }
+                if let (Some(group), Some(own)) = (by_mesh, mesh.own) {
+                    out.extend_from_slice(&[17, own, group, 0]);
                 }
                 [9, first, count, 0]
             }

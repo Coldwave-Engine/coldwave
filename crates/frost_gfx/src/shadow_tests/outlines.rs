@@ -17,6 +17,7 @@ fn mesh(outline: [f32; 4]) -> MeshDraw {
         dither: 0.,
         outline,
         uv: [0.0; 2],
+        solid: false,
     }
 }
 

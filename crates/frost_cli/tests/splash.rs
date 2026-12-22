@@ -2,6 +2,9 @@
 //! length, over a picture of a phone's shape and of a screen's: the dark ground first, then
 //! the ring and the words, then the cross-fade into the game's first frame, and after its
 //! length nothing of it. The run's checksums are those of a run with no splash.
+//!
+//! Its ground is a gradient under a faint grain, so the pictures are read as dark (the
+//! ground) and bright (the mark's ice) rather than as one colour.
 
 use std::path::Path;
 use std::process::Command;
@@ -33,13 +36,15 @@ fn run(more: &[&str], size: &str, name: &str) -> Option<(Vec<String>, Vec<u8>)> 
     Some((sums, rgba))
 }
 
-/// How many pixels of `rgba` are within 3 of `rgb`.
-fn count(rgba: &[u8], rgb: [u8; 3]) -> usize {
-    rgba.chunks(4).filter(|pixel| pixel[..3].iter().zip(rgb).all(|(a, b)| a.abs_diff(b) <= 3)).count()
+/// How many pixels of `rgba` are dark (the splash's ground: every channel under 0x30) and
+/// how many bright (the mark's ice: every channel over 0xc0).
+fn count(rgba: &[u8]) -> (usize, usize) {
+    let pixels = || rgba.chunks(4).map(|pixel| &pixel[..3]);
+    (
+        pixels().filter(|rgb| rgb.iter().all(|&c| c < 0x30)).count(),
+        pixels().filter(|rgb| rgb.iter().all(|&c| c > 0xc0)).count(),
+    )
 }
-
-const GROUND: [u8; 3] = [0x0a, 0x0e, 0x13];
-const ICE: [u8; 3] = [0xd3, 0xe5, 0xee];
 
 #[test]
 fn the_splash_draws_in_comes_up_and_fades_into_the_game_at_any_shape() {
@@ -51,21 +56,22 @@ fn the_splash_draws_in_comes_up_and_fades_into_the_game_at_any_shape() {
             assert_eq!(sums, plain_sums, "{size} at {seconds}: the run is the same");
             rgba
         };
-        // At the start: the ground, and at most a sliver of the horizon.
+        // At the start: the ground, and at most the first of the line.
         let start = at("0.05");
-        assert!(count(&start, GROUND) * 1000 >= all * 995, "{size}: {} of {all}", count(&start, GROUND));
-        // In the middle: the ring and the words are up, on the ground.
-        let middle = at("0.9");
-        let (ground, ice) = (count(&middle, GROUND), count(&middle, ICE));
-        assert!(ground * 10 >= all * 8 && ice * 200 >= all, "{size}: ground {ground}, ice {ice} of {all}");
-        // Held whole, more of it is out than in the middle.
-        let whole = at("1.2");
-        assert!(count(&whole, ICE) > ice, "{size}");
+        let (ground, ice) = count(&start);
+        assert!(start != plain && ground * 1000 >= all * 995 && ice == 0, "{size}: {ground} of {all}");
+        // In the middle: the blade and part of the ring are out, on the ground.
+        let middle = at("0.6");
+        let (ground, ice) = count(&middle);
+        assert!(ground * 10 >= all * 8 && ice * 400 >= all, "{size}: ground {ground}, ice {ice} of {all}");
+        // Held whole, the ring closed and the words in: more of it is out than in the middle.
+        let whole = at("1.6");
+        assert!(count(&whole).1 > ice, "{size}");
         // Fading: neither the splash nor the game.
-        let fading = at("1.38");
+        let fading = at("2.0");
         assert!(fading != whole && fading != plain, "{size}");
         // Gone: the game's first frame as it is.
-        assert!(at("1.5") == plain, "{size}: after its length nothing of it is drawn");
+        assert!(at("2.2") == plain, "{size}: after its length nothing of it is drawn");
     }
 }
 

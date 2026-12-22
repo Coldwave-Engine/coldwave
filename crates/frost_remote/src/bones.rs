@@ -61,8 +61,9 @@ pub(crate) fn exact(world: &World, entity: Entity) -> bool {
 
 /// Samples the same nodes every consumer uses: the thing's pose (a clip or a blend of
 /// `blends`, faded from the one before), each `Layer` over it in the order of their
-/// slots, then its `Bone` overrides. A value of a `Pose` in `written` is read in place of
-/// its column (a step's queued write, [`frost_core::Written`]).
+/// slots, then its `Bone` overrides, then its legs bent to where its `Foot`s were put
+/// (`bones_fit.rs`). A value of a `Pose` in `written` is read in place of its column (a
+/// step's queued write, [`frost_core::Written`]).
 #[cfg(feature = "render")]
 pub(crate) fn nodes(
     rig: &Rig,
@@ -70,6 +71,23 @@ pub(crate) fn nodes(
     world: &World,
     entity: Entity,
     written: &[frost_core::Written],
+) -> Result<Vec<[f32; 16]>, String> {
+    posed(rig, blends, world, entity, written, true)
+}
+
+#[cfg(feature = "render")]
+#[path = "bones_fit.rs"]
+mod fit;
+
+/// [`nodes`], with its feet fitted or not.
+#[cfg(feature = "render")]
+fn posed(
+    rig: &Rig,
+    blends: &[frost_core::Blend],
+    world: &World,
+    entity: Entity,
+    written: &[frost_core::Written],
+    fitted: bool,
 ) -> Result<Vec<[f32; 16]>, String> {
     use frost_assets::rig::{add, change, fade, lay};
     let pose = |entity: Entity, field: &str| {
@@ -194,6 +212,9 @@ pub(crate) fn nodes(
             overrides.push(at);
         }
     }
+    if fitted {
+        fit::fit(rig, world, entity, written, &mut locals);
+    }
     Ok(rig.place(&locals))
 }
 
@@ -223,12 +244,23 @@ impl frost_core::Skeleton for Skeleton {
         let posed = nodes(&self.0, &self.1, world, entity, written)?;
         Ok(Mat4(posed[at]).place())
     }
+
+    fn joint_unfitted(&self, world: &World, entity: Entity, name: &str) -> Result<Place, String> {
+        let at = node(&self.0, name)?;
+        let posed = posed(&self.0, &self.1, world, entity, &[], false)?;
+        Ok(Mat4(posed[at]).place())
+    }
+
+    fn travelled(&self, clip: &str, time: f32) -> Option<[f32; 3]> {
+        self.0.clips.iter().find(|c| c.name == clip)?.travelled(time)
+    }
 }
 
 /// Validate author-facing references before a step can leave an undrawable pose behind.
 pub(crate) fn check(world: &World) -> Result<(), String> {
     check_layers(world)?;
     check_overrides(world)?;
+    check_feet(world)?;
     jointed(world).try_for_each(|entity| check_jointed(world, entity))
 }
 
@@ -244,6 +276,20 @@ fn check_layers(world: &World) -> Result<(), String> {
             if !joint.is_empty() {
                 world.joint_local(entity, &joint)?;
             }
+        }
+    }
+    Ok(())
+}
+
+/// Each `Foot` is of a thing, at a joint its model has.
+fn check_feet(world: &World) -> Result<(), String> {
+    if let Some(c) = frost_core::foot(world) {
+        for e in world.entities(c) {
+            let owner = text(world, e, frost_core::FOOT, "of");
+            let entity = world
+                .named(&owner)
+                .ok_or_else(|| format!("E0574: Foot.of `{owner}` names no thing; name a skinned thing"))?;
+            world.joint_local(entity, &text(world, e, frost_core::FOOT, "joint"))?;
         }
     }
     Ok(())
@@ -301,6 +347,7 @@ impl Watch {
             }
         }
         check_overrides(world)?;
+        check_feet(world)?;
         let Some(parent) = world.component("Parent") else { return Ok(()) };
         let now = Some((world.lineage(), world.component_version(parent)));
         if self.at.get() != now {
@@ -325,9 +372,13 @@ impl Watch {
 /// They never enter the simulation or decide the sampled numbers.
 #[cfg(feature = "render")]
 pub(crate) fn stamp(world: &World) -> u64 {
+    // A thing with feet is fitted to the ground where it stands: moved, it is fitted again.
+    let feet = frost_core::foot(world).is_some_and(|foot| world.len(foot) > 0);
     ["Bone", "Pose", "Parent", frost_core::LAYER]
         .into_iter()
         .filter_map(|n| world.component(n))
+        .chain(frost_core::foot(world))
+        .chain(world.component("Transform").filter(|_| feet))
         .flat_map(|c| world.schema(c).fields().iter().filter_map(move |f| world.version(c, &f.name)))
         .max()
         .unwrap_or(0)

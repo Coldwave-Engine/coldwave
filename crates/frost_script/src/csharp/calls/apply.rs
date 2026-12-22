@@ -52,7 +52,8 @@ pub(crate) fn apply(
             }
             Change::SetKey { thing, key, value } => {
                 let entity = resolve(thing, &made)?;
-                if world.is_alive(entity) && !world.set_at_key(entity, key, value) {
+                // A thing despawned earlier in the same step is written to no more.
+                if !world.set_at_key(entity, key, value) && world.is_alive(entity) {
                     let name = world
                         .field_at_key(key)
                         .map(|(part, _)| world.schema(part).name())

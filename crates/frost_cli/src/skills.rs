@@ -14,7 +14,7 @@ mod manifest;
 mod plugins;
 pub(crate) use agents::{Agent, DEFAULT as DEFAULT_AGENT};
 
-pub(crate) const HELP: &str = "Discovery: --list --json [--port] [--out DIR]; search WORDS; add NAME [--json]; remove NAME [--json]; --index DIR. Add/remove accept --port and --out DIR.\n--plugins DIR writes the reference skills as a plugin for Claude Code, Codex and Cursor, in an empty folder that is a marketplace for each.\nUsage: frost skills [--out DIR | --here [--agent claude|codex|cursor] | --port [--all | --engine ENGINE] [--out DIR]]\n\nWrites reference skills to DIR (default: .claude/skills).\n--here installs, beside game.toml, AGENTS.md and the skills and MCP file of each harness\nthe game is set up for (Claude Code when none is): .claude/skills and .mcp.json;\n--agent codex adds .agents/skills and .codex/config.toml; --agent cursor adds\n.cursor/skills and .cursor/mcp.json.\n--port detects Unity, Godot, Defold or Unreal and writes its port skill.\n--all writes all four; --engine selects one when detection is ambiguous.\nFor a port: run it in that game's project (Codex: --port --out .agents/skills).\nUpdates only files equal to the previous installation; reports preserved edits.\nKeep .frost-skills.json (.frost-port-skills.json) with the generated files so later\nversions can compare them.";
+pub(crate) const HELP: &str = "Discovery: --list --json [--port] [--out DIR]; search WORDS; add NAME [--json]; remove NAME [--json]; --index DIR. Add/remove accept --port and --out DIR.\n--plugins DIR writes the reference skills as a plugin for Claude Code, Codex and Cursor, in an empty folder that is a marketplace for each.\nUsage: frost skills [--out DIR | --here [--agent claude|codex|cursor] | --port [--all | --engine ENGINE] [--out DIR]]\n\nWrites reference skills to DIR (default: .claude/skills).\n--here installs, beside game.toml, AGENTS.md and the core skill and MCP file of each harness\nthe game is set up for (Claude Code when none is): .claude/skills and .mcp.json;\nevery other skill is a reference page (`frost reference PAGE`), and one added with\n`frost skills add NAME` stays;\n--agent codex adds .agents/skills and .codex/config.toml; --agent cursor adds\n.cursor/skills and .cursor/mcp.json.\n--port detects Unity, Godot, Defold or Unreal and writes its port skill.\n--all writes all four; --engine selects one when detection is ambiguous.\nFor a port: run it in that game's project (Codex: --port --out .agents/skills).\nUpdates only files equal to the previous installation; reports preserved edits.\nKeep .frost-skills.json (.frost-port-skills.json) with the generated files so later\nversions can compare them.";
 const USAGE: &str = "Usage: frost skills [--out DIR | --here [--agent claude|codex|cursor] | --port [--all | --engine ENGINE] [--out DIR]]";
 const MANIFEST: &str = ".frost-skills.json";
 const PORT_MANIFEST: &str = ".frost-port-skills.json";
@@ -27,9 +27,10 @@ pub(crate) fn files() -> Files {
 }
 
 /// A game's harness files for `agents`: each one's skills and MCP file, and `AGENTS.md`,
-/// which all of them read.
-pub(crate) fn game_files(agents: &[&Agent]) -> Files {
-    let mut files: Files = agents.iter().flat_map(|agent| agent.files()).collect();
+/// which all of them read. `record` is what the game's installation record holds: a
+/// skill beyond the core that it holds (`frost skills add NAME`) stays.
+pub(crate) fn game_files(agents: &[&Agent], record: &Files) -> Files {
+    let mut files: Files = agents.iter().flat_map(|agent| agent.files(record)).collect();
     files.insert("AGENTS.md".into(), include_str!("../game-agents.md").into());
     files
 }
@@ -206,8 +207,8 @@ fn recorded(root: &Path) -> Option<Files> {
 pub(crate) fn pending(root: &Path) -> Pending {
     let previous = recorded(root);
     let mut pending = Pending { installed: previous.is_some(), ..Pending::default() };
-    let wanted = game_files(&agents_of(root, None));
     let previous = previous.unwrap_or_default();
+    let wanted = game_files(&agents_of(root, None), &previous);
     for (name, old) in &previous {
         if wanted.contains_key(name) || !regular(root, name) {
             continue;
@@ -254,7 +255,8 @@ pub(crate) fn installed_as_written(root: &Path, name: &str) -> bool {
 /// files of every harness the game is set up for, `agent` among them (see [`agents_of`]).
 /// `verbose`: name each file as it is written.
 pub(crate) fn game(root: &Path, agent: Option<&'static Agent>, verbose: bool) -> Result<usize, RunError> {
-    install_as(root, game_files(&agents_of(root, agent)), MANIFEST, verbose)
+    let wanted = game_files(&agents_of(root, agent), &recorded(root).unwrap_or_default());
+    install_as(root, wanted, MANIFEST, verbose)
 }
 
 /// The harness `--agent NAME` names.

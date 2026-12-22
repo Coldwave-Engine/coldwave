@@ -1,0 +1,67 @@
+# Two figures, each a body and an arm of two bones 24 long with a hand at its end, and the
+# ball both reach for. y is up.
+
+[ball]
+Transform = { x = 80, y = 76 }
+Shape = { kind = "disc", w = 8, h = 8, color = 0xe05050, layer = 2 }
+Clip = { name = "orbit" }
+
+[hero]
+Transform = { x = 40, y = 30 }
+Rect = { w = 16, h = 32, color = 0x5a8fd8 }
+
+["hero/upper"]
+Parent = { of = "hero" }
+Transform = { x = 8, y = 12 }
+Rotation = {}
+
+["hero/upper_bar"]
+Parent = { of = "hero/upper" }
+Transform = { x = 12 }
+Rect = { w = 24, h = 4, color = 0xe8c070, layer = 1 }
+
+["hero/lower"]
+Parent = { of = "hero/upper" }
+Transform = { x = 24 }
+Rotation = {}
+
+["hero/lower_bar"]
+Parent = { of = "hero/lower" }
+Transform = { x = 12 }
+Rect = { w = 24, h = 4, color = 0xf0d890, layer = 1 }
+
+["hero/hand"]
+Parent = { of = "hero/lower" }
+Transform = { x = 24 }
+Rect = { w = 6, h = 6, color = 0xf0c898, layer = 1 }
+Reach = { target = "ball" }
+
+[goblin]
+Transform = { x = 124, y = 30 }
+Rect = { w = 16, h = 32, color = 0x6cb070 }
+
+["goblin/upper"]
+Parent = { of = "goblin" }
+Transform = { x = -8, y = 12 }
+Rotation = { angle = 180 }
+
+["goblin/upper_bar"]
+Parent = { of = "goblin/upper" }
+Transform = { x = 12 }
+Rect = { w = 24, h = 4, color = 0xc07050, layer = 1 }
+
+["goblin/lower"]
+Parent = { of = "goblin/upper" }
+Transform = { x = 24 }
+Rotation = {}
+
+["goblin/lower_bar"]
+Parent = { of = "goblin/lower" }
+Transform = { x = 12 }
+Rect = { w = 24, h = 4, color = 0xe09070, layer = 1 }
+
+["goblin/hand"]
+Parent = { of = "goblin/lower" }
+Transform = { x = 24 }
+Rect = { w = 6, h = 6, color = 0xa0d080, layer = 1 }
+Reach = { target = "ball", bend = -1 }

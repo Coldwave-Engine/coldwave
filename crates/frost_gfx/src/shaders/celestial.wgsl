@@ -28,7 +28,7 @@ fn sky_celestial(ray:vec3<f32>)->vec3<f32> {
     for(var dy = -1; dy<=1;dy++) {for(var dx = -1;dx<=1;dx++) {
         let p=cell+vec2<i32>(dx,dy);
         if any(p<vec2<i32>(0)) || any(p>=vec2<i32>(64)) {continue;}
-        let star=textureLoad(sky_data,p+vec2<i32>(416,0),0);
+        let star=textureLoad(frame_floats,p+vec2<i32>(416,0),0);
         let delta=ray-star.xyz;let energy=abs(star.w);
         let radius=0.00065+0.0012*sqrt(energy);
         let shape=clamp(1.0-dot(delta,delta)/(radius*radius),0.0,1.0);

@@ -20,9 +20,11 @@ pub struct Pictures {
     /// an atlas named here is made into blocks whatever `sprites` says, even where blocks
     /// change it more than the cook would let them.
     pub ktx2_files: Vec<String>,
-    /// `sprites = "blocks"`: every sprite's or tilemap's picture and every atlas made into
-    /// blocks where they draw it faithfully. Left out, or "plain": their pixels, as before.
-    pub sprites_in_blocks: bool,
+    /// `sprites = "blocks"` (Some(true)): every sprite's or tilemap's picture and every atlas
+    /// made into blocks where they draw it faithfully. "plain" (Some(false)): their pixels.
+    /// Left out (None): the same as "blocks" but for a picture under `SMALL` pixels, which
+    /// the load holds as its pixels (`used`).
+    pub sprites_in_blocks: Option<bool>,
     /// `models = "blocks"`: every PNG or JPEG picture inside a model made into blocks with
     /// every level where they hold it faithfully (`Faithful::Linear`); `"small"`, its colour
     /// pictures in ETC1S (`Faithful::Small`); `"plain"` (None), their pixels. Left out:
@@ -32,12 +34,27 @@ pub struct Pictures {
     /// Whether the game samples its pictures by the nearest pixel (`[window] filter`), which
     /// shows a picture's blocks magnified: the cook is stricter then.
     pub nearest: bool,
+    /// The sprites' pictures asked for in blocks that the load holds as pixels, and why:
+    /// "small", under `SMALL` pixels where `sprites` is left out; "normal", drawn by a lit
+    /// game with its normal map, which pairs with pixels alone; "whole", a light's cookie or
+    /// a sky, read from edge to edge; "repeat", wrapped by a scene's `Repeat` past a side
+    /// that is no whole number of 4 pixels, which blocks run past (`E0557`); "model", a
+    /// picture only models paint, read beside them as its file. Not written in
+    /// the file: found as the game loads, so its session's are what an export ships.
+    pub used: Vec<(String, &'static str)>,
 }
 
 /// How a model's pictures are cooked when `[pictures] models` is left out: None, their
 /// pixels, for now; `Some(Faithful::Linear)` is "blocks". On, the shots of every fixture with
 /// a picture inside a model change by up to a few levels; the maintainers decide.
 pub const MODELS_IN_BLOCKS: Option<Faithful> = None;
+
+/// The fewest pixels a lone picture has that a game which leaves `sprites` out holds in
+/// blocks (256 by 256): a smaller one would save under 192 KB of graphics memory, about what
+/// the KTX2 reader adds to a web player (133 KB with gzip), so a game of small pictures stays
+/// as small as it was, and its pixels exact.
+#[cfg(feature = "protocol")]
+pub const SMALL: u64 = 256 * 256;
 
 /// How strictly the cook holds a sprite's picture made into blocks to its pixels, as the
 /// game asks for it ([`Pictures::blocks_for`]): `frost_assets::Faithful`.
@@ -50,9 +67,10 @@ impl Default for Pictures {
             plain: false,
             plain_files: Vec::new(),
             ktx2_files: Vec::new(),
-            sprites_in_blocks: false,
+            sprites_in_blocks: None,
             models: MODELS_IN_BLOCKS,
             nearest: false,
+            used: Vec::new(),
         }
     }
 }
@@ -70,8 +88,14 @@ impl Pictures {
 
     /// Whether the sprite's picture or atlas the game calls `name` is made into blocks, and
     /// how strictly: None for its pixels. A file `plain` names never is, one `ktx2` names
-    /// always is; else every one is when `sprites = "blocks"` and `use` is not "plain".
+    /// always is; else every one is when `sprites` is not "plain" (blocks are the default)
+    /// and `use` is not "plain", but for one the game's use holds as pixels (`used`).
     pub fn blocks_for(&self, name: &str) -> Option<Faithful> {
+        self.asked_for(name).filter(|_| self.used_for(name).is_none())
+    }
+
+    /// [`Self::blocks_for`] as the project file alone asks it, whatever the game's use holds.
+    pub fn asked_for(&self, name: &str) -> Option<Faithful> {
         let listed = |files: &[String]| files.iter().any(|file| file.replace('\\', "/") == name);
         if listed(&self.plain_files) {
             return None;
@@ -79,10 +103,15 @@ impl Pictures {
         if listed(&self.ktx2_files) {
             return Some(Faithful::Any);
         }
-        (self.sprites_in_blocks && !self.plain).then_some(match self.nearest {
+        (self.sprites_in_blocks != Some(false) && !self.plain).then_some(match self.nearest {
             true => Faithful::Nearest,
             false => Faithful::Linear,
         })
+    }
+
+    /// Why the game's own use holds the sprite's picture `name` as pixels (`used`), if it does.
+    pub fn used_for(&self, name: &str) -> Option<&'static str> {
+        self.used.iter().find(|(used, _)| used == name).map(|(_, why)| *why)
     }
 
     /// Whether the pictures inside the model the game calls `name` are made into blocks,
@@ -135,19 +164,19 @@ impl Reader<'_> {
         }
         if let Some(item) = find(table, "sprites") {
             pictures.sprites_in_blocks = match self.string("pictures.sprites", item)?.as_str() {
-                "plain" => false,
-                "blocks" => true,
+                "plain" => Some(false),
+                "blocks" => Some(true),
                 other => {
                     return Err(ProjectError::BadValue {
                         path: "pictures.sprites".to_owned(),
                         problem: format!(
-                            "is \"{other}\", but must be \"blocks\" (a sprite's pictures and atlases made into the device's blocks as the game is cooked, a quarter of the graphics memory, where they draw faithfully) or \"plain\" (their pixels: what leaving it out means)."
+                            "is \"{other}\", but must be \"blocks\" (a sprite's pictures and atlases made into the device's blocks as the game is cooked, a quarter of the graphics memory, where they draw faithfully: what leaving it out means) or \"plain\" (their pixels)."
                         ),
                         line: self.line(item.span().start),
                     })
                 }
             };
-            if pictures.sprites_in_blocks && pictures.plain {
+            if pictures.sprites_in_blocks == Some(true) && pictures.plain {
                 return Err(ProjectError::BadValue {
                     path: "pictures.sprites".to_owned(),
                     problem: "is \"blocks\" where `use` is \"plain\", which asks for no KTX2 picture: take one of the two out, or name the pictures to make into blocks in `ktx2`.".to_owned(),
@@ -222,10 +251,15 @@ mod tests {
     }
 
     #[test]
-    fn sprites_are_in_blocks_when_asked_held_as_the_game_samples_them_but_for_the_files_named() {
+    fn sprites_are_in_blocks_unless_asked_not_held_as_the_game_samples_them_but_for_the_files_named() {
         use super::Faithful;
         let none = read("").unwrap();
-        assert_eq!(none.blocks_for("art/sky.png"), None, "left out: their pixels, as before");
+        assert_eq!(none.blocks_for("art/sky.png"), Some(Faithful::Nearest), "left out: in blocks");
+        let plain = read("[pictures]\nsprites = \"plain\"\n").unwrap();
+        assert_eq!(plain.blocks_for("art/sky.png"), None, "\"plain\": their pixels");
+        assert_eq!(read("[pictures]\nuse = \"plain\"\n").unwrap().blocks_for("art/sky.png"), None);
+        let used = Pictures { used: vec![("art/sky.png".into(), "repeat")], ..none.clone() };
+        assert_eq!((used.blocks_for("art/sky.png"), used.used_for("art/sky.png")), (None, Some("repeat")));
         let asked = read("[pictures]\nsprites = \"blocks\"\nplain = [\"art/hero.png\"]\n").unwrap();
         assert_eq!(
             asked.blocks_for("art/sky.png"),
@@ -235,7 +269,7 @@ mod tests {
         assert_eq!(asked.blocks_for("art/hero.png"), None);
         let linear = read("[pictures]\nsprites = \"blocks\"\n[window]\nfilter = \"linear\"\n").unwrap();
         assert_eq!(linear.blocks_for("art/sky.png"), Some(Faithful::Linear));
-        let one = read("[pictures]\nktx2 = [\"art/sky.png\"]\n").unwrap();
+        let one = read("[pictures]\nsprites = \"plain\"\nktx2 = [\"art/sky.png\"]\n").unwrap();
         assert_eq!(
             (one.blocks_for("art/sky.png"), one.blocks_for("art/hill.png")),
             (Some(Faithful::Any), None)

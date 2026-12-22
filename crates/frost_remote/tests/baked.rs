@@ -128,3 +128,138 @@ fn a_scene_bakes_the_same_after_a_frame_has_been_drawn() {
         assert!(was == now, "{} baked other bytes after a frame was drawn", name.display());
     }
 }
+
+/// Live light (`[render.baked] live`): a lamp a script carries to the other side of the room
+/// moves the light bounced round it as the game plays, towards what a bake with the lamp
+/// there from the start gives, and the game plays the same steps to the same checksum: the
+/// light is the renderer's alone.
+#[test]
+fn live_light_follows_a_lamp_the_game_moves() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let walls = "[back]\nTransform = { z = -3, sx = 6, sy = 3, sz = 0.1 }\nMesh = { file = \"art/crate.gltf\" }\n\n[left]\nTransform = { x = -3, sx = 0.1, sy = 3, sz = 6 }\nMesh = { file = \"art/crate.gltf\" }\n\n[right]\nTransform = { x = 3, sx = 0.1, sy = 3, sz = 6 }\nMesh = { file = \"art/crate.gltf\" }\n";
+    let scene = |x: f32| {
+        format!(
+            "{}\n{walls}",
+            scene("0xffffff").replace("x = 1, y = 2, z = 1", &format!("x = {x}, y = 1.5, z = -1"))
+        )
+    };
+    // (checksum, colour at three points of the floor and the walls) after 40 steps.
+    let played = |live: &str, scene: String, moves: bool| -> (u64, Vec<i64>) {
+        let project = PROJECT
+            .replace(
+                "scene = \"one.toml\"\nscenes = [\"two.toml\"]",
+                "scene = \"s.toml\"\nscripts = [\"move.luau\"]",
+            )
+            .replace("bounces = 1 }", &format!("bounces = 1, moving = [\"lamp\"]{live} }}"));
+        let script = if moves {
+            "function step()\n    set(find(\"lamp\"), \"Transform\", \"x\", 2.5)\nend\n"
+        } else {
+            ""
+        };
+        let files = [
+            ("game.toml".to_owned(), project.into_bytes()),
+            ("s.toml".to_owned(), scene.into_bytes()),
+            ("move.luau".to_owned(), script.as_bytes().to_vec()),
+            ("art/crate.gltf".to_owned(), std::fs::read(fixtures.join("lens/art/crate.gltf")).unwrap()),
+        ];
+        let mut session = Session::from_files(Path::new("game.toml"), files).unwrap();
+        for _ in 0..40 {
+            session.step().unwrap();
+        }
+        let checksum = session.checksum();
+        let mut server = Server::new(session, Dialect::Protocol, Trust::Read);
+        let mut colors = Vec::new();
+        for (x, y) in [(20, 60), (140, 60), (80, 30)] {
+            let ask = json!({"jsonrpc": "2.0", "id": 1, "method": "frame.at", "params": {"x": x, "y": y}});
+            let answer = common::send(&mut server, &ask.to_string());
+            let color = answer["result"]["drawn"]["color"].as_array().unwrap_or_else(|| panic!("{answer}"));
+            colors.extend(color.iter().take(3).map(|c| c.as_i64().unwrap()));
+        }
+        (checksum, colors)
+    };
+    let (still, baked_once) = played("", scene(-2.5), true);
+    let (live, kept_live) = played(", live = { probes = 64, rays = 64 }", scene(-2.5), true);
+    let (_, there) = played("", scene(2.5), false);
+    assert_eq!(still, live, "live light moved the game's checksum");
+    let apart = |a: &[i64], b: &[i64]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).sum::<i64>();
+    let (before, after) = (apart(&baked_once, &there), apart(&kept_live, &there));
+    assert!(before > 6, "the lamp's move changes the picture: {baked_once:?} against {there:?}");
+    assert!(
+        after * 3 < before,
+        "live light came {after} from a bake of the lamp where it went, the first bake {before}: {kept_live:?}, {baked_once:?}, {there:?}"
+    );
+}
+
+/// `render.reflections` traces the reflection probes again in the next frame drawn where the
+/// light is kept live, and changes nothing of the game; where it is not, it says so.
+#[test]
+fn reflections_are_traced_again_on_request() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/relight/game.toml");
+    let mut session = Session::load(&fixture).unwrap();
+    for _ in 0..30 {
+        session.step().unwrap();
+    }
+    let checksum = session.checksum();
+    let mut server = Server::new(session, Dialect::Protocol, Trust::Read);
+    let ask = |method: &str, params: serde_json::Value| {
+        json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string()
+    };
+    let answer = common::send(&mut server, &ask("render.reflections", json!({})));
+    assert_eq!(answer["result"]["live"], json!(true), "{answer}");
+    assert_eq!(answer["result"]["probes"], json!(2), "{answer}");
+    let drawn = common::send(&mut server, &ask("frame.at", json!({"x": 320, "y": 200})));
+    assert!(drawn["result"]["drawn"]["color"].is_array(), "{drawn}");
+    let after = common::send(&mut server, &ask("world.checksum", json!({})));
+    assert_eq!(after["result"]["checksum"], json!(format!("{checksum:016x}")), "{after}");
+    // A game whose light is baked once.
+    let files = [
+        ("game.toml".to_owned(), PROJECT.as_bytes().to_vec()),
+        ("one.toml".to_owned(), scene("0xffffff").into_bytes()),
+        ("two.toml".to_owned(), scene("0xff0000").into_bytes()),
+        (
+            "art/crate.gltf".to_owned(),
+            std::fs::read(fixture.parent().unwrap().join("../lens/art/crate.gltf")).unwrap(),
+        ),
+    ];
+    let session = Session::from_files(Path::new("game.toml"), files).unwrap();
+    let mut server = Server::new(session, Dialect::Protocol, Trust::Read);
+    let answer = common::send(&mut server, &ask("render.reflections", json!({})));
+    assert_eq!(answer["result"], json!({"step": 0, "live": false, "probes": 0}), "{answer}");
+}
+
+/// `fixtures/relight/wall.toml`: a wall 5 cm thick with an opening between the lamp and the
+/// camera. With `visibility` the far side of the wall is lit by what comes through the
+/// opening alone, not by the lamp's side through the wall: a point on it is given a small
+/// part of the light it is given without, the opening's light stays, and the game plays
+/// the same steps to the same checksum either way.
+#[test]
+fn with_visibility_a_thin_wall_keeps_the_lamp_s_light_on_its_side() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/relight");
+    let played = |visibility: bool| -> (u64, Vec<i64>) {
+        let project = std::fs::read_to_string(folder.join("wall.toml")).unwrap();
+        let project = if visibility { project } else { project.replace(", visibility = true }", " }") };
+        let mut files = vec![("wall.toml".to_owned(), project.into_bytes())];
+        for file in ["wall.scene.toml", "wall.luau", "art/room.gltf", "art/wall.gltf", "art/door.gltf"] {
+            files.push((file.to_owned(), std::fs::read(folder.join(file)).unwrap()));
+        }
+        let mut session = Session::from_files(Path::new("wall.toml"), files).unwrap();
+        for _ in 0..30 {
+            session.step().unwrap();
+        }
+        let checksum = session.checksum();
+        let mut server = Server::new(session, Dialect::Protocol, Trust::Read);
+        // The wall's far side, and the floor past the opening.
+        let mut sums = Vec::new();
+        for (x, y) in [(120, 150), (360, 230)] {
+            let ask = json!({"jsonrpc": "2.0", "id": 1, "method": "frame.at", "params": {"x": x, "y": y}});
+            let answer = common::send(&mut server, &ask.to_string());
+            let color = answer["result"]["drawn"]["color"].as_array().unwrap_or_else(|| panic!("{answer}"));
+            sums.push(color.iter().take(3).map(|c| c.as_i64().unwrap()).sum());
+        }
+        (checksum, sums)
+    };
+    let ((seeing, seen), (blind, leaked)) = (played(true), played(false));
+    assert_eq!(seeing, blind, "visibility moved the game's checksum");
+    assert!(seen[0] * 4 < leaked[0], "the wall's far side: {seen:?} with visibility, {leaked:?} without");
+    assert!(seen[1] * 2 > leaked[1], "the floor past the opening keeps its light: {seen:?}, {leaked:?}");
+}

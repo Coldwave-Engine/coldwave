@@ -63,7 +63,7 @@ pub(crate) fn three(project: &Project) -> bool {
     use frost_gfx::graph::Work;
     let drawn = |work: &Work| match work {
         Work::Meshes | Work::Distance | Work::Sky => true,
-        Work::Effect { name, .. } => name == "ao" || name == "ao_blur",
+        Work::Effect { name, .. } => name == "ao" || name == "ao_blur" || name == "taa",
         _ => false,
     };
     // A game that caps its point and spot lights (`[render] lights`, a tier's): a key only
@@ -170,6 +170,8 @@ mod keys_tests;
 pub(crate) mod load;
 #[cfg(all(feature = "render", feature = "protocol"))]
 mod painted;
+#[cfg(feature = "render")]
+mod scatters;
 mod swap;
 #[cfg(test)]
 pub(crate) use load::LOADED;
@@ -203,7 +205,11 @@ pub(crate) struct Painter {
     /// [`Painter::check_images`] last found every one of them loaded. Pictures and
     /// styles are only ever added, so until a name is written the answer stands.
     #[cfg(feature = "render")]
-    checked: std::cell::Cell<Option<[u64; 10]>>,
+    checked: std::cell::Cell<Option<[u64; 11]>>,
+    /// The pictures on their way ([`Painter::on_its_way`]), each with whether the world has
+    /// named it yet, which is said once.
+    #[cfg(feature = "render")]
+    on_its_way: std::cell::RefCell<Vec<(String, bool)>>,
     /// When every `Mesh` was last found to name a model handed over.
     #[cfg(feature = "render")]
     models_known: std::cell::Cell<Option<frost_render::ModelsKnown>>,
@@ -302,8 +308,22 @@ impl Painter {
             renderer.set_lighting(
                 project.render.as_ref().map_or(&frost_gfx::Raster::default(), |graph| &graph.raster),
             );
-            renderer.set_materials(project.render.as_ref().map_or(&[][..], |graph| &graph.materials));
+            let graph = project.render.as_ref();
+            let effects = graph.map_or(&[][..], |graph| &graph.effects);
+            renderer.set_materials(graph.map_or(&[][..], |graph| &graph.materials), effects);
             renderer.set_lods(project.lods.0, project.lods.1, project.lods.2);
+            for skin in &project.skins {
+                let points = skin.points.iter();
+                let points =
+                    points.map(|(at, bones)| frost_render::SkinPoint { at: *at, bones: bones.clone() });
+                let made = frost_render::Skin {
+                    image: skin.image.clone(),
+                    points: points.collect(),
+                    triangles: skin.triangles.clone(),
+                };
+                renderer.set_skin(&skin.name, made);
+            }
+            renderer.set_phone(frost_platform::PHONE);
             #[cfg(feature = "terrain")]
             renderer.set_terrains(
                 project.terrains.iter().map(|spec| (spec.image.clone(), spec.set.clone())).collect(),
@@ -315,12 +335,21 @@ impl Painter {
         let mut renderer = renderer;
         #[cfg(feature = "render")]
         renderer.set_passes(drawing.graph.passes.iter().map(|pass| pass.name.clone()).collect());
+        // A 2D game's materials are drawn on its things, each with a `Material` of eight
+        // numbers: declared only in a game whose graph has some, so every other game's parts
+        // keep their ids (a 3D game's meshes declared its own).
+        #[cfg(feature = "render")]
+        if drawing.graph.sprites() && world.component("Material").is_none() {
+            world.declare(frost_render::material_schema(8))?;
+        }
         let (width, height) = project.size;
         Ok(Self {
             #[cfg(feature = "render")]
             renderer,
             #[cfg(feature = "render")]
             checked: std::cell::Cell::new(None),
+            #[cfg(feature = "render")]
+            on_its_way: Default::default(),
             #[cfg(feature = "render")]
             models_known: std::cell::Cell::new(None),
             styles: project.fonts.iter().map(|font| font.name.clone()).collect(),
@@ -361,6 +390,31 @@ impl Painter {
         })
     }
 
+    /// The pictures the models loaded read, by their names from the project's folder:
+    /// each read when the model loads, so never one a web page fetches later (`later.rs`).
+    #[cfg(all(feature = "render", feature = "protocol"))]
+    pub(crate) fn model_pictures(&self) -> impl Iterator<Item = &str> {
+        self.pictures.iter().map(|(name, _)| name.as_str())
+    }
+
+    /// [`Self::image_names`] of a world a load scans, noting those its use may need as
+    /// pixels (a `Repeat`'s part, a light's cookie, a sky: `Kinds::uses`), so a load that
+    /// scans every scene's world holds them so whichever scene shows them.
+    pub(crate) fn scanned_images(&mut self, world: &World) -> Vec<String> {
+        #[cfg(all(feature = "render", feature = "basis"))]
+        {
+            let repeated =
+                self.renderer.repeated_parts(world).into_iter().map(|(name, part)| (name, Some(part)));
+            let whole = self.renderer.whole_images(world).into_iter().map(|name| (name, None));
+            for (name, part) in repeated.chain(whole) {
+                if !self.kinds.uses.iter().any(|(known, had)| known == name && *had == part) {
+                    self.kinds.uses.push((name.to_owned(), part));
+                }
+            }
+        }
+        self.image_names(world)
+    }
+
     /// The pictures the world's sprites name, each once, in the order first met.
     pub(crate) fn image_names(&self, world: &World) -> Vec<String> {
         #[cfg(feature = "render")]
@@ -397,6 +451,23 @@ impl Painter {
         keep: &mut dyn FnMut(Result<(), RemoteError>) -> Result<(), RemoteError>,
     ) -> Result<(), RemoteError> {
         self.drawing.read_stages(project, (source, folder), files, keep)?;
+        // A 2D game's things drawn with its materials (`frost_render`'s `sprites.rs`).
+        #[cfg(feature = "render")]
+        if self.drawing.graph.sprites() {
+            let checked = self.renderer.check_materials(world);
+            keep(checked.map_err(|reason| RemoteError::Material {
+                code: "E0437",
+                path: project.to_owned(),
+                reason,
+            }))?;
+        }
+        // A 2D skin a thing draws, and its bones (`frost_render`'s `skin2d.rs`).
+        #[cfg(feature = "render")]
+        keep(self.renderer.check_skins(world).map_err(|reason| RemoteError::Material {
+            code: "E0608",
+            path: project.to_owned(),
+            reason,
+        }))?;
         // A game with grounds or models is drawn in 3D (`three`): a program without 3D has
         // none of what reads them ([`frost_gfx::Three`]).
         if frost_gfx::Three::new().is_none() {
@@ -407,6 +478,8 @@ impl Painter {
         let _ = listed;
         #[cfg(feature = "render")]
         {
+            // Before the models: a scatter names its kinds' models among the game's.
+            self.load_scatters(world, (source, folder), files, keep)?;
             let checked = self.renderer.check_materials(world);
             let refused =
                 |code| move |reason| RemoteError::Material { code, path: project.to_owned(), reason };
@@ -649,6 +722,8 @@ impl Painter {
             return Ok(());
         }
         #[cfg(feature = "render")]
+        self.tell_on_its_way(world);
+        #[cfg(feature = "render")]
         if let Some((entity, style)) = self.renderer.missing_font(world) {
             return Err(RemoteError::NoStyle {
                 entity: format!("e{}.{}", entity.index(), entity.generation()),
@@ -688,6 +763,23 @@ impl Painter {
         #[cfg(feature = "render")]
         if let Some(missing) = self.missing_frame(world) {
             return Err(missing);
+        }
+        #[cfg(feature = "render")]
+        if let Some((entity, entry, named)) = self.renderer.missing_tile_clip(world) {
+            return Err(RemoteError::TileClip {
+                entity: format!("e{}.{}", entity.index(), entity.generation()),
+                entry: entry.to_owned(),
+                named,
+                known: self.renderer.flipbook_names().into_iter().map(str::to_owned).collect(),
+            });
+        }
+        #[cfg(feature = "render")]
+        if let Some((entity, clip, frame)) = self.renderer.unwhole_tile_clip(world) {
+            return Err(RemoteError::TileFrame {
+                entity: format!("e{}.{}", entity.index(), entity.generation()),
+                clip: clip.to_owned(),
+                frame: frame.to_owned(),
+            });
         }
         #[cfg(feature = "render")]
         self.checked.set(Some(versions));

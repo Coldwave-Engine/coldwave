@@ -4,7 +4,10 @@ A build plan, written on 18 Dec 2026 when the maintainers reopened the question.
 design is the one of docs/fusion-native.md ("10 Dec 2026: what the copies cost each
 kernel, and the one way that keeps the rule"): the lent columns live in one buffer, the
 door hands that buffer to the compiled code with its true length, and every load and
-store stays checked against that one memory. Nothing here is built. Three things found
+store stays checked against that one memory. Nothing here was built when it was
+written; it was built on 21 Dec 2026, and what was built, where it differs from this plan
+(the door hands over the world; a heap module keeps the columns it may write), is in
+`world-arena.md`, "As built", and docs/fusion-native.md. Three things found
 while planning change what the earlier notes say, and they come first.
 
 ## What was found

@@ -10,6 +10,7 @@ const FILES: &[(&str, &str)] = &[
     ("importers/model.toml", include_str!("../importers/model.toml")),
     ("importers/atlas.toml", include_str!("../importers/atlas.toml")),
     ("importers/ground.toml", include_str!("../importers/ground.toml")),
+    ("importers/scatter.toml", include_str!("../importers/scatter.toml")),
     ("importers/aseprite.toml", include_str!("../importers/aseprite.toml")),
 ];
 
@@ -111,7 +112,7 @@ mod tests {
         let all = Importer::all();
         assert_eq!(
             all.iter().map(|importer| importer.name.as_str()).collect::<Vec<_>>(),
-            ["image", "model", "atlas", "ground", "aseprite"]
+            ["image", "model", "atlas", "ground", "scatter", "aseprite"]
         );
         assert_eq!(Importer::of("art/Hero.ASE").map(|importer| importer.name), Some("aseprite".to_owned()));
         assert_eq!(

@@ -77,10 +77,10 @@ impl World {
             for index in &store.rows {
                 fnv(&mut hash, &index.to_le_bytes());
             }
-            for (column, field) in store.columns.iter().zip(store.schema.fields()) {
+            for (at, (column, field)) in store.columns.iter().zip(store.schema.fields()).enumerate() {
                 match (texts.is_empty(), column) {
                     (false, Column::Str(values)) => {
-                        if field.added && column.all(&field.default) {
+                        if field.added && store.all(&self.arena, at, &field.default) {
                             continue;
                         }
                         if field.added {
@@ -93,7 +93,7 @@ impl World {
                             fnv(&mut hash, value.as_bytes());
                         }
                     }
-                    _ => super::hash_column(&mut hash, column, field),
+                    _ => super::hash_column(&mut hash, self, store, at),
                 }
             }
         }
@@ -168,10 +168,8 @@ impl World {
                     fnv(&mut hash, &index.to_le_bytes());
                 }
             }
-            for ((column, field), _) in
-                store.columns.iter().zip(fields).zip(&covered).filter(|(_, covered)| **covered)
-            {
-                super::hash_column(&mut hash, column, field);
+            for (at, _) in covered.iter().enumerate().filter(|(_, covered)| **covered) {
+                super::hash_column(&mut hash, self, store, at);
             }
         }
         for (script, (state, _)) in self.states.iter().filter(|(_, (state, _))| !state.is_empty()) {

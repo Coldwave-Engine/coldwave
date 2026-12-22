@@ -60,20 +60,27 @@ impl World {
         self.reshaped = store.shape;
         store.stamps.push(store.shape);
         store.writes.push(store.shape, entity.index);
+        let rows = store.rows.len();
+        if store.room(&mut self.arena, rows, rows - 1) && self.arena.sparse() {
+            self.pack();
+        }
+        let store = &mut self.stores[component.place()];
         let mut values = values.map(Some);
-        for (at, (column, field)) in store.columns.iter_mut().zip(store.schema.fields()).enumerate() {
+        for at in 0..store.columns.len() {
+            let kind = store.columns[at].field_type();
             // The last of two values for one field is the one a `put` of each would leave.
             let given = values.iter_mut().rev().find(|value| {
                 value.as_ref().is_some_and(|(handle, value)| {
                     handle.component == component
                         && handle.column as usize == at
-                        && value.field_type() == column.field_type()
+                        && value.field_type() == kind
                 })
             });
-            match given.and_then(Option::take) {
-                Some((_, value)) => column.push_owned(value),
-                None => column.push(&field.default),
-            }
+            let value = match given.and_then(Option::take) {
+                Some((_, value)) => value,
+                None => store.schema.fields()[at].default.clone(),
+            };
+            store.push(&mut self.arena, at, value);
         }
         Ok(())
     }
@@ -108,7 +115,7 @@ impl World {
             under.extend(self.nodes_in(entity));
         }
         for store in &mut self.stores {
-            store.remove(entity.index);
+            store.remove(&mut self.arena, entity.index);
         }
         self.parents.under.put(entity.index, None);
         let slot = entity.index as usize;

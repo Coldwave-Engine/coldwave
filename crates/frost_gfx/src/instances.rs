@@ -47,6 +47,7 @@ pub(super) fn same(a: &MeshDraw, b: &MeshDraw) -> bool {
     let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits());
     a.color == b.color
         && a.skin == b.skin
+        && a.solid == b.solid
         && a.rows.iter().zip(&b.rows).all(|(a, b)| same(a, b))
         && same(&a.own, &b.own)
         && same(&a.look, &b.look)
@@ -289,12 +290,30 @@ impl super::Runner {
         }
     }
 
+    /// The last frame is drawn again: what `taa` kept in its first drawing does not count.
+    pub(crate) fn again(&mut self) {
+        if let Some(kept) = self.made.steady.as_mut() {
+            kept.again();
+        }
+    }
+
+    /// The next frame begins a still: `taa` keeps nothing of the frames before (`run/steady.rs`).
+    pub(crate) fn still(&mut self) {
+        if let Some(kept) = self.made.steady.as_mut() {
+            kept.forget();
+        }
+    }
+
     /// Whether a frame into the window was `shown`: one drawn with a pipeline not built yet
-    /// is not, and what it left out of a shadow map is not there, so the maps are forgotten.
+    /// is not, and what it left out of a shadow map is not there, so the maps are forgotten;
+    /// nor of what `taa` kept, which its `taa_keep` may not have written (`run/steady.rs`).
     #[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
     pub(crate) fn shown(&mut self, shown: bool) -> bool {
         if !shown {
             self.forget_shadows();
+            if let Some(kept) = self.made.steady.as_mut() {
+                kept.forget();
+            }
         }
         shown
     }
@@ -318,6 +337,7 @@ mod tests {
             dither: 0.0,
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         }
     }
 

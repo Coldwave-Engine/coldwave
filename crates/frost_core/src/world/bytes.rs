@@ -11,6 +11,7 @@
 
 use super::{next_version, Column, World, NO_ROW};
 use crate::bytes::{Bytes, BytesError, Reader, Writer};
+use crate::rows::{Rows, RowsMut};
 use crate::schema::FieldType;
 use crate::{Data, Entity, Event};
 
@@ -29,42 +30,57 @@ fn wrong(problem: String) -> BytesError {
     BytesError(problem)
 }
 
-impl Bytes for Column {
-    fn put(&self, w: &mut Writer) {
-        match self {
-            Column::F32(values) => values.put(w),
-            Column::F64(values) => values.put(w),
-            Column::I32(values) => values.put(w),
-            Column::U32(values) => values.put(w),
-            Column::Bool(values) => values.put(w),
-            Column::Str(values) => values.put(w),
+/// Writes a column as its count and its rows: what a list of its values writes.
+fn put(w: &mut Writer, world: &World, store: &super::Store, at: usize) {
+    let numbers = |kind| store.numbers(&world.arena, at, kind).unwrap_or_default();
+    match &store.columns[at] {
+        Column::Str(values) => values.put(w),
+        Column::Numbers { kind: FieldType::F32, .. } => {
+            Rows::<f32>::new(numbers(FieldType::F32)).to_vec().put(w)
         }
-    }
-    fn take(_: &mut Reader<'_>) -> Result<Self, BytesError> {
-        Err(wrong("a column is read with its type".to_owned()))
+        Column::Numbers { kind: FieldType::F64, .. } => {
+            Rows::<f64>::new(numbers(FieldType::F64)).to_vec().put(w)
+        }
+        Column::Numbers { kind: FieldType::I32, .. } => {
+            Rows::<i32>::new(numbers(FieldType::I32)).to_vec().put(w)
+        }
+        Column::Numbers { kind: FieldType::U32, .. } => {
+            Rows::<u32>::new(numbers(FieldType::U32)).to_vec().put(w)
+        }
+        Column::Numbers { .. } => Rows::<bool>::new(numbers(FieldType::Bool)).to_vec().put(w),
     }
 }
 
-/// A column of the type `like` has.
-fn column(r: &mut Reader<'_>, like: &Column) -> Result<Column, BytesError> {
+/// A column as a moment's bytes have it, before it is the store's.
+enum Read {
+    F32(Vec<f32>),
+    F64(Vec<f64>),
+    I32(Vec<i32>),
+    U32(Vec<u32>),
+    Bool(Vec<bool>),
+    Str(Vec<String>),
+}
+
+/// A column of the kind `like` has.
+fn column(r: &mut Reader<'_>, like: FieldType) -> Result<Read, BytesError> {
     Ok(match like {
-        Column::F32(_) => Column::F32(r.take()?),
-        Column::F64(_) => Column::F64(r.take()?),
-        Column::I32(_) => Column::I32(r.take()?),
-        Column::U32(_) => Column::U32(r.take()?),
-        Column::Bool(_) => Column::Bool(r.take()?),
-        Column::Str(_) => Column::Str(r.take()?),
+        FieldType::F32 => Read::F32(r.take()?),
+        FieldType::F64 => Read::F64(r.take()?),
+        FieldType::I32 => Read::I32(r.take()?),
+        FieldType::U32 => Read::U32(r.take()?),
+        FieldType::Bool => Read::Bool(r.take()?),
+        FieldType::Str => Read::Str(r.take()?),
     })
 }
 
-fn len(column: &Column) -> usize {
+fn len(column: &Read) -> usize {
     match column {
-        Column::F32(values) => values.len(),
-        Column::F64(values) => values.len(),
-        Column::I32(values) => values.len(),
-        Column::U32(values) => values.len(),
-        Column::Bool(values) => values.len(),
-        Column::Str(values) => values.len(),
+        Read::F32(values) => values.len(),
+        Read::F64(values) => values.len(),
+        Read::I32(values) => values.len(),
+        Read::U32(values) => values.len(),
+        Read::Bool(values) => values.len(),
+        Read::Str(values) => values.len(),
     }
 }
 
@@ -82,8 +98,8 @@ impl World {
             w.put(&store.rows);
             w.put(&store.row_of);
             w.put(&store.changed);
-            for column in &store.columns {
-                column.put(w);
+            for at in 0..store.columns.len() {
+                put(w, self, store, at);
             }
         }
         w.put(&self.generations);
@@ -142,16 +158,30 @@ impl World {
                     )));
                 }
             }
+            store.wipe(&mut world.arena);
             store.rows = r.take()?;
             store.row_of = r.take()?;
             store.changed = r.take()?;
-            for at in 0..store.columns.len() {
-                let read = column(r, &store.columns[at])?;
-                store.columns[at] = read;
-            }
+            let kinds = store.columns.iter().map(Column::field_type);
+            let read = kinds.map(|kind| column(r, kind)).collect::<Result<Vec<Read>, _>>()?;
             let rows = store.rows.len();
-            if store.changed.len() != rows || store.columns.iter().any(|column| len(column) != rows) {
+            if store.changed.len() != rows || read.iter().any(|column| len(column) != rows) {
+                // No row of it is kept, so nothing is read of a store that failed.
+                store.rows.clear();
                 return Err(wrong(format!("`{name}`'s columns are not all {rows} rows long")));
+            }
+            store.room(&mut world.arena, rows, 0);
+            for (at, read) in read.into_iter().enumerate() {
+                let kind = store.columns[at].field_type();
+                let numbers = store.numbers_mut(&mut world.arena, at, kind).unwrap_or_default();
+                match read {
+                    Read::Str(values) => store.columns[at] = Column::Str(values),
+                    Read::F32(values) => RowsMut::new(numbers).copy_from(values),
+                    Read::F64(values) => RowsMut::new(numbers).copy_from(values),
+                    Read::I32(values) => RowsMut::new(numbers).copy_from(values),
+                    Read::U32(values) => RowsMut::new(numbers).copy_from(values),
+                    Read::Bool(values) => RowsMut::new(numbers).copy_from(values),
+                }
             }
             let stamp = next_version();
             store.stamps = vec![stamp; rows];
@@ -159,6 +189,9 @@ impl World {
             store.versions = vec![next_version(); store.columns.len()];
             store.shape = next_version();
             store.lost = store.shape;
+        }
+        if world.arena.sparse() {
+            world.pack();
         }
         world.generations = r.take()?;
         world.alive = r.take()?;

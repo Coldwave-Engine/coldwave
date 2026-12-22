@@ -19,7 +19,8 @@ pub(crate) struct Cache {
     items: Vec<Item>,
     /// By slot: its item, plus one; 0 for none.
     places: Vec<u32>,
-    /// The records no level is chosen for (tiles, specks), drawn after as they came.
+    /// The records no level is chosen for (tiles, specks, a scatter's places), drawn after
+    /// as they came.
     others: Vec<u32>,
     models: Vec<usize>,
     previous: Vec<Part>,
@@ -81,7 +82,7 @@ impl Cache {
         table: &[Model],
         (sizes, far, band): ([f32; 2], f32, f32),
         (view, blended): (&View3, Blended<'_>),
-        draws: &[Draw],
+        (draws, many): (&[Draw], usize),
     ) -> (bool, &'a [Part]) {
         let _span = frost_profile::span("render.lods");
         let camera = (view.clip, view.eye);
@@ -101,13 +102,13 @@ impl Cache {
         }
         let cut_of = |slot: u32| {
             let row = world.entity_at(slot).and_then(|entity| world.row(entity, mesh));
-            let cut = row.and_then(|row| fars?.get(row)).copied();
+            let cut = row.and_then(|row| fars?.get(row));
             cut.filter(|cut| *cut > 0.0).unwrap_or(far)
         };
         let kept = (reusable || stable) && self.frame > 1;
         let mut membership = changes.all;
         if !kept {
-            membership |= self.members(world, changes, &cut_of, draws);
+            membership |= self.members(world, changes, &cut_of, (draws, many));
         }
         let count = self.items.len();
         let size = split::size(count, split::parts(count, LEAST));
@@ -211,7 +212,7 @@ impl Cache {
         world: &World,
         changes: &crate::changes::Changes,
         cut_of: &dyn Fn(u32) -> f32,
-        draws: &[Draw],
+        (draws, many): (&[Draw], usize),
     ) -> bool {
         std::mem::swap(&mut self.items, &mut self.old);
         self.items.clear();
@@ -219,7 +220,7 @@ impl Cache {
         // A thing's records stand together: each of its first makes an item.
         for (at, (key, slot, draw)) in draws.iter().enumerate() {
             let model = self.models.get(draw.mesh as usize).filter(|&&model| model != usize::MAX);
-            let Some(&model) = model.filter(|_| *key != u32::MAX && draw.tile.is_none()) else {
+            let Some(&model) = model.filter(|_| *key != u32::MAX && draw.tile.is_none() && at < many) else {
                 self.others.push(at as u32);
                 continue;
             };
@@ -298,7 +299,7 @@ fn under(world: &World, slot: u32, left: f32, (lefts, places): (&[f32], &[u32]))
     left
 }
 
-fn own(
+pub(super) fn own(
     model: &Model,
     rows: [[f32; 4]; 3],
     cut: f32,
@@ -334,7 +335,7 @@ fn own(
     (left, level, share.map_or(-1.0, |(at, share)| at as f32 + share))
 }
 
-fn choose(model: &Model, left: f32, level: usize, band: f32) -> Option<Drawn> {
+pub(super) fn choose(model: &Model, left: f32, level: usize, band: f32) -> Option<Drawn> {
     match (left, band) {
         (left, _) if left <= 0.0 => None,
         (left, _) if left < 1.0 => Some(Drawn { first: (model.places[level], left), second: None }),

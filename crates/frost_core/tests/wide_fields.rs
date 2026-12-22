@@ -38,18 +38,18 @@ fn packed_double_and_unsigned_columns_keep_bits_in_clones_and_bytes() {
             copied.column_f64(part, "x").unwrap().iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
             values.map(f64::to_bits)
         );
-        assert!(copied.column_u32(part, "word").unwrap().iter().all(|x| *x == u32::MAX));
+        assert!(copied.column_u32(part, "word").unwrap().iter().all(|x| x == u32::MAX));
     }
     let before = world.checksum();
-    world.column_f64_mut(part, "x").unwrap()[0] = -0.0;
+    world.column_f64_mut(part, "x").unwrap().set(0, -0.0);
     assert_ne!(world.checksum(), before);
     let before = world.checksum();
-    world.column_u32_mut(part, "word").unwrap()[0] = 0;
+    world.column_u32_mut(part, "word").unwrap().set(0, 0);
     assert_ne!(world.checksum(), before);
     let first = world.entities(part).next().unwrap();
     assert_eq!(world.get(first, part, "word").unwrap(), Value::U32(0));
     assert!(world.despawn(first));
-    assert_eq!(world.column_f64(part, "x").unwrap()[0].to_bits(), values.last().unwrap().to_bits());
+    assert_eq!(world.column_f64(part, "x").unwrap().at(0).to_bits(), values.last().unwrap().to_bits());
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn double_nan_policy_matches_single_precision() {
         world.set(e, part, "x", value).unwrap();
         assert_eq!(world.checksum(), sum);
         // Storage preserves payloads; equality and hashing canonicalize them, as for f32.
-        assert_eq!(world.column_f64(part, "x").unwrap()[0].to_bits(), bits);
+        assert_eq!(world.column_f64(part, "x").unwrap().at(0).to_bits(), bits);
     }
 }
 

@@ -1,0 +1,37 @@
+# Light that moves: a room lit by a lamp that circles it and by the low sun through a door
+# that opens. Its baked light (`[render.baked]`) holds the light bounced round the walls,
+# and reflection probes (`reflections`) what its polished floor and metal ball reflect
+# where the screen shows nothing; the door and the lamp move, so they are left out of the
+# bake and lit by it as they go. Live light (`live`) keeps the bake up as they move: the
+# lamp's bounce follows it round the room, and the yard's light comes in as the door opens.
+# `dusk.toml` is the same house from its yard as the sun goes down.
+#
+#   frost run --headless --steps 240 --shot relight.png fixtures/relight/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["relight.luau"]
+shots = [{ name = "shut", step = 45 }, { name = "open", step = 150 }, { name = "round", step = 240 }]
+replay = { steps = 240, checksum = "9de48aedae38c366", engine = "0.5.1 r619" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [240, 3120],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[render]
+taa = {}
+ssr = {}
+# A probe every 0.75 m, 128 of them traced again a step; a reflection probe for the room
+# and one for the yard.
+baked = { spacing = 0.75, moving = ["door", "lamp"], live = { probes = 128, rays = 96 }, reflections = [
+    { at = [0, 1.5, 0], from = [-4, 0, -4], to = [4, 3, 4] },
+    { at = [0, 1.6, 8], from = [-8, -0.5, 4.3], to = [8, 6, 14] },
+] }

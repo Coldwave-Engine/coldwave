@@ -155,8 +155,8 @@ fn a_step_asks_which_thing_has_what_of_the_worlds_own_lists() {
     // It did something worth comparing: a thing was kept, truths and whole numbers written.
     let lead = lead.expect("some mote has a transform");
     assert!(kept(&world, "join.cs").starts_with(&format!("Lead={} Lit=", number(Some(lead)))));
-    assert!(world.column_bool(mote, "lit").unwrap().contains(&true));
-    assert!(world.column_i32(mote, "kind").unwrap().iter().any(|kind| *kind > 100));
+    assert!(world.column_bool(mote, "lit").unwrap().iter().any(|lit| lit));
+    assert!(world.column_i32(mote, "kind").unwrap().iter().any(|kind| kind > 100));
     assert!(host.warnings().is_empty(), "{:?}", host.warnings());
 
     // A row no thing is at stops the step on the script's own line, not on a line of what

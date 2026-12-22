@@ -47,9 +47,7 @@ fn parts(world: &World, wants: &[String]) -> Value {
                 FieldType::U32 => {
                     world.column_u32(id, &field.name).unwrap().iter().flat_map(|v| v.to_le_bytes()).collect()
                 }
-                FieldType::Bool => {
-                    world.column_bool(id, &field.name).unwrap().iter().map(|v| u8::from(*v)).collect()
-                }
+                FieldType::Bool => world.column_bool(id, &field.name).unwrap().iter().map(u8::from).collect(),
                 FieldType::Str => Vec::new(),
             })
             .collect();
@@ -77,9 +75,9 @@ fn apply(world: &mut World, returned: &Value) {
             let raw = bytes(column);
             macro_rules! put {
                 ($method:ident, $ty:ty, $n:expr) => {
-                    for (to, from) in world.$method(id, name).unwrap().iter_mut().zip(raw.chunks_exact($n)) {
-                        *to = <$ty>::from_le_bytes(from.try_into().unwrap());
-                    }
+                    world.$method(id, name).unwrap().copy_from(
+                        raw.chunks_exact($n).map(|from| <$ty>::from_le_bytes(from.try_into().unwrap())),
+                    )
                 };
             }
             match kind {
@@ -88,9 +86,7 @@ fn apply(world: &mut World, returned: &Value) {
                 FieldType::I32 => put!(column_i32_mut, i32, 4),
                 FieldType::U32 => put!(column_u32_mut, u32, 4),
                 FieldType::Bool => {
-                    for (to, from) in world.column_bool_mut(id, name).unwrap().iter_mut().zip(raw) {
-                        *to = from != 0;
-                    }
+                    world.column_bool_mut(id, name).unwrap().copy_from(raw.iter().map(|from| *from != 0));
                 }
                 FieldType::Str => (),
             }
@@ -648,7 +644,7 @@ fn a_script_s_on_restore_is_called_after_a_put_back_as_under_dotnet() {
     let restored = |session: &Session| {
         let world = session.world();
         let mote = world.component("Mote").unwrap();
-        let read = |field: &str| world.column_f32(mote, field).unwrap()[0];
+        let read = |field: &str| world.column_f32(mote, field).unwrap().at(0);
         (read("steps"), read("cache"), read("restored"))
     };
     let mut kept = None;

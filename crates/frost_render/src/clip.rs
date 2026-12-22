@@ -1,7 +1,7 @@
 //! Scroll views' clips: the rectangle the interface's `Inherit` says a node is seen in,
 //! the quads wholly outside it left out, and the runs of quads drawn inside each.
 
-use frost_core::{ComponentId, Entity, World};
+use frost_core::{ComponentId, Entity, Rows, World};
 
 use crate::{Quad, INHERIT};
 
@@ -9,11 +9,11 @@ use crate::{Quad, INHERIT};
 /// below 0 is none), and the radius of its corners where the interface says one.
 pub(crate) struct Columns<'a> {
     inherit: ComponentId,
-    xs: &'a [f32],
-    ys: &'a [f32],
-    ws: &'a [f32],
-    hs: &'a [f32],
-    radii: Option<&'a [f32]>,
+    xs: Rows<'a, f32>,
+    ys: Rows<'a, f32>,
+    ws: Rows<'a, f32>,
+    hs: Rows<'a, f32>,
+    radii: Option<Rows<'a, f32>>,
 }
 
 impl<'a> Columns<'a> {
@@ -22,7 +22,7 @@ impl<'a> Columns<'a> {
         let inherit = world.component(INHERIT)?;
         let column = |field| world.column_f32(inherit, field);
         let ws = column("clip_w")?;
-        if ws.iter().all(|w| *w < 0.0) {
+        if ws.iter().all(|w| w < 0.0) {
             return None;
         }
         let radii = column("clip_r");
@@ -37,7 +37,7 @@ impl<'a> Columns<'a> {
         row_of: &impl Fn(Entity, ComponentId) -> Option<usize>,
     ) -> Option<[f32; 4]> {
         let at = row_of(entity, self.inherit)?;
-        let (x, y, w, h) = (self.xs[at], self.ys[at], self.ws[at], self.hs[at].max(0.0));
+        let (x, y, w, h) = (self.xs.at(at), self.ys.at(at), self.ws.at(at), self.hs.at(at).max(0.0));
         (w >= 0.0).then(|| [x - w / 2.0, y - h / 2.0, x + w / 2.0, y + h / 2.0])
     }
 
@@ -49,7 +49,7 @@ impl<'a> Columns<'a> {
         row_of: &impl Fn(Entity, ComponentId) -> Option<usize>,
     ) -> f32 {
         let at = row_of(entity, self.inherit);
-        self.radii.zip(at).map_or(0.0, |(radii, at)| radii[at].max(0.0))
+        self.radii.zip(at).map_or(0.0, |(radii, at)| radii.at(at).max(0.0))
     }
 }
 

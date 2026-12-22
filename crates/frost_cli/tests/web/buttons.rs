@@ -67,7 +67,7 @@ fn a_click_and_a_tap_on_the_3d_template_s_start_start_it_in_both_web_builds() {
             );
             run(
                 &mut tools,
-                "frost.shown.then(() => new Promise(done => setTimeout(done, 2500))).then(() => new Promise(done => { const through = () => !document.getElementById('loader'); if (through()) return done(1); new MutationObserver((_, o) => { if (through()) { o.disconnect(); done(1); } }).observe(document.body, { childList: true, subtree: true }); }))",
+                "frost.shown.then(() => new Promise(done => setTimeout(done, 3500))).then(() => new Promise(done => { const through = () => !document.getElementById('loader'); if (through()) return done(1); new MutationObserver((_, o) => { if (through()) { o.disconnect(); done(1); } }).observe(document.body, { childList: true, subtree: true }); }))",
             );
             let sized = run(
                 &mut tools,

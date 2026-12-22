@@ -23,7 +23,8 @@
 #[cfg(feature = "wgpu")]
 pub use crate::stage::{check_effect, check_material};
 pub use crate::stage::{
-    EffectSpec, MaterialSpec, Stage, BUILT_IN, GAME_EFFECTS, GROUND, GROUND_PLAIN, MATERIALS, PICTURES,
+    EffectSpec, MaterialSpec, Stage, BUILT_IN, GAME_EFFECTS, GRASS, GROUND, GROUND_PLAIN, MATERIALS, OWNERS,
+    PAINTED, PICTURES,
 };
 
 /// What a target holds.
@@ -162,8 +163,10 @@ pub const RING_WIDEST: f32 = 16.0;
 /// times, and that softened where the distance (its second target) is alike. `resample`
 /// writes what it reads at another size, read smoothly between its pixels: what brings a
 /// scene drawn smaller than the frame to the frame ([`Graph::scaled`]). `glass_down` and
-/// `glass_up` blur a backdrop in whole levels ([`Graph::glassed`]).
-pub const EFFECTS: [(&str, usize); 11] = [
+/// `glass_up` blur a backdrop in whole levels ([`Graph::glassed`]). `taa` steadies what
+/// it reads first by what it kept of the frames before, finding where each pixel was by
+/// its second, a `distance` pass's target, at `strength` 0 to 1 ([`Graph::steadied`]).
+pub const EFFECTS: [(&str, usize); 12] = [
     ("copy", 1),
     ("bright", 1),
     ("blur", 1),
@@ -175,6 +178,7 @@ pub const EFFECTS: [(&str, usize); 11] = [
     ("resample", 1),
     ("glass_down", 1),
     ("glass_up", 2),
+    ("taa", 2),
 ];
 
 /// The target the meshes' ambient occlusion is read from ([`Graph::occluded`]).
@@ -206,7 +210,7 @@ pub struct Graph {
     /// The passes, in the order they run.
     pub passes: Vec<PassSpec>,
     /// The materials its meshes may be drawn with, each a pipeline of every pass that
-    /// draws meshes.
+    /// draws meshes; in a graph that draws none, its sprites ([`Graph::sprites`]).
     pub materials: Vec<MaterialSpec>,
     /// The game's own effects, which its passes run as they run the engine's.
     pub effects: Vec<EffectSpec>,
@@ -222,6 +226,9 @@ pub const FRAME: &str = "frame";
 pub enum PipelineKind {
     /// Instanced quads with the built-in sprite material.
     Quads(Format),
+    /// Quads drawn through a material's `fragment` ([`Graph::sprites`]): the graph's
+    /// material at one less, beside each pipeline of quads.
+    Sprite(Format, u32),
     /// An effect over the whole target, and whether that target and every one the pass
     /// reads hold 8-bit colour: the bloom's effects then count in whole levels (`bloom`).
     Effect(String, Format, bool),
@@ -486,6 +493,21 @@ impl Graph {
         self
     }
 
+    /// The pictures its materials and its own effects read of their own, by name: what a
+    /// game loads with what draws them, never later.
+    pub fn own_pictures(&self) -> impl Iterator<Item = &String> {
+        let materials = self.materials.iter().map(|material| &material.pictures);
+        materials.chain(self.effects.iter().map(|effect| &effect.pictures)).flatten()
+    }
+
+    /// Whether its materials are drawn on sprites: a graph with no pass that draws meshes
+    /// (a 2D game's) gives a thing with a `Sprite`, a `Rect` or any other quad its
+    /// material's `fragment` (`sprite.wgsl`); one that draws meshes gives it its meshes.
+    pub fn sprites(&self) -> bool {
+        !self.materials.is_empty()
+            && !self.passes.iter().any(|pass| matches!(pass.work, Work::Meshes | Work::Distance))
+    }
+
     /// Checks the graph and compiles it: see the top of this file.
     pub fn compile(&self) -> Result<Compiled, GraphError> {
         crate::raster::check(self)?;
@@ -503,7 +525,9 @@ impl Graph {
                     "is one of {} effects, and a game has at most {GAME_EFFECTS} of its own",
                     self.effects.len()
                 )
-            } else if EFFECTS.iter().any(|(known, _)| *known == effect.name) {
+            } else if EFFECTS.iter().any(|(known, _)| *known == effect.name)
+                || effect.name == crate::steady::KEEP
+            {
                 "has the name of one of the engine's effects: name it another way".to_owned()
             } else if !(1..=2).contains(&effect.reads) {
                 format!("reads {} targets: an effect reads 1 or 2", effect.reads)
@@ -513,6 +537,19 @@ impl Graph {
                 continue;
             };
             return Err(GraphError::GameEffect { effect: effect.name.clone(), problem });
+        }
+        // One `taa` at most: the runner keeps one picture, for the first (`run/steady.rs`).
+        if let Some(second) = self.passes.iter().filter(|pass| crate::steady::steadies(&pass.work)).nth(1) {
+            let problem = "runs `taa` a second time: a graph steadies its meshes once".to_owned();
+            return Err(GraphError::Effect { pass: second.name.clone(), problem });
+        }
+        // Beside `taa` every distance pass writes each surface's motion beside its target
+        // (`run/steady.rs`), and the frame has no room beside it.
+        let steadied = self.passes.iter().any(|pass| crate::steady::steadies(&pass.work));
+        let shown = self.passes.iter().find(|pass| pass.work == Work::Distance && pass.into == FRAME);
+        if let Some(pass) = shown.filter(|_| steadied) {
+            let problem = "draws distance into `frame`, and beside `taa` a distance pass writes each surface's motion beside its target: write a target".to_owned();
+            return Err(GraphError::Effect { pass: pass.name.clone(), problem });
         }
         // Names: every target and pass once, and no target called `frame`.
         let mut seen: Vec<&str> = vec![FRAME];
@@ -642,6 +679,12 @@ impl Graph {
                     let problem = format!("reads {} targets, and `{name}` reads {reads}", pass.read.len());
                     return Err(effect(problem));
                 }
+                // What `taa` writes is read again to be kept, and the frame cannot be.
+                if name == crate::steady::TAA && pass.into == FRAME {
+                    return Err(effect(
+                        "runs `taa` into `frame`: write a target and `copy` it to `frame`".to_owned(),
+                    ));
+                }
             }
             for read in &pass.read {
                 format(read).ok_or_else(|| missing(read))?;
@@ -727,6 +770,14 @@ impl Graph {
                 Work::Layers { .. } => PipelineKind::Quads(written),
                 Work::Outline { .. } => PipelineKind::Ring(written),
                 Work::Effect { name, .. } => {
+                    // What `taa` wrote is kept for the next frame by `taa_keep` (`run/steady.rs`).
+                    if name == crate::steady::TAA {
+                        pipeline_of(PipelineKind::Effect(
+                            crate::steady::KEEP.to_owned(),
+                            Format::Rgba16Float,
+                            false,
+                        ));
+                    }
                     let whole = written == Format::Rgba8
                         && pass.read.iter().all(|read| format(read) == Some(Format::Rgba8));
                     PipelineKind::Effect(name.clone(), written, whole)
@@ -791,6 +842,12 @@ impl Graph {
         pipelines.extend(pixel);
         #[cfg(feature = "lights2d")]
         pipelines.extend(self.lit_pipelines(&quads));
+        // Each material's sprites beside each, last: a graph without is the one it was.
+        if self.sprites() {
+            let materials = 1..=self.materials.len() as u32;
+            pipelines
+                .extend(quads.iter().flat_map(|at| materials.clone().map(|m| PipelineKind::Sprite(*at, m))));
+        }
         Ok(Compiled {
             steps,
             culled,

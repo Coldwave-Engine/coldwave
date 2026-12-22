@@ -17,9 +17,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::files::listed;
 use super::files::{hash, joins, Base};
 use crate::session::Session;
-use crate::source::listed;
 
 /// The key of a test of the copy whose folder is `folder` and base `base`: what it says,
 /// the landing the game is on, the parts landed under it, and its changed and taken-away

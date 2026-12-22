@@ -1,11 +1,11 @@
 # Animation
 
-Two components move things without a line of script per step. Both are stepped after
+Three components move things without a line of script per step. All are stepped after
 the scripts, so what a script decides in a step is on the frame drawn after it.
 
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `Clip` | | | | Plays a clip of the project on the entity's `Sprite` |
+| `Clip` | | | | Plays a clip of the project on the entity's `Sprite`, or on its bones |
 | `Clip` | `name` | text | `""` | The clip to play, by its name under `[clips]` in the project file. Empty plays nothing |
 | `Clip` | `time` | number | 0 | Seconds into the clip. Set it to 0 to start again |
 | `Clip` | `speed` | number | 1 | How fast time passes: 0 holds the frame, 2 plays twice as fast. Less than 0 is 0 |
@@ -22,6 +22,10 @@ the scripts, so what a script decides in a step is on the frame drawn after it.
 | `Tween` | `ease` | text | `"linear"` | How it gets there: see Easings |
 | `Tween` | `loop` | text | `""` | `""` once, `"restart"` from the start again for ever, `"pingpong"` there and back for ever |
 | `Tween` | `done` | text | `""` | The event sent, about the changed entity, when it ends. Empty sends none |
+| `Reach` | | | | Turns the two bones above the entity so that it lands on a target: two-bone IK |
+| `Reach` | `target` | text | `""` | The thing to reach, by its name (found as a clip's bone is) |
+| `Reach` | `bend` | number | 1 | Which way the elbow bends: 0 or more anticlockwise, less than 0 clockwise |
+| `Reach` | `weight` | number | 1 | How much of the reach is taken over the clips' pose, 0 to 1: fade it in and out |
 
 - **Clips.** A clip is a run of frames on one picture, equal cells from left to right,
   declared once in the project file:
@@ -36,6 +40,33 @@ the scripts, so what a script decides in a step is on the frame drawn after it.
   `loop = false`; then it stays on its last frame (the first, there and back). To change clip, set `name` and set `time` to 0; setting only `name` carries on
   from the same moment, which is how a run and a run-with-sword stay in step. A name
   that is no clip stops the step with `E1001`.
+- **Bones.** A 2D skeleton is things under things: each bone a thing with a `Transform` and
+  a `Rotation` under its parent (`Parent = { of = "hero" }`), and what hangs from a bone
+  (a `Rect`, a `Sprite`) a thing under it, drawn where the bone puts it. A clip of `keys`
+  moves bones: `sway = { keys = [{ bone = "arm", field = "Rotation.angle", at = [0, 0.5, 1],
+  to = [-10, 10, -10] }] }`, each key a number field at its times, in a straight line
+  between, the clip as long as its last key. `Clip = { name = "sway" }` on the skeleton's
+  top thing plays it; its bone `arm` is the thing named `hero/arm` (the player's name, a
+  slash, the bone's), or else `arm`, so one clip moves every skeleton with those bones. The
+  pose is the bones' fields: the checksum, a snapshot and a recording hold it. A bone no
+  thing is stops the load with `E1005`.
+- **Reach.** `Reach = { target = "ball" }` on the end of an arm (a hand under the lower
+  bone, under the upper) turns the two bones' `Rotation` each step, after the clips, so the
+  hand lands on the target, or the arm points straight at it when it is out of reach. The
+  bones' lengths are where their children are. `weight` mixes it with the clips' pose,
+  the shorter way round. An arm missing a bone, a `Transform` or a `Rotation`, or a target
+  no thing is, stops the load with `E1006`.
+- **Slots.** A key's `to` may be texts: `{ bone = "hand", field = "Sprite.frame", at = [0, 1],
+  to = ["open", "fist"] }` swaps the picture a part of the skeleton shows (a `Sprite`'s
+  frame, or a `Skin`'s `of`). A text and a whole number hold each key until the next, with
+  no line between, so keys of `Sprite.layer` (or `Order.at`) change the draw order at their
+  times.
+- **States.** `Acts = { name = "hero" }` beside the `Clip` lets the project's
+  `[acts.hero]` choose the clip instead of a script: each state plays the clip of its name
+  (or its `clip`), and goes to another when a transition's conditions hold, a field
+  (`Hero.vx != 0`), an event about the entity this step (`on jump`) or its clip played to
+  its end once (`done`), checked each step before the clips play. The state is in the
+  world (`Acts.state`), so a recording replays it (the project page's `[acts]`).
 - **Clip events.** A clip may send events as frames come up:
   `events = [{ frame = 2, name = "footstep" }]` sends `footstep` about the entity, with
   the frame as its value, each time frame 2 comes up. `end = "landed"` on a clip that

@@ -43,17 +43,17 @@ pub(crate) fn number(world: &World, entity: Entity, field: Handle) -> f32 {
 /// One number of an entity's component, or 0 when it has none.
 pub(crate) fn num(world: &World, entity: Entity, component: ComponentId, field: &str) -> f32 {
     let row = world.row(entity, component);
-    world.column_f32(component, field).zip(row).map_or(0.0, |(column, row)| column[row])
+    world.column_f32(component, field).zip(row).map_or(0.0, |(column, row)| column.at(row))
 }
 
 pub(crate) fn whole(world: &World, entity: Entity, component: ComponentId, field: &str) -> i32 {
     let row = world.row(entity, component);
-    world.column_i32(component, field).zip(row).map_or(0, |(column, row)| column[row])
+    world.column_i32(component, field).zip(row).map_or(0, |(column, row)| column.at(row))
 }
 
 pub(crate) fn flag(world: &World, entity: Entity, component: ComponentId, field: &str) -> bool {
     let row = world.row(entity, component);
-    world.column_bool(component, field).zip(row).is_some_and(|(column, row)| column[row])
+    world.column_bool(component, field).zip(row).is_some_and(|(column, row)| column.at(row))
 }
 
 pub(crate) fn text<'w>(world: &'w World, entity: Entity, component: ComponentId, field: &str) -> &'w str {
@@ -74,7 +74,7 @@ pub(crate) fn scale(world: &World, entity: Entity, transform: ComponentId) -> [f
     }
     let own = |component: ComponentId, field: &str| {
         let row = world.row(entity, component);
-        world.column_f32(component, field).zip(row).map_or(1.0, |(column, row)| column[row])
+        world.column_f32(component, field).zip(row).map_or(1.0, |(column, row)| column.at(row))
     };
     if world.field(transform, "sx").is_some() {
         return [own(transform, "sx"), own(transform, "sy"), own(transform, "sz")];

@@ -22,6 +22,8 @@ struct Recorder {
     recorded: Vec<RecordedPass>,
     reads: Vec<[u32; 2]>,
     joint_rows: Vec<u32>,
+    /// Each shadow group, by its number, and the frame's floats it was made with.
+    shadow_groups: std::collections::HashMap<u32, u32>,
     /// Whether each view group was asked with the grid's bindings (a game with baked light).
     baked_views: Vec<bool>,
     joints_written: Vec<usize>,
@@ -110,22 +112,24 @@ impl Device for Recorder {
         self.baked_views.push(read.bakes);
         self.id()
     }
-    fn shadow_group(&mut self, _: u32, _: u32) -> u32 {
-        self.id()
+    fn shadow_group(&mut self, _: u32, joints: u32) -> u32 {
+        let id = self.id();
+        self.shadow_groups.insert(id, joints);
+        id
     }
     fn joints(&mut self, rows: u32) -> u32 {
         self.joint_rows.push(rows);
         self.id()
     }
-    fn write_joints(&mut self, _: u32, bytes: &[u8]) {
+    fn write_joints(&mut self, _: u32, _: u32, bytes: &[u8]) {
         self.joints_written.push(bytes.len());
     }
     fn shadow_pipeline(&mut self, _: &[MaterialSpec], _: u32, _: bool) -> Result<u32, GfxError> {
         self.pipelines += 1;
         Ok(self.id())
     }
-    fn effect(&mut self, reads: [u32; 2], _: u32) -> u32 {
-        self.reads.push(reads);
+    fn effect(&mut self, reads: [u32; 3], _: u32) -> u32 {
+        self.reads.push([reads[0], reads[1]]);
         self.id()
     }
     fn picture(&mut self, _: u32) -> u32 {
@@ -167,7 +171,7 @@ impl Device for Recorder {
         self.recorded.push(RecordedPass {
             name: name.to_owned(),
             instances,
-            target: if let Dest::Target(id) = into { Some(id) } else { None },
+            target: if let Dest::Target(id) | Dest::Beside(id, _) = into { Some(id) } else { None },
             multisample,
             clear,
             depth,
@@ -357,6 +361,7 @@ fn culling_splits_mirrored_instances_and_coverage_is_only_for_masks() {
         dither: 0.0,
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     };
     let mut mirror = draw;
     mirror.rows[0][0] = -1.;
@@ -401,6 +406,7 @@ fn only_a_masked_part_with_one_sample_is_drawn_by_a_module_that_discards() {
         dither: 0.0,
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     };
     let mut mirror = crate::MeshDraw { mesh: 1, ..draw };
     mirror.rows[0][0] = -1.;
@@ -494,20 +500,8 @@ fn hdr_msaa_resolves_linear_sky_and_meshes_before_aces_then_single_sample_ui() {
     let mut device = Recorder::default();
     let mut runner = Runner::new(&mut device, graph.compile().unwrap()).unwrap();
     let quads = [Quad::flat(8., 8., 4., 4., Color::rgb(0x808080))];
-    let draw = MeshDraw {
-        mesh: 0,
-        rows: [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]],
-        color: Color::rgb(0xffffff),
-        material: 0,
-        own: [0.; 4],
-        look: MeshDraw::MODEL_S,
-        emission: [8., 2., 1., 1.],
-        tile: None,
-        skin: 0,
-        dither: 0.0,
-        outline: crate::MeshDraw::NO_OUTLINE,
-        uv: [0.0; 2],
-    };
+    let rows = [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]];
+    let draw = MeshDraw { rows, emission: [8., 2., 1., 1.], ..bindings::mesh() };
     let draws = [draw, draw];
     let mut batch = Batch::new(Color::rgb(0x183040), Camera::pixels(64., 64.), &quads);
     batch.meshes = &draws;
@@ -579,6 +573,38 @@ fn the_frame_s_joints_are_written_each_frame_and_their_picture_grows_only_when_o
     assert_eq!((device.next, device.joints_written.last()), (made, Some(&row)), "no new picture or group");
 }
 
+/// A frame poses as many joints whatever sky it has: the frame's floats keep the rows of the
+/// largest pictured sky whether it has one or not, so a sky never takes joints from it; and
+/// a frame that poses more is refused aloud, never cut short.
+#[test]
+fn a_frame_poses_as_many_joints_whatever_its_sky_and_one_more_is_refused_aloud() {
+    // 2,048 rows but the sky's 192 and its largest picture's 1,024, of 1,024 texels; three a joint.
+    let most = 283_989;
+    assert_eq!(crate::MOST_JOINTS, most);
+    let mut biggest = crate::SkyData::default();
+    biggest.set_picture(1024);
+    biggest.prepare_upload();
+    for sky in [None, Some(std::sync::Arc::new(biggest))] {
+        let pose = |joints: usize| {
+            let mut device = Recorder::default();
+            let mut runner = Runner::new(&mut device, Graph::implicit_3d().compile().unwrap()).unwrap();
+            let texels = vec![[1.0; 4]; joints * 3];
+            let mut batch =
+                Batch { joints: &texels, ..Batch::new(Color::rgb(0), Camera::pixels(64.0, 64.0), &[]) };
+            batch.view.atmosphere = sky.clone();
+            let frame = || runner.frame(&mut device, &(), (64, 64), &batch, &[], &[]);
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(frame))
+                .map(|()| device.joints_written.clone())
+        };
+        let written = pose(most).expect("the most a frame poses");
+        assert!(
+            written.last().is_some_and(|bytes| *bytes >= most * 3 * crate::skin::TEXEL),
+            "every joint written"
+        );
+        assert!(pose(most + 1).is_err(), "one more is refused, with a sky ({}) or not", sky.is_some());
+    }
+}
+
 #[test]
 fn skinned_pipelines_are_made_once_when_a_posed_mesh_is_first_drawn_and_only_its_runs_use_them() {
     let mut device = Recorder::default();
@@ -597,6 +623,7 @@ fn skinned_pipelines_are_made_once_when_a_posed_mesh_is_first_drawn_and_only_its
         dither: 0.0,
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     };
     let unposed = [plain, plain];
     let mut batch = Batch { meshes: &unposed, ..Batch::new(Color::rgb(0), Camera::pixels(64.0, 64.0), &[]) };
@@ -637,6 +664,12 @@ fn skinned_pipelines_are_made_once_when_a_posed_mesh_is_first_drawn_and_only_its
 
 #[test]
 fn a_physical_sky_draws_with_lit_twins_made_once_and_a_frame_without_one_never_does() {
+    // A sky as the renderer hands one over: its bytes made, which the frame's picture holds.
+    let sky = || {
+        let mut sky = crate::SkyData::default();
+        sky.prepare_upload();
+        sky
+    };
     let mut graph = Graph::implicit_3d();
     graph.raster.cull = true;
     let mut device = Recorder::default();
@@ -654,6 +687,7 @@ fn a_physical_sky_draws_with_lit_twins_made_once_and_a_frame_without_one_never_d
         dither: 0.0,
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     };
     let draws = [draw];
     let mut batch = Batch { meshes: &draws, ..Batch::new(Color::rgb(0), Camera::pixels(64., 64.), &[]) };
@@ -680,7 +714,7 @@ fn a_physical_sky_draws_with_lit_twins_made_once_and_a_frame_without_one_never_d
     assert_eq!(physical(&device), [(false, false)]);
     assert!(device.modes.iter().all(|(_, _, mode)| !mode.physical), "none made before a physical sky");
     let plain = device.modes.len();
-    batch.view.atmosphere = Some(std::sync::Arc::new(crate::SkyData::default()));
+    batch.view.atmosphere = Some(std::sync::Arc::new(sky()));
     runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
     assert_eq!(physical(&device), [(true, false)]);
     let twins = device.modes.len() - plain;
@@ -695,7 +729,7 @@ fn a_physical_sky_draws_with_lit_twins_made_once_and_a_frame_without_one_never_d
     // A posed mesh under the sky: its skinned pipeline's twin, made once skinned ones are.
     let posed = [crate::MeshDraw { skin: 1, ..draw }];
     batch.meshes = &posed;
-    batch.view.atmosphere = Some(std::sync::Arc::new(crate::SkyData::default()));
+    batch.view.atmosphere = Some(std::sync::Arc::new(sky()));
     runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
     assert_eq!(physical(&device), [(true, true)], "both specialisations at once");
     // A thing fading through a screen door under the sky: its door pipeline's twin.
@@ -741,6 +775,7 @@ fn each_view_compacts_survivors_into_one_run_without_uploading_reordered_payload
         dither: 0.0,
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     };
     let draws = [draw(1.0), draw(2.0), draw(3.0)];
     let mut batch = Batch::new(Color::rgb(0), Camera::pixels(64.0, 64.0), &[]);
@@ -800,6 +835,7 @@ fn a_few_draws_are_selected_on_the_cpu_where_the_device_could_cull_and_one_out_o
         dither: 0.,
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     };
     let draws = [draw(0), draw(1), draw(0)];
     let mut batch = Batch::new(Color::rgb(0), Camera::pixels(64., 64.), &[]);
@@ -842,6 +878,7 @@ fn compute_runs_cover_every_colour_and_shadow_indirect_command_in_order() {
             dither: 0.,
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         };
         // More than a frame the CPU selects whatever the device.
         instances::FEW + 140
@@ -915,6 +952,8 @@ mod many;
 mod mirror;
 #[path = "shadow_tests/outlines.rs"]
 mod outlines;
+#[path = "shadow_tests/steady.rs"]
+mod steady;
 
 /// A game with no baked light binds its view as before there was a bake: no view group
 /// with the grid's bindings and no pipeline of its modules; one with it, every one.
@@ -931,5 +970,18 @@ fn only_a_game_with_baked_light_binds_the_grid() {
         runner.frame(&mut device, &(), (64, 64), &batch, &[], &[]);
         assert!(!device.baked_views.is_empty() && device.baked_views.iter().all(|&with| with == bakes));
         assert!(device.modes.iter().all(|(_, _, mode)| mode.baked == bakes));
+    }
+}
+
+#[test]
+fn only_a_graph_with_taa_draws_motion_and_marks_what_is_see_through() {
+    for (graph, steadied) in [(Graph::implicit_3d(), false), (Graph::implicit_3d().steadied(1.0), true)] {
+        let mut device = Recorder::default();
+        Runner::new(&mut device, graph.compile().unwrap()).unwrap();
+        for (_, kind, mode) in &device.modes {
+            let lit = matches!(kind, PipelineKind::Meshes(..) | PipelineKind::Specks(..));
+            assert_eq!(mode.motion, steadied && matches!(kind, PipelineKind::Distance(..)), "{kind:?}");
+            assert_eq!(mode.marks, steadied && lit, "{kind:?}");
+        }
     }
 }

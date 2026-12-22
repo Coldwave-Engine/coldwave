@@ -1,21 +1,20 @@
 ---
 name: frost-animation
-description: Use when animating sprites or models, playing clips and poses, tweening fields, emitting particles or handling animation events.
+description: Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events.
 ---
 
 # animation
 
-Use when animating sprites or models, playing clips and poses, tweening fields, emitting particles or handling animation events.
+Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events.
 
 | In a script | Does |
 | --- | --- |
 | `bone(entity, "joint")` | World x, y, z, qx, qy, qz, qw of a unique model node, including this step's writes, without drawing; E0574 for a missing/ambiguous joint or invalid rig. See Bone |
-| `emit(entity, n)` | Emits n specks with the entity's `Emitter` look; returns one `Burst`. `E0560`: over 16384 alive at once; `E0561`: no `Emitter`; `E0562`: n is not a whole number from 1; `E0563`: a shape or curve it cannot read |
 | `tween(entity, "Transform", "x", to, seconds, { ease = "out_quad" })` | Takes one number field of an entity from what it is to `to` over `seconds`, a little each step, and returns the tween (an entity: `despawn` it to stop). Options: `ease`, `from`, `loop` (`"restart"`, `"pingpong"`), `done` (an event sent when it ends). See Animation |
 
 ## Animation
 
-Two components move things without a line of script per step. Both are stepped after
+Three components move things without a line of script per step. All are stepped after
 the scripts, so what a script decides in a step is on the frame drawn after it.
 
 | Component | Field | Type | Default | Meaning |
@@ -49,6 +48,13 @@ the scripts, so what a script decides in a step is on the frame drawn after it.
   `loop = false`; then it stays on its last frame (the first, there and back). To change clip, set `name` and set `time` to 0; setting only `name` carries on
   from the same moment, which is how a run and a run-with-sword stay in step. A name
   that is no clip stops the step with `E1001`.
+
+- **States.** `Acts = { name = "hero" }` beside the `Clip` lets the project's
+  `[acts.hero]` choose the clip instead of a script: each state plays the clip of its name
+  (or its `clip`), and goes to another when a transition's conditions hold, a field
+  (`Hero.vx != 0`), an event about the entity this step (`on jump`) or its clip played to
+  its end once (`done`), checked each step before the clips play. The state is in the
+  world (`Acts.state`), so a recording replays it (the project page's `[acts]`).
 
 - **Clip events.** A clip may send events as frames come up:
   `events = [{ frame = 2, name = "footstep" }]` sends `footstep` about the entity, with
@@ -119,6 +125,7 @@ writes made so far; later scripts, tweens, Spin or Follow can still move things.
 | `Pose` | `then` | number | 0 | Written by the engine: the time it ended the last step at, which a fade starts from |
 | `Pose` | `x` | number | 0 | Where in the blend its `clip` names it is: what the blend's `by` names, copied each step, or a script's |
 | `Pose` | `y` | number | 0 | And the second number, for a blend by two |
+| `Pose` | `stride` | number | 0 | Written by the engine for a blend with `phase_by`: the metres of ground a round of its mix covers, its clips' `speed` times `seconds` weighted |
 | `Gait` | `idle` | text | `"idle"` | The clip below `walk_at` |
 | `Gait` | `walk` | text | `"walk"` | The clip from `walk_at` |
 | `Gait` | `run` | text | `"run"` | The clip from `run_at` |
@@ -131,6 +138,26 @@ writes made so far; later scripts, tweens, Spin or Follow can still move things.
 | `Gait` | `z` | number | 0 | Written by the engine: and in depth |
 | `Gait` | `seen` | true or false | false | Written by the engine: whether it has been seen a step yet |
 | `Gait` | `speed` | number | 0 | Written by the engine: metres a second it went over the ground this step |
+| `Foot` | `of` | text | `""` | The name of the posed thing whose foot it is |
+| `Foot` | `joint` | text | `""` | The foot's joint in its model; the two above it are the leg |
+| `Foot` | `weight` | number | 1 | How far the leg is bent to where the foot is put: 0 leaves the clips' pose, 1 is all the way |
+| `Foot` | `lock` | true or false | true | Whether the foot is held where it touched down; false only puts it on the ground |
+| `Foot` | `contact` | number | 0.12 | Metres over the thing's floor under which the clips have the foot on the ground |
+| `Foot` | `still` | number | 0.6 | Metres a second under which a foot on the ground stands; faster, the clips are dragging it |
+| `Foot` | `hold` | number | 0.3 | Metres the body may leave a held foot behind before it is let go (a turn on the spot, a cut) |
+| `Foot` | `ease` | number | 0.15 | How soon a foot let go goes back to where the clips put it: each step it closes the step's share of these seconds of what it is still off by |
+| `Foot` | `drop` | number | 0.3 | Metres the body may be lowered so this foot reaches ground under the floor |
+| `Foot` | `x` | number | 0 | Written by the engine: where the foot is put, across |
+| `Foot` | `y` | number | 0 | Written by the engine: and up |
+| `Foot` | `z` | number | 0 | Written by the engine: and in depth |
+| `Foot` | `nx` | number | 0 | Written by the engine: the ground's up there, across |
+| `Foot` | `ny` | number | 1 | Written by the engine: and up |
+| `Foot` | `nz` | number | 0 | Written by the engine: and in depth |
+| `Foot` | `cx` | number | 0 | Written by the engine: where the clips put it on the ground this step, across |
+| `Foot` | `cy` | number | 0 | Written by the engine: and up |
+| `Foot` | `cz` | number | 0 | Written by the engine: and in depth |
+| `Foot` | `planted` | true or false | false | Written by the engine: whether it is held where it touched down |
+| `Foot` | `seen` | true or false | false | Written by the engine: whether it has been seen a step yet |
 | `Acts` | `name` | text | `""` | Which `[acts.NAME]` it plays |
 | `Acts` | `state` | text | `""` | The state it is in, written by the engine; write it to go there at once |
 | `Acts` | `was` | text | `""` | Written by the engine: the state it was in last step |
@@ -139,44 +166,4 @@ writes made so far; later scripts, tweens, Spin or Follow can still move things.
 | `Layer` | `from` | text | `""` | The joint it starts at: that joint and all under it (E0574 if the model has none). Empty: every joint |
 | `Layer` | `weight` | number | 1 | How much of it is laid over |
 | `Layer` | `additive` | true or false | false | Add the clip's change from its first moment (a breath, a recoil), not its pose |
-| `Emitter` | `fired` | whole number | 0 | Engine-written total specks emitted, used to number them. Game state, in the checksum |
-| `Emitter` | `seed` | whole number | 0 | Picks speck directions and speeds: equal seeds emit equal patterns |
-| `Emitter` | `life` | number | 1 | Seconds a speck lives |
-| `Emitter` | `speed` | number | 3 | Initial speck speed, units a second: between half and all of this value |
-| `Emitter` | `spread` | number | 30 | Maximum degrees from the thing's up at emission: either side in 2D, all around in 3D. 180: every way |
-| `Emitter` | `gravity` | number | 0 | Units a second squared a speck falls by along y: below 0 falls |
-| `Emitter` | `size` | number | 0.2 | Initial speck width and height, in units |
-| `Emitter` | `size_end` | number | 0 | Its size at the end of its life, grown or shrunk evenly to it |
-| `Emitter` | `add` | number | 1 | How much a speck adds its light to what is behind it rather than covers it, 0 to 1 |
-| `Emitter` | `fade` | number | 0 | How much of a speck is faded out by the end of its life, 0 to 1: 1 for a puff of smoke that thins away |
-| `Emitter` | `soft` | number | 0 | 3D: 0 a square; above 0 round, its rim faded over that part of the way in: 1 for soft smoke |
-| `Emitter` | `color` | whole number | `0xffd080` | Its colour as it leaves |
-| `Emitter` | `color_end` | whole number | `0x000000` | Final colour: black fades an added speck out |
-| `Emitter` | `layer` | whole number | 0 | 2D speck draw layer |
-| `Emitter` | `model` | text | `""` | 3D: a model each speck is drawn as, in place of the square: its +z faces the eye, its picture is read, unlit |
-| `Emitter` | `rate` | number | 0 | Specks it lets go by itself a second, a burst each step: no script. Past the most alive at once, fewer |
-| `Emitter` | `owed` | number | 0 | Engine-written part of a speck `rate` has not yet let go. Game state, in the checksum |
-| `Emitter` | `shape` | text | `""` | Where specks set off: `"point"` (empty) its place; `"circle"` in a disc `w` across and `"ring"` on its rim, going out from the middle within `spread`; `"box"` in `w` by `h`; `"line"` along `w`. In 3D flat about its up. `E0563`: another word |
-| `Emitter` | `w` | number | 0 | The shape's width or diameter |
-| `Emitter` | `h` | number | 0 | A box's height (depth in 3D) |
-| `Emitter` | `drag` | number | 0 | How much of its speed a speck loses a second, smoothly: 4 stops a spark in about a second |
-| `Emitter` | `radial` | number | 0 | Units a second squared out from the emitter's place, along where it set off (or the way it went): below 0 pulls in, and on through |
-| `Emitter` | `vortex` | number | 0 | Degrees a second a speck's path turns about the emitter's place, anticlockwise (about its up in 3D): below 0 clockwise |
-| `Emitter` | `turn` | number | 0 | A speck starts turned 0 to this many degrees (in 3D about the eye's line) |
-| `Emitter` | `spin` | number | 0 | Degrees a second it turns, half to all of this, either way |
-| `Emitter` | `trail` | number | 0 | Seconds of where it was drawn behind it, a ribbon thinning and fading to its tail (in 3D facing the eye). 0: none |
-| `Emitter` | `depth_fade` | number | 0 | 3D: units before the surface behind a speck over which it fades out, so smoke meets a floor or wall with no hard line. Above 0 the game draws how far ahead each surface is. 0: none |
-| `Emitter` | `sizes` | text | `""` | Its size over its life, keys spread evenly from start to end, straight between: `"2 6 0"`. Empty: `size` to `size_end`. At most 32 keys (`E0563`) |
-| `Emitter` | `colors` | text | `""` | Its colour over its life, the same way: `"0xffffff 0xff8000 0x200000"`. Empty: `color` to `color_end` |
-| `Emitter` | `alphas` | text | `""` | How much of it is left over its life, 0 to 1: `"0 1 0"` fades in and out. Empty: by `fade` |
-| `Emitter` | `speeds` | text | `""` | Its launch speed over its life, as a share: `"1 0"` slows to a stop. Gravity and `radial` are not scaled |
-| `Emitter` | `image` | text | `""` | A picture, or an atlas, each speck is drawn as, `size` wide, tinted by its colour (`0xffffff` leaves it). In 3D the speck square painted with it, unlit; `model` comes first |
-| `Emitter` | `frame` | text | `""` | The frame of the atlas `image` it shows |
-| `Emitter` | `clip` | text | `""` | A clip of the project's `[clips]` each speck plays from its start, at the clip's `fps`, round again or held on its last |
-| `Emitter` | `cells_across` | whole number | 1 | A sheet of cells in what a speck shows (its `image`, its frame or clip, or its `model`'s picture, whose uvs cover the top left cell), this many across and `cells_down` down, played once over its life, left to right and then down |
-| `Emitter` | `cells_down` | whole number | 1 | The sheet's cells down, beside `cells_across` |
-| `Burst` | `first` | whole number | 0 | First speck's number: emitter's `fired` at emission |
-| `Burst` | `count` | whole number | 0 | Speck count |
-| `Burst` | `seed` | whole number | 0 | The emitter's `seed` |
-| `Burst` | `time` | number | 0 | Seconds since emission, engine-written |
 

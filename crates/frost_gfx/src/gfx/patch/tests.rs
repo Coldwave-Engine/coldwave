@@ -38,6 +38,7 @@ fn sparse_updates_preserve_clean_slots_and_order_two_updates_before_submission()
             dither: 0.0,
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         })
         .collect();
     let mut packed = Vec::new();

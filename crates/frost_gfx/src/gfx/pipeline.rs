@@ -23,7 +23,7 @@ impl Wgpu {
         // A material's or an effect's module may be the game's: checked here, refused at its file and line.
         let module = match kind {
             // The depth reset before a view model has a module of its own (`reset.wgsl`).
-            PipelineKind::Meshes(..) if mode.reset => None,
+            PipelineKind::Meshes(..) | PipelineKind::Distance(..) if mode.reset => None,
             PipelineKind::Meshes(_, _, material, lit) => {
                 Some(self.mesh_module(materials, *material, mode, *lit)?)
             }
@@ -36,6 +36,7 @@ impl Wgpu {
             PipelineKind::Effect(name, _, whole) => {
                 Some(self.effect_module(effects, name, format == Format::Rgba16Float, *whole)?)
             }
+            PipelineKind::Sprite(..) => Some(self.sprite_module(kind, materials)?),
             PipelineKind::Ring(_) => Some(
                 self.module("frost ring", crate::stage::ring_module(format == Format::Rgba16Float))
                     .map_err(|error| GfxError::Graph { reason: format!("the outline's shader: {error}") })?,
@@ -46,7 +47,7 @@ impl Wgpu {
         let make: later::Make = match (kind, module.clone()) {
             #[cfg(feature = "lights2d")]
             (PipelineKind::Lit(_, pixel), _) => self.lit_pipeline(*pixel),
-            (PipelineKind::Meshes(..), _) if mode.reset => {
+            (PipelineKind::Meshes(..) | PipelineKind::Distance(..), _) if mode.reset => {
                 // A view model is a 3D game's, which a program without 3D has none of ([`crate::Three`]).
                 if crate::Three::new().is_none() {
                     return Err(GfxError::Graph {
@@ -67,7 +68,8 @@ impl Wgpu {
             }
             (PipelineKind::Meshes(_, depth, material, _), Some(module)) => {
                 let [plain, _, _, pictured] = self.layouts_for(mode);
-                let layout = if crate::stage::pictured(kind, materials).is_some() { pictured } else { plain };
+                let layout =
+                    if crate::stage::pictured(kind, materials, effects).is_some() { pictured } else { plain };
                 let (depth, material) = (*depth, *material);
                 Box::new(move |format| {
                     Self::mesh_pipeline(&device, &layout, format, depth, &module, material, Drawn::Lit, mode)
@@ -75,7 +77,8 @@ impl Wgpu {
             }
             (PipelineKind::Distance(_, depth, material), Some(module)) => {
                 let [plain, _, _, pictured] = self.layouts_for(mode);
-                let layout = if crate::stage::pictured(kind, materials).is_some() { pictured } else { plain };
+                let layout =
+                    if crate::stage::pictured(kind, materials, effects).is_some() { pictured } else { plain };
                 let (depth, material) = (*depth, *material);
                 Box::new(move |format| {
                     Self::mesh_pipeline(
@@ -103,8 +106,13 @@ impl Wgpu {
                 let shader = self.shader.clone();
                 Box::new(move |format| Self::quads(&device, &layout, &shader, format, which))
             }
+            (PipelineKind::Sprite(..), Some(module)) => {
+                let layout = self.sprite_layout(crate::stage::pictured(kind, materials, effects).is_some());
+                Box::new(move |format| Self::sprite_pipeline(&device, &layout, &module, format))
+            }
             (PipelineKind::Effect(..) | PipelineKind::Ring(_), Some(module)) => {
-                let layout = self.effect_pipeline_layout.clone();
+                let layout =
+                    self.effect_layout_for(crate::stage::pictured(kind, materials, effects).is_some());
                 // A ring is laid over its target, premultiplied; an effect writes it whole.
                 let over = matches!(kind, PipelineKind::Ring(_));
                 Box::new(move |format| Self::effect_pipeline(&device, &layout, &module, format, over))

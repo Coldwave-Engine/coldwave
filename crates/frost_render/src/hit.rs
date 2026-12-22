@@ -164,6 +164,8 @@ fn shaped(shape: &frost_gfx::Shape, (x, y): (f32, f32), (w, h): (f32, f32)) -> b
     let (half_x, half_y) = ((w / 2.0).max(1e-6), (h / 2.0).max(1e-6));
     let (inside, along) = match shape.kind {
         ShapeKind::Line => (y.abs() <= shape.width / 2.0, x + half_x),
+        // A skin's triangle is asked as the box that holds it.
+        ShapeKind::Triangle => (true, 0.0),
         kind => {
             let (qx, qy) = (x / half_x, y / half_y);
             let r = (qx * qx + qy * qy).sqrt();
@@ -430,8 +432,8 @@ impl Renderer {
     /// Which tile of a map is at a point of the frame: its column and its row.
     fn cell(&self, world: &World, view: Camera, map: Entity, at: (f32, f32)) -> Option<(u32, u32)> {
         let (row, place) = (world.row(map, self.tilemap)?, world.row(map, self.transform)?);
-        let number = |field| world.column_f32(self.transform, field).map(|column| column[place]);
-        let whole = |field| world.column_i32(self.tilemap, field).map(|column| column[row] as f32);
+        let number = |field| world.column_f32(self.transform, field).map(|column| column.at(place));
+        let whole = |field| world.column_i32(self.tilemap, field).map(|column| column.at(row) as f32);
         let (side, tall) = (whole("tile")?, whole("tile_h")?);
         let rise = if tall == 0.0 { side } else { tall };
         // The point in the map's own units: a map on the screen is in the frame's.
@@ -443,7 +445,7 @@ impl Renderer {
         // A map drawn scaled about its place: the point scaled back into its grid.
         let scale = |component: Option<frost_core::ComponentId>, field| {
             let component = component?;
-            Some(world.column_f32(component, field)?[world.row(map, component)?])
+            Some(world.column_f32(component, field)?.at(world.row(map, component)?))
         };
         let (own, taken) = (self.scale, world.component(crate::INHERIT));
         let by = |field| scale(own, field).unwrap_or(1.0) * scale(taken, field).unwrap_or(1.0);
@@ -453,7 +455,7 @@ impl Renderer {
         }
         let column = ((seen.0 - number("x")?) / wide / side).floor();
         let up = ((seen.1 - number("y")?) / high / rise).floor();
-        let lines = self.lines.of(row).len() as f32;
+        let lines = self.lines.of(row, "").lines.len() as f32;
         (column >= 0.0 && up >= 0.0 && up < lines).then_some((column as u32, (lines - 1.0 - up) as u32))
     }
 

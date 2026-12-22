@@ -27,8 +27,9 @@
 //! run's pictures are the steps themselves, so none of them changes.
 
 use super::{next_version, ComponentId, World, NO_ROW};
-use crate::column::Column;
 use crate::quat;
+use crate::rows::{Rows, RowsMut};
+use crate::schema::FieldType;
 
 /// How a field is drawn between two of its values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -137,10 +138,11 @@ impl World {
             let mut kept = 0;
             for (field, way) in fields.iter() {
                 let Some(column) = store.schema.field_index(field) else { continue };
-                let Column::F32(values) = &store.columns[column] else { continue };
+                let Some(values) = store.numbers(&self.arena, column, FieldType::F32) else { continue };
                 let (at, how, was) = &mut part.fields[kept];
                 (*at, *how) = (column, *way);
-                was.clone_from(values);
+                was.clear();
+                was.extend(Rows::<f32>::new(values));
                 kept += 1;
             }
             part.fields.truncate(kept);
@@ -172,8 +174,8 @@ impl World {
         let version = next_version();
         for &(component, column, row, value) in back.iter() {
             let store = &mut self.stores[component.0 as usize];
-            if let Column::F32(values) = &mut store.columns[column] {
-                values[row] = value;
+            if let Some(values) = store.numbers_mut(&mut self.arena, column, FieldType::F32) {
+                RowsMut::<f32>::new(values).set(row, value);
             }
             store.versions[column] = version;
             store.stamps[row] = version;
@@ -213,9 +215,9 @@ impl World {
         let version = next_version();
         let store = &mut self.stores[component.0 as usize];
         let fields = &part.fields;
-        let column = |at: usize| match &store.columns[fields[at].0] {
-            Column::F32(values) => values.as_slice(),
-            _ => &[],
+        let arena = &self.arena;
+        let column = |at: usize| {
+            store.numbers(arena, fields[at].0, FieldType::F32).map(Rows::<f32>::new).unwrap_or_default()
         };
         // A 3D place has three numbers.
         let jump = if fields.iter().filter(|(_, way, _)| *way == Way::Place).count() == 3 {
@@ -233,7 +235,7 @@ impl World {
                 _ => continue,
             };
             let old = |at: usize| fields[at].2.get(was).copied();
-            let now = |at: usize| column(at)[row];
+            let now = |at: usize| column(at).at(row);
             // What did not move is drawn as it is: most of a world, most of the time.
             if (0..fields.len()).all(|at| old(at).is_none_or(|old| old.to_bits() == now(at).to_bits())) {
                 continue;
@@ -288,8 +290,8 @@ impl World {
             }
         }
         for &(column, row, drawn, now) in written.iter() {
-            if let Column::F32(values) = &mut store.columns[column] {
-                values[row] = drawn;
+            if let Some(values) = store.numbers_mut(&mut self.arena, column, FieldType::F32) {
+                RowsMut::<f32>::new(values).set(row, drawn);
             }
             store.versions[column] = version;
             store.stamps[row] = version;

@@ -83,3 +83,28 @@ fn despawning_a_node_despawns_the_nodes_in_it() {
     assert!(world.despawn(panel));
     assert!(world.is_alive(word));
 }
+
+/// A 2D skeleton's bone, as a clip's key or a skin names it: under the thing that names it,
+/// or under a thing above that one, nearest first, or else by its own name.
+#[test]
+fn a_bone_is_found_under_the_thing_that_names_it_or_the_things_above() {
+    let mut world = World::new();
+    let parent = world.declare(frost_core::parent_schema()).unwrap();
+    let named = |world: &mut World, name: &str| {
+        let e = world.spawn();
+        world.name(e, name).unwrap();
+        e
+    };
+    let (hero, cape, arm, loose) = (
+        named(&mut world, "hero"),
+        named(&mut world, "hero/cape"),
+        named(&mut world, "hero/arm"),
+        named(&mut world, "leg"),
+    );
+    world.insert(cape, parent).unwrap();
+    world.set(cape, parent, "of", Value::Str("hero".into())).unwrap();
+    assert_eq!(world.bone(hero, "arm"), Some(arm));
+    assert_eq!(world.bone(cape, "arm"), Some(arm), "found under the thing above");
+    assert_eq!(world.bone(cape, "leg"), Some(loose), "or by its own name");
+    assert_eq!(world.bone(cape, "tail"), None);
+}

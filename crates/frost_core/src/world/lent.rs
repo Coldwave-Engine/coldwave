@@ -18,41 +18,35 @@
 //! ```
 
 use super::{next_version, ComponentId, Store, World};
-use crate::column::Column;
+use crate::arena::Arena;
+use crate::rows::{Rows, RowsMut};
+use crate::schema::FieldType;
 
 impl World {
     /// A packed, writable `u32` column, for systems. Every row counts as written.
-    pub fn column_u32_mut(&mut self, component: ComponentId, field: &str) -> Option<&mut [u32]> {
-        match self.written(component, field)? {
-            Column::U32(values) => Some(values),
-            _ => None,
-        }
+    pub fn column_u32_mut(&mut self, component: ComponentId, field: &str) -> Option<RowsMut<'_, u32>> {
+        let index = self.written(component, field)?;
+        let store = &self.stores[component.0 as usize];
+        store.numbers_mut(&mut self.arena, index, FieldType::U32).map(RowsMut::new)
     }
 
     /// A packed `u32` column, for systems. `None` if the field is missing or not `u32`.
-    pub fn column_u32(&self, component: ComponentId, field: &str) -> Option<&[u32]> {
+    pub fn column_u32(&self, component: ComponentId, field: &str) -> Option<Rows<'_, u32>> {
         let store = &self.stores[component.0 as usize];
-        match &store.columns[store.schema.field_index(field)?] {
-            Column::U32(values) => Some(values),
-            _ => None,
-        }
+        store.numbers(&self.arena, store.schema.field_index(field)?, FieldType::U32).map(Rows::new)
     }
 
     /// A packed, writable `f64` column, for systems. Every row counts as written.
-    pub fn column_f64_mut(&mut self, component: ComponentId, field: &str) -> Option<&mut [f64]> {
-        match self.written(component, field)? {
-            Column::F64(values) => Some(values),
-            _ => None,
-        }
+    pub fn column_f64_mut(&mut self, component: ComponentId, field: &str) -> Option<RowsMut<'_, f64>> {
+        let index = self.written(component, field)?;
+        let store = &self.stores[component.0 as usize];
+        store.numbers_mut(&mut self.arena, index, FieldType::F64).map(RowsMut::new)
     }
 
     /// A packed `f64` column, for systems. `None` if the field is missing or not `f64`.
-    pub fn column_f64(&self, component: ComponentId, field: &str) -> Option<&[f64]> {
+    pub fn column_f64(&self, component: ComponentId, field: &str) -> Option<Rows<'_, f64>> {
         let store = &self.stores[component.0 as usize];
-        match &store.columns[store.schema.field_index(field)?] {
-            Column::F64(values) => Some(values),
-            _ => None,
-        }
+        store.numbers(&self.arena, store.schema.field_index(field)?, FieldType::F64).map(Rows::new)
     }
 
     /// The slot of the entity at each row of a component, in row order: as long as the
@@ -76,28 +70,25 @@ impl World {
     }
 
     /// A packed, writable whole-number column, for systems. Every row counts as written.
-    pub fn column_i32_mut(&mut self, component: ComponentId, field: &str) -> Option<&mut [i32]> {
-        match self.written(component, field)? {
-            Column::I32(values) => Some(values),
-            _ => None,
-        }
+    pub fn column_i32_mut(&mut self, component: ComponentId, field: &str) -> Option<RowsMut<'_, i32>> {
+        let index = self.written(component, field)?;
+        let store = &self.stores[component.0 as usize];
+        store.numbers_mut(&mut self.arena, index, FieldType::I32).map(RowsMut::new)
     }
 
     /// A packed, writable true-or-false column, for systems. Every row counts as written.
-    pub fn column_bool_mut(&mut self, component: ComponentId, field: &str) -> Option<&mut [bool]> {
-        match self.written(component, field)? {
-            Column::Bool(values) => Some(values),
-            _ => None,
-        }
+    pub fn column_bool_mut(&mut self, component: ComponentId, field: &str) -> Option<RowsMut<'_, bool>> {
+        let index = self.written(component, field)?;
+        let store = &self.stores[component.0 as usize];
+        store.numbers_mut(&mut self.arena, index, FieldType::Bool).map(RowsMut::new)
     }
 
     /// A column about to be written through: marked as [`World::column_f32_mut`] marks
     /// its own. A column of another kind than was asked for is then marked for nothing,
     /// which costs later work and never correctness.
-    fn written(&mut self, component: ComponentId, field: &str) -> Option<&mut Column> {
+    fn written(&mut self, component: ComponentId, field: &str) -> Option<usize> {
         let Taken { store, .. } = self.take_columns(component, [field]);
-        let index = store.schema.field_index(field)?;
-        Some(&mut store.columns[index])
+        store.schema.field_index(field)
     }
 
     /// Several columns of a component about to be written through, by their fields' names:
@@ -124,25 +115,23 @@ impl World {
             store.stamps.fill(version);
             store.writes.reset(version);
         }
-        Taken { store, taken }
+        Taken { store, arena: &mut self.arena, taken }
     }
 }
 
 /// Columns of one component taken for writing together: see [`World::take_columns`].
 pub struct Taken<'a> {
     store: &'a mut Store,
+    arena: &'a mut Arena,
     taken: Vec<bool>,
 }
 
 macro_rules! taken {
     ($name:ident, $kind:ident, $number:ty) => {
         #[doc = concat!("A taken `", stringify!($number), "` column, by its field's name: `None` if it was not taken or is of another kind.")]
-        pub fn $name(&mut self, field: &str) -> Option<&mut [$number]> {
+        pub fn $name(&mut self, field: &str) -> Option<RowsMut<'_, $number>> {
             let index = self.store.schema.field_index(field).filter(|index| self.taken[*index])?;
-            match &mut self.store.columns[index] {
-                Column::$kind(values) => Some(values),
-                _ => None,
-            }
+            self.store.numbers_mut(self.arena, index, FieldType::$kind).map(RowsMut::new)
         }
     };
 }

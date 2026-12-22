@@ -437,7 +437,9 @@ fn answer(stream: TcpStream, site: &Site, tabs: Option<&Tabs>) {
 
 /// The file on disk a request path names, when the path stays inside what is served.
 fn file_for(site: &Site, path: &str) -> Option<PathBuf> {
-    let path = path.strip_prefix('/')?;
+    // A name as the page asks for it: each part escaped (`level%232.png`, `a%20b.png`).
+    let path = unescaped(path.strip_prefix('/')?)?;
+    let path = path.as_str();
     let path = if path.is_empty() { "index.html" } else { path };
     // Only plain names: no `..`, no empty part, nothing that could leave the folders.
     if path.split('/').any(|part| part.is_empty() || part.starts_with('.') || part.contains('\\')) {
@@ -456,6 +458,20 @@ fn file_for(site: &Site, path: &str) -> Option<PathBuf> {
         }
         None => site.folder.join(path),
     })
+}
+
+/// A request path with each `%XX` written as its byte; None when one is not two hex digits
+/// or the bytes are not UTF-8.
+fn unescaped(path: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(path.len());
+    let mut rest = path.bytes();
+    while let Some(byte) = rest.next() {
+        bytes.push(match byte {
+            b'%' => u8::from_str_radix(std::str::from_utf8(&[rest.next()?, rest.next()?]).ok()?, 16).ok()?,
+            byte => byte,
+        });
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// The media type a browser needs for a file: it will not compile WebAssembly served
@@ -513,9 +529,19 @@ mod tests {
             Some("/project/levels/one.toml".into()),
             "the live file"
         );
-        for outside in
-            ["/../secret", "/game/../../etc/passwd", "/game//x", "/.git/config", "/a\\..\\b", "no-slash"]
-        {
+        // A name the page escaped is the file it names (`art/level#2.png`); an escape is no
+        // way out either.
+        assert_eq!(file_for(&site, "/game/art/level%232%20b.png"), Some("/project/art/level#2 b.png".into()));
+        for outside in [
+            "/../secret",
+            "/game/../../etc/passwd",
+            "/game//x",
+            "/.git/config",
+            "/a\\..\\b",
+            "no-slash",
+            "/game/%2E%2E/%2E%2E/etc/passwd",
+            "/game/a%zz",
+        ] {
             assert_eq!(file_for(&site, outside), None, "{outside}");
         }
     }

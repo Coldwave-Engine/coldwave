@@ -1,0 +1,31 @@
+# The room is 8 metres square and 3 high, its doorway at +z (art/make.py). The sun is low
+# and behind the yard, so it reaches the floor only through the doorway.
+
+[camera]
+Transform = { x = -3.1, y = 1.6, z = -3.0, turn = { y = 215, x = -10 } }
+Camera = { fov = 70 }
+
+[room]
+Transform = {}
+Mesh = { file = "art/room.gltf" }
+
+[door]
+Transform = { x = -0.6, y = 0, z = 4.15 }
+Mesh = { file = "art/door.gltf" }
+
+[ball]
+Transform = { x = -1.2, y = 0.5, z = 0.6 }
+Mesh = { file = "sphere", metallic = 1, roughness = 0.08 }
+
+[lamp]
+Transform = { x = 2.0, y = 2.2, z = 0.0, sx = 0.12, sy = 0.12, sz = 0.12 }
+Mesh = { file = "sphere" }
+Emission = { color = 0xffd8a0, strength = 4 }
+Light = { kind = "point", color = 0xffc890, energy = 2.4, range = 7 }
+
+[air]
+Light = { kind = "ambient", color = 0x8090b0, energy = 0.12 }
+
+[sun]
+Transform = { turn = { y = 8, x = -24 } }
+Light = { kind = "sun", color = 0xffb070, energy = 2.6, shadows = true }

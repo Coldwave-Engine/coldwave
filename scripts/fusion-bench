@@ -9,6 +9,11 @@ step (lending, copies and the write-back with it), the same on every route. The 
 (`FROST_FUSION_TAPE`, `tests/fusion_oracle/replay.c`): on this processor, as x86-64 under
 Rosetta, and in node as the module a page runs. Medians of `--rounds` processes, the
 routes taken in turn. Nothing is downloaded.
+
+Beside each time the step alone and the C have their instructions retired (the system's
+count of the process, macOS only), which a busy machine does not move: the table to read
+when the load is over `--most-load`. `--plays 200` is what docs/fusion-native.md's tables
+of instructions were taken with. The build folder is `CARGO_TARGET_DIR`, or `target`.
 """
 import argparse
 import json
@@ -27,10 +32,12 @@ p.add_argument('--rounds', type=int, default=5, help='processes a route (default
 p.add_argument('--steps', type=int, default=240, help='steps a process (default 240, the first 30 not counted)')
 p.add_argument('--out', default='target/fusion-bench', help='where exports, tapes and results.json go')
 p.add_argument('--game', action='append', default=[], help='another game.toml (also: FROST_BENCH_GAME)')
+p.add_argument('--kernel', action='append', default=[], help='only this kernel (integrate, table, ...); may be given again')
 p.add_argument('--only', help='measure only the routes named, comma between: jit,aot,fusion,door,x86,node,ceiling')
 p.add_argument('--most-load', type=float, default=8.0, help='the load average above which a table is marked ROUGH')
 p.add_argument('--threads', type=int, default=1, help="the door's and x86's threads for a loop's chunks (default 1)")
-p.add_argument('--no-build', action='store_true', help='use target/release/frost as it is')
+p.add_argument('--plays', type=int, default=8, help="times a tape's every call is played in a round (default 8; 200 for instructions)")
+p.add_argument('--no-build', action='store_true', help='use the release frost of the build folder as it is')
 a = p.parse_args()
 routes = set((a.only or 'jit,aot,fusion,door,x86,node,ceiling').split(','))
 os.environ.update(CARGO_NET_OFFLINE='true')
@@ -38,7 +45,7 @@ os.environ.pop('DOTNET_ROOT', None)
 os.environ.setdefault('FROST_CACHE', str(root / 'target/frost-cache'))
 out = (root / a.out).resolve()
 out.mkdir(parents=True, exist_ok=True)
-frost = root / 'target/release/frost'
+frost = Path(os.environ.get('CARGO_TARGET_DIR') or root / 'target').resolve() / 'release/frost'
 oracle = root / 'crates/frost_script/tests/fusion_oracle'
 
 
@@ -53,16 +60,18 @@ def said(args, env=None):
 
 
 if not a.no_build:
-    run(['nice', '-n', '10', 'cargo', 'build', '--offline', '-j', '6', '--release', '-p', 'frost_cli', '--features', 'dotnet'])
+    jobs = [] if os.environ.get('CARGO_BUILD_JOBS') else ['-j', '6']
+    run(['nice', '-n', '10', 'cargo', 'build', '--offline', *jobs, '--release', '-p', 'frost_cli', '--features', 'dotnet'])
 
 # The kernels: the benchmark game once a script, each a game of its own under `out`.
 source = root / 'benches/fusion'
 kernels = re.findall(r'"([^"]+\.cs)"', (source / 'game.toml').read_text())
+kernels = [kernel for kernel in kernels if not a.kernel or kernel[:-3] in a.kernel]
 games = []
 for kernel in kernels:
     folder = out / 'src' / kernel[:-3]
     shutil.rmtree(folder, ignore_errors=True)
-    shutil.copytree(source, folder, ignore=shutil.ignore_patterns('*.md', '*.mjs'))
+    shutil.copytree(source, folder, ignore=shutil.ignore_patterns('*.md', '*.mjs', 'burst'))
     project = folder / 'game.toml'
     project.write_text(re.sub(r'scripts = \[.*\]', f'scripts = ["setup.luau", "{kernel}"]', project.read_text()))
     games.append((kernel, project))
@@ -154,15 +163,17 @@ for name, game in games:
                 continue
             kept['sizes'][f'{route} library'] = library.stat().st_size
             for _ in range(a.rounds):
-                ran = subprocess.run([str(replay), str(library), str(tape), '8', str(a.threads)], capture_output=True, text=True)
-                times = {int(m.group(1)): int(m.group(2)) / 1e6 for m in re.finditer(r'script (\d+): (\d+) ns', ran.stdout) if int(m.group(1)) < own}
+                ran = subprocess.run([str(replay), str(library), str(tape), str(a.plays), str(a.threads)], capture_output=True, text=True)
+                steps = [m for m in re.finditer(r'script (\d+): (\d+) ns a step \(\d+ calls\), (\d+) instructions', ran.stdout) if int(m.group(1)) < own]
+                times = {int(m.group(1)): int(m.group(2)) / 1e6 for m in steps}
+                counts = {int(m.group(1)): int(m.group(3)) for m in steps}
                 if ran.returncode != 0 and 'w2c_engine_call' in header:
                     kept['notes'].append(f'{route}: the step asks the engine, which a tape cannot answer; not run')
                     break
-                kept['runs'].setdefault(route, []).append({'scripts': times, 'same': ran.returncode == 0, 'load': os.getloadavg()[0]})
+                kept['runs'].setdefault(route, []).append({'scripts': times, 'instructions': counts, 'same': ran.returncode == 0, 'load': os.getloadavg()[0]})
         if 'node' in routes and tape.is_file() and shutil.which('node') and (c / 'game.wasm').is_file():
             for _ in range(a.rounds):
-                ran = subprocess.run(['node', str(root / 'benches/fusion/replay.mjs'), str(c / 'game.wasm'), str(tape), '8'], capture_output=True, text=True)
+                ran = subprocess.run(['node', str(root / 'benches/fusion/replay.mjs'), str(c / 'game.wasm'), str(tape), str(a.plays)], capture_output=True, text=True)
                 if ran.returncode != 0:
                     kept['notes'].append('node: the module did not replay the tape to the same bytes, not run: ' + ran.stderr.strip()[:200])
                     break
@@ -171,22 +182,24 @@ for name, game in games:
     results['games'][name] = kept
 
 # The ceiling: each kernel by hand in plain C (`benches/fusion/ceiling.c`), clang at -O3 for
-# this processor, with no fast-math and no fused multiply-add, on the same rows.
+# this processor, with no fast-math and no fused multiply-add, on the same rows. Stepped
+# by `benches/fusion/burst/cref.c`, which counts a step's instructions as the replay does.
 if 'ceiling' in routes:
     ceiling = out / 'ceiling'
-    made = subprocess.run(['cc', '-O3', '-ffp-contract=off', '-fno-fast-math', str(source / 'ceiling.c'), '-o', str(ceiling)],
+    made = subprocess.run(['cc', '-O3', '-ffp-contract=off', '-fno-fast-math', '-I', str(source), str(source / 'burst/cref.c'), '-o', str(ceiling)],
                           capture_output=True, text=True)
     count = re.search(r'count = \{ value = (\d+)', (source / 'game.toml').read_text()).group(1)
     for name, kept in results['games'].items():
         if made.returncode or not name.endswith('.cs'):
             continue
         for _ in range(a.rounds):
-            ran = said([ceiling, name[:-3], count, a.steps])
-            if ran is None:
+            ran = said([ceiling, name[:-3], count, max(a.steps, 130)])
+            found = ran and re.match(r'\S+ ns (\d+) instructions \d+ least (\d+)', ran)
+            if not found:
                 kept['notes'].append('ceiling: did not run')
                 break
-            took = int(re.search(r': (\d+) ns a step', ran).group(1)) / 1e6
-            kept['runs'].setdefault('ceiling', []).append({'scripts': {0: took}, 'load': os.getloadavg()[0]})
+            kept['runs'].setdefault('ceiling', []).append({'scripts': {0: int(found.group(1)) / 1e6}, 'instructions': {0: int(found.group(2))},
+                                                           'load': os.getloadavg()[0]})
 
 results['load_after'] = os.getloadavg()[0]
 (out / 'results.json').write_text(json.dumps(results, indent=1) + '\n')
@@ -252,4 +265,19 @@ if any('ceiling' in kept['runs'] for kept in results['games'].values()):
             cells.append(f'{took / top:.2f}x')
         print(f'| {name} | ' + ' | '.join(cells) + ' |')
     print('\nThe ceiling\'s sine and cosine are the system\'s, not musl\'s; it checks no bound.')
+
+
+# Instructions retired a step: the same on a busy machine as on a quiet one.
+def retired(kept, route):
+    runs = [sum(run['instructions'].values()) for run in kept['runs'].get(route, []) if run.get('instructions')]
+    return statistics.median(runs) if runs and all(runs) else None
+
+
+if any(retired(kept, 'door') for kept in results['games'].values()):
+    print(f'\n| instructions a step ({a.plays} plays of the tape) | Fusion, the step alone | plain C, clang -O3 | Fusion / C |')
+    print('| --- | ---: | ---: | ---: |')
+    for name, kept in results['games'].items():
+        door, top = retired(kept, 'door'), retired(kept, 'ceiling')
+        if door:
+            print(f"| {name} | {door:,.0f} | " + (f'{top:,.0f} | {door / top:.2f} |' if top else ' | |'))
 print(f'\nRaw numbers: {out / "results.json"}')

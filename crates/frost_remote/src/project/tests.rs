@@ -215,12 +215,12 @@ fn a_file_with_no_scene_path_is_a_bare_scene() {
 
 #[test]
 fn every_error_has_a_code_a_line_and_a_suggestion() {
-    let cases: [(&str, &str); 36] = [
+    let cases: [(&str, &str); 39] = [
             ("scene = \"a\"\nscripts = [", "E0402 line 2: the file is not valid TOML: "),
             ("scene = 3", "E0403 line 1: `scene` must be a string in quotes, but the file has integer."),
             ("scene = \"a\"\nscripts = \"b\"", "E0403 line 2: `scripts` must be a list of strings, but the file has string."),
             ("scene = \"a\"\nscripts = [\"b\",\n 4]", "E0403 line 3: `scripts[1]` must be a string in quotes"),
-            ("scene = \"a\"\nscript = []", "E0404 line 2: `script` is not known here. Did you mean \"scripts\"? What can be written here: scene, space, profile, test_of, id, scripts, scenes, fatal, shots, replay, checkpoints, work, libraries, data, title, seed, images, models, sounds, components, clips, poses, acts, rigs, lods, pictures, fonts, terrains, ui, window, web, export, ios, android, csharp, net, sound, physics, navigation, input, tuning, layers, render, tiers, stream."),
+            ("scene = \"a\"\nscript = []", "E0404 line 2: `script` is not known here. Did you mean \"scripts\"? What can be written here: scene, space, profile, test_of, id, scripts, scenes, fatal, shots, replay, checkpoints, work, libraries, data, title, seed, images, models, sounds, components, clips, poses, acts, skins, rigs, lods, pictures, fonts, terrains, ui, window, web, export, ios, android, csharp, net, sound, physics, navigation, input, tuning, layers, render, tiers, stream."),
             ("scene = \"a\"\n[lods]\nsizes = [0.1, 0.2]", "E0408 line 3: `lods.sizes` is two parts of the picture's height, the first larger, both above 0 and at most 1: below the first a model's level 1 is drawn, below the second its level 2, as `sizes = [0.25, 0.08]`."),
             ("scene = \"a\"\n[fonts]\nbody = 3", "E0403 line 3: `fonts.body` must be a table, but the file has integer."),
             ("scene = \"a\"\n[fonts]\nbody = { size = 16 }", "E0408 line 3: `fonts.body` needs `files`: one to eight font files (.ttf or .otf), as `files = [\"fonts/Inter.ttf\"]`. Each character is drawn from the first that has it."),
@@ -247,6 +247,9 @@ fn every_error_has_a_code_a_line_and_a_suggestion() {
             ("scene = \"a\"\n[components]\nPlayer = { hp = { value = 1, min = 0, max = 9, step = 0 } }", "E0408 line 3: `components.Player.hp` has a range that holds nothing"),
             ("scene = \"a\"\n[components]\nPlayer = { glow = { color = 0x1000000 } }", "E0408 line 3: `components.Player.glow.color` is 16777216, but a colour (0xRRGGBB) is a whole number from 0 to 16777215."),
             ("scene = \"a\"\n[poses]\nwalk = { events = [] }", "E0408 line 3: `poses.walk` has no `seconds`: how long the model's clip lasts"),
+            ("scene = \"a\"\n[poses]\nwalk = { seconds = 1, speed = -1 }", "E0408 line 3: `poses.walk.speed` is the metres a second"),
+            ("scene = \"a\"\n[poses]\nidle = { seconds = 1 }\nmove = { phase_by = \"Gait.speed\", clips = { idle = 0 } }", "E0408 line 2: `poses.move.phase_by` goes round by the ground"),
+            ("scene = \"a\"\n[poses]\nwalk = { seconds = 1, speed = 1 }\nmove = { phase_by = \"speed\", clips = { walk = 0 } }", "E0408 line 4: `poses.move.phase_by` names the field"),
             ("scene = \"a\"\n[input]\nmouse = []", "E0404 line 3: `input.mouse` is not known here. What can be written here: activity, reloads, actions, players, recording, saves, frame, safe, keys, pointer, fingers, controls, touch."),
             ("scene = \"a\"\n[input]\nactions = [\"jump\"]\nrecording = [\n { steps = 1 },\n { steps = 2, jmp = 1 } ]", "E0404 line 6: `input.recording[1].jmp` is not known here. Did you mean \"jump\"? What can be written here: steps, player, jump."),
             ("scene = \"a\"\n[input]\nactions = [\"jump\"]\nrecording = [{ jump = 1 }]", "E0405 line 4: `input.recording[0]` does not say how long it lasts. Add `steps = N`."),
@@ -266,7 +269,7 @@ fn the_reference_s_example_is_a_project_file_the_reader_takes() {
     let text = crate::REFERENCE.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
     let project = parse(text).unwrap().unwrap();
     assert_eq!(project.shots.len(), 2, "top-level keys come before the first table");
-    assert_eq!((project.components.len(), project.clips.len(), project.fonts.len()), (2, 3, 3));
+    assert_eq!((project.components.len(), project.clips.len(), project.fonts.len()), (2, 4, 3));
     assert_eq!(
         (project.fonts[0].name.as_str(), project.fonts[0].files.len(), project.fonts[0].size),
         ("body", 2, 24)
@@ -274,10 +277,22 @@ fn the_reference_s_example_is_a_project_file_the_reader_takes() {
     // Clips, like components, are kept in name order.
     assert_eq!((project.clips[0].name.as_str(), project.clips[0].looped), ("land", false));
     assert_eq!(project.clips[1].events, [(2, "footstep".to_owned())]);
-    // A clip of an atlas's frames keeps them as written until the atlas is loaded.
-    assert_eq!((project.clips[2].name.as_str(), project.clips[2].order), ("wave", 2));
-    assert_eq!(project.clips[2].frames, ["wave_*"]);
+    // A clip of keys moves bones; a clip of an atlas's frames keeps them as written until
+    // the atlas is loaded.
+    assert_eq!((project.clips[2].name.as_str(), project.clips[2].keys.len()), ("sway", 1));
+    assert_eq!((project.clips[3].name.as_str(), project.clips[3].order), ("wave", 2));
+    assert_eq!(project.clips[3].frames, ["wave_*"]);
     assert!(project.images.contains(&"art/hero.png".to_owned()), "a clip's picture is loaded with the game");
+    let arm = &project.skins[0];
+    assert_eq!((arm.name.as_str(), arm.points.len(), arm.triangles.len()), ("arm", 3, 1));
+    assert!(project.images.contains(&"art/arm.png".to_owned()), "a skin's picture is loaded with the game");
+    // A blend by the ground, over its clips' strides.
+    let run = project.poses.iter().find(|said| said.clip == "run").unwrap();
+    assert_eq!((run.seconds, run.speed), (0.6, 4.0));
+    let gaits = &project.acting.blends[0];
+    assert_eq!(gaits.phase_by, Some(("Gait".to_owned(), "speed".to_owned())));
+    let lunge = project.poses.iter().find(|said| said.clip == "lunge").unwrap();
+    assert_eq!(lunge.root, "Hips", "root motion from the hips");
 }
 
 #[test]

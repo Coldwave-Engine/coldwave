@@ -1,0 +1,70 @@
+# Acts in 2D: a sprite whose clip is chosen by a state graph written in this file, not by
+# its script. The hero stands, runs, jumps, falls and lands, and stands again once its
+# landing has played: `[acts.hero]` reads Hero's fields and the `jump` event the script
+# sends, and plays each state's clip of `[clips]` on the sprite (`Acts` beside a `Clip`).
+# Each cell of art/hero.png is one colour a state, so a frame shows the state.
+#
+#   frost run --headless --steps 194 --shot acts2d.png fixtures/acts2d/game.toml
+
+scene = "scene.toml"
+scripts = ["hero.luau"]
+seed = 1
+# Pictures `frost test` checks: running, in the air, and standing again after landing.
+shots = [
+    { name = "step_40", step = 40 },
+    { name = "step_120", step = 120 },
+    { name = "step_194", step = 194 },
+]
+# What the recorded game comes to: `frost test` plays it and requires this checksum.
+replay = { steps = 194, checksum = "2868a4072a743f6b", engine = "0.5.1 r598" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [194, 2632],
+]
+
+[components]
+Hero = { vx = 0.0, vy = 0.0, grounded = true }
+
+[clips]
+idle = { image = "art/hero.png", frame = [16, 16], at = [0, 0], count = 1, fps = 1 }
+run = { image = "art/hero.png", frame = [16, 16], at = [16, 0], count = 2, fps = 8 }
+jump = { image = "art/hero.png", frame = [16, 16], at = [48, 0], count = 1, fps = 1 }
+fall = { image = "art/hero.png", frame = [16, 16], at = [64, 0], count = 1, fps = 1 }
+land = { image = "art/hero.png", frame = [16, 16], at = [80, 0], count = 2, fps = 10, loop = false }
+
+# Each state plays the clip of its name. A jump is taken from any state on the script's
+# `jump` event; a landing plays once (`done`), then the hero stands or runs again.
+[acts.hero]
+start = "idle"
+any = [{ to = "jump", when = "on jump" }]
+states.idle = { go = [{ to = "run", when = "Hero.vx != 0" }] }
+states.run = { go = [{ to = "idle", when = "Hero.vx == 0" }] }
+states.jump = { go = [{ to = "fall", when = "Hero.vy < 0" }] }
+states.fall = { go = [{ to = "land", when = "Hero.grounded" }] }
+states.land = { go = [{ to = "run", when = ["done", "Hero.vx != 0"] }, { to = "idle", when = "done" }] }
+
+[input]
+actions = ["left", "right", "jump"]
+recording = [
+    { steps = 20 },
+    { steps = 30, right = 1 },
+    { steps = 10 },
+    { steps = 2, jump = 1 },
+    { steps = 60 },
+    { steps = 2, right = 1, jump = 1 },
+    { steps = 70, right = 1 },
+]
+
+[input.keys]
+left = "Left"
+right = "Right"
+jump = "Space"
+
+[window]
+size = [160, 90]
+background = 0x15171c
+filter = "nearest"

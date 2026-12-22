@@ -35,14 +35,19 @@ fn device(test: &str) -> Option<Gfx> {
 /// up looking along -z (returned); a Sky casting shadows `reach` metres round what the
 /// camera looks at, when there is one.
 fn ground_world(gfx: &mut Gfx, side: u32, reach: Option<f32>, rough: f32) -> (World, Renderer, Entity) {
+    let heights: Vec<f32> =
+        (0..side * side).map(|at| ((at % side * 7 + at / side * 13) % 17) as f32 * 0.05 * rough).collect();
+    world_of(gfx, side, reach, &heights)
+}
+
+/// [`ground_world`], of these heights.
+fn world_of(gfx: &mut Gfx, side: u32, reach: Option<f32>, heights: &[f32]) -> (World, Renderer, Entity) {
     let mut world = World::new();
     world.declare(frost_core::Space::Three.transform()).unwrap();
     let mut renderer = Renderer::in_space(&mut world, false, frost_core::Space::Three).unwrap();
     gfx.use_graph(&frost_gfx::graph::Graph::implicit_3d()).unwrap();
-    let heights: Vec<f32> =
-        (0..side * side).map(|at| ((at % side * 7 + at / side * 13) % 17) as f32 * 0.05 * rough).collect();
     let size = (side - 1) as f32;
-    renderer.set_ground("field.ground.toml", (side, [size, size], &heights), Vec::new()).unwrap();
+    renderer.set_ground("field.ground.toml", (side, [size, size], heights), Vec::new()).unwrap();
     let c = |name: &str| world.component(name).unwrap();
     let (transform, camera, ground, sky) = (c("Transform"), c("Camera"), c("Ground"), c("Sky"));
     let eye = world.spawn();
@@ -71,8 +76,13 @@ fn draws(gfx: &mut Gfx, world: &World, renderer: &mut Renderer) -> u32 {
 /// The draws a picture of `world` 40 pixels a side took, and its pixels (RGBA, top row
 /// first), drawn over blue.
 fn picture(gfx: &mut Gfx, world: &World, renderer: &mut Renderer) -> (u32, Vec<u8>) {
-    let target = gfx.target(40, 40).unwrap();
-    let frame = Camera { left: 0.0, right: 40.0, bottom: 0.0, top: 40.0 };
+    picture_of(gfx, world, renderer, 40)
+}
+
+/// [`picture`], `side` pixels a side.
+fn picture_of(gfx: &mut Gfx, world: &World, renderer: &mut Renderer, side: u32) -> (u32, Vec<u8>) {
+    let target = gfx.target(side, side).unwrap();
+    let frame = Camera { left: 0.0, right: side as f32, bottom: 0.0, top: side as f32 };
     renderer.render(world, gfx, &target, Color::rgb(0x0000ff), frame).unwrap();
     (gfx.pass_draws().iter().sum(), gfx.read(&target).unwrap())
 }
@@ -137,4 +147,50 @@ fn a_tile_is_drawn_coarser_only_where_that_moves_it_under_half_a_pixel() {
     let far = renderer.ground_tiles_drawn();
     assert_eq!(far, [0, 0, 16], "from far above, every tile coarsest");
     eprintln!("tiles by level: flat {flat:?}, rough by the eye {near:?}, from above {far:?}");
+}
+
+/// A ground of more than 1024 samples a side is kept in wider squares too (2 by 2 tiles, 4 by
+/// 4 and so on to one square of it all): a flat one is one draw, and hills seen from a
+/// height are drawn by their tiles near the eye and in wide squares far away,
+/// with no hole where two levels or two squares meet: under the horizon, no pixel of the
+/// blue behind it.
+#[test]
+fn a_ground_over_1024_a_side_is_drawn_in_wider_squares_far_off_with_no_hole_between_levels() {
+    let Some(mut gfx) = device("a_ground_over_1024_a_side") else { return };
+    let side = 1281;
+    let (world, mut renderer, _) = world_of(&mut gfx, side, None, &vec![0.0; (side * side) as usize]);
+    let seen = draws(&mut gfx, &world, &mut renderer);
+    let flat = renderer.ground_tiles_drawn();
+    assert_eq!((seen, flat.iter().sum::<u32>(), flat.last()), (1, 1, Some(&1)), "flat: one square: {flat:?}");
+
+    // Hills 30 metres high and some hundred across, rougher by a few centimetres.
+    let hills: Vec<f32> = (0..side * side)
+        .map(|at| {
+            let (x, z) = ((at % side) as f32, (at / side) as f32);
+            15.0 + 15.0 * (x * 0.031).sin() * (z * 0.023).cos() + ((at * 7 % 13) as f32) * 0.004
+        })
+        .collect();
+    let (mut world, mut renderer, eye) = world_of(&mut gfx, side, None, &hills);
+    let transform = world.component("Transform").unwrap();
+    // 60 metres up, looking down a little: the land from under the eye to its far edge.
+    world.set(eye, transform, "y", Value::F32(60.0)).unwrap();
+    let (sin, cos) = (-10.0f32).to_radians().sin_cos();
+    world.set(eye, transform, "qx", Value::F32(sin)).unwrap();
+    world.set(eye, transform, "qw", Value::F32(cos)).unwrap();
+    let pixels = 256;
+    let (_, rgba) = picture_of(&mut gfx, &world, &mut renderer, pixels);
+    let levels = renderer.ground_tiles_drawn();
+    eprintln!("squares by level, hills from 60 metres up: {levels:?}");
+    assert!(levels[..3].iter().sum::<u32>() >= 1, "by its tiles near the eye: {levels:?}");
+    assert!(levels[3..].iter().sum::<u32>() >= 2, "in wider squares far off: {levels:?}");
+    assert!(levels.iter().filter(|count| **count > 0).count() >= 3, "several levels meet: {levels:?}");
+    // The ground is unlit (black) over blue: the horizon is the first row with any ground,
+    // and from two rows under it down every pixel is ground.
+    let ground = |x: u32, y: u32| rgba[((y * pixels + x) * 4 + 2) as usize] == 0;
+    let horizon = (0..pixels).find(|y| (0..pixels).any(|x| ground(x, *y))).expect("the ground is seen");
+    let holes: Vec<(u32, u32)> = (horizon + 24..pixels)
+        .flat_map(|y| (0..pixels).map(move |x| (x, y)))
+        .filter(|(x, y)| !ground(*x, *y))
+        .collect();
+    assert!(holes.is_empty(), "holes under the horizon (row {horizon}): {:?}", &holes[..holes.len().min(8)]);
 }

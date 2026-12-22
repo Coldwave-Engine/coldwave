@@ -10,6 +10,11 @@
 #   scripts/verify changed   the quick loop while working: fast, clippy and the tests the
 #                            uncommitted and unpushed changes reach, but those that
 #                            export a player (said; the push runs them)
+#   scripts/verify preflight before a push or a landing: the checks that fail a push most,
+#                            in minutes (the format, the lengths, the banned words, public,
+#                            the licences, the site's facts, clippy in every build the gate
+#                            lints, the docs, the limits), each with its fix; `land` without
+#                            the reference and the texts
 #   scripts/verify land      before a push, after a rebase: every check of the push that
 #                            compiles, lints, documents or reads text, and no test suite
 #   scripts/verify push      what pre-push runs: what the pushed change can reach
@@ -29,6 +34,13 @@
 # the C# tests, the exported games, the games and the sizes, which build `frost` in a
 # folder of their own (`beside`); then what must follow the tests: same-tests, perf
 # (on the machine the tests have left) and the web tests when nextest does not run them.
+# `preflight` is the cheapest of the first checks, the same lines again, on record the same way.
+#
+# AROUND THE CHECKS (scripts/gate_aids.py). Before any mode but `fast`, when less than 40 GB
+# is free, the build folders of other worktrees merged into origin/main with nothing
+# uncommitted are listed with their sizes; nothing is deleted. When the tests fail, each test
+# that failed runs once more alone, and one that passes then is said FLAKY by name: the stage
+# still fails.
 #
 # WHAT A PUSH RUNS. A branch is checked against the commit it left the remote's main at
 # (`git merge-base`): a stage, and within `tests` a test binary, is left out only when no
@@ -85,7 +97,7 @@ cd "$(dirname "$0")/.."
 mode="${1:-full}"
 asked="$mode" only=
 case "$mode" in
-    fast | full | push | changed | land | quick) ;;
+    fast | full | push | changed | land | preflight | quick) ;;
     stage)
         # ONE STAGE. The whole gate, every check but the one named left out (`check`,
         # `check_aside` and `skip` pass over the others), so the stage runs with the
@@ -100,7 +112,7 @@ case "$mode" in
         mode=full asked="stage $only"
         ;;
     *)
-        echo "scripts/verify: no mode '$mode': fast, quick, changed, land, push, stage NAME, or nothing for everything" >&2
+        echo "scripts/verify: no mode '$mode': fast, quick, changed, preflight, land, push, stage NAME, or nothing for everything" >&2
         exit 2
         ;;
 esac
@@ -135,6 +147,7 @@ if [ "$mode" = quick ]; then
 fi
 log="$(mktemp -d)"
 trap 'rm -rf "$log"' EXIT
+[ "$mode" = fast ] || [ -n "${FROST_GATE_LIST:-}" ] || python3 -I scripts/gate_aids.py disk
 failed=()
 summary=()
 passed=()
@@ -249,7 +262,7 @@ if [ "$mode" = push ]; then
     fi
     [ -z "$to_main" ] || [ -n "$base" ] || echo "== a push of main: EVERYTHING RUNS that this tree is not on record as passed for"
     record=1 mode=full
-elif [ "$mode" = land ]; then
+elif [ "$mode" = land ] || [ "$mode" = preflight ]; then
     # As a push of the branch checked out, by hand.
     record=1
     if [ -z "$base" ] && [ "$(git symbolic-ref -q --short HEAD)" != main ]; then
@@ -369,7 +382,7 @@ web() {
 # A run that reads the record puts on it each test binary that ran whole and passed
 # (`scripts/affected record-tests`), whatever became of the others.
 tests() {
-    local filter="${plan_tests_filter:-}" web=() status junit="${CARGO_TARGET_DIR:-target}/nextest/gate/junit.xml"
+    local filter="${plan_tests_filter:-}" web=() status junit="$log/junit.xml" config="$log/nextest.toml"
     [ -z "${kept_filter:-}" ] || filter="${filter:+($filter) and }not ($kept_filter)"
     local args=(--workspace --profile gate --cargo-quiet)
     [ -z "$filter" ] || args+=(-E "$filter")
@@ -378,12 +391,22 @@ tests() {
         cargo test -q --workspace
         return
     fi
-    touch "$log/tests.began"
+    # The gate's profile with its junit file in this run's own folder, not the build folder's,
+    # which another run in the same checkout writes too.
+    sed 's|^path = "junit.xml"$|path = "'"$junit"'"|' .config/nextest.toml >"$config"
+    grep -qF "path = \"$junit\"" "$config" || { echo "the gate profile's junit path in .config/nextest.toml is not path = \"junit.xml\""; return 1; }
+    args+=(--config-file "$config")
     env ${web[@]+"${web[@]}"} cargo nextest run "${args[@]}" ${filter:+--no-tests=warn}
     status=$?
-    if [ -n "$record" ] && [ -n "$tree" ] && [ "$junit" -nt "$log/tests.began" ] &&
+    if [ -n "$record" ] && [ -n "$tree" ] && [ -f "$junit" ] &&
         env ${web[@]+"${web[@]}"} cargo nextest list "${args[@]}" --message-format json >"$log/tests.list" 2>/dev/null; then
         env ${web[@]+"${web[@]}"} scripts/affected record-tests "$tree" "$junit" "$log/tests.list"
+    fi
+    # Each test that failed, once more alone, by the same profile (its time limit too): FLAKY when
+    # it passes then, and the stage still fails. The rerun writes the junit file again: read a copy.
+    if [ $status != 0 ] && [ -f "$junit" ]; then
+        cp "$junit" "$log/failed.xml" &&
+            env ${web[@]+"${web[@]}"} python3 -I scripts/gate_aids.py rerun "$log/failed.xml" "$config"
     fi
     return $status
 }
@@ -868,11 +891,11 @@ check lengths lengths
 check shaders python3 scripts/shaders
 # The port skills' converters and tools on their hand-made projects (fixtures/port): a
 # test suite, seconds long, which `land` leaves to the commit and the push.
-[ "$mode" = land ] || check port python3 -I -m unittest discover -q -s crates/frost_cli/port/tests
+[ "$mode" = land ] || [ "$mode" = preflight ] || check port python3 -I -m unittest discover -q -s crates/frost_cli/port/tests
 # The agent bench's own code with no model and no engine (benches/agents/tests/test_record.py):
 # recorded transcripts replayed through its accounting, the published table against the
 # recorded runs, no run without --yes. Seconds; never calls a model.
-[ "$mode" = land ] || check agentbench python3 -I -m unittest discover -q -s benches/agents/tests -p 'test_record.py'
+[ "$mode" = land ] || [ "$mode" = preflight ] || check agentbench python3 -I -m unittest discover -q -s benches/agents/tests -p 'test_record.py'
 check layers layers
 check banned banned
 # Nothing private is written here: machine paths, private addresses, and the names listed
@@ -884,7 +907,7 @@ check public python3 -I scripts/public
 if [ "$mode" = fast ]; then check selection scripts/affected check; else check_aside selection scripts/affected check; fi
 # What a push and `land` run before any test: see THE ORDER at the top.
 wide=
-if [ "$mode" = full ] || [ "$mode" = land ]; then wide=1; fi
+if [ "$mode" = full ] || [ "$mode" = land ] || [ "$mode" = preflight ]; then wide=1; fi
 if [ -n "$wide" ]; then
     if command -v cargo-deny >/dev/null; then check licences cargo deny check licenses; else skip licences 'cargo-deny is not installed'; fi
     # The site's facts were measured from the engine this checkout builds: every entry of
@@ -905,12 +928,12 @@ if [ -n "$wide" ]; then
     fi
     needs docs && check docs docs
     # It runs the `frost` the games build (in $beside), built here when it is not.
-    needs reference && check reference bash -c "cargo build -q --target-dir $beside -p frost_cli && scripts/reference --check --frost $beside/debug/frost"
+    [ "$mode" = preflight ] || { needs reference && check reference bash -c "cargo build -q --target-dir $beside -p frost_cli && scripts/reference --check --frost $beside/debug/frost"; }
     # The budgets that are no size of a shipped game: the core plus index and every
     # reference page in tokens, the lines, the crates. The sizes are `budgets`, below,
     # which needs the players the web tests build.
     needs limits budgets && check limits "${run_frost[@]}" -- budgets
-    needs texts && check texts texts
+    [ "$mode" = preflight ] || { needs texts && check texts texts; }
     # `frost` with no sound device and no gamepads: what builds on a server or in a container
     # with no system library. Built here so that it cannot rot.
     needs headless && check headless cargo clippy -q -p frost_cli --no-default-features -- -D warnings
@@ -943,8 +966,8 @@ fi
 # in `land`.
 long="tests, doctests, same-tests, csharp, csharp-dap, exported, games, perf, perf-times, web, budgets and site"
 stopped=
-if [ "$mode" = land ]; then
-    stopped=land
+if [ "$mode" = land ] || [ "$mode" = preflight ]; then
+    stopped=$mode
 elif [ "$mode" = full ] && [ ${#failed[@]} -gt 0 ] && [ -z "$listing" ]; then
     stopped=failed
     summary+=("$(printf '%-7s %-12s %s' NOT-RUN "the rest" "STOPPED BEFORE THE TESTS: ${failed[*]} failed. Not run: $long")")
@@ -1098,7 +1121,10 @@ fi
 if [ ${#before[@]} -gt 0 ]; then
     echo "${#before[@]} stages PASSED BEFORE for this tree and were not run again: ${before[*]}"
 fi
-if [ "$stopped" = land ]; then
+if [ "$stopped" = preflight ]; then
+    echo "passed, the preflight: THE PUSH STILL RUNS reference, texts and $long, where the change reaches them"
+    [ ${#left_out[@]} = 0 ] || echo "${#left_out[@]} stages LEFT OUT (no file changed since $(git rev-parse --short "$base") reaches them): ${left_out[*]}"
+elif [ "$stopped" = land ]; then
     echo "passed, the checks before a push: NO TEST SUITE WAS RUN (of the tests only those that read the shipped text, the reference and the help, in texts). THE PUSH STILL RUNS $long, where the change reaches them"
     [ ${#left_out[@]} = 0 ] || echo "${#left_out[@]} stages LEFT OUT (no file changed since $(git rev-parse --short "$base") reaches them): ${left_out[*]}"
 elif [ -n "$quick" ]; then

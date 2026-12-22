@@ -136,6 +136,7 @@ mod tests {
             name: name.into(),
             seconds: 1.0,
             loops: false,
+            travel: None,
             channels: vec![Channel {
                 node,
                 path,

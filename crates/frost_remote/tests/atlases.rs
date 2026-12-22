@@ -16,7 +16,9 @@ fn art() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/atlas/art")
 }
 
-const PROJECT: &str = "scene = \"scene.toml\"\n[window]\nsize = [64, 32]\nbackground = 0x15171c\n";
+/// Its pictures as their pixels, so a frame and its picture alone are held to the same bytes.
+const PROJECT: &str =
+    "scene = \"scene.toml\"\n[window]\nsize = [64, 32]\nbackground = 0x15171c\n[pictures]\nsprites = \"plain\"\n";
 
 /// A game of one sprite, `sprite` the fields of its `Sprite`, with the runner's pictures
 /// and the atlas of them beside it, or (`cooked`) only that atlas cooked, as an export

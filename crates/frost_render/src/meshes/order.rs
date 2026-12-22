@@ -57,10 +57,12 @@ impl<K: Copy + PartialEq> Keys<K> {
 
 impl Order {
     /// Puts `parts` of `source` in drawing order into `out`, with each draw's key and slot in
-    /// `placed`, when `changed` says a draw of it did or the order did: says whether.
+    /// `placed` (a scatter's, `source`'s from `numbered` on, numbered by `numbers`), when
+    /// `changed` says a draw of it did or the order did: says whether.
     pub(super) fn apply(
         &mut self,
         (source, parts): (&[Draw], &[Part]),
+        (numbers, numbered): (&[u32], usize),
         eye: [f64; 3],
         changed: bool,
         (placed, ids, out): Out<'_>,
@@ -73,8 +75,12 @@ impl Order {
         for (at, part) in parts.iter().enumerate() {
             let (at, &Part { key, slot, .. }) = (at as u32, part);
             if key == u32::MAX {
-                // A speck: its alpha is how much it covers what is behind it.
-                covers |= part.color.a > 0;
+                // A speck: its alpha is how much it covers what is behind it; a dark halo
+                // covers too, an effect sheet's (`look.x` 0 or more) where it is as bright
+                // as white (`specks.wgsl`'s `effect`), and one lying on the ground is under
+                // every other.
+                let speck = &source[part.at as usize].2;
+                covers |= part.color.a > 0 || speck.emission[2] > 0.0 || speck.look[0] >= 0.0 || lies(speck);
                 self.last.now.push(([u64::from(slot), u64::from(at)], at));
             } else if part.through {
                 let far = farthest_first(&source[part.at as usize].2, eye);
@@ -87,7 +93,8 @@ impl Order {
         // puff of smoke hides the sparks behind it and not those before it.
         if covers {
             for (key, at) in &mut self.last.now {
-                key[0] = farthest_first(&source[parts[*at as usize].at as usize].2, eye);
+                let speck = &source[parts[*at as usize].at as usize].2;
+                key[0] = if lies(speck) { 0 } else { farthest_first(speck, eye) };
             }
         }
         // Camera movement only changes the blended keys, never the opaque order.
@@ -161,6 +168,10 @@ impl Order {
                 *placed = (part.key, part.slot);
                 let number = if part.key == u32::MAX {
                     0x8000_0000 | at as u32
+                } else if let Some(&number) =
+                    (part.at as usize).checked_sub(numbered).and_then(|at| numbers.get(at))
+                {
+                    number
                 } else if let Some(tile) = out.tile {
                     0x4000_0000 | (tile.level << 24) | tile.at
                 } else {
@@ -170,6 +181,17 @@ impl Order {
             }
         });
         true
+    }
+}
+
+/// Whether a speck's draw lies on the ground: drawn first of the specks, as the ground is.
+fn lies(draw: &MeshDraw) -> bool {
+    #[cfg(feature = "specks")]
+    return crate::specks::lies(draw);
+    #[cfg(not(feature = "specks"))]
+    {
+        let _ = draw;
+        false
     }
 }
 
@@ -309,6 +331,7 @@ mod tests {
                         dither: 0.,
                         outline: frost_gfx::MeshDraw::NO_OUTLINE,
                         uv: [0.0; 2],
+                        solid: false,
                     },
                 )
             })
@@ -334,7 +357,13 @@ mod tests {
             order(&mut reference, &|mesh| mesh % 4 == 0, eye);
             let changed = [3, 4, 5].contains(&step);
             let parts = whole(&source, &|mesh| mesh % 4 == 0);
-            cache.apply((&source, &parts), eye, changed, (&mut placed, &mut Vec::new(), &mut out));
+            cache.apply(
+                (&source, &parts),
+                (&[], usize::MAX),
+                eye,
+                changed,
+                (&mut placed, &mut Vec::new(), &mut out),
+            );
             assert_eq!(format!("{:?}", together(&placed, &out)), format!("{reference:?}"));
         }
     }
@@ -352,6 +381,7 @@ mod tests {
         let (mut placed, mut out) = (Vec::new(), Vec::new());
         assert!(cache.apply(
             (&draws, &whole(&draws, &|_| false)),
+            (&[], usize::MAX),
             [0.; 3],
             true,
             (&mut placed, &mut Vec::new(), &mut out)
@@ -360,6 +390,7 @@ mod tests {
         assert!(
             !cache.apply(
                 (&draws, &whole(&draws, &|_| false)),
+                (&[], usize::MAX),
                 [1.; 3],
                 false,
                 (&mut placed, &mut Vec::new(), &mut out)
@@ -373,6 +404,7 @@ mod tests {
         order(&mut expected, &|_| false, [0.; 3]);
         cache.apply(
             (&draws, &whole(&draws, &|_| false)),
+            (&[], usize::MAX),
             [0.; 3],
             true,
             (&mut placed, &mut Vec::new(), &mut out),

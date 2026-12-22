@@ -133,6 +133,32 @@ pub struct Field {
     pub added: bool,
 }
 
+/// A value a preset gives a field: a [`Value`] whose text is known when the engine is
+/// built.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Given {
+    /// A number.
+    Number(f32),
+    /// A whole number, or a colour as `0xRRGGBB`.
+    Whole(i32),
+    /// A text.
+    Text(&'static str),
+}
+
+impl Given {
+    /// The value it gives.
+    pub fn value(self) -> Value {
+        match self {
+            Given::Number(n) => Value::F32(n),
+            Given::Whole(n) => Value::I32(n),
+            Given::Text(text) => Value::Str(text.to_owned()),
+        }
+    }
+}
+
+/// A component's presets: each a name and the fields it gives.
+pub type Presets = &'static [(&'static str, &'static [(&'static str, Given)])];
+
 /// The description of one component: a name and an ordered list of fields.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schema {
@@ -140,6 +166,8 @@ pub struct Schema {
     fields: Vec<Field>,
     /// Each field's [`key`], in the same order: what a lookup by name compares first.
     keys: Vec<u64>,
+    /// The text field that names a preset, and the presets: see [`Schema::presets`].
+    presets: Option<(usize, Presets)>,
 }
 
 /// A name as one number: its length and its first seven bytes. Two names of at most
@@ -158,7 +186,7 @@ fn key(name: &str) -> u64 {
 impl Schema {
     /// Starts a schema with no fields.
     pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into(), fields: Vec::new(), keys: Vec::new() }
+        Self { name: name.into(), fields: Vec::new(), keys: Vec::new(), presets: None }
     }
 
     /// Adds a field. A second field with the same name replaces the first.
@@ -231,6 +259,44 @@ impl Schema {
             field.words = Some(words);
         }
         self
+    }
+
+    /// Makes the text field `name`, added before, the one that names a preset: writing a
+    /// preset's name there writes each field it gives first ([`crate::World::set`]), so
+    /// what a scene or a script writes beside it is a change to the preset. Its words are
+    /// the presets' names. A name that is not a field changes nothing.
+    pub fn presets(mut self, name: &str, presets: Presets, names: &'static [&'static str]) -> Self {
+        if let Some(index) = self.field_index(name) {
+            self.presets = Some((index, presets));
+            self = self.words(name, names);
+        }
+        self
+    }
+
+    /// The field that names a preset, if the component has presets.
+    pub fn preset_field(&self) -> Option<usize> {
+        self.presets.map(|(index, _)| index)
+    }
+
+    /// The fields the preset `name` gives, or None when the component has no such preset.
+    pub fn preset(&self, name: &str) -> Option<&'static [(&'static str, Given)]> {
+        let (_, presets) = self.presets?;
+        presets.iter().find(|(known, _)| *known == name).map(|(_, given)| *given)
+    }
+
+    /// Each field any preset gives, once, with its default: what a preset written puts back
+    /// before its own, so one written after another starts from the preset alone.
+    pub fn preset_defaults(&self) -> Vec<(&'static str, Value)> {
+        let Some((_, presets)) = self.presets else { return Vec::new() };
+        let mut back: Vec<(&'static str, Value)> = Vec::new();
+        for (field, _) in presets.iter().flat_map(|(_, given)| given.iter()) {
+            if back.iter().all(|(known, _)| known != field) {
+                if let Some(at) = self.field_index(field) {
+                    back.push((field, self.fields[at].default.clone()));
+                }
+            }
+        }
+        back
     }
 
     /// Gives values of the whole-number field `name` the names a game calls them by, in

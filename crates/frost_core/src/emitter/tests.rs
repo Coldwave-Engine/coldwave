@@ -216,3 +216,131 @@ fn depth_fade_is_added_so_a_world_that_never_sets_it_keeps_its_checksum() {
     world.set(emitter, part, "depth_fade", Value::F32(0.0)).unwrap();
     assert_eq!(world.checksum(), before, "set and put back is as never set");
 }
+
+#[test]
+fn the_material_numbers_are_added_so_a_world_that_never_sets_them_keeps_its_checksum() {
+    let (mut world, emitter) = made(&[]);
+    emit(&mut world, emitter, 3.0).unwrap();
+    let before = world.checksum();
+    let part = world.component(EMITTER).unwrap();
+    for (field, set, default) in [
+        ("glow", 2.5, 1.0),
+        ("core", 1.0, 0.0),
+        ("shade", 0.6, 0.0),
+        ("erode", 0.2, 0.0),
+        ("erode_end", 0.9, 0.0),
+    ] {
+        world.set(emitter, part, field, Value::F32(set)).unwrap();
+        assert_ne!(world.checksum(), before, "{field}");
+        world.set(emitter, part, field, Value::F32(default)).unwrap();
+        assert_eq!(world.checksum(), before, "{field} set and put back is as never set");
+    }
+}
+
+#[test]
+fn a_speck_carries_its_glow_core_and_shade_and_erodes_over_its_life_only_from_a_sheet() {
+    let (mut world, emitter) = made(&[("glow", Value::F32(2.5)), ("life", Value::F32(2.0))]);
+    emit(&mut world, emitter, 2.0).unwrap();
+    steps(&mut world, 30);
+    let speck = specks(&world, true).list[0];
+    assert_eq!(
+        (speck.glow, speck.core, speck.shade, speck.erode),
+        (2.5, 0.0, 0.0, None),
+        "a picture of colour"
+    );
+    let look = [
+        ("life", Value::F32(2.0)),
+        ("core", Value::F32(1.0)),
+        ("shade", Value::F32(0.5)),
+        ("erode", Value::F32(0.2)),
+        ("erode_end", Value::F32(0.8)),
+    ];
+    let (mut world, emitter) = made(&look);
+    emit(&mut world, emitter, 2.0).unwrap();
+    steps(&mut world, 60);
+    let speck = specks(&world, true).list[0];
+    assert_eq!((speck.glow, speck.core, speck.shade), (1.0, 1.0, 0.5));
+    let erode = speck.erode.expect("an effect sheet");
+    assert!((erode - 0.5).abs() < 1e-3, "halfway through its life, halfway from 0.2 to 0.8: {erode}");
+}
+
+#[test]
+fn a_speck_facing_its_velocity_carries_where_it_was_stretch_seconds_before() {
+    let look = [
+        ("face", Value::Str("velocity".to_owned())),
+        ("stretch", Value::F32(0.1)),
+        ("speed", Value::F32(10.0)),
+        ("spread", Value::F32(0.0)),
+        ("life", Value::F32(2.0)),
+    ];
+    let (mut world, emitter) = made(&look);
+    emit(&mut world, emitter, 1.0).unwrap();
+    steps(&mut world, 30);
+    let speck = specks(&world, true).list[0];
+    assert_eq!(speck.face, Face::Velocity);
+    let gone: f32 = (0..3).map(|i| (speck.at[i] - speck.from[i]).powi(2)).sum::<f32>().sqrt();
+    assert!((0.5..=1.0).contains(&gone), "a tenth of a second at half to all of 10 a second: {gone}");
+    let (mut world, emitter) = made(&[("face", Value::Str("ground".to_owned()))]);
+    emit(&mut world, emitter, 1.0).unwrap();
+    steps(&mut world, 10);
+    let speck = specks(&world, true).list[0];
+    assert_eq!((speck.face, speck.from), (Face::Ground, speck.at), "any other face is where it is");
+    let (mut world, emitter) = made(&[("face", Value::Str("sideways".to_owned()))]);
+    let refused = emit(&mut world, emitter, 1.0).unwrap_err();
+    assert!(refused.starts_with("E0563") && refused.contains("\"velocity\""), "{refused}");
+}
+
+#[test]
+fn a_preset_writes_its_fields_first_and_what_is_written_after_it_changes_it() {
+    let (mut world, emitter) = made(&[]);
+    let part = world.component(EMITTER).unwrap();
+    let schema = world.schema(part);
+    let names: Vec<_> = presets::PRESETS.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, presets::NAMES, "the words are the presets, in their order");
+    for (name, given) in presets::PRESETS {
+        for (field, value) in *given {
+            let at = schema.field_index(field).unwrap_or_else(|| panic!("{name}: no field {field}"));
+            assert_eq!(
+                schema.fields()[at].default.field_type(),
+                value.value().field_type(),
+                "{name}.{field}"
+            );
+        }
+    }
+    world.set(emitter, part, "preset", Value::Str("fire".to_owned())).unwrap();
+    world.set(emitter, part, "glow", Value::F32(1.5)).unwrap();
+    assert_eq!(world.get(emitter, part, "frame"), Ok(Value::Str("flame".to_owned())));
+    assert_eq!(world.get(emitter, part, "glow"), Ok(Value::F32(1.5)), "written after: changed");
+    assert_eq!(world.get(emitter, part, "preset"), Ok(Value::Str("fire".to_owned())));
+    let refused = world.set(emitter, part, "preset", Value::Str("fir".to_owned())).unwrap_err();
+    assert_eq!(refused.code(), "E0007");
+    assert!(
+        refused.to_string().contains("\"fire\"") && refused.to_string().contains("dissolve"),
+        "{refused}"
+    );
+    assert_eq!(
+        world.get(emitter, part, "preset"),
+        Ok(Value::Str("fire".to_owned())),
+        "a refusal writes nothing"
+    );
+    // Another preset written after it is that preset alone: nothing of the fire is left
+    // that it does not give.
+    let (mut fresh, alone) = made(&[]);
+    fresh.set(alone, part, "preset", Value::Str("impact".to_owned())).unwrap();
+    world.set(emitter, part, "preset", Value::Str("impact".to_owned())).unwrap();
+    for field in world.schema(part).fields() {
+        let name = &field.name;
+        assert_eq!(world.get(emitter, part, name), fresh.get(alone, part, name), "{name}");
+    }
+}
+
+#[test]
+fn every_preset_lets_specks_go_that_are_drawn_from_the_engine_s_sheet() {
+    for name in presets::NAMES {
+        let (mut world, emitter) = made(&[("preset", Value::Str(name.to_owned()))]);
+        emit(&mut world, emitter, 3.0).unwrap_or_else(|error| panic!("{name}: {error}"));
+        steps(&mut world, 6);
+        let list = specks(&world, true).list;
+        assert!(!list.is_empty() && list.iter().all(|speck| speck.size > 0.0), "{name}");
+    }
+}

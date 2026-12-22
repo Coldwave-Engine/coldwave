@@ -1,0 +1,35 @@
+# Stress: the street after rain (wet.toml: the road dark and smooth) with screen-space
+# reflections, `[render] ssr`, traced in what temporal anti-aliasing kept. What is measured
+# beside it is what tracing costs a frame and how the road mirrors the houses and lanterns:
+# the same project without `ssr` is the picture before.
+#
+#   frost bench --draw --steps 300 stress/street/ssr.toml
+#   frost run --headless --steps 300 --frames DIR stress/street/ssr.toml
+
+space = "3d"
+scene = "wet.toml"
+scripts = ["street.luau"]
+models = [
+    "../../docs/examples/keepfall/art/town/wall.glb", "../../docs/examples/keepfall/art/town/wall-door.glb",
+    "../../docs/examples/keepfall/art/town/wall-window-shutters.glb", "../../docs/examples/keepfall/art/town/wall-wood.glb",
+    "../../docs/examples/keepfall/art/town/wall-wood-window-shutters.glb", "../../docs/examples/keepfall/art/town/roof-gable.glb",
+    "../../docs/examples/keepfall/art/town/chimney.glb", "../../docs/examples/keepfall/art/town/tree.glb",
+    "../../docs/examples/keepfall/art/town/tree-high.glb", "../../docs/examples/keepfall/art/town/lantern.glb",
+    "../../docs/examples/keepfall/art/town/cart.glb", "../../docs/examples/keepfall/art/town/stall-red.glb",
+    "../../docs/examples/keepfall/art/town/stall-green.glb", "plane",
+]
+seed = 1
+
+[window]
+size = [960, 540]
+background = 0x1a2230
+
+[render]
+msaa = 4
+taa = {}
+ssr = {}
+ao = { radius = 1, strength = 0.8 }
+bloom = { threshold = 0.85, strength = 1 }
+
+[components]
+Street = { houses = 40 }

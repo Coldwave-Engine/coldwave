@@ -122,6 +122,24 @@ impl Bvh {
         tree
     }
 
+    /// The tree as the card walks it (`frost_gfx`'s `relight.wgsl`, `walk`), appended to
+    /// `out`: its nodes, eight words each (low corner, high corner, first child or
+    /// triangle, how many triangles), then its triangles in its order, ten words each (three
+    /// corners, the triangle's place in the list it was made from). Where each starts.
+    pub(crate) fn put(&self, out: &mut Vec<u32>) -> (u32, u32) {
+        let nodes = out.len() as u32;
+        for node in &self.nodes {
+            out.extend(node.low.iter().chain(&node.high).map(|v| v.to_bits()));
+            out.extend([node.first, node.count]);
+        }
+        let tris = out.len() as u32;
+        for &t in &self.order {
+            out.extend(self.corners[t as usize].iter().flatten().map(|v| v.to_bits()));
+            out.push(t);
+        }
+        (nodes, tris)
+    }
+
     /// Where the ray from `at` along `dir` enters the node's box, if it does before `most`.
     fn enters(node: &Node, at: [f32; 3], inverse: [f32; 3], most: f32) -> Option<f32> {
         let (mut near, mut far) = (0.0f32, most);

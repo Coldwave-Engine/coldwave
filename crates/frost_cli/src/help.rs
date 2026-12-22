@@ -624,8 +624,8 @@ Usage:
   frost mcp GAME.toml [--saves DIR] [--tools core|all]
                              Serve the game to an AI agent: the Model Context Protocol
                              on standard input and output, the same commands as tools.
-                             The client is listed the core of the loop first (19 tools,
-                             about a quarter of every tool's descriptions); the tool
+                             The client is listed the core of the loop first (10 tools,
+                             about an eighth of every tool's descriptions); the tool
                              tools_more {group} lists a group more, and --tools all
                              lists every tool from the start. Any tool can be called
   frost mcp (--join-file PATH | --join 127.0.0.1:PORT --token-file PATH) [--who NAME]
@@ -650,6 +650,17 @@ Usage:
                              wrote the field last, and what it was before. With --pixel,
                              say what is drawn at a pixel of the frame, who made it and
                              who put it there. `frost help blame` has the whole of it
+  frost film GAME.toml --cameras FILE.toml [--cameras FILE.toml]... --out DIR
+          [--size WxH] [--fps N] [--shutter K] [--angle DEGREES] [--only CAMERA]...
+          [--takes] [--codec x264|videotoolbox|prores] [--frames] [--check]
+          [--still STEP]...
+                             Film the recorded run from cameras that are not in the
+                             game: keys, follow, orbit or the game's own, cut, slowed or
+                             held while the camera goes on (docs/film.md). Eight moments
+                             a frame (motion blur, no shimmer), the game's own sound
+                             laid under, each film an MP4 by ffmpeg on PATH. Refuses a
+                             run whose checksum is not the recording's (E0593). --check
+                             plans only; --still writes each camera's picture at a step
   frost dap                  Debug a game's scripts from an editor: the Debug Adapter
                              Protocol on standard input and output. The editor's launch
                              request names the game. `frost dap --help` says how to set an

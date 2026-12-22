@@ -41,6 +41,8 @@ what it means:
 
 [Read example 12](examples.md#example-12).
 
+[Read example 13](examples.md#example-13).
+
 A file whose top-level `scene` key is not a table is a project. Any other file is a
 bare scene: it is loaded with no scripts, no input actions and no components of its own.
 
@@ -55,7 +57,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 
 A project may add one grid, active in every scene:
 
-[Read example 13](examples.md#example-13).
+[Read example 14](examples.md#example-14).
 
 Each cell is an ordinary scene with globally unique thing names and world coordinates.
 `X_Z.toml` names its signed grid coordinate (X_Y in 2D); floor(position/size) selects it,

@@ -44,7 +44,11 @@ fn harness_files(skills: &[&str], mcp: &[&str]) -> BTreeSet<String> {
     let mut files: BTreeSet<String> = ["AGENTS.md", ".frost-skills.json"].map(str::to_owned).into();
     for folder in skills {
         files.extend(
-            frost_remote::reference::skills().into_iter().map(|(path, _)| format!("{folder}/{path}")),
+            // A game starts with the core skill alone (`frost skills add NAME` adds another).
+            frost_remote::reference::skills()
+                .into_iter()
+                .filter(|(path, _)| path.starts_with("frost-core/"))
+                .map(|(path, _)| format!("{folder}/{path}")),
         );
     }
     files.extend(mcp.iter().map(|path| (*path).to_owned()));
@@ -117,7 +121,9 @@ fn each_harness_gets_exactly_its_files_and_a_server_that_answers() {
             .cloned()
             .collect();
         assert_eq!(ours, harness_files(&[skills], &[mcp]), "{agent}");
-        for (path, text) in frost_remote::reference::skills() {
+        for (path, text) in
+            frost_remote::reference::skills().into_iter().filter(|(path, _)| path.starts_with("frost-core/"))
+        {
             assert_eq!(fs::read_to_string(game.join(skills).join(&path)).unwrap(), text, "{agent}: {path}");
         }
         answers_initialize(&game, server(&game, mcp));
@@ -155,6 +161,15 @@ fn a_second_harness_is_added_beside_the_first_and_both_stay_current() {
         assert!(game.join(folder).join("frost-physics/SKILL.md").is_file(), "{folder}");
     }
     answers_initialize(&game, server(&game, ".cursor/mcp.json"));
+    // A harness with no skill left is still the game's: its MCP file says so.
+    for name in ["frost-core", "frost-physics"] {
+        frost(&game, &["skills", "remove", name]);
+    }
+    let said = frost(&game, &["skills", "--here"]);
+    assert!(!said.contains("removed"), "{said}");
+    assert!(
+        game.join(".cursor/mcp.json").is_file() && game.join(".cursor/skills/frost-core/SKILL.md").is_file()
+    );
     let bad = Command::new(env!("CARGO_BIN_EXE_frost"))
         .current_dir(&game)
         .args(["skills", "--here", "--agent", "vim"])

@@ -1,6 +1,6 @@
 # The landing page's claims, and where each comes from
 
-Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.1 r577, 2026-12-19. Do not edit: change the page or its sources, and build.
+Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.2 r627, 2026-12-22. Do not edit: change the page or its sources, and build.
 
 - 209 text blocks. 48 state no fact (headings, labels, calls to act); the other 161 are claims: 158 sourced to a document and 9 with numbers measured into `docs/site/facts.json` (a block can be both).
 
@@ -234,15 +234,15 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `caravan.cs_files` | 167 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
 | `caravan.run_checksum` | 765740dff6e9adc2 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
 | `caravan.run_steps` | 1,704 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
-| `csharp_web.webgpu.gzip` | 3.0 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
-| `empty_game.desktop_bytes` | 7.1 MB | the blank template exported with `frost export web` and `desktop` |
-| `empty_game.web.webgl2.gzip` | 2.3 MB | the blank template exported with `frost export web` and `desktop` |
-| `empty_game.web.webgpu.gzip` | 1.6 MB | the blank template exported with `frost export web` and `desktop` |
-| `engine.revision` | r577 | `frost --version` |
-| `engine.version` | 0.5.1 | `frost --version` |
-| `fusion.dotnet_bytes` | 1,651,664 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
+| `csharp_web.webgpu.gzip` | 3.2 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
+| `empty_game.desktop_bytes` | 7.4 MB | the blank template exported with `frost export web` and `desktop` |
+| `empty_game.web.webgl2.gzip` | 2.5 MB | the blank template exported with `frost export web` and `desktop` |
+| `empty_game.web.webgpu.gzip` | 1.7 MB | the blank template exported with `frost export web` and `desktop` |
+| `engine.revision` | r627 | `frost --version` |
+| `engine.version` | 0.5.2 | `frost --version` |
+| `fusion.dotnet_bytes` | 1,651,712 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
 | `fusion.fusion_bytes` | 50,168 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
-| `measured` | 2026-12-19 | the day `scripts/site_facts` ran |
+| `measured` | 2026-12-22 | the day `scripts/site_facts` ran |
 | `perf.build` | frost 0.0.1 r478, release build | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
 | `perf.machine` | Apple M4 Max, 14 cores, 36 GB | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
 | `perf.scenes.bodies.frame_ms` | 2.57 ms | `frost bench --draw --json stress/bodies/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 960x540; 1-minute load 7.6 |
@@ -304,29 +304,29 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `perf.starts.platformer.cold_ms` | 50 | `frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5 to 5.27 |
 | `perf.starts.platformer.load` | 5 to 5.27 | `frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5 to 5.27 |
 | `perf.starts.platformer.warm_ms` | 50 | `frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written to the hundredth of a second, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.0.1 r478, release build; 1-minute load 5 to 5.27 |
-| `protocol_commands` | 131 | `frost protocol`, one line a command |
+| `protocol_commands` | 134 | `frost protocol`, one line a command |
 | `scrap_riot.run_checksum` | 62f6505fa4385ff7 | Scrap Riot's repository, read only: its scripts and the `replay` of its project file |
 | `scrap_riot.run_steps` | 24,231 | Scrap Riot's repository, read only: its scripts and the `replay` of its project file |
 | `template_count` | 9 | `frost new --list` |
 | `templates.arena.test.steps` | 3,732 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.arena.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.arena.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.ballast.test.steps` | 2,009 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.ballast.web.webgpu.gzip` | 2.2 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.ballast.web.webgpu.gzip` | 2.4 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.blank.test.steps` | 60 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.blank.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.blank.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.breaker.test.steps` | 7,236 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.breaker.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.breaker.web.webgpu.gzip` | 1.8 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.checksum` | 8837e2296bf76c1f | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.steps` | 2,653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.steps` | 2653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.embers.web.webgpu.gzip` | 2.3 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.embers.web.webgpu.gzip` | 2.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.flint.test.steps` | 1,380 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.flint.web.webgpu.gzip` | 2.3 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.flint.web.webgpu.gzip` | 2.4 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.platformer.test.steps` | 3,509 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.platformer.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.platformer.web.webgpu.gzip` | 1.8 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.pong.test.steps` | 2,124 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.pong.web.webgl2.gzip` | 2.3 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.pong.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.pong.web.webgl2.gzip` | 2.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.pong.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.shooter.test.steps` | 4,098 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.shooter.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 
@@ -334,7 +334,7 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 
 Each block below is written in a page rather than included from a game or example that `frost check` and `frost test` pass. Move it into a checked file and include it with `::: include PATH` (or `PATH#REGION`).
 
-92 blocks.
+96 blocks.
 
 - `docs/guide/start/first-game.md` (lua): `local TUNING = {`
 - `docs/guide/walk/2d.md` (lua): `function step(dt)`
@@ -385,6 +385,10 @@ Each block below is written in a page rather than included from a game or exampl
 - `docs/guide/guides/animation.md` (toml): `[hero]`
 - `docs/guide/guides/animation.md` (lua): `tween(entity, "Transform", "x", 280, 2.5, { ease = "in_out_quad" })`
 - `docs/guide/guides/animation.md` (toml): `[sparks]`
+- `docs/guide/guides/animation.md` (toml): `[scorch]`
+- `docs/guide/guides/animation.md` (toml): `[flame]`
+- `docs/guide/guides/animation.md` (toml): `[fire]`
+- `docs/guide/guides/animation.md` (lua): `emit(find("flash"), 1)`
 - `docs/guide/guides/animation.md` (toml): `[components.Hero]`
 - `docs/guide/guides/animation.md` (toml): `strike = { seconds = 1.5, from = "art/Ranger.glb" }`
 - `docs/guide/guides/physics-start.md` (lua): `local hit = physics.linecast(x, y, x, y - 40, nil, hero) -- what the hero stands`

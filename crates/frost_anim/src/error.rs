@@ -28,6 +28,25 @@ pub enum AnimError {
         /// What is wrong with it, as the end of a sentence.
         problem: &'static str,
     },
+    /// A clip of keys names a bone the thing playing it has not, or one without the
+    /// component its key moves.
+    NoBone {
+        /// The thing playing the clip, as its name or its number.
+        entity: String,
+        /// The clip.
+        clip: String,
+        /// The bone, as the key names it.
+        bone: String,
+        /// What is wrong, as the end of a sentence.
+        problem: &'static str,
+    },
+    /// A `Reach` that is not at the end of two bones, or whose target no thing is.
+    NoReach {
+        /// The thing with the `Reach`, as its name or its number.
+        entity: String,
+        /// What is wrong, as the end of a sentence.
+        problem: String,
+    },
     /// A `Tween` whose `component` or `field` is empty: it names nothing to change.
     Aimless {
         /// The tween's entity, as its name or its number.
@@ -45,6 +64,8 @@ impl AnimError {
             AnimError::NoEase { .. } => "E1002",
             AnimError::NoField { .. } => "E1003",
             AnimError::Aimless { .. } => "E1004",
+            AnimError::NoBone { .. } => "E1005",
+            AnimError::NoReach { .. } => "E1006",
         }
     }
 }
@@ -68,7 +89,15 @@ impl fmt::Display for AnimError {
             ),
             AnimError::NoField { component, field, problem } => write!(
                 f,
-                "E1003: a tween changes `{component}.{field}`, {problem}. A tween changes a field that holds a number or a whole number."
+                "E1003: a tween changes `{component}.{field}`, {problem}. A tween, and a clip's key, changes a field that holds a number or a whole number; a clip's keys of text, a text field."
+            ),
+            AnimError::NoBone { entity, clip, bone, problem } => write!(
+                f,
+                "E1005: {entity} plays the clip \"{clip}\", which moves the bone \"{bone}\", {problem}. A bone is a thing named after the one playing the clip and a slash (`hero/{bone}`), or named \"{bone}\", with the component the key moves."
+            ),
+            AnimError::NoReach { entity, problem } => write!(
+                f,
+                "E1006: {entity} has a `Reach`, {problem}. A `Reach` is on the end of an arm: a thing under the lower bone, under the upper bone, each bone with a `Transform` and a `Rotation`, and its `target` the name of a thing with a `Transform`."
             ),
             AnimError::Aimless { entity, empty } => write!(
                 f,

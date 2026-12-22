@@ -607,6 +607,10 @@ impl<W: Write> Adapter<W> {
             return Err("no script is stopped.".into());
         }
         self.running = true;
+        // The time it was stopped is not time the game is behind: its next step is a step from now.
+        if let Some(drive) = &mut self.drive {
+            drive.due = Instant::now() + drive.every;
+        }
         match self.call(method, params) {
             // It may have stopped again already: a step to the next line has.
             Ok(state) => self.stood = Some(state),

@@ -8,11 +8,18 @@
 # or a list of names, patterns and ranges. Shown at `fps` a second (left out: 10), in its
 # `order` ("forward", "reverse" or "pingpong", there and back; left out: forward). It loops
 # unless `loop = false`. `events` are sent as a frame comes up, and `end` when a clip
-# that does not loop is over. See Animation.
+# that does not loop is over. A clip of `keys` moves a 2D skeleton's bones instead: each key
+# a bone's `field` (as "Rotation.angle") at the times `at` (seconds, from 0, growing)
+# taking the values `to`, in a straight line between (texts and whole numbers, as a slot's
+# "Sprite.frame" and "Sprite.layer", hold each key until the next); it lasts until its last key, and takes
+# `loop` and `end` alone. A bone is a thing under the one playing it, named after that one
+# and a slash (`hero/arm`) or named as the key says, so one clip moves every skeleton with
+# those bones (E1005 names a missing one). See Animation.
 [clips]
 run = { image = "art/hero.png", frame = [16, 16], at = [0, 16], count = 6, fps = 12, events = [{ frame = 2, name = "footstep" }] }
 land = { frame = [16, 16], at = [0, 32], count = 3, loop = false, end = "landed" }
 wave = { image = "art/hero.atlas.toml", frames = "wave_*", fps = 8, order = "pingpong" }
+sway = { keys = [{ bone = "arm", field = "Rotation.angle", at = [0, 0.5, 1], to = [-10, 10, -10] }] }
 ```
 
 ## Example 2
@@ -35,16 +42,28 @@ wave = { image = "art/hero.atlas.toml", frames = "wave_*", fps = 8, order = "pin
 # any layout in two), each at the same part of its own length so feet stay in step, every
 # one said here with its `seconds`. `by` names the fields copied into `Pose.x` and `y` each
 # step (left out: a script writes them). A blend's `time` counts rounds; its heaviest clip
-# sends its events.
+# sends its events. `phase_by` makes it go round by the ground covered, not by time, so
+# feet keep to the ground at any mix and speed, two or four of them: a clip's `speed` is
+# the metres a second its feet stand still at as it was made, its stride that times its
+# `seconds` (none said: 0, an idle), the mix's stride its clips' weighted (`Pose.stride`),
+# and each step the time goes on by the metres a second the field `phase_by` names (either
+# way) times the step, over that stride; by time while no clip of the mix goes anywhere.
+# `root` names the joint whose way over the ground (across, not up) moves the thing playing
+# the clip (root motion: a lunge, a start or a stop that goes as far as it was made to): the
+# clip is drawn in place and each step the thing goes as far as the joint went, turned and
+# sized as the thing is, a blend's clips by their weights, a fade's two by its share. A
+# `Mover` asks for it as its `vx` and `vz` (the physics moves it next step, colliding);
+# any other thing's `Transform` moves. E0574 for a model with no joint of that name.
 # `from` borrows a clip of another model file (loaded with the game) for every model that
 # has none of its name: bound once by joint names (or `[rigs]`), each joint turned in the
 # model as the clip's turns from its rest, the hips' move scaled by their height at rest;
 # both rigs must stand alike at rest. E0604 for a file with no such clip.
 [poses]
-walk = { seconds = 1.0, events = [{ at = 0.25, name = "step" }, { at = 0.75, name = "step" }] }
-run = { seconds = 0.6 }
-move = { by = "Gait.speed", clips = { walk = 1.4, run = 4.0 } }
+walk = { seconds = 1.0, speed = 1.4, events = [{ at = 0.25, name = "step" }, { at = 0.75, name = "step" }] }
+run = { seconds = 0.6, speed = 4.0 }
+move = { by = "Gait.speed", phase_by = "Gait.speed", clips = { walk = 1.4, run = 4.0 } }
 strike = { seconds = 1.5, loop = false, from = "art/library.glb" }
+lunge = { seconds = 0.9, loop = false, root = "Hips" }
 ```
 
 ## Example 3
@@ -66,7 +85,9 @@ strike = { seconds = 1.5, loop = false, from = "art/library.glb" }
 # `go`, and fades over its `fade`. A condition: `Comp.field` (true, not 0), `not Comp.field`,
 # `Comp.field > 2` (`< <= > >= == !=`, or text in quotes), `on jump` (an event about the
 # thing this step: a trigger), `done` (the clip has played to its end once; needs its
-# `[poses]` seconds). A field is the thing's, or that of the thing its `Layer` is over: a
+# `[poses]` seconds, or a sprite's clip of `[clips]`). Beside a sprite's `Clip` (2D) a state
+# plays the clip of `[clips]` it names on the sprite, from its first frame, at its speed,
+# with no fade. A field is the thing's, or that of the thing its `Layer` is over: a
 # thing with a `Pose` of its own (and acts, if it likes) and a `Layer` lays that pose over
 # the joints of the thing `of` names from `from` down, after its pose and before its `Bone`s.
 [acts.hero]

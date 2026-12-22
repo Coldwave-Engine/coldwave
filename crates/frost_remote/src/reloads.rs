@@ -388,6 +388,7 @@ impl Session {
         let bare = |project: &crate::project::Project| {
             let mut project = project.clone();
             (project.render, project.bloom, project.ao, project.replay) = (None, None, None, None);
+            project.taa = None;
             (project.shots, project.background) = (Vec::new(), 0);
             project.display = frost_core::Display::default();
             // A number the running game was set to (`tuning.set`) and has written here too.
@@ -401,7 +402,7 @@ impl Session {
         if bare(&old) != bare(&new) {
             return None;
         }
-        if (&old.render, old.bloom, old.ao) != (&new.render, new.bloom, new.ao) {
+        if (&old.render, old.bloom, old.ao, old.taa) != (&new.render, new.bloom, new.ao, new.taa) {
             let mut files = Vec::new();
             let folder = self.folder().to_owned();
             let read = (self.path.as_path(), folder.as_path(), &self.source);

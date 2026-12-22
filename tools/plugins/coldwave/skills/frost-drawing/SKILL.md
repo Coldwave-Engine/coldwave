@@ -42,16 +42,11 @@ project file's `[components]` table, and scripts read and write both kinds the s
 | `Sprite` | `flip_y` | true or false | false | Mirror the picture top to bottom |
 | `Sprite` | `layer` | whole number | 0 | Drawing order, shared with `Rect` and `Text` |
 | `Sprite` | `cover` | true or false | false | Fill `w` by `h` with the middle of the picture, cut to that shape, not stretched |
-| `Tilemap` | `image` | text | `""` | The tileset: a PNG file's path. It is cut into cells, counted along its rows from the top-left |
-| `Tilemap` | `tile` | whole number | 16 | The width of a cell in image pixels, and of a tile in world units |
-| `Tilemap` | `tile_h` | whole number | 0 | The height of both. 0: the same as `tile`, a square |
-| `Tilemap` | `legend` | text | `""` | Which character draws which cell: the first character the first cell, and so on. A character that is not here draws nothing |
-| `Tilemap` | `rows` | text | `""` | The map: one line of characters a row of tiles, the top row first |
-| `Tilemap` | `layer` | whole number | 0 | Drawing order, shared with the others |
 | `Camera` | `zoom` | number | 1 | How many frame units one world unit covers. Not above 0 is 1 |
-| `Pass` | `of` | text | `""` | The pass's name in `[render]`: `bright`, `add`, `panini`, `aces`, an outline: these read numbers (`frost check` warns of another, W0457) |
+| `Pass` | `of` | text | `""` | The pass's name in `[render]`: `bright`, `add`, `panini`, `aces`, an outline or a game's own effect: these read numbers (`frost check` warns of another, W0457) |
 | `Pass` | `threshold` | number | 0.6 | Its threshold, as the pass's own |
 | `Pass` | `strength` | number | 1 | Bloom strength, Panini distance, ACES exposure, or how much of an outline's ring is drawn (0 none) |
+| `Pass` | `p0`..`p7` | number | 0 | Eight more for a game's own effect, which reads them by `numbers()` |
 | `Screen` | | | | Keeps the entity in place on the frame: the camera does not move it |
 | `Opacity` | `alpha` | number | 1 | How much of what the entity draws covers what is behind: 1 all of it, 0.5 half. Not above 0 hides the entity: nothing is drawn for it. Above 1 is 1 |
 | `Tint` | `color` | whole number | `0xffffff` | The colour multiplied by; white changes nothing |
@@ -222,6 +217,21 @@ another part of one sheet. Pictures are sampled the way the project file's
 `[window] filter` says, the same for all of them: `"nearest"` for pixel art, which is the
 default, or `"linear"`.
 
+**Materials on sprites.** In a game whose frame graph draws no meshes, `Material = { of =
+"flash", p0..p7 }` on a thing draws every quad it draws (its Sprite, Rect, letters or tiles;
+not a Shape) through that material's `fragment`, with the thing's own numbers:
+`[render.materials] flash = { fragment = "flash.wgsl" }` (no `vertex` or `light` there).
+`fn fragment(uv: vec2<f32>, color: vec4<f32>, p: array<vec4<f32>, 2>) -> vec4<f32>`: `uv`
+is the point on the quad, 0, 0 at its top left to 1, 1; `color` its picture there times
+its tint and opacity; `p` the numbers. It returns the colour drawn, straight alpha.
+`clock()` is the step's seconds, so a replay draws the same; `texel(dx, dy)` is the
+picture's texel that far from the pixel's, clear outside the part shown (an outline).
+`pictures` (at most 2) are `picture_0` and `picture_1`, as in 3D: `textureLoad` reads
+them whole, the same on every device. A hit flash: `return vec4<f32>(select(color.rgb,
+p[0].yzw, p[0].x > 0.5), color.a);`. Drawn unlit, not pixel-snapped, and plain inside a
+`Mask`. A material's file saved is drawn from the next frame. `E0437`: a material
+undeclared; `E0456`: one that does not compile, at its file and line.
+
 ### Atlases
 
 `NAME.atlas.toml` puts pictures on pages of at most 4096 by 4096, each a frame with a
@@ -236,53 +246,22 @@ page, `E0532` a pattern that matches nothing, `E0533` a `frame` on a sprite with
 `Repeat`, `E0557` a `Repeat` past a side of a picture in blocks that is no multiple of 4
 pixels.
 
-### Tilemaps
-
-A tilemap draws a level from text. Its `Transform` is the bottom-left corner of the
-grid (not its centre): the last line of `rows` is the bottom row, and each character
-is one square of `tile` units, or `tile` wide and `tile_h` high when `tile_h` is set
-(bricks: `tile = 16`, `tile_h = 8`).
-
-[Read example 2](examples.md#example-2).
-
-Here `#` draws the first cell of `tiles.png`, `=` the second and `^` the third. `.`
-and `C` are not in the legend, so they draw nothing: a game's script can read `rows`
-(it is a field like any other) and put a coin where it finds a `C`, test what
-character is under a foot, or change a character with `set` to break a block. Lines
-may differ in length. The legend and the rows are ASCII. Only the tiles the camera
-sees are sent to the device, and a whole map is one draw call.
-
-**Terrains.** A character the project's `[terrains]` gives the map's picture is a terrain:
-it draws the tile the cells round it call for. The set's `keys` are the picture drawn again
-in characters, a block a cell in its own layout (one space between blocks, one empty line
-between block rows, `---` a cell that is no terrain tile). `match = "both"` (47 tiles): 3 by 3 blocks, the middle the terrain, each neighbour it or
-`.`, a corner read only when both sides beside it are the terrain; `"sides"` (16): corners
-not read; `"corners"` (16 a pair of terrains): 2 by 2 blocks of a tile's corners, drawn on
-the points between cells, so terrains meet along the cells' edges. Past the map's edge its
-edge cells go on (no rim; for one, leave a row of empty cells). A legend character is the
-legend's tile. Several tiles with one key are variations, picked by the cell's place; an
-arrangement no key has draws the nearest key's, and `frost check` names it (W1206). Tiles
-are picked once and kept; a write to `rows` picks again only the lines round it. How-to:
-the Terrains guide.
-
-**Lights in 2D.** `Light` and `Occluder`: the Lights in 2D guide.
-
 ### Cost
 
 The whole world goes to the device as one batch: quads that follow each other in
 drawing order and share a picture, or have none, are one draw call. The frames of one
 atlas are one picture; other pictures interleaved on one layer cost a call each.
 
-[Read example 3](examples.md#example-3).
+[Read example 2](examples.md#example-2).
 
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `Shake` | `trauma` | number | 0 | 0 to 1. Set it on a hit: 0.3 a knock, 1 a blast |
 | `Shake` | `recover` | number | 1 | Trauma lost a second |
-| `Shake` | `most` | number | 8 | Units the picture moves at a trauma of 1 |
-| `Shake` | `rate` | number | 15 | How many times a second the shake turns |
+| `Shake` | `most` | number | 8 | Units the picture moves at a trauma of 1 (3D: degrees turned) |
+| `Shake` | `rate` | number | 15 | Turns a second |
 | `Shake` | `seed` | whole number | 0 | Picks the shake: equal seeds shake alike |
-| `Shake` | `time` | number | 0 | Engine-written seconds of shaking, 0 when still |
+| `Shake` | `time` | number | 0 | Engine-written seconds shaken, 0 if still |
 | `Shake` | `x` | number | 0 | Engine-written: how far the picture is moved right |
 | `Shake` | `y` | number | 0 | Engine-written: how far the picture is moved up |
 

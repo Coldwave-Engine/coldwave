@@ -38,7 +38,7 @@ impl Renderer {
         }
         self.target_tall = target.height();
         drop(prepare);
-        let view = self.solid(world, camera, fitted);
+        let view = self.solid_on(gfx, world, camera, fitted);
         self.hulls(gfx);
         let _finish = frost_profile::span("render.finish");
         self.drawn_clip = self.solid.is_some().then_some(view.clip);
@@ -66,6 +66,7 @@ impl Renderer {
             visibility: &self.casting.visibility,
             bounds: &self.casting.bounds.packed,
             held: &self.view_model.draws,
+            numbers: &self.sprites.numbers,
         };
         gfx.render(target, &batch, &self.uploaded, &self.on_device);
         Ok(())
@@ -90,5 +91,26 @@ impl Renderer {
         self.batch(world, camera);
         let fitted = fit::fit(camera, target, Color::rgb(0), &mut Vec::new(), self.pixel());
         Some(self.solid(world, camera, fitted).clip)
+    }
+
+    /// [`Renderer::solid`] on `gfx`, with live light's steps traced on the card when it
+    /// traces them (`bake/scene.rs`), before the frame that draws with them.
+    pub(crate) fn solid_on(
+        &mut self,
+        gfx: &mut Gfx,
+        world: &World,
+        frame: Camera,
+        fitted: Camera,
+    ) -> frost_gfx::View3 {
+        #[cfg(feature = "baked")]
+        self.relights_on_card(gfx.relights());
+        let view = self.solid(world, frame, fitted);
+        #[cfg(feature = "baked")]
+        if let Some(job) = self.take_relit() {
+            gfx.relight(&job);
+        }
+        #[cfg(not(feature = "baked"))]
+        let _ = gfx;
+        view
     }
 }

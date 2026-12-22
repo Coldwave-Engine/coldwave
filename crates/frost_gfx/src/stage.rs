@@ -27,6 +27,27 @@ pub const GROUND: u32 = 255;
 /// corners (`ground_vertex` in `shaders/ground.wgsl`).
 pub const GROUND_PLAIN: u32 = 254;
 
+/// The material number of a painted ground (`frost_assets::ground::painted`): drawn by
+/// `painted_fragment` (`shaders/painted.wgsl`), its layers' two atlases bound as a
+/// material's own pictures are (group 3, each mesh its own: [`crate::Paint::own`]). Its pipelines are the
+/// twins of a ground's lit ones (`painted.rs`), made only for a game that has one; its
+/// shadow and distance are a ground's.
+pub const PAINTED: u32 = 252;
+
+/// The painted ground's fragment, in its pipelines' modules alone.
+const PAINTED_READER: &str = shipped!(include_str!("shaders/painted.wgsl"));
+
+/// The material number of a painted ground's grass (`frost_render`'s `grass.rs`): a patch
+/// of blades, a mesh's corners placed by `grass_vertex` on the ground's field and drawn by
+/// `grass_fragment` (`shaders/grass.wgsl`), both faces, after the painted ground's reader
+/// (whose atlases it reads its colour from). Its pipelines are twins of a ground's lit ones
+/// (`painted.rs`), made only for a game with grass; it casts no shadow and is in no pass
+/// of how far ahead.
+pub const GRASS: u32 = 251;
+
+/// The grass's vertex and fragment, in its pipelines' modules alone.
+const GRASS_READER: &str = shipped!(include_str!("shaders/grass.wgsl"));
+
 /// The material number of the shadow pipeline that clears one square of a shadow map and
 /// keeps the others (`kept.rs`): one triangle over the square at the far depth, which is
 /// what a whole map is cleared to, `far_vertex` in `shaders/vertex.wgsl`.
@@ -64,33 +85,70 @@ pub struct MaterialSpec {
     pub pictures: Vec<String>,
 }
 
-/// How many pictures of its own a material may read: WebGL 2 promises sixteen picture
-/// slots, wgpu gives every picture of a pipeline's groups one (those only its corners read
-/// too), and the lit pass's groups hold fourteen.
+/// How many pictures of its own a material may read: what the lit pass's groups leave of
+/// WebGL2's sixteen slots with baked light (`gfx/slots.rs`).
 pub const PICTURES: usize = 2;
 
-/// The declarations of a material's own pictures, after its functions in its module: group
-/// 3, two pictures (white past those it names) and their sampler.
-const OWN_PICTURES: &str = "@group(3) @binding(0) var picture_0: texture_2d<f32>;\n@group(3) @binding(1) var picture_1: texture_2d<f32>;\n@group(3) @binding(2) var picture_sampler: sampler;\n";
+/// The group a material binds its own pictures as: after a mesh's view, paint and cookie,
+/// and after the quads' camera, backdrop and shelves.
+pub(crate) const MATERIAL_GROUP: u32 = 3;
 
-/// The material number (one more than its place) of the meshes `kind` draws when that
-/// material has pictures of its own: a pipeline of it binds them as group 3. In a program
-/// with a flat mirror, also of a pipeline that reads one, which binds the mirror's target
-/// there, in their layout (`Owned`; a material with pictures of its own reads none).
-pub(crate) fn pictured(kind: &crate::graph::PipelineKind, materials: &[MaterialSpec]) -> Option<u32> {
+/// The frame's table of own pictures, as the frame's pictures' numbers (`View3::pictures`).
+pub(crate) type OwnPictures = [[u32; PICTURES]; OWNERS];
+
+/// The row a painted ground and its grass read their pictures from: past the table, their
+/// own mesh's two atlases (`Paint::own`), bound with each draw as a material's own pictures
+/// are with its pipeline.
+const PAINTED_ROW: usize = OWNERS;
+
+/// The group an effect binds its own pictures as: right after its targets and numbers
+/// (group 0), so its layout leaves no group empty, which every backend takes.
+pub(crate) const EFFECT_GROUP: u32 = 1;
+
+/// How many rows the frame's table of own pictures has: one for each material, then one
+/// for each of the game's own effects (`View3::pictures`).
+pub const OWNERS: usize = MATERIALS + GAME_EFFECTS;
+
+/// The declarations of a material's or an effect's own pictures, after its functions in
+/// its module: two pictures (white past those it names) and their sampler, as `group`.
+fn own_pictures(group: u32) -> String {
+    let picture = |at| format!("@group({group}) @binding({at}) var picture_{at}: texture_2d<f32>;\n");
+    picture(0) + &picture(1) + &format!("@group({group}) @binding(2) var picture_sampler: sampler;\n")
+}
+
+/// Where the pipeline `kind` finds pictures of its own, when it reads any: its row of the
+/// frame's table (a material's at its place, a game's effect's past the materials') and
+/// the group it binds them as. A material's meshes and sprites bind them as group 3; an
+/// effect as group 1. In a program with reflections, also a pipeline that reads them,
+/// which binds a flat mirror's target and `taa`'s kept picture as group 3, in their layout
+/// (`Owned`; a material with pictures of its own reads none).
+pub(crate) fn pictured(
+    kind: &crate::graph::PipelineKind,
+    materials: &[MaterialSpec],
+    effects: &[EffectSpec],
+) -> Option<(usize, u32)> {
+    use crate::graph::PipelineKind;
     #[cfg(feature = "mirror")]
-    if let crate::graph::PipelineKind::Meshes(_, _, material, lit) = kind {
-        if lit.mirror {
-            return Some(*material);
+    if let PipelineKind::Meshes(_, _, material, lit) = kind {
+        if lit.reflects() {
+            return Some((material.saturating_sub(1) as usize, MATERIAL_GROUP));
         }
     }
     let material = match kind {
-        crate::graph::PipelineKind::Meshes(_, _, material, _)
-        | crate::graph::PipelineKind::Distance(_, _, material) => *material,
+        PipelineKind::Meshes(_, _, material, _)
+        | PipelineKind::Distance(_, _, material)
+        | PipelineKind::Sprite(_, material) => *material,
+        PipelineKind::Effect(name, ..) => {
+            let at = effects.iter().position(|effect| effect.name == *name)?;
+            return (!effects[at].pictures.is_empty()).then_some((MATERIALS + at, EFFECT_GROUP));
+        }
         _ => return None,
     };
-    let spec = material.checked_sub(1).and_then(|at| materials.get(at as usize))?;
-    (!spec.pictures.is_empty()).then_some(material)
+    if material == PAINTED || material == GRASS {
+        return Some((PAINTED_ROW, MATERIAL_GROUP));
+    }
+    let at = material.checked_sub(1)? as usize;
+    (!materials.get(at)?.pictures.is_empty()).then_some((at, MATERIAL_GROUP))
 }
 
 impl MaterialSpec {
@@ -106,48 +164,68 @@ impl MaterialSpec {
     }
 }
 
-/// Which pipelines draw a material with pictures of its own, and which of the frame's
-/// pictures those are this frame: what a device binds as group 3 after such a pipeline.
-/// And which read a flat mirror, whose target they bind there instead, in the same layout
-/// (`shaders/mirror.wgsl`): a material with pictures of its own reads none.
+/// Which pipelines read pictures of their own (a material's meshes and sprites, a game's
+/// effect), which of the frame's pictures those are this frame, and the group each binds
+/// them as after its pipeline. And which read reflections, a flat mirror's target and
+/// `taa`'s kept picture, which they bind as group 3 instead, in the same layout
+/// (`shaders/mirror.wgsl`, `shaders/ssr.wgsl`): a material with pictures of its own reads
+/// none.
 #[derive(Debug, Default)]
 pub(crate) struct Owned {
-    pipelines: std::collections::HashMap<u32, u32>,
-    pictures: [[u32; PICTURES]; MATERIALS],
+    /// Each such pipeline's row of `pictures` and its group.
+    pipelines: std::collections::HashMap<u32, (usize, u32)>,
+    pictures: [[u32; PICTURES]; OWNERS],
     #[cfg(feature = "mirror")]
     mirrors: Vec<u32>,
 }
 
 impl Owned {
-    /// Notes the pipeline `made` for `kind`, when its material has pictures or it reads a
-    /// flat mirror.
-    pub(crate) fn made(&mut self, made: u32, kind: &crate::graph::PipelineKind, materials: &[MaterialSpec]) {
+    /// Notes the pipeline `made` for `kind`, when it reads pictures of its own or
+    /// reflections.
+    pub(crate) fn made(
+        &mut self,
+        made: u32,
+        kind: &crate::graph::PipelineKind,
+        materials: &[MaterialSpec],
+        effects: &[EffectSpec],
+    ) {
         #[cfg(feature = "mirror")]
-        if matches!(kind, crate::graph::PipelineKind::Meshes(.., lit) if lit.mirror) {
+        if matches!(kind, crate::graph::PipelineKind::Meshes(.., lit) if lit.reflects()) {
             self.mirrors.push(made);
             return;
         }
-        if let Some(material) = pictured(kind, materials) {
-            self.pipelines.insert(made, material);
+        if let Some(own) = pictured(kind, materials, effects) {
+            self.pipelines.insert(made, own);
         }
     }
 
-    /// Whether `pipeline` reads a flat mirror: it binds the pass's mirror as group 3.
+    /// Whether `pipeline` reads reflections: it binds the pass's (`Command::Reflections`)
+    /// as group 3.
     #[cfg(feature = "mirror")]
     pub(crate) fn mirror(&self, pipeline: u32) -> bool {
         self.mirrors.contains(&pipeline)
     }
 
-    /// This frame's pictures of each material (`View3::pictures`).
-    pub(crate) fn set(&mut self, pictures: &[[u32; PICTURES]; MATERIALS]) {
+    /// This frame's own pictures of each material and effect (`View3::pictures`).
+    pub(crate) fn set(&mut self, pictures: &OwnPictures) {
         self.pictures = *pictures;
     }
 
-    /// The pictures (the frame's picture numbers, 0 for white) the material of `pipeline`
-    /// reads, when it reads any.
-    pub(crate) fn of(&self, pipeline: u32) -> Option<[u32; PICTURES]> {
-        let material = *self.pipelines.get(&pipeline)?;
-        self.pictures.get(material as usize - 1).copied()
+    /// The group `pipeline` binds each mesh's own atlases as (`Paint::own`), when it is a
+    /// painted ground's or its grass's.
+    pub(crate) fn by_mesh(&self, pipeline: u32) -> Option<u32> {
+        self.pipelines.get(&pipeline).filter(|(row, _)| *row == PAINTED_ROW).map(|(_, group)| *group)
+    }
+
+    /// The group `pipeline` binds its own pictures as, and those pictures (the frame's
+    /// picture numbers, 0 for white), when it reads any.
+    pub(crate) fn of(&self, pipeline: u32) -> Option<(u32, [u32; PICTURES])> {
+        let (row, group) = *self.pipelines.get(&pipeline)?;
+        // White until a mesh binds its own (`Self::by_mesh`).
+        if row == PAINTED_ROW {
+            return Some((group, [0; PICTURES]));
+        }
+        Some((group, *self.pictures.get(row)?))
     }
 }
 
@@ -160,6 +238,10 @@ const NO_LIGHT: &str = "fn light(n: vec3<f32>, seen: vec3<f32>, towards: vec3<f3
 /// (`mirror::composed`).
 #[cfg(feature = "mirror")]
 pub(crate) const MIRROR_READER: &str = shipped!(include_str!("shaders/mirror.wgsl"));
+/// The tracer of screen-space reflections, in the modules of a pass that traces them
+/// (`mirror::composed`, `ssr.rs`).
+#[cfg(feature = "mirror")]
+pub(crate) const SSR_READER: &str = shipped!(include_str!("shaders/ssr.wgsl"));
 /// What stands for each function a material leaves out, in the module's order.
 const NONE: [&str; 3] = [NO_VERTEX, NO_FRAGMENT, NO_LIGHT];
 
@@ -178,8 +260,11 @@ pub(crate) fn module(
     if crate::Three::new().is_none() {
         return String::new();
     }
-    // A ground's is the plain module, with its own fragment.
-    let number = if number == GROUND || number == GROUND_PLAIN || number == FAR { 0 } else { number };
+    // A ground's is the plain module, with its own fragment; a painted one's has its own
+    // after, and its grass's its own after that.
+    let grass = number == GRASS;
+    let painted = number == PAINTED || grass;
+    let number = if [GROUND, GROUND_PLAIN, FAR, PAINTED, GRASS].contains(&number) { 0 } else { number };
     let material = number.checked_sub(1).and_then(|at| materials.get(at as usize));
     let stages = material.map_or([&None; 3], MaterialSpec::stages);
     let mut wgsl = String::new();
@@ -189,8 +274,8 @@ pub(crate) fn module(
             None => wgsl += none,
         }
     }
-    if material.is_some_and(|material| !material.pictures.is_empty()) {
-        wgsl += OWN_PICTURES;
+    if painted || material.is_some_and(|material| !material.pictures.is_empty()) {
+        wgsl += &own_pictures(MATERIAL_GROUP);
     }
     wgsl += &format!("const MATERIAL: u32 = {}u;\n", number.saturating_sub(1));
     wgsl += &format!("const LIGHT: bool = {};\n", stages[2].is_some());
@@ -199,6 +284,12 @@ pub(crate) fn module(
     wgsl += &format!("const HDR: bool = {hdr};\nconst AO: bool = {shaded};\n");
     for (_, source) in MESH_MODULES {
         wgsl += source;
+    }
+    if painted {
+        wgsl += PAINTED_READER;
+    }
+    if grass {
+        wgsl += GRASS_READER;
     }
     // A flat mirror's text only in the modules of its passes (`mirror::composed`): every
     // other module is the text it was before there was a mirror.
@@ -217,9 +308,12 @@ pub(crate) fn specialize(mut wgsl: String, mode: crate::raster::Mode) -> String 
     if mode.outline {
         wgsl += OUTLINE;
     }
+    if mode.motion {
+        wgsl += MOTION;
+    }
     #[cfg(feature = "baked")]
     if mode.baked {
-        wgsl = baked(wgsl);
+        wgsl = baked(probed(wgsl));
     }
     #[cfg(feature = "3d")]
     if mode.many {
@@ -233,6 +327,7 @@ pub(crate) fn specialize(mut wgsl: String, mode: crate::raster::Mode) -> String 
     };
     let set3 = set(set(set(wgsl, "COVERAGE", mode.coverage), "SKIN", mode.skin), "DITHER", mode.dither);
     let set6 = set(set(set(set3, "PHYSICAL", mode.physical), "MASK", mode.mask), "AFTER", mode.after);
+    let set6 = set(set6, "MOTION", mode.clocked);
     #[cfg(feature = "baked")]
     let set6 = set(set6, "BAKED", mode.baked);
     set6
@@ -240,6 +335,9 @@ pub(crate) fn specialize(mut wgsl: String, mode: crate::raster::Mode) -> String 
 
 /// An outline's hull (`outlines.rs`): in its own pipelines' modules alone.
 const OUTLINE: &str = shipped!(include_str!("shaders/outline.wgsl"));
+
+/// Each surface's motion (`steady.rs`): in the modules of a distance pass for `taa` alone.
+const MOTION: &str = shipped!(include_str!("shaders/motion.wgsl"));
 
 /// The lights past the strongest (`grid.rs`): in the many-lights twin's modules alone.
 #[cfg(feature = "3d")]
@@ -296,12 +394,9 @@ pub(crate) const SUN: &str = "var sun = view.sun_color.rgb;";
 #[cfg(feature = "baked")]
 fn baked(wgsl: String) -> String {
     let mut wgsl = open_sky(baked_field(wgsl));
-    // Where a flat mirror's reader is in the module, it keeps as diffuse only what the surface
-    // does not reflect: the bake's diffuse, which says so itself, is added after it, once.
-    #[cfg(feature = "mirror")]
-    let (open, close) = crate::mirror::baked_hooks(&wgsl);
-    #[cfg(not(feature = "mirror"))]
-    let (open, close) = (BAKED_OPEN, "sum += baked_shine;\n");
+    // Where a reader of reflections is in the module, it keeps as diffuse only what the
+    // surface does not reflect: the bake's diffuse, which says so itself, is added after it, once.
+    let (open, close) = baked_hooks(&wgsl);
     let at = wgsl.find("var open_sky = 1.0;\n").expect("open_sky is hooked") + "var open_sky = 1.0;\n".len();
     wgsl.insert_str(at, open);
     // Its glossy part, added before the sun's light: after a flat mirror's reader, which
@@ -316,6 +411,52 @@ fn baked(wgsl: String) -> String {
 /// (`baked_shine`, added before the sun's light).
 #[cfg(feature = "baked")]
 pub(crate) const BAKED_OPEN: &str = "var baked_shine = vec3<f32>(0.0);\nif baked_ready() {\nlet read = baked_light(world, n, reflect(-seen, n));\nlet baked = read[0];\nopen_sky = baked.w;\nlet shine = env_brdf(base, metal, rough, dot(n, seen));\nbaked_shine = mix(read[1].rgb, baked.rgb, rough * rough) * shine * shade;\nsum = (baked.rgb * (1.0 - metal) * (1.0 - shine) + view.ambient.rgb * open_sky) * base * shade;\n}\n";
+
+/// Baked light's two hooks (`stage::baked`): where the light that is everywhere is first
+/// summed, and before the sun's light. In a module that reads reflections (a flat mirror's,
+/// the screen's or the reflection probes'), the bake's diffuse part (which already keeps only
+/// what the surface does not reflect) waits in `baked_diffuse` and is added after those
+/// readers, which scale the sum before it by the share they show, so it is scaled once; and
+/// its glossy part is taken down by what they show (`reflection_shown`), which stands in for it.
+#[cfg(feature = "baked")]
+fn baked_hooks(wgsl: &str) -> (&'static str, &'static str) {
+    if wgsl.contains(REFLECTED) {
+        (BAKED_OPEN_MIRRORED, "sum += baked_diffuse + baked_shine * (1.0 - reflection_shown);\n")
+    } else {
+        (BAKED_OPEN, "sum += baked_shine;\n")
+    }
+}
+
+/// [`BAKED_OPEN`] in a module that reads reflections: the bake's diffuse part kept apart in
+/// `baked_diffuse`.
+#[cfg(feature = "baked")]
+const BAKED_OPEN_MIRRORED: &str = "var baked_shine = vec3<f32>(0.0);\nvar baked_diffuse = vec3<f32>(0.0);\nif baked_ready() {\nlet read = baked_light(world, n, reflect(-seen, n));\nlet baked = read[0];\nopen_sky = baked.w;\nlet shine = env_brdf(base, metal, rough, dot(n, seen));\nbaked_shine = mix(read[1].rgb, baked.rgb, rough * rough) * shine * shade;\nbaked_diffuse = baked.rgb * (1.0 - metal) * (1.0 - shine) * base * shade;\nsum = view.ambient.rgb * open_sky * base * shade;\n}\n";
+
+/// How much of the light the surface reflects a reflection read stood in for, 0 to 1: the
+/// share of the sky's reflection and baked light's glossy part it took the place of.
+#[cfg(any(feature = "baked", feature = "mirror"))]
+pub(crate) const REFLECTED: &str = "var reflection_shown = 0.0;\n";
+
+/// What a surface reads of the reflection probes (`reflection.rs`, `baked.wgsl`'s
+/// `baked_reflected`), hooked into its light after a flat mirror's reader and the screen's
+/// (`ssr::READ`): the light they show along its reflection, weighed by the environment fit at
+/// the angle it is seen at, in the share of its reflection neither showed. So the screen
+/// answers where it can, the probes where it cannot, and the sky (taken down by the same
+/// share, `open_sky`) only outside every probe's box.
+#[cfg(feature = "baked")]
+pub(crate) const PROBES_READ: &str = "{\nlet probed = baked_reflected(world, reflect(-seen, n), rough);\nlet shown = probed.a * (1.0 - reflection_shown);\nif shown > 0.0 {\nlet shine = env_brdf(base, metal, rough, dot(n, seen));\nsum = sum * (1.0 - shine * shown) + probed.rgb * shine * shown * shade;\nopen_sky *= 1.0 - probed.a;\nreflection_shown += shown;\n}\n}\n";
+
+/// `wgsl`, as written or as carried, reading the reflection probes ([`PROBES_READ`]) before
+/// the sun's light, after any other reader of reflections; its reader is `baked.wgsl`'s,
+/// which [`baked`] adds after.
+#[cfg(feature = "baked")]
+fn probed(wgsl: String) -> String {
+    let mut wgsl = open_sky(wgsl);
+    let at = wgsl.find(SUN).expect("lights.wgsl takes the sun's light");
+    let reflected = if wgsl.contains(REFLECTED) { "" } else { REFLECTED };
+    wgsl.insert_str(at, &[reflected, PROBES_READ].concat());
+    wgsl
+}
 
 /// `wgsl`, as written or as carried, made the many-lights twin: the view's tail last in
 /// `View`, `more_lights` added to the sum after the strongest's loop and before the moon's
@@ -346,9 +487,12 @@ const LAST_FIELD: &str = "clock: vec4<f32>,";
 #[cfg(all(feature = "3d", not(feature = "baked")))]
 const LAMPS: &str = "clock: vec4<f32>,\nlamps: Lamps,";
 #[cfg(feature = "baked")]
-const LAST_FIELD: &str = "baked: array<vec4<f32>, 8>,";
+const LAST_FIELD: &str = "baked: array<vec4<f32>, 33>,";
 #[cfg(feature = "baked")]
-const LAMPS: &str = "baked: array<vec4<f32>, 8>,\nlamps: Lamps,";
+const LAMPS: &str = "baked: array<vec4<f32>, 33>,\nlamps: Lamps,";
+// The field's length is the block's (`baked::HEAD`).
+#[cfg(feature = "baked")]
+const _: () = assert!(crate::baked::HEAD == 33);
 
 /// `wgsl` with the baked light's grids last in `View` (once), as the block of a program
 /// with baked light has them (`View3::block`).
@@ -357,7 +501,7 @@ fn baked_field(wgsl: String) -> String {
     if wgsl.contains(LAST_FIELD) {
         return wgsl;
     }
-    wgsl.replacen("clock: vec4<f32>,", "clock: vec4<f32>,\nbaked: array<vec4<f32>, 8>,", 1)
+    wgsl.replacen("clock: vec4<f32>,", &format!("clock: vec4<f32>,\n{LAST_FIELD}"), 1)
 }
 
 pub(crate) const MESH_MODULES: &[(&str, &str)] = &[
@@ -440,6 +584,37 @@ pub(crate) fn refused(materials: &[MaterialSpec], number: u32, message: &str) ->
     }
 }
 
+/// What a material drawn on sprites is run with (`sprite.wgsl`): its `fragment` goes first.
+const SPRITE: &str = shipped!(include_str!("sprite.wgsl"));
+
+/// The module of material `number` (the graph's at one less) drawn on sprites
+/// ([`crate::graph::Graph::sprites`]): its `fragment` first, so a line it is told about is
+/// the line of its own file, its own pictures, then what it is run with. None for a number
+/// that is no material's or one with no `fragment`.
+pub(crate) fn sprite_module(materials: &[MaterialSpec], number: u32) -> Option<String> {
+    let material = number.checked_sub(1).and_then(|at| materials.get(at as usize))?;
+    let mut wgsl = format!("{}\n", material.fragment.as_ref()?.wgsl.trim_end());
+    if !material.pictures.is_empty() {
+        wgsl += &own_pictures(MATERIAL_GROUP);
+    }
+    Some(wgsl + SPRITE)
+}
+
+/// Why material `number`'s sprite module was refused, said of its own file and line when
+/// the device's message points into it.
+pub(crate) fn sprite_refused(materials: &[MaterialSpec], number: u32, message: &str) -> String {
+    let first_line = message.lines().find(|line| !line.trim().is_empty()).unwrap_or(message).trim();
+    let Some(material) = number.checked_sub(1).and_then(|at| materials.get(at as usize)) else {
+        return format!("the sprites' shader was refused: {first_line}");
+    };
+    match (&material.fragment, line_of(message)) {
+        (Some(stage), Some(line)) if line <= stage.wgsl.trim_end().lines().count() => {
+            format!("material `{}`: {} line {line}: {first_line}", material.name, stage.file)
+        }
+        _ => format!("material `{}`: its shader was refused: {first_line}", material.name),
+    }
+}
+
 /// How many effects of its own a game may declare.
 pub const GAME_EFFECTS: usize = 8;
 
@@ -454,11 +629,14 @@ pub struct EffectSpec {
     pub reads: usize,
     /// Its file and text.
     pub stage: Stage,
+    /// Its own pictures, at most [`PICTURES`], as the project names them: read as
+    /// `picture_0` and `picture_1` through `picture_sampler`, as a material reads its own.
+    pub pictures: Vec<String>,
 }
 
 /// The engine's effects, each the WGSL of its `effect` function: written as a game writes
 /// one, so a game can begin from any of them.
-pub const BUILT_IN: [(&str, &str); 11] = [
+pub const BUILT_IN: [(&str, &str); 12] = [
     ("copy", shipped!(include_str!("effects/copy.wgsl"))),
     ("bright", shipped!(include_str!("effects/bright.wgsl"))),
     ("blur", shipped!(include_str!("effects/blur.wgsl"))),
@@ -470,7 +648,13 @@ pub const BUILT_IN: [(&str, &str); 11] = [
     ("resample", shipped!(include_str!("effects/resample.wgsl"))),
     ("glass_down", shipped!(include_str!("effects/glass_down.wgsl"))),
     ("glass_up", shipped!(include_str!("effects/glass_up.wgsl"))),
+    ("taa", three(shipped!(include_str!("effects/taa.wgsl")))),
 ];
+
+/// `taa_keep`, which keeps what `taa` wrote for the next frame (`run/steady.rs`): the
+/// engine's own, named by no graph.
+pub(crate) const KEEP: (&str, &str) =
+    (crate::steady::KEEP, three(shipped!(include_str!("effects/taa_keep.wgsl"))));
 
 /// An effect's text that only a 3D game runs (ambient occlusion reads how far ahead its
 /// meshes are), and none in a program without 3D, which refuses a graph that names it as the
@@ -498,11 +682,17 @@ pub(crate) fn ring_module(float: bool) -> String {
 /// read hold 8-bit colour, as two constants the module may read: between 8-bit targets
 /// the bloom's three effects count in whole levels (`bloom.rs`).
 pub(crate) fn effect_module(effects: &[EffectSpec], name: &str, float: bool, whole: bool) -> Option<String> {
-    let text = match BUILT_IN.iter().find(|(known, _)| *known == name) {
-        Some((_, text)) => *text,
-        None => effects.iter().find(|effect| effect.name == name)?.stage.wgsl.as_str(),
+    let (text, pictured) = match BUILT_IN.iter().chain([&KEEP]).find(|(known, _)| *known == name) {
+        Some((_, text)) => (*text, false),
+        None => {
+            let effect = effects.iter().find(|effect| effect.name == name)?;
+            (effect.stage.wgsl.as_str(), !effect.pictures.is_empty())
+        }
     };
-    let text = format!("{text}\nconst BRIGHT_FLOAT: bool = {float};\nconst WHOLE_LEVELS: bool = {whole};\n");
+    let pictures = if pictured { own_pictures(EFFECT_GROUP) } else { String::new() };
+    let text = format!(
+        "{text}\n{pictures}const BRIGHT_FLOAT: bool = {float};\nconst WHOLE_LEVELS: bool = {whole};\n"
+    );
     Some(
         format!(
             "{}
@@ -528,6 +718,42 @@ pub(crate) fn effect_refused(effects: &[EffectSpec], name: &str, message: &str) 
     }
 }
 
+/// The module of a pipeline that runs one function over a target (an effect, the engine's
+/// or the game's, and an outline's ring) or on a material's quads (`sprite.wgsl`), for its
+/// format: what a device compiles as it is, or why there is none. None for any other kind.
+pub(crate) fn one_function(
+    kind: &crate::graph::PipelineKind,
+    materials: &[MaterialSpec],
+    effects: &[EffectSpec],
+) -> Option<Result<String, String>> {
+    use crate::graph::{Format, PipelineKind};
+    let float = kind.format() == Format::Rgba16Float;
+    Some(match kind {
+        PipelineKind::Effect(name, _, whole) => {
+            effect_module(effects, name, float, *whole).ok_or_else(|| format!("there is no effect `{name}`"))
+        }
+        PipelineKind::Ring(_) => Ok(ring_module(float)),
+        PipelineKind::Sprite(_, material) => sprite_module(materials, *material)
+            .ok_or_else(|| format!("material {material} has no `fragment` to draw sprites with")),
+        _ => return None,
+    })
+}
+
+/// Why [`one_function`]'s module was refused, said of the game's own file and line when
+/// `message` points into it.
+pub(crate) fn one_refused(
+    kind: &crate::graph::PipelineKind,
+    materials: &[MaterialSpec],
+    effects: &[EffectSpec],
+    message: &str,
+) -> String {
+    match kind {
+        crate::graph::PipelineKind::Sprite(_, material) => sprite_refused(materials, *material, message),
+        crate::graph::PipelineKind::Effect(name, ..) => effect_refused(effects, name, message),
+        _ => effect_refused(effects, "outline", message),
+    }
+}
+
 /// Why effect `name`'s module does not compile, said of the game's own file and line, with
 /// no device: a check, and a game made for the browser, which says nothing of a line, are
 /// refused here first. Ok for the engine's effects and a name there is not.
@@ -548,12 +774,23 @@ pub fn check_effect(effects: &[EffectSpec], name: &str) -> Result<(), String> {
 /// naga's own words, with no device: what loading a game refuses, so a material that
 /// does not compile is never found first by the frame that draws it. Ok for a name that
 /// is none of `materials`.
+///
+/// With `sprites` the material is drawn on sprites ([`crate::graph::Graph::sprites`]),
+/// which run its `fragment` alone: one with none, or with a `vertex` or a `light`, is refused.
 #[cfg(feature = "wgpu")]
-pub fn check_material(materials: &[MaterialSpec], name: &str) -> Result<(), String> {
+pub fn check_material(materials: &[MaterialSpec], name: &str, sprites: bool) -> Result<(), String> {
     let Some(at) = materials.iter().position(|material| material.name == name) else { return Ok(()) };
     let number = at as u32 + 1;
-    naga_says(&module(materials, number, false, crate::graph::Lit::default()))
-        .map_err(|message| refused(materials, number, &message))
+    if !sprites {
+        return naga_says(&module(materials, number, false, crate::graph::Lit::default()))
+            .map_err(|message| refused(materials, number, &message));
+    }
+    let material = &materials[at];
+    if material.fragment.is_none() || material.vertex.is_some() || material.light.is_some() {
+        return Err(format!("material `{name}` is drawn on sprites, in a game whose frame graph draws no meshes, and a sprite runs a material's `fragment` alone: name its file as `fragment`, and no `vertex` or `light`"));
+    }
+    let wgsl = sprite_module(materials, number).unwrap_or_default();
+    naga_says(&wgsl).map_err(|message| sprite_refused(materials, number, &message))
 }
 
 /// What naga says of a module that does not parse or validate: its message and where
@@ -584,183 +821,5 @@ fn line_of(message: &str) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::graph::Lit;
-
-    #[cfg(feature = "wgpu")]
-    #[test]
-    fn every_builtin_can_be_copied_to_a_project_effect() {
-        for (name, source) in BUILT_IN {
-            let effects = [EffectSpec {
-                name: "mine".into(),
-                reads: 1,
-                stage: Stage { file: format!("{name}.wgsl"), wgsl: (*source).into() },
-            }];
-            check_effect(&effects, "mine").unwrap();
-        }
-    }
-
-    #[cfg(feature = "wgpu")]
-    #[test]
-    fn a_material_that_does_not_compile_is_refused_at_its_own_file_and_line_in_naga_s_words() {
-        let mut road = road();
-        assert_eq!(check_material(&[road.clone()], "road"), Ok(()));
-        assert_eq!(check_material(&[road.clone()], "none"), Ok(()), "no such material");
-        road.vertex.as_mut().unwrap().wgsl =
-            "fn vertex(world: vec3<f32>, p: array<vec4<f32>, 2>) -> vec3<f32> {\n    let a = ;\n    return world;\n}\n".to_owned();
-        let said = check_material(&[road.clone()], "road").unwrap_err();
-        assert!(said.starts_with("material `road`: shaders/road.wgsl line 2: "), "{said}");
-        assert!(!said.contains("Validation Error"), "naga's own words: {said}");
-        // A fragment's line is its own file's, past the vertex function before it.
-        road.vertex = None;
-        road.fragment = Some(Stage {
-            file: "sea.wgsl".to_owned(),
-            wgsl: "fn fragment(world: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, p: array<vec4<f32>, 2>) -> vec4<f32> {\n    return colour;\n}\n".to_owned(),
-        });
-        let said = check_material(&[road.clone()], "road").unwrap_err();
-        assert!(said.starts_with("material `road`: sea.wgsl line 2: "), "{said}");
-        // And a light's, past both.
-        road.fragment = None;
-        road.light = Some(Stage {
-            file: "toon.wgsl".to_owned(),
-            wgsl: format!(
-                "// Bands.\n{} {{\n    return base * radiance * rich;\n}}\n",
-                NO_LIGHT.split(" {").next().unwrap()
-            ),
-        });
-        let said = check_material(&[road.clone()], "road").unwrap_err();
-        assert!(said.starts_with("material `road`: toon.wgsl line 3: "), "{said}");
-        road.light.as_mut().unwrap().wgsl =
-            NO_LIGHT.replace("return radiance;", "return base * radiance * step(0.5, reach);");
-        assert_eq!(check_material(&[road], "road"), Ok(()));
-    }
-
-    fn road() -> MaterialSpec {
-        MaterialSpec {
-            name: "road".to_owned(),
-            vertex: Some(Stage {
-                file: "shaders/road.wgsl".to_owned(),
-                wgsl: "fn vertex(world: vec3<f32>, p: array<vec4<f32>, 2>) -> vec3<f32> {\n    return world + p[0].xyz;\n}\n".to_owned(),
-            }),
-            fragment: None,
-            ..MaterialSpec::default()
-        }
-    }
-
-    #[test]
-    fn a_material_s_function_comes_first_then_what_it_left_out_then_the_engine_s() {
-        let wgsl = module(&[road()], 1, false, Lit::default());
-        assert!(wgsl.starts_with("fn vertex(world: vec3<f32>, p: array<vec4<f32>, 2>) -> vec3<f32> {\n    return world + p[0].xyz;"));
-        assert!(wgsl.contains("return color;"), "the fragment it left out is the plain one");
-        assert!(wgsl.contains("const MATERIAL: u32 = 0u;"));
-        assert!(wgsl.contains("const LIGHT: bool = false;"), "and the engine's own light");
-        assert!(
-            module(&[road()], 0, false, Lit::default()).starts_with(NO_VERTEX),
-            "no material: the plain functions"
-        );
-        let shaded = lit(true, false);
-        assert!(module(&[], 0, false, shaded).contains("const AO: bool = true;"));
-        #[cfg(feature = "mirror")]
-        assert!(module(&[], 0, false, lit(false, true)).contains("var mirror_map"));
-        assert!(
-            !module(&[], 0, false, shaded).contains("mirror_map"),
-            "a game with no mirror has none of it"
-        );
-    }
-
-    /// What a lit pass reads: ambient occlusion, and in a program with a flat mirror, one.
-    fn lit(occlusion: bool, mirror: bool) -> Lit {
-        #[cfg(feature = "mirror")]
-        return Lit { occlusion, mirror, mirrored: false };
-        #[cfg(not(feature = "mirror"))]
-        {
-            let _ = mirror;
-            occlusion
-        }
-    }
-
-    /// Check every entry point, including tiled ground and shadows, even on a machine
-    /// with no graphics adapter (where the drawing tests cannot compile the shader).
-    #[cfg(feature = "wgpu")]
-    #[test]
-    fn material_and_ground_modules_validate_without_a_device() {
-        for (number, hdr, coverage) in [0, 1, GROUND, GROUND_PLAIN]
-            .into_iter()
-            .flat_map(|n| [(n, false, false), (n, false, true), (n, true, false), (n, true, true)])
-        {
-            for (shaded, physical) in [(false, false), (true, false), (false, true), (true, true)] {
-                // A mirror read with and without a physical sky.
-                let lit = lit(shaded, physical);
-                let mode = crate::raster::Mode { coverage, physical, ..crate::raster::Mode::default() };
-                let wgsl = specialize(module(&[road()], number, hdr, lit), mode);
-                assert!(wgsl.contains(&format!("const PHYSICAL: bool = {physical};")));
-                let shader = naga::front::wgsl::parse_str(&wgsl).expect("the joined mesh shader parses");
-                naga::valid::Validator::new(
-                    naga::valid::ValidationFlags::all(),
-                    naga::valid::Capabilities::default(),
-                )
-                .validate(&shader)
-                .expect("every mesh, ground and shadow entry point validates");
-            }
-        }
-    }
-
-    #[cfg(feature = "wgpu")]
-    #[test]
-    fn presentation_and_both_skies_validate_without_a_device() {
-        let effects = ["aces", "ao", "ao_blur"].map(|name| effect_module(&[], name, false, false).unwrap());
-        for wgsl in effects.into_iter().chain([sky(false), sky(true)]) {
-            let shader = naga::front::wgsl::parse_str(&wgsl).expect("shader parses");
-            naga::valid::Validator::new(
-                naga::valid::ValidationFlags::all(),
-                naga::valid::Capabilities::default(),
-            )
-            .validate(&shader)
-            .expect("shader validates");
-        }
-    }
-
-    #[test]
-    fn a_refusal_is_told_at_the_line_of_the_project_s_own_file() {
-        let message = "Shader 'frost mesh' parsing error: expected expression\n  ┌─ wgsl:2:18\n";
-        assert_eq!(
-            refused(&[road()], 1, message),
-            "material `road`: shaders/road.wgsl line 2: Shader 'frost mesh' parsing error: expected expression"
-        );
-        let past = "bad\n  ┌─ wgsl:40:1\n";
-        assert_eq!(refused(&[road()], 1, past), "material `road`: its shader was refused: bad");
-    }
-
-    #[test]
-    fn a_material_with_pictures_declares_them_and_its_pipelines_bind_them_and_no_other_does() {
-        use crate::graph::{Format, PipelineKind};
-        let sea = MaterialSpec { name: "sea".to_owned(), pictures: vec!["foam.png".to_owned()], ..road() };
-        let materials = [road(), sea];
-        assert!(
-            !module(&materials, 1, false, Lit::default()).contains("@group(3)"),
-            "a material with none declares none"
-        );
-        let owned = module(&materials, 2, false, Lit::default());
-        for name in ["picture_0", "picture_1", "picture_sampler"] {
-            assert!(owned.contains(&format!("var {name}")), "{name}");
-        }
-        assert!(!module(&materials, 0, false, Lit::default()).contains("@group(3)"), "nor the plain module");
-        let lit =
-            |material| PipelineKind::Meshes(Format::Rgba8, true, material, crate::graph::Lit::default());
-        assert_eq!(pictured(&lit(2), &materials), Some(2));
-        assert_eq!(pictured(&PipelineKind::Distance(Format::Rgba8, true, 2), &materials), Some(2));
-        for none in [lit(0), lit(1), lit(GROUND), lit(GROUND_PLAIN), PipelineKind::Quads(Format::Rgba8)] {
-            assert_eq!(pictured(&none, &materials), None, "{none:?}");
-        }
-        // A device notes which pipelines those are, and binds this frame's pictures after them.
-        let mut kept = Owned::default();
-        kept.made(7, &lit(2), &materials);
-        kept.made(8, &lit(1), &materials);
-        let mut frame = [[0; PICTURES]; MATERIALS];
-        frame[1] = [3, 0];
-        kept.set(&frame);
-        assert_eq!(kept.of(7), Some([3, 0]));
-        assert_eq!(kept.of(8), None);
-    }
-}
+#[path = "stage_tests.rs"]
+mod tests;

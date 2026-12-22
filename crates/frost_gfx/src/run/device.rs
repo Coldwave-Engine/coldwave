@@ -34,9 +34,9 @@ pub(crate) trait Device {
     }
     /// Set file sampler policy before meshes are uploaded.
     fn samplers(&mut self, enabled: bool);
-    /// This frame's pictures of each material (`View3::pictures`), which a device that
-    /// draws a material's own pictures binds after its pipelines (`stage::Owned`).
-    fn material_pictures(&mut self, pictures: &[[u32; crate::stage::PICTURES]; crate::stage::MATERIALS]) {
+    /// This frame's own pictures of each material and effect (`View3::pictures`), which a
+    /// device binds after the pipelines that read them (`stage::Owned`).
+    fn own_pictures(&mut self, pictures: &crate::stage::OwnPictures) {
         let _ = pictures;
     }
     /// Makes a buffer of `bytes`; returns its number.
@@ -90,8 +90,8 @@ pub(crate) trait Device {
     /// `shadow` and `spot` as the two maps (a pixel never read with None), the targets
     /// `read` as the ambient occlusion (a white pixel with None) and how far ahead each
     /// surface is, which an outline's hull reads (`outlines.rs`; a white pixel with None),
-    /// the joints picture `joints` skinned meshes are bent by, and `data` the physical
-    /// sky's data and the baked light (each a texel of nothing with None).
+    /// the frame's picture `joints` (the physical sky's data atop the joints skinned meshes
+    /// are bent by, `skin.rs`), and `data` the baked light (a texel of nothing with None).
     #[allow(clippy::too_many_arguments)]
     fn view(
         &mut self,
@@ -106,11 +106,11 @@ pub(crate) trait Device {
     /// Binds the view's uniform buffer and the joints picture as group 0 of the shadow
     /// pass; returns its number.
     fn shadow_group(&mut self, buffer: u32, joints: u32) -> u32;
-    /// Makes the frame's joints picture (`skin.rs`): `rows` rows of 32-bit float texels
-    /// the vertex stage reads; returns its number, freed as a target is.
+    /// Makes the frame's picture of the sky's data and the joints (`skin.rs`): `rows` rows
+    /// of 32-bit float texels the shaders read whole; returns its number, freed as a target is.
     fn joints(&mut self, rows: u32) -> u32;
-    /// Writes whole rows of texels from the top of the joints picture `joints`.
-    fn write_joints(&mut self, joints: u32, bytes: &[u8]);
+    /// Writes whole rows of texels into the frame's picture `joints`, from row `first`.
+    fn write_joints(&mut self, joints: u32, first: u32, bytes: &[u8]);
     /// Builds the shadow pass's pipeline for material `material` (0: none; [`GROUND`]: a
     /// ground's tiles): its corners placed as the lit pipeline places them, into depth
     /// alone. Made the first time a frame casts shadows.
@@ -122,13 +122,19 @@ pub(crate) trait Device {
         material: u32,
         skin: bool,
     ) -> Result<u32, GfxError>;
-    /// Binds two targets and a uniform buffer as group 0 of an effect; returns the bind
-    /// group's number.
-    fn effect(&mut self, reads: [u32; 2], uniforms: u32) -> u32;
+    /// Binds three targets and a uniform buffer as group 0 of an effect (the third is what
+    /// `taa` kept, the first again for any other); returns the bind group's number.
+    fn effect(&mut self, reads: [u32; 3], uniforms: u32) -> u32;
     /// Binds a target as group 1 of the quads, as a picture is: what glass shows.
     fn picture(&mut self, target: u32) -> u32;
     /// Lets go of a bind group.
     fn free_group(&mut self, group: u32);
+    /// Writes `baked`'s texels into the texture the view groups bind, which is the same size:
+    /// light that changes as the game plays (`Baked::set_probes`), with nothing bound again.
+    #[cfg(feature = "baked")]
+    fn relight(&mut self, baked: &crate::Baked) {
+        let _ = baked;
+    }
     /// Builds a pipeline; returns its number. Only ever when a graph is made ready. A
     /// pipeline of meshes takes its material's functions from `materials`, one of a game's
     /// effect its function from `effects`.

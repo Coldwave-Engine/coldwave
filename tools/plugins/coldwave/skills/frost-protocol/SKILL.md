@@ -114,6 +114,8 @@ Use `--port` for port installs/lists and `--out DIR` for another skill folder.
 - `protocol.sim.step`
 - `protocol.sim.read`
 - `protocol.sim.drop`
+- `protocol.film.check`
+- `protocol.film.still`
 - `protocol.scene.load`
 - `protocol.script.reload`
 - `protocol.script.state`
@@ -131,6 +133,7 @@ Use `--port` for port installs/lists and `--out DIR` for another skill folder.
 - `protocol.frame.in`
 - `protocol.frame.view`
 - `protocol.render.passes`
+- `protocol.render.reflections`
 - `protocol.events.read`
 - `protocol.events.since`
 - `protocol.physics.read`

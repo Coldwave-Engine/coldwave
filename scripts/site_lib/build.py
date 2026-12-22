@@ -737,7 +737,8 @@ class Site:
         # The company's name, which the licence and its notice carry (Copyright 2026 JOYDLE
         # INTERACTIVE LTD), is no repository's: only the bare word, as in an address, is.
         owner = re.escape(repository.encode()) if repository else b"(?!)"
-        names = re.compile(rb"vendetta|ven_|VEN_|(?<!github\.com/)(?!" + owner + rb"/)joydle(?!\s+interactive\b)", re.I)
+        # `given_` is English, not the old name: a shader's function (`given_back`) is text in a player.
+        names = re.compile(rb"vendetta|(?<!gi)ven_|(?<!github\.com/)(?!" + owner + rb"/)joydle(?!\s+interactive\b)", re.I)
         compiler_old = re.compile(r"\bFifth\b|[-/]fifth\b|\bFIFTH\b")
         source_paths = re.compile(r"docs/examples|(?<![\w/])demos/|fixtures/")
         old = re.compile(r"(?<![\w./#-])" + re.escape(self.written_as[1]) + r"(?![\w-])") if self.cli != self.written_as[1] else None

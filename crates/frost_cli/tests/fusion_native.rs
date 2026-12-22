@@ -183,6 +183,8 @@ fn another_processor(out: &Path, said: &str, steps: u32) {
 /// processor and on x86_64. One place for every call, as `scripts/scoreboard`'s kernels and
 /// these tests computed it until 16 Dec 2026, could not: it was past the area before its room
 /// came, and every call of the two kernels with static fields was then read in the wrong place.
+/// Forty steps, in which the loan moves twice (from 20 MB to 33 to 60): a tape keeps the
+/// memory whole twice a call, and that of all 120 steps was 48 GB of disk, 7.6 for these.
 #[test]
 fn a_heap_that_grows_replays_from_where_each_call_was_lent() {
     let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -193,7 +195,7 @@ fn a_heap_that_grows_replays_from_where_each_call_was_lent() {
     let (out, said) = exported(game.to_str().unwrap(), "grows_taped", &[("FROST_FUSION_NATIVE", "1")]);
     let tape = out.join("lent.bin");
     let taped = frost(
-        &["run", "--headless", "--steps", "120", out.join("game/game.toml").to_str().unwrap()],
+        &["run", "--headless", "--steps", "40", out.join("game/game.toml").to_str().unwrap()],
         &[("FROST_FUSION_TAPE", tape.to_str().unwrap())],
     );
     assert!(taped.status.success(), "{}", text(&taped.stderr));
@@ -208,7 +210,7 @@ fn a_heap_that_grows_replays_from_where_each_call_was_lent() {
     lent.dedup();
     assert!(lent.len() > 1, "the loan never moved: the room did not grow in this run ({lent:?})");
     fs::remove_file(&tape).unwrap();
-    another_processor(&out, &said, 120);
+    another_processor(&out, &said, 40);
 }
 
 /// Two games exported at once with one cache, as a maker exporting two games, or beside

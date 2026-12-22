@@ -456,6 +456,84 @@ fn copies_and_landings_are_there_after_a_restart() {
     assert_eq!(served.call("copy.landed", json!({}))["landing"], 2);
 }
 
+/// The Party film: started again, each agent's copy came back with no hand and no name, and
+/// the hand its conversation's tag asked for was given the person's game. A copy keeps whom it
+/// was made for and the name its hand went by: after a restart it is listed by them, and the
+/// hand of that tag is given the copy again, never the person's game.
+#[test]
+fn a_copy_keeps_whom_it_was_made_for_and_its_hand_s_name_across_a_restart() {
+    let Some(game) = made("made_for") else { return };
+    let mut served = Served::start(&game);
+    let made = served.call("copy.make", json!({"name": "lane", "for": "t-ada"}));
+    let mut ada = Hand::join(served.port(), made["file"].as_str().unwrap());
+    ada.call("session.hello", json!({"who": "Ada", "kind": "agent", "tag": "t-ada"}));
+    assert_eq!(ada.call("game.step", json!({"steps": 7}))["step"], 7);
+    drop(ada);
+    drop(served);
+
+    let mut served = Served::start(&game);
+    let token = served.call("session.token", json!({"tag": "t-ada"}));
+    assert_eq!(token["copy"], "lane", "the token says the world it acts on: {token}");
+    let mut ada = Hand::join(served.port(), token["file"].as_str().unwrap());
+    assert_eq!(ada.call("game.step", json!({"steps": 3}))["step"], 10, "Ada is in her copy");
+    assert_eq!(served.call("game.info", json!({}))["step"], 0, "the person's game never moved");
+    // Listed by whom it was made for, and the name its hand went by.
+    let lane = served.listed("lane");
+    assert_eq!(
+        (&lane["hand"], &lane["who"], &lane["for"]),
+        (&token["hand"], &json!("Ada"), &json!("t-ada")),
+        "{lane}"
+    );
+    assert_eq!(lane["mode"], "trial", "{lane}");
+    // A tag no copy was made for is given the person's game, as before.
+    let other = served.call("session.token", json!({"tag": "t-bo"}));
+    assert_eq!(other["copy"], Value::Null, "{other}");
+    let mut bo = Hand::join(served.port(), other["file"].as_str().unwrap());
+    assert_eq!(bo.call("game.info", json!({}))["step"], 0);
+}
+
+/// A hand held to a copy is given that copy's token or none: asked with the copy it is held to,
+/// in one ask, a hand of another tag is refused and given nothing. And a tag whose copy was
+/// dropped, or given to another, is never given the person's game, in this session or the next.
+#[test]
+fn a_copy_s_tag_is_given_its_copy_or_nothing_never_the_person_s_game_even_after_a_restart() {
+    let Some(game) = made("tag_held") else { return };
+    let mut served = Served::start(&game);
+    served.call("copy.make", json!({"name": "lane", "for": "t-ada"}));
+    served.call("copy.make", json!({"name": "gone", "for": "t-cy"}));
+    served.call("copy.give", json!({"copy": "lane", "to": "t-bo"}));
+    let asked = served.call("session.token", json!({"tag": "t-bo", "copy": "lane"}));
+    assert_eq!(asked["copy"], "lane", "{asked}");
+    served.refused("session.token", json!({"tag": "t-dee", "copy": "lane"}), "E0473");
+    served.call("copy.drop", json!({"copy": "gone"}));
+    served.refused("session.token", json!({"tag": "t-cy"}), "E0473");
+    drop(served);
+
+    let mut served = Served::start(&game);
+    for tag in ["t-ada", "t-cy"] {
+        let said = served.refused("session.token", json!({"tag": tag}), "E0473");
+        assert!(said.contains(tag), "{said}");
+    }
+    served.refused("session.token", json!({"tag": "t-ada", "copy": "lane"}), "E0473");
+    assert_eq!(served.call("session.token", json!({"tag": "t-bo", "copy": "lane"}))["copy"], "lane");
+}
+
+/// A copy kept before the tags given copies were kept (no `.tags.json`) is still its tag's
+/// after a restart: its record says whom it is for, and that tag is given it, not the game.
+#[test]
+fn a_copy_kept_before_its_tags_were_is_still_its_tag_s_after_a_restart() {
+    let Some(game) = made("tag_record") else { return };
+    let mut served = Served::start(&game);
+    served.call("copy.make", json!({"name": "lane", "for": "t-ada"}));
+    drop(served);
+    let tags = game.parent().unwrap().join(".frost/copies/.tags.json");
+    fs::remove_file(&tags).unwrap();
+
+    let mut served = Served::start(&game);
+    let token = served.call("session.token", json!({"tag": "t-ada"}));
+    assert_eq!(token["copy"], "lane", "the record's tag is given its copy: {token}");
+}
+
 /// Every token in the session's join files and the hands' beside it, and in the one left
 /// from an earlier session.
 fn tokens(home: &Path) -> Vec<String> {

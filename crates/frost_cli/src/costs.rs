@@ -79,6 +79,7 @@ fn kind(path: &str) -> &'static str {
         Some("vmsh") => "models",
         Some("vatl") => "atlases",
         Some("vgrd") => "grounds",
+        Some("vsct") => "scatters",
         Some("wav" | "ogg") => "sounds",
         Some("ttf" | "otf") => "fonts",
         Some("luau") => "scripts",
@@ -91,7 +92,7 @@ fn kind(path: &str) -> &'static str {
 /// its order, as it would ship it.
 pub(crate) fn costs(session: &Session, game: &Path, profile: &str) -> Result<Vec<Cost>, RunError> {
     let names = project_named(session, game, false)?;
-    let shipped = shipped_files(&names, false, None, profile)?;
+    let shipped = shipped_files(&names, false, None, (profile, session.pictures_chosen()))?;
     let ogg_already = session.ogg();
     let mut costs = Vec::new();
     for ((file, _), (path, bytes)) in names.iter().zip(shipped) {

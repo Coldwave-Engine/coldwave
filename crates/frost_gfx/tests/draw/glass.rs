@@ -170,7 +170,7 @@ fn a_glass_box_shows_what_is_right_behind_it() {
     let Some(mut gfx) = gfx("a_glass_box_shows_what_is_right_behind_it") else { return };
     let (w, h) = (128u32, 96u32);
     // A blur that goes three levels down, to an eighth: the deeper levels are not taken.
-    let tuned = [("glass_up_32", [0.0, 0.0]), ("glass_up_16", [0.0, 0.0]), ("glass_up_8", [0.0, 0.0])];
+    let tuned = [("glass_up_32", [0.0; 10]), ("glass_up_16", [0.0; 10]), ("glass_up_8", [0.0; 10])];
     let target = gfx.target(w, h).unwrap();
     gfx.use_graph(&Graph::implicit().glassed(5)).unwrap();
     let camera = Camera { left: 0.0, right: w as f32, bottom: 0.0, top: h as f32 };

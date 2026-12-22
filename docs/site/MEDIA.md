@@ -3,14 +3,17 @@
 What made each film and picture the site shows, and the command that makes it again. Keep
 it with the files: a file added, remade or removed changes its row here in the same commit.
 
-Every engine film and still below is drawn by `frost run --headless` from a game in this
-repository and encoded by ffmpeg (H.264, `yuv420p`, `+faststart`, no sound; WebP stills by
-cwebp). `docs/site/films.toml` is each one's recipe and `scripts/site_films NAME` makes it
-(with no name, all of them): build the release `frost` first (`cargo build --release -p
-frost_cli --bin frost`). A film that changes something of its game (a camera that circles or
-follows, a heading hidden, no recorded input) is drawn from a copy with one script added,
-`film.luau`, which the tool writes from the entry; the game's own scene, art and scripts are
-untouched, so every frame is what the engine draws.
+Every engine film and still below is drawn by `frost film` from a game's recorded run in
+this repository (the game's own camera, eight moments a frame; docs/film.md) and encoded for
+the site by ffmpeg (H.264, `yuv420p`, `+faststart`, no sound; WebP stills by cwebp); the
+files drawn before 21 December 2026 by `frost run --headless`, one moment a frame.
+`docs/site/films.toml` is each one's recipe and `scripts/site_films NAME` makes it (with no
+name, all of them): build the release `frost` first (`cargo build --release -p frost_cli
+--bin frost`). A film that changes something of its game (a heading hidden, no recorded
+input) is drawn from a copy with one script added, `film.luau`, which the tool writes from
+the entry, and its `replay` left out (it is another run); the game's own scene, art and
+scripts are untouched, so every frame is what the engine draws. A camera that circles,
+follows or flies is a camera file of `frost film`'s, never a script.
 
 The editor's pictures are screenshots of the editor (coldwave-editor) driven through its
 Tauri MCP bridge by its `verify` skill, with games made from the engine's templates and

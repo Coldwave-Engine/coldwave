@@ -6,11 +6,10 @@ static int open_meshes(void) {
     if (meshes_open) return 1;
     meshes_open = 1;
     open_skin();
-    WGPUBindGroupLayoutEntry entries[9] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
+    WGPUBindGroupLayoutEntry entries[8] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
                                            WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
                                            WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
-                                           WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
-                                           WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
+                                           WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT, WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
     entries[0].binding = 0;
     entries[0].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
     entries[0].buffer.type = WGPUBufferBindingType_Uniform;
@@ -29,21 +28,18 @@ static int open_meshes(void) {
     entries[4].visibility = WGPUShaderStage_Fragment;
     entries[4].texture.sampleType = WGPUTextureSampleType_Float;
     entries[4].texture.viewDimension = WGPUTextureViewDimension_2D;
-    // The frame's joints, which skinned meshes are bent by (browser_skin.h).
+    // The frame's floats: the physical sky's data, then the joints skinned meshes are bent
+    // by (skin.rs, browser_skin.h).
     entries[5] = floats_entry(6);
+    entries[5].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
     // The shadow atlas of the point and spot lights besides the one spot.
     entries[6] = entries[1];
     entries[6].binding = 5;
-    // The physical sky's data, read by whole texels (browser_sky.h).
-    entries[7].binding = 7;
-    entries[7].visibility = WGPUShaderStage_Fragment;
-    entries[7].texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
-    entries[7].texture.viewDimension = WGPUTextureViewDimension_2D;
     // How far ahead each surface is, which ambient occlusion's lit pass and an outline's
     // hull read (occlusion.wgsl, outline.wgsl).
-    entries[8] = entries[4];
-    entries[8].binding = 8;
-    layout_d.entryCount = 9;
+    entries[7] = entries[4];
+    entries[7].binding = 8;
+    layout_d.entryCount = 8;
     layout_d.entries = entries;
     view_layout = wgpuDeviceCreateBindGroupLayout(device, &layout_d);
 #ifdef FROST_BAKED
@@ -76,8 +72,9 @@ static int open_meshes(void) {
             paints[i].texture.viewDimension = WGPUTextureViewDimension_2D;
         }
     }
-    // A tiled ground's grid is read where its corners are placed.
-    paints[5].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
+    // A tiled ground's grid is read where its corners are placed, and a part's pictures and
+    // their sampler where a ground's grass is.
+    for (uint32_t i = 0; i < 7; i++) paints[i].visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment;
     paints[4].sampler.type = WGPUSamplerBindingType_Filtering;
     for (uint32_t i = 7; i < 11; i++) paints[i].sampler.type = WGPUSamplerBindingType_Filtering;
     paints[5].buffer.type = WGPUBufferBindingType_Uniform;
@@ -125,6 +122,11 @@ static int open_meshes(void) {
     pipeline_layout_d.bindGroupLayoutCount = 4;
     pipeline_layout_d.bindGroupLayouts = pictured_layouts;
     pictured_pipeline_layout = wgpuDeviceCreatePipelineLayout(device, &pipeline_layout_d);
+    // An effect's with its own pictures: its targets and numbers, then those as group 1.
+    WGPUBindGroupLayout effect_layouts[2] = {effect_layout, material_layout};
+    pipeline_layout_d.bindGroupLayoutCount = 2;
+    pipeline_layout_d.bindGroupLayouts = effect_layouts;
+    effect_pictured_layout = wgpuDeviceCreatePipelineLayout(device, &pipeline_layout_d);
     pipeline_layout_d.bindGroupLayoutCount = 0;
     pipeline_layout_d.bindGroupLayouts = NULL;
     reset_pipeline_layout = wgpuDeviceCreatePipelineLayout(device, &pipeline_layout_d);
@@ -146,10 +148,11 @@ static int open_meshes(void) {
     return 1;
 }
 
-// Binds a material's own pictures (by number; 0, or one not there, draws as white) as
-// group 3 of `pass`, each read through the paint's sampler, which repeats: made for the
-// bind and let go of at once (the pass keeps what it was given).
-static void bind_material(WGPURenderPassEncoder pass, const uint32_t *slots) {
+// Binds a material's or an effect's own pictures (by number; 0, or one not there, draws as
+// white) as group `at` of `pass` (3 for a material's, 1 for an effect's: stage::Owned),
+// each read through the paint's sampler, which repeats: made for the bind and let go of at
+// once (the pass keeps what it was given).
+static void bind_material(WGPURenderPassEncoder pass, const uint32_t *slots, uint32_t at) {
     WGPUBindGroupEntry bound[3];
     WGPUTextureView views[2];
     for (uint32_t i = 0; i < 2; i++) {
@@ -169,7 +172,7 @@ static void bind_material(WGPURenderPassEncoder pass, const uint32_t *slots) {
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(device, &d);
     for (uint32_t i = 0; i < 2; i++) wgpuTextureViewRelease(views[i]);
     if (!group) return;
-    wgpuRenderPassEncoderSetBindGroup(pass, 3, group, 0, NULL);
+    wgpuRenderPassEncoderSetBindGroup(pass, at, group, 0, NULL);
     wgpuBindGroupRelease(group);
 }
 
@@ -247,16 +250,18 @@ uint32_t frost_webgpu_paint(const uint32_t *pictures_of, const float *factors, c
 
 // The depth reset before a view model (reset.wgsl): one triangle over the target at the far
 // depth, compared with nothing, writing no colour, binding nothing (what the meshes bound
-// stays bound for the draws after it), into `into` with `samples`.
-static void reset_pipeline(WGPUShaderModule module, WGPUTextureFormat into, uint32_t samples) {
-    WGPUColorTargetState none = WGPU_COLOR_TARGET_STATE_INIT;
-    none.format = into;
-    none.writeMask = WGPUColorWriteMask_None;
+// stays bound for the draws after it), into `into` with `samples`; with `beside`, in a
+// distance pass for `taa`, which writes each surface's motion as a second, half-float target.
+static void reset_pipeline(WGPUShaderModule module, WGPUTextureFormat into, uint32_t samples, int beside) {
+    WGPUColorTargetState none[2] = {WGPU_COLOR_TARGET_STATE_INIT, WGPU_COLOR_TARGET_STATE_INIT};
+    none[0].format = into;
+    none[1].format = WGPUTextureFormat_RGBA16Float;
+    none[0].writeMask = none[1].writeMask = WGPUColorWriteMask_None;
     WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
     fragment.module = module;
     fragment.entryPoint = text("reset_fragment");
-    fragment.targetCount = 1;
-    fragment.targets = &none;
+    fragment.targetCount = beside ? 2 : 1;
+    fragment.targets = none;
     WGPUDepthStencilState reset = WGPU_DEPTH_STENCIL_STATE_INIT;
     reset.format = WGPUTextureFormat_Depth32Float;
     reset.depthWriteEnabled = WGPUOptionalBool_True;

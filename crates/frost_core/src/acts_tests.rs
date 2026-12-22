@@ -43,7 +43,7 @@ fn knight() -> Acts {
 
 fn said() -> Vec<PoseEvents> {
     let clip =
-        |clip: &str, seconds| PoseEvents { clip: clip.into(), seconds, looped: true, events: Vec::new() };
+        |clip: &str, seconds| PoseEvents { clip: clip.into(), seconds, looped: true, ..Default::default() };
     vec![clip("idle", 2.0), clip("walk", 1.0), clip("jump", 0.5)]
 }
 
@@ -81,7 +81,7 @@ fn world() -> Knight {
 impl Knight {
     fn step(&mut self) {
         self.world.clear_events();
-        act(&mut self.world, DT, &[knight()], &said(), &[]).unwrap();
+        act(&mut self.world, DT, &[knight()], (&said(), &[]), &[]).unwrap();
         pose(&mut self.world, DT, &said(), &[]);
     }
     fn get(&self, component: ComponentId, field: &str) -> Value {
@@ -129,7 +129,7 @@ fn an_event_about_the_thing_is_a_trigger_heard_once_and_done_waits_for_the_clip_
     let jump = k.world.declare_event("jump");
     k.world.clear_events();
     k.world.send(jump, Some(k.thing), None);
-    act(&mut k.world, DT, &[knight()], &said(), &[]).unwrap();
+    act(&mut k.world, DT, &[knight()], (&said(), &[]), &[]).unwrap();
     assert_eq!(k.text(k.acts, "state"), "jump");
     let jumped =
         k.world.events().iter().any(|e| k.world.event_name(e.id) == "jumped" && e.entity == Some(k.thing));
@@ -149,7 +149,7 @@ fn an_event_about_the_thing_is_a_trigger_heard_once_and_done_waits_for_the_clip_
     k.step();
     let jump = k.world.declare_event("jump");
     k.world.send(jump, Some(k.thing), None);
-    act(&mut k.world, DT, &[knight()], &said(), &[]).unwrap();
+    act(&mut k.world, DT, &[knight()], (&said(), &[]), &[]).unwrap();
     pose(&mut k.world, DT, &said(), &[]);
     let mut steps = 1;
     while k.text(k.acts, "state") == "jump" {
@@ -176,10 +176,10 @@ fn a_transition_from_any_state_comes_first_and_a_script_s_state_is_gone_to_at_on
     assert_eq!((k.text(k.acts, "state"), k.text(k.pose, "clip")), ("move".into(), "walk".into()));
     assert_eq!(k.get(k.pose, "blend"), Value::F32(1.0), "a script's change is at once");
     k.world.set(k.thing, k.acts, "state", Value::Str("swim".into())).unwrap();
-    let error = act(&mut k.world, DT, &[knight()], &said(), &[]).unwrap_err();
+    let error = act(&mut k.world, DT, &[knight()], (&said(), &[]), &[]).unwrap_err();
     assert!(error.starts_with("E0606") && error.contains("swim"), "{error}");
     k.world.set(k.thing, k.acts, "name", Value::Str("wizard".into())).unwrap();
-    let error = act(&mut k.world, DT, &[knight()], &said(), &[]).unwrap_err();
+    let error = act(&mut k.world, DT, &[knight()], (&said(), &[]), &[]).unwrap_err();
     assert!(error.contains("[acts.wizard]"), "{error}");
 }
 
@@ -199,7 +199,7 @@ fn a_run_of_acts_is_the_same_world_every_time_and_from_a_snapshot() {
             if step % 70 == 35 {
                 k.world.send(jump, Some(k.thing), None);
             }
-            act(&mut k.world, DT, &[knight()], &said(), &[]).unwrap();
+            act(&mut k.world, DT, &[knight()], (&said(), &[]), &[]).unwrap();
             pose(&mut k.world, DT, &said(), &[]);
         }
         (k.world.checksum(), kept)
@@ -217,7 +217,7 @@ fn a_run_of_acts_is_the_same_world_every_time_and_from_a_snapshot() {
         if step % 70 == 35 {
             k.world.send(jump, Some(k.thing), None);
         }
-        act(&mut k.world, DT, &[knight()], &said(), &[]).unwrap();
+        act(&mut k.world, DT, &[knight()], (&said(), &[]), &[]).unwrap();
         pose(&mut k.world, DT, &said(), &[]);
     }
     assert_eq!(k.world.checksum(), first, "the snapshot goes on the same way");
@@ -252,6 +252,7 @@ fn a_blend_plays_its_clips_in_step_by_the_field_its_by_names_and_sends_its_heavi
         name: "move".into(),
         by: vec![("Hero".into(), "speed".into())],
         clips: vec![("idle".into(), [0.0, 0.0]), ("walk".into(), [1.4, 0.0]), ("run".into(), [4.0, 0.0])],
+        phase_by: None,
     };
     let mut said = said();
     said.push(PoseEvents {
@@ -259,6 +260,7 @@ fn a_blend_plays_its_clips_in_step_by_the_field_its_by_names_and_sends_its_heavi
         seconds: 0.6,
         looped: true,
         events: vec![(0.3, "step".into())],
+        ..Default::default()
     });
     k.world.set(k.thing, k.pose, "clip", Value::Str("move".into())).unwrap();
     k.world.set(k.thing, k.hero, "speed", Value::F32(2.7)).unwrap();
@@ -315,4 +317,19 @@ fn a_layer_s_pose_fades_in_from_nothing_and_out_to_nothing() {
     k.world.set(k.thing, k.pose, "clip", Value::Str(String::new())).unwrap();
     pose(&mut k.world, DT, &[], &[]);
     assert_eq!(k.get(k.pose, "blend"), Value::F32(1.0));
+}
+
+#[test]
+fn a_condition_is_written_as_it_is_read() {
+    for text in [
+        "done",
+        "on jump",
+        "Hero.grounded",
+        "not Hero.grounded",
+        "Hero.vx != 0",
+        "Hero.vy <= -2.5",
+        "Hero.mood == \"glad\"",
+    ] {
+        assert_eq!(When::parse(text).unwrap().text(), text);
+    }
 }

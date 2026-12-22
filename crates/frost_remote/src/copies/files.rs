@@ -6,7 +6,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use crate::source::listed;
+/// A game's files as a copy sees them, in its folder or the game's: what `source::listed` finds,
+/// less what a picture check leaves (`prove_shots::leftover`), which is never the game's. Every
+/// copy, listing, landing and rebase reads a folder by this alone.
+pub(crate) fn listed(folder: &Path) -> Vec<String> {
+    let mut found = crate::source::listed(folder);
+    found.retain(|path| !crate::prove_shots::leftover(path));
+    found
+}
 
 #[cfg(test)]
 thread_local! {

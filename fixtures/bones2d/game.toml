@@ -1,0 +1,41 @@
+# 2D bones: a skeleton is things under things (`Parent`), each bone a `Transform` and a
+# `Rotation` of its own, and what hangs from a bone is drawn where the bone puts it. A clip
+# of `keys` moves the bones' fields from key to key; `[acts]` chooses the clip, as it
+# chooses a sprite's. Two figures built with the same bone names (`hero/arm`,
+# `goblin/arm`) play the same clips: the hero sways, waves once a second in, and sways
+# again (`done`); the goblin waves once at half the speed, by its own `Clip`, and holds.
+#
+#   frost run --headless --steps 150 --shot bones2d.png fixtures/bones2d/game.toml
+
+scene = "scene.toml"
+replay = { steps = 150, checksum = "53739a5539fe6251", engine = "0.5.1 r598" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+shots = [
+    { name = "step_1", step = 1 },
+    { name = "step_75", step = 75 },
+]
+
+[clips]
+sway = { keys = [
+    { bone = "arm", field = "Rotation.angle", at = [0, 0.5, 1], to = [-10, 10, -10] },
+    { bone = "forearm", field = "Rotation.angle", at = [0, 1], to = [0, 0] },
+] }
+wave = { loop = false, keys = [
+    { bone = "arm", field = "Rotation.angle", at = [0, 0.25, 1, 1.25], to = [-10, 70, 70, -10] },
+    { bone = "forearm", field = "Rotation.angle", at = [0, 0.25, 0.5, 0.75, 1, 1.25], to = [0, 30, -30, 30, -30, 0] },
+] }
+
+# The hero sways, then waves once, then sways again.
+[acts.hero]
+start = "sway"
+states.sway = { go = [{ to = "wave", when = "Acts.since >= 1" }] }
+states.wave = { go = [{ to = "sway", when = "done" }] }
+
+[input]
+recording = [{ steps = 150 }]
+
+[window]
+size = [160, 96]
+background = 0x1a1e26

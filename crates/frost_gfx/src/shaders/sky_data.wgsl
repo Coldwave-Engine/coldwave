@@ -1,4 +1,4 @@
-// Owns explicit float-atlas lookup and octahedral mapping. Reads sky_data and View.
+// Owns explicit float-atlas lookup and octahedral mapping. Reads frame_floats and View.
 // No hardware filtering, transcendental atmosphere formula, clock or history.
 fn sky_uv(d: vec3<f32>) -> vec2<f32> {
     let sum = max(abs(d.x) + abs(d.y) + abs(d.z), 0.000001);
@@ -13,10 +13,10 @@ fn sky_sample4(rect: vec4<u32>, uv: vec2<f32>) -> vec4<f32> {
     let a = vec2<u32>(floor(p));
     let f = floor((p - vec2<f32>(a)) * 256.0 + 0.5) / 256.0;
     let b = min(a + 1u, rect.zw - 1u);
-    let c00 = textureLoad(sky_data, vec2<i32>(rect.xy + a), 0);
-    let c10 = textureLoad(sky_data, vec2<i32>(rect.xy + vec2<u32>(b.x, a.y)), 0);
-    let c01 = textureLoad(sky_data, vec2<i32>(rect.xy + vec2<u32>(a.x, b.y)), 0);
-    let c11 = textureLoad(sky_data, vec2<i32>(rect.xy + b), 0);
+    let c00 = textureLoad(frame_floats, vec2<i32>(rect.xy + a), 0);
+    let c10 = textureLoad(frame_floats, vec2<i32>(rect.xy + vec2<u32>(b.x, a.y)), 0);
+    let c01 = textureLoad(frame_floats, vec2<i32>(rect.xy + vec2<u32>(a.x, b.y)), 0);
+    let c11 = textureLoad(frame_floats, vec2<i32>(rect.xy + b), 0);
     return (c00 * (1.0 - f.x) + c10 * f.x) * (1.0 - f.y) + (c01 * (1.0 - f.x) + c11 * f.x) * f.y;
 }
 fn sky_sample(rect: vec4<u32>, uv: vec2<f32>) -> vec3<f32> {
@@ -31,7 +31,7 @@ fn sky_view_uv(d:vec3<f32>)->vec2<f32> {
 // A pictured sky is seen from its own finer square, under the atlas from row 192 where
 // the atlas is taller than that (`SkyData::picture_rect`); its light is from the 64.
 fn sky_radiance(dir: vec3<f32>) -> vec3<f32> {
-    let tall = textureDimensions(sky_data).y;
+    let tall = u32(view.atlas.y);
     var seen = vec4<u32>(0u, 0u, 64u, 64u);
     if tall > 192u {
         seen = vec4<u32>(0u, 192u, tall - 192u, tall - 192u);
@@ -46,7 +46,7 @@ fn sky_radiance(dir: vec3<f32>) -> vec3<f32> {
 // night's glow; no cloud, star or disc. What the air between the eye and a surface
 // scatters towards it.
 fn sky_air(dir: vec3<f32>) -> vec3<f32> {
-    let tall = textureDimensions(sky_data).y;
+    let tall = u32(view.atlas.y);
     var seen = vec4<u32>(0u, 0u, 64u, 64u);
     if tall > 192u {
         seen = vec4<u32>(0u, 192u, tall - 192u, tall - 192u);

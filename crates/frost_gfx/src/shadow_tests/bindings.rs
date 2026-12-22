@@ -15,6 +15,7 @@ pub(super) fn mesh() -> MeshDraw {
         dither: 0.,
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
+        solid: false,
     }
 }
 

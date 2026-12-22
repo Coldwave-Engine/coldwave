@@ -198,7 +198,7 @@ fn a_graph_that_cannot_run_is_refused_with_why() {
         refused(vec![], vec![pass("a", effect("sparkle"), FRAME, &[])]),
         GraphError::Effect {
             pass: "a".to_owned(),
-            problem: "runs `sparkle`, which is not an effect: copy, bright, blur, add, panini, aces, ao, ao_blur, resample, glass_down, glass_up"
+            problem: "runs `sparkle`, which is not an effect: copy, bright, blur, add, panini, aces, ao, ao_blur, resample, glass_down, glass_up, taa"
                 .to_owned()
         }
     );

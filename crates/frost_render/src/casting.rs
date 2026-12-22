@@ -236,12 +236,14 @@ impl crate::Renderer {
         let casts = world.column_bool(solid.mesh, "cast").expect(crate::meshes::DECLARED);
         // A view model's things cast none either (`viewmodel.rs`).
         let held = &self.view_model;
-        if casts.iter().all(|cast| *cast) && held.slots.is_empty() {
+        // A scatter's kind that casts none is told by its draws' numbers (`scatter.rs`).
+        let strewn = casting.ids.iter().any(|(_, number)| !crate::scatter::casts(*number));
+        if casts.iter().all(|cast| cast) && held.slots.is_empty() && !strewn {
             return;
         }
         casting.quiet.clear();
         casting.quiet.extend_from_slice(&held.slots);
-        for (entity, _) in world.entities(solid.mesh).zip(casts).filter(|(_, cast)| !**cast) {
+        for (entity, _) in world.entities(solid.mesh).zip(casts).filter(|(_, cast)| !*cast) {
             let slot = entity.index() as usize;
             if casting.quiet.len() <= slot {
                 casting.quiet.resize(slot + 1, false);
@@ -249,8 +251,15 @@ impl crate::Renderer {
             casting.quiet[slot] = true;
         }
         let quiet = &casting.quiet;
-        let passes = |slot: u32| if quiet.get(slot as usize) == Some(&true) { CAMERA } else { u32::MAX };
-        casting.visibility.extend(casting.ids.iter().map(|(slot, _)| passes(*slot)));
+        let passes = |&(slot, number): &(u32, u32)| {
+            let quiet = quiet.get(slot as usize) == Some(&true) || !crate::scatter::casts(number);
+            if quiet {
+                CAMERA
+            } else {
+                u32::MAX
+            }
+        };
+        casting.visibility.extend(casting.ids.iter().map(passes));
     }
 
     /// Lets go of the meshes' balls when the models change.
@@ -361,6 +370,7 @@ mod tests {
             dither: 0.0,
             outline: frost_gfx::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
+            solid: false,
         };
         // A posed one by its model's reach, 2.5 m round 3 m out: every face but -x.
         let unit = |_, posed: bool| Some([0.0, 0.0, 0.0, if posed { 10.0 } else { 1.0 }]);

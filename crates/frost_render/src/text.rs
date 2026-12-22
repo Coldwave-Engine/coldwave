@@ -20,17 +20,18 @@ impl Renderer {
     ) -> Option<(usize, Option<usize>)> {
         let row = world.row(entity, self.text)?;
         let text = &world.column_str(self.text, "text")?[row];
-        let size = world.column_i32(self.text, "size")?[row].max(1) as f32;
+        let size = world.column_i32(self.text, "size")?.at(row).max(1) as f32;
         #[cfg(feature = "fonts")]
         let style = self.font.and_then(|font| {
             self.faces.borrow().find(&world.column_str(font, "style")?[world.row(entity, font)?])
         });
         #[cfg(not(feature = "fonts"))]
         let style = None::<usize>;
-        let width = world.row(entity, self.wrap).and_then(|at| Some(world.column_f32(self.wrap, "w")?[at]));
+        let width =
+            world.row(entity, self.wrap).and_then(|at| Some(world.column_f32(self.wrap, "w")?.at(at)));
         let ellipsis = world
             .row(entity, self.wrap)
-            .is_some_and(|at| world.column_bool(self.wrap, "ellipsis").is_some_and(|values| values[at]));
+            .is_some_and(|at| world.column_bool(self.wrap, "ellipsis").is_some_and(|values| values.at(at)));
         match width.filter(|width| *width > 0.0) {
             None => text.clone_into(out),
             Some(width) => match style {
@@ -84,7 +85,7 @@ impl Renderer {
     pub fn measure(&mut self, world: &World, entity: Entity) -> Option<(f32, f32)> {
         let mut text = std::mem::take(&mut self.broken);
         let told = self.told(world, entity, &mut text);
-        let size = told.and_then(|(row, _)| Some(world.column_i32(self.text, "size")?[row].max(1) as f32));
+        let size = told.and_then(|(row, _)| Some(world.column_i32(self.text, "size")?.at(row).max(1) as f32));
         let extent = told.map(|(_, style)| match style {
             #[cfg(feature = "fonts")]
             Some(style) => {
@@ -122,7 +123,7 @@ impl frost_core::TextMeasure for Metrics {
 pub(crate) struct Texts<'a> {
     pub(crate) world: &'a World,
     /// Every `Transform`'s place, as its parents put it.
-    pub(crate) places: (&'a [f32], &'a [f32]),
+    pub(crate) places: (Coords<'a>, Coords<'a>),
     pub(crate) text: ComponentId,
     pub(crate) transform: ComponentId,
     pub(crate) shadow: ComponentId,
@@ -187,7 +188,7 @@ pub(crate) fn letters(t: Texts<'_>, mut push: impl FnMut(i32, Entity, usize, Qua
         faces.want_none();
         for (entity, style) in t.world.entities(font).zip(styles) {
             let (Some(row), Some(style)) = (t.world.row(entity, t.text), faces.find(style)) else { continue };
-            let pixels = sizes[row].max(1) as f32 * (t.drawn)(entity);
+            let pixels = sizes.at(row).max(1) as f32 * (t.drawn)(entity);
             faces.want(style, (pixels - 1.0 / 64.0).ceil().max(1.0) as u32);
         }
         faces.fit_wanted(t.pictures, t.stale);
@@ -206,9 +207,9 @@ pub(crate) fn letters(t: Texts<'_>, mut push: impl FnMut(i32, Entity, usize, Qua
             "error" => t.error,
             _ => &texts[row],
         };
-        let width = t.world.row(entity, wrap).map(|at| widths[at] / sizes[row].max(1) as f32);
+        let width = t.world.row(entity, wrap).map(|at| widths.at(at) / sizes.at(row).max(1) as f32);
         let width = width.filter(|width| *width > 0.0);
-        let ellipsis = t.world.row(entity, wrap).is_some_and(|at| ellipses[at]);
+        let ellipsis = t.world.row(entity, wrap).is_some_and(|at| ellipses.at(at));
         // In one of the game's styles when the entity has a `Font` that names one.
         #[cfg(feature = "fonts")]
         let styled = styles.and_then(|(font, styles)| Some(&styles[t.world.row(entity, font)?]));
@@ -224,23 +225,28 @@ pub(crate) fn letters(t: Texts<'_>, mut push: impl FnMut(i32, Entity, usize, Qua
             let (faces, pictures) = (&*t.faces.borrow(), &*t.pictures);
             let mut draw = |from: (f32, f32), color: Color, edge: (f32, f32), layer| {
                 let place =
-                    faces::Place { at: from, align: aligns[row], size: sizes[row], color, edge, layer };
+                    faces::Place { at: from, align: aligns.at(row), size: sizes.at(row), color, edge, layer };
                 faces.emit(slot, place, |laid| match laid {
-                    faces::Laid::Glyph(quad) => push(layers[row], entity, at, quad),
+                    faces::Laid::Glyph(quad) => push(layers.at(row), entity, at, quad),
                     faces::Laid::Icon(name, quad) => {
                         let found = (t.named, t.frames, &pictures[..]);
-                        icon(name, quad, found, |quad| push(layers[row], entity, at, quad));
+                        icon(name, quad, found, |quad| push(layers.at(row), entity, at, quad));
                     }
                 });
             };
             if let Some(cast) = t.world.row(entity, t.shadow) {
-                let from = (xs[at] + offsets.0[cast], ys[at] + offsets.1[cast]);
-                draw(from, color(shades[cast]), (0.0, blurs[cast]), faces::Layer::Shadow);
+                let from = (xs.at(at) + offsets.0.at(cast), ys.at(at) + offsets.1.at(cast));
+                draw(from, color(shades.at(cast)), (0.0, blurs.at(cast)), faces::Layer::Shadow);
             }
             if let Some(ring) = t.world.row(entity, t.outline) {
-                draw((xs[at], ys[at]), color(rings.0[ring]), (rings.1[ring], 0.0), faces::Layer::Outline);
+                draw(
+                    (xs.at(at), ys.at(at)),
+                    color(rings.0.at(ring)),
+                    (rings.1.at(ring), 0.0),
+                    faces::Layer::Outline,
+                );
             }
-            draw((xs[at], ys[at]), color(colors[row]), (0.0, 0.0), faces::Layer::Letters);
+            draw((xs.at(at), ys.at(at)), color(colors.at(row)), (0.0, 0.0), faces::Layer::Letters);
             continue;
         }
         laid += 1;
@@ -261,22 +267,22 @@ pub(crate) fn letters(t: Texts<'_>, mut push: impl FnMut(i32, Entity, usize, Qua
         // A shadow is the same text drawn first, so under, moved and in one colour.
         if let Some(cast) = t.world.row(entity, t.shadow) {
             let style = font::Style {
-                at: (xs[at] + offsets.0[cast], ys[at] + offsets.1[cast]),
-                align: aligns[row],
-                size: sizes[row],
-                color: color(shades[cast]),
+                at: (xs.at(at) + offsets.0.at(cast), ys.at(at) + offsets.1.at(cast)),
+                align: aligns.at(row),
+                size: sizes.at(row),
+                color: color(shades.at(cast)),
                 image: FONT,
             };
-            font::layout(text, style, |quad| push(layers[row], entity, at, quad));
+            font::layout(text, style, |quad| push(layers.at(row), entity, at, quad));
         }
         let style = font::Style {
-            at: (xs[at], ys[at]),
-            align: aligns[row],
-            size: sizes[row],
-            color: color(colors[row]),
+            at: (xs.at(at), ys.at(at)),
+            align: aligns.at(row),
+            size: sizes.at(row),
+            color: color(colors.at(row)),
             image: FONT,
         };
-        font::layout(text, style, |quad| push(layers[row], entity, at, quad));
+        font::layout(text, style, |quad| push(layers.at(row), entity, at, quad));
     }
     frost_profile::work("text_laid", laid);
     frost_profile::work("glyph_quads", glyphs);
@@ -307,7 +313,8 @@ fn icon(
     let picture = &pictures[image as usize];
     let asked =
         frames::Asked { src: [0; 4], size: (quad.w, quad.h), borders: [0.0; 4], flip: (false, false) };
-    frames::pieces(&framed, (picture.width as f32, picture.height as f32), asked, |piece| {
+    let spread = picture.spread();
+    frames::pieces(&framed, (spread.0 as f32, spread.1 as f32), asked, |piece| {
         let (x, y) = (quad.x + piece.offset.0, quad.y + piece.offset.1);
         let (w, h, rotation) = match piece.turned {
             false => (piece.size.0, piece.size.1, 0.0),
@@ -315,4 +322,49 @@ fn icon(
         };
         push(Quad { image: Some(image), uv: piece.uv, x, y, w, h, rotation, ..quad });
     });
+}
+
+/// The text styles a game is given, and what they cost to keep.
+impl Renderer {
+    /// Gives the game a text style: a name a `Font` component asks for, what it is made
+    /// of (a size in pixels to the em, 4 to 200, and whether its glyphs are distance
+    /// fields), and one to eight TrueType or OpenType font files.
+    /// Each character is drawn from the first of them that has it. A name that is
+    /// already known gets the new fonts, which is how a changed file is shown.
+    ///
+    /// The files must be the game's own: the library that reads them (stb_truetype)
+    /// trusts what a font file says about itself and must never be given a file from a player or the network.
+    #[cfg(feature = "fonts")]
+    pub fn set_font(&mut self, style: &str, made: TextStyle, files: Vec<Vec<u8>>) -> Result<(), FontError> {
+        self.faces.borrow_mut().set(style, made, files, &mut self.pictures, &mut self.stale)
+    }
+
+    /// Gives back what the renderer can make again, for a system short of memory: the
+    /// glyphs drawn so far and every glyph page but the first (the faces' `forget`).
+    /// The next picture draws what it shows afresh. The answer is the bytes given back.
+    pub fn let_go(&mut self) -> usize {
+        #[cfg(feature = "fonts")]
+        return self.faces.borrow_mut().forget(&mut self.pictures, &mut self.stale, true);
+        #[cfg(not(feature = "fonts"))]
+        0
+    }
+
+    /// The first `Font` of `world` whose `style` is not one the renderer was given: its
+    /// entity and that name. An empty style is the built-in font and is never reported.
+    pub fn missing_font<'a>(&self, world: &'a World) -> Option<(Entity, &'a str)> {
+        let font = self.font?;
+        let styles = world.column_str(font, "style").expect("Renderer::with declared this field");
+        let mut asked = world.entities(font).zip(styles).filter(|(_, style)| !style.is_empty());
+        asked.find(|(_, style)| !self.has_style(style)).map(|(entity, style)| (entity, style.as_str()))
+    }
+
+    fn has_style(&self, style: &str) -> bool {
+        #[cfg(feature = "fonts")]
+        return self.faces.borrow().find(style).is_some();
+        #[cfg(not(feature = "fonts"))]
+        {
+            let _ = style;
+            false
+        }
+    }
 }

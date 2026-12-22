@@ -13,11 +13,15 @@
 //! - **Library.** The library is opened once and never closed, so the function `dlsym`
 //!   finds in it stays where it is for the life of the process. The symbol is turned into
 //!   the one function type `door.c` declares for that name.
-//! - **Memory.** The call hands C one buffer that safe code owns and holds borrowed for
-//!   writing until the call returns, with its true length. No pointer into the world
-//!   crosses. `door.c` keeps nothing past the call (its state is on its own stack), reads
-//!   the eight words at `at` only after checking they are inside `size`, and the game's
-//!   code is compiled with a check against `size` before every load and store
+//! - **Memory.** The call hands C one buffer that safe code owns, with its true length:
+//!   the bytes its owner gives when asked for them (`memory`), while [`Door::call`] holds
+//!   the owner borrowed for writing until the call returns. For a step the owner is the
+//!   world and the buffer its one arena, the columns of numbers among its bytes
+//!   (`frost_core`'s `World::memory_mut`, safe code; `fusion_room.rs`): that buffer's
+//!   address is the one pointer that crosses, and nothing else of the world does.
+//!   `door.c` keeps nothing past the call (its state is on its own stack), reads the
+//!   eight words at `at` only after checking they are inside `size`, and the game's code
+//!   is compiled with a check against `size` before every load and store
 //!   (`WASM_RT_MEMCHECK_BOUNDS_CHECK`), so C reads and writes inside the buffer only.
 //! - **Return.** A trap in the game's code is a `longjmp` inside C to `door.c`'s own
 //!   `setjmp`: it never unwinds through a Rust frame. Calls are counted and stop at a
@@ -27,13 +31,18 @@
 //!   functions of this file the call hands it (`Host`): on this thread, inside the call,
 //!   and never after it (`door.c` keeps the host on its own stack). `context` is then the
 //!   address of a `Lent` on [`Door::call`]'s own stack, alive for the whole call. While
-//!   the callback runs C is waiting in it and touches nothing, so the memory, whose
-//!   address and true length the `Lent` holds, is this side's again: the callback makes
-//!   the one slice over it for as long as it runs, and safe code (`fusion_room.rs`)
-//!   answers with that slice, checking every address the game's code gave against its
-//!   length. The eight words are C's own array, alive for the callback. A panic in the
-//!   answer never unwinds through C: it is caught, the call is refused (which stops the
-//!   step inside C), and it is raised again once the door has returned.
+//!   the callback runs C is waiting in it and touches nothing, so the buffer's owner,
+//!   which the `Lent` holds as [`Door::call`] was lent it, is this side's again: the
+//!   callback hands the owner to safe code for as long as it runs (`fusion_room.rs`),
+//!   which answers with it, reaching the buffer only through the owner and checking
+//!   every address the game's code gave against the buffer's length. Before C goes on,
+//!   the owner is asked for its buffer again, and the process stops unless it is the
+//!   address and the length C was told: C never runs over a buffer that moved or
+//!   shrank (the world, for its part, refuses to move its arena while a step holds it,
+//!   so this is never reached). The eight words are C's own array, alive for the
+//!   callback. A panic in the answer never unwinds through C: it is caught, the call is
+//!   refused (which stops the step inside C), and it is raised again once the door has
+//!   returned.
 //! - **Chunks.** A loop cut into chunks (`fusion/emit/wide/chunks.rs`) calls back the
 //!   third function, `chunks`, inside the call, which runs C's `run(job, k, worker)` once for
 //!   each chunk, on this thread and the program's pool of workers, and returns only once every
@@ -85,7 +94,7 @@ const PER_THREAD: u32 = 32;
 
 /// The module's `env.chunks`, as `door.c` hands it on: `run(job, k)` for each chunk, on
 /// the program's pool of workers and this thread.
-unsafe extern "C" fn chunks(context: *mut c_void, run: Run, job: *mut c_void, count: u32) {
+unsafe extern "C" fn chunks<O>(context: *mut c_void, run: Run, job: *mut c_void, count: u32) {
     // The one number of threads a script's loops run on (`frost_script::script_threads`).
     let threads = ((count / PER_THREAD) as usize).clamp(1, crate::csharp::threads::given());
     if threads == 1 {
@@ -97,7 +106,7 @@ unsafe extern "C" fn chunks(context: *mut c_void, run: Run, job: *mut c_void, co
     }
     // SAFETY: Host. `context` is the `Lent` of the call that is waiting in C right now,
     // which nothing else reaches meanwhile.
-    let lent = unsafe { &mut *context.cast::<Lent>() };
+    let lent = unsafe { &mut *context.cast::<Lent<O>>() };
     // The pool is woken once a call, by its first loop handed over, and held awake until
     // the call returns, so its other loops find the workers looking for work, not parked;
     // a later loop whose rows fill more threads wakes those too.
@@ -112,18 +121,24 @@ unsafe extern "C" fn chunks(context: *mut c_void, run: Run, job: *mut c_void, co
     frost_platform::workers::each(threads, count, Arc::new(each));
 }
 
-/// What the game's code asks of the engine while a step runs: the memory, which is the
-/// answerer's for as long as it answers, and the eight words of the module's
+/// What the game's code asks of the engine while a step runs: the buffer's owner, which
+/// is the answerer's for as long as it answers, and the eight words of the module's
 /// `engine.call` (`fusion/emit/engine.rs`). Its answer is the call's: 0 or more, or below
 /// 0 to refuse, which stops the step.
-pub(crate) type Answerer<'a> = &'a mut dyn FnMut(&mut [u8], [i32; 8]) -> i32;
+pub(crate) type Answerer<'a, O> = &'a mut dyn FnMut(&mut O, [i32; 8]) -> i32;
 
-/// What a call lends its callbacks: the memory handed to C, who answers, and a panic of
+/// The buffer of an owner: the one C is handed, each time it is asked for.
+pub(crate) type Memory<O> = fn(&mut O) -> &mut [u8];
+
+/// What a call lends its callbacks: the owner of the buffer handed to C and how its
+/// buffer is asked for, the address and length C was told, who answers, and a panic of
 /// the answerer's, kept until C has returned.
-struct Lent<'a> {
-    memory: *mut u8,
+struct Lent<'a, O> {
+    owner: *mut O,
+    memory: Memory<O>,
+    base: *mut u8,
     size: usize,
-    answerer: Answerer<'a>,
+    answerer: Answerer<'a, O>,
     panicked: Option<Box<dyn std::any::Any + Send>>,
     /// The pool held awake for the call, and for how many threads, the calling one among
     /// them: from its first loop handed over until it returns.
@@ -131,21 +146,34 @@ struct Lent<'a> {
 }
 
 /// The module's `engine.call`, as `door.c` hands it on.
-unsafe extern "C" fn asked(context: *mut c_void, words: *const i32) -> i32 {
+unsafe extern "C" fn asked<O>(context: *mut c_void, words: *const i32) -> i32 {
     // SAFETY: Host. `context` is the `Lent` of the call that is waiting in C right now,
-    // which nothing else reaches meanwhile; `words` is eight words of C's.
-    let (lent, words) = unsafe { (&mut *context.cast::<Lent>(), *words.cast::<[i32; 8]>()) };
-    // SAFETY: Host. The memory's address and true length, as `Door::call` took them from
-    // the slice it holds borrowed; C waits in this callback and touches none of it.
-    let memory = unsafe { std::slice::from_raw_parts_mut(lent.memory, lent.size) };
+    // which nothing else reaches meanwhile; `words` is eight words of C's; and the owner
+    // is the one `Door::call` holds borrowed for writing, which C, waiting in this
+    // callback, touches nothing of.
+    let (lent, words, owner) = unsafe {
+        let lent = &mut *context.cast::<Lent<O>>();
+        let owner = &mut *lent.owner;
+        (lent, *words.cast::<[i32; 8]>(), owner)
+    };
     let answerer = &mut lent.answerer;
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answerer(memory, words))) {
+    let answer = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| answerer(owner, words))) {
         Ok(answer) => answer,
         Err(panic) => {
             lent.panicked = Some(panic);
             -1
         }
+    };
+    // Memory: C goes on only over the buffer it was told. Safe code that moved it, or
+    // made it shorter, has broken what this file promises C, and nothing may run after.
+    let now = (lent.memory)(owner);
+    if now.as_mut_ptr() != lent.base || now.len() != lent.size {
+        eprintln!(
+            "Fusion's memory moved while a step's code was running over it: this is a fault of the engine's"
+        );
+        std::process::abort();
     }
+    answer
 }
 
 /// The module's `engine.math`: the engine's own maths, the same bits on every machine.
@@ -180,15 +208,26 @@ impl Door {
         Ok(Self(unsafe { std::mem::transmute::<*mut c_void, Call>(found) }))
     }
 
-    /// One call: `memory` is the module's whole memory and `at` where the loan's eight
-    /// words are in it; `answerer` answers what the game's code asks of the engine
-    /// meanwhile. False when the door refused the place (it then touched nothing).
-    pub(crate) fn call(self, memory: &mut [u8], at: u32, answerer: Answerer) -> bool {
-        let (base, size) = (memory.as_mut_ptr(), memory.len());
-        let mut lent = Lent { memory: base, size, answerer, panicked: None, awake: None };
-        let host = Host { asked, maths, context: std::ptr::from_mut(&mut lent).cast(), chunks };
-        // SAFETY: Memory, Return and Host. `memory` is borrowed for writing for the whole
-        // call and its length is the size C is told; `host` and `lent` outlive the call.
+    /// One call: `memory` of `owner` is the module's whole memory and `at` where the
+    /// loan's eight words are in it; `answerer` answers what the game's code asks of the
+    /// engine meanwhile, with the owner. False when the door refused the place (it then
+    /// touched nothing).
+    pub(crate) fn call<O>(self, owner: &mut O, memory: Memory<O>, at: u32, answerer: Answerer<O>) -> bool {
+        let (base, size) = {
+            let memory = memory(owner);
+            (memory.as_mut_ptr(), memory.len())
+        };
+        let owner = std::ptr::from_mut(owner);
+        let mut lent = Lent { owner, memory, base, size, answerer, panicked: None, awake: None };
+        let host = Host {
+            asked: asked::<O>,
+            maths,
+            context: std::ptr::from_mut(&mut lent).cast(),
+            chunks: chunks::<O>,
+        };
+        // SAFETY: Memory, Return and Host. The owner is borrowed for writing for the whole
+        // call, the buffer is its own and its length is the size C is told; `host` and
+        // `lent` outlive the call.
         let answered = unsafe { (self.0)(base, size as u64, at, &host) == 0 };
         if let Some(panic) = lent.panicked.take() {
             std::panic::resume_unwind(panic);

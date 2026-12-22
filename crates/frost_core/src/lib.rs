@@ -10,6 +10,7 @@
 //! [`World::checksum`] covers all of it.
 
 mod acts;
+mod arena;
 mod blame;
 mod blend;
 mod bones;
@@ -25,6 +26,7 @@ mod emitter;
 mod emitter;
 mod error;
 mod event;
+mod feet;
 mod follow;
 mod input;
 mod matrix;
@@ -35,6 +37,8 @@ mod net;
 mod parent;
 mod pose;
 mod queries;
+pub mod reach;
+mod rows;
 mod saves;
 mod schema;
 mod screen;
@@ -45,6 +49,7 @@ mod spin;
 mod stream;
 mod time;
 mod tints;
+pub mod wind;
 mod world;
 
 pub use acts::{act, acts_schema, Acts, Go, Order, State, Test, When, ACTS};
@@ -56,9 +61,12 @@ pub use data::{bits, bits32, numbers_text, text_numbers, Data, DataKey};
 pub use display::{Display, Tiers, FPS_MOST, SCALE_LEAST, TIERS_MOST};
 pub use emitter::{age, emit, BURST, EMITTER, MOST_SPECKS};
 #[cfg(feature = "specks")]
-pub use emitter::{burst_schema, burst_sheet, emitter_schema, specks, Speck, Specks, TRAIL_POINTS};
+pub use emitter::{
+    burst_schema, burst_sheet, emitter_schema, specks, Face, Speck, Specks, FACES, TRAIL_POINTS,
+};
 pub use error::WorldError;
 pub use event::{Event, EventId};
+pub use feet::{feet, foot, foot_schema, FOOT};
 pub use follow::{follow, follow_schema, follow_schema_2d, FOLLOW};
 pub use input::{input_keys, ActionId, InputFrame, InputKey, InputMap, PlayerId};
 pub use matrix::{linear_of, srgb_byte, Mat4};
@@ -75,9 +83,10 @@ pub use queries::{
     ask_focus, Focused, GroundAt, Grounds, Mass, Mass3d, Probe3d, Queries, RayHit, RayHit3d, TextMeasure,
     Wheel3d, FRAME_BACKGROUND, PHYSICS_PAUSED, UI_FOCUS,
 };
+pub use rows::{Rows, RowsMut};
 pub use saves::Saves;
-pub use schema::{Field, FieldType, Range, Role, Schema, Value};
-pub use screen::{screen_project, screen_ray};
+pub use schema::{Field, FieldType, Given, Presets, Range, Role, Schema, Value};
+pub use screen::{screen_project, screen_ray, seen};
 pub use shake::{shake, shake_schema, SHAKE};
 pub use sound::{low_pass, LoopState, SoundRequest, HEARING};
 pub use space::{Space, TRANSFORM_3D};
@@ -89,6 +98,7 @@ pub mod quat {
 }
 pub use time::{FixedTime, Rng};
 pub use tints::{format_tints, parse_tints, TintError, TintKey};
+pub use wind::Wind;
 pub use world::{distrust_versions, ComponentId, Entity, Handle, Moment, Part, Taken, World};
 
 pub use stream::{stream_hold, stream_loaded, stream_row, stream_state, Cell, Stream, StreamStep};

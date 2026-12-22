@@ -51,14 +51,15 @@ backgrounds and sheets were 227 MB on a phone.
    blocks: a quarter of the memory, and usually a smaller download. gltfpack (from
    meshoptimizer) writes them: `gltfpack -i art/hull.glb -o art/hull.packed.glb -cc -tc`,
    then name its output in place of the model (Draco is not read). A picture whose sides are not multiples of 4 is RGBA.
-3. **Cook a 2D game's pictures into blocks.** `[pictures] sprites = "blocks"`: every
-   sprite's and tilemap's picture and every atlas is cooked into a KTX2 file of blocks
-   (`frost run` and the editor draw what ships). Where blocks change a picture visibly
+3. **A 2D game's pictures are cooked into blocks** unless `[pictures] sprites = "plain"`:
+   every sprite's and tilemap's picture of 256 by 256 pixels or more and every atlas
+   (with `sprites = "blocks"`, every picture) is cooked into a KTX2 file of
+   blocks (`frost run` and the editor draw what ships). Where blocks change a picture visibly
    (under 40 dB with `filter = "linear"`, any pixel past 8 levels with "nearest": pixel art)
-   it keeps its pixels, and so does one `plain` names; `ktx2` forces one in. A picture of
-   any size goes in: where a side is no multiple of 4 its last blocks run past it, and a
-   sprite with a `Repeat` that runs past that side is refused (`E0557`: name it in `plain`).
-   The line says how many were kept.
+   it keeps its pixels, and so does one `plain` names, one a lit game draws with its normal
+   map and one a scene's `Repeat` runs past a side of that is no multiple of 4; `ktx2` forces
+   one in (a `Repeat` past such a side of it is refused, `E0557`). The line says how many
+   were kept.
 4. **Check and export.** `frost check --costs` again, then `frost test`: no checksum
    moves, the pictures differ a little by device, as blocks do. `frost export` takes a
    player with the KTX2 reader by itself; for a downloaded `frost` those players are a

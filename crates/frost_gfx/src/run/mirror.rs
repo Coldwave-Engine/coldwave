@@ -158,12 +158,16 @@ pub(crate) trait Part {
 }
 
 /// Whether the target a lit pass reads by `name` is a flat mirror's: then it is not bound
-/// in the view's group but as group 3 of each pipeline that reads it (`stage::Owned`), and
-/// `commands` name it, the device's `target`, first.
-pub(super) fn read(name: &str, target: u32, commands: &mut Vec<Command>) -> bool {
-    if name != crate::mirror::MIRROR {
-        return false;
+/// in the view's group but as group 3 of each pipeline that reads it (`stage::Owned`), with
+/// what `taa` kept when the pass traces reflections in it ([`reflections`]).
+pub(super) fn is_mirror(name: &str) -> bool {
+    name == crate::mirror::MIRROR
+}
+
+/// Names first in `commands` what a lit pass reflects, when it reads either: a flat
+/// mirror's target, and `kept`, the picture `taa` kept, which a graph with `ssr` traces in.
+pub(super) fn reflections(mirror: Option<u32>, kept: Option<u32>, commands: &mut Vec<Command>) {
+    if mirror.is_some() || kept.is_some() {
+        commands.push(Command::Reflections { mirror, kept });
     }
-    commands.push(Command::Mirror(target));
-    true
 }

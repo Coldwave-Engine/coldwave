@@ -35,7 +35,7 @@ pub(crate) use input::input_set;
 pub(crate) use picture::frame_capture;
 #[cfg(feature = "show")]
 pub(crate) use picture::frame_show;
-pub(crate) use render::{render_passes, through};
+pub(crate) use render::{render_passes, render_reflections, through};
 
 #[cfg(feature = "debug")]
 mod debug;
@@ -103,7 +103,47 @@ pub(crate) fn game_info(session: &mut Session, _: &Args) -> Result<Value, Remote
         "cooked": cooked(session),
         "taken_in": taken_in(session),
         "saves": saves_kept(session),
+        "terrains": terrains(session),
+        "acts": acts(session),
     }))
+}
+
+/// The project's acts, each a graph of states, for an editor to draw: `game.info`'s `acts`.
+fn acts(session: &Session) -> Value {
+    let go = |go: &frost_core::Go| {
+        let when: Vec<String> = go.when.iter().map(frost_core::When::text).collect();
+        json!({"to": go.to, "when": when, "fade": go.fade})
+    };
+    let acts = session.game.read_as.iter().flat_map(|project| &project.acting.acts);
+    let acts: Vec<Value> = acts
+        .map(|acts| {
+            let states: Vec<Value> = (acts.states.iter())
+                .map(|state| {
+                    json!({"name": state.name, "clip": state.clip, "speed": state.speed, "send": state.send,
+                           "go": state.go.iter().map(go).collect::<Vec<_>>()})
+                })
+                .collect();
+            json!({"name": acts.name, "start": acts.start, "any": acts.any.iter().map(go).collect::<Vec<_>>(), "states": states})
+        })
+        .collect();
+    Value::Array(acts)
+}
+
+/// The project's terrain sets, for a brush that paints them: `game.info`'s `terrains`.
+fn terrains(session: &Session) -> Value {
+    #[cfg(feature = "terrain")]
+    let sets: Vec<Value> = (session.game.read_as.iter().flat_map(|project| &project.terrains))
+        .map(|spec| {
+            json!({"name": spec.name, "image": spec.image, "match": spec.set.matching().word(),
+                   "terrains": spec.set.terrains().collect::<String>()})
+        })
+        .collect();
+    #[cfg(not(feature = "terrain"))]
+    let sets: Vec<Value> = {
+        let _ = session; // a program without terrains reads none
+        Vec::new()
+    };
+    Value::Array(sets)
 }
 
 /// Where an exported game keeps its saves on a phone and whether a phone backs them up:

@@ -166,3 +166,29 @@ fn spawning_and_despawning_are_writes_and_game_info_says_how_the_window_is_drawn
         "what a project that says nothing gets"
     );
 }
+
+/// A preset is written first, whatever order a client gives it in, so what is given beside
+/// it changes it: by `world.spawn` and by `world.insert`, as in a scene.
+#[test]
+fn a_preset_given_by_a_client_is_changed_by_what_is_given_beside_it() {
+    // A game whose texts name `Emitter` has it.
+    let scene = "[ant]\nTransform = { x = 10 }\n\n[fire]\nTransform = {}\nEmitter = { rate = 0 }\n";
+    let files = vec![
+        ("game.toml".to_owned(), b"scene = \"scene.toml\"\n".to_vec()),
+        ("scene.toml".to_owned(), scene.as_bytes().to_vec()),
+    ];
+    let session = Session::from_files(Path::new("game.toml"), files).unwrap();
+    let mut server = Server::new(session, Dialect::Protocol, Trust::Write);
+    let given = json!({"glow": 0.2, "preset": "fire"});
+    let made = call(&mut server, "world.spawn", json!({"name": "torch", "components": {"Emitter": given}}));
+    assert!(made.get("error").is_none(), "{made}");
+    let put =
+        call(&mut server, "world.insert", json!({"entity": "ant", "component": "Emitter", "fields": given}));
+    assert!(put.get("error").is_none(), "{put}");
+    for name in ["torch", "ant"] {
+        let emitter =
+            &call(&mut server, "world.get", json!({"entity": name}))["result"]["components"]["Emitter"];
+        assert_eq!(emitter["glow"], json!(0.2), "{name}: given beside the preset");
+        assert_eq!(emitter["frame"], json!("flame"), "{name}: the rest from the preset");
+    }
+}

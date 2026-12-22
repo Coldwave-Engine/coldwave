@@ -35,7 +35,8 @@
 THE RULES. Every changed file is one kind, by its path (`kind_of`), first match:
 
   gate     Cargo.toml, Cargo.lock, the toolchain, .cargo, .config, .githooks, the
-           gate's own programs (scripts/verify, scripts/affected, scripts/test-list),
+           gate's own programs (scripts/verify, scripts/affected, scripts/test-list,
+           scripts/gate_aids.py),
            budgets.toml, deny.toml, rustfmt.toml, git's own files: EVERYTHING runs.
   test     crates/P/tests/...: the test binary that owns it (tests/B.rs and tests/B/),
            or every integration test of P for a file they share; and whoever names it.
@@ -133,7 +134,7 @@ GATE_FILES = {
 GATE_FOLDERS = (".cargo/", ".config/", ".githooks/")
 # The gate's own programs: what runs, and how what runs is chosen. A change to one of them
 # runs everything; every other file in scripts/ is a `file`, reached by whoever names it.
-GATE_SCRIPTS = ("scripts/verify", "scripts/affected", "scripts/test-list")
+GATE_SCRIPTS = ("scripts/verify", "scripts/affected", "scripts/test-list", "scripts/gate_aids.py")
 AREAS = ("fixtures", "demos", "stress")
 FILE_FOLDERS = ("docs/", "tools/", "benches/", ".github/", "scripts/")
 # Folders whose names, written alone in quotes, are a path to them. `scripts` and
@@ -211,6 +212,10 @@ TEXTS = (
 # What `scripts/verify land` must run (where the machine has the tools) and never runs.
 LAND_RUNS = ("fmt", "lengths", "layers", "banned", "selection", "clippy", "docs", "reference", "limits", "texts", "headless", "player")
 LAND_NEVER = ("port", "agentbench", "tests", "doctests", "same-tests", "csharp", "exported", "games", "perf", "perf-times", "csharp-dap", "web", "budgets", "site")
+# What `scripts/verify preflight` must run, and what of `land` it leaves to the push: a check of
+# `land`'s each, so the push does not run again what the preflight passed.
+PREFLIGHT_RUNS = ("fmt", "lengths", "layers", "banned", "public", "clippy", "docs", "limits", "headless", "player")
+PREFLIGHT_NEVER = LAND_NEVER + ("reference", "texts")
 # The nextest groups whose tests export a player or drive a phone: minutes each. The
 # quick loop (`scripts/verify changed`) leaves them to the push and says so.
 SLOW_GROUPS = ("web-players", "desktop-players", "phones")
@@ -822,7 +827,7 @@ def check():
         elif said.returncode != 0 or not lines:
             bad.append("FROST_GATE_LIST=1 scripts/verify %s listed nothing: %s" % (" ".join(words), said.stderr.strip()[-300:]))
         return lines
-    land, listed = would("land"), would("full")
+    land, listed, preflight = would("land"), would("full"), would("preflight")
     gate = set(listed)
     # `scripts/verify stage NAME` runs the one check of the gate by that name, with the
     # gate's own command (its first and its last here), and refuses a name it has not.
@@ -842,6 +847,16 @@ def check():
     for name in LAND_NEVER:
         if name in land_names:
             bad.append("scripts/verify land runs %s, a test suite or a stage that needs one" % name)
+    preflight_names = {line[len("would run "):].split(":", 1)[0] for line in preflight}
+    for line in preflight:
+        if line not in land:
+            bad.append("scripts/verify preflight runs what land does not: %s" % line[:160])
+    for name in PREFLIGHT_RUNS:
+        if preflight and name not in preflight_names:
+            bad.append("scripts/verify preflight does not run %s" % name)
+    for name in PREFLIGHT_NEVER:
+        if name in preflight_names:
+            bad.append("scripts/verify preflight runs %s, which it leaves to land and the push" % name)
     slow = slow_groups()
     for binary in re.findall(r"binary\(=([a-z0-9_]+)\)", slow):
         if binary not in graph.tests["frost_cli"]:
@@ -943,7 +958,11 @@ def check():
     bad.extend(prove_the_record_file())
     bad.extend(prove_one_key())
     bad.extend(prove_skips())
+    bad.extend(prove_outside())
     bad.extend(prove_took())
+    import gate_aids
+
+    bad.extend(gate_aids.prove())
 
     if bad:
         print("\n".join(bad))
@@ -954,7 +973,8 @@ def check():
         "%d paths named in the crates' code and %d test files each select whoever names them (%.1f s)"
         % (len(files), len(graph.packages), len(held), proved_tests, time.time() - started)
     )
-    print("scripts/verify land runs %d checks, each one the gate runs with the same command, and no test suite" % len(land))
+    print("scripts/verify land runs %d checks, each one the gate runs with the same command, and no test suite;"
+          " preflight %d of them" % (len(land), len(preflight)))
     print(
         "a test binary's result is used again on its inputs and on no others: kept after a change to a crate it is not "
         "built from, and not after one to a crate it is, to a crate's manifest, to Cargo.lock or to the environment"
@@ -1079,7 +1099,55 @@ def tools_said():
             said.append((name, "%s none" % name))
     chrome = "/Applications/Google Chrome.app/Contents/Info.plist"
     said.append(("chrome", "chrome %d" % int(os.stat(chrome).st_mtime) if os.path.exists(chrome) else "no chrome"))
+    said.extend(outside_the_tree())
     return tuple(said)
+
+
+def file_said(path):
+    """A file outside the tree by its bytes' hash, or that there is none."""
+    try:
+        with open(path, "rb") as file:
+            return "%s %s" % (path, hashlib.sha256(file.read()).hexdigest()[:16])
+    except OSError:
+        return "%s none" % path
+
+
+def outside_the_tree():
+    """What a build reads from outside the tree and no variable names: cargo's configuration in
+    the folders above the checkout and in CARGO_HOME (its flags and its linkers; the variables
+    CARGO_* and RUSTFLAGS are already in `environment`), the iPhone SDK
+    Xcode gives, the Android NDKs the `android` stage picks the newest of, and the Emscripten
+    SDK's version. Each a line, so a line of the record that does not serve says which."""
+    above = [os.path.join(folder, ".cargo", name) for folder in parents(os.path.dirname(ROOT)) for name in ("config", "config.toml")]
+    home = os.environ.get("CARGO_HOME") or os.path.expanduser("~/.cargo")
+    # Only those that exist: the folders above two worktrees differ, and an absent file is no input.
+    cargo = [file_said(path) for path in above + [os.path.join(home, "config"), os.path.join(home, "config.toml")] if os.path.isfile(path)]
+    try:
+        ios = subprocess.run(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], capture_output=True, text=True).stdout.strip()
+        ios += " " + subprocess.run(["xcrun", "--sdk", "iphoneos", "--show-sdk-build-version"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        ios = "none"
+    sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or os.path.expanduser("~/Library/Android/sdk")
+    try:
+        ndks = " ".join(sorted(os.listdir(os.path.join(sdk, "ndk"))))
+    except OSError:
+        ndks = "none"
+    import shutil
+
+    emcc = shutil.which("emcc")
+    version = os.path.join(os.path.dirname(os.path.realpath(emcc)), "emscripten-version.txt") if emcc else None
+    return [("cargo config", " ".join(cargo)), ("ios sdk", ios), ("android ndk", ndks),
+            ("emscripten", file_said(version) if version else "no emcc")]
+
+
+def parents(folder):
+    """The folder and each one above it."""
+    while True:
+        yield folder
+        up = os.path.dirname(folder)
+        if up == folder:
+            return
+        folder = up
 
 
 def tools():
@@ -1412,6 +1480,33 @@ def prove_one_key():
         finally:
             for name, value in saved.items():
                 put(name, value)
+    return said
+
+
+def prove_outside():
+    """The proof that what a build reads from outside the tree is in the key: cargo's own
+    configuration of CARGO_HOME, written or changed, is another line of `outside_the_tree`, which
+    `tools_said` holds (clippy's flags can live there)."""
+    import tempfile
+
+    said, was = [], os.environ.get("CARGO_HOME")
+    with tempfile.TemporaryDirectory() as folder:
+        os.environ["CARGO_HOME"] = folder
+        try:
+            seen = [dict(outside_the_tree())["cargo config"]]
+            for flags in ('[build]\nrustflags = ["-Dwarnings"]\n', '[build]\nrustflags = ["-Awarnings"]\n'):
+                with open(os.path.join(folder, "config.toml"), "w", encoding="utf-8") as file:
+                    file.write(flags)
+                seen.append(dict(outside_the_tree())["cargo config"])
+        finally:
+            if was is None:
+                os.environ.pop("CARGO_HOME", None)
+            else:
+                os.environ["CARGO_HOME"] = was
+    if len(set(seen)) != 3:
+        said.append("outside the tree: cargo's configuration in CARGO_HOME is not in the key: %s" % seen)
+    if not {"cargo config", "ios sdk", "android ndk", "emscripten"} <= {name for name, _ in tools_said()}:
+        said.append("outside the tree: tools_said lacks what outside_the_tree names")
     return said
 
 

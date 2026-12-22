@@ -3,8 +3,8 @@
 //! with it; the variants are made only for a game that can draw what needs them, so a
 //! game without keeps the pipelines, and the compiled code, it had: a masked part
 //! (`masks.rs`), a posed thing (`skin.rs`), a thing through a screen door (a level of
-//! detail, a far cut), a see-through thing (`over.rs`), a physical sky (`physical.rs`) and
-//! an outline (`outlines.rs`).
+//! detail, a far cut), a see-through thing (`over.rs`), a physical sky (`physical.rs`), an
+//! outline (`outlines.rs`), a painted ground and its grass (`painted.rs`).
 //!
 //! Whoever loads the game says which it can draw ([`crate::Gfx::warm`]), and a mesh put on
 //! the device adds what its paint needs. The list is kept: each frame makes, of the
@@ -30,6 +30,10 @@ pub struct Warm {
     pub sky: bool,
     /// An outline.
     pub outline: bool,
+    /// A painted ground (`frost_assets::ground::painted`).
+    pub painted: bool,
+    /// Grass on a painted ground (`shaders/grass.wgsl`).
+    pub grass: bool,
     /// More point and spot lights than the strongest at once (`many.rs`): only in a program
     /// that draws 3D.
     #[cfg(feature = "3d")]
@@ -52,6 +56,8 @@ impl Warm {
             over: self.over | other.over,
             sky: self.sky | other.sky,
             outline: self.outline | other.outline,
+            painted: self.painted | other.painted,
+            grass: self.grass | other.grass,
             #[cfg(feature = "3d")]
             many: self.many | other.many,
             #[cfg(feature = "3d")]
@@ -113,6 +119,8 @@ impl Runner {
             over: any.over || (!made.over && meshes.iter().any(D::blends)),
             sky: physical,
             outline: any.outline,
+            painted: any.painted,
+            grass: any.grass,
             #[cfg(feature = "3d")]
             many,
             #[cfg(feature = "3d")]
@@ -143,6 +151,10 @@ impl Runner {
         let lit = (&self.skinned, &self.physical);
         self.over.ready(device, wanted.over, lit, materials, effects);
         self.outlines.ready(device, wanted.outline, lit, materials, effects);
+        let mut painted = std::mem::take(&mut self.skinned.painted);
+        let lit = (&self.skinned, &self.physical);
+        painted.ready(device, (wanted.painted, wanted.grass), lit, (materials, effects));
+        self.skinned.painted = painted;
         #[cfg(feature = "3d")]
         let made = (&self.skinned, &self.physical, &self.over);
         #[cfg(feature = "3d")]

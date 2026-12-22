@@ -5,9 +5,10 @@
 //
 // run for every pixel of the target its pass writes: `at` is the pixel's centre and `size`
 // the target's, in pixels, and `threshold` and `strength` are the pass's numbers (its own,
-// or this frame's from a `Pass` part). It reads the targets the pass reads through the
-// functions below, and gives the pixel's colour, in linear light. There is no clock: an
-// effect that moves is moved by the numbers a script writes each frame.
+// or this frame's from a `Pass` part), and `numbers()` the eight more a `Pass` gives it
+// (`p0..p7`, 0 without one). It reads the targets the pass reads through the functions
+// below, and gives the pixel's colour, in linear light. There is no clock: an effect that
+// moves is moved by the numbers a script writes each frame.
 //
 // `one(px)` and `two(px)` are whole pixels of the first and second target read (a pass that
 // reads one target has it as both), the same arithmetic on the same bytes on every backend;
@@ -30,12 +31,20 @@ struct Pass {
     // of half its fields of view), how much `panini` scales in to fill the frame, and half
     // the frame up at one unit ahead again, right whichever way the camera is turned.
     lens: vec4<f32>,
+    // A `Pass`'s `p0..p7`.
+    more: array<vec4<f32>, 2>,
+    // For `taa` (`steady.rs`), zeros for any other: a pixel's place now and its distance to
+    // clip space the frame before; whether the lens has perspective and the frames kept.
+    reproject: mat4x4<f32>,
+    steady: vec4<f32>,
 }
 
 @group(0) @binding(0) var first_read: texture_2d<f32>;
 @group(0) @binding(1) var second_read: texture_2d<f32>;
 @group(0) @binding(2) var smooth_read: sampler;
 @group(0) @binding(3) var<uniform> written: Pass;
+// What `taa` kept the frame before (`steady.rs`); for any other effect the first target again.
+@group(0) @binding(4) var third_read: texture_2d<f32>;
 
 // The size of the first and second target read, in pixels.
 fn one_size() -> vec2<i32> {
@@ -72,6 +81,17 @@ fn one_soft(uv: vec2<f32>) -> vec4<f32> {
 
 fn two_soft(uv: vec2<f32>) -> vec4<f32> {
     return textureSampleLevel(second_read, smooth_read, uv, 0.0);
+}
+
+// The third target read at `uv`, between its pixels, smoothly: what `taa` kept.
+fn three_soft(uv: vec2<f32>) -> vec4<f32> {
+    return textureSampleLevel(third_read, smooth_read, uv, 0.0);
+}
+
+// The eight numbers a `Pass` gives the pass beside its threshold and strength: `p0` to `p3`,
+// then `p4` to `p7`; 0 without one.
+fn numbers() -> array<vec4<f32>, 2> {
+    return written.more;
 }
 
 // What the 3D camera saw (see `Pass.lens`); with no 3D camera, 1 across and up.

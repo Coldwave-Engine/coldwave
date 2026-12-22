@@ -1,0 +1,31 @@
+# The meadow fixture: a painted ground (art/hills.ground.toml, `frost_assets::ground::painted`)
+# in five layers: grass, moss up the hillsides, a dirt path painted by a mask, rock on the
+# steep sides read from three sides with its own normal and surface, snow on the peak;
+# their edges blended by the pictures' heights and the colour varied over tens of metres.
+# Seen from the valley under an afternoon sky. A script reads `ground.at`'s weights of the
+# five layers at three places, which its recorded run holds.
+#
+#   frost run --headless --steps 60 --shot meadow.png fixtures/meadow/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["look.luau"]
+shots = [{ name = "meadow", step = 60 }]
+replay = { steps = 60, checksum = "ddd6e3e7ee8b620c", engine = "0.5.1 r587" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [60, 4800],
+]
+
+[window]
+size = [640, 360]
+background = 0x000000
+
+[components]
+# What look.luau reads under three places: on the path, the peak's steep side and its
+# snowy top. Each is the weights of grass, moss, dirt, rock and snow, as hundredths.
+Weights = { path = "", side = "", top = "" }

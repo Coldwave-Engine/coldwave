@@ -220,6 +220,15 @@ fn a_baked_pixel_is_the_device_s_within_the_lit_bound() {
     );
 }
 
+/// The same with visibility (`visibility = true`): each of the eight probes round a point
+/// weighed by what it sees, read texel by texel on the device as on the twin.
+#[test]
+fn a_baked_pixel_weighed_by_what_its_probes_see_is_the_device_s_within_the_lit_bound() {
+    let baked = "\n[render]\nbaked = { spacing = 1, rays = 64, bounces = 2, visibility = true }\n";
+    let Some(found) = grid_with(SCENE, baked) else { return };
+    assert!(found.kinds.contains("baked"), "{:?}", found.kinds);
+}
+
 /// The same under a Sky whose haze fades the scene into its horizon from 4 to 11 away: the
 /// sky's sun and light in place of the sun Light's, and every pixel faded as the device fades it.
 #[test]
@@ -396,5 +405,19 @@ fn physical_sky_terms_and_aerial_perspective_follow_the_device() {
         }
         assert_eq!(found.kinds.contains("moonlight"), moon_up, "moonlight at {time}");
         assert!(found.clouds);
+    }
+}
+
+/// A Sky's ground fog, thick on the floor and thin a crate's height up, met past the haze's
+/// start: the twin's pixel is the device's within the lit bound, under the painted sky and
+/// the physical one, and the pixels in it say how much of the fog they are behind.
+#[test]
+fn a_pixel_in_a_sky_s_ground_fog_is_the_device_s_within_the_lit_bound() {
+    for sky in ["time = 15, turn = 180", "model = \"physical\", look = \"desert\", time = 15"] {
+        let scene = format!("{SCENE}\n[sky]\nSky = {{ {sky}, haze = 3, fog = 0.5, fog_height = 1.2 }}\n");
+        let Some(found) = grid(&scene) else { return };
+        assert!(found.off.is_empty(), "{sky}: {:?}", found.off);
+        let said = if sky.contains("physical") { "aerial" } else { "ground_fog" };
+        assert!(found.kinds.contains(said), "{sky}: {:?}", found.kinds);
     }
 }

@@ -85,10 +85,61 @@ Being built now, and not in `frost` yet:
   most light first; more are left out, fading as they near the best left out. Only the 16
   strongest cast shadows; a light cannot yet be baked only.
 - At most two points and one spot, besides the spot with its own map, cast shadows.
+- On WebGL2 a lit pipeline binds at most sixteen pictures; with baked light the engine's
+  own and a material's two (or a flat mirror's) take all sixteen, so screen-space
+  reflections do not reach a material with pictures of its own yet
+  (`crates/frost_gfx/src/gfx/slots.rs`). Reflection probes live in the baked grid's own
+  texture and need no slot.
+- Screen-space reflections (`[render] ssr`, beside `taa`): a smooth surface reflects what
+  the picture `taa` kept shows along its reflection, in place of the sky's, softer as it is
+  rougher, none past roughness 0.6. What is off screen or hidden is read from the
+  [reflection probes](guides/3d-rendering.md#reflection-probes) where the game bakes them,
+  else the sky stays there. On the wet street (`stress/street/ssr.toml`,
+  4 samples, so no depth fill) it adds about 0.75 ms to the lit pass at 1920 by 1080 (frame
+  6.3 to 7.0 ms on the card's timers, M4 Max, release build, a busy machine; medians of
+  five pairs) and about 1.9 ms at 3840 by 2160 (24.3 to 26.4). A material with pictures of
+  its own traces none, so the river showcase, whose every mesh is such a material, is
+  unchanged.
+- Temporal anti-aliasing (`[render] taa`) steadies small lights and thin lines. It cuts
+  the flicker of a moving camera by a fifth to nine tenths, not all of it: the share of
+  pixels that blink (`scripts/blink`) falls from 1.0% to 0.76% on `stress/street/taa.toml`,
+  and in four showcase flights from 3.1% to 1.9% (Otheryn), 2.7% to 0.8% (the river),
+  0.10% to 0.01% (Vaura) and 4.7% to 3.7% (Sennarow). The films' eight pictures a frame,
+  with their motion blur, blink 1.9%, 0.7%, 0.03% and 2.2% over the same flights: TAA
+  matches them on three and falls short on Sennarow, where what blinks is the near rock
+  face sweeping past, which the films' motion blur smooths. Where mist or falling water
+  covers a pixel it takes more of the new frame, which brings it nearer the film there
+  (the river's waterfall 5.8 to 5.3 levels apart) for a little more blink (0.72% to
+  0.76%). What it costs, by the card's own timers on
+  an M4 Max in a release build (20 Dec 2026, a busy machine): `taa` itself 0.5 to 0.6 ms at
+  1920 by 1080 and 2.0 to 2.4 ms at 3840 by 2160. Where the game has `ao` it shares its
+  distance pass, and that is all (the river, the street: under 0.6 ms at 1080p). Where it
+  has none, its own distance pass (3.2 ms in Otheryn at 1080p) fills the meshes' depth,
+  so what it hides is never lit: Otheryn's lit pass falls from 12.1 to 8.2 ms, and the
+  frame with TAA takes no longer than without (12.3 against 13.1 ms; 4K 25.9 against 24.8). It follows the
+  camera and what a material's `vertex` moves by the clock (each surface's motion, drawn
+  with its distance), and a first-person view model as it moves with the eye (drawn in
+  the distance pass too: 0.1 ms more there at 1080p in `fixtures/viewmodel`); a thing a
+  script moves, or a walker's joints, is held to the colours round it, and a see-through
+  part is followed as what is behind it. It softens a moving picture a little (the history is read through a
+  Catmull-Rom curve); a sharpen after it was tried and measured to bring the flicker back
+  (Sennarow 3.7% to 4.8%), so there is none. WebGPU in a browser and WebGL2 draw it as natively (a web test
+  holds both to the native picture); no phone has drawn it yet.
 - Light that bounces is [baked before play](guides/3d-rendering.md#baked-light), from what
-  stands still; none is worked out while playing. No reflection probes and no screen-space
-  reflections: metal mirrors the sky, and one flat floor can mirror what stands on it.
-- No water, no vegetation or scatter system, no decals. Text in the built-in font has no outline or soft shadow:
+  stands still, and with `live` [kept up while playing](guides/3d-rendering.md#live-light):
+  a few probes a step traced again on the processor, so a lamp moved or a door opened
+  changes the room over a few rounds; the same frames on every backend, WebGL2 included.
+  On `fixtures/relight` at 1920 by 1080 on an M4 Max (release build, a machine at a load
+  of about 60): the bake's probes and reflection probes cost the card about 0.3 to 0.6 ms
+  a frame together; live light about 1.5 to 3 ms of the processor a frame. Not measured
+  on a quiet machine, a phone or in a browser; no tracer on the card yet, so a large grid
+  follows a change slowly. Box-projected [reflection
+  probes](guides/3d-rendering.md#reflection-probes) give metal and smooth floors what the
+  screen does not show; one flat floor can mirror what stands on it.
+- No water and no decals. A scatter (`Scatter`) places rocks, bushes and trees over a ground at
+  cook, and grass (`Grass`) grows on a painted ground near the camera, both moved by one
+  `Wind`; grass casts no shadow, a swaying place leans rather than bends, and a scatter's
+  places are never colliders. Text in the built-in font has no outline or soft shadow:
   a font style kept as distance fields has both.
 - Of glTF, these are not read: a third UV set and colour sets, morph targets, lines and
   points, eight joints a corner, material extensions but emissive strength, lights and

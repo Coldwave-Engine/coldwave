@@ -126,6 +126,7 @@ explicit line with `...`, shortened further if even the dots cannot fit.
 | `Anchor` | `stretch_x` | true or false | false | True: from the left edge of what it is in to the right, less `dx` at each end |
 | `Anchor` | `stretch_y` | true or false | false | The same from bottom to top, less `dy` at each end |
 | `Anchor` | `bleed` | true or false | false | A node in nothing is placed by the whole frame, under a phone's notch and home bar: a backdrop's. Left false, by the frame's safe part (`frame.safe()`), so a HUD keeps clear of them |
+| `Anchor` | `to` | text | `""` | A thing of the world, by name: the node is placed on the point where the camera shows it, in place of what it is in, and hidden while it is not seen |
 | `Stack` | `dir` | text | `"down"` | Which way its nodes follow one another: `"down"`, `"up"`, `"right"` or `"left"` |
 | `Stack` | `gap` | number | 0 | The space between one and the next |
 | `Stack` | `pad` | number | 0 | The space kept clear inside its edges |
@@ -191,6 +192,14 @@ explicit line with `...`, shortened further if even the dots cannot fit.
   where its `Anchor` says; else where its `Transform` is. A node in nothing is anchored
   to the frame: `Anchor = { x = 1, y = 1, dx = -8, dy = -8 }` is eight units in from
   the top right corner.
+
+- **On a thing of the world.** `Anchor = { to = "hero", y = 0, dy = 6 }` keeps a node's
+  bottom edge six units above where the hero is drawn, wherever the hero and the camera
+  go: a name, a health bar, a prompt over a door. It is placed each step on the point the
+  camera shows the thing at (`x` and `y` say which point of the node, `dx` and `dy` how
+  far from it), drawn on top of the world, and hidden while the thing is not seen (behind
+  a 3D camera, or gone). The node is `Screen` like any other; what it holds is placed in
+  it as ever.
 
 - **Stretching.** `Anchor = { stretch_x = true, dx = 8 }` makes a node as wide as what
   it is in, less eight units at each side; with `stretch_y` too it fills the box: a

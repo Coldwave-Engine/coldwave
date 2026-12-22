@@ -25,7 +25,7 @@ Every Coldwave name below is in `frost reference` (check one with `frost referen
 | `sprite.play_flipbook("#sprite", "run")` | `set(e, "Sprite", "image", ...)` or `src_x` frames in `step` |
 | `label.set_text("#label", s)` | `set(e, "Text", "text", s)` |
 | `sound.play("#sfx")` | `sound.play("sounds/hit.wav")` (the path the converter listed in `sounds`) |
-| `particlefx.play("#fx")` | `emit(e, count)` (`frost reference animation`) |
+| `particlefx.play("#fx")` | `emit(e, count)` (`frost reference particles`) |
 | `msg.post("#proxy", "load")` collection proxy | `scene.load("level2.toml")` |
 | `timer.delay(1, false, fn)` | a countdown in `state` |
 | `math.random`, `math.randomseed` | `math.random` (seeded by the project's `seed`; do not reseed) |

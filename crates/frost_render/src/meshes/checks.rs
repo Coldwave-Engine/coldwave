@@ -27,9 +27,10 @@ impl crate::Renderer {
     }
 
     /// Why the world's materials cannot be drawn: a thing that names a material the
-    /// graph has not, or two things that give one material its numbers. In a 3D game.
+    /// graph has not, or two things that give one material its numbers; in a 2D game, a
+    /// thing drawn with a material the graph has not (`sprites.rs`).
     pub fn check_materials(&self, world: &World) -> Result<(), String> {
-        let Some(solid) = &self.solid else { return Ok(()) };
+        let Some(solid) = &self.solid else { return crate::sprites::Sprites::check(world, &self.materials) };
         let name =
             |entity| world.name_of(entity).map_or_else(|| format!("thing {}", entity.index()), str::to_owned);
         let unknown = |of: &str| !of.is_empty() && !self.materials.iter().any(|known| known == of);

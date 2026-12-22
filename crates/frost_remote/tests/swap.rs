@@ -132,6 +132,33 @@ fn a_saved_material_is_drawn_from_the_next_frame_and_a_broken_one_leaves_the_las
 }
 
 #[test]
+fn a_saved_sprite_material_is_drawn_from_the_next_frame_and_a_broken_one_leaves_the_last_good() {
+    let test = "sprite_material";
+    let (folder, mut server) = served("dissolve", test);
+    // At step 30 the outline is lit (`clock()` is half a second).
+    result(&mut server, "game.step", json!({"steps": 30}));
+    let before = stands(&mut server);
+    let first = picture(&mut server, test);
+    let outline = folder.join("outline.wgsl");
+    edit(&outline, "p[0].xyz, 1.0", "p[0].zyx, 1.0");
+    let taken = last_taken(&mut server);
+    assert_eq!((taken["file"].as_str(), taken["what"].as_str()), (Some("outline.wgsl"), Some("swapped")));
+    assert_eq!(stands(&mut server), before, "the game goes on where it was, its world untouched");
+    let swapped = picture(&mut server, test);
+    if first.is_some() {
+        assert_ne!(first, swapped, "the new material is drawn");
+    }
+    edit(&outline, "let lit", "let lit = ;\n    let lt");
+    let taken = last_taken(&mut server);
+    assert_eq!(taken["what"], "refused");
+    let error = taken["error"].as_str().unwrap();
+    assert!(error.contains("material `outline`: outline.wgsl line 5: expected expression"), "{error}");
+    assert_eq!(picture(&mut server, test), swapped, "the last good shader is drawn");
+    assert_eq!(stands(&mut server), before);
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn a_saved_effect_and_frame_graph_are_taken_in_place() {
     let test = "effect";
     let (folder, mut server) = served("scan", test);

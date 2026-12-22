@@ -84,11 +84,12 @@ pub(crate) struct Wgpu {
     modules: modules::Modules,
     patch: Option<patch::Patch>,
     culler: Option<cull::Culler>,
-    /// The physical sky's texture, when a frame had one (`sky_upload.rs`).
-    pub(crate) sky: Option<crate::sky_upload::Sky>,
     /// The baked light's texture and the bytes it holds, when a frame had it.
     #[cfg(feature = "baked")]
     pub(crate) baked: Option<(std::sync::Arc<Vec<u8>>, wgpu::Texture)>,
+    /// Live light on the card, once a frame had it (`gfx/relight.rs`).
+    #[cfg(feature = "baked")]
+    pub(crate) relighter: Option<relight::Relighter>,
     /// Read-back buffers a finished [`Reading`] handed back, for the next to use: a client
     /// that captures every frame does not have the device make one each time.
     spare: Spare,
@@ -217,6 +218,23 @@ impl Gfx {
     pub fn settle(&self) {
         self.wgpu.queue.submit([]);
         let _ = self.wgpu.device.poll(wgpu::PollType::wait_indefinitely());
+    }
+
+    /// Waits as [`Gfx::settle`] does, before the last frame is drawn again as it was (a
+    /// film's, [`Gfx::drew_anew`]): what it kept for the next, `taa`'s, is not counted twice.
+    pub fn draw_again(&mut self) {
+        self.settle();
+        self.runner.again();
+    }
+
+    /// Waits as [`Gfx::settle`] does and begins a still: the next frame keeps nothing of
+    /// the frames drawn before (`taa`'s picture and where it stands aside, which `ssr` is
+    /// traced in), so it is the world's picture alone, the same whatever was drawn before:
+    /// what a picture read back is. With `taa` it is the frame `taa` starts from, in the
+    /// first of its places.
+    pub fn still(&mut self) {
+        self.settle();
+        self.runner.still();
     }
 
     /// Whether the last frame [`Gfx::render`] drew had a draw that was the device's first of
@@ -560,24 +578,7 @@ impl Wgpu {
         let uniform_layout = lit::uniform_layout(&device, uniform_layout);
         let image_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("frost image"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
+            entries: &image_entries(),
         });
         let white = shelves::plain(
             &device,
@@ -633,6 +634,7 @@ impl Wgpu {
                     },
                     count: None,
                 },
+                read(4),
             ],
         });
         let effect_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -654,9 +656,10 @@ impl Wgpu {
             modules: modules::Modules::default(),
             patch: None,
             culler: None,
-            sky: None,
             #[cfg(feature = "baked")]
             baked: None,
+            #[cfg(feature = "baked")]
+            relighter: None,
             spare: Spare::default(),
             prepass: prepass::Prepass::default(),
             indirect: indirect::Arena::new(
@@ -711,6 +714,19 @@ impl Wgpu {
         self.module("frost effect", wgsl)
             .map_err(|error| GfxError::Graph { reason: crate::stage::effect_refused(effects, name, &error) })
     }
+    /// The layout of an effect's pipeline: its targets and numbers as group 0, and with
+    /// `pictured` its own pictures as group 1, in a material's pictures' layout.
+    fn effect_layout_for(&mut self, pictured: bool) -> wgpu::PipelineLayout {
+        if !pictured {
+            return self.effect_pipeline_layout.clone();
+        }
+        let material = self.mesh_parts().material.layout.clone();
+        self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("frost effect with pictures"),
+            bind_group_layouts: &[Some(&self.effect_layout), Some(&material)],
+            immediate_size: 0,
+        })
+    }
     /// The pipeline of an effect from its module, for one format.
     fn effect_pipeline(
         device: &wgpu::Device,
@@ -760,36 +776,7 @@ impl Wgpu {
         let (which, stencil) = (asked & 15, asked >> 4);
         #[cfg(not(feature = "masks"))]
         let which = asked;
-        let quad = Some(wgpu::VertexBufferLayout {
-            array_stride: INSTANCE_BYTES as u64,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &wgpu::vertex_attr_array![
-                0 => Float32x2,
-                1 => Float32x2,
-                2 => Float32,
-                3 => Uint8x4,
-                4 => Float32x4,
-                5 => Float32,
-                14 => Uint32,
-            ],
-        });
-        // A shape's own numbers, beside its instance (`batch::pack_shapes`): kind, width,
-        // from, to; dash, two more and a clip's radius; corners; three colours; the clip; a
-        // box's fill beyond its colours.
-        let shape = Some(wgpu::VertexBufferLayout {
-            array_stride: SHAPE_BYTES as u64,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &wgpu::vertex_attr_array![
-                6 => Float32x4,
-                7 => Float32x4,
-                8 => Float32x4,
-                9 => Uint8x4,
-                10 => Uint8x4,
-                11 => Uint8x4,
-                12 => Float32x4,
-                13 => Float32x4,
-            ],
-        });
+        let [quad, shape] = QUAD_BUFFERS.map(Some);
         // A cut writes the stencil alone (`masks.rs`), in a program that has masks.
         #[cfg(feature = "masks")]
         let cuts = stencil >= 2;
@@ -840,6 +827,40 @@ impl Wgpu {
         })
     }
 }
+
+/// The quads' two buffers: a quad's instance, and beside it its entry of the shapes' buffer
+/// (`batch::pack_shapes`): a shape's own numbers (kind, width, from, to; dash, two more and a
+/// clip's radius; corners; three colours; the clip; a box's fill beyond its colours), or a
+/// material's numbers and the clock (`sprite.wgsl`).
+pub(crate) const QUAD_BUFFERS: [wgpu::VertexBufferLayout<'static>; 2] = [
+    wgpu::VertexBufferLayout {
+        array_stride: INSTANCE_BYTES as u64,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &wgpu::vertex_attr_array![
+            0 => Float32x2,
+            1 => Float32x2,
+            2 => Float32,
+            3 => Uint8x4,
+            4 => Float32x4,
+            5 => Float32,
+            14 => Uint32,
+        ],
+    },
+    wgpu::VertexBufferLayout {
+        array_stride: SHAPE_BYTES as u64,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &wgpu::vertex_attr_array![
+            6 => Float32x4,
+            7 => Float32x4,
+            8 => Float32x4,
+            9 => Uint8x4,
+            10 => Uint8x4,
+            11 => Uint8x4,
+            12 => Float32x4,
+            13 => Float32x4,
+        ],
+    },
+];
 
 /// Puts `item` in the first free place of `table`, and returns that place.
 pub(crate) fn put<T>(table: &mut Vec<Option<T>>, item: T) -> u32 {
@@ -896,6 +917,30 @@ pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
     }
 }
 
+/// The image group: a picture and its sampler, which a quad's picture and a spot's cookie
+/// are bound through.
+pub(crate) fn image_entries() -> [wgpu::BindGroupLayoutEntry; 2] {
+    [
+        wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+            binding: 1,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        },
+    ]
+}
+
+pub(crate) mod slots;
 #[cfg(test)]
 mod tests;
 
@@ -947,3 +992,8 @@ mod normals;
 // Baked light (`gfx/baked.rs`), in a program with it.
 #[cfg(feature = "baked")]
 pub(crate) mod baked;
+#[cfg(feature = "baked")]
+mod relight;
+
+// A material's sprites (`sprite.wgsl`), last.
+mod sprite;

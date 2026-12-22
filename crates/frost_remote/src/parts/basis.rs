@@ -70,8 +70,11 @@ pub struct Picture {
     /// (`sprites = "blocks"`) that the cook made into them.
     pub blocks: bool,
     /// Why a sprite's picture or atlas the game asks for in blocks is held as its pixels:
-    /// "faithful" (blocks change it more than the game lets them, `frost_assets::blocks`);
-    /// None for every other picture.
+    /// "faithful" (blocks change it more than the game lets them, `frost_assets::blocks`),
+    /// "normal" (a lit game draws it with its normal map, which pairs with pixels), "whole"
+    /// (a light's cookie or a sky, read from edge to edge) or "repeat" (a scene's `Repeat`
+    /// wraps it past a side that is no multiple of 4, which blocks run past: `E0557`); None
+    /// for every other picture, and for one too small to be asked for (`Pictures::used`).
     pub kept: Option<&'static str>,
 }
 
@@ -114,10 +117,27 @@ pub(crate) struct Kinds {
     pub(super) any: bool,
     /// The project's `[pictures]`.
     pub(super) chosen: crate::project::Pictures,
+    /// The pictures the scenes' worlds use so that they may need their pixels, as the load
+    /// scans them (`Painter::scanned_images`): each with a `Repeat`'s part, or None for a
+    /// light's cookie or a sky.
+    pub(super) uses: Vec<(String, Option<[i32; 4]>)>,
     held: Vec<Picture>,
 }
 
 impl Kinds {
+    /// Why the sprite's picture or atlas `name`, held as pixels, is not in blocks where the
+    /// game asks for them ([`Picture::kept`]): the game's use of it, else blocks not
+    /// faithful to it. None where it asks for none.
+    pub(super) fn kept(&self, name: &str) -> Option<&'static str> {
+        self.chosen.asked_for(name)?;
+        match self.chosen.used_for(name) {
+            // Left out of blocks by the default itself: not asked for them.
+            Some("small") => None,
+            Some(why) => Some(why),
+            None => Some("faithful"),
+        }
+    }
+
     fn note(&mut self, picture: Picture) {
         self.any |= picture.ktx2;
         match self.held.iter_mut().find(|known| known.name == picture.name) {
@@ -197,6 +217,13 @@ impl Kinds {
             kept: None,
         };
         self.note(picture);
+        // A picture only models paint is a model's file, read beside it as it is: never cooked
+        // into blocks as a sprite's picture, so an export ships it as the model reads it.
+        let game_named = crate::source::inside(std::path::Path::new(""), std::path::Path::new(named));
+        let models_only = self.held.iter().any(|known| known.name == named && known.model);
+        if let Some(name) = game_named.filter(|name| models_only && self.chosen.used_for(name).is_none()) {
+            self.chosen.used.push((name, "model"));
+        }
         Ok(())
     }
 }
@@ -222,12 +249,6 @@ impl crate::session::Session {
     }
 }
 
-/// Why a sprite's picture or an atlas's page that the game asks for in `blocks` is held
-/// as its pixels: None where it asks for none.
-pub(super) fn kept(blocks: Option<frost_assets::Faithful>) -> Option<&'static str> {
-    blocks.map(|_| "faithful")
-}
-
 impl super::Painter {
     /// Keeps the KTX2 `file` as the picture sprites call `name`, to be made into the
     /// device's blocks before anything is drawn ([`Self::blocks_due`]); it is known by its
@@ -235,7 +256,10 @@ impl super::Painter {
     pub(super) fn in_blocks(&mut self, name: &str, file: Vec<u8>) -> Result<(), String> {
         let head = ktx2::head(&file)?;
         let size = (head.width, head.height);
-        self.kinds.page(name, size, (true, true), None);
+        // A device holds it in blocks but for one of several levels whose sides are not whole
+        // blocks, which is made into RGBA (`ktx2::padded`), and says so.
+        let whole = head.width.is_multiple_of(4) && head.height.is_multiple_of(4);
+        self.kinds.page(name, size, (true, whole || head.levels == 1), None);
         self.renderer.set_waiting_image(name, size.0, size.1).map_err(|error| error.to_string())?;
         self.blocks_due.retain(|(known, _)| known != name);
         self.blocks_due.push((name.to_owned(), file));
@@ -243,8 +267,9 @@ impl super::Painter {
     }
 
     /// Makes every sprite's picture and atlas's page waiting in blocks into the device's
-    /// best blocks (into RGBA where it has none) and hands it to the renderer. A tool keeps each one's alpha too, for what is under a
-    /// point (`frame.at`); a player, which asks no such thing, keeps none.
+    /// best blocks (into RGBA where it has none) and hands it to the renderer. A tool keeps
+    /// each one's alpha too, for what is under a point (`frame.at`), and so does a lit game,
+    /// whose occluders cast their outlines; another player keeps none.
     pub(super) fn blocks_due(&mut self, gfx: &frost_gfx::Gfx) -> Result<(), crate::RemoteError> {
         // BC7 first where a device has it: its decode is fixed to the bit, so a browser's
         // WebGL2 draws a 2D picture as the native device does. ASTC's is too, but WebGL2
@@ -255,11 +280,17 @@ impl super::Painter {
             .into_iter()
             .find(|texels| has.contains(texels))
             .unwrap_or(Texels::Rgba8);
+        // A lit game traces its occluders' outlines from their pictures' alpha
+        // (`frost_render`'s `shadows.rs`), in a player as in a tool.
+        #[cfg(feature = "shadows2d")]
+        let shadows = self.drawing.lit;
+        #[cfg(not(feature = "shadows2d"))]
+        let shadows = false;
         while let Some((name, file)) = self.blocks_due.first() {
             let bad = |reason: String| crate::RemoteError::Image { path: name.into(), reason };
             let mut made = ktx2::padded(file, into(best)).map_err(bad)?;
             let texels = texels(made.texels);
-            let alpha = match cfg!(feature = "protocol") && texels != Texels::Rgba8 {
+            let alpha = match (cfg!(feature = "protocol") || shadows) && texels != Texels::Rgba8 {
                 true => ktx2::decode(file)
                     .map_err(bad)?
                     .2

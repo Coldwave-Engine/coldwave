@@ -22,6 +22,7 @@
 //! nothing. Worked in 64 bits with `libm`.
 
 mod flight;
+mod presets;
 #[cfg(test)]
 mod tests;
 
@@ -59,6 +60,21 @@ const MOVES: [&str; 9] = ["drag", "radial", "vortex", "turn", "spin", "trail", "
 /// picture.
 const WORDS: [&str; 8] = ["shape", "sizes", "colors", "alphas", "speeds", "image", "frame", "clip"];
 
+/// The numbers of how a 3D speck's light is made, added later: name, default. `glow` its
+/// light times this (above 1, into the bloom); `core`, `shade` and the erode from `erode` to
+/// `erode_end` over its life read its picture as an effect sheet: red its shape, green its
+/// hot core, blue the order it dissolves in, alpha its dark halo.
+const MATERIAL: [(&str, f32); 5] =
+    [("glow", 1.0), ("core", 0.0), ("shade", 0.0), ("erode", 0.0), ("erode_end", 0.0)];
+
+/// How a 3D speck faces, added later: `face` (empty or `"eye"` the eye, `"velocity"` along
+/// the way it flies, stretched over `stretch` seconds of it, `"ground"` lying on what is
+/// under it), each empty or 0 by default.
+const FACING: [&str; 2] = ["face", "stretch"];
+
+/// The words `face` holds.
+pub const FACES: [&str; 3] = ["eye", "velocity", "ground"];
+
 /// A sheet of cells a speck's picture is cut in, across and down, each 1 by default: one
 /// cell, the whole picture.
 const SHEET: [&str; 2] = ["cells_across", "cells_down"];
@@ -67,7 +83,12 @@ const SHEET: [&str; 2] = ["cells_across", "cells_down"];
 pub fn emitter_schema() -> Schema {
     let schema = Schema::new(EMITTER).field("fired", Value::I32(0)).field("seed", Value::I32(0));
     let schema = look(schema).field("rate", Value::F32(0.0)).field("owed", Value::F32(0.0));
-    ["rate", "owed"].into_iter().fold(added(schema), Schema::added)
+    let schema = schema.field("preset", Value::Str(String::new())).presets(
+        "preset",
+        presets::PRESETS,
+        &presets::NAMES,
+    );
+    ["rate", "owed", "preset"].into_iter().fold(added(schema), Schema::added)
 }
 
 /// The `Burst` component: declared in every game.
@@ -89,14 +110,25 @@ fn look(schema: Schema) -> Schema {
         .field("layer", Value::I32(0))
         .field("model", Value::Str(String::new()));
     let schema = MOVES.into_iter().fold(schema, |schema, name| schema.field(name, Value::F32(0.0)));
+    let schema =
+        MATERIAL.iter().fold(schema, |schema, (name, default)| schema.field(*name, Value::F32(*default)));
     let schema = WORDS.into_iter().fold(schema, |schema, name| schema.field(name, Value::Str(String::new())));
-    SHEET.into_iter().fold(schema, |schema, name| schema.field(name, Value::I32(1)))
+    let schema = SHEET.into_iter().fold(schema, |schema, name| schema.field(name, Value::I32(1)));
+    schema.field("face", Value::Str(String::new())).words("face", &FACES).field("stretch", Value::F32(0.0))
 }
 
 /// The look's fields added after the first: no recorded checksum moves while they hold
 /// their defaults.
 fn added(schema: Schema) -> Schema {
-    ["fade", "soft", "model"].into_iter().chain(MOVES).chain(WORDS).chain(SHEET).fold(schema, Schema::added)
+    let material = MATERIAL.map(|(name, _)| name);
+    let added = ["fade", "soft", "model"]
+        .into_iter()
+        .chain(MOVES)
+        .chain(material)
+        .chain(WORDS)
+        .chain(SHEET)
+        .chain(FACING);
+    added.fold(schema, Schema::added)
 }
 
 fn number(world: &World, entity: Entity, component: crate::ComponentId, field: &str) -> f64 {
@@ -116,6 +148,13 @@ fn text(world: &World, entity: Entity, component: crate::ComponentId, field: &st
 
 /// Why an emitter's shape or a curve cannot be read (`E0563`), or nothing.
 fn unread(world: &World, emitter: Entity, part: crate::ComponentId) -> Option<String> {
+    let face = text(world, emitter, part, "face");
+    if Face::read(&face).is_none() {
+        return Some(format!(
+            "E0563: an `Emitter` has the face \"{face}\", which is none of {}",
+            FACES.map(|word| format!("\"{word}\"")).join(", ")
+        ));
+    }
     let shape = text(world, emitter, part, "shape");
     if flight::Shape::read(&shape).is_none() {
         return Some(format!(
@@ -191,8 +230,10 @@ pub fn emit(world: &mut World, emitter: Entity, count: f64) -> Result<Entity, St
         .map(|(name, _)| *name)
         .chain(["color", "color_end", "layer", "seed", "model"])
         .chain(MOVES)
+        .chain(MATERIAL.map(|(name, _)| name))
         .chain(WORDS)
         .chain(SHEET)
+        .chain(FACING)
         .filter_map(|name| world.get(emitter, part, name).ok().map(|value| (name, value)))
         .collect();
     for (name, value) in copied {
@@ -240,6 +281,31 @@ pub fn age(world: &mut World, seconds: f32) -> Result<(), String> {
     Ok(())
 }
 
+/// How a 3D speck faces (`Emitter.face`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Face {
+    /// The eye, turned by its own turn: a puff, a glow.
+    #[default]
+    Eye,
+    /// Along the way it flies, from where it was `stretch` seconds before to where it is,
+    /// across the eye's line: a spark, an ember.
+    Velocity,
+    /// Lying flat on what is under it, turned by its own turn about up: a mark, a ring.
+    Ground,
+}
+
+impl Face {
+    /// The face a word names: empty is the eye. None for another word.
+    pub fn read(word: &str) -> Option<Self> {
+        match word {
+            "" | "eye" => Some(Self::Eye),
+            "velocity" => Some(Self::Velocity),
+            "ground" => Some(Self::Ground),
+            _ => None,
+        }
+    }
+}
+
 /// One speck as it is drawn: where (x, y, z), how big, its colour (red, green, blue, 0 to
 /// 255), how much of it is left, how much it adds, its layer.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -269,11 +335,28 @@ pub struct Speck {
     /// In 2D, its turn now, in radians anticlockwise: its `turn` at its start and its
     /// `spin` since.
     pub turn: f32,
+    /// How it faces.
+    pub face: Face,
+    /// With [`Face::Velocity`], where it was `stretch` seconds before (or when it was let
+    /// go, if that is sooner): its tail. Where it is, for another face.
+    pub from: [f32; 3],
     /// Seconds since it was let go: which frame of a clip it shows.
     pub age: f32,
     /// Its trail: where in [`Specks::trails`] its [`TRAIL_POINTS`] points start, oldest
     /// first and its own place the last. `None` without one.
     pub trail: Option<u32>,
+    /// In 3D, its light times this: above 1 it is brighter than white, and glows in the
+    /// bloom.
+    pub glow: f32,
+    /// In 3D, how much the hot core of its effect sheet (green) whitens it.
+    pub core: f32,
+    /// In 3D, how dark the halo of its effect sheet (alpha) lays under it, 0 to 1: what
+    /// makes a pale shape read on pale ground.
+    pub shade: f32,
+    /// In 3D, how much of it is eaten now along its effect sheet's dissolve map (blue), 0
+    /// to 1, from `erode` at its start to `erode_end` at its end; None when its emitter sets
+    /// none of `core`, `shade`, `erode` and `erode_end`, and its picture is read as colour.
+    pub erode: Option<f32>,
     /// The cell of its picture's sheet its life has come to (`cells_across` by
     /// `cells_down`, each shown for an even share of it, left to right and then down), as
     /// a part of the picture: left, top, width and height, from 0 to 1. The whole picture,
@@ -338,8 +421,8 @@ pub fn specks(world: &World, three: bool) -> Specks {
 }
 
 /// A float column of every burst, by its field's name: empty for none.
-fn floats<'a>(world: &'a World, burst: crate::ComponentId, field: &str) -> &'a [f32] {
-    world.column_f32(burst, field).unwrap_or(&[])
+fn floats<'a>(world: &'a World, burst: crate::ComponentId, field: &str) -> crate::Rows<'a, f32> {
+    world.column_f32(burst, field).unwrap_or_default()
 }
 
 /// Row `row` of a text column: empty for none.
@@ -361,23 +444,25 @@ impl Specks {
         made.extend(world.entities(burst).enumerate().map(|(row, entity)| (entity, row)));
         made.sort_unstable_by_key(|(entity, _)| entity.index());
         let float = |field: &str| floats(world, burst, field);
-        let whole = |field: &str| world.column_i32(burst, field).unwrap_or(&[]);
+        let whole = |field: &str| world.column_i32(burst, field).unwrap_or_default();
         let words = |field: &str| world.column_str(burst, field).unwrap_or(&[]);
         let [time, life, size, size_end, fade, speed, spread, gravity] =
             ["time", "life", "size", "size_end", "fade", "speed", "spread", "gravity"].map(float);
         let [drag, radial, vortex, turn, spin, trail, w, h] =
             ["drag", "radial", "vortex", "turn", "spin", "trail", "w", "h"].map(float);
         let [add, soft, depth_fade] = ["add", "soft", "depth_fade"].map(float);
+        let [glow, core, shade, erode, erode_end] = MATERIAL.map(|(name, _)| float(name));
         let [colors_from, colors_to, layers, seeds, firsts, counts, across, down] =
             ["color", "color_end", "layer", "seed", "first", "count", "cells_across", "cells_down"]
                 .map(whole);
-        let [shapes, sizes, colors, alphas, speeds] =
-            ["shape", "sizes", "colors", "alphas", "speeds"].map(words);
+        let [shapes, sizes, colors, alphas, speeds, faces] =
+            ["shape", "sizes", "colors", "alphas", "speeds", "face"].map(words);
+        let stretch = float("stretch");
         let mut curves = std::mem::take(&mut self.curves);
         for &(entity, row) in &made {
             let Some(place) = world.place(entity) else { continue };
-            let f = |column: &[f32]| column.get(row).map_or(0.0, |n| f64::from(*n));
-            let i = |column: &[i32]| column.get(row).map_or(0.0, |n| f64::from(*n));
+            let f = |column: crate::Rows<'_, f32>| column.get(row).map_or(0.0, f64::from);
+            let i = |column: crate::Rows<'_, i32>| column.get(row).map_or(0.0, f64::from);
             for (keys, (column, colour)) in
                 curves.iter_mut().zip([(sizes, false), (colors, true), (alphas, false), (speeds, false)])
             {
@@ -389,7 +474,7 @@ impl Specks {
             let (time, life) = (f(time), f(life).max(1e-6));
             let share = (time / life).clamp(0.0, 1.0);
             let (seed, first, count) = (i(seeds) as i64 as u64, i(firsts) as i64, i(counts) as i64);
-            let colour = |column: &[i32]| {
+            let colour = |column: crate::Rows<'_, i32>| {
                 let hex = i(column) as i64 as u32;
                 [16, 8, 0].map(|shift| f64::from((hex >> shift) & 0xff))
             };
@@ -427,7 +512,9 @@ impl Specks {
                 shape: flight::Shape::read(text_at(shapes, row)).unwrap_or(flight::Shape::Point),
                 extent: (f(w).max(0.0), f(h).max(0.0)),
                 speeds,
+                stretch: f(stretch).max(0.0),
             };
+            let face = Face::read(text_at(faces, row)).unwrap_or_default();
             let speck = Speck {
                 burst: entity,
                 at: [0.0; 3],
@@ -438,7 +525,16 @@ impl Specks {
                 layer: i(layers) as i32,
                 soft: f(soft) as f32,
                 depth_fade: f(depth_fade) as f32,
+                glow: f(glow).max(0.0) as f32,
+                core: f(core).max(0.0) as f32,
+                shade: f(shade).clamp(0.0, 1.0) as f32,
+                erode: [core, shade, erode, erode_end].iter().any(|column| f(*column) != 0.0).then(|| {
+                    let (from, to) = (f(erode), f(erode_end));
+                    (from + (to - from) * share).clamp(0.0, 1.0) as f32
+                }),
                 turn: 0.0,
+                face,
+                from: [0.0; 3],
                 age: time as f32,
                 trail: None,
                 sheet: sheet_of(i(across), i(down), share),
@@ -471,6 +567,7 @@ struct Look<'a> {
     shape: flight::Shape,
     extent: (f64, f64),
     speeds: &'a [f64],
+    stretch: f64,
 }
 
 impl Look<'_> {
@@ -558,6 +655,8 @@ impl Look<'_> {
             out.trails.extend((0..TRAIL_POINTS).map(|k| fly(place(k))));
             at
         });
-        out.list.push(Speck { at: fly(time), turn: spun, trail: trailed, ..speck });
+        let at = fly(time);
+        let from = if speck.face == Face::Velocity { fly((time - self.stretch).max(0.0)) } else { at };
+        out.list.push(Speck { at, from, turn: spun, trail: trailed, ..speck });
     }
 }

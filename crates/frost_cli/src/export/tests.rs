@@ -174,6 +174,7 @@ fn a_game_is_named_by_its_title_or_its_folder_and_the_program_by_what_a_file_can
             title: &tab,
             project: "game.toml",
             files: &["game.toml".to_owned()],
+            later: &[],
             sounds: &[],
             saves: None,
             asks: false,
@@ -278,6 +279,7 @@ fn the_page_options_the_help_names_are_the_ones_the_page_and_the_player_take() {
         title: "t",
         project: "game.toml",
         files: &["game.toml".to_owned()],
+        later: &[],
         sounds: &[],
         saves: None,
         asks: false,
@@ -309,6 +311,7 @@ fn the_page_options_the_help_names_are_the_ones_the_page_and_the_player_take() {
         title: "t",
         project: "game.toml",
         files: &["game.toml".to_owned(), "blip.wav".to_owned()],
+        later: &[],
         sounds: &["blip.wav".to_owned()],
         saves: None,
         asks: false,
@@ -358,10 +361,18 @@ fn a_game_that_saves_ships_with_an_id_and_one_that_does_not_ships_as_it_was() {
         "{warned}"
     );
     let names = [(game.clone(), "game.toml".to_owned())];
+    let none = frost_remote::Pictures::default();
     for recorded in [false, true] {
         let loose = Packing::Loose;
-        copy_game(&names, &folder.join("out"), recorded, Some("night-signal"), "desktop", (loose, &[]))
-            .unwrap();
+        copy_game(
+            &names,
+            &folder.join("out"),
+            recorded,
+            Some("night-signal"),
+            ("desktop", &none),
+            (loose, &[]),
+        )
+        .unwrap();
         let shipped = fs::read_to_string(folder.join("out/game.toml")).unwrap();
         // Sealed, the pack holds the same bytes under the same name.
         let packed = copy_game(
@@ -369,7 +380,7 @@ fn a_game_that_saves_ships_with_an_id_and_one_that_does_not_ships_as_it_was() {
             &folder.join("sealed"),
             recorded,
             Some("night-signal"),
-            "desktop",
+            ("desktop", &none),
             (Packing::Pack, &[]),
         );
         assert_eq!(packed.unwrap(), ["game.pack"]);
@@ -397,14 +408,22 @@ fn a_script_fusion_compiled_ships_as_its_description_in_the_pack_as_loose() {
     let names: Vec<(PathBuf, String)> =
         ["game.toml", "m.cs", "k.luau"].iter().map(|name| (folder.join(name), name.to_string())).collect();
     let described = [("m.cs".to_owned(), b"compiled 0\n".to_vec())];
-    let packed =
-        copy_game(&names, &folder.join("sealed"), false, None, "desktop", (Packing::Pack, &described));
+    let none = frost_remote::Pictures::default();
+    let packed = copy_game(
+        &names,
+        &folder.join("sealed"),
+        false,
+        None,
+        ("desktop", &none),
+        (Packing::Pack, &described),
+    );
     assert_eq!(packed.unwrap(), ["game.pack"]);
     let pack = frost_remote::Pack::open(&folder.join("sealed/game.pack")).unwrap();
     assert_eq!(pack.read("m.cs").unwrap(), b"compiled 0\n");
     assert_eq!(pack.read("k.luau").unwrap(), b"function step(dt) end");
     assert!(!folder.join("sealed/m.cs").exists(), "nothing beside the pack");
-    copy_game(&names, &folder.join("out"), false, None, "desktop", (Packing::Loose, &described)).unwrap();
+    copy_game(&names, &folder.join("out"), false, None, ("desktop", &none), (Packing::Loose, &described))
+        .unwrap();
     assert_eq!(fs::read_to_string(folder.join("out/m.cs")).unwrap(), "compiled 0\n");
     fs::remove_dir_all(&folder).unwrap();
 }
@@ -415,8 +434,8 @@ fn sizes_are_reported_per_kind_of_browser_with_a_total() {
         vec![("index.html".to_owned(), 4000, 1500), (format!("{build}/frost_player.wasm"), wasm, wasm / 2)]
     };
     let downloads = [
-        Download { build: "gpu", files: files("gpu", 1_000_000) },
-        Download { build: "gl", files: files("gl", 3_000_000) },
+        Download { build: "gpu", files: files("gpu", 1_000_000), later: Vec::new() },
+        Download { build: "gl", files: files("gl", 3_000_000), later: Vec::new() },
     ];
     assert_eq!(downloads[0].total(), (1_004_000, 501_500));
     let text = report(&downloads);
@@ -490,7 +509,7 @@ fn a_phone_s_game_is_cooked_for_a_phone_not_for_a_desktop() {
     let to = frost_platform::test_folder().join(format!("frost_phone_cook_{}", std::process::id()));
     let _ = fs::remove_dir_all(&to);
     // Sealed, as an app has it by default: the pack holds the phone's cook.
-    mobile::phone_game(&names, &to, false, None, (Packing::Pack, &[])).unwrap();
+    mobile::phone_game(&names, &to, false, (None, session.pictures_chosen()), (Packing::Pack, &[])).unwrap();
     // The model's own cook for each profile: a phone's has the picture inside it packed, a
     // desktop's does not, and what is in the app is the phone's.
     let model = game.with_file_name("art/crate.glb");
@@ -577,4 +596,237 @@ fn a_failed_install_names_its_fix() {
         "adb's own words"
     );
     assert_eq!(said("adb: device offline"), None);
+}
+
+/// What a web export of the game at `game` writes into `game/` of `out` (a pack, or
+/// loose), and the names of the files fetched while the game plays.
+fn exported_for_the_web(game: &Path, out: &Path, files: Packing) -> (Vec<String>, Vec<String>) {
+    let session = Session::load(game).unwrap();
+    let names = project_named(&session, game, false).unwrap();
+    let over = files::over(&session, game, &names, Vec::new()).unwrap();
+    let _ = fs::remove_dir_all(out);
+    copy_web(&session, &names, out, (false, None), (files, &over)).unwrap()
+}
+
+#[test]
+fn a_web_export_fetches_first_what_the_first_scene_needs_and_what_is_small() {
+    // A game of three pictures: `named` its scene shows, `small` and `large` it does not;
+    // `large` is noise, larger deflated than one round trip carries (`frost_remote::SMALL`).
+    let folder = frost_platform::test_folder().join(format!("frost-web-later-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let pictures = [("named", 160), ("small", 8), ("large", 160)];
+    for (name, side) in pictures {
+        fs::write(folder.join(format!("{name}.png")), noise(side)).unwrap();
+    }
+    fs::write(
+        folder.join("s.toml"),
+        "[shown]\nTransform = { x = 0.0, y = 0.0 }\nSprite = { image = \"named.png\" }\n",
+    )
+    .unwrap();
+    let project = "scene = \"s.toml\"\nimages = [\"named.png\", \"small.png\", \"large.png\"]\n";
+    fs::write(folder.join("game.toml"), project).unwrap();
+    let game = folder.join("game.toml");
+    assert!(frost_assets::pack::deflated(&fs::read(folder.join("large.png")).unwrap()) > frost_remote::SMALL);
+
+    let out = folder.join("loose");
+    let (first, later) = exported_for_the_web(&game, &out, Packing::Loose);
+    assert_eq!(later, ["large.png"]);
+    for name in ["named.png", "small.png", frost_remote::LATER] {
+        assert!(first.contains(&name.to_owned()), "{name}: {first:?}");
+    }
+    assert!(out.join("large.png").is_file());
+    let said = fs::read_to_string(out.join(frost_remote::LATER)).unwrap();
+    assert!(said.contains("name = \"large.png\"") && said.contains("picture = [160, 160]"), "{said}");
+    // Sealed, the first files are the pack, `later.toml` in it, and the rest beside it.
+    let out = folder.join("sealed");
+    let (first, sealed) = exported_for_the_web(&game, &out, Packing::Pack);
+    assert_eq!((first, sealed), (vec![frost_remote::PACK.to_owned()], later));
+    let pack = frost_remote::Pack::open(&out.join(frost_remote::PACK)).unwrap();
+    assert!(pack.read(frost_remote::LATER).is_ok() && pack.read("small.png").is_ok());
+    assert!(pack.read("large.png").is_err() && out.join("large.png").is_file());
+    // Pong's sounds are small, and its first scene plays them: it fetches all first.
+    let pong = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pong/game.toml");
+    let (first, later) = exported_for_the_web(&pong, &folder.join("pong"), Packing::Loose);
+    assert!(later.is_empty() && !first.contains(&frost_remote::LATER.to_owned()), "{first:?}");
+}
+
+#[test]
+fn a_picture_cooked_into_blocks_waits_as_its_ktx2_file_like_any_picture() {
+    // A painted picture of 512 by 512, in blocks by default, that the first scene does not
+    // show: the page fetches its KTX2 file later, by its size and that file's SHA-256.
+    let folder = frost_platform::test_folder().join(format!("frost-web-later-blocks-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let side = 512u32;
+    let mut seed = 0x2545_f491_u32;
+    let painted: Vec<u8> = (0..side * side)
+        .flat_map(|at| {
+            let (x, y) = (at % side, at / side);
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let grain = (seed % 9) as u8;
+            [(x / 3) as u8 + grain, (y / 3) as u8 + grain, ((x + y) / 5) as u8 + grain, 255]
+        })
+        .collect();
+    fs::write(folder.join("far.png"), frost_assets::image::encode(side, side, &painted)).unwrap();
+    fs::write(folder.join("named.png"), noise(8)).unwrap();
+    fs::write(
+        folder.join("s.toml"),
+        "[shown]\nTransform = { x = 0.0, y = 0.0 }\nSprite = { image = \"named.png\" }\n",
+    )
+    .unwrap();
+    fs::write(folder.join("game.toml"), "scene = \"s.toml\"\nimages = [\"named.png\", \"far.png\"]\n")
+        .unwrap();
+
+    let out = folder.join("out");
+    let (first, later) = exported_for_the_web(&folder.join("game.toml"), &out, Packing::Pack);
+    assert_eq!((first, later), (vec![frost_remote::PACK.to_owned()], vec!["far.png".to_owned()]));
+    let shipped = fs::read(out.join("far.png")).unwrap();
+    assert!(frost_assets::ktx2::is(&shipped), "the picture is shipped in blocks");
+    let pack = frost_remote::Pack::open(&out.join(frost_remote::PACK)).unwrap();
+    let said = String::from_utf8(pack.read(frost_remote::LATER).unwrap().to_vec()).unwrap();
+    let sha256 = frost_assets::sha256::sha256(&shipped);
+    assert!(
+        said.contains(&format!("sha256 = \"{sha256}\"")) && said.contains("picture = [512, 512]"),
+        "{said}"
+    );
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+/// The fixture `name` copied into a folder of its own, for a test to change.
+fn fixture_copy(name: &str) -> PathBuf {
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap().map(Result::unwrap) {
+            match entry.path().is_dir() {
+                true => copy(&entry.path(), &to.join(entry.file_name())),
+                false => drop(fs::copy(entry.path(), to.join(entry.file_name())).unwrap()),
+            }
+        }
+    }
+    let to = frost_platform::test_folder().join(format!("frost-web-copy-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&to);
+    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name), &to);
+    to
+}
+
+/// A PNG of noise `side` pixels on a side: larger deflated than [`frost_remote::SMALL`]
+/// from 100 up.
+fn noise(side: u32) -> Vec<u8> {
+    let mut seed = 0x9e37_79b9_u32;
+    let pixels: Vec<u8> = (0..side * side * 4)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as u8
+        })
+        .collect();
+    frost_assets::image::encode(side, side, &pixels)
+}
+
+#[test]
+fn a_picture_a_material_or_a_model_reads_never_waits() {
+    // A material's own pictures, made large: its meshes read them as they are drawn.
+    let sea = fixture_copy("seasheet");
+    fs::write(sea.join("art/water.png"), noise(160)).unwrap();
+    let (_, later) = exported_for_the_web(&sea.join("game.toml"), &sea.join("out"), Packing::Loose);
+    assert!(!later.contains(&"art/water.png".to_owned()), "{later:?}");
+    // A model's picture beside it that the project also lists, and nothing else shows: the
+    // model reads its header as it loads.
+    let fire = fixture_copy("flipbook3d");
+    fs::write(fire.join("art/puff.png"), noise(160)).unwrap();
+    let scene = fs::read_to_string(fire.join("scene.toml")).unwrap();
+    let scene = &scene[..scene.find("[smoke]").unwrap()];
+    fs::write(fire.join("scene.toml"), scene).unwrap();
+    let project = fs::read_to_string(fire.join("game.toml")).unwrap();
+    let project = project.replace(
+        "[clips]\npuff = { image = \"art/puff.png\", frame = [16, 16], count = 4, fps = 5, loop = false }\n",
+        "",
+    );
+    let project =
+        project.replace("scene = \"scene.toml\"\n", "scene = \"scene.toml\"\nimages = [\"art/puff.png\"]\n");
+    fs::write(fire.join("game.toml"), project).unwrap();
+    let (_, later) = exported_for_the_web(&fire.join("game.toml"), &fire.join("out"), Packing::Loose);
+    assert!(!later.contains(&"art/puff.png".to_owned()), "{later:?}");
+}
+
+/// A picture only a model paints is the model's file, shipped as the model reads it: never
+/// cooked into blocks as a sprite's picture is by default, which a player with no KTX2
+/// reader cannot read (each 3D game of fixtures/edges drew nothing in a browser).
+#[test]
+fn a_picture_only_a_model_paints_ships_as_the_model_reads_it() {
+    let edges = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/edges/game.toml");
+    let out = frost_platform::test_folder().join(format!("frost-web-model-picture-{}", std::process::id()));
+    exported_for_the_web(&edges, &out, Packing::Loose);
+    assert!(fs::read(out.join("art/grid.png")).unwrap().starts_with(b"\x89PNG"), "art/grid.png is not a PNG");
+    fs::remove_dir_all(&out).unwrap();
+}
+
+/// The game's files a page fetches before its first frame, with gzip, before this and
+/// now, for every template and Embers: `cargo test -p frost_cli first_play_bytes --
+/// --ignored --nocapture`. The players are the same bytes either way and left out.
+#[test]
+#[ignore = "a measurement: prints the table"]
+fn first_play_bytes() {
+    let gzipped = |out: &Path, names: &[String]| -> u64 {
+        names.iter().map(|name| sizes::gzip(&fs::read(out.join(name)).unwrap())).sum()
+    };
+    println!("| game | before | first play | while it plays |\n| --- | ---: | ---: | ---: |");
+    for name in ["pong", "platformer", "arena", "breaker", "shooter", "ballast", "flint", "blank", "embers"] {
+        let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name).join("game.toml");
+        let session = Session::load(&game).unwrap();
+        let names = project_named(&session, &game, false).unwrap();
+        let over = files::over(&session, &game, &names, Vec::new()).unwrap();
+        let before =
+            frost_platform::test_folder().join(format!("frost-web-before-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&before);
+        let profile = ("web", session.pictures_chosen());
+        let whole = copy_game(&names, &before, false, None, profile, (Packing::Pack, &over)).unwrap();
+        let out =
+            frost_platform::test_folder().join(format!("frost-web-after-{}-{name}", std::process::id()));
+        let (first, later) = exported_for_the_web(&game, &out, Packing::Pack);
+        let kb = |bytes: u64| format!("{:.1} KB", bytes as f64 / 1e3);
+        println!(
+            "| {name} | {} | {} | {} ({} files) |",
+            kb(gzipped(&before, &whole)),
+            kb(gzipped(&out, &first)),
+            kb(gzipped(&out, &later)),
+            later.len()
+        );
+    }
+}
+
+#[test]
+fn files_fetched_while_the_game_plays_are_measured_apart_and_packed_too() {
+    let out = frost_platform::test_folder().join(format!("frost-web-measured-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&out);
+    for (path, bytes) in [
+        ("gpu/frost_player.wasm", vec![1; 400]),
+        ("gpu/frost_player.js", vec![2; 100]),
+        ("gl/frost_player.wasm", vec![3; 800]),
+        ("gl/frost_player.js", vec![4; 100]),
+        ("game/game.pack", vec![5; 300]),
+        ("game/sounds/theme.wav", vec![0; 50_000]),
+    ] {
+        fs::create_dir_all(out.join(path).parent().unwrap()).unwrap();
+        fs::write(out.join(path), bytes).unwrap();
+    }
+    let later = ["sounds/theme.wav".to_owned()];
+    let downloads = measure(&out, false, &later).unwrap();
+    for download in &downloads {
+        // What the page waits for leaves the theme out; what it sends has it.
+        assert!(!download.files.iter().any(|(path, ..)| path == "game/sounds/theme.wav"));
+        assert_eq!(
+            download.later.iter().map(|(path, raw, _)| (path.as_str(), *raw)).collect::<Vec<_>>(),
+            [("game/sounds/theme.wav", 50_000)]
+        );
+    }
+    assert!(sizes::briefly(&downloads).contains("more while it plays"), "{}", sizes::briefly(&downloads));
+    assert!(report(&downloads).contains("and while the game plays, 50,000 bytes"));
+    // `--compressed` packs it beside itself as it does every file a browser is sent.
+    packed::write(&out, &downloads).unwrap();
+    assert!(out.join("game/sounds/theme.wav.gz").is_file());
 }

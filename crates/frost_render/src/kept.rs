@@ -7,7 +7,8 @@
 //! the names, the meshes: their versions, which every write moves), the frame it is seen
 //! in, and what the renderer holds beside the world (the pictures and atlases by name, the
 //! text styles and the glyphs' places: `Faces::era`, which a picture handed over moves
-//! too, so a renderer without `fonts` keeps none; the flipbooks; the frame rate and the error a text may show; how many
+//! too, so a renderer without `fonts` keeps none; the flipbooks and skins, and the clock when a map
+//! plays one; the frame rate and the error a text may show; how many
 //! pixels a unit is). A 3D world's batch is never kept: its meshes are drawn from more
 //! than this, and its world moves every frame anyway. Nor is one through another eye.
 
@@ -22,7 +23,9 @@ pub(crate) struct Inputs {
     world: [u64; 4],
     view: Camera,
     seen: Option<[f32; 4]>,
-    held: [usize; 4],
+    held: [usize; 5],
+    /// The step's clock, when a map plays a clip (`Tilemap.clips`): 0 when none does.
+    clock: u32,
     era: u32,
     rate: u32,
     error: String,
@@ -43,10 +46,14 @@ impl Renderer {
             world: [written.unwrap_or(0), world.lineage(), world.names_version(), world.meshes_written()],
             view,
             seen,
-            #[cfg(feature = "specks")]
-            held: [self.pictures.len(), self.named.len(), self.looks.flipbooks.len(), self.frames.count],
-            #[cfg(not(feature = "specks"))]
-            held: [self.pictures.len(), self.named.len(), 0, self.frames.count],
+            held: [
+                self.pictures.len(),
+                self.named.len(),
+                self.flipbooks.len(),
+                self.frames.count,
+                self.skins.len(),
+            ],
+            clock: self.tiles_clock(world),
             #[cfg(feature = "fonts")]
             era: self.faces.borrow().era(),
             #[cfg(not(feature = "fonts"))]

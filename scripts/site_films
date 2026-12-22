@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""Make the site's films and pictures from the engine: every one is drawn by `frost run
---headless` from a game in this repository, then encoded with ffmpeg (and cwebp).
+"""Make the site's films and pictures from the engine: every one is drawn by `frost film`
+from a game's recorded run in this repository, then encoded for the site with ffmpeg (and
+cwebp).
 
   scripts/site_films [NAME...] [--frost PATH] [--work DIR] [--list]
 
 docs/site/films.toml says what each one is: the game, the stretch of its run, the size it
-is drawn at, what the copy of the game it is drawn from changes (a camera that circles or
-follows, a heading or a panel hidden, no recorded input), and the files made from it. With
-no NAME every film is made; --list prints them. docs/site/MEDIA.md is the record of what
-made each file the site shows. Needs ffmpeg with libx264, and cwebp for WebP pictures.
+is drawn at, what the copy of the game it is drawn from changes (a heading or a panel
+hidden, no recorded input), and the files made from it. With no NAME every film is made;
+--list prints them. docs/site/MEDIA.md is the record of what made each file the site shows.
+Needs ffmpeg with libx264, and cwebp for WebP pictures.
 
-A film whose entry changes nothing is drawn from the game where it stands. One that does
-is drawn from a copy of the game's folder in --work, with film.luau (written here from the
-entry) added to its scripts, so the scene, its art and its other scripts are the game's
-own. The engine draws every picture; nothing is painted over.
+Each film is the game's own camera (`game = true`), eight moments a frame (motion blur),
+drawn by `frost film` into one MP4 at the entry's size, from which every size the site
+shows is encoded. A film whose entry changes nothing is drawn from the game where it
+stands, held to its recording's checksum. One that does is drawn from a copy of the game's
+folder in --work, with film.luau (written here from the entry) added to its scripts and its
+`replay` left out, since a copy that hides a heading is another run. The engine draws every
+picture; nothing is painted over.
 """
 import argparse
 import re
@@ -28,9 +32,9 @@ ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("names", nargs="*")
 parser.add_argument("--frost", default=str(ROOT / "target/release/frost"))
-parser.add_argument("--work", help="where frames are drawn (default: a temporary folder, removed after)")
+parser.add_argument("--work", help="where the films are drawn (default: a temporary folder, removed after)")
 parser.add_argument("--list", action="store_true")
-parser.add_argument("--keep", action="store_true", help="keep the frames in --work")
+parser.add_argument("--keep", action="store_true", help="keep the drawn films in --work, and draw again only those not there")
 args = parser.parse_args()
 
 spec = tomllib.loads((ROOT / "docs/site/films.toml").read_text())
@@ -61,31 +65,6 @@ def film_script(f):
         lines.append(f'    if find("{thing}") then set(find("{thing}"), "Text", "text", "") end')
     for node in f.get("hide", []):
         lines.append(f'    if find("{node}") then set(find("{node}"), "Node", "shown", false) end')
-    if "orbit" in f:
-        o = f["orbit"]
-        ax, ay, az = o["at"]
-        lines += [
-            f'    local a = math.rad({o.get("from", 0)} + t * {o.get("speed", 6)})',
-            f'    local x, y, z = {ax} + math.sin(a) * {o["radius"]}, {ay} + {o["height"]}, {az} + math.cos(a) * {o["radius"]}',
-            f'    local qx, qy, qz, qw = quat.look(x - {ax}, y - {ay}, z - {az})',
-            '    place(find("camera"), x, y, z, qx, qy, qz, qw)']
-    if "dolly" in f:
-        d = f["dolly"]
-        (x0, y0, z0), (x1, y1, z1), (tx, ty, tz) = d["from"], d["to"], d["at"]
-        lines += [
-            f'    local k = math.clamp(t / {d["seconds"]}, 0, 1)',
-            '    k = k * k * (3 - 2 * k)',
-            f'    local x, y, z = {x0} + ({x1} - {x0}) * k, {y0} + ({y1} - {y0}) * k, {z0} + ({z1} - {z0}) * k',
-            f'    local qx, qy, qz, qw = quat.look(x - {tx}, y - {ty}, z - {tz})',
-            '    place(find("camera"), x, y, z, qx, qy, qz, qw)']
-    if "chase" in f:
-        c = f["chase"]
-        lines += [
-            f'    local of = find("{c["of"]}")',
-            '    local cx, cy, cz = get(of, "Transform", "x"), get(of, "Transform", "y"), get(of, "Transform", "z")',
-            f'    local x, y, z = cx + {c.get("side", 0)}, cy + {c.get("up", 3)}, cz + {c.get("back", 8)}',
-            f'    local qx, qy, qz, qw = quat.look(x - cx - {c.get("lead", 0)}, y - cy - {c.get("aim", 0.5)}, z - cz)',
-            '    place(find("camera"), x, y, z, qx, qy, qz, qw)']
     lines.append("end")
     return "\n".join(lines) + "\n"
 
@@ -93,7 +72,7 @@ def film_script(f):
 def prepare(name, f, work):
     """The game to draw: the game itself, or a copy with the film's changes."""
     game = ROOT / f["game"]
-    changes = any(k in f for k in ("orbit", "dolly", "chase", "hide", "blank", "no_recording"))
+    changes = any(k in f for k in ("hide", "blank", "no_recording"))
     if not changes:
         return game
     copy = work / f"game-{name}"
@@ -110,39 +89,54 @@ def prepare(name, f, work):
         sys.exit(f"scripts/site_films: {f['game']} has no one-line `scripts = [...]` or `scene` to add film.luau to")
     if f.get("no_recording"):
         text = re.sub(r'^recording = .*$', "", text, flags=re.M)
+    # Another run: its checksum is not the recording's, so it is held to none.
+    text = re.sub(r'^(checkpoints|work) = \[.*?^\]\n', "", text, flags=re.M | re.S)
+    text = re.sub(r'^(replay|checkpoints|work) = .*\n', "", text, flags=re.M)
     toml.write_text(text)
     return toml
 
 
 def draw(name, f, work):
-    frames = work / f"frames-{name}"
-    if frames.exists() and args.keep and any(frames.iterdir()):
-        return frames
-    shutil.rmtree(frames, ignore_errors=True)
-    frames.mkdir(parents=True)
-    game = prepare(name, f, work)
+    """The film of an entry, as `frost film` draws it: the folder holding film.mp4, or
+    the one picture of an entry whose steps are one step."""
+    out = work / f"film-{name}"
     first, last = f["steps"]
-    extra = [a.replace("{root}", str(ROOT)) for a in f.get("args", [])]
-    if "reload" in f:
-        r = f["reload"]
-        source = (ROOT / r["file"]).read_text()
-        if source.count(r["find"]) != 1:
-            sys.exit(f"scripts/site_films: {r['file']} does not have {r['find']!r} once")
-        changed = work / f"reload-{name}" / Path(r["file"]).name
-        changed.parent.mkdir(parents=True, exist_ok=True)
-        changed.write_text(source.replace(r["find"], r["replace"]))
-        extra += ["--reload", f"{r['step']}={changed}"]
-    out = run([args.frost, "run", "--headless", "--steps", last, "--size", f["size"], "--frames", frames,
-               "--from", first, "--to", last, "--every", f.get("every", 2), *extra, game], cwd=ROOT)
-    print(f"{name}: {' '.join(l for l in out.splitlines() if 'checksum' in l)}")
-    return frames
+    made = out / ("film.mp4" if first != last else f"play-{first}.png")
+    if args.keep and made.exists():
+        return made
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    game = prepare(name, f, work)
+    every = f.get("every", 2)
+    cameras = out / "cameras.toml"
+    if first == last:
+        cameras.write_text("[camera.play]\ngame = true\n")
+        run([args.frost, "film", game, "--cameras", cameras, "--out", out, "--size", f["size"], "--still", first], cwd=ROOT)
+        return made
+    # Frame k shows the run up to step first + k * every, as `frost run --frames` drew it.
+    cut = f'[[cut]]\ncamera = "play"\nsteps = [{max(first - every, 0)}, {last}]\n'
+    cameras.write_text("[camera.play]\ngame = true\n\n" + cut)
+    said = run([args.frost, "film", game, "--cameras", cameras, "--out", out, "--size", f["size"],
+                "--fps", 60 // every], cwd=ROOT)
+    print(f"{name}: {' '.join(l for l in said.splitlines() if 'checksum' in l)}")
+    return made
 
 
-def frame_list(frames):
-    pngs = sorted(frames.glob("*.png"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
-    if not pngs:
-        sys.exit(f"scripts/site_films: no frames in {frames}")
-    return pngs
+def frame_count(film):
+    return int(run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                    "stream=nb_read_frames", "-of", "csv=p=0", film]).strip())
+
+
+def still(film, at, work):
+    """Frame `at` of a film (a whole number, or 0.0 to 1.0 of the way through) as a PNG."""
+    if film.suffix == ".png":
+        return film
+    count = frame_count(film)
+    index = min(count - 1, int(at * (count - 1))) if isinstance(at, float) else min(at, count - 1)
+    out = work / f"{film.parent.name}-{index}.png"
+    run(["ffmpeg", "-v", "error", "-y", "-i", film, "-vf", f"select=eq(n\\,{index})", "-frames:v", "1",
+         "-update", "1", out])
+    return out
 
 
 def video_filter(e, crop, src=None):
@@ -159,20 +153,15 @@ def video_filter(e, crop, src=None):
     return ",".join(parts) or "null"
 
 
-def encode(frames_or_input, fps, e, crop, stack=None, src=None):
+def encode(films, e, crop, src=None):
+    """An H.264 film for the site from the drawn films, side by side when several."""
     out = ROOT / e["out"]
     out.parent.mkdir(parents=True, exist_ok=True)
     common = ["-c:v", "libx264", "-preset", "slow", "-crf", e.get("crf", 23), "-pix_fmt", "yuv420p",
-              "-movflags", "+faststart", "-an", "-r", fps]
-    if stack:
-        ins = []
-        for lst in stack:
-            ins += ["-r", fps, "-f", "concat", "-safe", "0", "-i", lst]
-        vf = f"hstack=inputs={len(stack)},{video_filter(e, crop)}"
-        run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", vf, *common, out])
-    else:
-        run(["ffmpeg", "-v", "error", "-y", "-r", fps, "-f", "concat", "-safe", "0", "-i", frames_or_input,
-             "-vf", video_filter(e, crop, src), *common, out])
+              "-movflags", "+faststart", "-an"]
+    ins = [a for film in films for a in ("-i", film)]
+    vf = (f"hstack=inputs={len(films)}," if len(films) > 1 else "") + video_filter(e, crop, None if len(films) > 1 else src)
+    run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", vf, *common, out])
     print(f"  {e['out']}: {out.stat().st_size / 1e6:.2f} MB")
 
 
@@ -194,22 +183,14 @@ def picture(src_pngs, p, crop, work, src=None):
     print(f"  {p['out']}: {out.stat().st_size / 1e3:.0f} kB")
 
 
-def pick(pngs, at):
-    return pngs[min(len(pngs) - 1, int(at * (len(pngs) - 1)))] if isinstance(at, float) else pngs[at]
-
-
 def make_film(name, f, work):
-    frames = draw(name, f, work)
-    pngs = frame_list(frames)
-    lst = work / f"list-{name}.txt"
-    lst.write_text("".join(f"file '{p}'\n" for p in pngs))
-    fps = 60 // f.get("every", 2)
+    film = draw(name, f, work)
     src = int(f["size"].split("x")[0])
     for e in f.get("encode", []):
-        encode(lst, fps, e, f.get("crop"), src=src)
+        encode([film], e, f.get("crop"), src=src)
     for p in f.get("poster", []):
-        picture([pick(pngs, p.get("at", 0.5))], p, f.get("crop"), work, src=src)
-    return pngs, lst, fps
+        picture([still(film, p.get("at", 0.5), work)], p, f.get("crop"), work, src=src)
+    return film
 
 
 def main():
@@ -228,11 +209,10 @@ def main():
             if name not in wanted:
                 continue
             parts = [made[n] for n in s["films"]]
-            fps = parts[0][2]
             for e in s.get("encode", []):
-                encode(None, fps, e, s.get("crop"), stack=[p[1] for p in parts])
+                encode(parts, e, s.get("crop"))
             for p in s.get("poster", []):
-                picture([pick(x[0], p.get("at", 0.5)) for x in parts], p, s.get("crop"), work)
+                picture([still(film, p.get("at", 0.5), work) for film in parts], p, s.get("crop"), work)
     finally:
         if not args.work and not args.keep:
             shutil.rmtree(work, ignore_errors=True)

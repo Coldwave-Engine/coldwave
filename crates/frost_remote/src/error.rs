@@ -222,13 +222,22 @@ pub enum RemoteError {
         /// What is wrong with it.
         reason: String,
     },
+    /// A scatter a `Scatter` names cannot be read (`E0590`): not a `.scatter.toml` the cook
+    /// takes, or its ground or a kind's layer not one it can place on.
+    Scatter {
+        /// The scatter's file.
+        path: PathBuf,
+        /// What is wrong with it.
+        reason: String,
+    },
     /// Things name materials (`E0437`) or passes (`E0449`) the project does not declare,
     /// or two give one its numbers; or a game's own effect or material does not compile
     /// (`E0456`, at its file and line in naga's words); or
     /// a clip of the project's `[poses]` is not as long as the
-    /// model's clip of its name (`E0486`).
+    /// model's clip of its name (`E0486`); or a `Skin` draws a skin the project has not, or
+    /// one bent by a bone no thing is (`E0608`).
     Material {
-        /// Which of the three.
+        /// Which of them.
         code: &'static str,
         /// The project file.
         path: PathBuf,
@@ -253,6 +262,28 @@ pub enum RemoteError {
         tints: String,
         /// Why, in words.
         why: String,
+    },
+    /// A `Tilemap`'s `clips` has an entry that is not a character, `=` and a clip of the
+    /// game (`E0589`).
+    TileClip {
+        /// Its entity, as an id.
+        entity: String,
+        /// The clip it names, or the entry as written when it names none.
+        entry: String,
+        /// Whether the entry was written as one, and names a clip the game does not have.
+        named: bool,
+        /// The game's clips.
+        known: Vec<String>,
+    },
+    /// A `Tilemap` plays a clip of atlas frames one of which its atlas keeps turned or
+    /// trimmed, which a tile cannot draw (`E0589`).
+    TileFrame {
+        /// Its entity, as an id.
+        entity: String,
+        /// The clip.
+        clip: String,
+        /// The frame its atlas keeps turned or trimmed.
+        frame: String,
     },
     /// A script names a model the game does not load (`frost check`).
     UnlistedModel {
@@ -564,6 +595,16 @@ pub enum RemoteError {
         /// What is wrong and what to do, as whole sentences.
         problem: String,
     },
+    /// A film refused (`crate::film`): a camera file that is wrong at a place (`E0596`), or
+    /// that does not fit the run (`E0591`), or a run that is not the recorded one (`E0593`).
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    Film {
+        /// The code of the refusal.
+        code: &'static str,
+        /// What is wrong and what to do, as whole sentences, after the file, line and
+        /// column where it has them.
+        problem: String,
+    },
     /// Multiplayer refused: a game that cannot be played over a network yet (`E0540` its
     /// put-back is not exact, `E0543` it is in C#, `E0545` it has one player, `E0546` a
     /// late join), settings out of range or no session (`E0544`), another game's files
@@ -709,6 +750,7 @@ impl RemoteError {
             RemoteError::Image { reason, .. } => coded(reason).unwrap_or("E0409"),
             RemoteError::Model { reason, .. } => coded(reason).unwrap_or("E0436"),
             RemoteError::Ground { .. } => "E0490",
+            RemoteError::Scatter { .. } => "E0590",
             #[cfg(feature = "baked")]
             RemoteError::Baked { .. } => "E0484",
             RemoteError::Material { code, .. } => code,
@@ -716,6 +758,7 @@ impl RemoteError {
             RemoteError::NoImage { .. } => "E0420",
             RemoteError::NoModel { .. } => "E0438",
             RemoteError::BadTints { .. } => "E0483",
+            RemoteError::TileClip { .. } | RemoteError::TileFrame { .. } => "E0589",
             RemoteError::UnlistedModel { .. } => "E0439",
             RemoteError::Sound { code, .. } => code,
             RemoteError::NoSound { .. } => "E0421",
@@ -738,6 +781,8 @@ impl RemoteError {
             RemoteError::Copy { code, .. } => code,
             #[cfg(feature = "protocol")]
             RemoteError::Sim { code, .. } => code,
+            #[cfg(all(feature = "protocol", feature = "render"))]
+            RemoteError::Film { code, .. } => code,
             #[cfg(feature = "net")]
             RemoteError::Net { code, .. } => code,
             #[cfg(feature = "protocol")]
@@ -795,6 +840,7 @@ impl RemoteError {
             | RemoteError::Image { path, .. }
             | RemoteError::Model { path, .. }
             | RemoteError::Ground { path, .. }
+            | RemoteError::Scatter { path, .. }
             | RemoteError::Material { path, .. }
             | RemoteError::UnlistedModel { script: path, .. }
             | RemoteError::Sound { path, .. }

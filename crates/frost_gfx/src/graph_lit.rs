@@ -1,12 +1,12 @@
-//! What a pass of lit meshes draws with: whether it reads ambient occlusion and a flat
-//! mirror, and whether it draws one ([`Lit`]).
+//! What a pass of lit meshes draws with: whether it reads ambient occlusion, a flat
+//! mirror and screen-space reflections, and whether it draws a mirror ([`Lit`]).
 
 #[cfg(feature = "mirror")]
 use super::{Format, Graph, PassSpec, PipelineKind, Work, GROUND, GROUND_PLAIN, OCCLUSION};
 
 /// What a pipeline of lit meshes reads besides the frame's light, and what it is drawn for:
 /// in a program with a flat mirror (the `mirror` feature), whether it reads ambient
-/// occlusion, whether it reads a mirror and whether it draws one.
+/// occlusion, whether it reads a mirror or traces reflections, and whether it draws a mirror.
 #[cfg(feature = "mirror")]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Lit {
@@ -19,6 +19,18 @@ pub struct Lit {
     /// It draws into a mirror's target ([`Work::Mirror`]): with one sample, whatever the
     /// frame's.
     pub mirrored: bool,
+    /// It traces screen-space reflections in what `taa` kept (`[render] ssr`, `ssr.rs`),
+    /// bound beside the mirror's target in group 3. Never a material with pictures of its own.
+    pub ssr: bool,
+}
+
+#[cfg(feature = "mirror")]
+impl Lit {
+    /// Whether it binds group 3 for its reflections (a mirror's target, `taa`'s kept
+    /// picture, or both: `stage::Owned`) in the place of a material's own pictures.
+    pub(crate) const fn reflects(&self) -> bool {
+        self.mirror || self.ssr
+    }
 }
 
 /// In a program without a flat mirror, whether a pipeline of lit meshes reads ambient
@@ -54,14 +66,17 @@ impl Graph {
                 .iter()
                 .any(|read| passes.iter().any(|other| other.into == *read && other.work.mirrors())),
             mirrored,
+            ssr: self.raster.ssr && pass.work == Work::Meshes,
         };
         let depth = pass.depth.is_some();
         // Each material's pipeline beside the plain one. A material with pictures of its
-        // own binds them where the mirror is bound (group 3), so it reads none: WebGL2
-        // gives a draw sixteen pictures, and the lit pass's groups hold fourteen.
+        // own binds them where the reflections are bound (group 3), so it reads none: WebGL2
+        // gives a draw sixteen pictures, and the lit pass's groups hold fourteen with baked
+        // light (`gfx/slots.rs`).
         for (material, spec) in (1..).zip(&self.materials) {
-            let mirror = lit.mirror && spec.pictures.is_empty();
-            pipeline_of(PipelineKind::Meshes(written, depth, material, Lit { mirror, ..lit }));
+            let plain = spec.pictures.is_empty();
+            let (mirror, ssr) = (lit.mirror && plain, lit.ssr && plain);
+            pipeline_of(PipelineKind::Meshes(written, depth, material, Lit { mirror, ssr, ..lit }));
         }
         // And a ground's, in its picture layers, and one in its colour.
         pipeline_of(PipelineKind::Meshes(written, depth, GROUND, lit));

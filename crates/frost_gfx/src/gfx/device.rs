@@ -132,8 +132,8 @@ impl Device for Wgpu {
         self.joints_picture(rows)
     }
 
-    fn write_joints(&mut self, joints: u32, bytes: &[u8]) {
-        self.write_joints_picture(joints, bytes);
+    fn write_joints(&mut self, joints: u32, first: u32, bytes: &[u8]) {
+        self.write_joints_picture(joints, first, bytes);
     }
 
     fn shadow_pipeline(
@@ -192,7 +192,7 @@ impl Device for Wgpu {
         }
     }
 
-    fn effect(&mut self, reads: [u32; 2], uniforms: u32) -> u32 {
+    fn effect(&mut self, reads: [u32; 3], uniforms: u32) -> u32 {
         let view = |at: u32| &self.targets[at as usize].as_ref().expect("a target this device made").1;
         let buffer = self.buffers[uniforms as usize].as_ref().expect("a buffer this device made");
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -209,6 +209,10 @@ impl Device for Wgpu {
                 },
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&self.soft) },
                 wgpu::BindGroupEntry { binding: 3, resource: buffer.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(view(reads[2])),
+                },
             ],
         });
         put(&mut self.groups, group)
@@ -226,6 +230,11 @@ impl Device for Wgpu {
         }
     }
 
+    #[cfg(feature = "baked")]
+    fn relight(&mut self, baked: &crate::Baked) {
+        self.write_baked(baked);
+    }
+
     fn pipeline(
         &mut self,
         kind: &PipelineKind,
@@ -234,11 +243,11 @@ impl Device for Wgpu {
         mode: crate::raster::Mode,
     ) -> Result<u32, GfxError> {
         let made = self.make_pipeline(kind, materials, effects, mode)?;
-        self.owned.made(made, kind, materials);
+        self.owned.made(made, kind, materials, effects);
         Ok(made)
     }
 
-    fn material_pictures(&mut self, pictures: &[[u32; crate::stage::PICTURES]; crate::stage::MATERIALS]) {
+    fn own_pictures(&mut self, pictures: &crate::stage::OwnPictures) {
         self.owned.set(pictures);
     }
 

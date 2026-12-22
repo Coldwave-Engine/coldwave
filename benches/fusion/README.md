@@ -50,3 +50,12 @@ A game outside the repository is measured the same way: `--game PATH/game.toml`,
 `FROST_BENCH_GAME`. It is printed as `game 1`, never by its name or path.
 
 Read the load average the runner prints: over 8 the table is marked ROUGH.
+
+Under the times the runner prints the instructions the step alone and the C retired
+(`--plays 200` is what the document's tables were taken with), which a busy machine does
+not move: on a shared machine that is the table to read. `--kernel NAME` measures one
+kernel. The build folder is `CARGO_TARGET_DIR`, or `target`.
+
+`burst/` is the same eleven kernels as Unity Burst jobs, with the driver that measures C,
+Fusion and a Unity player side by side (`burst/README.md`: the method, and the clean-room
+rule it is taken under).

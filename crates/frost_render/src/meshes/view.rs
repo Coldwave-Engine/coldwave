@@ -28,6 +28,27 @@ fn cone_of(kind: &str, place: &Place, inner: f32, outer: f32) -> Option<([f32; 3
     })
 }
 
+/// A 3D camera's `place` turned by its `Shake`: its `x` degrees about its own up and its
+/// `y` about its own right, so the picture shakes and the camera's `Transform`, what
+/// follows it and what a script reads of it do not. With no `Shake`, `place` as it is.
+fn shaken(world: &World, camera: Entity, place: Place) -> Place {
+    let Some(shake) = world.component(frost_core::SHAKE).filter(|shake| world.has(camera, *shake)) else {
+        return place;
+    };
+    let degrees = |field| match world.get(camera, shake, field) {
+        Ok(frost_core::Value::F32(n)) => f64::from(n).to_radians() / 2.0,
+        _ => 0.0,
+    };
+    let (yaw, pitch) = (degrees("x"), degrees("y"));
+    if yaw == 0.0 && pitch == 0.0 {
+        return place;
+    }
+    let (sin, cos) = (frost_core::math::sin, frost_core::math::cos);
+    let about_up = [0.0, sin(yaw), 0.0, cos(yaw)];
+    let about_right = [sin(pitch), 0.0, 0.0, cos(pitch)];
+    Place { turn: frost_core::quat::mul(frost_core::quat::mul(place.turn, about_up), about_right), ..place }
+}
+
 impl Components {
     /// Every point and spot light of the world as the lit pass would have it, none left
     /// out for being far from the eye: what a bake is lit by.
@@ -51,15 +72,15 @@ impl Components {
             let Some(place) = place_of(entity).filter(|_| kind != "ambient" && kind != "sun") else {
                 continue;
             };
-            let rgb = colors[own] as u32;
-            let lit = if nights[own] { dark } else { 1.0 };
+            let rgb = colors.at(own) as u32;
+            let lit = if nights.at(own) { dark } else { 1.0 };
             let channel =
-                |shift: u32| frost_core::linear_of(((rgb >> shift) & 0xff) as u8) * energies[own] * lit;
+                |shift: u32| frost_core::linear_of(((rgb >> shift) & 0xff) as u8) * energies.at(own) * lit;
             lights.push(PointLight {
                 at: place.at.map(|n| n as f32),
-                range: ranges[own].max(0.001),
+                range: ranges.at(own).max(0.001),
                 color: [channel(16), channel(8), channel(0)],
-                cone: cone_of(kind, &place, inners[own], outers[own]),
+                cone: cone_of(kind, &place, inners.at(own), outers.at(own)),
             });
         }
         lights
@@ -81,11 +102,13 @@ impl Components {
         let lens = world
             .entities(self.camera)
             .enumerate()
-            .filter_map(|(row, entity)| Some((entity.index(), place_of(entity)?, row)))
-            .min_by_key(|(slot, _, _)| *slot);
+            .filter_map(|(row, entity)| Some((entity, place_of(entity)?, row)))
+            .min_by_key(|(entity, _, _)| entity.index());
         let seen = lens.is_some();
         let (mut place, mut lens) = match lens {
-            Some((_, place, row)) => (place, (fovs[row], nears[row], fars[row])),
+            Some((entity, place, row)) => {
+                (shaken(world, entity, place), (fovs.at(row), nears.at(row), fars.at(row)))
+            }
             None => (Place::ORIGIN, (60.0, 0.1, 0.0)),
         };
         if let Some(eye) = eye {
@@ -99,19 +122,22 @@ impl Components {
         };
         let at = place.at.map(|n| n as f32);
         let mut view = View3 { clip: Mat4::seen(&place, lens).0, eye: at, ..View3::default() };
+        if let Some(shift) = eye.map(|eye| eye.shift).filter(|shift| *shift != [0.0; 2]) {
+            frost_gfx::steady::moved(&mut view.clip, shift);
+        }
         // The view model's own lens, from the camera (an eye looked from draws it in the world).
         let held =
             world.entities(self.view_model).zip(world.column_f32(self.view_model, "fov").expect(DECLARED));
         if let Some((_, fov)) =
             held.min_by_key(|(entity, _)| entity.index()).filter(|_| seen && eye.is_none())
         {
-            view.held = Some(Mat4::seen(&place, crate::viewmodel::lens(f64::from(*fov), aspect)).0);
+            view.held = Some(Mat4::seen(&place, crate::viewmodel::lens(f64::from(fov), aspect)).0);
         }
         let numbers = NUMBERS.map(|field| world.column_f32(self.material, field).expect(DECLARED));
         for (at, name) in materials.iter().enumerate().take(MATERIALS) {
             // The lowest slot gives the numbers (entities come in slot order).
             if let Some(row) = self.givers(world).position(|(_, of)| of == name) {
-                view.materials[at] = numbers.map(|column| column[row]);
+                view.materials[at] = numbers.map(|column| column.at(row));
             }
         }
 
@@ -123,7 +149,7 @@ impl Components {
         let outers = world.column_f32(self.light, "outer").expect(DECLARED);
         // No light casts a shadow in a game drawn without them (`[render] shadows = false`).
         let casts = world.column_bool(self.light, "shadows").expect(DECLARED);
-        let casts = |row: usize| self.shadows > 0 && casts[row];
+        let casts = |row: usize| self.shadows > 0 && casts.at(row);
         let nights = world.column_bool(self.light, "night").expect(DECLARED);
         // How much a lamp that says `night` shines: all once the Sky's sun is down, none while
         // it is up (1 with no Sky). Of the picture only: its `energy` stays as written.
@@ -135,11 +161,12 @@ impl Components {
         let splits = world.column_i32(self.light, "cascades").expect(DECLARED);
         let mut lights: Vec<(u32, PointLight, Option<Shadow>, usize, Place)> = Vec::new();
         for (own, entity) in world.entities(self.light).enumerate() {
-            let rgb = colors[own] as u32;
+            let rgb = colors.at(own) as u32;
             // In linear light, as the lit body adds it.
-            let lit = if nights[own] && kinds[own] != "ambient" && kinds[own] != "sun" { dark } else { 1.0 };
+            let lit =
+                if nights.at(own) && kinds[own] != "ambient" && kinds[own] != "sun" { dark } else { 1.0 };
             let channel =
-                |shift: u32| frost_core::linear_of(((rgb >> shift) & 0xff) as u8) * energies[own] * lit;
+                |shift: u32| frost_core::linear_of(((rgb >> shift) & 0xff) as u8) * energies.at(own) * lit;
             let color = [channel(16), channel(8), channel(0)];
             match kinds[own].as_str() {
                 "ambient" => (0..3).for_each(|c| view.ambient[c] += color[c]),
@@ -152,7 +179,13 @@ impl Components {
                     view.shadow = None;
                     view.cascades = [None; CASCADES];
                     if casts(own) {
-                        sun_shadows(turn, &sight, ranges[own], splits[own].min(self.shadows), &mut view);
+                        sun_shadows(
+                            turn,
+                            &sight,
+                            ranges.at(own),
+                            splits.at(own).min(self.shadows),
+                            &mut view,
+                        );
                     }
                 }
                 kind => {
@@ -162,8 +195,8 @@ impl Components {
                     // within `inner` degrees of that way, fading to nothing at `outer`.
                     let cone = (kind == "spot").then(|| {
                         let aim = frost_core::quat::rotate(place.turn, [0.0, 0.0, -1.0]).map(|n| n as f32);
-                        let outer = outers[own].clamp(0.0, 179.0);
-                        let inner = inners[own].clamp(0.0, outer);
+                        let outer = outers.at(own).clamp(0.0, 179.0);
+                        let inner = inners.at(own).clamp(0.0, outer);
                         // The cosine by frost_core's own turn (libm), the same bits in a browser:
                         // a turn by d about x holds cos(d/2) and sin(d/2).
                         let cosine = |degrees: f32| {
@@ -174,9 +207,9 @@ impl Components {
                         let (inner, outer) = (cosine(inner), cosine(outer));
                         (aim, inner.max(outer + 1e-5), outer)
                     });
-                    let range = ranges[own].max(0.001);
+                    let range = ranges.at(own).max(0.001);
                     let shadow = (kind == "spot" && casts(own))
-                        .then(|| spot_shadow(&place, outers[own], range))
+                        .then(|| spot_shadow(&place, outers.at(own), range))
                         .flatten();
                     lights.push((entity.index(), PointLight { at, range, color, cone }, shadow, own, place));
                 }
@@ -226,7 +259,7 @@ impl Components {
                 continue;
             }
             let point = kinds[*row] != "spot";
-            let outer = outers[*row];
+            let outer = outers.at(*row);
             let want = crate::casting::Want {
                 index: i,
                 slot: *slot,
@@ -243,6 +276,8 @@ impl Components {
         if view.sky.is_none() {
             view.fog = crate::fog::read(world, self.fog);
         }
+        let wind = crate::sky::wind(world);
+        view.wind = [wind.x, wind.z, wind.gusts];
         (view, place)
     }
 
@@ -256,7 +291,7 @@ impl Components {
         let turns = world.column_f32(self.sky, "turn").expect(DECLARED);
         let row =
             world.entities(self.sky).enumerate().min_by_key(|(_, entity)| entity.index()).map(|(row, _)| row);
-        row.map_or(1.0, |row| crate::sky::dark(times[row], turns[row]))
+        row.map_or(1.0, |row| crate::sky::dark(times.at(row), turns.at(row)))
     }
 
     /// When it says `shadows`, its sun casts them as a sun `Light`'s do, around what the
@@ -266,10 +301,14 @@ impl Components {
         let times = world.column_f32(self.sky, "time").expect(DECLARED);
         let turns = world.column_f32(self.sky, "turn").expect(DECLARED);
         let casts = world.column_bool(self.sky, "shadows").expect(DECLARED);
-        let casts = |row: usize| self.shadows > 0 && casts[row];
+        let casts = |row: usize| self.shadows > 0 && casts.at(row);
         let (hazes, fars) = (
             world.column_f32(self.sky, "haze").expect(DECLARED),
             world.column_f32(self.sky, "haze_far").expect(DECLARED),
+        );
+        let (fogs, fog_heights) = (
+            world.column_f32(self.sky, "fog").expect(DECLARED),
+            world.column_f32(self.sky, "fog_height").expect(DECLARED),
         );
         let reaches = world.column_f32(self.sky, "reach").expect(DECLARED);
         let splits = world.column_i32(self.sky, "cascades").expect(DECLARED);
@@ -278,16 +317,23 @@ impl Components {
         else {
             return;
         };
-        let day = crate::sky::day(times[row], turns[row]);
+        let day = crate::sky::day(times.at(row), turns.at(row));
         // The sun's turn: the one whose -z is the way it shines (a light looks along its -z).
         let [x, y, z] = day.shines;
         let turn = frost_core::quat::look(-x, -y, -z);
         view.shadow = None;
         view.cascades = [None; CASCADES];
         if casts(row) {
-            sun_shadows(turn, sight, reaches[row], splits[row].min(self.shadows), view);
+            sun_shadows(turn, sight, reaches.at(row), splits.at(row).min(self.shadows), view);
         }
-        view.haze = (fars[row] > hazes[row]).then_some([hazes[row], fars[row]]);
+        view.haze = (fars.at(row) > hazes.at(row)).then_some([hazes.at(row), fars.at(row)]);
+        // Its ground fog, met past the haze's start: none at 0 (or a number that is not one).
+        let (fog, fog_height) = (fogs.at(row), fog_heights.at(row));
+        view.ground_fog = (fog.is_finite() && fog > 0.0 && fog_height.is_finite()).then_some([
+            fog,
+            fog_height.max(0.01),
+            hazes.at(row).max(0.0),
+        ]);
         view.sun = day.shines.map(|n| n as f32);
         view.sun_color = day.light;
         (0..3).for_each(|c| view.ambient[c] += day.ambient[c]);
@@ -391,4 +437,26 @@ fn sun_map(
     // surface, and may be half a pixel's depth nearer the sun than the map and lit.
     let pixel = 2.0 * radius / f64::from(side);
     Shadow { clip, lift: (1.5 * pixel) as f32, bias: (0.5 * pixel / deep) as f32 }
+}
+
+#[cfg(test)]
+mod shake_tests {
+    use super::*;
+
+    #[test]
+    fn a_shaken_camera_turns_its_picture_by_its_shake_in_degrees_and_nothing_else() {
+        let mut world = World::new();
+        let shake = world.declare(frost_core::shake_schema()).unwrap();
+        let (still, camera) = (world.spawn(), world.spawn());
+        let place = Place { at: [1.0, 2.0, 3.0], ..Place::ORIGIN };
+        assert_eq!(shaken(&world, still, place).turn, place.turn, "no Shake: as it is");
+        world.insert(camera, shake).unwrap();
+        assert_eq!(shaken(&world, camera, place).turn, place.turn, "no trauma: as it is");
+        world.set(camera, shake, "x", frost_core::Value::F32(2.0)).unwrap();
+        let turned = shaken(&world, camera, place);
+        assert_eq!(turned.at, place.at, "it turns, never moves");
+        let ahead = frost_core::quat::rotate(turned.turn, [0.0, 0.0, -1.0]);
+        let yaw = frost_core::math::atan2(-ahead[0], -ahead[2]).to_degrees();
+        assert!((yaw - 2.0).abs() < 1e-9 && ahead[1].abs() < 1e-12, "two degrees left: {ahead:?}");
+    }
 }

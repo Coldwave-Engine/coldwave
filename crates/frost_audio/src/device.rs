@@ -7,7 +7,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
 use frost_core::SoundRequest;
 
-use crate::mixer::{Data, Mixer};
+use crate::mixer::{Data, Fresh, Handoff, Mixer};
 use crate::orders::{Order, Orders};
 
 impl Mixer {
@@ -40,13 +40,14 @@ pub(crate) struct Device {
     /// The table or the limit changed since the device was opened with them, or it was
     /// never opened.
     changed: bool,
-    /// The open device. Sound stops when it is dropped. `None` until the first request,
-    /// and once it could not be opened again.
-    stream: Option<cpal::Stream>,
+    /// The open device and its moments a second. Sound stops when it is dropped. `None`
+    /// until the sounds are first ready.
+    stream: Option<(cpal::Stream, u32)>,
+    /// Where the open device's mixer is handed the sounds when they change.
+    handoff: Arc<Handoff>,
     /// The output is held ([`Device::hold`]): a stream opened now starts held.
     held: bool,
-    /// How many times a stream was opened: once for a game that starts and plays, again
-    /// only when its sounds change.
+    /// How many times a stream was opened: once, whatever changes after.
     opened: u32,
 }
 
@@ -66,6 +67,7 @@ impl Device {
             limit: 0.0,
             changed: true,
             stream: None,
+            handoff: Arc::default(),
             held: false,
             opened: 0,
         })
@@ -90,8 +92,8 @@ impl Device {
         self.changed = true;
     }
 
-    /// Has the mixer hold its sum under `limit` of full scale, 0 for no limit: another
-    /// limit is another mixer, as other sounds are.
+    /// Has the mixer hold its sum under `limit` of full scale, 0 for no limit: handed
+    /// over with the sounds, as another table is.
     pub(crate) fn limit(&mut self, limit: f32) {
         self.changed |= self.limit != limit;
         self.limit = limit;
@@ -101,27 +103,29 @@ impl Device {
     /// What was playing goes on from where it was held.
     pub(crate) fn hold(&mut self, held: bool) {
         self.held = held;
-        if let Some(stream) = &self.stream {
+        if let Some((stream, _)) = &self.stream {
             let _ = if held { stream.pause() } else { stream.play() };
         }
     }
 
-    /// Opens the stream with the sounds given so far, when they changed since it was
-    /// opened or it never was: what a game does once its sounds are known, before its
-    /// first step, so no stream is opened while it plays. The error says why it could not.
+    /// Opens the stream with the sounds given so far, when it never was: what a game does
+    /// once its sounds are known, before its first step. When they changed since, the
+    /// open stream's mixer is handed them (`mixer/handoff.rs`): the device is never opened
+    /// again, so what plays on is not cut off. The error says why it could not be opened.
     pub(crate) fn ready(&mut self) -> Result<(), String> {
         if !std::mem::take(&mut self.changed) {
             return Ok(());
         }
-        // The mixer reads a table that never changes, so new sounds mean a new mixer: the
-        // device is opened again.
-        self.stream = None;
+        if let Some((_, rate)) = &self.stream {
+            self.handoff.give(Fresh::new(self.table.as_slice().into(), self.limit, *rate));
+            return Ok(());
+        }
         self.opened += 1;
-        let stream = stream(&self.orders, &self.table, self.limit)?;
+        let (stream, rate) = stream(&self.orders, &self.handoff, &self.table, self.limit)?;
         if self.held {
             let _ = stream.pause();
         }
-        self.stream = Some(stream);
+        self.stream = Some((stream, rate));
         Ok(())
     }
 
@@ -135,13 +139,21 @@ impl Device {
     }
 }
 
-/// Opens the default output device with a mixer over `table` and starts it.
-fn stream(orders: &Arc<Orders>, table: &[Data], limit: f32) -> Result<cpal::Stream, String> {
+/// Opens the default output device with a mixer over `table` and starts it. Gives the
+/// stream and its moments a second.
+fn stream(
+    orders: &Arc<Orders>,
+    handoff: &Arc<Handoff>,
+    table: &[Data],
+    limit: f32,
+) -> Result<(cpal::Stream, u32), String> {
     let device = cpal::default_host().default_output_device().ok_or("it has no output device")?;
     let supported = device.default_output_config().map_err(|error| error.to_string())?;
     let config = supported.config();
-    let mixer = Mixer::new(orders.clone(), table.into(), config.sample_rate, usize::from(config.channels))
-        .limited(limit);
+    let rate = config.sample_rate;
+    let mixer = Mixer::new(orders.clone(), table.into(), rate, usize::from(config.channels))
+        .limited(limit)
+        .handed(handoff.clone());
     let stream = match supported.sample_format() {
         SampleFormat::F32 => {
             let mut mixer = mixer;
@@ -155,7 +167,7 @@ fn stream(orders: &Arc<Orders>, table: &[Data], limit: f32) -> Result<cpal::Stre
     };
     let stream = stream.map_err(|error| error.to_string())?;
     stream.play().map_err(|error| error.to_string())?;
-    Ok(stream)
+    Ok((stream, rate))
 }
 
 /// A stream for a device that takes another kind of sample than 32-bit floats: the
@@ -200,7 +212,9 @@ mod tests {
         assert_eq!(device.opened(), 1, "the same sounds again open nothing");
         device.add("boop", &Data::whole(48000, 1, &[0.0; 32]));
         device.ready().unwrap();
-        assert_eq!(device.opened(), 2, "new sounds are a new mixer");
+        device.limit(0.8);
+        device.ready().unwrap();
+        assert_eq!(device.opened(), 1, "new sounds and a new limit are handed to the open stream");
     }
 
     #[test]
@@ -230,6 +244,7 @@ mod tests {
             limit: 0.0,
             changed: false,
             stream: None,
+            handoff: Arc::default(),
             held: false,
             opened: 0,
         };

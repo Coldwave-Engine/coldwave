@@ -37,6 +37,15 @@ pub enum WorldError {
         /// The type that was given.
         found: FieldType,
     },
+    /// The component has no preset of this name.
+    UnknownPreset {
+        /// Component name.
+        component: String,
+        /// The name that was given.
+        name: String,
+        /// The presets it has. Boxed to keep every error small.
+        names: Box<Vec<String>>,
+    },
 }
 
 impl WorldError {
@@ -63,6 +72,7 @@ impl WorldError {
             WorldError::UnknownField { .. } => "E0004",
             WorldError::TypeMismatch { .. } => "E0005",
             WorldError::DuplicateName(_) => "E0006",
+            WorldError::UnknownPreset { .. } => "E0007",
         }
     }
 }
@@ -94,6 +104,10 @@ impl fmt::Display for WorldError {
                 f,
                 "field \"{component}.{field}\" holds {expected:?} but was given {found:?}. Pass a {expected:?} value."
             ),
+            WorldError::UnknownPreset { component, name, names } => {
+                let meant = crate::meant::did_you_mean(name, names.iter().map(String::as_str));
+                write!(f, "\"{component}\" has no preset \"{name}\".{meant} Its presets: {}.", names.join(", "))
+            }
         }
     }
 }

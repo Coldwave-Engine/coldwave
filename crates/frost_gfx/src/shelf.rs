@@ -243,7 +243,9 @@ pub(crate) fn mix(runs: &mut Vec<[u32; 2]>, set_of: &[u32], quads: &[crate::batc
     }
     let small = |quad: &crate::batch::Quad| (quad.w * quad.h).abs() <= big;
     let can = |[image, count]: [u32; 2], from: usize| {
-        let plain = image != 0 && image & (FIELD | PIXEL | MIXED) == 0 && count <= MERGED_MOST;
+        let plain = image != 0
+            && image & (FIELD | PIXEL | MIXED | crate::batch::MATERIAL_BITS) == 0
+            && count <= MERGED_MOST;
         #[cfg(feature = "lights2d")]
         let plain = plain && image & crate::LIT == 0;
         let plain = plain && quads[from..from + count as usize].iter().all(small);

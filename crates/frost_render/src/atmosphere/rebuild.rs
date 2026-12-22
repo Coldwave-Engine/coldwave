@@ -213,12 +213,12 @@ fn picture_sample(picture: &crate::pictures::Picture, d: [f64; 3], turn: f32) ->
 /// Its light is worked out from the 64 every sky has, whatever this is.
 pub(crate) const SKY_PICTURE: u32 = 512;
 /// The side of the square a picture is given: `wanted` (0: the default) held between 64
-/// and 1024 in whole 32s (a slice fills a thirty-second of it), and no finer than the
-/// picture itself (half its width is what its horizon holds).
+/// and 1024 ([`frost_gfx::SKY_PICTURE_MOST`]) in whole 32s (a slice fills a thirty-second
+/// of it), and no finer than the picture itself (half its width is what its horizon holds).
 pub(crate) fn picture_side(wanted: u32, picture: &crate::pictures::Picture) -> u32 {
     let wanted = if wanted == 0 { SKY_PICTURE } else { wanted };
     let holds = (picture.width / 2).max(picture.height / 2);
-    (wanted.min(holds).clamp(64, 1024) / 32) * 32
+    (wanted.min(holds).clamp(64, frost_gfx::SKY_PICTURE_MOST) / 32) * 32
 }
 /// What a square was filled from: the picture (its size and a sparse sum of its bytes),
 /// its turn and tint, and the side. Never 0.

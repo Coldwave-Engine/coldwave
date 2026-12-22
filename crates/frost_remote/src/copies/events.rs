@@ -15,11 +15,11 @@ use std::time::SystemTime;
 
 use serde_json::{json, Map, Value};
 
+use super::files::listed;
 use super::{fields, files, keep, Copy};
 use crate::catalogue::Args;
 use crate::error::RemoteError;
 use crate::session::Session;
-use crate::source::listed;
 
 /// The most events one answer holds, asked or not.
 const PAGE: usize = 500;

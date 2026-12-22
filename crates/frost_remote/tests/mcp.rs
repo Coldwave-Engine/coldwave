@@ -61,7 +61,7 @@ fn a_whole_session_runs_through_one_pipe() {
     assert_eq!(discover["supportedVersions"], json!([MCP_REVISION]));
     assert_eq!(discover["capabilities"], json!({"tools": {}}));
     assert_eq!(discover["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "frost");
-    assert!(discover["instructions"].as_str().unwrap().contains("game_step"));
+    assert!(discover["instructions"].as_str().unwrap().contains("game_try {inputs, read}"));
     assert_eq!(
         (discover["resultType"].as_str(), discover["cacheScope"].as_str()),
         (Some("complete"), Some("public"))
@@ -293,4 +293,20 @@ fn a_client_is_listed_the_core_and_opens_a_group_for_itself() {
         wrong["isError"] == true && said.contains("The groups: assets (") && said.ends_with("or all."),
         "{said}"
     );
+}
+
+#[test]
+fn tools_more_says_which_tools_are_listed_first() {
+    let more = CATALOGUE.iter().find(|command| command.name == "tools.more").unwrap();
+    let listed = more.about.split_once("): ").unwrap().0;
+    for command in CATALOGUE.iter().filter(|command| !command.name.starts_with("reference.")) {
+        let named = listed.contains(&format!(" {},", command.name))
+            || listed.contains(&format!(" {} and", command.name));
+        assert_eq!(
+            named,
+            CORE.contains(&command.name) && command.name != "tools.more",
+            "{}: {listed}",
+            command.name
+        );
+    }
 }

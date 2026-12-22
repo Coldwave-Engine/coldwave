@@ -132,7 +132,7 @@ impl Own {
         }
         let folder = session.folder().to_owned();
         let mut changed = None;
-        for path in crate::source::listed(&folder) {
+        for path in super::files::listed(&folder) {
             let file = folder.join(&path);
             let Ok(now) = std::fs::read_to_string(&file) else { continue };
             let was = hashes.iter().find(|(known, _)| *known == file).map(|(_, hash)| *hash);

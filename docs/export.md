@@ -49,6 +49,13 @@ The web is `frost export web` (`docs/web-page.md`). A game in C# has .NET's runt
 the player there, and none when every script is marked `[FusionCompile]`: one Fusion
 module.
 
+A page starts on what the game's first scene draws and plays. The pictures and sounds it
+does not need, each over 32 KB, are written beside the pack and named in `game/later.toml`; the page fetches
+them while the game plays, and until one arrives the game draws or plays it as nothing,
+with one line in the console. No recording plays differently for it
+(`docs/design/web-loading.md`). `frost export web --verbose` says how many files that is
+and their size.
+
 On the web a game's C# scripts are compiled ahead of time when .NET's tools for
 WebAssembly are on the machine, and interpreted when they are not; the export says which
 in one sentence. On a desktop and a phone a game's C# is always compiled ahead of time
@@ -373,9 +380,10 @@ The player hears the warning on both phones and:
 
 ## Made with Coldwave
 
-An exported game, on a phone, a desktop or the web, starts with the engine's splash. The
-ring cut by the horizon draws itself on a dark ground, "MADE WITH COLDWAVE" comes up under
-it, and the whole fades into the game's first frame, 1.5 seconds in all.
+An exported game, on a phone, a desktop or the web, starts with the engine's splash. A
+hairline of light opens across a dark ground, the ring cut by the horizon is drawn round
+it in one stroke, "MADE WITH COLDWAVE" comes in under it, a cold light rises behind the
+line, and the whole fades into the game's first frame, 2.2 seconds in all.
 
 - A tap, a click, a key or a pad's button skips it once it has shown for 0.3 seconds.
 - It shows once each time the program starts.
@@ -402,11 +410,11 @@ These never show it:
 
 `frost_player --no-splash` and a page opened with `?splash=0` start without it.
 
-To see it with no player, this draws it 0.6 seconds in (`--splash 1.35` is the
+To see it with no player, this draws it 1.6 seconds in, whole (`--splash 2.0` is the
 cross-fade):
 
 ```sh
-frost run --headless --steps 0 --splash 0.6 --size 2532x1170 --shot splash.png game.toml
+frost run --headless --steps 0 --splash 1.6 --size 2532x1170 --shot splash.png game.toml
 ```
 
 ## iOS

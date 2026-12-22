@@ -44,7 +44,9 @@ fn a_sky_at_dusk_is_the_same_game_natively_and_in_both_web_builds_within_the_lit
 
 /// `fixtures/ground` (a height field Jolt collides with, the car over its hill), `fixtures/
 /// evening` (a Sky's shadows on a ground) and `fixtures/fields` (a ground in three picture
-/// layers), `fixtures/lamps` (night lamps): one checksum and one picture each natively and in both web builds; lit bound.
+/// layers), `fixtures/meadow` (a painted ground in five, `ground::painted`, a scatter over it,
+/// and in `grass.toml` grass grown on it),
+/// `fixtures/lamps` (night lamps): one checksum and one picture each natively and in both web builds; lit bound.
 #[test]
 fn a_car_over_a_ground_is_the_same_game_natively_and_in_both_web_builds_within_the_lit_bound() {
     if !web_allowed(
@@ -60,6 +62,13 @@ fn a_car_over_a_ground_is_the_same_game_natively_and_in_both_web_builds_within_t
     );
     lit_pictures_three_ways("evening", 210, (640, 360), &["game/art/hill.ground.toml.vgrd"]);
     lit_pictures_three_ways("fields", 60, (640, 360), &["game/art/hills.ground.toml.vgrd"]);
+    lit_pictures_three_ways(
+        "meadow",
+        60,
+        (640, 360),
+        &["game/art/hills.ground.toml.vgrd", "game/art/meadow.scatter.toml.vsct"],
+    );
+    lit_pictures_three_ways("meadow/grass.toml", 60, (640, 360), &["game/art/hills.ground.toml.vgrd"]);
     lit_pictures_three_ways("lamps", 180, (640, 360), &["game/art/hill.ground.toml.vgrd"]);
 }
 
@@ -903,7 +912,7 @@ fn a_shadow_map_that_keeps_some_squares_is_the_native_picture_in_both_web_builds
     let printed = String::from_utf8(native.stdout).unwrap();
     let checksum = printed.lines().find_map(|line| line.strip_prefix("world checksum: ")).unwrap().to_owned();
     let (width, height, native) = rgb(&fs::read(&shot).unwrap());
-    let single = bound::single_sample(&game, &folder, &step);
+    let single = bound::single_sample(&game, &folder, &step, false);
     let export = frost().args(["export", "web"]).arg(&game).arg("--out").arg(&out).output().unwrap();
     assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
     let (port, reports) = serve(out.clone());

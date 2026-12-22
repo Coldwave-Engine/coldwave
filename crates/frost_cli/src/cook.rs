@@ -193,6 +193,18 @@ fn one(file: &std::path::Path, cache: &Cache, profile: &str) -> Result<bool, Run
     if let Ok(atlas) = frost_assets::Atlas::from_bytes(&cooked.blob) {
         print_atlas(&atlas, &[]);
     }
+    // A scatter: each kind's places kept, and those dropped by each reason.
+    if let Ok(scatter) = frost_assets::Scatter::from_bytes(&cooked.blob) {
+        println!("  {} places", grouped(scatter.count() as u64));
+        for kind in &scatter.kinds {
+            let [off, steep, height, layers] = kind.dropped.map(u64::from).map(grouped);
+            let kept = grouped(kind.placed.len() as u64);
+            println!(
+                "  {}: {kept} kept; dropped {off} off the ground, {steep} off its slope, {height} off its heights, {layers} off its layers",
+                kind.model
+            );
+        }
+    }
     // An Aseprite file: its atlas, its slices' borders, its tags as clips, what the cook said.
     if let Ok(made) = frost_assets::aseprite::Cooked::from_bytes(&cooked.blob) {
         print_atlas(&made.atlas, &made.borders);

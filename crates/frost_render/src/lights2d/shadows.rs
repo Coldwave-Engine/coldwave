@@ -14,7 +14,7 @@
 //! every edge it was made from. However the world got to a state (a seek, a restore, a
 //! reset, a slot used again), the shadows are those a fresh game draws.
 
-use frost_core::{ComponentId, Entity, Schema, Value, World};
+use frost_core::{ComponentId, Entity, Rows, Schema, Value, World};
 use frost_gfx::lit2d::shadows::{map, Edge, Map, EDGES2D, SHADOWED2D};
 use frost_gfx::{Light2d, Quad, Texels};
 
@@ -117,8 +117,7 @@ fn round(count: u32, half: [f64; 2], from: f64, centre: [f64; 2]) -> impl Iterat
 
 /// A collider's outline about its thing, in the world's units, anticlockwise.
 fn collider(world: &World, collider: ComponentId, row: usize, scale: [f64; 2]) -> Vec<[f64; 2]> {
-    let number =
-        |field| world.column_f32(collider, field).and_then(|c| c.get(row)).map_or(0.0, |v| f64::from(*v));
+    let number = |field| world.column_f32(collider, field).and_then(|c| c.get(row)).map_or(0.0, f64::from);
     let (w, h) = (number("w"), number("h"));
     let shape = world.column_str(collider, "shape").and_then(|c| c.get(row)).map_or("box", String::as_str);
     let mut points: Vec<[f64; 2]> = match shape {
@@ -333,7 +332,7 @@ impl Shadows {
         let Some(tilemap) = tilemap else { return };
         let text =
             |field| world.column_str(tilemap, field).and_then(|c| c.get(row)).map_or("", String::as_str);
-        let whole = |field| world.column_i32(tilemap, field).and_then(|c| c.get(row)).copied().unwrap_or(0);
+        let whole = |field| world.column_i32(tilemap, field).and_then(|c| c.get(row)).unwrap_or(0);
         let rows = text("rows");
         let wide = whole("tile");
         let tall = match whole("tile_h") {
@@ -346,14 +345,15 @@ impl Shadows {
         let at = match self.tiled.iter().position(|tiled| tiled.rows == rows && tiled.solid == solid) {
             Some(at) => at,
             None => {
-                let lines: Vec<&[u8]> = rows.lines().rev().map(str::as_bytes).collect();
-                let columns = lines.iter().map(|line| line.len()).max().unwrap_or(0) as i32;
+                // A character a tile, past ASCII too.
+                let lines: Vec<Vec<char>> = rows.lines().rev().map(|line| line.chars().collect()).collect();
+                let columns = lines.iter().map(Vec::len).max().unwrap_or(0) as i32;
                 let is_solid = |c: i32, r: i32| {
-                    let tile = lines[r as usize].get(c as usize).copied().unwrap_or(b' ');
+                    let tile = lines[r as usize].get(c as usize).copied().unwrap_or(' ');
                     if solid.is_empty() {
-                        tile != b' ' && tile != b'.'
+                        tile != ' ' && tile != '.'
                     } else {
-                        solid.as_bytes().contains(&tile)
+                        solid.contains(tile)
                     }
                 };
                 let loops = outline::loops(columns, lines.len() as i32, &is_solid);
@@ -478,23 +478,23 @@ impl super::Lit {
     pub(super) fn place(
         &mut self,
         world: &World,
-        (xs, ys): (&[f32], &[f32]),
+        (xs, ys): (crate::placed::Coords<'_>, crate::placed::Coords<'_>),
         turned: &dyn Fn(Entity) -> Option<(f32, f32, f32)>,
     ) {
         let (transform, rotation) = (self.transform, self.rotation);
         let scale = world.component("Scale");
         let column =
-            |c: Option<ComponentId>, field| c.and_then(|c| world.column_f32(c, field)).unwrap_or(&[]);
+            |c: Option<ComponentId>, field| c.and_then(|c| world.column_f32(c, field)).unwrap_or_default();
         let (angles, wide, tall) = (column(rotation, "angle"), column(scale, "x"), column(scale, "y"));
         let pose = |entity: Entity| {
             let row = world.row(entity, transform?)?;
-            let own = |c: Option<ComponentId>, column: &[f32], or: f32| {
-                c.and_then(|c| world.row(entity, c)).and_then(|at| column.get(at)).copied().unwrap_or(or)
+            let own = |c: Option<ComponentId>, column: Rows<'_, f32>, or: f32| {
+                c.and_then(|c| world.row(entity, c)).and_then(|at| column.get(at)).unwrap_or(or)
             };
             let (turn, x, y) = turned(entity).unwrap_or_else(|| {
                 (own(rotation, angles, 0.0), own(scale, wide, 1.0), own(scale, tall, 1.0))
             });
-            let place = [f64::from(xs[row]), f64::from(ys[row])];
+            let place = [f64::from(xs.at(row)), f64::from(ys.at(row))];
             Some((place, f64::from(turn), [f64::from(x), f64::from(y)]))
         };
         self.shadows.place(world, &pose, &self.list);
@@ -526,7 +526,7 @@ pub(crate) fn counted(world: &World) -> (usize, usize) {
     let shadowed = world
         .component("Light")
         .and_then(|light| world.column_bool(light, "shadows"))
-        .map_or(0, |shadows| shadows.iter().filter(|s| **s).count());
+        .map_or(0, |shadows| shadows.iter().filter(|s| *s).count());
     let Some(occluder) = world.component("Occluder") else { return (shadowed, 0) };
     let mut shadows = Shadows { occluder: Some(occluder), ..Shadows::default() };
     let [collider, tilemap, tiles] =

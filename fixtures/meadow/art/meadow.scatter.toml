@@ -1,0 +1,17 @@
+# What grows on the painted fields (hills.ground.toml), placed by the cook cell by cell:
+# grass and flowers on the grass layer, bushes and broad trees in the valley, pines on the
+# mossy hillsides, rocks on the steep sides. The models are Quaternius's (CC0), each with its
+# source note beside it.
+ground = "hills.ground.toml"
+seed = 1221
+cell = 16
+kinds = [
+    { model = "Grass.glb", tint = 0x86a850, density = 34, layers = ["grass.png"], least = 0.6, slope = [0, 22], scale = [0.8, 1.4], tall = [0.8, 1.3], tilt = 0.8, far = [34, 44], cast = false, sway = 1.5 },
+    { model = "Flowers.glb", density = 8, layers = ["grass.png"], least = 0.7, slope = [0, 18], scale = [0.45, 0.75], tilt = 0.6, far = [40, 50], cast = false, sway = 1 },
+    { model = "Bush_1.glb", density = 1.6, layers = ["grass.png", "moss.png"], least = 0.5, slope = [0, 26], scale = [1.2, 2.2], sink = 0.08, tilt = 0.4, far = [90, 110], sway = 0.4 },
+    { model = "Bush_2.glb", density = 1.6, layers = ["grass.png", "moss.png"], least = 0.5, slope = [0, 26], scale = [1.2, 2.2], sink = 0.08, tilt = 0.4, far = [90, 110], sway = 0.4 },
+    { model = "CommonTree_5.glb", density = 0.35, layers = ["grass.png"], least = 0.6, slope = [0, 16], height = [0, 8], scale = [2.4, 3.6], tall = [0.9, 1.2], sink = 0.05, sway = 0.25 },
+    { model = "PineTree_1.glb", density = 2.4, layers = ["moss.png"], least = 0.3, slope = [0, 32], height = [3.5, 18], scale = [2.2, 3.8], tall = [0.9, 1.25], sink = 0.05, sway = 0.2 },
+    { model = "Rock_3.glb", density = 4, slope = [20, 70], scale = [0.8, 2.4], sink = 0.25, tilt = 1, far = [110, 140] },
+    { model = "Rock_Moss_6.glb", density = 1.2, slope = [0, 35], scale = [0.6, 1.6], sink = 0.2, tilt = 1, far = [110, 140] },
+]
