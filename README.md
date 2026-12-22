@@ -4,14 +4,17 @@
 A free game engine for 2D and 3D, with gameplay in Luau or C#.<br>
 Version 0.5: a download for macOS on Apple silicon, and the source for everywhere else.</p>
 
-<p align="center"><img src="docs/readme/frozen-horizon.webp" width="880" alt="Frozen Horizon, a scene made in Coldwave: a stone ring standing on dark ice at night under an aurora, the moon drifting inside the ring, and the whole scene mirrored in the ice. The engine's own frames."><br>
-<sub>Frozen Horizon · the moon lights the ring, the stones and the ice as it moves, and the ice mirrors it all. Every picture here is the engine's own frames.</sub></p>
+<p align="center"><a href="https://coldwave.sh/showcase"><img src="docs/readme/last-train.webp" width="880" alt="A small wooden station high in the mountains at night, in falling snow: a lamp over the platform, warm windows, and a steam train that comes out of the snow and stops. Made in Coldwave and drawn by the engine."></a><br>
+<sub>The last train, in the snow · built by a coding agent: scripts model every shape, the surfaces are free photographs. Drawn by the engine as a film, not in real time.</sub></p>
 
 <table>
 <tr>
-<td align="center" width="33%"><a href="https://coldwave.sh/showcase"><img src="docs/readme/caravan-dawn.jpg" width="248" alt="Caravan at dawn: the hired guard walks out over cracked earth towards a mountain, long shadows, the sun low behind it"></a><br><sub>Caravan · an open world in 3D, in C#</sub></td>
-<td align="center" width="33%"><a href="https://coldwave.sh/showcase"><img src="docs/readme/scrap-riot.jpg" width="248" alt="Scrap Riot: a robot brawl on a factory floor, a combo of five, a press and a heap of scrap behind"></a><br><sub>Scrap Riot · a 2D crowd fight, in Luau</sub></td>
-<td align="center" width="33%"><a href="https://coldwave.sh/showcase"><img src="docs/readme/embers-aurora.jpg" width="248" alt="Embers: a ruined stone arena under a green aurora at night, embers glowing on the walls"></a><br><sub>Embers · a template, in 3D</sub></td>
+<td align="center" width="50%"><a href="https://coldwave.sh/showcase"><img src="docs/readme/drowned-hall.jpg" width="430" alt="A ruined stone hall standing in still water, ivy on its great arch, and a stag looking back from the middle of it"></a><br><sub>The drowned hall</sub></td>
+<td align="center" width="50%"><a href="https://coldwave.sh/showcase"><img src="docs/readme/marsh.jpg" width="430" alt="A marsh before sunrise: lanterns burning in the mist along a wet boardwalk, a boat tied beside it, and a heron on its post"></a><br><sub>A marsh before sunrise</sub></td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://coldwave.sh/showcase"><img src="docs/readme/armada.jpg" width="430" alt="One figure in a red cloak before an immense gate, dark ships as tall as mountains hanging over a bright horizon beyond it"></a><br><sub>The armada</sub></td>
+<td align="center" width="50%"><a href="https://coldwave.sh/showcase"><img src="docs/readme/scrap-riot.jpg" width="430" alt="Scrap Riot: a robot brawl on a factory floor, a combo of five, a press and a heap of scrap behind"></a><br><sub>Scrap Riot · a 2D crowd fight, in Luau</sub></td>
 </tr>
 </table>
 
@@ -28,32 +31,39 @@ tests, profiles and exports it.
 - **The engine is a server.** The editor, the command line and a coding agent are equal
   clients of one protocol: step the game, hold its input, read and write its world, swap a
   script while it runs, capture a frame. `frost mcp` serves it to an agent as tools.
-- **Small.** Built by the 0.5.0 release, an empty game is 4.0 MB on the desktop
-  and 0.82 MB for the web with gzip (WebGPU; 1.52 MB with WebGL2), under the engine's budgets of 5 MB and 2 MB.
-  A 2D game with a script (the `pong` template) is 7.1 MB and 1.56 MB (2.35 MB).
+- **Small.** Built by the 0.5.2 release, a 2D game with a script (the `pong` template) is
+  7.4 MB on the desktop and 1.68 MB for the web with gzip (WebGPU; 2.46 MB with WebGL2).
   `frost export` takes the smallest prebuilt player that has every part the game uses.
 
 ## What works today, and what does not
 
-Coldwave 0.5 is its first public version: `frost` 0.5.0, with 9 templates and 131 protocol commands.
+The current version is 0.5.2: `frost` with 9 templates and 134 protocol commands.
 
 | | |
 | --- | --- |
 | **Works** | 2D and 3D games in Luau or C#, on macOS on Apple silicon, where everything is built and tested. Export to the web (WebGPU and WebGL2, tested in Chrome to the desktop's checksums), to the desktop, to an iPhone (your own, signed with your development identity, or the simulator) and to Android (an arm64 apk); both are played on real phones. 2D physics on Box2D, 3D physics on Jolt, navigation, interface, sound, animation, a profiler, a script debugger, and multiplayer by rollback |
-| **Not yet** | A download for macOS on Apple silicon only, and not signed; anywhere else, build `frost` from source (below). Linux is built from source and tested on Ubuntu 24.04 on arm64, in a virtual machine with no graphics card: the tests pass and the recorded runs hold their checksums, but a window, sound and a real GPU are untried. Windows is unproven: nothing has run there yet. If you try either, please [report what happened](https://github.com/Coldwave-Engine/coldwave/issues). Apps are not signed for the stores. Consoles are planned: a port needs an agreement with each platform holder first. The editor, [coldwave-editor](https://github.com/Coldwave-Engine/coldwave-editor), lives in its own repository and follows the engine a little behind |
+| **Not yet** | A download for macOS on Apple silicon only, and not signed; anywhere else, build `frost` from source (below). Linux is built from source and tested on Ubuntu 24.04 on arm64, in a virtual machine with no graphics card: the tests pass and the recorded runs hold their checksums, but a window, sound and a real GPU are untried. Windows is unproven: nothing has run there yet. If you try either, please [report what happened](https://github.com/Coldwave-Engine/coldwave/issues). `frost store build` signs a build for the App Store or Google Play with your own identity; the upload to a store is yours. Consoles are planned: a port needs an agreement with each platform holder first. The editor, [coldwave-editor](https://github.com/Coldwave-Engine/coldwave-editor), lives in its own repository and follows the engine a little behind |
 
 [What works today](https://coldwave.sh/status) is the full list, area by area, kept true
 with each change.
 
 ## Install
 
-On macOS on Apple silicon, take `coldwave-0.5.0-…-macos-arm64.tar.gz` from the
+On macOS on Apple silicon, one line installs the newest release as `~/.coldwave` and
+puts `frost` on your `PATH`, after checking the download's sha256:
+
+```sh
+curl -fsSL https://coldwave.sh/install | sh
+```
+
+`frost update` brings an install to the newest release later. Or by hand: take
+`coldwave-…-macos-arm64.tar.gz` from the
 [releases](https://github.com/Coldwave-Engine/coldwave/releases) (the one whose name ends in `-csharp` for scripts in C#), unpack it
 where you keep tools, and from inside the folder take macOS's download mark off it once:
 the build is not signed.
 
 ```sh
-cd coldwave-0.5.0-*-macos-arm64
+cd coldwave-*-macos-arm64
 xattr -dr com.apple.quarantine .
 export PATH="$PWD:$PATH"
 frost doctor
