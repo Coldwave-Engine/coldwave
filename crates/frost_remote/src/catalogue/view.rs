@@ -22,6 +22,13 @@ pub(super) const EYE: Field = optional(
     "In a 3D game, {at: [x, y, z], turn: [x, y, z, w], fov?, near?, far?, ortho?}: a place the game is looked at from in place of its Camera, for this answer only: what an editor that looks around a paused game draws, picks and measures through. at is in the world; turn is a quaternion as a Transform's qx to qw, one long (made so within a hundredth, refused beyond), looking along its own -z with +y up; fov (degrees bottom to top, 1 to 179), near (0.0001 or more) and far (more than near, or 0 for none) are the game Camera's where left out. ortho, in place of fov, is a picture with no perspective (a Top, Front or Side view): how many world units it shows from its bottom to its top, more than 0; its far end, where far is 0 or the Camera's is, is 10000 past near, its view_projection has w 1 everywhere, and a hit's distance is then measured along the way the eye looks, from the plane it is in. The picture is width by height pixels, the command's own (1 to 4096 each, the frame's where left out), drawn at exactly that size, and fov and ortho are held from bottom to top whatever its shape, so a wider picture shows more to the sides. The answer's view_projection is this eye's and that shape's, and frame.at and frame.in ask the picture it shows. What the layers draw (a HUD) is the game's own view and is left out: not drawn, and no hit. Nothing is written or kept: the world, its checksum, the input and the next answer without an eye are as they were. E0449 in a 2D game, whose view is a rectangle.",
 ).compact("3D only: {at: [x,y,z], turn: [x,y,z,w], fov?, near?, far?, ortho?}; world position and unit quaternion looking along -z, +y up. Defaults from Camera; fov 1..179 degrees vertically, near >= 0.0001, far > near or 0 for none, ortho > 0 replaces fov. Size is width/height (1..4096), default frame size; HUD excluded. Does not change the game.");
 
+/// Whose eyes the picture is seen through, for every command of the frame.
+pub(super) const PLAYER: Field = optional(
+    "player",
+    Kind::Integer,
+    "The player whose picture it is, counting from 0: their camera, their HUD and the things For them (frost reference For), for this answer alone. E0415 for one the game has not. Left out: the player the program shows, 0 in a game played alone.",
+);
+
 /// The size of an eye's picture, for a command that asks about its pixels.
 pub(super) const POSE: Field = optional(
     "pose",
@@ -71,6 +78,7 @@ pub(super) const FRAME_CAPTURE: Command = Command {
         VIEW,
         EYE,
         POSE,
+        PLAYER,
         optional("step", Kind::Integer, "A step to draw in place of the game as it stands: the picture a `game.seek` to that step would show, without seeking. The run is the one a seek winds through, the game loaded from its files and stepped on its recording (at rest past its end), not input held live; the engine plays it aside from the moment it keeps nearest at or before the step (else from the start, on a game loaded aside from the same files) and draws that world, with eye, pose, view and the rest as for any picture. The game is not moved: its step, world, checksum and kept moments and snapshots are as they were. Refused past the furthest of the steps the session has played, its recording's end and its replay's. Its cost is the replay: about a step's time a step from the moment it starts at.").compact("Render a recorded step without moving the game; uses recorded input, not held live input. At most the latest of the played step, recording end and replay end; costs replay from the nearest kept moment."),
         optional("from", Kind::Integer, "A snapshot's id (game.snapshot): draw the game a game.try of `inputs` from it would leave, without moving the game, byte for byte what that try then a capture shows. Played aside: the game's step, world, checksum, kept moments and snapshots are as they were, and eye, pose, view and overlay combine as for any picture. Refused when the game has had a change since the snapshot that playing the inputs does not make again: a client's change at a step inside the stretch (named, with its step and command), or a script's code swapped since. Not with `step`. Its cost is the replay: a step's time a step, and a copy of the world each way.").compact("Snapshot id: render the result of a trial using inputs and steps without moving the game. Not with step; refuses intervening client edits or reloaded code that the trial cannot replay."),
         optional("inputs", Kind::Records, "With `from`: the input to play from the snapshot, as game.try takes it, one {steps, ACTION: value, ..., player} per stretch. Left out: none, every player at rest."),
@@ -78,7 +86,7 @@ pub(super) const FRAME_CAPTURE: Command = Command {
         FILL,
         optional("fast", Kind::Scalar, "true: the PNG is written 25 to 35 times faster and is a tenth to a fifth larger, with the same pixels; for a picture shown live and thrown away. Left out: as small as it can be."),
         optional("times", Kind::Scalar, "true: the answer says what the picture took, as took. Left out: false."),
-        optional("behind", Kind::Scalar, "true: for a client that plays the game, a step and a capture in turn. The frame is drawn and handed to the card, its read-back, PNG and text are left to another thread, and the answer is the picture of the capture before this one, which that thread made while the game stepped: the capture waits for neither the card nor the PNG (12 of 22 ms a picture on a city of 87,000 things). step says which step the picture shows, behind how many steps that is before the game's and late whether it is a capture before's; width, height, view and view_projection are that picture's. The first answers its own picture, waited for (late false), and so does one after the game was wound back or the frame's size, width, height or fast changed; the one after answers that picture again. A capture of the frame without behind answers the game as it stands and lets the waiting one go: send one when play stops. Its pixels are the frame's, the same in every run; only when a picture is ready moves with the machine. Not with eye, view, target, overlay, pose, step or from. Left out: false.").compact("true: answer the previous behind-capture's picture, made on another thread while the game stepped (no wait for GPU or PNG); step, behind and late say which it is. Send a plain capture when play stops. Not with eye, view, target, overlay, pose, step, from."),
+        optional("behind", Kind::Scalar, "true: for a client that plays the game, a step and a capture in turn. The frame is drawn and handed to the card, its read-back, PNG and text are left to another thread, and the answer is the picture of the capture before this one, which that thread made while the game stepped: the capture waits for neither the card nor the PNG (12 of 22 ms a picture on a city of 87,000 things). step says which step the picture shows, behind how many steps that is before the game's and late whether it is a capture before's; width, height, view and view_projection are that picture's. The first answers its own picture, waited for (late false), and so does one after the game was wound back or the frame's size, width, height or fast changed; the one after answers that picture again. A capture of the frame without behind answers the game as it stands and lets the waiting one go: send one when play stops. Its pixels are the frame's, the same in every run; only when a picture is ready moves with the machine. Not with eye, view, target, overlay, pose, step, from or player. Left out: false.").compact("true: answer the previous behind-capture's picture, made on another thread while the game stepped (no wait for GPU or PNG); step, behind and late say which it is. Send a plain capture when play stops. Not with eye, view, target, overlay, pose, step, from, player."),
         optional("unless", Kind::Text, "The id an earlier answer gave the picture the client holds, or \"\" when it holds none. The answer then has id, the name of this picture (its size and every pixel, the same in every run), and same: when it is the picture named, png is null and no PNG is written or sent. Left out: no id, and the PNG always."),
     ],
     result: &[
@@ -110,6 +118,7 @@ pub(super) const FRAME_SHOW: Command = Command {
         optional("width", Kind::Integer, "With fill: the picture's width, exactly, 1 to 4096."),
         optional("height", Kind::Integer, "With fill: the picture's height, exactly, 1 to 4096."),
         FILL,
+        PLAYER,
     ],
     result: &[
         field("surfaces", Kind::Numbers, "The ids of the three shared pictures (IOSurfaceID), the same until the size changes."),
@@ -138,6 +147,7 @@ pub(super) const FRAME_AT: Command = Command {
         VIEW_PIXELS,
         EYE,
         POSE,
+        PLAYER,
         EYE_WIDTH,
         EYE_HEIGHT,
     ],
@@ -159,9 +169,11 @@ pub(super) const FRAME_IN: Command = Command {
         optional("ids", Kind::Scalar, "true: ids lists each entity's id once, in the order of its first hit, and hits is empty: a client that wants only which things are there gets a small answer (Night City's whole frame: 9.3 MB of hits). Left out: false, and no ids."),
         optional("limit", Kind::Integer, "At most this many hits, the first ones (with ids, at most this many ids); more then says how many were left out. Left out: at most 10,000, and more only when that cut some (a whole frame of a world of things has as many hits as things: 100,000 of them are 25.7 MB)."),
         optional("entities", Kind::Texts, "Only these things, each by name or id as world.get takes one: what each draws whose box touches the box asked (the whole frame's box, for where a picked thing is drawn), the one in front first. It looks at their own quads alone, so it costs the same in a world of any size. A name or id no living thing has draws nothing. Left out: every thing."),
+        optional("hairs", Kind::Scalar, "true: hits are the hairs of Fur drawn in the box instead, each {entity, component, line, wide, covers}: line the points of the world it goes through from root to tip, wide its breadth at each (metres), bent, blown and wet as drawn; covers how much of what is behind it a pixel of it covers, 0 to 1. Worked out on the CPU. Hairs a nearer thing hides are among them, and a material's `vertex` moves none. Left out: false."),
         VIEW_PIXELS,
         EYE,
         POSE,
+        PLAYER,
         EYE_WIDTH,
         EYE_HEIGHT,
     ],
@@ -184,7 +196,7 @@ pub(super) const FRAME_VIEW: Command = Command {
     about: "Says how big the frame is and which part of the world it shows, as the game's camera looks now. It draws nothing, needs no graphics device and changes nothing. With eye, in a 3D game, as it is looked at from there. What an editor asks to put a point of the world on the picture, or a pixel of the picture in the world.",
     trust: Trust::Read,
     read_only: true,
-    params: &[EYE, EYE_WIDTH, EYE_HEIGHT, FILL],
+    params: &[EYE, PLAYER, EYE_WIDTH, EYE_HEIGHT, FILL],
     result: &[
         STEP,
         field("width", Kind::Integer, "The frame's width in pixels, as frame.at counts them and frame.capture draws them at full size; with fill, the picture's."),
@@ -207,7 +219,7 @@ pub(super) const RENDER_PASSES: Command = Command {
     result: &[
         STEP,
         field("declared", Kind::Scalar, "true when the project has a [render] table; false for the implicit graph."),
-        field("passes", Kind::Records, "One per pass that runs, in order: {name, into, read, clears, bars, pipeline} and, for a pass that draws, draws = \"layers\" with from and to (null for no bound), \"meshes\" or \"sky\", or for an effect, effect with threshold and strength. into is the target written (\"frame\" for the frame), read the targets read, clears whether it is the first pass into its target, bars whether it draws the bars beside a frame of another shape last, pipeline a place in pipelines. draw_calls is how many draws the pass made in the last picture drawn (a frame.capture, or a frame in a window): one a run of quads with one picture, one a run of one mesh in one material, one the sky (none with no Sky), one an effect; null before any picture is drawn. cpu_ms is the milliseconds the pass took on the CPU in that picture: the engine recording its commands and handing them to the device, measured by the clock, so another run says another number (a measurement, never part of a checksum or a picture); null before any picture is drawn. gpu_ms is the milliseconds the pass took on the graphics card, from its timestamps at the pass's beginning and end in the latest frame whose times came back (they come a few frames late, and are never waited for): null on a device without timestamps (WebGL2, the iOS simulator) and before they come; a measurement too."),
+        field("passes", Kind::Records, "One per pass that runs, in order: {name, into, read, clears, bars, pipeline} and, for a pass that draws, draws = \"layers\" with from and to (null for no bound), \"meshes\" or \"sky\", or for an effect, effect with threshold and strength. A sky the next pass of meshes draws behind them has within, that pass's name: its time and draw are counted there. into is the target written (\"frame\" for the frame), read the targets read, clears whether it is the first pass into its target, bars whether it draws the bars beside a frame of another shape last, pipeline a place in pipelines. draw_calls is how many draws the pass made in the last picture drawn (a frame.capture, or a frame in a window): one a run of quads with one picture, one a run of one mesh in one material, one the sky (none with no Sky), one an effect; null before any picture is drawn. cpu_ms is the milliseconds the pass took on the CPU in that picture: the engine recording its commands and handing them to the device, measured by the clock, so another run says another number (a measurement, never part of a checksum or a picture); null before any picture is drawn. gpu_ms is the milliseconds the pass took on the graphics card, from its timestamps at the pass's beginning and end in the latest frame whose times came back (they come a few frames late, and are never waited for): null on a device without timestamps (WebGL2, the iOS simulator) and before they come; a measurement too."),
         field("culled", Kind::Texts, "The passes dropped because nothing they write reaches the frame."),
         field("targets", Kind::Records, "One {name, format, size, texture, shares} per target declared: format \"rgba8\" or \"rgba16f\"; size \"frame\", \"frame/N\" or pixels; texture the texture it is drawn into, null when every pass using it was dropped; shares the other targets in the same texture, never alive at once with it."),
         field("textures", Kind::Integer, "How many textures the targets take."),

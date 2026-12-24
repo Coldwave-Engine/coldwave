@@ -19,6 +19,8 @@ use crate::graph::{Format, Graph, PassSpec, Size, Step, TargetSpec, Work, FRAME}
 pub const GLASS_SCENE: &str = "glass_scene";
 /// The blurred backdrop, half the frame each way, which boxes of glass read.
 pub const BACKDROP: &str = "backdrop";
+/// The pass of the layers below the glass, split from the one that draws them all.
+pub(crate) const UNDER: &str = "glass_under";
 /// The passes that bring the blur up, from the deepest: the renderer gives each its
 /// strength, how much of the deeper level it takes (1: all, a wider blur).
 pub const GLASS_UP: [&str; 5] = ["glass_up_32", "glass_up_16", "glass_up_8", "glass_up_4", "glass_up_2"];
@@ -67,7 +69,7 @@ impl Graph {
         // The layers below `layer`: none when the pass began there, and the pass still
         // clears what it draws into, as the one it was split from did.
         let mut passes = vec![PassSpec {
-            name: "glass_under".to_owned(),
+            name: UNDER.to_owned(),
             work: Work::Layers { from, to: layer.saturating_sub(1) },
             ..split.clone()
         }];

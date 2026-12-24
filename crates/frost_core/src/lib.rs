@@ -11,6 +11,7 @@
 
 mod acts;
 mod arena;
+mod at_once;
 mod blame;
 mod blend;
 mod bones;
@@ -27,14 +28,19 @@ mod emitter;
 mod emitter;
 mod error;
 mod event;
+mod eyes;
 mod feet;
 mod follow;
+mod fur;
+mod hands;
 mod input;
 mod matrix;
 mod matrix_place;
 pub mod meant;
+mod mouse_look;
 mod nav;
 mod net;
+mod page;
 mod parent;
 mod pose;
 mod queries;
@@ -49,17 +55,19 @@ mod sound;
 mod space;
 mod spin;
 mod stream;
+mod swing;
 mod time;
 mod tints;
 pub mod wind;
 mod world;
 
 pub use acts::{act, acts_schema, Acts, Go, Order, State, Test, When, ACTS};
+pub use at_once::{at_once_schema, AtOnce, AT_ONCE};
 pub use blame::{Change, Gone, Writer, WriterKind, HISTORY};
 pub use blend::Blend;
-pub use bones::{bone_schema, Skeleton};
+pub use bones::{bone_schema, Fitted, Skeleton};
 pub use built::{mesh_name_refused, Built, MESHES, MESH_CORNERS, MESH_TRIANGLES};
-pub use data::{bits, bits32, numbers_text, text_numbers, Data, DataKey};
+pub use data::{bits, bits32, numbers_text, text_numbers, Data, DataKey, Entries, Word};
 pub use decal::{decal_schema, decals, DECAL};
 pub use display::{Display, Tiers, FPS_MOST, SCALE_LEAST, TIERS_MOST};
 pub use emitter::{age, emit, BURST, EMITTER, MOST_SPECKS};
@@ -69,17 +77,24 @@ pub use emitter::{
 };
 pub use error::WorldError;
 pub use event::{Event, EventId};
-pub use feet::{feet, foot, foot_schema, FOOT};
+pub use eyes::{for_schema, Eyes, FOR};
+pub use feet::{feet, foot, foot_schema, ground_under, spatial, FOOT};
 pub use follow::{follow, follow_schema, follow_schema_2d, FOLLOW};
-pub use input::{input_keys, ActionId, InputFrame, InputKey, InputMap, PlayerId};
+pub use fur::{fur_schema, FUR};
+pub use hands::{hand, hand_schema, hands, HAND};
+pub use input::{input_keys, ActionId, InputFrame, InputKey, InputMap, Marks, PlayerId};
 pub use matrix::{linear_of, srgb_byte, Mat4};
+pub use mouse_look::{mouse_look_schema, MOUSE_LOOK};
 pub use nav::{
     nav_answer, nav_ask, nav_cancel, nav_look, nav_next, nav_take, nav_waiting, NavAsk, NavPath, NavTaken,
     NAV,
 };
 pub use net::{NetPhase, NetRequest, NetState};
+pub use page::{PageSaid, PageWord};
 pub use parent::{mirrored, parent_schema, Place, Written, DEEPEST, PARENT};
-pub use pose::{gait_schema, layer_schema, pose, pose_entities, pose_schema, PoseEvents, GAIT, LAYER, POSE};
+pub use pose::{
+    gait_schema, layer_schema, pose, pose_entities, pose_schema, unbegun, PoseEvents, GAIT, LAYER, POSE,
+};
 #[cfg(feature = "physics3d")]
 pub use queries::JointState3d;
 pub use queries::{
@@ -100,10 +115,13 @@ pub use spin::{spin, spin_schema, SPIN};
 pub mod quat {
     pub use crate::space::{angle, fields, look, mul, rotate, slerp, turn, unit, Quat};
 }
+pub use swing::{
+    swing_holds, swing_joints, swing_schema, SwingFeel, SwingPart, SwingStep, Swings, Swung, SWING,
+};
 pub use time::{FixedTime, Rng};
 pub use tints::{format_tints, parse_tints, TintError, TintKey};
 pub use wind::Wind;
-pub use world::{distrust_versions, ComponentId, Entity, Handle, Moment, Part, Taken, World};
+pub use world::{distrust_versions, ComponentId, Elsewhere, Entity, Handle, Moment, Part, Taken, World};
 
 pub use stream::{stream_hold, stream_loaded, stream_row, stream_state, Cell, Stream, StreamStep};
 

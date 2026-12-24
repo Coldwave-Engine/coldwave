@@ -14,7 +14,7 @@
 # line (0x14151c). `rim` is the colour round the ink (0xffffff). `widths` is how far the
 # ink and the rim reach out, in points at any zoom ([2.5, 4]). A shape fainter than its
 # `threshold` (0.55) gets none. A `Pass` gives it `strength` alone, 0 to 1: at 0 it draws
-# nothing, and the frame is the one with no outline, byte for byte.
+# nothing.
 # Effects: "copy"; "resample" (copy to another size, smoothly); "bright", above `threshold` (0.6); "blur"; "add", second target
 # added `strength` times (1) to first (float targets keep values above 1); "panini", distance `strength` (0 none),
 # bending a wide 3D view to fill, keeping its middle. A `Pass` sets numbers each frame.
@@ -33,12 +33,12 @@
 # half-float support (E0208 otherwise). frame.at names presentation unread.
 # `materials` (alone or with passes): `vertex`, `fragment` and/or `light` WGSL
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
-# things with a `Material` (see Sprites). One not compiling is refused at load,
-# file/line (E0456). `reach` (metres, with a `vertex`): how far the `vertex` moves a
-# point at most; a mesh it is drawn on is then left out of the picture and of each
-# shadow map it is that far out of, as every other mesh is. Left out, a mesh drawn with
-# a `vertex` is in every one, wherever it is (a `Scatter`'s cells are left out by their
-# models at rest): in a world of thousands, give it.
+# things with a `Material` (see Sprites). One not compiling here or in a browser
+# (`a * b ^ c` needs brackets there) is refused at load (E0456). A name a file declares is its
+# own, even one of the engine's. `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# point at most; a mesh that far out of the picture or a shadow map is then left out of it,
+# as every other mesh is. With none, a mesh drawn with a `vertex` is in every one, wherever
+# it is (a `Scatter`'s cells go by their models at rest): give it in a large world.
 # `bloom = { threshold = 0.85, strength = 1.5 }` (defaults; alone or with materials)
 # softens brightness above threshold (0..1), adding it strength times. Generated
 # passes `bright`, `soften`, `bloom` accept Pass numbers. All 2D blooms; in 3D,
@@ -51,23 +51,26 @@
 # and layers are untouched. It adds passes `ao_seen`, `ao_occlude` (a Pass sets radius
 # and strength) and `ao_soften` before the first meshes pass, with targets `ao`,
 # `ao_distance`, `ao_depth`, `ao_rough` (`ao` and `ao_rough` half the frame each way,
-# brought back to each pixel by its distance). Fixed sample pattern: no shimmer, one
+# brought back to each pixel by its distance). `ao_seen` fills the meshes' own depth, not
+# `ao_depth`, unless `msaa = 4`: what it hides is not lit. Fixed sample pattern: no shimmer, one
 # picture every run. Screen-space: what is hidden or off screen shades nothing; see-through and
 # masked parts shade nothing. frame.at names it unread.
 # `taa = { strength = 1 }` (defaults; 3D, alone or with any of the above, custom passes
 # included): temporal anti-aliasing, which stops small lights and lines thinner than a
 # pixel flickering as the camera moves. Each frame is drawn a part of a pixel aside
-# (eight places), and pass `taa` mixes it into what it kept, found again where the
-# camera moved by each pixel's distance, held to the colours round it, and let go when
-# the camera cuts; `strength` (0..1) is how much of it stays (1: a thirty-second new
+# (eight places), and pass `taa` mixes it into what it kept, found again by each surface's
+# own motion (the camera's, a script's, a pose's, a swing's, fur with its skin), held to the
+# colours round it, and let go when the camera cuts, for a thing that just came and for what
+# one uncovers as it moves on; `strength` (0..1) is how much of it stays (1: a thirty-second new
 # where things stand, up to 0.15 where they move). Adds `taa`
 # after the first meshes pass (target `taa_steady`, which later passes read in its
 # place), `taa_seen` (target `taa_distance`, `taa_depth`) unless `ao` gives the distance,
 # and, for meshes drawn into `frame`, `taa_scene` and the copy `taa_shown`, to the
 # engine's passes or the game's own alike: a game does not place `taa` by hand (its
-# passes cannot draw a `distance`). What a material's
-# `vertex` moves by the clock is followed; a thing a script moves, or a posed mesh, is
-# held to the colours round it.
+# passes cannot draw a `distance`, but read one: see `effects`). What a material's
+# `vertex` moves by the clock is followed too; see-through things, specks and rain have no
+# motion of their own and are kept shorter. Nothing to declare; at most 4,095 posed parts a
+# frame are followed, the rest by the camera alone.
 # `ssr = {}` (3D, beside `taa`): screen-space reflections. Each lit surface smoother than
 # roughness 0.6 follows its reflection through the picture `taa` kept the frame before,
 # tested against that frame's distances, and shows what it hits in place of the sky's
@@ -78,15 +81,15 @@
 # bounced round the still meshes (sun, lamps, sky, ambient, glowing materials), baked at
 # load into probes `spacing` metres apart (box `from`/`to` [x, y, z], else round the meshes)
 # added to the ambient light and the sky's, those times the share a probe sees; `moving`
-# names things left out;
+# names things left out; what stands nearer a lamp than a hundredth of its range, as its
+# bulb does, shades none of its light;
 # `boxes = [{ from, to, spacing }]` (up to 3) are denser grids where the camera goes.
 # `reflections = [{ at, from, to }]` (up to 8) or `"auto"`: reflection probes, each what
 # is seen from `at` in every way, baked with the light, in four levels from sharp to rough,
 # and read box-projected onto its box `from`/`to` (`at` inside it), the smallest box first,
 # fading over its edge; a smooth surface shows them where `ssr` finds nothing (off screen,
 # behind) and in place of the sky's reflection without `ssr`. `"auto"`: one a denser box,
-# then the grid in cells up to 8 m, larger when that is more than the eight in all
-# (a 32 m square: 2 by 3). The same texture and look on every backend.
+# then the grid in cells up to 8 m, larger when that is more than the eight in all.
 # `live = { probes = 64, rays = 128 }`: the light kept up as the game plays, `probes`
 # traced again a step (1..4096; rays 16..1024) with the lights, sun and sky of the frame
 # and the `moving` things where they stand, each half way to what it found, and a
@@ -94,13 +97,13 @@
 # bounced light over a few rounds. On the card where the device has compute (desktop,
 # WebGPU), on the processor in WebGL2; never the checksum. `render.reflections` traces
 # every reflection probe again at once.
-# `visibility = true`: each probe keeps how far it sees every way (mean and mean square
-# over an 8 by 8 octahedral map), and a point weighs the eight probes round it by whether
-# they can see it, so light does not leak through a wall thinner than `spacing` (a 5 cm
-# wall: 0.003 of the lit side's light, 0.89 without). 256 bytes a probe more; off unless asked.
+# `visibility = true`: each probe keeps the face it sees each way (an 8 by 8 octahedral
+# map), and a point weighs the eight probes round it by whether they can see it, so light
+# does not leak through a wall thinner than `spacing`, nor under its foot. 512 bytes a
+# probe more; off unless asked.
 # Kept in the cook cache by everything it read; `frost export` writes `SCENE.baked`.
-# frame.at names its share `baked`, and reflection probes unread. Over 256, 85 and 256
-# probes along x, y and z: E0484.
+# frame.at names its share `baked`, and reflection probes unread. Over 256, 64 and 256
+# probes along x, y and z (with `visibility`, about 50 by 50 along x and z): E0484.
 # `mirror = { y, materials = ["floor"], size = "frame/2" }` (3D, alone or with
 # any of the above): a flat mirror in the plane at height `y`. The parts painted with the
 # models' `materials` (by their files' names) that lie in it (within 2 cm) facing up show
@@ -109,24 +112,31 @@
 # meshes from the eye mirrored in the plane, one sample, no ao, no specks; what is under
 # the plane cut away) before the first meshes pass, targets `mirror` (`size`) and
 # `mirror_depth`. Only the plane facing up. A part drawn with a material with pictures of its
-# own shows none. frame.at names it unread.
+# own shows none. frame.at names it unread. `Pass = { of = "mirrored", on = false }` rests
+# it as a script says.
 # `effects` (up to 8): `name = { file = "x.wgsl", reads = 1 }` (1 or 2). The file's
 # `fn effect(at: vec2<f32>, size: vec2<f32>, threshold: f32, strength: f32) -> vec4<f32>`
 # returns colour at pixel centre `at` in target `size` (pixels), in the target's encoding.
 # Read helpers: one(px), two(px) (whole pixels, same bytes across backends),
 # under_one(at), under_two(at), one_size(), one_soft(uv), two_soft(uv) (between pixels:
-# devices may round a level apart), lens(). Constants: WHOLE_LEVELS (the targets read
+# devices may round a level apart), lens(). `read = ["scene", "distance"]` (3D, `distance`
+# last, not one of your `targets`): ahead_at(under_two(at)) is how many metres ahead the
+# surface at `at` is, a thousand million where there is none: for a mist or a
+# scan. Fade over a stretch of metres, never cut hard at one distance: with `taa` it moves by
+# part of a pixel each frame. See-through things and specks are not in it. `ao`, `taa` or an
+# `Outline` draw it already; without them pass `effect_seen` draws the meshes once
+# more (0.3 ms in a field of reeds at 1920x1080, M4 Max). Constants: WHOLE_LEVELS (the targets read
 # and written are all rgba8), BRIGHT_FLOAT (the one written is float). No clock: animate via Pass numbers;
 # `numbers()` gives its `p0..p7` as two vec4s. `pictures = ["art/lut.png"]` (up to 2):
 # its own pictures, read as picture_0, picture_1 (picture_sampler repeats), as a material's;
-# textureLoad reads whole texels, the same bytes on every backend. Compilation errors name
-# file/line (E0456).
+# textureLoad reads whole texels, the same bytes on every backend. Compilation errors, a
+# browser's too, name file/line (E0456).
 [render]
 # HDR resolves rgba16f before aces, then UI.
 # msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. A smoothed edge's pixel may be one level off in WebGL2 (its own rounding)
 # scale = 0.75   # 0.5 to 1; default 1. A 3D game's scene is drawn at that much of the frame each
 #                # way and brought to it smoothly; a last pass of layers (interface, text) stays at
-#                # the frame's pixels, and a 2D game is drawn as ever. Targets sized by the frame
+#                # the frame's pixels. Targets sized by the frame
 #                # follow; picks stay in the frame's units. A script reads and asks it: `frame.scale`
 #                # A window past 2560 by 1440 pixels (a page, a desktop player's) draws the scene
 #                # with no more, and fewer while the card is behind; `frame.scale` reads what was asked

@@ -6,7 +6,8 @@
 //! counts only once the next frame begins. Beside each distance pass a third holds each
 //! surface's motion, which it writes beside how far ahead it is (`shaders/motion.wgsl`):
 //! every distance pipeline of a graph with `taa` writes it, so a pass of another size has
-//! its own. `taa` reads that of the pass it reads, in the place of its distance. A still
+//! its own. `taa` reads that of the pass it reads, in the place of its distance. What moved by
+//! itself is told by `moves.rs`, which follows the same two frames as this. A still
 //! (`Gfx::still`, for a picture read back) keeps nothing of the frames before: the world's
 //! picture alone, whatever was drawn before it. A frame drawn again (`Gfx::draw_again`, a
 //! film's, which keeps what its frames before kept) reads what the first drawing read, and
@@ -15,6 +16,7 @@
 
 use super::{effect_numbers, BufferUse, Command, Dest, Device, Runner, Things, EFFECT_BYTES};
 use crate::batch::{Before, View3};
+use crate::focused;
 use crate::graph::{Format, MaterialSpec, PipelineKind, Work};
 use crate::raster::Mode;
 use crate::steady::{cut, jitter, moved, reprojection, KEEP, TAA};
@@ -40,6 +42,8 @@ pub(super) struct Kept {
     pipeline: u32,
     /// The frames kept since the target was made or the camera cut: 0, none.
     frames: u32,
+    /// How many of them count, fewer while the lens changes ([`focused::settled`]).
+    settled: u32,
     /// This frame's camera, unmoved, and clock, and the last frame's; and what this frame
     /// kept, its camera and clock, which count when the next frame begins.
     now: Option<Seen>,
@@ -53,29 +57,35 @@ pub(super) struct Kept {
 /// mode: its distance passes write each surface's motion (`Mode::motion`), each into a
 /// target of its own ([`Kept::beside`]), placing each corner twice only for a material of
 /// `materials` whose functions read the clock (`Mode::clocked`); and its meshes passes but a
-/// flat mirror's mark what see-through things cover (`Mode::marks`).
+/// flat mirror's mark what see-through things cover (`Mode::marks`). And what any graph asks of
+/// a distance pass: that it draw whole things alone (`Mode::whole`), but for a material whose
+/// functions throw pixels away.
 pub(super) fn mode(steadied: bool, kind: &PipelineKind, materials: &[MaterialSpec]) -> Mode {
     #[cfg(feature = "mirror")]
     let mirrored = matches!(kind, PipelineKind::Meshes(.., lit) if lit.mirrored);
     #[cfg(not(feature = "mirror"))]
     let mirrored = false;
     let lit = matches!(kind, PipelineKind::Meshes(..) | PipelineKind::Specks(..));
+    let distance = matches!(kind, PipelineKind::Distance(..));
     // A ground's (a number past the graph's materials) and the plain one's are placed by none.
     let material = match kind {
-        PipelineKind::Distance(_, _, material) if steadied => material.checked_sub(1),
+        PipelineKind::Distance(_, _, material) => material.checked_sub(1),
         _ => None,
     };
+    let material = material.and_then(|at| materials.get(at as usize));
     // Any word `clock` counts, however spaced from its bracket: one too many places a
-    // corner twice for nothing; one too few would follow it as if still.
-    let word =
-        |wgsl: &str| wgsl.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|word| word == "clock");
-    let reads = |stage: &Option<crate::graph::Stage>| stage.as_ref().is_some_and(|s| word(&s.wgsl));
-    let clocked = material
-        .and_then(|at| materials.get(at as usize))
-        .is_some_and(|material| material.stages().into_iter().any(reads));
+    // corner twice for nothing; one too few would follow it as if still. So does any `discard`.
+    let word = |wgsl: &str, asked: &str| {
+        wgsl.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|word| word == asked)
+    };
+    let says = |asked: &str| {
+        let said = |stage: &Option<crate::graph::Stage>| stage.as_ref().is_some_and(|s| word(&s.wgsl, asked));
+        material.is_some_and(|material| material.stages().into_iter().any(said))
+    };
     Mode {
-        motion: steadied && matches!(kind, PipelineKind::Distance(..)),
-        clocked,
+        motion: steadied && distance,
+        whole: distance && !says("discard"),
+        clocked: steadied && says("clock"),
         marks: steadied && lit && !mirrored,
         ..Mode::default()
     }
@@ -86,15 +96,19 @@ pub(super) fn mode(steadied: bool, kind: &PipelineKind, materials: &[MaterialSpe
 struct Seen {
     clip: [f32; 16],
     clock: f32,
+    lens: Option<[f32; 2]>,
+    /// Its view model's clip.
+    held: Option<[f32; 16]>,
 }
 
 impl Kept {
     /// Draws this frame's `view` aside of the last's ([`jitter`]) and works out `taa`'s
     /// numbers: where each pixel was the frame before, unless the camera cut ([`cut`]), which
     /// keeps nothing. The view says what the frame before was ([`Before`]): this one, where
-    /// nothing is kept.
-    pub(super) fn jitter(&mut self, view: &mut View3) {
-        if let Some(kept) = self.pending.take() {
+    /// nothing is kept. Whether the frame last drawn was kept, and whether any is.
+    pub(super) fn jitter(&mut self, view: &mut View3) -> (bool, bool) {
+        let last = self.pending.take();
+        if let Some(kept) = last {
             (self.before, self.read) = (Some(kept), 1 - self.read);
             self.frames = self.frames.saturating_add(1);
         }
@@ -104,22 +118,32 @@ impl Kept {
             self.frames = 0;
         }
         self.numbers = [0.0; 20];
+        let lenses = self.before.map_or([None; 2], |before| [before.lens, view.lens]);
+        self.settled = focused::settled(lenses, self.settled + 1).min(self.frames);
         if let Some(matrix) = found {
             let perspective = view.clip[3] != 0.0 || view.clip[7] != 0.0 || view.clip[11] != 0.0;
             self.numbers[..16].copy_from_slice(&matrix);
-            self.numbers[16..18].copy_from_slice(&[f32::from(u8::from(perspective)), self.frames as f32]);
+            self.numbers[16..18].copy_from_slice(&[f32::from(u8::from(perspective)), self.settled as f32]);
         }
         let [x, y] = jitter(self.frames);
         let aside = [2.0 * x / self.size.0.max(1) as f32, 2.0 * y / self.size.1.max(1) as f32];
-        let now = Seen { clip: view.clip, clock: view.clock };
+        let now = Seen { clip: view.clip, clock: view.clock, lens: view.lens, held: view.held };
         let before = self.before.filter(|_| found.is_some()).unwrap_or(now);
         self.now = Some(now);
         let kept = self.frames > 0;
-        view.before = Some(Before { clip: before.clip, aside, ago: now.clock - before.clock, kept });
+        view.before = Some(Before {
+            clip: before.clip,
+            aside,
+            ago: now.clock - before.clock,
+            kept,
+            held: before.held,
+            moves: 0,
+        });
         moved(&mut view.clip, aside);
         if let Some(held) = view.held.as_mut() {
             moved(held, aside);
         }
+        (last.is_some(), kept)
     }
 
     /// Where step `at` draws, `into` but for a distance pass, whose pipelines write each
@@ -213,11 +237,10 @@ impl Runner {
         let motion = motion.expect("a distance pass writes a target");
         let buffer = device.buffer(EFFECT_BYTES, BufferUse::Uniform);
         device.write(buffer, &effect_numbers(size, [0.0; 10], &View3::default(), &[0.0; 20]));
-        // `taa_keep` reads what `taa` wrote, the distance and the frame `taa` read, whose
-        // alpha says what see-through things covered.
-        let (written, distance, frame) =
-            (self.made.slots[into], self.made.slots[step.read[1]], self.made.slots[step.read[0]]);
-        let group = device.effect([written, distance, frame], buffer);
+        // `taa_keep` reads what `taa` wrote, each surface's motion with how far ahead it is,
+        // and the frame `taa` read, whose alpha says what see-through things covered.
+        let (written, frame) = (self.made.slots[into], self.made.slots[step.read[0]]);
+        let group = device.effect([written, motion, frame], buffer);
         let keep = PipelineKind::Effect(KEEP.to_owned(), Format::Rgba16Float, false);
         let pipeline =
             self.graph.pipelines.iter().position(|kind| *kind == keep).expect("compiled beside `taa`");
@@ -234,6 +257,7 @@ impl Runner {
             buffer,
             pipeline,
             frames: 0,
+            settled: 0,
             now: None,
             before: None,
             pending: None,

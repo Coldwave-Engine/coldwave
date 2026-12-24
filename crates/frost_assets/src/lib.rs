@@ -36,13 +36,14 @@ pub mod blocks;
 mod cache;
 #[cfg(feature = "cook")]
 mod cook;
+pub mod far;
 #[cfg(feature = "cook")]
 mod gltf;
 pub mod ground;
 pub mod hull;
 #[cfg(feature = "cook")]
 mod importer;
-#[cfg(feature = "cook")]
+#[cfg(feature = "jpeg")]
 pub mod jpeg;
 #[cfg(feature = "cook")]
 mod key;
@@ -60,12 +61,14 @@ pub mod pack;
 #[cfg(feature = "cook")]
 pub use omissions::model_omissions;
 pub mod pattern;
-#[cfg(feature = "cook")]
+#[cfg(feature = "png")]
 pub mod picture;
 pub mod rig;
 pub mod scatter;
 #[cfg(feature = "cook")]
 pub mod shape;
+mod streams;
+mod tangents;
 mod texture;
 
 pub use atlas::Atlas;
@@ -170,13 +173,13 @@ pub const PLAIN_IN_MODEL: &str = "give the texture a PNG or a JPEG too (the mode
 pub const MESHOPT_REFUSED: &str = "packed with EXT_meshopt_compression, cannot be unpacked: ";
 
 /// What every refusal of a JPEG picture has in it, after "it" or the picture's name
-/// (`E0534`): what `jpeg.rs` says, known here to a program with no cook too.
+/// (`E0534`): what `jpeg.rs` says, known here to a program with no reader of them too.
 pub const JPEG_REFUSED: &str = "is a JPEG file ";
 #[cfg(feature = "cook")]
-pub use cache::{Cache, Since};
+pub use cache::{Cache, Since, LIMIT as CACHE_LIMIT};
 #[cfg(feature = "cook")]
 pub use cook::{
-    cook, cook_beside, cook_kept, cook_listed, cook_uncached, cook_uncached_listed, in_blocks,
+    cook, cook_beside, cook_kept, cook_listed, cook_uncached, cook_uncached_listed, in_blocks, profile_far,
     profile_in_blocks, profile_with, profile_with_levels, Cooked,
 };
 #[cfg(feature = "cook")]

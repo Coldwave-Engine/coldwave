@@ -2,7 +2,7 @@
 //! bot, a replay and a remote player all drive the game the same way.
 
 /// A player in a session. A single-player game is a session with player 0.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PlayerId(pub u8);
 
 /// A handle to a declared input action.
@@ -65,10 +65,19 @@ pub struct InputFrame {
     players: u8,
     actions: usize,
     values: Vec<f32>,
-    pads: u16,
-    /// Which players' pointers the device holds captured, one bit a player: what it
-    /// granted, recorded as input is, since a person or a browser may refuse it.
-    captured: u16,
+    marks: Marks,
+}
+
+/// What a step's input says of each player beside the values, one bit a player (of 16).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// The last-used device was a gamepad.
+    pub pads: u16,
+    /// The device holds the pointer captured: what it granted, recorded as input is, since
+    /// a person or a browser may refuse it.
+    pub captured: u16,
+    /// A person plays the player: see [`InputFrame::person`].
+    pub persons: u16,
 }
 
 impl InputFrame {
@@ -78,46 +87,60 @@ impl InputFrame {
             players,
             actions: map.len(),
             values: vec![0.0; usize::from(players) * map.len()],
-            pads: 0,
-            captured: 0,
+            marks: Marks { persons: 1, ..Marks::default() },
         }
     }
 
     /// Whether this player's most recently used device was a gamepad.
     pub fn uses_pad(&self, player: PlayerId) -> bool {
-        player.0 < 16 && self.pads & (1 << player.0) != 0
+        player.0 < 16 && self.marks.pads & (1 << player.0) != 0
     }
 
     /// Records the last-used device for an input hint. Projects support up to 16 players.
     pub fn set_pad(&mut self, player: PlayerId, pad: bool) {
         if player.0 < self.players.min(16) {
             let bit = 1 << player.0;
-            self.pads = (self.pads & !bit) | if pad { bit } else { 0 };
+            self.marks.pads = (self.marks.pads & !bit) | if pad { bit } else { 0 };
         }
     }
 
-    /// The recorded device mask, one bit per player.
-    pub fn pads(&self) -> u16 {
-        self.pads
+    /// What the frame says of its players beside their values.
+    pub fn marks(&self) -> Marks {
+        self.marks
+    }
+
+    /// Sets all of it.
+    pub fn set_marks(&mut self, marks: Marks) {
+        self.marks = marks;
+    }
+
+    /// Whether a person plays this player. In a game over a network it is false for a seat
+    /// nobody has, which the game's own bot may play; alone it is what the program says of
+    /// its bindings. A new frame has one person, player 0.
+    pub fn person(&self, player: PlayerId) -> bool {
+        player.0 < 16 && self.marks.persons & (1 << player.0) != 0
+    }
+
+    /// Says whether a person plays this player.
+    pub fn set_person(&mut self, player: PlayerId, person: bool) {
+        if player.0 < self.players.min(16) {
+            let bit = 1 << player.0;
+            self.marks.persons = (self.marks.persons & !bit) | if person { bit } else { 0 };
+        }
     }
 
     /// Whether the device holds this player's pointer captured, as the game asked
     /// ([`crate::World::capture`]) and the device granted.
     pub fn captured(&self, player: PlayerId) -> bool {
-        player.0 < 16 && self.captured & (1 << player.0) != 0
+        player.0 < 16 && self.marks.captured & (1 << player.0) != 0
     }
 
     /// Records whether the device holds a player's pointer captured.
     pub fn set_captured(&mut self, player: PlayerId, captured: bool) {
         if player.0 < self.players.min(16) {
             let bit = 1 << player.0;
-            self.captured = (self.captured & !bit) | if captured { bit } else { 0 };
+            self.marks.captured = (self.marks.captured & !bit) | if captured { bit } else { 0 };
         }
-    }
-
-    /// The recorded captures, one bit per player.
-    pub fn captured_mask(&self) -> u16 {
-        self.captured
     }
 
     /// How many players the frame holds.

@@ -36,6 +36,35 @@ encode = [
   { out = "docs/site/landing/home/assets/can/marsh-1080p.mp4", width = 1920, crf = 20 },
 ]
 
+# The drowned hall (docs/site/films/hall, a scene kept for this film): one shot of sixteen
+# seconds, from its first settled picture. `python3 docs/site/films/hall/make.py` writes its
+# models first (numpy, ffmpeg). Its loop and poster are made by the scene's own
+# loop.py. A film of the front page and the Showcase.
+[film.hall]
+game = "docs/site/films/hall/game.toml"
+cameras = "docs/site/films/hall/cameras.toml"
+steps = [9, 960]
+every = 1
+size = "1920x1080"
+encode = [
+  { out = "docs/site/landing/home/assets/can/hall-1080p.mp4", width = 1920, crf = 20 },
+]
+
+# The snow halt (docs/site/films/halt, a scene kept for this film): one shot of sixteen
+# seconds. `python3 docs/site/films/halt/make.py` writes its models first (numpy, ffmpeg). Its
+# pictures then go through the scene's own unweave.py, and its loop and poster are made by its
+# loop.py (docs/site/films/halt/NOTES.md). The site's file is encoded in two passes to 19 MB:
+# falling snow is dear, and one file may be 25 MB. A film of the front page and the Showcase.
+[film.halt]
+game = "docs/site/films/halt/game.toml"
+cameras = "docs/site/films/halt/cameras.toml"
+steps = [12, 972]
+every = 1
+size = "1920x1080"
+encode = [
+  { out = "docs/site/landing/home/assets/can/halt-1080p.mp4", width = 1920, crf = 23 },
+]
+
 # Embers' arena under its aurora, the camera circling it as its title does, with no title,
 # count or lives over it and no input, so it circles for ever: two stills of the 3D guide.
 [film.can-embers]
@@ -80,6 +109,20 @@ angle = 180
 encode = [
   { out = "docs/site/landing/home/assets/can/fromtext.mp4", width = 1280, crf = 24 },
   { out = "docs/site/landing/home/assets/can/fromtext-phone.mp4", width = 854, crf = 27 },
+]
+
+# The snow halt (docs/site/films/halt, a scene kept for this film): one shot from a wooden
+# halt in the mountains in the blue hour; a glow in the falling snow, and a train comes out
+# of it and stops at the lens. `python3 docs/site/films/halt/make.py` writes its models first
+# (numpy, ffmpeg); a page's loop, its phone size and its poster are docs/site/films/halt/loop.py's.
+[film.halt]
+game = "docs/site/films/halt/game.toml"
+cameras = "docs/site/films/halt/cameras.toml"
+steps = [12, 972]
+every = 1
+size = "1920x1080"
+encode = [
+  { out = "docs/site/landing/home/assets/can/halt-1080p.mp4", width = 1920, crf = 20 },
 ]
 
 # Flint's round as its recording plays it: the second wave, the view turning by the

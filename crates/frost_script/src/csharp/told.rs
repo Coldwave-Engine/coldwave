@@ -79,6 +79,11 @@ impl CsharpHost {
         self.calls.hearing = Some((near, far));
     }
 
+    /// Says whose camera those sounds are heard from, as Luau's host is told.
+    pub fn set_ear(&mut self, player: frost_core::PlayerId) {
+        self.calls.ear = player;
+    }
+
     /// Gives the scripts a C# library of the project's (a name in its `libraries` that ends
     /// in `.cs`): compiled into every C# script loaded after this, beside it, so its classes
     /// are the script's to use, as a Luau script's `library` gives it a library's functions.

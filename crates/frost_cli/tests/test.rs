@@ -7,6 +7,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use frost_platform::slashed;
+
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
@@ -76,7 +78,7 @@ fn a_game_that_no_longer_comes_to_its_checksum_or_does_not_load_fails_with_statu
     assert_eq!(lines.iter().filter(|line| **line == PRINTED).count(), 1, "{said}");
     assert_eq!(lines[2], PRINTED, "{said}");
     // Nothing else is said, but the next command, on the first game that failed.
-    let next = format!("next: frost prove {}\n", folder.join("broken/game.toml").display());
+    let next = format!("next: frost prove {}\n", slashed(&folder.join("broken/game.toml")));
     assert_eq!(text(&output.stderr), next);
     let lines: Vec<&str> = lines.into_iter().filter(|line| *line != PRINTED).collect();
     assert_eq!(lines.len(), 4, "{said}");

@@ -2,7 +2,8 @@
 # The gate. There is no hosted CI: a change is checked on the machine it was made on, by
 # this script, which the git hooks in .githooks/ call and anyone can run by hand.
 #
-#   scripts/verify fast      what pre-commit runs: seconds, builds nothing
+#   scripts/verify fast      what pre-commit runs: seconds; builds nothing but the
+#                            smallest player that draws, when a crate changed
 #   scripts/verify quick [PATH...]  the inner loop while editing: the tests of the crates
 #                            the files are in (the uncommitted ones when none is named),
 #                            a time for each step; not those of what is built from them,
@@ -411,13 +412,19 @@ tests() {
     return $status
 }
 
+# The smallest player that draws: code that compiles only beside a feature it does not
+# name stops here. A second after an edit, 25 s once in an empty build folder (every crate
+# to build, two jobs), so a commit runs it too: the workspace's lint has every feature
+# on, and an export would be the first to say it.
+narrow() { cargo clippy -q -p frost_player --no-default-features --features wgpu,render -- -D warnings; }
+
 # The player as a game ships it has no protocol, and code that only the protocol reads
 # is dead there. Its smallest and its fullest build, with warnings denied. The smallest
 # is a graphics backend alone, with no renderer (a window of the background colour):
 # the features allow it, so it must build.
 player() {
     cargo clippy -q -p frost_player --no-default-features --features wgpu -- -D warnings &&
-        cargo clippy -q -p frost_player --no-default-features --features wgpu,render -- -D warnings &&
+        narrow &&
         cargo clippy -q -p frost_player --no-default-features --features wgpu,render,3d -- -D warnings &&
         # A game in C# with screens: no Luau at all (frost_script without its `luau`).
         cargo clippy -q -p frost_player --no-default-features \
@@ -483,12 +490,12 @@ android() {
 # for): the web's `PLAYERS` and its KTX2 list, and `frost_gfx` with `webgpu` alone; iOS's,
 # its phone players for an iPhone. Android's are the `android` stage, by the same list.
 targets_lack=()
-# The players `scripts/release` builds for the target $1 (its `PLAYERS`, their KTX2 twins
-# and the phones'), a line each: the name, then the features. Read by scripts/release_lists.py,
+# The players `scripts/release` builds for the target $1 (its `PLAYERS`, their KTX2 twins,
+# the phones' and the lighter ones for C# in a browser), a line each: the name, then the features. Read by scripts/release_lists.py,
 # which runs nothing of the release but its lists.
 shipped_players() {
     python3 -I -B scripts/release_lists.py |
-        awk -v target="$1" '$4 == target && ($1 == "PLAYERS" || $1 == "KTX2_PLAYERS" || $1 == "PHONE_PLAYERS") { print $2, $3 }'
+        awk -v target="$1" '$4 == target && ($1 == "PLAYERS" || $1 == "KTX2_PLAYERS" || $1 == "PHONE_PLAYERS" || $2 ~ /cs-lite$/) { print $2, $3 }'
 }
 targets() {
     local name features
@@ -905,6 +912,8 @@ check public python3 -I scripts/public
 # The proof that what a push leaves out reads no changed file (scripts/affected). It
 # builds nothing and takes the longest of these, so it runs beside what follows.
 if [ "$mode" = fast ]; then check selection scripts/affected check; else check_aside selection scripts/affected check; fi
+# A commit, and the quick loop: the other modes have it in `player`.
+if [ "$mode" = fast ] || [ -n "$quick" ]; then git diff --quiet "${base:-HEAD}" -- crates || check narrow narrow; fi
 # What a push and `land` run before any test: see THE ORDER at the top.
 wide=
 if [ "$mode" = full ] || [ "$mode" = land ] || [ "$mode" = preflight ]; then wide=1; fi

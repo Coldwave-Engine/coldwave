@@ -31,6 +31,10 @@ pub(crate) enum Ask {
         who: Option<(String, bool)>,
         reply: Sender<Option<String>>,
     },
+    /// For the Stage: take in what the last look found moved (`stage/world.rs`).
+    Show(super::stage::Look),
+    /// For a copy that follows the Stage: take in what others changed, and stand where it stood.
+    Take,
     /// Hand back the game's moment and what the copy knows of itself, and end.
     Park { reply: Sender<Parked> },
 }
@@ -89,6 +93,8 @@ pub(crate) enum Start {
 /// save changed (parked, only a hash of each). `n` is the copy's count of changes, runs
 /// and tests, so they are in order.
 pub(crate) struct Own {
+    /// The Stage's alone, kept here while it is parked.
+    pub(super) world: Option<Box<super::stage::World>>,
     n: Arc<AtomicU64>,
     texts: Vec<(PathBuf, String)>,
     hashes: Vec<(PathBuf, u64)>,
@@ -99,13 +105,13 @@ pub(crate) struct Own {
 impl Own {
     /// A copy that has taken in nothing yet, its files' texts as `texts`.
     pub(crate) fn new(n: Arc<AtomicU64>, texts: Vec<(PathBuf, String)>) -> Own {
-        Own { n, texts, hashes: Vec::new(), last_change: None, last_run: None }
+        Own { world: None, n, texts, hashes: Vec::new(), last_change: None, last_run: None }
     }
 
     /// A copy found again from its record, its texts not read yet: `hashes` is each text
     /// of its base, by its path in the folder, with a hash of it.
     pub(crate) fn found(n: Arc<AtomicU64>, hashes: Vec<(PathBuf, u64)>) -> Own {
-        Own { n, texts: Vec::new(), hashes, last_change: None, last_run: None }
+        Own { world: None, n, texts: Vec::new(), hashes, last_change: None, last_run: None }
     }
 
     /// The bytes it holds parked.
@@ -184,6 +190,7 @@ pub(crate) fn run(
         }
     };
     own.woken(&session, base);
+    session.copies.world = own.world.take();
     seen.note(&session, &own);
     if ready.send(Ok((session.steps(), session.checksum()))).is_err() {
         return;
@@ -215,8 +222,23 @@ pub(crate) fn run(
                 // The client may have gone; its answer goes with it.
                 let _ = reply.send(answer);
             }
+            Ask::Show(look) => {
+                seen.busy.store(true, Ordering::Relaxed);
+                super::stage::show(&mut session, look);
+                seen.note(&session, &own);
+                seen.busy.store(false, Ordering::Relaxed);
+            }
+            Ask::Take => {
+                let step = session.steps();
+                take_in(&mut session, &mut own);
+                if session.steps() != step {
+                    // What does not play that far stands where it stopped, and says so when asked.
+                    let _ = session.seek(step);
+                }
+            }
             Ask::Park { reply } => {
                 own.slim();
+                own.world = session.copies.world.take();
                 let parked =
                     Parked { moment: Box::new(session.game.keep()), strayed: session.game.strayed, own };
                 let _ = reply.send(parked);

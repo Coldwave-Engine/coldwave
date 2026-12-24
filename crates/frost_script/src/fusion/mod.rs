@@ -16,6 +16,7 @@ pub(super) mod once;
 pub(super) mod passes;
 pub(super) mod read;
 pub(super) mod resume;
+mod rewrite;
 pub(super) mod scalars;
 pub(super) mod text;
 pub(super) mod tree;
@@ -70,10 +71,11 @@ pub(super) fn lanes_of(name: &str) -> Option<(String, bool)> {
 }
 
 /// Whether a call of the method stays a call: musl's sine and cosine of a `double`, so that
-/// a loop four rows at a time sees what it asks, and `RemPio2`, which their routine of two
-/// lanes asks of a lane beyond its own reduction (`tree.rs`, `folds`).
+/// a loop four rows at a time sees what it asks, `RemPio2`, which their routine of two
+/// lanes asks of a lane beyond its own reduction, and that routine's way for lanes of any
+/// size, which nearly no pair takes (`tree.rs`, `folds`).
 pub(super) fn kept_a_call(name: &str) -> bool {
-    lanes_of(name).is_some() || prefixed(name).1 == "musl_rempio2"
+    lanes_of(name).is_some() || matches!(prefixed(name).1, "musl_rempio2" | "musl_turns_any")
 }
 
 /// The routines named (each as [`lanes_of`] names it), as a module's methods and structs:

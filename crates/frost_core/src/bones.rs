@@ -17,6 +17,18 @@ pub fn bone_schema() -> Schema {
         .field("z", Value::F32(0.0))
 }
 
+/// How far a pose is worked out when a joint of it is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fitted {
+    /// As the clips, blends, layers and `Bone`s place it: what a `Foot`'s step reads.
+    Clips,
+    /// With the feet put on the ground too: what a `Hand` reads of another body, so two that
+    /// hold each other end.
+    Feet,
+    /// With the hands on what they hold: all of it.
+    Hands,
+}
+
 /// Immutable model data supplied by the loader, shared by snapshots. All mutable pose
 /// data stays in components; the core knows neither an asset format nor a renderer.
 pub trait Skeleton: std::fmt::Debug + Send + Sync {
@@ -24,10 +36,38 @@ pub trait Skeleton: std::fmt::Debug + Send + Sync {
     /// with the values of `written` read in place of their columns ([`Written`]).
     fn joint(&self, world: &World, entity: Entity, name: &str, written: &[Written]) -> Result<Place, String>;
 
-    /// [`Skeleton::joint`] as the clips, blends, layers and `Bone`s place it, before the
-    /// feet are fitted to the ground (`Foot`): what a foot step reads.
-    fn joint_unfitted(&self, world: &World, entity: Entity, name: &str) -> Result<Place, String> {
-        self.joint(world, entity, name, &[])
+    /// [`Skeleton::joint`] of a pose worked out only as far as `fitted`.
+    fn joint_fitted(
+        &self,
+        world: &World,
+        entity: Entity,
+        name: &str,
+        written: &[Written],
+        fitted: Fitted,
+    ) -> Result<Place, String> {
+        let _ = fitted;
+        self.joint(world, entity, name, written)
+    }
+
+    /// Whether the model's joint `end` has the two above it that a reach bends, and `mark`
+    /// (unless empty) under it, and else what is wrong: nothing is posed.
+    fn limb(&self, end: &str, mark: &str) -> Result<(), String> {
+        let _ = (end, mark);
+        Ok(())
+    }
+
+    /// Whether the model has the one node `name`, and else what is wrong, as
+    /// [`Skeleton::joint`] says it: nothing is posed, so a step can ask of every joint named.
+    fn named(&self, name: &str) -> Result<(), String> {
+        let _ = name;
+        Ok(())
+    }
+
+    /// Whether the `Bone`s of `entity` can turn its joints, and else what is wrong, as
+    /// [`Skeleton::joint`] says it: nothing is posed.
+    fn turned(&self, world: &World, entity: Entity) -> Result<(), String> {
+        let _ = (world, entity);
+        Ok(())
     }
 
     /// How far the model's clip `clip` has carried its root over the ground `time` seconds
@@ -89,22 +129,21 @@ impl World {
     /// [`World::joint_local`] with values not yet in their columns ([`Written`]), which
     /// the skeleton reads. The model's file is read from its column.
     pub fn joint_local_with(&self, entity: Entity, name: &str, written: &[Written]) -> Result<Place, String> {
-        let bad = || "E0574: a joint needs a loaded skinned Mesh; give the thing one".to_owned();
-        let mesh = self.component("Mesh").ok_or_else(bad)?;
-        let Value::Str(file) = self.get(entity, mesh, "file").map_err(|_| bad())? else {
-            return Err(bad());
-        };
-        self.skeletons.of.get(&file).ok_or_else(bad)?.joint(self, entity, name, written)
+        self.skeleton_of(entity)?.joint(self, entity, name, written)
     }
 
-    /// [`World::joint`] before the feet are fitted ([`Skeleton::joint_unfitted`]).
+    /// The skeleton of the model the thing's `Mesh` names.
+    pub fn skeleton_of(&self, entity: Entity) -> Result<&dyn Skeleton, String> {
+        let mesh = self.component("Mesh");
+        let file = mesh.and_then(|mesh| self.column_str(mesh, "file")?.get(self.row(entity, mesh)?));
+        file.and_then(|file| self.skeletons.of.get(file))
+            .map(|skeleton| &**skeleton)
+            .ok_or_else(|| "E0574: a joint needs a loaded skinned Mesh; give the thing one".to_owned())
+    }
+
+    /// [`World::joint`] before the feet and hands are fitted ([`Fitted::Clips`]).
     pub fn joint_unfitted(&self, entity: Entity, name: &str) -> Result<Place, String> {
-        let bad = || "E0574: a joint needs a loaded skinned Mesh; give the thing one".to_owned();
-        let mesh = self.component("Mesh").ok_or_else(bad)?;
-        let Value::Str(file) = self.get(entity, mesh, "file").map_err(|_| bad())? else {
-            return Err(bad());
-        };
-        let joint = self.skeletons.of.get(&file).ok_or_else(bad)?.joint_unfitted(self, entity, name)?;
+        let joint = self.skeleton_of(entity)?.joint_fitted(self, entity, name, &[], Fitted::Clips)?;
         let owner = self.place(entity).ok_or("E0574: a joint's thing needs a Transform; give it one")?;
         Ok(owner.compose(&joint))
     }

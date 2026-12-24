@@ -673,3 +673,77 @@ fn on_a_touch_screen_the_bar_keeps_to_the_bottom_edge_of_a_short_frame() {
         assert!(number(2) >= height * 0.64, "it keeps to the bottom edge, off the middle: {at}");
     }
 }
+
+#[test]
+fn a_game_with_others_is_never_paused_by_a_window_left_and_the_page_says_to_click_when_it_has_no_focus() {
+    if !web_allowed(
+        "a_game_with_others_is_never_paused_by_a_window_left_and_the_page_says_to_click_when_it_has_no_focus",
+    ) {
+        return;
+    }
+    // Each game in a page around it, whose button takes the focus as another window would.
+    let framed = |game: &Path, folder: &Path| {
+        let out = folder.join("site");
+        let export = frost().args(["export", "web"]).arg(game).arg("--out").arg(&out).output().unwrap();
+        assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
+        std::fs::write(
+            out.join("host.html"),
+            "<!doctype html><body style=\"margin:0\"><iframe src=\"index.html?backend=gl\" style=\"width:640px;height:360px;border:0\"></iframe><button>Elsewhere</button></body>",
+        )
+        .unwrap();
+        let (port, _reports) = serve(out);
+        let mut page = Page::open(port, "host.html", &folder.join("chrome"));
+        page.shown();
+        page
+    };
+    // What the page says: "Click to play", and its pause's panel.
+    let says = "(() => { const page = document.querySelector('iframe').contentDocument; return [getComputedStyle(page.getElementById('ask')).display !== 'none', !page.getElementById('paused').hidden]; })()";
+    let left = "document.querySelector('iframe').contentDocument.exitPointerLock(), document.querySelector('button').focus(), 1";
+    let back = "document.querySelector('iframe').contentWindow.focus(), 1";
+    let settle = || std::thread::sleep(Duration::from_millis(300));
+
+    // A game of keys, which never asks for the pointer: the words are the focus's alone.
+    let mut page = framed(&fixture("duel/link.toml"), &scratch("web_around_net_keys"));
+    assert_eq!(page.js(says), json!([true, false]), "opened behind: it says to click");
+    page.click((12.0, 12.0), 1);
+    settle();
+    assert_eq!(page.js(says), json!([false, false]), "a click on the game and it plays");
+    page.js(left);
+    settle();
+    assert_eq!(page.js(says), json!([true, false]), "left: the words, and no pause");
+    page.js(back);
+    settle();
+    assert_eq!(page.js(says), json!([false, false]), "back: nothing over the game");
+    drop(page);
+
+    // A game that looks by the mouse: the pointer goes with the window.
+    let folder = scratch("web_around_net_look");
+    let look = std::fs::read_to_string(fixture("look/game.toml")).unwrap();
+    let look = look.replace("\n[input]\n", "\n[net]\n\n[input]\nplayers = 2\n");
+    std::fs::write(folder.join("game.toml"), look).unwrap();
+    for file in ["scene.toml", "look.luau"] {
+        std::fs::copy(fixture("look").join(file), folder.join(file)).unwrap();
+    }
+    let mut page = framed(&folder.join("game.toml"), &folder);
+    let middle = page.middle();
+    page.click(middle, 1);
+    assert!(page.held(), "the click took the pointer");
+    page.key("keyDown", "w", "KeyW", 87);
+    settle();
+    page.js(left);
+    settle();
+    assert_eq!(page.js(says), json!([true, false]), "left while it held the pointer: no pause");
+    let walked = said(&page.latest(300), "walked");
+    let stood = page.checksum();
+    settle();
+    assert_ne!(page.checksum(), stood, "the game goes on while the person is away");
+    assert_eq!(said(&page.latest(300), "walked"), walked, "with W let go");
+    page.key("keyUp", "w", "KeyW", 87);
+    page.js(back);
+    page.key("keyDown", "w", "KeyW", 87);
+    settle();
+    assert_ne!(said(&page.latest(300), "walked"), walked, "back: the first key is the game's");
+    page.key("keyUp", "w", "KeyW", 87);
+    page.click(middle, 1);
+    assert!(page.held(), "a click takes the pointer back");
+}

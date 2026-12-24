@@ -89,11 +89,12 @@ impl Stream {
     fn centres(&self, world: &World) -> Result<Vec<[i32; 2]>, String> {
         let mut followers = Vec::new();
         if self.followers.is_empty() {
-            let e = world
-                .component("Camera")
-                .and_then(|c| world.entities(c).filter(|e| world.place(*e).is_some()).min())
-                .ok_or("E0577 streaming has no camera; add one or name followers in [stream]")?;
-            followers.push(position(world, e, self.size)?);
+            for e in world.cameras() {
+                followers.push(position(world, e, self.size)?);
+            }
+            if followers.is_empty() {
+                return Err("E0577 streaming has no camera; add one or name followers in [stream]".into());
+            }
         } else {
             for name in &self.followers {
                 let e = world.named(name).ok_or_else(|| {

@@ -7,42 +7,11 @@ use std::collections::HashMap;
 
 pub use super::collect::Collecting;
 use super::read;
-use super::text::{self, S};
-use super::tree::{Module, Param};
+use super::text::{self, casts, last_line};
+use super::tree::{Module, Param, Type};
 use super::{fold, Loop, PRELUDE, RANDOM, TEXT};
+use crate::at_once::at_once;
 use crate::fusion::emit::{self, door::Script};
-
-/// The greatest line any statement of these trees names.
-fn last_line(forms: &[S]) -> u32 {
-    let mut last = 0;
-    for form in forms {
-        if let S::List(items, _) = form {
-            if let [S::Word(head, _), S::Word(line, _), ..] = &items[..] {
-                if matches!(
-                    head.as_str(),
-                    "let" | "set" | "do" | "if" | "while" | "for" | "loop" | "return" | "break" | "continue"
-                ) {
-                    last = last.max(line.parse().unwrap_or(0));
-                }
-            }
-            last = last.max(last_line(items));
-        }
-    }
-    last
-}
-
-/// The line of the first cast of a number's bits in a form, if it has one.
-fn casts(form: &S) -> Option<u32> {
-    match form {
-        S::List(items, line) => match &items[..] {
-            // Nor an address as a whole number: only the trees that keep the static
-            // fields do (`kept.rs`), and those are the engine's own.
-            [S::Word(head, _), ..] if matches!(head.as_str(), "bits" | "addr" | "as" | "area") => Some(*line),
-            _ => items.iter().find_map(casts),
-        },
-        S::Word(..) => None,
-    }
-}
 
 /// A name of the project as C# has it: every run of letters and digits starts with a
 /// capital and what is between runs goes; one that would start with a digit, or be
@@ -120,20 +89,31 @@ pub fn game_collecting(
     )
 }
 
+/// One script read, under names of its own: its trees, what a player is told of it, its
+/// ways in, and what it keeps (its names' beginning, its static fields, the classes they
+/// can hold, and their mark: `kept.rs`).
+struct Read {
+    module: Module,
+    described: String,
+    door: Script,
+    kept: Kept,
+}
+
+type Kept = (String, Vec<(String, Type)>, Vec<(String, u32)>, (u32, Vec<(u32, usize)>));
+
 fn built(
     schema_text: &str,
     scripts: &[(&str, &str)],
     passes: super::passes::Passes,
     collecting: Collecting,
 ) -> Result<Game, String> {
+    let reading = frost_profile::span("compile.emit.read");
     let parts = schema(schema_text);
     let mut options = emit::Options { vectors: true, exports: HashMap::new(), door: None, passes };
-    let mut whole = Module::empty();
-    let mut door = Vec::new();
-    let mut described = Vec::new();
-    // Each script's static fields, as the module names them, and the classes they can hold.
-    let mut kept = Vec::new();
-    for (at, (file, source)) in scripts.iter().enumerate() {
+    let mut engine = Module::empty();
+    engines(&mut engine)?;
+    // Each script alone, at once with the others: none knows another's names.
+    let one = |(at, (file, source)): (usize, &(&str, &str))| -> Result<Read, String> {
         let forms = text::parse(source).map_err(|error| format!("{file}: {error}"))?;
         // A game's own code never has the bits of a float as a whole number: only the
         // engine's remainder does (`emit/held.rs` says what rests on this).
@@ -231,7 +211,7 @@ fn built(
             Some(_) => format!("writes {}\n", writes.join(" ")),
             None => String::new(),
         };
-        described.push(format!(
+        let described = format!(
             "compiled {at}\nwants {}\nkeeps {}\n{writes}uses {}\nstops 0 {}\n{}{}",
             wants.join(" "),
             keeps.join(" "),
@@ -239,20 +219,36 @@ fn built(
             lines.join(" "),
             if ways[0].is_some() { "scene\n" } else { "" },
             if ways[1].is_some() { "restore\n" } else { "" }
-        ));
+        );
         // Only the step, the `OnScene` and the `OnRestore` are ways in: what else a script
         // has is there if one of them calls it.
         for function in &mut module.functions {
             function.entry = function.name == step.function || ways.contains(&Some(function.name.clone()));
         }
-        door.push(Script { step: step.function.clone(), ways, lent });
-        kept.push((format!("s{at}."), super::kept::held(&module), std::mem::take(&mut module.kinds), mark));
+        let door = Script { step: step.function.clone(), ways, lent };
+        // A script names the engine's classes as it names a struct: they are objects too.
+        fold::objects_of(&mut module, &engine);
+        let kept = (format!("s{at}."), super::kept::held(&module), std::mem::take(&mut module.kinds), mark);
+        Ok(Read { module, described, door, kept })
+    };
+    let mut whole = Module::empty();
+    let (mut door, mut described) = (Vec::new(), Vec::new());
+    // Each script's static fields, as the module names them, and the classes they can hold.
+    let mut kept = Vec::new();
+    for read in at_once(scripts.iter().enumerate().collect(), one) {
+        let Read { mut module, described: says, door: way, kept: held } = read?;
+        door.push(way);
+        described.push(says);
+        kept.push(held);
         whole.structs.append(&mut module.structs);
         whole.functions.append(&mut module.functions);
         whole.statics.append(&mut module.statics);
         whole.inits.append(&mut module.inits);
     }
-    engines(&mut whole)?;
+    whole.structs.append(&mut engine.structs);
+    whole.functions.append(&mut engine.functions);
+    drop(reading);
+    let folding = frost_profile::span("compile.emit.fold");
     super::lasting::settle(&mut whole);
     whole.reached = super::kept::reaches(&whole);
     let own = super::methods::own_lines(&whole);
@@ -285,7 +281,11 @@ fn built(
     // And musl's maths (`dotnet/lib/Musl.cs`), in the trees of a script that asks a sine.
     let maths = scripts.iter().any(|(_, source)| source.contains("(fn musl_"));
     options.door = Some(door);
+    drop(folding);
+    let writing = frost_profile::span("compile.emit.write");
     let emitted = emit::emit(&whole, &options)?;
+    drop(writing);
+    let _span = frost_profile::span("compile.emit.say");
     if emitted.arena {
         // A player lends the step above the arena (`fusion_room.rs`).
         for description in &mut described {

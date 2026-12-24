@@ -1,6 +1,6 @@
 # skeletons
 
-Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins bent by bones, or an arm that reaches for a target (two-bone IK).
+Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins, two-bone reach (IK), or a 3D `Hand` that holds.
 
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -45,4 +45,24 @@ Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins 
   frame, or a `Skin`'s `of`). A text and a whole number hold each key until the next, with
   no line between, so keys of `Sprite.layer` (or `Order.at`) change the draw order at their
   times.
+
+| Component | Field | Type | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `Hand` | `of` | text | `""` | The name of the skinned thing whose hand it is |
+| `Hand` | `joint` | text | `""` | The hand's joint in its model; the two above it are the arm |
+| `Hand` | `mark` | text | `""` | The node under it that lies on the point, such as one in the palm; empty, the joint itself |
+| `Hand` | `to` | text | `""` | The name of the thing it holds; empty, `x`, `y`, `z` is a point of the world. One that is not there is refused (`E0574`) unless `weight` is 0 |
+| `Hand` | `on` | text | `""` | A joint of that thing's model to hold it by |
+| `Hand` | `x` | number | 0 | Where on it, in its own frame (its scale too), across |
+| `Hand` | `y` | number | 0 | And up |
+| `Hand` | `z` | number | 0 | And in depth |
+| `Hand` | `qx` | number | 0 | How the mark is turned on it, a quaternion: `qw = 1` alone, as the thing is turned; all 0, the wrist stays as the pose holds it to the forearm |
+| `Hand` | `qy` | number | 0 | The same |
+| `Hand` | `qz` | number | 0 | The same |
+| `Hand` | `qw` | number | 0 | The same |
+| `Hand` | `weight` | number | 1 | How far it goes there; set 0 to let go |
+| `Hand` | `ease` | number | 0.15 | Seconds it takes to close from 0 to 1 and to open; 0, at once |
+| `Hand` | `elbow` | number | 0 | Degrees the elbow is swung round the line from the shoulder to the hand |
+| `Hand` | `stretch` | number | 1 | How many times as long both bones may get for a point out of reach: 1.1 is hardly seen |
+| `Hand` | `held` | number | 0 | Written by the engine: how much of `weight` it has closed to |
 

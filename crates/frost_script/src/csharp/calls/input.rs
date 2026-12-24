@@ -11,6 +11,12 @@ impl Calls {
         Ok((player, action))
     }
 
+    /// The one player a sound or a buzz is for, which crosses as one more than their number:
+    /// 0, a number nobody wrote, is everyone.
+    pub(super) fn hearer(&self, player: f64) -> Result<Option<PlayerId>, String> {
+        (player != 0.0).then(|| self.player(player - 1.0)).transpose()
+    }
+
     /// One of the game's players, counted from 0, or the error that says how many it has.
     pub(super) fn player(&self, player: f64) -> Result<PlayerId, String> {
         let frame = self.frame.as_ref().ok_or("input is read inside a step")?;

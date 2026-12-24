@@ -26,6 +26,19 @@ fn askable() -> BTreeSet<String> {
     names.filter(|name| *name != "default").map(str::to_owned).collect()
 }
 
+/// The features of `frost_script` that need Luau. A player with no Luau that asks for one has
+/// Luau built in again, and its licences: 0.5.4's `page` did, and only the release's last
+/// proof, an hour in, saw it.
+fn of_luau() -> BTreeSet<String> {
+    let manifest = std::fs::read_to_string(root().join("crates/frost_script/Cargo.toml")).unwrap();
+    let table = manifest.split("\n[features]\n").nth(1).unwrap().split("\n[").next().unwrap();
+    let lists = table.lines().filter_map(|line| line.split_once(" = ["));
+    lists
+        .filter(|(name, has)| *name != "default" && has.contains("\"luau\""))
+        .map(|(name, _)| name.to_owned())
+        .collect()
+}
+
 /// A player of the release: the list it is in, its name, its parts, whether it is a browser's.
 struct Listed {
     list: String,
@@ -115,8 +128,10 @@ fn owed(name: &str, web: bool, part: &str) -> bool {
         "wgpu" => !name.starts_with("gpu"),
         "webaudio" => web,
         "audio" => !web,
-        // A browser has no UDP and reads gamepads itself; Fusion's modules run in one.
-        "net" | "pads" => !web,
+        // A browser reads gamepads itself; Fusion's modules run in one. It plays with others
+        // through a relay alone, which few games name: a player each for them (`-net`).
+        "net" | "relayed" => !web || name.ends_with("-net"),
+        "pads" => !web,
         "fusion" => web,
         // 2D physics, or 3D physics with its navigation (`PARTS3D`): a player each.
         "physics" => !three,
@@ -137,7 +152,7 @@ fn every_part_an_export_can_ask_for_is_in_the_players_a_download_carries() {
     let askable = askable();
     let players = release();
     let twin = |name: &str| players.iter().find(|player| player.list == "PLAYERS" && player.name == name);
-    let full = ["PLAYERS", "THREADED_PLAYERS", "PHONE_PLAYERS"];
+    let full = ["PLAYERS", "THREADED_PLAYERS", "NET_PLAYERS", "PHONE_PLAYERS"];
     for player in &players {
         let unknown: Vec<_> = player.parts.difference(&askable).collect();
         assert!(unknown.is_empty(), "the {} player has parts frost_player has not: {unknown:?}", player.name);
@@ -159,15 +174,21 @@ fn every_part_an_export_can_ask_for_is_in_the_players_a_download_carries() {
         } else if list.ends_with("CSHARP_WEB_PLAYERS") {
             // A browser's player for C# is its kind's with every part (or with the reader of
             // KTX2 pictures) and the door to a .NET runtime; its twin with no Luau, the same
-            // without `script`, which a game whose scripts are all C# never asks for.
+            // without `script` and what needs Luau, which a game in C# alone never asks for. The
+            // lighter one is that of its kind's lighter player with Luau (`gpu-luau`).
+            let lighter = name.strip_suffix("cs-lite").map(|kind| format!("{kind}-luau"));
             let (base, luau) =
-                name.strip_suffix("-noluau").map_or((name.as_str(), true), |base| (base, false));
-            let kind = base.strip_suffix("cs").expect("a player for C# in a browser ends in `cs`");
+                name.strip_suffix("-noluau").map_or((name.as_str(), lighter.is_none()), |base| (base, false));
+            let kind = lighter.as_deref().or_else(|| base.strip_suffix("cs"));
+            let kind = kind.expect("a player for C# in a browser ends in `cs`");
             let base = players.iter().find(|player| player.name == kind && player.list.ends_with("PLAYERS"));
             let base = base.expect("a browser's player for each for C#");
-            let mut with: BTreeSet<String> = base.parts.iter().cloned().chain(["csweb".to_owned()]).collect();
+            let mut with: BTreeSet<String> =
+                base.parts.iter().cloned().chain(["csweb".to_owned(), "fusion".to_owned()]).collect();
             if !luau {
-                with.remove("script");
+                let needs = of_luau();
+                assert!(needs.contains("page"), "{needs:?}");
+                with.retain(|part| part != "script" && !needs.contains(part));
             }
             assert_eq!(
                 *parts,
@@ -220,6 +241,8 @@ fn every_fixture_exports_from_the_players_a_download_carries() {
     games.push(fixtures.join("lights2d/normals.toml"));
     // Quality that adapts: the tiers game that asks for it.
     games.push(fixtures.join("tiers/adapt.toml"));
+    // Played through a relay, in a browser too.
+    games.push(fixtures.join("duel/link.toml"));
     let mut asked = BTreeSet::new();
     for project in games {
         let session = Session::load(&project).unwrap();
@@ -250,12 +273,14 @@ fn every_fixture_exports_from_the_players_a_download_carries() {
         "masks",
         "terrain",
         "aseprite",
+        "jpeg",
         "lights2d",
         "shadows2d",
         "normals2d",
         "baked",
         "mirror",
         "adapt",
+        "page",
         "reader",
         "threads",
     ] {

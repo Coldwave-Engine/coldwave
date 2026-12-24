@@ -2,7 +2,7 @@
 // put after `main.wgsl` in the lit module (`stage::module`) only in a program with specks,
 // so a player for a game with none carries none of it.
 
-// A 3D game's speck (`Drawn::Specks`), unlit: its colour times its picture's, premultiplied
+// A 3D game's speck (`Drawn::Specks`): its colour times its picture's, premultiplied
 // as the pass blends. The colour's alpha is how much it covers what is behind it (0 adds its
 // light, `Emitter.add`); all of it is faded by its opacity (`look.w`), by its picture's alpha
 // and, with `own.x` above 0 (`Emitter.soft`), towards the rim of the circle in its square.
@@ -11,7 +11,7 @@
 // so the run of any painted square may draw it (`frost_render`'s `specks::ride`); and with
 // `own.w` above 0 (`Emitter.depth_fade`) it fades out over that many units before the
 // surface behind it ([`met`]). Its light is its colour's times `glow` (`emission.x`, 1 for
-// one that sets none), and with `look.x` 0 or above its picture is an effect sheet
+// one that sets none, [`shining`]), and with `look.x` 0 or above its picture is an effect sheet
 // ([`effect`]). With `own.z` 2 more (`Emitter.face = "ground"`) it lies on the surface
 // behind each of its pixels ([`lying`]), and with 4 or 5 there it is a decal ([`decal`]). A
 // ribbon's corner (`emission.w` 1) says how much of
@@ -56,7 +56,7 @@ fn speck_fragment(corner: Corner) -> @location(0) vec4<f32> {
         if corner.look.x >= 0.0 {
             return effect(lain, sheet, kept);
         }
-        let light = linear(corner.color.rgb) * linear(picture.rgb) * corner.emission.x;
+        let light = linear(corner.color.rgb) * linear(picture.rgb) * shining(lain);
         added = true;
         let faded = aired(light, lain.world);
         added = false;
@@ -70,12 +70,46 @@ fn speck_fragment(corner: Corner) -> @location(0) vec4<f32> {
     let here = select(1.0, corner.uv2.x, corner.emission.w > 0.5);
     let left = corner.look.w * picture.a * edge * met(corner) * here;
     let cover = corner.color.a;
-    let light = linear(corner.color.rgb) * linear(picture.rgb) * corner.emission.x;
+    let light = linear(corner.color.rgb) * linear(picture.rgb) * shining(corner);
     added = true;
     let faded = aired(light, corner.world);
     added = false;
     let covered = aired(light, corner.world);
     return vec4<f32>(covered - (covered - faded) * (1.0 - cover), cover) * left;
+}
+
+// What a speck's colour is multiplied by: its own light, `glow` (`emission.x`), or as much of
+// it as `emission.w` is below 0 (`Emitter.lit`) the light that reaches it, as rain or dust is
+// seen. It has no side, so each light finds it as it finds a white surface that faces it: the
+// sky's from all round, the sun's, the moon's and the strongest lamps'. Nothing's shadow
+// falls on it.
+fn shining(corner: Corner) -> vec3<f32> {
+    let own = vec3<f32>(corner.emission.x);
+    if corner.emission.w >= 0.0 {
+        return own;
+    }
+    var reached = view.ambient.rgb;
+    var day = view.sun_color.rgb;
+    // Asked of the view: no speck's pipeline has a physical sky's twin.
+    if view.atmosphere.x > 0.5 {
+        reached += max(view.sh[0].rgb * 0.282095, vec3<f32>(0.0)) + view.moon_color.rgb;
+        day *= cloud_shadow(corner.world);
+    }
+    reached += day;
+    for (var i = 0u; i < u32(view.ambient.w); i++) {
+        let lamp = view.lights[i];
+        let towards = lamp.at.xyz - corner.world;
+        let distance = length(towards);
+        let fade = max(1.0 - distance / lamp.at.w, 0.0);
+        if fade > 0.0 {
+            var cone = 1.0;
+            if lamp.aim.w > -1.5 {
+                cone = smoothstep(lamp.aim.w, lamp.color.w, dot(-towards / max(distance, 0.0001), lamp.aim.xyz));
+            }
+            reached += lamp.color.rgb * fade * fade * cone;
+        }
+    }
+    return mix(own, reached, -corner.emission.w);
 }
 
 // How far past the dissolve map an eroded part fades out: a soft edge, not a cut.
@@ -84,7 +118,7 @@ const ERODED: f32 = 0.16;
 // A speck drawn from an effect sheet (`Emitter.core`, `shade`, `erode`), as the material of
 // a high-end game's effects is: red its shape, green its hot core, blue the order it is
 // eaten in, alpha its dark halo. Its light is its colour times the shape and, whitened, times
-// the core and `core` (`emission.y`), all times `glow` (`emission.x`); it covers what is
+// the core and `core` (`emission.y`), all times what it shines with ([`shining`]); it covers what is
 // behind it by its shape times how solid it is (`color.a`, 1 - `add`) and by its halo times
 // `shade` (`emission.z`), so a pale shape reads on pale ground, and by its light where that
 // is as bright as white; and every part of it whose
@@ -98,7 +132,7 @@ fn effect(corner: Corner, sheet: vec4<f32>, edge: f32) -> vec4<f32> {
     // The core is the colour run hotter, each channel held at white as film holds it: an
     // orange flame's core turns yellow, a blue one's cyan, and a dull red stays red.
     let hot = min(tint * 4.0, vec3<f32>(1.0)) * sheet.g * corner.emission.y;
-    let light = (tint * sheet.r + hot) * cut * corner.emission.x;
+    let light = (tint * sheet.r + hot) * cut * shining(corner);
     // What is as bright as white is as solid as it is bright: a hot ember or a flame's core
     // keeps its colour over pale ground instead of washing out with it, and marks itself
     // for `taa` (alpha is what it covers), which then takes its moving light from the new

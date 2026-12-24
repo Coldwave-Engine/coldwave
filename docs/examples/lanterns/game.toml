@@ -30,6 +30,10 @@ seed = 1
 size = [960, 540]
 background = 0x0d1117
 
+# A web page shows this while the game arrives: a lantern that fills with light.
+[web]
+loader = "web/loading.html"
+
 [render]
 bloom = { threshold = 0.5, strength = 1 }
 

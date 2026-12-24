@@ -258,7 +258,7 @@ impl Gfx {
     /// How many shader texts the device has parsed since it was opened: one for each text
     /// that differs, however many pipelines are built of it.
     pub fn modules_parsed(&self) -> usize {
-        self.wgpu.modules.parsed
+        self.wgpu.modules.parsed()
     }
 
     /// How many of the pipelines asked for are built, and how many were asked for: they
@@ -699,21 +699,6 @@ impl Wgpu {
             built: 0,
         })
     }
-    /// The module of effect `name`, the engine's or one of the game's `effects`. One the
-    /// device refuses is said of the game's own file and line.
-    fn effect_module(
-        &mut self,
-        effects: &[EffectSpec],
-        name: &str,
-        float: bool,
-        whole: bool,
-    ) -> Result<wgpu::ShaderModule, GfxError> {
-        let Some(wgsl) = crate::stage::effect_module(effects, name, float, whole) else {
-            return Err(GfxError::Graph { reason: format!("there is no effect `{name}`") });
-        };
-        self.module("frost effect", wgsl)
-            .map_err(|error| GfxError::Graph { reason: crate::stage::effect_refused(effects, name, &error) })
-    }
     /// The layout of an effect's pipeline: its targets and numbers as group 0, and with
     /// `pictured` its own pictures as group 1, in a material's pictures' layout.
     fn effect_layout_for(&mut self, pictured: bool) -> wgpu::PipelineLayout {
@@ -959,7 +944,7 @@ mod cull;
 mod device;
 mod gather;
 mod later;
-mod modules;
+pub(crate) mod modules;
 mod packed;
 mod patch;
 mod pour;
@@ -994,5 +979,6 @@ pub(crate) mod baked;
 #[cfg(feature = "baked")]
 mod relight;
 
-// A material's sprites (`sprite.wgsl`), last.
+// The sky (`sky.wgsl`) and a material's sprites (`sprite.wgsl`), last.
+mod sky;
 mod sprite;

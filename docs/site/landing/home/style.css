@@ -284,9 +284,9 @@ body.landing .nav-theme { display: none !important; }
 .proof-code code { display: block; min-width: max-content; font: inherit; color: inherit; }
 .proof-code i { display: inline-block; width: 3.2em; padding-right: 0.9em; text-align: right; color: var(--steel); }
 .proof-code mark { display: inline-block; min-width: calc(100% - 3.2em); margin-right: 0; text-decoration: none; color: var(--white); background: rgba(136, 192, 208, 0.12); box-shadow: inset 2px 0 0 var(--blue); }
-.made-more { align-self: center; }
+.made-more { grid-column: 1 / -1; margin-top: -16px; }
 .made-more .more-link { margin-top: 20px; }
-.games-line { margin-top: 0; display: grid; gap: 6px; font-size: 15px; line-height: 1.55; color: var(--mist); }
+.games-line { margin-top: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 28px; font-size: 15px; line-height: 1.55; color: var(--mist); }
 .games-line a { color: var(--frost); text-decoration: none; border-bottom: 1px solid rgba(166, 209, 221, 0.35); }
 .points { margin-top: 32px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
 .points b { display: block; font-weight: 500; color: var(--white); }
@@ -348,7 +348,7 @@ body.landing .site-foot a:hover { color: var(--white); }
   .figs li:nth-child(even) { padding-left: 16px; border-left: 1px solid var(--hair2); }
   .figs li:nth-child(n+3) { border-top: 1px solid var(--hair2); }
   .figs b { font-size: 34px; }
-  .films, .games, .points { grid-template-columns: minmax(0, 1fr); }
+  .films, .games, .points, .games-line { grid-template-columns: minmax(0, 1fr); }
   .films { gap: 28px; }
   .cw-press, .chg-frame { border-radius: 12px; }
   .chg-ask { font-size: 12px; width: 88%; bottom: 4px; padding: 6px 12px; }

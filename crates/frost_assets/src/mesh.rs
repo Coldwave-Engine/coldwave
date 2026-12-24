@@ -3,11 +3,11 @@
 //! vertices), each primitive with one vertex buffer and a chain of index ranges from the
 //! whole mesh (level 0) to the coarsest made, each with its error in the model's units;
 //! then the materials, and the pictures they name. Little-endian throughout, every part
-//! a multiple of 4 bytes; nothing inside is compressed (the archive compresses blobs), so
-//! a player reads it with no decoder.
+//! a multiple of 4 bytes; nothing inside is compressed (the archive compresses blobs), but
+//! a primitive's numbers are laid out for it (`streams.rs`).
 //!
 //! ```text
-//! "VMSH", version u32 (6), meshes u32, materials u32, images u32
+//! "VMSH", version u32 (7), meshes u32, materials u32, images u32
 //! a text:      length u32, UTF-8 bytes, zeros to a multiple of 4
 //! a mesh:      name (a text), primitives u32
 //! a primitive: material i32 (-1: none), flags u32 (1 normals, 2 tangents, 4 uvs),
@@ -16,12 +16,20 @@
 //!              together), index size u32 (2 or 4), levels u32, left out u32 (the
 //!              file's triangles with no area, a vertex twice once welded, not kept),
 //!              each level: first index u32, index count u32, error f32,
-//!              the vertices, 32 bytes each, the indices, zeros to a multiple of 4,
+//!              the indices, places u32, then the vertices by column: how far back its
+//!              place is among those before (0: a new one), the places' x, y and z, the
+//!              normal's two, uv's two, the reserved one, the tangent's two and its sign
+//!              (these three as they differ from those `tangents.rs` makes), zeros to a
+//!              multiple of 4,
 //!              extras u32, each extra: name (a text: `COLOR_0`, `JOINTS_0`, `WEIGHTS_0`, or a name the file's
 //!              application gave, starting with `_`), width u32 (1 to 4), the numbers,
-//!              f32, width a vertex,
-//!              in version 6, seams u32, each seam: vertex u32, normal snorm16×2
-//!              (octahedral): a vertex whose smoothed normal is not its own (`hull.rs`)
+//!              f32, by column. The seams are worked out as it is read (`hull.rs`).
+//!              Before 7: the vertices, 32 bytes each, the indices, zeros to a multiple
+//!              of 4, the extras a vertex after another, and in 6 seams u32, each seam:
+//!              vertex u32, normal snorm16×2 (octahedral)
+//! a column:    each number's difference from the one before (a wrapping one of its own
+//!              width, 2 or 4 bytes), turned round nought (0, -1, 1, -2 …), the lowest
+//!              byte of every one, then the next of every one
 //! a vertex:    position f32×3, normal snorm16×2 (octahedral), tangent snorm16×2
 //!              (octahedral), uv f32×2, tangent sign snorm16 (±32767; 0 with no
 //!              tangent), reserved u16. Octahedral: the unit vector divided by
@@ -65,10 +73,11 @@
 //! a change to it raises the version.
 
 const MAGIC: &[u8; 4] = b"VMSH";
+/// 7 keeps vertices, indices and extras by column (`streams.rs`), and no seams;
 /// 6 adds each primitive's seams (`hull.rs`); 5 per-slot samplers; 4 has texture
 /// transforms and says whether a rig follows; 3 (always a rig) and 2 (never) have no
 /// transform, and are read as none. A model before 6 has no seams.
-const VERSION: u32 = 6;
+const VERSION: u32 = 7;
 /// The bytes of one vertex.
 pub const VERTEX: usize = 32;
 /// A material's texture transform when it has none: no offset, no rotation, scale 1.
@@ -204,7 +213,9 @@ pub struct Material {
 pub struct Image {
     /// Whether it is a colour (sampled through an sRGB view) rather than data.
     pub colour: bool,
-    /// Its path beside the model, cooked on its own; empty when it is inside the model.
+    /// Its path beside the model, cooked on its own; empty when it is inside the model. With
+    /// `cooked` too, the picture whole (a `VTEX` texture) that a page fetches while the game
+    /// plays, `cooked` being a small level of it to draw until then.
     pub file: String,
     /// A picture inside the model, cooked (a `VTEX` texture); empty when it is beside it
     /// or could not be cooked. Read in place in the model's bytes: a model read from its
@@ -295,9 +306,14 @@ impl Primitive {
         self.vertices.len() / VERTEX
     }
 
-    /// Whether its indices are written in two bytes each.
-    fn short(&self) -> bool {
-        self.vertex_count() <= usize::from(u16::MAX)
+    /// Refuses indices past `vertices` and levels past its indices.
+    pub(crate) fn reaches(&self, vertices: usize) -> Result<(), String> {
+        let past =
+            |level: &Level| u64::from(level.first) + u64::from(level.count) > self.indices.len() as u64;
+        if self.indices.iter().any(|index| *index as usize >= vertices) || self.levels.iter().any(past) {
+            return Err("an index or a level reaches past what the primitive has".to_owned());
+        }
+        Ok(())
     }
 }
 
@@ -362,7 +378,7 @@ impl<'a> Reader<'a> {
     pub(crate) fn index(&mut self) -> Result<Option<u32>, String> {
         Ok(u32::try_from(self.word()? as i32).ok())
     }
-    fn pad(&mut self) -> Result<(), String> {
+    pub(crate) fn pad(&mut self) -> Result<(), String> {
         self.take((4 - self.at % 4) % 4).map(drop)
     }
     pub(crate) fn bytes(&mut self) -> Result<Vec<u8>, String> {
@@ -370,6 +386,14 @@ impl<'a> Reader<'a> {
         let bytes = self.take(length)?.to_vec();
         self.pad()?;
         Ok(bytes)
+    }
+    /// An extra's name and how many numbers a vertex has of it.
+    pub(crate) fn extra(&mut self) -> Result<(String, usize), String> {
+        let (name, width) = (self.text()?, self.word()?);
+        match width {
+            1..=4 => Ok((name, width as usize)),
+            _ => Err(format!("an extra stream of {width} numbers a vertex, which a model does not have")),
+        }
     }
     pub(crate) fn text(&mut self) -> Result<String, String> {
         String::from_utf8(self.bytes()?).map_err(|_| "a name in it is not UTF-8".to_owned())
@@ -394,7 +418,7 @@ impl Model {
                 out.floats(&primitive.min);
                 out.floats(&primitive.max);
                 out.floats(&[primitive.radius]);
-                let size = if primitive.short() { 2 } else { 4 };
+                let size = crate::streams::index_bytes(primitive.vertex_count()) as u32;
                 out.words(&[
                     primitive.vertex_count() as u32,
                     primitive.indices.len() as u32,
@@ -406,24 +430,7 @@ impl Model {
                     out.words(&[level.first, level.count]);
                     out.floats(&[level.error]);
                 }
-                out.0.extend(&primitive.vertices);
-                for index in &primitive.indices {
-                    match size {
-                        2 => out.0.extend((*index as u16).to_le_bytes()),
-                        _ => out.0.extend(index.to_le_bytes()),
-                    }
-                }
-                out.pad();
-                out.words(&[primitive.extras.len() as u32]);
-                for extra in &primitive.extras {
-                    out.text(&extra.name);
-                    out.words(&[extra.width]);
-                    out.floats(&extra.values);
-                }
-                out.words(&[primitive.seams.len() as u32]);
-                for (vertex, [x, y]) in &primitive.seams {
-                    out.words(&[*vertex, u32::from(*x as u16) | u32::from(*y as u16) << 16]);
-                }
+                crate::streams::write(primitive, &mut out);
             }
         }
         for material in &self.materials {
@@ -506,60 +513,34 @@ impl Model {
                     let (first, count, error) = (read.word()?, read.word()?, read.float()?);
                     chain.push(Level { first, count, error });
                 }
-                let vertex_bytes = read.take(vertices * VERTEX)?.to_vec();
                 if size != 2 && size != 4 {
                     return Err(format!("indices of {size} bytes, which a model does not have"));
                 }
-                let list: Vec<u32> = read
-                    .take(indices * size)?
-                    .chunks_exact(size)
-                    .map(|index| match size {
-                        2 => u32::from(u16::from_le_bytes([index[0], index[1]])),
-                        _ => u32::from_le_bytes([index[0], index[1], index[2], index[3]]),
-                    })
-                    .collect();
-                read.pad()?;
-                if list.iter().any(|index| *index as usize >= vertices)
-                    || chain.iter().any(|level| (level.first + level.count) as usize > indices)
-                {
-                    return Err("an index or a level reaches past what the primitive has".to_owned());
-                }
-                let mut extras = Vec::new();
-                for _ in 0..read.word()? {
-                    let (name, width) = (read.text()?, read.word()?);
-                    if !(1..=4).contains(&width) {
-                        return Err(format!(
-                            "an extra stream of {width} numbers a vertex, which a model does not have"
-                        ));
-                    }
-                    let values =
-                        (0..vertices * width as usize).map(|_| read.float()).collect::<Result<_, _>>()?;
-                    extras.push(Extra { name, width, values });
-                }
-                let mut seams = Vec::new();
-                for _ in 0..if version >= 6 { read.word()? } else { 0 } {
-                    let (vertex, normal) = (read.word()?, read.word()?);
-                    if vertex as usize >= vertices {
-                        return Err("a seam names a vertex the primitive does not have".to_owned());
-                    }
-                    seams.push((vertex, [normal as u16 as i16, (normal >> 16) as u16 as i16]));
-                }
-                let indices = list;
-                primitives.push(Primitive {
+                let mut primitive = Primitive {
                     material,
                     flags,
                     min,
                     max,
                     radius,
-                    vertices: vertex_bytes,
-                    indices,
                     levels: chain,
                     left_out,
-                    extras,
-                    seams,
-                });
+                    vertices: Vec::new(),
+                    indices: Vec::new(),
+                    extras: Vec::new(),
+                    seams: Vec::new(),
+                };
+                let counts = (vertices, indices, size);
+                match version {
+                    ..=6 => before_columns(&mut primitive, counts, version, &mut read)?,
+                    _ => crate::streams::read(&mut primitive, counts, &mut read)?,
+                }
+                primitives.push(primitive);
             }
-            model.meshes.push(Mesh { name, primitives });
+            let mut mesh = Mesh { name, primitives };
+            if version > 6 {
+                crate::hull::seams(&mut mesh);
+            }
+            model.meshes.push(mesh);
         }
         for _ in 0..materials {
             let name = read.text()?;
@@ -639,6 +620,40 @@ impl Model {
     }
 }
 
+/// Reads what a primitive of a model before version 7 keeps: whole vertices, indices, the
+/// extras a vertex after another, and its seams in version 6.
+fn before_columns(
+    primitive: &mut Primitive,
+    (vertices, indices, size): (usize, usize, usize),
+    version: u32,
+    read: &mut Reader<'_>,
+) -> Result<(), String> {
+    primitive.vertices = read.take(vertices.saturating_mul(VERTEX))?.to_vec();
+    primitive.indices = read
+        .take(indices.saturating_mul(size))?
+        .chunks_exact(size)
+        .map(|index| match size {
+            2 => u32::from(u16::from_le_bytes([index[0], index[1]])),
+            _ => u32::from_le_bytes([index[0], index[1], index[2], index[3]]),
+        })
+        .collect();
+    read.pad()?;
+    primitive.reaches(vertices)?;
+    for _ in 0..read.word()? {
+        let (name, width) = read.extra()?;
+        let values = (0..vertices * width).map(|_| read.float()).collect::<Result<_, _>>()?;
+        primitive.extras.push(Extra { name, width: width as u32, values });
+    }
+    for _ in 0..if version >= 6 { read.word()? } else { 0 } {
+        let (vertex, normal) = (read.word()?, read.word()?);
+        if vertex as usize >= vertices {
+            return Err("a seam names a vertex the primitive does not have".to_owned());
+        }
+        primitive.seams.push((vertex, [normal as u16 as i16, (normal >> 16) as u16 as i16]));
+    }
+    Ok(())
+}
+
 /// A unit vector as two signed 16-bit numbers: its octahedral map.
 pub fn octahedral(vector: [f32; 3]) -> [i16; 2] {
     let sum = vector[0].abs() + vector[1].abs() + vector[2].abs();
@@ -694,7 +709,8 @@ mod tests {
                     ],
                     left_out: 2,
                     extras: vec![Extra { name: "COLOR_0".into(), width: 4, values: vec![1.25; 16] }],
-                    seams: vec![(1, [-32767, 12]), (3, [0, 32767])],
+                    // Worked out as it is read: its corners are at four places.
+                    seams: Vec::new(),
                 }],
             }],
             materials: vec![Material {

@@ -1,0 +1,58 @@
+[camera]
+Transform = { x = 1.5, y = 1.5, z = 3.3, turn = { x = -8, y = 23 } }
+Camera = { fov = 36 }
+
+[air]
+Light = { kind = "ambient", color = 0xd0d8e4, energy = 0.55 }
+
+[sun]
+Transform = { turn = { y = -35, x = -45 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.4, shadows = true, range = 6 }
+
+[floor]
+Transform = { y = -0.05, sx = 20, sy = 0.1, sz = 20 }
+Mesh = { file = "box", tint = 0x8a9a84 }
+
+# Both hands on what the script places.
+[ann]
+Transform = { x = -0.65 }
+Mesh = { file = "art/porter.shape.toml" }
+
+[crate]
+Transform = { x = -0.65, y = 1.1, z = 0.38, sx = 0.4, sy = 0.26, sz = 0.26 }
+Mesh = { file = "box", tint = 0xb98a4e }
+
+[ann_left]
+Hand = { of = "ann", joint = "hand_l", mark = "palm_l", to = "crate", x = 0.6, y = -0.2 }
+
+[ann_right]
+Hand = { of = "ann", joint = "hand_r", mark = "palm_r", to = "crate", x = -0.6, y = -0.2 }
+
+# One hand on a handle that goes round with its crank, one on a point of the world.
+[ben]
+Transform = { x = 0.75 }
+Mesh = { file = "art/porter.shape.toml" }
+
+[crank]
+Transform = { x = 0.5, y = 1.15, z = 0.52 }
+Spin = { rate = 70, axis_y = 0, axis_z = 1 }
+
+["crank/bar"]
+Parent = { of = "crank" }
+Transform = { y = 0.08, sx = 0.05, sy = 0.22, sz = 0.03 }
+Mesh = { file = "box", tint = 0x59646e }
+
+["crank/handle"]
+Parent = { of = "crank" }
+Transform = { y = 0.15, z = -0.09, turn = { x = 90 }, sx = 0.035, sy = 0.2, sz = 0.035 }
+Mesh = { file = "cylinder", tint = 0xd8c060 }
+
+[ben_right]
+Hand = { of = "ben", joint = "hand_r", mark = "palm_r", to = "crank/handle", elbow = 20 }
+
+[ben_left]
+Hand = { of = "ben", joint = "hand_l", mark = "palm_l", x = 1.22, y = 1.3, z = 0.42, stretch = 1.1 }
+
+[rail]
+Transform = { x = 1.22, y = 1.3, z = 0.42, turn = { z = 90 }, sx = 0.04, sy = 0.5, sz = 0.04 }
+Mesh = { file = "cylinder", tint = 0x59646e }

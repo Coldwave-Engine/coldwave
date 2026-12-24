@@ -87,8 +87,8 @@ fn sound_calls_are_written_down_in_order_and_leave_the_world_alone() {
     assert_eq!(
         host.take_sounds(),
         [
-            SoundRequest::Play { name: "hit.wav".into(), volume: 1.0, pitch: 1.0, pan: 0.0 },
-            SoundRequest::Play { name: "hit.wav".into(), volume: 0.25, pitch: 2.0, pan: 0.0 },
+            SoundRequest::Play { name: "hit.wav".into(), volume: 1.0, pitch: 1.0, pan: 0.0, player: None },
+            SoundRequest::Play { name: "hit.wav".into(), volume: 0.25, pitch: 2.0, pan: 0.0, player: None },
             SoundRequest::Volume(0.75),
             SoundRequest::EffectsVolume(0.5),
             SoundRequest::Mono(true),
@@ -121,7 +121,7 @@ fn a_sound_call_with_a_value_out_of_range_or_a_misspelt_option_is_an_error() {
         ),
         (
             "sound.play(\"a.wav\", { vol = 1 })",
-            "`sound.play` does not know the option `vol`. Its options are: volume, pitch, vary, at, x, near, far.",
+            "`sound.play` does not know the option `vol`. Its options are: volume, pitch, vary, at, x, near, far, player.",
         ),
         (
             "music.volume(1, 61)",

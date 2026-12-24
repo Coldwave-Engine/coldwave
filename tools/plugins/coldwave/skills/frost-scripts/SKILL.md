@@ -73,6 +73,15 @@ project binds something for has one. Recorded as `[input] activity`; never sent 
 network peers. C#: `Events.Read("pad_gone")`.
 Example: `for _, e in events("pad_gone") do state.paused = true end`.
 
+`events("page")` reports what the web page of a player said to the game
+(`frost.say("colour", { hue: 3 })` in its script): a row has `player`, from 0, `name` and
+`said`, the value. It is input: recorded as `[input] activity`, one a second after a burst of
+four, 512 bytes each, and through `[net] relay` of the same step on every machine. Trust it
+no more than that player's keys. The name `"token"` is the relay's alone, `said` then
+`{ user, owned }`: who the player is and the numbers of the items their connect token says
+they own. Alone nobody says it. C#: not yet.
+Example: `for _, e in events("page") do if e.name == "token" then state.owned = e.said.owned end end`.
+
 Kinds: give each kind of thing a game spawns a component of its own that says what it
 is, even one with no fields (`Moth = {}` under `[components]`, then `spawn("Moth", ...)`),
 and give a thing there is one of a name. `each("Moth")` then finds them, and editors group

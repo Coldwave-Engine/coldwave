@@ -196,7 +196,9 @@ fn a_game_that_asks_a_sine_carries_musl_s_and_says_so() {
 /// `musl.cs`'s numbers of one family into the same sums `Musls.Sin` and `Musls.Cos` make,
 /// from the lane it names, while the other lane holds another family's number at the same
 /// place: tiny, small, near, medium, large, infinite and not a number side by side. Every
-/// sum must be the `libm` crate's, with every pass, with none and with each left out.
+/// sum must be the `libm` crate's, with every pass, with none and with each left out. And
+/// whole pairs of what a game asks for, both lanes of one kind, where the straight way is
+/// taken or just is not, are the one-lane routines' own answers.
 #[test]
 fn musl_s_sine_and_cosine_two_lanes_at_a_time_are_the_one_lane_routine_s_bits() {
     use super::{has_node, run};
@@ -216,6 +218,32 @@ fn musl_s_sine_and_cosine_two_lanes_at_a_time_are_the_one_lane_routine_s_bits() 
     (let 0 y f64 (if f64 (local cosine) (if f64 (local high) (field (local both) C1) (field (local both) C0)) (if f64 (local high) (field (local both) S1) (field (local both) S0))))
     (set 0 (local sum) (call musls_fold (local sum) (local y))))
   (return 0 (local sum)))
+; One of the numbers a game asks for: of any size from 2^-40 to 2^19, a turn or thirty round
+; none, or within 2^-10 to 2^-52 of itself of an eighth of a turn, up to 2^17 of them.
+(fn lanes_asked (params (value kind i32) (value at i32)) (returns f64)
+  (let 0 r i64 (call musls_mix (bin add i64 (bin mul i64 (conv i32 i64 (local at)) (i64 16)) (conv i32 i64 (bin add i32 (local kind) (i32 10))))))
+  (let 0 part f64 (call numberbits_int64bitstodouble (bin or i64 (bin and i64 (local r) (i64 4503599627370495)) (i64 4607182418800017408))))
+  (let 0 e i32 (conv i64 i32 (bin and i64 (bin shr i64 (local r) (i64 52)) (i64 2047))))
+  (let 0 two i64 (bin shl i64 (conv i32 i64 (bin add i32 (i32 983) (bin rem i32 (local e) (i32 60)))) (i64 52)))
+  (let 0 sign f64 (if f64 (bin lt i64 (local r) (i64 0)) (f64 0xbff0000000000000) (f64 0x3ff0000000000000)))
+  (if 0 (bin eq i32 (local kind) (i32 0)) ((return 0 (bin mul f64 (bin mul f64 (local part) (local sign)) (call numberbits_int64bitstodouble (local two))))) ())
+  (if 0 (bin eq i32 (local kind) (i32 1)) ((return 0 (bin mul f64 (bin mul f64 (bin sub f64 (local part) (f64 0x3ff0000000000000)) (local sign)) (f64 0x4069000000000000)))) ())
+  (let 0 eighth f64 (bin mul f64 (conv i64 f64 (bin and i64 (local r) (i64 131071))) (f64 0x3fe921fb54442d18)))
+  (let 0 off i64 (bin shl i64 (conv i32 i64 (bin add i32 (i32 971) (bin rem i32 (local e) (i32 43)))) (i64 52)))
+  (return 0 (bin mul f64 (bin mul f64 (local eighth) (local sign)) (bin add f64 (f64 0x3ff0000000000000) (bin mul f64 (bin sub f64 (local part) (f64 0x3ff8000000000000)) (call numberbits_int64bitstodouble (local off)))))))
+(fn lanes_other (params (value a f64) (value b f64)) (returns i32)
+  (return 0 (if i32 (bin eq i64 (call frost.bits.doubletoint64bits (local a)) (call frost.bits.doubletoint64bits (local b))) (i32 0) (i32 1))))
+; How many answers of these pairs are not the one-lane routines', bit for bit.
+(fn lanes_pairs (params (value kind i32) (value from i32) (value pairs i32)) (returns i32)
+  (let 0 wrong i32 (i32 0))
+  (for 0 i (i32 0) (local pairs)
+    (let 0 at i32 (bin add i32 (local from) (bin mul i32 (local i) (i32 2))))
+    (let 0 a f64 (call lanes_asked (local kind) (local at)))
+    (let 0 b f64 (call lanes_asked (local kind) (bin add i32 (local at) (i32 1))))
+    (let 0 both musl_turned (call musl_turns (vec with.1 f64x2 (vec splat f64x2 (local a)) (local b))))
+    (set 0 (local wrong) (bin add i32 (local wrong) (bin add i32 (bin add i32 (call lanes_other (field (local both) S0) (call musl_sin_2 (local a))) (call lanes_other (field (local both) S1) (call musl_sin_2 (local b)))) (bin add i32 (call lanes_other (field (local both) C0) (call musl_cos_2 (local a))) (call lanes_other (field (local both) C1) (call musl_cos_2 (local b)))))))
+  )
+  (return 0 (local wrong)))
 ";
     let engine = engine();
     let mut calls = Vec::new();
@@ -233,13 +261,18 @@ fn musl_s_sine_and_cosine_two_lanes_at_a_time_are_the_one_lane_routine_s_bits() 
             }
         }
     }
+    for kind in 0..3 {
+        let call = format!("lanes_pairs,{kind},0,20000");
+        want.push(format!("{call} = 0"));
+        calls.push(call);
+    }
     if !has_node() {
         return;
     }
     let source = format!("{}{}{HARNESS}", include_str!("../../src/fusion/lanes.ir"), include_str!("musl.ir"));
     let out = super::folder("musl-lanes");
     for (label, passes) in Passes::each() {
-        let module = island_with(&source, &["lanes_turn"], Collecting::Half, passes).unwrap();
+        let module = island_with(&source, &["lanes_turn", "lanes_pairs"], Collecting::Half, passes).unwrap();
         let path = out.join(format!("{label}.wasm"));
         std::fs::write(&path, module).unwrap();
         let node = run(Command::new("node").arg(super::here().join("statics.mjs")).arg(&path).args(&calls));

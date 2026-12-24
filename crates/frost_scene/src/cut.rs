@@ -91,7 +91,12 @@ impl<'a> Walk<'a> {
                     depth = depth.checked_sub(1)?;
                     self.at += 1;
                 }
-                _ => self.at += 1,
+                // The rest of a key, a number or a word, and the blanks after it: nearly
+                // all of a scene's text, passed over together.
+                _ => {
+                    let rest = &self.bytes[self.at..];
+                    self.at += rest.iter().position(|&byte| TURNS[byte as usize]).unwrap_or(rest.len());
+                }
             }
             line_start = false;
         }
@@ -181,6 +186,19 @@ impl<'a> Walk<'a> {
         }
     }
 }
+
+/// The bytes that mean something to the walk in the middle of a line: every other one is
+/// passed over ([`Walk::next_header`]).
+const TURNS: [bool; 256] = {
+    let mut turns = [false; 256];
+    let marks = b"\n#\"'[]{}";
+    let mut at = 0;
+    while at < marks.len() {
+        turns[marks[at] as usize] = true;
+        at += 1;
+    }
+    turns
+};
 
 /// A byte of a bare key.
 fn bare(byte: u8) -> bool {

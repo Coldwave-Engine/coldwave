@@ -14,7 +14,7 @@
 use frost_core::{Mat4, Place};
 #[cfg(test)]
 use frost_gfx::MeshDraw;
-use frost_gfx::{LightShadow, Shadow, ShadowFace, View3, ATLAS_FACES, ATLAS_SIDE};
+use frost_gfx::{LightShadow, PointLight, Shadow, ShadowFace, View3, ATLAS_FACES, ATLAS_SIDE};
 
 /// The side of a point light's face in the atlas.
 const FACE: u32 = 512;
@@ -55,7 +55,7 @@ pub(crate) fn perspective(place: &Place, outer: f32, range: f32, side: u32) -> O
     // out, enough to turn a comparison where a wall meets a floor. At a hundredth of the
     // range it is 3e-6 of the range at the cone's end, and the bias is the same distance
     // it was (5e-5 of the square of how far the point is).
-    let near = f64::from(range) / 100.0;
+    let near = PointLight::shadow_from(range);
     let mut lens = Mat4::lens(60.0, 1.0, near, f64::from(range));
     // Camera lenses clamp their fov; a spot must enclose its actual cone, even at
     // fractions of a degree or just below a hemisphere. quat uses the shared libm.
@@ -199,20 +199,30 @@ pub(crate) struct Casting {
 /// A mesh's own ball and its model's reach, each its middle and radius in the mesh's frame.
 pub(crate) type Balls = (Option<[f32; 4]>, Option<[f32; 4]>);
 
+/// The balls of each part of a model.
+pub(crate) fn balls_of(parts: &crate::Parts) -> impl Iterator<Item = Balls> + '_ {
+    let reach = reach(parts);
+    parts.iter().map(move |(data, _)| (ball(&data.positions), reach))
+}
+
 impl crate::Renderer {
     /// Keeps conservative world bounds. The graphics device
     /// tests each view on the GPU, or on the CPU where compute is unavailable.
     pub(crate) fn mesh_bounds(&mut self, count: usize) {
         let _span = frost_profile::span("render.bounds");
-        if self.casting.balls.len() != count {
-            self.casting.balls = self
-                .meshes
-                .iter()
-                .flat_map(|(_, parts)| {
-                    let reach = reach(parts);
-                    parts.iter().map(move |(data, _)| (ball(&data.positions), reach))
-                })
-                .collect();
+        let balls = &mut self.casting.balls;
+        if balls.len() > count {
+            balls.clear();
+        }
+        if balls.len() < count {
+            // Those of the models that came since alone: a model comes after those there.
+            let mut first = 0;
+            for (_, parts) in &self.meshes {
+                if first >= balls.len() {
+                    balls.extend(balls_of(parts));
+                }
+                first += parts.len();
+            }
         }
         let balls = &self.casting.balls;
         let ball = |mesh: u32, posed: bool| {
@@ -373,6 +383,7 @@ mod tests {
             outline: frost_gfx::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         };
         // A posed one by its model's reach, 2.5 m round 3 m out: every face but -x.
         let unit = |_, posed: bool| Some([0.0, 0.0, 0.0, if posed { 10.0 } else { 1.0 }]);

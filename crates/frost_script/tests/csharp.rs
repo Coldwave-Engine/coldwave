@@ -285,7 +285,7 @@ fn lists_of_numbers_and_truths_are_kept_in_the_world_as_a_luau_script_keeps_them
     host.load("lists.cs", LISTS).unwrap();
     host.settle(&mut world).unwrap();
     for field in ["Path", "Heat", "Seen", "Far", "Ids"] {
-        assert_eq!(kept_field(&world, "lists.cs", field), Data::Table(Vec::new()), "{field} before any step");
+        assert_eq!(kept_field(&world, "lists.cs", field), Data::empty(), "{field} before any step");
     }
     let mut luau = frost_script::ScriptHost::new();
     let mut beside = World::new();
@@ -308,7 +308,11 @@ fn lists_of_numbers_and_truths_are_kept_in_the_world_as_a_luau_script_keeps_them
     let heat: Vec<(DataKey, Data)> = (1..=14)
         .map(|step| (DataKey::Number(f64::from(step)), Data::Number(f64::from(0.1_f32 * step as f32))))
         .collect();
-    assert_eq!(kept_field(&world, "lists.cs", "Heat"), Data::Table(heat), "a float as the double it is");
+    assert_eq!(
+        kept_field(&world, "lists.cs", "Heat"),
+        Data::Table(heat.into()),
+        "a float as the double it is"
+    );
 
     // The world put back is the lists put back, and played on it comes to the same world:
     // through a list cut short (step 30) and one let go (step 31, kept as an empty list).
@@ -342,7 +346,7 @@ fn lists_of_numbers_and_truths_are_kept_in_the_world_as_a_luau_script_keeps_them
     assert_eq!(kept_field(&world, "lists.cs", "Ids"), ids);
     host.reload("lists.cs", &more).unwrap();
     host.step(&mut world, 0.25).unwrap();
-    assert_eq!(kept_field(&world, "lists.cs", "New"), Data::Table(Vec::new()));
+    assert_eq!(kept_field(&world, "lists.cs", "New"), Data::empty());
     let Data::Table(now) = kept_field(&world, "lists.cs", "Ids") else { panic!("a list") };
     assert_eq!(now.len(), 34);
 
@@ -881,4 +885,37 @@ fn a_csharp_script_s_work_is_counted_the_same_each_step_and_more_for_more() {
     let (few, many) = (worked(10), worked(100));
     assert!(few[0] >= 10 && few.iter().all(|work| *work == few[0]), "{few:?}");
     assert!(many[0] >= 100 && many.iter().all(|work| *work == many[0]) && many[0] > few[0], "{many:?}");
+}
+
+/// Both lists a script hands the host, longer than one asking has room for: cut short, the
+/// script would write what it keeps past the end of ours, and read columns nobody lent.
+#[test]
+fn a_script_that_takes_and_keeps_very_much_is_heard_to_the_end() {
+    let long = |kind: &str, number: usize| format!("{kind}WithANameThatSaysAllThereIsToSayOfIt{number}");
+    let many = 200;
+    let mut world = World::new();
+    let thing = world.spawn();
+    let parts: Vec<ComponentId> = (0..many)
+        .map(|n| {
+            let part = world.declare(Schema::new(long("Part", n)).field("x", Value::F32(0.0))).unwrap();
+            world.insert(thing, part).unwrap();
+            part
+        })
+        .collect();
+    let each = |line: &dyn Fn(usize) -> String| (0..many).map(line).collect::<Vec<_>>().join("\n");
+    let source = format!(
+        "using Coldwave;\n[State]\npublic struct Game\n{{\n{}\n}}\npublic static class All\n{{\n    \
+         public static void Step(float dt, ref Game game{})\n    {{\n{}\n    }}\n}}\n",
+        each(&|n| format!("    public int {};", long("Kept", n))),
+        each(&|n| format!(", {}Columns part{n}", long("Part", n))),
+        each(&|n| format!("        game.{} += {n}; part{n}.X[0] = {n};", long("Kept", n))),
+    );
+    let mut host = CsharpHost::new();
+    host.load("all.cs", &source).unwrap();
+    host.settle(&mut world).unwrap();
+    host.step(&mut world, 0.5).unwrap();
+    for (n, part) in parts.into_iter().enumerate() {
+        assert_eq!(world.get(thing, part, "x").unwrap(), Value::F32(n as f32), "part {n}");
+        assert_eq!(kept_field(&world, "all.cs", &long("Kept", n)), Data::Number(n as f64), "kept {n}");
+    }
 }

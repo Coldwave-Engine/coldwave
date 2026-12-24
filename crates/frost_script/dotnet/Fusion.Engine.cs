@@ -41,7 +41,7 @@ public sealed partial class Fusion
             Placed = 26, Print = 27, QuatTurn = 28, QuatLook = 29, QuatMul = 30, QuatSlerp = 31, QuatRotate = 32, Place = 33, PhysicsRay = 35, GroundAt = 51, Emit = 52, Bone = 58, ScreenProject = 59, ScreenRay = 60,
             Events = 8, Event = 9, UiFocus = 34, PhysicsPause = 44, InputKeys = 64,
             StreamLoaded = 61, StreamHold = 62, InputCapture = 65, InputCaptured = 66, InputPressed = 67,
-            InputReleased = 68, Timer = 69, Play = 70, FrameSafe = 73, FrameBackground = 74, DataGet = 50, SoundMono = 91, HapticPlay = 93, HapticOn = 94,
+            InputReleased = 68, Timer = 69, Play = 70, FrameSafe = 73, FrameBackground = 74, DataGet = 50, SoundMono = 91, HapticPlay = 93, HapticOn = 94, InputPerson = 95, NetWindow = 96,
             SaveGet = 46, SaveSet = 47, SaveDelete = 48, SaveSlots = 49;
     }
 
@@ -128,6 +128,8 @@ public sealed partial class Fusion
                 ask.Texts[to.Name] = argument.Value.ConstantValue.Value as string;
                 continue;
             }
+            // A sound's `player` left out is everyone, which crosses as no number at all.
+            if (to.Name == "player" && argument.Value.ConstantValue is { HasValue: true, Value: -1 }) continue;
             if (Value(to.Type) is not string kind) return Refuse(argument, $"giving `{name}` a `{to.Type.ToDisplayString()}`");
             string aside = Temp("asked");
             ask.Before.Add($"(let {line} {aside} {kind} {Expression(argument.Value)})");
@@ -161,6 +163,11 @@ public sealed partial class Fusion
         void Put(int at, params string[] given)
         {
             foreach (string one in given) ask.Numbers[at++] = N(one);
+        }
+        // The one player a sound or a buzz is for, one more than their number.
+        void Whose(int at)
+        {
+            if (ask.Values.ContainsKey("player")) ask.Numbers[at] = $"(bin add f64 {N("player")} {Double(1)})";
         }
         void Four(int at, string given)
         {
@@ -311,16 +318,18 @@ public sealed partial class Fusion
             case "Input.JustReleased": op = Ops.InputReleased; Put(0, "player"); Say(T("action")); gives = Truth(0); break;
             case "Input.Capture": op = Ops.InputCapture; Put(0, "player", "on"); break;
             case "Input.Captured": op = Ops.InputCaptured; Put(0, "player"); gives = Truth(0); break;
+            case "Input.Person": op = Ops.InputPerson; Put(0, "player"); gives = Truth(0); break;
+            case "Net.Window": op = Ops.NetWindow; gives = Whole(0); break;
             case "Tuning.Get": op = Ops.Tuning; Say(T("name")); gives = Out(0); break;
             case "Sound.Play":
                 op = Ops.SoundPlay;
-                Put(0, "volume", "pitch", "vary"); Thing(3, "at"); Maybe(5, "x"); Maybe(7, "near"); Maybe(9, "far");
+                Put(0, "volume", "pitch", "vary"); Thing(3, "at"); Maybe(5, "x"); Maybe(7, "near"); Maybe(9, "far"); Whose(11);
                 Say(T("name"));
                 break;
             case "Sound.Volume": op = Ops.SoundVolume; Put(0, "level"); break;
             case "Sound.Effects": op = Ops.SoundEffects; Put(0, "level"); break;
             case "Sound.Mono": op = Ops.SoundMono; Put(0, "on"); break;
-            case "Haptic.Play": op = Ops.HapticPlay; Say(T("kind")); break;
+            case "Haptic.Play": op = Ops.HapticPlay; Whose(0); Say(T("kind")); break;
             case "Haptic.On" when count == 0: op = Ops.HapticOn; ask.Numbers[0] = ask.Numbers[1] = Double(0); gives = Truth(0); break;
             case "Haptic.On": op = Ops.HapticOn; Put(0, "on"); ask.Numbers[1] = Double(1); gives = Truth(0); break;
             case "Music.Play": op = Ops.MusicPlay; Put(0, "volume", "crossfade"); Say(T("name")); break;

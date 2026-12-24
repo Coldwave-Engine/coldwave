@@ -18,7 +18,7 @@ use super::bvh::Bvh;
 use super::glow::sequence;
 use super::live::Lighting;
 use super::trace::{facing, probe_shift, Built, Tracer};
-use super::{Scene, Surface};
+use super::{short_of, Scene, Surface};
 
 /// A moving thing as the card traces it: its shape (the mesh it is drawn with, whose
 /// triangles in its own space make one tree, `Card::shape`), its place in the world as the
@@ -81,9 +81,9 @@ impl Card {
         }
         out[scene::LEVEL_AT + 4] = at;
         if baked.seen() {
-            out[scene::MOMENTS] = out.len() as u32;
-            let moments = baked.grids.iter().flat_map(|grid| grid.moments.iter()).flatten().flatten();
-            out.extend(moments.map(|v| v.to_bits()));
+            out[scene::FACES] = out.len() as u32;
+            let faces = baked.grids.iter().flat_map(|grid| grid.faces.iter()).flatten().flatten();
+            out.extend(faces.map(|v| v.to_bits()));
         }
         let (nodes, tris) = built.tree.put(&mut out);
         out[scene::NODES] = nodes;
@@ -161,7 +161,7 @@ impl Card {
             out.extend(light.at.iter().chain([&light.range]).chain(&light.color).map(|v| v.to_bits()));
             let (aim, inner, outer) = light.cone.unwrap_or(([0.0; 3], 0.0, 0.0));
             out.push(u32::from(light.cone.is_some()));
-            out.extend(aim.iter().chain([&inner, &outer]).map(|v| v.to_bits()));
+            out.extend(aim.iter().chain([&inner, &outer, &short_of(light)]).map(|v| v.to_bits()));
         }
         out[frame::RAYS_AT] = out.len() as u32;
         out.extend(rays);

@@ -57,11 +57,11 @@ pub fn bench(theme: Theme) -> Bench {
         accept: Some(actions[ACCEPT]),
         back: Some(actions[BACK]),
         press: Some(actions[PRESS]),
-        pointer: Some((actions[5], actions[6])),
+        pointer: Some((PlayerId(0), actions[5], actions[6])),
     };
     let ui = Ui::new(&mut world, (320.0, 180.0), controls, theme).unwrap();
-    let mut input = InputFrame::new(1, &map);
-    // The pointer rests outside every node: the bottom left corner.
+    let mut input = InputFrame::new(2, &map);
+    // Player 0's pointer rests outside every node: the bottom left corner.
     input.set(PlayerId(0), actions[5], -1.0);
     input.set(PlayerId(0), actions[6], -1.0);
     Bench { world, ui, input, actions }
@@ -146,7 +146,7 @@ impl Bench {
 
     /// The name of the node that has the focus.
     pub fn focus(&mut self) -> String {
-        let tree = self.ui.tree(&self.world, &mut measure).unwrap();
+        let tree = self.ui.tree(&self.world, PlayerId(0), &mut measure).unwrap();
         let focused = tree.iter().find(|branch| branch.focused);
         focused.and_then(|branch| self.world.name_of(branch.entity)).unwrap_or("nothing").to_owned()
     }
@@ -166,7 +166,7 @@ impl Bench {
     /// The box of a node as the tree reports it: its left edge, its bottom, its width
     /// and its height.
     pub fn boxed(&mut self, name: &str) -> [f32; 4] {
-        let tree = self.ui.tree(&self.world, &mut measure).unwrap();
+        let tree = self.ui.tree(&self.world, PlayerId(0), &mut measure).unwrap();
         let node = self.world.named(name).unwrap();
         let branch = tree.iter().find(|branch| branch.entity == node).unwrap();
         let ((x, y), (w, h)) = (branch.at, branch.size);

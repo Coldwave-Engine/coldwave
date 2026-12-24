@@ -1,7 +1,7 @@
 //! The pointer's capture and motion over the protocol: `input.capture` holds what a client
 //! stands in for of the device (whether it holds a player's pointer captured), as
 //! `input.set` holds an action's value; and an action bound to the pointer's motion takes
-//! a value past -1 to 1.
+//! a value past -1 to 1. And `input.page`: what a client says in a player's page's stead.
 
 use frost_core::PlayerId;
 use serde_json::{json, Value};
@@ -33,4 +33,20 @@ pub(crate) fn input_capture(session: &mut Session, args: &Args) -> Result<Value,
     let player = PlayerId(player as u8);
     session.set_input_captured(player, granted);
     Ok(json!({"player": player.0, "granted": granted, "asked": session.capture_asked(player)}))
+}
+
+pub(crate) fn input_page(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
+    let refused = |problem: String| RemoteError::BadParams { command: "input.page".into(), problem };
+    let player = match args.get("player").and_then(Value::as_u64) {
+        Some(player) => session.player(player)?,
+        None => session.shown_player(),
+    };
+    let name = args.text("name").to_owned();
+    let said = args.get("said").map(|value| crate::saves::protocol::data(value, "said"));
+    let said = match said.transpose() {
+        Err(RemoteError::Save { problem }) => return Err(refused(problem)),
+        said => said?.unwrap_or(frost_core::Data::empty()),
+    };
+    session.say_page(player, &name, said)?;
+    Ok(json!({"player": player.0, "name": name}))
 }

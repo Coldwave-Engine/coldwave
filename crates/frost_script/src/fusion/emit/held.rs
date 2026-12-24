@@ -46,7 +46,9 @@
 //!   `^` and `~` of masks, and a pick by a mask; and `all_true` only of a compare's mask.
 //!   A vector of floats is never seen as whole numbers (`As`, `AsInt32` are refused).
 //! - The engine's sine and cosine two lanes at a time (`lanes.ir`) see doubles as longs,
-//!   as musl's one-lane routine does (`High`): of the number asked, only its high word
+//!   as musl's one-lane routine does (`High`). The straight way takes a pair only where
+//!   compares of doubles hold in both lanes, which they do of no not-a-number, and turns a
+//!   sine's sign by its bit. The other sees of the number asked only its high word
 //!   without the sign, compared, which says "not a number" for every not-a-number; such a
 //!   lane is made 0 before anything else is worked out, and its answer is `x - x`, as the
 //!   one-lane routine's is. Of the numbers worked out from what is left, which are all
@@ -187,7 +189,8 @@ pub(super) fn calls(code: &[u8]) -> Result<Vec<(usize, usize, u32)>, String> {
     while at < code.len() {
         let op = code[at];
         at += 1;
-        let (named, then) = match op {
+        // Its number is written out only for one that is refused: a game has a million.
+        let (after, then) = match op {
             // Saturating float to whole number: eight of them, 0 for a not-a-number. Then
             // memory.copy and memory.fill of the one memory: its index, or both; and
             // memory.init of a data segment into it: the segment's index, and the memory's.
@@ -201,7 +204,7 @@ pub(super) fn calls(code: &[u8]) -> Result<Vec<(usize, usize, u32)>, String> {
                     0x0B => Some(Then::Byte),
                     _ => None,
                 };
-                (format!("0xFC {sub:#04x}"), then)
+                (Some(u64::from(sub)), then)
             }
             0xFD => {
                 let long = number(&code[at..]).ok_or_else(cut)?;
@@ -210,11 +213,15 @@ pub(super) fn calls(code: &[u8]) -> Result<Vec<(usize, usize, u32)>, String> {
                     .rev()
                     .fold(0_u64, |sub, byte| (sub << 7) | u64::from(byte & 0x7F));
                 at += long;
-                (format!("0xFD {sub:#04x}"), wide(sub))
+                (Some(sub), wide(sub))
             }
-            _ => (format!("{op:#04x}"), plain(op)),
+            _ => (None, plain(op)),
         };
         let Some(then) = then else {
+            let named = match after {
+                Some(sub) => format!("{op:#04X} {sub:#04x}"),
+                None => format!("{op:#04x}"),
+            };
             return Err(format!(
                 "the instruction {named} is not one Fusion writes (fusion/emit/held.rs says which, and why)"
             ));

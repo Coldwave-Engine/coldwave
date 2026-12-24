@@ -38,7 +38,7 @@ impl Tinted {
         &mut self,
         world: &World,
         (mesh, tints): (ComponentId, ComponentId),
-        models: &[(String, Parts)],
+        models: &[(String, std::sync::Arc<Parts>)],
     ) {
         let now =
             (world.version(tints, "list").expect(DECLARED), world.version(mesh, "file").expect(DECLARED));
@@ -122,7 +122,7 @@ pub(crate) fn colours(text: &str, parts: &Parts) -> Result<Vec<u32>, String> {
 pub(crate) fn first_wrong<'a>(
     world: &'a World,
     (mesh, tints): (ComponentId, ComponentId),
-    models: &[(String, Parts)],
+    models: &[(String, std::sync::Arc<Parts>)],
 ) -> Option<(Entity, &'a str, String)> {
     let files = world.column_str(mesh, "file").expect(DECLARED);
     let texts = world.column_str(tints, "list").expect(DECLARED);

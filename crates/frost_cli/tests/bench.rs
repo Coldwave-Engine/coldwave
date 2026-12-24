@@ -81,6 +81,57 @@ fn a_bench_times_the_step_and_each_stage_and_plays_the_game_frost_run_plays() {
     assert!(lines[4].ends_with("(ms a step)"), "{said}");
 }
 
+/// macOS's own sandbox, which can refuse a program the card's driver.
+const SANDBOX: &str = "/usr/bin/sandbox-exec";
+
+/// `frost` where no program finds a graphics card, as in an agent's sandbox: under one that
+/// refuses the card's driver where this machine has it; elsewhere this machine as it is,
+/// which may have a card.
+fn blind(args: &[&str]) -> Output {
+    if !Path::new(SANDBOX).exists() {
+        return frost(args);
+    }
+    Command::new(SANDBOX)
+        .args(["-p", "(version 1)(allow default)(deny iokit-open*)", env!("CARGO_BIN_EXE_frost")])
+        .args(args)
+        .current_dir(root())
+        .output()
+        .expect("sandbox-exec runs")
+}
+
+#[test]
+fn a_profile_with_no_graphics_card_tells_the_scripts_cost_and_that_drawing_was_not_measured() {
+    let doctor = blind(&["doctor"]);
+    if !text(&doctor.stdout).contains("no graphics adapter") {
+        if Path::new(SANDBOX).exists() {
+            panic!("the sandbox hides the card: {}{}", text(&doctor.stdout), text(&doctor.stderr));
+        }
+        return println!("SKIPPED a_profile_with_no_graphics_card_...: this machine has a graphics adapter");
+    }
+    let game = "fixtures/pong/game.toml";
+    let out = blind(&["profile", "summary", game, "--steps", "90", "--json"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let said: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let summary = &said["summary"];
+    let why = summary["gpu_unavailable"].as_str().unwrap();
+    assert!(why.contains("E0201") && why.contains("nothing was drawn"), "{why}");
+    assert!(summary["text"].as_str().unwrap().contains(why), "{summary}");
+    assert!(summary["bound"].is_null() && summary["frame"]["gpu_ms"].is_null(), "{summary}");
+    assert_eq!((&summary["frames"], &summary["counters"]["draw_calls"]), (&60.into(), &0.into()));
+    let top = summary["top"].as_array().unwrap();
+    assert!(top.iter().any(|cost| cost["at"].as_str().is_some_and(|at| at.contains(".luau"))), "{summary}");
+    assert!(top.iter().all(|cost| cost["name"] != "draw" && cost["name"] != "gpu.wait"), "{summary}");
+    let words = blind(&["profile", "summary", game, "--steps", "90"]);
+    assert!(text(&words.stdout).contains("90 steps played, none drawn"), "{}", text(&words.stdout));
+    // Held to a budget it cannot say that a frame fits; the steps alone can break one.
+    for (budget, verdict) in [("1000", "unknown"), ("0", "over")] {
+        let out = blind(&["profile", game, "--steps", "90", "--budget-ms", budget, "--json"]);
+        assert!(out.status.success(), "{}", text(&out.stderr));
+        let said: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(said["verdict"], verdict, "{said}");
+    }
+}
+
 #[test]
 fn check_holds_a_game_to_the_budgets_that_name_it_and_only_reports_without_one() {
     // The checkout's budgets.toml has no `perf.` key for pong: nothing is held.
@@ -168,6 +219,7 @@ fn every_stress_game_is_a_project_with_a_replay_and_none_is_a_fixture() {
         "street/taa.toml",
         "tilemap/game.toml",
         "voices/game.toml",
+        "woods/far.toml",
         "woods/game.toml",
     ];
     assert_eq!(found, all);

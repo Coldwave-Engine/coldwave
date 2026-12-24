@@ -33,6 +33,7 @@ impl Environment {
             || old.distance != p.distance
             || old.haze_start != p.haze_start
             || old.air != p.air
+            || old.under() != p.under()
             || (!p.picture.is_empty() && turn_distance(old.turn, p.turn) > 0.3)
     }
 
@@ -61,6 +62,11 @@ fn turn_distance(a: f32, b: f32) -> f32 {
 }
 
 impl Params {
+    /// What a closed sky's light is worked out from besides the open sky's: how far it is
+    /// closed, how thick its clouds are and how high. None while it is open.
+    fn under(&self) -> Option<[f64; 3]> {
+        (self.deck() > 0.0).then(|| [self.deck(), self.density[0], self.height[0]])
+    }
     /// All inputs to uniforms' optical integration; eye position and weather drift
     /// only change the cheap live values. Altitude here remains exact.
     pub fn same_light(&self, other: &Self) -> bool {
@@ -76,5 +82,7 @@ impl Params {
             && self.picture == other.picture
             && self.seed == other.seed
             && self.soft == other.soft
+            && self.closed() == other.closed()
+            && self.under() == other.under()
     }
 }

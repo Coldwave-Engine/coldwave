@@ -4,7 +4,7 @@ use frost_gfx::graph::{
     EffectSpec, Format, Graph, MaterialSpec, PassSpec, Size, Stage, TargetSpec, Work, BUILT_IN, EFFECTS,
     FRAME,
 };
-use frost_gfx::{MeshData, MeshDraw, Paint, View3};
+use frost_gfx::{MeshData, MeshDraw, Paint, PointLight, View3};
 
 use super::*;
 
@@ -193,6 +193,7 @@ pub(super) fn placed(mesh: u32, x: f32, y: f32, z: f32) -> MeshDraw {
         outline: frost_gfx::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     }
 }
 
@@ -569,17 +570,9 @@ fn square() -> MeshData {
     mesh
 }
 
-/// A batch's last `specks` draws are a 3D game's specks: drawn after every other mesh,
-/// unlit (a paint whose glow alpha is below 0), their light added to what is behind them
-/// and that covered by their alpha, and tested against depth without writing it, so one
-/// behind a cube is hidden, one in front with alpha 0 adds its light to the cube's, and
-/// one in front with alpha 1 covers it, faded by its opacity.
-#[test]
-fn specks_add_their_light_or_cover_the_meshes_and_hide_behind_them() {
-    let Some(mut gfx) = gfx("specks_add_their_light_or_cover_the_meshes_and_hide_behind_them") else {
-        return;
-    };
-    let graph = Graph {
+/// A graph that draws the meshes and nothing else.
+fn meshes_alone() -> Graph {
+    Graph {
         targets: vec![TargetSpec { name: "depth".to_owned(), format: Format::Depth, size: Size::Frame }],
         passes: vec![PassSpec {
             name: "world".to_owned(),
@@ -591,8 +584,20 @@ fn specks_add_their_light_or_cover_the_meshes_and_hide_behind_them() {
         materials: Vec::new(),
         effects: Vec::new(),
         raster: Default::default(),
+    }
+}
+
+/// A batch's last `specks` draws are a 3D game's specks: drawn after every other mesh,
+/// unlit (a paint whose glow alpha is below 0), their light added to what is behind them
+/// and that covered by their alpha, and tested against depth without writing it, so one
+/// behind a cube is hidden, one in front with alpha 0 adds its light to the cube's, and
+/// one in front with alpha 1 covers it, faded by its opacity.
+#[test]
+fn specks_add_their_light_or_cover_the_meshes_and_hide_behind_them() {
+    let Some(mut gfx) = gfx("specks_add_their_light_or_cover_the_meshes_and_hide_behind_them") else {
+        return;
     };
-    gfx.use_graph(&graph).unwrap();
+    gfx.use_graph(&meshes_alone()).unwrap();
     let unlit = Paint { glow_factor: [0.0, 0.0, 0.0, -1.0], ..Paint::default() };
     let meshes =
         [gfx.mesh(&cube([255, 0, 0, 255]), &Paint::default()).unwrap(), gfx.mesh(&square(), &unlit).unwrap()];
@@ -627,6 +632,68 @@ fn specks_add_their_light_or_cover_the_meshes_and_hide_behind_them() {
         r.abs_diff(192) <= 1 && g.abs_diff(64) <= 1 && b.abs_diff(64) <= 1,
         "half grey over red: {r} {g} {b}"
     );
+}
+
+/// A speck with a `dither` below 0 (`Emitter.lit`) shows the light that reaches it: the
+/// view's own, a lamp's by how far off it is and a spot's inside its cone alone.
+#[test]
+fn a_lit_speck_shows_the_light_that_reaches_it_and_half_lit_half_its_own() {
+    let Some(mut gfx) = gfx("a_lit_speck_shows_the_light_that_reaches_it_and_half_lit_half_its_own") else {
+        return;
+    };
+    gfx.use_graph(&meshes_alone()).unwrap();
+    let unlit = Paint { glow_factor: [0.0, 0.0, 0.0, -1.0], ..Paint::default() };
+    let meshes = [gfx.mesh(&square(), &unlit).unwrap()];
+    let target = gfx.target(64, 64).unwrap();
+    let mut view = View3 {
+        clip: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.1, 0.0],
+        ambient: [0.125; 3],
+        count: 1,
+        ..View3::default()
+    };
+    let white = Color { r: 255, g: 255, b: 255, a: 255 };
+    let mut shown = |lit: f32, light: PointLight, sky: Option<f32>| {
+        view.lights[0] = light;
+        // A physical sky, as bright from every side: its light's first harmonic alone.
+        view.atmosphere = sky.map(|bright| {
+            let mut sky = frost_gfx::SkyData::default();
+            sky.sh[0] = [bright / 0.282095; 3];
+            sky.prepare_upload();
+            std::sync::Arc::new(sky)
+        });
+        let draws = [MeshDraw {
+            color: white,
+            emission: [1.0, 0.0, 0.0, 0.0],
+            dither: 0.0 - lit,
+            ..placed(0, 0.0, 0.0, -2.0)
+        }];
+        let view = view.clone();
+        let batch = Batch {
+            meshes: &draws,
+            specks: 1,
+            view,
+            ..Batch::new(BACKGROUND, Camera::pixels(64.0, 64.0), &[])
+        };
+        gfx.render(&target, &batch, &[], &meshes);
+        pixel(&gfx.read(&target).unwrap(), 64, 32, 32)[0]
+    };
+    // As sRGB writes a light of so much.
+    let written = |light: f32| ((1.055 * light.powf(1.0 / 2.4) - 0.055) * 255.0).round() as u8;
+    let lamp = PointLight { at: [0.0, 0.0, -1.0], range: 2.0, color: [1.0; 3], ..PointLight::default() };
+    let spot = |aim| PointLight { cone: Some((aim, 0.9, 0.8)), ..lamp };
+    for (lit, light, wanted) in [
+        (0.0, lamp, 1.0),
+        (1.0, lamp, 0.125 + 0.25),
+        (0.5, lamp, 0.5 + 0.5 * 0.375),
+        (1.0, PointLight { range: 0.5, ..lamp }, 0.125),
+        (1.0, spot([0.0, 0.0, -1.0]), 0.375),
+        (1.0, spot([1.0, 0.0, 0.0]), 0.125),
+    ] {
+        let got = shown(lit, light, None);
+        assert!(got.abs_diff(written(wanted)) <= 1, "{lit} of {light:?}: {got}, not {}", written(wanted));
+    }
+    let got = shown(1.0, PointLight { range: 0.5, ..lamp }, Some(0.25));
+    assert!(got.abs_diff(written(0.125 + 0.25)) <= 1, "and a physical sky's: {got}");
 }
 
 #[test]
@@ -741,13 +808,26 @@ fn a_game_s_effects_are_eight_at_most_named_apart_from_the_engine_s_and_read_one
     assert!(through("scan", 1, vec![game_effect("scan", 1, wgsl)]).compile().is_ok());
 }
 
+#[cfg(feature = "3d")]
+#[path = "many_lights.rs"]
+mod many_lights;
 #[path = "skinned.rs"]
 mod skinned;
 #[path = "tonemap.rs"]
 mod tonemap;
 
+#[cfg(feature = "3d")]
+#[path = "lens.rs"]
+mod lens;
+
 #[path = "occlusion.rs"]
 mod occlusion;
+
+#[path = "behind.rs"]
+mod behind;
+
+#[path = "moved.rs"]
+mod moved;
 
 #[cfg(feature = "3d")]
 #[path = "steady.rs"]

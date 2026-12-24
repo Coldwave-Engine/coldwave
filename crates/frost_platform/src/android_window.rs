@@ -201,9 +201,9 @@ pub fn tell_page(_message: &str) {}
 /// Hands the host page numbers. An app has no page, so nothing happens.
 pub fn give_page(_about: &str, _numbers: &[f32]) {}
 
-/// The game's files, the first time: the app's assets (`android.rs`).
-pub fn delivered_files() -> Vec<(String, Vec<u8>)> {
-    crate::android::delivered_files()
+/// The next file the host handed over: an app's are its assets, read on demand (`android.rs`).
+pub fn delivered_file() -> Option<(String, Vec<u8>)> {
+    None
 }
 
 /// What the host said about time since the last call: an app has no host page.

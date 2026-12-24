@@ -1,25 +1,32 @@
 //! Which node has the focus: what is kept of it between steps, where it starts when
 //! nothing has it, and where a direction takes it.
 
-use frost_core::{Data, DataKey, Entity, Value, World};
+use frost_core::{Data, DataKey, Entity, PlayerId, Value, World};
 
 use crate::layout::Placed;
 use crate::widgets::Widget;
 use crate::{text, whole, Ids};
 
-/// The name the focus and the input of the step before are kept under in the world. A
-/// moment kept under the old name is read under this one (`frost_core`'s `world/bytes.rs`).
-const KEPT: &str = "frost_ui";
+/// The names the focus and the input of the step before are kept under in the world, one a
+/// player (a project has at most sixteen). A moment kept under the old name of the first is
+/// read under this one (`frost_core`'s `world/bytes.rs`).
+#[rustfmt::skip]
+const KEPT: [&str; 16] = [
+    "frost_ui", "frost_ui.1", "frost_ui.2", "frost_ui.3", "frost_ui.4", "frost_ui.5", "frost_ui.6",
+    "frost_ui.7", "frost_ui.8", "frost_ui.9", "frost_ui.10", "frost_ui.11", "frost_ui.12", "frost_ui.13",
+    "frost_ui.14", "frost_ui.15",
+];
 /// How many numbers of the kept table come before what was remembered.
 const FIXED: usize = 14;
 
-/// The name the focus is kept under in the world, and where in its numbers a node is kept
-/// as its slot and its generation (each the first of the two), for a table of `numbers`:
-/// for a test of a change, which pairs two worlds' things by name.
-pub fn kept_things(numbers: usize) -> (&'static str, Vec<usize>) {
+/// Where in the numbers the world keeps under `name` a node is kept as its slot and its
+/// generation (each the first of the two), for a table of `numbers`, when `name` is one a
+/// player's focus is kept under: for a test of a change, which pairs two worlds' things by
+/// name.
+pub fn kept_things(name: &str, numbers: usize) -> Option<Vec<usize>> {
     let mut places = vec![0, 2];
     places.extend((FIXED..numbers).step_by(2));
-    (KEPT, places)
+    KEPT.contains(&name).then_some(places)
 }
 
 /// A node as it is kept: its slot and generation.
@@ -51,11 +58,11 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    /// What the world keeps, with what was remembered put in `seen`: each a holder and
-    /// the node in it that last had the focus, the most recent first.
-    pub(crate) fn read(world: &World, seen: &mut Vec<(Id, Id)>) -> Option<Self> {
+    /// What the world keeps of `player`, with what was remembered put in `seen`: each a
+    /// holder and the node in it that last had the focus, the most recent first.
+    pub(crate) fn read(world: &World, player: PlayerId, seen: &mut Vec<(Id, Id)>) -> Option<Self> {
         seen.clear();
-        let Some(Data::Table(table)) = world.state(KEPT) else { return None };
+        let Some(Data::Table(table)) = world.state(KEPT[usize::from(player.0)]) else { return None };
         let at = |place: usize| match table.get(place) {
             Some((_, Data::Number(number))) => *number,
             _ => 0.0,
@@ -77,7 +84,7 @@ impl Kept {
         })
     }
 
-    pub(crate) fn keep(&self, world: &mut World, seen: &[(Id, Id)]) {
+    pub(crate) fn keep(&self, world: &mut World, player: PlayerId, seen: &[(Id, Id)]) {
         let entity = |entity: Option<Id>| match entity {
             Some((slot, generation)) => [f64::from(slot), f64::from(generation)],
             None => [-1.0, 0.0],
@@ -102,22 +109,22 @@ impl Kept {
         let seen = seen.iter().flat_map(|(holder, node)| [holder.0, holder.1, node.0, node.1].map(f64::from));
         let numbers = fixed.into_iter().chain(seen).enumerate();
         let table = numbers.map(|(at, number)| (DataKey::Number(at as f64), Data::Number(number)));
-        world.set_state(KEPT, Data::Table(table.collect()));
+        world.set_state(KEPT[usize::from(player.0)], Data::Table(table.collect()));
     }
 }
 
-/// The node with the focus, as the world keeps it.
-pub(crate) fn focused(world: &World) -> Option<Id> {
-    Kept::read(world, &mut Vec::new()).and_then(|kept| kept.focus)
+/// The node with `player`'s focus, as the world keeps it.
+pub(crate) fn focused(world: &World, player: PlayerId) -> Option<Id> {
+    Kept::read(world, player, &mut Vec::new()).and_then(|kept| kept.focus)
 }
 
-/// The node with the focus, for the scripts (`ui.focused()`): the interface hands this
+/// The node with player 0's focus, for the scripts (`ui.focused()`): the interface hands this
 /// to them, so the core never names where the interface keeps its focus.
 pub struct FocusRead;
 
 impl frost_core::Focused for FocusRead {
     fn focused(&self, world: &World) -> Option<Entity> {
-        let id = focused(world)?;
+        let id = focused(world, PlayerId(0))?;
         let node = world.component("Node")?;
         world.entities(node).find(|entity| self::id(*entity) == id)
     }
@@ -141,10 +148,27 @@ fn is_modal(ids: &Ids, world: &World, node: &Placed) -> bool {
 }
 
 /// The shown node that keeps the interface to itself: the modal one, and of several the
-/// one with the highest `order`, then the last as the world keeps them.
-pub(crate) fn modal(ids: &Ids, world: &World, placed: &[Placed]) -> Option<usize> {
-    let nodes = placed.iter().enumerate().filter(|(_, node)| node.shown && is_modal(ids, world, node));
+/// one with the highest `order`, then the last as the world keeps them. Of a player's own
+/// nodes alone (`whose`): a menu one player opened does not take another's interface.
+pub(crate) fn modal(ids: &Ids, world: &World, placed: &[Placed], whose: Whose) -> Option<usize> {
+    let nodes = placed.iter().enumerate();
+    let nodes = nodes.filter(|(at, node)| whose.uses(*at) && node.shown && is_modal(ids, world, node));
     nodes.max_by_key(|(at, node)| (whole(world, node.entity, ids.node, "order"), *at)).map(|(at, _)| at)
+}
+
+/// Who uses the interface in a pass, and which nodes are theirs: those `For` them, and of
+/// player 0 also every node that is for more than one player.
+#[derive(Clone, Copy)]
+pub(crate) struct Whose<'a> {
+    pub(crate) player: PlayerId,
+    /// The player who uses each placed node; empty when that is player 0 for all.
+    pub(crate) users: &'a [u8],
+}
+
+impl Whose<'_> {
+    pub(crate) fn uses(&self, at: usize) -> bool {
+        self.users.get(at).copied().unwrap_or(0) == self.player.0
+    }
 }
 
 /// Whether the node at `at` is `top` or somewhere inside it.

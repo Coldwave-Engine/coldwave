@@ -650,22 +650,30 @@ fn games_with_physics_or_ogg_sound_export_for_an_iphone() {
     }
 }
 
-/// The safe area a live game is in once the system has said all of it: the player says
-/// it at its first frame and again when it changes, and Android gives a window its insets
-/// (the bar it keeps at the bottom) a moment after the window, so the first line may be
-/// of the whole window. The last line said within two seconds of the first, and the
-/// other lines printed in those two seconds.
+/// The safe area a live game is in once it plays and the system has said all of it: the
+/// player says it at its first frame and again when it changes, and Android gives a window
+/// its insets (the bar it keeps at the bottom) a moment after the window, so the first line
+/// may be of the whole window. The last line said within two seconds of the first and before
+/// the game plays, and the other lines printed until then. The first frames are the splash's,
+/// and a finger given under it is not the game's: its end is waited for, sixty seconds at
+/// most. For a game with a splash, which says it plays when that is over.
 fn settled_safe_area(lines: &Receiver<String>) -> (String, Vec<String>) {
     let mut said = line_with(lines, "frost_player: safe area", 60);
     let mut others = Vec::new();
-    let until = Instant::now() + Duration::from_secs(2);
-    while let Ok(line) = lines.recv_timeout(until.saturating_duration_since(Instant::now())) {
-        match line.contains("frost_player: safe area") {
-            true => said = line,
-            false => others.push(line),
+    let first = Instant::now();
+    let mut plays = false;
+    loop {
+        let until = first + Duration::from_secs(if plays { 2 } else { 60 });
+        match lines.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(line) if line.contains("frost_player: safe area") => said = line,
+            Ok(line) => {
+                plays |= line.contains("frost_player: playing");
+                others.push(line);
+            }
+            Err(_) if plays => return (said, others),
+            Err(_) => panic!("the game did not play in 60 s of its first frame; it printed: {others:?}"),
         }
     }
-    (said, others)
 }
 
 /// The step a line `frost_player: away at step N` or `back at step N` names.

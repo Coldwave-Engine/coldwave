@@ -155,14 +155,21 @@ fn a_3d_game_with_no_graph_draws_its_meshes_then_its_layers() {
 }
 
 #[test]
-fn a_3d_game_with_a_sky_and_no_graph_draws_the_sky_first_with_a_pipeline_of_its_own() {
+fn a_3d_game_with_a_sky_and_no_graph_draws_the_sky_in_the_meshes_pass_with_a_pipeline_of_its_own() {
     let compiled = Graph::implicit_sky().compile().unwrap();
     let names: Vec<&str> = compiled.steps.iter().map(|step| step.name.as_str()).collect();
     assert_eq!(names, ["sky", "meshes", "layers"]);
     let flags: Vec<(bool, bool)> = compiled.steps.iter().map(|step| (step.clear, step.bars)).collect();
-    assert_eq!(flags, [(true, false), (false, false), (false, true)], "the sky clears the frame");
+    assert_eq!(flags, [(false, false), (true, false), (false, true)], "the meshes' pass clears the frame");
+    assert_eq!(compiled.steps.iter().map(|step| step.within).collect::<Vec<_>>(), [Some(1), None, None]);
     assert_eq!(compiled.steps[0].depth, None);
-    assert_eq!(compiled.pipelines[compiled.steps[0].pipeline], PipelineKind::Sky(Format::Rgba8));
+    assert_eq!(compiled.pipelines[compiled.steps[0].pipeline], PipelineKind::Sky(Format::Rgba8, true));
+    // Meshes that test no depth cannot tell where it shows: it is a pass before them.
+    let mut flat = Graph::implicit_sky();
+    flat.passes[1].depth = None;
+    let compiled = flat.compile().unwrap();
+    assert_eq!((compiled.steps[0].clear, compiled.steps[0].within), (true, None));
+    assert_eq!(compiled.pipelines[compiled.steps[0].pipeline], PipelineKind::Sky(Format::Rgba8, false));
     // The sky tests no depth.
     let mut graph = Graph::implicit_sky();
     graph.passes[0].depth = Some("depth".to_owned());

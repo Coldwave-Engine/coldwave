@@ -8,7 +8,7 @@
 use frost_core::World;
 use frost_gfx::{Batch, Camera, Color, Filter, Gfx, GfxError, Quad, Target};
 
-use crate::{fit, font, Renderer, Shown, FONT};
+use crate::{font, Renderer, Shown, FONT};
 
 /// One control, as the player sees its slot (`frost_remote`'s `Play::controls`).
 #[derive(Clone, Debug, PartialEq)]
@@ -90,8 +90,9 @@ pub(crate) fn atlas() -> Vec<u8> {
 }
 
 /// Where the screen is: `width` by `height` pixels, `scale` pixels to a point, `safe` the
-/// pixels kept in from its left, top, right and bottom, and the frame's rectangle on it
-/// (left, bottom, width, height, in pixels from the bottom-left corner).
+/// pixels kept in from its left, top, right and bottom, the frame's rectangle on it (left,
+/// bottom, width, height, in pixels from the bottom-left corner), and the one the fingers'
+/// places are of: the frame's, or the whole safe part ([`Shown::beyond`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Screen {
     pub(crate) width: f32,
@@ -99,12 +100,13 @@ pub(crate) struct Screen {
     pub(crate) scale: f32,
     pub(crate) safe: [f32; 4],
     pub(crate) frame: [f32; 4],
+    pub(crate) fingers: [f32; 4],
 }
 
 impl Screen {
-    /// A finger's place (-1 to 1 across and up the frame) in pixels from the bottom-left.
+    /// A finger's place (-1 to 1 across and up) in pixels from the bottom-left.
     fn at(&self, (x, y): (f32, f32)) -> (f32, f32) {
-        let [left, bottom, wide, tall] = self.frame;
+        let [left, bottom, wide, tall] = self.fingers;
         (left + (x + 1.0) / 2.0 * wide, bottom + (y + 1.0) / 2.0 * tall)
     }
 
@@ -231,7 +233,7 @@ pub(crate) fn lay_out(control: &Control, look: ControlsLook, screen: &Screen) ->
 /// The middle of the bar beside the frame that a region from `left` to `right` (a finger's
 /// units) touches, when that bar, inside the safe area, is at least `room` pixels wide.
 fn in_bar(screen: &Screen, left: f32, right: f32, room: f32) -> Option<f32> {
-    let [frame_left, _, frame_wide, _] = screen.frame;
+    let [frame_left, _, frame_wide, _] = screen.fingers;
     let (bar_left, bar_right) = match (left <= -0.999, right >= 0.999) {
         (_, true) => (frame_left + frame_wide, screen.width - screen.safe[2]),
         (true, false) => (screen.safe[0], frame_left),
@@ -381,21 +383,7 @@ impl Renderer {
         self.upload(gfx)?;
         self.upload_meshes(world, gfx)?;
         let over = self.quads.len() as u32;
-        let pixel = self.pixel();
-        let fitted = fit::fit_within(
-            camera,
-            size,
-            if shown.under { [0; 4] } else { shown.safe },
-            clear,
-            &mut self.quads,
-            pixel,
-        );
-        if self.filling {
-            // A picture the frame fills (`frost run --size`): no bars, what the camera sees
-            // beside the frame is drawn there, as `Renderer::render` draws it.
-            self.quads.truncate(over as usize);
-        }
-        crate::font::on_whole_pixels(&mut self.quads[..over as usize], crate::FONT, fitted, size);
+        let fitted = self.fitted(camera, size, if shown.under { [0; 4] } else { shown.safe }, clear);
         if let Some(atlas) = atlas {
             self.draw_controls(world, camera, fitted, size, shown, atlas);
         }
@@ -412,7 +400,7 @@ impl Renderer {
         let _finish = frost_profile::span("render.finish");
         self.drawn_clip = self.solid.is_some().then_some(view.clip);
         let (quads, layers, meshes) = (&self.quads, &self.layers, &self.draws);
-        let (tuned, joints) = (&self.tuned(world), &self.posing.joints);
+        let (tuned, resting, joints) = (&self.tuned(world), &self.resting(world), &self.posing.joints);
         let specks = self.specks;
         let batch = Batch {
             clear,
@@ -428,6 +416,7 @@ impl Renderer {
             meshes,
             specks,
             tuned,
+            resting,
             view,
             joints,
             atlas_casts: &[],
@@ -535,7 +524,10 @@ impl Renderer {
             (camera.top - camera.bottom) / per.1,
         ];
         let safe = shown.safe.map(|side| side as f32);
-        let screen = Screen { width, height, scale: shown.scale, safe, frame };
+        let [left, top, right, bottom] = safe;
+        let within = [left, bottom, width - left - right, height - top - bottom];
+        let fingers = if shown.beyond { within } else { frame };
+        let screen = Screen { width, height, scale: shown.scale, safe, frame, fingers };
         let frame_size = ((camera.right - camera.left).abs(), (camera.top - camera.bottom).abs());
         let panels = panels(world, &screen, frame_size);
         quads(shown.controls, shown.look, &screen, &panels, seen, (atlas, FONT), &mut self.quads);
@@ -551,7 +543,14 @@ mod tests {
     fn phone() -> Screen {
         let (wide, tall) = (1146.0 * 16.0 / 9.0, 1146.0);
         let frame = [(2622.0 - wide) / 2.0, 60.0, wide, tall];
-        Screen { width: 2622.0, height: 1206.0, scale: 3.0, safe: [186.0, 0.0, 186.0, 60.0], frame }
+        Screen {
+            width: 2622.0,
+            height: 1206.0,
+            scale: 3.0,
+            safe: [186.0, 0.0, 186.0, 60.0],
+            frame,
+            fingers: frame,
+        }
     }
 
     #[test]
@@ -630,6 +629,7 @@ mod tests {
             scale: 3.0,
             safe: [0.0; 4],
             frame: [711.0, 0.0, 1200.0, 1206.0],
+            fingers: [711.0, 0.0, 1200.0, 1206.0],
         };
         let pause = Control {
             region: [0.75, 0.7, 0.25, 0.3],

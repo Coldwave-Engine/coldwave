@@ -263,9 +263,10 @@ pub fn add(module: &mut Module, kinds: &[(String, Kinds)]) -> Result<bool, Strin
     let mut more = text::parse(&text).and_then(|forms| read::read(&forms)).map_err(|error| {
         format!("the trees that collect the persistent heap: {error}; this is a fault of the engine's")
     })?;
+    // Its trees name the module's classes as structs; the module's name none of its own.
+    fold::objects_of(&mut more, module);
     module.functions.append(&mut more.functions);
     module.structs.append(&mut more.structs);
-    fold::objects(module);
     Ok(true)
 }
 

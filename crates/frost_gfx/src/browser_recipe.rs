@@ -32,20 +32,28 @@ pub(super) fn meshes(kind: &PipelineKind, mode: crate::raster::Mode) -> Option<M
         PipelineKind::Meshes(_, depth, material, lit) => {
             // 3: lit as 0 is, testing depth and writing none (a see-through thing's);
             // 4 and 5: the same, only its far side and only its near side; 7: an
-            // outline's hull before its thing, 8 after it (`outlines.rs`).
+            // outline's hull before its thing, 8 after it (`outlines.rs`); 13: as 0, of whole
+            // things alone, so never blended (`Mode::blends`).
             let adds = match (mode.over, mode.outline) {
                 (true, _) => 3 + mode.side as i32,
                 (false, true) => 7 + i32::from(mode.after),
-                (false, false) => 0,
+                (false, false) if mode.blends() => 0,
+                (false, false) => 13,
             };
             Some((*depth, *material, adds, mode.hdr, *lit))
         }
         #[cfg(feature = "3d")]
         PipelineKind::Specks(_, depth) => Some((*depth, 0, 1, mode.hdr, Lit::default())),
-        // How far ahead each surface is, never light (10: with its motion beside, for `taa`).
+        // How far ahead each surface is, never light (10: with its motion beside, for `taa`;
+        // 12: filling the depth the lit pass then tests, `Mode::fills`).
         #[cfg(feature = "3d")]
         PipelineKind::Distance(_, depth, material) => {
-            Some((*depth, *material, if mode.motion { 10 } else { 2 }, false, Lit::default()))
+            let adds = match (mode.motion, mode.fills) {
+                (true, _) => 10,
+                (false, true) => 12,
+                (false, false) => 2,
+            };
+            Some((*depth, *material, adds, false, Lit::default()))
         }
         _ => None,
     };
@@ -53,13 +61,14 @@ pub(super) fn meshes(kind: &PipelineKind, mode: crate::raster::Mode) -> Option<M
 }
 
 /// A ground's tiles in a mesh pipeline: 1 in its layers, 2 in its colour, 4 in its painted
-/// layers; 5 its grass, a mesh's corners; 0 for any other.
+/// layers; 5 its grass and 6 a thing's fur, a mesh's corners; 0 for any other.
 pub(super) fn ground(material: u32) -> c_int {
     match material {
         crate::stage::GROUND => 1,
         crate::stage::GROUND_PLAIN => 2,
         crate::stage::PAINTED => 4,
         crate::stage::GRASS => 5,
+        crate::stage::FUR => 6,
         _ => 0,
     }
 }

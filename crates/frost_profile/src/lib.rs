@@ -104,17 +104,17 @@ pub use rows::{
     PERIOD_NS,
 };
 pub use samples::{
-    sample_every, sampled, samples, set_sample_every, SampleFrame, DEPTH as SAMPLE_DEPTH,
+    sample_every, sampled, samples, set_sample_every, stretch, SampleFrame, DEPTH as SAMPLE_DEPTH,
     EVERY as SAMPLE_EVERY,
 };
 pub use spikes::{
-    budget, rule, spike_news, spike_rule, spikes, Cause, Rule, Spike, SpikeSpan, Verdict, AROUND, SPIKES,
-    WAITS,
+    budget, rule, spike_again, spike_news, spike_rule, spikes, Cause, Rule, Spike, SpikeSpan, Verdict, Whose,
+    AROUND, SPIKES, WAITS,
 };
 pub use steps::{
     begin_step, recorded_step, slowest_steps, step_buckets, step_range, step_rows, step_times, step_totals,
-    steps_bytes, Bucket, Run, StepRow, StepSpan, StepTimes, Totals, HOUR_BYTES, RECORDS, ROWS, SPAN_BYTES,
-    STEP_SPAN, WORST,
+    steps_bytes, Bucket, Run, StepRow, StepSpan, StepTimes, Totals, FUNCTION, HOUR_BYTES, RECORDS, ROWS,
+    SPAN_BYTES, STEP_SPAN, WORST,
 };
 
 use std::cell::{Cell, RefCell};
@@ -182,13 +182,7 @@ impl Span {
         TABLE.with_borrow_mut(|table| {
             table.open.truncate(self.depth);
             table.floor = table.floor.min(self.depth);
-            let row = &mut table.spans[self.row];
-            row.now.count += 1;
-            row.now.total_ns += nanos;
-            row.now.max_ns = row.now.max_ns.max(nanos);
-            // A program that begins no step adds here for as long as it runs.
-            row.lap.count = row.lap.count.saturating_add(1);
-            row.lap.total_ns += nanos;
+            table.spans[self.row].ran(nanos);
         });
     }
 }
@@ -227,53 +221,77 @@ pub fn keeping() -> bool {
     KEEPING.get()
 }
 
-/// Opens a span: its row inside the span open now (since the step began), made the first
-/// time it is used there.
+/// Opens a span.
 fn open(group: &'static str, detail: &str, at: Option<(&str, u32)>) -> Span {
     if SILENT.get() {
         return Span { row: 0, started: None, depth: 0 };
     }
     let (row, depth) = TABLE.with_borrow_mut(|table| {
-        let parent = (table.open.len() > table.floor).then(|| table.open[table.open.len() - 1]);
-        let siblings = match parent {
-            Some(parent) => &table.tree[parent].children,
-            None => &table.roots,
-        };
-        let same = |row: usize| {
-            let (numbers, node) = (&table.spans[row], &table.tree[row]);
-            let place = node.at.as_ref().map(|(file, line)| (file.as_str(), *line));
-            numbers.group == group && numbers.detail == detail && place == at
-        };
-        let found = siblings.iter().copied().find(|&row| same(row));
-        let row = found.unwrap_or_else(|| {
-            let row = table.spans.len();
-            table.spans.push(Row {
-                group,
-                detail: detail.to_owned(),
-                now: Numbers::default(),
-                last: Numbers::default(),
-                drawn: Numbers::default(),
-                past: VecDeque::new(),
-                lap: Numbers::default(),
-                mark: Numbers::default(),
-                pictured: Numbers::default(),
-                kept: None,
-            });
-            table.tree.push(Node {
-                at: at.map(|(file, line)| (file.to_owned(), line)),
-                parent,
-                children: Vec::new(),
-            });
-            match parent {
-                Some(parent) => table.tree[parent].children.push(row),
-                None => table.roots.push(row),
-            }
-            row
-        });
+        let row = row_of(table, group, detail, at);
         table.open.push(row);
         (row, table.open.len() - 1)
     });
     Span { row, started: Some(Instant::now()), depth }
+}
+
+/// The span of the work a script's garbage collector does while the script runs, inside
+/// whatever span is open when it does: its count is the collector's steps.
+pub const COLLECT: &str = "collect";
+
+/// Counts a step of a script's garbage collector that took `ns` nanoseconds as a run of
+/// [`COLLECT`] inside the span open now: that one's own time is then without it. Never
+/// panics, being called from inside the interpreter: what cannot be counted (the thread
+/// ending) is not.
+pub fn collected(ns: u64) {
+    if SILENT.get() {
+        return;
+    }
+    let _ = TABLE.try_with(|table| {
+        let Ok(mut table) = table.try_borrow_mut() else { return };
+        let row = row_of(&mut table, COLLECT, "", None);
+        table.spans[row].ran(ns);
+    });
+}
+
+/// The row of a span inside the span open now (since the step began), made the first time
+/// it is used there.
+fn row_of(table: &mut Table, group: &'static str, detail: &str, at: Option<(&str, u32)>) -> usize {
+    let parent = (table.open.len() > table.floor).then(|| table.open[table.open.len() - 1]);
+    let siblings = match parent {
+        Some(parent) => &table.tree[parent].children,
+        None => &table.roots,
+    };
+    let same = |row: usize| {
+        let (numbers, node) = (&table.spans[row], &table.tree[row]);
+        let place = node.at.as_ref().map(|(file, line)| (file.as_str(), *line));
+        numbers.group == group && numbers.detail == detail && place == at
+    };
+    let found = siblings.iter().copied().find(|&row| same(row));
+    found.unwrap_or_else(|| {
+        let row = table.spans.len();
+        table.spans.push(Row {
+            group,
+            detail: detail.to_owned(),
+            now: Numbers::default(),
+            last: Numbers::default(),
+            drawn: Numbers::default(),
+            past: VecDeque::new(),
+            lap: Numbers::default(),
+            mark: Numbers::default(),
+            pictured: Numbers::default(),
+            kept: None,
+        });
+        table.tree.push(Node {
+            at: at.map(|(file, line)| (file.to_owned(), line)),
+            parent,
+            children: Vec::new(),
+        });
+        match parent {
+            Some(parent) => table.tree[parent].children.push(row),
+            None => table.roots.push(row),
+        }
+        row
+    })
 }
 
 /// Whether the counts of work only the tools read are kept ([`work`]): the `work` feature,
@@ -634,6 +652,16 @@ pub fn frames(from: u64, to: u64) -> Frames {
 }
 
 impl Row {
+    /// Adds a run of `nanos`.
+    fn ran(&mut self, nanos: u64) {
+        self.now.count += 1;
+        self.now.total_ns += nanos;
+        self.now.max_ns = self.now.max_ns.max(nanos);
+        // A program that begins no step adds here for as long as it runs.
+        self.lap.count = self.lap.count.saturating_add(1);
+        self.lap.total_ns += nanos;
+    }
+
     fn name(&self) -> String {
         match self.detail.is_empty() {
             true => self.group.to_owned(),

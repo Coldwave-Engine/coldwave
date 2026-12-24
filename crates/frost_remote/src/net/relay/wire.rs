@@ -4,8 +4,9 @@
 //! in one datagram, and the step at which one player's world differs.
 //!
 //! A client's first datagram is padded to `MOST` bytes, and the relay answers it with
-//! fewer (`relay.rs`, "no amplification").
+//! fewer (`handshake.rs`, "no amplification").
 
+use super::super::transport::Room;
 use super::super::wire::{head, Reader, Writer, MOST, VERSION};
 
 /// Several players' runs of inputs and the relay's acknowledgement of the client's own.
@@ -14,12 +15,24 @@ pub(crate) const RUNS: u8 = 16;
 pub(crate) const ASK: u8 = 17;
 /// The relay's answer to a first datagram: echo this cookie.
 pub(crate) const CHALLENGE: u8 = 18;
-/// The relay's answer to create or join: the room's code, the seat, how many players.
+/// The relay's answer to a question for a seat, and its word of the room since: the code,
+/// the seat, how many players, who is there and whether the game has begun. A client that
+/// waits for the game to begin asks for it with the header alone.
 pub(crate) const ROOM: u8 = 19;
 /// The relay's answer to list.
 pub(crate) const ROOMS: u8 = 20;
 /// The relay found the worlds to differ: the first step, and the player whose differs.
 pub(crate) const DIFFERS: u8 = 21;
+/// What a client's page said, for the relay to give a step (`words.rs`).
+pub(crate) const WORD: u8 = 22;
+/// The kinds of word: the page's own, a line of TOML; and a connect token: a client's whole,
+/// the relay's what it says of its player.
+pub(crate) const SAID: u8 = 0;
+pub(crate) const TOKEN: u8 = 1;
+/// The most bytes a word is, its kind before them.
+pub(crate) const MOST_WORD: usize = 513;
+/// Beside a seat's number: a word of its page's ends the run, at the run's last step.
+const WORDED: u8 = 0x80;
 /// The sender of a relay's datagram: no player.
 pub(crate) const RELAY: u8 = 255;
 
@@ -32,10 +45,13 @@ pub(crate) type Code = [u8; 6];
 /// What a client asks of a relay.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Ask {
-    /// A room for `players`, listed or not.
-    Create { players: u8, listed: bool },
+    /// A room for `players`, whose game begins with `begin_with` of them, listed or not, and
+    /// waits `late_ms` for an input that others have given (`clock.rs`).
+    Create { players: u8, begin_with: u8, late_ms: u16, listed: bool },
     /// A seat in the room of this code.
     Join { code: Code },
+    /// A seat in a listed room of the game that has one, else a listed room made.
+    Any { players: u8, begin_with: u8, late_ms: u16 },
     /// The listed rooms of the game that have a seat.
     List,
 }
@@ -48,6 +64,8 @@ pub(crate) struct Asked {
     pub(crate) files: u64,
     /// How many actions a player's step has: the width of every input it will send.
     pub(crate) actions: u16,
+    /// Which of them are motion, a bit each: ruled 0 where one came too late (`clock.rs`).
+    pub(crate) motions: u32,
     pub(crate) ask: Ask,
     pub(crate) token: Vec<u8>,
 }
@@ -62,15 +80,15 @@ pub(crate) struct First<'a> {
     pub(crate) sealed: &'a [u8],
 }
 
-/// A run of one player's inputs in a `RUNS` datagram, its values in the reader's memory.
+/// A run of one player's inputs in a `RUNS` datagram: its steps, where their values are in the
+/// memory read into, and where in the datagram is what the player's page said at its last step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Run {
     pub(crate) player: u8,
     pub(crate) first: u64,
-    pub(crate) actions: u16,
-    /// Where its values are in the memory read into, and how many.
+    pub(crate) steps: usize,
     pub(crate) at: usize,
-    pub(crate) len: usize,
+    pub(crate) word: Option<(usize, usize)>,
 }
 
 /// A listed room.
@@ -88,10 +106,13 @@ pub(crate) fn write_asked(asked: &Asked) -> Vec<u8> {
     w.text(&asked.game);
     w.u64(asked.files);
     w.u16(asked.actions);
+    w.u32(asked.motions);
     match &asked.ask {
-        Ask::Create { players, listed } => {
+        Ask::Create { players, begin_with, late_ms, listed } => {
             w.u8(1);
             w.u8(*players);
+            w.u8(*begin_with);
+            w.u16(*late_ms);
             w.u8(u8::from(*listed));
         }
         Ask::Join { code } => {
@@ -99,6 +120,12 @@ pub(crate) fn write_asked(asked: &Asked) -> Vec<u8> {
             w.0.extend_from_slice(code);
         }
         Ask::List => w.u8(3),
+        Ask::Any { players, begin_with, late_ms } => {
+            w.u8(4);
+            w.u8(*players);
+            w.u8(*begin_with);
+            w.u16(*late_ms);
+        }
     }
     w.u16(asked.token.len() as u16);
     w.0.extend_from_slice(&asked.token);
@@ -107,16 +134,17 @@ pub(crate) fn write_asked(asked: &Asked) -> Vec<u8> {
 
 pub(crate) fn read_asked(bytes: &[u8]) -> Option<Asked> {
     let mut r = Reader(bytes);
-    let (game, files, actions) = (r.text()?, r.u64()?, r.u16()?);
+    let (game, files, actions, motions) = (r.text()?, r.u64()?, r.u16()?, r.u32()?);
     let ask = match r.u8()? {
-        1 => Ask::Create { players: r.u8()?, listed: r.u8()? == 1 },
+        1 => Ask::Create { players: r.u8()?, begin_with: r.u8()?, late_ms: r.u16()?, listed: r.u8()? == 1 },
         2 => Ask::Join { code: r.take(6)?.try_into().ok()? },
         3 => Ask::List,
+        4 => Ask::Any { players: r.u8()?, begin_with: r.u8()?, late_ms: r.u16()? },
         _ => return None,
     };
     let n = usize::from(r.u16()?);
     let token = r.take(n)?.to_vec();
-    r.0.is_empty().then_some(Asked { game, files, actions, ask, token })
+    r.0.is_empty().then_some(Asked { game, files, actions, motions, ask, token })
 }
 
 /// What the seal of a first datagram covers besides the question: its header and the
@@ -194,20 +222,28 @@ pub(crate) fn read_challenge(bytes: &[u8]) -> Option<u64> {
     r.0.is_empty().then_some(cookie)
 }
 
-/// The relay's answer to create or join, written over `out`.
-pub(crate) fn write_room(out: &mut Vec<u8>, session: u32, seat: u8, code: &Code, players: u8) {
+/// The relay's word of a seat's room, written over `out`.
+pub(crate) fn write_room(out: &mut Vec<u8>, session: u32, seat: u8, room: &Room) {
     let mut w = Writer(out);
     head(&mut w, ROOM, session, seat);
-    w.0.extend_from_slice(code);
-    w.u8(players);
+    w.0.extend_from_slice(&room.code);
+    w.u8(room.players);
+    w.u32(room.there);
+    w.u8(u8::from(room.begun) | u8::from(room.late) << 1);
 }
 
-/// The session, the seat, the code and how many players.
-pub(crate) fn read_room(bytes: &[u8]) -> Option<(u32, u8, Code, u8)> {
+/// A client asks for that word, over `out`.
+pub(crate) fn ask_room(out: &mut Vec<u8>, session: u32, seat: u8) {
+    head(&mut Writer(out), ROOM, session, seat);
+}
+
+/// The session, the seat and the room.
+pub(crate) fn read_room(bytes: &[u8]) -> Option<(u32, u8, Room)> {
     let ((session, seat), mut r) = body(bytes, ROOM)?;
     let code = r.take(6)?.try_into().ok()?;
-    let players = r.u8()?;
-    r.0.is_empty().then_some((session, seat, code, players))
+    let (players, there, said) = (r.u8()?, r.u32()?, r.u8()?);
+    let room = Room { code, players, there, begun: said & 1 != 0, late: said & 2 != 0 };
+    r.0.is_empty().then_some((session, seat, room))
 }
 
 /// The relay's list, written over `out`: as many rooms as fit in `room` bytes.
@@ -232,63 +268,121 @@ pub(crate) fn read_rooms(bytes: &[u8]) -> Option<Vec<Listed>> {
     r.0.is_empty().then_some(rooms)
 }
 
-/// Begins a `RUNS` datagram over `out`; then `run` for each run and `end` once.
-pub(crate) fn begin_runs(out: &mut Vec<u8>, session: u32, runs: u8) {
+/// Begins a `RUNS` datagram over `out`: every step in it is near `base`, the newest that is
+/// late now. Then `run` for each
+/// run and `end_runs` once.
+pub(crate) fn begin_runs(out: &mut Vec<u8>, session: u32, base: u64) {
+    out.clear();
     let mut w = Writer(out);
     head(&mut w, RUNS, session, RELAY);
-    w.u8(runs);
+    w.small(base);
 }
 
-/// One player's run: `values` are its steps' inputs from `first` on, `actions` a step.
-pub(crate) fn run(out: &mut Vec<u8>, player: u8, first: u64, actions: u16, values: &[f32]) {
+/// One seat's run: its steps' values from `first` on, `width` a step, as many steps as fit in
+/// `most` bytes: how many.
+pub(crate) fn run(
+    out: &mut Vec<u8>,
+    seat: u8,
+    (base, first): (u64, u64),
+    values: &[f32],
+    width: usize,
+    most: usize,
+) -> usize {
+    let start = out.len();
     let mut w = Writer(out);
-    w.u8(player);
-    w.small(first);
-    w.small(u64::from(actions));
-    w.small(values.len() as u64);
-    for value in values {
-        w.u32(value.to_bits());
+    w.u8(seat);
+    w.near(base, first);
+    let head = w.0.len() - start;
+    let steps = w.steps(values, width, most.saturating_sub(head + 1));
+    if steps == 0 {
+        out.truncate(start);
     }
+    steps
 }
 
-/// Ends a `RUNS` datagram: the newest step of the client's own player the relay holds
-/// every input up to; the seats heard from since the last, a bit each; and which of the
-/// client's datagrams came (`Receiving::window`).
-pub(crate) fn end_runs(out: &mut Vec<u8>, held: u64, news: u8, newest: u64, seen: u64) {
+/// Ends the run that begins at `start` of `out` with what its seat's page said at its last
+/// step: false, and nothing written, when the datagram has no room for it.
+pub(crate) fn run_says(out: &mut Vec<u8>, start: usize, word: &[u8]) -> bool {
+    let fits = out.len() + 2 + word.len() <= MOST - RUNS_END;
+    if fits {
+        out[start] |= WORDED;
+        let mut w = Writer(out);
+        w.u16(word.len() as u16);
+        w.0.extend_from_slice(word);
+    }
+    fits
+}
+
+/// The most bytes [`end_runs`] writes.
+pub(crate) const RUNS_END: usize = 13;
+
+/// Ends a `RUNS` datagram: the newest step of its own the relay heard the reader give, how
+/// many steps early it was (none or fewer: too late to count), and how many words of the
+/// reader's page the relay took, past 255 from 0 again.
+pub(crate) fn end_runs(out: &mut Vec<u8>, base: u64, newest: u64, early: i64, words: u8) {
     let mut w = Writer(out);
-    w.small(held);
-    w.u8(news);
-    w.small(newest);
-    w.u64(seen);
+    w.u8(RELAY);
+    w.near(base, newest);
+    w.u8(early.clamp(-127, 127) as i8 as u8);
+    w.u8(words);
 }
 
-/// What ends a `RUNS`: see [`end_runs`].
+/// What a client's page said, its number from 1, written over `out`.
+pub(crate) fn write_word(out: &mut Vec<u8>, session: u32, seat: u8, number: u32, word: &[u8]) {
+    let mut w = Writer(out);
+    head(&mut w, WORD, session, seat);
+    w.u32(number);
+    w.0.extend_from_slice(word);
+}
+
+/// The session, the number, and the word: its kind and its bytes.
+pub(crate) fn read_word(bytes: &[u8]) -> Option<(u32, u32, &[u8])> {
+    let ((session, _), mut r) = body(bytes, WORD)?;
+    let number = r.u32()?;
+    (2..=MOST_WORD).contains(&r.0.len()).then_some((session, number, r.0))
+}
+
+/// What a `RUNS` says beside its runs: the newest step that is late now, up to which every
+/// input is ruled, and what ends it ([`end_runs`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Said {
     pub(crate) session: u32,
-    pub(crate) held: u64,
-    pub(crate) news: u8,
+    pub(crate) ruled: u64,
     pub(crate) newest: u64,
-    pub(crate) seen: u64,
+    pub(crate) early: i64,
+    pub(crate) words: u8,
 }
 
-/// A `RUNS` datagram read into memory that is kept: its session, its runs (values in
-/// `values`) and the relay's acknowledgement of the reader's own inputs.
-pub(crate) fn read_runs(bytes: &[u8], values: &mut Vec<f32>, runs: &mut Vec<Run>) -> Option<Said> {
+/// A `RUNS` datagram read into memory that is kept: its runs, their values (`width` a step) in
+/// `values`, and what it says of the reader's own.
+pub(crate) fn read_runs(
+    bytes: &[u8],
+    width: u16,
+    values: &mut Vec<f32>,
+    runs: &mut Vec<Run>,
+) -> Option<Said> {
     let ((session, _), mut r) = body(bytes, RUNS)?;
+    let base = r.small()?;
     values.clear();
     runs.clear();
-    for _ in 0..r.u8()? {
-        let (player, first) = (r.u8()?, r.small()?);
-        let actions = u16::try_from(r.small()?).ok()?;
-        let len = usize::try_from(r.small()?).ok().filter(|n| *n <= MOST / 4)?;
-        let at = values.len();
-        for _ in 0..len {
-            values.push(f32::from_bits(r.u32()?));
+    loop {
+        let player = r.u8()?;
+        if player == RELAY {
+            break;
         }
-        runs.push(Run { player, first, actions, at, len });
+        let (first, at) = (r.near(base)?, values.len());
+        let steps = r.steps(usize::from(width), values)?;
+        let mut word = None;
+        if player & WORDED != 0 {
+            let n = usize::from(r.u16()?);
+            let from = bytes.len() - r.0.len();
+            r.take(n)?;
+            word = Some((from, from + n));
+        }
+        runs.push(Run { player: player & !WORDED, first, steps, at, word });
     }
-    let said = Said { session, held: r.small()?, news: r.u8()?, newest: r.small()?, seen: r.u64()? };
+    let (newest, early) = (r.near(base)?, i64::from(r.u8()? as i8));
+    let said = Said { session, ruled: base, newest, early, words: r.u8()? };
     r.0.is_empty().then_some(said)
 }
 
@@ -312,11 +406,17 @@ mod tests {
 
     #[test]
     fn the_relay_s_messages_read_back_and_a_short_first_datagram_is_not_read() {
-        for ask in [Ask::Create { players: 8, listed: true }, Ask::Join { code: *b"ABC234" }, Ask::List] {
+        for ask in [
+            Ask::Create { players: 8, begin_with: 3, late_ms: 100, listed: true },
+            Ask::Join { code: *b"ABC234" },
+            Ask::Any { players: 4, begin_with: 2, late_ms: 60 },
+            Ask::List,
+        ] {
             let asked = Asked {
                 game: "com.example.duel@1.0".into(),
                 files: 77,
                 actions: 15,
+                motions: 0b101,
                 ask,
                 token: vec![1, 2, 3],
             };
@@ -330,8 +430,9 @@ mod tests {
         let mut out = Vec::new();
         write_challenge(&mut out, 5);
         assert_eq!(read_challenge(&out), Some(5));
-        write_room(&mut out, 3, 1, b"ZZZ999", 2);
-        assert_eq!(read_room(&out), Some((3, 1, *b"ZZZ999", 2)));
+        let room = Room { code: *b"ZZZ999", players: 2, there: 0b10, begun: true, late: true };
+        write_room(&mut out, 3, 1, &room);
+        assert_eq!(read_room(&out), Some((3, 1, room)));
         let listed = vec![Listed { code: *b"AAAAAA", players: 4, seated: 1 }; 300];
         write_rooms(&mut out, &listed, MOST);
         assert!(out.len() <= MOST);
@@ -339,16 +440,31 @@ mod tests {
         write_differs(&mut out, 3, 120, 1);
         assert_eq!(read_differs(&out), Some((120, 1)));
 
-        begin_runs(&mut out, 7, 2);
-        run(&mut out, 0, 10, 2, &[1.0, -1.0, 0.0, 0.5]);
-        run(&mut out, 3, 12, 2, &[0.25, 0.0]);
-        end_runs(&mut out, 40, 0b101, 9, 0b11);
+        begin_runs(&mut out, 7, 9);
+        assert_eq!(run(&mut out, 0, (9, 10), &[1.0, -1.0, 0.0, 0.5, 0.0, 1.0], 3, 60), 2);
+        let start = out.len();
+        assert_eq!(run(&mut out, 3, (9, 2), &[0.25, 0.0, 1.0], 3, 60), 1);
+        assert!(run_says(&mut out, start, b"\0hi") && !run_says(&mut Vec::new(), 0, &[0; MOST]));
+        assert_eq!(run(&mut out, 4, (9, 2), &[0.25, 0.0, 1.0], 3, 6), 0, "no room: not begun");
+        end_runs(&mut out, 9, 40, -3, 5);
         let (mut values, mut runs) = (Vec::new(), Vec::new());
         assert_eq!(
-            read_runs(&out, &mut values, &mut runs),
-            Some(Said { session: 7, held: 40, news: 0b101, newest: 9, seen: 0b11 })
+            read_runs(&out, 3, &mut values, &mut runs),
+            Some(Said { session: 7, ruled: 9, newest: 40, early: -3, words: 5 })
         );
-        assert_eq!(runs[1], Run { player: 3, first: 12, actions: 2, at: 4, len: 2 });
-        assert_eq!(values, [1.0, -1.0, 0.0, 0.5, 0.25, 0.0]);
+        let word = runs[1].word;
+        assert_eq!(word.map(|(from, to)| &out[from..to]), Some(&b"\0hi"[..]));
+        assert_eq!(
+            runs,
+            [
+                Run { player: 0, first: 10, steps: 2, at: 0, word: None },
+                Run { player: 3, first: 2, steps: 1, at: 6, word }
+            ]
+        );
+        write_word(&mut out, 7, 3, 1, b"\0hi");
+        assert_eq!(read_word(&out), Some((7, 1, &b"\0hi"[..])));
+        write_word(&mut out, 7, 3, 1, &[0; MOST_WORD + 1]);
+        assert_eq!(read_word(&out), None, "too long");
+        assert_eq!(values, [1.0, -1.0, 0.0, 0.5, 0.0, 1.0, 0.25, 0.0, 1.0]);
     }
 }

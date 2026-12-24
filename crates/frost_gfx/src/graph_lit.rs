@@ -1,8 +1,9 @@
 //! What a pass of lit meshes draws with: whether it reads ambient occlusion, a flat
 //! mirror and screen-space reflections, and whether it draws a mirror ([`Lit`]).
 
+use super::Work;
 #[cfg(feature = "mirror")]
-use super::{Format, Graph, MaterialSpec, PassSpec, PipelineKind, Work, GROUND, GROUND_PLAIN, OCCLUSION};
+use super::{Format, Graph, MaterialSpec, PassSpec, PipelineKind, GROUND, GROUND_PLAIN, OCCLUSION};
 
 /// What a pipeline of lit meshes reads besides the frame's light, and what it is drawn for:
 /// in a program with a flat mirror (the `mirror` feature), whether it reads ambient
@@ -36,13 +37,13 @@ impl Lit {
     /// same, but one with pictures of its own (`stage::own_row`: a material's, a painted
     /// ground's layers, its grass) reads no reflections, which the pass binds where those
     /// go (group 3): WebGL2 gives a draw sixteen pictures, and the lit pass's groups hold
-    /// fourteen with baked light (`gfx/slots.rs`). Whoever names such a pipeline's kind
-    /// asks here: the graph that makes it, the runner that finds it, a painted ground's
-    /// twins.
+    /// fourteen with baked light (`gfx/slots.rs`). Fur reads none either: a hair is too
+    /// fine to show one. Whoever names such a pipeline's kind asks here: the graph that makes
+    /// it, the runner that finds it, a painted ground's twins and fur's.
     pub(crate) fn of(self, number: u32, materials: &[MaterialSpec]) -> Self {
         match crate::stage::own_row(number, materials) {
-            Some(_) => Self { mirror: false, ssr: false, ..self },
-            None => self,
+            None if !crate::stage::fur(number) => self,
+            _ => Self { mirror: false, ssr: false, ..self },
         }
     }
 }
@@ -52,9 +53,19 @@ impl Lit {
 #[cfg(not(feature = "mirror"))]
 pub type Lit = bool;
 
-#[cfg(feature = "mirror")]
 impl Work {
+    /// Whether a pass that does this can rest ([`crate::Batch::resting`]): it draws things of
+    /// its own, whose place is as well empty. What an effect reads would not reach the next.
+    pub fn rests(&self) -> bool {
+        #[cfg(feature = "mirror")]
+        if self.mirrors() {
+            return true;
+        }
+        matches!(self, Work::Meshes | Work::Layers { .. })
+    }
+
     /// Whether it draws a flat mirror ([`Work::Mirror`]).
+    #[cfg(feature = "mirror")]
     pub(crate) const fn mirrors(&self) -> bool {
         matches!(self, Work::Mirror { .. })
     }
@@ -80,7 +91,10 @@ impl Graph {
                 .iter()
                 .any(|read| passes.iter().any(|other| other.into == *read && other.work.mirrors())),
             mirrored,
-            ssr: self.raster.ssr && pass.work == Work::Meshes,
+            // What `taa` kept is what it traces in: a frame that leaves `taa` out has none.
+            ssr: self.raster.ssr
+                && pass.work == Work::Meshes
+                && passes.iter().any(|other| crate::steady::steadies(&other.work)),
         };
         let depth = pass.depth.is_some();
         // Each material's pipeline beside the plain one: one with pictures of its own reads

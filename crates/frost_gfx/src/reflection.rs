@@ -258,7 +258,7 @@ mod tests {
             .expect("valid");
         };
         let baked = Mode { baked: true, ..Mode::default() };
-        let module = |lit| crate::stage::specialize(crate::stage::module(&[], 0, true, lit), baked);
+        let module = |lit| crate::stage::meshes(&[], 0, (true, lit), baked);
         for lit in [
             Lit::default(),
             Lit { ssr: true, ..Lit::default() },

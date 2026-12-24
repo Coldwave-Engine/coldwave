@@ -16,7 +16,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use super::sdk::{compiling, work};
-use super::{slashed, CsharpHost, RUNTIME};
+use super::{server, slashed, CsharpHost, RUNTIME};
 
 /// How many compiles warm the server: measured, the sixth save was the first at its speed.
 const ROUNDS: usize = 6;
@@ -41,7 +41,7 @@ pub(super) fn stop() {
 
 impl CsharpHost {
     /// Warms the C# compiler for the saves to come, once for the process, on a thread of its
-    /// own: see the module. For `frost dev`, `frost serve` and the editor, once the game is
+    /// own: see the module. Nothing where there is no server to warm (`server.rs`). For `frost dev`, `frost serve` and the editor, once the game is
     /// on the screen; nothing when no script was compiled now. A compile of it that fails
     /// for any other reason than a save is said on standard error, once.
     pub fn warm_compiler() {
@@ -50,7 +50,7 @@ impl CsharpHost {
         else {
             return;
         };
-        if WARMED.swap(true, Ordering::SeqCst) {
+        if server::none() || WARMED.swap(true, Ordering::SeqCst) {
             return;
         }
         let (dotnet, compiler, references) =

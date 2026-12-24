@@ -1,0 +1,24 @@
+# The hands fixture: two porters. One carries a crate in both hands, which hold.luau lifts,
+# tips and turns after its feet; its left hand lets go and takes hold again. The other turns a
+# crank by its handle with the right hand and keeps the left on a rail that is out of its
+# reach as it leans. No clip moves an arm: each hand is one `Hand`.
+#
+#   frost run --headless --steps 90 --shot hands.png fixtures/hands/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["hold.luau"]
+replay = { steps = 230, checksum = "a0ba168b3b4a9dcc", engine = "0.5.3 r707" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [230, 4140],
+]
+shots = [{ name = "carried", step = 40 }, { name = "let_go", step = 125 }, { name = "tipped", step = 215 }]
+
+[window]
+size = [960, 540]
+background = 0x9fb4c4

@@ -116,9 +116,8 @@ fn a_map_that_keeps_some_squares_and_draws_others_draws_what_a_fresh_game_draws(
 
 /// A still scene with shadows kept (a sun in cascades, a spot with its own map, a lamp in the
 /// atlas) and sixteen more lamps, and a seventeenth a script moves into the view and out of it
-/// step by step: its frames are drawn by the many-lights twin and the plain pipelines in
-/// turn, and every one is the picture a fresh game draws, so switching forgets no kept square
-/// and keeps none stale.
+/// step by step: its frames have lamps past the strongest and none in turn, and every one is
+/// the picture a fresh game draws, so the change forgets no kept square and keeps none stale.
 #[test]
 fn a_seventeenth_light_in_and_out_of_view_keeps_the_shadows_a_fresh_game_draws() {
     let first = picture_of(&mut flicker(), 0);
@@ -130,7 +129,7 @@ fn a_seventeenth_light_in_and_out_of_view_keeps_the_shadows_a_fresh_game_draws()
         let now = picture(&mut server);
         assert_eq!(now, picture_of(&mut flicker(), step).unwrap(), "step {step}");
         // Seventeen lights reach the view on odd steps, so a lamp past the strongest lights
-        // some pixel (drawn by the twin); sixteen on even ones, so none.
+        // some pixel; sixteen on even ones, so none.
         assert_eq!(lit_past_the_strongest(&mut server), step % 2 == 1, "step {step}");
         seen.push(now);
     }

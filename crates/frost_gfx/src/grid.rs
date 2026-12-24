@@ -1,6 +1,8 @@
-//! The lights past the strongest ([`crate::View3::more`]) as the lit pipelines' many-lights
-//! twin reads them: a tail of the view's block, after its last field (`shaders/many.wgsl`'s
-//! `Lamps`), written only in a frame that has them.
+//! The lights past the strongest ([`crate::View3::more`]) as the lit pipelines of a game that
+//! can have them ([`crate::Raster::many_lights`]) read them: a tail of the view's block, after
+//! its last field (`shaders/lamps.wgsl`'s `Lamps`), written only in a frame that has them.
+//! Such a game's one set of pipelines has them from its load on: a second set, made when a
+//! frame first had more, was hundreds of pipelines in the middle of a fight.
 //!
 //! The view is cut into cells: [`ACROSS`] by [`DOWN`] tiles of the picture, each through
 //! [`SLICES`] slices of depth over the span the lights reach. Each tile and each slice has a
@@ -36,7 +38,7 @@ pub(crate) const TAIL_BYTES: u64 =
     (16 + 4 + 4 + MORE_LIGHTS as u64 * 12 + (ACROSS * DOWN) as u64 * 4 + SLICES as u64 * 4) * 4;
 
 /// How much room a mask leaves past a sphere's tiles and slices, in tiles and slices.
-const ROOM: f64 = 0.01;
+pub(crate) const MARGIN: f64 = 0.01;
 
 /// The cells of a view and which lights each can meet.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,15 +54,21 @@ pub(crate) struct Grid {
     pub(crate) slices: [[u32; WORDS]; SLICES],
 }
 
+impl crate::graph::Graph {
+    /// This graph for a game that can be lit by more than the strongest [`crate::LIGHTS`] at
+    /// once: its lit modules add those past them (`shaders/many.wgsl`), in a frame that has any.
+    pub fn many_lit(mut self) -> Self {
+        self.raster.many_lights = true;
+        self
+    }
+}
+
 impl Grid {
     /// The cells of the view seen through `clip`, and the lights of `more` (at most
     /// [`MORE_LIGHTS`]) each can meet.
     pub(crate) fn of(clip: &[f32; 16], more: &[(u32, PointLight)]) -> Self {
         let more = &more[..more.len().min(MORE_LIGHTS)];
-        let row = |r: usize| [0, 1, 2, 3].map(|c| f64::from(clip[c * 4 + r]));
-        let (w, z) = (row(3), row(2));
-        let flat = w[0] == 0.0 && w[1] == 0.0 && w[2] == 0.0;
-        let plane = if flat { z.map(|n| -n) } else { w };
+        let (plane, _) = depth_plane(clip);
         let long = (plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]).sqrt();
         let depth = |at: [f64; 3]| plane[0] * at[0] + plane[1] * at[1] + plane[2] * at[2] + plane[3];
         // Each light's reach: a little more than its range, as `lamps::seen` takes it.
@@ -89,8 +97,8 @@ impl Grid {
         for (j, ((_, light), (low, high))) in more.iter().zip(&spans).enumerate() {
             let bit = (j / 32, 1u32 << (j % 32));
             let cells = |from: f64, to: f64, most: usize| {
-                let first = (from - ROOM).floor().clamp(0.0, (most - 1) as f64) as usize;
-                let last = (to + ROOM).floor().clamp(0.0, (most - 1) as f64) as usize;
+                let first = (from - MARGIN).floor().clamp(0.0, (most - 1) as f64) as usize;
+                let last = (to + MARGIN).floor().clamp(0.0, (most - 1) as f64) as usize;
                 first..=last
             };
             for slice in cells((low - start) * per, (high - start) * per, SLICES) {
@@ -108,7 +116,7 @@ impl Grid {
         grid
     }
 
-    /// The tail's bytes, after the view's own block: as `shaders/many.wgsl`'s `Lamps`.
+    /// The tail's bytes, after the view's own block: as `shaders/lamps.wgsl`'s `Lamps`.
     pub(crate) fn tail(&self, more: &[(u32, PointLight)], out: &mut Vec<u8>) {
         let more = &more[..more.len().min(MORE_LIGHTS)];
         let mut floats = |values: &[f32]| out.extend(values.iter().flat_map(|value| value.to_le_bytes()));
@@ -125,16 +133,30 @@ impl Grid {
     }
 }
 
-/// Writes into `out` (emptied first) the tail of the view's block when the frame has lights
-/// past the strongest, what a frame drawn by the many-lights twin reads after the view's
-/// own block; whether it has.
-pub(crate) fn tail_of(view: &View3, out: &mut Vec<u8>) -> bool {
+/// Writes into `out` (emptied first) the tail of the view's block, for a buffer with `room` for
+/// one past that (`run/views.rs`): when the frame has lights past the strongest, what the lit
+/// pipelines of a game that can have them read after the view's own block, or a lamp that
+/// lights the fog, whose cells are then after it (`fog_cells.rs`); whether it has.
+pub(crate) fn tail_of(view: &View3, room: u64, out: &mut Vec<u8>) -> bool {
     out.clear();
-    if view.more.is_empty() {
+    let foggy = room > TAIL_BYTES && view.lamps_light_fog();
+    if room == 0 || (view.more.is_empty() && !foggy) {
         return false;
     }
     Grid::of(&view.clip, &view.more).tail(&view.more, out);
+    if foggy {
+        crate::fog_cells::Cells::of(view).tail(view, out);
+    }
     true
+}
+
+/// The depth plane of the view seen through `clip` ([`Grid::plane`]), and whether its lens has no
+/// perspective.
+pub(crate) fn depth_plane(clip: &[f32; 16]) -> ([f64; 4], bool) {
+    let row = |r: usize| [0, 1, 2, 3].map(|c| f64::from(clip[c * 4 + r]));
+    let (w, z) = (row(3), row(2));
+    let flat = w[0] == 0.0 && w[1] == 0.0 && w[2] == 0.0;
+    (if flat { z.map(|n| -n) } else { w }, flat)
 }
 
 /// Where in clip space (x and y from -1 to 1) the ball `radius` round `at` can be seen:
@@ -159,13 +181,13 @@ fn seen_box(clip: &[f32; 16], at: [f64; 3], radius: f64) -> [f64; 4] {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The world to clip space of an eye at `at` turned by `yaw` about y and then `pitch`
     /// about x (degrees), looking down its -z through `lens`, depth reversed, as the engine's
     /// lenses make it: `w` the distance ahead.
-    fn seen(at: [f64; 3], yaw: f64, pitch: f64, lens: [[f64; 4]; 4]) -> [f32; 16] {
+    pub(crate) fn seen(at: [f64; 3], yaw: f64, pitch: f64, lens: [[f64; 4]; 4]) -> [f32; 16] {
         let (sy, cy, sp, cp) = (
             yaw.to_radians().sin(),
             yaw.to_radians().cos(),
@@ -191,13 +213,13 @@ mod tests {
 
     /// A lens with perspective, rows: `fov` degrees bottom to top, depth reversed from `near`
     /// with no far end.
-    fn lens(fov: f64, aspect: f64, near: f64) -> [[f64; 4]; 4] {
+    pub(crate) fn lens(fov: f64, aspect: f64, near: f64) -> [[f64; 4]; 4] {
         let f = 1.0 / (fov.to_radians() / 2.0).tan();
         [[f / aspect, 0.0, 0.0, 0.0], [0.0, f, 0.0, 0.0], [0.0, 0.0, 0.0, near], [0.0, 0.0, -1.0, 0.0]]
     }
 
     /// A lens with none: 40 by 20 units, depth from 0.1 to 100 reversed.
-    fn flat() -> [[f64; 4]; 4] {
+    pub(crate) fn flat() -> [[f64; 4]; 4] {
         [
             [1.0 / 20.0, 0.0, 0.0, 0.0],
             [0.0, 1.0 / 10.0, 0.0, 0.0],
@@ -206,7 +228,7 @@ mod tests {
         ]
     }
 
-    /// The tile and slice of a world point as `shaders/many.wgsl`'s `more_lights` finds them,
+    /// The tile and slice of a world point as `lamps_in_tile` and `more_lights` find them,
     /// in `f32`, and moved by `nudge` of a tile and of a slice: a card that rounds otherwise.
     fn cell(grid: &Grid, p: [f32; 3], nudge: f32) -> ([u32; WORDS], [u32; WORDS]) {
         let c = &grid.clip;
@@ -226,13 +248,13 @@ mod tests {
     }
 
     /// A small random source, the same every run.
-    struct Draw(u64);
+    pub(crate) struct Draw(pub(crate) u64);
     impl Draw {
-        fn next(&mut self) -> f32 {
+        pub(crate) fn next(&mut self) -> f32 {
             self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             (self.0 >> 40) as f32 / (1u64 << 24) as f32
         }
-        fn within(&mut self, low: f32, high: f32) -> f32 {
+        pub(crate) fn within(&mut self, low: f32, high: f32) -> f32 {
             low + (high - low) * self.next()
         }
     }
@@ -248,7 +270,16 @@ mod tests {
             let more: Vec<(u32, PointLight)> = (0..MORE_LIGHTS as u32)
                 .map(|slot| {
                     let at = [draw.within(-60.0, 60.0), draw.within(-2.0, 8.0), draw.within(-60.0, 60.0)];
-                    (slot, PointLight { at, range: draw.within(0.5, 12.0), color: [1.0; 3], cone: None })
+                    (
+                        slot,
+                        PointLight {
+                            at,
+                            range: draw.within(0.5, 12.0),
+                            color: [1.0; 3],
+                            cone: None,
+                            fog: 0.0,
+                        },
+                    )
                 })
                 .collect();
             let grid = Grid::of(&clip, &more);
@@ -256,7 +287,7 @@ mod tests {
                 // A point near a light, inside its reach most of the time.
                 let (_, light) = more[(draw.next() * MORE_LIGHTS as f32) as usize % MORE_LIGHTS];
                 let p = light.at.map(|c| c + draw.within(-light.range, light.range));
-                for nudge in [0.0, ROOM as f32 / 2.0, -(ROOM as f32) / 2.0] {
+                for nudge in [0.0, MARGIN as f32 / 2.0, -(MARGIN as f32) / 2.0] {
                     let (tile, slice) = cell(&grid, p, nudge);
                     for (j, (_, lamp)) in more.iter().enumerate() {
                         let d = (0..3).map(|k| (lamp.at[k] - p[k]).powi(2)).sum::<f32>().sqrt();
@@ -292,6 +323,7 @@ mod tests {
                         range: 6.0,
                         color: [1.0; 3],
                         cone: None,
+                        fog: 0.0,
                     },
                 )
             })
@@ -314,12 +346,26 @@ mod tests {
 
     #[test]
     fn the_tail_is_as_long_as_its_struct() {
-        let more = vec![(3, PointLight { at: [0.0, 0.0, -5.0], range: 2.0, color: [1.0; 3], cone: None })];
+        let more =
+            vec![(3, PointLight { at: [0.0, 0.0, -5.0], range: 2.0, color: [1.0; 3], cone: None, fog: 0.0 })];
         let view = View3 { more, ..View3::default() };
         let mut out = vec![9];
-        assert!(tail_of(&view, &mut out));
+        assert!(tail_of(&view, TAIL_BYTES, &mut out));
         assert_eq!(out.len() as u64, TAIL_BYTES);
-        assert!(!tail_of(&View3::default(), &mut out), "none in a frame with none");
+        // How many there are is in the view's block itself (`wind.w`), which a pixel asks first.
+        let count = |view: &View3| {
+            let block = view.uniform();
+            let end = block.len() - crate::view3::BAKED_HEAD as usize * 4 - 16;
+            f32::from_le_bytes(block[end - 4..end].try_into().unwrap())
+        };
+        assert_eq!((count(&view), count(&View3::default())), (1.0, 0.0));
+        assert!(!tail_of(&View3::default(), TAIL_BYTES, &mut out), "none in a frame with none");
         assert!(out.is_empty());
+        assert!(!tail_of(&view, 0, &mut out), "nor in a game that has no room for it");
+        // A lamp that lights fog a game's modules do not draw adds no cells of it.
+        let mut foggy = view.clone();
+        foggy.more[0].1.fog = 1.0;
+        assert!(tail_of(&foggy, TAIL_BYTES, &mut out));
+        assert_eq!(out.len() as u64, TAIL_BYTES);
     }
 }

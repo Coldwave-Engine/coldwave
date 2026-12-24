@@ -126,7 +126,7 @@ fn every_static_of_the_engine_s_library_is_one_script_s_through_the_switch_its_o
     assert!(printed.is_ok(), "the script compiles against the unit: {printed:?}");
     let (lister, program) = (folder.join("lister.cs"), folder.join("lister.dll"));
     fs::write(&lister, LISTER).unwrap();
-    fs::write(folder.join("lister.runtimeconfig.json"), settings(started.major)).unwrap();
+    fs::write(folder.join("lister.runtimeconfig.json"), settings(started.major, "")).unwrap();
     let made = compile(
         &started.dotnet,
         &started.compiler,

@@ -3,7 +3,8 @@
 //! changed on one side alone is taken from that side; the same change on both is taken
 //! once; lines changed on both sides in two ways, or touching, are a clash, said by the
 //! lines of each side. Every line keeps its own ending, so what neither side changed is
-//! written back byte for byte.
+//! written back byte for byte. [`weave`] is the Stage's: any number of sides, none of them
+//! ever a clash, the later over the earlier.
 
 use std::ops::Range;
 
@@ -26,6 +27,34 @@ struct Hunk {
     to: usize,
     at: usize,
     till: usize,
+}
+
+/// How many lines were taken from one text and put into it to make the other.
+pub(super) fn apart(one: &str, other: &str) -> usize {
+    hunks(&lines(one), &lines(other)).iter().map(|hunk| hunk.to - hunk.from + hunk.till - hunk.at).sum()
+}
+
+/// Whether what `side` made of `base` is in the text `shown`: each run of lines it put in, and none
+/// it only took away. Empty lines at a run's ends say nothing of where it is.
+pub(super) fn holds(shown: &str, base: &str, side: &str) -> bool {
+    fn bare<'t>(run: &[&'t str]) -> Vec<&'t str> {
+        let mut run: Vec<&str> = run.iter().map(|line| line.trim_end()).collect();
+        while run.last().is_some_and(|line| line.is_empty()) {
+            run.pop();
+        }
+        let blank = run.iter().take_while(|line| line.is_empty()).count();
+        run.split_off(blank)
+    }
+    let (was, is, there) = (lines(base), lines(side), lines(shown));
+    let there: Vec<&str> = there.iter().map(|line| line.trim_end()).collect();
+    let has = |run: &[&str]| run.is_empty() || there.windows(run.len()).any(|lines| lines == run);
+    hunks(&was, &is).iter().all(|hunk| {
+        let (gone, new) = (bare(&was[hunk.from..hunk.to]), bare(&is[hunk.at..hunk.till]));
+        match new.is_empty() {
+            true => gone.is_empty() || !has(&gone),
+            false => has(&new),
+        }
+    })
 }
 
 /// A text's lines, each with its own ending.
@@ -137,6 +166,62 @@ pub(crate) fn merge(base: &str, ours: &str, theirs: &str) -> Result<String, Vec<
     }
 }
 
+/// `base` with the changes of every side in it, the later side's over the earlier's: a run of
+/// lines a side changed shows whole, or not at all where a later side changed one of its lines
+/// too. Lines put in at one place are all kept, the earlier side's first, the same lines once.
+/// With `each`, lines that were only written over are a run each (rows of a value, which stand
+/// by themselves as lines of code do not). Then every side of which a run does not show, with
+/// the side over it.
+pub(super) fn weave(base: &str, sides: &[&str], each: bool) -> (String, Vec<(usize, usize)>) {
+    let was = lines(base);
+    let texts: Vec<Vec<&str>> = sides.iter().map(|side| lines(side)).collect();
+    // The runs that show: where in the base, whose they are, and their lines.
+    let mut shown: Vec<(usize, usize, usize, &[&str])> = Vec::new();
+    let mut under = Vec::new();
+    for (side, text) in texts.iter().enumerate().rev() {
+        for Hunk { from, to, at, till } in hunks(&was, text) {
+            let runs = match each && to - from == till - at {
+                true => (0..to - from).map(|n| (from + n, from + n + 1, &text[at + n..=at + n])).collect(),
+                false => vec![(from, to, &text[at..till])],
+            };
+            for (from, to, new) in runs {
+                // Two runs meet on a line of both, or where one puts lines in amid the other's;
+                // two that put lines in at one place, only when the lines are the same.
+                let met = shown.iter_mut().find(|(start, end, _, over)| match from == to && start == end {
+                    true => from == *start && new == *over,
+                    false => from < *end && *start < to,
+                });
+                match met {
+                    // The same change twice is the earlier side's.
+                    Some((start, end, over, had)) if (from, to, new) == (*start, *end, *had) => *over = side,
+                    Some((_, _, over, _)) => under.push((side, *over)),
+                    None => shown.push((from, to, side, new)),
+                }
+            }
+        }
+    }
+    shown.sort_by_key(|&(from, to, side, _)| (from, to, side));
+    under.sort_unstable();
+    under.dedup();
+    let mut woven = String::new();
+    let mut put = |lines: &[&str]| {
+        for line in lines {
+            if !woven.is_empty() && !woven.ends_with('\n') {
+                woven.push('\n');
+            }
+            woven.push_str(line);
+        }
+    };
+    let mut done = 0;
+    for (from, to, _, new) in shown {
+        put(&was[done..from]);
+        put(new);
+        done = to;
+    }
+    put(&was[done..]);
+    (woven, under)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,5 +261,36 @@ mod tests {
         let base = "a\r\nb\r\nc\r\nd";
         assert_eq!(merge(base, "a\r\nB\r\nc\r\nd", "a\r\nb\r\nc\r\nd!").unwrap(), "a\r\nB\r\nc\r\nd!");
         assert_eq!(merge("a\nb", "a\nb\n", "a\nb").unwrap(), "a\nb\n", "a last line ended");
+    }
+
+    #[test]
+    fn a_run_is_found_wherever_empty_lines_put_it() {
+        // Read against the base the shown text is one run: `x`, the empty line and `y`.
+        let (base, side) = ("a\n\nb\n", "a\n\ny\n\nb\n");
+        let shown = "a\nx\n\ny\n\nb\n";
+        assert!(holds(shown, base, side) && !holds("a\nx\n\nb\n", base, side));
+        assert!(holds("a\nx\n", base, "a\n") && !holds(shown, base, "a\n"));
+    }
+
+    #[test]
+    fn a_weave_shows_each_run_whole_or_the_later_side_s_over_it() {
+        let base = "one\ntwo\nthree\nfour\nfive\n";
+        // Runs that share no line are all there, also where they touch.
+        let (first, second) = ("ONE\ntwo\nthree\nfour\nfive\n", "one\nTWO\nthree\nfour\nfive!\n");
+        assert_eq!(weave(base, &[first, second], false), ("ONE\nTWO\nthree\nfour\nfive!\n".into(), vec![]));
+        // Of two that share one, the later side's shows, and the other's not in part.
+        let (first, second) = ("one\n2\n3\nfour\nFIVE\n", "one\ntwo\nTHREE\nfour\nfive\n");
+        assert_eq!(
+            weave(base, &[first, second], false),
+            ("one\ntwo\nTHREE\nfour\nFIVE\n".into(), vec![(0, 1)])
+        );
+        // As rows, each stands by itself.
+        assert_eq!(weave(base, &[first, second], true), ("one\n2\nTHREE\nfour\nFIVE\n".into(), vec![(0, 1)]));
+        // Lines put in at one place: all of them, the earlier side's first, the same once.
+        let (first, second) = ("one\nx\ntwo\nthree\nfour\nfive\n", "one\ny\ntwo\nthree\nfour\nfive\n");
+        let both = "one\nx\ny\ntwo\nthree\nfour\nfive\n";
+        assert_eq!(weave(base, &[first, second, first], false), (both.into(), vec![]));
+        assert_eq!(weave(base, &[], false), (base.into(), vec![]));
+        assert_eq!(weave("a\n", &["a\nb", "a\nc"], false).0, "a\nb\nc", "a last line left open");
     }
 }

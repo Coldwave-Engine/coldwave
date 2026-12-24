@@ -241,3 +241,29 @@ fn a_kind_with_places_stands_where_its_file_says_and_moves_no_seeded_place() {
     let line = refused("kinds = [{ model = \"a.glb\", places = \"hills.ground.toml\" }]\n");
     assert!(line.starts_with("its places, hills.ground.toml: line "), "{line}");
 }
+
+#[test]
+fn a_kind_s_impostor_is_a_part_of_the_picture_or_none_and_a_table_that_says_none_is_the_bytes_it_was() {
+    let cooked = |more: &str| {
+        let file = format!("cell = 16\nkinds = [{{ model = \"pine.gltf\", places = \"p.places\"{more} }}]\n");
+        cook(file.as_bytes(), &|_| Ok(b"0 0 0\n4 0 2\n".to_vec()))
+    };
+    for size in ["-0.05", "1.01", "2", "nan", "inf", "-inf", "true", "\"0.05\""] {
+        let wrong = cooked(&format!(", impostor = {size}")).unwrap_err();
+        assert!(wrong.contains("`impostor`"), "{size}: {wrong}");
+    }
+    let plain = cooked("").unwrap();
+    for (said, size) in [("0", 0.0), ("0.05", 0.05)] {
+        let bytes = cooked(&format!(", impostor = {said}")).unwrap();
+        let scatter = Scatter::from_bytes(&bytes).unwrap();
+        assert!(bytes.starts_with(&plain) && scatter.to_bytes() == bytes);
+        assert_eq!(scatter.kinds[0].impostor, Some(size));
+    }
+    assert_eq!(Scatter::from_bytes(&plain).unwrap().kinds[0].impostor, None);
+    assert_eq!(
+        files(b"cell = 16\nkinds = [{ model = \"pine.gltf\", places = \"p.places\" }]\n", &|_| Err(
+            String::new()
+        )),
+        Ok(vec!["p.places".to_owned()])
+    );
+}

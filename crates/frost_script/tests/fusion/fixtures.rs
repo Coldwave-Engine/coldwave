@@ -217,6 +217,7 @@ fn each_planned_module_stays_under_500_lines() {
         "emit/wide/arrays.rs",
         "emit/wide/counted.rs",
         "emit/wide/names.rs",
+        "emit/wide/turns.rs",
         "emit/wide/write.rs",
         "emit/wide/looked.rs",
         "emit/wide/aligned.rs",

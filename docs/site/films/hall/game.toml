@@ -1,0 +1,62 @@
+# The drowned hall: the site's second film of a place (docs/site/films.toml, `hall`). An old
+# stone hall, half fallen, stands in still water; the morning sun comes in at its great door;
+# and under that door it opens onto a calm sea in mist. make.py writes the
+# models, NOTES.md says whose photographs they wear.
+#
+#   python3 make.py
+#   frost film game.toml --cameras cameras.toml --out out --size 1920x1080 --fps 60
+
+title = "The drowned hall"
+space = "3d"
+scene = "scene.toml"
+scripts = ["director.luau"]
+seed = 5
+models = ["plane"]
+
+[window]
+size = [1920, 1080]
+background = 0x000000
+
+[render.sky]
+size = 1024
+
+[render.materials]
+stone = { fragment = "stone.wgsl", light = "moss.wgsl" }
+scan = { fragment = "scan.wgsl", light = "moss.wgsl" }
+air = { fragment = "air.wgsl" }
+sea = { fragment = "sea.wgsl", light = "sealight.wgsl" }
+coat = { fragment = "coat.wgsl", light = "hairlight.wgsl" }
+leaf = { vertex = "sway.wgsl", fragment = "leaf.wgsl", light = "leaflight.wgsl" }
+
+[lods]
+sizes = [0.30, 0.0001]
+band = 0.12
+
+# Half-float targets: what is bright blooms, at three widths. Then the grade, the curve, and
+# a grain finer than a level against bands. The light bounced round the hall is baked, from
+# plain shapes that stand behind the stones (art/plain.glb).
+[render]
+taa = {}
+ssr = {}
+samplers = true
+ao = { radius = 0.6, strength = 1.0 }
+baked = { spacing = 0.8, rays = 256, bounces = 3, from = [-5.2, -0.3, -20.2], to = [5.2, 10.4, 2.6], visibility = true, moving = ["left", "right", "over", "end", "fallen", "growth", "rocks", "stag", "beyond", "water", "air"], reflections = [{ at = [0, 2.6, -14.5], from = [-4.7, -1.4, -17.6], to = [4.7, 9.8, -9.6] }, { at = [0, 2.6, -5.5], from = [-4.7, -1.4, -17.6], to = [4.7, 9.8, 2.4] }, { at = [44, -0.7, -62], from = [-46, -1, -64], to = [46, 1, -18.6] }] }
+effects = { grade = { file = "grade.wgsl" }, grain = { file = "grain.wgsl" } }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow4 = { format = "rgba16f", size = "frame/4" }, soft4 = { format = "rgba16f", size = "frame/4" }, glow8 = { format = "rgba16f", size = "frame/8" }, soft8 = { format = "rgba16f", size = "frame/8" }, glow16 = { format = "rgba16f", size = "frame/16" }, soft16 = { format = "rgba16f", size = "frame/16" }, lit4 = { format = "rgba16f" }, lit8 = { format = "rgba16f" }, lit16 = { format = "rgba16f" }, graded = { format = "rgba16f" }, shown = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow4", threshold = 0.8 },
+    { name = "soften4", effect = "blur", read = ["glow4"], into = "soft4" },
+    { name = "down8", effect = "resample", read = ["soft4"], into = "glow8" },
+    { name = "soften8", effect = "blur", read = ["glow8"], into = "soft8" },
+    { name = "down16", effect = "resample", read = ["soft8"], into = "glow16" },
+    { name = "soften16", effect = "blur", read = ["glow16"], into = "soft16" },
+    { name = "bloom4", effect = "add", read = ["radiance", "soft4"], into = "lit4", strength = 0.16 },
+    { name = "bloom8", effect = "add", read = ["lit4", "soft8"], into = "lit8", strength = 0.16 },
+    { name = "bloom16", effect = "add", read = ["lit8", "soft16"], into = "lit16", strength = 0.18 },
+    { name = "grade", effect = "grade", read = ["lit16"], into = "graded" },
+    { name = "present", effect = "aces", read = ["graded"], into = "shown", strength = 1.0 },
+    { name = "grain", effect = "grain", read = ["shown"], threshold = 0.45, strength = 1.0 },
+    { name = "ui", draw = "layers" },
+]

@@ -384,12 +384,12 @@ impl frost_core::Saves for Kept {
 /// A level as a data file is read: `waves` a list of tables, `name` text.
 fn level() -> Data {
     use frost_core::DataKey;
-    let wave = |count: f64| Data::Table(vec![(DataKey::Text("count".to_owned()), Data::Number(count))]);
-    Data::Table(vec![
-        (DataKey::Text("name".to_owned()), Data::Text("one".to_owned())),
+    let wave = |count: f64| Data::table(vec![(DataKey::Text("count".into()), Data::Number(count))]);
+    Data::table(vec![
+        (DataKey::Text("name".into()), Data::Text("one".to_owned())),
         (
-            DataKey::Text("waves".to_owned()),
-            Data::Table(vec![(DataKey::Number(1.0), wave(3.0)), (DataKey::Number(2.0), wave(5.5))]),
+            DataKey::Text("waves".into()),
+            Data::table(vec![(DataKey::Number(1.0), wave(3.0)), (DataKey::Number(2.0), wave(5.5))]),
         ),
     ])
 }
@@ -524,9 +524,9 @@ public static class Menu
         Net.Cancel();
         NetState now = Net.State();
         string seen = now.Phase + " " + now.Player + " " + now.Joined + "/" + now.Players + " " + now.Address
-            + " " + now.Words + " " + now.RefusedCode + " " + now.Refused + " " + Net.Player();
+            + " " + now.Words + " " + now.RefusedCode + " " + now.Refused + " " + Net.Player() + " " + now.Room + " " + now.Invited + " " + Net.Window();
         World.Print(seen);
-        asked.Seen = seen == "joining -1 0/2 127.0.0.1:7170 waiting for the host E0541 other files. -1";
+        asked.Seen = seen == "joining -1 0/2 127.0.0.1:7170 waiting for the host E0541 other files. -1 K7MX2Q 2QXM7K 12";
     }
 }
 "#;
@@ -539,9 +539,12 @@ public static class Menu
         player: None,
         players: 2,
         joined: 0,
+        window: 12,
         address: Some("127.0.0.1:7170".into()),
         words: Some("waiting for the host".into()),
         refused: Some(("E0541".into(), "other files.".into())),
+        room: Some("K7MX2Q".into()),
+        invited: Some("2QXM7K".into()),
     });
     host.step(&mut world, 0.5).unwrap();
     assert_eq!(

@@ -83,7 +83,9 @@ fn every_error_of_a_compile_is_said_at_its_own_file_and_line_the_same_every_run(
     }
     // Where one error is all that can be said (a run that stops), the others follow it.
     let output = frost(&["run", "--headless", "--steps", "1", game.to_str().unwrap()]);
-    let errors = text(&output.stderr);
+    // Another test's `go.cs` may be compiling in this cache, and `frost` says it waits first.
+    let waits = |line: &&str| line.starts_with("frost: waiting for another `frost` that compiles `go.cs`");
+    let errors: String = text(&output.stderr).split_inclusive('\n').skip_while(waits).collect();
     assert_eq!(output.status.code(), Some(2), "{errors}");
     assert!(
         errors.starts_with("frost run: E0309 go.cs line 13: the script did not compile: CS0117: "),

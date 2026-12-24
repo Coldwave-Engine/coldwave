@@ -43,6 +43,9 @@ pub struct SkyData {
     pub haze_start: f32,
     /// Live weather and celestial parameters, shared verbatim with the shader.
     pub weather: [[f32; 4]; 8],
+    /// How far the low clouds have closed over the whole sky (`Sky.cloud_coverage` from 1
+    /// to 2), 0 to 1: this much of the sun's, the moon's and the stars' own light is gone.
+    pub closed: f32,
     /// Previous environment SH, blended during a deterministic transition.
     pub previous_sh: [[f32; 3]; 9],
     /// Blend from the previous environment, indexed by simulation step.
@@ -68,6 +71,7 @@ impl Default for SkyData {
             distance: 100_000.0,
             haze_start: 0.0,
             weather: [[0.0; 4]; 8],
+            closed: 0.0,
             previous_sh: [[0.0; 3]; 9],
             blend: 1.0,
             picture: 0,

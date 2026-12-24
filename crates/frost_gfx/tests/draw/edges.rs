@@ -33,6 +33,7 @@ fn draw(gfx: &mut Gfx, raster: Raster, double: bool, back: bool, mirror: bool, m
         outline: frost_gfx::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     }];
     let view =
         View3 { clip: [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.], ..View3::default() };
@@ -114,6 +115,7 @@ fn each_texture_slot_uses_its_sampler_and_legacy_sampling_stays_repeat() {
             outline: frost_gfx::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         }];
         let view = View3 {
             clip: [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.],

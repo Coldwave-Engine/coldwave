@@ -404,8 +404,8 @@ fn raw(hash: &mut u64, value: &Data) {
     match value {
         Data::Bool(value) => fnv(hash, &[1, u8::from(*value)]),
         Data::Number(number) => fnv(hash, &[&[2], &number.to_bits().to_le_bytes()[..]].concat()),
-        Data::Text(text) => key(hash, &DataKey::Text(text.clone())),
-        Data::Numbers(_) => key(hash, &DataKey::Text(value.text().unwrap_or_default().into_owned())),
+        Data::Text(text) => key(hash, &DataKey::Text(text.as_str().into())),
+        Data::Numbers(_) => key(hash, &DataKey::Text(value.text().unwrap_or_default().as_ref().into())),
         Data::Table(entries) => {
             fnv(hash, &[4]);
             fnv(hash, &(entries.len() as u64).to_le_bytes());
@@ -455,11 +455,8 @@ fn handles(name: &str, numbers: usize) -> Vec<usize> {
         return vec![0];
     }
     #[cfg(feature = "ui")]
-    {
-        let (kept, places) = frost_ui::kept_things(numbers);
-        if name == kept {
-            return places;
-        }
+    if let Some(places) = frost_ui::kept_things(name, numbers) {
+        return places;
     }
     let _ = numbers;
     Vec::new()
@@ -585,7 +582,7 @@ pub fn same_paired(one: &Session, other: &Session, only: Option<&str>, without: 
                             return false;
                         }
                         path.push(match ka {
-                            DataKey::Text(text) => text.clone(),
+                            DataKey::Text(text) => text.to_string(),
                             DataKey::Number(number) => number.to_string(),
                         });
                         let same = same(va, vb, path, number, key);
@@ -602,10 +599,10 @@ pub fn same_paired(one: &Session, other: &Session, only: Option<&str>, without: 
             let part = match state {
                 Data::Table(entries) => {
                     let text = |key: &DataKey| match key {
-                        DataKey::Text(key) => key.clone(),
+                        DataKey::Text(key) => key.to_string(),
                         DataKey::Number(key) => key.to_string(),
                     };
-                    let kept: Vec<(DataKey, Data)> = entries
+                    let kept: frost_core::Entries = entries
                         .iter()
                         .filter(|(one, _)| kept(only, without, script, &text(one)))
                         .cloned()
@@ -630,7 +627,7 @@ pub fn same_paired(one: &Session, other: &Session, only: Option<&str>, without: 
         for (script, path) in only.iter().flatten().filter_map(deeper) {
             let value =
                 world.states().find(|(one, _)| *one == script).and_then(|(_, data)| at_path(data, path));
-            let kept = value.map(|value| (DataKey::Text(path.to_owned()), value.clone()));
+            let kept = value.map(|value| (DataKey::Text(path.into()), value.clone()));
             found.push((script.to_owned(), Data::Table(kept.into_iter().collect())));
         }
         found

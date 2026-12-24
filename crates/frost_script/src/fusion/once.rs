@@ -25,40 +25,32 @@
 use crate::fusion::fold::{self, Rewrite};
 use crate::fusion::tree::{Expr, Function, Module, Stmt, Type};
 
+/// The static field a place is in, however deep, if it is in one.
+fn held(of: &Expr) -> Option<&str> {
+    let mut base = of;
+    while let Expr::Field(inner, _) | Expr::Index(inner, _) | Expr::NotNull(inner) = base {
+        base = inner;
+    }
+    match base {
+        Expr::Static(name) => Some(name),
+        _ => None,
+    }
+}
+
 /// Whether anything in these trees may write the static field `name`, or is a call that
 /// may.
-struct Writes<'n> {
-    name: &'n str,
-    found: bool,
-}
-
-impl Rewrite for Writes<'_> {
-    fn after(&mut self, expr: Expr) -> Expr {
-        let static_ref = |of: &Expr| {
-            let mut base = of;
-            while let Expr::Field(inner, _) | Expr::Index(inner, _) | Expr::NotNull(inner) = base {
-                base = inner;
-            }
-            matches!(base, Expr::Static(name) if name == self.name)
-        };
-        self.found |= match &expr {
+fn writes(name: &str, stmts: &[Stmt], exprs: &[&Expr]) -> bool {
+    let mut found = false;
+    let mut look = |expr: &Expr| {
+        found |= match expr {
             Expr::Call(..) | Expr::Addr(_) | Expr::As(..) | Expr::Area(_) => true,
-            Expr::Ref(of) => static_ref(of),
+            Expr::Ref(of) => held(of) == Some(name),
             _ => false,
         };
-        expr
-    }
-}
-
-fn writes(name: &str, stmts: &[Stmt], exprs: &[&Expr]) -> bool {
-    let mut found = Writes { name, found: false };
-    fold::block(&mut found, stmts);
-    for expr in exprs {
-        fold::expr(&mut found, expr);
-    }
-    found.found
-        || stmts.iter().any(|stmt| sets(stmt, name))
-        || exprs.iter().any(|expr| inner_sets(expr, name))
+    };
+    fold::each(stmts, &mut look);
+    exprs.iter().for_each(|expr| fold::within(expr, &mut look));
+    found || stmts.iter().any(|stmt| sets(stmt, name)) || exprs.iter().any(|expr| inner_sets(expr, name))
 }
 
 /// Whether a statement, or one inside it, is `name = ...` of the static field.
@@ -82,18 +74,13 @@ fn sets(stmt: &Stmt, name: &str) -> bool {
 
 /// Whether an expression holds statements (a folded method) that set the field.
 fn inner_sets(expr: &Expr, name: &str) -> bool {
-    struct Found<'n>(&'n str, bool);
-    impl Rewrite for Found<'_> {
-        fn after(&mut self, expr: Expr) -> Expr {
-            if let Expr::Block(body, ..) | Expr::Body(body, _) = &expr {
-                self.1 |= body.iter().any(|stmt| sets(stmt, self.0));
-            }
-            expr
+    let mut found = false;
+    fold::within(expr, &mut |expr| {
+        if let Expr::Block(body, ..) | Expr::Body(body, _) = expr {
+            found |= body.iter().any(|stmt| sets(stmt, name));
         }
-    }
-    let mut found = Found(name, false);
-    fold::expr(&mut found, expr);
-    found.1
+    });
+    found
 }
 
 /// Every read of the static field `from` written as the local `to`.
@@ -111,25 +98,19 @@ impl Rewrite for Renamed<'_> {
     }
 }
 
-/// The static fields `expr` and `body` read.
+/// The static fields these trees read, each once, in the order they are read.
 fn read(stmts: &[Stmt], exprs: &[&Expr]) -> Vec<String> {
-    struct Read(Vec<String>);
-    impl Rewrite for Read {
-        fn after(&mut self, expr: Expr) -> Expr {
-            if let Expr::Static(name) = &expr {
-                if !self.0.contains(name) {
-                    self.0.push(name.clone());
-                }
+    let mut read: Vec<String> = Vec::new();
+    let mut look = |expr: &Expr| {
+        if let Expr::Static(name) = expr {
+            if !read.contains(name) {
+                read.push(name.clone());
             }
-            expr
         }
-    }
-    let mut read = Read(Vec::new());
-    fold::block(&mut read, stmts);
-    for expr in exprs {
-        fold::expr(&mut read, expr);
-    }
-    read.0
+    };
+    fold::each(stmts, &mut look);
+    exprs.iter().for_each(|expr| fold::within(expr, &mut look));
+    read
 }
 
 struct Hoisting<'m> {
@@ -194,24 +175,13 @@ impl Hoisting<'_> {
 
 /// The static fields a `ref` is taken to in a method.
 fn reffed(function: &Function) -> Vec<String> {
-    struct Reffed(Vec<String>);
-    impl Rewrite for Reffed {
-        fn after(&mut self, expr: Expr) -> Expr {
-            if let Expr::Ref(of) = &expr {
-                let mut base = &**of;
-                while let Expr::Field(inner, _) | Expr::Index(inner, _) | Expr::NotNull(inner) = base {
-                    base = inner;
-                }
-                if let Expr::Static(name) = base {
-                    self.0.push(name.clone());
-                }
-            }
-            expr
+    let mut found = Vec::new();
+    fold::each(&function.body, &mut |expr| {
+        if let Expr::Ref(of) = expr {
+            found.extend(held(of).map(str::to_owned));
         }
-    }
-    let mut found = Reffed(Vec::new());
-    fold::block(&mut found, &function.body);
-    found.0
+    });
+    found
 }
 
 /// Every counted loop of the module that reads an array or a list a static field holds,

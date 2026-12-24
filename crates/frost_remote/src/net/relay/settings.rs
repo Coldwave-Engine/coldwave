@@ -36,6 +36,10 @@ pub(crate) enum Log {
 #[derive(Clone)]
 pub(crate) struct Settings {
     pub(crate) listen: SocketAddr,
+    /// Where browsers come in, by WebSocket behind the host's `https` (`web.rs`), if they do.
+    pub(crate) web: Option<SocketAddr>,
+    /// The header the host's proxy names a browser's address in; none is believed without.
+    pub(crate) web_header: Option<String>,
     pub(crate) key: RelayKey,
     /// The key before, while games still pin its public half (section 6).
     pub(crate) key_old: Option<RelayKey>,
@@ -56,8 +60,10 @@ pub(crate) struct Settings {
 }
 
 /// The names, in the order `--print-config` prints them, and their defaults.
-const NAMES: [(&str, &str); 10] = [
+const NAMES: [(&str, &str); 12] = [
     ("LISTEN", "0.0.0.0:7777"),
+    ("WEB", ""),
+    ("WEB_HEADER", ""),
     ("KEY_FILE", ""),
     ("KEY_OLD_FILE", ""),
     ("TOKENS", "required"),
@@ -202,12 +208,23 @@ impl Settings {
             "open" => false,
             other => return Err(bad(format!("FROST_RELAY_TOKENS is `{other}`: `required` or `open`."))),
         };
-        let listen: SocketAddr = get("LISTEN").parse().map_err(|_| {
-            bad(format!(
-                "FROST_RELAY_LISTEN is `{}`: an address and port is wanted, as 0.0.0.0:7777.",
-                get("LISTEN")
-            ))
-        })?;
+        let address = |name: &str, like: &str| -> Result<SocketAddr, RemoteError> {
+            get(name).parse().map_err(|_| {
+                bad(format!(
+                    "FROST_RELAY_{name} is `{}`: an address and port is wanted, as {like}.",
+                    get(name)
+                ))
+            })
+        };
+        let listen = address("LISTEN", "0.0.0.0:7777")?;
+        let web = if get("WEB").is_empty() { None } else { Some(address("WEB", "0.0.0.0:8080")?) };
+        let web_header = Some(get("WEB_HEADER")).filter(|name| !name.is_empty());
+        if web_header.is_some() && web.is_none() {
+            return Err(bad(
+                "FROST_RELAY_WEB_HEADER names a proxy's header and FROST_RELAY_WEB is not set, so no browser comes in: set the address browsers come in at, as 0.0.0.0:8080."
+                    .to_owned(),
+            ));
+        }
         let games: Vec<String> = get("GAMES")
             .split(',')
             .map(|game| game.trim().to_owned())
@@ -247,6 +264,8 @@ impl Settings {
         }
         Ok(Self {
             listen,
+            web,
+            web_header,
             key,
             key_old,
             tokens,
@@ -350,6 +369,18 @@ mod tests {
             None,
         );
         assert!(open.is_ok(), "an open relay that names its games listens anywhere");
+    }
+
+    #[test]
+    fn the_door_for_browsers_is_shut_until_it_is_named() {
+        let private = key_at("web", GOOD, true);
+        let with = |more: &[(&str, &str)]| read(&[&[("KEY_FILE", private.as_str())], more].concat(), None);
+        assert_eq!(with(&[]).unwrap().web, None);
+        let open = with(&[("WEB", "0.0.0.0:8080"), ("WEB_HEADER", "X-Forwarded-For")]).unwrap();
+        assert_eq!(open.web, Some("0.0.0.0:8080".parse().unwrap()));
+        assert_eq!(open.web_header.as_deref(), Some("X-Forwarded-For"));
+        assert!(refused(with(&[("WEB", "8080")])).contains("as 0.0.0.0:8080"));
+        assert!(refused(with(&[("WEB_HEADER", "X-Real-IP")])).contains("FROST_RELAY_WEB is not set"));
     }
 
     #[test]

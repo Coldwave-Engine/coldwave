@@ -14,7 +14,7 @@ import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LISTS = ("PLAYERS", "THREADED_PLAYERS", "PHONE_PLAYERS", "KTX2_PLAYERS", "LIGHTER_PLAYERS", "CSHARP_WEB_PLAYERS",
+LISTS = ("PLAYERS", "THREADED_PLAYERS", "NET_PLAYERS", "PHONE_PLAYERS", "KTX2_PLAYERS", "LIGHTER_PLAYERS", "CSHARP_WEB_PLAYERS",
          "KTX2_CSHARP_WEB_PLAYERS")
 
 
@@ -36,7 +36,7 @@ def chosen(path, names, functions=(), given=None):
 
 phones = chosen(HERE / "release_phones.py", {"IOS_SIM", "IOS", "ANDROID", "PHONE"}, {"players"})
 release = chosen(HERE / "release", {"WEB_TARGET", "PARTS", "PARTS3D", "PLAYERS", "LITE", "LUAU", "LUAU3D", "LIGHTER_PLAYERS",
-                                    "THREADED_PLAYERS", "KTX2", "KTX2_PLAYERS", "PHONE_PLAYERS", "NO_LUAU",
+                                    "THREADED_PLAYERS", "NET_PLAYERS", "KTX2", "KTX2_PLAYERS", "PHONE_PLAYERS", "NO_LUAU", "OF_LUAU",
                                     "CSHARP_WEB_PLAYERS", "KTX2_CSHARP_WEB_PLAYERS"},
                  {"csharp_web"}, given={"release_phones": types.SimpleNamespace(players=phones["players"])})
 for listed in LISTS:

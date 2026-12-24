@@ -21,7 +21,7 @@ pub(crate) fn parts(world: &World) -> Vec<(String, u64)> {
             Data::Table(entries) => entries
                 .iter()
                 .map(|(key, _)| match key {
-                    DataKey::Text(key) => key.clone(),
+                    DataKey::Text(key) => key.to_string(),
                     DataKey::Number(key) => key.to_string(),
                 })
                 .collect(),

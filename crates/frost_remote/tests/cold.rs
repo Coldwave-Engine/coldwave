@@ -108,5 +108,34 @@ fn a_load_says_what_it_cooked_and_why() {
         }
         Err(error) => println!("SKIPPED the drawn half: {error}"),
     }
+    a_blob_let_go_of_while_a_game_plays_is_cooked_again(&folder);
     fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A view ring reads a model's picture from the cache a level at a time, long after the load:
+/// with every blob taken away in between, the finer level is the same picture, and the blob
+/// is there again.
+fn a_blob_let_go_of_while_a_game_plays_is_cooked_again(folder: &Path) {
+    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/finer/game.toml");
+    let blobs = || {
+        let folders = fs::read_dir(folder).unwrap().map(|entry| entry.unwrap());
+        let folders = folders.filter(|entry| entry.file_name().len() == 2).map(|entry| entry.path());
+        folders.flat_map(|folder| fs::read_dir(folder).unwrap()).map(|entry| entry.unwrap().path())
+    };
+    // The far end first, where the near boards are seen coarse; then the near one.
+    let near = |let_go: bool| {
+        let mut session = Session::load(&game).unwrap();
+        session.seek(150).unwrap();
+        let far = session.capture().ok()?.png;
+        if let_go {
+            blobs().for_each(|blob| fs::remove_file(blob).unwrap());
+        }
+        session.seek(33).unwrap();
+        let near = session.capture().unwrap().png;
+        assert_ne!(far, near);
+        Some(near)
+    };
+    let Some(whole) = near(false) else { return println!("SKIPPED: no graphics adapter") };
+    assert!(near(true).unwrap() == whole, "another picture");
+    assert!(blobs().count() > 0, "what it read again is kept again");
 }

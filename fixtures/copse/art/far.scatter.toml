@@ -1,0 +1,8 @@
+# The copse with far places: its pines with an `impostor`, so a pine under 0.12 of the
+# picture's height is a square with the cook's pictures of its model and casts from a card.
+ground = "land.ground.toml"
+seed = 7
+cell = 32
+kinds = [
+    { model = "pine.gltf", density = 0.25, scale = [0.8, 1.4], sink = 0.03, tilt = 0.15, material = "tree", impostor = 0.12 },
+]

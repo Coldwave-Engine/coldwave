@@ -46,7 +46,7 @@ what it means:
 A file whose top-level `scene` key is not a table is a project. Any other file is a
 bare scene: it is loaded with no scripts, no input actions and no components of its own.
 
-Every game has parts of the engine's own besides those above: what a thing is under, what turns at a steady rate, and in a 3D game what follows another (a third-person camera), and how its model is posed.
+Every game has parts of the engine's own besides those above: what a thing is under, which player it is shown to, what turns at a steady rate, and in a 3D game what follows another (a third-person camera), and how its model is posed.
 
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |

@@ -36,8 +36,13 @@ fn places(number: f64) -> f64 {
 
 /// `drawn`'s `light`, `color` and `unread` for the point `met`, or None in a 2D game.
 pub(crate) fn light(session: &mut Session, met: &Met) -> Result<Option<Value>, RemoteError> {
+    // Where the light is kept live, the picture's own: what the card traced, not the bake.
+    let traced = session.live_light()?;
     let game = &mut session.game;
-    let Some(view) = game.painter.frame_view(&game.world) else { return Ok(None) };
+    let Some(mut view) = game.painter.frame_view(&game.world) else { return Ok(None) };
+    if traced.is_some() {
+        view.baked = traced;
+    }
     let Some(instance) = game.painter.drawn_instance(met.entity, met.part) else { return Ok(None) };
     let Some((data, look)) = game.painter.drawn_part(&met.drawn, met.part) else { return Ok(None) };
     let world = &game.world;
@@ -295,6 +300,40 @@ pub(crate) fn light(session: &mut Session, met: &Met) -> Result<Option<Value>, R
         let why = format!("exponential-squared fog, density {}: {} fog colour", fog[3], places(hazed));
         light.push(json!({"name": entity.map(name_of), "kind": "fog", "share": places(hazed), "why": why}));
     }
+    // The light lamps give the fog before the point is over all of that, each lamp's its own.
+    let fogged = lit::fog_lights(&view, point.at);
+    let given: f64 = fogged.iter().map(|lit| brightness(lit.light)).sum();
+    if given > 0.0 {
+        let whole = brightness(lit::fogged_light(&view, &terms, point.at)) + given;
+        // What the rows above say in all: less than 1 where the point itself is unlit.
+        let said: f64 = light.iter().filter_map(|entry| entry["share"].as_f64()).sum();
+        for entry in &mut light {
+            let share = entry["share"].as_f64().unwrap_or(0.0) / said.max(f64::MIN_POSITIVE);
+            entry["share"] = json!(places(share * (whole - given) / whole));
+        }
+        // Lamps that each give less than a share shows are one row, with what they give in all.
+        let (seen, faint): (Vec<&lit::FogLit>, Vec<&lit::FogLit>) =
+            fogged.iter().partition(|lit| places(brightness(lit.light) / whole) > 0.0);
+        light.extend(seen.iter().map(|lit| {
+            let (slot, lamp) = match lit.lamp.checked_sub(frost_gfx::LIGHTS) {
+                None => (view.given_by[lit.lamp], view.lights[lit.lamp]),
+                Some(past) => view.more[past],
+            };
+            let why = format!(
+                "the fog before this point, which it lights by its `fog` of {}: most of it {} from the eye",
+                lamp.fog,
+                places(f64::from(lit.away))
+            );
+            json!({"name": world.entity_at(slot).map(name_of), "kind": "fog_light",
+                "share": places(brightness(lit.light) / whole), "why": why})
+        }));
+        if !faint.is_empty() {
+            let share = places(faint.iter().map(|lit| brightness(lit.light)).sum::<f64>() / whole);
+            let why =
+                format!("the fog before this point, lit by {} more, each less than 0.0005", faint.len());
+            light.push(json!({"name": null, "kind": "fog_light", "share": share, "why": why}));
+        }
+    }
     let color = lit::covered_pixel(&view, &terms, point.at, cover);
     let mut answer = json!({"light": light, "lights_left_out": left_out, "color": color, "unread": unread});
     if cover < 1.0 {
@@ -408,12 +447,16 @@ fn sources(
     };
     match sky {
         Some(sky) => {
-            out.push((
-                Some(sky),
-                "sun",
-                terms.sun,
-                format!("the sky's sun: {}; cloud shadow transmits {}", sun_words(), terms.cloud_shadow),
-            ));
+            // Over a coverage of 1 the clouds close over the sun itself.
+            let left = 1.0 - view.atmosphere.as_ref().map_or(0.0, |data| data.closed);
+            let mut why = format!("{}; cloud shadow transmits {}", sun_words(), terms.cloud_shadow);
+            if left <= 0.0 {
+                why =
+                    "the clouds are closed over it (`cloud_coverage` 2): the light is the sky's alone".into();
+            } else if left < 1.0 {
+                why += &format!("; the closing clouds leave {} of it", places(f64::from(left)));
+            }
+            out.push((Some(sky), "sun", terms.sun, format!("the sky's sun: {why}")));
             for sun in suns {
                 out.push((Some(sun), "sun", [0.0; 3], "a Sky's sun shines in its place".to_owned()));
             }

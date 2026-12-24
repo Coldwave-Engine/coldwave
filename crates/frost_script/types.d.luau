@@ -124,6 +124,8 @@ declare input: {
     capture: (player: number, on: boolean?) -> (),
     --- Whether the device holds the player's pointer captured, as recorded.
     captured: (player: number) -> boolean,
+    --- Whether a person plays the player: false for an online seat nobody has.
+    person: (player: number) -> boolean,
 }
 --- A scene-owned loop identity; keep it in state for restores.
 export type SoundLoop = {
@@ -135,11 +137,12 @@ export type SoundLoop = {
 --- Sounds, by the names of the project's sound files.
 declare sound: {
     --- A scene-owned loop; keep the handle in state. Updates do not restart it.
-    loop: (name: string, options: { volume: number?, pitch: number?, pan: number?, at: Entity?, times: number?, cutoff: number? }?) -> SoundLoop,
+    loop: (name: string, options: { volume: number?, pitch: number?, pan: number?, at: Entity?, times: number?, cutoff: number?, player: number? }?) -> SoundLoop,
     --- Plays a sound once. The table and its keys are optional. `vary = 0.1` draws the
     --- pitch within a tenth of `pitch`, from `math.random`'s source. `at = entity` or `x`
-    --- puts it left or right, by that world x against the camera when asked.
-    play: (name: string, options: { volume: number?, pitch: number?, vary: number?, at: Entity?, x: number? }?) -> (),
+    --- puts it left or right, by that world x against the camera when asked. `player = 1`
+    --- is heard by that player alone.
+    play: (name: string, options: { volume: number?, pitch: number?, vary: number?, at: Entity?, x: number?, near: number?, far: number?, player: number? }?) -> (),
     --- Sets the gain of everything that is heard, 0 to 1.
     volume: (level: number) -> (),
     --- Sets the gain of one-shots and loops, 0 to 1; music has its own gain.
@@ -153,26 +156,40 @@ declare haptic: {
     --- Asks for one buzz of a kind. In an app the phone says how strong and how long it is,
     --- and nothing is felt where the player turned haptics off there; on a page it is a
     --- short vibration. Of several in one step the strongest is felt, the last of these.
-    play: (kind: "light" | "medium" | "heavy" | "success" | "warning" | "error") -> (),
+    --- `player = 1` is felt by that player alone.
+    play: (kind: "light" | "medium" | "heavy" | "success" | "warning" | "error", options: { player: number? }?) -> (),
     --- Whether the game's haptics are on, as a game starts. Given true or false, turns
     --- them on or off first: while they are off, `play` asks for nothing.
     on: (on: boolean?) -> boolean,
 }
 --- The network, as a game's own menu sees it before the game plays with others. Once it
---- does, every call here is refused (E0544): each peer would be told something else.
+--- does, every call here but `window` is refused (E0544): each peer would be told something else.
 declare net: {
-    --- Asks to host a game, on `address` (IP:PORT), the project's `[net] address` or a
-    --- free port. Done after the step; `state()` says how it went.
+    --- Asks to host a game: in a new room of the project's `[net] relay`, or on `address`
+    --- (IP:PORT), the project's `[net] address` or a free port. Done after the step;
+    --- `state()` says how it went.
     host: (address: string?) -> (),
-    --- Asks to join the host at `address`, or at the project's `[net] address`.
+    --- Asks to join the room of this code (`"K7MX2Q"`) or the host at IP:PORT. With none:
+    --- any room of this game with a free seat, a new one when there is none, or the
+    --- project's `[net] address`.
     join: (address: string?) -> (),
     --- Stops hosting or joining.
     cancel: () -> (),
     --- Where this machine stands: `phase` is "off", "alone", "hosting", "joining" or
-    --- "playing"; `words` what the window's title says; `refused` the last refusal.
-    state: () -> { phase: string, player: number?, players: number, joined: number, address: string?, words: string?, refused: { code: string, words: string }? },
+    --- "playing"; `words` what the window's title says; `room` the code others join by;
+    --- `invited` the room whose link opened the game; `refused` the last refusal.
+    state: () -> { phase: string, player: number?, players: number, joined: number, address: string?, words: string?, room: string?, invited: string?, refused: { code: string, words: string }? },
     --- The player this machine plays, counted from 0, once known.
     player: () -> number?,
+    --- `[net] window`: after this many steps nothing is taken back. While playing too.
+    window: () -> number,
+}
+--- The web page the game runs in. What it says to the game is read with `events("page")`.
+declare page: {
+    --- Tells the page a name and a plain value, once, when the step is certain: its script
+    --- hears it with `frost.on(name, ...)`. `player = 1`: that player's page alone. Nothing
+    --- without a page and in a replay.
+    say: (name: string, said: any?, options: { player: number? }?) -> (),
 }
 --- The one music track.
 declare music: {

@@ -52,7 +52,7 @@ case "$2 $3" in
 esac"#
     );
     let identity =
-        crate::web_socket::sha1(b"cert").iter().map(|byte| format!("{byte:02X}")).collect::<String>();
+        frost_remote::web_socket::sha1(b"cert").iter().map(|byte| format!("{byte:02X}")).collect::<String>();
     let security = format!(
         r#"{AFTER}
 case "$1" in

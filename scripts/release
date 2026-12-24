@@ -129,10 +129,11 @@ WEB_TARGET = "wasm32-unknown-emscripten"
 # screens compiled from TSX; `pixel`, `order` and `masks` draw pixel-perfect 2D, order in a
 # layer and a mask's cut; `terrain` a map's tiles by the cells round them (`[terrains]`);
 # `aseprite` an Aseprite file's name taken as an atlas's;
+# `jpeg` a JPEG picture's reader (43 KB of a web player with gzip);
 # `lights2d` 2D lights, `shadows2d` their shadows, `normals2d` their normal maps; `specks` an emitter's specks;
-# `baked` a 3D game's baked light (`[render] baked`); `mirror` a 3D game's flat mirror (`[render] mirror`); `adapt` quality that steps through a game's tiers (`[tiers] adapt`); `timings` a window's frame times, for a build exported with `--timings`. `frost_cli`'s export/features_tests.rs holds this list to every
+# `baked` a 3D game's baked light (`[render] baked`); `mirror` a 3D game's flat mirror (`[render] mirror`); `fur` a 3D game's `Fur`; `adapt` quality that steps through a game's tiers (`[tiers] adapt`); `timings` a window's frame times, for a build exported with `--timings`; `page` a game that talks with its web page. `frost_cli`'s export/features_tests.rs holds this list to every
 # feature of `frost_player`, so a part added there and not here fails a test, not a maker.
-PARTS = "render,3d,script,physics,ogg,anim,ui,screens,fonts,pixel,order,masks,terrain,aseprite,lights2d,shadows2d,normals2d,specks,baked,mirror,adapt,reader,timings"
+PARTS = "render,3d,script,physics,ogg,anim,ui,screens,fonts,pixel,order,masks,terrain,aseprite,jpeg,lights2d,shadows2d,normals2d,specks,baked,mirror,fur,adapt,reader,timings,page"
 # A 3D game with a [physics] table asks for 3D physics (Jolt) in place of 2D, so each player
 # comes twice: with 2D physics, which every other game takes, and with 3D (NAME3d, which
 # `frost export` takes for such a game). One player with both would make every 2D game's
@@ -142,13 +143,14 @@ PARTS = "render,3d,script,physics,ogg,anim,ui,screens,fonts,pixel,order,masks,te
 # with 3D physics, which it needs: a 3D game with a [navigation] table takes these.
 PARTS3D = PARTS.replace("physics", "physics3d,nav3d")
 # A desktop player with every part also plays over a network (`net`, for a game with a [net]
-# table), as a phone's does; a browser has no UDP, and the lighter players leave it out.
+# table; `relayed` through the relay it names), as a phone's does. A browser plays through
+# a relay alone, and gets players of its own for that (NET_PLAYERS).
 PLAYERS = [
     # name, backend and sound first, the target when it is not this system
-    ("desktop", f"wgpu,audio,net,pads,{PARTS}", None),
+    ("desktop", f"wgpu,audio,net,relayed,pads,{PARTS}", None),
     ("gpu", f"webgpu,webaudio,fusion,{PARTS}", WEB_TARGET),
     ("gl", f"wgpu,webaudio,fusion,{PARTS}", WEB_TARGET),
-    ("desktop3d", f"wgpu,audio,net,pads,{PARTS3D}", None),
+    ("desktop3d", f"wgpu,audio,net,relayed,pads,{PARTS3D}", None),
     ("gpu3d", f"webgpu,webaudio,fusion,{PARTS3D}", WEB_TARGET),
     ("gl3d", f"wgpu,webaudio,fusion,{PARTS3D}", WEB_TARGET),
 ]
@@ -192,6 +194,9 @@ THREADED_PLAYERS = [
     ("gpu3d-threads", f"webgpu,threads,webaudio,fusion,{PARTS3D}", WEB_TARGET),
     ("gl3d-threads", f"wgpu,threads,webaudio,fusion,{PARTS3D}", WEB_TARGET),
 ]
+# The web players again for a game that names a relay (`[net] relay`): in every player the
+# network would make every page's download larger.
+NET_PLAYERS = [(f"{name}-net", f"{features},net,relayed", target) for name, features, target in PLAYERS if target == WEB_TARGET]
 LIGHTER = ("-lite", "-luau")
 KTX2 = "-ktx2"
 KTX2_PLAYERS = [(f"{name}{KTX2}", f"{features},basis", target) for name, features, target in PLAYERS]
@@ -200,22 +205,31 @@ KTX2_PLAYERS = [(f"{name}{KTX2}", f"{features},basis", target) for name, feature
 # Luau (`gpucs-noluau`, NO_LUAU), which a game whose scripts are all C# never runs and which
 # is 0.68 to 0.77 MB of each with gzip (16 Dec 2026): `frost export` takes, as for every
 # game, the one with the fewest parts that has what the game uses, so a game in C# alone
-# takes the one with no Luau and a game that mixes in Luau the other.
+# takes the one with no Luau and a game that mixes in Luau the other. A game in C# alone that
+# uses no more than the players with fewer parts have takes the lighter one made from those
+# (`gpucs-lite`, `gl3dcs-lite`): 0.54 MB less with gzip than `gpucs-noluau` (24 Dec 2026).
 NO_LUAU = "-noluau"
+# What such a player goes without: Luau, and the parts that only Luau's scripts ask for.
+OF_LUAU = {"script", "page"}
 
 
 def csharp_web(players):
-    """The players for C# in a browser made from `players`' web ones: name, features, target."""
+    """The players for C# in a browser made from `players`' web ones: name, features, target.
+    One of the lighter players with Luau (`gpu-luau`) makes one, with no Luau (`gpucs-lite`)."""
     made = []
     for name, features, target in players:
-        if target == WEB_TARGET:
-            features = features.replace("fusion", "csweb,fusion")
-            made.append((f"{name}cs", features, target))
-            made.append((f"{name}cs{NO_LUAU}", ",".join(part for part in features.split(",") if part != "script"), target))
+        if target != WEB_TARGET or name.endswith("-lite"):
+            continue
+        parts = [part for part in features.split(",") if part != "fusion"] + ["csweb", "fusion"]
+        no_luau = ",".join(part for part in parts if part not in OF_LUAU)
+        if name.endswith("-luau"):
+            made.append((f"{name.removesuffix('-luau')}cs-lite", no_luau, target))
+        else:
+            made += [(f"{name}cs", ",".join(parts), target), (f"{name}cs{NO_LUAU}", no_luau, target)]
     return made
 
 
-CSHARP_WEB_PLAYERS = csharp_web(PLAYERS)
+CSHARP_WEB_PLAYERS = csharp_web(PLAYERS + LIGHTER_PLAYERS)
 KTX2_CSHARP_WEB_PLAYERS = csharp_web(KTX2_PLAYERS)
 # The players for the iPhone simulator, an iPhone and Android, in the download itself.
 PHONE_PLAYERS = release_phones.players(PARTS)
@@ -440,6 +454,12 @@ def profile(features):
     return "ship" if "script" in features.split(",") else "ship-abort"
 
 
+def shaders(features, target):
+    """What the WebGL2 players are built with besides (`FAST_SHADERS` in
+    crates/frost_cli/src/export/build.rs, which says why)."""
+    return ["--config", "profile.ship.package.naga.opt-level=2"] if target and "wgpu" in features.split(",") else []
+
+
 def threaded(features):
     """What a threaded web player (`threads` among its features) is built with besides: the
     arguments and the variables. Rust's standard library compiled again with WebAssembly's
@@ -469,7 +489,7 @@ def players(folder, target_dir, source, web, which=None):
         args = ["cargo", "build", "-q", "-p", "frost_player", "--profile", profile(features), "--target-dir", str(built)]
         args += ["--locked", "--no-default-features", "--features", features]
         args += ["--target", target] if target else []
-        run(args + threaded(features)[0], cwd=ROOT, env={**given_away(), **threaded(features)[1]})
+        run(args + shaders(features, target) + threaded(features)[0], cwd=ROOT, env={**given_away(), **threaded(features)[1]})
         made = built / target / profile(features) if target else built / profile(features)
         files = ["frost_player.js", "frost_player.wasm"] if target else [f"frost_player{exe}"]
         (folder / name).mkdir(parents=True)
@@ -487,17 +507,17 @@ def csharp_players(folder, target_dir, web, which=None):
     copies, whichever of the two its C# was compiled by. The web players run Fusion modules without .NET, and
     stay; with `web`, the players for C# in a browser made from them (`csharp_web`: with the
     door to a .NET runtime beside Fusion's, and that with no Luau) go into folders of their
-    own (`gpucs`, `gpucs-noluau`): what `frost export web` copies for a game in C# that .NET
+    own (`gpucs`, `gpucs-noluau`, `gpucs-lite`): what `frost export web` copies for a game in C# that .NET
     runs in the page, for a mixed game (Fusion's module beside .NET) and for a Fusion module
     that asks the engine, which that door's calls answer."""
     exe = ".exe" if platform.system() == "Windows" else ""
     lines = (folder / "source.txt").read_text().splitlines()
-    for name, features, target in csharp_web(which or PLAYERS) if web else []:
+    for name, features, target in csharp_web(which or PLAYERS + LIGHTER_PLAYERS) if web else []:
         say(f"building the {name} player ({features})")
-        built = target_dir / "players" / f"release-{built_in(name.removesuffix(NO_LUAU).removesuffix('cs'))}-csharp"
+        built = target_dir / "players" / f"release-{built_in(name.partition('cs')[0])}-csharp"
         args = ["cargo", "build", "-q", "-p", "frost_player", "--profile", profile(features), "--target-dir", str(built)]
         args += ["--locked", "--no-default-features", "--features", features, "--target", target]
-        run(args, cwd=ROOT, env=given_away())
+        run(args + shaders(features, target), cwd=ROOT, env=given_away())
         files = [built / target / profile(features) / file for file in ("frost_player.js", "frost_player.wasm")]
         nameless(files)
         (folder / name).mkdir(parents=True)
@@ -605,7 +625,7 @@ def player_licences(folder, texts):
     in it, one a line: the names of their folders in `texts`, the download's licences/.
     `frost export` writes a game's licences.txt from that list and those folders. Ends the
     script when a library of a player has no folder there."""
-    every = PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS + KTX2_PLAYERS + PHONE_PLAYERS
+    every = PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS + NET_PLAYERS + KTX2_PLAYERS + PHONE_PLAYERS
     targets = {name: target for name, _, target in every + CSHARP_WEB_PLAYERS + KTX2_CSHARP_WEB_PLAYERS}
     for line in (folder / "source.txt").read_text().splitlines()[1:]:
         name, features = line.split()
@@ -633,7 +653,7 @@ def licences(folder, web, dotnet=False):
     packages = {(p["name"], p["version"]): p for p in every}
     listed = set()
     # Each player's own crates: its features are not all among the defaults read below.
-    for _, features, target in PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS + KTX2_PLAYERS + PHONE_PLAYERS:
+    for _, features, target in PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS + NET_PLAYERS + KTX2_PLAYERS + PHONE_PLAYERS:
         if web or target != WEB_TARGET:
             listed |= in_player(f"{features},csharp,fusion-native" if not target else features, target)[0]
     for extra in ([], ["--target", WEB_TARGET]):
@@ -1323,7 +1343,7 @@ def main():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
     shutil.copy2(frost, folder / frost.name)
-    players(folder / "players", target_dir, source, web, PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS)
+    players(folder / "players", target_dir, source, web, PLAYERS + LIGHTER_PLAYERS + THREADED_PLAYERS + NET_PLAYERS)
     if phones:
         release_phones.build(sys.modules[__name__], folder / "players", target_dir)
     names = templates(folder / "templates")

@@ -48,6 +48,8 @@ public static class RunAll
         Say("gen_tolds,0,4", () => Gen.Tolds(0, 4));
         Say("gen_tolds,1,4", () => Gen.Tolds(1, 4));
         Say("gen_racks,4", () => Gen.Racks(4));
+        foreach (int seed in new[] { 1, 2, 3, 42, -7 }) Say($"gen_looked,{seed},3000", () => Gen.Looked(seed, 3000));
+        Say("gen_looked,4,3", () => Gen.Looked(4, 3));
         return 0;
     }
 }

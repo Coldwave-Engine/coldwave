@@ -4,7 +4,7 @@
 mod bench;
 
 use bench::*;
-use frost_core::Value;
+use frost_core::{PlayerId, Value};
 use frost_ui::Theme;
 
 /// The tester's screen: a grid of three by two buttons, and one button under it.
@@ -263,7 +263,7 @@ fn the_tree_says_what_is_off_what_is_locked_what_a_node_reads_and_which_modal_no
     );
     bench.make("words", &["Text"], &[]);
     bench.step();
-    let tree = bench.ui.tree(&bench.world, &mut measure).unwrap();
+    let tree = bench.ui.tree(&bench.world, PlayerId(0), &mut measure).unwrap();
     let read = |name: &str| {
         let branch = tree.iter().find(|branch| bench.world.name_of(branch.entity) == Some(name)).unwrap();
         (branch.off, branch.locked, branch.text.clone())
@@ -272,8 +272,8 @@ fn the_tree_says_what_is_off_what_is_locked_what_a_node_reads_and_which_modal_no
     assert_eq!(read("b"), (false, true, Some("BUY".to_owned())));
     assert_eq!(read("size"), (false, false, Some("S".to_owned())));
     assert_eq!(read("ask"), (false, false, None));
-    assert_eq!(bench.ui.modal(&bench.world), Some(ask));
+    assert_eq!(bench.ui.modal(&bench.world, PlayerId(0)), Some(ask));
     bench.set(ask, "Node.shown", Value::Bool(false));
-    bench.ui.tree(&bench.world, &mut measure).unwrap();
-    assert_eq!(bench.ui.modal(&bench.world), None);
+    bench.ui.tree(&bench.world, PlayerId(0), &mut measure).unwrap();
+    assert_eq!(bench.ui.modal(&bench.world, PlayerId(0)), None);
 }

@@ -1,0 +1,30 @@
+# Fireflies, the file at the top of the Fusion page: two thousand fireflies round three
+# lanterns, one script in plain C#, all of it compiled by Fusion. Played by `frost` with C#
+# (the `-csharp` download).
+#
+#   frost fusion inspect game.toml
+#   frost test --exported game.toml
+title = "Fireflies"
+scene = "scene.toml"
+scripts = ["Fireflies.cs"]
+seed = 11
+replay = { steps = 600, checksum = "b011ea60e7cc60e1", engine = "0.5.3 r649" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "1b80c500658d455b"], [512, "029e6bc024bb456a"],
+]
+
+[csharp]
+fusion = "native"
+
+[window]
+size = [480, 270]
+background = 0x0b0f14
+
+[components]
+Fly = { x = 0.0, y = 0.0, vx = 0.0, vy = 0.0, glow = 0.0 }
+
+[input]
+actions = []
+recording = [{ steps = 600 }]

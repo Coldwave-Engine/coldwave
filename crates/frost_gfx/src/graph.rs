@@ -21,10 +21,10 @@
 //! every pipeline is built before the first frame and none while playing.
 
 #[cfg(feature = "wgpu")]
-pub use crate::stage::{check_effect, check_material};
+pub use crate::checked::{check_effect, check_material};
 pub use crate::stage::{
-    EffectSpec, MaterialSpec, Stage, BUILT_IN, GAME_EFFECTS, GRASS, GROUND, GROUND_PLAIN, MATERIALS, OWNERS,
-    PAINTED, PICTURES,
+    EffectSpec, MaterialSpec, Stage, BUILT_IN, FUR, GAME_EFFECTS, GRASS, GROUND, GROUND_PLAIN, MATERIALS,
+    OWNERS, PAINTED, PICTURES,
 };
 
 /// What a target holds.
@@ -251,8 +251,9 @@ pub enum PipelineKind {
     /// The meshes' distance ahead of the eye, whether tested against depth, and their
     /// material (0: none, [`GROUND`]: a ground's tiles, else the graph's at one less).
     Distance(Format, bool, u32),
-    /// The sky, for its format.
-    Sky(Format),
+    /// The sky, for its format, and whether it is tested against depth: in the pass of meshes
+    /// it is [`Step::within`].
+    Sky(Format, bool),
     /// A 3D game's specks: meshes with no material, their light added to what is behind
     /// them and that covered by their alpha, tested against depth (when the pass has it)
     /// and not writing it.
@@ -295,6 +296,10 @@ pub struct Step {
     pub bars: bool,
     /// Its pipeline, by position in [`Compiled::pipelines`].
     pub pipeline: usize,
+    /// For a sky, the later pass of meshes that draws it, by position in [`Compiled::steps`]:
+    /// the next to touch its target, where it tests depth. That pass draws it behind what it
+    /// draws, so what is hidden of it costs nothing, and this one runs nothing itself.
+    pub within: Option<usize>,
 }
 /// A graph compiled: what runs each frame, in order, and what had to be made for it.
 #[derive(Clone, Debug, PartialEq)]
@@ -510,6 +515,14 @@ impl Graph {
 
     /// Checks the graph and compiles it: see the top of this file.
     pub fn compile(&self) -> Result<Compiled, GraphError> {
+        // With how far ahead the meshes are, where an effect reads that (`measured.rs`).
+        if let Some(graph) = self.measured()? {
+            return graph.compile();
+        }
+        // And that drawn into the meshes' own depth, where it can (`occlusion.rs`).
+        if let Some(graph) = self.shared_depth() {
+            return graph.compile();
+        }
         crate::raster::check(self)?;
         if self.materials.len() > MATERIALS {
             return Err(GraphError::Materials(self.materials.len()));
@@ -527,6 +540,7 @@ impl Graph {
                 )
             } else if EFFECTS.iter().any(|(known, _)| *known == effect.name)
                 || effect.name == crate::steady::KEEP
+                || crate::focused::text(&effect.name).is_some()
             {
                 "has the name of one of the engine's effects: name it another way".to_owned()
             } else if !(1..=2).contains(&effect.reads) {
@@ -666,7 +680,8 @@ impl Graph {
                     return Err(effect("needs a threshold at least 0, and below 1 for an 8-bit target; use rgba16f for radiance at or above 1".to_owned()));
                 }
                 let game = self.effects.iter().map(|effect| (effect.name.as_str(), effect.reads));
-                let mut every = EFFECTS.iter().copied().chain(game);
+                let lens = crate::focused::EFFECTS.iter().map(|(known, reads, _)| (*known, *reads));
+                let mut every = EFFECTS.iter().copied().chain(game).chain(lens);
                 let Some((_, reads)) = every.find(|(known, _)| known == name) else {
                     let game = self.effects.iter().map(|effect| effect.name.as_str());
                     let known: Vec<&str> = EFFECTS.iter().map(|(known, _)| *known).chain(game).collect();
@@ -763,6 +778,14 @@ impl Graph {
                 pipelines.len() - 1
             })
         };
+        // The pass of meshes that draws each sky for it, if one does (`Step::within`).
+        let within = |at: usize| {
+            let into = &passes.get(at).filter(|pass| pass.work == Work::Sky)?.into;
+            let next =
+                passes[at + 1..].iter().position(|pass| pass.into == *into || pass.read.contains(into));
+            let next = at + 1 + next?;
+            (passes[next].work == Work::Meshes && passes[next].depth.is_some()).then_some(next)
+        };
         let mut steps = Vec::new();
         for (at, pass) in passes.iter().enumerate() {
             let written = format(&pass.into).expect("checked above");
@@ -782,7 +805,7 @@ impl Graph {
                         && pass.read.iter().all(|read| format(read) == Some(Format::Rgba8));
                     PipelineKind::Effect(name.clone(), written, whole)
                 }
-                Work::Sky => PipelineKind::Sky(written),
+                Work::Sky => PipelineKind::Sky(written, within(at).is_some()),
                 #[cfg(feature = "mirror")]
                 Work::Meshes | Work::Mirror { .. } => {
                     self.lit_mesh_pipelines(pass, &passes, written, &mut pipeline_of)
@@ -822,9 +845,11 @@ impl Graph {
                 read: pass.read.iter().filter_map(|read| slot_of(read)).collect(),
                 depth,
                 names: (pass.into.clone(), pass.read.clone()),
-                clear: !passes[..at].iter().any(|before| before.into == pass.into),
+                clear: within(at).is_none()
+                    && !(0..at).any(|before| passes[before].into == pass.into && within(before).is_none()),
                 bars: at == last_into_frame,
                 pipeline: pipeline_of(kind),
+                within: within(at),
             });
         }
         pipeline_of(PipelineKind::Quads(Format::Rgba8));

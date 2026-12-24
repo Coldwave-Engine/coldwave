@@ -63,7 +63,7 @@ impl Device for Wgpu {
         }
     }
 
-    fn patch_instances(&mut self, buffer: u32, draws: &[crate::MeshDraw], dirty: &[bool]) -> bool {
+    fn patch_instances(&mut self, buffer: u32, draws: (&[crate::MeshDraw], &[u32]), dirty: &[bool]) -> bool {
         self.patch_slots(buffer, draws, dirty)
     }
 
@@ -140,9 +140,8 @@ impl Device for Wgpu {
         &mut self,
         materials: &[MaterialSpec],
         material: u32,
-        skin: bool,
+        mode: crate::raster::Mode,
     ) -> Result<u32, GfxError> {
-        let mode = crate::raster::Mode { skin, ..crate::raster::Mode::default() };
         let module = self.mesh_module(materials, material, mode, crate::graph::Lit::default())?;
         let (device, [_, _, layout, _]) = (self.device.clone(), self.mesh_layouts());
         // The far triangle (`kept.rs`) binds the view alone: it draws no part to paint.
@@ -155,9 +154,11 @@ impl Device for Wgpu {
             _ => layout,
         };
         self.built += 1;
-        Ok(self
-            .pipelines
-            .ask(Box::new(move || (Self::shadow_pass_pipeline(&device, &layout, &module, material), None))))
+        Ok(self.pipelines.ask(Box::new(move || {
+            let shadow =
+                module.drawn(|module| Self::shadow_pass_pipeline(&device, &layout, module, material));
+            (shadow, None)
+        })))
     }
 
     fn target(&mut self, format: Format, width: u32, height: u32, samples: u32, window: bool) -> u32 {

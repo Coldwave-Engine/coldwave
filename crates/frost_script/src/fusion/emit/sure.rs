@@ -61,6 +61,9 @@
 //!   have: the same out-of-memory stop. Not in a chunk's function (another function), not
 //!   a column of one-byte elements (never marked), not a list's column with its own count.
 //!
+//! - **a part's rows at most** (`stops.rs`, `rows_over`): the local is not above the row
+//!   count of a part: `int some = body.Rows < 20000 ? body.Rows : 20000`. A counted loop up
+//!   to it is inside those rows.
 //! - **below**: the local is a whole number below (as unsigned numbers) another local's
 //!   value or a written number: an index the step compared with it and went on past, or a
 //!   counted loop's counter from a written number not below zero up to it, the body
@@ -219,6 +222,8 @@ pub(super) struct Sure {
     /// A local holding -1 or a whole number below a local's value: an element of an array
     /// whose every element is (`ranged.rs`).
     ranged: Vec<(String, String)>,
+    /// A local holding a whole number not above a part's rows, and the part.
+    pub(super) rowed: Vec<(String, String)>,
     /// The method's arrays that are none or as long as a local wherever a statement begins
     /// (`sized.rs`): what `long` and `whole` say of them is never let go of.
     sized: Vec<(String, String)>,
@@ -266,6 +271,7 @@ impl Sure {
         self.sized = sized;
         self.below.retain(|(index, long)| index != name && *long != Long::Local(name.to_owned()));
         self.ranged.retain(|(j, n)| j != name && n != name);
+        self.rowed.retain(|(some, _)| some != name);
     }
 
     /// Only what `before` knew too is known: what was learnt since may not have run.
@@ -277,6 +283,7 @@ impl Sure {
         self.whole.retain(|one| before.whole.contains(one));
         self.below.retain(|one| before.below.contains(one));
         self.ranged.retain(|one| before.ranged.contains(one));
+        self.rowed.retain(|one| before.rowed.contains(one));
         // Reached on every path, as far as the lesser end; read from either first.
         self.reached.retain_mut(|reached| {
             let Some(known) = before.reached.iter().find(|known| known.of == reached.of) else {
@@ -312,6 +319,7 @@ impl Sure {
             }
         }
         names.extend(self.ranged.iter().flat_map(|(j, n)| [j.clone(), n.clone()]));
+        names.extend(self.rowed.iter().map(|(some, _)| some.clone()));
         names.sort();
         names.dedup();
         names
@@ -331,20 +339,6 @@ impl Turns<'_> {
     }
 }
 
-/// Whether a body has no loop in it, in a method folded into it either, and no `try`.
-struct Plain(bool);
-
-impl crate::fusion::fold::Rewrite for Plain {
-    fn after(&mut self, expr: Expr) -> Expr {
-        match &expr {
-            Expr::Block(body, ..) | Expr::Body(body, _) => self.0 &= loopless(body),
-            Expr::Builtin(Builtin::Try | Builtin::Rethrow | Builtin::Leave, _) => self.0 = false,
-            _ => {}
-        }
-        expr
-    }
-}
-
 fn loopless(body: &[Stmt]) -> bool {
     body.iter().all(|stmt| match stmt {
         Stmt::While(..) | Stmt::For(..) | Stmt::Loop(..) | Stmt::Each(..) => false,
@@ -356,18 +350,22 @@ fn loopless(body: &[Stmt]) -> bool {
 /// Whether a loop's body has no loop in it, in a method folded into it either, and no
 /// `try`: what is known of the loop holds for all of it.
 fn plain(body: &[Stmt]) -> bool {
-    let mut plain = Plain(loopless(body));
-    crate::fusion::fold::block(&mut plain, body);
-    plain.0
+    let mut plain = loopless(body);
+    crate::fusion::fold::each(body, &mut |expr| match expr {
+        Expr::Block(body, ..) | Expr::Body(body, _) => plain &= loopless(body),
+        Expr::Builtin(Builtin::Try | Builtin::Rethrow | Builtin::Leave, _) => plain = false,
+        _ => {}
+    });
+    plain
 }
 
 /// Whether an expression only reads: numbers, locals, fields and lengths, what is made of
 /// them, and a folded method that names locals for such. It writes nothing and calls
 /// nothing (it may stop the step), so a place read before it and again inside it is the
 /// same place.
-fn still(expr: &Expr) -> bool {
+pub(super) fn still(expr: &Expr) -> bool {
     match expr {
-        Expr::Const(..) | Expr::Local(_) => true,
+        Expr::Const(..) | Expr::Local(_) | Expr::Rows(_) => true,
         Expr::Field(of, _)
         | Expr::Length(of)
         | Expr::NotNull(of)
@@ -388,29 +386,24 @@ fn still(expr: &Expr) -> bool {
 /// a call of a method, or what only the engine's own trees have and find a list by its
 /// address.
 fn shortens(body: &[Stmt]) -> bool {
-    struct Found(bool);
-    impl crate::fusion::fold::Rewrite for Found {
-        fn after(&mut self, expr: Expr) -> Expr {
-            self.0 |= matches!(
-                expr,
-                Expr::Call(..)
-                    | Expr::Builtin(Builtin::ListClear | Builtin::ListRemoveAt, _)
-                    | Expr::Addr(_)
-                    | Expr::As(..)
-                    | Expr::Area(_)
-            );
-            expr
-        }
-    }
-    let mut found = Found(false);
-    crate::fusion::fold::block(&mut found, body);
-    found.0
+    let mut found = false;
+    crate::fusion::fold::each(body, &mut |expr| {
+        found |= matches!(
+            expr,
+            Expr::Call(..)
+                | Expr::Builtin(Builtin::ListClear | Builtin::ListRemoveAt, _)
+                | Expr::Addr(_)
+                | Expr::As(..)
+                | Expr::Area(_)
+        );
+    });
+    found
 }
 
 impl<'a> Writer<'a> {
     /// The name of a local that holds its value itself: not a `ref`, which stands for a
     /// place that anything may write.
-    fn own<'e>(&self, of: &'e Expr) -> Option<&'e str> {
+    pub(super) fn own<'e>(&self, of: &'e Expr) -> Option<&'e str> {
         match of {
             Expr::Local(name) => match self.values.get(name) {
                 Some((_, Type::Ref(_))) | None => None,
@@ -800,6 +793,9 @@ impl<'a> Writer<'a> {
                     }
                 }
             }
+        }
+        if let (Type::Scalar(Scalar::I32), Some(part)) = (of, self.rows_over(made)) {
+            self.sure.rowed.push((name.to_owned(), part));
         }
         if matches!(of, Type::Scalar(Scalar::I32 | Scalar::U32)) {
             if let Some(long) = self.remainder_by(made) {

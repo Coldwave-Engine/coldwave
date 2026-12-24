@@ -15,6 +15,8 @@ use frost_core::{NetPhase, NetRequest, NetState};
 use super::link::{refusal, Condition, Link};
 use super::peer::{playable, Hands, Net, Peer};
 use super::refused;
+#[cfg(feature = "relayed")]
+use super::relay;
 use super::wire::{self, Message};
 use crate::error::RemoteError;
 use crate::project::Netted;
@@ -24,14 +26,67 @@ use crate::session::Session;
 pub(crate) const UNNETTED: &str = "E0565";
 /// How long a joiner waits for the host before it gives up, in a menu.
 const JOIN_WAIT: Duration = Duration::from_secs(60);
+/// How long a menu waits for a relay to answer.
+#[cfg(feature = "relayed")]
+const RELAY_WAIT: Duration = Duration::from_secs(10);
 /// How often a joiner asks again.
 const ASK_EVERY: Duration = Duration::from_millis(100);
+
+thread_local! {
+    /// The room this machine is invited to, until its game asks for one ([`invite`]).
+    #[allow(clippy::missing_const_for_thread_local)] // They are: clippy 1.99 flags them in a browser's build.
+    static INVITED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// The connect token this machine's page brought, and whether a relay was given it.
+    #[cfg(all(feature = "relayed", feature = "page"))]
+    #[allow(clippy::missing_const_for_thread_local)]
+    static TOKEN: std::cell::RefCell<(Vec<u8>, bool)> = const { std::cell::RefCell::new((Vec::new(), true)) };
+}
+
+/// Keeps the connect token this machine's page brought: a relay asked for a seat is given it.
+#[cfg(all(feature = "relayed", feature = "page"))]
+pub(crate) fn bring_token(token: &[u8]) {
+    TOKEN.set((token.to_vec(), false));
+}
+
+/// The token to ask the project's relay with, empty for none.
+#[cfg(feature = "relayed")]
+pub(super) fn token_brought() -> Vec<u8> {
+    #[cfg(feature = "page")]
+    return TOKEN.with_borrow_mut(|(token, given)| {
+        *given = true;
+        token.clone()
+    });
+    #[cfg(not(feature = "page"))]
+    Vec::new()
+}
+
+/// Invites this machine to a room, by its code: what `net.state().invited` says until the
+/// game asks to host or join. Said before the game is loaded, whose first `on_scene` may
+/// ask already. A page's address gives it (`#CODE`), and what is no room's code is no
+/// invitation.
+#[cfg(feature = "relayed")]
+pub fn invite(code: &str) {
+    INVITED.set(relay::code(code));
+}
+
+/// The room this machine is invited to.
+pub(crate) fn invited() -> Option<String> {
+    INVITED.with_borrow(Clone::clone)
+}
 
 /// What a session keeps of its menu's asking: see the top of this file.
 #[derive(Default)]
 pub(crate) struct Menu {
+    /// A relay asked for a seat that has not answered yet, and whether for a room of this
+    /// machine's own.
+    #[cfg(feature = "relayed")]
+    asking: Option<(relay::Asking, bool)>,
+    /// The room the page's address says.
+    shown: Option<String>,
     /// The last request that could not be done: its code and why.
     pub(crate) refused: Option<(String, String)>,
+    /// The last one printed.
+    told: Option<String>,
     /// How the link of each session opened from now on is made worse, for a test.
     pub(crate) condition: Option<Condition>,
     /// When the joining under way began.
@@ -202,23 +257,31 @@ impl Session {
             phase: NetPhase::Off,
             players: self.game.players,
             refused: self.net_menu.refused.clone(),
+            window: if self.game.netted { self.game.net.window as u8 } else { 0 },
             ..NetState::default()
         };
         if !self.game.netted {
             return state;
         }
+        state.invited = invited();
         let Some(net) = &self.net else {
             state.phase = NetPhase::Alone;
+            #[cfg(feature = "relayed")]
+            if let Some((_, own)) = self.net_menu.asking {
+                state.phase = if own { NetPhase::Hosting } else { NetPhase::Joining };
+                state.words = Some("asking the relay for a seat".to_owned());
+            }
             return state;
         };
         state.words = net.words();
+        state.room = net.link.room().map(|(room, _)| room.code());
         if net.rollback.is_some() {
             state.phase = NetPhase::Playing;
             state.player = Some(net.me);
             state.joined = net.players;
             // The host's address stays the one to give: a game begun with seats open takes
             // late joiners.
-            state.address = net.host.then(|| net.link.address().map(|at| at.to_string())).flatten();
+            state.address = net.host.then(|| net.reached_at()).flatten();
             return state;
         }
         match (net.host, net.joining) {
@@ -226,18 +289,33 @@ impl Session {
                 state.phase = NetPhase::Hosting;
                 state.player = Some(0);
                 state.joined = (net.joined() + 1) as u8;
-                state.address = net.link.address().map(|at| at.to_string());
+                state.address = net.reached_at();
             }
             (false, asking) => {
                 state.phase = NetPhase::Joining;
                 state.address = asking.map(|(at, _)| at.to_string());
                 if asking.is_none() {
                     state.player = Some(net.me);
-                    state.joined = net.players;
+                    state.joined = match state.room {
+                        Some(_) => (net.joined() + 1) as u8,
+                        None => net.players,
+                    };
                 }
             }
         }
         state
+    }
+
+    /// The last request that could not be done, code and words, unless it was told before:
+    /// what a window, or a page's console, prints whatever the game's script makes of it.
+    pub(crate) fn net_refused_anew(&mut self) -> Option<&str> {
+        let (code, words) = self.net_menu.refused.as_ref()?;
+        let said = Some(format!("{code}: {words}"));
+        if self.net_menu.told == said {
+            return None;
+        }
+        self.net_menu.told = said;
+        self.net_menu.told.as_deref()
     }
 
     /// Does what the scripts asked of the network since the last call, moves a session
@@ -251,6 +329,11 @@ impl Session {
             if let Err(error) = self.net_request(request) {
                 self.net_menu.refused = Some(said(&error));
             }
+        }
+        #[cfg(feature = "relayed")]
+        if let Err(error) = self.net_asked() {
+            self.net_menu.asking = None;
+            self.net_menu.refused = Some(said(&error));
         }
         if let Some(mut net) = self.net.take() {
             let waited = match net.rollback.is_none() {
@@ -270,7 +353,45 @@ impl Session {
         }
         let state = self.net_state();
         self.game.scripts.set_net(&state);
+        if state.room != self.net_menu.shown {
+            frost_platform::show_room(state.room.as_deref());
+            self.net_menu.shown = state.room;
+        }
         Ok(state.phase == NetPhase::Playing)
+    }
+
+    /// Whether the relay asked answered: a seat is a session that waits for its players.
+    #[cfg(feature = "relayed")]
+    fn net_asked(&mut self) -> Result<(), RemoteError> {
+        let Some((asking, _)) = &mut self.net_menu.asking else { return Ok(()) };
+        if let Some(relay::Answer::Room(relayed)) = asking.poll(RELAY_WAIT)? {
+            self.net_menu.asking = None;
+            #[allow(unused_mut)]
+            let mut net = self.net_seated(relayed)?;
+            // One the page brought while the relay was asked.
+            #[cfg(feature = "page")]
+            if TOKEN.with_borrow(|(_, given)| !given) {
+                net.says(relay::wire::TOKEN, token_brought())?;
+            }
+            self.net_from_menu(net);
+        }
+        Ok(())
+    }
+
+    /// Asks the project's relay for the seat a request wants, when it names one and the
+    /// request no machine's address: true when it was asked.
+    #[cfg(feature = "relayed")]
+    fn net_asks_relay(&mut self, request: &NetRequest) -> Result<bool, RemoteError> {
+        let (own, seat) = match request {
+            _ if self.game.net_relay.is_none() => return Ok(false),
+            NetRequest::Host { address: None } => (true, relay::Seat::Room),
+            NetRequest::Join { address: None } => (false, relay::Seat::Any),
+            NetRequest::Join { address: Some(code) } if !code.contains(':') => (false, relay::Seat::In(code)),
+            _ => return Ok(false),
+        };
+        self.net_menu.asking = Some((self.net_ask(seat, None)?, own));
+        self.net_menu.refused = None;
+        Ok(true)
     }
 
     /// Where this player keeps the seat it is given in a game its menu joins, so that,
@@ -306,25 +427,36 @@ impl Session {
     fn net_request(&mut self, request: NetRequest) -> Result<(), RemoteError> {
         if request == NetRequest::Cancel {
             // A session that has begun is left with a goodbye; one that waits just closes.
-            if let Some(mut net) = self.net.take() {
-                net.leave();
+            self.net_leave();
+            #[cfg(feature = "relayed")]
+            {
+                self.net_menu.asking = None;
             }
             self.net_menu.since = None;
             self.net_menu.refused = None;
             return Ok(());
         }
+        INVITED.set(None);
         if !self.game.netted {
             return Err(refused(
                 UNNETTED,
                 "the game has no `[net]` table, so it is not played over a network: add one to the project file (`[net]` with nothing under it takes the defaults).".to_owned(),
             ));
         }
-        if self.net.is_some() {
+        #[cfg(feature = "relayed")]
+        let asking = self.net_menu.asking.is_some();
+        #[cfg(not(feature = "relayed"))]
+        let asking = false;
+        if asking || self.net.is_some() {
             let what = if matches!(request, NetRequest::Host { .. }) { "host" } else { "join" };
             return Err(refused(
                 "E0544",
                 format!("a session is open already, so this machine cannot {what} another: `net.cancel()` it first."),
             ));
+        }
+        #[cfg(feature = "relayed")]
+        if self.net_asks_relay(&request)? {
+            return Ok(());
         }
         let mut net = match request {
             NetRequest::Host { address } => {
@@ -335,13 +467,13 @@ impl Session {
                 let given = address.or_else(|| self.game.net_address.clone()).ok_or_else(|| {
                     refused(
                         "E0548",
-                        "`net.join` was given no address and the project has no `[net] address`: give the host's, IP:PORT.".to_owned(),
+                        "`net.join` was given no address and the project has no `[net] address` and no `[net] relay`: give the host's address, IP:PORT, or name a relay, where players meet by a room's code.".to_owned(),
                     )
                 })?;
                 let at = given.parse().map_err(|_| {
                     refused(
                         "E0548",
-                        format!("\"{given}\" is not an address: write IP:PORT, as the host shows it."),
+                        format!("\"{given}\" is not an address: write IP:PORT, as the host shows it. A room's code needs the project's `[net] relay`."),
                     )
                 })?;
                 self.net_menu.since = Some(Instant::now());
@@ -349,7 +481,6 @@ impl Session {
             }
             NetRequest::Cancel => unreachable!("taken above"),
         };
-        net.menu = true;
         if net.host {
             net.begin_with = self.game.net_begin_with.unwrap_or(self.game.players);
         } else if let Some((at, token)) = self.net_menu.seat_file.as_deref().and_then(kept_seat) {
@@ -359,12 +490,18 @@ impl Session {
             }
         }
         self.net_menu.seat_kept = false;
+        self.net_menu.refused = None;
+        self.net_from_menu(net);
+        Ok(())
+    }
+
+    /// Takes a session the game's menu asked for as this machine's.
+    fn net_from_menu(&mut self, mut net: Net) {
+        net.menu = true;
         if let Some(condition) = self.net_menu.condition {
             net.condition(condition);
         }
-        self.net_menu.refused = None;
         self.net = Some(Box::new(net));
-        Ok(())
     }
 
     /// A session that waits for its players: a joiner asks to be let in, and once every
@@ -387,7 +524,9 @@ impl Session {
     /// `[net] start` scene, the saves the game declares.
     pub(crate) fn net_restart(&mut self) -> Result<(), RemoteError> {
         let start = self.game.net_start.clone();
-        let game = self.load_game_at(None, None, start.as_deref())?;
+        let mut game = self.load_game_at(None, None, start.as_deref())?;
+        // What is held stays held: a window tells the game only what changes.
+        game.input.clone_from(&self.game.input);
         self.restart(game);
         Ok(())
     }
@@ -435,8 +574,6 @@ impl Session {
 
 /// A code as `RemoteError::Net` holds it.
 fn refused_code(code: &str) -> &'static str {
-    ["E0541", "E0544", "E0545", "E0546", "E0548", "E0549", "E0565", "E0568", "E0569"]
-        .into_iter()
-        .find(|known| *known == code)
-        .unwrap_or("E0544")
+    let codes = "E0541 E0544 E0545 E0546 E0548 E0549 E0565 E0568 E0569 E0570 E0583 E0584 E0585 E0588";
+    codes.split(' ').find(|known| *known == code).unwrap_or("E0544")
 }

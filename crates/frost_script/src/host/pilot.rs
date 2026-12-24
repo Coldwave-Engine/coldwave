@@ -67,6 +67,7 @@ const HAS: &[&str] = &[
     "input.just_pressed",
     "input.just_released",
     "input.keys",
+    "input.person",
     "library",
     "nav.path",
     "physics.cast",

@@ -11,8 +11,10 @@
 //! A spike keeps the rows of the [`AROUND`] frames before and after it, the spans that
 //! ran in it with each one's median over the kept frames (where in the tree, and where in
 //! a script), and, once the graphics card's times arrive, each pass's with its median.
-//! Spikes [`MERGE`] frames apart or closer are one spike, of the worst of them, up to
-//! [`LONGEST`] frames long. The [`SPIKES`] most severe are kept.
+//! Spikes [`MERGE`] frames apart or closer are one spike, of the worst of them, unless more
+//! work was counted in one and not in the other, up to
+//! [`LONGEST`] frames long. The [`SPIKES`] most severe are kept, those with more work
+//! counted before any other.
 //!
 //! What this costs: making the medians sorts five lists of at most 600 numbers once a
 //! second; a frame that is no spike is compared with two numbers. Catching a spike
@@ -94,6 +96,29 @@ impl Cause {
     }
 }
 
+/// Whose time a spike was, in a word: what to do about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whose {
+    /// The game's work: its scripts, what the engine did for it, its picture, its loads.
+    Game,
+    /// The scripts' garbage collector, for what they allocated.
+    Collector,
+    /// The machine's: another program or the system had the processor, the graphics card
+    /// or the display.
+    Machine,
+}
+
+impl Whose {
+    /// Its name in the protocol.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Game => "game",
+            Self::Collector => "collector",
+            Self::Machine => "machine",
+        }
+    }
+}
+
 /// One span as a spike keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpikeSpan {
@@ -142,6 +167,9 @@ pub struct Spike {
     /// The rows from [`AROUND`] frames before its first to as many after its last (the
     /// after part filled in as those frames end).
     pub around: Vec<FrameRow>,
+    /// Its steps played again ([`spike_again`]): the least they took, and the least a frame
+    /// next to them took beside them.
+    pub again: Option<(u64, u64)>,
 }
 
 /// What a spike's numbers say: its cause, and what grew.
@@ -175,6 +203,58 @@ const RING: [&str; 4] = ["stream.want", "stream.turn", "stream.upload", "stream.
 const ONE_OFF: [&str; 6] = ["reload", "cook", "load", "stream", "pipeline", "scene"];
 
 impl Spike {
+    /// What the scripts' collector took in its frame, and what it takes in a median one.
+    pub fn collected(&self) -> (u64, u64) {
+        let collects = self.spans.iter().filter(|span| span.name == crate::COLLECT);
+        collects.fold((0, 0), |(ns, median), span| (ns + span.ns, median + span.median_ns))
+    }
+
+    /// Whose time it was; none when its numbers cannot tell the game's from the machine's:
+    /// a time that grew with no work counted, or far more than the work did. Then its steps
+    /// are to be played again: work comes back, and the machine's doing does not.
+    pub fn whose(&self) -> Option<Whose> {
+        let (ns, median) = self.collected();
+        let grown = self.row.total_ns.saturating_sub(self.median_ns);
+        if ns > median && (ns - median) * 2 >= grown {
+            return Some(Whose::Collector);
+        }
+        if let Some((again, beside)) = self.again {
+            // Slow again, and by a tenth at least of what it was: a frame of a fraction of a
+            // millisecond is twice its neighbours for nothing.
+            let came_back = again.saturating_sub(beside) * 10 >= grown;
+            let slow = again as f64 > self.ratio * beside as f64 && came_back;
+            return Some(if slow { Whose::Game } else { Whose::Machine });
+        }
+        let verdict = self.verdict();
+        match verdict.cause {
+            Cause::Loading | Cause::OneOff => Some(Whose::Game),
+            Cause::Present | Cause::Outside => Some(Whose::Machine),
+            Cause::GameWork => {
+                let times = |(_, now, median): &(_, u64, u64)| *now as f64 / (*median).max(1) as f64;
+                let grew = verdict.grew.iter().map(times).fold(0.0, f64::max);
+                (self.severity() <= 2.0 * grew).then_some(Whose::Game)
+            }
+            Cause::Gpu | Cause::Cpu => None,
+        }
+    }
+
+    /// Whether more work was counted in it than in a median frame, by half or more.
+    pub fn worked(&self) -> bool {
+        !self.verdict().grew.is_empty()
+    }
+
+    /// Whether playing its steps again can say whose it was: not what the collector or a
+    /// load took, which does not come back with the step.
+    pub fn repeats(&self) -> bool {
+        let verdict = self.verdict();
+        let once = match verdict.cause {
+            Cause::Loading => true,
+            Cause::OneOff => verdict.span.is_none_or(|span| span.at.is_none()),
+            _ => false,
+        };
+        self.row.steps.is_some() && !once && self.whose() != Some(Whose::Collector)
+    }
+
     /// How many times its median the worst of its frame's time and its graphics card's was.
     pub fn severity(&self) -> f64 {
         let times = |ns: u64, median: u64| if median == 0 { 0.0 } else { ns as f64 / median as f64 };
@@ -214,6 +294,9 @@ impl Spike {
         let one_off = span
             .as_ref()
             .is_some_and(|span| span.frames <= 1 || ONE_OFF.iter().any(|start| span.name.starts_with(start)));
+        // A span is the cause only of what it took: at least half of what the frame grew.
+        let took_it =
+            span.as_ref().is_some_and(|span| excess(span.ns, span.median_ns) * 2 >= cpu_excess.max(1));
         // A frame that kept to its budget, its card's work too, and still missed a
         // refresh was held up after it was done: whatever else grew did not cost the
         // refresh.
@@ -226,13 +309,13 @@ impl Spike {
             Cause::Gpu
         } else if self.row.missed > 0 && in_budget {
             Cause::Present
-        } else if span.as_ref().is_some_and(|span| RING.contains(&span.name.as_str())) {
+        } else if took_it && span.as_ref().is_some_and(|span| RING.contains(&span.name.as_str())) {
             Cause::Loading
         } else if !grew.is_empty() {
             Cause::GameWork
-        } else if one_off {
+        } else if took_it && one_off {
             Cause::OneOff
-        } else if span.as_ref().is_some_and(|span| excess(span.ns, span.median_ns) * 2 >= cpu_excess.max(1)) {
+        } else if took_it {
             Cause::Cpu
         } else {
             Cause::Outside
@@ -370,12 +453,15 @@ fn catch(table: &mut Table, frame: u64, medians: Medians) {
             .filter(|kept| kept.number + AROUND >= frame && kept.number <= frame + AROUND)
             .copied()
             .collect(),
+        again: None,
     };
     table.spikes.news += 1;
     let list = &mut table.spikes.list;
     let near = list
         .iter_mut()
         .filter(|kept| frame <= kept.until + MERGE && frame >= kept.from && frame - kept.from < LONGEST)
+        // The machine's stall beside a frame that did more is not that frame's spike.
+        .filter(|kept| kept.worked() == spike.worked())
         .max_by_key(|kept| kept.until);
     if let Some(kept) = near {
         kept.until = kept.until.max(frame);
@@ -386,9 +472,12 @@ fn catch(table: &mut Table, frame: u64, medians: Medians) {
         return;
     }
     if list.len() == SPIKES {
-        let least = (0..list.len()).min_by(|&a, &b| list[a].severity().total_cmp(&list[b].severity()));
-        match least {
-            Some(least) if list[least].severity() < spike.severity() => {
+        // A busy machine makes any frame slow, and no frame's work grow: one whose did stays.
+        let less = |a: &Spike, b: &Spike| {
+            a.worked().cmp(&b.worked()).then_with(|| a.severity().total_cmp(&b.severity()))
+        };
+        match (0..list.len()).min_by(|&a, &b| less(&list[a], &list[b])) {
+            Some(least) if less(&list[least], &spike).is_lt() => {
                 list.remove(least);
             }
             _ => return,
@@ -443,13 +532,32 @@ pub fn rule() -> Rule {
     TABLE.with_borrow(|table| table.spikes.rule)
 }
 
-/// The spikes kept, the most severe first.
+/// The spikes kept, the most severe first. Once any was played again ([`spike_again`]) those
+/// that were not slow then, the machine's, come after the game's, and after them those
+/// whose it is not known.
 pub fn spikes() -> Vec<Spike> {
     TABLE.with_borrow(|table| {
         let mut list = table.spikes.list.clone();
-        list.sort_by(|a, b| b.severity().total_cmp(&a.severity()));
+        let played = list.iter().any(|spike| spike.again.is_some());
+        let after = |spike: &Spike| match spike.whose() {
+            _ if !played => 0,
+            Some(Whose::Machine) => 1,
+            None => 2,
+            _ => 0,
+        };
+        list.sort_by(|a, b| after(a).cmp(&after(b)).then_with(|| b.severity().total_cmp(&a.severity())));
         list
     })
+}
+
+/// Says what the steps of the spike at `frame` took played again, `least_ns`, and the frames
+/// next to them, `beside_ns`: what [`Spike::whose`] then goes by.
+pub fn spike_again(frame: u64, least_ns: u64, beside_ns: u64) {
+    TABLE.with_borrow_mut(|table| {
+        if let Some(spike) = table.spikes.list.iter_mut().find(|spike| spike.frame == frame) {
+            spike.again = Some((least_ns, beside_ns));
+        }
+    });
 }
 
 /// A number that grows each time a spike is caught, grows or gets its graphics card's

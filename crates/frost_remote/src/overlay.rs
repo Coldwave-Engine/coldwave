@@ -22,7 +22,7 @@
 //! | white `ffffff` | a joint: a line between the two points it holds, a square on each |
 //! | red `ff004d` | a contact: a dot, and a line of 6 pixels along its direction |
 
-use frost_core::World;
+use frost_core::Eyes;
 use frost_physics::{Contact, Joint, Shape};
 
 const JOINT: [u8; 3] = [0xff, 0xff, 0xff];
@@ -144,11 +144,12 @@ impl Canvas<'_> {
 }
 
 /// Draws the shapes, then the joints, then the contacts over `rgba`, a picture of `size`
-/// pixels that shows the world as its `Camera` has it (or from 0, 0 at the bottom left
-/// with no camera): the game's frame of `frame` units in its middle, as large as fits, so
-/// one pixel to a unit at a zoom of 1 in a picture the frame's own size.
+/// pixels that shows the world as the `Camera` of the player it is shown to has it (or
+/// from 0, 0 at the bottom left with no camera): the game's frame of `frame` units in its
+/// middle, as large as fits, so one pixel to a unit at a zoom of 1 in a picture the frame's
+/// own size.
 pub(crate) fn draw(
-    world: &World,
+    eyes: &Eyes,
     rgba: &mut [u8],
     (size, frame): ((u32, u32), (u32, u32)),
     shapes: &[Shape],
@@ -160,23 +161,17 @@ pub(crate) fn draw(
     let fits = (w / frame.0.max(1) as f32).min(h / frame.1.max(1) as f32);
     let (size, eye) = ((size.0 as i32, size.1 as i32), (frame.0 as f32 / 2.0, frame.1 as f32 / 2.0));
     let mut canvas = Canvas { rgba, size, eye, zoom: fits };
-    // The renderer's rule: the camera in the lowest slot that has a place.
-    let camera = world.component("Camera").zip(world.component("Transform"));
-    if let Some((camera, transform)) = camera {
-        let seen = world.entities(camera).filter(|entity| world.has(*entity, transform));
-        if let Some(entity) = seen.min_by_key(|entity| entity.index()) {
-            let number = |component, field| match world.get(entity, component, field) {
-                Ok(frost_core::Value::F32(number)) => number,
-                _ => 0.0,
-            };
-            let zoom = number(camera, "zoom");
-            // Where the renderer looks from: under a placed parent, where the parents put it.
-            canvas.eye =
-                world.place(entity).map_or((number(transform, "x"), number(transform, "y")), |place| {
-                    (place.at[0] as f32, place.at[1] as f32)
-                });
-            canvas.zoom = fits * if zoom > 0.0 { zoom } else { 1.0 };
+    let world = eyes.world();
+    if let Some((entity, camera)) = eyes.camera().zip(world.component("Camera")) {
+        let zoom = match world.get(entity, camera, "zoom") {
+            Ok(frost_core::Value::F32(zoom)) if zoom > 0.0 => zoom,
+            _ => 1.0,
+        };
+        // Where the renderer looks from: under a placed parent, where the parents put it.
+        if let Some(place) = world.place(entity) {
+            canvas.eye = (place.at[0] as f32, place.at[1] as f32);
         }
+        canvas.zoom = fits * zoom;
     }
     for shape in shapes {
         canvas.shape(shape);

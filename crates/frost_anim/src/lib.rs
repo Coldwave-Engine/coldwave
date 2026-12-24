@@ -79,12 +79,14 @@ pub struct Clip {
 
 impl Clip {
     /// How many frames are shown before it starts again (or ends): its count, or there
-    /// and back for ping-pong, each end once when it loops and the first twice when not.
+    /// and back for ping-pong, each end once when it loops and the first twice when not. One
+    /// at least: a clip has no frames while its atlas is refused, and `frost check` goes on.
     fn shown(&self) -> u32 {
+        let count = self.count.max(1);
         match self.order {
-            Order::Forward | Order::Reverse => self.count,
-            Order::PingPong if self.looped => (2 * self.count).saturating_sub(2).max(1),
-            Order::PingPong => 2 * self.count - 1,
+            Order::Forward | Order::Reverse => count,
+            Order::PingPong if self.looped => (2 * count - 2).max(1),
+            Order::PingPong => 2 * count - 1,
         }
     }
 
@@ -102,16 +104,18 @@ impl Clip {
     /// Its frames, counted from 0, in the order shown before it starts again (or ends):
     /// a ping-pong clip's there and back laid out.
     pub fn sequence(&self) -> Vec<u32> {
-        (0..self.shown()).map(|at| self.frame_at(at)).collect()
+        let shown = if self.count == 0 { 0 } else { self.shown() };
+        (0..shown).map(|at| self.frame_at(at)).collect()
     }
 
     /// The frame shown at place `at` of [`Clip::shown`].
     fn frame_at(&self, at: u32) -> u32 {
+        let count = self.count.max(1);
         match self.order {
             Order::Forward => at,
-            Order::Reverse => self.count - 1 - at,
-            Order::PingPong if at < self.count => at,
-            Order::PingPong => 2 * self.count - 2 - at,
+            Order::Reverse => count - 1 - at,
+            Order::PingPong if at < count => at,
+            Order::PingPong => 2 * count - 2 - at,
         }
     }
 }

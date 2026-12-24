@@ -10,7 +10,8 @@
 //! named things the game has: they are written into the running game as a client's
 //! `world.apply` writes them, and the game goes on with its scripts' state. Anything
 //! more (a thing added, removed or renamed, a part added or removed) and the game starts
-//! again from its files.
+//! again from its files; but on the Stage (`copies/stage/world.rs`), whose game is every hand's and
+//! goes on, a thing or a part put in or taken out is so in the running world too.
 
 use std::path::Path;
 
@@ -53,7 +54,13 @@ impl Session {
         let ((before, _), (after, placed)) = (self.scratch(old)?, self.scratch(&new)?);
         if before.checksum() != after.checksum() {
             if !self.told_of(&before, &after) {
-                let writes = writes(&before, &after)?;
+                let writes = writes(&before, &after, self.copies.goes_on)?;
+                #[cfg(feature = "render")]
+                if self.copies.goes_on {
+                    let read = (self.path.as_path(), self.path.parent()?, &self.source);
+                    self.game.painter.more_models(&after, read, &mut self.game.files).then_some(())?;
+                    self.game.painter.give_models(&mut self.game.physics, (&after, &[]), None);
+                }
                 let writes =
                     serde_json::Map::from_iter([("writes".to_owned(), serde_json::Value::Array(writes))]);
                 crate::catalogue::call(self, crate::catalogue::Trust::Write, "world.apply", &writes).ok()?;
@@ -153,23 +160,56 @@ impl Session {
 
 /// The `world.apply` writes that make the things of `old` those of `new`, each a field of
 /// a named thing set to its new value: `None` when that is not all that differs (a thing
-/// added, removed or renamed, a part added or removed, an unnamed thing changed). Proved
-/// by making the writes in a copy of `old`, which must then be `new` to the checksum.
-fn writes(old: &World, new: &World) -> Option<Vec<serde_json::Value>> {
-    if !old.names().map(|(name, _)| name).eq(new.names().map(|(name, _)| name)) {
-        return None;
+/// added, removed or renamed, a part added or removed, an unnamed thing changed), unless
+/// `whole` has those made too. Proved, where nothing is added or removed, by making the writes
+/// in a copy of `old`, which must then be `new` to the checksum.
+fn writes(old: &World, new: &World, whole: bool) -> Option<Vec<serde_json::Value>> {
+    let (mut writes, mut made, mut same) = (Vec::new(), old.clone(), true);
+    for (name, _) in old.names().filter(|(name, _)| new.named(name).is_none()) {
+        same = false;
+        writes.push(serde_json::json!({"op": "despawn", "entity": name}));
     }
-    let (mut writes, mut made) = (Vec::new(), old.clone());
+    // What one part says: the last of all what a thing is under, which may be made after it.
+    let fields = |entity: Entity, component: ComponentId| {
+        let named = new.schema(component).fields().iter();
+        let said = named
+            .filter_map(|field| Some((field.name.clone(), new.get(entity, component, &field.name).ok()?)));
+        said.map(|(field, is)| (field, field_value(&is))).collect::<serde_json::Map<_, _>>()
+    };
+    let mut under = Vec::new();
     for (name, after) in new.names() {
-        let before = old.named(name)?;
+        let Some(before) = old.named(name) else {
+            same = false;
+            let its = new.components().filter(|component| new.has(after, *component));
+            let its =
+                its.map(|component| (new.schema(component).name().to_owned(), fields(after, component)));
+            let (parent, its): (Vec<_>, Vec<_>) = its.partition(|(name, _)| name == frost_core::PARENT);
+            let its: serde_json::Map<_, _> = its.into_iter().map(|(name, its)| (name, its.into())).collect();
+            writes.push(serde_json::json!({"op": "spawn", "name": name, "components": its}));
+            under.extend(parent.into_iter().map(|(component, fields)| {
+                serde_json::json!({"op": "insert", "entity": name, "component": component, "fields": fields})
+            }));
+            continue;
+        };
         for component in new.components() {
-            if old.has(before, component) != new.has(after, component) {
-                return None;
+            let (had, has) = (old.has(before, component), new.has(after, component));
+            let schema = new.schema(component);
+            if had != has {
+                same = false;
+                let mut write = serde_json::json!({
+                    "op": if has { "insert" } else { "remove" }, "entity": name, "component": schema.name(),
+                });
+                if has {
+                    write["fields"] = fields(after, component).into();
+                }
+                match has && schema.name() == frost_core::PARENT {
+                    true => under.push(write),
+                    false => writes.push(write),
+                }
             }
-            if !new.has(after, component) {
+            if !(had && has) {
                 continue;
             }
-            let schema = new.schema(component);
             for field in schema.fields() {
                 let is = new.get(after, component, &field.name).ok()?;
                 if old.get(before, component, &field.name).ok()? == is {
@@ -183,5 +223,10 @@ fn writes(old: &World, new: &World) -> Option<Vec<serde_json::Value>> {
             }
         }
     }
-    (made.checksum() == new.checksum()).then_some(writes)
+    writes.append(&mut under);
+    match same {
+        true => made.checksum() == new.checksum(),
+        false => whole,
+    }
+    .then_some(writes)
 }

@@ -108,7 +108,7 @@ fn read_profile(tools: &Tools, path: &Path, scratch: &Path) -> Option<Profile> {
     let certificates = (0..)
         .map_while(|at| extract(&format!("DeveloperCertificates.{at}"), "raw"))
         .filter_map(|text| unbased(&text))
-        .map(|der| crate::web_socket::sha1(&der).iter().map(|byte| format!("{byte:02X}")).collect())
+        .map(|der| frost_remote::web_socket::sha1(&der).iter().map(|byte| format!("{byte:02X}")).collect())
         .collect();
     Some(Profile {
         path: path.to_owned(),
@@ -302,6 +302,7 @@ pub(crate) fn app(tools: &Tools, args: &[String]) -> Result<(), RunError> {
     play(tools, &app, id.trim(), device.as_deref(), (sign.as_deref(), profile.as_deref()), &passed)
 }
 
-#[cfg(test)]
+// The Mac tools these tests make up are shell scripts.
+#[cfg(all(test, unix))]
 #[path = "iphone_run_tests.rs"]
 mod tests;

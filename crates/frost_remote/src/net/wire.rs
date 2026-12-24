@@ -2,10 +2,13 @@
 //! `VNET`, the version, the kind, the session's number and the sending peer.
 //!
 //! Inputs travel as the recording holds them: a player, the first step, and each step's
-//! value of every action as the f32's own bits, so a recording made from the wire
-//! replays bit for bit. Since version 2 the numbers of an `Input` are small: the steps
-//! the sender played, in as many bytes as they need (7 bits a byte), and every other
-//! step as its distance from that one, which is a byte in play.
+//! value of every action, so a recording made from the wire replays bit for bit; the last
+//! value of a step says whether the player's pointer is held (`rollback.rs`'s `row`, since
+//! version 3). Since version 4 a step says only what changed since the one before it
+//! ([`Writer::steps`]), so keys held down cost a byte or two however many steps go again.
+//! Since version 2 the numbers of an `Input` are small: the steps the sender played, in as
+//! many bytes as they need (7 bits a byte), and every other step as its distance from that
+//! one, which is a byte in play.
 //!
 //! Two programs of two versions do not play together, and say so: those 11 bytes and a
 //! `Refuse` (its code and its sentence, each a length in 2 bytes and its text) are the
@@ -13,13 +16,18 @@
 //! written as that version (`refuse_version`), and a joiner answered in another version
 //! stops with the same refusal: `E0570`.
 
+use super::rollback::AWAY;
+
 /// The four bytes every datagram begins with.
 pub(super) const MAGIC: &[u8; 4] = b"VNET";
 /// The version of this format.
-pub(crate) const VERSION: u8 = 2;
+pub(crate) const VERSION: u8 = 5;
 /// In an `Input`'s acknowledgements, a player number from here on is no player's (a game
-/// has 8 at most) and its number no step: it travels as it is, not as a distance.
+/// has 16 at most) and its number no step: it travels as it is, not as a distance.
 pub(crate) const NO_PLAYER: u8 = 250;
+/// To a relay: a run of inputs began past what the sender holds, so send again from there.
+#[cfg_attr(not(feature = "relayed"), allow(dead_code))]
+pub(crate) const AGAIN: u8 = 251;
 /// The most bytes a datagram may have: what loopback and most networks carry whole.
 pub(crate) const MOST: usize = 1200;
 /// The most bytes of a moment one `Chunk` carries: a datagram less its header (11
@@ -31,6 +39,11 @@ pub(crate) const MOST_MISSING: usize = 256;
 /// The kinds the reading thread answers (`link.rs`).
 pub(crate) const HELLO: u8 = 1;
 pub(crate) const INPUT: u8 = 4;
+/// The kinds a relay passes on between a late joiner and who sends it the game's moment.
+pub(crate) const REFUSE: u8 = 3;
+pub(crate) const SEAT: u8 = 11;
+pub(crate) const CHUNKS: u8 = 12;
+pub(crate) const MISSING: u8 = 13;
 
 /// The kind of a datagram that begins as ours, before it is read whole.
 pub(crate) fn kind(bytes: &[u8]) -> Option<u8> {
@@ -40,6 +53,13 @@ pub(crate) fn kind(bytes: &[u8]) -> Option<u8> {
 /// The version of a datagram that begins as ours in another version than this program's.
 pub(crate) fn other_version(bytes: &[u8]) -> Option<u8> {
     (bytes.len() > 5 && bytes[..4] == *MAGIC && bytes[4] != VERSION).then(|| bytes[4])
+}
+
+/// The session and the sender a datagram of ours names in its header.
+#[cfg(feature = "relay")]
+pub(crate) fn sender(bytes: &[u8]) -> Option<(u32, u8)> {
+    kind(bytes)?;
+    Some((u32::from_le_bytes(bytes.get(6..10)?.try_into().ok()?), *bytes.get(10)?))
 }
 
 /// Whether a datagram of another version is a `Hello`: the one kind answered.
@@ -159,7 +179,61 @@ impl Writer<'_> {
         let away = v.wrapping_sub(base) as i64;
         self.small(((away << 1) ^ (away >> 63)) as u64);
     }
+    /// Steps' values, `width` a step, as many whole steps as fit in `most` more bytes (255 at
+    /// most): how many. A byte says how many; then each step is the set of its values that
+    /// changed since the step before (since zeros, for the first), 64 of them a number, and
+    /// those values. A step with none says how many after it change nothing either. A value
+    /// is a byte when it is a whole number from -126 to 127 or `AWAY`, else a byte and its bits.
+    pub(super) fn steps(&mut self, values: &[f32], width: usize, most: usize) -> usize {
+        let (count, end) = (self.0.len(), self.0.len() + most);
+        self.u8(0);
+        let mut rows = values.chunks_exact(width.max(1)).take(255).peekable();
+        let (mut before, mut n) = (None::<&[f32]>, 0);
+        while let Some(row) = rows.next() {
+            let start = self.0.len();
+            let was = |at: usize| before.map_or(0, |before| before[at].to_bits());
+            let changed = |at: &usize| row[*at].to_bits() != was(*at);
+            for from in (0..width).step_by(64) {
+                let of = (from..width.min(from + 64)).filter(changed);
+                self.small(of.fold(0_u64, |set, at| set | 1 << (at - from)));
+            }
+            let mut same = 0;
+            if !(0..width).any(|at| changed(&at)) {
+                let still = |next: &&[f32]| next.iter().zip(row).all(|(a, b)| a.to_bits() == b.to_bits());
+                while rows.next_if(still).is_some() {
+                    same += 1;
+                }
+                self.small(same as u64);
+            }
+            for value in (0..width).filter(changed).map(|at| row[at]) {
+                let whole = value as i8;
+                if value.to_bits() == AWAY.to_bits() {
+                    self.u8(NOBODY);
+                } else if whole > -127 && f32::from(whole).to_bits() == value.to_bits() {
+                    self.u8(whole as u8);
+                } else {
+                    self.u8(BITS);
+                    self.u32(value.to_bits());
+                }
+            }
+            if self.0.len() > end {
+                self.0.truncate(start);
+                break;
+            }
+            n += 1 + same;
+            before = Some(row);
+        }
+        self.0[count] = n as u8;
+        n
+    }
 }
+
+/// The two bytes that are no whole number of a step's value: `AWAY`, and that its bits follow.
+const NOBODY: u8 = 0x80;
+const BITS: u8 = 0x81;
+/// The most values a step read may have: far past any game's actions, so that no datagram
+/// has a reader ask for more memory than it is worth.
+const MOST_WIDTH: usize = 256;
 
 pub(super) struct Reader<'a>(pub(super) &'a [u8]);
 
@@ -199,6 +273,38 @@ impl Reader<'_> {
         }
         None
     }
+    /// Steps as [`Writer::steps`] wrote them, after those in `values`: how many.
+    pub(super) fn steps(&mut self, width: usize, values: &mut Vec<f32>) -> Option<usize> {
+        let (n, start) = (usize::from(self.u8()?), values.len());
+        let mut sets = [0_u64; MOST_WIDTH / 64];
+        if n > 0 && !(1..=MOST_WIDTH).contains(&width) {
+            return None;
+        }
+        while values.len() < start + n * width {
+            let row = values.len();
+            match row > start {
+                true => values.extend_from_within(row - width..),
+                false => values.resize(row + width, 0.0),
+            }
+            for set in &mut sets[..width.div_ceil(64)] {
+                *set = self.small()?;
+            }
+            if sets == [0; MOST_WIDTH / 64] {
+                for _ in 0..self.small()?.min(255) {
+                    values.extend_from_within(row..row + width);
+                }
+            }
+            for at in (0..MOST_WIDTH).filter(|at| sets[at / 64] >> (at % 64) & 1 == 1) {
+                let value = match self.u8()? {
+                    NOBODY => AWAY,
+                    BITS => f32::from_bits(self.u32()?),
+                    whole => f32::from(whole as i8),
+                };
+                *values.get_mut(row + at).filter(|_| at < width)? = value;
+            }
+        }
+        (values.len() == start + n * width).then_some(n)
+    }
     pub(super) fn near(&mut self, base: u64) -> Option<u64> {
         let folded = self.small()?;
         let away = (folded >> 1) as i64 ^ -((folded & 1) as i64);
@@ -210,6 +316,7 @@ impl Reader<'_> {
 pub(crate) struct Input<'a> {
     pub(crate) player: u8,
     pub(crate) first: u64,
+    /// The values of a step: one for each action, and whether the pointer is held.
     pub(crate) actions: u16,
     pub(crate) values: &'a [f32],
     pub(crate) acks: &'a [(u8, u64)],
@@ -236,10 +343,9 @@ fn input(w: &mut Writer<'_>, input: &Input<'_>) {
     w.u8(player);
     w.near(played, first);
     w.small(u64::from(actions));
-    w.small(values.len() as u64);
-    for value in values {
-        w.u32(value.to_bits());
-    }
+    // What a datagram holds, or one step where a step alone is more.
+    let width = usize::from(actions);
+    w.steps(values, width, (MOST - 64 - 11 * acks.len()).max(6 * width + 8));
     w.u8(acks.len() as u8);
     for (player, step) in acks {
         w.u8(*player);
@@ -265,7 +371,7 @@ pub(crate) fn write(session: u32, from: u8, message: &Message) -> Vec<u8> {
     let kind = match message {
         Message::Hello { .. } => HELLO,
         Message::Welcome { .. } => 2,
-        Message::Refuse { .. } => 3,
+        Message::Refuse { .. } => REFUSE,
         Message::Input { .. } => INPUT,
         Message::Sum { .. } => 5,
         Message::Parts { .. } => 6,
@@ -273,9 +379,9 @@ pub(crate) fn write(session: u32, from: u8, message: &Message) -> Vec<u8> {
         Message::Bye { .. } => 8,
         Message::Written { .. } => 9,
         Message::Gone { .. } => 10,
-        Message::Seat { .. } => 11,
-        Message::Chunk { .. } => 12,
-        Message::Missing { .. } => 13,
+        Message::Seat { .. } => SEAT,
+        Message::Chunk { .. } => CHUNKS,
+        Message::Missing { .. } => MISSING,
         Message::Ready => 14,
         Message::Joined { .. } => 15,
     };
@@ -401,17 +507,14 @@ pub(crate) fn read_with(bytes: &[u8], spare: &mut Spare) -> Option<Datagram> {
             }
             Message::Welcome { peer, players, peers, token }
         }
-        3 => Message::Refuse { code: r.text()?, problem: r.text()? },
+        REFUSE => Message::Refuse { code: r.text()?, problem: r.text()? },
         INPUT => {
             let played = r.small()?;
             let (player, first) = (r.u8()?, r.near(played)?);
             let actions = u16::try_from(r.small()?).ok()?;
-            let n = usize::try_from(r.small()?).ok().filter(|n| *n <= MOST / 4)?;
             let (mut values, mut acks) = std::mem::take(spare);
             values.clear();
-            for _ in 0..n {
-                values.push(f32::from_bits(r.u32()?));
-            }
+            r.steps(usize::from(actions), &mut values)?;
             acks.clear();
             for _ in 0..r.u8()? {
                 let player = r.u8()?;
@@ -435,7 +538,7 @@ pub(crate) fn read_with(bytes: &[u8], spare: &mut Spare) -> Option<Datagram> {
         8 => Message::Bye { from: r.u64()? },
         9 => Message::Written { step: r.u64()?, said: r.text()? },
         10 => Message::Gone { player: r.u8()?, from: r.u64()? },
-        11 => {
+        SEAT => {
             let token = r.u64()?;
             let (peer, players, step, bytes, chunks, n) =
                 (r.u8()?, r.u8()?, r.u64()?, r.u64()?, r.u32()?, r.u8()?);
@@ -447,12 +550,12 @@ pub(crate) fn read_with(bytes: &[u8], spare: &mut Spare) -> Option<Datagram> {
             }
             Message::Seat { peer, players, step, bytes, chunks, peers, token }
         }
-        12 => {
+        CHUNKS => {
             let number = r.u32()?;
             let n = usize::from(r.u16()?);
             Message::Chunk { number, bytes: r.take(n)?.to_vec() }
         }
-        13 => {
+        MISSING => {
             let n = r.u16()?;
             Message::Missing { numbers: (0..n).map(|_| r.u32()).collect::<Option<Vec<_>>>()? }
         }
@@ -482,7 +585,7 @@ mod tests {
                 player: 1,
                 first: 9,
                 actions: 2,
-                values: vec![-1.0, f32::from_bits(1), 0.5, 0.0],
+                values: vec![-1.0, 1.0, f32::from_bits(1), 0.0],
                 acks: vec![(0, 8)],
                 played: 12,
             },
@@ -520,14 +623,14 @@ mod tests {
     }
 
     /// An `Input`'s numbers read back whatever they are, and in play they are small: two
-    /// steps of one action, acknowledged, with its datagram's number and what was heard.
+    /// steps of one action and the pointer, acknowledged, with its datagram's number and what was heard.
     #[test]
     fn an_input_s_numbers_read_back_at_every_size_and_are_small_in_play() {
         let input = |played: u64, first: u64, acks: Vec<(u8, u64)>| Message::Input {
             player: 1,
             first,
-            actions: 1,
-            values: vec![1.0, -1.0],
+            actions: 2,
+            values: vec![1.0, 0.0, -1.0, 1.0],
             acks,
             played,
         };
@@ -543,7 +646,45 @@ mod tests {
         // one step back, this datagram the 36,100th and the 36,050th of theirs heard.
         let acks = vec![(0, 35_999), (254, 36_100), (253, 36_050), (252, 0)];
         let bytes = write(42, 1, &input(36_000, 35_999, acks));
-        assert_eq!(bytes.len(), 39, "11 of head, 3 + 1 + 1 + 1 + 1, 8 of values, 1 + 2 + 4 + 4 + 2");
+        assert_eq!(
+            bytes.len(),
+            36,
+            "11 of head, 3 + 1 + 1 + 1, 1 + 2 + 3 of values, 1 + 2 + 4 + 4 + 2 (of each step what changed)"
+        );
+    }
+
+    /// Steps read back bit for bit whatever they hold, as many as fit are said, and keys
+    /// held down cost nothing a step.
+    #[test]
+    fn steps_say_only_what_changed_and_read_back_bit_for_bit() {
+        let back = |values: &[f32], width: usize, most: usize| {
+            let mut bytes = Vec::new();
+            let n = Writer(&mut bytes).steps(values, width, most);
+            let (mut read, mut reader) = (vec![7.0], Reader(&bytes));
+            assert_eq!(reader.steps(width, &mut read), Some(n));
+            assert!(reader.0.is_empty());
+            let bits = |values: &[f32]| values.iter().map(|value| value.to_bits()).collect::<Vec<_>>();
+            assert_eq!(bits(&read[1..]), bits(&values[..n * width]));
+            for cut in 0..bytes.len() {
+                assert_eq!(Reader(&bytes[..cut]).steps(width, &mut Vec::new()), None, "cut at {cut}");
+            }
+            (n, bytes.len())
+        };
+        let odd =
+            [0.0, -0.0, 0.5, -1.0, 127.0, 128.0, -126.0, -127.0, AWAY, f32::MAX, f32::from_bits(1), 1.0];
+        for width in [1, 2, 3, 4, 6, 12] {
+            assert_eq!(back(&odd, width, 1200).0, 12 / width);
+        }
+        assert_eq!(back(&[], 3, 1200), (0, 1));
+        assert_eq!(back(&[1.0, 0.0, 1.0].repeat(64), 3, 1200), (64, 6), "held down");
+        assert_eq!(back(&[AWAY; 600], 3, 1200), (200, 8), "nobody there");
+        assert_eq!(back(&[0.0; 300], 100, 1200), (3, 4), "two sets of a hundred values");
+        let turning: Vec<f32> = (1..=300).map(|step| step as f32 / 7.0).collect();
+        let (fit, bytes) = back(&turning, 1, 100);
+        assert!(fit > 12 && fit < 20 && bytes <= 100, "{fit} steps in {bytes} bytes");
+        // More steps than there are values for, and a value past the width.
+        assert_eq!(Reader(&[2, 0, 200]).steps(1, &mut Vec::new()), None);
+        assert_eq!(Reader(&[1, 2, 1]).steps(1, &mut Vec::new()), None);
     }
 
     /// Inputs written over kept bytes and read into kept memory are the same datagram,
@@ -551,7 +692,7 @@ mod tests {
     /// values and the acknowledgements stay where they were.
     #[test]
     fn inputs_are_written_and_read_in_memory_that_is_kept() {
-        let (values, acks) = (vec![1.0, -1.0, 0.5, 0.0], vec![(0, 8), (254, 3), (253, 2), (252, 0)]);
+        let (values, acks) = (vec![1.0, 1.0, 0.5, 0.0], vec![(0, 8), (254, 3), (253, 2), (252, 0)]);
         let lent = Input { player: 1, first: 9, actions: 2, values: &values, acks: &acks, played: 12 };
         let message = Message::Input {
             player: 1,
@@ -639,6 +780,6 @@ mod tests {
             panic!("no refusal")
         };
         assert_eq!(code, "E0570");
-        assert!(problem.contains("2 here and 1 there"), "{problem}");
+        assert!(problem.contains(&format!("{VERSION} here and 1 there")), "{problem}");
     }
 }

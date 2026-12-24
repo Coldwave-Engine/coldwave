@@ -38,6 +38,12 @@ pub(crate) enum Command {
         first: u32,
         count: u32,
     },
+    /// The sky in a pass of meshes, by its pipeline (`run/sky.rs`): where no depth is written
+    /// yet, or with `everywhere` over every pixel.
+    Sky {
+        pipeline: u32,
+        everywhere: bool,
+    },
     /// Bind group 0 of the meshes: how they are seen and lit.
     View(u32),
     /// The placed meshes' instance buffer, and how many bytes of it this pass uses.

@@ -304,7 +304,7 @@ impl CsharpHost {
         // held until the published files are copied out.
         let _alone = fs::create_dir_all(&cache)
             .map_err(|error| error.to_string())
-            .and_then(|()| alone(&cache))
+            .and_then(|()| alone(&cache, "an export's scripts"))
             .map_err(|message| failed(&first.name, message))?;
         let wanted = super::ahead::said().or(web.ahead);
         let (tools, ahead, said) =

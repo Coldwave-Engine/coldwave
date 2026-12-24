@@ -4,7 +4,7 @@ Use when drawing 2D sprites, rectangles or tilemaps, moving a camera, changing c
 
 | In a script | Does |
 | --- | --- |
-| `frame.size()` | The frame's width and height: `[window] size`, or the screen's shape for a game that fills (`fit = "fill"`), as its recording says |
+| `frame.size()` | The frame's width and height: `[window] size`, or the screen's shape for a game that fills (`fit = "fill"`), as its recording says; always `size` with a `[net]` table |
 | `frame.safe()` | Left, right, top and bottom: how far in from the frame's edges its safe part begins, in its units, for a frame that runs under a phone's notch and home bar (`[window] safe = "under"`). All 0 on a desktop and in a run given none (`frost run --safe`); input, as the frame is, taken when the game starts and again when a phone is turned (`events("reshaped")`, below) |
 | `frame.background(colour)` | The colour behind everything from now on, `0xRRGGBB`: kept in the world, so a snapshot keeps it |
 | `placed(entity)` | Where an entity is in the world: its own `Transform` composed with its parents' when it is under a thing with a `Transform` (its own fields are local to that one, and `get` reads them). Three numbers in 2D, x, y and its angle; seven in 3D, x, y, z and its turn. What a camera that follows a thing under a parent reads. In 2D too |
@@ -42,6 +42,7 @@ project file's `[components]` table, and scripts read and write both kinds the s
 | `Pass` | `threshold` | number | 0.6 | Its threshold, as the pass's own |
 | `Pass` | `strength` | number | 1 | Bloom strength, Panini distance, ACES exposure, or how much of an outline's ring is drawn (0 none) |
 | `Pass` | `p0`..`p7` | number | 0 | Eight more for a game's own effect, which reads them by `numbers()` |
+| `Pass` | `on` | true or false | true | `false` puts a pass that draws meshes or layers, or the flat mirror (`mirrored`), to rest: it draws nothing, and what reads its target finds it cleared (a mirror's floor shows the sky). Not for an effect, whose numbers turn it off (`E0449`). Passes made for the meshes (`ao`, `taa`, `distance`) go on |
 | `Screen` | | | | Keeps the entity in place on the frame: the camera does not move it |
 | `Opacity` | `alpha` | number | 1 | How much of what the entity draws covers what is behind: 1 all of it, 0.5 half. Not above 0 hides the entity: nothing is drawn for it. Above 1 is 1 |
 | `Tint` | `color` | whole number | `0xffffff` | The colour multiplied by; white changes nothing |
@@ -183,7 +184,9 @@ project file's `[components]` table, and scripts read and write both kinds the s
   the frame's bottom-left corner. An entity with a `Camera` and a `Transform` is the
   camera: its `Transform` is the world point at the middle of the frame, and `zoom`
   scales the world about that point. With several, the one in the lowest entity slot
-  is used. The camera is world state like any other: a script moves it with `set`.
+  is used; in a game for several players each has their own (`For = { player = 1 }`), seen
+  through by that player alone. The camera is world state like any other: a script moves it
+  with `set`.
   The renderer does not round: for sharp pixel art keep the camera, and what moves,
   on whole units, or draw the game pixel-perfect (`[window] pixel = true`), which does.
 
@@ -215,8 +218,8 @@ Text = { text = "0", size = 4, color = 0xd9b98a, layer = 9 }
 A sprite's picture is a PNG or a JPEG file (`.jpg`, `.jpeg`) named by its path, relative
 to the project file. Every sprite of one picture shares it. A JPEG is baseline or
 progressive, 8 bits a channel, told by its first bytes, drawn as stored (EXIF orientation
-is not applied); one that cannot be read is `E0534`. `frost export` ships it as the PNG of
-its pixels under its own name, so a JPEG saves no download. A `.ktx2`
+is not applied); one that cannot be read is `E0534`. `frost export` ships it as the file it
+is, and the game's player then has the JPEG reader (43 KB of a page with gzip). A `.ktx2`
 (Basis Universal) ships as it is, at most 8192 a side; `E0538`: it cannot be read; `E0539`:
 the project's `[pictures]` asks for plain ones. One too
 large for the memory left ends the game. Animation is a script changing `src_x` and `src_y` to
@@ -237,7 +240,7 @@ picture's texel that far from the pixel's, clear outside the part shown (an outl
 them whole, the same on every device. A hit flash: `return vec4<f32>(select(color.rgb,
 p[0].yzw, p[0].x > 0.5), color.a);`. Drawn unlit, not pixel-snapped, and plain inside a
 `Mask`. A material's file saved is drawn from the next frame. `E0437`: a material
-undeclared; `E0456`: one that does not compile, at its file and line.
+undeclared; `E0456`: one that does not compile, here or in a browser, at its file and line.
 
 ### Atlases
 

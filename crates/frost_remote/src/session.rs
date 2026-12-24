@@ -13,8 +13,11 @@ use crate::project::{self, KeyBinding, Shot};
 use crate::reloads::Reload;
 use crate::sound::Heard;
 
+#[cfg(feature = "protocol")]
+mod astray;
 mod compiled;
 mod debug;
+mod eyes;
 #[cfg(all(test, feature = "dotnet", feature = "protocol"))]
 mod fusion;
 #[cfg(all(feature = "dotnet", feature = "protocol"))]
@@ -58,10 +61,14 @@ pub struct Session {
     pub(crate) game: Game,
     /// The graphics device: opened with the window, or the first time a picture is asked for.
     screen: Option<Screen>,
+    /// This machine has no graphics adapter, found out by opening a device: nothing is drawn.
+    pub(crate) blind: bool,
     /// The program is away ([`Session::away`]): nothing is drawn into the window.
     away: bool,
     /// The window's safe area ([`Session::set_safe_area`]).
     safe: [u32; 4],
+    /// The player the world is shown to (`eyes.rs`).
+    shown: PlayerId,
     /// The touch controls drawn over the game ([`Session::show_controls`]), and whether
     /// off-screen pictures have them too ([`Session::show_controls_in_pictures`]).
     controls: (Vec<crate::Control>, f32, bool),
@@ -152,7 +159,11 @@ struct Screen {
     /// The sun's shadow map as last copied out, and what it was drawn of (see
     /// `Session::shadow_texels`): a held frame is copied once, however many pixels are asked.
     #[cfg(feature = "protocol")]
-    shadow: Option<(screen::ShadowKey, Vec<f32>)>,
+    shadow: Option<(screen::HeldKey, Vec<f32>)>,
+    /// The grid live light traced for the frame held (see `Session::live_light`), copied out
+    /// once as the shadow map is.
+    #[cfg(feature = "protocol")]
+    light: Option<(screen::HeldKey, std::sync::Arc<frost_gfx::Baked>)>,
     /// The pictures `frame.show` hands an editor, made at its first call and at each new size.
     #[cfg(feature = "show")]
     shown: Option<screen::Showing>,
@@ -221,30 +232,26 @@ impl Session {
         tuned: &[(String, f64)],
         seed: Option<u64>,
     ) -> Result<Self, RemoteError> {
-        Self::from_source_deferred(path, source, place, tuned, seed, false)
+        Self::from_source_with(path, source, place, seed, Carried { tuned, ..Carried::default() })
     }
 
-    /// [`Session::from_source`], with the C# scripts held as text when `deferred`.
-    pub(crate) fn from_source_deferred(
+    /// [`Session::from_source`], with all of `carried` but the saves it starts from, which
+    /// are those in `place`.
+    pub(crate) fn from_source_with(
         path: &Path,
         source: Source,
         place: Option<frost_platform::SavePlace>,
-        tuned: &[(String, f64)],
         seed: Option<u64>,
-        deferred: bool,
+        mut carried: Carried,
     ) -> Result<Self, RemoteError> {
         let mut kept = crate::saves::Kept::at(place);
         #[cfg(all(feature = "protocol", feature = "render"))]
         let counting = crate::cooking::counting();
-        let game = Game::load_from(
-            path,
-            &source,
-            seed,
-            None,
-            false,
-            Carried { start: kept.held(), scene: None, tuned, safe: None, deferred },
-            false,
-        )?;
+        carried.start = kept.held();
+        let screen = carried.screen.is_some();
+        let game = Game::load_from(path, &source, seed, None, false, carried, false)?;
+        // The frame it took of the screen is the one every later load of it is in.
+        let size = (screen && game.fill).then_some(game.size);
         let mut session = Self {
             path: path.to_owned(),
             source,
@@ -252,8 +259,10 @@ impl Session {
             watching: None,
             game,
             screen: None,
+            blind: false,
             away: false,
             safe: [0; 4],
+            shown: PlayerId(0),
             controls: (Vec::new(), 1.0, false),
             #[cfg(feature = "protocol")]
             shot: Default::default(),
@@ -282,7 +291,7 @@ impl Session {
             blame: false,
             debug: debug::Armed::default(),
             kept,
-            size: None,
+            size,
             safe_override: None,
             run: frost_profile::Run::Played,
             #[cfg(all(feature = "protocol", feature = "render"))]
@@ -299,7 +308,8 @@ impl Session {
     /// keeps running as it was and the error is returned.
     /// The random source starts from the project's seed again.
     pub fn reset(&mut self) -> Result<(), RemoteError> {
-        self.game = self.fresh(None)?;
+        let game = self.fresh(None)?;
+        self.replace(game);
         // What the game saved as it started is written now, not a step later.
         self.keep();
         self.loaded_again();
@@ -338,9 +348,18 @@ impl Session {
     /// [`Session::seek`], saying where the play to `step` started: the step, and how the
     /// game got there (see [`Start`]).
     pub(crate) fn seek_from(&mut self, step: u64) -> Result<(u64, Start), RemoteError> {
+        self.seek_as(step, frost_profile::Run::Replayed)
+    }
+
+    /// [`Session::seek_from`], with the steps on the way kept by a profile as `run` says.
+    pub(crate) fn seek_as(
+        &mut self,
+        step: u64,
+        run: frost_profile::Run,
+    ) -> Result<(u64, Start), RemoteError> {
         self.running("game.seek")?;
         self.replaying(true);
-        let sought = self.run_as(frost_profile::Run::Replayed, |session| session.replay_to(step));
+        let sought = self.run_as(run, |session| session.replay_to(step));
         self.replaying(false);
         sought
     }
@@ -356,7 +375,7 @@ impl Session {
     pub(crate) fn aside(&self, blame: bool) -> Result<Session, RemoteError> {
         let (source, tuned) = (self.source.clone(), self.game.tuning.set_values());
         let carried =
-            Carried { start: None, scene: None, tuned: &tuned, safe: self.safe_override, deferred: false };
+            Carried { shown: self.shown, tuned: &tuned, safe: self.safe_override, ..Carried::default() };
         let game = Game::load_from(&self.path, &source, None, self.size, blame, carried, false)?;
         Ok(Self {
             path: self.path.clone(),
@@ -365,8 +384,10 @@ impl Session {
             watching: None,
             game,
             screen: None,
+            blind: false,
             away: false,
             safe: [0; 4],
+            shown: self.shown,
             controls: (Vec::new(), 1.0, false),
             #[cfg(feature = "protocol")]
             shot: Default::default(),
@@ -440,7 +461,8 @@ impl Session {
     /// The same as [`Session::reset`], with the random source started from `seed` instead
     /// of the project's own: the same game dealt another hand.
     pub fn reset_seeded(&mut self, seed: u64) -> Result<(), RemoteError> {
-        self.game = self.fresh(Some(seed))?;
+        let game = self.fresh(Some(seed))?;
+        self.replace(game);
         // Another seed is another game than the recording's.
         self.game.strayed = true;
         self.keep();
@@ -506,7 +528,12 @@ impl Session {
     /// long as nothing but input and script reloads (`reloads`) changed the game on the
     /// way (`world.set` is not input).
     pub fn recording(&self) -> String {
-        let input = project::recording_text(&self.game.history, self.game.map.names(), self.game.players);
+        let input = project::recording_text(
+            &self.game.history,
+            self.game.map.names(),
+            self.game.players,
+            self.game.input.marks().persons,
+        );
         let kept = self.game.activity.text() + &self.game.reloaded.text();
         self.recorded_shape() + &self.game.saves.declared() + &kept + &input
     }
@@ -534,6 +561,13 @@ impl Session {
         only.map(|(file, _)| file.clone()).collect()
     }
 
+    /// The far pictures the game's models are drawn with (`parts/far.rs`), each by its
+    /// model's file and the name an export ships it under.
+    #[cfg(all(feature = "render", feature = "protocol"))]
+    pub fn far_files(&self) -> Vec<(PathBuf, String)> {
+        self.game.painter.far_files(self.path.parent().unwrap_or(Path::new("")))
+    }
+
     /// Whether the game may animate anything: it declares clips, a scene has a `Clip` or
     /// a `Tween`, or it has scripts, any of which may call `tween`. A player for a game
     /// that does not is built without animation.
@@ -547,6 +581,12 @@ impl Session {
     pub fn speckled(&self) -> bool {
         let has = self.game.animation.effects;
         has.specks || has.ribbons || has.decals
+    }
+
+    /// Whether the game has fur: a 3D game a text of which names `Fur`. A player for a game
+    /// with none is built without it.
+    pub fn furred(&self) -> bool {
+        self.game.animation.effects.fur
     }
 
     /// Every component the game has, the engine's and then the project's, in the order
@@ -714,6 +754,11 @@ impl Session {
             self.frames.listening = next;
         }
         let result = self.game.step(recorded, self.run);
+        // A recording that plays says nothing to a page.
+        #[cfg(feature = "page")]
+        if recorded {
+            self.game.page_said.clear();
+        }
         #[cfg(feature = "debug")]
         self.count_stop();
         if let Some(heard) = heard {
@@ -737,6 +782,20 @@ impl Session {
         self.game.netted
     }
 
+    /// Whether the game is played through a relay its project names (`[net] relay`): its
+    /// player gets the `relayed` feature, in a browser too.
+    pub fn relayed(&self) -> bool {
+        self.game.net_relay.is_some()
+    }
+
+    /// For a game played over a network, the hash of the files and the engine it is made
+    /// from, which an export writes into the project it ships: peers compare it, and what
+    /// a page, a phone and a desktop are shipped are not the same bytes.
+    #[cfg(feature = "net")]
+    pub fn made_from(&self) -> Option<u64> {
+        self.netted().then(|| crate::net::files_hash(self))
+    }
+
     /// Whether the game has the physics: a `[physics]` table, or a scene that gives an
     /// entity one of its components. `frost export` leaves physics out of the player
     /// of a game this is false for.
@@ -750,6 +809,13 @@ impl Session {
         // A 3D game's Transform has a turn: `z` and the quaternion.
         let world = &self.game.world;
         self.game.physical && world.component("Transform").and_then(|t| world.field(t, "qw")).is_some()
+    }
+
+    /// What the game's shaders ask for that WebGL2 has not, a warning each (`W0470`): `frost
+    /// export web` says them.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    pub fn not_in_webgl2(&self) -> Vec<String> {
+        self.game.painter.drawing.not_in_webgl2().into_iter().map(|(_, _, warning)| warning).collect()
     }
 
     /// Compiles the loaded C# scripts to one Fusion web module and their descriptions.

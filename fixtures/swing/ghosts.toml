@@ -1,0 +1,29 @@
+# What `taa` makes of things that move by themselves (ghosts.scene.toml): each is followed by
+# its own motion, so it is as steady as the wall and leaves nothing of itself behind it. The
+# frames, which must follow one another as a window's do, are held to the same steps drawn at
+# four times the size each way with no `taa` (docs/film.md; ghosts.cameras.toml):
+#
+#   frost film fixtures/swing/ghosts.toml --cameras fixtures/swing/ghosts.cameras.toml --shutter 1 --frames --out DIR
+
+space = "3d"
+scene = "ghosts.scene.toml"
+scripts = ["ghosts.luau"]
+replay = { steps = 120, checksum = "2bad72047ed7a4ae", engine = "0.5.4 r757" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 9240],
+]
+shots = [
+    { name = "ghosts", step = 72 },
+]
+
+[window]
+size = [960, 540]
+background = 0x9fb4c4
+
+[render]
+taa = {}

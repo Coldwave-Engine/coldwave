@@ -202,7 +202,7 @@ impl Gfx {
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let size = (surface.config.width, surface.config.height);
         #[cfg(target_family = "wasm")]
-        self.wgpu.begin_frame();
+        let began = self.wgpu.begin_frame();
         self.frame_into_window(view, size, batch, images, meshes);
         // A frame on the web that drew with a pipeline not built yet is not presented: the
         // canvas keeps the last picture (`gfx/later.rs`).
@@ -213,6 +213,8 @@ impl Gfx {
         let _span = frost_profile::span("gpu.present");
         self.wgpu.queue.present(frame);
         frost_profile::presented();
+        #[cfg(target_family = "wasm")]
+        self.wgpu.module_ahead(began);
         Ok(Presented::Shown)
     }
 

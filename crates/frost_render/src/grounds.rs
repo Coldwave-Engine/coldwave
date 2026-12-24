@@ -508,6 +508,7 @@ pub(crate) fn ground_draws(
             outline: frost_gfx::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         };
         tiles.clear();
         tiled.draws(base, view, tall, &mut tiles);

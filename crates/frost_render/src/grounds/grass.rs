@@ -53,6 +53,12 @@ impl Grown {
     pub(crate) fn new(part: ComponentId, more: super::flowers::Parts) -> Self {
         Self { part, more, phone: false, made: Vec::new() }
     }
+
+    /// Whether what grows is drawn as a phone's.
+    #[cfg(feature = "fur")]
+    pub(crate) fn phone(&self) -> bool {
+        self.phone
+    }
 }
 
 /// How far grass is drawn and the most blades: a phone's are less.
@@ -335,6 +341,7 @@ pub(crate) fn grass_draws(
                     outline: [0.0, head, low_tint, high_tint],
                     uv: corner,
                     solid: false,
+                    impostors: false,
                 };
                 draws.push((frost_gfx::graph::GRASS << 24 | (mesh + level), entity.index(), draw));
                 numbers.push(number((j * across[0] + i) as usize));

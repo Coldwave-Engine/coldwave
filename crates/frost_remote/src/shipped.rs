@@ -90,27 +90,29 @@ impl Session {
         self.game.splash.0
     }
 
-    /// Whether a player gives the frame the shape of its screen (`[window] fit = "fill"`):
-    /// the frame's height is kept and its width made the screen's (a tall frame's width
-    /// kept), through [`Session::resize`]. A run then writes that frame at the head of its
-    /// recording, and a recording replays in the frame it says.
+    /// Whether the picture fills the screen (`[window] fit = "fill"`), with no bars: the frame
+    /// takes the screen's shape ([`Session::takes_shape`]), or, in a game played over a
+    /// network, keeps its own and the world is drawn on round it.
     pub fn fills(&self) -> bool {
         self.game.fill
     }
 
-    /// The frame a filling player gives a game on a screen (or its safe part) `width` by
-    /// `height` pixels: the project's frame's height kept and the width the screen's
-    /// shape, or for a frame taller than it is wide its width kept. Each side 1 to 4096.
-    pub fn filled(&self, width: u32, height: u32) -> (u32, u32) {
-        let (wide, tall) = self.game.written_size;
-        if width == 0 || height == 0 {
-            return (wide, tall);
-        }
-        let side = |value: f64| (value.round() as u32).clamp(1, 4096);
-        match wide >= tall {
-            true => (side(f64::from(tall) * f64::from(width) / f64::from(height)), tall),
-            false => (wide, side(f64::from(wide) * f64::from(height) / f64::from(width))),
-        }
+    /// Whether a player gives the frame the shape of its screen: the frame's height is kept
+    /// and its width made the screen's (a tall frame's width kept), through
+    /// [`Session::resize`]. A run then writes that frame at the head of its recording, and a
+    /// recording replays in the frame it says. Never a game with a `[net]` table: the frame is
+    /// part of what the world comes to (what the interface stands on, `frame.size()`), and
+    /// every player's machine must come to the same one.
+    pub fn takes_shape(&self) -> bool {
+        self.game.fill && !self.game.netted
+    }
+
+    /// The frame a filling player gives a game on `screen`: the project's frame's height
+    /// kept and the width the screen's shape, or for a frame taller than it is wide its
+    /// width kept. Each side 1 to 4096. The screen is its safe part, or the whole of it for
+    /// a game that runs under the notch and the home bar (`[window] safe = "under"`).
+    pub fn filled(&self, screen: frost_platform::Screen) -> (u32, u32) {
+        filled(self.game.written_size, self.under(), screen)
     }
 
     /// Loads the game again, as [`Session::resize`] does, with the frame's safe part `safe`
@@ -160,19 +162,64 @@ impl Session {
 
     /// Whether the frame is the whole screen, under a phone's notch and home bar
     /// (`[window] safe = "under"`, the phone profile's): it is fitted to the whole window,
-    /// not its safe part, and pointers are found in it so.
+    /// not its safe part, and pointers are found in it so. Never a game with a `[net]` table,
+    /// whose every machine has the same `frame.safe()`: none.
     pub fn under(&self) -> bool {
-        self.game.under
+        self.game.under && !self.game.netted
+    }
+
+    /// Whether the picture is drawn under a phone's notch and home bar too: a frame that runs
+    /// under them, or the world round one that keeps its shape.
+    pub fn covers(&self) -> bool {
+        self.under() || self.game.fill && self.game.netted
     }
 
     /// The insets a window's frame is fitted inside, in pixels: the safe area's, or none
     /// for a frame that runs under it.
     pub fn fit_insets(&self) -> [u32; 4] {
-        if self.game.under {
+        if self.under() {
             [0; 4]
         } else {
             self.safe_area()
         }
+    }
+
+    /// How far a window `area` pixels across and up reaches past the frame in its middle, for
+    /// a game over a network whose picture fills it: its interface and touch controls go to
+    /// the window's own edges. None for a window of the frame's shape, and for every other
+    /// game, whose frame is the window or stands between bars.
+    pub(crate) fn beyond(&self, area: (u32, u32)) -> Option<crate::parts::Beyond> {
+        if !(self.game.fill && self.game.netted) {
+            return None;
+        }
+        let [left, top, right, bottom] = self.safe_area();
+        let safe = (area.0.saturating_sub(left + right), area.1.saturating_sub(top + bottom));
+        let (width, height) = (safe.0 as f32, safe.1 as f32);
+        let (wide, tall) = (self.game.size.0 as f32, self.game.size.1 as f32);
+        let scale = (width / wide).min(height / tall);
+        if scale <= 0.0 || !scale.is_finite() {
+            return None;
+        }
+        let (across, up) = ((width / scale - wide) / 2.0, (height / scale - tall) / 2.0);
+        let past = |beside: f32, inset: u32| beside + inset as f32 / scale;
+        let beyond = crate::parts::Beyond {
+            safe: [across, across, up, up],
+            whole: [past(across, left), past(across, right), past(up, top), past(up, bottom)],
+        };
+        // A window of the frame's shape to within a hundredth of a unit is one.
+        beyond.whole.iter().any(|side| *side > 0.01).then_some(beyond)
+    }
+
+    /// Lays the interface out for a window `area` pixels across and up ([`Session::beyond`],
+    /// which it answers): after a step, before what asks where its nodes are shown.
+    pub(crate) fn widen(
+        &mut self,
+        area: (u32, u32),
+    ) -> Result<Option<crate::parts::Beyond>, crate::error::RemoteError> {
+        let beyond = self.beyond(area);
+        let game = &mut self.game;
+        game.interface.widen(&game.world, &mut game.painter, beyond)?;
+        Ok(beyond)
     }
 
     /// The head of a recording of this run: the frame it was made in when that is not the
@@ -384,6 +431,25 @@ impl Session {
             game.stores.timings = self.game.stores.timings.take();
         }
         game
+    }
+}
+
+/// [`Session::filled`] of a frame `written` in the project, before there is a game.
+pub(crate) fn filled(
+    written: (u32, u32),
+    under: bool,
+    ((width, height), insets): frost_platform::Screen,
+) -> (u32, u32) {
+    let [left, top, right, bottom] = if under { [0; 4] } else { insets };
+    let (width, height) = (width.saturating_sub(left + right), height.saturating_sub(top + bottom));
+    let (wide, tall) = written;
+    if width == 0 || height == 0 {
+        return written;
+    }
+    let side = |value: f64| (value.round() as u32).clamp(1, 4096);
+    match wide >= tall {
+        true => (side(f64::from(tall) * f64::from(width) / f64::from(height)), tall),
+        false => (wide, side(f64::from(wide) * f64::from(height) / f64::from(width))),
     }
 }
 

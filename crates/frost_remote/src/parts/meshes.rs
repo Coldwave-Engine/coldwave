@@ -498,12 +498,27 @@ impl super::Painter {
         })
     }
 
+    /// Names the two far pictures `made` of `model`, read like a model's own when something
+    /// is first drawn.
+    pub(super) fn far_pictures(&mut self, model: &str, made: &frost_assets::far::Impostor) {
+        for (bytes, normal) in [(&made.colour, false), (&made.normal, true)] {
+            let named = frost_render::far_picture(model, normal);
+            let due = Due::Inside(bytes.clone().into());
+            #[cfg(feature = "protocol")]
+            {
+                self.pictures.retain(|(known, _)| *known != named);
+                self.pictures.push((named.clone(), due.clone()));
+            }
+            self.name_picture((&named, named.clone()), due, !normal, None);
+        }
+    }
+
     /// Says the name the renderer will know the model's picture `at` by, and leaves the
     /// picture itself to be read when something is first drawn ([`Self::pictures_turn`]):
     /// a run that draws nothing reads and decodes none. Inside the model and cooked, by
     /// the model's name and its place, its header checked; beside it, by its path, its first
-    /// bytes read through `head` and checked as a PNG header (in a tool a JPEG's too, for
-    /// which `head` gives the whole file). None for one named and not cooked (a kind the
+    /// bytes read through `beside` and checked as a PNG header (in a tool a JPEG's too, for
+    /// which `beside` gives the whole file). None for one named and not cooked (a kind the
     /// cook does not read yet).
     fn model_picture(
         &mut self,
@@ -511,7 +526,7 @@ impl super::Painter {
         file: &Path,
         (at, slot, kept): (u32, usize, u8),
         image: &frost_assets::mesh::Image,
-        head: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+        beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
     ) -> Result<Option<String>, String> {
         // A base colour and a glow are colours; a surface, a normal and an occlusion are data.
         let colour = matches!(slot, 0 | 4);
@@ -520,6 +535,19 @@ impl super::Painter {
             let Some(head) = frost_assets::Texture::head(&image.cooked) else {
                 return Err(format!("its picture {at} inside it is not a cooked texture"));
             };
+            // A small level of one whose file comes later: what is known of that one now.
+            if !image.file.is_empty() {
+                let whole = beside(&image.file)
+                    .map(|bytes| frost_assets::Texture::head(&bytes))?
+                    .ok_or_else(|| format!("its picture {} is not a cooked texture", image.file))?;
+                let level =
+                    (whole.width.max(whole.height) / head.width.max(head.height)).max(1).ilog2() as u8;
+                let file = file.parent().unwrap_or(Path::new("")).join(&image.file);
+                let size = (whole.width, whole.height);
+                let due = Due::Small { cooked: image.cooked.clone(), level, file, size };
+                self.name_picture((&by, by.clone()), due, colour, None);
+                return Ok(Some(by));
+            }
             #[cfg(feature = "basis")]
             self.kinds.inside(&by, &image.cooked);
             let ktx2 = (head.format == 3).then_some(head.levels);
@@ -528,7 +556,7 @@ impl super::Painter {
             // Its header now: a missing file, another format or impossible sizes are errors
             // at load, as before; only a body that fails to decode waits for the first draw.
             let bytes =
-                head(&image.file).map_err(|reason| format!("its picture {}: {reason}", image.file))?;
+                beside(&image.file).map_err(|reason| format!("its picture {}: {reason}", image.file))?;
             let size = super::atlases::size(&bytes)
                 .map_err(|reason| format!("its picture {}: {reason}", image.file))?;
             let path = Path::new(name).parent().unwrap_or(Path::new("")).join(&image.file);
@@ -609,6 +637,10 @@ pub(crate) enum Due {
     /// Beside the model: its file, its width and height from its header, and the alpha (a
     /// byte) whose coverage its levels keep (0: it has level 0 alone).
     Beside(std::path::PathBuf, (u32, u32), u8),
+    /// A picture a page fetches while the game plays (`later.rs`): the small level of it
+    /// inside the model, cooked, which of its levels that is, and the file and the size of
+    /// the whole one.
+    Small { cooked: frost_assets::Shared, level: u8, file: std::path::PathBuf, size: (u32, u32) },
 }
 
 /// Moves the corners of `primitive` that `data` holds from `first` on as `moved` says:
@@ -666,6 +698,7 @@ fn add(primitive: &Primitive, base: [f32; 4], data: &mut MeshData) {
     let colours = primitive.extras.iter().find(|extra| extra.name == "COLOR_0" && extra.width == 4);
     // A material's `uv2`: the model's second uvs, else its first.
     let second = primitive.extras.iter().find(|extra| extra.name == "TEXCOORD_1" && extra.width == 2);
+    let mut colour = ([f32::NAN; 4], [0; 4]);
     for (at, vertex) in primitive.vertices.as_chunks::<VERTEX>().0.iter().enumerate() {
         let float = |from: usize| {
             f32::from_le_bytes([vertex[from], vertex[from + 1], vertex[from + 2], vertex[from + 3]])
@@ -681,9 +714,13 @@ fn add(primitive: &Primitive, base: [f32; 4], data: &mut MeshData) {
             let values = &colours.values[at * 4..at * 4 + 4];
             [values[0], values[1], values[2], values[3]]
         });
-        let rgb = |c: usize| srgb_byte(own[c] * base[c]);
-        let alpha = ((own[3] * base[3]).clamp(0.0, 1.0) * 255.0).round() as u8;
-        data.colors.push([rgb(0), rgb(1), rgb(2), alpha]);
+        // Most corners have the colour of the one before, and a power takes long to work out.
+        if colour.0 != own {
+            let rgb = |c: usize| srgb_byte(own[c] * base[c]);
+            let alpha = ((own[3] * base[3]).clamp(0.0, 1.0) * 255.0).round() as u8;
+            colour = (own, [rgb(0), rgb(1), rgb(2), alpha]);
+        }
+        data.colors.push(colour.1);
         let uv = if primitive.flags & flags::UVS != 0 { [float(20), float(24)] } else { [0.0; 2] };
         data.uvs.push(uv);
         data.uv2s.push(second.map_or(uv, |second| [second.values[at * 2], second.values[at * 2 + 1]]));

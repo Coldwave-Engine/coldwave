@@ -451,7 +451,7 @@ impl Faces {
                     model: false,
                     texels: frost_gfx::Texels::Rgba8,
                     alpha: Vec::new(),
-                    cooked: false,
+                    cooked: None,
                 });
                 self.pages.push(Page { picture: pictures.len() as u32 - 1, at: (0, 0), shelf: 0 });
                 continue;

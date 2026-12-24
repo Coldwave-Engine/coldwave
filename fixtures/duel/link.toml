@@ -1,0 +1,125 @@
+# Duel for many machines, joined by a link: exported for the web, HOST makes a room on a
+# relay and the page's address becomes the room's (`.../#K7MX2Q`); whoever opens that link
+# is in it. Three begin on the four-player court (square.toml), in browsers and desktop
+# programs alike; the fourth paddle rests. The relay and its key here are nobody's: run one
+# (docs/guide/guides/relay.md) and write its address and what `frost relay --public-key`
+# prints. crates/frost_cli/tests/web/relay.rs plays it so.
+#
+#   frost export web fixtures/duel/link.toml --out site
+
+id = "com.example.duel"
+scene = "menu.toml"
+scenes = ["square.toml"]
+scripts = ["duel.luau", "menu.luau"]
+sounds = ["sounds/hit.wav", "sounds/point.wav"]
+seed = 3
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Paddle = { player = 0, across = false }
+Match = { score0 = 0, score1 = 0, serves = 0, travel = 0.0 }
+
+[physics]
+gravity = [0, 0]
+
+[net]
+delay = 2
+window = 12
+sync_every = 30
+start = "square.toml"
+begin_with = 3
+relay = "wss://relay.example.com"
+relay_key = "d29a82645cce993b4460e914f7083194b9929a0576f2532a8d1c3a320a788a6a"
+
+[input]
+actions = ["move", "accept"]
+players = 4
+recording = [
+    { player = 2, steps = 20, move = 1 },
+    { player = 2, steps = 30 },
+    { player = 2, steps = 24, move = -1 },
+    { player = 2, steps = 18 },
+    { player = 2, steps = 36, move = 1 },
+    { player = 2, steps = 12, move = -1 },
+    { player = 2, steps = 40 },
+    { player = 2, steps = 28, move = -1 },
+    { player = 2, steps = 16, move = 1 },
+    { player = 2, steps = 22 },
+    { player = 2, steps = 25, move = 1 },
+    { player = 2, steps = 35 },
+    { player = 2, steps = 29, move = -1 },
+    { player = 2, steps = 23 },
+    { player = 2, steps = 41, move = 1 },
+    { player = 2, steps = 17, move = -1 },
+    { player = 2, steps = 45 },
+    { player = 2, steps = 33, move = -1 },
+    { player = 2, steps = 21, move = 1 },
+    { player = 2, steps = 27 },
+    { player = 2, steps = 23, move = 1 },
+    { player = 2, steps = 33 },
+    { player = 2, steps = 27, move = -1 },
+    { player = 2, steps = 21 },
+    { player = 2, steps = 39, move = 1 },
+    { player = 2, steps = 15, move = -1 },
+    { player = 2, steps = 43 },
+    { player = 2, steps = 31, move = -1 },
+    { player = 2, steps = 19, move = 1 },
+    { player = 2, steps = 25 },
+    { player = 2, steps = 21, move = 1 },
+    { player = 2, steps = 31 },
+    { player = 2, steps = 25, move = -1 },
+    { player = 2, steps = 19 },
+    { player = 2, steps = 37, move = 1 },
+    { player = 2, steps = 13, move = -1 },
+    { player = 2, steps = 41 },
+    { player = 2, steps = 29, move = -1 },
+    { player = 2, steps = 17, move = 1 },
+    { player = 2, steps = 23 },
+    { player = 2, steps = 26, move = 1 },
+    { player = 2, steps = 36 },
+    { player = 2, steps = 30, move = -1 },
+    { player = 2, steps = 24 },
+    { player = 2, steps = 42, move = 1 },
+    { player = 2, steps = 18, move = -1 },
+    { player = 2, steps = 46 },
+    { player = 2, steps = 34, move = -1 },
+    { player = 2, steps = 22, move = 1 },
+    { player = 2, steps = 28 },
+    { player = 2, steps = 24, move = 1 },
+    { player = 2, steps = 34 },
+    { player = 2, steps = 28, move = -1 },
+    { player = 2, steps = 22 },
+    { player = 2, steps = 40, move = 1 },
+    { player = 2, steps = 16, move = -1 },
+    { player = 2, steps = 44 },
+    { player = 2, steps = 32, move = -1 },
+    { player = 2, steps = 20, move = 1 },
+    { player = 2, steps = 26 },
+    { player = 2, steps = 22, move = 1 },
+    { player = 2, steps = 32 },
+    { player = 2, steps = 26, move = -1 },
+    { player = 2, steps = 20 },
+    { player = 2, steps = 38, move = 1 },
+    { player = 2, steps = 14, move = -1 },
+    { player = 2, steps = 42 },
+    { player = 2, steps = 30, move = -1 },
+    { player = 2, steps = 18, move = 1 },
+    { player = 2, steps = 24 },
+]
+
+[input.keys]
+move = [{ negative = "S", positive = "W" }]
+accept = ["Enter", "Space"]
+
+[ui]
+y = "move"
+accept = "accept"
+start = "host"
+
+[ui.theme]
+normal = 0x8a8f98
+focus = 0xf2a53b
+pressed = 0xffffff

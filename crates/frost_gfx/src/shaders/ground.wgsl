@@ -62,7 +62,7 @@ fn ground_vertex(
     let world = vertex(placed, numbers());
     let turned = turned_normal(row0.xyz, row1.xyz, row2.xyz, normal);
     let clip = view.clip * vec4<f32>(world, 1.0);
-    return Corner(clip, world, turned, unorm8(tint), corner.uv, own, vec4<f32>(0.0), vec4<f32>(-1.0, -1.0, 0.0, 1.0), vec4<f32>(emission.xyz, 0.0), corner.uv, world, origin);
+    return Corner(clip, world, turned, unorm8(tint), corner.uv, own, vec4<f32>(0.0), vec4<f32>(-1.0, -1.0, 0.0, 1.0), vec4<f32>(emission.xyz, 0.0), corner.uv, world, vec4<f32>(origin, 1.0));
 }
 
 // A ground tile's corners where the sun's map has them.

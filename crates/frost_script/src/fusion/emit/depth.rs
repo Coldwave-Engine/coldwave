@@ -31,7 +31,7 @@ const NEAR: u32 = 4;
 
 /// The functions whose every call is counted.
 pub(super) fn counted(module: &Module) -> HashSet<String> {
-    let calls: HashMap<&str, Vec<String>> = module
+    let calls: HashMap<&str, Vec<&str>> = module
         .functions
         .iter()
         .map(|function| (function.name.as_str(), crate::fusion::fold::calls(function)))
@@ -50,7 +50,7 @@ pub(super) fn counted(module: &Module) -> HashSet<String> {
 /// one on a loop is on that loop, so only such functions are given that.
 fn lead<'a>(
     name: &'a str,
-    calls: &'a HashMap<&str, Vec<String>>,
+    calls: &HashMap<&'a str, Vec<&'a str>>,
     leads: &mut HashMap<&'a str, Option<u32>>,
 ) -> u32 {
     match leads.get(name) {
@@ -61,7 +61,7 @@ fn lead<'a>(
     leads.insert(name, None);
     let mut most = 0;
     for called in calls.get(name).into_iter().flatten() {
-        if let Some((called, _)) = calls.get_key_value(called.as_str()) {
+        if let Some((called, _)) = calls.get_key_value(*called) {
             most = most.max(lead(called, calls, leads).saturating_add(1));
         }
     }

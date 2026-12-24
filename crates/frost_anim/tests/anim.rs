@@ -202,6 +202,14 @@ fn a_clip_plays_backwards_there_and_back_and_once_there_and_back() {
     assert_eq!(events, [(20, "back".to_owned())], "seven frames of three steps, then once");
     let one = Clip { order: Order::PingPong, count: 1, events: Vec::new(), ..run() };
     assert!(played(one, 10).0.iter().all(|frame| *frame == 0), "one frame there and back is that frame");
+    // Its atlas was refused, and `frost check` plays on to say what else is wrong.
+    for (order, looped) in
+        [Order::Forward, Order::Reverse, Order::PingPong].into_iter().zip([true, true, false])
+    {
+        let none = Clip { order, looped, count: 0, events: Vec::new(), ..run() };
+        assert!(none.sequence().is_empty());
+        assert!(played(none, 10).0.iter().all(|frame| *frame == 0), "a clip with no frames stands still");
+    }
 }
 
 #[test]

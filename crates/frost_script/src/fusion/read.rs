@@ -86,13 +86,7 @@ fn expr_form(s: &S) -> Result<Expr, String> {
         // A call that gives text back: as `engine`, and the `char[]` local it writes into (`emit/engine.rs`).
         ("engine.text", [op, line, numbers, texts, back]) => {
             let plain = S::List(
-                vec![
-                    S::Word("engine".to_owned(), 0),
-                    op.clone(),
-                    line.clone(),
-                    numbers.clone(),
-                    texts.clone(),
-                ],
+                vec![S::Word("engine", 0), op.clone(), line.clone(), numbers.clone(), texts.clone()],
                 0,
             );
             match (expr(&plain)?, expr(back)?) {
@@ -385,7 +379,7 @@ fn stmt_form(s: &S) -> Result<Stmt, String> {
 fn function(rest: &[S]) -> Result<Function, String> {
     let [name, rest @ ..] = rest else { return Err("a function has a name".to_owned()) };
     let (entry, rest) = match rest {
-        [S::Word(word, _), rest @ ..] if word == "entry" => (true, rest),
+        [S::Word(word, _), rest @ ..] if *word == "entry" => (true, rest),
         _ => (false, rest),
     };
     let [params, returns, body @ ..] = rest else {
@@ -405,8 +399,8 @@ fn function(rest: &[S]) -> Result<Function, String> {
                 for field in fields {
                     let (how, words) = match field.list()? {
                         [name, element] => ("", (name, element)),
-                        [name, element, S::Word(how, _)] if how == "mut" || how == "own" => {
-                            (how.as_str(), (name, element))
+                        [name, element, S::Word(how, _)] if matches!(*how, "mut" | "own") => {
+                            (*how, (name, element))
                         }
                         _ => {
                             return Err(format!(

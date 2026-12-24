@@ -5,14 +5,16 @@
 //   replay LIBRARY TAPE [REPEATS [THREADS]]
 // Where the loan's words are is the tape's own, call by call (it moves as the statics area's
 // room grows); a tape made before it said so is refused.
-// With REPEATS, each step is also timed: called that many times more, each time on the
-// tape's bytes copied afresh (the copy is outside the clock), and the median of all of a
-// script's calls is printed, `script N: MEDIAN ns a step (CALLS calls), I instructions a
-// step`. It is the step alone, through the door: no world, no lending, no copies
-// (`scripts/fusion-bench`). I is the instructions the system says the process retired in
-// each call, the least of its repeats (what reading the count costs taken off), summed over
-// the script's calls and divided by its steps: on macOS, and 0 elsewhere. Unlike the time
-// it does not move with the machine's load: the same library counts within 0.01 %.
+// With REPEATS, each step is also counted and timed: called that many times more on the
+// tape's bytes for the count, and that many times step after step for the time (the count
+// is read outside the clock, as it is for the C of `scripts/fusion-bench`), and the
+// median of all of a script's calls is printed, `script N: MEDIAN ns a step (CALLS calls),
+// I instructions a step`. It is the step alone, through the door: no world, no lending, no
+// copies (`scripts/fusion-bench`). I is the instructions the system says the process
+// retired in each call, the least of its repeats (what reading the count and the clock
+// costs taken off), summed over the script's calls and divided by its steps: on macOS, and
+// 0 elsewhere. Unlike the time it does not move with the machine's load: the same library
+// counts within 0.01 %.
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -29,8 +31,11 @@ static uint64_t retired(void) {
   struct rusage_info_v4 info;
   return proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t*)&info) == 0 ? info.ri_instructions : 0;
 }
+// macOS's CLOCK_MONOTONIC goes on by whole microseconds.
+#define FINE_CLOCK CLOCK_UPTIME_RAW
 #else
 static uint64_t retired(void) { return 0; }
+#define FINE_CLOCK CLOCK_MONOTONIC
 #endif
 
 static int by_size(const void* a, const void* b) {
@@ -39,10 +44,12 @@ static int by_size(const void* a, const void* b) {
 }
 static uint64_t now(void) {
   struct timespec at;
-  clock_gettime(CLOCK_MONOTONIC, &at);
+  clock_gettime(FINE_CLOCK, &at);
   return (uint64_t)at.tv_sec * 1000000000ull + (uint64_t)at.tv_nsec;
 }
-enum { SCRIPTS = 4096 };
+enum { SCRIPTS = 4096, LINE = 128 };
+// How much of the line at `at` is inside a memory of `size` bytes.
+static size_t line_at(uint64_t at, uint64_t size) { return size - at < LINE ? (size_t)(size - at) : LINE; }
 
 // The door, ABI 6. The host answers no call the game's code makes of the engine (it is
 // refused, so a tape of a step that asks the engine does not replay to the same bytes);
@@ -125,10 +132,13 @@ int main(int argc, char** argv) {
   }
   struct host host = {NULL, NULL, NULL, chunks};
   uint64_t* took[SCRIPTS] = {0};
-  // A call's instructions: the least of its repeats, less what reading the count costs.
-  uint64_t counted[SCRIPTS] = {0}, reading = UINT64_MAX;
+  // A call's instructions: the least of its repeats, less what reading the count and the
+  // clock costs.
+  uint64_t counted[SCRIPTS] = {0}, counts[SCRIPTS] = {0}, reading = UINT64_MAX;
   for (int k = 0; k < 1000; k++) {
-    uint64_t a = retired(), b = retired();
+    uint64_t a = retired();
+    now(), now();
+    uint64_t b = retired();
     if (b - a < reading) reading = b - a;
   }
   size_t timed[SCRIPTS] = {0}, room[SCRIPTS] = {0};
@@ -158,12 +168,38 @@ int main(int argc, char** argv) {
       uint8_t* again = malloc(size);
       if (!again) return 2;
       uint64_t least = UINT64_MAX;
+      // The count: each play from the memory the call was given. Between two plays only the
+      // lines it changed are put back.
+      memcpy(again, before, size);
+      door(again, size, loan, &host);
+      size_t lines = 0;
+      uint64_t* changed = malloc((size / LINE + 1) * sizeof(uint64_t));
+      if (!changed) return 2;
+      for (uint64_t at = 0; at < size; at += LINE) {
+        if (memcmp(again + at, before + at, line_at(at, size)) != 0) changed[lines++] = at;
+      }
       for (int repeat = 0; repeat < repeats; repeat++) {
-        memcpy(again, before, size);
-        uint64_t began = now(), from = retired();
+        for (size_t k = 0; k < lines; k++) memcpy(again + changed[k], before + changed[k], line_at(changed[k], size));
+        uint64_t from = retired();
+        now();
         door(again, size, loan, &host);
-        uint64_t to = retired(), ended = now();
+        now();
+        uint64_t to = retired();
         if (to - from < least) least = to - from;
+      }
+      // The time: step after step, each play from the memory the last one left, as a game
+      // runs and as the C's kernels are timed. Putting memory back would push the
+      // step's own rows out of the cache right before the clock starts. A play that stops (a
+      // heap that only a player makes larger is full) is not one: it begins again.
+      for (int repeat = 0; repeat < repeats; repeat++) {
+        uint64_t began = now();
+        int32_t stopped = door(again, size, loan, &host);
+        uint64_t ended = now();
+        if (stopped) {
+          memcpy(again, before, size);
+          door(again, size, loan, &host);
+          continue;
+        }
         if (timed[script] == room[script]) {
           room[script] = room[script] ? room[script] * 2 : 256;
           took[script] = realloc(took[script], room[script] * sizeof(uint64_t));
@@ -171,6 +207,8 @@ int main(int argc, char** argv) {
         }
         took[script][timed[script]++] = ended - began;
       }
+      counts[script]++;
+      free(changed);
       free(again);
       counted[script] += least > reading ? least - reading : 0;
     }
@@ -191,7 +229,7 @@ int main(int argc, char** argv) {
   for (int script = 0; script < SCRIPTS; script++) {
     if (!timed[script]) continue;
     qsort(took[script], timed[script], sizeof(uint64_t), by_size);
-    printf("script %d: %llu ns a step (%zu calls), %llu instructions a step\n", script, (unsigned long long)took[script][timed[script] / 2], timed[script], (unsigned long long)(counted[script] * repeats / timed[script]));
+    printf("script %d: %llu ns a step (%zu calls), %llu instructions a step\n", script, (unsigned long long)took[script][timed[script] / 2], timed[script], (unsigned long long)(counted[script] / counts[script]));
   }
   printf("%llu calls (%llu steps), %llu bytes: %llu calls differ\n", (unsigned long long)calls, (unsigned long long)steps, (unsigned long long)bytes, (unsigned long long)wrong);
   return wrong ? 1 : 0;

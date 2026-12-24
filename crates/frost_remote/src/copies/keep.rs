@@ -94,6 +94,11 @@ pub(crate) fn look(session: &mut Session) {
         {
             continue;
         }
+        // The Stage of a session that did not end by itself: made afresh when asked for. One
+        // with a record is a copy of that name from before the name was the Stage's.
+        if name == super::stage::NAME && !kept.join(format!("{name}.json")).exists() {
+            continue;
+        }
         let said: Value = fs::read(kept.join(format!("{name}.json")))
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -131,6 +136,11 @@ pub(crate) fn look(session: &mut Session) {
             at: At::Parked { moment: None, own: None },
             born: None,
             of: Vec::new(),
+            follow: said["follow"].is_object().then(|| {
+                super::stage::Follow::read(&said["follow"], &kept.join(TEXTS), &steps(&kept, &name))
+            }),
+            edits: super::stage::edits(&name, &said["edits"]),
+            stage: None,
             name,
         });
     }
@@ -149,9 +159,8 @@ pub(crate) fn look(session: &mut Session) {
 
 /// Writes the record of `copy` in `kept`: see the top of this file. A slim base is kept
 /// as the record already has it.
-pub(super) fn record(kept: &Path, copy: &Copy) {
-    // A together copy keeps no record: it does not outlive the session.
-    if kept.as_os_str().is_empty() || !copy.known || !copy.of.is_empty() {
+pub(super) fn record(kept: &Path, copy: &mut Copy) {
+    if kept.as_os_str().is_empty() || !copy.known || !copy.lasts() {
         return;
     }
     let file = kept.join(format!("{}.json", copy.name));
@@ -160,9 +169,10 @@ pub(super) fn record(kept: &Path, copy: &Copy) {
         Some(was["base"].clone())
     });
     let Some(base) = base else { return };
+    let follow = copy.follow.as_mut().map(|follow| follow.json(&kept.join(TEXTS), &steps(kept, &copy.name)));
+    let edits: Vec<Value> = copy.edits.iter().map(|edit| edit.json()).collect();
     let said = json!({
-        "copy": copy.name, "for": copy.tag, "who": copy.who, "about": copy.about, "made": copy.made, "base": base, "says": copy.says,
-        "test": copy.test, "tests": {"run": copy.tests.0, "failed": copy.tests.1},
+        "follow": follow, "edits": edits, "copy": copy.name, "for": copy.tag, "who": copy.who, "about": copy.about, "made": copy.made, "base": base, "says": copy.says, "test": copy.test, "tests": {"run": copy.tests.0, "failed": copy.tests.1},
         "n": copy.n.load(Ordering::Relaxed), "stood": copy.seen.last(),
     });
     let written = file.with_extension("json.new");
@@ -171,13 +181,21 @@ pub(super) fn record(kept: &Path, copy: &Copy) {
     }
 }
 
+/// Where every version of the files of the copy `name` that follows the Stage is kept.
+pub(super) fn steps(kept: &Path, name: &str) -> PathBuf {
+    kept.join(format!("{name}.steps"))
+}
+
 /// Writes the record of the copy named `name`, and lets go of its base's texts when it
 /// is parked.
 pub(super) fn recorded(session: &mut Session, name: &str) {
     let Some(kept) = session.copies.kept.clone() else { return };
     let Some(copy) = session.copies.all.iter_mut().find(|copy| copy.name == name) else { return };
     record(&kept, copy);
-    if !copy.live() && !kept.as_os_str().is_empty() && copy.of.is_empty() {
+    if copy.follow.as_mut().is_some_and(super::stage::Follow::full) {
+        super::files::sweep(&kept, &kept.join(TEXTS));
+    }
+    if !copy.live() && !kept.as_os_str().is_empty() && copy.lasts() {
         copy.base.slim();
     }
 }
@@ -207,7 +225,7 @@ pub(super) fn changed(kept: &Path, copy: &Copy) -> (Value, u64) {
     // on the first list, fetch the record and only the old texts whose hashes differ.
     // Older records and failed store writes keep inline text, so read that too.
     let record = std::cell::OnceCell::<Value>::new();
-    let (changed, bytes) = copy.base.changed_with(&copy.folder, |path, hash| {
+    let (changed, bytes) = copy.base.changed_with(&copy.work(), |path, hash| {
         let said = record.get_or_init(|| {
             fs::read(kept.join(format!("{}.json", copy.name)))
                 .ok()

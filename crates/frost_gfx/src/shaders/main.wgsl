@@ -34,7 +34,7 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
     }
     thing = corner.own;
     uv2 = corner.uv2;
-    origin = corner.origin;
+    origin = corner.origin.xyz;
     pixel = corner.position.xy;
     let uv = paint_uv(corner.uv);
     // Every picture sampled first, where the flow is the same for every pixel: a sample
@@ -53,8 +53,9 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
         discard;
     }
     // The normal, bent by the normal picture where the corner has a tangent; a double-sided
-    // part's back face turned round, so it is lit as its front is.
-    let flat_normal = select(1.0, -1.0, paint.look.y > 0.5 && !front) * normalize(corner.normal);
+    // part's back face turned round, so it is lit as its front is (a mirror image's front is
+    // what the card calls its back).
+    let flat_normal = select(1.0, -1.0, paint.look.y > 0.5 && front != (corner.origin.w > 0.0)) * normalize(corner.normal);
     let t = normalize(corner.tangent.xyz - flat_normal * dot(flat_normal, corner.tangent.xyz) + vec3<f32>(1e-6, 0.0, 0.0));
     let b = cross(flat_normal, t) * corner.tangent.w;
     let bent_texel = normal_texel * 2.0 - 1.0;
@@ -81,17 +82,22 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
     let made = fragment(corner.world, n, corner.uv, painted, numbers());
     let base = made.rgb;
     var shade = mix(1.0, occlusion, paint.surface.w);
-    if AO { shade *= open(corner.position, corner.world); }
     // Its model's glow, and the thing's own `Emission` (with its parents').
     let own_light = linear(glow) * paint.glow.rgb + corner.emission.rgb;
     // How the thing is blended (`MeshDraw::look`): added light fades into haze, not to its colour.
     let how = blended(corner.look);
     added = how > 1.5 && how < 2.5;
-    let shown = lit(corner.world, lit_normal, base, shade, lit_rough, lit_metal, own_light, sun_reaches, spot_reaches);
     // See-through by its alpha: written premultiplied, as the pass blends; else whole.
     // The thing's own say first: see-through (1), whole (-1), else as its model's paint;
     // then how much of the thing covers what is behind it, its opacity.
-    let cover = select(1.0, made.a, how > 0.5 || (paint.look.z > 0.5 && how > -0.5)) * corner.look.w;
+    let left = corner.look.w;
+    let cover = select(1.0, made.a, how > 0.5 || (paint.look.z > 0.5 && how > -0.5)) * left;
+    if AO {
+        // What the distance pass leaves out (`distance_of`) is not shaded by what is behind it.
+        let found = opened(corner.position, corner.world);
+        shade *= select(found.x, mix(1.0, found.x, found.y), cover < 0.999 || added);
+    }
+    let shown = lit(corner.world, lit_normal, base, shade, lit_rough, lit_metal, own_light, sun_reaches, spot_reaches);
     if COVERAGE {
         return vec4<f32>(shown.rgb, clamp((alpha - paint.glow.w) / coverage_width + 0.5, 0.0, 1.0) * corner.look.w);
     }
@@ -101,7 +107,7 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
     }
     // Premultiplied: its colour is already times its alpha, so only its opacity fades it.
     if how > 2.5 {
-        return vec4<f32>(shown.rgb * corner.look.w, cover);
+        return vec4<f32>(shown.rgb * left, cover);
     }
     return vec4<f32>(shown.rgb * cover, cover);
 }

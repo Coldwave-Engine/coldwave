@@ -1,7 +1,8 @@
 //! The touch controls as a running game has them: which are drawn now, and which part of
 //! the screen an interface node keeps for the pointer.
 
-use frost_core::{ActionId, PlayerId};
+use frost_core::{ActionId, PlayerId, World};
+use frost_platform::{Devices, MOST_FINGERS};
 
 use super::{Control, ControlKind, Play};
 use crate::session::Session;
@@ -49,32 +50,46 @@ impl Play {
     /// The look surfaces' fingers, each moved since the frame before, as the mouse's motion
     /// the next step is owed (`MouseDeltaX`, `MouseDeltaY`, in the frame's pixels, up as 1),
     /// which the step spends as it spends the mouse's: a finger dragged on one is the mouse.
-    pub(super) fn looked(&mut self, frame: (u32, u32)) {
+    pub(super) fn looked(&mut self, session: &Session) {
+        let (wide, tall) = session.frame_size();
+        let frame = (wide as f32, tall as f32);
+        let (wide, tall) = self.beyond.map_or(frame, |beyond| beyond.size(frame));
         for slot in self.slots.iter_mut().filter(|slot| slot.look) {
             if let (Some((x, y)), Some((was_x, was_y))) = (slot.finger, slot.place) {
-                self.motion.0[2] += (x - was_x) * frame.0 as f32 / 2.0;
-                self.motion.0[3] += (y - was_y) * frame.1 as f32 / 2.0;
+                self.motion.0[2] += (x - was_x) * wide / 2.0;
+                self.motion.0[3] += (y - was_y) * tall / 2.0;
             }
             slot.place = slot.finger;
         }
     }
 }
 
-/// Whether the entity named `name` is an interface node that is shown now: its `Node`'s
-/// `shown`. No such entity, or one with no `Node`, is not shown.
+/// Whether the entity named `name` is an interface node that is shown now to the player the
+/// program shows: its `Node`'s `shown`, and its `For`. No such entity, or one with no
+/// `Node`, is not shown.
 pub(super) fn node_shown(session: &Session, name: &str) -> bool {
     let world = &session.game.world;
     let (Some(entity), Some(node)) = (world.named(name), world.component("Node")) else { return false };
-    matches!(world.get(entity, node, "shown"), Ok(frost_core::Value::Bool(true)))
+    world.eyes(session.shown_player()).see(entity)
+        && matches!(world.get(entity, node, "shown"), Ok(frost_core::Value::Bool(true)))
+}
+
+/// A place at the nearest edge when it is past one.
+pub(super) fn held((x, y): (f32, f32)) -> (f32, f32) {
+    (x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0))
 }
 
 /// Whether a finger's place (-1 to 1 across and up the frame) is on an interface node
 /// that is shown and has a `Rect` (a panel, a button): a menu's, which the pointer uses.
 /// With `buttons`, only on a shown `Button` that is not `off`: what a written slot leaves
 /// to the pointer, since its region is the game's own and may lie under a panel.
-pub(super) fn on_node(session: &Session, (x, y): (f32, f32), buttons: bool) -> bool {
-    let world = &session.game.world;
-    let button = world.component("Button");
+fn on_node(
+    world: &World,
+    (player, (wide, tall)): (PlayerId, (f32, f32)),
+    (x, y): (f32, f32),
+    buttons: bool,
+) -> bool {
+    let (button, eyes) = (world.component("Button"), world.eyes(player));
     if buttons && button.is_none() {
         return false;
     }
@@ -92,8 +107,7 @@ pub(super) fn on_node(session: &Session, (x, y): (f32, f32), buttons: bool) -> b
         Ok(frost_core::Value::F32(value)) => value,
         _ => 0.0,
     };
-    let (wide, tall) = session.frame_size();
-    let (x, y) = ((x + 1.0) / 2.0 * wide as f32, (y + 1.0) / 2.0 * tall as f32);
+    let (x, y) = ((x + 1.0) / 2.0 * wide, (y + 1.0) / 2.0 * tall);
     world.entities(rect).any(|entity| {
         let shown = |at| matches!(world.get(at, node, "shown"), Ok(frost_core::Value::Bool(true)));
         // A node in a hidden node is hidden too.
@@ -111,6 +125,7 @@ pub(super) fn on_node(session: &Session, (x, y): (f32, f32), buttons: bool) -> b
         let (middle_x, middle_y) = (number(entity, place, "x"), number(entity, place, "y"));
         let (w, h) = (number(entity, rect, "w"), number(entity, rect, "h"));
         (!buttons || a_button(entity))
+            && eyes.see(entity)
             && world.has(entity, screen)
             && (x - middle_x).abs() <= w / 2.0
             && (y - middle_y).abs() <= h / 2.0
@@ -135,15 +150,126 @@ const PLACES: [[f32; 4]; 12] = [
     [-0.8, 0.05, 0.2, 0.25],
 ];
 
-/// Whether a menu is up: an interface button (a node with `Button`) is shown.
-pub(super) fn menu_shown(session: &Session) -> bool {
-    let world = &session.game.world;
-    let (Some(button), Some(node)) = (world.component("Button"), world.component("Node")) else {
-        return false;
-    };
-    world
-        .entities(button)
-        .any(|entity| matches!(world.get(entity, node, "shown"), Ok(frost_core::Value::Bool(true))))
+impl Play {
+    /// The fingers on the screen into the game's finger slots. A finger's place is in the
+    /// game's frame, as the pointer's is: -1 to 1 across and up, and a finger over the
+    /// bars beside the frame at the frame's nearest edge. On a window that shows more than
+    /// the frame, the slots are laid out in its safe part, and a stick is pushed there. A finger that comes down takes
+    /// the first free slot, in the project's order, whose region holds that place, and
+    /// keeps it until it lifts, wherever it goes; a finger in no free slot's region is no
+    /// slot's. A slot's actions are written only when they change, as keys' are.
+    pub(super) fn fingers(&mut self, session: &mut Session, devices: Devices, area: (u32, u32)) {
+        if self.slots.is_empty() {
+            return;
+        }
+        let (frame, beyond) = (session.frame_size(), self.beyond);
+        let sides = (frame.0 as f32, frame.1.max(1) as f32);
+        let mut down = [None; MOST_FINGERS];
+        for (place, finger) in down.iter_mut().zip(devices.fingers.iter()) {
+            let (at, safe) = finger.at.in_safe(area, session.fit_insets());
+            let at = at.in_frame(safe, frame);
+            let at = (at.x * 2.0 - 1.0, 1.0 - at.y * 2.0);
+            *place = Some((finger.id, at, held(beyond.map_or(at, |beyond| beyond.across(sides, at)))));
+        }
+        self.touched |= down.iter().any(Option::is_some);
+        // Where a finger is among the slots, and in the frame.
+        let of = |id: u64| down.iter().flatten().find(|(held, ..)| *held == id);
+        let place_of = |id: u64| of(id).map(|(_, _, place)| *place);
+        for slot in &mut self.slots {
+            // A slot that is not there now (its node says so) lets its finger go.
+            slot.there = slot.there_in(session);
+            if slot.holder.is_some_and(|id| place_of(id).is_none()) || !slot.there {
+                slot.holder = None;
+            }
+        }
+        for (id, at, place) in down.iter().flatten() {
+            if self.slots.iter().any(|slot| slot.holder == Some(*id)) {
+                continue;
+            }
+            // A made slot leaves a finger on a shown interface node to the pointer, and a
+            // written slot one on a shown button, in a game that has a pointer; in one with
+            // none the slot is the only way the finger reaches the game.
+            let any = |made: bool| self.slots.iter().any(|slot| slot.generated == made);
+            let pointed = self.pointer.is_some();
+            let at = if beyond.is_some() { *at } else { *place };
+            let (made, written) = (pointed && any(true), pointed && any(false));
+            let (eyes, game) = (session.shown_player(), &mut session.game);
+            let (on_a_node, on_button) = game.interface.on_screen(&mut game.world, |world| {
+                let on = |buttons| on_node(world, (eyes, sides), at, buttons);
+                (made && on(false), written && on(true))
+            });
+            if let Some(slot) = self.slots.iter_mut().find(|slot| {
+                let left = if slot.generated { on_a_node } else { on_button };
+                slot.there && slot.holder.is_none() && slot.holds(*place) && !left
+            }) {
+                session.set_input_device(slot.player, false);
+                slot.holder = Some(*id);
+                slot.origin = Some(*place);
+            }
+        }
+        // A stick's reach is in the frame's heights; a finger's place is 2 across the width
+        // and 2 up the height, so its way is measured in the picture's proportions.
+        let (wide, tall) = beyond.map_or(sides, |beyond| beyond.size(sides));
+        let (wide, tall) = (wide / sides.1, tall / sides.1);
+        for slot in &mut self.slots {
+            let finger = slot.holder.and_then(place_of);
+            slot.finger = finger;
+            let ([x, y], press) = slot.actions;
+            let now = match (finger, slot.stick, slot.origin) {
+                (Some((across, up)), Some(reach), Some((from_x, from_y))) => {
+                    let way = ((across - from_x) * wide / 2.0 / reach, (up - from_y) * tall / 2.0 / reach);
+                    let length = (way.0 * way.0 + way.1 * way.1).sqrt();
+                    let fit = if length > 1.0 { 1.0 / length } else { 1.0 };
+                    Some((way.0 * fit, way.1 * fit))
+                }
+                _ => slot.holder.and_then(of).map(|(_, at, _)| held(*at)),
+            };
+            // A made stick may have one way only: a paddle's.
+            let ways = [x, y];
+            if let Some((across, up)) = now.filter(|_| x.is_some() || y.is_some()) {
+                if slot.place != Some((across, up)) {
+                    slot.place = Some((across, up));
+                    for (action, value) in ways.iter().zip([across, up]) {
+                        if let Some(action) = action {
+                            session.set_input(slot.player, *action, value);
+                        }
+                    }
+                }
+            }
+            // A stick let go is at rest; a place stays where the finger left it.
+            if let (None, Some(_)) = (now, slot.stick) {
+                if slot.place.take().is_some() {
+                    for action in ways.iter().flatten() {
+                        session.set_input(slot.player, *action, 0.0);
+                    }
+                }
+            }
+            if slot.pressed != now.is_some() {
+                slot.pressed = now.is_some();
+                if let Some(press) = press {
+                    session.set_input(slot.player, press, if slot.pressed { 1.0 } else { 0.0 });
+                }
+            }
+            if now.is_none() {
+                slot.origin = None;
+            }
+        }
+    }
+}
+
+impl Session {
+    /// Whether a menu is up for the player the program shows: an interface button (a node
+    /// with `Button`) is shown to them.
+    pub fn menu_up(&self) -> bool {
+        let world = &self.game.world;
+        let (Some(button), Some(node)) = (world.component("Button"), world.component("Node")) else {
+            return false;
+        };
+        let eyes = world.eyes(self.shown_player());
+        world.entities(button).any(|entity| {
+            matches!(world.get(entity, node, "shown"), Ok(frost_core::Value::Bool(true))) && eyes.see(entity)
+        })
+    }
 }
 
 /// Whether two `[x, y, w, h]` regions overlap.
@@ -196,16 +322,20 @@ impl Play {
         if !self.slots.iter().any(|slot| slot.corner) {
             return;
         }
-        let game = &mut session.game;
+        let (game, beyond) = (&mut session.game, self.beyond);
         let (wide, tall) = (game.size.0.max(1) as f32, game.size.1.max(1) as f32);
+        // A place of the frame in a finger's units.
+        let place = |x: f32, y: f32| {
+            let at = (x / wide * 2.0 - 1.0, y / tall * 2.0 - 1.0);
+            beyond.map_or(at, |beyond| beyond.across((wide, tall), at))
+        };
         // The screen's things in a finger's units, a little larger: a margin round each.
-        let mut taken: Vec<[f32; 4]> = game
-            .painter
-            .screen_boxes(&game.world)
+        let painter = &mut game.painter;
+        let boxes = game.interface.on_screen(&mut game.world, |world| painter.screen_boxes(world));
+        let mut taken: Vec<[f32; 4]> = boxes
             .into_iter()
             .map(|[left, bottom, right, top]| {
-                let (x0, y0) = (left / wide * 2.0 - 1.0, bottom / tall * 2.0 - 1.0);
-                let (x1, y1) = (right / wide * 2.0 - 1.0, top / tall * 2.0 - 1.0);
+                let ((x0, y0), (x1, y1)) = (place(left, bottom), place(right, top));
                 [x0 - 0.02, y0 - 0.02, x1 - x0 + 0.04, y1 - y0 + 0.04]
             })
             .collect();
@@ -312,6 +442,22 @@ mod tests {
                 .all(|control| control.region[0] < 0.0 || !matches!(control.kind, ControlKind::Stick { .. })),
             "the surface is not drawn"
         );
+    }
+
+    /// Online every machine holds every player's menu: one player's, open, takes the touch
+    /// controls from under nobody else's thumbs.
+    #[test]
+    fn a_node_for_another_player_shows_and_hides_no_touch_control() {
+        let project = "scene = \"s.toml\"\n[input]\nplayers = 2\nactions = [\"fire\", \"shut\"]\nfingers = [\n  { region = { x = 0, y = -1, w = 1, h = 2 }, press = \"fire\", while_hidden = \"menu\" },\n  { region = { x = -1, y = -1, w = 1, h = 2 }, press = \"shut\", while_shown = \"menu\" },\n]\n";
+        let scene = "[menu]\nTransform = {}\nScreen = {}\nNode = { w = 20, h = 20 }\nButton = {}\nFor = { player = 1 }\n";
+        let files = [("g.toml".to_owned(), project.to_owned()), ("s.toml".to_owned(), scene.to_owned())];
+        let mut session = Session::from_files(Path::new("g.toml"), files).unwrap();
+        let play = Play::new(&session).unwrap();
+        let there =
+            |session: &Session| play.slots.iter().map(|slot| slot.there_in(session)).collect::<Vec<_>>();
+        assert_eq!((there(&session), session.menu_up()), (vec![true, false], false));
+        session.show_player(PlayerId(1)).unwrap();
+        assert_eq!((there(&session), session.menu_up()), (vec![false, true], true));
     }
 
     #[test]

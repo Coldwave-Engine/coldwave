@@ -28,7 +28,7 @@ mod light;
 mod picture;
 mod render;
 pub(crate) mod solid;
-pub(crate) use capture::{input_capture, relative};
+pub(crate) use capture::{input_capture, input_page, relative};
 pub(crate) use entities::{world_entities, world_revision};
 pub(crate) use frame::{asked_view, drawn_at, frame_at, frame_in, frame_view, hit};
 pub(crate) use ground::ground_at;
@@ -650,7 +650,7 @@ pub(crate) fn data_value(data: &Data) -> Value {
             let named = entries.iter().map(|(key, value)| {
                 let key = match key {
                     DataKey::Number(key) => key.to_string(),
-                    DataKey::Text(key) => key.clone(),
+                    DataKey::Text(key) => key.to_string(),
                 };
                 (key, data_value(value))
             });
@@ -691,8 +691,8 @@ pub(crate) fn physics_read(session: &mut Session, _: &Args) -> Result<Value, Rem
 }
 
 pub(crate) fn ui_tree(session: &mut Session, _: &Args) -> Result<Value, RemoteError> {
-    let game = &mut session.game;
-    let (leaves, modal) = game.interface.tree(&game.world, &mut game.painter)?;
+    let (player, game) = (session.shown_player(), &mut session.game);
+    let (leaves, modal) = game.interface.tree(&game.world, player, &mut game.painter)?;
     let called = |entity: Entity| game.world.name_of(entity).map_or_else(|| id(entity), str::to_owned);
     let focus = leaves.iter().find(|leaf| leaf.focused).map(|leaf| called(leaf.entity));
     let nodes: Vec<Value> = leaves
@@ -725,7 +725,8 @@ pub(crate) fn ui_focus(session: &mut Session, args: &Args) -> Result<Value, Remo
     frost_core::ask_focus(&mut session.game.world, node);
     session.game.settle()?;
     let game = &mut session.game;
-    let (leaves, _) = game.interface.tree(&game.world, &mut game.painter)?;
+    let user = game.world.eyes(frost_core::PlayerId(0)).owner(node).unwrap_or(frost_core::PlayerId(0));
+    let (leaves, _) = game.interface.tree(&game.world, user, &mut game.painter)?;
     let called = |entity: Entity| game.world.name_of(entity).map_or_else(|| id(entity), str::to_owned);
     let focus = leaves.iter().find(|leaf| leaf.focused).map(|leaf| called(leaf.entity));
     Ok(json!({"step": session.steps(), "focus": focus}))
@@ -748,13 +749,13 @@ pub(crate) fn audio_requests(session: &mut Session, args: &Args) -> Result<Value
             }
             let (mut seconds, mut place, mut on) = (None, None, None);
             let (kind, name, volume, pitch) = match request {
-                SoundRequest::Play { name, volume, pitch, pan } => {
+                SoundRequest::Play { name, volume, pitch, pan, .. } => {
                     place = Some(*pan);
                     ("play", Some(name.as_str()), Some(*volume), Some(*pitch))
                 }
                 SoundRequest::Loop { .. } | SoundRequest::SetLoop { .. } | SoundRequest::StopLoop(_) | SoundRequest::StopLoops | SoundRequest::Crossfade { .. } => unreachable!("handled above"),
                 SoundRequest::Music { name, volume } => ("music", Some(name.as_str()), Some(*volume), None),
-                SoundRequest::Haptic(kind) => ("haptic", Some(kind.name()), None, None),
+                SoundRequest::Haptic(kind, _) => ("haptic", Some(kind.name()), None, None),
                 SoundRequest::StopMusic { seconds: over } => {
                     seconds = Some(*over);
                     ("stop", None, None, None)
@@ -776,6 +777,9 @@ pub(crate) fn audio_requests(session: &mut Session, args: &Args) -> Result<Value
             // Said only of the one request that has it, so every other line is as it was.
             if let Some(on) = on {
                 said["on"] = json!(on);
+            }
+            if let Some(player) = request.player() {
+                said["player"] = json!(player.0);
             }
             said
         })

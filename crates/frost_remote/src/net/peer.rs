@@ -99,6 +99,24 @@ pub(crate) struct Desync {
     pub(crate) written_there: Option<String>,
 }
 
+impl Desync {
+    /// The step at which a peer's world differs, before anything is known of what does.
+    pub(crate) fn at(step: u64, peer: u8, here: u64, there: u64) -> Self {
+        Self {
+            step,
+            peer,
+            here,
+            there,
+            part: None,
+            thing: None,
+            value_here: None,
+            value_there: None,
+            written_here: None,
+            written_there: None,
+        }
+    }
+}
+
 /// A session played with peers: see the top of this file.
 pub(crate) struct Net {
     pub(crate) link: Link,
@@ -112,6 +130,10 @@ pub(crate) struct Net {
     pub(crate) rollback: Option<Rollback>,
     /// The newest step our player's input is given for.
     pub(crate) given: u64,
+    /// Whether what the player's hands hold was given to a step ([`Session::net_gave`]).
+    pub(crate) gave: bool,
+    /// Whether any ever was: until then the game is joined, not played.
+    pub(crate) giving: bool,
     /// Our player's inputs that some peer has not acknowledged yet, by step.
     pub(crate) own: BTreeMap<u64, Vec<f32>>,
     /// When two worlds were first found to differ.
@@ -141,6 +163,8 @@ pub(crate) struct Net {
     pub(crate) served: Instant,
     /// What inputs are read and written into (`wire::Spare`), and a datagram's bytes.
     pub(crate) spare: wire::Spare,
+    /// The steps the clock owed so far ([`Session::net_pace`]).
+    pub(crate) turns: u64,
     pub(crate) bytes: Vec<u8>,
     /// Since when the next step has waited for an input.
     pub(crate) stalled: Option<Instant>,
@@ -182,16 +206,21 @@ pub(crate) struct Net {
     pub(crate) tokens: Vec<u64>,
     /// The host's: the step each seat whose player left rests from.
     pub(crate) rests: BTreeMap<u8, u64>,
-    /// Whether it plays through a relay (`relay/seated.rs`): no seat is open to come back
-    /// to, so every peer rests a dropped player's input itself.
-    pub(crate) relayed: bool,
+    /// What it keeps of its seat in a relay's room; `None` among peers.
+    #[cfg(feature = "relayed")]
+    pub(crate) at: Option<Box<super::relay::AtRelay>>,
     /// The step a run plays to, in place of the steps played and the run's.
     #[cfg(feature = "protocol")]
     pub(crate) until: Option<u64>,
 }
 
-/// The hash of a game's files, their names and their bytes: two peers must play one game.
+/// The hash of a game's files, their names and their bytes, and of the engine's version:
+/// two peers must play one game. An exported game's is written by its export
+/// (`made_from`), since what it ships is not what the game was made from.
 pub(crate) fn files_hash(session: &Session) -> u64 {
+    if let Some(files) = session.game.made_from {
+        return files;
+    }
     let folder = session.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
     let mut names: Vec<_> = session.files().to_vec();
     names.sort();
@@ -207,6 +236,7 @@ pub(crate) fn files_hash(session: &Session) -> u64 {
         feed(name.to_string_lossy().as_bytes());
         feed(&session.source.read_bytes(&file).unwrap_or_default());
     }
+    feed(env!("CARGO_PKG_VERSION").as_bytes());
     hash
 }
 
@@ -278,6 +308,8 @@ impl Net {
             peers: Vec::new(),
             rollback: None,
             given: 0,
+            gave: false,
+            giving: false,
             own: BTreeMap::new(),
             since: None,
             theirs: BTreeMap::new(),
@@ -293,6 +325,7 @@ impl Net {
             careful: Instant::now() + HOLD,
             served: Instant::now(),
             spare: wire::Spare::default(),
+            turns: 0,
             bytes: Vec::new(),
             stalled: None,
             keep_confirmed: false,
@@ -312,7 +345,8 @@ impl Net {
             token: 0,
             tokens: vec![0; usize::from(session.game.players)],
             rests: BTreeMap::new(),
-            relayed: false,
+            #[cfg(feature = "relayed")]
+            at: None,
             #[cfg(feature = "protocol")]
             until: None,
         }
@@ -325,7 +359,7 @@ impl Net {
             return Err(refused(
                 "E0544",
                 format!(
-                    "a game played over a network has 2 to 8 players, and this one has {}.",
+                    "peers who meet by an address are 2 to 8, each sending to every other, and this game has {} players: play it through a relay, which carries 16 (`[net] relay`).",
                     session.game.players
                 ),
             ));
@@ -389,15 +423,15 @@ impl Net {
         }
     }
 
-    /// Whether every player is in, or as many as the game begins with: the host waits
-    /// for them before the first step.
+    /// Whether every player is in, or as many as the game begins with, peer to peer: the
+    /// host waits for them before the first step.
     pub(super) fn full(&self) -> bool {
         self.peers.len() + 1 >= usize::from(self.begin_with.min(self.players))
     }
 
     /// Makes the rollback, once every player is in: the game begins at the step the
     /// session stands at.
-    fn begin(&mut self, session: &mut Session, hands: Hands) -> Result<(), RemoteError> {
+    pub(super) fn begin(&mut self, session: &mut Session, hands: Hands) -> Result<(), RemoteError> {
         // Every peer plays from the same moment: the game as its files make it at the
         // `[net] start` scene, step 0, whatever a menu did before.
         let elsewhere = session.game.net_start.as_ref().is_some_and(|start| *start != session.game.scene_now);
@@ -409,8 +443,10 @@ impl Net {
             player: Some(self.me),
             players: self.players,
             joined: self.players,
+            window: self.plan.window as u8,
             ..Default::default()
         });
+        session.shows(PlayerId(self.me));
         if hands == Hands::Recorded {
             session.read_recording()?;
         }
@@ -428,7 +464,9 @@ impl Net {
         self.rollback = Some(rollback);
         // The game has begun: the link's thread takes no one more but a late joiner to an
         // open seat, and while a window plays the session reads the socket itself.
-        self.open_seats();
+        if self.link.room().is_none() {
+            self.open_seats();
+        }
         self.link.answering().idle = false;
         Ok(())
     }
@@ -444,6 +482,10 @@ impl Net {
         target: u64,
         play: bool,
     ) -> Result<bool, RemoteError> {
+        #[cfg(feature = "relayed")]
+        if self.at.is_some() {
+            return self.tick_seated(session, hands, target, play);
+        }
         let mut buffer = [0_u8; 2048];
         if self.receive(session, &mut buffer)? {
             self.heard = Instant::now();
@@ -459,7 +501,7 @@ impl Net {
         if self.rollback.is_none() {
             if self.download.is_some() {
                 self.fetch(session, hands)?;
-            } else if !(self.host && !self.full()) {
+            } else if !self.waits()? {
                 self.begin(session, hands)?;
             }
             if self.rollback.is_none() {
@@ -534,14 +576,14 @@ impl Net {
         let begun = Instant::now();
         self.drop_after = wait;
         // The host takes joiners until every player is in.
-        while self.host && !self.full() {
+        while self.waits()? {
             self.tick(session, hands, 0, false)?;
             if begun.elapsed() > wait {
                 return Err(refused(
                     "E0549",
                     format!(
                         "{} of {} players joined in {} ms.",
-                        self.peers.len() + 1,
+                        self.joined() + 1,
                         self.players,
                         wait.as_millis()
                     ),
@@ -550,7 +592,7 @@ impl Net {
             std::thread::sleep(Duration::from_millis(1));
         }
         // A late joiner fetches the moment first.
-        while self.rollback.is_none() && self.download.is_some() {
+        while self.rollback.is_none() && (self.download.is_some() || self.link.room().is_some()) {
             self.tick(session, hands, 0, false)?;
             if begun.elapsed() > wait.max(QUIET) {
                 return Err(refused(
@@ -600,6 +642,10 @@ impl Net {
                 std::thread::sleep(Duration::from_micros(500));
             }
         }
+        // A relay has every input of this player's, and answers the others.
+        if self.link.room().is_some() {
+            return Ok(());
+        }
         // A last few rounds of acknowledgements, so the others can end too: for as long
         // as what this link holds back takes to go.
         let end = Instant::now();
@@ -629,9 +675,9 @@ impl Net {
                 Hands::Recorded => {
                     let mut frame = session.game.played.clone();
                     crate::game::recorded_into(&session.game.recording, step - 1, &mut frame);
-                    frame.player(me).to_vec()
+                    super::rollback::row(&frame, me).collect()
                 }
-                Hands::Held => session.game.input.player(me).to_vec(),
+                Hands::Held => session.held_by(me),
             };
             rollback.give(step, me, &values)?;
             self.own.insert(step, values);
@@ -639,6 +685,7 @@ impl Net {
             // Held input is what the keys hold now: one step's worth a turn, each step
             // sampled at its own moment, as a keyboard is.
             if hands == Hands::Held {
+                self.gave = true;
                 break;
             }
         }
@@ -680,18 +727,7 @@ impl Net {
                 Some(_) => {}
                 None => {
                     self.since = Some(Instant::now());
-                    self.desync = Some(Desync {
-                        step,
-                        peer,
-                        here,
-                        there,
-                        part: None,
-                        thing: None,
-                        value_here: None,
-                        value_there: None,
-                        written_here: None,
-                        written_there: None,
-                    });
+                    self.desync = Some(Desync::at(step, peer, here, there));
                 }
             }
             self.send_parts(step, peer);
@@ -855,18 +891,7 @@ impl Net {
         if self.desync.is_none() {
             self.since = Some(Instant::now());
             let here = self.rollback.as_ref().and_then(|rollback| rollback.sum(step)).unwrap_or(0);
-            self.desync = Some(Desync {
-                step,
-                peer: from,
-                here,
-                there: 0,
-                part: None,
-                thing: None,
-                value_here: None,
-                value_there: None,
-                written_here: None,
-                written_there: None,
-            });
+            self.desync = Some(Desync::at(step, from, here, 0));
         }
         if let Some(desync) = &mut self.desync {
             desync.part = Some(part.clone());
@@ -934,11 +959,15 @@ impl Net {
             return;
         }
         self.said_bye = true;
+        #[cfg(feature = "relayed")]
+        if self.at.is_some() {
+            return self.leave_seated();
+        }
         let bye = wire::write(self.session, self.me, &Message::Bye { from: self.given + 1 });
         for _ in 0..3 {
             self.send_inputs();
             for peer in self.peers.iter().filter(|peer| peer.left.is_none()) {
-                self.link.send(peer.address, bye.clone());
+                self.link.send(peer.address, &bye);
             }
             self.link.flush();
         }
@@ -953,7 +982,7 @@ impl Net {
 impl Drop for Net {
     /// A peer that goes, however it goes, says goodbye.
     fn drop(&mut self) {
-        if self.rollback.is_some() {
+        if self.rollback.is_some() || self.link.room().is_some() {
             self.leave();
         }
     }

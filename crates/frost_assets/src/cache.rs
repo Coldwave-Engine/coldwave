@@ -4,18 +4,23 @@
 //! A blob is written to a file beside it and renamed into place, so a reader sees a whole
 //! blob or none, and two programs cooking the same key at once both write the same bytes.
 //! Every project and every worktree on a machine can share one folder: a key names its
-//! contents. Nothing in it is ever edited; a folder deleted is only cooked again.
+//! contents. Nothing in it is ever edited; a folder deleted is only cooked again. What it
+//! holds has a limit, past which the blobs used longest ago go (`cache/room.rs`).
 //!
 //! Beside the blobs, one file, `importers`: each importer's name, version and code as the
 //! last program that cooked here knew them, a line each. It changes no key; it lets a program
 //! say why a load cooked again, the engine's importers changed or the game's files did.
 
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::importer::Importer;
 use crate::key::Key;
+
+mod room;
+
+pub use room::LIMIT;
 
 /// What the cache's `importers` file says of the importers a program has now.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,14 +77,23 @@ impl Cache {
 
     /// The blob kept under `key`, if there is one.
     pub fn get(&self, key: &Key) -> Option<Vec<u8>> {
-        fs::read(self.file(key)).ok()
+        let path = self.file(key);
+        let mut file = fs::File::open(&path).ok()?;
+        let meta = file.metadata().ok()?;
+        let mut blob = Vec::with_capacity(meta.len() as usize);
+        file.read_to_end(&mut blob).ok()?;
+        room::used(&path, &meta);
+        Some(blob)
     }
 
     /// Where the blob kept under `key` is, if there is one: for a reader that takes it a
-    /// part at a time (a picture's one level) and never the whole.
+    /// part at a time (a picture's one level) and never the whole. The blob may be let go
+    /// while the reader holds its path, days later: it then cooks it again.
     pub fn kept(&self, key: &Key) -> Option<PathBuf> {
         let file = self.file(key);
-        file.is_file().then_some(file)
+        let meta = fs::metadata(&file).ok().filter(fs::Metadata::is_file)?;
+        room::used(&file, &meta);
+        Some(file)
     }
 
     /// Keeps `blob` under `key`: written beside its place under a name no other writer has,

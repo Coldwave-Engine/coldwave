@@ -22,6 +22,11 @@ pub fn two_bone(upper: f64, lower: f64, to: [f64; 2], bend: f64) -> [f64; 2] {
     [toward - side * shoulder, side * elbow]
 }
 
+/// The way an angle in radians points, a unit long: the same bits everywhere, as its sums are.
+pub fn way(angle: f64) -> [f64; 2] {
+    [libm::cos(angle), libm::sin(angle)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::two_bone;

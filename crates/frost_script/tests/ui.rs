@@ -21,7 +21,7 @@ fn a_script_asks_for_the_focus_by_leaving_the_node_in_the_world() {
     host.reload("test", "function step() ui.focus(find('resume')) end").unwrap();
     step(&mut host, &mut world).unwrap();
     let part = |at: f64, number: u32| (DataKey::Number(at), Data::Number(f64::from(number)));
-    let asked = Data::Table(vec![part(0.0, node.index()), part(1.0, node.generation())]);
+    let asked = Data::table(vec![part(0.0, node.index()), part(1.0, node.generation())]);
     assert_eq!(world.state(UI_FOCUS), Some(&asked), "its slot and its generation");
 
     // The frame's size is what the host was told.

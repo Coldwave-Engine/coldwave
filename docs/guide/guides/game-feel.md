@@ -58,6 +58,9 @@ the size it ends at and comes back, so the ball looks like rubber.
 
 Of several asked for in one step only the strongest is felt, the last in this table.
 
+Online, say whose hand it is, or every phone in the game buzzes:
+`haptic.play("medium", { player = p })`.
+
 In an app nothing buzzes where the phone's owner turned haptics off. On a web page that has
 not been shown, so give your settings screen a switch of its own, and keep it in a save:
 

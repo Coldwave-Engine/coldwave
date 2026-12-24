@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use frost_platform::slashed;
+
 fn frost(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_frost")).args(args).output().expect("the frost binary runs")
 }
@@ -64,7 +66,7 @@ fn game(test: &str) -> Option<(PathBuf, PathBuf)> {
     let said = String::from_utf8_lossy(&wrote.stdout);
     assert!(wrote.status.success(), "{said}{}", String::from_utf8_lossy(&wrote.stderr));
     assert!(
-        said.ends_with(&format!("written 3 recordings against {}: each written\n", game.display())),
+        said.ends_with(&format!("written 3 recordings against {}: each written\n", slashed(&game))),
         "{said}"
     );
     assert!(fs::read_to_string(runs.join("right.toml")).unwrap().contains("checkpoints = ["));
@@ -81,7 +83,7 @@ fn a_folder_of_recordings_is_held_to_the_game_as_it_is_now() {
     let Some((game, runs)) = game("frost_test_recordings") else { return };
     let held = tested(&game, &runs);
     let said = String::from_utf8_lossy(&held.stdout);
-    assert_eq!(said, format!("tested 3 recordings against {}: all passed\n", game.display()));
+    assert_eq!(said, format!("tested 3 recordings against {}: all passed\n", slashed(&game)));
     assert!(held.status.success());
 
     // The level changes: the wall moves in to x = 30. The walk to the right runs into it,
@@ -96,13 +98,13 @@ fn a_folder_of_recordings_is_held_to_the_game_as_it_is_now() {
     assert!(
         lines[0].starts_with(&format!(
             "{}: FAILED: at step 41 hero.Transform.x is 30.0 and was 31.0; last written by script walk.luau:5 in step. That is the first step that differs from the game as committed",
-            right.display()
+            slashed(&right)
         )),
         "{said}"
     );
     assert_eq!(
         lines[1],
-        format!("tested 3 recordings against {}: 1 failed ({})", game.display(), right.display())
+        format!("tested 3 recordings against {}: 1 failed ({})", slashed(&game), slashed(&right))
     );
 
     // A recording that says no run to hold it to fails, and says what to write.
@@ -110,7 +112,7 @@ fn a_folder_of_recordings_is_held_to_the_game_as_it_is_now() {
     let said = String::from_utf8_lossy(&tested(&game, &runs).stdout).into_owned();
     assert!(said.contains("new.toml: FAILED: it says no run to hold it to"), "{said}");
     assert!(
-        said.ends_with(&format!("2 failed ({}, {})\n", runs.join("new.toml").display(), right.display())),
+        said.ends_with(&format!("2 failed ({}, {})\n", slashed(&runs.join("new.toml")), slashed(&right))),
         "{said}"
     );
 }

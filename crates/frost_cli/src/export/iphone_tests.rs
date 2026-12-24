@@ -268,6 +268,7 @@ fn a_profile_s_dates_and_data_are_read_as_plutil_prints_them() {
     assert_eq!(unbased("aGVs\nbG8h"), Some(b"hello!".to_vec()));
     assert_eq!(unbased("a$b="), None);
     // The certificate's SHA-1, in capitals, is the name `security` gives the identity.
-    let hash: String = crate::web_socket::sha1(b"abc").iter().map(|byte| format!("{byte:02X}")).collect();
+    let hash: String =
+        frost_remote::web_socket::sha1(b"abc").iter().map(|byte| format!("{byte:02X}")).collect();
     assert_eq!(hash, "A9993E364706816ABA3E25717850C26C9CD0D89D");
 }

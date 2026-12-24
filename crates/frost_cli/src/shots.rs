@@ -84,7 +84,7 @@ fn take(game: &Path, write: Write) -> Result<Vec<(frost_remote::Shot, Outcome)>,
         while session.steps() < shot.step {
             session.step_recorded()?;
         }
-        let frame = session.capture_with(u32::MAX, u32::MAX, shot.overlay)?;
+        let frame = session.capture_shot(&shot)?;
         let file = folder.join(format!("{}.png", shot.name));
         let kept = fs::read(&file);
         let outcome = match (write, kept) {

@@ -105,8 +105,19 @@ fn grid(scene: &str) -> Option<Grid> {
 }
 
 fn grid_with(scene: &str, more: &str) -> Option<Grid> {
+    grid_seen(scene, more, Value::Null)
+}
+
+/// The grid of the picture seen from `eye`, or by the game's own Camera (null).
+fn grid_seen(scene: &str, more: &str, eye: Value) -> Option<Grid> {
     let mut server = game_with(scene, more);
-    let picture = ask(&mut server, "frame.capture", json!({}));
+    let seen = |mut params: Value| {
+        if !eye.is_null() {
+            params["eye"] = eye.clone();
+        }
+        params
+    };
+    let picture = ask(&mut server, "frame.capture", seen(json!({})));
     if picture["error"]["message"].as_str().is_some_and(|said| said.starts_with("E0201")) {
         println!("SKIPPED: this machine has no graphics adapter");
         return None;
@@ -124,7 +135,7 @@ fn grid_with(scene: &str, more: &str) -> Option<Grid> {
     };
     for y in (3..180).step_by(9) {
         for x in (3..320).step_by(9) {
-            let answer = ask(&mut server, "frame.at", json!({"x": x, "y": y}));
+            let answer = ask(&mut server, "frame.at", seen(json!({"x": x, "y": y})));
             let drawn = &answer["result"]["drawn"];
             if drawn.is_null() {
                 continue;
@@ -169,7 +180,7 @@ fn grid_with(scene: &str, more: &str) -> Option<Grid> {
                 .filter(|l| l["kind"] != "haze" && l["kind"] != "aerial")
                 .map(|l| l["share"].as_f64().unwrap())
                 .sum();
-            assert!((shares - 1.0).abs() < 0.01 || lit == 0.0, "shares sum to 1: {drawn}");
+            assert!((shares - 1.0).abs() < 0.01 || lit == 0.0, "shares sum to 1, not {shares}: {drawn}");
         }
     }
     println!(
@@ -229,6 +240,16 @@ fn a_baked_pixel_weighed_by_what_its_probes_see_is_the_device_s_within_the_lit_b
     assert!(found.kinds.contains("baked"), "{:?}", found.kinds);
 }
 
+/// The same with the light kept live (`live`), which the card traces and keeps: from a
+/// bake of one bounce it settles to many, and the answer is lit by what the picture is lit by,
+/// not by the bake it started from.
+#[test]
+fn a_pixel_lit_by_live_light_is_the_device_s_within_the_lit_bound() {
+    let live = "\n[render]\nbaked = { spacing = 1, rays = 64, bounces = 1, live = { probes = 64 } }\n";
+    let Some(found) = grid_with(SCENE, live) else { return };
+    assert!(found.kinds.contains("baked"), "{:?}", found.kinds);
+}
+
 /// The same under a Sky whose haze fades the scene into its horizon from 4 to 11 away: the
 /// sky's sun and light in place of the sun Light's, and every pixel faded as the device fades it.
 #[test]
@@ -241,10 +262,9 @@ fn a_hazed_pixel_is_the_device_s_within_the_lit_bound() {
     assert!(found.words.iter().any(|word| word.starts_with("sun a Sky's sun")), "{:?}", found.words);
 }
 
-/// Forty lamps over a floor, more than the strongest sixteen: the frame is drawn by the
-/// many-lights twin, and the twin's pixel, which adds every lamp in reach, is the device's,
-/// which adds those of each pixel's cell, within the lit bound; some pixel is lit by a lamp
-/// past the strongest, said to cast no shadow.
+/// Forty lamps over a floor, more than the strongest sixteen: the pixel worked out here, which
+/// adds every lamp in reach, is the device's, which adds those of each pixel's cell, within the
+/// lit bound; some pixel is lit by a lamp past the strongest, said to cast no shadow.
 #[test]
 fn a_pixel_lit_by_lamps_past_the_strongest_is_the_device_s_within_the_lit_bound() {
     let mut scene = String::from(
@@ -319,6 +339,10 @@ Emitter = {}
     assert!(unread.iter().any(|entry| entry == "its unlit paint (including added specks)"), "{answer}");
 }
 
+#[path = "light/fog.rs"]
+mod fog;
+#[path = "light/lens.rs"]
+mod lens;
 #[path = "light/materials.rs"]
 mod materials;
 
@@ -405,6 +429,23 @@ fn physical_sky_terms_and_aerial_perspective_follow_the_device() {
         }
         assert_eq!(found.kinds.contains("moonlight"), moon_up, "moonlight at {time}");
         assert!(found.clouds);
+    }
+}
+
+/// Under clouds closing over the sky (`cloud_coverage` over 1) the twin's pixel is the
+/// device's too. Half way the sun still gives some light; at 2 none, and the answer says why.
+#[test]
+fn a_pixel_under_closed_clouds_is_the_device_s_within_the_lit_bound() {
+    for (coverage, sun) in [(1.5, true), (2.0, false)] {
+        let scene = format!("{SCENE}\n[sky]\nSky = {{ look = \"overcast\", cloud_coverage = {coverage}, time = 14, turn = 180, shadows = true, haze = 3, haze_far = 400, fog = 0.1, fog_height = 2 }}\n");
+        let Some(found) = grid(&scene) else { return };
+        assert_eq!(found.kinds.contains("sun"), sun, "{coverage}: {:?}", found.kinds);
+        let answer = ask(&mut game(&scene), "frame.at", json!({"x": 160, "y": 150}));
+        let lights = answer["result"]["drawn"]["light"].as_array().unwrap_or_else(|| panic!("{answer}"));
+        let why =
+            lights.iter().find_map(|l| l["why"].as_str().filter(|why| why.starts_with("the sky's sun")));
+        let said = if sun { "the closing clouds leave 0.5 of it" } else { "the clouds are closed over it" };
+        assert!(why.is_some_and(|why| why.contains(said)), "{coverage}: {answer}");
     }
 }
 

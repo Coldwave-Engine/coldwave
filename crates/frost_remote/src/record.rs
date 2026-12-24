@@ -122,32 +122,33 @@ impl Record {
             add("beat", beat);
         }
         for (_, request) in session.sound_requests().iter().filter(|(step, _)| *step == session.steps()) {
-            add(
-                "sound",
-                match request {
-                    SoundRequest::Loop { .. }
-                    | SoundRequest::SetLoop { .. }
-                    | SoundRequest::StopLoop(_)
-                    | SoundRequest::StopLoops
-                    | SoundRequest::Crossfade { .. } => crate::sound::loop_json(request).unwrap(),
-                    SoundRequest::Play { name, volume, pitch, pan } => {
-                        json!({"how": "play", "name": name, "volume": volume, "pitch": pitch, "pan": pan})
-                    }
-                    SoundRequest::Music { name, volume } => {
-                        json!({"how": "music", "name": name, "volume": volume})
-                    }
-                    SoundRequest::StopMusic { seconds } => json!({"how": "stop", "seconds": seconds}),
-                    SoundRequest::Volume(volume) => json!({"how": "volume", "volume": volume}),
-                    SoundRequest::EffectsVolume(volume) => json!({"how": "effects", "volume": volume}),
-                    SoundRequest::Mono(on) => json!({"how": "mono", "on": on}),
-                    SoundRequest::Haptic(kind) => json!({"how": "haptic", "name": kind.name()}),
-                    SoundRequest::PauseMusic => json!({"how": "pause"}),
-                    SoundRequest::ResumeMusic => json!({"how": "resume"}),
-                    SoundRequest::MusicVolume { volume, seconds } => {
-                        json!({"how": "fade", "volume": volume, "seconds": seconds})
-                    }
-                },
-            );
+            let mut said = match request {
+                SoundRequest::Loop { .. }
+                | SoundRequest::SetLoop { .. }
+                | SoundRequest::StopLoop(_)
+                | SoundRequest::StopLoops
+                | SoundRequest::Crossfade { .. } => crate::sound::loop_json(request).unwrap(),
+                SoundRequest::Play { name, volume, pitch, pan, .. } => {
+                    json!({"how": "play", "name": name, "volume": volume, "pitch": pitch, "pan": pan})
+                }
+                SoundRequest::Music { name, volume } => {
+                    json!({"how": "music", "name": name, "volume": volume})
+                }
+                SoundRequest::StopMusic { seconds } => json!({"how": "stop", "seconds": seconds}),
+                SoundRequest::Volume(volume) => json!({"how": "volume", "volume": volume}),
+                SoundRequest::EffectsVolume(volume) => json!({"how": "effects", "volume": volume}),
+                SoundRequest::Mono(on) => json!({"how": "mono", "on": on}),
+                SoundRequest::Haptic(kind, _) => json!({"how": "haptic", "name": kind.name()}),
+                SoundRequest::PauseMusic => json!({"how": "pause"}),
+                SoundRequest::ResumeMusic => json!({"how": "resume"}),
+                SoundRequest::MusicVolume { volume, seconds } => {
+                    json!({"how": "fade", "volume": volume, "seconds": seconds})
+                }
+            };
+            if let Some(player) = request.player() {
+                said["player"] = json!(player.0);
+            }
+            add("sound", said);
         }
         let seen = self.reloads;
         for reload in session.reloads().iter().filter(|reload| reload.number > seen) {

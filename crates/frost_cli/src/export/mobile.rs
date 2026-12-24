@@ -38,7 +38,7 @@ use frost_script::IOS_VERSION;
 use super::bundle::Signer;
 use super::pages::{add_compressed, add_stored, libraries_in_place, load_alignment, PAGE};
 use super::{
-    copy_game, file_name, game_activity, game_name, licences, made_id, project_named, save_id, sharp,
+    copy_game, file_name, first_lines, game_activity, game_name, licences, project_named, save_id, sharp,
     shippable, written, Engine, Packing, Players,
 };
 use crate::run::RunError;
@@ -72,10 +72,10 @@ pub(super) fn phone_game(
     names: &[(PathBuf, String)],
     to: &Path,
     recorded: bool,
-    (id, pictures): (Option<&str>, &frost_remote::Pictures),
+    (first, pictures): (&str, &frost_remote::Pictures),
     files: (Packing, &[(String, Vec<u8>)]),
 ) -> Result<Vec<String>, RunError> {
-    copy_game(names, to, recorded, id, ("phone", pictures), files)
+    copy_game(names, to, recorded, first, ("phone", pictures), files)
 }
 
 /// Exports the game for the iPhone simulator, or with `device` for an iPhone, and
@@ -150,8 +150,8 @@ pub(crate) fn ios(
     let (manifests, reasons) = super::appstore::write_all(&app, &program)?;
     let id = save_id(session, game);
     let described = fused.as_ref().map(super::csharp::Fused::described).unwrap_or_default();
-    let over = super::files::over(session, game, &names, described)?;
-    let named = (made_id(&id), session.pictures_chosen());
+    let over = super::files::over_whole(session, game, &names, described)?;
+    let named = (&*first_lines(session, &id), session.pictures_chosen());
     let shipped = phone_game(&names, &app.join("game"), recorded, named, (packing, &over))?;
     let credited = crate::credits::write(session, &game_name(session, game), out)?;
     // Inside the app: what is handed on is the app, not the folder it was exported to.
@@ -226,8 +226,8 @@ pub(crate) fn android(
     let assets = parts.join("assets");
     let id = save_id(session, game);
     let described = fused.as_ref().map(super::csharp::Fused::described).unwrap_or_default();
-    let over = super::files::over(session, game, &names, described)?;
-    let named = (made_id(&id), session.pictures_chosen());
+    let over = super::files::over_whole(session, game, &names, described)?;
+    let named = (&*first_lines(session, &id), session.pictures_chosen());
     let shipped = phone_game(&names, &assets.join("game"), recorded, named, (packing, &over))?;
     let listed: String = shipped.iter().map(|file| format!("{file}\n")).collect();
     fs::write(assets.join("frost-files.txt"), listed).map_err(written(&assets))?;
@@ -944,7 +944,7 @@ pub(crate) fn newest(folder: &Path, fits: impl Fn(&Path) -> bool) -> Option<Path
 /// A program in one of the folders of `PATH`.
 pub(crate) fn on_path(program: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|folder| folder.join(program))
+        .map(|folder| folder.join(format!("{program}{}", std::env::consts::EXE_SUFFIX)))
         .find(|path| path.is_file())
 }
 

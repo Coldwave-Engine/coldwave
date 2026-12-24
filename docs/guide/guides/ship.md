@@ -67,6 +67,25 @@ A `frost` built from source builds the web players the first time you export for
 which needs the Emscripten SDK and takes some minutes; `frost doctor` says what to
 install.
 
+### Accounts and a shop
+
+`frost add shop` writes `shop/` beside the project file: accounts kept by a passkey (no
+password, no mail address), a shop paid through Stripe's own checkout, and signed hooks to a
+server of yours. It is one Cloudflare Worker with one database, and a script of the game's page,
+which the project file then names (`[web] script = "shop/game.js"`), so every export has it.
+Nothing of it is in the player, and the game's `id` ties a sale to the game.
+
+```sh
+frost add shop           # in the game's folder; game.toml needs an `id`
+node shop/local.mjs      # the shop alone here, with pretend money
+node shop/local.mjs web  # and with the game `frost export web` wrote into web/
+```
+
+`shop/README.md` has the calls, the steps to put it online and what only you can do (the
+Stripe account, its keys, the web address). What a player owns reaches the game through the
+relay's [connect token](relay.md#the-connect-token). Run `frost add shop` again with a newer
+engine to take its repairs: `shop.toml`, `wrangler.toml` and `game.js` stay yours.
+
 ## iPhone
 
 ```sh

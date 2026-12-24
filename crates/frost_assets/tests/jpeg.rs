@@ -233,12 +233,17 @@ fn a_jpeg_inside_a_model_is_cooked_with_every_level_and_a_bad_one_refuses_the_mo
             frost_assets::Model::from_bytes(&cooked("crate.glb", &glb(&jpeg, mime), "desktop").unwrap());
         assert_eq!(model.unwrap().picture(0).unwrap().unwrap(), made, "{mime}");
     }
-    // For the web it is packed as a PNG's is: level 0 a PNG file, the same levels read back.
+    // For the web and a phone it is the file itself, and the same levels read back.
     let web =
         frost_assets::Model::from_bytes(&cooked("crate.glb", &glb(&jpeg, "image/jpeg"), "web").unwrap());
     let web = web.unwrap();
-    assert_eq!(web.images[0].cooked[20], 2, "VTEX format 2");
+    assert_eq!(web.images[0].cooked[20], 4, "VTEX format 4");
+    assert_eq!(web.images[0].cooked[24..], jpeg, "the file's own bytes");
     assert_eq!(web.picture(0).unwrap().unwrap(), made);
+    // Asked for in blocks, which 50 by 37 cannot be: the same file, not a PNG of its pixels.
+    let blocks = frost_assets::profile_in_blocks("web", Some(frost_assets::Faithful::Small));
+    let asked = cooked("crate.glb", &glb(&jpeg, "image/jpeg"), &blocks).unwrap();
+    assert_eq!(frost_assets::Model::from_bytes(&asked).unwrap().images, web.images);
     // Cut short, of a kind not read, or a JPEG by name only: the model is refused, saying
     // which picture and what to do, with a JPEG's code.
     let mut lossless = jpeg.clone();

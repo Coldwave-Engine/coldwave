@@ -27,7 +27,7 @@ repository.workspace = true
 #   wgpu    Metal, Vulkan or Direct3D 12 on a desktop; WebGL2 on the web.
 #   webgpu  The browser's own WebGPU. Web only, and only with `wgpu` off.
 [features]
-default = ["script", "render", "physics", "audio", "ogg", "anim", "ui", "fonts", "terrain", "aseprite", "lights2d", "shadows2d", "normals2d", "basis", "wgpu", "3d", "reader", "specks", "baked", "mirror", "adapt", "timings"]
+default = ["script", "render", "physics", "audio", "ogg", "anim", "ui", "fonts", "terrain", "aseprite", "lights2d", "shadows2d", "normals2d", "basis", "jpeg", "wgpu", "3d", "reader", "specks", "baked", "mirror", "fur", "adapt", "timings", "page"]
 script = ["frost_remote/luau"]
 render = ["frost_remote/render"]
 physics = ["frost_remote/physics"]
@@ -73,6 +73,8 @@ baked = ["3d", "frost_remote/baked"]
 # A flat mirror (`[render] mirror`): the world reflected in a floor's parts.
 # `frost export` asks for it for a game whose project file has it.
 mirror = ["3d", "frost_remote/mirror"]
+# Fur (`Fur`): hair on a 3D game's models.
+fur = ["3d", "frost_remote/fur"]
 # The scene reader: large scenes read straight from their bytes, the general TOML parser
 # where it is unsure. `frost export` asks for it for a game whose scenes are large.
 reader = ["frost_remote/reader"]
@@ -80,12 +82,20 @@ reader = ["frost_remote/reader"]
 ogg = ["frost_remote/ogg"]
 # KTX2 pictures. `frost export` leaves it out of a game with none.
 basis = ["frost_remote/basis"]
+# JPEG pictures. `frost export` leaves it out of a game with none.
+jpeg = ["frost_remote/jpeg"]
 webaudio = ["frost_remote/webaudio"]
 wgpu = ["frost_remote/wgpu"]
 webgpu = ["frost_remote/webgpu"]
 # Playing with other players by rollback (`--host`, `--join`): what `frost export` asks
-# for for a desktop game with a `[net]` table. Not a default.
+# for for a game with a `[net]` table (on the web, one that names a relay). Not a default.
 net = ["frost_remote/net"]
+# Playing through the relay the project names (`[net] relay`): what `frost export` asks for
+# for such a game, in a browser too.
+relayed = ["net", "frost_remote/relayed"]
+# Talking with the web page it runs in (`page.say`, `events("page")`): what `frost export`
+# asks for for a game whose scripts name either.
+page = ["frost_remote/page", "frost_platform/page"]
 # A test's flags for the network (`--keys`, `--sums`, `--condition`, `--menu`): what
 # `frost export` asks for only when FROST_NET_TEST=1, as the engine's export tests set it. A
 # shipped game has none of them: `--condition` makes a real player's link worse.

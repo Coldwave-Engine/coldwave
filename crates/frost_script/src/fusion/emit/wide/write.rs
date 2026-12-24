@@ -19,7 +19,7 @@ impl Node {
 
 impl Step {
     /// Whether its turn reads rows from memory.
-    fn reads(&self) -> bool {
+    pub(super) fn reads(&self) -> bool {
         match self {
             Step::Hold(_, _, node) | Step::Store(_, node) | Step::Put(_, node) => node.reads(),
             Step::Fold(_, _, node, _, _) | Step::Scatter(.., node) => node.reads(),
@@ -40,7 +40,7 @@ impl Writer<'_> {
     /// Four rows read (or written) at the address on the stack, or as many rows further on
     /// as the vector is ahead of the counter. In a loop whose end was reached before it,
     /// the mark of that: an alignment of one byte (`csharp/covered.rs`).
-    fn rows(&mut self, store: bool) {
+    pub(super) fn rows(&mut self, store: bool) {
         self.simd(if store { 0x0B } else { 0x00 });
         self.code.extend_from_slice(&[if self.reached.is_some() { 0x00 } else { 0x02 }]);
         uleb(&mut self.code, u64::from(self.ahead * 4));
@@ -94,14 +94,14 @@ impl Writer<'_> {
         self.close();
     }
 
-    fn wide_address(&mut self, i: u32, part: &str, name: &str) -> Result<(), String> {
+    pub(super) fn wide_address(&mut self, i: u32, part: &str, name: &str) -> Result<(), String> {
         let pointer = self.column(part, name)?.0;
         self.up_from(pointer);
         self.row_on(i);
         Ok(())
     }
 
-    fn element_address(&mut self, i: u32, first: u32) {
+    pub(super) fn element_address(&mut self, i: u32, first: u32) {
         self.up_from(first);
         self.row_on(i);
     }
@@ -126,7 +126,10 @@ impl Writer<'_> {
                 self.element_address(i, *first);
                 self.rows(false);
             }
-            Node::Get(lo, hi) => self.get(if high { *hi } else { *lo }),
+            Node::Get(lo, hi) => {
+                let held = self.its(if high { *hi } else { *lo });
+                self.get(held);
+            }
             Node::One(op, of) => {
                 self.node(i, part, of, high)?;
                 self.simd(*op);
@@ -148,14 +151,15 @@ impl Writer<'_> {
                 self.simd(0x52);
             }
             Node::Wider(Wider::Truth, held) => {
-                self.get(*held);
+                self.get(self.its(*held));
                 self.simd(if high { 0xC8 } else { 0xC7 });
             }
             Node::Wider(how, held) => {
-                self.get(*held);
+                let held = self.its(*held);
+                self.get(held);
                 if high {
                     // The instruction reads the low two lanes: bring the high two there.
-                    self.get(*held);
+                    self.get(held);
                     self.shuffle(SWAPPED);
                 }
                 self.simd(match how {
@@ -264,99 +268,15 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// The turns of [`Self::turned`].
-    fn turning(&mut self, i: u32, last: u32, part: &str, body: &[Step]) -> Result<(), String> {
-        // A loop that only writes, where nothing is asked of a store: sixteen rows a turn
-        // first, four vectors one after the other as four turns would do them. One that
-        // reads too, written so, was slower (the C compiler keeps each vector's loads after
-        // the stores before it): one that writes arrays alone has its loads first instead.
-        let writes = !body.iter().any(Step::reads);
-        let puts = body.iter().all(|step| matches!(step, Step::Put(..) | Step::Changed(_)));
-        // And two vectors a turn where a turn only holds values, adds whole numbers up and
-        // writes its own rows: the second vector's steps after the first's, each as a
-        // turn of its own would do them, so every operation is done on the same numbers
-        // in the same order and only the counting between them goes. Not a turn that adds
-        // floats up (`Step::Fold`: one row after the other, never two sums), looks rows
-        // up, has an `if`'s arm or calls a routine.
-        let twice = body
-            .iter()
-            .all(|step| matches!(step, Step::Hold(..) | Step::Store(..) | Step::Put(..) | Step::Changed(_)));
-        let rows = match (self.reached.is_some(), writes || puts, twice && self.reaches()) {
-            (true, true, _) => 16,
-            (true, false, true) => 8,
-            _ => 4,
-        };
-        if rows > 4 {
-            let most = self.fresh(I32);
-            self.get(i);
-            self.get(last);
-            self.get(i);
-            self.op(0x6B);
-            self.whole(-rows);
-            self.op(0x71);
-            self.op(0x6A);
-            self.set(most);
-            match (writes, rows) {
-                (true, _) => self.turns(i, most, part, body, 4)?,
-                (false, 16) => self.loaded(i, most, part, body)?,
-                _ => self.turns(i, most, part, body, 2)?,
-            }
-        }
-        self.turns(i, last, part, body, 1)
-    }
-
-    /// Sixteen rows a turn of a loop that writes arrays' elements alone and reads anything:
-    /// each step's four vectors worked out first, each into a local of its own, and then
-    /// written, step after step. Each row's steps stay in their order. Only the order of
-    /// rows within a step changes (a later row read before an earlier one is written), and
-    /// no row reads what another wrote: an element is read and written at the counter's
-    /// own index alone and two arrays are one allocation or two that never overlap
-    /// (`arrays.rs`), so no array is read at another row than the one being written.
-    fn loaded(&mut self, i: u32, last: u32, part: &str, body: &[Step]) -> Result<(), String> {
-        let turn = self.turn_opened(i, last, 16);
-        for step in body {
-            let Step::Put(first, node) = step else { continue };
-            let values = [(); 4].map(|()| self.fresh(V128));
-            for (vector, value) in (0..).zip(values) {
-                self.ahead = 4 * vector;
-                self.node(i, part, node, false)?;
-                self.set(value);
-            }
-            for (vector, value) in (0..).zip(values) {
-                self.ahead = 4 * vector;
-                self.element_address(i, *first);
-                self.get(value);
-                self.rows(true);
-            }
-        }
-        self.ahead = 0;
-        self.turn_closed(i, turn);
-        Ok(())
-    }
-
-    /// A loop of `vectors` times four rows a turn, from `i` while it is below `last`.
-    fn turns(&mut self, i: u32, last: u32, part: &str, body: &[Step], vectors: u32) -> Result<(), String> {
-        let turn = self.turn_opened(i, last, 4 * vectors);
-        for vector in 0..vectors {
-            self.ahead = 4 * vector;
-            for step in body {
-                self.turn_step(i, part, step, turn.out)?;
-            }
-        }
-        self.ahead = 0;
-        self.turn_closed(i, turn);
-        Ok(())
-    }
-
     /// One step of a turn; `out` is the block the four-row loop leaves by.
-    fn turn_step(&mut self, i: u32, part: &str, step: &Step, out: u32) -> Result<(), String> {
+    pub(super) fn turn_step(&mut self, i: u32, part: &str, step: &Step, out: u32) -> Result<(), String> {
         match step {
             Step::Hold(lo, hi, value) => {
                 self.node(i, part, value, false)?;
-                self.set(*lo);
+                self.set(self.its(*lo));
                 if let Some(hi) = hi {
                     self.node(i, part, value, true)?;
-                    self.set(*hi);
+                    self.set(self.its(*hi));
                 }
             }
             Step::Store(name, value) => {

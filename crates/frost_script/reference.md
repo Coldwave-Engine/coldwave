@@ -27,31 +27,34 @@ top level of a script, which runs when the script is loaded.
 | `input.get("action", player?)` | A player's value for an action this step: an axis -1 to 1, a button 0 or 1. Players count from 0; left out, 0. The order before, `input.get("action", player)`, works for one more release with a warning (W0314) |
 | `input.held("action", player?)` | Whether a player holds a button action (its value above one half); the player as for `input.get` |
 | `input.just_pressed("action", player?)`, `input.just_released("action", player?)` | True only on the step a button action goes down (or up): held now and not the step before. Recorded input, so a replay agrees; player defaults to 0 |
-| `input.capture(player, on?)` | Asks for a player's pointer to be captured (hidden and held, its motion read as `MouseDeltaX`/`MouseDeltaY`), or let go with `false`. The ask is world state, in the checksum; the device may refuse |
-| `input.captured(player)` | Whether the device holds the pointer captured, as asked and granted: recorded input. A web page grants it at once when asked just after a press (a START button), else at the next press on the canvas; Escape or a lost focus lets it go; a touch screen never grants it; network play reads false |
+| `input.capture(player, on?)` | Asks for a player's pointer to be captured (hidden and held, its motion read as `MouseDeltaX`/`MouseDeltaY`), or let go with `false`. The ask is world state, in the checksum; the device may refuse. Online each machine holds its own player's |
+| `input.captured(player)` | Whether the device holds the pointer captured, as asked and granted: recorded input. A web page grants it at once when asked just after a press (a START button), else at the next press on the canvas; Escape or a lost focus lets it go; a touch screen never grants it, and a pad needs none: turn a camera by the mouse's motion (which a finger's drag is too) and the stick whenever the game plays, and ask this only to pause. Online every machine reads the same of each player |
+| `input.person(player)` | Whether a person plays this player. Over a network it is false for a seat nobody has, or whose person went: play it with a bot of your own, which stops the step a person takes it. Alone it is true for player 0 and each player the project binds a key, a finger or the pointer to. Recorded input, the same on every machine |
 | `input.keys("action", player?)` | List of unique key/pad control names bound to the action for the last-used device; player defaults to 0. Before input, keyboard/pointer. Empty if unbound on that device; unknown actions are errors. Device changes are recorded and restored. Network play uses keyboard labels on all peers |
 | `ui.measure("text", "style"?)` | Width and height in design units at Text.size 1, using the declared font style; omit style for the built-in font. Unknown styles are errors |
 | `math.random()`, `math.random(n)`, `math.random(m, n)` | Seeded random: 0 to 1, 1 to n, m to n |
 | `send("event", entity?, value?)` | Queues a world event. A number is sent as a 32-bit float |
 | `events("event")` | The queued events of that name, each `{ entity = ..., value = ... }`, and `other` for an event between two entities (see Physics) |
-| `sound.play("hit.wav", { volume = 1, pitch = 1, vary = 0, at = entity })` | Plays a sound once. The table and its keys are optional: `volume` 0 to 1, `pitch` 0.25 to 4 (a speed), `vary` 0 to 1 (a fraction of `pitch`, either way); in 3D `near` and `far` too (see Sound) |
+| `sound.play("hit.wav", { volume = 1, pitch = 1, vary = 0, at = entity })` | Plays a sound once. The table and its keys are optional: `volume` 0 to 1, `pitch` 0.25 to 4 (a speed), `vary` 0 to 1 (a fraction of `pitch`, either way); in 3D `near` and `far` too; `player = 1`: only that player hears it (see Sound) |
 | `sound.volume(level)` | Sets the gain of everything heard, 0 to 1 |
 | `sound.effects(level)` | Sets the gain of effects, including loops, 0 to 1 |
 | `sound.mono(on)` | Sums everything heard to one channel (true), or leaves left and right as mixed (false) |
 | `sound.loop("hum.wav", { volume = 1, pitch = 1, pan = 0 })` | Returns a handle: `h:set{volume, pitch, pan, cutoff}` changes supplied fields; `h:stop()` stops it. `at` may replace `pan`. `times = 1`: heard once, a sound that can be stopped. `cutoff = 380`: through a low-pass |
-| `haptic.play("medium")` | Buzzes once in the player's hand, on a phone: `"light"`, `"medium"`, `"heavy"`, `"success"`, `"warning"` or `"error"`. See Haptics |
+| `haptic.play("medium")` | Buzzes once in the hand, on a phone; with `{ player = 1 }`, of that player alone: `"light"`, `"medium"`, `"heavy"`, `"success"`, `"warning"` or `"error"`. See Haptics |
 | `haptic.on(on?)` | Whether the game's haptics are on: true as a game starts. Given true or false, turns them on or off first, for a settings screen |
 | `music.play("theme.ogg", { volume = 1, crossfade = 0 })` | Loops a sound as the one music track, in place of the track before |
 | `music.stop(seconds)` | Stops the music, fading out evenly over `seconds` (left out, or held: at once) |
 | `music.pause()`, `music.resume()` | Holds the music where it is, and lets it go on. Sounds play on. `music.play` lets go of a hold |
 | `music.volume(level, seconds)` | Moves the music's own volume, 0 to 1, to `level` evenly over `seconds` (left out: at once). It outlasts the track |
-| `net.host()`, `net.join(address)`, `net.cancel()`, `net.state()`, `net.player()` | A menu's requests to play over a network, done after the step, and where it stands. Refused once the game plays with others. See `[net]` in `frost reference project` |
+| `net.host()`, `net.join(address)`, `net.cancel()`, `net.state()`, `net.player()` | A menu's requests to play over a network, done after the step, and where it stands: in a room of the project's relay (`net.join("K7MX2Q")`, `net.state().room`; `net.join()` any with a seat, outside a browser only one at most four seconds old), or at a machine's IP:PORT. Refused once the game plays with others. See `[net]` in `frost reference project` |
+| `net.window()` | The project's `[net] window` (0 with no `[net]`): after this many steps nothing is taken back, so what must be said once on a screen waits for it: keep the step it happened at, act when `now - then == net.window()`. The same on every machine and in a replay; answers while the game plays with others too |
+| `page.say("won", { score = 3 })` | Tells the web page the game runs in a name and a plain value: `frost.on("won", ...)` in its script hears it, once, when the step is certain. With `{ player = 1 }` as a third value that player's page alone hears it, else every one. At most 16 a step, 4 KB each; nothing without a page and in a replay. See `events("page")` |
 | `scene.load("level2.toml")` | Replaces every entity with those of a scene, once this step is over; `"level2"` finds `level2.toml`. See below |
 | `tween(entity, "Transform", "x", to, seconds, { ease = "out_quad" })` | Takes one number field of an entity from what it is to `to` over `seconds`, a little each step, and returns the tween (an entity: `despawn` it to stop). Options: `ease`, `from`, `loop` (`"restart"`, `"pingpong"`), `done` (an event sent when it ends). See Animation |
 | `timer(seconds, "event", entity?, { loop = true })` | Sends a plain event once `seconds` have passed (about `entity` when given), and again each `seconds` with `loop`; read it with `events("event")` the step after it rings. Returns the timer (an entity: `despawn` it to stop). Deterministic: counted in steps by animation |
 | `play(entity, "clip", { fade = seconds })` | Plays a clip: a 2D `Clip` from its first frame, or a 3D `Pose`, eased in over `fade`. Nothing when that clip plays already, so call it every step |
 | `tagged("enemy")` | The entities whose `Tags = { list = "enemy, boss" }` holds that word, in the order the world keeps them |
-| `frame.size()` | The frame's width and height: `[window] size`, or the screen's shape for a game that fills (`fit = "fill"`), as its recording says |
+| `frame.size()` | The frame's width and height: `[window] size`, or the screen's shape for a game that fills (`fit = "fill"`), as its recording says; always `size` with a `[net]` table |
 | `frame.safe()` | Left, right, top and bottom: how far in from the frame's edges its safe part begins, in its units, for a frame that runs under a phone's notch and home bar (`[window] safe = "under"`). All 0 on a desktop and in a run given none (`frost run --safe`); input, as the frame is, taken when the game starts and again when a phone is turned (`events("reshaped")`, below) |
 | `frame.background(colour)` | The colour behind everything from now on, `0xRRGGBB`: kept in the world, so a snapshot keeps it |
 | `frame.fps(fps?)` | The most pictures drawn a second. Given a number, asks for it (1 to 240; 0: as many as the display shows); returns what the game asks now. Steps stay sixty a second. See The display |
@@ -96,6 +99,15 @@ player's number, from 0. A pad keeps its seat while it is there, and only a play
 project binds something for has one. Recorded as `[input] activity`; never sent between
 network peers. C#: `Events.Read("pad_gone")`.
 Example: `for _, e in events("pad_gone") do state.paused = true end`.
+
+`events("page")` reports what the web page of a player said to the game
+(`frost.say("colour", { hue: 3 })` in its script): a row has `player`, from 0, `name` and
+`said`, the value. It is input: recorded as `[input] activity`, one a second after a burst of
+four, 512 bytes each, and through `[net] relay` of the same step on every machine. Trust it
+no more than that player's keys. The name `"token"` is the relay's alone, `said` then
+`{ user, owned }`: who the player is and the numbers of the items their connect token says
+they own. Alone nobody says it. C#: not yet.
+Example: `for _, e in events("page") do if e.name == "token" then state.owned = e.said.owned end end`.
 
 Kinds: give each kind of thing a game spawns a component of its own that says what it
 is, even one with no fields (`Moth = {}` under `[components]`, then `spawn("Moth", ...)`),
@@ -192,6 +204,36 @@ move_x = [{ negative = "A", positive = "D" }, "PadLeftX", { negative = "PadLeft"
 jump = ["Space", "PadA"]
 ```
 
+In a game for several players (`[input] players`, `[net]`) every machine plays the whole
+world, and shows the part that is for its own player. `For = { player = 1 }` on a thing
+shows it, and all that is under it, to player 1 alone, and `For = { except = 1 }` to everyone
+but player 1. So each player has a camera and a HUD of their own, no script asks whose
+machine it is on, and the checksums agree:
+
+```toml
+[eye-1]
+Transform = {}
+Camera = { fov = 60 }
+Follow = { of = "hero-1" }
+For = { player = 1 }
+
+[hud-1]                  # and every node whose `parent` is "hud-1"
+Transform = {}
+Screen = {}
+Node = { w = 100, h = 22 }
+Anchor = { x = 0, y = 1, dx = 10, dy = -10 }
+Rect = { color = 0x2f68ab, layer = 10 }
+For = { player = 1 }
+```
+
+A player looks through the camera `For` them, else through the first one that is for
+everyone. A name over a head (`Anchor.to`) is where one camera sees that head, so each player
+who reads it has a node of their own; one that several are shown is placed for player 0. A
+player's input uses the buttons `For` them, with a focus of their own (a `For` on the button itself tells a script whose
+the event's `entity` is); what several are shown answers player 0, as `ui.focused()` does. A
+program alone shows player 0, and `--player 1` on `frost dev`, `frost run --headless --shot`
+and `frost film` shows player 1.
+
 # `state`
 
 `state` is where a script keeps what must outlive a step and is not a component:
@@ -283,8 +325,10 @@ camera at request time (`Follow` placed it at the previous step's end). Pan foll
 distance along camera-right: behind-left stays left regardless of camera direction.
 The distance fade multiplies `volume`: full within `near` metres, silent past `far`,
 linear between. Defaults: `[sound]`, else 2 and 30; overrides in a play's table:
-`near = 1, far = 12`. Requests carry computed results: recordings sound the same
-on every machine and in a browser. At most 4 of one sound and 32 in all are heard: one
+`near = 1, far = 12`. With several players the camera is the one the program shows
+(`For`), and `player = 1` is heard by that player alone: the click of their own hit. A
+loop takes it too, as it starts. Requests carry computed results: recordings sound the
+same on every machine and in a browser. At most 4 of one sound and 32 in all are heard: one
 more eases out the quietest, the oldest on a tie. A one-shot has no handle: for a
 sound to cut off (a charge, a spoken line), `sound.loop(name, { times = 1 })` is heard
 once, the samples `sound.play` gives, and ends; `times = 3`, three times through.
@@ -316,7 +360,8 @@ replacement. Fades are 0 to 60 seconds.
 a button touched, `"medium"` for a hit, `"heavy"` for a hard landing, and `"success"`,
 `"warning"` and `"error"` for a goal reached, time running out and a move refused. Of
 several asked for in one step only the strongest is felt, the last in this order. Any
-other word is an error that lists the six.
+other word is an error that lists the six. Online every phone buzzes, unless the call says
+whose: `haptic.play("medium", { player = p })` for the one who landed the hit.
 
 Haptics are output, as sound is: no request is in the world or its checksum, and none is
 felt in `frost test`, nor while a game is moved to another step (a seek, a snapshot put

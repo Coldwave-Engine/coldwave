@@ -113,6 +113,7 @@ pub(crate) fn flush(session: &mut Session, args: &Args) -> Result<Value, RemoteE
     }
     let most = args.get("max").and_then(Value::as_u64).map_or(BATCH, |most| most.clamp(1, 256) as usize);
     super::keep::look(session);
+    super::stage::settle(session);
     let mut pending: Vec<Queued> = std::mem::take(&mut session.copies.queued);
     let mut out = Flushed::default();
     while !pending.is_empty() {

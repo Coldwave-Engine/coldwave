@@ -4,7 +4,9 @@
 // ordered pattern, (n + 0.5) / 16, on its whole pixel (the same on every backend, and with
 // MSAA the whole pixel's samples kept or not together); a door of `door` above 0 keeps the
 // pixels below it, one below 0 those at or above its size, so two levels of one thing with
-// doors `k` and `-k` cover each pixel once between them.
+// doors `k` and `-k` cover each pixel once between them. A door of a size over 2 is one of
+// that size less 2 whose pixels are strewn by a hash of their place in place of the pattern
+// (`GRAIN` in `impostor.rs`): among leaves it is not seen, where rows of dots are.
 
 fn door_threshold(at: vec2<f32>) -> f32 {
     let x = u32(at.x) % 4u;
@@ -15,10 +17,19 @@ fn door_threshold(at: vec2<f32>) -> f32 {
     return (f32(n) + 0.5) / 16.0;
 }
 
+fn door_grain(at: vec2<f32>) -> f32 {
+    var n = u32(at.x) * 0x9e3779b1u + u32(at.y) * 0x85ebca77u;
+    n = (n ^ (n >> 15u)) * 0xc2b2ae3du;
+    n = (n ^ (n >> 13u)) * 0x27d4eb2fu;
+    return (f32((n ^ (n >> 16u)) & 0xffu) + 0.5) / 256.0;
+}
+
 fn kept(at: vec2<f32>, door: f32) -> bool {
-    let threshold = door_threshold(at);
-    if door > 0.0 {
-        return threshold < door;
+    var threshold = door_threshold(at);
+    var share = abs(door);
+    if share > 2.0 {
+        threshold = door_grain(at);
+        share -= 2.0;
     }
-    return threshold >= -door;
+    return (threshold < share) == (door > 0.0);
 }

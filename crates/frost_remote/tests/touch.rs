@@ -120,9 +120,40 @@ fn thumbs_on_the_made_controls_play_the_fixture_s_recording() {
 #[test]
 fn a_phone_fills_its_shape_keeping_the_frame_s_height() {
     let session = Session::load(&thumbs()).unwrap();
-    assert_eq!(session.filled(2340, 1080), (347, 160), "an iPhone on its side");
-    assert_eq!(session.filled(1600, 800), (320, 160), "the frame's own shape");
-    assert_eq!(session.filled(1080, 2340), (74, 160), "upright: the height is kept");
-    assert_eq!(session.filled(0, 0), (320, 160), "no screen yet: the written frame");
+    assert_eq!(session.filled(((2340, 1080), [0; 4])), (347, 160), "an iPhone on its side");
+    assert_eq!(session.filled(((1600, 800), [0; 4])), (320, 160), "the frame's own shape");
+    assert_eq!(session.filled(((1080, 2340), [0; 4])), (74, 160), "upright: the height is kept");
+    assert_eq!(session.filled(((0, 0), [0; 4])), (320, 160), "no screen yet: the written frame");
     assert_eq!(session.orientation(), Some(true), "left out: the frame's shape, on its side");
+}
+
+/// A page knows its screen before the game is loaded, and a game loaded for it is the one
+/// a player that learns it from its window makes by loading the game again: the same
+/// world, now and after a reset. A game that does not fill is in its own frame.
+#[test]
+fn a_game_loaded_for_a_screen_is_the_one_resized_to_it() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fill");
+    fn read(path: &Path) -> Result<Vec<u8>, String> {
+        std::fs::read(path).map_err(|error| error.to_string())
+    }
+    for (project, screen) in [("game.toml", ((390, 844), [0, 40, 0, 20])), ("game.toml", ((0, 0), [0; 4]))] {
+        let project = folder.join(project);
+        let mut resized = Session::load(&project).unwrap();
+        let (wide, tall) = resized.filled(screen);
+        resized.resize(wide, tall).unwrap();
+        let mut loaded = Session::from_reader_keeping(&project, read, |_, _| None, Some(screen)).unwrap();
+        for _ in 0..2 {
+            assert_eq!(loaded.frame_size(), (wide, tall));
+            assert_eq!(loaded.checksum(), resized.checksum());
+            loaded.step_recorded().unwrap();
+            resized.step_recorded().unwrap();
+            assert_eq!(loaded.checksum(), resized.checksum());
+            loaded.reset().unwrap();
+            resized.reset().unwrap();
+        }
+    }
+    let plain = folder.join("../pong/game.toml");
+    let own = Session::load(&plain).unwrap();
+    let loaded = Session::from_reader_keeping(&plain, read, |_, _| None, Some(((390, 844), [0; 4]))).unwrap();
+    assert_eq!((loaded.frame_size(), loaded.checksum()), (own.frame_size(), own.checksum()));
 }

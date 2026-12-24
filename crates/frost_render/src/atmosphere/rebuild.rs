@@ -1,7 +1,7 @@
 //! Fixed-work rebuild slices. Budgets are calibrated work counts, never elapsed time.
 //! A displayed environment is immutable until its replacement is complete.
 use super::{
-    clouds, lighting, night,
+    clouds, deck, lighting, night,
     params::Params,
     tables::{self, Tables, R},
 };
@@ -82,6 +82,8 @@ impl Build {
                 }
             }
             3 => {
+                let closed = p.deck();
+                let under = if closed > 0.0 { deck::light(p, &self.tables) } else { [0.0; 3] };
                 for i in self.cursor..(self.cursor + 128).min(4096) {
                     let x = (i % 64) as u32;
                     let y = (i / 64) as u32;
@@ -93,7 +95,8 @@ impl Build {
                         || self.tables.radiance(at, sky_dir, sun),
                         |pic| picture_sample(pic, d, p.turn),
                     );
-                    let rgb = [0, 1, 2].map(|c| rgb[c] * p.tint[c]);
+                    let shut = closed * deck::shade(d[1]);
+                    let rgb = [0, 1, 2].map(|c| rgb[c] * p.tint[c] * (1.0 - closed) + under[c] * shut);
                     lighting::write(&mut self.data, SKY_RECTS[0], x, y, rgb);
                 }
                 self.cursor += 128;
@@ -149,11 +152,15 @@ impl Build {
                 self.next();
             }
             6 => {
+                // An open sky lights things from below as its horizon is bright. Under a
+                // closed one the ground gives back what it does of the light that falls on it.
+                let below = 1.0 - p.deck() * (1.0 - p.albedo / deck::EDGE);
                 for i in self.cursor..(self.cursor + 64).min(4096) {
                     let x = (i % 64) as u32;
                     let y = (i / 64) as u32;
                     let d = lighting::direction([f64::from(x) / 63.0, f64::from(y) / 63.0]).map(|v| v as f32);
-                    let rgb = self.data.radiance_low(d).map(f64::from);
+                    let part = if d[1] < 0.0 { below } else { 1.0 };
+                    let rgb = self.data.radiance_low(d).map(|v| f64::from(v) * part);
                     lighting::write(&mut self.data, [0, 64, 64, 64], x, y, rgb);
                 }
                 self.cursor += 64;

@@ -22,6 +22,10 @@ pub use super::peer::Hands as NetHands;
 const SAY_AFTER: Duration = Duration::from_millis(250);
 /// A peer silent for this long is not answering.
 const NOT_ANSWERING: Duration = Duration::from_secs(3);
+/// How long a seat whose game has not begun waits for a relay that says nothing.
+const RELAY_WAIT: Duration = Duration::from_secs(10);
+/// How many owed steps apart [`Session::net_pace`] lets one go by, or has one more.
+pub(super) const PACE: u64 = 10;
 /// How long "left" is said.
 const SAY_LEFT: Duration = Duration::from_secs(3);
 
@@ -39,17 +43,70 @@ pub struct NetReport {
     pub confirmed: u64,
     /// What the rollback did.
     pub counters: super::Counters,
+    /// How many steps ahead of its step this player's input is given, and so felt: `[net]
+    /// delay`, and what a relay far away or a slow machine makes it.
+    pub delay: u64,
     /// Datagrams sent.
     pub sent: u64,
     /// Datagrams dropped on purpose (`net.condition`).
     pub dropped: u64,
     /// Datagrams received.
     pub received: u64,
-    /// The checksum after each confirmed step since the game began.
+    /// The step this machine came in after: 0 when the game began with it.
+    pub from: u64,
+    /// The checksum after each confirmed step from there on: 0 for one not summed, in a
+    /// shipped game's window, which sums those that are compared (`[net] sync_every`).
     pub sums: Vec<u64>,
 }
 
+impl NetReport {
+    /// The checksum of every confirmed step, the first step's on the first line; a line is
+    /// empty for a step before this machine came in.
+    pub fn sum_lines(&self) -> String {
+        let before = "\n".repeat(self.from as usize);
+        self.sums.iter().fold(before, |text, sum| text + &format!("{sum:016x}\n"))
+    }
+}
+
+/// How a program met the other players ([`Session::net_meet`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NetMet {
+    /// It hosts, and the others join it at this address.
+    Hosting(String),
+    /// It joined a host, as this player.
+    Joined(u8),
+    /// It has a seat in a relay's room: its player, and the code the others join by.
+    Room(u8, String),
+}
+
 impl Session {
+    /// Meets the other players as a command line asks: joins `to` (a host's IP:PORT, or the
+    /// code of a relay's room), or, with none, hosts on `listen` (IP:PORT) or, when that is
+    /// empty, in a room of the relay, or on a free port of this machine where there is none.
+    /// `relay` is its address, public key and connect token; left out, the project's.
+    /// Whoever is asked has `wait` to answer.
+    pub fn net_meet(
+        &mut self,
+        to: Option<&str>,
+        listen: Option<&str>,
+        relay: Option<(&str, &str, &str)>,
+        wait: Duration,
+    ) -> Result<NetMet, RemoteError> {
+        let machine = to.or(listen).is_some_and(|at| at.contains(':'));
+        #[cfg(feature = "relayed")]
+        if relay.is_some() || (self.game.net_relay.is_some() && !machine) {
+            return self.net_room(relay, to, wait).map(|(player, code)| NetMet::Room(player, code));
+        }
+        let _ = relay;
+        match to {
+            Some(address) => self.net_join(address, wait).map(NetMet::Joined),
+            None => {
+                let at = listen.filter(|_| machine).unwrap_or("127.0.0.1:0");
+                self.net_host(at).map(NetMet::Hosting)
+            }
+        }
+    }
+
     /// Opens a session to play with peers as its host (player 0) on `address`
     /// (`127.0.0.1:0` for a free port on this machine), with the project's `[net]`
     /// table. Answers the address to join.
@@ -72,7 +129,7 @@ impl Session {
         let at = address.parse().map_err(|_| {
             refused(
                 "E0548",
-                format!("\"{address}\" is not an address: write IP:PORT, as the host printed it."),
+                format!("\"{address}\" is not an address: write IP:PORT, as the host printed it. A room's code needs a relay: the project's `[net] relay`, or `--relay`."),
             )
         })?;
         let net = Net::join(self, at, wait, self.game.net, 0)?;
@@ -122,6 +179,7 @@ impl Session {
         let mut net = self.net.take().ok_or_else(|| refused("E0544", "no session is open.".to_owned()))?;
         let played = net.tick(self, hands, upto, true);
         self.net = Some(net);
+        self.net_at_once();
         played
     }
 
@@ -131,13 +189,29 @@ impl Session {
         let Some(mut net) = self.net.take() else { return Ok(()) };
         let pumped = net.tick(self, hands, u64::MAX, false).map(|_| ());
         self.net = Some(net);
+        self.net_at_once();
         pumped
     }
 
-    /// Whether this peer's clock is more than a step ahead of the furthest behind: a
-    /// window then lets one owed step in ten go by, so the peers' clocks come together.
-    pub fn net_ahead(&self) -> bool {
-        self.net.as_ref().is_some_and(|net| net.ahead())
+    /// Asked once for each step the clock owes, so that the players' clocks come together:
+    /// one in ten goes by (-1) while this machine is ahead of the others, or is one more (1)
+    /// while its inputs come late to a relay.
+    pub fn net_pace(&mut self) -> i8 {
+        self.net.as_mut().map_or(0, |net| net.pace())
+    }
+
+    /// Whether the game is played with peers and no step was given this player's input yet.
+    pub(crate) fn net_begins(&self) -> bool {
+        self.net_live() && self.net.as_ref().is_some_and(|net| !net.giving)
+    }
+
+    /// Whether a step was given what the player's hands hold since this was last asked. While
+    /// the steps an input is given ahead change, a step played may take none and a turn that
+    /// plays none may give one, so a pointer's motion is spent by this and not by the step.
+    pub(crate) fn net_gave(&mut self) -> bool {
+        let Some(net) = &mut self.net else { return false };
+        net.giving |= net.gave;
+        std::mem::take(&mut net.gave)
     }
 
     /// What the window says about the session now, in words, when there is something to
@@ -146,10 +220,12 @@ impl Session {
         self.net.as_ref().and_then(|net| net.words())
     }
 
-    /// Says goodbye to the peers and closes the socket.
+    /// Says goodbye to the peers and closes the socket: the game is local again, and shows
+    /// player 0.
     pub fn net_leave(&mut self) {
         if let Some(mut net) = self.net.take() {
             net.leave();
+            self.shows(PlayerId(0));
         }
     }
 
@@ -187,13 +263,23 @@ impl Session {
         let me = frost_core::PlayerId(self.net.as_ref().map_or(0, |net| net.me));
         let mut frame = self.game.played.clone();
         crate::game::recorded_into(&self.game.recording, step.saturating_sub(1), &mut frame);
-        Ok(frame.player(me).to_vec())
+        Ok(super::rollback::row(&frame, me).collect())
     }
 
-    /// Holds this peer's player's actions at these values, as keys held down do.
+    /// Holds this peer's player's actions at these values, as keys held down do, and their
+    /// pointer as the value after them says (left out: not held).
     pub fn net_hold(&mut self, values: &[f32]) {
         let me = frost_core::PlayerId(self.net.as_ref().map_or(0, |net| net.me));
-        self.game.input.set_player(me, values);
+        super::rollback::put_row(&mut self.game.input, me, values);
+    }
+
+    /// Has only the steps whose checksums are compared summed: nobody asks a shipped game's
+    /// window for the others.
+    #[cfg(not(feature = "protocol"))]
+    pub(crate) fn net_sum_compared(&mut self) {
+        if let Some(rollback) = self.net.as_mut().and_then(|net| net.rollback.as_mut()) {
+            rollback.sum_compared();
+        }
     }
 
     /// What the session played so far.
@@ -206,17 +292,20 @@ impl Session {
             played: rollback.map_or(0, super::Rollback::played),
             confirmed: rollback.map_or(0, super::Rollback::confirmed),
             counters: rollback.map(|rollback| rollback.counters().clone()).unwrap_or_default(),
+            delay: net.delay(),
             sent: net.link.sent,
             dropped: net.link.dropped,
             received: net.link.received,
+            from: rollback.map_or(0, super::Rollback::base),
             sums: rollback.map(|rollback| rollback.sums().to_vec()).unwrap_or_default(),
         })
     }
 }
 
 impl Session {
-    /// Plays with the peers until `steps` steps are played and confirmed and every peer
-    /// holds this one's inputs of them, 60 steps a second by the clock, with no window:
+    /// Plays with the peers until `steps` steps (since this machine came in) are played and
+    /// confirmed and every peer holds this one's inputs of them, 60 steps a second by the
+    /// clock, with no window:
     /// what `frost run --headless --host|--join` and a shipped player with no window do.
     /// The clock starts with the first step (before it, players join). A stall is not
     /// made up later, and a peer ahead of the slowest lets one owed step in ten go by.
@@ -242,11 +331,11 @@ impl Session {
         let mut owed = Duration::ZERO;
         let (mut last, mut frame_at) = (Instant::now(), Instant::now());
         let mut started: Option<Instant> = None;
-        let mut turns = 0_u64;
         loop {
             hold(self)?;
             self.net_pump(hands)?;
             let report = self.net_report().unwrap_or_default();
+            let steps = report.from + steps;
             if report.played >= steps && self.net_done(steps) {
                 break;
             }
@@ -264,10 +353,13 @@ impl Session {
                 continue;
             }
             while owed >= step && self.net_report().is_some_and(|report| report.played < steps) {
-                turns += 1;
-                if self.net_ahead() && turns.is_multiple_of(10) {
-                    owed -= step;
-                    continue;
+                match self.net_pace() {
+                    -1 => {
+                        owed -= step;
+                        continue;
+                    }
+                    1 => owed += step,
+                    _ => {}
                 }
                 hold(self)?;
                 if !self.net_step(hands, steps)? {
@@ -311,9 +403,41 @@ impl Net {
             .unwrap_or(0)
     }
 
+    /// The address the others join a host at: none in a relay's room, which has a code.
+    pub(crate) fn reached_at(&self) -> Option<String> {
+        self.link.address().filter(|_| self.link.room().is_none()).map(|at| at.to_string())
+    }
+
     /// How many other peers are in.
     pub(crate) fn joined(&self) -> usize {
-        self.peers.len()
+        match self.link.room() {
+            Some((room, _)) => (room.there & !(1 << self.me)).count_ones() as usize,
+            None => self.peers.len(),
+        }
+    }
+
+    /// Whether the game waits for players before its first step: a host for as many as it
+    /// begins with, a seat behind a relay for the relay's word.
+    pub(crate) fn waits(&mut self) -> Result<bool, RemoteError> {
+        let Some((room, silent)) = self.link.room() else {
+            return Ok(self.host && !self.full());
+        };
+        if !room.begun {
+            if silent > RELAY_WAIT {
+                return Err(refused(
+                    "E0549",
+                    format!("the relay has not answered for {} s: ask for a room again.", silent.as_secs()),
+                ));
+            }
+            return Ok(true);
+        }
+        if silent > self.drop_after {
+            return Err(refused(
+                "E0549",
+                format!("the relay has not answered for {} s: ask for a room again.", silent.as_secs()),
+            ));
+        }
+        Ok(false)
     }
 
     /// The player whose peer said goodbye last, and when.
@@ -335,9 +459,27 @@ impl Net {
         self.rollback.as_ref().is_some_and(|rollback| rollback.confirmed() >= step) && self.held_by_all(step)
     }
 
-    /// See [`Session::net_ahead`]: more than a step ahead of the furthest behind.
-    pub(crate) fn ahead(&self) -> bool {
-        self.lead() > 0
+    /// See [`NetReport::delay`].
+    pub(super) fn delay(&self) -> u64 {
+        #[cfg(feature = "relayed")]
+        if let Some(at) = &self.at {
+            return self.plan.delay + at.extra;
+        }
+        self.plan.delay
+    }
+
+    /// See [`Session::net_pace`]: among peers, slower while more than a step ahead of the
+    /// furthest behind.
+    pub(crate) fn pace(&mut self) -> i8 {
+        self.turns += 1;
+        if !self.turns.is_multiple_of(PACE) {
+            return 0;
+        }
+        #[cfg(feature = "relayed")]
+        if self.at.is_some() {
+            return self.pace_seated();
+        }
+        -i8::from(self.lead() > 0)
     }
 
     /// See [`Session::net_words`].
@@ -348,15 +490,22 @@ impl Net {
         if let Some(fetching) = self.fetching() {
             return Some(fetching);
         }
+        #[cfg(feature = "relayed")]
+        if self.at.is_some() && self.link.room().is_some_and(|(room, _)| room.begun) {
+            return self.words_seated();
+        }
         if self.rollback.is_none() {
-            let missing = usize::from(self.players).saturating_sub(self.joined() + 1);
-            let at = self.link.address().map(|at| at.to_string()).unwrap_or_default();
-            return Some(match self.host {
-                true => format!(
-                    "waiting for {missing} more player{} to join at {at}",
-                    if missing == 1 { "" } else { "s" }
-                ),
-                false => "waiting for the host".to_owned(),
+            let relay = self.link.room();
+            let of = usize::from(if relay.is_some() { self.begin_with } else { self.players });
+            let missing = of.saturating_sub(self.joined() + 1);
+            let players = format!("{missing} more player{}", if missing == 1 { "" } else { "s" });
+            return Some(match (relay, self.host) {
+                (Some((room, _)), _) => format!("waiting for {players} to join room {}", room.code()),
+                (None, true) => {
+                    let at = self.link.address().map(|at| at.to_string()).unwrap_or_default();
+                    format!("waiting for {players} to join at {at}")
+                }
+                (None, false) => "waiting for the host".to_owned(),
             });
         }
         if let Some((player, at)) = self.left_lately() {

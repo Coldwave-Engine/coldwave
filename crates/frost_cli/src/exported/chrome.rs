@@ -33,14 +33,17 @@ const WAIT: Duration = Duration::from_secs(120);
 /// a tenth of a second.
 const CLOSING: Duration = Duration::from_secs(3);
 
-/// Where Chrome is: `FROST_CHROME`, the application on a Mac, or a program on `PATH`.
+/// Where Chrome is: `FROST_CHROME`, where its installer puts it on a Mac or on Windows, or a
+/// program on `PATH`.
 pub(super) fn find() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("FROST_CHROME").filter(|path| !path.is_empty()) {
         return Some(PathBuf::from(path)).filter(|path| path.is_file());
     }
-    let mac = Path::new("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
-    if mac.is_file() {
-        return Some(mac.to_owned());
+    let mac = PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    let windows = ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"].iter().filter_map(std::env::var_os);
+    let windows = windows.map(|root| Path::new(&root).join("Google/Chrome/Application/chrome.exe"));
+    if let Some(installed) = std::iter::once(mac).chain(windows).find(|file| file.is_file()) {
+        return Some(installed);
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
     let names = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"];

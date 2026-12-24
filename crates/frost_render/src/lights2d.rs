@@ -24,7 +24,7 @@ mod outline;
 #[cfg(feature = "shadows2d")]
 pub(crate) mod shadows;
 
-use frost_core::{ComponentId, Entity, Schema, Value, World};
+use frost_core::{ComponentId, Entity, Eyes, Schema, Value, World};
 use frost_gfx::lit2d::{cone, Kind, Light2d, LIGHTS2D};
 use frost_gfx::Quad;
 
@@ -101,17 +101,18 @@ impl Lit {
         Ok(())
     }
 
-    /// Reads the world's lights for a picture and gives them back: a thing's place is in
+    /// Reads the lights `eyes` see for a picture and gives them back: a thing's place is in
     /// `xs` and `ys` by its row of `Transform`, its turn the one its parents compose
     /// (`turned`) or its own `Rotation`; the camera sees `eye` at the frame's `middle`, `zoom`
     /// frame units a world unit, and the frame is `view`.
     pub(crate) fn at(
         &mut self,
-        world: &World,
+        eyes: &Eyes,
         (xs, ys): (crate::placed::Coords<'_>, crate::placed::Coords<'_>),
         turned: &dyn Fn(Entity) -> Option<(f32, f32, f32)>,
         (eye, middle, zoom, view): ((f32, f32), (f32, f32), f32, frost_gfx::Camera),
     ) {
+        let world = eyes.world();
         let (transform, rotation) = (self.transform, self.rotation);
         let angles = rotation.and_then(|c| world.column_f32(c, "angle")).unwrap_or_default();
         let placed = |entity: Entity| {
@@ -124,9 +125,9 @@ impl Lit {
             (view.left.min(view.right), view.bottom.min(view.top)),
             (view.left.max(view.right), view.bottom.max(view.top)),
         );
-        self.gather(world, &placed, &framed, zoom, [low.0, low.1, high.0, high.1]);
+        self.gather(eyes, &placed, &framed, zoom, [low.0, low.1, high.0, high.1]);
         #[cfg(feature = "shadows2d")]
-        self.place(world, (xs, ys), turned);
+        self.place(eyes, (xs, ys), turned);
     }
 
     /// Gives each quad of the batch its lights' word ([`Self::on`]), `sorted` being what each
@@ -178,7 +179,7 @@ impl Lit {
 
     fn gather(
         &mut self,
-        world: &World,
+        eyes: &Eyes,
         placed: &dyn Fn(Entity) -> Option<(f32, f32, f32)>,
         framed: &dyn Fn(f32, f32) -> (f32, f32),
         zoom: f32,
@@ -191,6 +192,7 @@ impl Lit {
         #[cfg(feature = "shadows2d")]
         self.worlds.clear();
         let Some(light) = self.light else { return };
+        let world = eyes.world();
         const DECLARED: &str = "Lit::declare declared this field with this type";
         let number = |field| world.column_f32(light, field).expect(DECLARED);
         let (energies, ranges, inners, outers) =
@@ -203,7 +205,7 @@ impl Lit {
         #[cfg(feature = "normals2d")]
         let heights = number("height");
         let middle = [(view[0] + view[2]) / 2.0, (view[1] + view[3]) / 2.0];
-        for (row, entity) in world.entities(light).enumerate() {
+        for (row, entity) in world.entities(light).enumerate().filter(|(_, light)| eyes.see(*light)) {
             let layers = (froms.at(row), tos.at(row));
             self.named.push(layers);
             let kind = match kinds[row].as_str() {

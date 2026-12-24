@@ -6,6 +6,475 @@ there is a way. Newest first. A change here usually moves a recorded game's chec
 play the game, see that it is still right, and write the new checksum in the project
 file (`frost test` prints it).
 
+## 0.5.4
+
+What is new since 0.5.3, in short:
+
+- A heavy model that stands in a game many times is drawn from pictures of it where it is small
+  on the screen: a forest to the horizon with no art and no key.
+- `Fur` grows a coat on a model, `Swing` moves hair, ears, tails and capes after the body, `Hand`
+  holds on to a thing, and a camera has a lens (`focus`, `focus_on`, `blur`).
+- `[net] relay` makes a link a room for up to sixteen players, joined at any time. The own shot
+  and the own view answer the hand at once, and `For` shows a thing to one player alone.
+- A page shows the game while it loads, starts before its models' large pictures are here, may
+  have a loading page of its own (`[web] loader`) and talks with the game (`page.say`).
+- The Stage: where agents work in copies of a game, everybody's changes on one live world.
+- C# compiles sooner and runs faster under Fusion, and starts at once in an agent's sandbox.
+  A small game in C# alone downloads 0.1 to 0.2 MB less in a browser than with 0.5.3.
+- Fixed: a 3D game was black where WebGL2 cannot blend 32-bit floats, as on many phones, and the
+  first frame with more than sixteen lights ended a page.
+- The engine's now, so a game's own component of the name must be renamed: `Fur`, `Swing`,
+  `Hand`, `MouseLook` and `AtOnce` in a 3D game, `For` in every game. `page` is a global.
+
+Entries:
+
+- **A C# script may take and keep as much as it likes.** The names of the parts a script's `Step`
+  takes, of the fields it writes and of those its `[State]` keeps were cut at 4,096 letters in all,
+  so a very large script stopped with a `NullReferenceException`, or read and wrote memory that was
+  not its own. Nothing to change.
+- **The relay is in the download.** `frost relay` runs a relay for games played over the internet
+  and in browsers; until now it was only in a `frost` built from source with a feature. Nothing to
+  change. A build with `--no-default-features` leaves it out.
+- **`frost check` names what is wrong with an atlas a clip shows.** With `order = "pingpong"` it
+  stopped with an error of its own instead.
+- **A name your shader declares is yours.** A material or an effect that declared a name of the
+  engine's own shaders (`struct Lamps`, `fn noise`) was refused, so a new name of ours could stop a
+  game that had been drawn until then. Declare any: your file reads its own by that name, the engine
+  its own, and a name you do not declare is still the engine's (`thing`, `clock()`). `frost check` and
+  `frost export web` now compile a material in every form a frame draws it in, under many lamps and
+  far off too, and refuse at its line a binding of the shader's own or an `override` with no value
+  (`E0456`): they said `no problems` of a game that its first frame refused.
+- **What casts no shadow costs a still light none.** The shadow map of a lamp, a spot or the sun is
+  kept while nothing in it moves, but a thing with `cast = false` that moved had it drawn again every
+  frame, as did hair, a scatter's kind that casts none and sways, and ground as it came into view. Now
+  only what casts into a map does. A still lamp over a floor and a crate with one such ball going by
+  had one square of its six drawn again a frame, and now none (`profile.frame`'s
+  `shadow_squares_drawn` and `shadow_squares_kept`). No picture and no checksum changes.
+- **A 3D picture costs the card less where pixels are its cost.** What the distance pass of `ao` or
+  `taa` finds hidden is not lit, and whole things are drawn without the test and the blend only fading
+  or see-through ones need. A street at 1920x1080 with `ao` on an M4 Max: 3.9 to 2.9 ms of the card,
+  with `msaa = 4` 5.3 to 2.9. A forest, whose cost is its triangles, is as it was. A sun with
+  `cascades` is read once and not twice, but where one map fades into the next. A pixel here and
+  there at an outline or an edge may differ: look at a kept picture that does and accept it again. No
+  checksum changes.
+- **`ssr` mirrors what stands behind a see-through thing.** Under mist, a glow, smoke or a flame a
+  polished floor or water showed the sky, or nothing, where it now shows the screen (since 0.5.2, in
+  a game with `[render] ssr`). No checksum moves; a kept picture of such a game may.
+- **A page's own stylesheet is one under `frost play` and `frost dev --web`.** They sent a `.css`, a
+  `.mjs`, a `.json` and an `.svg` beside the page as plain text, so a browser left its style out;
+  most web hosts send them as what they are.
+- **A game in C# compiles faster under Fusion.** More of the work is done on every core at once, and
+  the C that joins a game to the engine is compiled again only when it changed, as a script's
+  already was; it was compiled with every change. The code made is the same to the byte. And after
+  an engine update no kept piece compiled with the older engine's headers is taken, which could
+  have happened.
+- **A C# loop written with `Vector128` counts less under Fusion.** `for (; i + 4 <= body.Rows; i += 4)`
+  does up to four of its turns for one count and one jump: a sum over two columns costs 0.58 of what
+  it did. The results are the same bits.
+- **Sines and cosines in a C# loop over rows cost less than half under Fusion.** `Maths.Sin` and
+  `Maths.Cos`, and `Math`'s, of a row's number. The results are the same to the last bit.
+- **C# dictionaries and sets are quicker under Fusion.** A key finds its place with no division
+  and seldom shares it with another: a loop of look-ups takes 0.8 of the time it did. A dictionary
+  or a set holds 12 bytes more for each place it has. The order of entries and every checksum stay.
+- **C# loops over rows cost less under Fusion.** One that only adds whole numbers up does eight
+  times four rows a turn, and one that reads and writes its rows moves eight at once.
+- **A C# dictionary costs a third less under Fusion.** A value set right after its key was looked up
+  (`d.TryGetValue(key, out int had); d[key] = had + 1;`, or in the `if` of a `ContainsKey`) no longer
+  looks the key up again. The results, the order of entries and every checksum stay.
+- **C# starts at once in an agent's sandbox.** With its sockets closed the compiler's server can be
+  neither reached nor started, and each script waited some twenty seconds for it, one after another.
+  `frost` now compiles without it there, several scripts at once. And a `frost` that waits over two
+  seconds for a script another one is compiling says which, once, on standard error.
+- **A forest is a forest to the horizon, with no art and no key.** A model of over 4,096 triangles
+  that a `Scatter` strews, or that eight things or more are drawn with, or one of over 512 with a
+  million at its last level in all its places, is drawn where it is under 0.05 of the picture's
+  height from pictures the cook makes of it from 64 sides: one square, lit by the scene's sun and
+  sky, in its fog and its shadows, casting its own. Model and picture change places by pixels strewn
+  among the leaves, so there are no rows of dots, and a kind's `far` shrinks its trees into the
+  ground. `[lods] impostor = 0.05` is the size for every model, 0 none; a scatter's kind has an
+  `impostor` of its own. Look at a kept picture of a game with such models and accept it again, or
+  write `impostor = 0`; no checksum changes. A model that glows or is see-through in part, or whose
+  material has a `vertex` or reads its part's own pictures, `uv`, `uv2.x` or a colour's alpha, has
+  none unless its kind says `impostor`; `frost check` then says what is lost (`W0466`), and of a
+  model no pictures can be made of (`W0471`).
+- **A painted overcast sky can close its sun.** `cloud_coverage` over 1 now closes the sun, the moon
+  and their shadows under a `Sky` with a `picture` too, evenly up to 2, where none is left; the
+  picture and the light it gives stay. It did nothing there before, nor did `look = "overcast"` or
+  `"storm"`, which are a coverage of 2: write `cloud_coverage = 1` to keep the sun. `frost check` says
+  of one from 0 to 1 beside a `picture` that it does nothing (`W0458`).
+- **A game's scripts can be measured with no graphics card.** `frost profile` and `frost profile
+  summary` stopped with `E0201` where there is none, as in an agent's sandbox. They now play the steps
+  without drawing, name what the scripts cost, and say that drawing was not measured: `verdict` is then
+  `unknown`, or `over` when the steps alone break the budget, and `bound` is null.
+- **The seventeenth lamp no longer stops the game.** The first time a world held more than sixteen
+  point and spot lights at once, four guns fired together, the game stood still while a second set
+  of its pipelines was made: half a second, and many seconds on a first start. They are now made
+  once, as the game loads. And a coat of fur is lit by every lamp, where those past the sixteenth
+  strongest had left it out: look at a kept picture with `Fur` among more lamps than that.
+- **`profile.summary` and `frost profile` say how much hair is drawn.** `fur` has the tufts a picture
+  of the world draws now and the five things with the most; the protocol's needs no graphics card.
+  New; nothing else changes.
+- **A comb a script names is read as it was painted.** A `Fur.comb` of 256 by 256 pixels or more
+  that no scene file names was held in the graphics card's blocks and read as if those were its
+  pixels, so hair grew over eyes and every which way. A coat, and a `Sky`'s light from a picture a
+  script sets, are now read from the picture itself. A coat combed so looks different, as painted:
+  look at a kept picture with one. A `[pictures] plain` written against it can go. No checksum changes.
+- **`frame.in` with `hairs: true` says where each hair is.** The points a hair of `Fur` goes through
+  in the world, how broad it is and how much it covers, bent, blown and wet as it is drawn at that
+  step, with no graphics card. New; nothing else changes.
+- **A scale below 0 draws a mirror image.** A thing with an odd number of scales below 0 (`sz = -1`
+  for a reflection) had its two-sided parts lit from behind, its normal pictures upside down one way
+  and its fur combed and lit the wrong way round. It is now lit, combed and blown as its mirror image.
+  Look at a kept picture with such a thing in it and accept it again; no checksum changes.
+- **Fur behind glass, plastic or water looks like fur.** Seen through a clear thing it was dark and
+  dotted: the clear thing took the ambient occlusion of the hairs behind it, and hair hid the far side
+  of a clear thing round it. With `ao`, every see-through surface now takes the occlusion found on
+  itself alone, so one before a creased or crowded place is a little lighter there. No checksum changes.
+- **A model's parts keep their own look.** Where a model has files for its levels (`NAME.lod1.glb`),
+  each part was drawn with its first part's colour and blend: glass that came second was whole, a
+  strap after glass was see-through. Each now has its own. No checksum changes.
+- **A coat of fur is one picture each time it is drawn.** One world with a cat in it was some
+  hundreds of pixels another on every drawing, so a kept picture of it could not hold. A coat's
+  hairs change by a level or a few here and there: look at a kept picture with `Fur` in it and
+  accept it again. No checksum changes.
+- **A slow frame says whose time it was.** `profile.spikes` and `frost profile summary` say `game`,
+  `collector` (Luau's garbage) or `machine`; the command plays the slow step again to tell, so a busy
+  machine is not taken for the game. Luau's collector is a span of its own, `collect`, no longer part
+  of the function it ran in, and `profile.summary` and `profile.steps`' totals say what each Luau
+  function took itself, without what it called. Nothing to write.
+- **A click online is one click, however short.** A key, a button or a tap that was down and up
+  again while a machine caught up, or whose steps came too late to count, was lost in a room of a
+  relay. It is now pressed with the next input that counts. No recorded checksum changes.
+- **What a player presses in a room counts sooner.** As a room with several players began, a machine
+  gave its inputs up to 42 steps ahead (0.7 s felt) and came back by one step in two seconds. It now
+  gives them as far ahead as the line asks, at most 7 steps in the same room, and is back in two
+  seconds. Nothing to write.
+- **Players with windows of other shapes play one game.** A game with a `[net]` table that fills its
+  screen (`[window] fit = "fill"`, the web and phone profiles') took each player's own frame, and two
+  windows of other shapes parted as soon as a script or an anchored node read it. Its frame is now
+  `[window] size` on every machine, its menu too, with `frame.safe()` 0, and the world is drawn on
+  round it with no bars. Anchored nodes and touch controls are drawn at each screen's own edges and
+  pressed there; what a script places by hand from `screen.project` or `frame.size()` stays in the
+  frame, so give it an `Anchor`. A game without `[net]` fills as before. No recorded checksum changes.
+- **The sky stands where the frame does on a phone.** In a 3D game kept inside a phone's safe area the
+  sky was drawn as if the frame were in the screen's middle, a little off beside the notch.
+- **`frost test` finds what a wrong guess leaves behind.** For a game with a `[net]` table it
+  now also plays one stretch on other input, puts the game back and plays the recording: a cache in
+  a `local` keyed by a thing's number (`cache[id]`), filled on the guess, survived that, two players'
+  worlds parted, and nothing said so before they did. Such a game fails, with the first value that
+  differs; keep the value in `state` or empty the cache in `on_restore()`. `frost test --restore`
+  asks it of every game, at each checkpoint. No checksum changes.
+- **A material or an effect a browser refuses no longer ends the page.** What the material is on, a
+  mesh or a sprite, is drawn with the plain material, an effect is left out of the picture, and the
+  game plays on; the page's console says the file once, with the line where one is known. WebGL2 has
+  not all that WGSL has (`countOneBits`, `textureGather`, `ldexp`), and a page was ended by such a
+  shader when it was first drawn, minutes into play maybe. `frost check` and `frost export web` now
+  warn of the common ones at your line (`W0470`). Nothing to write.
+- **The first press in a page holds nothing.** The browser's sound is opened as the page loads; the
+  first key, click or touch did it before, and the frame waited 70 ms for it. It still makes no sound
+  until then. Nothing to write.
+- **A 3D page is there sooner.** A page made every shader its game could need before its first
+  picture; it makes those the picture draws with, and the others one a frame while the game plays. A
+  coat of fur grows under the "Made with Coldwave" splash, and one not whole when it ends is not drawn
+  until it is, as in play. A large 3D game with a splash showed it after 2.0 s (WebGPU, 3.4 before)
+  and 2.5 s (WebGL2, 4.3 to 4.6). Nothing to write; no picture and
+  no checksum moves.
+- **The cook cache has a limit.** `FROST_CACHE`, or the system's folder for caches, kept every
+  picture and model ever cooked. Over 20 GB it now lets go of what was used longest ago, but of
+  nothing used within a day, nor of what lay unused for less long than it had been in use: a game
+  larger than that is not cooked again as long as you work on it. `frost doctor` says the size and
+  the limit. Nothing to write; the folder may still be emptied by hand at any time.
+- **A page plays smoothly while the rest of it arrives.** A frame takes what was fetched in for a few
+  milliseconds, one model at most; a lighter model (`cat.lod1.glb`) is drawn once its pictures are
+  on the card, which go there one a frame; and a picture that arrives has only what is painted with
+  it painted again. A WebGL2 page also shows its first picture sooner (a large 3D game 2.8 s, 3.45
+  before) for 93 kB more. A WebGPU page gives the card's memory of a picture back that it had kept.
+  Nothing to write; no picture and no checksum moves.
+- **The export's line counts what a page fetches.** `frost export web` into a folder an earlier
+  export was made in (loose files there, packs now) added what lay there to the first download.
+  Only the line was wrong: no page fetched them. They are left where they are, so give the folder
+  to a host only when it was new, or empty it first.
+- **A coat of fur no longer holds a frame.** A game that is played grows it a few milliseconds a
+  frame, the nearest thing's first; an export grows those its recorded run shows before they are
+  seen (`frost export --verbose` says how many), so play every furred thing once in it. One the
+  run never shows is bare for the first frames it is seen. A picture that is read back
+  (`--shot`, a kept picture) waits for its coats as before, and no coat is another. A `comb`
+  picture saved while the game runs is now combed by at once.
+- **Entering a room keeps what the game has loaded.** An exported 3D game that enters a room or is
+  reset reads no model, decodes no picture, compiles no script and puts nothing on the graphics card
+  twice: what the menu had is there in the first frame. Nothing to write; no picture and no checksum
+  moves.
+- **A game with many scripts loads faster.** A library is compiled once for all the scripts that
+  take it in, where each `library(...)` compiled it again. Each still gets a table of its own.
+- **`frost check --costs` says what a page waits for.** Under the largest files it now says how
+  much of the game must arrive before the first picture and the five files that are the most of
+  that; the rest comes while the game plays. `--json` has it as `first`, for the game and for
+  each file.
+- **A page says what a browser refuses to draw.** WebGPU drops a wrong frame in silence; the
+  console now names the reason, each once and five at most, and says when the browser takes the
+  graphics device away.
+- **`taa` and `bright` read only numbers.** A colour that is not a number, or without end, counts
+  as 0 or as 60000, so one such pixel cannot stay from frame to frame or fill the glow. A game's
+  own effect can read the same way with `one_finite(px)`. No picture made of numbers changes.
+- **A page stays lit when more than sixteen lights come on.** In a 3D game whose sun casts a
+  shadow, the first frame with more than sixteen lights turned a WebGPU page black for as long as
+  it played, and elsewhere left the sun's shadow where it was. Nothing to write; no checksum changes.
+- **A frame that shows a second pass of meshes alone no longer stops the program.** With
+  `[render] ssr` it did, at the first thing drawn, when no pass read the first one's target: such a
+  pass is now drawn without reflections. Nothing else changes.
+- **A page's light models travel without their clips.** `cat.lod1.glb` beside `cat.glb` had the
+  whole of its animations again, which nothing plays: a pose plays the near model's. A game with
+  seven rigged animals of two levels each sends 2.2 MB less with gzip. Export again; no picture
+  and no checksum moves. A light model a `Mesh` names itself keeps its clips.
+- **A 3D game is no longer black where WebGL2 cannot blend 32-bit floats**, as on many
+  iPhones and Android phones whose browser has no WebGPU. A scene under a physical sky was
+  black there, a rigged model was not drawn, and a 2D light with shadows gave no light, and
+  nothing said so. Export the game again; nothing else to do.
+- **`taa` follows what moves by itself.** A thing a script moves, a posed mesh, an instanced or
+  swinging one and fur are found again where they were a frame before, so they are smoothed as
+  still things are and leave no ghosts; what one uncovers shows the new frame at once. Pictures
+  of a moving thing in a game with `[render] taa` change, no checksum does; there is nothing to
+  write, and a game without `taa` is as it was.
+- **A pass can rest: `Pass.on`.** `Pass = { of = "mirrored", on = false }` on a thing, set by a
+  script when it likes, and the flat mirror (or a pass of `[render]` that draws meshes or layers)
+  draws nothing until it is `true` again; what reads its target finds it cleared. A game whose
+  scene has a `Pass` that names a drawing pass and gives it no numbers is no longer warned of it
+  (`W0457`). Left out, `on` is `true` and every picture and checksum is as it was.
+- **A shader a browser would refuse is refused as the game loads** (`E0456`, at its file and line),
+  where it drew natively and left a grey page: operators WGSL gives no order between (`a * b ^ c`,
+  `p && q || r`, `a >> 1u + b`, `a < b == c`). Put the brackets the message names; the picture is
+  the same. What a WebGPU browser refuses beside that is now said on the page's console, at the
+  game's own file and line.
+- **A camera has a lens: `Camera.focus`, `focus_on` and `blur`.** In 3D `focus = 3, blur = 0.01`
+  keeps what is 3 metres ahead sharp and blurs what is nearer or farther; `focus_on = "hero"`
+  follows a thing by its name. `blur` is a share of the picture's height, so it looks the same at
+  every size. Left out they are 0: every game keeps its pipelines, pictures and checksums. A
+  `blur` with nothing in focus is `W0468`.
+- **A web page shows the game while it loads.** `frost export web` draws the game's first
+  picture small and soft (`still.jpg`, under 60 KB) and the page shows it under the title and
+  a hairline until the real one stands. `[web] loader = "none"` shows nothing, as before.
+- **A loading page of your own.** `[web] loader = "web/loading.html"` puts your HTML there,
+  told how far the page is in CSS (`--loaded`) or by an event (`frost reference export`;
+  `docs/examples/lanterns` has one).
+- **`frost check` says when a model's level is never read** (`W0469`): `gun-far.glb` or
+  `gun.lod3.glb` beside `gun.glb`. A model's levels are `gun.lod1.glb` and `gun.lod2.glb`.
+- **`frost export` names the ten heaviest files**, with what pictures each model holds, and
+  what would make them smaller; so does `frost check --costs`.
+- **A link is a room.** `[net] relay = "wss://HOST"` and `relay_key` name the project's own
+  relay, and the same game then plays in browsers, on desktops and on phones in one room:
+  `net.host()` makes it, `net.state().room` is its code, `net.join("K7MX2Q")` takes a seat,
+  `net.join()` finds one, and a page's address `.../#K7MX2Q` is `net.state().invited`. Such a
+  project needs an `id`. A game that names no relay is as it was, and its page ships none of
+  this (`frost reference project`, docs/guide/guides/relay.md).
+- **Whoever opens the link is in, at any time.** With a relay a seat nobody has can be taken
+  while the game runs (`begin_with = 1`: the game begins at once, its bots in the other
+  seats), and is free again when its person leaves (`fixtures/duel/bots.toml`). A desktop
+  program that names no room is put only in one at most four seconds old.
+- **A mouse turns as far as the hand went, however late the net is.** When a player's input came
+  too late, a relay's room took the step before it again: right for a key, twice the way for a
+  mouse. Motion (`MouseDeltaX`, `MouseWheel` and the like) now counts as none there, and what was
+  lost is added to that player's next input. Nothing to write. The relay must be of the same version.
+- **The way to a button is no look.** What the mouse moved while a room was joined, the others were
+  waited for or a scene loaded came with the first step after, so a round could begin with the eyes
+  on the floor. Motion now waits a quarter of a second for its step at most, and none made before a
+  player's first step in a room counts; offline games too. A drag, with a button of the mouse down,
+  waits however long the frame is.
+- **A picture that turns with the hand over the net.** `MouseLook` on a camera says how the
+  script turns it by its player's look, and the picture shows a look at once, while its input
+  still waits for its step (`docs/multiplayer.md`; `fixtures/mouselook`). It is a name of the
+  engine's now: a component of your own called so needs another.
+- **The own shot is seen and heard with the press.** Over the net a shot waits for its step.
+  `AtOnce` on its flash says which press shows it and whether one would fire now, and the player
+  sees the flash and hears the sound at once, one time (`docs/multiplayer.md`; `fixtures/atonce`).
+  The shot, the world and what others see stay as they are. A name of the engine's now, too.
+- **A mouse turns as far in a game played over the net as in one played alone.** On a screen
+  faster than 60 frames a second part of the pointer's way was lost with every step. Nothing to
+  write.
+- **Asking for many joints of one thing costs little more than asking for one.** `bone(thing, name)`
+  worked out the thing's whole pose at every call. What does not change between two calls (the
+  clips, the layers, the `Bone`s) is now kept until one of them is written, and the arms are bent
+  only for a joint they move. The same places to the last bit. Nothing to write.
+- **A room of many players costs a machine less.** Playing on ahead of the others' inputs keeps
+  fewer moments of the game (up to eight a frame with eight players, now two to four), a shipped
+  game's window sums the world only where checksums are compared, and what a scene names is
+  looked for in the newest step alone. A fight of eight in a page: 41 ms a frame before, 29 now. No
+  checksum changes.
+- **A copy of a game is half the work**: a snapshot, a copy an agent plays, a moment kept for a
+  rollback. Names, text and what the parts are is one memory with the game's until one of the
+  two writes it (0.41 ms before in a 3D game of 700 things in a page, 0.19 now).
+- **A machine too slow for a game through a relay stays in time.** Far from the relay a frame may
+  play eight steps again. Where that takes over a third of a frame, the player's own input is given
+  up to six steps further ahead, by itself, and that ends seconds after the others stand still
+  (`docs/multiplayer.md`; `net.delay` in `frost.timings()`). No key, no checksum changes.
+- **With a relay nobody waits for a slow player.** An input that comes `[net] late_ms` (100)
+  after the others' counts as what that player held last, for them too; after two seconds of
+  that the seat is nobody's until they are back (`input.person`). Peer to peer waits as before.
+- **A room lives through a hole in the line of whoever was ahead.** The others were then behind
+  what the relay had already ruled late, and its sum went under nothing: a built `frost relay`
+  ruled nobody late in that room again, a debug one closed the room (`E0549`).
+- **Your keys go on counting when somebody comes in.** A player who fell a tenth of a second
+  behind a newcomer had every input ruled late for up to a second and a half; now it is a step
+  or none as a rule, and under a quarter of a second in the worst of 736 joins
+  (docs/multiplayer.md).
+- **Sixteen players in a relay's room**, where it was eight: `[input] players = 16` with
+  `[net] relay`. A 3D game of 24 runners stays at 60 frames a second in a page, 5 ms a frame,
+  and takes 60 MB an hour of its line (docs/multiplayer.md, "More than eight";
+  `fixtures/sixteen`). Peers without a relay stay at eight (`E0544` says so).
+- **A player far away keeps up in a room with many actions a step.** The relay sent older steps
+  again before new ones, and where they filled its datagram nothing new came.
+- **More than 32 actions with `[net] relay` is refused as the game loads** (`E0588`), so by
+  `frost check` and an export, and a refusal of `net.host()` or `net.join()` is printed in
+  whole, once, in the terminal or the page's console.
+- **What a late joiner recorded begins where they came in**: `input.history` has nobody's
+  input before it. A match of ten minutes was megabytes to join by it, and refused (`E0568`).
+- **`frost relay` takes browsers.** `FROST_RELAY_WEB` opens a WebSocket port beside the UDP one,
+  off until it is named; TLS ends at a proxy in front of it.
+- **A relay's connect token says what a player owns.** Version 2: `user`, item numbers, one
+  room or any, under HMAC-SHA256 (docs/guide/guides/relay.md has the bytes and three tokens
+  to hold a signer to). One of version 1 is refused (`E0585`): write the token key again with
+  `frost relay --token-key` and sign with it. `frost relay token` takes `--own 1,7` and no
+  `--create`. An open relay checks a token too when one is brought.
+- **What one player sends can close one room at most.** Should `frost relay` fail on a
+  datagram, that room's players are told (`E0549`), the log names the room, and every other
+  room plays on.
+- **A game and the web page it runs in can talk.** `page.say("won", { score = 3 })` is heard by
+  `frost.on("won", ...)` in the page's script, and `frost.say("colour", { hue: 3 })` by
+  `events("page")`: recorded input, the same step on every machine through a relay. A connect
+  token said so (`frost.say("token", HEX)`) tells every seat what its player owns. `page` is a
+  global now: a script's own global of that name hides it. A game that uses neither ships none
+  of it (docs/web-page.md, `fixtures/page`).
+- **The page has a script of the game's own: `[web] script = "page.js"`.** A module every export
+  copies, with what it imports from the project, and links once after the engine's; a file that
+  is not there is refused at its line (`E0616`). Nothing is written into `index.html` by hand.
+- **A tap in the game buys, and the player comes back to the same room with it on.** `frost add
+  shop` writes the page's side, `shop/game.js`, and names it in the project file
+  (`shop/README.md`, "A shop in the game itself"); `node shop/local.mjs FOLDER` plays an exported
+  game with its shop on this computer, with pretend money (`PORT`; `TOKEN_KEY`, the key the relay
+  reads passes with).
+- **Players of a network game need one engine version.** The wire is version 5, and the check
+  that two machines play one game counts the engine's version with the game's files: a 0.5.3
+  program is refused (`E0570`, or `E0541` for other files) by one of this version, and the
+  other way round. An exported project says what it was made from in a line of its own,
+  `made_from`, which `frost export` writes and nobody else does.
+- **Each player looks through a camera of their own.** In a game for several players
+  `For = { player = 1 }` on a camera, a HUD, a light or any other thing shows it, and what is
+  under it, to player 1 alone, and `For = { except = 1 }` to everyone else. Every machine still
+  holds and steps all of them, so the checksums agree; a program with peers shows the player
+  it plays, and one alone player 0 (`--player N` for another; `player` in the protocol's
+  `frame.` commands). `For` is the engine's in every
+  game: a game's own component of that name must be renamed. A game that names no `For` draws
+  as it did, and no checksum moves (`frost reference For`). A player's keys and pointer use the
+  buttons `For` them, with a focus of their own.
+- **Everyone online plays with player 0's keys.** Over a network a player the project binds
+  nothing to (no key, pointer or finger) has player 0's bindings at their own machine, where
+  they had none. A player with bindings of their own keeps them. The mouse at each machine is
+  held when the game asks for the player it plays (`input.capture(p, true)`), and
+  `input.captured(p)`, which read false online, says of every player whether theirs is held.
+- **A game's own bot plays a seat nobody has.** `input.person(player)` (`Input.Person` in C#)
+  is false for an online seat no one has taken, or whose person went, and true the step
+  somebody sits there; every machine reads the same, so each plays the same bot. Alone it is
+  true for player 0 and each player the project binds a key, a finger or the pointer to. A
+  recording writes `player = { .., person = .. }` only where that was not so
+  (`fixtures/duel/bots.toml`).
+- **A script knows when a step is sure.** `net.window()` (`Net.Window()` in C#) is the
+  project's `[net] window`: after that many steps nothing is taken back, so what must be said
+  once on a screen (a shout, a banner) is said then. The networking guide shows how.
+- **A page never pauses a game played with others.** Its window left, or its tab opened
+  behind, the page lets the keys go and says "Click to play"; the first key after coming back
+  is the game's, where the pause's panel took them all. A key held as a match begins counts.
+- **A long match over a network costs what a short one does.** Every step of one kept a copy
+  of all the input so far: with a mouse that looks, 540 µs a step ten minutes in, and as much
+  again for each step played again. Now it is under 25 µs at the start and ten minutes in.
+- **A sound or a buzz for one player.** `sound.play("hit.wav", { player = 1 })`, `sound.loop`
+  and `haptic.play` with `player` are heard or felt by that player alone (`player: 1` in C#),
+  and a sound played `at` a thing is heard from the camera of the player the program shows
+  (`frost reference sound`).
+- **An animal has fur: `Fur` beside a `Mesh`.** Thousands of fine strands on a model of a 3D
+  game, a `.glb` or a `.shape.toml`: bent by its joints, coloured by its own picture, combed
+  by a picture (`comb`) or away from the nose, laid flat and dark by `wet`, which a script
+  writes as rain falls (`frost reference hair`, `fixtures/fur`). `Fur` is the engine's now, in
+  a 3D game whose texts name it: a game's own `Fur` must be renamed. No other game changes.
+- **A page plays as fast from a host that compresses nothing**, and needs fewer files. Its packs
+  are gzipped by the export and under 24 MB each (a larger one lies in pieces, `game.2.pack`),
+  what it fetches while the game plays is in packs too (`later.1.pack` on), and the player lies
+  gzipped beside itself (a host that refuses the `.gz` sends the plain one, and the console
+  says so). That game for many players is 19 files where it was 82, and from such a host its first
+  picture stands after 5.5 s where it took 17.6 (20 Mbit/s, 40 ms). `game/art/far.png` and its like
+  are no files of the folder any more: `--files loose` writes them. **A page now needs Firefox
+  113** where it needed 100 (Chrome and Safari as before). Export again.
+- **A JPEG travels as the JPEG it is.** An export wrote a sprite's or a model's JPEG as the
+  PNG of its pixels, five to nine times as large, because a player read PNG only. It now ships
+  the file, and the player reads it with the reader the tools have, to the same pixels, level
+  for level: no picture and no checksum moves. Inside a model for the web and phones too (a
+  desktop export keeps such a picture ready to draw, as before), but for one over 2048 pixels
+  on a side, which is halved there and is still a PNG. `fixtures/viewmodel`, a pistol with
+  three JPEGs, is a page of 3.5 MB where it was 7.4, and its first picture stands after
+  1.9 s where it took 3.5 (20 Mbit/s, 40 ms). The reader is 43 KB of a page with gzip, and
+  only a game that ships a JPEG has it. With `[pictures] models = "small"` blocks are shipped
+  where they pass, and what does not pass them is now the JPEG. Nothing to write; export
+  again.
+- **A page fetches its player beside the game's files**, not after them, and the files that
+  can wait only once the player is here. The first picture stands some 0.1 s sooner
+  (20 Mbit/s, 40 ms: a 0.7 MB page after 0.46 s where it took 0.54, one of 6.7 MB after 3.33 s
+  where it took 3.43). A game of 80 MB gains nothing that can be measured: its own files fill
+  the line either way. Nothing to write; export again.
+- **A hand holds on to a thing: `Hand` in 3D.** `Hand = { of = "cook", joint = "hand_l", to = "tray",
+  x = 0.2 }`, a thing a hand, bends the whole arm so the hand lies on that point of the tray, in the
+  same step however late a script places it; `weight = 0` lets go, eased. It takes the place of a
+  script that works out a `Bone` for a wrist, which pulls the skin between the two apart
+  (`frost reference Hand`, `fixtures/hands`). `Hand` is the engine's now in a 3D game whose texts
+  name it: a game's own `Hand` must be renamed (`E0528`). No other game changes.
+- **A 2D game may have a `Layer` of its own**; a thing with one was refused (`E0574`).
+- **Hair, ears, tails, capes and bellies swing by themselves: `Swing` beside a posed `Mesh`.**
+  One line names the joints where chains begin (`Swing = { joints = "ear.l, ear.r" }`), and what
+  hangs from them lags behind the body, swings past, settles, lifts in a fall and blows in the
+  scene's `Wind`; `cloth` makes chains one sheet, `hold` keeps them out of the body
+  (`frost reference Swing`, `fixtures/swing`). It is the picture's alone: no checksum moves and
+  no script reads it. `Swing` is the engine's now in a 3D game whose texts name it: a game's
+  own `Swing` must be renamed (`E0528`). No other game changes.
+- **A 3D game's page starts before its models' pictures are here.** Each picture inside a model
+  over 32 KB with gzip is a file of its own now (`art/cat.glb.0.vtex`): the model is drawn at once
+  with it at 64 pixels, and sharpens a level at a time as the file arrives, while the game
+  plays. So do levels of detail (`cat.lod1.glb`): the finer model is drawn until they are here.
+  A game for many players starts on 16.4 MB of its 49, after 10 s where it took 23 to 29
+  (20 Mbit/s, 40 ms); one of 6.7 MB after 1.6 s where it took 3.7. The world is the same step
+  for step whatever arrives when, no recording moves, and a held step (`?hold=N`) is the same picture
+  as before. Shapes still come first. Nothing to write; export again.
+- Fixed, in the picture alone: a `fade` a script asked for on a thing that something hangs
+  from by a joint (a hat, a tool) showed the new clip whole for one picture and then the old
+  one fading. The fade is drawn from the step it is asked in, and in a window evenly between
+  two steps. No checksum moves; what a script reads of the pose is as it was.
+- **The browser reads a model's JPEG** that arrives while the game plays, off the page's own
+  thread, where the player draws with WebGPU: 8 of 1,154 frames over 50 ms where 18 of 1,082 were.
+  Its colours are ours to within a few levels in 255; a browser that turns them by the file's
+  profile is found out, and the engine reads the file as before. Nothing to write.
+- **A page loads a game that fills its screen once**, in the screen's shape, where it loaded
+  it in the project's frame and then again: scripts run their top once, models are read once.
+- **A 3D model's shape is a little over half the download it was**, every bit of it the same:
+  each number is kept beside its neighbours', a place that several corners share once, and
+  tangents and outline seams are worked out as the model is read. The 50 models of that game are
+  6.8 MB with gzip where they were 12.4. A picture inside a model that no material shows is left
+  out. No recording and no picture moves; the first load cooks every model again.
+
+- **`frost run --frames` shows a game with `taa` as a player sees it.** Frames of steps in a
+  row now each keep what the one before left (`taa`'s picture, live light); before, every one
+  was a still, with edges `taa` had not smoothed. A `--shot`, and frames with `--every 2` or
+  more, are stills as before. No checksum and no kept picture changes.
+- **The Stage: every copy's changes on one live world at once.** Where agents work in copies
+  of the game (`copy.make`), any of them, and you, may name `copy: "stage"` on a command that
+  reads or plays: each copy's saves are on it at the next ask, merged by field and by function,
+  and its game goes on from where it stood. `copy.stage` says who changed what, what waits and
+  why, and where two copies changed one place. Nothing lands by it: `copy.land` is as it was.
+  See `docs/party.md`. The name "stage" is taken: `copy.make {name: "stage"}` is refused (`E0476`),
+  and a copy of that name made before is to be landed or dropped first. No checksum moves.
+- **A copy that follows the Stage.** `copy.make {follow: true}` makes a copy whose folder and
+  running game show what the Stage shows: the other copies' changes come in before each command
+  sent to it, in the things its hand made too, and of one field the later change shows. Its test
+  and its landing hold its own changes alone. A file saved whole from a text read long before
+  takes nothing of the others' back: what it would have is kept, and `copy.events` says so
+  (`kept`; `over` when another's later change went over this copy's), and how to insist. A copy
+  made without `follow` is as it was.
+
 ## 0.5.3
 
 A patch of 0.5.2. Every recording 0.5.2 made plays to the same checksum, but one of a game
@@ -80,6 +549,55 @@ Entries:
   `goals` of `game.playtest`): `{field = "Foe.hp", op = "<=", value = 0, entity = "boss"}`
   is taken from the first scene on, and is looked at once the boss is there. It was refused with
   `E0414`, as a name no scene has still is.
+- **An effect of yours can read how far away a surface is.** Name `distance` last in the pass's
+  `read` (`["scene", "distance"]`) and `ahead_at(under_two(at))` is the metres to the surface at
+  a pixel. With `ao`, `taa` or an `Outline` the engine draws those distances already; else it
+  draws the meshes once more for it. See-through things and specks are not in them. A game with
+  a target of its own named `distance` reads its own, and an effect with a function of its own
+  named `ahead_at` keeps it.
+- **Specks can be lit: `Emitter.lit`.** In 3D a speck shines by itself, so rain or smoke was as
+  bright in the dark as under a lamp. With `lit = 1` it shows the light that reaches it, from
+  the sky, the sun and the view's 16 strongest lamps, with no shadows. Left out it is 0: every
+  speck, picture and checksum is as before.
+- **Lamps light the fog: `Light.fog`.** A point or a spot light with `fog = 1` lights the fog
+  it stands in, the Sky's (`Sky.fog`) or a `Fog`'s: a glow round a street lamp, a beam under a
+  spot, as much light as fog that thick really sends on (3: three times it). It is worked out
+  along each pixel's ray, with no noise and nothing to settle, before surfaces, see-through
+  things, specks and the sky: one picture in a still, a film and both browsers. It ends at the
+  surface seen and at no other wall, so a lamp in a hut lights the fog outside its walls:
+  keep its `range` to the room. `frost check` says of a lamp with no fog to light (`W0467`),
+  and `frame.at` each lamp's share of a pixel (`fog_light`). Left out it is 0, none: a game
+  that does not ask keeps its pipelines, its pictures and its checksums.
+- **No light under a thin wall's foot with `[render.baked] visibility`.** Where a floor or a
+  ceiling met a wall thinner than `spacing`, a strip of the lit side's light up to ten
+  centimetres wide showed on the dark side. A probe now keeps the face it sees each way, not
+  how far off it is on average, and the dark side is dark up to the wall. The grid that ships
+  takes 512 bytes a probe for it, 256 before: a house of 12 by 6 by 10 metres is 1,792 probes
+  at a `spacing` of 0.75 (0.9 MB) and 5,760 at 0.5 (2.9 MB). Such a game bakes again by
+  itself at its next load and is drawn a little differently: look at its shots and accept
+  them. A `SCENE.baked` exported before is refused (`E0484`): run `frost export` again. No
+  checksum moves, and a game without `visibility` keeps its look and its bytes.
+- **An overcast sky is overcast: the looks `overcast` and `storm` are closed, and
+  `Sky.cloud_coverage` goes to 2.** Over 1 the low clouds close over the whole sky, and at 2 no
+  sun, moon, star or shadow is left: a grey sky, brightest overhead, and things in its light
+  alone, from below only by what the ground gives back (`albedo`). The horizon, the haze and
+  the fog are the same grey, so land fades into the sky with no seam. `cloud_density` says how
+  dark the day is, and an evening dims slowly enough to see a street by. The two looks drew a
+  dark blue sky with the sun shining through; they now start at a coverage of 2, `overcast`
+  with a `cloud_density` of 0.5 (it was 1.6) and `storm` of 1.5 (3.5). For the sky they had,
+  write `cloud_coverage = 1, cloud_density = 1.6` beside `overcast`, and `cloud_coverage = 0.95,
+  cloud_density = 3.5` beside `storm`. A number over 1 was held at 1 before: a game that wrote
+  one keeps its sky by writing 1. No checksum moves.
+- **A lamp inside its bulb keeps its bounced light.** What stands nearer a point or spot
+  light than a hundredth of its range (6 cm of 6 m), where its drawn shadow begins, shades
+  none of the light it bounces, in a bake and in live light, on the card and on the
+  processor. Before, only what was within 4 mm was left out, so a glass ball round a lamp
+  let its light onto the walls and kept in all that came back off them. A game with
+  `[render.baked]` whose lamps have something drawn round them is lit brighter, and is
+  baked again at its next load: look at its shots and accept them. To keep such a lamp's
+  bounced light in, stand the shade farther off than that. No checksum moves. And with
+  live light `frame.at` answers from the light the picture shows, not from the bake it
+  started at.
 - **A model written as text: `NAME.shape.toml`.** Named parts of solids (box, sphere,
   capsule, cylinder, cone, torus, wedge, lathe, extrude, tube), each placed, turned and
   rounded, joined by union, smooth blend, cut or intersect, mirrored, repeated in a line or

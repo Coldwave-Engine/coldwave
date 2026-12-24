@@ -87,7 +87,7 @@ impl World {
                             data::text(&mut hash, "added");
                             data::text(&mut hash, &field.name);
                         }
-                        for value in values {
+                        for value in values.iter() {
                             let value = swapped(value).unwrap_or(value);
                             fnv(&mut hash, &(value.len() as u64).to_le_bytes());
                             fnv(&mut hash, value.as_bytes());
@@ -119,7 +119,7 @@ impl World {
             }
         }
         self.hash_meshes(&mut hash);
-        for (name, entity) in &self.names {
+        for (name, entity) in self.names.iter() {
             data::text(&mut hash, name);
             fnv(&mut hash, &entity.index.to_le_bytes());
         }
@@ -185,7 +185,7 @@ impl World {
                 DataKey::Number(key) => kept(Part::State { script, key: &key.to_string() }),
             };
             // With every key kept the state is fed whole, as the whole checksum feeds it.
-            let part: Vec<(DataKey, Data)> = match entries.iter().all(|(key, _)| covered(key)) {
+            let part: crate::Entries = match entries.iter().all(|(key, _)| covered(key)) {
                 true => {
                     data::text(&mut hash, script);
                     state.hash_into(&mut hash);
@@ -202,7 +202,7 @@ impl World {
             self.hash_meshes(&mut hash);
         }
         if kept(Part::Names) {
-            for (name, entity) in &self.names {
+            for (name, entity) in self.names.iter() {
                 data::text(&mut hash, name);
                 fnv(&mut hash, &entity.index.to_le_bytes());
             }

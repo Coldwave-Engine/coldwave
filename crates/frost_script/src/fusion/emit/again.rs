@@ -2,7 +2,7 @@
 //! with the engine's imports before its own functions, and with the routines of two lanes
 //! its loops four rows at a time want (`src/fusion/lanes.ir`).
 use super::{written, Emitted, Expr, Module, Options};
-use crate::fusion::fold::{self, Rewrite};
+use crate::fusion::fold;
 
 pub fn emit(module: &Module, options: &Options) -> Result<Emitted, String> {
     // Nothing made in a step may outlive it (`escape.rs`).
@@ -31,21 +31,11 @@ pub fn emit(module: &Module, options: &Options) -> Result<Emitted, String> {
 /// written so the first time (it was written once more to move them: at 300 scripts, two
 /// fifths of emitting). What was written says whether it did ask; [`engined`] holds to it.
 fn asks(module: &Module) -> bool {
-    struct Asks(bool);
-    impl Rewrite for Asks {
-        fn after(&mut self, expr: Expr) -> Expr {
-            self.0 |= matches!(expr, Expr::Engine(..) | Expr::Math(..));
-            expr
-        }
-    }
-    let mut found = Asks(false);
-    for function in &module.functions {
-        fold::block(&mut found, &function.body);
-        if found.0 {
-            break;
-        }
-    }
-    found.0
+    module.functions.iter().any(|function| {
+        let mut asks = false;
+        fold::each(&function.body, &mut |expr| asks |= matches!(expr, Expr::Engine(..) | Expr::Math(..)));
+        asks
+    })
 }
 
 /// A module that asks nothing of the engine brings nothing in, and is byte for byte what it

@@ -17,6 +17,9 @@ pub(crate) struct Animation {
     /// The blends of `[poses]` and the acts of `[acts]`.
     acting: crate::project::Acting,
     early: Vec<frost_core::Entity>,
+    /// Those of `early` whose clip a script changed after: it begins next step, and a
+    /// picture shows it begun (`World::drawn_begun`).
+    pub(crate) begun: Vec<frost_core::Entity>,
     /// The effects the engine declared: a component of a 2D game's own named `Ribbon` or
     /// `Decal` is the game's to move.
     pub(crate) effects: Effects,
@@ -30,19 +33,32 @@ pub(crate) struct Animation {
 /// declared: specks when its project file (`text`), any scene with what it includes and any
 /// streamed cell (`named`, let go here), or any script or library, Luau or C#, names
 /// `Emitter` or `Burst`; in a 3D game (`space`), ribbons when one names `Ribbon` and decals
-/// when one names `Decal`: a 2D game has neither, and may have the word in a text of its
-/// own or a component of the name. Every way a thing gets such a part
-/// names it so (a scene's key, `spawn` and `set` with the name, C#'s `World.Add` and
+/// when one names `Decal`, fur when one has the word `Fur`, what swings when one has the word
+/// `Swing`, and hands that hold on when one has the word `Hand`: a 2D game has none of them,
+/// and may have the word in a text of its own or a component of the name. Every way a thing
+/// gets such a part names it so (a scene's key, `spawn` and `set` with the name, C#'s `World.Add` and
 /// `[State]`), and a speck is only ever one of a `Burst` an `Emitter` let go. A name a
 /// script builds as it runs is not seen: the game then has no such part, and the script's
 /// ask is refused as any undeclared component's is, the same in `frost` and in a player. A
-/// program built without specks refuses a game that has any (`E0607`), as one without 3D
-/// refuses a 3D game.
+/// program built without specks refuses a game that has any (`E0607`), and one without fur a
+/// game that has it (`E0615`), as one without 3D refuses a 3D game.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Effects {
     pub(crate) specks: bool,
     pub(crate) ribbons: bool,
     pub(crate) decals: bool,
+    pub(crate) fur: bool,
+    pub(crate) swings: bool,
+    pub(crate) looks: bool,
+    pub(crate) hands: bool,
+    pub(crate) at_once: bool,
+}
+
+/// Whether `text` has `word` standing alone: `Fur` and not `Further`.
+fn worded(text: &str, word: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(word)
+        .any(|(at, _)| !text[..at].ends_with(part) && !text[at + word.len()..].starts_with(part))
 }
 
 pub(crate) fn effects(
@@ -59,6 +75,11 @@ pub(crate) fn effects(
         has.specks |= text.contains(frost_core::EMITTER) || text.contains(frost_core::BURST);
         has.ribbons |= three && text.contains(frost_core::RIBBON);
         has.decals |= three && text.contains(frost_core::DECAL);
+        has.fur |= three && worded(text, frost_core::FUR);
+        has.swings |= three && worded(text, frost_core::SWING);
+        has.looks |= three && worded(text, frost_core::MOUSE_LOOK);
+        has.hands |= three && worded(text, frost_core::HAND);
+        has.at_once |= worded(text, frost_core::AT_ONCE);
     };
     read(text);
     named.iter().for_each(|scene| read(scene));
@@ -73,7 +94,11 @@ pub(crate) fn effects(
     if has.specks || has.ribbons || has.decals {
         return Err(RemoteError::NoSpecks { path: path.to_owned() });
     }
-    #[cfg(feature = "specks")]
+    #[cfg(not(feature = "fur"))]
+    if has.fur {
+        return Err(RemoteError::NoFur { path: path.to_owned() });
+    }
+    #[cfg(all(feature = "specks", feature = "fur"))]
     let _ = path;
     Ok(has)
 }
@@ -91,7 +116,8 @@ impl Animation {
     /// they are the engine's own, not a clip's. `Emitter` and `Burst` only in a game that
     /// has specks ([`effects`]), in the place they always had, so its components keep
     /// their ids; a game with none has two fewer, whose empty stores no checksum read.
-    /// `Ribbon` and `Decal` each only in a 3D game that names it, last of all.
+    /// `Ribbon`, `Decal`, `Fur`, `Swing`, `MouseLook` and `Hand` each only in a 3D game that
+    /// names it, and `AtOnce` in any game that does, last of all.
     pub(crate) fn new(
         world: &mut World,
         project: &Project,
@@ -130,6 +156,21 @@ impl Animation {
             if effects.decals {
                 world.declare(frost_core::decal_schema()).map_err(declare)?;
             }
+            if effects.fur {
+                world.declare(frost_core::fur_schema()).map_err(declare)?;
+            }
+            if effects.swings {
+                world.declare(frost_core::swing_schema()).map_err(declare)?;
+            }
+            if effects.looks {
+                world.declare(frost_core::mouse_look_schema()).map_err(declare)?;
+            }
+            if effects.hands {
+                world.declare(frost_core::hand_schema()).map_err(declare)?;
+            }
+        }
+        if effects.at_once {
+            world.declare(frost_core::at_once_schema()).map_err(declare)?;
         }
         #[cfg(feature = "anim")]
         {
@@ -166,6 +207,7 @@ impl Animation {
                 poses: project.poses.clone(),
                 acting: project.acting.clone(),
                 early: Vec::new(),
+                begun: Vec::new(),
                 effects,
                 timed: None,
             };
@@ -185,6 +227,7 @@ impl Animation {
                     poses: project.poses.clone(),
                     acting: project.acting.clone(),
                     early: Vec::new(),
+                    begun: Vec::new(),
                     effects,
                 }),
                 true => Err(RemoteError::NoAnim { path: path.to_owned() }),
@@ -256,6 +299,10 @@ impl Animation {
         }
         #[cfg(feature = "3d")]
         frost_core::pose_entities(world, dt, &self.poses, &self.acting.blends, &later);
+        #[cfg(feature = "3d")]
+        {
+            self.begun = frost_core::unbegun(world, &self.early);
+        }
         frost_core::age(world, dt).map_err(RemoteError::Emit)?;
         #[cfg(feature = "specks")]
         if self.effects.ribbons {

@@ -1,0 +1,50 @@
+# Builds the workspace, `frost` and the player among it, with Microsoft's compiler on
+# GitHub's Windows machine and runs every test there. No event starts it: it runs only when
+# someone with write access starts it by hand (Actions, "windows", "Run workflow"), and in
+# a private repository each minute is paid for: 0.010 dollars, so 0.60 dollars an hour.
+# It has never run. CONTRIBUTING.md ("Windows") says what is expected to fail.
+#
+# The machine has no graphics card: the tests that draw take Windows' software Direct3D 12
+# adapter (WARP), and the doctor's `gpu` line says which adapter was found.
+name: windows
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The toolchain is the one `rust-toolchain.toml` pins, and must be Microsoft's.
+      - name: Say what builds it
+        run: |
+          New-Item -ItemType Directory logs | Out-Null
+          rustup show 2>&1 | Tee-Object logs/machine.txt
+          rustc -vV | Tee-Object -Append logs/machine.txt
+          if (-not (rustc -vV | Select-String -SimpleMatch 'host: x86_64-pc-windows-msvc')) { exit 1 }
+      - name: Build
+        run: |
+          cargo build --workspace 2>&1 | Tee-Object logs/build.txt
+          exit $LASTEXITCODE
+      # Ends with a failure where something is to fix, as it is here (`frost` is not on PATH).
+      - name: Say what the machine has
+        run: |
+          cargo run -q -p frost_cli -- doctor 2>&1 | Tee-Object logs/doctor.txt
+          exit 0
+      - name: Test
+        run: |
+          cargo test --workspace --no-fail-fast 2>&1 | Tee-Object logs/test.txt
+          exit $LASTEXITCODE
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-logs
+          path: logs
+          retention-days: 14

@@ -183,7 +183,7 @@ fn kept_state_and_the_random_source_are_in_the_snapshot_and_the_checksum() {
     world.set_state("rules.luau", Data::empty());
     assert_eq!(world.checksum(), bare);
 
-    let score = |points: f64| Data::Table(vec![(DataKey::Text("score".into()), Data::Number(points))]);
+    let score = |points: f64| Data::table(vec![(DataKey::Text("score".into()), Data::Number(points))]);
     world.set_state("rules.luau", score(1.0));
     let one = world.checksum();
     assert_ne!(one, bare);
@@ -226,7 +226,7 @@ fn a_world_summed_with_a_file_renamed_is_the_world_that_names_it_the_new_way() {
             world.set(e, sprite, "image", Value::Str(value.into())).unwrap();
             world.set(e, sprite, "frame", Value::Str(frame.into())).unwrap();
         }
-        let kept = Data::Table(vec![(DataKey::Text("look".into()), Data::Text(image.into()))]);
+        let kept = Data::table(vec![(DataKey::Text("look".into()), Data::Text(image.into()))]);
         world.set_state("main.luau", kept);
         world
     };
@@ -244,7 +244,7 @@ fn a_world_summed_with_a_file_renamed_is_the_world_that_names_it_the_new_way() {
 fn a_world_summed_with_a_script_renamed_is_the_world_that_keeps_its_state_under_the_new_name() {
     use frost_core::{Data, DataKey};
 
-    let score = |points: f64| Data::Table(vec![(DataKey::Text("score".into()), Data::Number(points))]);
+    let score = |points: f64| Data::table(vec![(DataKey::Text("score".into()), Data::Number(points))]);
     let keeping = |names: [&str; 2]| {
         let mut world = World::new();
         world.set_state(names[0], score(1.0));
@@ -275,7 +275,7 @@ fn numbers_kept_are_the_world_that_keeps_their_text() {
     let numbers = [3.0, -0.0, 0.25, f64::NAN, 1e300, -7.0];
     let held = |value: Data| {
         let mut world = World::new();
-        world.set_state("main.cs", Data::Table(vec![(DataKey::Text("static fields".into()), value)]));
+        world.set_state("main.cs", Data::table(vec![(DataKey::Text("static fields".into()), value)]));
         world
     };
     let kept = held(Data::Numbers(numbers.as_slice().into()));
@@ -402,7 +402,7 @@ fn the_checksum_of_a_part_is_blind_to_the_rest_and_the_whole_is_the_checksum() {
     world.insert(e, tag).unwrap();
     world.name(e, "hero").unwrap();
     let state = |steps: f64, room: f64| {
-        Data::Table(vec![
+        Data::table(vec![
             (DataKey::Number(1.0), Data::Bool(true)),
             (DataKey::Text("room".into()), Data::Number(room)),
             (DataKey::Text("steps".into()), Data::Number(steps)),
@@ -518,7 +518,7 @@ fn every_not_a_number_is_the_same_value_to_the_checksum_and_to_kept_data() {
         .collect();
     assert!(sums.windows(2).all(|pair| pair[0] == pair[1]), "a column: {sums:x?}");
 
-    let kept = |nan: f64| Data::Table(vec![(DataKey::Text("hp".into()), Data::Number(nan))]);
+    let kept = |nan: f64| Data::table(vec![(DataKey::Text("hp".into()), Data::Number(nan))]);
     let (plus, minus) = (kept(f64::NAN), kept(-f64::NAN));
     assert_eq!(plus, minus, "kept data with not-a-number in it equals itself whatever its bits");
     let sum = |data: Data| {

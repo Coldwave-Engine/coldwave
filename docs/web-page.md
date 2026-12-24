@@ -85,6 +85,56 @@ What to know:
 `frost.time(rate)` and `frost.step(n)` are as they were: the rate of the game's own clock,
 and steps left for the next frame.
 
+## Talk with the game
+
+The page's own script is a module the project names, and every export has it, linked once
+after the engine's:
+
+```toml
+[web]
+script = "page.js"
+```
+
+What it imports by a path (`import "./web/hud.js"`) comes along, and so on from there; an
+address (`https://`) stays the browser's to fetch, and a picture goes inside the script as
+`data:`. The files lie in `game/` under their own names, on the page's own origin, so
+`script-src 'self'` allows them. `frost check` refuses a file that is not there, at the line
+that names it (`E0616`), and `frost dev --web` loads the page again when one is saved. The game
+is the same with it and without: no checksum knows it.
+
+There a game that talks with its page has two more calls (its page's script calls one of them,
+or its own scripts name `page.say` or `events("page")`):
+
+| Call | What it does |
+| --- | --- |
+| `frost.on(name, heard)` | Calls `heard(value)` each time the game says `name` (`page.say(name, value)`), after the frame that did. Once each, however often a network game plays the step again; nothing on a recording, and nothing of the time before this player came in. May be called before `frost.ready`. |
+| `frost.say(name, value)` | Says a name and a value to the game, which reads them in its next step with `events("page")`. The value is anything JSON has but `null`; the name has 1 to 64 letters. Before `frost.ready` it waits. Answers `false`, with nothing said, for a value a game cannot hold, more than 512 bytes (a token: 1,024), or more than one a second after a burst of four. |
+
+```js
+frost.on("won", function (said) { show(said.score); });
+frost.say("colour", { hue: 3 });
+```
+
+```lua
+function step()
+    for _, event in events("page") do
+        if event.name == "colour" then paint(event.player, event.said.hue) end
+    end
+end
+```
+
+- **It is input.** The game's recording has it, and with a relay it is of one step on every
+  machine, about the player of that page. A person can say anything from their own page, so a
+  game trusts it no more than a key.
+- **`token` is the relay's.** `frost.say("token", HEX)` hands the game's connect token
+  ([the relay's guide](guide/guides/relay.md#from-the-page-to-the-game)) to the relay the
+  project names: said before the game asks for a seat, the seat is asked for with it; said in
+  a match, the relay checks it and tells every seat. The game reads `events("page")` named
+  `"token"` with `{ user, owned }`, which no page can say itself.
+- Without `[net] relay`, peers who meet by an address do not carry a page's words.
+
+`fixtures/page` is a game that does all of it.
+
 ## When the game is seen
 
 `frost.ready` is kept when the program has started, which is before the game's first
@@ -101,10 +151,14 @@ const times = await frost.shown;   // { ready_ms: 2140.5, shown_ms: 3912.0, show
 as a line, `first picture at step 0 after 1.84 s`, from the program's start.
 
 The page waits for what the first scene draws and plays and for small files. The game's
-large other pictures and sounds (`game/later.toml` names them) are fetched while it plays, four at a time, and each
-is drawn or heard from the frame after it arrives; until then it is drawn or played as
-nothing, which no recording notices (`docs/design/web-loading.md`). `frost.later` counts
-them, `{ files, arrived, received, failed }` (`received` in bytes), and `frost.fetched` is
+large other pictures and sounds (`game/later.toml` names them) are fetched while it plays,
+once the player's last byte is here, in packs of some 5 MB (`game/later.1.pack` on), two at a
+time, and each is drawn or heard from the frame after its own last byte arrives; until then it is drawn or played as
+nothing. The large pictures inside its models come the same way: the model is drawn at once
+with each at 64 pixels, and sharpens a level at a time as they arrive. So do its models' levels
+of detail (`cat.lod1.glb`): the finer model is drawn until they are here. No recording
+notices any of it (`docs/design/web-loading.md`). `frost.later` counts
+them, `{ files, arrived, received, failed }` (`received` in bytes over the line), and `frost.fetched` is
 a promise kept when every one has come or failed. A page asked to hold a step (`?hold=N`)
 starts the game once every file is here, so the held picture is the whole game's, and
 shows that the game could not start when one did not arrive:
@@ -140,6 +194,7 @@ or not, the window away and back) is ordinary input at a step.
 | Resume within Chrome's second after Esc | Chrome refuses; the page asks again on the same press as the wait ends | "One moment", then the game | As above, up to a second later |
 | Esc in fullscreen, a top-level page | Esc is claimed (Keyboard Lock): pauses with no wait; holding Esc leaves fullscreen | The panel, still fullscreen | Nothing |
 | The window or the tab left, after the first press | Every key let go; pauses; never resumes by itself | "Paused while you were away." | `events("away")`, keys up |
+| The same, in a game with a `[net]` table, or its page opened with no focus (a tab behind, a frame) | Every key let go; pauses nothing: the others play on. With the focus back the next key is the game's; a click takes the pointer again | "Click to play", until the page has the focus | `events("away")`, keys up |
 | Cmd pressed (macOS sends no key-up under it) | Every key let go | - | Keys up |
 | Space, the arrows, PageUp/Down, Home, End, the wheel | Never scroll the page while the game plays | The game | The key |
 | Tab | The game's only while it holds the pointer; else it moves the focus | - | `Tab` then only |
@@ -168,7 +223,7 @@ chosen: pause, restart and fullscreen fold them away, sound leaves them open to 
 a keyboard's focus shows them while it is in them. They are
 gone while the game holds the pointer, follow the frame's size (container queries), take the
 colour of `[web] accent`, and on a touch screen stay where a thumb finds them, 44 points square.
-A page whose loader shows a title of its own, or nothing (`loader = "none"`), shows three dots
+A page whose loader shows a title of its own, a page of the game's, or nothing (`loader = "none"`), shows three dots
 in place of the engine's mark. Sound starts on the first press, as always; M and the controls
 mute it, and the site remembers that (`localStorage`, `frost.muted`).
 
@@ -255,7 +310,8 @@ the Luau host, which the player of a game all in C# is built without (`frost exp
   version, about 30 MB, that no SDK carries whole: `Microsoft.NET.Sdk.WebAssembly.Pack`,
   `Microsoft.NETCore.App.Runtime.Mono.browser-wasm` and `Microsoft.NET.ILLink.Tasks`. The
   download with C# has them in `csharp-web/` (for .NET 11.0.0) and the players in
-  `players/gpucs`, `glcs`, `gpu3dcs` and `gl3dcs`: with it, nothing is built and nothing is
+  `players/gpucs`, `glcs`, `gpu3dcs` and `gl3dcs`, and lighter ones for a game in C# alone
+  (`-noluau`, `-lite`): with it, nothing is built and nothing is
   fetched. A `frost` built from a checkout has no such folder; `FROST_CSHARP_WEB_PACKAGES`
   names one (a NuGet folder), and the SDK's own `library-packs` and NuGet's folder for the
   person (`~/.nuget/packages`) are read too. When none has a package the export names it
@@ -477,14 +533,14 @@ returns what was timed since it was last called and starts again from zero, as l
 for each counter.
 
 The exports a page already had are named the same way now: `player_file_room` and
-`player_file`, `player_save`, `player_key`, `player_pointer`, `player_finger`,
+`player_file`, `player_said`, `player_save`, `player_key`, `player_pointer`, `player_finger`,
 `player_pad`, `player_wheel`, `player_motion`, `player_captured`, `player_resize`,
 `player_time` and `player_told` (`crates/frost_platform/src/web.rs` says what each
 takes). Their names from before, `frost_file_room` to `frost_told`, are exported beside
 them and do the same, so a page written for those plays on.
 
 Such a page also says where its functions are, for what the engine calls in it (sound,
-saves, pointer lock): `Module.page = thePageObject` before the player starts. A page
+saves, pointer lock, what the game says to it: `said(name, json)`): `Module.page = thePageObject` before the player starts. A page
 that does not is found by its global `frost`, as before.
 
 ## A player under a name of your own
@@ -516,13 +572,32 @@ rest); and whatever the game's own files say. A game with physics may also carry
 the paths of the physics library's source files as its compiler wrote them (not
 measured).
 
+## Any host
+
+An exported folder plays from a host that only sends files. The game is a few packs, gzipped
+by the export and each under 24 MB (a larger one is cut into pieces, `game.2.pack`), and the
+player's file lies there gzipped too (`frost_player.wasm.gz`), which the page takes when the
+host sends the plain one with no `Content-Encoding`. Where the host has not that file, or
+refuses its ending, the page takes the plain one after all and says so on the console. A game
+for many players is 19 files where it was 82, and from a host that compresses nothing its
+first picture stands after 5.5 s where it took 17.6 (headless Chrome, WebGPU, 20 Mbit/s and
+40 ms, two visits each, a machine at load 12 to 20). The game's files of a loose export (`--files loose`) are left as they are, for a host that
+compresses: `fixtures/viewmodel` stands after 2.4 s loose from one that does not, and after 1.3 s
+packed.
+
+The files' endings, for a host that takes only those it knows: `.html`, `.js`, `.wasm`, `.gz`,
+`.pack`, `.jpg`, `.txt` and `.webmanifest`; `.png` with `[export] icon`; `.br` with `--compressed`; `.dat` for a game in C#
+that .NET runs. A loose export has the game's own besides. No file is over 24 MB but a player's or a
+.NET runtime's that is (none we have measured).
+
 ## Brotli
 
 A browser takes every file of an export packed with gzip or with Brotli, when the host
 sends it so (`Content-Encoding`), and Brotli is about a quarter smaller. `frost export web
 --compressed` writes every file the page fetches again beside itself as `FILE.br` (with the
 `brotli` program, when it is on `PATH`: its best level, and the next for a file of the
-game's over 1 MB, about 1% larger and thirty times as fast) and `FILE.gz`, where packed it is smaller, and says
+game's over 1 MB, about 1% larger and thirty times as fast) and `FILE.gz`, where packed it is smaller
+(the packs are then not gzipped inside), and says
 what each kind of browser downloads from a host that serves them. The page and .NET's
 loader ask for the plain names, so the same folder plays from a host that packs files
 itself, from one that sends them as they are, and from one that serves the packed ones:
@@ -544,7 +619,9 @@ img-src 'self' data:; connect-src 'self'
 
 `'wasm-unsafe-eval'` is what compiling WebAssembly needs. The page `frost export web`
 writes holds its script and its loader's style in the page itself, so served as it is
-it also needs `'unsafe-inline'` for `script-src` and `style-src`. A game with sounds
+it also needs `'unsafe-inline'` for `script-src` and `style-src`. A game that names a relay
+(`[net] relay`) opens a WebSocket to it: add that address to `connect-src`
+(`connect-src 'self' wss://relay.example.com`). A game with sounds
 decodes them with the browser's audio from the bytes the page fetched: nothing more to
 allow.
 
@@ -609,18 +686,21 @@ fetches one of the two players and never both.
 ## Limits
 
 - **Which browser.** Safari 16.4 (on an iPhone or iPad, iOS 16.4), Chrome or Edge 96, or
-  Firefox 100, or later, for every game; a game in C# needs more (above). The player is
+  Firefox 113, or later, for every game; a game in C# needs more (above). The player is
   compiled with three of WebAssembly's later parts: 128-bit SIMD (the physics' Box2D and
   Jolt use it for their sums, and a game's Fusion module for its loops of four rows),
   exceptions (Rust's unwinding, as the engine's error reaches a script's `pcall`) and
   references. Safari 16.4 is SIMD's version there; Chrome 96 is references' and Firefox
   100 exceptions' ([webassembly.org's
-  features](https://github.com/WebAssembly/website/blob/main/features.json)). The page
+  features](https://github.com/WebAssembly/website/blob/main/features.json)). The game's
+  packs are gzipped, and Firefox unpacks gzip for a page (`DecompressionStream`) from 113
+  ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/DecompressionStream)). The page
   asks the browser first, with a module of one function that uses all three: an older
   one sees "This game could not start" with these versions, before any of the game is
   fetched, and not a page that breaks as the player compiles. A browser with neither
-  WebGPU nor WebGL2 is told so the same way. Played in headless Chrome only: not tested in
-  Safari, Edge or Firefox.
+  WebGPU nor WebGL2 is told so the same way. Tested in headless Chrome. Looked at by hand
+  in Safari 27.2 on an iPhone simulator, which has WebGL2 and no WebGPU, and shows
+  whatever a shadow map covers in shade: not on a phone, nor in Edge or Firefox.
 - **One player to a page.** The player's script is one global `Module`: several players
   on one page each need a frame (`<iframe>`) of their own. They can share the download:
   fetch the game's files once, compile the `.wasm` once

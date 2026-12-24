@@ -4,7 +4,8 @@
 //! counts. The others never wait for it.
 //!
 //! - **Open seats.** A game may begin before every seat is taken (`net.run {begin_with}`).
-//!   The host plays each open seat as a player whose input is at rest: it gives that input
+//!   The host plays each open seat as a player whose input is at rest, and no person's
+//!   (`rollback::AWAY`, so `input.person` is false for it): it gives that input
 //!   with its own, step by step, and sends it to the others as it sends its own, so every
 //!   peer holds the same input for the seat and none waits for it.
 //! - **Asking.** A joiner's `Hello` to a game begun is answered with `Seat`: its seat, the
@@ -32,6 +33,8 @@ use std::time::{Duration, Instant};
 use frost_core::PlayerId;
 
 use super::peer::{Hands, Net, Peer, MOST_STEPS};
+use super::rollback::AWAY;
+use super::transport::RELAY;
 use super::wire::{self, Message, CHUNK, MOST_MISSING};
 use super::{refused, Rollback};
 use crate::error::RemoteError;
@@ -86,6 +89,35 @@ pub(crate) struct Download {
     said: Instant,
     began: Instant,
     loaded: bool,
+}
+
+impl Download {
+    /// Of a moment of `bytes` in `chunks`, of which none came yet.
+    pub(crate) fn new(step: u64, bytes: u64, chunks: u32) -> Self {
+        let now = Instant::now();
+        Self {
+            step,
+            bytes,
+            chunks: vec![None; chunks.min(MOST_MOMENT.div_ceil(CHUNK) as u32) as usize],
+            got: 0,
+            news: now,
+            said: now,
+            began: now,
+            loaded: false,
+        }
+    }
+
+    /// Whether it is of the moment after `step`.
+    #[cfg(feature = "relayed")]
+    pub(crate) fn is_of(&self, step: u64) -> bool {
+        self.step == step
+    }
+
+    /// When a chunk last came.
+    #[cfg(feature = "relayed")]
+    pub(crate) fn news(&self) -> Instant {
+        self.news
+    }
 }
 
 /// What a late join measured, on either end: `net.status`'s `join`.
@@ -156,7 +188,7 @@ impl Net {
 
     /// The host gives each open seat's input at rest as far as it has given its own.
     pub(crate) fn give_open(&mut self) {
-        if !self.host || self.relayed {
+        if !self.host {
             return;
         }
         // A player who left: its seat is open to it, at rest from the step every peer agrees on.
@@ -170,7 +202,7 @@ impl Net {
             }
         }
         let Some(rollback) = self.rollback.as_mut() else { return };
-        let rest = vec![0.0; rollback.actions()];
+        let rest = vec![AWAY; rollback.width()];
         for (seat, from) in &self.open {
             let player = PlayerId(*seat);
             let first = (rollback.given_through(player) + 1).max(self.rests.get(seat).copied().unwrap_or(1));
@@ -184,7 +216,7 @@ impl Net {
     /// sends its own.
     pub(crate) fn send_open(&mut self) {
         let Some(rollback) = self.rollback.as_ref().filter(|_| self.host) else { return };
-        let (actions, played) = (rollback.actions(), rollback.played());
+        let (actions, played) = (rollback.width(), rollback.played());
         for (seat, from) in &self.open {
             // At rest before its joiner's step only: from then on the input is the joiner's.
             let through = rollback.given_through(PlayerId(*seat)).min(from.saturating_sub(1));
@@ -195,7 +227,7 @@ impl Net {
                 if last < first {
                     continue;
                 }
-                let values = vec![0.0; actions * (last + 1 - first) as usize];
+                let values = vec![AWAY; actions * (last + 1 - first) as usize];
                 let message = Message::Input {
                     player: *seat,
                     first,
@@ -248,7 +280,7 @@ impl Net {
             }
         }
         let Some((step, kept)) = self.rollback.as_ref().and_then(Rollback::confirmed_moment) else { return };
-        let bytes = session.moment_of(kept);
+        let bytes = session.moment_to_join(kept);
         if let Some(problem) = too_large(bytes.len()) {
             return refuse(self, "E0568", problem);
         }
@@ -336,7 +368,7 @@ impl Net {
         }
         late.sent = (late.sent + FIRST_SENDS).min(late.chunks.len());
         // Every player's inputs it lacks, the open seats' and the host's own among them.
-        let (actions, played) = (rollback.actions(), rollback.played());
+        let (actions, played) = (rollback.width(), rollback.played());
         for player in 0..self.players {
             let first = late.acks[usize::from(player)] + 1;
             let mut values = Vec::new();
@@ -466,17 +498,7 @@ impl Net {
         drop(answering);
         self.open.insert(me, OPEN);
         self.joining = None;
-        let now = Instant::now();
-        self.download = Some(Box::new(Download {
-            step,
-            bytes,
-            chunks: vec![None; chunks.min(MOST_MOMENT.div_ceil(CHUNK) as u32) as usize],
-            got: 0,
-            news: now,
-            said: now,
-            began: now,
-            loaded: false,
-        }));
+        self.download = Some(Box::new(Download::new(step, bytes, chunks)));
         self.joined =
             Some(Joined { player: me, step, bytes, chunks: u64::from(chunks), ..Joined::default() });
     }
@@ -493,11 +515,14 @@ impl Net {
 
     /// The joiner's turn while it fetches the moment: names what it lacks, or says it is
     /// there; once every chunk is in, puts the moment into the session and begins its
-    /// rollback at the moment's step.
-    pub(crate) fn fetch(&mut self, session: &mut Session, hands: Hands) -> Result<(), RemoteError> {
-        let Some(download) = self.download.as_mut() else { return Ok(()) };
-        let host = self.peers.iter().find(|peer| peer.number == 0).map(|peer| peer.address);
-        let Some(host) = host else { return Ok(()) };
+    /// rollback at the moment's step, which it answers.
+    pub(crate) fn fetch(&mut self, session: &mut Session, hands: Hands) -> Result<Option<u64>, RemoteError> {
+        let Some(download) = self.download.as_mut() else { return Ok(None) };
+        let host = match self.link.room() {
+            Some(_) => Some(RELAY),
+            None => self.peers.iter().find(|peer| peer.number == 0).map(|peer| peer.address),
+        };
+        let Some(host) = host else { return Ok(None) };
         if download.got < download.chunks.len() {
             let lacking: Vec<u32> = download
                 .chunks
@@ -517,10 +542,10 @@ impl Net {
                 self.link.send(host, wire::write(self.session, self.me, &message));
                 download.said = Instant::now();
             }
-            return Ok(());
+            return Ok(None);
         }
         if download.loaded {
-            return Ok(());
+            return Ok(None);
         }
         download.loaded = true;
         let bytes: Vec<u8> = download.chunks.iter().flatten().flatten().copied().collect();
@@ -535,6 +560,9 @@ impl Net {
             session.net_restart()?;
         }
         session.put_moment(&bytes)?;
+        // What the game said as it was loaded was of a match this player was not in.
+        #[cfg(feature = "page")]
+        session.game.page_said.clear();
         if hands == Hands::Recorded {
             session.read_recording()?;
         }
@@ -548,12 +576,14 @@ impl Net {
             player: Some(self.me),
             players: self.players,
             joined: self.players,
+            window: self.plan.window as u8,
             ..Default::default()
         });
+        session.shows(PlayerId(self.me));
         self.summed = step - step % self.plan.sync_every.max(1);
         self.given = step;
         self.rollback = Some(rollback);
-        Ok(())
+        Ok(Some(step))
     }
 
     /// The joiner, once it has the moment and before it has its step: plays what it can,

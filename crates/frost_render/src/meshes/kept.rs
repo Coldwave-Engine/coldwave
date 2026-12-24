@@ -1,6 +1,6 @@
 //! Unsorted level-zero instances in packed Mesh row order. Only dirty rows are built;
 //! unchanged records stay in the arena. Membership changes compact it once.
-use frost_core::{ComponentId, Entity, Mat4, Place, World};
+use frost_core::{ComponentId, Entity, Eyes, Mat4, Place, PlayerId};
 use frost_gfx::split;
 
 type Draw = (u32, u32, frost_gfx::MeshDraw);
@@ -11,10 +11,12 @@ pub(super) struct Kept {
     pub(super) appearance: crate::changes::Changes,
     pub(super) order: super::order::Order,
     rows: u64,
+    /// Who the records were made for: another player is shown other things.
+    player: Option<PlayerId>,
     pub(super) entities: Vec<Entity>,
     materials: Vec<String>,
     pub(super) draws: Vec<Draw>,
-    offsets: Vec<usize>,
+    pub(super) offsets: Vec<usize>,
     next: Vec<usize>,
     /// Of each pending row, whether its records were already patched where they are.
     patched: Vec<bool>,
@@ -43,15 +45,20 @@ pub(super) struct Kept {
 impl Kept {
     pub(super) fn begin(
         &mut self,
-        world: &World,
+        eyes: &Eyes,
         mesh: ComponentId,
         materials: &[String],
         posed: &crate::posed::Posing,
     ) {
-        self.changes.read(world, &["Transform", "Mesh", "Opacity", "Tint", "Emission", "Outline", "Tints"]);
-        self.appearance.read(world, &["Mesh", "Opacity", "Tint", "Emission", "Outline", "Tints"]);
+        const LOOKS: [&str; 8] =
+            ["Transform", "Mesh", "Opacity", "Tint", "Emission", "Outline", "Tints", frost_core::FOR];
+        let world = eyes.world();
+        self.changes.read(world, &LOOKS);
+        self.appearance.read(world, &LOOKS[1..]);
         let rows = world.rows_version(mesh);
         self.changes.all |= self.rows != rows || self.materials != materials;
+        self.changes.all |= self.player != Some(eyes.player());
+        self.player = Some(eyes.player());
         self.rows = rows;
         if self.materials != materials {
             self.materials = materials.to_vec();

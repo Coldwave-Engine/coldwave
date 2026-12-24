@@ -100,20 +100,21 @@ static WGPUTexture picture_texture(uint32_t at) {
     return pictures[at].shelf ? shelves[pictures[at].shelf - 1].texture : NULL;
 }
 
-// A picture as a 2D texture view: its layer of its shelf.
+// A picture as a 2D texture view: its layer of its shelf, from its level down.
 static WGPUTextureView picture_view(uint32_t at) {
     WGPUTextureViewDescriptor d = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     d.dimension = WGPUTextureViewDimension_2D;
     d.baseArrayLayer = pictures[at].layer;
     d.arrayLayerCount = 1;
+    d.baseMipLevel = pictures[at].level;
     return wgpuTextureCreateView(picture_texture(at), &d);
 }
 
 // A free layer for a picture of class `key`: on a shelf of it, or on a new one with room
 // for `room` and twice a full one of its class (within 64 KiB), at most the device's most
 // (shelf.rs: nothing is copied); with `room` 0, a shelf of its own of one layer (a mesh's
-// picture). Returns the shelf's number plus one, or 0.
-static uint32_t shelf_layer(const uint32_t *key, uint32_t room, uint32_t *layer) {
+// picture), whose texture has the `more` uses too. Returns the shelf's number plus one, or 0.
+static uint32_t shelf_layer(const uint32_t *key, uint32_t room, WGPUTextureUsage more, uint32_t *layer) {
     WGPULimits limits = WGPU_LIMITS_INIT;
     wgpuDeviceGetLimits(device, &limits);
     for (uint32_t i = 0; room && i < shelf_count; i++) {
@@ -147,7 +148,7 @@ static uint32_t shelf_layer(const uint32_t *key, uint32_t room, uint32_t *layer)
     texture_d.label = text("frost shelf");
     texture_d.size = (WGPUExtent3D){key[0], key[1], made.capacity};
     texture_d.format = texel_kinds[key[2]].format;
-    texture_d.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
+    texture_d.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst | more;
     texture_d.mipLevelCount = key[3];
     made.texture = wgpuDeviceCreateTexture(device, &texture_d);
     WGPUTextureViewDescriptor view_d = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
@@ -176,6 +177,20 @@ static uint32_t shelf_layer(const uint32_t *key, uint32_t room, uint32_t *layer)
 static uint32_t paired_shelf, paired_layer;
 #endif
 
+// An empty slot of the pictures' table, or 0 when there is no memory for one.
+static uint32_t picture_slot(void) {
+    uint32_t slot = 1;
+    while (slot < picture_count && pictures[slot].shelf) slot++;
+    if (slot < picture_count) return slot;
+    uint32_t grown = picture_count ? picture_count * 2 : 16;
+    Picture *more = realloc(pictures, grown * sizeof(Picture));
+    if (!more) return 0;
+    for (uint32_t i = picture_count; i < grown; i++) more[i] = (Picture){0};
+    pictures = more;
+    picture_count = grown;
+    return slot;
+}
+
 // Puts a picture on the device: `of` is its width and height, and how many layers a new
 // shelf of its class has room for (0: a shelf of its own, for meshes); `levels` of its
 // levels one after another (each half the last, down to the side of 1), sampled with the
@@ -183,16 +198,8 @@ static uint32_t paired_shelf, paired_layer;
 // shelf's number into `of[4]`. Returns its number, never 0, or 0 when there is no memory
 // for the table.
 uint32_t frost_webgpu_image(uint32_t *of, uint32_t levels, int texels, const void *pixels, int linear) {
-    uint32_t slot = 1;
-    while (slot < picture_count && pictures[slot].shelf) slot++;
-    if (slot >= picture_count) {
-        uint32_t grown = picture_count ? picture_count * 2 : 16;
-        Picture *more = realloc(pictures, grown * sizeof(Picture));
-        if (!more) return 0;
-        for (uint32_t i = picture_count; i < grown; i++) more[i] = (Picture){0};
-        pictures = more;
-        picture_count = grown;
-    }
+    uint32_t slot = picture_slot();
+    if (!slot) return 0;
 #ifdef FROST_NORMALS2D
     // Bit 31 of the room: a picture with a normal map, on an even layer of a shelf of pairs;
     // bit 30: that normal map, on the layer after the picture put last (browser_images.rs).
@@ -204,14 +211,14 @@ uint32_t frost_webgpu_image(uint32_t *of, uint32_t levels, int texels, const voi
         made.shelf = paired_shelf, made.layer = paired_layer + 1, paired_shelf = 0;
         shelves[made.shelf - 1].taken[made.layer] = 1, shelves[made.shelf - 1].held++;
     } else {
-        made.shelf = shelf_layer(key, of[2] & 0x3fffffffu, &made.layer);
+        made.shelf = shelf_layer(key, of[2] & 0x3fffffffu, 0, &made.layer);
         if (!made.shelf) return 0;
         paired_shelf = pair ? made.shelf : 0, paired_layer = made.layer;
     }
 #else
     const uint32_t key[5] = {of[0], of[1], (uint32_t)texels, levels, (uint32_t)linear};
     Picture made = {0};
-    made.shelf = shelf_layer(key, of[2], &made.layer);
+    made.shelf = shelf_layer(key, of[2], 0, &made.layer);
     if (!made.shelf) return 0;
 #endif
     const uint8_t *level = pixels;
@@ -236,6 +243,19 @@ uint32_t frost_webgpu_image(uint32_t *of, uint32_t levels, int texels, const voi
     pictures[slot] = made;
     of[3] = made.layer;
     of[4] = made.shelf;
+    return slot;
+}
+
+// The mesh's picture `picture` once more, seen from its level `level` down (its last, for one
+// it has not): the same texture. Returns its number, or 0 when there is no memory for it.
+uint32_t frost_webgpu_image_from(uint32_t picture, uint32_t level) {
+    if (picture == 0 || picture >= picture_count || !pictures[picture].shelf) return 0;
+    uint32_t slot = picture_slot();
+    if (!slot) return 0;
+    Shelf *s = &shelves[pictures[picture].shelf - 1];
+    s->held++;
+    pictures[slot] = pictures[picture];
+    pictures[slot].level = level < s->key[3] ? level : s->key[3] - 1;
     return slot;
 }
 

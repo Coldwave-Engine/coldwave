@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use crate::Baked;
+use crate::{Baked, Probe};
 
 /// The shader every backend with compute runs, as a program carries it.
 pub const SHADER: &str = crate::shipped::shipped!(include_str!("relight.wgsl"));
@@ -39,9 +39,9 @@ pub mod scene {
     pub const CLOSED: usize = 8;
     /// Where each round's closed probes start in that list, and where the last ends: five.
     pub const LEVEL_AT: usize = 9;
-    /// Where every probe's moments start ([`crate::Moments`], two floats a way, in the
+    /// Where every probe's faces start ([`crate::Faces`], four floats a way, in the
     /// order of the probes), 0 for a bake without visibility.
-    pub const MOMENTS: usize = 14;
+    pub const FACES: usize = 14;
     /// Words of the head.
     pub const HEAD: usize = 16;
     /// Words of a still triangle's record.
@@ -89,8 +89,9 @@ pub mod frame {
     pub const HEAD: usize = 12;
     /// Words of the head and the grids' heads.
     pub const START: usize = HEADS + HEAD * (1 + crate::BAKED_BOXES);
-    /// A point or spot light: place, range, colour, cone or not, aim, inner, outer.
-    pub const LIGHT: usize = 13;
+    /// A point or spot light: place, range, colour, cone or not, aim, inner, outer, and how
+    /// far short of it a ray towards it stops.
+    pub const LIGHT: usize = 14;
     /// A moving thing: its world-to-own and own-to-world rows, its shape's tree (nodes,
     /// triangles), its surface.
     pub const INSTANCE: usize = 33;
@@ -132,6 +133,24 @@ impl Relit {
         }
         out
     }
+}
+
+/// The grid of `first` as a device that traces it has it now: `floats` ([`Relit::first_grid`]'s
+/// order, what `Gfx::relit_grid` reads back) in place of each probe's numbers, held as the
+/// texture the lit pass reads holds them.
+pub fn traced(first: &Baked, floats: &[f32]) -> Baked {
+    let mut baked = first.clone();
+    let places =
+        first.grids.iter().enumerate().flat_map(|(g, grid)| (0..grid.probes.len()).map(move |i| (g, i)));
+    let probes: Vec<(usize, usize, Probe)> = places
+        .zip(floats.as_chunks::<PROBE>().0)
+        .map(|((g, i), f)| {
+            let sh = std::array::from_fn(|c| std::array::from_fn(|k| f[4 * c + k]));
+            (g, i, Probe { sh, sky: std::array::from_fn(|k| f[12 + k]), open: true })
+        })
+        .collect();
+    baked.set_probes(&probes);
+    baked
 }
 
 /// The scene a device holds for live light, and the start its grid was made at.

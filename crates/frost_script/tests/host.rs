@@ -327,6 +327,7 @@ fn input_is_read_by_action_name_for_each_player() {
             local e = each("Probe")[1]
             set(e, "Probe", "n", input.get("move_x", 1) + input.get("move_x") + dt)
             set(e, "Probe", "flag", input.held("jump", 1) and not input.held("jump"))
+            assert(input.person(0) and not input.person(1), "a new frame has one person")
         end
         "#,
     )

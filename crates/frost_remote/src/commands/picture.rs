@@ -27,7 +27,7 @@ fn behind(args: &Args) -> Result<bool, RemoteError> {
     if !flag(args, "behind")? {
         return Ok(false);
     }
-    let other = ["eye", "view", "target", "overlay", "pose", "step", "from"];
+    let other = ["eye", "view", "target", "overlay", "pose", "step", "from", "player"];
     match other.into_iter().find(|name| args.get(name).is_some()) {
         Some(other) => Err(bad(format!("\"behind\" answers the picture of the capture before while the card draws this one, for a client that plays the game as it stands, and \"{other}\" asks for a picture of its own: give one or the other."))),
         None => Ok(true),
@@ -36,8 +36,12 @@ fn behind(args: &Args) -> Result<bool, RemoteError> {
 
 pub(crate) fn frame_capture(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
     let picture = |session: &mut Session| {
-        frame::through_eye(session, "frame.capture", args, |session| {
-            frame::with_pose(session, "frame.capture", args, |session| frame::filled(session, args, capture))
+        frame::as_player(session, args, |session| {
+            frame::through_eye(session, "frame.capture", args, |session| {
+                frame::with_pose(session, "frame.capture", args, |session| {
+                    frame::filled(session, args, capture)
+                })
+            })
         })
     };
     frame::at_step(session, args, picture)
@@ -163,7 +167,7 @@ fn late(
 /// session shares (`Session::show_frame`), answering which one to show and what it shows.
 #[cfg(feature = "show")]
 pub(crate) fn frame_show(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
-    frame::filled(session, args, show)
+    frame::as_player(session, args, |session| frame::filled(session, args, show))
 }
 
 #[cfg(feature = "show")]

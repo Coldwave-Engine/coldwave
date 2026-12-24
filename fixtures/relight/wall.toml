@@ -12,7 +12,7 @@ space = "3d"
 scene = "wall.scene.toml"
 scripts = ["wall.luau"]
 shots = [{ name = "wall-near", step = 120 }, { name = "wall-back", step = 240 }]
-replay = { steps = 240, checksum = "3c3e6867d1413423", engine = "0.5.1 r619" }
+replay = { steps = 240, checksum = "3c3e6867d1413423", engine = "0.5.3 r744" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = []

@@ -6,14 +6,16 @@
 //! sends is held back for the latency, give or take the jitter, or dropped, by a seeded
 //! choice, so a test is the same every run.
 //!
-//! A thread of the link's own reads the socket all the time, so a peer is answered
+//! A thread of a peer to peer link's own reads the socket all the time, so a peer is answered
 //! whether or not the session is playing (a `frost serve` between two `net.run`s, a window
 //! between frames): it refuses a joiner the host would refuse (other files, `E0541`; a
 //! game begun or full, `E0546`; another version of this wire, `E0570`) by itself, and, while the session is not playing,
 //! answers a peer's inputs with the last inputs the session sent it, which carry its
 //! acknowledgements, so a peer that finished first never leaves another waiting for
 //! them. Everything else it hands to the session, in the order it came. No answer
-//! depends on how soon the session looks.
+//! depends on how soon the session looks. Behind a relay there is no such thread: the
+//! relay answers for whoever does not, and a page has none to give. The session reads what
+//! came when it looks.
 
 use std::collections::VecDeque;
 use std::net::{SocketAddr, UdpSocket};
@@ -22,7 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::transport::Transport;
+use super::transport::{Room, Transport};
 use super::wire::{self, Message};
 use crate::error::RemoteError;
 
@@ -108,6 +110,12 @@ impl Link {
     /// A socket on `address` (`127.0.0.1:0` for any free port). `E0548` when it cannot
     /// be had.
     pub(crate) fn bind(address: &str) -> Result<Self, RemoteError> {
+        if frost_platform::WEB {
+            return Err(super::refused(
+                "E0548",
+                "a browser takes no part in a game from machine to machine: name a relay in the project file (`[net] relay` and `relay_key`), and `net.host()` makes a room there that `net.join(CODE)` joins.".to_owned(),
+            ));
+        }
         let socket = UdpSocket::bind(address).map_err(|error| {
             super::refused("E0548", format!("no UDP socket could be had on {address}: {error}."))
         })?;
@@ -119,13 +127,11 @@ impl Link {
     }
 
     /// A link over what carries its datagrams, with its reading thread.
-    pub(crate) fn over(carrier: Arc<dyn Transport>) -> std::io::Result<Self> {
-        let reading = Arc::clone(&carrier);
-        let inbox = Arc::new(Mutex::new(Inbox::default()));
-        let filling = Arc::clone(&inbox);
-        let answering = Arc::new(Mutex::new(Answering { idle: true, ..Answering::default() }));
-        let stop = Arc::new(AtomicBool::new(false));
-        let (shared, stopped) = (Arc::clone(&answering), Arc::clone(&stop));
+    fn over(carrier: Arc<dyn Transport>) -> std::io::Result<Self> {
+        let mut link = Self::unread(carrier);
+        let reading = Arc::clone(&link.carrier);
+        let filling = Arc::clone(&link.inbox);
+        let (shared, stopped) = (Arc::clone(&link.answering), Arc::clone(&link.stop));
         READERS.fetch_add(1, Ordering::SeqCst);
         let reader = std::thread::Builder::new()
             .name("frost net".to_owned())
@@ -155,12 +161,19 @@ impl Link {
             .inspect_err(|_| {
                 READERS.fetch_sub(1, Ordering::SeqCst);
             })?;
-        Ok(Self {
+        link.reader = Some(reader);
+        Ok(link)
+    }
+
+    /// A link over what never waits for a datagram, read when the session looks: a seat
+    /// behind a relay.
+    pub(crate) fn unread(carrier: Arc<dyn Transport>) -> Self {
+        Self {
             carrier,
-            inbox,
-            answering,
-            stop,
-            reader: Some(reader),
+            inbox: Arc::default(),
+            answering: Arc::new(Mutex::new(Answering { idle: true, ..Answering::default() })),
+            stop: Arc::default(),
+            reader: None,
             condition: Condition::default(),
             cut: None,
             dice: 1,
@@ -168,7 +181,12 @@ impl Link {
             sent: 0,
             dropped: 0,
             received: 0,
-        })
+        }
+    }
+
+    /// The relay's room it is a seat of: see [`Transport::room`].
+    pub(crate) fn room(&self) -> Option<(Room, Duration)> {
+        self.carrier.room()
     }
 
     /// Where it is.
@@ -198,37 +216,39 @@ impl Link {
         Duration::from_millis(self.condition.latency_ms + self.condition.jitter_ms)
     }
 
-    /// Sends a datagram, now or when its latency is over, or drops it.
-    pub(crate) fn send(&mut self, to: SocketAddr, bytes: impl AsRef<[u8]>) {
+    /// Sends a datagram, now or when its latency is over, or drops it. False when the system
+    /// would not take it now.
+    pub(crate) fn send(&mut self, to: SocketAddr, bytes: impl AsRef<[u8]>) -> bool {
         let bytes = bytes.as_ref();
         self.sent += 1;
         let now = Instant::now();
         if self.cut.is_some_and(|(from, until)| now >= from && now < until) {
             self.dropped += 1;
-            return;
+            return true;
         }
         let Condition { loss, duplicate, .. } = self.condition;
         if loss > 0.0 && self.roll() < loss {
             self.dropped += 1;
-            return;
+            return true;
         }
         if duplicate > 0.0 && self.roll() < duplicate {
             self.pass(to, bytes);
         }
-        self.pass(to, bytes);
+        self.pass(to, bytes)
     }
 
     /// Sends a datagram that is not dropped, now or when its latency is over.
-    fn pass(&mut self, to: SocketAddr, bytes: &[u8]) {
+    fn pass(&mut self, to: SocketAddr, bytes: &[u8]) -> bool {
         let Condition { latency_ms, jitter_ms, .. } = self.condition;
         let jitter = if jitter_ms > 0 { (self.roll() * (2 * jitter_ms + 1) as f64) as u64 } else { 0 };
         let wait = (latency_ms + jitter).saturating_sub(jitter_ms);
         if wait == 0 {
             // A datagram the system will not take now is as good as lost: the next
             // carries the same inputs.
-            self.carrier.send_to(bytes, to);
+            self.carrier.send_to(bytes, to)
         } else {
             self.held.push((Instant::now() + Duration::from_millis(wait), to, bytes.to_vec()));
+            true
         }
     }
 
@@ -248,6 +268,11 @@ impl Link {
 
     /// The next datagram that came, with who sent it, or `None` when none is waiting.
     pub(crate) fn receive(&mut self, buffer: &mut [u8]) -> Option<(usize, SocketAddr)> {
+        if self.reader.is_none() {
+            let came = self.carrier.recv_from(buffer)?;
+            self.received += 1;
+            return Some(came);
+        }
         let mut inbox = self.inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let (bytes, from) = inbox.waiting.pop_front()?;
         let n = bytes.len().min(buffer.len());
@@ -327,7 +352,7 @@ fn answered(socket: &dyn Transport, shared: &Mutex<Answering>, bytes: &[u8], fro
 pub(crate) mod refusal {
     /// `E0541`.
     pub(crate) const OTHER_FILES: &str =
-        "the joining game's files are not the host's: both must play the same game, file for file.";
+        "the joining game's files are not the host's: both must play the same game, file for file, on the same version of the engine.";
     /// `E0546`.
     pub(crate) const BEGUN: &str =
         "the game has begun and every seat is taken, or it has every player: there is no seat to join.";

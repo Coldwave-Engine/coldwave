@@ -36,14 +36,17 @@ namespace Coldwave
     [FusionCompile]
     public sealed class FusedDictionary<TKey, TValue> where TKey : IEquatable<TKey>
     {
-        // How many slots there are: as many buckets as entries. It is the first field, and
-        // written only right before both arrays are made again (`Initialize`, `Resize`):
-        // where a dictionary never leaves its method, Fusion then knows each array is as
-        // long as this says, through every loop (`emit/sized.rs`).
+        // How many slots there are, and how many buckets: four times as many. Each is written only
+        // right before its array is made again (`Sized`): where a dictionary never leaves its
+        // method, Fusion then knows each array is as long as this says, through every loop
+        // (`emit/sized.rs`).
         int size;
+        FusedEntry<TKey, TValue>[]? entries;
+        int wide;
         // The first entry of each bucket, counted from one (0: none).
         int[]? buckets;
-        FusedEntry<TKey, TValue>[]? entries;
+        // How far a hash is shifted to its bucket: 32 less the bits of the buckets' number.
+        int shift;
         // The slots ever used, the last one freed (-1: none) and how many are free.
         int used;
         int freeList = -1;
@@ -63,34 +66,37 @@ namespace Coldwave
 
         void Initialize(int capacity)
         {
-            size = Prime(capacity);
-            buckets = new int[size];
-            entries = new FusedEntry<TKey, TValue>[size];
+            Sized(capacity);
             freeList = -1;
         }
 
-        // The least prime at least `least`, and at least 3: how many slots there are. The
-        // number of slots changes where an entry's bucket is, never the order.
-        static int Prime(int least)
+        // Both arrays made for at least `least` keys: slots a power of two, at least 4, and
+        // four times as many buckets. How many there are changes where an entry's bucket is,
+        // never the order. With as many buckets as slots a lookup in five went on to a
+        // second entry of its bucket, and which did was nothing a processor could foresee:
+        // the wrong guesses cost more than the lookups (docs/fusion-native.md, `table`).
+        void Sized(int least)
         {
-            int at = least < 3 ? 3 : least | 1;
-            while (true)
-            {
-                bool prime = true;
-                for (int divisor = 3; divisor * divisor <= at; divisor += 2)
-                    if (at % divisor == 0)
-                    {
-                        prime = false;
-                        break;
-                    }
-                if (prime) return at;
-                at += 2;
-            }
+            int bits = 2;
+            while (bits < 28 && 1 << bits < least) bits++;
+            int many = 1 << bits;
+            size = many;
+            entries = new FusedEntry<TKey, TValue>[size];
+            wide = 4 * many;
+            buckets = new int[wide];
+            shift = 30 - bits;
         }
 
         int Hash(TKey key) => key.GetHashCode();
 
-        int Bucket(int hash) => (int)((uint)hash % (uint)buckets!.Length);
+        // Whether comparing two keys is as quick as comparing their hashes: a chain's turn
+        // then asks the key alone.
+        static bool Quick => typeof(TKey) == typeof(int) || typeof(TKey) == typeof(long);
+
+        // A hash's bucket: the high bits of its product with 2^32 over the golden ratio (the
+        // prime next to it), with no division. Numbers in a row, numbers going up by a step and
+        // the squares of a field (`x * width + y`) are then spread, not laid on each other.
+        int Bucket(int hash) => (int)((uint)hash * 0x9E3779B1u >> shift);
 
         /// The slot of `key`, or -1 when it is not there. A chain ends at a slot that is not
         /// one (-1, as an unsigned number past every slot): the walk's test is the index's
@@ -101,12 +107,12 @@ namespace Coldwave
             if (heads == null) return -1;
             int hash = Hash(key);
             FusedEntry<TKey, TValue>[] slots = entries!;
-            int bucket = (int)((uint)hash % (uint)heads.Length);
+            int bucket = Bucket(hash);
             int at = heads[bucket] - 1;
             while ((uint)at < (uint)slots.Length)
             {
                 ref FusedEntry<TKey, TValue> slot = ref slots[at];
-                if (slot.Hash == hash && slot.Key.Equals(key)) return at;
+                if ((Quick || slot.Hash == hash) && slot.Key.Equals(key)) return at;
                 at = slot.Next;
             }
             return -1;
@@ -124,20 +130,43 @@ namespace Coldwave
         {
             if (buckets == null) Initialize(0);
             int hash = Hash(key);
+            int bucket = Bucket(hash);
             int[] heads = buckets!;
             FusedEntry<TKey, TValue>[] slots = entries!;
-            int bucket = (int)((uint)hash % (uint)heads.Length);
             int at = heads[bucket] - 1;
             while ((uint)at < (uint)slots.Length)
             {
                 ref FusedEntry<TKey, TValue> found = ref slots[at];
-                if (found.Hash == hash && found.Key.Equals(key))
+                if ((Quick || found.Hash == hash) && found.Key.Equals(key))
                 {
                     if (overwrite) found.Value = value;
                     return overwrite;
                 }
                 at = found.Next;
             }
+            Take(hash, key, value);
+            return true;
+        }
+
+        /// Puts `value` under `key`, for which `Find` just gave `slot` (-1: it is not there),
+        /// the dictionary not changed since: `d[key] = value` right after `d.TryGetValue(key,
+        /// ...)`, or `d[key] += 1`, without looking the key up again.
+        public void Put(int slot, TKey key, TValue value)
+        {
+            if (slot != -1)
+            {
+                entries![slot].Value = value;
+                return;
+            }
+            if (buckets == null) Initialize(0);
+            Take(Hash(key), key, value);
+        }
+
+        // Gives a key that is not there, and is of this hash, a slot.
+        void Take(int hash, TKey key, TValue value)
+        {
+            int[] heads = buckets!;
+            FusedEntry<TKey, TValue>[] slots = entries!;
             int index;
             if (freeCount > 0)
             {
@@ -152,11 +181,11 @@ namespace Coldwave
                     Resize();
                     heads = buckets!;
                     slots = entries!;
-                    bucket = (int)((uint)hash % (uint)heads.Length);
                 }
                 index = used;
                 used++;
             }
+            int bucket = Bucket(hash);
             ref FusedEntry<TKey, TValue> slot = ref slots[index];
             slot.Hash = hash;
             slot.Next = heads[bucket] - 1;
@@ -164,24 +193,21 @@ namespace Coldwave
             slot.Value = value;
             heads[bucket] = index + 1;
             Version++;
-            return true;
         }
 
         // Twice as many slots, each entry in the slot it had, the buckets made again.
         void Resize()
         {
             FusedEntry<TKey, TValue>[] old = entries!;
-            size = Prime(2 * used);
-            buckets = new int[size];
-            entries = new FusedEntry<TKey, TValue>[size];
-            int[] heads = buckets;
-            FusedEntry<TKey, TValue>[] more = entries;
+            Sized(2 * used);
+            int[] heads = buckets!;
+            FusedEntry<TKey, TValue>[] more = entries!;
             Array.Copy(old, more, used);
             for (int index = 0; index < used; index++)
             {
                 ref FusedEntry<TKey, TValue> slot = ref more[index];
                 if (slot.Next < -1) continue;
-                int bucket = (int)((uint)slot.Hash % (uint)heads.Length);
+                int bucket = Bucket(slot.Hash);
                 slot.Next = heads[bucket] - 1;
                 heads[bucket] = index + 1;
             }
@@ -199,7 +225,7 @@ namespace Coldwave
             while ((uint)at < (uint)slots.Length)
             {
                 ref FusedEntry<TKey, TValue> slot = ref slots[at];
-                if (slot.Hash == hash && slot.Key.Equals(key))
+                if ((Quick || slot.Hash == hash) && slot.Key.Equals(key))
                 {
                     if (last < 0) buckets[bucket] = slot.Next + 1;
                     else slots[last].Next = slot.Next;

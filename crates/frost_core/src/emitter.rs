@@ -63,9 +63,10 @@ const WORDS: [&str; 8] = ["shape", "sizes", "colors", "alphas", "speeds", "image
 /// The numbers of how a 3D speck's light is made, added later: name, default. `glow` its
 /// light times this (above 1, into the bloom); `core`, `shade` and the erode from `erode` to
 /// `erode_end` over its life read its picture as an effect sheet: red its shape, green its
-/// hot core, blue the order it dissolves in, alpha its dark halo.
-const MATERIAL: [(&str, f32); 5] =
-    [("glow", 1.0), ("core", 0.0), ("shade", 0.0), ("erode", 0.0), ("erode_end", 0.0)];
+/// hot core, blue the order it dissolves in, alpha its dark halo. `lit` how much of it shows
+/// the light that reaches it in place of its own.
+const MATERIAL: [(&str, f32); 6] =
+    [("glow", 1.0), ("core", 0.0), ("shade", 0.0), ("erode", 0.0), ("erode_end", 0.0), ("lit", 0.0)];
 
 /// How a 3D speck faces, added later: `face` (empty or `"eye"` the eye, `"velocity"` along
 /// the way it flies, stretched over `stretch` seconds of it, `"ground"` lying on what is
@@ -239,6 +240,8 @@ pub fn emit(world: &mut World, emitter: Entity, count: f64) -> Result<Entity, St
     for (name, value) in copied {
         let _ = world.set(made, burst, name, value);
     }
+    // A burst is under nothing: it is for whom its emitter is.
+    world.same_for(emitter, made);
     let _ = world.set(made, burst, "first", Value::I32(fired));
     let _ = world.set(made, burst, "count", Value::I32(count as i32));
     let _ = world.set(emitter, part, "fired", Value::I32(fired.wrapping_add(count as i32)));
@@ -348,6 +351,8 @@ pub struct Speck {
     /// In 3D, its light times this: above 1 it is brighter than white, and glows in the
     /// bloom.
     pub glow: f32,
+    /// In 3D, how much of it shows the light that reaches it, 0 to 1, in place of its own.
+    pub lit: f32,
     /// In 3D, how much the hot core of its effect sheet (green) whitens it.
     pub core: f32,
     /// In 3D, how dark the halo of its effect sheet (alpha) lays under it, 0 to 1: what
@@ -451,7 +456,7 @@ impl Specks {
         let [drag, radial, vortex, turn, spin, trail, w, h] =
             ["drag", "radial", "vortex", "turn", "spin", "trail", "w", "h"].map(float);
         let [add, soft, depth_fade] = ["add", "soft", "depth_fade"].map(float);
-        let [glow, core, shade, erode, erode_end] = MATERIAL.map(|(name, _)| float(name));
+        let [glow, core, shade, erode, erode_end, lit] = MATERIAL.map(|(name, _)| float(name));
         let [colors_from, colors_to, layers, seeds, firsts, counts, across, down] =
             ["color", "color_end", "layer", "seed", "first", "count", "cells_across", "cells_down"]
                 .map(whole);
@@ -526,6 +531,7 @@ impl Specks {
                 soft: f(soft) as f32,
                 depth_fade: f(depth_fade) as f32,
                 glow: f(glow).max(0.0) as f32,
+                lit: f(lit).clamp(0.0, 1.0) as f32,
                 core: f(core).max(0.0) as f32,
                 shade: f(shade).clamp(0.0, 1.0) as f32,
                 erode: [core, shade, erode, erode_end].iter().any(|column| f(*column) != 0.0).then(|| {

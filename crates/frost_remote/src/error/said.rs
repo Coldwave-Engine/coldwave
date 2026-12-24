@@ -45,7 +45,8 @@ impl fmt::Display for RemoteError {
                 write!(f, "{code}: {} line {line}: {problem}", slashed(path))
             }
             #[cfg(feature = "protocol")]
-            RemoteError::Playtest { code, path, line, problem } => match line {
+            RemoteError::Playtest { code, path, line, problem }
+            | RemoteError::PageFile { code, path, line, problem } => match line {
                 Some(line) => write!(f, "{code}: {} line {line}: {problem}", slashed(path)),
                 None => write!(f, "{code}: {}: {problem}", slashed(path)),
             },
@@ -87,6 +88,12 @@ impl fmt::Display for RemoteError {
             RemoteError::NoSpecks { path } => write!(
                 f,
                 "E0607: {} has specks (a scene, a script or the project file names `Emitter` or `Burst`), and this player was built without them. Export the game again: `frost export` gives such a game a player with the `specks` feature.",
+                slashed(path)
+            ),
+            #[cfg(not(feature = "fur"))]
+            RemoteError::NoFur { path } => write!(
+                f,
+                "E0615: {} has fur (a scene, a script or the project file names `Fur`), and this player was built without it. Export the game again: `frost export` gives such a game a player with the `fur` feature.",
                 slashed(path)
             ),
             #[cfg(any(feature = "physics", feature = "physics3d"))]

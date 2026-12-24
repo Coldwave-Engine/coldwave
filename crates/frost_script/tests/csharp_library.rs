@@ -45,7 +45,7 @@ fn stepped(name: &str, source: &str) -> World {
 fn numbers(world: &World, script: &str) -> BTreeMap<String, u64> {
     let Some(Data::Table(fields)) = world.state(script) else { panic!("`{script}` keeps nothing") };
     let number = |(key, value): &(DataKey, Data)| match (key, value) {
-        (DataKey::Text(key), Data::Number(number)) => Some((key.clone(), number.to_bits())),
+        (DataKey::Text(key), Data::Number(number)) => Some((key.to_string(), number.to_bits())),
         _ => None,
     };
     fields.iter().filter_map(number).collect()

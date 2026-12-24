@@ -99,16 +99,14 @@
 //!
 //! Sessions compile scripts with the optimiser (Release); the debugger recompiles them
 //! without it (Debug) for precise sequence points. Portable symbols are kept in both.
-//! The compiler's server is left
-//! running when `frost` exits: it is the SDK's own, one for a person and an SDK, the same
-//! one their `dotnet build` and their editor use (measured: a build after ours found ours
-//! and started no second), so stopping it would stop it under them, and the next save
-//! within ten minutes would wait seconds for a new one instead of a fraction of one. It
-//! leaves by itself after ten idle minutes; `dotnet build-server shutdown` ends it sooner.
+//! The compiler's server (`csharp/server.rs`) is left running when `frost` exits: it is the
+//! SDK's own, one for a person and an SDK, the same one their `dotnet build` and editor use
+//! (measured: a build after ours found ours and started no second), so stopping it would
+//! stop it under them, and the next save within ten minutes would wait seconds for a new
+//! one. It leaves after ten idle minutes; `dotnet build-server shutdown` ends it sooner.
 //! A test that must own its server names one: with `FROST_CSHARP_SERVER` set to a name
 //! (letters, digits, `-` and `_`), `frost` asks for the server of that name, which no other
-//! program finds and which answers no other. It is a test's tool and not a setting of a
-//! game's: unset, the server is the person's, as above.
+//! program finds and which answers no other: a test's tool, not a game's setting.
 
 use std::path::{Path, PathBuf};
 #[cfg(feature = "dotnet")]
@@ -149,7 +147,6 @@ mod machine;
 mod mixed;
 mod names;
 pub use names::native_name;
-pub(crate) use names::PHONE;
 #[cfg(feature = "dotnet")]
 mod phone;
 mod physics;
@@ -161,6 +158,8 @@ mod reshape;
 mod scaled;
 #[cfg(feature = "dotnet")]
 mod sdk;
+#[cfg(feature = "dotnet")]
+mod server;
 #[cfg(feature = "dotnet")]
 mod ship;
 #[cfg(not(feature = "csweb"))]
@@ -759,7 +758,7 @@ impl CsharpHost {
                 // Which name is this phone's is not asked: the other's fails, and only when
                 // both do is it said why each did, in the loader's own words.
                 None => {
-                    let tried: Vec<_> = PHONE.iter().map(|library| open(Path::new(library))).collect();
+                    let tried: Vec<_> = names::PHONE.iter().map(|library| open(Path::new(library))).collect();
                     match tried.iter().find_map(|opened| opened.as_ref().ok()) {
                         Some(runtime) => *runtime,
                         None => {

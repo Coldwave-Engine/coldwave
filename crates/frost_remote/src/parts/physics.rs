@@ -290,7 +290,7 @@ impl Physics {
     #[cfg(feature = "protocol")]
     pub(crate) fn overlay(
         &self,
-        world: &World,
+        eyes: &frost_core::Eyes,
         rgba: &mut [u8],
         sizes: ((u32, u32), (u32, u32)),
         clip: Option<[f32; 16]>,
@@ -303,10 +303,10 @@ impl Physics {
         let _ = clip;
         #[cfg(feature = "physics")]
         if let Some(sim) = &self.sim {
-            crate::overlay::draw(world, rgba, sizes, &sim.shapes(), &sim.joints(), &sim.contacts());
+            crate::overlay::draw(eyes, rgba, sizes, &sim.shapes(), &sim.joints(), &sim.contacts());
         }
         #[cfg(not(feature = "physics"))]
-        let _ = (world, rgba, sizes);
+        let _ = (eyes, rgba, sizes);
     }
 
     /// Keeps a ground a 3D game's `Collider` of shape "ground" may be, by its file's name.
@@ -330,6 +330,17 @@ impl Physics {
             return true;
         }
         let _ = (name, points, triangles);
+        false
+    }
+
+    /// Keeps the model `name` as the physics of the game `before` keeps it, where it does.
+    #[cfg(feature = "render")]
+    pub(crate) fn take_model(&mut self, name: &str, before: &Self) -> bool {
+        #[cfg(feature = "physics3d")]
+        if let (Some(space), Some(before)) = (&mut self.space, &before.space) {
+            return space.take_model(name, before);
+        }
+        let _ = (name, before);
         false
     }
 
@@ -493,4 +504,59 @@ impl KeptPhysics {
         let deep = 0;
         (flat, deep)
     }
+}
+
+#[cfg(feature = "render")]
+impl super::Painter {
+    /// Gives `physics` the models a `Collider` of shape "mesh" or "hull" may be ([`held_models`]):
+    /// what the game `before` this one worked out of one they share is taken. With none before
+    /// (things that come in while it plays), one given already is not worked out again.
+    pub(crate) fn give_models(
+        &mut self,
+        physics: &mut Physics,
+        (world, listed): (&World, &[String]),
+        before: Option<&crate::game::Game>,
+    ) {
+        for name in held_models(world, listed) {
+            if before.is_none() && self.held.contains(&name) {
+                continue;
+            }
+            let same = before.filter(|before| self.shares_model(&name, &before.painter));
+            let given = same.is_some_and(|before| physics.take_model(&name, &before.physics))
+                || (self.model_shape(&name))
+                    .is_some_and(|(points, triangles)| physics.set_model(&name, &points, &triangles));
+            if given && !self.held.contains(&name) {
+                self.held.push(name);
+            }
+        }
+    }
+}
+
+/// The models a 3D game's physics is given for its colliders of shape "mesh" or "hull":
+/// the `Mesh.file` of each thing whose `Collider` is one, then the project's `models`,
+/// each once, in that order.
+#[cfg(feature = "render")]
+fn held_models(world: &World, listed: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    // A program without 3D has no models ([`frost_gfx::Three`]).
+    if frost_gfx::Three::new().is_none() {
+        return names;
+    }
+    let (Some(collider), Some(mesh)) = (world.component("Collider"), world.component("Mesh")) else {
+        return names;
+    };
+    for entity in world.entities(collider).collect::<Vec<_>>() {
+        let shaped = matches!(world.get(entity, collider, "shape"), Ok(frost_core::Value::Str(shape)) if shape == "mesh" || shape == "hull");
+        if let (true, Ok(frost_core::Value::Str(file))) = (shaped, world.get(entity, mesh, "file")) {
+            if !names.contains(&file) {
+                names.push(file);
+            }
+        }
+    }
+    for name in listed {
+        if !names.contains(name) {
+            names.push(name.clone());
+        }
+    }
+    names
 }

@@ -42,7 +42,7 @@ impl Renderer {
         let view = self.solid(world, camera, fitted);
         self.hulls(gfx);
         let (quads, layers, meshes) = (&self.quads, &self.layers, &self.draws);
-        let (tuned, joints) = (&self.tuned(world), &self.posing.joints);
+        let (tuned, resting, joints) = (&self.tuned(world), &self.resting(world), &self.posing.joints);
         let specks = self.specks;
         let batch = Batch {
             clear,
@@ -58,6 +58,7 @@ impl Renderer {
             meshes,
             specks,
             tuned,
+            resting,
             view,
             joints,
             atlas_casts: &[],

@@ -87,10 +87,100 @@ fn a_script_s_call_of_the_grid_of_cells_is_the_game_s_work_not_loading() {
 }
 
 #[test]
+fn a_frame_that_did_more_is_a_spike_apart_from_a_worse_one_beside_it_that_did_not() {
+    settle();
+    frame(20, 17, 900);
+    frame(80, 77, 100);
+    let caught = spikes();
+    assert_eq!(
+        caught.iter().map(|spike| (spike.frame, spike.worked())).collect::<Vec<_>>(),
+        [(62, false), (61, true)]
+    );
+}
+
+#[test]
+fn a_one_off_that_took_next_to_nothing_of_a_slow_frame_is_not_its_cause() {
+    settle();
+    let step = span("step");
+    let once = span("reload");
+    once.finish(MS / 10);
+    std::mem::forget(once);
+    step.finish(4 * MS);
+    std::mem::forget(step);
+    count("script_work", 100);
+    finish_frame(Some(200 * MS));
+    let verdict = spikes()[0].verdict();
+    assert_eq!((verdict.cause, spikes()[0].whose()), (Cause::Outside, Some(Whose::Machine)));
+}
+
+#[test]
 fn a_span_that_took_longer_with_the_same_work_is_the_machine_not_the_game() {
     settle();
     frame(20, 17, 100);
     assert_eq!(spikes()[0].verdict().cause, Cause::Cpu);
+}
+
+#[test]
+fn whose_time_a_spike_was_is_the_collector_s_the_game_s_or_the_machine_s() {
+    settle();
+    // 13 ms of the collector inside the scripts' 14, the game's work as ever.
+    let step = span("step");
+    let scripts = span("scripts");
+    collected(13 * MS);
+    scripts.finish(14 * MS);
+    std::mem::forget(scripts);
+    step.finish(17 * MS);
+    std::mem::forget(step);
+    count("script_work", 100);
+    finish_frame(Some(20 * MS));
+    let caught = spikes()[0].clone();
+    assert_eq!((caught.collected(), caught.whose()), ((13 * MS, 0), Some(Whose::Collector)));
+    assert!(!caught.repeats(), "a collection does not come back with the step");
+}
+
+#[test]
+fn a_slow_step_played_again_is_the_game_s_when_it_is_slow_again_and_the_machine_s_when_not() {
+    settle();
+    begin_step(61, Run::Played);
+    frame(20, 17, 100);
+    let caught = || spikes()[0].clone();
+    // More time and no more work counted: the numbers alone do not say.
+    assert_eq!((caught().whose(), caught().repeats()), (None, true));
+    spike_again(61, 5 * MS, 4 * MS);
+    assert_eq!(caught().whose(), Some(Whose::Machine));
+    spike_again(61, 15 * MS, 4 * MS);
+    assert_eq!(caught().whose(), Some(Whose::Game));
+}
+
+#[test]
+fn a_frame_whose_work_grew_stays_among_the_kept_however_many_slower_the_machine_makes() {
+    settle();
+    let apart = || (0..spikes::MERGE).for_each(|_| frame(4, 1, 100));
+    frame(12, 9, 300);
+    for _ in 0..SPIKES + 4 {
+        apart();
+        frame(40, 37, 100);
+    }
+    let caught = spikes();
+    assert_eq!((caught.len(), caught.iter().filter(|spike| spike.worked()).count()), (SPIKES, 1));
+    // Played again, the machine's come after it.
+    let slower = caught[0].frame;
+    spike_again(slower, 4 * MS, 4 * MS);
+    spike_again(61, 12 * MS, 4 * MS);
+    assert_eq!(spikes()[..2].iter().map(|spike| spike.frame).collect::<Vec<_>>(), [61, slower]);
+}
+
+#[test]
+fn work_that_grew_as_the_time_did_is_the_game_s_and_far_less_of_it_is_not_said_to_be() {
+    settle();
+    frame(20, 17, 900);
+    assert_eq!(spikes()[0].whose(), Some(Whose::Game));
+    // Half again the work, and ten times the time.
+    for _ in 0..spikes::MERGE {
+        frame(4, 1, 100);
+    }
+    frame(40, 37, 160);
+    assert_eq!((spikes()[0].verdict().cause, spikes()[0].whose()), (Cause::GameWork, None));
 }
 
 #[test]

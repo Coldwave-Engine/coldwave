@@ -11,6 +11,11 @@ use crate::fusion::tree::{Expr, Scalar, Stmt, Type};
 /// is still set after it in order: nothing sees the array before it is whole.
 pub(super) struct Filled;
 
+/// Whether the statements of a block may be an array written out.
+pub(super) fn may(body: &[Stmt]) -> bool {
+    matches!(body.first(), Some(Stmt::Let(_, _, _, Expr::NewArray(..) | Expr::Lasting(_))))
+}
+
 impl Rewrite for Filled {
     fn after(&mut self, expr: Expr) -> Expr {
         let Expr::Block(body, Some(value), of) = &expr else { return expr };

@@ -56,7 +56,8 @@ when a scene entity has `Sky`.
   legacy `Mesh.tint` still multiplies it.
   Linear lighting uses metal, roughness, normal, occlusion and glow pictures and factors;
   occlusion may share the metal/roughness picture or have its own. Normals follow
-  an uneven scale (the inverse transpose), also under joints. All pictures use the
+  an uneven scale, also under joints. An odd number of scales below 0 draws the thing's
+  mirror image (`sz = -1`), lit as one. All pictures use the
   base colour picture's `KHR_texture_transform`. Masked materials omit pixels below
   their cutoff; blended ones use alpha, drawn after opaque things, farthest position
   first. A thing's faces are unsorted; intersecting see-through things draw in
@@ -79,21 +80,18 @@ when a scene entity has `Sky`.
   `Tints = { list = "wax_seal = 0xff3020, #2 = 0x2050ff" }` beside `Mesh` multiplies
   named material parts by colours over `tint` and `Tint`, leaving others unchanged.
   Name materials as in the file (bare or double-quoted), or by zero-based `#` index.
-  Colours are `0xRRGGBB`; use `Opacity` for alpha. Separate entries with commas;
-  spaces and a trailing comma are allowed. Invalid tints or unknown materials raise
+  Colours are `0xRRGGBB`; use `Opacity` for alpha. Invalid tints or unknown materials raise
   `E0483`. Update with `set(e, "Tints", "list", "...")` (C#: `World.Set`). Differently
   tinted things still draw together.
   Model pictures over 2048 on a side are halved until they fit on the web (`W0455` names
-  them and their web sizes). Checksums match native; frames differ. `frost test` captures
-  and compares shots only natively, never against browser frames.
+  them): the same checksums, other pictures. `frost test` compares shots natively alone.
 
 - **Shapes.** `Mesh = { file = "box" }` draws a built-in `"box"`, `"sphere"`, `"plane"`,
   `"capsule"` or `"cylinder"`. Each is centred, one metre across, sized by its thing's scale
   like a `Collider` of 1: a box is 1 each way; a plane lies flat facing up; spheres and
   upright cylinders are 1 high; capsules are 2 high, matching
   `Collider = { shape = "capsule", w = 1, h = 2 }`. White and rough, coloured by `tint`.
-  These are the only shape names without `.glb`/`.gltf`.
-  Every program, including players, makes them: no game file or exported asset.
+  They need no file: every player makes them.
   `assets.cooked {path = "box"}` reads their parts.
 
 - `Emission = { color = 0xffffff, strength = 0 }` beside `Mesh` adds linear colour times
@@ -103,37 +101,41 @@ when a scene entity has `Sky`.
   then `blur` and `add`) spreads a halo. Default 0 adds nothing; 2D ignores `Emission`.
   As with `Opacity`, declare `Emission = {}` in the scene or when spawning.
 
-- `Camera = { zoom = 1, fov = 60, near = 0.1, far = 0 }` is the eye: it looks along its turn's -z,
-  `fov` degrees from the frame's bottom to its top, from `near` to `far` (0: no far end).
-  The lowest entity with a Camera and a Transform sees.
+- `Camera = { zoom = 1, fov = 60, near = 0.1, far = 0, focus = 0, focus_on = "", blur = 0 }` is
+  the eye: it looks along its turn's -z, `fov` degrees from the frame's bottom to its top, from
+  `near` to `far` (0: no far end). `focus` and `blur`: its lens (page `render`).
+  The lowest entity with a Camera and a Transform sees; one `For` the player shown, first.
 
 - `ViewModel = { fov = 55 }` on a held rig's root: drawn over the world at its own `fov`,
-  never cut by walls; casts no shadow; no fog or AO. One a game (`E0449`).
+  never cut by walls; casts no shadow; no fog or AO. One to a player: with several, each
+  has the `For` of its own (`E0449`).
 
-- `Light = { kind = "point", color = 0xffffff, energy = 1, range = 10, inner = 20, outer = 30 }`:
+- `Light = { kind = "point", color = 0xffffff, energy = 1, range = 10, inner = 20, outer = 30, fog = 0 }`:
   `"ambient"` everywhere, `"sun"` along local -z, `"point"` from its place fading to
   nothing at `range`, `"spot"` likewise in a cone along local -z: whole within `inner`
   degrees, fading to nothing at `outer`. Each frame lights the points/spots that give
   the view the most light, up to 144 (`[render] lights`; brightness, nearness to the eye
   for the range); off ones and ones reaching nothing in view take no place; ties go to
   the lower entity; the 16 strongest alone cast shadows. With more, the last fade out.
+  `fog = 1` has a point or spot light the fog round it (`Sky.fog`, or `Fog`): a glow round
+  a street lamp, a beam under a spot. 1 is what fog that thick sends on; 2 or 3 suits a thin
+  mist. It ends at the surface seen and at no other wall: keep an indoor lamp's `range` to its
+  room. No cookie is in it. `frame.at` says each lamp's share (`fog_light`), `W0467` a lamp
+  with no fog. At 1920x1080 on an M4 Max 40 such spots in view take 0.5 ms, 40 points 0.9.
   A sun with `shadows = true` first draws a 2048² map of the ball `range` units round
-  the point `range` ahead of the Camera; it lights only points with nothing nearer in
-  that map, soft over one map pixel at shadow edges. `cascades = 2` to `4` (default 1:
-  the one map) splits the same `2 × range` ahead (no further than the Camera's `far`)
-  into that many 1024² maps, each reaching three times as far as the one before, each
-  round the ball that holds its slice of the Camera's view: its size the same however the
-  Camera turns, its middle on a whole pixel, so edges do not crawl. A point reads the
-  nearest cascade holding it and fades into the next over its outer tenth, and past the
-  last into no shadow. An eye with no perspective keeps the one map. A shadowing spot uses a 1024²
+  the point `range` ahead of the Camera, soft over one map pixel at shadow edges.
+  `cascades = 2` to `4` (default 1: the one map) splits the same `2 × range` ahead (no further than the Camera's `far`)
+  into that many 1024² maps, each reaching three times as far as the one before, steady
+  as the Camera moves and turns, so edges do not crawl. A point reads the nearest cascade
+  holding it and fades into the next over its outer tenth, and past the last into no
+  shadow. An eye with no perspective keeps the one map. A shadowing spot uses a 1024²
   perspective map of its cone to `range`, equally soft. Among the lights drawn,
   the lowest entity spot requesting shadows with `0 < outer < 90` wins.
   Its near plane is range/100; closer casters are clipped.
   Other drawn points and spots with `shadows = true` share one 2048² atlas, the same on
   every device: a point six 512² faces, a spot 1024², two points and a spot at most;
   those giving the view most light first, the rest unshadowed, each fading as it nears
-  the best left out. A mesh is drawn into the faces its bounds meet; posed ones use their model reach.
-  A map is drawn again only where its light or a caster moved.
+  the best left out. A map is drawn again only where its light or a caster moved.
   `Mesh.cast = false` leaves a thing out of every shadow map (the sun's, a spot's, the
   atlas): drawn, lit and shaded as before, and it still takes shadows (a vault over a road).
   Off by default: no extra pass. A `Sky` controls its sun's shadows.
@@ -158,18 +160,16 @@ when a scene entity has `Sky`.
   `fog = 0.01, fog_height = 30` adds ground fog to either sky: `fog` thick per unit at
   y = 0, thinning by e each `fog_height` units up, met only past `haze` from the eye, so
   low ground and far valleys fill with the horizon's colour (the physical sky's air) while
-  heights and what is near stay clear. Worked out along each ray in closed form. Default
-  `fog = 0`: none, every picture as before.
+  heights and what is near stay clear. Default `fog = 0`: none.
   A `draw = "sky"` pass draws horizon, zenith, ground and sun disc over its whole target,
   before meshes. Games whose scripts alone make Sky, or with their own `[render]`,
   name that pass: `{ name = "sky", draw = "sky" }`. A scene's Sky with explicit passes
   but no sky pass is `W0458` (check and load): lit, unseen.
-  The lowest entity's Sky wins. Like any component, `world.set`, script
-  `set(find("sky"), "Sky", "time", 18)`, recordings and checksums see it.
+  The lowest entity's Sky wins. A script moves it: `set(find("sky"), "Sky", "time", 18)`.
   **Physical sky (base tier, all backends):** opt in with
   `Sky = { model = "physical", look = "desert", time = 17.75 }`.
-  Leaving `model`, `look` and `picture` empty keeps the exact legacy sky and checksums.
-  A nonempty `look` or `picture` also opts in. Presets are `clear` (default), `desert`,
+  A nonempty `look` or `picture` opts in too; with all three empty the sky is the plain one.
+  Presets are `clear` (default), `desert`,
   `alpine`, `overcast`, `storm`; e.g. `Sky = { look = "alpine", time = 9 }`.
   The atmosphere (Rayleigh, Mie, ozone, multiple scattering), twilight, sun, phased moon,
   stars and two cloud sheets are worked out by portable CPU maths. Sky light is nine
@@ -178,18 +178,18 @@ when a scene entity has `Sky`.
   for ground views (not for flying through); cirrus a thin sheet; the ground is shaded by
   the cloud above it. Wind and twinkle follow the saved step. The sun stays HDR for bloom.
 
-Additional fields (examples show one override; include `model = "physical"` or `look`):
+More fields (each with `model = "physical"` or a `look`):
 
 | Field | Meaning and one-line example |
   | --- | --- |
   | `turbidity` | Aerosol multiplier, 1..10; `turbidity = 5` for dust. |
-  | `albedo` | Ground reflectance, 0..0.95; `albedo = 0.4` for pale sand. |
+  | `albedo` | Ground reflectance, 0..0.95; `albedo = 0.4` for pale sand. What lights things from below under an overcast sky. |
   | `tint` | sRGB tint of atmosphere/clouds; `tint = 0xffd8bb`. Default white. |
   | `altitude` | Ground elevation in metres, added to camera y; `altitude = 2000`. Default 0; view altitude clamped 1..50000. |
-  | `cloud_coverage` | Low-sheet coverage, 0..1; `cloud_coverage = 0.6`. |
-  | `cloud_density` | Low-sheet optical thickness, 0..4; `cloud_density = 1.4`. |
+  | `cloud_coverage` | Low-sheet coverage, 0..2; `cloud_coverage = 0.6`. Over 1 it closes the sun too: at `2` (`overcast`, `storm`) no sun, moon, star or shadow is left and the sky is grey, brightest overhead. With a `picture` it does nothing up to 1 (`W0458`); over 1 it closes sun, moon and shadows and leaves the picture and its light. |
+  | `cloud_density` | Low-sheet optical thickness, 0..4; `cloud_density = 1.4`. How dark an overcast day is: `0.5` pale (`overcast`), `1.5` heavy (`storm`). |
   | `cloud_height` | Low sheet above world y=0, metres, 100..20000; `cloud_height = 1800` (default). |
-  | `clouds` | Form of the low sheet; `clouds = "soft"`: rims that thin out, bodies lit by the sun with depth, seen from the side too. Default `""`: the slab, as before. |
+  | `clouds` | Form of the low sheet; `clouds = "soft"`: rims that thin out, bodies lit by the sun with depth, seen from the side too. Default `""`: the slab. |
   | `cirrus_coverage` | High-sheet coverage, 0..1; `cirrus_coverage = 0.3`. |
   | `cirrus_density` | High-sheet optical thickness, 0..4; `cirrus_density = 0.3` (default). |
   | `cirrus_height` | High sheet above world y=0, metres, 100..20000; `cirrus_height = 8000` (default). |
@@ -197,30 +197,30 @@ Additional fields (examples show one override; include `model = "physical"` or `
   | `wind_z` | Cloud drift in metres/second along z; `wind_z = -2` (default +2). |
   | `seed` | Integer stellar/noise seed; `seed = 1` (default). |
   | `moon_phase` | Orbit fraction, 0 new, .25/.75 quarter, .5 full; `moon_phase = 0.5` (default). |
-  | `night_light` | How bright the night is: moonlight and the night sky's glow, and the light they give things, 0..4; `night_light = 0.3` lets lamps carry a night scene. Default 1. The moon's disc and the stars are drawn as before. |
-  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. SH/reflections derive from it; procedural clouds/stars are suppressed. Size: `[render.sky]`. |
+  | `night_light` | How bright the night is: moonlight and the night sky's glow, and the light they give things, 0..4; `night_light = 0.3` lets lamps carry a night scene. Default 1. |
+  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. SH/reflections derive from it; procedural clouds/stars are suppressed. The sun still shines at its `time`: `cloud_coverage = 2` closes it, for a painted overcast. Size: `[render.sky]`. |
 
 `turbidity`, `albedo`, both coverages and `cloud_density` default to -1 (preset);
   nonnegative overrides clamp to the ranges above. Clear defaults: 2, .2, .35, .25, 1
-  respectively. `time`, `turn`, `shadows`, `reach` keep their meanings; physical shadows
-  follow the sun (moonlight is unshadowed). RGB aerial transmission replaces flat haze
-  before sRGB encoding. `haze_far`: sampled distance (default 100000 metres); `haze`:
-  un-fogged distance before it. `air = 8` puts eight times the air between the eye and a
-  thing (default 1): a 4 km world's far range fades into the sky's own colour there,
-  warmer toward the sun, as a 32 km view does; ground fog is as before, in the same sum. Pictured skies also supply distant radiance.
-  Weather changes only uniforms. Sun moves over 0.3 degrees, 20-metre altitude-band
-  crossings or atmosphere edits rebuild in slices (`sky.slice`), one a step, fading over
-  30 steps. No timed rebuilds. Captures settle exactly, reusing unchanged lighting.
+  respectively. Shadows follow the sun (moonlight casts none). RGB aerial transmission
+  replaces flat haze before sRGB encoding. `haze_far`: sampled distance (default 100000 metres); `haze`:
+  un-fogged distance before it. `air = 8` puts eight times the air before a
+  thing (default 1): a 4 km world's far range fades into the sky's own colour, warmer toward
+  the sun, as a 32 km view does.
+  Sun moves over 0.3 degrees, 20-metre altitude-band crossings or atmosphere edits rebuild
+  in slices (`sky.slice`), one a step, fading over 30 steps. Captures settle exactly.
 
 - `Fog = { color = 0x000000, density = 0 }`: without Sky, the lowest entity's Fog fades
   lit meshes and ground towards its sRGB colour by `1 - exp(-(density * distance)^2)`,
-  distance from the eye in world units. Nonpositive density is off; try `0.058`.
-  Sky takes precedence. Background stays unchanged; set it to the fog colour if wanted.
-  `frame.at` explains fog; no beam scattering.
+  distance from the eye in world units. 0 is none; try `0.058`. A Sky's own `fog` stands
+  in its place. The background stays as it is: set it to the fog's colour if wanted. Lamps
+  light it with `Light.fog`.
+
+- Fur, and hair, ears, tails and capes that swing: the page `hair`.
 
 - The 2D layers are drawn over the meshes as in a 2D game: seen from the Camera's `x`
-  and `y` with its `zoom`, and a `Screen` thing stays where the frame puts it. `zoom`
-  never touches the meshes' view: to frame a 3D scene, move the Camera or change `fov`.
+  and `y` with its `zoom`; a `Screen` thing stays where the frame puts it. `zoom` never
+  touches the meshes: move the Camera or change `fov`.
 
 - **A material's own pictures.** `pictures = ["art/water.png"]` (at most 2) gives it
   `picture_0`, `picture_1` and a repeating `picture_sampler`; read them at the top of
@@ -235,31 +235,24 @@ Additional fields (examples show one override; include `model = "physical"` or `
   `fragment`: `corner_color`, `face_normal` (before the normal picture), and the part's own
   pictures at any uv, read at its top: `textureSample(base_picture, paint_sampler, at)`,
   `normal_picture` (`normal_sampler`), `surface_picture`, `glow_picture`,
-  `occlusion_picture` (a rock read along the world's three axes; with a material's own 2
-  that is 7, and a lit pass has no slot left of WebGL2's 16). `fragment` may write what the
+  `occlusion_picture` (with a material's own 2 that is 7,
+  and no slot of WebGL2's 16 is left). `fragment` may write what the
   light reads: `lit_normal` (one long), `lit_rough`, `lit_metal`. `behind(world)` is how
   far behind a see-through surface the whole one at its pixel is (a water's depth, its foam
   at the shore; 1000000 for none). `linear(c)` decodes sRGB. In `light`, `reflected(n, seen,
-  towards, radiance, base, metal, rough)` is the engine's own, to add to (light through a
-  leaf). Leaves, rock, water, a fall and cloth are written so.
-
-- Two surfaces at one depth (a pillar standing exactly on a floor, along its foot) are a tie
-  that each graphics backend may break its own way: WebGL2 takes depth through GL's -1 to 1
-  and rounds it differently, so a picture can differ there by a pixel. Sink a thing a little
-  into what it stands on (a hundredth of a unit) to have one picture everywhere.
-
-- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in
-  WebGL2 from the native and WebGPU pictures, which are the same: the browser's GL
-  averages the four samples itself and rounds its own way. Nothing else differs.
-
-- On Apple's cards a masked part (`alphaMode` `MASK`) may differ in a few pixels from one
-  drawing to the next; with `msaa = 4` it does not.
+  towards, radiance, base, metal, rough)` is the engine's own, to add to (light through a leaf).
 
 - A model only a script names goes in the project's `models` (`E0438`: a Mesh names one
   not loaded; `frost check` says `E0439` of a script naming one).
 
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
+| `AtOnce` | `player` | whole number | 0 | Whose press, from 0 |
+| `AtOnce` | `action` | text | `""` | The action whose press shows it (E0617 if the game has none such) |
+| `AtOnce` | `sound` | text | `""` | The sound the script plays with it, of the project's `sounds` (E0617); empty: none |
+| `AtOnce` | `volume` | number | 1 | That sound's volume at the press |
+| `AtOnce` | `steps` | whole number | 3 | How many steps the script shows it, fewer than pass between two shots |
+| `AtOnce` | `ready` | true or false | false | Your script writes it each step: whether a press would fire now |
 | `Follow` | `of` | text | `""` | The name of the thing it follows. Empty, or a name no thing has: it stays where it is |
 | `Follow` | `back` | number | 6 | How far behind the thing it is, in metres |
 | `Follow` | `up` | number | 3 | How far above the thing's place it is |

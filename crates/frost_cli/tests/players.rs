@@ -2,9 +2,12 @@
 //! `cargo`, no Emscripten SDK. The players here are stand-ins, a few bytes each: what
 //! is tested is which files an export takes and when it refuses to.
 
+use std::env::consts::EXE_SUFFIX as EXE;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+use frost_platform::slashed;
 
 // Each draws 3D (`3d`), as every player of a download does (scripts/release, PARTS).
 const DESKTOP: &str = "wgpu,render,3d,script,physics,audio,ogg,anim,ui,fonts,pads,specks";
@@ -43,8 +46,8 @@ fn download(name: &str, stamp: &str) -> PathBuf {
     }
     fs::copy(env!("CARGO_BIN_EXE_frost"), home.join("frost")).unwrap();
     fs::write(home.join("players/source.txt"), stamp).unwrap();
-    fs::write(home.join("players/desktop/frost_player"), "the desktop player").unwrap();
-    fs::write(home.join("players/desktop3d/frost_player"), "the desktop3d player").unwrap();
+    fs::write(home.join(format!("players/desktop/frost_player{EXE}")), "the desktop player").unwrap();
+    fs::write(home.join(format!("players/desktop3d/frost_player{EXE}")), "the desktop3d player").unwrap();
     for kind in ["gpu", "gl", "gpu3d", "gl3d"] {
         fs::write(home.join("players").join(kind).join("frost_player.js"), format!("// {kind}")).unwrap();
         fs::write(home.join("players").join(kind).join("frost_player.wasm"), format!("wasm {kind}")).unwrap();
@@ -90,7 +93,7 @@ fn players_beside_frost_are_copied_and_nothing_is_built() {
     assert!(done.status.success(), "{}", text(&done.stderr));
     // The player is named by the project's `title`, "Pong": `pong` finds it only on a
     // disk that takes both cases for one name, as a Mac's does and Linux's does not.
-    assert_eq!(fs::read_to_string(out.join("Pong")).unwrap(), "the desktop player");
+    assert_eq!(fs::read_to_string(out.join(format!("Pong{EXE}"))).unwrap(), "the desktop player");
     assert!(shipped(&out, "game.toml").is_some());
     let said = text(&done.stderr);
     assert!(said.contains("using the desktop player that came with frost"), "{said}");
@@ -150,7 +153,7 @@ fn players_beside_frost_are_copied_and_nothing_is_built() {
     );
     let told = text(&done.stderr);
     assert!(
-        !told.contains("using the ") && told.ends_with(&format!("next: frost play {}\n", quiet.display())),
+        !told.contains("using the ") && told.ends_with(&format!("next: frost play {}\n", slashed(&quiet))),
         "{told}"
     );
 
@@ -266,7 +269,7 @@ fn players_of_another_source_are_refused_and_taken_when_told_to() {
     let (done, out) = export(&home, "desktop", &fixture("pong"), &["--any-engine"]);
     assert!(done.status.success(), "{}", text(&done.stderr));
     assert!(text(&done.stderr).contains("warning: E0517"), "it still says so");
-    assert!(out.join("Pong").is_file());
+    assert!(out.join(format!("Pong{EXE}")).is_file());
 }
 
 #[test]
@@ -280,8 +283,8 @@ fn the_player_with_the_fewest_parts_that_has_what_the_game_uses_is_taken() {
     let home = download("lighter", &stamp);
     for kind in ["desktop-lite", "desktop-luau"] {
         fs::create_dir_all(home.join("players").join(kind)).unwrap();
-        fs::write(home.join("players").join(kind).join("frost_player"), format!("the {kind} player"))
-            .unwrap();
+        let player = home.join(format!("players/{kind}/frost_player{EXE}"));
+        fs::write(player, format!("the {kind} player")).unwrap();
     }
     for kind in ["gpu-lite", "gl-lite", "gpu-luau", "gl-luau"] {
         fs::create_dir_all(home.join("players").join(kind)).unwrap();
@@ -291,14 +294,14 @@ fn the_player_with_the_fewest_parts_that_has_what_the_game_uses_is_taken() {
     // The empty game uses only drawing: the player with no script host.
     let (done, out) = export(&home, "desktop", &fixture("empty").with_file_name("scene.toml"), &[]);
     assert!(done.status.success(), "{}", text(&done.stderr));
-    assert_eq!(fs::read_to_string(out.join("empty")).unwrap(), "the desktop-lite player");
+    assert_eq!(fs::read_to_string(out.join(format!("empty{EXE}"))).unwrap(), "the desktop-lite player");
     let said = text(&done.stderr);
     assert!(said.contains("using the desktop player that came with frost"), "{said}");
     assert!(said.contains("(desktop-lite, with wgpu,render: the fewest parts of those that have what the game uses, wgpu,render)"), "{said}");
     // A game with a script and animation: the lighter player with Luau.
     let (done, out) = export(&home, "desktop", &fixture("2d"), &[]);
     assert!(done.status.success(), "{}", text(&done.stderr));
-    assert_eq!(fs::read_to_string(out.join("2d")).unwrap(), "the desktop-luau player");
+    assert_eq!(fs::read_to_string(out.join(format!("2d{EXE}"))).unwrap(), "the desktop-luau player");
     let (done, out) = export(&home, "web", &fixture("physics"), &[]);
     assert!(done.status.success(), "{}", text(&done.stderr));
     assert_eq!(fs::read_to_string(out.join("gpu/frost_player.wasm")).unwrap(), "wasm gpu-luau");
@@ -306,7 +309,7 @@ fn the_player_with_the_fewest_parts_that_has_what_the_game_uses_is_taken() {
     // A game with sound is in no lighter player: the one with every part.
     let (done, out) = export(&home, "desktop", &fixture("pong"), &[]);
     assert!(done.status.success(), "{}", text(&done.stderr));
-    assert_eq!(fs::read_to_string(out.join("Pong")).unwrap(), "the desktop player");
+    assert_eq!(fs::read_to_string(out.join(format!("Pong{EXE}"))).unwrap(), "the desktop player");
     let said = text(&done.stderr);
     assert!(said.contains("(desktop, with "), "{said}");
 }
@@ -347,14 +350,14 @@ fn a_3d_game_with_physics_is_exported_with_the_3d_players_and_refused_by_players
     assert!(said.contains("using the gpu player for 3D physics that came with frost"), "{said}");
     let (done, out) = export(&home, "desktop", &fixture("wheels"), &[]);
     assert!(done.status.success(), "{}", text(&done.stderr));
-    assert_eq!(fs::read_to_string(out.join("wheels")).unwrap(), "the desktop3d player");
+    assert_eq!(fs::read_to_string(out.join(format!("wheels{EXE}"))).unwrap(), "the desktop3d player");
     // A 2D game, and a 3D game with no physics, keep the players they had.
     let (done, out) = export(&home, "web", &fixture("physics"), &[]);
     assert!(done.status.success(), "{}", text(&done.stderr));
     assert_eq!(fs::read_to_string(out.join("gpu/frost_player.wasm")).unwrap(), "wasm gpu");
     let (done, out) = export(&home, "desktop", &fixture("placed"), &[]);
     assert!(done.status.success(), "{}", text(&done.stderr));
-    assert_eq!(fs::read_to_string(out.join("placed")).unwrap(), "the desktop player");
+    assert_eq!(fs::read_to_string(out.join(format!("placed{EXE}"))).unwrap(), "the desktop player");
 
     // The players of r191, which have 2D physics only: the car is refused, by what it uses.
     let stamp = format!("{}\ndesktop {DESKTOP}\ngpu {GPU}\ngl {GL}\n", source());
@@ -383,7 +386,7 @@ fn ktx2_players(at: &Path) -> PathBuf {
     for kind in ["desktop", "gpu", "gl"] {
         let player = folder.join(format!("{kind}-ktx2"));
         fs::create_dir_all(&player).unwrap();
-        fs::write(player.join("frost_player"), format!("the {kind}-ktx2 player")).unwrap();
+        fs::write(player.join(format!("frost_player{EXE}")), format!("the {kind}-ktx2 player")).unwrap();
         fs::write(player.join("frost_player.js"), format!("// {kind}-ktx2")).unwrap();
         fs::write(player.join("frost_player.wasm"), format!("wasm {kind}-ktx2")).unwrap();
         fs::write(player.join("licences.txt"), "basis-in-frost_assets\ntoml-1.2.2\n").unwrap();
@@ -491,7 +494,7 @@ fn a_game_with_ktx2_pictures_is_told_of_the_players_that_read_them_and_fetches_t
     );
     assert!(said.contains("using the desktop player for KTX2 pictures that came with frost"), "{said}");
     assert!(said.contains("nothing is built"), "{said}");
-    assert_eq!(fs::read_to_string(out.join("packed")).unwrap(), "the desktop-ktx2 player");
+    assert_eq!(fs::read_to_string(out.join(format!("packed{EXE}"))).unwrap(), "the desktop-ktx2 player");
     assert!(shipped(&out, "art/crate.ktx2").is_some());
     let licences = fs::read_to_string(out.join("licences.txt")).unwrap();
     assert!(
@@ -578,7 +581,7 @@ fn players_for_ktx2_pictures_unpacked_beside_frost_are_taken_and_a_game_that_ask
         let said = text(&done.stderr);
         assert!(said.contains("nothing is built") && !said.contains("KTX2"), "{target}: {said}");
         let player = match target {
-            "desktop" => fs::read_to_string(out.join("packed")).unwrap(),
+            "desktop" => fs::read_to_string(out.join(format!("packed{EXE}"))).unwrap(),
             _ => fs::read_to_string(out.join("gl/frost_player.wasm")).unwrap(),
         };
         assert_eq!(player, if target == "desktop" { "the desktop player" } else { "wasm gl" });
@@ -610,7 +613,7 @@ fn players_for_ktx2_pictures_unpacked_beside_frost_are_taken_and_a_game_that_ask
     // And still the plain players for the game that asks for plain pictures.
     let (done, out) = export(&home, "desktop", &plain, &[]);
     assert!(done.status.success(), "{}", text(&done.stderr));
-    assert_eq!(fs::read_to_string(out.join("packed")).unwrap(), "the desktop player");
+    assert_eq!(fs::read_to_string(out.join(format!("packed{EXE}"))).unwrap(), "the desktop player");
 
     // A download from before any of this (no `ktx2.txt`): what the game uses, and both ways on.
     let old = download("ktx2-old", &format!("{}\ndesktop {DESKTOP}\ngpu {GPU}\ngl {GL}\n", source()));
@@ -911,6 +914,7 @@ fn a_web_export_refuses_a_material_that_does_not_compile_at_its_file_and_line() 
 /// `scripts/site_facts --ven PATH` finds the program by a relative path too, though its
 /// measures run it from folders of their own: here a stand-in that prints nothing and writes
 /// the one recording the hero's sums are read from, named from the folder it is run in.
+#[cfg(unix)] // The stand-ins are shell scripts.
 #[test]
 fn site_facts_takes_its_program_by_a_relative_path() {
     let here = Path::new(env!("CARGO_TARGET_TMPDIR")).join("site_facts");

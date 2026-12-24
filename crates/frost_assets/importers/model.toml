@@ -3,8 +3,8 @@
 # welded (a triangle that then has a vertex twice left out), normals and tangents made
 # where the file has none, its materials, and the pictures inside it cooked as textures
 # with every level (VTEX 2), halved first to 2048 on the longest side for the web and
-# phone profiles, and there packed: level 0 as a PNG file, the levels made again on
-# reading. One level of the mesh: the whole mesh.
+# phone profiles, and there packed: level 0 as a PNG file, or as the JPEG file it was, the
+# levels made again on reading. One level of the mesh: the whole mesh.
 name = "model"
 # Raised by hand whenever the cooked bytes of any source would change.
 # 2: its pictures inside have every level, and a cap for the web and phone profiles; a
@@ -38,5 +38,11 @@ name = "model"
 #    them as its own, fitted to its skeleton (rig/file.rs, rig/fit.rs); such a rig says each
 #    clip's pace after its clips (VMSH's rigged word is then 2). A model with none cooks
 #    to the bytes it did.
-version = 15
+# 16: a JPEG picture inside the model that is not halved keeps its file for the web and
+#    phone profiles (VTEX format 4), the levels made again on reading; for the desktop the
+#    picture says it was one.
+# 17: vertices, indices and extras are kept by column, a shared place once, a tangent as it
+#    differs from the one worked out, and no seams (VMSH 7, streams.rs): the same model.
+#    A picture inside that no material shows is left out.
+version = 17
 extensions = ["glb", "gltf"]

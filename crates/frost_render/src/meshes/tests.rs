@@ -5,6 +5,11 @@ use super::*;
 use frost_core::Mat4;
 use frost_gfx::SpotShadow;
 
+/// What the one player of a game is shown.
+fn eyes(world: &World) -> Eyes<'_> {
+    world.eyes(frost_core::PlayerId(0))
+}
+
 /// What a frame's specks are drawn from when the renderer knows no picture.
 macro_rules! nothing_shown {
     () => {
@@ -58,7 +63,7 @@ fn specks_follow_every_mesh_including_faded_and_blended_parts() {
     };
     let (mut placed, mut draws) = (Vec::new(), Vec::new());
     parts.build(
-        &world,
+        &eyes(&world),
         &crate::posed::Posing::default(),
         None,
         (1.0, 180.0, 3.0),
@@ -140,7 +145,7 @@ fn a_speck_is_its_emitter_s_model_or_picture_shows_its_cell_and_carries_its_soft
         model: false,
         texels: frost_gfx::Texels::Rgba8,
         alpha: Vec::new(),
-        cooked: false,
+        cooked: None,
     }];
     let (frames, flipbooks) = (Default::default(), Default::default());
     let known =
@@ -149,7 +154,7 @@ fn a_speck_is_its_emitter_s_model_or_picture_shows_its_cell_and_carries_its_soft
     let painted = [(0, size, "speck art.png 3f000000 3f800000".to_owned())];
     let (mut placed, mut draws) = (Vec::new(), Vec::new());
     parts.build(
-        &world,
+        &eyes(&world),
         &crate::posed::Posing::default(),
         None,
         (1.0, 180.0, 3.0),
@@ -228,7 +233,7 @@ fn a_speck_carries_its_material_and_how_it_lies_in_its_draw_and_the_effect_sheet
         crate::flipbook::Known { named: &named, pictures: &pictures, frames: &frames, flipbooks: &flipbooks };
     let (mut placed, mut draws) = (Vec::new(), Vec::new());
     parts.build(
-        &world,
+        &eyes(&world),
         &crate::posed::Posing::default(),
         None,
         (1.0, 180.0, 0.0),
@@ -298,7 +303,7 @@ fn bright_effect_sheet_specks_are_drawn_farthest_first() {
         crate::flipbook::Known { named: &named, pictures: &pictures, frames: &frames, flipbooks: &flipbooks };
     let (mut placed, mut draws) = (Vec::new(), Vec::new());
     parts.build(
-        &world,
+        &eyes(&world),
         &crate::posed::Posing::default(),
         None,
         (1.0, 180.0, 0.0),
@@ -335,6 +340,7 @@ fn plain_specks_ride_the_painted_run_beside_them_and_never_a_model_s() {
         outline: MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     };
     // 3 the plain square, 6 and 7 painted squares, 4 a game's model.
     let mut specks = [
@@ -397,7 +403,7 @@ fn torch_winner_is_lowest_eligible_slot_among_the_lit_lamps() {
     }
     let view = |world: &World| {
         parts.build(
-            world,
+            &eyes(world),
             &crate::posed::Posing::default(),
             None,
             (1.0, 180.0, 3.0),
@@ -444,7 +450,7 @@ fn a_frame_lights_the_strongest_then_more_up_to_the_game_s_cap() {
     }
     let view = |parts: &Components, world: &World| {
         parts.build(
-            world,
+            &eyes(world),
             &crate::posed::Posing::default(),
             None,
             (1.0, 180.0, 3.0),
@@ -489,6 +495,7 @@ fn torch_keeps_ground_chunks_outside_the_camera_as_casters() {
         outline: frost_gfx::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     };
     let mut draws = Vec::new();
     ground.draws(base, &view, 360.0, &mut draws);
@@ -580,7 +587,7 @@ fn drawn(things: &[(&str, &[(&str, Value)])]) -> Vec<MeshDraw> {
     };
     let (mut placed, mut draws) = (Vec::new(), Vec::new());
     parts.build(
-        &world,
+        &eyes(&world),
         &crate::posed::Posing::default(),
         None,
         (1.0, 180.0, 3.0),
@@ -677,7 +684,7 @@ fn an_outline_is_the_thing_s_own_or_the_nearest_thing_s_it_is_under() {
     let mesh_of = |file: &str| (file == "plain").then_some((0, 1));
     let (mut placed, mut draws) = (Vec::new(), Vec::new());
     parts.build(
-        &world,
+        &eyes(&world),
         &crate::posed::Posing::default(),
         None,
         (1.0, 180.0, 3.0),
@@ -820,7 +827,7 @@ fn the_wind_carries_specks_where_they_are_drawn_and_nothing_else() {
     let drawn = |world: &World| {
         let (mut placed, mut draws) = (Vec::new(), Vec::new());
         parts.build(
-            world,
+            &eyes(world),
             &crate::posed::Posing::default(),
             None,
             (1.0, 180.0, 3.0),

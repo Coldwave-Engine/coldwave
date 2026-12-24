@@ -276,6 +276,9 @@ fn a_bare_machine_says_what_to_fix_in_every_line() {
     }
     assert_eq!(line(&report, "mcp").status, Status::Skip);
     assert!(text(&report).lines().last().unwrap().contains("things to fix"));
+    // On Windows the line to paste is PowerShell's.
+    let report = run(bare(&root, "windows", gpu_none), None);
+    assert!(line(&report, "path").fix.as_deref().unwrap().starts_with("$env:Path = \""));
     let _ = fs::remove_dir_all(&root);
 }
 

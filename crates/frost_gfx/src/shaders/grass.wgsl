@@ -220,7 +220,7 @@ fn grass_vertex(
     // is; and the ground's two tints.
     let reach = clamp(distance / far, 0.0, 1.0);
     let lit_so = vec4<f32>(cut, select(-1.0, soft, styled), through, reach);
-    return Corner(clip, world, face, vec4<f32>(colour, 1.0), uvs.xy, own, vec4<f32>(n_ground, 0.0), lit_so, vec4<f32>(more.zw, 0.0, 0.0), at, world, vec3<f32>(row0.w, row1.w, row2.w));
+    return Corner(clip, world, face, vec4<f32>(colour, 1.0), uvs.xy, own, vec4<f32>(n_ground, 0.0), lit_so, vec4<f32>(more.zw, 0.0, 0.0), at, world, vec4<f32>(row0.w, row1.w, row2.w, 1.0));
 }
 
 // Whether `at` (-1 to 1 both ways) is in a flower's open head of `petals` petals round its

@@ -2,10 +2,11 @@
 //! WebAssembly a browser runs, with no page. Each prints what it came to, and the web
 //! build has to print what the native build prints.
 //!
-//! These tests run only when asked for, with `FROST_WEB_TESTS=1`, as the browser tests in
-//! `web.rs` do: they need `emcc` on `PATH` and the `wasm32-unknown-emscripten` Rust
-//! target. Node is the SDK's own (`EMSDK_NODE`, which its environment sets) or the one on
-//! `PATH`. Without the variable each test prints `SKIPPED` and passes.
+//! But for the last, which needs Node alone, these tests run only when asked for, with
+//! `FROST_WEB_TESTS=1`, as the browser tests in `web.rs` do: they need `emcc` on `PATH` and
+//! the `wasm32-unknown-emscripten` Rust target. Node is the SDK's own (`EMSDK_NODE`, which
+//! its environment sets) or the one on `PATH`. Without the variable each test prints
+//! `SKIPPED` and passes.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -139,4 +140,74 @@ fn rocks_in_a_mesh_bowl_and_the_questions_asked_of_them_are_the_same_in_the_web_
     } else {
         println!("SKIPPED the x86-64 build: set FROST_X64_TESTS=1 to run it under Rosetta");
     }
+}
+
+/// The order of a page's download, with nothing exported: Node runs the page's own scripts
+/// against a made-up line (`tests/page/loading.mjs`, whose top says how). The first scene's
+/// files, the player and its script are asked for at once, a file that can wait only after
+/// the player's last byte, and a line that is slow or lost ends in a game or in the page's
+/// own words. It needs Node alone, so it runs wherever that is on `PATH`.
+#[test]
+fn a_page_fetches_its_player_and_first_files_at_once_and_a_later_file_after_them() {
+    use frost_platform::{web_page, Loader, Sizes, WebPage};
+    use std::io::Write;
+    let program = std::env::var_os("EMSDK_NODE").unwrap_or_else(|| "node".into());
+    if Command::new(&program).arg("--version").output().is_err() {
+        println!("SKIPPED: there is no Node on PATH");
+        return;
+    }
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("page");
+    let gzipped = |bytes: &[u8]| {
+        let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        packed.write_all(bytes).and_then(|()| packed.finish()).unwrap()
+    };
+    let write = |name: &str, bytes: &[u8]| -> u64 {
+        std::fs::create_dir_all(folder.join(name).parent().unwrap()).unwrap();
+        std::fs::write(folder.join(name), bytes).unwrap();
+        bytes.len() as u64
+    };
+    // Bytes gzip cannot make smaller, so that a pack comes in as many chunks as it has.
+    let noise =
+        |count: u32| (1..=count).map(|at| (at.wrapping_mul(2_654_435_761) >> 13) as u8).collect::<Vec<u8>>();
+    let pack = |files: &[(&str, u32)]| {
+        let files: Vec<_> = files.iter().map(|(name, size)| (name.to_string(), noise(*size))).collect();
+        gzipped(&frost_assets::pack::write_plain(&files))
+    };
+    // The game's pack in two pieces, a pack of two files that can wait, and a player's file
+    // that gzip makes smaller.
+    let first = pack(&[("game.toml", 200)]);
+    let (one, two) = first.split_at(150);
+    let program_bytes = [0; 1000];
+    let mut rest = write("game/game.pack", one) + write("game/game.2.pack", two);
+    write("game/later.1.pack", &pack(&[("art/far #3.png", 90), ("far.wav", 240)]));
+    write("game/art/far #3.png", &noise(90));
+    rest += write("gl/frost_player.js", &noise(100));
+    let program_size = write("gl/frost_player.wasm", &program_bytes);
+    let sizes = Sizes {
+        program: program_size,
+        gzipped: write("gl/frost_player.wasm.gz", &gzipped(&program_bytes)),
+        rest,
+    };
+    let (files, cut) = (["game.pack".to_owned()], [("game.pack".to_owned(), 2)]);
+    let page = WebPage {
+        title: "Test",
+        project: "game.pack",
+        files: &files,
+        cut: &cut,
+        frame: (320, 180),
+        loader: Some(Loader { title: None, accent: 0xd3e5ee, own: None, still: false }),
+        sizes: [sizes; 2],
+        ..WebPage::default()
+    };
+    let later = [("later.1.pack".to_owned(), 2)];
+    write("plain.html", web_page(&page).as_bytes());
+    write("later.html", web_page(&WebPage { later: &later, ..page.clone() }).as_bytes());
+    // The same game written loose, its picture under a name an address escapes.
+    write("game/game.toml", &noise(200));
+    let (files, later) = (["game.toml".to_owned()], [("art/far #3.png".to_owned(), 1)]);
+    let loose = WebPage { project: "game.toml", files: &files, cut: &[], later: &later, ..page };
+    write("loose.html", web_page(&loose).as_bytes());
+    let mut node = Command::new(program);
+    node.arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/page/loading.mjs")).arg(folder);
+    print!("{}", said(node));
 }

@@ -153,11 +153,10 @@ impl Renderer {
     pub(crate) fn rewrite_model(&mut self, name: &str, speck: bool, write: impl FnOnce(&mut MeshData, bool)) {
         let Some(model) = self.meshes.iter().position(|(known, _)| known == name) else { return };
         let part: usize = self.meshes[..model].iter().map(|(_, parts)| parts.len()).sum();
-        let parts = self.meshes.iter().map(|(_, parts)| parts.len()).sum::<usize>();
         let outlined = self.on_device.get(part).is_some_and(frost_gfx::Mesh::has_hull);
-        let Some((data, _)) = self.meshes[model].1.first_mut() else { return };
+        let Some((data, _)) = std::sync::Arc::make_mut(&mut self.meshes[model].1).first_mut() else { return };
         write(data, outlined);
-        if self.on_device.len() == parts && !self.held.rewritten.iter().any(|(known, _)| *known == part) {
+        if part < self.on_device.len() && !self.held.rewritten.iter().any(|(known, _)| *known == part) {
             self.held.rewritten.push((part, speck));
         }
         if speck {
@@ -168,18 +167,22 @@ impl Renderer {
             let own = ball(&data.positions);
             *balls = (own, own.map(|[x, y, z, r]| [x, y, z, r * 1.5]));
         }
+        let own = crate::lods::around(&data.positions);
+        if let Some(known) = self.lods.boxes.get_mut(model) {
+            *known = own;
+        }
         if let Some(entry) = self.lods.table.as_mut().and_then(|table| table.get_mut(model)) {
-            entry.fit(&data.positions);
+            entry.fit(own);
         }
         if self.has_lods() {
-            self.lods.cache = crate::lods::cache::Cache::default();
+            self.lods.cache.forget();
         }
     }
 
     /// Writes each mesh written over since the last upload over its buffers on `gfx`.
     pub(crate) fn rewrite_meshes(&mut self, gfx: &mut frost_gfx::Gfx) -> Result<(), frost_gfx::GfxError> {
         for (part, speck) in self.held.rewritten.drain(..) {
-            let data = self.meshes.iter().flat_map(|(_, parts)| parts).nth(part).map(|(data, _)| data);
+            let data = self.meshes.iter().flat_map(|(_, parts)| parts.iter()).nth(part).map(|(data, _)| data);
             match (data, self.on_device.get_mut(part)) {
                 (Some(data), Some(mesh)) if speck => gfx.rewrite_unshadowed(mesh, data)?,
                 (Some(data), Some(mesh)) => gfx.rewrite(mesh, data)?,

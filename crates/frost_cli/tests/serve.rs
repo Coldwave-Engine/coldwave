@@ -6,6 +6,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use frost_platform::slashed;
 use serde_json::Value;
 
 fn root() -> PathBuf {
@@ -225,7 +226,7 @@ fn a_server_that_cannot_start_says_why_and_exits_with_2() {
         (&["mcp", "a.toml", "--port", "1"], "frost mcp: E0501: `--port` is not an option here.".into()),
         (
             &["serve", missing.to_str().unwrap()],
-            format!("frost serve: E0401: cannot read {}", missing.display()),
+            format!("frost serve: E0401: cannot read {}", slashed(&missing)),
         ),
     ];
     for (args, says) in cases {

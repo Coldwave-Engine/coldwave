@@ -124,9 +124,9 @@ Being built now, and not in `frost` yet:
   frame with TAA takes no longer than without (12.3 against 13.1 ms; 4K 25.9 against 24.8). It follows the
   camera and what a material's `vertex` moves by the clock (each surface's motion, drawn
   with its distance), and a first-person view model as it moves with the eye (drawn in
-  the distance pass too: 0.1 ms more there at 1080p in `fixtures/viewmodel`); a thing a
-  script moves, or a walker's joints, is held to the colours round it, and a see-through
-  part is followed as what is behind it. It softens a moving picture a little (the history is read through a
+  the distance pass too: 0.1 ms more there at 1080p in `fixtures/viewmodel`), and since
+  23 Dec 2026 a thing that moves by itself: a script's, a walker's joints, a swinging one, fur
+  (`fixtures/swing/ghosts.toml`); a see-through part is followed as what is behind it. It softens a moving picture a little (the history is read through a
   Catmull-Rom curve); a sharpen after it was tried and measured to bring the flicker back
   (Sennarow 3.7% to 4.8%), so there is none. WebGPU in a browser and WebGL2 draw it as natively (a web test
   holds both to the native picture); no phone has drawn it yet.
@@ -197,7 +197,9 @@ Being built now, and not in `frost` yet:
 ## Tools
 
 - Cooked assets and runs are written to your user cache folder unless you set
-  `FROST_CACHE`.
+  `FROST_CACHE`. Over 20 GB of cooked assets, those used longest ago go by themselves; one is
+  kept for a day after it was last used, and for as long again as it had been in use, so a
+  larger game that you work on is not cooked again.
 - Luau scripts have no unit tests yet: you test such a game by its recorded runs. A game
   in C# can have xUnit tests too (`frost add tests`, [testing C#](guides/csharp-testing.md)).
 - `frost bench` counts no allocations.
@@ -205,9 +207,7 @@ Being built now, and not in `frost` yet:
 ## Multiplayer
 
 Rollback multiplayer between players over UDP is built. For players who are not on one
-network there is a relay you host. The relay is in the engine's source, behind the build
-feature `relay`, and no download has it yet.
+network, and in a browser, there is a relay you host: `frost relay`, in every download.
 
-> **Not yet.** Taking back the seat of a host who left, a relay in the download, a lobby
-> that finds games, multiplayer in the web player, C# games, and a network view in the
-> editor.
+> **Not yet.** Taking back the seat of a host who left, a lobby that finds games, C# games,
+> and a network view in the editor.

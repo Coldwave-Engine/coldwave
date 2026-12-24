@@ -359,8 +359,9 @@ public static unsafe class Host
     /// each argument. The same request the client sends and the same answer it prints, by
     /// Roslyn's `BuildClient.cs`, `BuildProtocol.cs` and `BuildServerConnection.cs` (MIT; dotnet/roslyn, src/Compilers/Shared): the
     /// server's exit code, or -1 with `Failure` saying why it was not compiled there (no
-    /// server yet, another version of it, a request it refused), when the caller starts the
-    /// compiler's own client instead, which starts a server.
+    /// server yet, one this process may not reach, another version of it, a request it refused),
+    /// when the caller starts the compiler's own client instead, which starts a server. The
+    /// first two begin alike, and `csharp/server.rs` tells them by that.
     [UnmanagedCallersOnly]
     public static int Compile(byte* request, int bytes)
     {
@@ -390,7 +391,15 @@ public static unsafe class Host
             using var stream = new System.IO.Pipes.NamedPipeClientStream(".", pipe, System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.CurrentUserOnly);
             // A running server's socket takes a connect at once, whatever the server is
             // doing; one that does not in this long is left to the client.
-            stream.Connect(50);
+            try
+            {
+                stream.Connect(50);
+            }
+            catch (Exception e)
+            {
+                failure = "no compiler's server answers here: " + e.GetType().Name + ": " + e.Message;
+                return -1;
+            }
             // The folder for temporary files as the SDK's own client sends it, after the current
             // one (Roslyn 733dd14b5694's `BuildRequest.Create`; a server from after Roslyn
             // #86326 asks none, and one that refuses it is left to the client).
@@ -467,11 +476,12 @@ public static unsafe class Host
         }
     }
 
+    /// Writes as much of `text` as there is room for, and answers how long all of it is.
     static int Put(string text, byte* to, int room)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         int count = Math.Min(bytes.Length, room);
         bytes.AsSpan(0, count).CopyTo(new Span<byte>(to, count));
-        return count;
+        return bytes.Length;
     }
 }

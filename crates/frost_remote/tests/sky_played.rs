@@ -40,7 +40,7 @@ fn a_still_physical_sky_is_not_built_again_for_a_played_frame() {
     }
     assert_eq!(played, 0, "a still sky was built again for a played frame");
     // profile.summary says the sky's cost on a line of its own, and that it was not built.
-    let said = frost_remote::profiling::summary(&session, first, first + 29);
+    let said = frost_remote::profiling::summary(&mut session, first, first + 29);
     assert_eq!((said["sky"]["frames"].as_u64(), said["sky"]["worked_out"].as_u64()), (Some(30), Some(0)));
     assert!(
         said["text"].as_str().unwrap().contains("its light was worked out again on 0 of 30 frames"),

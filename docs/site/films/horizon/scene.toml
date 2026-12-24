@@ -1,0 +1,114 @@
+# Frozen Horizon. The eye stands 1.6 metres over the ice and looks level, so what is far
+# mirrors about the horizon, and what is near about its own foot. The mirror is not a trick
+# of the picture: everything that stands here stands a second time under the ice, upside down
+# (`sy = -1`), and the sky's sheet goes on below the horizon as its own reflection.
+
+[camera]
+Transform = { x = 0, y = 1.6, z = 0 }
+Camera = { fov = 39.597752, near = 0.5 }
+
+# The one light: each material works out its own colours, and this shows them as they are.
+[light]
+Light = { kind = "ambient", color = 0xffffff, energy = 1 }
+
+[night]
+Transform = {}
+Mesh = { file = "art/night.glb", material = "sky" }
+
+[stars]
+Transform = {}
+Mesh = { file = "art/stars.glb", material = "spark", blend = "add" }
+
+[shore]
+Transform = {}
+Mesh = { file = "art/shore.glb", material = "land" }
+
+[shore_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/shore.glb", material = "land" }
+
+[ring]
+Transform = {}
+Mesh = { file = "art/ring.glb", material = "ring" }
+
+[ring_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/ring.glb", material = "ring" }
+
+# The standing stones, from left to right. p0: how much of the moon's light each gets, p1:
+# how pale it is.
+[stone1]
+Transform = {}
+Mesh = { file = "art/stone1.glb", material = "stone", p0 = 1.0, p1 = 1.0 }
+[stone1_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/stone1.glb", material = "stone", p0 = 1.0, p1 = 1.0 }
+[stone2]
+Transform = {}
+Mesh = { file = "art/stone2.glb", material = "stone", p0 = 0.8, p1 = 0.9 }
+[stone2_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/stone2.glb", material = "stone", p0 = 0.8, p1 = 0.9 }
+[stone3]
+Transform = {}
+Mesh = { file = "art/stone3.glb", material = "stone", p0 = 0.7, p1 = 1.1 }
+[stone3_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/stone3.glb", material = "stone", p0 = 0.7, p1 = 1.1 }
+[stone4]
+Transform = {}
+Mesh = { file = "art/stone4.glb", material = "stone", p0 = 0.6, p1 = 1.2 }
+[stone4_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/stone4.glb", material = "stone", p0 = 0.6, p1 = 1.2 }
+[stone5]
+Transform = {}
+Mesh = { file = "art/stone5.glb", material = "stone", p0 = 0.40, p1 = 1.05 }
+[stone5_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/stone5.glb", material = "stone", p0 = 0.40, p1 = 1.05 }
+[stone6]
+Transform = {}
+Mesh = { file = "art/stone6.glb", material = "stone", p0 = 0.32, p1 = 1.05 }
+[stone6_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/stone6.glb", material = "stone", p0 = 0.32, p1 = 1.05 }
+
+[lamps]
+Transform = {}
+Mesh = { file = "art/lamps.glb", material = "figure" }
+[lamps_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/lamps.glb", material = "figure" }
+[halos]
+Transform = {}
+Mesh = { file = "art/halos.glb", material = "spark", blend = "add", p0 = 2 }
+
+# night.luau moves the skater; p0: how far the scarf flies, p1: the line of light round it.
+[skater]
+Transform = {}
+Mesh = { file = "art/skater.glb", material = "figure", p0 = 1, p1 = 1 }
+[skater_mirror]
+Transform = { sy = -1 }
+Mesh = { file = "art/skater.glb", material = "figure", p0 = 1, p1 = 1 }
+[lantern]
+Transform = {}
+Mesh = { file = "art/glow.glb", material = "spark", blend = "add", p0 = 2 }
+[lantern_mirror]
+Transform = {}
+Mesh = { file = "art/glow.glb", material = "spark", blend = "add", p0 = 2 }
+
+# What lies on the ice.
+[cracks]
+Transform = {}
+Mesh = { file = "art/cracks.glb", material = "mark", blend = "add" }
+[glints]
+Transform = {}
+Mesh = { file = "art/glints.glb", material = "mark", blend = "add", p0 = 1 }
+[glitter]
+Transform = {}
+Mesh = { file = "art/glitter.glb", material = "mark", blend = "add", p0 = 1, p1 = 4, p2 = 0.75 }
+
+[snow]
+Transform = {}
+Mesh = { file = "art/snow.glb", material = "spark", blend = "add", p0 = 1 }

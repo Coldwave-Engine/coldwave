@@ -153,7 +153,8 @@ pub(super) fn c(c: &str, held: bool) -> String {
         let covered = if held {
             at > 0 && lines[at - 1].ends_with(&format!("{HELD}\n"))
         } else {
-            line.contains(UNCHECKED)
+            // Most lines have no room for one: to look for it is what this costs.
+            line.len() > UNCHECKED.len() && line.contains(UNCHECKED)
         };
         let found = covered.then(|| {
             let after = line.find(if held { "(wasm_rt_local_memory_base, " } else { UNCHECKED })?;

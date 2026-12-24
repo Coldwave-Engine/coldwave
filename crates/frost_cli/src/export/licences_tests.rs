@@ -132,10 +132,12 @@ fn a_game_with_a_ktx2_picture_lists_its_reader_with_both_its_texts_and_no_other_
         assert!(basis.texts[0].1.contains("Apache License"), "{}", basis.texts[0].1);
         assert!(basis.texts[1].1.contains("Redistribution and use"), "{}", basis.texts[1].1);
     }
-    // The cook's own unpacker of models is in `frost` and in no player.
+    // A JPEG's reader is in the player of a game that has one, and in no other; the cook's own
+    // unpacker of models is in `frost` and in no player.
+    assert_lists(&of("packed/game.toml", "wgpu", false), &[], &["zune-jpeg"], "packed");
     assert_lists(
         &of("jpeg/game.toml", "wgpu", false),
-        &["wgpu"],
+        &["wgpu", "zune-jpeg", "zune-core"],
         &["Basis Universal and Zstandard", "meshoptimizer"],
         "jpeg",
     );

@@ -11,16 +11,17 @@ pub(super) const PAGES: &[(&str, &str)] = &[
     ("navigation", "Use when finding a path round walls and obstacles in 2D or 3D, walking it, or setting how large an agent is."),
     ("joints", "Use when connecting bodies with joints, building wheels, vehicles, ropes, hinges or 3D constraints."),
     ("animation", "Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events."),
-    ("skeletons", "Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins bent by bones, or an arm that reaches for a target (two-bone IK)."),
-    ("particles", "Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground."),
+    ("hair", "Use when giving an animal fur, or hair, ears, a tail or a cape that swings."),
+    ("skeletons", "Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins, two-bone reach (IK), or a 3D `Hand` that holds."),
+    ("particles", "Use when emitting particles such as sparks, smoke, fire or trails, from a preset or a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground."),
     ("sound", "Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics)."),
-    ("input", "Use when binding keyboard, mouse, touch or gamepad controls, reading player actions or setting up multiplayer input."),
+    ("input", "Use when binding keyboard, mouse, touch or gamepad, reading actions or for multiplayer."),
     ("ui", "Use when building menus, buttons, sliders or HUD layout, or changing focus."),
     ("text", "Use when displaying text, loading fonts, wrapping, outlining or shadowing words."),
     ("looks", "Use when giving a box rounded corners, a border, a shadow, a ring, a gradient or glass."),
     ("state", "Use when saving progress, keeping script state, recording a playthrough, restoring snapshots or checking replay determinism."),
     ("event-flow", "Use when sending or reading gameplay events, handling contacts, sensors or the order events reach scripts."),
-    ("ecs", "Use when deciding where game data lives, walking many entities, spawning and despawning, or asking when a write or an event lands and what the checksum covers."),
+    ("ecs", "Use when deciding where game data lives, walking many entities, or asking when a write or an event lands and what the checksum covers."),
     ("project", "Use when editing game.toml or scene files, declaring custom components, loading assets or sharing scene content."),
     ("render", "Use when configuring bloom, materials, outlines, see-through meshes, frame graphs, effects or quality tiers."),
     ("csharp", "Use when writing gameplay in C#, checking Luau API parity or preparing the .NET tools and platform build."),
@@ -29,8 +30,8 @@ pub(super) const PAGES: &[(&str, &str)] = &[
     ("export", "Use when shipping a game to desktop or browser, choosing export settings or customising the web loader."),
     ("words", "Use when a word of the engine is unclear, such as entity or thing, component or part, recording, run, replay, test, accept, or the two meanings of player."),
     ("protocol", "Use when inspecting or driving a running game through MCP or JSON-RPC, debugging a dark pixel, profiling, or testing agent edits."),
-    ("playtest", "Use when asking whether a game can still be won after a change, or writing the pilot that plays it."),
-    ("optimize", "Use when making a game faster or lighter on graphics memory (KTX2 pictures), profiling it, or keeping only the changes the engine's verdict proves the same game and faster."),
+    ("playtest", "Use when asking whether a game can still be won, or writing the pilot that plays it."),
+    ("optimize", "Use when making a game faster or lighter on graphics memory (KTX2 pictures), profiling it, or keeping only the changes proved the same game and faster."),
 ];
 
 /// The calls only a pilot has, which are in no table of what a script calls: the page
@@ -45,21 +46,21 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
         "input" => return "input",
         "sound" | "music" | "haptic" => return "sound",
         "save" | "state" | "world" | "keeps_things" | "on_restore" => return "state",
-        "events" | "send" => return "event-flow",
+        "events" | "send" | "page" => return "event-flow",
         "tween" | "bone" => return "animation",
-        "screen" => return "3d",
+        "screen" | "AtOnce" => return "3d",
         "Parent" if first == "Parent.joint" => return "animation",
         "quat" | "place" | "Follow" => return "3d",
         "ground" => return "ground",
         "Shake" => return "drawing",
-        "Reach" | "Skin" => return "skeletons",
+        "Reach" | "Skin" | "Hand" => return "skeletons",
         "Tilemap" => return "tilemaps",
         "frame" if first == "frame.fps" || first == "frame.scale" || first == "frame.tier" => {
             return "render"
         }
         "mesh" => return "render",
         "placed" | "frame" => return "drawing",
-        "net" => return "input",
+        "net" | "For" | "MouseLook" => return "input",
         "ui" => return "ui",
         "nav" => return "navigation",
         "physics" => {
@@ -70,6 +71,7 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
         "Pose" | "Gait" | "Foot" | "Acts" | "Layer" | "Rig" | "Bone" | "Clip" | "Tween" | "Spin" => {
             return "animation"
         }
+        "Swing" => return "hair",
         "Text" | "Font" | "Wrap" | "Shadow" | "Outline" => return "text",
         "Corners" | "Border" | "Halo" | "Gradient" | "Backdrop" => return "looks",
         _ => (),
@@ -93,8 +95,12 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
             "meshes"
                 if text.starts_with("- **See-through")
                     || text.starts_with("- **Outlines")
+                    || text.starts_with("- **The lens")
                     || text.starts_with("- **Materials")
                     || text.starts_with("- **Masked leaves")
+                    || text.starts_with("- Two surfaces at one depth")
+                    || text.starts_with("- With `[render] msaa")
+                    || text.starts_with("- On Apple's cards a masked part")
                     || text.starts_with("  | `Mesh.blend`")
                     || text.starts_with("- **Meshes a script") =>
             {
@@ -103,6 +109,7 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
             "meshes"
                 if text.starts_with("- `Ground")
                     || text.starts_with("- `Scatter")
+                    || text.starts_with("- **Far pictures")
                     || text.starts_with("- `Grass")
                     || text.starts_with("- `Flowers")
                     || text.starts_with("- `Blades")
@@ -110,6 +117,7 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
             {
                 "ground"
             }
+            "meshes" if text.starts_with("- `Fur") || text.starts_with("- `Swing") => "hair",
             "meshes" => "3d",
             "text" => "ui",
             "tilemaps" => "tilemaps",

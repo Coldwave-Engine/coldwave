@@ -1,6 +1,7 @@
-//! The legs bent to where the step put the feet (`frost_core::feet`, the `Foot` things that
-//! name the posed thing): the last stage of a pose, after its clips, blends, layers and
-//! `Bone`s, the same for the picture, its shadows and every joint the world reads.
+//! The limbs bent to where the feet and hands go: the last stage of a pose, after its clips,
+//! blends, layers and `Bone`s, the same for the picture, its shadows and every joint the world
+//! reads. The legs go to where the step put the feet (`frost_core::feet`, the `Foot` things
+//! that name the posed thing), then the arms to what they hold (`Hand`, `bones_hands.rs`).
 //!
 //! First the body is lowered so every leg can reach its foot (by the most any of its feet's
 //! `drop` allows), at the joint above every leg. Then each leg in turn, the two joints
@@ -10,8 +11,14 @@
 //! ground's slope. A foot's `weight` mixes it with the clips' pose. Worked in 64 bits with
 //! `+ - * /`, square roots and `libm`'s `atan2` and `acos`: the same bits everywhere.
 
+use std::sync::Arc;
+
 use frost_assets::rig::{Local, Rig};
-use frost_core::{Entity, Value, World};
+use frost_core::reach::{two_bone, way};
+use frost_core::{Entity, Fitted, Value, World, Written};
+
+#[path = "bones_hands.rs"]
+mod hands;
 
 type V = [f64; 3];
 type Q = [f64; 4];
@@ -89,38 +96,56 @@ fn inverse(m: &[f64; 16]) -> [f64; 16] {
     frost_assets::rig::inverse(&narrow).map_or([0.0; 16], |m| wide(&m))
 }
 
-/// One leg: its foot, knee and hip nodes, where its foot is put (in the world), the
-/// ground's up there, its weight and how far it lets the body drop.
+/// A limb of two bones by its nodes: the joint it hangs from, its knee or elbow, its end.
+#[derive(Clone, Copy)]
+struct Limb {
+    top: usize,
+    middle: usize,
+    end: usize,
+}
+
+impl Limb {
+    /// The limb that ends in the joint `name`: the two above it bend.
+    fn of(rig: &Rig, name: &str) -> Option<Self> {
+        let end = super::node(rig, name).ok()?;
+        let middle = rig.nodes[end].parent?;
+        Some(Self { top: rig.nodes[middle].parent?, middle, end })
+    }
+}
+
+/// How [`bend`] bends one: the way its middle points, and the way when that is along the
+/// limb, how far it is turned about the line from its top to its end, in radians, and the
+/// turn of the end from how it was before (None: as the lower bone carries it).
+struct Bent {
+    side: V,
+    straight: V,
+    round: f64,
+    held: Option<Q>,
+}
+
+/// One leg: its limb, where its foot is put (in the world), the ground's up there, its
+/// weight and how far it lets the body drop.
 struct Leg {
-    foot: usize,
-    knee: usize,
-    hip: usize,
+    limb: Limb,
     to: V,
     up: V,
     weight: f64,
     drop: f64,
 }
 
-/// The legs of `owner` its `Foot`s say, each found once its step has put it.
-fn legs(rig: &Rig, world: &World, owner: &str) -> Vec<Leg> {
+/// The legs a thing's `feet` say, each found once its step has put it.
+fn legs(rig: &Rig, world: &World, feet: &[Entity]) -> Vec<Leg> {
     let Some(part) = frost_core::foot(world) else { return Vec::new() };
-    let mut found: Vec<Entity> = super::naming(world, part, "of", owner).collect();
-    found.sort_unstable_by_key(|e| e.index());
     let number = |e, field| match world.get(e, part, field) {
         Ok(Value::F32(n)) => f64::from(n),
         _ => 0.0,
     };
-    found
-        .into_iter()
+    feet.iter()
+        .copied()
         .filter(|&e| world.get(e, part, "seen") == Ok(Value::Bool(true)) && number(e, "weight") > 0.0)
         .filter_map(|e| {
-            let foot = super::node(rig, &super::text(world, e, frost_core::FOOT, "joint")).ok()?;
-            let knee = rig.nodes[foot].parent?;
-            let hip = rig.nodes[knee].parent?;
             Some(Leg {
-                foot,
-                knee,
-                hip,
+                limb: Limb::of(rig, &super::text(world, e, frost_core::FOOT, "joint"))?,
                 to: ["x", "y", "z"].map(|f| number(e, f)),
                 up: ["nx", "ny", "nz"].map(|f| number(e, f)),
                 weight: number(e, "weight").min(1.0),
@@ -160,20 +185,89 @@ fn above_all(rig: &Rig, nodes: &[usize]) -> Option<usize> {
     first.into_iter().find(|candidate| nodes.iter().all(|&n| chain(n).contains(candidate)))
 }
 
-/// Bends `entity`'s legs in `locals` to where its feet were put (see the top of the file).
+/// Where a node is in the model.
+fn stands(placed: &[[f32; 16]], node: usize) -> V {
+    at(&wide(&placed[node]))
+}
+
+/// Bends `limb` by two-bone reach so `tip` (its end, or what its end carries) lands on `to`.
+/// `placed` goes with `locals`.
+fn bend(
+    rig: &Rig,
+    locals: &mut [Local],
+    placed: &mut [[f32; 16]],
+    limb: Limb,
+    tip: usize,
+    to: V,
+    how: &Bent,
+) {
+    let (a, b, c) = (stands(placed, limb.top), stands(placed, limb.middle), stands(placed, tip));
+    let (upper, lower) = (long(sub(b, a)), long(sub(c, b)));
+    let Some(x) = unit(sub(to, a)) else { return };
+    let across = |way: V| unit(add(way, x, -dot(way, x)));
+    let mut y = across(how.side).or_else(|| across(how.straight)).unwrap_or([0.0, 1.0, 0.0]);
+    if how.round != 0.0 {
+        let [cosine, sine] = way(how.round);
+        y = add(y.map(|n| n * cosine), cross(x, y), sine);
+    }
+    let [top_turn, _] = two_bone(upper, lower, [long(sub(to, a)), 0.0], -1.0);
+    let [along, off] = way(top_turn);
+    let middle = add(add(a, x, upper * along), y, upper * off);
+    let first = from_to(sub(b, a), sub(middle, a));
+    turn(rig, locals, placed, limb.top, first);
+    rig.place_down(locals, limb.top, tip, placed);
+    let (b, c) = (stands(placed, limb.middle), stands(placed, tip));
+    let second = from_to(sub(c, b), sub(to, b));
+    turn(rig, locals, placed, limb.middle, second);
+    rig.place_down(locals, limb.middle, limb.end, placed);
+    if let Some(held) = how.held {
+        turn(rig, locals, placed, limb.end, mul(held, conj(mul(second, first))));
+    }
+    rig.place_again(locals, limb.top, placed);
+}
+
+/// Bends `entity`'s limbs in `locals` as far as `fitted` (see the top of the file); where one
+/// node is `asked` for, only if that moves it. What is `of` it says whose feet and hands.
 pub(super) fn fit(
     rig: &Rig,
     world: &World,
-    entity: Entity,
-    written: &[frost_core::Written],
-    locals: &mut [Local],
+    (entity, of): (Entity, &super::kept::Of),
+    written: &[Written],
+    (fitted, asked): (Fitted, Option<usize>),
+    locals: &mut Arc<Vec<Local>>,
 ) {
-    let Some(owner) = world.name_of(entity) else { return };
-    let legs = legs(rig, world, owner);
-    let Some(place) = (!legs.is_empty()).then(|| world.place_with(entity, written)).flatten() else { return };
-    let thing = wide(&frost_core::Mat4::of(&place).0);
-    let back = inverse(&thing);
+    if fitted == Fitted::Clips {
+        return;
+    }
+    let legs = legs(rig, world, &of.feet);
+    let mut hands = Vec::new();
+    if fitted == Fitted::Hands {
+        hands = hands::hands(rig, world, &of.hands);
+        // One hand may hold on to the other, so it is all of them or none.
+        if asked.is_some_and(|node| !hands.iter().any(|hand| hand.moves(rig, node))) {
+            hands.clear();
+        }
+    }
+    if legs.is_empty() && hands.is_empty() {
+        return;
+    }
+    let locals = Arc::make_mut(locals);
+    // What it hangs from is read as far as it is itself.
+    let above = |up: Entity, name: &str| {
+        world.skeleton_of(up).and_then(|rig| rig.joint_fitted(world, up, name, written, fitted)).ok()
+    };
+    let Some((place, _)) = world.place_under(entity, None, written, above) else { return };
     let mut placed = rig.place(locals);
+    if !legs.is_empty() {
+        walk(rig, &place, &legs, locals, &mut placed);
+    }
+    hands::hold(rig, world, (entity, &place), written, hands, locals, &mut placed);
+}
+
+/// The legs of the thing at `place`, its body lowered for them.
+fn walk(rig: &Rig, place: &frost_core::Place, legs: &[Leg], locals: &mut [Local], placed: &mut [[f32; 16]]) {
+    let thing = wide(&frost_core::Mat4::of(place).0);
+    let back = inverse(&thing);
     // The body lowered as far as the leg that cannot reach its foot needs, within what its
     // feet allow: a leg reaches as far as the clips stretch it, or 95% of its length.
     let drop = legs
@@ -181,20 +275,18 @@ pub(super) fn fit(
         .map(|leg| {
             // In the world, as the hip and where the foot goes are: a thing sized 2 has legs
             // twice as long.
-            let length = |a: usize, b: usize| {
-                long(sub(point(&thing, at(&wide(&placed[a]))), point(&thing, at(&wide(&placed[b])))))
-            };
-            let full = length(leg.hip, leg.knee) + length(leg.knee, leg.foot);
-            let reach = length(leg.hip, leg.foot).max(0.95 * full);
-            let hip = point(&thing, at(&wide(&placed[leg.hip])));
-            let clipped = point(&thing, at(&wide(&placed[leg.foot])));
+            let node = |node: usize| point(&thing, stands(placed, node));
+            let (hip, knee, clipped) = (node(leg.limb.top), node(leg.limb.middle), node(leg.limb.end));
+            let full = long(sub(hip, knee)) + long(sub(knee, clipped));
+            let reach = long(sub(hip, clipped)).max(0.95 * full);
             let to = add(clipped, sub(leg.to, clipped), leg.weight);
             let wide = (hip[0] - to[0]).hypot(hip[2] - to[2]).min(reach);
             (hip[1] - to[1]) - (reach * reach - wide * wide).sqrt()
         })
         .fold(0.0f64, f64::max);
     let most = legs.iter().map(|leg| leg.drop).fold(0.0f64, f64::max);
-    let hips: Vec<usize> = legs.iter().map(|leg| rig.nodes[leg.hip].parent.unwrap_or(leg.hip)).collect();
+    let hips: Vec<usize> =
+        legs.iter().map(|leg| rig.nodes[leg.limb.top].parent.unwrap_or(leg.limb.top)).collect();
     if let (true, Some(body)) = (drop > 0.0, above_all(rig, &hips)) {
         let down = turned(&back, [0.0, -drop.min(most), 0.0]);
         let above = rig.nodes[body].parent.map_or_else(|| wide(&IDENTITY), |up| wide(&placed[up]));
@@ -202,34 +294,22 @@ pub(super) fn fit(
         if let Local::Parts { t, .. } = &mut locals[body] {
             *t = std::array::from_fn(|c| (f64::from(t[c]) + own[c]) as f32);
         }
-        placed = rig.place(locals);
+        rig.place_again(locals, body, placed);
     }
     let up = unit(turned(&back, [0.0, 1.0, 0.0])).unwrap_or([0.0, 1.0, 0.0]);
-    for leg in &legs {
-        let node = |placed: &[[f32; 16]], at_node: usize| at(&wide(&placed[at_node]));
-        let (a, b, c) = (node(&placed, leg.hip), node(&placed, leg.knee), node(&placed, leg.foot));
+    for leg in legs {
+        let [a, b, c] = [leg.limb.top, leg.limb.middle, leg.limb.end].map(|node| stands(placed, node));
         let to = add(c, sub(point(&back, leg.to), c), leg.weight);
-        let (upper, lower) = (long(sub(b, a)), long(sub(c, b)));
-        let Some(x) = unit(sub(to, a)) else { continue };
-        // The plane the knee bends in now; straight, the model's front.
-        let bent = sub(b, a);
-        let y = unit(add(bent, x, -dot(bent, x)))
-            .or_else(|| unit(add([0.0, 0.0, 1.0], x, -x[2])))
-            .unwrap_or([0.0, 1.0, 0.0]);
-        let [hip_turn, _] = frost_core::reach::two_bone(upper, lower, [long(sub(to, a)), 0.0], -1.0);
-        let knee = add(add(a, x, upper * hip_turn.cos()), y, upper * hip_turn.sin());
-        let first = from_to(sub(b, a), sub(knee, a));
-        turn(rig, locals, &placed, leg.hip, first);
-        placed = rig.place(locals);
-        let (b, c) = (node(&placed, leg.knee), node(&placed, leg.foot));
-        let second = from_to(sub(c, b), sub(to, b));
-        turn(rig, locals, &placed, leg.knee, second);
-        placed = rig.place(locals);
-        // The foot as the clips held it, then laid to the ground's slope.
+        // The foot as the clips held it, laid to the ground's slope. The knee bends as it does
+        // now, a straight one to the model's front.
         let slope = unit(turned(&back, leg.up)).map_or([0.0, 0.0, 0.0, 1.0], |ground| from_to(up, ground));
-        let undo = mul(part(slope, leg.weight), conj(mul(second, first)));
-        turn(rig, locals, &placed, leg.foot, undo);
-        placed = rig.place(locals);
+        let how = Bent {
+            side: sub(b, a),
+            straight: [0.0, 0.0, 1.0],
+            round: 0.0,
+            held: Some(part(slope, leg.weight)),
+        };
+        bend(rig, locals, placed, leg.limb, leg.limb.end, to, &how);
     }
 }
 
@@ -238,6 +318,8 @@ mod tests {
     use super::*;
     use frost_assets::rig::Node;
     use frost_core::Schema;
+
+    use super::super::kept::Of;
 
     /// Hips a metre up, a thigh and a shin half a metre each, the knee a little forward.
     fn leg() -> Rig {
@@ -289,8 +371,8 @@ mod tests {
     fn fitted(to: [f32; 3], weight: f32) -> (V, f64) {
         let rig = leg();
         let (world, thing) = world(to, weight);
-        let mut locals: Vec<Local> = rig.nodes.iter().map(|n| n.rest).collect();
-        fit(&rig, &world, thing, &[], &mut locals);
+        let mut locals = Arc::new(rig.nodes.iter().map(|n| n.rest).collect());
+        fit(&rig, &world, (thing, &Of::the(&world, thing)), &[], (Fitted::Hands, None), &mut locals);
         let placed = rig.place(&locals);
         let place = world.place(thing).unwrap();
         let m = wide(&frost_core::Mat4::of(&place).0);
@@ -328,8 +410,8 @@ mod tests {
         for (field, value) in ["x", "y", "z"].into_iter().zip(stands) {
             world.set(joint, foot, field, Value::F32(value as f32)).unwrap();
         }
-        let mut locals = rest.clone();
-        fit(&rig, &world, thing, &[], &mut locals);
+        let mut locals = Arc::new(rest.clone());
+        fit(&rig, &world, (thing, &Of::the(&world, thing)), &[], (Fitted::Hands, None), &mut locals);
         assert_eq!(f64::from(rig.place(&locals)[0][13]), 1.0, "the hips stay");
     }
 
@@ -342,9 +424,9 @@ mod tests {
         assert!(long(sub(foot, half)) < 1e-4, "{foot:?} {half:?}");
         let rig = leg();
         let (world, thing) = world([3.2, 0.2, 0.0], 0.0);
-        let mut locals: Vec<Local> = rig.nodes.iter().map(|n| n.rest).collect();
-        fit(&rig, &world, thing, &[], &mut locals);
+        let mut locals = Arc::new(rig.nodes.iter().map(|n| n.rest).collect());
+        fit(&rig, &world, (thing, &Of::the(&world, thing)), &[], (Fitted::Hands, None), &mut locals);
         let rest: Vec<Local> = rig.nodes.iter().map(|n| n.rest).collect();
-        assert_eq!(locals, rest, "a weight of 0 is no fit at all");
+        assert_eq!(*locals, rest, "a weight of 0 is no fit at all");
     }
 }

@@ -1,16 +1,18 @@
 # input
 
-Use when binding keyboard, mouse, touch or gamepad controls, reading player actions or setting up multiplayer input.
+Use when binding keyboard, mouse, touch or gamepad, reading actions or for multiplayer.
 
 | In a script | Does |
 | --- | --- |
 | `input.get("action", player?)` | A player's value for an action this step: an axis -1 to 1, a button 0 or 1. Players count from 0; left out, 0. The order before, `input.get("action", player)`, works for one more release with a warning (W0314) |
 | `input.held("action", player?)` | Whether a player holds a button action (its value above one half); the player as for `input.get` |
 | `input.just_pressed("action", player?)`, `input.just_released("action", player?)` | True only on the step a button action goes down (or up): held now and not the step before. Recorded input, so a replay agrees; player defaults to 0 |
-| `input.capture(player, on?)` | Asks for a player's pointer to be captured (hidden and held, its motion read as `MouseDeltaX`/`MouseDeltaY`), or let go with `false`. The ask is world state, in the checksum; the device may refuse |
-| `input.captured(player)` | Whether the device holds the pointer captured, as asked and granted: recorded input. A web page grants it at once when asked just after a press (a START button), else at the next press on the canvas; Escape or a lost focus lets it go; a touch screen never grants it; network play reads false |
+| `input.capture(player, on?)` | Asks for a player's pointer to be captured (hidden and held, its motion read as `MouseDeltaX`/`MouseDeltaY`), or let go with `false`. The ask is world state, in the checksum; the device may refuse. Online each machine holds its own player's |
+| `input.captured(player)` | Whether the device holds the pointer captured, as asked and granted: recorded input. A web page grants it at once when asked just after a press (a START button), else at the next press on the canvas; Escape or a lost focus lets it go; a touch screen never grants it, and a pad needs none: turn a camera by the mouse's motion (which a finger's drag is too) and the stick whenever the game plays, and ask this only to pause. Online every machine reads the same of each player |
+| `input.person(player)` | Whether a person plays this player. Over a network it is false for a seat nobody has, or whose person went: play it with a bot of your own, which stops the step a person takes it. Alone it is true for player 0 and each player the project binds a key, a finger or the pointer to. Recorded input, the same on every machine |
 | `input.keys("action", player?)` | List of unique key/pad control names bound to the action for the last-used device; player defaults to 0. Before input, keyboard/pointer. Empty if unbound on that device; unknown actions are errors. Device changes are recorded and restored. Network play uses keyboard labels on all peers |
-| `net.host()`, `net.join(address)`, `net.cancel()`, `net.state()`, `net.player()` | A menu's requests to play over a network, done after the step, and where it stands. Refused once the game plays with others. See `[net]` in `frost reference project` |
+| `net.host()`, `net.join(address)`, `net.cancel()`, `net.state()`, `net.player()` | A menu's requests to play over a network, done after the step, and where it stands: in a room of the project's relay (`net.join("K7MX2Q")`, `net.state().room`; `net.join()` any with a seat, outside a browser only one at most four seconds old), or at a machine's IP:PORT. Refused once the game plays with others. See `[net]` in `frost reference project` |
+| `net.window()` | The project's `[net] window` (0 with no `[net]`): after this many steps nothing is taken back, so what must be said once on a screen waits for it: keep the step it happened at, act when `now - then == net.window()`. The same on every machine and in a replay; answers while the game plays with others too |
 
 ### Input
 
@@ -62,6 +64,36 @@ move_x = [{ negative = "A", positive = "D" }, "PadLeftX", { negative = "PadLeft"
 jump = ["Space", "PadA"]
 ```
 
+In a game for several players (`[input] players`, `[net]`) every machine plays the whole
+world, and shows the part that is for its own player. `For = { player = 1 }` on a thing
+shows it, and all that is under it, to player 1 alone, and `For = { except = 1 }` to everyone
+but player 1. So each player has a camera and a HUD of their own, no script asks whose
+machine it is on, and the checksums agree:
+
+```toml
+[eye-1]
+Transform = {}
+Camera = { fov = 60 }
+Follow = { of = "hero-1" }
+For = { player = 1 }
+
+[hud-1]                  # and every node whose `parent` is "hud-1"
+Transform = {}
+Screen = {}
+Node = { w = 100, h = 22 }
+Anchor = { x = 0, y = 1, dx = 10, dy = -10 }
+Rect = { color = 0x2f68ab, layer = 10 }
+For = { player = 1 }
+```
+
+A player looks through the camera `For` them, else through the first one that is for
+everyone. A name over a head (`Anchor.to`) is where one camera sees that head, so each player
+who reads it has a node of their own; one that several are shown is placed for player 0. A
+player's input uses the buttons `For` them, with a focus of their own (a `For` on the button itself tells a script whose
+the event's `entity` is); what several are shown answers player 0, as `ui.focused()` does. A
+program alone shows player 0, and `--player 1` on `frost dev`, `frost run --headless --shot`
+and `frost film` shows player 1.
+
 ```toml
 # Paths are relative to the folder the project file is in.
 scene = "demo.toml"            # required: the scene to load
@@ -96,8 +128,8 @@ id = "com.example.demo"
 # Optional: the actions that drive the game's menus and controls, each one of the
 # `actions` under `[input]`, and each optional. `x` and `y` are axes that move the
 # focus (and a slider), `accept` uses the node with the focus, `back` goes back out of
-# a menu, and `press` is the pointer's button; the pointer's place is player 0's
-# `[input] pointer`. The game may play with the same actions. `[ui.theme]` gives the colours (0xRRGGBB) a usable node takes: `normal`,
+# a menu, and `press` is the pointer's button; the pointer's place is
+# `[input] pointer`'s. Each player's drive the nodes `For` them, player 0's all others too. The game may play with the same actions. `[ui.theme]` gives the colours (0xRRGGBB) a usable node takes: `normal`,
 # `focus`, `pressed`, `off` and `locked`; one left out is not written. `start` names
 # the node a menu opens on, if it is shown then; left out, the highest. Only a game with this table, or with a `Node` in a scene, has the
 # interface's components. See Interface.
@@ -133,11 +165,11 @@ filter = "nearest"
 # How a phone holds the game: "landscape", "portrait" or "any" (whichever way it is
 # turned); left out, landscape when the written frame is wider than tall.
 orientation = "landscape"
-# What the frame does on a screen of another shape: "letterbox" (the desktop profile's) keeps the
-# frame's size and shape, with background bars beside it; "fill" takes the screen's shape
-# (on a phone its safe part), keeping the height and growing the width, or keeping the
-# width for a tall frame. `frame.size()` reports that frame; anchored UI follows its
-# edges and cameras see more.
+# What the frame does on a screen of another shape: "letterbox" (the desktop profile's)
+# keeps `size`, with background bars beside it; "fill" takes the screen's shape (a phone's
+# safe part), the height kept and the width grown, or a tall frame's width kept.
+# `frame.size()` reports that frame; anchored UI follows its edges and cameras see more. With a
+# `[net]` table it is `size` on every screen, and "fill" draws the world on round it.
 fit = "letterbox"
 # Where the frame stands on a phone: "inside" (the desktop's) keeps it inside the safe
 # area, clear of the notch, island and home bar, the background colour beside it; "under"
@@ -162,11 +194,16 @@ splash = true
 ```toml
 # Optional: how the game is played over a network by rollback (`frost reference input`;
 # the protocol's net.host, net.join and net.run). How many players it has is
-# [input] players, 2 to 8 for a network. Left out: as written here.
+# [input] players, 2 to 8 for a network, 16 through a relay. Left out: as written here.
 [net]
 delay = 2        # how many steps a player's input waits before its step, 0 to 8
 window = 8       # how many steps may be played on predicted input and so played again, 1 to 16
 sync_every = 30  # how many steps apart the peers compare the world's checksum, 1 to 600
+# Over the internet, and in a browser: the relay whose rooms `net.host()` makes and
+# `net.join()` finds (the relay's guide). Needs the project's `id`.
+# relay = "wss://relay.example.com"   # the relay's address; desktop programs reach it by UDP 7777
+# relay_key = "64 hex digits"         # its public key, which `frost relay --public-key` prints
+# late_ms = 100   # how long the relay waits for a player's input once the others' is there, before it counts as what they held last: 20 to 10000
 ```
 
 ```toml
@@ -195,7 +232,9 @@ sync_every = 30  # how many steps apart the peers compare the world's checksum, 
 # is a button (`key`) or an axis (1 while `positive` is down, -1 while `negative`
 # is), for `player` (left out: player 0). A list of them binds the action for several
 # players on the one keyboard, or gives one player several keys for it: any of them
-# presses a button, and an axis is the sum of its bindings, held to -1 to 1.
+# presses a button, and an axis is the sum of its bindings, held to -1 to 1. Over a network
+# a player with nothing bound to them (no key, pointer or finger) has player 0's bindings at
+# their own machine: bind for player 0 alone and everyone online plays with the same keys.
 #
 # An action bound to nothing here gets keys by its name: move_x/x/turn A,D, Left,Right,
 # PadLeftX; move_y/y/walk S,W, Down,Up, PadLeftY; jump Space, PadA; fire/shoot/attack J,
@@ -265,4 +304,19 @@ move_x = [
 [input.touch]
 jump = "left"
 ```
+
+| Component | Field | Type | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `For` | `player` | whole number | -1 | The one player it is shown to, from 0; -1: everyone |
+| `For` | `except` | whole number | -1 | With no `player`: the one player it is not shown to (the body their camera is in) |
+| `MouseLook` | `right` | text | `""` | The action that turns it right (E0617 if the game has none such) |
+| `MouseLook` | `up` | text | `""` | The one that turns it up |
+| `MouseLook` | `right_degrees` | number | 0.1 | Degrees for 1 of `right`; less than 0 turns left |
+| `MouseLook` | `up_degrees` | number | 0.1 | Degrees for 1 of `up`; less than 0 turns down |
+| `MouseLook` | `lowest` | number | -89 | The least pitch the script allows, degrees |
+| `MouseLook` | `highest` | number | 89 | The most |
+| `MouseLook` | `around` | text | `""` | The thing it goes round, by name; empty: turns on the spot |
+| `MouseLook` | `height` | number | 0 | Metres above that thing's place it goes round |
+| `MouseLook` | `walls` | whole number | 65535 | Collider layers it stays in front of as it goes round |
+| `MouseLook` | `on` | true or false | true | False while the script does not turn it by the look |
 

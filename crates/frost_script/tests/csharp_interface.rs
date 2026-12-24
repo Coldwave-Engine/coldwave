@@ -78,11 +78,12 @@ fn a_capture_asked_and_granted_is_the_same_in_both_languages() {
         "look.cs",
         r#"
 using Coldwave;
-[State] public struct Look { public double Held; }
+[State] public struct Look { public double Held, Person; }
 public static class Game {
     public static void Step(float dt, ref Look s) {
         Input.Capture(0, Input.Get("look") > 0.5f);
         s.Held = Input.Captured(0) ? 1 : 0;
+        s.Person = Input.Person(0) ? 1 : 0;
     }
 }"#,
     )
@@ -94,6 +95,7 @@ public static class Game {
 function step(dt)
     input.capture(0, input.get("look") > 0.5)
     state.Held = if input.captured(0) then 1 else 0
+    state.Person = if input.person(0) then 1 else 0
 end
 "#,
     )
@@ -106,6 +108,7 @@ end
     for (pressed, granted) in [(true, false), (true, true), (false, true), (false, false)] {
         frame.set(PlayerId(0), look, if pressed { 1.0 } else { 0.0 });
         frame.set_captured(PlayerId(0), granted);
+        frame.set_person(PlayerId(0), pressed != granted);
         cs.play(&mut one, &frame, &map, 1.0 / 60.0).unwrap();
         lua.step(&mut two, &frame, &map, 1.0 / 60.0).unwrap();
         assert_eq!(one.state("look.cs"), two.state("look.luau"));
@@ -172,7 +175,7 @@ end
     let number = |world: &World, key: &str| match world.state("shown.luau") {
         Some(frost_core::Data::Table(pairs)) => pairs
             .iter()
-            .find(|(name, _)| *name == frost_core::DataKey::Text(key.to_owned()))
+            .find(|(name, _)| *name == frost_core::DataKey::Text(key.into()))
             .map(|(_, value)| value.clone()),
         _ => None,
     };

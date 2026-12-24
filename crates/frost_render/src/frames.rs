@@ -205,6 +205,11 @@ impl Frames {
         Some((framed, pages.get(framed.page as usize)?.as_str()))
     }
 
+    /// Every frame of the atlas called `atlas`, as [`Renderer::set_frames`] was given them.
+    pub(crate) fn all_of(&self, atlas: &str) -> Option<HashMap<String, Framed>> {
+        self.of.get(atlas).map(|(frames, _)| frames.clone())
+    }
+
     /// What each sprite row of `world` shows from its frame, with the picture of its page
     /// among `named`.
     pub(crate) fn rows(
@@ -293,15 +298,16 @@ impl Renderer {
         self.named_images(world).find(|(_, name, _)| !self.named.contains_key(*name))
     }
 
-    /// Every picture a sprite, tilemap, light cookie, sky or emitter names, with the entity
-    /// and which it is.
+    /// Every picture a sprite, tilemap, light cookie, sky, emitter or fur names, with the
+    /// entity and which it is.
     fn named_images<'a>(&self, world: &'a World) -> impl Iterator<Item = (Entity, &'a str, &'static str)> {
         [(self.sprite, "image", "sprite"), (self.tilemap, "image", "tilemap")]
             .into_iter()
             .chain(self.solid.as_ref().map(|solid| (solid.light, "cookie", "light cookie")))
             .chain(self.solid.as_ref().map(|solid| (solid.sky, "picture", "sky")))
-            // An emitter's picture, found by name: animation declares it.
+            // An emitter's picture and a fur's, found by name: animation declares them.
             .chain(world.component(frost_core::EMITTER).map(|emitter| (emitter, "image", "emitter")))
+            .chain(world.component(frost_core::FUR).map(|fur| (fur, "comb", "fur")))
             .flat_map(move |(component, field, what)| {
                 let names = world.column_str(component, field).unwrap_or_default();
                 let named = world.entities(component).zip(names);
@@ -376,12 +382,12 @@ impl Renderer {
             .collect()
     }
 
-    /// The pictures a light's cookie or a sky of `world` names, which a mesh's light reads
-    /// from edge to edge and not as a quad's part: a load holds them as their pixels.
+    /// The pictures a light's cookie, a sky or a fur's `comb` of `world` names, which are
+    /// read from edge to edge and not as a quad's part: a load holds them as their pixels.
     pub fn whole_images<'a>(&self, world: &'a World) -> Vec<&'a str> {
         let mut found: Vec<&str> = Vec::new();
         for (_, name, what) in self.named_images(world) {
-            if matches!(what, "light cookie" | "sky") && !found.contains(&name) {
+            if matches!(what, "light cookie" | "sky" | "fur") && !found.contains(&name) {
                 found.push(name);
             }
         }
@@ -401,8 +407,13 @@ impl Renderer {
             world.row(entity, self.repeat)?;
             let picture = &self.pictures[*self.named.get(images[row].as_str())? as usize];
             let past = wraps_past((picture.width, picture.height), part.map(|column| column.at(row)));
-            (picture.cooked && past).then_some((entity, images[row].as_str()))
+            (picture.cooked.is_some() && past).then_some((entity, images[row].as_str()))
         })
+    }
+
+    /// The names of the pictures the one called `image` is: an atlas's pages, else itself.
+    pub fn pages_of(&self, image: &str) -> Vec<String> {
+        self.frames.of.get(image).map_or_else(|| vec![image.to_owned()], |(_, pages)| pages.clone())
     }
 
     /// The frames of the picture called `image`, by name, sorted: none when it has none.

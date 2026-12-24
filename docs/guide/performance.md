@@ -83,10 +83,11 @@ pushed to its limit.
 
 ## The films on the front page
 
-The front page shows four films, which the engine drew frame by frame, not in real time:
+The front page shows five films, which the engine drew frame by frame, not in real time:
 [the marsh before sunrise](showcase.md#the-marsh-before-sunrise), [three models made from
-text](showcase.md#made-from-text), [the bistro's street](showcase.md#large-scenes), and a cut
-from the showcase's four [earlier places](showcase.md#earlier-places). The samples made for
+text](showcase.md#made-from-text), [the drowned hall](showcase.md#the-drowned-hall), [the snow
+halt](showcase.md#the-snow-halt), and a cut from the showcase's four [earlier
+places](showcase.md#earlier-places). The samples made for
 this site are not measured here. Each has a recorded run and pictures that `frost test` holds:
 [the wood](../examples/farm-woods/game.toml), a valley from the air with 9,000 trees, a column
 of 300 soldiers and a herd of 60 horses, made by a script as the game loads;

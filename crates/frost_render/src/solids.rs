@@ -40,7 +40,7 @@ impl Renderer {
     /// the order they are drawn, or a pose's shapes kept as `name` ([`Self::set_shapes`]):
     /// what a tool reads a model's own corners from.
     pub fn model(&self, name: &str) -> Option<&crate::Parts> {
-        let found = self.meshes.iter().find(|(known, _)| known == name).map(|(_, parts)| parts);
+        let found = self.meshes.iter().find(|(known, _)| known == name).map(|(_, parts)| &**parts);
         found.or_else(|| self.posing.shapes(name).map(|(_, parts)| parts))
     }
 

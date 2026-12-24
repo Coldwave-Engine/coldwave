@@ -3,7 +3,7 @@
 use frost_core::{ComponentId, Entity, Value, World};
 
 use crate::error::UiError;
-use crate::focus::{self, id, Id, Kept};
+use crate::focus::{self, id, Id, Kept, Whose};
 use crate::layout::Placed;
 use crate::{called, number, text, whole, write, Ids, Theme, BACK, LOCKED, MOVED};
 
@@ -52,12 +52,9 @@ fn unmasked(
     true
 }
 
-/// Whether the pointer at `point` is on the node `entity`, as `drive`'s own `pointed`
-/// says it: only nodes drawn on the screen are, not one that says the pointer goes
-/// through it, and not where a mask it is under hides it. `parts` are the world's
-/// `Screen` and `Mask`, when it has them. For `Ui::under`, which a player never has:
-/// `drive` keeps its closure, so a player's code is the same bytes it was.
-#[cfg(feature = "asks")]
+/// Whether a node whose box holds `point` is under the pointer there: only nodes drawn on
+/// the screen are, not one that says the pointer goes through it, and not where a mask it
+/// is under hides it. `parts` are the world's `Screen` and `Mask`, when it has them.
 #[inline]
 pub(crate) fn pointed(
     ids: &Ids,
@@ -76,7 +73,7 @@ pub(crate) fn pointed(
 const FIRST: i32 = 24;
 const AGAIN: i32 = 7;
 
-/// What player 0 holds this step.
+/// What a player holds this step.
 #[derive(Clone, Copy)]
 pub(crate) struct Held {
     /// Left or right, down or up: each -1, 0 or 1.
@@ -148,8 +145,8 @@ pub(crate) fn flag(world: &World, entity: Entity, component: ComponentId, field:
     world.get(entity, component, field) == Ok(Value::Bool(true))
 }
 
-/// Gives the focus to the node that should have it, uses nodes as `held` says, and
-/// colours them. With no `held` nothing is used: the pass at the end of a step, which
+/// Gives a player's focus to the one of their nodes (`whose`) that should have it (`asked`
+/// when a script asked for one of them), uses those nodes as `held` says, and colours them. With no `held` nothing is used: the pass at the end of a step, which
 /// gives a menu a script has just shown its focus in that step. Events to send are
 /// pushed on `work.fired`. The answer is whether the pointer's press is the interface's
 /// this step: it began on a node, or under a modal one.
@@ -157,15 +154,15 @@ pub(crate) fn drive(
     ids: &Ids,
     world: &mut World,
     placed: &[Placed],
-    held: Option<&Held>,
+    (whose, held, asked): (Whose, Option<&Held>, Option<Id>),
     theme: &Theme,
     start: &str,
     work: &mut Work,
 ) -> bool {
     let Work { used, seen, fired } = work;
-    let modal = focus::modal(ids, world, placed);
+    let modal = focus::modal(ids, world, placed, whose);
     used.clear();
-    for (at, node) in placed.iter().enumerate().filter(|(_, node)| node.shown) {
+    for (at, node) in placed.iter().enumerate().filter(|(at, node)| whose.uses(*at) && node.shown) {
         let has = |component| world.has(node.entity, component);
         let kind = match (has(ids.button), has(ids.slider), has(ids.choice), has(ids.toggle)) {
             (true, ..) if flag(world, node.entity, ids.button, "off") => continue,
@@ -185,8 +182,7 @@ pub(crate) fn drive(
         let of = |field| flag(world, node.entity, ids.node, field);
         used.push(Widget { at, entity: node.entity, kind, focus: of("focus"), locked: of("locked") });
     }
-    let kept = Kept::read(world, seen);
-    let asked = focus::asked(world);
+    let kept = Kept::read(world, whose.player, seen);
     // With nothing to use and no press to follow there is nothing to keep.
     if used.is_empty() && kept.is_none() && !held.is_some_and(|held| held.press) {
         return false;
@@ -210,17 +206,11 @@ pub(crate) fn drive(
         pointer: Some(before.pointer),
     };
     let (live, held) = (held.is_some(), held.copied().unwrap_or(quiet));
-    // Only nodes drawn on the screen are under the pointer, not one that says the pointer
-    // goes through it, and not where a mask it is under hides it.
-    let (screen, mask) = (world.component("Screen"), world.component("Mask"));
-    let pointed = |world: &World, entity, pointer| {
-        screen.is_none_or(|screen| world.has(entity, screen))
-            && flag(world, entity, ids.node, "pointer")
-            && mask.is_none_or(|mask| unmasked(world, placed, (mask, screen), entity, pointer))
-    };
+    let parts = (world.component("Screen"), world.component("Mask"));
     let under = held.pointer.and_then(|pointer| {
-        used.iter()
-            .rposition(|widget| placed[widget.at].holds(pointer) && pointed(world, widget.entity, pointer))
+        used.iter().rposition(|widget| {
+            placed[widget.at].holds(pointer) && pointed(ids, world, placed, parts, widget.entity, pointer)
+        })
     });
     if live {
         // The focus was given since input was read: what is held now counts as held
@@ -242,9 +232,13 @@ pub(crate) fn drive(
         let input = Input { held, last, under, modal };
         let over = held.pointer.is_some_and(|pointer| {
             let boxed = |node: &Placed| node.shown && node.w > 0.0 && node.h > 0.0;
-            let on =
-                |node: &Placed| boxed(node) && node.holds(pointer) && pointed(world, node.entity, pointer);
-            modal.is_some() || placed.iter().any(on)
+            let on = |(at, node): (usize, &Placed)| {
+                whose.uses(at)
+                    && boxed(node)
+                    && node.holds(pointer)
+                    && pointed(ids, world, placed, parts, node.entity, pointer)
+            };
+            modal.is_some() || placed.iter().enumerate().any(on)
         });
         let pressed = held.press && !last.press;
         now.taken = held.press && (before.taken || (pressed && over));
@@ -286,7 +280,7 @@ pub(crate) fn drive(
     }
     now.focus = focus.map(|at| id(used[at].entity));
     if kept != Some(now) || changed {
-        now.keep(world, seen);
+        now.keep(world, whose.player, seen);
     }
     now.taken
 }

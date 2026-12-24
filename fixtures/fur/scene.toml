@@ -1,0 +1,42 @@
+[camera]
+Transform = { y = 0.22, z = 1.05, turn = { x = -5 } }
+Camera = { fov = 24, near = 0.03 }
+
+[sky]
+Sky = { model = "physical", picture = "art/sky.png", shadows = true, reach = 2 }
+
+[floor]
+Transform = { y = -0.05, sx = 60, sy = 0.1, sz = 60 }
+Mesh = { file = "box", tint = 0xb9b8b2, roughness = 0.95 }
+
+[dry]
+Transform = { x = -0.17, y = -0.004, turn = { y = -30 } }
+Mesh = { file = "art/kitten.shape.toml" }
+Pose = { clip = "stand" }
+Fur = { length = 0.017 }
+
+[dry_eye_l]
+Transform = { sx = 0.029, sy = 0.029, sz = 0.029 }
+Mesh = { file = "art/eye.shape.toml", cast = false }
+Parent = { of = "dry", joint = "eye_l" }
+
+[dry_eye_r]
+Transform = { sx = 0.029, sy = 0.029, sz = 0.029 }
+Mesh = { file = "art/eye.shape.toml", cast = false }
+Parent = { of = "dry", joint = "eye_r" }
+
+[wet]
+Transform = { x = 0.19, y = -0.004, turn = { y = -30 } }
+Mesh = { file = "art/kitten.shape.toml" }
+Pose = { clip = "stand" }
+Fur = { length = 0.017, wet = 1 }
+
+[wet_eye_l]
+Transform = { sx = 0.029, sy = 0.029, sz = 0.029 }
+Mesh = { file = "art/eye.shape.toml", cast = false }
+Parent = { of = "wet", joint = "eye_l" }
+
+[wet_eye_r]
+Transform = { sx = 0.029, sy = 0.029, sz = 0.029 }
+Mesh = { file = "art/eye.shape.toml", cast = false }
+Parent = { of = "wet", joint = "eye_r" }

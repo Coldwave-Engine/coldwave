@@ -1,0 +1,3 @@
+# The kitten has no clip of its own: it plays the dog's, fitted by the cook to its legs.
+clips = "dog.gltf"
+family = "quadruped"

@@ -49,7 +49,12 @@ pub(crate) trait Device {
     fn write_at(&mut self, buffer: u32, offset: u64, bytes: &[u8]);
     /// Applies scattered changed instances in one upload when compute is available.
     /// False leaves the caller's coalesced range writes in charge.
-    fn patch_instances(&mut self, _buffer: u32, _draws: &[crate::MeshDraw], _dirty: &[bool]) -> bool {
+    fn patch_instances(
+        &mut self,
+        _buffer: u32,
+        _draws: (&[crate::MeshDraw], &[u32]),
+        _dirty: &[bool],
+    ) -> bool {
         false
     }
     /// Lets go of a buffer.
@@ -112,15 +117,15 @@ pub(crate) trait Device {
     /// Writes whole rows of texels into the frame's picture `joints`, from row `first`.
     fn write_joints(&mut self, joints: u32, first: u32, bytes: &[u8]);
     /// Builds the shadow pass's pipeline for material `material` (0: none; [`GROUND`]: a
-    /// ground's tiles): its corners placed as the lit pipeline places them, into depth
-    /// alone. Made the first time a frame casts shadows.
+    /// ground's tiles): its corners placed as the lit pipeline of `mode` places them, into
+    /// depth alone. Made the first time a frame casts shadows.
     ///
     /// [`GROUND`]: crate::stage::GROUND
     fn shadow_pipeline(
         &mut self,
         materials: &[MaterialSpec],
         material: u32,
-        skin: bool,
+        mode: Mode,
     ) -> Result<u32, GfxError>;
     /// Binds three targets and a uniform buffer as group 0 of an effect (the third is what
     /// `taa` kept, the first again for any other); returns the bind group's number.

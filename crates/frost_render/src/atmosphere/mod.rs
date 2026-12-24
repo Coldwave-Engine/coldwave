@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod cache_tests;
 mod clouds;
+mod deck;
 mod invalidation;
 mod lighting;
 mod night;
@@ -13,7 +14,7 @@ mod tables;
 mod tests;
 mod uniforms;
 use frost_core::World;
-use frost_gfx::{SkyData, View3};
+use frost_gfx::{SkyData, View3, CASCADES};
 use params::Params;
 use std::sync::Arc;
 use tables::{Tables, R};
@@ -33,6 +34,15 @@ pub(crate) struct Cache {
     picture_size: u32,
 }
 impl Cache {
+    /// Takes the sky `before` had built, which goes on where this game's is the same one
+    /// ([`Renderer::physical_sky`] settles another at once).
+    pub(crate) fn take_over(&mut self, before: &mut Self) {
+        if self.data.is_none() && self.picture_size == before.picture_size {
+            (self.tables, self.built) = (before.tables.take(), before.built.take());
+            (self.data, self.arena) = (before.data.take(), std::mem::take(&mut before.arena));
+        }
+    }
+
     // Views can retain their uniform values after a frame. Rotate small metadata
     // slots as those views retire, without copying the shared atlas or allocating
     // a new Arc on every frame. Growth is confined to this explicit arena.
@@ -98,7 +108,7 @@ impl crate::Renderer {
     pub(crate) fn physical_sky(&mut self, world: &World, view: &mut View3) {
         let Some(solid) = self.solid.as_ref() else { return };
         let id = solid.sky;
-        let Some((row, _)) = world.entities(id).enumerate().min_by_key(|(_, e)| e.index()) else { return };
+        let Some(row) = solid.sky_row(&world.eyes(self.player)) else { return };
         let Some(p) = Params::read(world, id, row, view.eye) else { return };
         // The physical sky's whole cost a frame, its slices (`sky.slice`) within it: a line
         // of its own in `profile.summary`.
@@ -110,6 +120,8 @@ impl crate::Renderer {
         }
         view.sun = day.towards.map(|n| -n as f32);
         // A sky's light is read from a picture's pixels: one in blocks has none to read.
+        #[cfg(feature = "basis")]
+        self.out_of_blocks(&p.picture);
         let picture = self
             .named
             .get(&p.picture)
@@ -120,11 +132,13 @@ impl crate::Renderer {
         // takes this path, however far the background integrator is behind the sun.
         let jump = cache.key.as_ref().is_some_and(|(old, _, tick)| {
             let hours = (p.time - old.time).rem_euclid(24.0);
-            step < *tick || hours.min(24.0 - hours) > 0.5
+            step < *tick || hours.min(24.0 - hours) > 0.5 || (p.deck() - old.deck()).abs() > 0.25
         });
         let capture_changed =
             cache.settle && cache.built.as_ref().is_none_or(|old| !old.matches_capture(&p, view.eye, step));
-        let settle = capture_changed || jump || cache.data.is_none() || cache.built.is_none();
+        // The game before's, taken over for a sky that is not this one's.
+        let other = cache.key.is_none() && cache.built.as_ref().is_some_and(|old| old.changed(&p));
+        let settle = capture_changed || jump || other || cache.data.is_none() || cache.built.is_none();
         // A capture owns the exact result, even if a now-reverted live edit left a
         // replacement in flight. Never let that stale job overwrite the capture.
         if settle || cache.settle {
@@ -189,7 +203,12 @@ impl crate::Renderer {
         }
         let t = cache.tables.as_ref().expect("physical sky tables");
         let sun = t.sun([0.0, R + p.altitude / 1000.0, 0.0], day.towards);
-        view.sun_color = [0, 1, 2].map(|c| (sun[c] * p.tint[c]) as f32);
+        let open = 1.0 - p.closed();
+        view.sun_color = [0, 1, 2].map(|c| (sun[c] * p.tint[c] * open) as f32);
+        if open <= 0.0 {
+            // No sun, no shadow: its map is not drawn.
+            (view.shadow, view.cascades) = (None, [None; CASCADES]);
+        }
         view.atmosphere = cache.data.clone();
     }
 }

@@ -95,4 +95,4 @@ pub(crate) use shipped;
 
 #[cfg(test)]
 #[path = "shipped_tests.rs"]
-mod tests;
+pub(crate) mod tests;

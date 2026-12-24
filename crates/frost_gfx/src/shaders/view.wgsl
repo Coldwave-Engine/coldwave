@@ -41,7 +41,8 @@ struct View {
     spot_shadow: mat4x4<f32>,
     spot_shadowed: vec4<f32>,
     // `x`: how many lights cast shadows into the atlas (0: it is never read); `y`: how many
-    // rows of `frame_floats` the physical sky's atlas takes, above the joints.
+    // rows of `frame_floats` the physical sky's atlas takes, above the joints; `z`: 1
+    // when a lamp lights the fog (`fog_light.wgsl`).
     atlas: vec4<f32>,
     // Each light's shadow in the atlas: its first face plus one (0: none), how many faces
     // (6 for a point, 1 for a spot), how much of its shadow is drawn.
@@ -63,7 +64,7 @@ struct View {
     before: mat4x4<f32>,
     moved: vec4<f32>,
     // The wind (`frost_core::Wind`): its mean velocity over x and z, metres a second, and
-    // how gusty it is (`wind_at`).
+    // how gusty it is (`wind_at`); and how many lights there are past the strongest.
     wind: vec4<f32>,
     // `x`: the seconds of the step drawn (`clock()`); `y`: 1 for a view model's draws,
     // which read no ambient occlusion and no physical sky's air.

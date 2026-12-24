@@ -458,7 +458,7 @@ impl Heap {
             };
             let key = match key {
                 Key::Num(n) => DataKey::Number(n),
-                Key::Str(s) => DataKey::Text(self.str(s).to_owned()),
+                Key::Str(s) => DataKey::Text(self.str(s).into()),
             };
             entries.push((key, value));
         }

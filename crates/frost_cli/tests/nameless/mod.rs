@@ -14,17 +14,19 @@ const COMMON: [&str; 10] =
 /// Fails naming each file under `out` that holds one of those, and what it holds; prints why
 /// the user name was not looked for, when it was not.
 pub(crate) fn nameless(out: &Path) {
-    let home = PathBuf::from(std::env::var_os("HOME").expect("a home folder"));
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    let home = PathBuf::from(home.expect("a home folder"));
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
     let named =
         |variable: &str, or: &str| std::env::var_os(variable).map_or_else(|| home.join(or), PathBuf::from);
     let mut looked = vec![
-        ("the checkout", checkout.to_string_lossy().into_owned()),
+        // As the compiler is given it: Windows' `canonicalize` writes `\\?\` before it.
+        ("the checkout", checkout.to_string_lossy().trim_start_matches(r"\\?\").to_owned()),
         ("cargo's folder", named("CARGO_HOME", ".cargo").to_string_lossy().into_owned()),
         ("rustup's folder", named("RUSTUP_HOME", ".rustup").to_string_lossy().into_owned()),
         ("the home folder", home.to_string_lossy().into_owned()),
     ];
-    let user = std::env::var("USER").unwrap_or_default();
+    let user = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default();
     match user.len() < 5 || COMMON.contains(&user.to_lowercase().as_str()) {
         true => println!(
             "{}: the user name is not looked for: it is shorter than 5 letters or a common word",

@@ -74,7 +74,7 @@ are recorded, so a replay looks where the person looked:
 ```lua
 -- [input.keys] look_x = "MouseDeltaX"  look_y = "MouseDeltaY"  turn_x = "PadRightX"
 input.capture(0, state.playing)
-if input.captured(0) then
+if state.playing then
     state.yaw -= input.get("look_x") * 0.11 -- degrees a pixel
 end
 state.yaw -= input.get("turn_x") * 170 * dt -- the stick is a rate, degrees a second
@@ -83,7 +83,9 @@ state.yaw -= input.get("turn_x") * 170 * dt -- the stick is a rate, degrees a se
 A desktop holds the pointer at once, while the window has the focus. A browser holds it
 only in answer to a press: asked just after one (a START button), at once, else at the
 next click or key. Escape lets it go there, and `input.captured` reads false from the
-next step, which is how a game knows to pause. A touch screen never holds it.
+next step, which is how a game knows to pause. A touch screen never holds it, and a finger dragged there
+is the mouse's motion all the same: so turn the camera whenever the game plays, not only while
+the pointer is `captured`.
 `fixtures/orbit` turns a camera this way while the right button is held.
 
 ## Fingers

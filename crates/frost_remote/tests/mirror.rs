@@ -46,15 +46,20 @@ fn picture(mirror: bool) -> Option<(usize, Vec<u8>)> {
 
 /// [`picture`] with `baked` more of the project's `[render]` (baked light).
 fn picture_lit(mirror: bool, baked: &str) -> Option<(usize, Vec<u8>)> {
-    let mirrored = if mirror { "mirror = { y = 0, materials = [\"floor\"] }\n" } else { "" };
-    let more = format!("{mirrored}{baked}");
-    let project = format!("space = \"3d\"\nscene = \"s.toml\"\nmodels = [\"art/floor.gltf\"]\n\n[window]\nsize = [320, 180]\nbackground = 0x000000\n\n[render]\nmsaa = 1\n{more}");
     // The room: a box round the eye that glows 0.4 and reflects nothing, and the light that
     // is everywhere, 0.4, which the floor gives back by its colour.
     let scene = "[cam]\nTransform = { x = 0, y = 1.5, z = 6, turn = { x = -12 } }\nCamera = { fov = 50 }\n\n\
                  [floor]\nTransform = {}\nMesh = { file = \"art/floor.gltf\" }\n\n\
                  [room]\nTransform = { sx = 30, sy = 30, sz = 30 }\nMesh = { file = \"box\", tint = 0x000000 }\nEmission = { color = 0xffffff, strength = 0.4 }\n\n\
                  [air]\nLight = { kind = \"ambient\", color = 0xffffff, energy = 0.4 }\n";
+    picture_of(scene, mirror, baked)
+}
+
+/// The picture of `scene`, its material `floor` a mirror at y = 0 or not, with `more` of the
+/// project's `[render]`.
+fn picture_of(scene: &str, mirror: bool, more: &str) -> Option<(usize, Vec<u8>)> {
+    let mirrored = if mirror { "mirror = { y = 0, materials = [\"floor\"] }\n" } else { "" };
+    let project = format!("space = \"3d\"\nscene = \"s.toml\"\nmodels = [\"art/floor.gltf\"]\n\n[window]\nsize = [320, 180]\nbackground = 0x000000\n\n[render]\nmsaa = 1\n{mirrored}{more}");
     let mut files = vec![
         ("game.toml".to_owned(), project.into_bytes()),
         ("s.toml".to_owned(), scene.as_bytes().to_vec()),
@@ -122,4 +127,61 @@ fn under_baked_light_a_white_mirror_keeps_its_diffuse_once() {
         (with - without).abs() <= 1.0,
         "the floor's mean: {with:.1} with the mirror, {without:.1} without"
     );
+}
+
+/// A mirror shows the fog a lamp over it lights (`Light.fog`): before a wall it is in what the
+/// mirror's own pass drew, before nothing its reader adds it, and the two are one.
+#[test]
+fn a_mirror_shows_the_fog_a_lamp_lights_before_a_wall_and_before_nothing_alike() {
+    // The lamp is too far up to light the floor, which mirrors it near the picture's middle.
+    let scene = |fog: f32, wall: f32| {
+        format!(
+            "[cam]\nTransform = {{ y = 2, z = 6, turn = {{ x = -25 }} }}\nCamera = {{ fov = 50 }}\n\n\
+             [mist]\nFog = {{ color = 0x000000, density = 0.08 }}\n\n\
+             [lamp]\nTransform = {{ y = 3.1, z = -5 }}\nLight = {{ kind = \"point\", color = 0xffffff, energy = 12, range = 2.5, fog = {fog} }}\n\n\
+             [floor]\nTransform = {{}}\nMesh = {{ file = \"art/floor.gltf\" }}\n\n\
+             [wall]\nTransform = {{ z = {wall}, sx = 400, sy = 400, sz = 0.1 }}\nMesh = {{ file = \"box\", tint = 0x000000 }}\n"
+        )
+    };
+    // A wall past all the lamp reaches, and one behind the eye, which is none.
+    let Some((width, open)) = picture_of(&scene(1.0, 60.0), true, "") else { return };
+    let (_, walled) = picture_of(&scene(1.0, -40.0), true, "").unwrap();
+    let (_, dark) = picture_of(&scene(0.0, 60.0), true, "").unwrap();
+    let at = |pixels: &[u8], x: usize, y: usize| i32::from(pixels[(y * width + x) * 4]);
+    let glow = at(&open, 160, 90) - at(&dark, 160, 90);
+    assert!(glow > 10, "the mirror shows the lamp's glow: {glow}");
+    for y in (0..180).step_by(6) {
+        for x in (0..320).step_by(8) {
+            let (before_nothing, before_wall) = (at(&open, x, y), at(&walled, x, y));
+            assert!((before_nothing - before_wall).abs() <= 2, "({x}, {y}): {before_nothing}, {before_wall}");
+        }
+    }
+}
+
+/// A mirror that rests (`Pass.on`) mirrors nothing: its floor shows the sky's light there as
+/// one with nothing over it.
+#[test]
+fn a_mirror_at_rest_shows_nothing_of_what_is_over_it() {
+    let scene = |on: &str, block: f32| {
+        format!(
+            "[cam]\nTransform = {{ y = 2, z = 6, turn = {{ x = -20 }} }}\nCamera = {{ fov = 50 }}\n\n\
+             [air]\nLight = {{ kind = \"ambient\", color = 0xffffff, energy = 0.4 }}\n\n\
+             [floor]\nTransform = {{}}\nMesh = {{ file = \"art/floor.gltf\" }}\n\n\
+             [block]\nTransform = {{ y = {block}, z = -2, sx = 2, sy = 2, sz = 2 }}\nMesh = {{ file = \"box\" }}\nEmission = {{ color = 0xffffff, strength = 1 }}\n{on}"
+        )
+    };
+    let rest = "\n[rest]\nPass = { of = \"mirrored\", on = false }\n";
+    let Some((width, mirrored)) = picture_of(&scene("", 1.2), true, "") else { return };
+    let (_, resting) = picture_of(&scene(rest, 1.2), true, "").unwrap();
+    // The floor with nothing over it to mirror.
+    let (_, empty) = picture_of(&scene("", 900.0), true, "").unwrap();
+    let at = |pixels: &[u8], x: usize, y: usize| i32::from(pixels[(y * width + x) * 4]);
+    let shown = (0..180).map(|y| at(&mirrored, 160, y) - at(&resting, 160, y)).max().unwrap();
+    assert!(shown > 10, "the block is seen in the mirror and not in one at rest: {shown}");
+    // Below the block's foot, where the floor is.
+    for y in (120..180).step_by(4) {
+        for x in (0..320).step_by(16) {
+            assert_eq!(at(&resting, x, y), at(&empty, x, y), "({x}, {y})");
+        }
+    }
 }

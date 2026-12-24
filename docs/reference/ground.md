@@ -80,7 +80,7 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   that text file beside the scatter, a line a place in the thing's frame, numbers with
   spaces between: `x y z`, then its turn `x y z w` (none: upright), then its size, one
   number or along `x y z` (none: 1); `#` starts a comment. Such a kind has no `density` or
-  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`), any order of lines draws, and a
+  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`, `impostor`), any order of lines draws, and a
   scatter whose kinds all have `places` needs no `ground`. `material = "leaves"` draws a kind
   with that material of `[render.materials]`, as `Mesh.material` draws a thing, and
   `p = [a, b, c, d]` are its own four numbers (`thing`). Each kind is drawn out to `far = [start, end]`
@@ -88,11 +88,44 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   shadows unless `cast = false`; one instanced run a mesh, culled against the view on the
   device. A kind's model with levels beside it (`Pine.lod1.glb`, `Pine.lod2.glb`) is drawn
   at the level each place's size in the picture asks for, by `[lods] sizes` and `band` as a
-  thing with a `Mesh` is: two levels through the door within a band, nothing pops. Places
+  thing with a `Mesh` is: two levels through the door within a band, nothing pops.
+  A place too small in the picture for its model is its far picture (Far pictures, below);
+  `impostor = 0.03` says under what part of the picture's height for this kind, whatever its
+  model's triangles, and `impostor = 0` has none. A kind drawn so shrinks into the ground
+  over its `far` band and fades through no door; with no `far` it goes on to the horizon.
+  Places
   are gone through a `cell` at a time: a cell out of the picture, past its kind's `far` and
   in no shadow's view costs one test, so a land of 135,000 places costs what the picture
   holds (a flat mirror shows the places the picture or a shadow holds). `E0590`: a scatter
   the cook cannot place.
+
+- **Far pictures** need no art and no key: the cook draws a model from 64 sides into two
+  pictures (`NAME.vfar`), and where it is under 0.05 of the picture's height it is drawn as
+  one square with them, lit by the sun, the sky and the lamps as the model is, in its fog, in
+  the sun's shadows and its own shade; it casts from a flat card turned to the sun. A model
+  has them that has over 4,096 triangles and either a `Scatter` strews it or the scenes begin
+  with 8 things or more of it, or that has over 512 and, at its last level, a million in all
+  its places. `[lods] impostor = 0.05` sets the size for every model (0: none has any), a
+  scatter's kind its own, whatever its model's triangles. The model and its picture change
+  places within `[lods] band` of that size, pixel by strewn pixel, so nothing pops. Far places
+  of a scatter are drawn a block at a time and cost the processor nothing a place. A far one
+  does not sway and casts no shadow from a lamp. A thing is itself however far where its parts
+  are tinted apart, see-through or outlined. A model no pictures can be made of is `W0471` and
+  drawn as it is. A model's take 2.8 MB on the card, 0.5 to 0.7 MB in an export and a second
+  or two of cooking.
+
+- **Far pictures and materials.** A material's `fragment` and `light` run on the square with
+  what they read on the model: `world` (its surface, about), `origin`, `thing`, `p`, `clock()`,
+  `uv2.y`, the normals, and as `color` and `corner_color` the model's own colour there with its
+  pictures in it. What a square has not is the part's own pictures, `uv`, `uv2.x`, a colour's
+  alpha (the model's mean stands for it) and the slope of `world` (`dpdx`). A model drawn with
+  a material that reads one, or has a `vertex`, is drawn as itself however far, and so is one
+  that glows or is see-through in part or has bones: far pictures never change a game's
+  picture for the worse unasked. A scatter's kind that says `impostor` has them all the same
+  and `frost check` says what it loses (`W0466`). Its pictures are of the model as its file
+  paints it, and `base_picture` is white there: `textureSample(base_picture, paint_sampler,
+  uv) * corner_color` comes out right, and one that samples it elsewhere, or not on every
+  part, has the file's colours far off and its own near by.
 
 - `Grass = { layers = "0", density = 60, tall = 0.45, far = 40 }` beside a painted `Ground`
   grows blades on it near the eye, drawn and not things: none moves a checksum, none is a

@@ -456,6 +456,12 @@ impl Physics3d {
         self.sim.borrow_mut().set_model(name, points, triangles);
     }
 
+    /// Keeps the model `name` as `before` keeps it ([`Self::set_model`]), sharing it: false when
+    /// it has none, or measures in another unit.
+    pub fn take_model(&mut self, name: &str, before: &Self) -> bool {
+        self.sim.borrow_mut().take_model(name, &before.sim.borrow())
+    }
+
     /// Every collider where it is now, in the order of the entities' slots.
     pub fn shapes(&self) -> Vec<Shape3d> {
         self.sim.borrow().shapes()

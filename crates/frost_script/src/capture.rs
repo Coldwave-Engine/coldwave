@@ -1,7 +1,8 @@
 //! `input.capture(player, on)` and `input.captured(player)`: a game asks for a player's
 //! pointer to be captured (hidden and held, its motion read as `MouseDeltaX` and
 //! `MouseDeltaY`), which is world state; and reads whether the device holds it so, which
-//! is recorded input, since a person or a browser may refuse it.
+//! is recorded input, since a person or a browser may refuse it. And `input.person(player)`,
+//! recorded input too: whether a person plays that player.
 
 use crate::api::Context;
 use mlua::{Lua, Result, Table};
@@ -26,6 +27,15 @@ pub(crate) fn install(lua: &Lua, input: &Table, context: &Rc<RefCell<Context>>) 
             let ctx = ctx.borrow();
             let player = ctx.player(player)?;
             Ok(ctx.frame.captured(player))
+        })?,
+    )?;
+    let ctx = Rc::clone(context);
+    input.raw_set(
+        "person",
+        lua.create_function(move |_, player: f64| {
+            let ctx = ctx.borrow();
+            let player = ctx.player(player)?;
+            Ok(ctx.frame.person(player))
         })?,
     )?;
     Ok(())

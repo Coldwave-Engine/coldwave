@@ -1,6 +1,5 @@
-//! Reading JPEG pictures, for the cook alone: a tool decodes a JPEG once, when it imports
-//! the picture, and what a player loads is the cooked texture, so no player carries a
-//! JPEG reader (`frost_player` is built without the `cook` feature, which this is under).
+//! Reading JPEG pictures, in a tool and in a player whose game ships one (the `jpeg`
+//! feature): a JPEG travels as its own bytes, and both read it with this.
 //!
 //! The decoder is `zune-jpeg` (the numbers and the choice are in `DEPS.md`), built with
 //! none of its features: its processor-specific paths are then not compiled, the crate
@@ -16,7 +15,7 @@
 //! glTF says a reader must ignore it, and a sprite's file is read by the same rule.
 //!
 //! A file is never trusted: its size is read from its frame header and held to
-//! `LONGEST_SIDE` before anything is allocated (so the most a file can make the tool
+//! `LONGEST_SIDE` before anything is allocated (so the most a file can make the program
 //! hold is a picture of that size: 256 MB of pixels and, for a progressive one, twice
 //! that again while it is read); a file that does not go on to its end marker is refused
 //! as cut short (`ends`), where most readers show its last rows grey; and the decoder
@@ -40,9 +39,7 @@ const CURE: &str =
 
 /// Whether `file` starts as a JPEG file does: a picture's kind is told by its first
 /// bytes, never by its name.
-pub fn is(file: &[u8]) -> bool {
-    file.starts_with(&[0xff, 0xd8, 0xff])
-}
+pub use crate::image::is_jpeg as is;
 
 /// What a JPEG file's frame header says.
 struct Frame {
@@ -185,7 +182,8 @@ pub fn decode(file: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     };
     // The decoder has been given every cut and many damaged files of the tests and gave
     // an answer to each; should a file no test has met make it panic, that is an answer
-    // too, and not the end of the tool.
+    // too, and not the end of the program (but in a player built with panics aborting,
+    // whose every JPEG `frost export` decoded first).
     let decoded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decoder.decode()));
     let pixels = match decoded {
         Ok(pixels) => pixels.map_err(|error| damaged(error.to_string()))?,

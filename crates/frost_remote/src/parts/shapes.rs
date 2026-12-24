@@ -37,12 +37,14 @@ pub(crate) fn with_speck(world: &frost_core::World, names: &mut Vec<String>) {
 impl super::Painter {
     /// The models the game loaded: the engine's own speck square, that square painted
     /// with a speck's picture (`frost_render`'s `specks.rs`) and a ribbon's mesh are no file
-    /// of it, nor is a level of detail a model was cooked with (`levels.rs`).
+    /// of it, nor is a level of detail a model was cooked with (`levels.rs`) or the squares
+    /// its far pictures are drawn on (`frost_render`'s `far.rs`).
     pub(crate) fn game_models(&self) -> Vec<String> {
         let mut names = self.renderer.model_names();
         let within = super::levels::WITHIN;
         names.retain(|name| {
-            name != SPECK && !["speck ", "ribbon ", within].iter().any(|start| name.starts_with(start))
+            let made = ["speck ", "ribbon ", within].iter().any(|start| name.starts_with(start));
+            name != SPECK && !made && !name.contains("#far")
         });
         names
     }

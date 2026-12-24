@@ -1,7 +1,7 @@
 //! Temporal anti-aliasing (`[render] taa`): rails thinner than a pixel, passed by a camera
 //! moving less than a pixel a frame or carried by their material's `vertex`, flicker
-//! without it and hardly with it; a still view settles; and the first frame is the frame
-//! drawn.
+//! without it and hardly with it; a still view settles; the first frame is the frame
+//! drawn; and what it keeps is what `ssr` mirrors, behind a see-through thing too.
 use super::*;
 
 /// A rail `width` metres wide and as tall as the view, its middle at `x`, six metres ahead.
@@ -315,4 +315,94 @@ fn light_that_changed_and_a_thing_that_moved_on_leave_nothing_kept_in_a_still_vi
     let last = &steadied[99];
     assert!(apart(last, 61..67, 52..58) <= 3, "where the block was, {} levels", apart(last, 61..67, 52..58));
     assert!(apart(last, 20..40, 30..60) <= 3, "on the wall, {} levels", apart(last, 20..40, 30..60));
+}
+
+/// One block brighter than a half float holds, for one frame of a still view: the frames
+/// after it are the picture drawn without it. What it left in the kept picture was not a
+/// number, and in a browser it stayed there, spread to its neighbours each frame and by the
+/// first blur over the whole screen: black for as long as the game ran.
+#[test]
+fn a_frame_with_a_colour_that_is_not_a_number_leaves_nothing_behind() {
+    let Some(mut gfx) = gfx("a_frame_with_a_colour_that_is_not_a_number_leaves_nothing_behind") else {
+        return;
+    };
+    for bad in [1e30, f32::INFINITY, f32::NAN] {
+        gfx.use_graph(&super::tonemap::hdr(1.0).steadied(1.0)).unwrap();
+        let meshes = [gfx.mesh(&cube([160, 160, 160, 255]), &Paint::default()).unwrap()];
+        let target = gfx.target(128, 128).unwrap();
+        let mut wall = placed(0, 0.0, 0.0, -8.0);
+        (wall.rows[0][0], wall.rows[1][1]) = (60.0, 60.0);
+        let block = MeshDraw { emission: [bad, bad, bad, 0.0], ..placed(0, 0.0, 0.0, -7.0) };
+        let mut frames = Vec::new();
+        for frame in 0..60 {
+            let drawn = if frame == 20 { vec![wall, block] } else { vec![wall] };
+            let batch = Batch {
+                meshes: &drawn,
+                view: from(0.0),
+                ..Batch::new(Color::rgb(0x000000), Camera::pixels(128.0, 128.0), &[])
+            };
+            gfx.render(&target, &batch, &[], &meshes);
+            frames.push(pixels(&gfx.read(&target).unwrap()).to_vec());
+        }
+        let off = frames[19].iter().zip(&frames[59]).filter(|(a, b)| a[0].abs_diff(b[0]) > 3).count();
+        assert_eq!(off, 0, "{bad}: pixels that never came back");
+    }
+}
+
+/// A polished floor mirrors a block that shines as the screen shows it, whether or not a
+/// see-through sheet stands before the block: `taa` keeps the distance of a pixel the sheet
+/// covered as not a surface's, and `ssr`, which looks for the block by that distance, finds
+/// it. With -1 kept there it found nothing: the floor under a thing in mist, or behind a
+/// flame's glow, was black.
+#[test]
+fn a_floor_mirrors_what_stands_behind_a_see_through_thing() {
+    let Some(mut gfx) = gfx("a_floor_mirrors_what_stands_behind_a_see_through_thing") else {
+        return;
+    };
+    let polished = Paint { factors: [1.0, 0.0, 1.0, 0.0], ..Paint::default() };
+    let meshes = [
+        gfx.mesh(&cube([255, 255, 255, 255]), &polished).unwrap(),
+        gfx.mesh(&cube([255, 255, 255, 255]), &Paint::default()).unwrap(),
+    ];
+    let target = gfx.target(128, 128).unwrap();
+    let sized = |mesh: u32, size: [f32; 3], at: [f32; 3]| {
+        let mut draw = placed(mesh, at[0], at[1], at[2]);
+        for (axis, size) in size.into_iter().enumerate() {
+            draw.rows[axis][axis] = size;
+        }
+        draw
+    };
+    // The floor a metre under the eye, and on it a block a metre tall whose near face is 7.5
+    // metres ahead: rows 64 to 72 of the picture, its mirror image rows 73 to 80.
+    let floor = sized(0, [20.0, 1.0, 20.0], [0.0, -1.5, -6.0]);
+    let block = MeshDraw { emission: [1.0, 1.0, 1.0, 0.0], ..sized(1, [2.0, 1.0, 1.0], [0.0, -0.5, -8.0]) };
+    // Before the block's rows alone, five metres ahead, taking a twentieth of its light.
+    let sheet = MeshDraw {
+        color: Color { r: 0, g: 0, b: 0, a: 13 },
+        look: [-1.0, -1.0, MeshDraw::BLEND, 1.0],
+        ..sized(1, [2.5, 1.0, 0.01], [0.0, -0.2, -5.0])
+    };
+    let mut mirrored = |draws: &[MeshDraw]| -> [i32; 2] {
+        // Cut to: nothing of the last picture is left.
+        gfx.use_graph(&Graph::implicit_3d()).unwrap();
+        let mut graph = Graph::implicit_3d();
+        graph.raster.ssr = true;
+        gfx.use_graph(&graph.steadied(1.0)).unwrap();
+        for _ in 0..12 {
+            let batch = Batch {
+                meshes: draws,
+                view: View3 { ambient: [0.0; 3], ..from(0.0) },
+                ..Batch::new(Color::rgb(0x000000), Camera::pixels(128.0, 128.0), &[])
+            };
+            gfx.render(&target, &batch, &[], &meshes);
+        }
+        let rgba = gfx.read(&target).unwrap();
+        // Under the block, and beside it.
+        [64, 24].map(|x| i32::from(pixel(&rgba, 128, x, 76)[0]))
+    };
+    let [plain, beside] = mirrored(&[floor, block]);
+    assert!(plain > beside + 100, "the floor mirrors the block: {plain} against {beside} beside it");
+    let [behind, _] = mirrored(&[floor, block, sheet]);
+    // As the screen shows it, through the sheet: a little darker.
+    assert!((0..40).contains(&(plain - behind)), "behind the sheet {behind}, without it {plain}");
 }

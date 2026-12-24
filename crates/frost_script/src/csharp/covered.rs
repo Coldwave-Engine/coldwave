@@ -16,6 +16,8 @@
 //! only when the two lists agree in every instruction and every offset; any other is left
 //! exactly as wasm2c wrote it, every check in place.
 
+use super::machine::BEGUN;
+
 /// One load or store: its instruction (a vector's above 0xFD00), how far on from its
 /// address, and whether the module marks it as covered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,12 +201,14 @@ const CHECKED: &str =
     "_default32(wasm_rt_local_memory_base, wasm_rt_local_memory_size, instance->w2c_env_memory, ";
 /// And its own access with no check, as it is written here for a covered one.
 const UNCHECKED: &str = "_unchecked(wasm_rt_local_memory_base, instance->w2c_env_memory, ";
-/// The first line of every function of the module's own in wasm2c's C.
-const BEGUN: &str = "FUNC_PROLOGUE;";
 
 /// The access a line of C makes, if it makes one: where its name starts, the name, the
 /// address as written, and how far on from the address's local it is.
 fn written(line: &str) -> Option<(usize, &str, &str, u64)> {
+    // A line with room for one: most have none, and to look for it is what this costs.
+    if line.len() <= CHECKED.len() {
+        return None;
+    }
     let at = line.find(CHECKED)?;
     let start = line[..at].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(0, |c| c + 1);
     let rest = &line[at + CHECKED.len()..];
@@ -221,57 +225,49 @@ fn written(line: &str) -> Option<(usize, &str, &str, u64)> {
     Some((start, &line[start..at], address, offset))
 }
 
-/// wasm2c's C of `module` with the module's marks believed: a covered access is wasm2c's
-/// own unchecked one. With `held`, the oracle's C instead: every check stays, each
-/// function keeps how far a checked access of its own has reached, and a covered access
-/// that ends beyond that ends the process.
-pub(super) fn c(c: &str, module: &[u8], held: bool) -> String {
-    let Some(functions) = accesses(module) else { return c.to_owned() };
-    let lines: Vec<&str> = c.split_inclusive('\n').collect();
-    let begun: Vec<usize> = (0..lines.len()).filter(|at| lines[*at].trim() == BEGUN).collect();
-    if begun.len() != functions.len() {
+/// One function of wasm2c's C with the module's marks believed (`ours`, its [`accesses`]):
+/// a covered access is wasm2c's own unchecked one. With `held`, the oracle's C instead:
+/// every check stays, the function keeps how far a checked access of its own has reached,
+/// and a covered access that ends beyond that ends the process.
+pub(super) fn function(c: &str, ours: &[Access], held: bool) -> String {
+    if !ours.iter().any(|access| access.marked) {
         return c.to_owned();
     }
+    let lines: Vec<&str> = c.split_inclusive('\n').collect();
+    let theirs: Vec<_> =
+        lines.iter().enumerate().filter_map(|(at, line)| written(line).map(|found| (at, found))).collect();
+    let agree = theirs.len() == ours.len()
+        && theirs.iter().zip(ours).all(|((at, (_, name, _, offset)), access)| {
+            named(access.op).is_some_and(|(theirs, _)| theirs == *name)
+                && *offset == access.offset
+                && lines[*at].matches(CHECKED).count() == 1
+        });
+    let begun = lines.iter().position(|line| line.trim() == BEGUN.trim());
+    let Some(start) = begun.filter(|_| agree) else { return c.to_owned() };
     let mut out = String::with_capacity(c.len());
-    let mut from = 0;
-    for (which, start) in begun.iter().enumerate() {
-        let end = begun.get(which + 1).copied().unwrap_or(lines.len());
-        let theirs: Vec<_> =
-            (*start..end).filter_map(|at| written(lines[at]).map(|found| (at, found))).collect();
-        let ours = &functions[which];
-        let agree = theirs.len() == ours.len()
-            && theirs.iter().zip(ours).all(|((at, (_, name, _, offset)), access)| {
-                named(access.op).is_some_and(|(theirs, _)| theirs == *name)
-                    && *offset == access.offset
-                    && lines[*at].matches(CHECKED).count() == 1
-            });
-        if !agree || !ours.iter().any(|access| access.marked) {
-            continue;
-        }
-        out.extend(lines[from..=*start].iter().copied());
-        from = start + 1;
-        if held {
-            out += "  u64 frost_high = 0, frost_end = 0;\n";
-        }
-        for ((at, (name_at, name, address, _)), access) in theirs.iter().zip(ours) {
-            out.extend(lines[from..*at].iter().copied());
-            from = at + 1;
-            let line = lines[*at];
-            let bytes = named(access.op).map_or(0, |(_, bytes)| bytes);
-            match (held, access.marked) {
-                (false, false) => out += line,
-                (false, true) => {
-                    out += &line[..name_at + name.len()];
-                    out += UNCHECKED;
-                    out += &line[name_at + name.len() + CHECKED.len()..];
-                }
-                (true, false) => {
-                    out += &format!("  frost_end = {address} + {bytes}u;\n{line}");
-                    out += "  if (frost_end > frost_high) frost_high = frost_end;\n";
-                }
-                (true, true) => {
-                    out += &format!("  if ({address} + {bytes}u > frost_high) __builtin_trap();\n{line}");
-                }
+    out.extend(lines[..=start].iter().copied());
+    if held {
+        out += "  u64 frost_high = 0, frost_end = 0;\n";
+    }
+    let mut from = start + 1;
+    for ((at, (name_at, name, address, _)), access) in theirs.iter().zip(ours) {
+        out.extend(lines[from..*at].iter().copied());
+        from = at + 1;
+        let line = lines[*at];
+        let bytes = named(access.op).map_or(0, |(_, bytes)| bytes);
+        match (held, access.marked) {
+            (false, false) => out += line,
+            (false, true) => {
+                out += &line[..name_at + name.len()];
+                out += UNCHECKED;
+                out += &line[name_at + name.len() + CHECKED.len()..];
+            }
+            (true, false) => {
+                out += &format!("  frost_end = {address} + {bytes}u;\n{line}");
+                out += "  if (frost_end > frost_high) frost_high = frost_end;\n";
+            }
+            (true, true) => {
+                out += &format!("  if ({address} + {bytes}u > frost_high) __builtin_trap();\n{line}");
             }
         }
     }
@@ -282,6 +278,11 @@ pub(super) fn c(c: &str, module: &[u8], held: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The one function of `module` in `c`, with its marks believed.
+    fn c(c: &str, module: &[u8], held: bool) -> String {
+        function(c, &accesses(module).unwrap()[0], held)
+    }
 
     /// A module of one function with these instructions.
     fn module(code: &[u8]) -> Vec<u8> {
@@ -396,9 +397,12 @@ mod tests {
     ((set 2 (local i) (bin add i32 (local i) (i32 4))))
     (do 3 (vec store f32x4 (vec load f32x4 (at b X (local i))) (at b Vx (local i))))))";
         // Machine code's: one read of each column's last byte before the loop, and the
-        // vector's load and store marked; the rows are not compared with the counter.
+        // vector's load and store marked; the rows are not compared with the counter. The
+        // turn stands five times: for the turns left over, and four in the loop's body.
         let machine = written(source, true);
-        assert_eq!(machine, [(0x2D, 1, false), (0x2D, 1, false), (0xFD00, 0, true), (0xFD0B, 0, true)]);
+        let (ends, turns) = machine.split_at(2);
+        assert_eq!(ends, [(0x2D, 1, false), (0x2D, 1, false)]);
+        assert_eq!(turns, [(0xFD00, 0, true), (0xFD0B, 0, true)].repeat(5));
         // A page's: the loop as before, each access checked.
         let page = written(source, false);
         assert_eq!(page, [(0xFD00, 0, false), (0xFD0B, 0, false)]);

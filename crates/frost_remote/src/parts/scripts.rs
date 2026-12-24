@@ -9,6 +9,11 @@ use super::Physics;
 use super::Written;
 use crate::error::RemoteError;
 
+#[cfg(feature = "screens")]
+mod screens;
+#[cfg(feature = "screens")]
+use screens::Around;
+
 /// The game's scripts.
 pub(crate) struct Scripts {
     #[cfg(feature = "luau")]
@@ -41,149 +46,6 @@ pub(crate) struct Scripts {
     keys: Vec<frost_core::InputKey>,
     #[cfg(feature = "screens")]
     tuned: Vec<(String, f64)>,
-}
-
-/// What the screens ask of the engine besides the world, for one call.
-#[cfg(feature = "screens")]
-struct Around<'a> {
-    before: &'a InputFrame,
-    input: &'a InputFrame,
-    map: &'a InputMap,
-    size: (u32, u32),
-    asked: &'a mut Option<String>,
-    keys: &'a [frost_core::InputKey],
-    tuned: &'a [(String, f64)],
-}
-
-#[cfg(feature = "screens")]
-impl frost_ui::screens::Host for Around<'_> {
-    fn just_pressed(&self, action: &str) -> bool {
-        let Some(id) = self.map.action(action) else { return false };
-        let player = frost_core::PlayerId(0);
-        self.input.held(player, id) && !self.before.held(player, id)
-    }
-    fn action(&self, action: &str) -> f64 {
-        self.map.action(action).map_or(0.0, |id| f64::from(self.input.get(frost_core::PlayerId(0), id)))
-    }
-    fn keys(&self, action: &str) -> Vec<String> {
-        frost_core::input_keys(self.keys, self.input, frost_core::PlayerId(0), action)
-    }
-    /// As `input_keys` lists them (each once, in the order bound), compared in place.
-    fn keys_are(&self, action: &str, kept: &str) -> bool {
-        let player = frost_core::PlayerId(0);
-        let pad = self.input.uses_pad(player);
-        let kept = || kept.split('\n').filter(|key| !key.is_empty());
-        let mut n = 0;
-        for binding in self.keys.iter().filter(|b| b.player == player && b.action == action && b.pad == pad) {
-            if kept().take(n).any(|key| key == binding.key) {
-                continue;
-            }
-            if kept().nth(n) != Some(binding.key.as_str()) {
-                return false;
-            }
-            n += 1;
-        }
-        n == kept().count()
-    }
-    fn frame(&self) -> (f64, f64) {
-        (f64::from(self.size.0), f64::from(self.size.1))
-    }
-    fn tuning(&self, name: &str) -> Option<f64> {
-        self.tuned.iter().find(|(n, _)| n == name).map(|(_, v)| *v)
-    }
-    fn load(&mut self, scene: &str) {
-        *self.asked = Some(scene.to_owned());
-    }
-    /// A `Tween` entity, as a script's `tween` makes one (`frost_script/src/tween.rs`).
-    fn tween(&mut self, world: &mut World, tween: frost_ui::screens::Tween<'_>) -> Result<(), String> {
-        let frost_ui::screens::Tween { entity, component, field, to: value, seconds, ease } = tween;
-        use frost_core::Value;
-        const TWEEN: [&str; 10] =
-            ["slot", "generation", "component", "field", "from", "to", "seconds", "ease", "loop", "done"];
-        let kind = world.component("Tween").ok_or("this game was built without animation")?;
-        let held = world.component(component).ok_or_else(|| said(&["no component `", component, "`"]))?;
-        let now = match world.field(held, field).and_then(|known| world.value(entity, known)) {
-            Some(Value::F32(now)) => now,
-            Some(Value::I32(now)) => now as f32,
-            Some(Value::F64(now)) => now as f32,
-            Some(Value::U32(now)) => now as f32,
-            _ => return Err(said(&["`", component, ".", field, "` is not a number to tween"])),
-        };
-        let values = [
-            Value::I32(entity.index() as i32),
-            Value::I32(entity.generation() as i32),
-            Value::Str(component.to_owned()),
-            Value::Str(field.to_owned()),
-            Value::F32(now),
-            Value::F32(value as f32),
-            Value::F32(seconds as f32),
-            Value::Str(ease.to_owned()),
-            Value::Str(String::new()),
-            Value::Str(String::new()),
-        ];
-        let mut handles = [None; 10];
-        for (at, name) in TWEEN.into_iter().enumerate() {
-            handles[at] = Some(world.field(kind, name).ok_or("a Tween field")?);
-        }
-        let mut values = values.into_iter();
-        let fields =
-            handles.map(|handle| (handle.expect("found above"), values.next().unwrap_or(Value::Bool(false))));
-        let made = world.spawn();
-        let _ = world.insert_holding(made, kind, fields);
-        Ok(())
-    }
-}
-
-#[cfg(feature = "screens")]
-impl Scripts {
-    /// Runs the screens in the engine from the compiler's form, in place of their script.
-    pub(crate) fn run_screens(&mut self, form: &str, world: &mut World) -> Result<(), RemoteError> {
-        let map = InputMap::default();
-        let input = InputFrame::new(1, &map);
-        let mut around = Around {
-            before: &input,
-            input: &input,
-            map: &map,
-            size: self.size,
-            asked: &mut self.asked,
-            keys: &self.keys,
-            tuned: &self.tuned,
-        };
-        let screens = frost_ui::screens::Screens::new(form, crate::screens::SCRIPT, world, &mut around)
-            .map_err(Self::screens_failed)?;
-        #[cfg_attr(not(feature = "tsx"), allow(unused_mut))]
-        let mut screens = screens;
-        // `FROST_SCREENS_ALL=1` runs every component every step, none replayed: for
-        // measuring the evaluator, and for the test that replaying is the same as running.
-        // The tools' alone: a shipped player always replays.
-        #[cfg(feature = "tsx")]
-        screens.set_skip(std::env::var_os("FROST_SCREENS_ALL").is_none());
-        // `FROST_SCREENS_TRAIL=FILE` writes what the screens do, in order, step by step:
-        // for the test that running in part is running whole (`frost_cli`'s
-        // `tests/screens_engine.rs`). The tools' alone.
-        #[cfg(feature = "tsx")]
-        if std::env::var_os("FROST_SCREENS_TRAIL").is_some() {
-            screens.trail();
-        }
-        self.engine = Some(screens);
-        Ok(())
-    }
-
-    /// A screen that failed as it ran: said as a script's failure is, where the player has a
-    /// script machine, else as the screen's own (a player whose screens are its only logic).
-    fn screens_failed(said: String) -> RemoteError {
-        #[cfg(feature = "script")]
-        return RemoteError::Script(frost_script::ScriptError::Runtime {
-            script: crate::screens::SCRIPT.to_owned(),
-            message: said,
-            line: None,
-            entity: None,
-            fault: None,
-            library: None,
-        });
-        #[cfg(not(feature = "script"))]
-        RemoteError::Screen { path: crate::screens::FORM.into(), line: 1, column: 1, code: "E0493", said }
-    }
 }
 
 impl Scripts {
@@ -254,6 +116,16 @@ impl Scripts {
         self.csharp.set_tiers(tiers.clone());
         #[cfg(not(any(feature = "script", feature = "csharp")))]
         let _ = tiers;
+    }
+
+    /// Says whose camera a sound at a thing is heard from: that of the player the program shows.
+    pub(crate) fn set_ear(&mut self, player: frost_core::PlayerId) {
+        #[cfg(feature = "luau")]
+        self.host.set_ear(player);
+        #[cfg(feature = "csharp")]
+        self.csharp.set_ear(player);
+        #[cfg(not(any(feature = "luau", feature = "csharp")))]
+        let _ = player;
     }
 
     /// Says what the game asks of the display: what `frame.fps()`, `frame.scale()` and
@@ -344,13 +216,13 @@ impl Scripts {
     }
 
     /// The script host, for the debugger and for a pilot beside it (`playtest/play.rs`).
-    #[cfg(all(feature = "protocol", feature = "luau"))]
+    #[cfg(feature = "luau")]
     pub(crate) fn host(&self) -> &frost_script::ScriptHost {
         &self.host
     }
 
     /// The script host, for the debugger to change.
-    #[cfg(feature = "debug")]
+    #[cfg(feature = "luau")]
     pub(crate) fn host_mut(&mut self) -> &mut frost_script::ScriptHost {
         &mut self.host
     }
@@ -798,7 +670,7 @@ impl Scripts {
             };
             screens.on_scene(world, &mut around).map_err(Self::screens_failed)?;
             #[cfg(feature = "tsx")]
-            trail(screens);
+            screens::trail(screens);
         }
         let _ = (world, input, map, name);
         Ok(())
@@ -816,6 +688,16 @@ impl Scripts {
         }
         #[cfg(not(feature = "script"))]
         let _ = tuning;
+    }
+
+    /// Whether the steps from now on are played over before anything reads the world: what the
+    /// Luau scripts keep in `state` then stays with them ([`frost_script::ScriptHost::passing`]).
+    /// A script that reads the checksum has it worked out of the whole world at each step.
+    #[cfg(feature = "net")]
+    pub(crate) fn passing(&mut self, passing: bool) {
+        #[cfg(feature = "luau")]
+        self.host.passing(passing && !self.reads_checksum);
+        let _ = passing;
     }
 
     /// Tells the scripts the world was put back to another moment, in the scene `name`:
@@ -882,6 +764,15 @@ impl Scripts {
         asked
     }
 
+    /// Takes what the scripts said to the page since the last call. C# has no call for it.
+    #[cfg(feature = "page")]
+    pub(crate) fn take_page(&mut self) -> Vec<frost_core::PageSaid> {
+        #[cfg(feature = "luau")]
+        return self.host.take_page();
+        #[cfg(not(feature = "luau"))]
+        Vec::new()
+    }
+
     /// Whether `source`, the script `name`'s new code, is the first to name the checksum,
     /// which the game then works out at every step.
     pub(crate) fn first_to_read_checksum(&mut self, name: &str, source: &str) -> bool {
@@ -932,39 +823,11 @@ impl Scripts {
             };
             screens.step(world, &mut around).map_err(Self::screens_failed)?;
             #[cfg(feature = "tsx")]
-            trail(screens);
+            screens::trail(screens);
         }
         let _ = before;
         let _ = (world, input, map, seconds);
         Ok(())
-    }
-}
-
-/// A screen's error in words, where the tools have them: a shipped player says which
-/// screen stopped and leaves the why to `frost` (as `frost_ui::screens` does).
-#[cfg(feature = "screens")]
-fn said(parts: &[&str]) -> String {
-    #[cfg(feature = "tsx")]
-    return parts.concat();
-    #[cfg(not(feature = "tsx"))]
-    {
-        let _ = parts;
-        String::new()
-    }
-}
-
-/// The screens' trail since the last time, added to the file `FROST_SCREENS_TRAIL` names.
-#[cfg(feature = "tsx")]
-fn trail(screens: &mut frost_ui::screens::Screens) {
-    use std::io::Write as _;
-    let lines = screens.take_trail();
-    let Some(path) = std::env::var_os("FROST_SCREENS_TRAIL") else { return };
-    if lines.is_empty() {
-        return;
-    }
-    let file = std::fs::OpenOptions::new().create(true).append(true).open(path);
-    if let Ok(mut file) = file {
-        let _ = writeln!(file, "{}", lines.join("\n"));
     }
 }
 

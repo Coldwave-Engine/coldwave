@@ -27,7 +27,7 @@
 use crate::reflection::{
     level_side, Reflection, LEVEL_AT, REFLECTIONS, REFLECTION_LEVELS, REFLECTION_SIDE, REFLECTION_WIDE,
 };
-use crate::visibility::{self, Moments, SEEN, SEEN_SIDE};
+use crate::visibility::{self, Faces, SEEN, SEEN_SIDE};
 
 /// The most probes along any side: WebGL2 promises 3D textures of 256 a side, and a grid's
 /// five slabs stand along y, so y holds a fifth of that and less.
@@ -71,12 +71,13 @@ fn unhalf(h: u16) -> f32 {
 const MAGIC: &[u8; 4] = b"VBAK";
 /// The bytes' version: a bake without visibility is written as it always was.
 const VERSION: u32 = 6;
-/// A bake whose probes keep what they see (`visibility.rs`): each grid's moments after its probes.
-const SEEING: u32 = 7;
-/// Texels a side of a probe's moments in the texture: its map with a texel round it, each
-/// edge's the texel across the fold (`visibility::wrapped`), so the card's filter reads it
-/// as the processor's twin mixes four texels (`visibility::along`).
-const MOMENT_TILE: usize = SEEN_SIDE + 2;
+/// A bake whose probes keep what they see (`visibility.rs`): each grid's faces after its
+/// probes. 7 kept distances there, which nothing reads as faces.
+const SEEING: u32 = 8;
+/// Texels a side of a probe's faces in the texture: its map with a texel round it, each
+/// edge's the texel across the fold (`visibility::wrapped`), so the four texels round a way
+/// stand side by side (`visibility::past`).
+const FACE_TILE: usize = SEEN_SIDE + 2;
 
 /// The most denser boxes a bake may have inside its whole grid.
 pub const BAKED_BOXES: usize = 3;
@@ -113,7 +114,7 @@ pub struct Grid {
     pub probes: Vec<Probe>,
     /// What each probe sees (`[render.baked] visibility`, `visibility.rs`), in the same
     /// order; empty for a bake without it, whose surfaces mix the probes by nearness alone.
-    pub moments: Vec<Moments>,
+    pub faces: Vec<Faces>,
 }
 
 impl Grid {
@@ -123,7 +124,7 @@ impl Grid {
         !self.counts.contains(&0)
             && total == Some(self.probes.len())
             && self.spacing > 0.0
-            && (self.moments.is_empty() || self.moments.len() == self.probes.len())
+            && (self.faces.is_empty() || self.faces.len() == self.probes.len())
     }
 
     /// Where the grid is read for a surface at `world` facing `n`: a quarter spacing off it,
@@ -165,7 +166,7 @@ impl Grid {
             let i = cell[0] + self.counts[0] * (cell[1] + self.counts[1] * cell[2]);
             let near = [0, 1, 2].map(|k| if o[k] == 1 { f[k] } else { 1.0 - f[k] });
             let mut w = near[0] * near[1] * near[2];
-            if let Some(map) = self.moments.get(i as usize) {
+            if let Some(map) = self.faces.get(i as usize) {
                 let at = [0, 1, 2].map(|k| self.origin[k] + cell[k] as f32 * self.spacing);
                 w *= visibility::weight(map, at, world, n, read);
                 total += w;
@@ -175,7 +176,7 @@ impl Grid {
                 (0..4).for_each(|k| out[k] += own[k] * w);
             }
         }
-        if !self.moments.is_empty() {
+        if !self.faces.is_empty() {
             sh.iter_mut().flatten().for_each(|v| *v /= total);
         }
         sh
@@ -243,7 +244,7 @@ impl Baked {
             return None;
         }
         // Visibility is the whole bake's or none of it.
-        if grids.iter().any(|grid| grid.moments.is_empty() != grids[0].moments.is_empty()) {
+        if grids.iter().any(|grid| grid.faces.is_empty() != grids[0].faces.is_empty()) {
             return None;
         }
         if reflections.len() > REFLECTIONS || !reflections.iter().all(Reflection::sound) {
@@ -267,10 +268,10 @@ impl Baked {
                         ..probe
                     })
                     .collect(),
-                moments: grid
-                    .moments
+                faces: grid
+                    .faces
                     .into_iter()
-                    .map(|map| map.map(|m| m.map(|v| unhalf(half(v)))))
+                    .map(|map| map.map(|face| face.map(|v| unhalf(half(v)))))
                     .collect(),
                 ..grid
             })
@@ -366,27 +367,27 @@ impl Baked {
 
     /// Whether its probes keep what they see (`[render.baked] visibility`).
     pub fn seen(&self) -> bool {
-        !self.grids[0].moments.is_empty()
+        !self.grids[0].faces.is_empty()
     }
 
-    /// The depth the probes' moments start at in the texture, after the grids and the
+    /// The depth the probes' faces start at in the texture, after the grids and the
     /// reflection probes; and how many slices they fill at `width` and `height`: each
-    /// probe's tile of [`MOMENT_TILE`] texels a side, side by side along x, rows of them up
+    /// probe's tile of [`FACE_TILE`] texels a side, side by side along x, rows of them up
     /// a slice. None without visibility.
-    fn moment_slices(&self, width: u32, height: u32) -> Option<(u32, u32)> {
+    fn face_slices(&self, width: u32, height: u32) -> Option<(u32, u32)> {
         let deep: u32 = self.grids.iter().map(|grid| grid.counts[2]).sum();
         let start = deep + self.reflections.len() as u32;
-        let tile = MOMENT_TILE as u32;
+        let tile = FACE_TILE as u32;
         let rows = || (self.probes() as u32).div_ceil(width / tile);
         self.seen().then(|| (start, rows().div_ceil(height / tile)))
     }
 
-    /// Probe `p`'s tile in a texture `width` by `height` whose moments start at depth
-    /// `start`: its corner (`baked.wgsl`'s `baked_along`).
-    fn moment_at(p: usize, [width, height]: [usize; 2], start: usize) -> [usize; 3] {
-        let (across, up) = (width / MOMENT_TILE, height / MOMENT_TILE);
+    /// Probe `p`'s tile in a texture `width` by `height` whose faces start at depth
+    /// `start`: its corner (`baked.wgsl`'s `baked_past`).
+    fn face_at(p: usize, [width, height]: [usize; 2], start: usize) -> [usize; 3] {
+        let (across, up) = (width / FACE_TILE, height / FACE_TILE);
         let row = p / across;
-        [(p - row * across) * MOMENT_TILE, row % up * MOMENT_TILE, start + row / up]
+        [(p - row * across) * FACE_TILE, row % up * FACE_TILE, start + row / up]
     }
 
     /// The texture's width, height and depth in texels: the grids side by side along z, as
@@ -402,16 +403,16 @@ impl Baked {
         let deep: u32 = self.grids.iter().map(|grid| grid.counts[2]).sum();
         let (width, height) = (most(0).max(wide), (SLABS as u32 * most(1)).max(tall));
         let depth = deep + self.reflections.len() as u32;
-        // The moments after the rest, in a texture a tile wide and tall at least and as it
+        // The faces after the rest, in a texture a tile wide and tall at least and as it
         // is, or as wide as a texture may be where they would not fit its depth.
-        let tile = if self.seen() { MOMENT_TILE as u32 } else { 0 };
+        let tile = if self.seen() { FACE_TILE as u32 } else { 0 };
         let (width, height) = (width.max(tile), height.max(tile));
-        match self.moment_slices(width, height) {
+        match self.face_slices(width, height) {
             None => [width, height, depth],
             Some((start, slices)) if start + slices <= BAKED_SIDE[2] => [width, height, start + slices],
             Some(_) => {
                 let width = width.max(BAKED_SIDE[0]);
-                [width, height, depth + self.moment_slices(width, height).map_or(0, |(_, n)| n)]
+                [width, height, depth + self.face_slices(width, height).map_or(0, |(_, n)| n)]
             }
         }
     }
@@ -443,14 +444,14 @@ impl Baked {
                 }
             }
         }
-        if let Some((start, _)) = self.moment_slices(width as u32, height as u32) {
-            let maps = self.grids.iter().flat_map(|grid| grid.moments.iter());
+        if let Some((start, _)) = self.face_slices(width as u32, height as u32) {
+            let maps = self.grids.iter().flat_map(|grid| grid.faces.iter());
             for (p, map) in maps.enumerate() {
-                let [x, y, z] = Self::moment_at(p, [width, height], start as usize);
-                for i in 0..MOMENT_TILE * MOMENT_TILE {
-                    let (tx, ty) = (i % MOMENT_TILE, i / MOMENT_TILE);
-                    let [mean, square] = map[visibility::wrapped(tx as i32 - 1, ty as i32 - 1)];
-                    texels[x + tx + width * (y + ty + height * z)] = [mean, square, 0.0, 0.0].map(half);
+                let [x, y, z] = Self::face_at(p, [width, height], start as usize);
+                for i in 0..FACE_TILE * FACE_TILE {
+                    let (tx, ty) = (i % FACE_TILE, i / FACE_TILE);
+                    let face = map[visibility::wrapped(tx as i32 - 1, ty as i32 - 1)];
+                    texels[x + tx + width * (y + ty + height * z)] = face.map(half);
                 }
             }
         }
@@ -460,7 +461,7 @@ impl Baked {
     /// What the view's uniform block gives the shader, two vectors a grid (nothing for a
     /// grid there is not): its corner and spacing, then the depth it starts at and its counts.
     /// Then the layout: how far up the texture one slab is (a fifth with no reflection
-    /// probe), how many reflection probes there are and the depth the probes' moments start
+    /// probe), how many reflection probes there are and the depth the probes' faces start
     /// at (0 without visibility); and three vectors a probe: where it
     /// is and the depth of its slice, its box's low corner and how far in it fades, its
     /// high corner.
@@ -476,8 +477,8 @@ impl Baked {
         }
         let height = self.size()[1];
         let [width, _, _] = self.size();
-        let moments = self.moment_slices(width, height).map_or(0.0, |(start, _)| start as f32);
-        head[LAID] = [self.slab() as f32 / height as f32, self.reflections.len() as f32, moments, 0.0];
+        let faces = self.face_slices(width, height).map_or(0.0, |(start, _)| start as f32);
+        head[LAID] = [self.slab() as f32 / height as f32, self.reflections.len() as f32, faces, 0.0];
         for (r, reflection) in self.reflections.iter().enumerate() {
             let [x, y, z] = reflection.at;
             head[LAID + 1 + 3 * r] = [x, y, z, (deep as usize + r) as f32];
@@ -516,8 +517,8 @@ impl Baked {
     /// how many grids, then each grid's corner, spacing and counts and its probes, its five
     /// texels two half floats a 32-bit word and whether it is open (44 bytes a probe), all
     /// little-endian. With visibility the version is `SEEING`, and each grid's probes are
-    /// followed by their moments, a 32-bit word of two half floats a way (256 bytes a probe;
-    /// 800 in the texture, `MOMENT_TILE`).
+    /// followed by their faces, four half floats a way (512 bytes a probe; 800 in the
+    /// texture, `FACE_TILE`).
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(12 + self.grids.len() * 28 + self.probes() * 44);
         out.extend(MAGIC);
@@ -535,8 +536,9 @@ impl Baked {
                 }
                 out.extend(u32::from(probe.open).to_le_bytes());
             }
-            for m in grid.moments.iter().flatten() {
-                out.extend(two(m[0], m[1]).to_le_bytes());
+            for face in grid.faces.iter().flatten() {
+                out.extend(two(face[0], face[1]).to_le_bytes());
+                out.extend(two(face[2], face[3]).to_le_bytes());
             }
         }
         out.extend((self.reflections.len() as u32).to_le_bytes());
@@ -562,7 +564,10 @@ impl Baked {
         }
         let seeing = words[1] == SEEING;
         if words[1] != VERSION && !seeing {
-            return Err(format!("it is baked light of version {}; bake it again", words[1]));
+            return Err(format!(
+                "its file is version {} of baked light, which this engine does not read: run `frost export` again, which bakes it anew",
+                words[1]
+            ));
         }
         let short = || "its probes are cut short".to_owned();
         let two = |word: u32| [unhalf(word as u16), unhalf((word >> 16) as u16)];
@@ -594,13 +599,14 @@ impl Baked {
                     }
                 })
                 .collect();
-            let mut moments = Vec::new();
+            let mut faces = Vec::new();
             if seeing {
-                let body = words.get(at..at + total * SEEN).ok_or_else(short)?;
-                at += total * SEEN;
-                moments = body.as_chunks::<SEEN>().0.iter().map(|ways| ways.map(two)).collect();
+                let body = words.get(at..at + total * SEEN * 2).ok_or_else(short)?;
+                at += total * SEEN * 2;
+                let ways: Vec<[f32; 4]> = body.as_chunks::<2>().0.iter().map(|[a, b]| four(*a, *b)).collect();
+                faces = ways.as_chunks::<SEEN>().0.to_vec();
             }
-            grids.push(Grid { origin, spacing, counts, probes, moments });
+            grids.push(Grid { origin, spacing, counts, probes, faces });
         }
         let count = *words.get(at).ok_or_else(short)?;
         at += 1;
@@ -685,7 +691,7 @@ mod tests {
                 open: i != 5,
             })
             .collect();
-        Grid { origin, spacing, counts, probes, moments: Vec::new() }
+        Grid { origin, spacing, counts, probes, faces: Vec::new() }
     }
 
     #[test]
@@ -747,17 +753,18 @@ mod tests {
         assert_eq!(Baked::new(grids).unwrap().head()[LAID][0], 0.2);
     }
 
-    /// With visibility the bytes are the next version and bring the moments back; they stand
-    /// after the reflection probes' slices, 32 texels a probe, from the depth the head names,
-    /// and a probe put in place again leaves them be. A bake without is written as before.
+    /// With visibility the bytes are a version of their own and bring the faces back; they
+    /// stand after the reflection probes' slices, a tile a probe, from the depth the head
+    /// names, and a probe put in place again leaves them be. A bake without is written as
+    /// before, and one that kept distances in their place (7) is refused, with what to run.
     #[test]
-    fn moments_come_back_from_their_bytes_and_stand_after_the_reflection_probes() {
+    fn faces_come_back_from_their_bytes_and_stand_after_the_reflection_probes() {
         let plain = vec![grid([-1.0, 0.0, 2.0], 0.5, [3, 2, 2], 0.1), grid([0.0; 3], 0.25, [2, 3, 4], 0.5)];
         assert_eq!(Baked::new(plain.clone()).unwrap().to_bytes()[4..8], VERSION.to_le_bytes());
         let mut seeing = plain.clone();
         for grid in &mut seeing {
-            grid.moments = (0..grid.probes.len())
-                .map(|i| std::array::from_fn(|w| [0.5 + i as f32 + w as f32 / 64.0, 2.0]))
+            grid.faces = (0..grid.probes.len())
+                .map(|i| std::array::from_fn(|w| [0.5 + i as f32 + w as f32 / 64.0, 2.0, -1.0, 0.25]))
                 .collect();
         }
         let probes = vec![reflection([-4.0; 3], [4.0; 3])];
@@ -765,6 +772,9 @@ mod tests {
         let bytes = baked.to_bytes();
         assert_eq!(bytes[4..8], SEEING.to_le_bytes());
         assert_eq!(Baked::from_bytes(&bytes).unwrap(), baked);
+        let older = [&bytes[..4], &7u32.to_le_bytes(), &bytes[8..]].concat();
+        let refused = Baked::from_bytes(&older).unwrap_err();
+        assert!(refused.contains("version 7") && refused.contains("`frost export`"), "{refused}");
         // 36 probes in tiles of 10 by 10, twelve a row of 120 and six rows a slice 64 tall,
         // after the six slices of the grids and the one of the reflection probe: the second
         // grid's first probe, the thirteenth, starts the second row, its map's first texel a
@@ -772,15 +782,15 @@ mod tests {
         assert_eq!(baked.size(), [120, 64, 8]);
         assert_eq!(baked.head()[LAID][2], 7.0);
         let texels = baked.texels();
-        let second = baked.grids[1].moments[0];
+        let second = baked.grids[1].faces[0];
         let at = |x: usize, y: usize| texels[x + 120 * (10 + y + 64 * 7)];
-        assert_eq!(at(1, 1), [second[0][0], second[0][1], 0.0, 0.0].map(half));
-        assert_eq!(at(0, 1), [second[56][0], second[56][1], 0.0, 0.0].map(half));
+        assert_eq!(at(1, 1), second[0].map(half));
+        assert_eq!(at(0, 1), second[56].map(half));
         let mut again = baked.clone();
         again.set_probes(&[(1, 3, Probe { sh: [[0.7; 4]; 3], sky: [0.5; 8], open: true })]);
-        assert_eq!(again.grids[1].moments, baked.grids[1].moments);
+        assert_eq!(again.grids[1].faces, baked.grids[1].faces);
         // Visibility is every grid's or none.
-        seeing[1].moments.clear();
+        seeing[1].faces.clear();
         assert!(Baked::new(seeing).is_none());
     }
 
@@ -820,7 +830,7 @@ mod tests {
             sky: [seen, seen, seen, seen, seen, seen, 0.0, 0.0],
             open: true,
         };
-        Grid { origin, spacing, counts, probes: vec![probe; total], moments: Vec::new() }
+        Grid { origin, spacing, counts, probes: vec![probe; total], faces: Vec::new() }
     }
 
     #[test]

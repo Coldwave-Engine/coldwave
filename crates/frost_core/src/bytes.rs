@@ -382,9 +382,16 @@ impl Bytes for Event {
         self.entity.put(w);
         self.value.put(w);
         self.other.put(w);
+        self.page.put(w);
     }
     fn take(r: &mut Reader<'_>) -> Result<Self, BytesError> {
-        Ok(Event { id: EventId(r.take()?), entity: r.take()?, value: r.take()?, other: r.take()? })
+        Ok(Event {
+            id: EventId(r.take()?),
+            entity: r.take()?,
+            value: r.take()?,
+            other: r.take()?,
+            page: r.take()?,
+        })
     }
 }
 
@@ -397,7 +404,8 @@ impl Bytes for DataKey {
             }
             DataKey::Text(x) => {
                 1_u8.put(w);
-                x.put(w);
+                w.len_of(x.len());
+                w.raw(x.as_bytes());
             }
         }
     }
@@ -407,7 +415,7 @@ impl Bytes for DataKey {
                 x if x.is_nan() => return Err(BytesError("a key is not a number".to_owned())),
                 x => DataKey::Number(x),
             },
-            1 => DataKey::Text(r.take()?),
+            1 => DataKey::Text(r.take::<String>()?.into()),
             n => return Err(BytesError(format!("{n} is no kind of key"))),
         })
     }
@@ -452,7 +460,7 @@ impl Bytes for Data {
                 if !ordered {
                     return Err(BytesError("a table's keys are not each once, in order".to_owned()));
                 }
-                Data::Table(pairs)
+                Data::Table(pairs.into())
             }
             n => return Err(BytesError(format!("{n} is no kind of value"))),
         })
@@ -481,9 +489,9 @@ mod tests {
 
     #[test]
     fn values_come_back_to_the_bit_and_no_bytes_make_a_panic_or_a_huge_allocation() {
-        let state = Data::Table(vec![
+        let state = Data::table(vec![
             (DataKey::Number(1.0), Data::Number(f64::from_bits(0x7ff8_0000_0000_0001))),
-            (DataKey::Text("a".into()), Data::Table(vec![(DataKey::Text("b".into()), Data::Bool(true))])),
+            (DataKey::Text("a".into()), Data::table(vec![(DataKey::Text("b".into()), Data::Bool(true))])),
         ]);
         let mut w = Writer::new();
         w.put(&state);

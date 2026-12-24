@@ -4,7 +4,7 @@
 //! and read by the whole batch. A game where nothing is under a placed parent pays one
 //! look and keeps its columns.
 
-use frost_core::{ComponentId, Entity, Place, Rows, World, PARENT};
+use frost_core::{ComponentId, Entity, Eyes, Place, PlayerId, Rows, World, PARENT};
 use frost_gfx::split;
 
 /// One of `Transform.x` and `Transform.y` by row, as the batch reads it: the world's own
@@ -161,6 +161,13 @@ impl Cache {
     }
 }
 
+/// Where a thing of a 3D game is drawn, `places` being the composed ones: nowhere when
+/// `eyes` are not shown it (`For`), so nothing is drawn, lit or looked through there.
+pub(crate) fn shown(places: Option<&Placed>, eyes: &Eyes, entity: Entity) -> Option<Place> {
+    let placed = || places.and_then(|p| p.place(entity)).or_else(|| eyes.world().own_place(entity));
+    eyes.see(entity).then(placed).flatten()
+}
+
 /// Compose nearest parent first, exactly as World::place does. Associating the
 /// products through cached world transforms instead would change rounded bits.
 fn composed(world: &World, entity: Entity, own: &[Option<Place>]) -> Option<Place> {
@@ -186,7 +193,13 @@ fn composed(world: &World, entity: Entity, own: &[Option<Place>]) -> Option<Plac
 }
 
 impl crate::Renderer {
-    /// The middle of the frame `view`, and the world's camera: the point of the world
+    /// Shows the world as `player` sees it, in every picture and every question from now on:
+    /// through their camera, without the things that are `For` others. Player 0 until set.
+    pub fn show(&mut self, player: PlayerId) {
+        self.player = player;
+    }
+
+    /// The middle of the frame `view`, and the player's camera: the point of the world
     /// that is drawn there, and the zoom.
     pub(crate) fn eye(&self, world: &World, view: frost_gfx::Camera) -> ((f32, f32), (f32, f32), f32) {
         const DECLARED: &str = "Renderer::new declared this field with this type";
@@ -194,10 +207,10 @@ impl crate::Renderer {
         let (xs, ys) = (number(self.transform, "x"), number(self.transform, "y"));
         let middle = ((view.left + view.right) / 2.0, (view.bottom + view.top) / 2.0);
         let zooms = number(self.camera, "zoom");
-        let cameras = world.entities(self.camera).zip(zooms);
-        let seen =
-            cameras.filter_map(|(entity, zoom)| Some((entity, world.row(entity, self.transform)?, zoom)));
-        match seen.min_by_key(|(entity, _, _)| entity.index()) {
+        let camera = world.eyes(self.player).camera();
+        let row = |entity, component| world.row(entity, component);
+        let seen = |entity| Some((entity, row(entity, self.transform)?, zooms.at(row(entity, self.camera)?)));
+        match camera.and_then(seen) {
             // A camera under a placed parent looks from where the parents put it.
             Some((entity, at, zoom)) => {
                 let eye = match world.parent(entity) {
@@ -221,3 +234,7 @@ impl crate::Renderer {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "show_tests.rs"]
+mod show_tests;

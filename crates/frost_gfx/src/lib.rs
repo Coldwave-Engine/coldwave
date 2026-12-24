@@ -112,11 +112,14 @@ mod batch;
 pub mod bloom;
 #[cfg(not(feature = "wgpu"))]
 mod browser;
+#[cfg(feature = "wgpu")]
+mod checked;
 mod error;
 #[cfg(feature = "wgpu")]
 mod gfx;
 mod glass;
 pub mod graph;
+pub mod impostor;
 #[cfg(feature = "shared")]
 mod iosurface;
 pub mod lit;
@@ -125,6 +128,7 @@ mod mesh;
 #[cfg(feature = "mirror")]
 mod mirror;
 pub mod occlusion;
+mod own;
 mod paint;
 #[cfg(feature = "wgpu")]
 pub mod probe;
@@ -140,12 +144,17 @@ mod ssr;
 mod stage;
 pub mod steady;
 #[cfg(feature = "wgpu")]
+mod strict;
+#[cfg(feature = "wgpu")]
 mod surface;
 mod texels;
 mod tiles;
 mod triangle;
 mod view3;
+#[cfg(any(test, not(feature = "wgpu"), target_family = "wasm"))]
+mod whose;
 mod window;
+mod words;
 
 pub use batch::{
     Batch, Before, Camera, Color, Filter, LightShadow, MeshData, MeshDraw, PointLight, Quad, Shadow,
@@ -206,11 +215,15 @@ mod raster;
 mod scaled;
 pub use scaled::SCALE_LEAST;
 
-// The many-lights twin: only in a program that draws 3D.
+// The light lamps give the fog and the lights past the strongest: only in a program that draws 3D.
+mod focused;
+#[cfg(feature = "3d")]
+mod fog_cells;
+#[cfg(feature = "3d")]
+mod fog_light;
 #[cfg(feature = "3d")]
 mod grid;
-#[cfg(feature = "3d")]
-mod many;
+mod measured;
 mod outlines;
 mod over;
 mod painted;
@@ -236,7 +249,7 @@ pub use relight::Relit;
 #[cfg(feature = "baked")]
 mod visibility;
 #[cfg(feature = "baked")]
-pub use visibility::{Moments, SEEN, SEEN_FAR, SEEN_SIDE};
+pub use visibility::{Faces, SEEN_SIDE};
 mod sky_data;
 pub use sky_data::{sky_basis, sky_uv, SkyData, SKY_PICTURE_MOST, SKY_RECTS, SKY_SIZE};
 

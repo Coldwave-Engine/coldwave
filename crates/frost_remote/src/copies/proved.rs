@@ -11,37 +11,35 @@
 //! landing under it said a part it says (the third game, played alone).
 
 use std::collections::hash_map::DefaultHasher;
-use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::files::listed;
-use super::files::{hash, joins, Base};
+use super::files::{hash, joins, Base, Work};
 use crate::session::Session;
 
-/// The key of a test of the copy whose folder is `folder` and base `base`: what it says,
+/// The key of a test of the copy whose own files are `work` and base `base`: what it says,
 /// the landing the game is on, the parts landed under it, and its changed and taken-away
-/// files with the hashes of their bytes. Read from the copy's folder; nothing is written.
+/// files with the hashes of their bytes. Read from its files; nothing is written.
 pub(super) fn key(
     base: &Base,
-    folder: &Path,
+    work: &Work,
     says: &[String],
     landing: u64,
     landed: &[(String, u64, String)],
 ) -> u64 {
     let mut hasher = DefaultHasher::new();
     (says, landing, landed).hash(&mut hasher);
-    for path in listed(folder) {
-        let Ok(is) = fs::read(folder.join(&path)) else { continue };
+    for path in work.paths() {
+        let Some(is) = work.read(&path) else { continue };
         let hashed = hash(&is);
         if joins(&is) || base.file(&path).is_some_and(|(kept, _)| kept == hashed) {
             continue;
         }
         (&path, hashed).hash(&mut hasher);
     }
-    for path in base.paths().filter(|path| !folder.join(path).is_file()) {
+    for path in base.paths().filter(|path| work.read(path).is_none()) {
         ("gone", path).hash(&mut hasher);
     }
     hasher.finish()
@@ -79,7 +77,7 @@ pub(crate) fn proof_key(
 ) -> Option<u64> {
     let landing = super::landing(session);
     let copy = session.copies.named(name).ok()?;
-    Some(key(&copy.base, &copy.folder, says, landing, landed))
+    Some(key(&copy.base, &copy.work(), says, landing, landed))
 }
 
 /// Keeps a passing test of the copy `name` under `key`, for its landing to reuse.

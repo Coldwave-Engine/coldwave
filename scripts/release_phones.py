@@ -18,8 +18,8 @@ from pathlib import Path
 
 IOS_SIM, IOS, ANDROID = "aarch64-apple-ios-sim", "aarch64-apple-ios", "aarch64-linux-android"
 # A phone plays over the network (a desktop's player adds `net` only when a game asks) and
-# reads gamepads, so its player has both beside every part a desktop's has.
-PHONE = "wgpu,audio,net,pads"
+# reads gamepads, so its player has these beside every part a desktop's has.
+PHONE = "wgpu,audio,net,relayed,pads"
 
 
 def players(parts):

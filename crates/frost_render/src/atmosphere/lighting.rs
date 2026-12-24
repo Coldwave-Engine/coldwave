@@ -44,20 +44,23 @@ pub(super) fn derive(data: &mut SkyData) {
 pub(super) fn environment(data: &SkyData, d: [f32; 3]) -> [f32; 3] {
     data.sample([0, 64, 64, 64], frost_gfx::sky_uv(d))
 }
+/// How much of the day's last light, or its first, is about with the sun this high: whole
+/// just under the horizon, none 17 degrees down or 14 up.
+pub(super) fn dusk(sun: f32) -> f32 {
+    let smooth = |a: f32, b: f32| {
+        let t = ((sun - a) / (b - a)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    smooth(-0.30, -0.04) * (1.0 - smooth(0.0, 0.25))
+}
 pub(super) fn diffuse(data: &mut SkyData) {
     // Adapt diffuse illumination through civil twilight without flooding the visible
     // sky with a flat orange fill. Store the response in SH once: the shader and CPU
     // witness read the same coefficients, including during environment transitions.
-    // A painted sky retains its authored radiance and the constant-sky identity.
-    let smooth = |a: f32, b: f32| {
-        let t = ((data.sun[1] - a) / (b - a)).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
-    };
-    let response = if data.weather[0][3] > 0.5 {
-        1.0 + 2.0 * smooth(-0.30, -0.04) * (1.0 - smooth(0.0, 0.25))
-    } else {
-        1.0
-    };
+    // A painted sky retains its authored radiance and the constant-sky identity; a closed
+    // one is as bright as its light is, dusk's share in it already.
+    let response =
+        if data.weather[0][3] > 0.5 { 1.0 + 2.0 * dusk(data.sun[1]) * (1.0 - data.closed) } else { 1.0 };
 
     let mut sh = [[0.0f64; 3]; 9];
     for i in 0..2048 {

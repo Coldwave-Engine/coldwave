@@ -45,7 +45,8 @@ impl Session {
             Ok((real, KeptLoad { key, recalled: false }))
         };
         // A load that fails here is loaded again to say its error as every load says it.
-        let Ok(mut held) = Self::from_source_deferred(path, Source::disk(), None, &[], None, true) else {
+        let deferred = crate::game::Carried { deferred: true, ..Default::default() };
+        let Ok(mut held) = Self::from_source_with(path, Source::disk(), None, None, deferred) else {
             return miss(None);
         };
         // A game with no C# is loaded whole by that load already.
@@ -136,7 +137,8 @@ impl Session {
                 self.interfaced(),
                 self.scripted()
             ),
-            format!("sounds {:?} ogg {} basis {}", self.sounds(), self.ogg(), self.basis()),
+            format!("sounds {:?} ogg {}", self.sounds(), self.ogg()),
+            format!("basis {} jpeg {}", self.basis(), self.jpeg()),
             format!("netted {} keys {}", self.netted(), self.keys().len()),
         ]
     }

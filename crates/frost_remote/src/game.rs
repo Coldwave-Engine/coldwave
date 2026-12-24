@@ -22,11 +22,8 @@ pub(crate) use crate::source::Source;
 pub(crate) const STEP_HZ: u32 = 60;
 
 /// One recorded stretch of one player: the step it ends before, the actions held, and
-/// whether a pad was the last-used device and the pointer was captured.
-type RecordedStretch = (u64, Vec<(ActionId, f32)>, (bool, bool));
-
-/// A run of equal input, with the last-used device mask and the captured pointers' mask.
-pub(crate) type InputRun = (u64, Vec<f32>, u16, u16);
+/// whether a pad was the last-used device, the pointer was captured and a person played.
+type RecordedStretch = (u64, Vec<(ActionId, f32)>, (bool, bool, bool));
 
 /// A scene as it is loaded: the scenes it includes, in the order listed, then its own
 /// text, each with the file it came from.
@@ -65,6 +62,8 @@ pub(crate) struct Game {
     /// world, a fifth of a large 3D game's step).
     pub(crate) completed_checksum: Option<u64>,
     pub(crate) painter: Painter,
+    /// Whether nobody sees what the steps from now on leave ([`Game::passing`]).
+    pub(crate) passing: bool,
     /// Which things hang from joints, for the check of them each step.
     pub(crate) bones: crate::bones::Watch,
     pub(crate) animation: Animation,
@@ -163,6 +162,13 @@ pub(crate) struct Game {
     /// Where the game's menu hosts and joins when it names no address (`[net] address`).
     #[cfg_attr(not(feature = "net"), allow(dead_code))]
     pub(crate) net_address: Option<String>,
+    /// The relay its players meet at, its address and its public key: `[net] relay` and
+    /// `relay_key`.
+    #[cfg_attr(not(feature = "relayed"), allow(dead_code))]
+    pub(crate) net_relay: Option<(String, String)>,
+    /// The hash of the files an exported game was made from (`net/peer.rs`): `[net] files`.
+    #[cfg_attr(not(feature = "net"), allow(dead_code))]
+    pub(crate) made_from: Option<u64>,
     /// `[net] begin_with`.
     #[cfg_attr(not(feature = "net"), allow(dead_code))]
     pub(crate) net_begin_with: Option<u8>,
@@ -170,6 +176,9 @@ pub(crate) struct Game {
     /// few, since a test or a replay takes none (they are output, never the world).
     #[cfg_attr(not(feature = "net"), allow(dead_code))]
     pub(crate) net_asked: Vec<frost_core::NetRequest>,
+    /// What the scripts said to the page, until the program takes it (`page.rs`).
+    #[cfg(feature = "page")]
+    pub(crate) page_said: Vec<frost_core::PageSaid>,
     /// What the game is called, when its project says.
     pub(crate) title: Option<String>,
     /// The live input, held until changed.
@@ -190,7 +199,7 @@ pub(crate) struct Game {
     /// its input, so a snapshot that holds `played` puts it back too.
     pub(crate) before: InputFrame,
     /// Every step's input so far, as runs of equal steps: how many, and each player's actions, in order.
-    pub(crate) history: Vec<InputRun>,
+    pub(crate) history: crate::runs::Runs,
     /// Focus and visibility transitions, as live and recorded input.
     pub(crate) activity: crate::activity::Activity,
     /// The keys the project binds to actions.
@@ -307,11 +316,19 @@ pub(crate) struct Carried<'a> {
     /// The scene it starts in, in place of the project's `scene`: a game played with
     /// peers starts at `[net] start`.
     pub(crate) scene: Option<&'a str>,
+    /// The player it is shown to ([`crate::Session::show_player`]).
+    pub(crate) shown: frost_core::PlayerId,
     /// Tuning values set by a tool, in place of the project's from before the first
     /// script runs.
     pub(crate) tuned: &'a [(String, f64)],
     /// The frame's safe insets in place of those its recording says (`Session::set_safe`).
     pub(crate) safe: Option<[f32; 4]>,
+    /// The game it is loaded again in place of, where the files cannot have
+    /// changed since ([`crate::source::Source::unchanging`]): what it made of them is taken.
+    pub(crate) before: Option<&'a Game>,
+    /// The screen a player shows it on, where that is known already: a game that fills
+    /// takes its shape in place of the project's (`Session::filled`).
+    pub(crate) screen: Option<frost_platform::Screen>,
     /// The C# scripts held as text, nothing of .NET started: an export's first look at a
     /// game whose load may be kept (`session/recall.rs`). Read only by a program with C#.
     #[cfg_attr(not(feature = "dotnet"), allow(dead_code))]
@@ -319,18 +336,26 @@ pub(crate) struct Carried<'a> {
 }
 
 impl Game {
+    /// Has `draw` make a picture of the world: with the clips begun that a script changed
+    /// after they were posed ([`World::drawn_begun`]), and then as it was.
+    pub(crate) fn pictured<R>(&mut self, draw: impl FnOnce(&mut World, &mut Painter) -> R) -> R {
+        self.interface.in_place(&mut self.world);
+        self.world.drawn_begun(&self.animation.begun, |world| draw(world, &mut self.painter))
+    }
+
     /// Makes `stretches` the recording the game is stepped on, each player's one after
     /// another from step 0.
     pub(crate) fn record(&mut self, stretches: &[project::Stretch]) {
         let actions: Vec<_> = self.map.names().iter().filter_map(|name| self.map.action(name)).collect();
         self.recording = vec![Vec::new(); usize::from(self.players)];
         for stretch in stretches {
+            let alone = self.input.person(PlayerId(stretch.player));
             let track: &mut Vec<RecordedStretch> = &mut self.recording[usize::from(stretch.player)];
             let end = track.last().map_or(0, |(end, ..)| *end) + u64::from(stretch.steps);
             track.push((
                 end,
                 stretch.held.iter().map(|&(action, value)| (actions[action], value)).collect(),
-                (stretch.pad, stretch.captured),
+                (stretch.pad, stretch.captured, stretch.person.unwrap_or(alone)),
             ));
         }
     }
@@ -503,6 +528,13 @@ impl Game {
         self.painter.set_rate(display.fps);
     }
 
+    /// Shows the world to `player` from now on ([`crate::Session::show_player`]).
+    pub(crate) fn show_player(&mut self, player: frost_core::PlayerId) {
+        #[cfg(feature = "render")]
+        self.painter.renderer.show(player);
+        self.scripts.set_ear(player);
+    }
+
     /// Swaps in the code the recording reloads after `step` steps, before the next runs,
     /// as the run that made the recording did: written down again as this run's.
     fn reload_recorded(&mut self, step: u64) -> Result<(), RemoteError> {
@@ -602,6 +634,7 @@ impl Game {
                             walls.as_deref(),
                             Some(&self.painter.grounds),
                         );
+                        frost_core::hands(&mut self.world, self.time.step_seconds());
                         // What follows a thing moves once that thing has moved this step.
                         let frame = [f64::from(self.size.0), f64::from(self.size.1)];
                         frost_core::follow(
@@ -610,6 +643,12 @@ impl Game {
                             walls.as_deref(),
                             frame,
                         );
+                        // Drawing alone: what hangs from it all swings after it.
+                        #[cfg(feature = "render")]
+                        self.world.drawn_begun(&self.animation.begun, |world| {
+                            let now = (step + 1, self.time.step_seconds());
+                            self.painter.swing(world, now, walls.as_deref());
+                        });
                     }
                 }
                 Stage::Layout => {
@@ -628,8 +667,17 @@ impl Game {
                         }
                         self.load_scene(&name)?;
                     }
-                    self.bones.checked(&self.world, std::path::Path::new("the running game"))?;
-                    self.painter.check_images(&self.world, &self.images)?;
+                    // Only the newest step is seen, and checked for them all.
+                    if !self.passing {
+                        self.bones.checked(&self.world, std::path::Path::new("the running game"))?;
+                        crate::looked::checked(
+                            &self.world,
+                            &self.map,
+                            &self.sounds.names,
+                            std::path::Path::new("the running game"),
+                        )?;
+                        self.painter.check_images(&self.world, &self.images)?;
+                    }
                 }
             }
         }
@@ -638,7 +686,9 @@ impl Game {
         #[cfg(feature = "protocol")]
         {
             self.log.take(&self.world, self.time.steps());
-            self.log.went.took(self.time.steps(), self.interface.took());
+            for took in self.interface.took() {
+                self.log.went.took(self.time.steps(), took);
+            }
         }
         #[cfg(all(feature = "protocol", feature = "script"))]
         self.note_prints();
@@ -694,9 +744,8 @@ impl Game {
             }
         }
         match self.history.last_mut() {
-            Some((steps, values, pads, captured))
-                if *pads == self.played.pads()
-                    && *captured == self.played.captured_mask()
+            Some((steps, values, marks))
+                if *marks == self.played.marks()
                     && values
                         .iter()
                         .zip(self.played.values())
@@ -704,12 +753,7 @@ impl Game {
             {
                 *steps += 1;
             }
-            _ => self.history.push((
-                1,
-                self.played.values().to_vec(),
-                self.played.pads(),
-                self.played.captured_mask(),
-            )),
+            _ => self.history.push((1, self.played.values().to_vec(), self.played.marks())),
         }
         self.world.clear_events();
         if self.activity.step(step + 1, recorded, &mut self.world) {
@@ -718,12 +762,25 @@ impl Game {
         self.world.advance_change_tick();
     }
 
-    /// Takes in what the scripts asked of the network, keeping the last few.
+    /// Whether the steps from now on are played over before anything reads the world or draws
+    /// it, as a rollback's are: the scripts keep their `state` to themselves
+    /// (`Scripts::passing`). What the scene names is not looked for in those, nor in any
+    /// `before` the newest.
+    #[cfg(feature = "net")]
+    pub(crate) fn passing(&mut self, passing: bool, before: bool) {
+        self.passing = passing || before;
+        self.scripts.passing(passing);
+    }
+
+    /// Takes in what the scripts asked of the network, keeping the last few, and what they
+    /// said to the page.
     fn take_net(&mut self) {
         const KEPT: usize = 16;
         self.net_asked.extend(self.scripts.take_net());
         let over = self.net_asked.len().saturating_sub(KEPT);
         self.net_asked.drain(..over);
+        #[cfg(feature = "page")]
+        crate::page::hold(&mut self.page_said, self.scripts.take_page());
     }
 
     /// Starts the scene `name` now and has the scripts fill it (`on_scene`), as the end
@@ -742,10 +799,12 @@ impl Game {
         let asked = self.sounds.ask(self.scripts.take_sounds(), self.time.steps());
         filled.and(asked)?;
         self.bones.checked(&self.world, Path::new("the running game"))?;
+        crate::looked::checked(&self.world, &self.map, &self.sounds.names, Path::new("the running game"))?;
         self.physics.settle(&self.world)?;
         // What follows a thing is put behind it at once, against the walls just made, so
         // the scene's first picture is from there.
         let frame = [f64::from(self.size.0), f64::from(self.size.1)];
+        frost_core::hands(&mut self.world, 0.0);
         frost_core::follow(&mut self.world, 0.0, self.physics.queries().as_deref(), frame);
         self.interface.settle(&mut self.world, &mut self.painter)?;
         // The scene's own baked light, as the one the game starts in has (`[render.baked]`).
@@ -764,6 +823,7 @@ impl Game {
     #[cfg(feature = "protocol")]
     pub(crate) fn settle(&mut self) -> Result<(), RemoteError> {
         self.bones.checked(&self.world, Path::new("the running game"))?;
+        crate::looked::checked(&self.world, &self.map, &self.sounds.names, Path::new("the running game"))?;
         self.animation.check(&self.world)?;
         self.painter.check_images(&self.world, &self.images)?;
         self.physics.settle(&self.world)?;
@@ -833,11 +893,14 @@ pub(crate) fn recorded_into(recording: &[Vec<RecordedStretch>], step: u64, into:
     // Past the end of a player's recording that player's actions are at rest.
     into.rest();
     for (player, track) in recording.iter().enumerate() {
-        let (pad, captured) = track
-            .iter()
-            .find(|(end, ..)| step < *end)
-            .or_else(|| track.last())
-            .map_or((false, false), |(.., device)| *device);
+        let Some((pad, captured, person)) =
+            track.iter().find(|(end, ..)| step < *end).or_else(|| track.last()).map(|(.., device)| *device)
+        else {
+            into.set_pad(PlayerId(player as u8), false);
+            into.set_captured(PlayerId(player as u8), false);
+            continue;
+        };
+        into.set_person(PlayerId(player as u8), person);
         into.set_pad(PlayerId(player as u8), pad);
         into.set_captured(PlayerId(player as u8), captured);
         let held = track.iter().find(|(end, ..)| step < *end).map(|(_, held, _)| held);

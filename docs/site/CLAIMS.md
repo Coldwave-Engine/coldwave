@@ -1,8 +1,8 @@
 # The landing page's claims, and where each comes from
 
-Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.3 r649, 2026-12-22. Do not edit: change the page or its sources, and build.
+Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.4 r757, 2026-12-24. Do not edit: change the page or its sources, and build.
 
-- 211 text blocks. 50 state no fact (headings, labels, calls to act); the other 161 are claims: 159 sourced to a document and 12 with numbers measured into `docs/site/facts.json` (a block can be both).
+- 235 text blocks. 52 state no fact (headings, labels, calls to act); the other 183 are claims: 181 sourced to a document and 12 with numbers measured into `docs/site/facts.json` (a block can be both).
 
 | Claim | Source |
 | --- | --- |
@@ -27,12 +27,12 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Shapes, in the reference | docs/reference/shapes.md#a-model-as-text |
 | In a browser | none |
 | A whole game, in this page. | none |
-| Cinder, a whole platformer, exported for the web by the engine; its Play button says how much it downloads. In a browser it replays to th... | docs/guide/showcase.md#games-to-start-from docs/guide/status.md#where-your-game-runs docs/guide/concepts/runs.md#the-checksum |
-| CinderCarry the last ember through the ruins and light the beacon: a side-scroller with enemies, lives and music, and a template to start... | docs/guide/showcase.md#games-to-start-from fixtures/platformer/game.toml |
+| Cinder, a whole platformer, exported for the web by the engine; its Play button says how much it downloads. In a browser it replays to th... | docs/guide/start/templates.md#games-to-start-from docs/guide/status.md#where-your-game-runs docs/guide/concepts/runs.md#the-checksum |
+| CinderCarry the last ember through the ruins and light the beacon: a side-scroller with enemies, lives and music, and a template to start... | docs/guide/start/templates.md#games-to-start-from fixtures/platformer/game.toml |
 | What to take from it: the game you export is the game you tested. | docs/guide/status.md#where-your-game-runs |
 | Multiplayer comes from the same rule: players send only their input. Today that is for desktop games in Luau, on one network. Multiplayer | docs/guide/guides/networking.md |
 | {{facts:agents.one_prompt.median_s\|.0}} sfrom one prompt to a game exported for the desktop and the web: the median of {{facts:agents.on... | facts docs/agents/benchmark.md#results + facts |
-| {{facts:templates.pong.web.webgpu.gzip\|mb}}Pong, a whole game, downloaded by a browser with WebGPU, with gzip ({{facts:templates.pong.we... | facts docs/guide/showcase.md#games-to-start-from + facts |
+| {{facts:templates.pong.web.webgpu.gzip\|mb}}Pong, a whole game, downloaded by a browser with WebGPU, with gzip ({{facts:templates.pong.we... | facts docs/guide/start/templates.md#games-to-start-from + facts |
 | {{facts:perf.starts.platformer.cold_ms}} msfrom the command to the first frame of Cinder, a whole platformer, nothing cooked yet; timed w... | facts docs/guide/performance.md#start-to-the-first-frame + facts |
 | {{facts:perf.scenes.game.frame_ms\|ms}}a frame of a whole game, stepped, drawn and waited for, one after the other ({{facts:perf.scenes.g... | facts docs/guide/performance.md#the-numbers docs/guide/performance.md#the-stress-scenes + facts |
 | Test | none |
@@ -56,18 +56,19 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | An agent's change, from the request to the proof · For agents | docs/agents/recipes/prove-a-change.md |
 | Made with it | none |
 | How far its drawing goes. | none |
-| A street made for testing renderers, and places made for Coldwave. The engine drew every frame of them. | docs/guide/showcase.md#large-scenes docs/guide/performance.md#the-films-on-the-front-page |
-| The bistro's streetAfter sunset, lit by its lamps and by what the walls give back. "Amazon Lumberyard Bistro" by Amazon Lumberyard, NVIDI... | docs/guide/showcase.md#large-scenes docs/guide/credits.md#creative-commons-attribution-40 docs/guide/performance.md#the-films-on-the-front-page |
-| Four placesDrawn frame by frame by the engine, not in real time. Each film, whole | docs/guide/showcase.md#large-scenes docs/guide/credits.md#creative-commons-attribution-40 docs/guide/performance.md#the-films-on-the-front-page |
+| Places made for Coldwave: water, stone, snow and light. The engine drew every frame of them. | docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page |
+| The drowned hallWater that mirrors, moss, ivy and shafts of sun. Drawn frame by frame by the engine, not in real time. A script models th... | docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page |
+| The snow haltFalling snow, steam and lamplight. Drawn frame by frame by the engine, not in real time. On the showcase | docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page |
+| Four placesDrawn frame by frame by the engine, not in real time. Each film, whole | docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page |
 | Caravan: an open world in 3D, its gameplay in C#, held to its recorded run. | docs/guide/showcase.md#caravan |
 | Scrap Riot: a twin-stick game ported from Unity to Luau, held to its recorded run. | docs/guide/showcase.md#scrap-riot |
 | What to take from it: the renderer goes far past a small game. These are films, not real time; Cinder, above, runs live. | docs/guide/showcase.md#about-the-earlier-places |
-| The showcase · Watch the reel · All the numbers | none |
+| The showcase · All the numbers | none |
 | Also | none |
 | What else you get. | none |
 | Luau or C#Write your gameplay in either language. Gameplay in C# | README.md#what-it-is |
 | Changes while it runsSave a script and the running game takes the change, with the score kept. | docs/guide/start/first-game.md#3-change-it-while-it-runs |
-| {{facts:empty_game.web.webgpu.gzip\|mb}}the blank template, one square and a script, for the web with gzip, on WebGPU. | facts docs/guide/showcase.md#games-to-start-from + facts |
+| {{facts:empty_game.web.webgpu.gzip\|mb}}the blank template, one square and a script, for the web with gzip, on WebGPU. | facts docs/guide/start/templates.md#games-to-start-from + facts |
 | Light that movesBaked light that follows a moving lamp or an opening door, and reflections, where your game asks for them. Live light | docs/guide/guides/3d-rendering.md#live-light docs/guide/guides/3d-rendering.md#reflections-on-the-screen |
 | Land to crossA ground painted in up to 16 layers, 4 km a side at a metre a sample, with scatter, grass, wind and ground fog. Ground | docs/guide/guides/3d-rendering.md#ground |
 | Feet that standA walk holds the ground it crosses; in 2D there are skeletons, skins and a hand that reaches. Animation, in the reference | docs/reference/animation.md#animation |
@@ -78,7 +79,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | From nothing to a running game. | none |
 | About ten minutes. frost is the one program that makes, plays, tests and exports a game. | docs/guide/start/install.md docs/guide/start/first-game.md |
 | Get frostOne line, on macOS on Apple silicon; elsewhere, build it from source. Installcurl -fsSL https://coldwave.sh/install \| shfrost, ... | docs/guide/start/install.md |
-| Start from a finished gameA template that plays and passes its test.frost new mygame --template embersmade mygame from the template `embe... | docs/guide/showcase.md#games-to-start-from |
+| Start from a finished gameA template that plays and passes its test.frost new mygame --template embersmade mygame from the template `embe... | docs/guide/start/templates.md#games-to-start-from |
 | Play it, change itSave a change and the running game takes it. Your first gamefrost dev mygame/game.tomlthe game, in a windowCopy | docs/guide/start/first-game.md |
 | Test itIt plays its recording again and compares.frost test mygameok: {{facts:templates.embers.test.steps}} steps to run checksum {{facts... | measured: facts.json |
 | With a coding agent, paste Read https://coldwave.sh/llms.txt. | docs/guide/start/install.md#working-with-an-ai-agent |
@@ -117,8 +118,10 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Licence | none |
 | Credits | none |
 | For AI agents | none |
-| In this group: 1 film. | docs/guide/showcase.md#the-marsh-before-sunrise |
+| In this group: 3 films. | docs/guide/showcase.md#the-marsh-before-sunrise docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt |
 | Film · 0:14The marsh before sunriseA place out of doors: mist that lies in layers, still water and wet boards that mirror the lamps, and ... | docs/guide/showcase.md#the-marsh-before-sunrise |
+| Film · 0:16The drowned hallStill water that mirrors a fallen hall, sun in shafts through its windows, and a stag that walks out to a sea ... | docs/guide/showcase.md#the-drowned-hall |
+| Film · 0:16The snow haltDeep snow at blue hour, warm windows, and a train that comes out of the falling snow with its lamp lit.3D | docs/guide/showcase.md#the-snow-halt |
 | In this group: 1 film. | docs/guide/showcase.md#made-from-text |
 | Film · 0:30Made from textThree text files. The engine makes game models of them: a lantern, a fox and a carrier, the last two with bones.... | docs/guide/showcase.md#made-from-text |
 | In this group: 4 films. | docs/guide/showcase.md#earlier-places |
@@ -126,29 +129,27 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Film · 0:40Last rain at OtherynA dark city at the end of the day, with another city hanging from a flying creature above it. One unbroken... | docs/guide/showcase.md#earlier-places |
 | Film · 0:24Vaura CutA small light on the floor of a black crater. The view falls towards it from far above until the sun clears the rim a... | docs/guide/showcase.md#earlier-places |
 | Film · 0:15SennarowA city of lanterns built into giant trees at night, its walks and bridges strung round a waterfall.Built for this film... | docs/guide/showcase.md#earlier-places |
-| In this group: 4 films. | docs/guide/showcase.md#large-scenes docs/guide/showcase.md#depot-nine |
+| In this group: 3 films. | docs/guide/showcase.md#large-scenes |
 | Film · 0:14The bistro's streetAbout two and a half million triangles: one glide down a Paris street after sunset, its sixty lamps lit and... | docs/guide/showcase.md#large-scenes |
 | Film · 0:37The bistro, insideA test scene far larger than a small game: through the door of a Paris bistro and over its tables, lit by it... | docs/guide/showcase.md#large-scenes |
 | Film · 0:40Zero-DayAbout six million triangles lit only by glowing panels, the light baked once before play, over a floor that mirrors th... | docs/guide/showcase.md#large-scenes |
-| Film · 0:25Depot NineGame menus written as interface components and drawn by the engine: a title screen, a logbook, a sledge manifest, a ... | docs/guide/showcase.md#depot-nine |
-| In this group: 1 plays live in this page, 1 film, 1 picture. | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 docs/guide/showcase.md#games-to-start-from docs/site/MEDIA.md#the-front-pages-change-22-december-2026 |
+| In this group: 1 plays live in this page, 1 film, 1 picture. | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 docs/guide/start/templates.md#games-to-start-from docs/site/MEDIA.md#the-front-pages-change-22-december-2026 |
 | $ frost test mygame mygame/game.toml: FAILED: at step 2881 e3.21.Transform.x is 232.0 and was 233.0 (57 more values differ there); last w... | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 |
-| Play in your browser · {{play:platformer.gpu}} CinderCarry the last ember through the ruins and light the beacon: a side-scroller with en... | docs/guide/showcase.md#games-to-start-from |
+| Play in your browser · {{play:platformer.gpu}} CinderCarry the last ember through the ruins and light the beacon: a side-scroller with en... | docs/guide/start/templates.md#games-to-start-from |
 | As recordedWith the new linePlay both · 0:06Cinder, after one lineA coding agent adds one line to the game's script, and the recorded run... | docs/site/MEDIA.md#the-front-pages-change-22-december-2026 |
 | Nothing here matches all of that. Clear the filters | none |
 | In this group: 2 films. | docs/guide/showcase.md#scrap-riot |
 | Film · 0:23Scrap RiotA whole game first made in Unity and ported, its gameplay rewritten in Luau: a factory brawler where a robot you sho... | docs/guide/showcase.md#scrap-riot |
 | Film · 0:05Scrap Riot, the Head PressScrap Riot's last fight, at the end of the fourth floor.2DLuau | docs/guide/showcase.md#scrap-riot |
-| In this group: 6 play live in this page, 1 plays live on another page. | docs/guide/showcase.md#games-to-start-from docs/guide/guides/csharp.md#running-in-this-page |
-| Play · {{play:shooter.gpu}} The Last LamplighterA top-down shooter aimed with the pointer, four waves and a boss.WASD or arrows move · th... | docs/guide/showcase.md#games-to-start-from |
-| Play · {{play:ballast.gpu}} BallastA physics puzzle in three rooms: a crate on a switch, a lift, a seesaw, a drawbridge on a chain.← → or... | docs/guide/showcase.md#games-to-start-from |
-| Play · {{play:arena.gpu}} VigilOne screen, waves of enemies, shooting, a score and lives.Arrows or WASD move · Space shines · Esc pausesT... | docs/guide/showcase.md#games-to-start-from |
-| Play · {{play:breaker.gpu}} BreakerA brick breaker with three levels, capsules and a combo.A D or ← → move · Space or Enter launches · Es... | docs/guide/showcase.md#games-to-start-from |
-| Play · {{play:pong.gpu}} PongTwo paddles and a ball for two players on one keyboard: the smallest whole game, one script.W and S move the... | docs/guide/showcase.md#games-to-start-from |
-| Play · {{play:blank.gpu}} BlankOne square that moves: a project file with every key written out, to start from nothing.Arrows or WASD mov... | docs/guide/showcase.md#games-to-start-from |
+| In this group: 6 play live in this page, 1 plays live on another page. | docs/guide/start/templates.md#games-to-start-from docs/guide/guides/csharp.md#running-in-this-page |
+| Play · {{play:shooter.gpu}} The Last LamplighterA top-down shooter aimed with the pointer, four waves and a boss.WASD or arrows move · th... | docs/guide/start/templates.md#games-to-start-from |
+| Play · {{play:ballast.gpu}} BallastA physics puzzle in three rooms: a crate on a switch, a lift, a seesaw, a drawbridge on a chain.← → or... | docs/guide/start/templates.md#games-to-start-from |
+| Play · {{play:arena.gpu}} VigilOne screen, waves of enemies, shooting, a score and lives.Arrows or WASD move · Space shines · Esc pausesT... | docs/guide/start/templates.md#games-to-start-from |
+| Play · {{play:breaker.gpu}} BreakerA brick breaker with three levels, capsules and a combo.A D or ← → move · Space or Enter launches · Es... | docs/guide/start/templates.md#games-to-start-from |
+| Play · {{play:pong.gpu}} PongTwo paddles and a ball for two players on one keyboard: the smallest whole game, one script.W and S move the... | docs/guide/start/templates.md#games-to-start-from |
+| Play · {{play:blank.gpu}} BlankOne square that moves: a project file with every key written out, to start from nothing.Arrows or WASD mov... | docs/guide/start/templates.md#games-to-start-from |
 | Live · on the C# pageA galaxy in C#C# in the browser: six thousand motes moved by C# that Fusion, the engine's own compiler, turned into ... | docs/guide/guides/csharp.md#running-in-this-page |
-| In this group: 3 pictures. | docs/guide/showcase.md#depot-nine docs/guide/showcase.md#the-box-look |
-| Pictures · 5Depot Nine, every screenEvery Depot Nine screen over the same live scene: the logbook's expedition days, the sledge manifest,... | docs/guide/showcase.md#depot-nine |
+| In this group: 2 pictures. | docs/guide/showcase.md#the-box-look |
 | BeforeAfterShopSettingsTitleHUDThe box lookRounded corners, borders, soft shadows and gradients for any panel or button. Drag the line to... | docs/guide/showcase.md#the-box-look |
 | PictureThe box look, an inventoryA health bar, a settings panel and an inventory of item cards, each box with its own corners, border, gl... | docs/guide/showcase.md#the-box-look |
 | Coldwave's own C# compiler, an opt-in preview | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record |
@@ -157,7 +158,30 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | 4.4 times fewerInstructions a step than .NET ahead of time, adding two arrays into a third as a game plays it: 905,458 against 3,972,433.... | docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 |
 | 8 of 14Of the benchmark's loops over rows go four rows at a time, proved by the compiler with nothing promised by the author. The other s... | docs/fusion-native.md#the-inspector docs/fusion-native.md#four-rows-at-a-time |
 | What is measured, in instructions and not in timed speed: a whole game's step, Vigil's as played, takes 180,400 instructions as Fusion's ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion CHANGES.md#052 docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net docs/guide/guides/csharp.md#shipping-a-c-game |
-| How to use itWhat is measured, and where it is behind | none |
+| How to use itWhat of C# compiles todayWhat is measured, and where it is behind | none |
+| One file, and Fusion compiles all of it. | none |
+| Two thousand fireflies round three lanterns: the whole script of a small game. It uses much of C# on purpose, and the mark [FusionCompile... | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| No .NETIn the exported game. Its C# is a library of 116,408 bytes of machine code, bounds checks included. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| The same worldAfter 600 recorded steps, to the bit, as when .NET runs the same file, and again after a reset and after jumps in time. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| 2 of 6 loopsGo four rows at a time: one by itself, one written by hand. frost fusion inspect says of the others what is in their way. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| One fileThe whole script of a small game, in the C# you know. Coldwave is the engine's library; every other name is .NET's. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| State that rewindsThe struct marked [State] lives in the world, so a rewind or a save puts it back. | docs/guide/guides/csharp.md#what-your-script-keeps |
+| Enums, interfaces, tuplesAn interface whose method gives back two named numbers. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| Classes, and switch patternsA lantern pulls or pushes by a switch over ranges. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| One sine everywhereMaths.Sin is compiled into the game, so it gives the same bits on a Mac, on a phone and in a page. | docs/fusion-native.md#maths-in-the-module |
+| GenericsINumber<T>: written once, compiled for each type that uses it. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| ColumnsFlyColumns is the game's own component, lent as columns of numbers: all the X, then all the Y. | docs/guide/guides/fusion.md#what-fusion-compiles |
+| Objects, and nothing to collectA list and four objects made in every step. They live in the step's own memory, which is let go whole when... | docs/fusion-native.md#the-steps-arena-arrays-lists-spans-and-objects |
+| Four at a time, unaskedTwo moves, two bounces and a square root, as anyone would write them. The inspector says: four rows at a time. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 docs/fusion-native.md#four-rows-at-a-time |
+| Dictionaries, lists, lambdasA dictionary keyed by a tuple, foreach that takes its pairs apart, and a sort by a lambda. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| Exceptions and textAn exception of the game's own, caught, and a text with formatted numbers in it, letter for letter what .NET writes. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| Vectors by handVector128 is .NET's own. Each operation is one instruction, and the lanes are added in the order you wrote. | docs/fusion-native.md#vectors-written-by-hand-10-dec-2026 |
+| CoroutinesA walk told in order, waiting on the game's clock. The world keeps where it stopped, so a rewind puts that back too. | docs/fusion-native.md#coroutines-since-12-dec-2026 |
+| The engine, from C#Things made while the game plays, their fields set, and chance from the game's own seed. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| What to take from it: you write a class, a dictionary or a coroutine as you would anywhere, and the compiler takes the file whole or name... | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| What compiles, what does not yet, what is planned. | none |
+| C# itself was tried on 0.5.3, a feature at a time. A game that uses something Fusion does not compile yet still runs and ships, with .NET... | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| Planned means written down as work to do, in the engine's own list; it has no date, and nothing here is promised for 1.0 yet. If you need... | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 docs/fusion-native.md#not-done-in-the-order-it-should-be docs/fusion-native.md#built-and-not-run docs/guide/guides/fusion.md#loops-on-threads docs/guide/guides/fusion.md#writing-vectors-by-hand docs/guide/guides/csharp.md#jobs-async-and-await |
 | One loop, from your C# to the processor. | none |
 | One small loop from the benchmark set, at three stages of the same build. Each colour is one piece of the C#, followed across: the loop's... | docs/fusion-native.md#one-loop-at-each-stage |
 | Assembly from zero: what you are looking at. | none |
@@ -193,7 +217,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Milliseconds a step through the engine, the lowest of a row in bold: one script's whole span, with what the player does for it (lending i... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net |
 | Fusion is ahead of both .NET routes on six of the nine kernels, level with .NET's JIT on one (maths.cs, inside the spread) and behind on ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net |
 | The step alone on arm64, in milliseconds: Fusion's machine code and nothing of the player, before and after its loops learnt ifs, sums an... | docs/fusion-native.md#the-benchmark-set-before-and-after-the-loops-of-9-dec-2026 |
-| A whole game's step is level: Vigil as played over its whole recording, 207,162 instructions a step against 206,024 for .NET ahead of time. | docs/fusion-native.md#vigil-against-net-over-its-whole-recording-17-dec-2026 |
+| A whole game's step is a tenth less work: Vigil as played, 180,400 instructions a step against 200,100 for .NET ahead of time (21 Decembe... | docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion |
 | Where it is behind today | none |
 | A call of the engine. A single read of a number, World.Get by its site's key, costs 290 instructions against 123 for .NET ahead of time. | docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/fusion-native.md#calls-into-the-engine |
 | A dictionary. 0.339 ms against 0.269 for .NET ahead of time (and ahead of .NET's JIT at 0.550). Since this table, Fusion's dictionary kee... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#why-the-table-kernel-is-behind-9-dec-2026-read-from-its-machine-code |
@@ -212,7 +236,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Exporting C# needs frost with C# and the .NET SDK, version 10 or later, on the machine you export from; Fusion's machine code also needs ... | docs/guide/guides/fusion.md#exporting docs/fusion-native.md#when-it-falls-back-to-net-and-how-you-know |
 | What it does not do yet. | docs/fusion-native.md#not-done-in-the-order-it-should-be |
 | It is a preview, not the default. A game in C# ships compiled ahead of time by .NET, also a game Fusion compiles whole, unless it asks fo... | docs/fusion-native.md#the-default-and-why |
-| Some of the engine's calls. Calls that give a list back, Events.Read, Save, multiplayer, the rest of Ui and of Physics, and Sound.Loop ar... | docs/fusion-native.md#not-done-in-the-order-it-should-be |
+| Some of C# and some of the engine's calls. The table above names them. A game that uses one is not whole, and ships .NET. | docs/fusion-native.md#not-done-in-the-order-it-should-be |
 | Some loops stay one row at a time. A column or an array of doubles, a long, a span, a call that was not folded in, a whole number divided... | docs/fusion-native.md#four-rows-at-a-time |
 | Where it has run. macOS on Apple silicon is where it is built and tested. The iPhone simulator and an Android emulator have played a game... | docs/fusion-native.md#built-and-not-run |
 | Games of both kinds. A game with some scripts whole and some not is .NET's whole by default. | docs/fusion-native.md#which-games |
@@ -234,16 +258,16 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `caravan.cs_files` | 167 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
 | `caravan.run_checksum` | 765740dff6e9adc2 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
 | `caravan.run_steps` | 1,704 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
-| `csharp_web.webgl2.gzip` | 4.0 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
-| `csharp_web.webgpu.gzip` | 3.3 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
-| `empty_game.desktop_bytes` | 7.5 MB | the blank template exported with `frost export web` and `desktop` |
-| `empty_game.web.webgl2.gzip` | 2.5 MB | the blank template exported with `frost export web` and `desktop` |
-| `empty_game.web.webgpu.gzip` | 1.7 MB | the blank template exported with `frost export web` and `desktop` |
-| `engine.revision` | r649 | `frost --version` |
-| `engine.version` | 0.5.3 | `frost --version` |
-| `fusion.dotnet_bytes` | 1,651,728 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
+| `csharp_web.webgl2.gzip` | 3.5 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
+| `csharp_web.webgpu.gzip` | 2.7 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
+| `empty_game.desktop_bytes` | 6.7 MB | the blank template exported with `frost export web` and `desktop` |
+| `empty_game.web.webgl2.gzip` | 2.4 MB | the blank template exported with `frost export web` and `desktop` |
+| `empty_game.web.webgpu.gzip` | 1.5 MB | the blank template exported with `frost export web` and `desktop` |
+| `engine.revision` | r757 | `frost --version` |
+| `engine.version` | 0.5.4 | `frost --version` |
+| `fusion.dotnet_bytes` | 1,668,320 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
 | `fusion.fusion_bytes` | 50,168 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
-| `measured` | 2026-12-22 | the day `scripts/site_facts` ran |
+| `measured` | 2026-12-24 | the day `scripts/site_facts` ran |
 | `perf.build` | frost 0.5.2 r627, release build | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
 | `perf.machine` | Apple M4 Max, 14 cores, 36 GB | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
 | `perf.scenes.bodies.frame_ms` | 2.94 ms | `frost bench --draw --json stress/bodies/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 to 7.83 |
@@ -306,38 +330,38 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `perf.starts.platformer.cold_ms` | 62 | `frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1-minute load 5.56 |
 | `perf.starts.platformer.load` | 5.56 | `frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1-minute load 5.56 |
 | `perf.starts.platformer.warm_ms` | 59 | `frost run --headless --steps 1 --shot FILE.png fixtures/platformer/game.toml`, wall clock to the first frame written, the median of 5 runs; cold with an empty cook cache (`FROST_CACHE`), warm with the cache it left; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1-minute load 5.56 |
-| `protocol_commands` | 135 | `frost protocol`, one line a command |
+| `protocol_commands` | 137 | `frost protocol`, one line a command |
 | `scrap_riot.run_checksum` | 62f6505fa4385ff7 | Scrap Riot's repository, read only: its scripts and the `replay` of its project file |
 | `scrap_riot.run_steps` | 24,231 | Scrap Riot's repository, read only: its scripts and the `replay` of its project file |
 | `template_count` | 9 | `frost new --list` |
 | `templates.arena.test.steps` | 3,732 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.arena.web.webgpu.gzip` | 1.8 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.arena.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.ballast.test.steps` | 2,009 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.ballast.web.webgpu.gzip` | 2.4 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.ballast.web.webgpu.gzip` | 1.9 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.blank.test.steps` | 60 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.blank.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.blank.web.webgpu.gzip` | 1.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.breaker.test.steps` | 7,236 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.breaker.web.webgpu.gzip` | 1.8 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.breaker.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.checksum` | 8837e2296bf76c1f | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.steps` | 2,653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.embers.test.steps` | 2653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.embers.web.webgpu.gzip` | 2.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.embers.web.webgpu.gzip` | 2.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.flint.test.steps` | 1,380 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.flint.web.webgpu.gzip` | 2.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.flint.web.webgpu.gzip` | 2.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.platformer.test.checksum` | a1c8d2c55f03d320 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.platformer.test.steps` | 3,509 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.platformer.web.webgpu.gzip` | 1.8 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.platformer.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.pong.test.steps` | 2,124 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.pong.web.webgl2.gzip` | 2.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.pong.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.pong.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 | `templates.shooter.test.steps` | 4,098 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.shooter.web.webgpu.gzip` | 1.8 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.shooter.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
 
 ## Code examples not pulled from a checked file
 
 Each block below is written in a page rather than included from a game or example that `frost check` and `frost test` pass. Move it into a checked file and include it with `::: include PATH` (or `PATH#REGION`).
 
-100 blocks.
+116 blocks.
 
 - `docs/guide/start/first-game.md` (lua): `local TUNING = {`
 - `docs/guide/walk/2d.md` (lua): `function step(dt)`
@@ -383,13 +407,17 @@ Each block below is written in a page rather than included from a game or exampl
 - `docs/guide/guides/3d-rendering.md` (wgsl): `fn fragment(world: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, color: vec4<f32>`
 - `docs/guide/guides/3d-rendering.md` (toml): `[sky]`
 - `docs/guide/guides/3d-rendering.md` (toml): `Sky = { model = "physical", look = "desert", time = 17.75 }`
+- `docs/guide/guides/3d-rendering.md` (toml): `Sky = { look = "overcast", clouds = "soft", time = 16 }`
+- `docs/guide/guides/3d-rendering.md` (toml): `[sky]`
 - `docs/guide/guides/3d-rendering.md` (toml): `[render]`
+- `docs/guide/guides/3d-rendering.md` (toml): `[eye]`
 - `docs/guide/guides/3d-rendering.md` (json): `{"name": "floor", "mesh": "box", "material": "shape", "distance": 11.324,`
 - `docs/guide/guides/animation.md` (toml): `[hero]`
 - `docs/guide/guides/animation.md` (lua): `tween(entity, "Transform", "x", 280, 2.5, { ease = "in_out_quad" })`
 - `docs/guide/guides/animation.md` (toml): `[sparks]`
 - `docs/guide/guides/animation.md` (toml): `[scorch]`
 - `docs/guide/guides/animation.md` (toml): `[flame]`
+- `docs/guide/guides/animation.md` (toml): `[rain]`
 - `docs/guide/guides/animation.md` (toml): `[fire]`
 - `docs/guide/guides/animation.md` (lua): `emit(find("flash"), 1)`
 - `docs/guide/guides/animation.md` (toml): `[components.Hero]`
@@ -407,7 +435,14 @@ Each block below is written in a page rather than included from a game or exampl
 - `docs/guide/guides/ui2.md` (toml): `# game.toml: the styles the theme names, and the file they are drawn from`
 - `docs/guide/guides/game-feel.md` (lua): `function on_scene(name)`
 - `docs/guide/guides/networking.md` (toml): `[input]`
+- `docs/guide/guides/networking.md` (toml): `# Player 1's camera, behind their hero. Player 0 has the same with 0.`
+- `docs/guide/guides/networking.md` (lua): `spawn({ Transform = {}, Camera = { fov = 60 }, Follow = { of = "hero-" .. p }, F`
+- `docs/guide/guides/networking.md` (lua): `for _, event in ipairs(events("buy")) do`
+- `docs/guide/guides/networking.md` (lua): `function step()`
 - `docs/guide/guides/networking.md` (toml): `[net]`
+- `docs/guide/guides/networking.md` (toml): `id = "com.example.duel"`
+- `docs/guide/guides/networking.md` (lua): `local now = net.state()`
+- `docs/guide/guides/networking.md` (lua): `function on_scene()`
 - `docs/guide/guides/csharp.md` (csharp): `using Coldwave;`
 - `docs/guide/guides/csharp.md` (csharp): `static IEnumerator Open(Thing door)`
 - `docs/guide/guides/csharp.md` (csharp): `static async Job Open(Thing door)`
@@ -433,6 +468,11 @@ Each block below is written in a page rather than included from a game or exampl
 - `docs/agents/recipes/third-person.md` (toml): `[floor]`
 - `docs/agents/recipes/profile-a-frame.md` (json): `{"method":"game.seek","params":{"step":127}}`
 - `docs/agents/recipes/debug-a-script.md` (json): `{"method":"debug.attach","params":{}}`
+- `docs/party.md` (toml): `# game.toml`
+- `docs/party.md` (toml): `# s.toml`
+- `docs/party.md` (json): `{"jsonrpc":"2.0","id":1,"method":"copy.make","params":{"name":"x"}}`
+- `docs/party.md` (json): `{"jsonrpc":"2.0","id":3,"method":"world.get","params":{"copy":"stage","entity":"`
+- `docs/party.md` (json): `{"jsonrpc":"2.0","id":5,"method":"copy.make","params":{"name":"z","follow":true}`
 - `docs/party.md` (toml): `# game.toml`
 - `docs/party.md` (toml): `# s.toml`
 - `docs/party.md` (json): `{"jsonrpc":"2.0","id":1,"method":"copy.make","params":{"name":"x"}}`

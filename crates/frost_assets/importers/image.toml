@@ -2,8 +2,8 @@
 # progressive, eight bits a sample; told from a PNG by its first bytes, not its name),
 # becomes a texture of eight bits a channel, red, green, blue and alpha, straight alpha,
 # the top row first, one level, a colour (VTEX 2): the pixels the renderer has always
-# drawn, decoded once instead of at every load, the same for every profile. A JPEG is
-# read here and nowhere else: a player is given the picture cooked.
+# drawn, decoded once instead of at every load, the same for every profile. An
+# export ships the file itself, and a player reads it as this does.
 name = "image"
 # Raised by hand whenever the cooked bytes of any source would change.
 # 2: VTEX 2, which says whether a texture is a colour.

@@ -290,11 +290,6 @@ pub(crate) fn app() -> Option<AndroidApp> {
     APP.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
 }
 
-/// Android has no live file deliveries: the player reads its APK on demand.
-pub(crate) fn delivered_files() -> Vec<(String, Vec<u8>)> {
-    Vec::new()
-}
-
 /// The game (`game.pack`, the sealed pack, when the apk has one; else `game.toml`) and the
 /// words of the app's own property (`apk::property`); the game alone for an app whose
 /// folder names none.

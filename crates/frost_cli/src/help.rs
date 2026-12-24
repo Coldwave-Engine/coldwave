@@ -30,7 +30,7 @@ Making a game:
 
 /// What `frost`, `frost help` and `frost --help` print: the commands a game is made with
 /// ([`MAKING`]), then the name of every other one [`HELP`] lists, so none this frost has is
-/// missing here (the relay is a feature no download is built with).
+/// missing here (the relay is a feature a build may leave out).
 pub(crate) fn short_help() -> String {
     let word = |rest: &'static str| rest.split(|letter: char| !letter.is_ascii_lowercase()).next();
     let named: Vec<&str> = MAKING.split("frost ").skip(1).filter_map(word).collect();
@@ -93,6 +93,12 @@ Usage:
                              hold each [FusionCompile] class to .NET at every step.
                              `dotnet test` there runs them, and so does `frost test`.
                              `frost reference csharp`
+  frost add shop [GAME.toml]
+                             Give a game on the web accounts by passkey, a shop paid
+                             through Stripe, and hooks: written into shop/ beside the
+                             project file, which needs an `id`. shop/README.md says the
+                             rest. Again with a newer engine: its files are written
+                             anew, the game's shop.toml stays
   frost remove scene NAME [GAME.toml]
   frost remove script NAME [GAME.toml]
                              Take back what `frost add` made: the name leaves the project
@@ -126,7 +132,9 @@ Usage:
                              is for.
                              --costs then says what the game's files cost a player who
                              downloads them: bytes and bytes with gzip by kind, the five
-                             largest, and what could be smaller (a picture written with
+                             largest, how much a page waits for before its first
+                             picture and what the most of that is, and what could be
+                             smaller (a picture written with
                              a palette, a long WAV as Ogg Vorbis), as estimates; nothing
                              is changed. With --json, the line carries it as `costs`.
                              `frost export --verbose` prints the same at its end.
@@ -142,8 +150,10 @@ Usage:
                              model, placed, welded, with its materials); other files are
                              read as written. One file alone is cooked and described.
                              The cache is --cache, FROST_CACHE, or the system's folder for
-                             caches. --check cooks every file
-                             again in an empty cache and requires the same bytes.
+                             caches. Over 20 GB it lets go of what was used longest
+                             ago, never of anything used within a day. --check cooks
+                             every file again in an empty cache and requires the same
+                             bytes.
                              Every command that loads a game reads its pictures
                              through the same cache; FROST_CACHE=off decodes them
   frost projects [DIR] [--deep [N]] [--json]
@@ -212,8 +222,9 @@ Usage:
                              that differs from run to run).
                              --restore asks instead whether the game can be put back to
                              a snapshot: at each checkpoint it takes one, plays on, puts
-                             it back and plays again, and fails a game that goes another
-                             way (a script keeps state in a `local`, not in `state`)
+                             it back and plays again, also after a stretch of other
+                             input, and fails a game that goes another way (a script
+                             keeps state in a `local`, not in `state`)
   frost test GAME.toml --recordings DIR [--write] [--set NAME=VALUE]...
                              Play every recording under DIR against the game as it is
                              now, each held to the run it records: a recording's own
@@ -332,7 +343,8 @@ Usage:
                              14 ms) and measures no phone or browser, as the verdict says
   frost profile summary GAME.toml [--steps N] [--warm N] [--budget-ms MS] [--json]
                              Say why a game's frames take what they take: play its
-                             recorded input, each step drawn off-screen and waited for,
+                             recorded input, each step drawn off-screen and waited for
+                             (with no graphics adapter not drawn, and it says so),
                              and print the protocol's profile.summary of the frames
                              (what bounds them, the largest costs with their script
                              line or render pass, the work a frame does, what changed)
@@ -347,7 +359,8 @@ Usage:
   frost run --headless --steps N [--shot [STEP=]FILE.png]... [--frames DIR
           [--from N] [--to M] [--every K]] [--overlay physics] [--input FILE.toml]
           [--reload STEP=FILE.luau] [--sounds] [--wav FILE.wav] [--state]
-          [--record FILE.jsonl] [--saves DIR] [--size WxH] [--frame WxH] [--safe L,R,T,B[@STEP]]... [--touch]
+          [--record FILE.jsonl] [--saves DIR] [--size WxH] [--frame WxH] [--player N]
+          [--safe L,R,T,B[@STEP]]... [--touch]
           [--set NAME=VALUE]... [--beside REF.png] [--compare NAME=VALUE]
           GAME.toml
                              Run a game for N fixed steps with no window and print the
@@ -362,7 +375,11 @@ Usage:
                              a bare scene. --shot writes the last frame as PNG, or the
                              frame after step STEP as STEP=FILE.png, and can be given
                              more than once. --frames writes every frame into DIR, or
-                             those from step N to step M, every Kth. --overlay physics
+                             those from step N to step M, every Kth. Frames of steps in
+                             a row are what a player sees: each keeps what the one before
+                             left (`taa`, live light), from the first written or the last
+                             --shot on. A --shot, and each frame with --every 2 or more,
+                             is a still: its step alone. --overlay physics
                              draws every collider, joint and contact over each picture
                              written: a bare scene whose bodies have no Rect or Sprite
                              is black without it. --input plays the
@@ -404,6 +421,9 @@ Usage:
                              H in place of its own, to see it at another shape: the
                              game sees its frame, so a recording plays differently
                              there (W0456 says so).
+                             --player N draws the pictures player N sees: through
+                             their camera, with their HUD (`frost reference For`). The
+                             game and its checksums are the same whoever looks.
                              --safe runs the game with its frame's safe part that far
                              in from its left, right, top and bottom, in its units, as
                              a phone's notch and home bar give a frame that runs under
@@ -415,12 +435,13 @@ Usage:
                              --touch draws the touch controls over every picture,
                              as a phone shows them (its 390 points of height):
                              with --size 1170x540, a phone on its side
-  frost dev GAME.toml [--port N] [--exit-after SECONDS]
+  frost dev GAME.toml [--port N] [--exit-after SECONDS] [--player N]
                              Play the game in a window with the keys the project binds,
                              serve the protocol on 127.0.0.1 (the port is printed; 0, the
                              default, picks a free one), and reload a script the moment
                              its file is saved, keeping the game running. A game whose
-                             scripts save keeps its saves in saves/ beside the project
+                             scripts save keeps its saves in saves/ beside the project.
+                             --player N shows what player N sees (`frost reference For`)
   frost dev GAME.toml [--size WxH] [--fullscreen] [--uncapped] [--replay]
                              Measure a window: --size opens it that many points (a
                              Retina screen draws two pixels a point each way),
@@ -428,7 +449,7 @@ Usage:
                              as soon as it is drawn (no vsync), --replay plays the
                              recorded input, as frost bench does. The window it got is
                              printed in points and pixels; profile.summary says it too
-  frost dev GAME.toml (--host [IP:PORT] | --join IP:PORT) [--port N]
+  frost dev GAME.toml (--host [IP:PORT] | --join IP:PORT|CODE) [--port N]
                              Play the game with other players over the network, by
                              rollback (docs/multiplayer.md): --host waits in its window
                              for the others and prints the address they join with,
@@ -437,7 +458,7 @@ Usage:
                              and, when the game waits for someone, who and for how long.
                              Closing the window says goodbye: that player's input is at
                              rest from then on, alike on every machine.
-  frost run --headless (--host [IP:PORT] | --join IP:PORT) --seconds S
+  frost run --headless (--host [IP:PORT] | --join IP:PORT|CODE) --seconds S
           [--condition LATENCY_MS,JITTER_MS,LOSS] [--sums FILE] [--shown] GAME.toml
                              The same with no window, 60 steps a second by the clock,
                              each player's input its recording: prints the steps played
@@ -445,14 +466,16 @@ Usage:
                              window would have shown of a world later taken back (with
                              --shown, how many of their pixels differ from the
                              confirmed picture). --sums writes the checksum of every
-                             confirmed step, one a line. --condition makes what this
+                             confirmed step, one a line (empty before a late joiner came
+                             in). --condition makes what this
                              peer sends late, uneven and lossy, for a test.
-  frost dev|run --headless GAME.toml --relay HOST:PORT --relay-key KEY [--token HEX]
-          (--host | --join CODE)
-                             The same through a relay (`frost relay`, which no download
-                             has yet): --host makes a room and prints its code,
-                             --join CODE plays in it. KEY is the relay's public key
-                             (`frost relay --public-key`), the token the game's server's
+  frost dev|run --headless GAME.toml (--host | --join CODE)
+          [--relay ADDRESS --relay-key KEY [--token HEX]]
+                             The same through the relay the project names (`[net] relay`)
+                             or this one (wss://HOST, or HOST:PORT over UDP): --host makes
+                             a room and prints its code, --join CODE plays in it. KEY is
+                             the relay's public key (`frost relay --public-key`), the
+                             token the game's server's
   frost dev GAME.toml --web [--port N] [--exit-after SECONDS]
                              The same in a browser: export the game for the web, serve
                              it at http://127.0.0.1:PORT/, and send each saved script to
@@ -527,11 +550,10 @@ Usage:
                              iPhone and start it, ARGS going to the player; a picture
                              of `-- --picture-at N --out NAME.png` comes back beside it
   frost relay [--config relay.env] [--print-config | --public-key]
-                             Run a relay for games played over the internet. No download
-                             has it yet: in the engine's source, `cargo build --release
-                             -p frost_cli --features relay` makes a frost that has it.
-                             One UDP socket, rooms by a 6-character code, every input
-                             held, every packet encrypted (docs/guide/guides/relay.md).
+                             Run a relay for games played over the internet.
+                             One UDP socket, and one for browsers (FROST_RELAY_WEB);
+                             rooms by a 6-character code, every input held, every packet
+                             encrypted (docs/guide/guides/relay.md).
                              Settings: FROST_RELAY_* or the same lines in --config's file
                              (tools/relay/relay.env.example); --print-config shows each
                              and where it came from, a key only by its fingerprint
@@ -541,9 +563,10 @@ Usage:
   frost relay --token-key [--out FILE]
                              Write the key tokens are signed with, alone: what a
                              game's server holds instead of the relay's key
-  frost relay token --game ID@VERSION (--room CODE | --create) [--user TEXT] [--ttl S]
-        [--token-key FILE]   Mint a connect token with the relay's key or that file:
-                             what a game's server hands a player when TOKENS=required
+  frost relay token --game ID@VERSION [--room CODE] [--user TEXT] [--own 1,7] [--ttl S]
+        [--token-key FILE]   Sign a connect token with the relay's key or that file, as a
+                             game's server does: who plays and what they own, for one
+                             room or (without --room) any
   frost relay --check HOST:PORT --game ID@VERSION
                              Prove a running relay of these settings' key: a room made,
                              listed and joined, 60 steps both ways, a checksum compared,
@@ -602,7 +625,8 @@ Usage:
                              before it loads anything and refuses changed by a byte (E0803):
                              no scene or script is read by opening the folder. It is not copy
                              protection: no key is hidden. `loose` writes each file as it is,
-                             for a game that is to be read or modded; the project's `[export]
+                             for a game that is to be read or modded. For the web the packs
+                             are gzipped and under 24 MB each, for any host. The project's `[export]
                              files` says the same, and --files wins. `frost dev`, `frost run`
                              and the editor always read the game's own files
   frost pack list FILE.pack  Name each file in a pack and its size, never what is in them
@@ -697,15 +721,16 @@ Usage:
                              who put it there. `frost help blame` has the whole of it
   frost film GAME.toml --cameras FILE.toml [--cameras FILE.toml]... --out DIR
           [--size WxH] [--fps N] [--shutter K] [--angle DEGREES] [--only CAMERA]...
-          [--takes] [--codec x264|videotoolbox|prores] [--frames] [--check]
-          [--still STEP]...
+          [--player N] [--takes] [--codec x264|videotoolbox|prores] [--frames]
+          [--check] [--still STEP]...
                              Film the recorded run from cameras that are not in the
                              game: keys, follow, orbit or the game's own, cut, slowed or
                              held while the camera goes on (docs/film.md). Eight moments
                              a frame (motion blur, no shimmer), the game's own sound
                              laid under, each film an MP4 by ffmpeg on PATH. Refuses a
-                             run whose checksum is not the recording's (E0593). --check
-                             plans only; --still writes each camera's picture at a step
+                             run whose checksum is not the recording's (E0593). --player N
+                             films what player N is shown (`For`). --check plans only;
+                             --still writes each camera's picture at a step
   frost dap                  Debug a game's scripts from an editor: the Debug Adapter
                              Protocol on standard input and output. The editor's launch
                              request names the game. `frost dap --help` says how to set an

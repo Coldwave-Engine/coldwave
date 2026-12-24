@@ -142,8 +142,8 @@ fn a_local_focus_change_does_not_change_one_network_peer() {
     let mut right = Rollback::new(&notified, 8).unwrap();
     for step in 1..=8 {
         notified.set_active(step != 2);
-        left.give(step, PlayerId(0), &[]).unwrap();
-        right.give(step, PlayerId(0), &[]).unwrap();
+        left.give(step, PlayerId(0), &[0.0]).unwrap();
+        right.give(step, PlayerId(0), &[0.0]).unwrap();
         left.advance(&mut plain).unwrap();
         right.advance(&mut notified).unwrap();
         assert_eq!(notified.checksum(), plain.checksum());

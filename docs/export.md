@@ -86,6 +86,10 @@ export.
 | `frost export ... --timings` | | The same for one export, with nothing written into the project |
 | `frost pack list FILE.pack` | | Names each file in a pack and its size, never what is in it |
 
+A page's pack is gzipped whole and at most 24 MB, a larger one in pieces (`game.2.pack`), and
+what the page fetches while the game plays is in packs of its own (`later.1.pack` on), so that a
+folder plays as fast from a host that compresses nothing (`docs/web-page.md`, Any host).
+
 What is in a pack: the project file (as `game.toml`), the scenes, the scripts as their text, the
 data files, and the pictures, models, atlases and sounds as the cook makes them. Text is stored
 deflated, so no scene or script is read by opening the folder. No recording, shot, test or source
@@ -216,7 +220,12 @@ What the player does on a phone, one part at a time.
 - **Fill.** With `[window] fit = "fill"` the player gives the frame the shape of the safe
   area when it starts. The project's height is kept and the width grown to the screen's;
   for a frame taller than it is wide, its width is kept and the height grown. It prints
-  `the frame fills the screen: W by H`.
+  `the frame fills the screen: W by H`. In a page the screen is known before the game is
+  loaded, so it is loaded once, in that shape; on a phone it is loaded in the project's
+  frame and again in the screen's.
+- A game with a `[net]` table keeps the project's frame on every screen, since its players
+  share one world, and the world is drawn on round it (docs/multiplayer.md, "Windows of
+  other shapes").
 - The game sees that frame: `frame.size()` returns it, interface nodes anchored to an edge
   follow that edge, a 3D camera sees further to the sides, and a 2D game draws more of its
   world.
@@ -1022,6 +1031,8 @@ distance, a sky or ambient occlusion; a player without it refuses such a game (`
 Specks are one too: a game whose project file, scenes or scripts name an `Emitter` or a
 `Burst` gets `specks`, and a game that names neither ships a player with no speck code and,
 in 3D, no speck shader; such a player refuses a game with specks (`E0607`).
+Fur is another: a game that names a `Fur` gets `fur`, and a player without it refuses such a
+game (`E0615`).
 The table was measured before that, so a 2D game's player is smaller now.
 
 | game | iOS simulator app | Android apk (its player before the apk compresses it) |

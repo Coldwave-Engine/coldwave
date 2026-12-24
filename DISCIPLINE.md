@@ -6,6 +6,23 @@ A pull request that breaks one is not merged, however good the feature is.
 Budget numbers that are measured live in `budgets.toml`, and the gate, `scripts/verify`,
 enforces them (there is no hosted CI); the others are targets.
 
+## What every change is for: four fasts, and the cost
+
+The builder: whoever makes the game, a person, an agent, or both together. A change makes at
+least one of these better and none of them worse, and says by how much.
+
+| | What the builder gets | Measured as |
+| --- | --- | --- |
+| **Fast to play** | The game starts early and never stops for a slow connection or a slow disk: it draws coarser for a moment instead | Bytes before the first play, frame times |
+| **Fast to develop** | Nothing to set up. It works with no setting written, there is one way to do it, and an error says the next step | Steps and time from nothing to a running game |
+| **Fast to build** | Work is done once and used again: by the next run, by a copy, by another agent | The first build and the second |
+| **Fast to iterate** | A saved change shows in the running game within the time section 3 gives it | Time from save to screen |
+| **Cost effective** | Small downloads, and one short answer where an agent would need many | Bytes sent, tokens an agent spends |
+
+- A number not measured yet is a target, and is called one.
+- Better at one and worse at another is a trade. The pull request says both numbers, and a
+  maintainer decides.
+
 ## 1. The four rules
 
 1. **One of everything.** One world, one renderer, one UI system, one input system, one
@@ -190,6 +207,7 @@ A change is done when all of these hold:
 
 - [ ] `frost check`, the test suite and the lints pass on every tier-1 platform
 - [ ] No locked budget is exceeded
+- [ ] What it does to the four fasts and to the cost is said, with the numbers
 - [ ] New behaviour has a headless test, and a replay if it touches simulation
 - [ ] Anything a person can do with it in the editor works through the protocol too
 - [ ] Public API changes regenerate the bindings and the API reference

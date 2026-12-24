@@ -1,18 +1,21 @@
 //! `frost add kit`: the engine's kit for C# brought from another engine, written into a
 //! game as libraries of its own. `frost add tests`: an xUnit project in `tests/` beside the
-//! game, for `dotnet test` and `frost test` (docs/guide/guides/csharp-testing.md). And
+//! game, for `dotnet test` and `frost test` (docs/guide/guides/csharp-testing.md).
+//! `frost add shop`: accounts, payment and hooks for a game on the web (`shop.rs`). And
 //! `frost add scene NAME` and `frost add script NAME`: a new scene or script for a game,
 //! written from the engine's stub and named in its project file, as the protocol's
 //! `project.add` does (the one implementation is `frost_remote::add`); `--from SCENE` starts
 //! a scene as a copy of one of the game's, and `--empty` a script with nothing in it.
 //! `frost remove`, the same taken back while the file is still the stub (`project.remove`).
 
+mod shop;
+
 use std::path::Path;
 
 use crate::run::RunError;
 
 const USAGE: &str =
-    "Usage: frost add scene NAME [--from SCENE] [GAME.toml] | frost add script NAME [--empty] [GAME.toml] | frost add kit [GAME.toml] | frost add tests [GAME.toml]";
+    "Usage: frost add scene NAME [--from SCENE] [GAME.toml] | frost add script NAME [--empty] [GAME.toml] | frost add kit [GAME.toml] | frost add tests [GAME.toml] | frost add shop [GAME.toml]";
 
 /// The kit for C# brought from another engine (`frost reference kit`): the files that are
 /// the same in every game, and the view of a thing for a 2D game and for a 3D one. Kept
@@ -120,6 +123,8 @@ pub(crate) fn add(args: &[String]) -> Result<(), RunError> {
         [kit, project] if kit == "kit" && project.ends_with(".toml") => return self::kit(project),
         [tests] if tests == "tests" => return self::tests("game.toml"),
         [tests, project] if tests == "tests" && project.ends_with(".toml") => return self::tests(project),
+        [shop] if shop == "shop" => return self::shop::write("game.toml"),
+        [shop, project] if shop == "shop" && project.ends_with(".toml") => return self::shop::write(project),
         [kind, name] => (kind, name, "game.toml"),
         [kind, name, project] => (kind, name, project.as_str()),
         _ => {
@@ -131,7 +136,7 @@ pub(crate) fn add(args: &[String]) -> Result<(), RunError> {
     };
     if kind != "scene" && kind != "script" {
         return Err(RunError::Usage(
-            format!("`{kind}` is not something to add: write `scene`, `script` or `kit`."),
+            format!("`{kind}` is not something to add: write `scene`, `script`, `kit`, `tests` or `shop`."),
             USAGE,
         ));
     }

@@ -39,6 +39,15 @@ pub(crate) struct Drawing {
     /// Whether the game can outline a thing: then its graph reads how far ahead each
     /// surface is, which an outline's hull is drawn by ([`Graph::outlined`]).
     pub(crate) outlined: bool,
+    /// Whether its lamps can light the fog ([`Graph::fog_lit`]).
+    #[cfg(feature = "3d")]
+    pub(crate) fog_lit: bool,
+    /// Whether a frame can have more lamps than the strongest ([`Graph::many_lit`]).
+    #[cfg(feature = "3d")]
+    pub(crate) many_lit: bool,
+    /// Whether its camera's lens can blur ([`Graph::lensed`]).
+    #[cfg(feature = "3d")]
+    pub(crate) lens: bool,
     /// The lowest layer a scene puts a `Backdrop` on: from there up boxes of glass show what
     /// is under it, blurred ([`Graph::glassed`]). None: no glass, the graph as it was.
     pub(crate) glass: Option<i32>,
@@ -92,21 +101,57 @@ impl Drawing {
             scale: 1.0,
             fit: 1.0,
             outlined: false,
+            #[cfg(feature = "3d")]
+            fog_lit: false,
+            #[cfg(feature = "3d")]
+            many_lit: false,
+            #[cfg(feature = "3d")]
+            lens: false,
             glass: None,
             #[cfg(feature = "lights2d")]
             lit: false,
+        }
+    }
+    /// What `project` draws the same game with: a sky, outlines, glass, lamps that light the
+    /// fog and a lens as this has them, which the game's scenes and scripts asked for.
+    pub(crate) fn again(&self, project: &Project) -> Self {
+        let mut drawing = Self::new(project, self.sky);
+        if self.outlined {
+            drawing.outline();
+        }
+        #[cfg(feature = "3d")]
+        if self.fog_lit {
+            drawing.light_fog();
+        }
+        #[cfg(feature = "3d")]
+        if self.many_lit {
+            drawing.light_many();
+        }
+        #[cfg(feature = "3d")]
+        if self.lens {
+            drawing.focus();
+        }
+        if let Some(layer) = self.glass {
+            drawing.glass(layer);
+        }
+        #[cfg(feature = "lights2d")]
+        drawing.light(self.lit);
+        drawing
+    }
+    /// Draws with the graph `made` makes of its own from the next picture on.
+    pub(super) fn remake(&mut self, made: impl FnOnce(Graph) -> Graph) {
+        self.graph = made(self.graph.clone());
+        self.ready = false;
+        #[cfg(feature = "protocol")]
+        if let Ok(compiled) = self.drawn().compile() {
+            self.compiled = compiled;
         }
     }
     /// Draws with a backdrop for glass on `layer` and above ([`Graph::glassed`]): as the
     /// game loads when its scenes give a thing a `Backdrop`.
     pub(crate) fn glass(&mut self, layer: i32) {
         self.glass = Some(layer);
-        self.graph = self.graph.clone().glassed(layer);
-        self.ready = false;
-        #[cfg(feature = "protocol")]
-        if let Ok(compiled) = self.drawn().compile() {
-            self.compiled = compiled;
-        }
+        self.remake(|graph| graph.glassed(layer));
     }
     /// The lowest layer of the things the scenes `named` give a `Backdrop`: its `Rect`'s or
     /// its `Sprite`'s `layer`, a number or a name of `layers`; None when no thing has one.
@@ -143,14 +188,36 @@ impl Drawing {
     /// the game loads when its scenes or scripts name `Outline`, else the first picture that
     /// outlines a thing, which then makes the graph again, once.
     pub(crate) fn outline(&mut self) {
-        if std::mem::replace(&mut self.outlined, true) {
-            return;
+        if !std::mem::replace(&mut self.outlined, true) {
+            self.remake(Graph::outlined);
         }
-        self.graph = self.graph.clone().outlined();
-        self.ready = false;
-        #[cfg(feature = "protocol")]
-        if let Ok(compiled) = self.drawn().compile() {
-            self.compiled = compiled;
+    }
+    /// Draws the light lamps give the fog from the next picture on ([`Graph::fog_lit`]): as the
+    /// game loads when its scenes or scripts give a `Light` its `fog`, else the first picture
+    /// with such a light, which then makes the graph again, once.
+    #[cfg(feature = "3d")]
+    pub(crate) fn light_fog(&mut self) {
+        if !std::mem::replace(&mut self.fog_lit, true) {
+            self.remake(Graph::fog_lit);
+        }
+    }
+    /// Draws the lamps past the strongest from the next picture on ([`Graph::many_lit`]): as the
+    /// game loads when a scene of it has more or a script gives a thing a lamp (it may give a
+    /// hundred), else the first picture of a world with more, which then makes the graph again,
+    /// once. A game lit by no more than those ([`frost_gfx::Raster::lights`]) draws as it was.
+    #[cfg(feature = "3d")]
+    pub(crate) fn light_many(&mut self) {
+        let most = self.graph.raster.lights as usize;
+        if !std::mem::replace(&mut self.many_lit, true) && (most == 0 || most > frost_gfx::LIGHTS) {
+            self.remake(Graph::many_lit);
+        }
+    }
+    /// Draws the camera's lens from the next picture on ([`Graph::lensed`]): as the game loads
+    /// when its scenes or scripts give a `Camera` its `blur`, else the first picture with one.
+    #[cfg(feature = "3d")]
+    pub(crate) fn focus(&mut self) {
+        if !std::mem::replace(&mut self.lens, true) {
+            self.remake(Graph::lensed);
         }
     }
     /// The graph the device draws with: the game's, or, for a scene drawn smaller than
@@ -204,10 +271,11 @@ impl Drawing {
         &mut self,
         project: &Path,
         read: (&crate::source::Source, &Path),
+        passed: Option<&Graph>,
         files: &mut Vec<PathBuf>,
         keep: Keep<'_>,
     ) -> Result<(), RemoteError> {
-        read_stages(&mut self.graph, project, read, files, keep)?;
+        read_stages(&mut self.graph, project, read, passed, files, keep)?;
         self.ready = false;
         // A material that reads how far behind it the next whole surface is (`behind`, a
         // water's depth) is drawn with the pass that draws it, as an outline is.
@@ -232,6 +300,37 @@ impl Drawing {
     }
 }
 
+#[cfg(feature = "protocol")]
+impl Drawing {
+    /// `W0470` for each function of a material or an effect that asks for what WebGL2 has not,
+    /// with its line: a page is drawn with WebGL2 in a browser that has no WebGPU, and nothing
+    /// else says it before a player's browser does.
+    pub(crate) fn not_in_webgl2(&self) -> Vec<(&str, usize, String)> {
+        let graph = &self.graph;
+        let materials = graph.materials.iter().flat_map(|material| {
+            let then = "what it is on is drawn with the plain material there";
+            material
+                .stages()
+                .into_iter()
+                .flatten()
+                .map(move |stage| (stage, "material", &material.name, then))
+        });
+        let effects = graph
+            .effects
+            .iter()
+            .map(|effect| (&effect.stage, "effect", &effect.name, "the picture is shown without it there"));
+        materials
+            .chain(effects)
+            .filter_map(|(stage, kind, name, then)| {
+                let (file, line, lacked) = stage.not_in_webgl2()?;
+                Some((file, line, format!(
+                    "W0470 {file} line {line}: {kind} `{name}` asks for `{lacked}`, which WebGL2 has not. A web page is drawn with WebGL2 in a browser that has no WebGPU, and {then}. Do without it (a picture's size is `textureDimensions`, a number the material can be given is in `p`), or leave it if the game is not for the web."
+                )))
+            })
+            .collect()
+    }
+}
+
 /// Whether a material of `graph` calls `behind` (`shaders/occlusion.wgsl`), once its stages
 /// are read.
 pub(crate) fn reads_behind(graph: &Graph) -> bool {
@@ -239,12 +338,32 @@ pub(crate) fn reads_behind(graph: &Graph) -> bool {
     stages.any(|stage| stage.wgsl.contains("behind("))
 }
 
+/// What a check says of each material of `graph` but those that `passed` has word for word: each
+/// on a thread of its own, for one takes some ten milliseconds and a load waits for them all.
+#[cfg(all(feature = "wgpu", not(target_family = "wasm")))]
+fn check_materials(graph: &Graph, passed: Option<&Graph>) -> Vec<Result<(), String>> {
+    let (materials, sprites) = (&graph.materials, graph.sprites());
+    let passed = passed.filter(|passed| passed.sprites() == sprites).map(|passed| &passed.materials);
+    std::thread::scope(|threads| {
+        let mut checks = Vec::new();
+        for (at, material) in materials.iter().enumerate() {
+            if passed.and_then(|passed| passed.get(at)) != Some(material) {
+                let check = move || frost_gfx::graph::check_material(materials, &material.name, sprites);
+                checks.push(threads.spawn(check));
+            }
+        }
+        checks.into_iter().map(|check| check.join().expect("a check ends")).collect()
+    })
+}
+
 /// [`Drawing::read_stages`] of a graph that is not drawn yet: one a served game is about
-/// to take in place of its own, kept only when every stage compiles.
+/// to take in place of its own, kept only when every stage compiles. What stands word for word
+/// in `passed`, a graph that compiled, is not compiled again.
 pub(crate) fn read_stages(
     graph: &mut Graph,
     project: &Path,
     (source, folder): (&crate::source::Source, &Path),
+    passed: Option<&Graph>,
     files: &mut Vec<PathBuf>,
     keep: Keep<'_>,
 ) -> Result<(), RemoteError> {
@@ -261,8 +380,7 @@ pub(crate) fn read_stages(
     }
     let refused = |reason| RemoteError::Material { code: "E0456", path: project.to_owned(), reason };
     #[cfg(all(feature = "wgpu", not(target_family = "wasm")))]
-    for material in &graph.materials {
-        let checked = frost_gfx::graph::check_material(&graph.materials, &material.name, graph.sprites());
+    for checked in check_materials(graph, passed) {
         keep(checked.map_err(refused))?;
     }
     for at in 0..graph.effects.len() {
@@ -270,7 +388,7 @@ pub(crate) fn read_stages(
         if let Some(wgsl) = super::load::keep_read(keep, source.read(&file))? {
             graph.effects[at].stage.wgsl = wgsl;
             #[cfg(all(feature = "wgpu", not(target_family = "wasm")))]
-            {
+            if passed.is_none_or(|passed| passed.effects.get(at) != graph.effects.get(at)) {
                 let effects = &graph.effects;
                 keep(frost_gfx::graph::check_effect(effects, &effects[at].name).map_err(refused))?;
             }
@@ -280,7 +398,7 @@ pub(crate) fn read_stages(
         }
     }
     #[cfg(any(not(feature = "wgpu"), target_family = "wasm"))]
-    let _ = refused;
+    let _ = (refused, passed);
     Ok(())
 }
 
@@ -317,6 +435,8 @@ impl super::Painter {
         #[cfg(feature = "render")]
         self.renderer
             .set_clock(((time.steps() as f64 - f64::from(back)) * f64::from(time.step_seconds())) as f32);
+        #[cfg(feature = "render")]
+        self.swing_clock(time.steps(), back);
         #[cfg(all(feature = "render", feature = "baked"))]
         self.renderer.set_steps(time.steps());
         #[cfg(not(feature = "render"))]
@@ -370,6 +490,28 @@ impl super::Painter {
         Ok(())
     }
 
+    /// Makes the game's graph what its scenes and scripts say it can draw asks of it: how far
+    /// ahead each surface is, for an outline or a speck that fades before one, the light
+    /// lamps give the fog, and the camera's lens.
+    #[cfg(feature = "render")]
+    pub(crate) fn as_it_can_draw(&mut self) {
+        if self.can_draw.ahead() {
+            self.drawing.outline();
+        }
+        #[cfg(feature = "3d")]
+        if self.can_draw.fog_lights {
+            self.drawing.light_fog();
+        }
+        #[cfg(feature = "3d")]
+        if self.can_draw.many {
+            self.drawing.light_many();
+        }
+        #[cfg(feature = "3d")]
+        if self.can_draw.lens {
+            self.drawing.focus();
+        }
+    }
+
     /// Works a physical sky out whole for this moment, as a picture read back must have it;
     /// a frame drawn as a window draws it builds the sky again only when it changed.
     pub(crate) fn settle_sky(&mut self, world: &frost_core::World) {
@@ -383,20 +525,34 @@ impl super::Painter {
 /// What a 3D game's scene (`scene`) or script `text` says it can draw that is drawn with
 /// variants of the lit pipelines, which the device makes as the game loads
 /// ([`frost_gfx::Warm`]; `Painter::warm_variants`): an outline, a physical sky, a thing
-/// blended; and a speck that fades before a surface or a decal, whose graph reads how far ahead each is. A scene says it exactly, by its keys; a script by naming the component or the
-/// value, which it must do to give a thing one. A script that builds such a name from parts
-/// is not seen: its first frame that draws it makes them then, which a profile names
-/// (`pipeline.late`).
+/// blended, one faded by its `Opacity` or see-through and writing depth; and what the game's graph is made for: a speck that fades before a surface or a
+/// decal, which read how far ahead each is, a lamp that lights the fog, more lamps than the
+/// strongest, and the camera's lens. A scene says it exactly, by its keys; a script by naming
+/// the component or the value, which it must do to give a thing one, and one that gives a lamp
+/// may give any number of them. A script that builds such a name from parts is not seen: its first frame
+/// that draws it makes them then, which a profile names (`pipeline.late`).
 #[cfg(feature = "render")]
 pub(crate) fn drawn_with(text: &str, scene: bool) -> frost_gfx::Warm {
     let blended = ["blend", "add", "premultiplied"].iter().any(|word| text.contains(&format!("\"{word}\"")));
     let physical = text.contains("\"physical\"") || text.contains("look") || text.contains("picture");
+    let names = |part: &str| if scene { super::has_key(text, part) } else { text.contains(part) };
     frost_gfx::Warm {
-        outline: if scene { super::has_key(text, "Outline") } else { text.contains("Outline") },
-        sky: if scene { super::has_key(text, "Sky") && physical } else { text.contains("Sky") },
+        outline: names("Outline"),
+        sky: names("Sky") && (physical || !scene),
+        doors: names("Opacity") || (blended && text.contains("\"write\"")),
         over: blended,
         #[cfg(feature = "3d")]
         fades: text.contains("depth_fade") || text.contains(frost_core::DECAL),
+        #[cfg(feature = "3d")]
+        fog_lights: super::said::gives(text, "Light", "fog"),
+        #[cfg(feature = "3d")]
+        many: if scene {
+            super::said::lamps(text).count() > frost_gfx::LIGHTS
+        } else {
+            super::said::spawns_lamps(text)
+        },
+        #[cfg(feature = "3d")]
+        lens: super::said::gives(text, "Camera", "blur"),
         ..Default::default()
     }
 }
@@ -404,6 +560,16 @@ pub(crate) fn drawn_with(text: &str, scene: bool) -> frost_gfx::Warm {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_fades_by_its_opacity_or_writes_depth_see_through_has_its_pipelines_made_at_load() {
+        let fades = |text: &str, scene: bool| drawn_with(text, scene).doors;
+        assert!(fades("[ghost]\nOpacity = { alpha = 0.5 }\n", true));
+        assert!(fades("[ghost.Opacity]\nalpha = 0.5\n", true));
+        assert!(fades("set(ghost, \"Opacity.alpha\", 0.5)", false));
+        assert!(fades("[pane]\nMesh = { file = \"box\", blend = \"blend\", depth = \"write\" }\n", true));
+        assert!(!fades("# Opacity\n[beam]\nMesh = { file = \"box\", blend = \"add\" }\n", true));
+    }
 
     #[test]
     fn a_window_past_its_pixel_budget_draws_its_scene_smaller_and_the_game_s_scale_stays() {

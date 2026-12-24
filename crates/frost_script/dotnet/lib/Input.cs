@@ -63,6 +63,16 @@ namespace Coldwave
             return n[0] != 0.0;
         }
 
+        /// Whether a person plays a player: player 0 and each player the project binds a key,
+        /// a finger or the pointer to. Recorded input.
+        public static bool Person(int player)
+        {
+            double* n = stackalloc double[Calls.Room];
+            n[0] = player;
+            Calls.Ask(Calls.InputPerson, n, 0, false);
+            return n[0] != 0.0;
+        }
+
         /// True only on the step a player presses a button action: held this step and not
         /// the step before (Luau's `input.just_pressed`). Recorded input, so a replay agrees.
         public static bool JustPressed(string action, int player = 0) => Edge(Calls.InputPressed, action, player);

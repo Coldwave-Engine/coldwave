@@ -67,7 +67,7 @@ end
     let map = InputMap::new();
     host.step(&mut world, &InputFrame::new(1, &map), &map, 0.5).unwrap();
     let Some(Data::Table(kept)) = world.state("lister.luau") else { panic!("nothing listed") };
-    let Some((_, Data::Text(names))) = kept.iter().find(|(key, _)| *key == DataKey::Text("names".to_owned()))
+    let Some((_, Data::Text(names))) = kept.iter().find(|(key, _)| *key == DataKey::Text("names".into()))
     else {
         panic!("{kept:?}")
     };

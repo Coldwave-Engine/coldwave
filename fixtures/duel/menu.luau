@@ -22,6 +22,10 @@ function step(dt)
         scene.load("court.toml")
     end
     local now = net.state()
+    -- Opened by a room's link (link.toml): into that room, with nothing to press.
+    if now.invited then
+        net.join(now.invited)
+    end
     local said = now.words or ""
     if now.refused then
         said = now.refused.code .. ": " .. now.refused.words

@@ -232,6 +232,18 @@ impl Painter {
         self.renderer.recapture_reflections()
     }
 
+    /// Whether the game's light is kept live (`[render.baked] live`).
+    #[cfg(feature = "protocol")]
+    pub(crate) fn lit_live(&self) -> bool {
+        self.light.as_ref().is_some_and(|light| light.baking.live.is_some())
+    }
+
+    /// The grid the last picture drawn on `gfx` was lit by where the light is kept live.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn live_light(&self, gfx: &mut frost_gfx::Gfx) -> Option<Arc<frost_gfx::Baked>> {
+        self.renderer.live_light(gfx)
+    }
+
     /// The grid the game is lit by, as `frost export` writes it beside the scene.
     #[cfg(feature = "protocol")]
     pub(crate) fn baked_bytes(&self) -> Option<Vec<u8>> {
@@ -249,7 +261,7 @@ fn pace_of((probes, rays): (u32, u32)) -> frost_render::bake::Pace {
 #[cfg(feature = "protocol")]
 fn bytes<'a>(due: &'a Due, source: &Source) -> Option<std::borrow::Cow<'a, [u8]>> {
     match due {
-        Due::Inside(cooked) => Some(std::borrow::Cow::Borrowed(&cooked[..])),
+        Due::Inside(cooked) | Due::Small { cooked, .. } => Some(std::borrow::Cow::Borrowed(&cooked[..])),
         Due::Beside(file, ..) => {
             source.read_bytes(file).ok().map(|bytes| std::borrow::Cow::Owned(bytes.into_owned()))
         }

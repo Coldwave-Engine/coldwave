@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::send;
+use frost_platform::slashed;
 use frost_remote::{Dialect, Server, Session, Trust};
 use serde_json::{json, Value};
 
@@ -22,13 +23,10 @@ fn held(folder: &Path) -> BTreeMap<String, Vec<u8>> {
             let path = entry.path();
             if path.is_dir() {
                 // A folder is told too: an empty one left behind is a difference.
-                files.insert(format!("{}/", path.strip_prefix(folder).unwrap().display()), Vec::new());
+                files.insert(format!("{}/", slashed(path.strip_prefix(folder).unwrap())), Vec::new());
                 walk(folder, &path, files);
             } else {
-                files.insert(
-                    path.strip_prefix(folder).unwrap().display().to_string(),
-                    fs::read(&path).unwrap(),
-                );
+                files.insert(slashed(path.strip_prefix(folder).unwrap()), fs::read(&path).unwrap());
             }
         }
     }

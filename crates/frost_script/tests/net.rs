@@ -46,7 +46,10 @@ fn a_menu_s_requests_are_written_down_in_order_and_leave_the_world_alone() {
     let wrong = r#"function step(dt) net.join(7170) end"#;
     host.reload("menu", wrong).unwrap();
     let error = step(&mut host, &mut world).unwrap_err().to_string();
-    assert!(error.contains("`net.join` needs an address as text, IP:PORT"), "{error}");
+    assert!(
+        error.contains("`net.join` needs an address as text, IP:PORT (\"127.0.0.1:7170\") or a room's code"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -59,13 +62,13 @@ fn a_menu_reads_where_it_stands_and_what_was_refused_in_words() {
             state.seen = now.phase .. " " .. tostring(now.player) .. " " .. now.joined .. "/" .. now.players
                 .. " " .. tostring(now.address) .. " " .. tostring(now.words)
                 .. " " .. (now.refused and (now.refused.code .. " " .. now.refused.words) or "none")
-                .. " " .. tostring(net.player())
+                .. " " .. tostring(net.player()) .. " " .. tostring(now.room) .. " " .. tostring(now.invited)
         end
     "#;
     host.load("menu", source).unwrap();
     step(&mut host, &mut world).unwrap();
     assert!(
-        kept(&world).contains("off nil 0/0 nil nil none nil"),
+        kept(&world).contains("off nil 0/0 nil nil none nil nil nil"),
         "untold, the network is off: {}",
         kept(&world)
     );
@@ -74,18 +77,35 @@ fn a_menu_reads_where_it_stands_and_what_was_refused_in_words() {
         player: Some(0),
         players: 2,
         joined: 1,
+        window: 8,
         address: Some("127.0.0.1:7170".into()),
         words: Some("waiting for 1 more player to join at 127.0.0.1:7170".into()),
         refused: Some(("E0544".into(), "a session is open already.".into())),
+        room: Some("K7MX2Q".into()),
+        invited: Some("W3HNP8".into()),
     });
     step(&mut host, &mut world).unwrap();
     assert!(
         kept(&world).contains(
-            "hosting 0 1/2 127.0.0.1:7170 waiting for 1 more player to join at 127.0.0.1:7170 E0544 a session is open already. 0"
+            "hosting 0 1/2 127.0.0.1:7170 waiting for 1 more player to join at 127.0.0.1:7170 E0544 a session is open already. 0 K7MX2Q W3HNP8"
         ),
         "{}",
         kept(&world)
     );
+}
+
+/// `net.window` is a number of the project's, the same on every machine: a script may ask
+/// it while the game plays, to say a thing once no rollback can take it back.
+#[test]
+fn how_many_steps_may_be_taken_back_is_told_while_the_game_plays_too() {
+    let mut world = World::new();
+    let mut host = ScriptHost::new();
+    host.load("menu", "function step(dt) state.seen = net.window() end").unwrap();
+    for (phase, window) in [(NetPhase::Alone, 12), (NetPhase::Playing, 7)] {
+        host.set_net(NetState { phase, window, ..NetState::default() });
+        step(&mut host, &mut world).unwrap();
+        assert!(kept(&world).contains(&window.to_string()), "{}", kept(&world));
+    }
 }
 
 #[test]

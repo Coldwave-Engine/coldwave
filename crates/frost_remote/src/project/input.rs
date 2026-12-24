@@ -6,7 +6,7 @@ use toml::de::DeValue;
 use super::{find, Item, Project, ProjectError, Reader};
 
 /// The most players a game may have input for.
-const MOST_PLAYERS: u64 = 16;
+pub(super) const MOST_PLAYERS: u64 = 16;
 
 /// The most finger slots a game may have.
 const MOST_SLOTS: usize = 8;
@@ -101,6 +101,15 @@ pub struct KeyBinding {
 }
 
 impl KeyBinding {
+    /// Whether it gives its action a way between -1 and 1 and not a press: two keys, a
+    /// stick, or the mouse's motion.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn is_axis(&self) -> bool {
+        self.negative.is_some()
+            || frost_platform::Stick::named(&self.positive).is_some()
+            || frost_platform::Relative::named(&self.positive).is_some()
+    }
+
     /// Whether the binding is of the key named `key`: as a button, or as either end of an
     /// axis. A game with a binding of `"Back"` is handed Android's Back as a key, and
     /// its apk says so (`frost export android`).
@@ -120,6 +129,19 @@ pub(crate) fn unbounded(actions: &[String], keys: &[KeyBinding]) -> Vec<bool> {
         })
     };
     actions.iter().map(free).collect()
+}
+
+/// Which of `actions` are bound to the pointer's motion and to nothing else. What they are at
+/// a step is how far it went in that step, not where something is held: one that came too late
+/// is no motion, never the one before again (`net/rollback.rs`, `net/relay/clock.rs`).
+#[cfg(feature = "net")]
+pub(crate) fn motions(actions: &[String], keys: &[KeyBinding]) -> Vec<bool> {
+    let mut motions = unbounded(actions, keys);
+    for (action, motion) in actions.iter().zip(&mut motions) {
+        let mut bound = keys.iter().filter(|bound| bound.action == *action);
+        *motion &= bound.all(|bound| frost_platform::Relative::named(&bound.positive).is_some());
+    }
+    motions
 }
 
 impl Reader<'_> {

@@ -87,3 +87,35 @@ fn keeping_calls_still_drops_dead_functions() {
     fold::fold(&mut module, false);
     assert_eq!(module.functions.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["f", "step"]);
 }
+
+/// Each script of a game is folded alone and at once with the others: what it becomes is what
+/// it is in a game of itself, but for a method of the engine's that one of them calls once.
+#[test]
+fn a_script_is_folded_the_same_whoever_is_beside_it() {
+    let large = "(do 3 (i32 0))".repeat(84);
+    let of = |s: &str| {
+        format!(
+            "(fn {s}.big (params) (returns) (if 1 (bool 1) ({large}) ()))
+            (fn {s}.step entry (params) (returns) (do 5 (call {s}.big)) (do 6 (call frost.shared)))"
+        )
+    };
+    let shared = format!("(fn frost.shared (params) (returns) (if 1 (bool 1) ({large}) ()))");
+    let folded = |source: String| {
+        let mut module = trees(&source);
+        fold::fold(&mut module, true);
+        module.functions
+    };
+    let names = |functions: &[crate::tree::Function]| -> Vec<String> {
+        functions.iter().map(|f| f.name.clone()).collect()
+    };
+    // Alone the shared one has one caller, and goes into it as the script's own does.
+    assert_eq!(names(&folded(format!("{} {shared}", of("s0")))), ["s0.step"]);
+    // With another caller of it, it is a call from both; each one's own is folded as before.
+    let all = folded(format!("{} {} {} {shared}", of("s0"), of("s1"), of("s2")));
+    assert_eq!(names(&all), ["s0.step", "s1.step", "s2.step", "frost.shared"]);
+    let two = folded(format!("{} {} {shared}", of("s0"), of("s2")));
+    assert_eq!((&all[0], &all[2], &all[3]), (&two[0], &two[1], &two[2]));
+    // A method that calls another script's is no game's: all is one, folded one after another.
+    let across = format!("{} {} {shared}", of("s0"), of("s1")).replace("(call s1.big)", "(call s0.big)");
+    assert_eq!(names(&folded(across)), ["s0.big", "s0.step", "s1.step", "frost.shared"]);
+}

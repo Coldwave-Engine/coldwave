@@ -1,9 +1,9 @@
 //! Camera and lighting queries do not build, expand or sort the scene's geometry.
 use super::{flat_lens, Components, Eye, DECLARED, NUMBERS};
-use frost_core::{Entity, Mat4, Place, World};
+use frost_core::{Entity, Eyes, Mat4, Place, World};
 use frost_gfx::graph::MATERIALS;
 use frost_gfx::{
-    PointLight, Shadow, ShadowFace, SkyView, SpotShadow, View3, CASCADES, LIGHTS, SHADOW_SIDE,
+    Camera, PointLight, Shadow, ShadowFace, SkyView, SpotShadow, View3, CASCADES, LIGHTS, SHADOW_SIDE,
     SPOT_SHADOW_SIDE,
 };
 
@@ -55,9 +55,10 @@ impl Components {
     #[cfg(feature = "baked")]
     pub(crate) fn every_light(
         &self,
-        world: &World,
+        eyes: &Eyes,
         place_of: &dyn Fn(Entity) -> Option<Place>,
     ) -> Vec<PointLight> {
+        let world = eyes.world();
         let kinds = world.column_str(self.light, "kind").expect(DECLARED);
         let colors = world.column_i32(self.light, "color").expect(DECLARED);
         let energies = world.column_f32(self.light, "energy").expect(DECLARED);
@@ -65,7 +66,7 @@ impl Components {
         let inners = world.column_f32(self.light, "inner").expect(DECLARED);
         let outers = world.column_f32(self.light, "outer").expect(DECLARED);
         let nights = world.column_bool(self.light, "night").expect(DECLARED);
-        let dark = self.dark(world);
+        let dark = self.dark(eyes);
         let mut lights = Vec::new();
         for (own, entity) in world.entities(self.light).enumerate() {
             let kind = kinds[own].as_str();
@@ -81,6 +82,8 @@ impl Components {
                 range: ranges.at(own).max(0.001),
                 color: [channel(16), channel(8), channel(0)],
                 cone: cone_of(kind, &place, inners.at(own), outers.at(own)),
+                // What is baked is what reaches surfaces.
+                fog: 0.0,
             });
         }
         lights
@@ -88,7 +91,7 @@ impl Components {
 
     pub(super) fn view(
         &self,
-        world: &World,
+        eyes: &Eyes,
         eye: Option<&Eye>,
         aspect: f32,
         picture_of: &dyn Fn(&str) -> Option<u32>,
@@ -96,15 +99,13 @@ impl Components {
         materials: &[String],
     ) -> (View3, Place) {
         let _span = frost_profile::span("render.lighting");
-        // The camera: the lowest slot with a Camera and a place.
+        let world = eyes.world();
         let number = |field| world.column_f32(self.camera, field).expect(DECLARED);
         let (fovs, nears, fars) = (number("fov"), number("near"), number("far"));
-        let lens = world
-            .entities(self.camera)
-            .enumerate()
-            .filter_map(|(row, entity)| Some((entity, place_of(entity)?, row)))
-            .min_by_key(|(entity, _, _)| entity.index());
+        let camera = eyes.camera();
+        let lens = camera.and_then(|eye| Some((eye, place_of(eye)?, world.row(eye, self.camera)?)));
         let seen = lens.is_some();
+        let camera = lens.as_ref().map(|(_, _, row)| *row);
         let (mut place, mut lens) = match lens {
             Some((entity, place, row)) => {
                 (shaken(world, entity, place), (fovs.at(row), nears.at(row), fars.at(row)))
@@ -125,12 +126,21 @@ impl Components {
         if let Some(shift) = eye.map(|eye| eye.shift).filter(|shift| *shift != [0.0; 2]) {
             frost_gfx::steady::moved(&mut view.clip, shift);
         }
+        // Its lens has a focus, which an eye looked from has not.
+        if let Some(row) = camera.filter(|_| eye.is_none()) {
+            let on = world.column_str(self.camera, "focus_on").expect(DECLARED)[row].as_str();
+            let on = Some(on).filter(|on| !on.is_empty()).and_then(|on| place_of(world.named(on)?));
+            view.lens = super::lens::in_focus(
+                number("blur").at(row),
+                number("focus").at(row),
+                on.map(|on| on.at),
+                &place,
+            );
+        }
         // The view model's own lens, from the camera (an eye looked from draws it in the world).
-        let held =
-            world.entities(self.view_model).zip(world.column_f32(self.view_model, "fov").expect(DECLARED));
-        if let Some((_, fov)) =
-            held.min_by_key(|(entity, _)| entity.index()).filter(|_| seen && eye.is_none())
-        {
+        let held = eyes.one(self.view_model).and_then(|held| world.row(held, self.view_model));
+        if let Some(row) = held.filter(|_| seen && eye.is_none()) {
+            let fov = world.column_f32(self.view_model, "fov").expect(DECLARED).at(row);
             view.held = Some(Mat4::seen(&place, crate::viewmodel::lens(f64::from(fov), aspect)).0);
         }
         let numbers = NUMBERS.map(|field| world.column_f32(self.material, field).expect(DECLARED));
@@ -150,17 +160,18 @@ impl Components {
         // No light casts a shadow in a game drawn without them (`[render] shadows = false`).
         let casts = world.column_bool(self.light, "shadows").expect(DECLARED);
         let casts = |row: usize| self.shadows > 0 && casts.at(row);
+        let fogs = world.column_f32(self.light, "fog").expect(DECLARED);
         let nights = world.column_bool(self.light, "night").expect(DECLARED);
         // How much a lamp that says `night` shines: all once the Sky's sun is down, none while
         // it is up (1 with no Sky). Of the picture only: its `energy` stays as written.
-        let dark = self.dark(world);
+        let dark = self.dark(eyes);
         // Where the eye is, the way it looks and what it sees: what the sun's shadows are
         // cast around.
         let (eye_at, ahead) = (place.at, frost_core::quat::rotate(place.turn, [0.0, 0.0, -1.0]));
         let sight = Sight { at: eye_at, ahead, lens, near, far };
         let splits = world.column_i32(self.light, "cascades").expect(DECLARED);
         let mut lights: Vec<(u32, PointLight, Option<Shadow>, usize, Place)> = Vec::new();
-        for (own, entity) in world.entities(self.light).enumerate() {
+        for (own, entity) in world.entities(self.light).enumerate().filter(|(_, light)| eyes.see(*light)) {
             let rgb = colors.at(own) as u32;
             // In linear light, as the lit body adds it.
             let lit =
@@ -211,7 +222,9 @@ impl Components {
                     let shadow = (kind == "spot" && casts(own))
                         .then(|| spot_shadow(&place, outers.at(own), range))
                         .flatten();
-                    lights.push((entity.index(), PointLight { at, range, color, cone }, shadow, own, place));
+                    let fog = crate::lamps::in_fog(fogs.at(own));
+                    let light = PointLight { at, range, color, cone, fog };
+                    lights.push((entity.index(), light, shadow, own, place));
                 }
             }
         }
@@ -272,31 +285,36 @@ impl Components {
             wants.push(want);
         }
         crate::casting::fill(&mut wants, &mut view);
-        self.sky(world, &place, &sight, &mut view);
+        self.sky(eyes, &place, &sight, &mut view);
         if view.sky.is_none() {
-            view.fog = crate::fog::read(world, self.fog);
+            view.fog = crate::fog::read(eyes, self.fog);
         }
-        let wind = crate::sky::wind(world);
+        let wind = crate::sky::wind(eyes);
         view.wind = [wind.x, wind.z, wind.gusts];
         (view, place)
     }
 
-    /// The lowest slot's `Sky`, when there is one: its sun is the view's (in place of a
-    /// `Light` of kind "sun"), its light is added to what is everywhere, and the sky pass
-    /// draws it as the eye at `place` with `lens` sees it.
-    /// How dark the lowest slot's Sky makes it, from 0 by day to 1 by night: what a lamp
-    /// that says `night` shines by. 1 with no Sky.
-    fn dark(&self, world: &World) -> f32 {
-        let times = world.column_f32(self.sky, "time").expect(DECLARED);
-        let turns = world.column_f32(self.sky, "turn").expect(DECLARED);
-        let row =
-            world.entities(self.sky).enumerate().min_by_key(|(_, entity)| entity.index()).map(|(row, _)| row);
-        row.map_or(1.0, |row| crate::sky::dark(times.at(row), turns.at(row)))
+    /// The row of the `Sky` that `eyes` see, when there is one.
+    pub(crate) fn sky_row(&self, eyes: &Eyes) -> Option<usize> {
+        eyes.one(self.sky).and_then(|sky| eyes.world().row(sky, self.sky))
     }
 
+    /// How dark that Sky makes it, from 0 by day to 1 by night: what a lamp that says
+    /// `night` shines by. 1 with no Sky.
+    fn dark(&self, eyes: &Eyes) -> f32 {
+        let world = eyes.world();
+        let times = world.column_f32(self.sky, "time").expect(DECLARED);
+        let turns = world.column_f32(self.sky, "turn").expect(DECLARED);
+        self.sky_row(eyes).map_or(1.0, |row| crate::sky::dark(times.at(row), turns.at(row)))
+    }
+
+    /// The `Sky` that `eyes` see, when there is one: its sun is the view's (in place of a
+    /// `Light` of kind "sun"), its light is added to what is everywhere, and the sky pass
+    /// draws it as the eye at `place` with `sight`'s lens sees it.
     /// When it says `shadows`, its sun casts them as a sun `Light`'s do, around what the
     /// eye at `place` sees (`sight`); when not, none are cast (a sun `Light` is not used).
-    fn sky(&self, world: &World, place: &Place, sight: &Sight, view: &mut View3) {
+    fn sky(&self, eyes: &Eyes, place: &Place, sight: &Sight, view: &mut View3) {
+        let world = eyes.world();
         let lens = &sight.lens;
         let times = world.column_f32(self.sky, "time").expect(DECLARED);
         let turns = world.column_f32(self.sky, "turn").expect(DECLARED);
@@ -312,11 +330,7 @@ impl Components {
         );
         let reaches = world.column_f32(self.sky, "reach").expect(DECLARED);
         let splits = world.column_i32(self.sky, "cascades").expect(DECLARED);
-        let Some(row) =
-            world.entities(self.sky).enumerate().min_by_key(|(_, entity)| entity.index()).map(|(row, _)| row)
-        else {
-            return;
-        };
+        let Some(row) = self.sky_row(eyes) else { return };
         let day = crate::sky::day(times.at(row), turns.at(row));
         // The sun's turn: the one whose -z is the way it shines (a light looks along its -z).
         let [x, y, z] = day.shines;
@@ -437,6 +451,31 @@ fn sun_map(
     // surface, and may be half a pixel's depth nearer the sun than the map and lit.
     let pixel = 2.0 * radius / f64::from(side);
     Shadow { clip, lift: (1.5 * pixel) as f32, bias: (0.5 * pixel / deep) as f32 }
+}
+
+impl crate::Renderer {
+    /// Looks at a 3D game from `eye` in place of its `Camera`, in every picture and every
+    /// question from now on, or from the camera again with None. While it does, what the
+    /// layers draw is left out: that is the game's own view, placed in its frame. What
+    /// [`Self::view_projection`] answered before is answered again after. Nothing in a 2D game.
+    pub fn look_from(&mut self, eye: Option<Eye>) {
+        if self.solid.is_none() {
+            return;
+        }
+        if let Some((_, before)) = self.looking.take() {
+            self.drawn_clip = before;
+        }
+        self.looking = eye.map(|eye| (eye, self.drawn_clip));
+    }
+
+    /// In a 3D game, the matrix a picture of the frame `camera` at its own shape draws its
+    /// meshes of `world` with now, drawing nothing: what [`crate::Renderer::view_projection`]
+    /// answers after such a picture. None in a 2D game.
+    pub fn frame_view_projection(&mut self, world: &World, camera: Camera) -> Option<[f32; 16]> {
+        self.solid.as_ref()?;
+        self.batch(world, camera);
+        Some(self.solid(world, camera, camera).clip)
+    }
 }
 
 #[cfg(test)]

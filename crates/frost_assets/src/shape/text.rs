@@ -15,9 +15,9 @@ pub const KEYS: [&str; 6] = ["detail", "triangles", "part", "material", "bone", 
 pub const SOLIDS: [&str; 10] =
     ["box", "sphere", "capsule", "cylinder", "cone", "torus", "wedge", "lathe", "extrude", "tube"];
 /// A part's other keys.
-pub const PART_KEYS: [&str; 18] = [
+pub const PART_KEYS: [&str; 19] = [
     "at", "turn", "round", "op", "blend", "in", "mirror", "repeat", "bend", "twist", "taper", "shell",
-    "color", "material", "bone", "height", "radius", "cap",
+    "color", "material", "fur", "bone", "height", "radius", "cap",
 ];
 /// A material's keys.
 pub const MATERIAL_KEYS: [&str; 4] = ["color", "rough", "metal", "glow"];
@@ -475,12 +475,13 @@ fn thinning(points: Vec<V3>, [start, end]: [f64; 2]) -> Vec<(V3, f64)> {
 }
 
 /// What is to be looked up once every table is read: a part's `in`, `material` and
-/// `bone`, each with the line that says it.
+/// `bone`, each with the line that says it; and its `fur`, which may be that of what it is in.
 #[derive(Default)]
 struct Named {
     inside: Option<(String, usize)>,
     material: Option<(String, usize)>,
     bone: Option<(String, usize)>,
+    fur: Option<f64>,
 }
 
 fn part(table: &Table, name: &str) -> Result<(Part, Named, Option<[f64; 3]>), String> {
@@ -574,6 +575,11 @@ fn part(table: &Table, name: &str) -> Result<(Part, Named, Option<[f64; 3]>), St
         inside: table.name("in", "the part it is a piece of")?,
         material: table.name("material", "a material of this file")?,
         bone: table.name("bone", "a bone of this file")?,
+        fur: table.get(
+            "fur",
+            |v| number(v).filter(|n| (0.0..=1.0).contains(n)),
+            ("how long a `Fur`'s hair grows on it, from 0 (none) to 1", "0.5"),
+        )?,
     };
     let part = Part {
         name: name.to_owned(),
@@ -763,7 +769,8 @@ pub(super) fn read(source: &[u8]) -> Result<Shape, String> {
             (None, None, Some(above)) => paints[parts[above].paint].colour,
             _ => slots[slot].colour,
         };
-        let paint = Paint { slot, colour };
+        let fur = names.fur.unwrap_or(above.map_or(1.0, |above| paints[parts[above].paint].fur));
+        let paint = Paint { slot, colour, fur };
         parts[at].paint = paints.iter().position(|known| *known == paint).unwrap_or_else(|| {
             paints.push(paint);
             paints.len() - 1

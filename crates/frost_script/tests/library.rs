@@ -1,5 +1,6 @@
 //! What a tool is told of a library: the members of the table it returns.
 
+use frost_core::{InputFrame, InputMap, Schema, Value, World};
 use frost_script::ScriptHost;
 
 #[test]
@@ -54,4 +55,27 @@ return kit";
     }
     // Asking changes nothing a script sees.
     host.load("main.luau", "assert(library('kit.luau').half(5) == 2)").unwrap();
+}
+
+#[test]
+fn a_library_is_run_anew_each_time_with_globals_of_its_own() {
+    let mut world = World::new();
+    let entity = world.spawn();
+    world.declare(Schema::new("Seen").field("n", Value::I32(0))).unwrap();
+    let seen = world.component("Seen").unwrap();
+    world.insert(entity, seen).unwrap();
+    let mut host = ScriptHost::new();
+    // A global, and a function that closes over nothing: what a kept copy of the code could share.
+    host.add_library("count.luau", "count = 0 function up() count += 1 return count end return up").unwrap();
+    let script = "local a, b = library('count.luau'), library('count.luau')
+        function step() a() a() set(each('Seen')[1], 'Seen', 'n', a() * 100 + b()) end";
+    host.load("main", script).unwrap();
+    let map = InputMap::new();
+    host.step(&mut world, &InputFrame::new(1, &map), &map, 1.0 / 60.0).unwrap();
+    assert_eq!(world.get(entity, seen, "n"), Ok(Value::I32(301)));
+    // Given anew, it is the new text that is run from then on.
+    host.add_library("count.luau", "return function() return 7 end").unwrap();
+    host.reload("main", script).unwrap();
+    host.step(&mut world, &InputFrame::new(1, &map), &map, 1.0 / 60.0).unwrap();
+    assert_eq!(world.get(entity, seen, "n"), Ok(Value::I32(707)));
 }

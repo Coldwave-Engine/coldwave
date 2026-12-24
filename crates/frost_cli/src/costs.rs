@@ -9,7 +9,7 @@
 //!   scripts     2 files      30,323       9,561
 //!   pictures    7 files       9,495       8,721
 //!   scenes      5 files      20,654       6,582
-//! the 5 largest with gzip:
+//! the 10 largest with gzip:
 //!   sounds/theme.wav             203,567      56,489
 //!   main.luau                     18,711       5,794
 //!   sounds/win.wav                10,958       4,613
@@ -22,19 +22,22 @@
 //! ```
 //!
 //! The files are the ones `frost export` ships, as it ships them: the bytes its pack or
-//! folder holds (`export::shipped_files`, the one function both use), each model cooked,
-//! each picture as the export makes it (a JPEG as the PNG of its pixels, a picture in
-//! blocks as its KTX2 file), the project file as it is exported (without `shots`, `replay`
-//! or a recording); a file whose shipped bytes are not its source's says its source's size
-//! beside them. `frost export` says them for its target's profile (`desktop`, `web`, or
-//! `phone` for iOS and Android); `frost check --costs` for the web's, the download that counts
-//! most. Sizes are as shipped and compressed with
-//! gzip at its best level, as a web host would; the page and the player are not here,
-//! since they do not depend on the game's files (`frost export web` prints them). A hint is
-//! given only where a known saving exists: a picture `frost`'s own writer makes smaller
-//! with every pixel the same (that number is exact), and a long WAV sound as Ogg Vorbis
-//! (that one is an estimate from its length, its rate and its channels, and nothing is
-//! encoded). With `--json` the same is one line of JSON, for the editor's Export view.
+//! folder holds (`export::shipped_files`, the one function both use), each model cooked, each
+//! picture as the export makes it (a picture in blocks as its KTX2 file), the project file as
+//! it is exported (without `shots`, `replay` or a recording); a file whose shipped bytes are
+//! not its source's says its source's size beside them. `frost export` says them for its
+//! target's profile (`desktop`, `web`, or `phone` for iOS and Android); `frost check --costs`
+//! for the web's, the download that counts most. Sizes are as shipped and compressed with
+//! gzip at its best level, as a web host would; the page and the player are not here, since
+//! they do not depend on the game's files (`frost export web` prints them). When some
+//! of a web game comes while it plays, the report also says how much a page waits for before
+//! its first picture and which five files are the most of it: what to mend when a page is slow
+//! to start. A hint is given only where a known saving exists: a picture `frost`'s own writer makes smaller with every
+//! pixel the same (that number is exact), a long WAV sound as Ogg Vorbis (that one is an
+//! estimate from its length, its rate and its channels, and nothing is encoded), and, for a
+//! model among the largest, its pictures that no mesh of it shows (exact) or that are more
+//! than 1,024 on a side (an estimate). With
+//! `--json` the same is one line of JSON, for the editor's Export view.
 
 use std::fs;
 use std::path::Path;
@@ -46,7 +49,7 @@ use crate::export::{grouped, gzip, project_named, shipped_files};
 use crate::run::RunError;
 
 /// How many of the largest files are named.
-const LARGEST: usize = 5;
+const LARGEST: usize = 10;
 
 /// A sound at least this long is named for Ogg: `sound.play` plays an Ogg file of at
 /// most ten seconds, and `music.play` any, so a longer one is music.
@@ -65,8 +68,13 @@ pub(crate) struct Cost {
     /// Its bytes as shipped, and with gzip.
     pub(crate) bytes: u64,
     pub(crate) gzip: u64,
+    /// What a page waits for of it before its first picture, with gzip: nothing of a file it
+    /// fetches while it plays, and a model without the pictures that come then.
+    pub(crate) first: u64,
     /// Its source file's bytes, as the game has it.
     pub(crate) source: u64,
+    /// What pictures a model holds: how many, their bytes and the largest's size.
+    pub(crate) holds: Option<String>,
     /// What could make it smaller, and the bytes that would take (with gzip for a sound).
     pub(crate) hint: Option<(String, u64)>,
 }
@@ -76,7 +84,7 @@ fn kind(path: &str) -> &'static str {
     let lower = path.to_ascii_lowercase();
     match lower.rsplit_once('.').map(|(_, end)| end) {
         Some("png" | "jpg" | "jpeg" | "ktx2") => "pictures",
-        Some("vmsh") => "models",
+        Some("vmsh" | "vfar") => "models",
         Some("vatl") => "atlases",
         Some("vgrd") => "grounds",
         Some("vsct") => "scatters",
@@ -92,19 +100,32 @@ fn kind(path: &str) -> &'static str {
 /// its order, as it would ship it.
 pub(crate) fn costs(session: &Session, game: &Path, profile: &str) -> Result<Vec<Cost>, RunError> {
     let names = project_named(session, game, false)?;
-    let shipped = shipped_files(&names, false, None, (profile, session.pictures_chosen()))?;
+    let mut shipped = shipped_files(&names, false, "", (profile, session.pictures_chosen()))?;
     let ogg_already = session.ogg();
     let mut costs = Vec::new();
-    for ((file, _), (path, bytes)) in names.iter().zip(shipped) {
+    for ((file, _), (path, bytes)) in names.iter().zip(&shipped) {
         let source = fs::metadata(file).map_or(bytes.len() as u64, |meta| meta.len());
-        let kind = kind(&path);
-        let zipped = gzip(&bytes);
-        let hint = match kind {
-            "pictures" => picture_hint(&bytes),
-            "sounds" => sound_hint(&bytes, zipped, ogg_already),
-            _ => None,
+        let kind = kind(path);
+        let zipped = gzip(bytes);
+        let (holds, hint) = match kind {
+            "pictures" => (None, picture_hint(bytes)),
+            "sounds" => (None, sound_hint(bytes, zipped, ogg_already)),
+            "models" => model_pictures(bytes),
+            _ => (None, None),
         };
-        costs.push(Cost { path, kind, bytes: bytes.len() as u64, gzip: zipped, source, hint });
+        let (path, bytes) = (path.clone(), bytes.len() as u64);
+        costs.push(Cost { path, kind, bytes, gzip: zipped, first: zipped, source, holds, hint });
+    }
+    // Divided as the export divides them (`export::files::copy_web`).
+    if profile == "web" && !costs.iter().any(|cost| cost.path == frost_remote::LATER) {
+        let (later, _) = session.later_files(&mut shipped);
+        for (cost, (path, bytes)) in costs.iter_mut().zip(&shipped) {
+            cost.first = match (later.contains(path), bytes.len() as u64 == cost.bytes) {
+                (true, _) => 0,
+                (_, true) => cost.gzip,
+                (_, false) => gzip(bytes),
+            };
+        }
     }
     Ok(costs)
 }
@@ -136,6 +157,62 @@ fn picture_hint(file: &[u8]) -> Option<(String, u64)> {
         grouped(file.len() as u64)
     );
     Some((text, smaller as u64))
+}
+
+/// A model's picture with a side longer than this is named: at half its sides it is still as
+/// sharp as most of a frame.
+const WIDE: u32 = 1024;
+
+/// What pictures the cooked model `file` holds, and what they could be.
+fn model_pictures(file: &[u8]) -> (Option<String>, Option<(String, u64)>) {
+    let Ok(model) = frost_assets::Model::from_bytes(file) else { return (None, None) };
+    // Each picture's size and bytes, and whether a mesh shows a material that names it.
+    let drawn: Vec<u32> =
+        model.meshes.iter().flat_map(|mesh| &mesh.primitives).filter_map(|part| part.material).collect();
+    let shown = |at: usize| {
+        let named = |material: &u32| {
+            model.materials.get(*material as usize).is_some_and(|m| m.pictures.contains(&Some(at as u32)))
+        };
+        drawn.iter().any(named)
+    };
+    type Held = (u32, u32, u64, bool);
+    let pictures: Vec<Held> = (model.images.iter().enumerate())
+        .filter_map(|(at, image)| {
+            let head = frost_assets::Texture::head(&image.cooked)?;
+            Some((head.width, head.height, image.cooked.len() as u64, shown(at)))
+        })
+        .collect();
+    let Some(largest) = pictures.iter().max_by_key(|(w, h, ..)| u64::from(*w) * u64::from(*h)) else {
+        return (None, None);
+    };
+    let sum = |of: &dyn Fn(&Held) -> bool| {
+        let of = pictures.iter().filter(|picture| of(picture));
+        of.fold((0, 0), |(count, bytes), picture| (count + 1, bytes + picture.2))
+    };
+    let some = |count: usize| format!("{count} picture{}", if count == 1 { "" } else { "s" });
+    let (all, bytes) = sum(&|_| true);
+    let holds = format!("{}, {} bytes, up to {} by {}", some(all), grouped(bytes), largest.0, largest.1);
+    let (unseen, idle) = sum(&|picture| !picture.3);
+    let (wide, heavy) = sum(&|picture| picture.3 && picture.0.max(picture.1) > WIDE);
+    let mut said = Vec::new();
+    if unseen > 0 {
+        said.push(format!(
+            "{} that no mesh of it shows, {} bytes: take the materials that name them out of the file",
+            some(unseen),
+            grouped(idle)
+        ));
+    }
+    if wide > 0 {
+        said.push(format!(
+            "{} over {} on a side, {} bytes: at half the sides about {}",
+            some(wide),
+            grouped(u64::from(WIDE)),
+            grouped(heavy),
+            grouped(heavy / 4)
+        ));
+    }
+    let left = file.len() as u64 - idle - (heavy - heavy / 4);
+    (Some(holds), (!said.is_empty()).then(|| (said.join("; "), left)))
 }
 
 /// What a WAV file's header says: channels, samples a second, bits a sample, and the
@@ -240,15 +317,38 @@ pub(crate) fn text(costs: &[Cost], profile: &str) -> String {
             true => String::new(),
             false => format!("  from {}", grouped(cost.source)),
         };
-        text +=
-            &format!("  {:<24} {:>11} {:>11}{from}\n", cost.path, grouped(cost.bytes), grouped(cost.gzip));
+        let holds = cost.holds.as_ref().map_or(String::new(), |holds| format!("  {holds}"));
+        let (bytes, zipped) = (grouped(cost.bytes), grouped(cost.gzip));
+        text += &format!("  {:<24} {bytes:>11} {zipped:>11}{from}{holds}\n", cost.path);
     }
-    let hinted: Vec<&Cost> = costs.iter().filter(|cost| cost.hint.is_some()).collect();
+    text += &waited(costs);
+    // Every model has something to say of its pictures; the largest are worth the reading.
+    let worth = |cost: &&Cost| cost.kind != "models" || largest(costs).contains(cost);
+    let hinted: Vec<&Cost> = costs.iter().filter(|cost| cost.hint.is_some()).filter(worth).collect();
     if !hinted.is_empty() {
         text += "what could be smaller (estimates; nothing was changed):\n";
         for cost in hinted {
             text += &format!("  {}: {}\n", cost.path, cost.hint.as_ref().map_or("", |(hint, _)| hint));
         }
+    }
+    text
+}
+
+/// What a page waits for before its first picture, when some of the game comes later: how
+/// much, and the five files that are the most of it.
+fn waited(costs: &[Cost]) -> String {
+    let (first, all) = costs.iter().fold((0, 0), |(a, b), cost| (a + cost.first, b + cost.gzip));
+    if first == all {
+        return String::new();
+    }
+    let mut sorted: Vec<&Cost> = costs.iter().filter(|cost| cost.first > 0).collect();
+    sorted.sort_by(|a, b| b.first.cmp(&a.first).then(a.path.cmp(&b.path)));
+    let mut text = format!(
+        "a page waits for {} of that before its first picture, and fetches the rest while it plays; the most of it:\n",
+        grouped(first)
+    );
+    for cost in sorted.iter().take(5) {
+        text += &format!("  {:<24} {:>11} {:>11}\n", cost.path, "", grouped(cost.first));
     }
     text
 }
@@ -262,10 +362,11 @@ fn shipper(profile: &str) -> &'static str {
     }
 }
 
-/// The report as one JSON object: `bytes`, `gzip` and `source` (the source files' bytes),
+/// The report as one JSON object: `bytes`, `gzip`, `first` (of the gzip, what a page waits for
+/// before its first picture; each file has its own too) and `source` (the source files' bytes),
 /// `kinds` (`{kind, files, bytes, gzip}`, the largest first), `files` (`{path, kind, bytes,
-/// gzip, source}`, in the export's order, as shipped, with
-/// `hint` and `hint_bytes` where there is one) and `largest` (the paths of the five
+/// gzip, source}`, in the export's order, as shipped, with `holds` for a model's pictures and
+/// `hint` and `hint_bytes` where there is one) and `largest` (the paths of the ten
 /// largest with gzip).
 pub(crate) fn json(costs: &[Cost]) -> Value {
     let (bytes, zipped) = costs.iter().fold((0, 0), |(a, b), cost| (a + cost.bytes, b + cost.gzip));
@@ -278,8 +379,11 @@ pub(crate) fn json(costs: &[Cost]) -> Value {
         .iter()
         .map(|cost| {
             let mut file = json!({
-                "path": cost.path, "kind": cost.kind, "bytes": cost.bytes, "gzip": cost.gzip, "source": cost.source
+                "path": cost.path, "kind": cost.kind, "bytes": cost.bytes, "gzip": cost.gzip, "first": cost.first, "source": cost.source
             });
+            if let Some(holds) = &cost.holds {
+                file["holds"] = json!(holds);
+            }
             if let Some((hint, hint_bytes)) = &cost.hint {
                 file["hint"] = json!(hint);
                 file["hint_bytes"] = json!(hint_bytes);
@@ -288,7 +392,8 @@ pub(crate) fn json(costs: &[Cost]) -> Value {
         })
         .collect();
     let largest: Vec<&str> = largest(costs).iter().map(|cost| cost.path.as_str()).collect();
-    json!({"bytes": bytes, "gzip": zipped, "source": source, "kinds": kinds, "files": files, "largest": largest})
+    let first: u64 = costs.iter().map(|cost| cost.first).sum();
+    json!({"bytes": bytes, "gzip": zipped, "first": first, "source": source, "kinds": kinds, "files": files, "largest": largest})
 }
 
 #[cfg(test)]
@@ -339,6 +444,33 @@ mod tests {
     }
 
     #[test]
+    fn a_model_s_pictures_are_counted_and_one_that_no_mesh_shows_is_named() {
+        let fixture = |name: &str| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name);
+        let game = fixture("viewmodel/game.toml");
+        let costs = costs(&Session::load(&game).unwrap(), &game, "web").unwrap();
+        let model = costs.iter().find(|cost| cost.kind == "models" && cost.holds.is_some()).unwrap();
+        let shipped = project_named(&Session::load(&game).unwrap(), &game, false).unwrap();
+        let shipped =
+            shipped_files(&shipped, false, "", ("web", &frost_remote::Pictures::default())).unwrap();
+        let bytes = &shipped.iter().find(|(path, _)| *path == model.path).unwrap().1;
+        assert!(model.holds.as_ref().unwrap().contains(" bytes, up to "), "{model:?}");
+        // A page waits for the model without the pictures that come while it plays, and the
+        // files it waits for are the ones the export puts before them.
+        assert!(0 < model.first && model.first < model.gzip, "{model:?}");
+        assert!(costs.iter().filter(|cost| cost.kind != "models").all(|cost| cost.first == cost.gzip));
+        let said = text(&costs, "web");
+        let first: u64 = costs.iter().map(|cost| cost.first).sum();
+        assert!(said.contains(&format!("a page waits for {} of that", grouped(first))), "{said}");
+        assert_eq!(json(&costs)["first"], first);
+        // The same model with no mesh painted: every picture in it is there for nothing.
+        let mut read = frost_assets::Model::from_bytes(bytes).unwrap();
+        read.meshes.iter_mut().flat_map(|mesh| &mut mesh.primitives).for_each(|part| part.material = None);
+        let (holds, hint) = model_pictures(&read.to_bytes());
+        assert_eq!(holds, model.holds);
+        assert!(hint.unwrap().0.contains("that no mesh of it shows"));
+    }
+
+    #[test]
     fn ballast_is_reported_by_kind_with_its_largest_files_and_what_could_be_smaller() {
         let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ballast/game.toml");
         let costs = costs(&Session::load(&game).unwrap(), &game, "web").unwrap();
@@ -348,7 +480,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert!(lines[0].starts_with("the game's files are "), "{text}");
         assert!(lines[1].trim_start().starts_with("sounds"), "sounds are the most: {text}");
-        let largest = lines.iter().position(|line| *line == "the 5 largest with gzip:").unwrap();
+        let largest = lines.iter().position(|line| *line == "the 10 largest with gzip:").unwrap();
         assert!(lines[largest + 1].trim_start().starts_with("sounds/theme.wav"), "{text}");
         let theme = costs.iter().find(|cost| cost.path == "sounds/theme.wav").unwrap();
         assert!(theme.hint.as_ref().unwrap().0.contains("as Ogg Vorbis, which music.play plays"), "{text}");
@@ -366,7 +498,7 @@ mod tests {
         assert_eq!((json["bytes"].as_u64(), json["gzip"].as_u64()), (Some(sum("bytes")), Some(sum("gzip"))));
         assert_eq!(json["kinds"][0]["kind"], "sounds");
         assert_eq!(json["largest"][0], "sounds/theme.wav");
-        assert_eq!(json["largest"].as_array().unwrap().len(), 5);
+        assert_eq!(json["largest"].as_array().unwrap().len(), 10);
         let file =
             json["files"].as_array().unwrap().iter().find(|file| file["path"] == "sounds/theme.wav").unwrap();
         assert!(file["hint"].is_string() && file["hint_bytes"].is_u64(), "{file}");

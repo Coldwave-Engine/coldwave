@@ -26,12 +26,10 @@ pub(super) struct Drawn<'a> {
     pub(super) over: &'a crate::over::Over,
     /// Each lit pipeline's outline twins (`outlines.rs`), in a pass that draws outlines.
     pub(super) outlines: Option<&'a crate::outlines::Outlines>,
-    /// Each lit pipeline's many-lights twin (`many.rs`), when the frame has lights past
-    /// the strongest: only in a program that draws 3D.
-    #[cfg(feature = "3d")]
-    pub(super) many: Option<&'a crate::many::Many>,
     pub(super) cull: bool,
-    pub(super) masks: bool,
+    /// A pass of how far ahead: its own fragment cuts a masked part, and it leaves out the fur
+    /// of what is small in the picture.
+    pub(super) distance: bool,
 }
 
 /// Adds to `commands` those that draw `draws` with the view bound as `group`: one
@@ -60,25 +58,50 @@ pub(super) fn draw_meshes<D: Device + ?Sized>(
                 with.by_material.len().wrapping_sub(with.grounds)
             }
             crate::stage::GROUND_PLAIN => with.by_material.len().wrapping_sub(1),
+            // Fur's are twins of a plain mesh's (below).
+            crate::stage::FUR => 0,
             material => material as usize,
         };
+        let fur = crate::stage::fur(material);
+        if fur && with.distance && !outlined {
+            continue;
+        }
         let mut wanted = with.by_material.get(at).copied().unwrap_or(with.pipeline);
         if let Some(given) = meshes.get(mesh as usize) {
+            // A scatter's far places by the pass's twin that draws them (`impostor.rs`); of
+            // what is chosen below it has a physical sky's twin and the many lights' alone.
+            if draws[first].impostors {
+                let Some(twin) = with.skinned.far.of(wanted) else { continue };
+                wanted = twin;
+            }
             let (double, mask) = D::paint(given);
             let faces = match (with.cull && !double, mirror && with.cull) {
                 (false, _) => 0,
                 (true, false) => 1,
                 (true, true) => 2,
             };
-            let masked = usize::from(mask && with.masks) * 3;
+            let masked = usize::from(mask && !with.distance) * 3;
             if let Some((_, choices)) = with.variants.iter().find(|(base, _)| *base == wanted) {
                 wanted = choices[faces + masked];
             }
             if skin {
                 wanted = with.skinned.of(wanted);
             }
-            // A zero door keeps every pixel. Fades are instance data, never a run key.
-            wanted = with.skinned.door(wanted);
+            // A run of whole things goes by the pipeline that neither throws a pixel away nor
+            // blends, so a card that finds what is hidden before it lights (Apple's) lights only
+            // what shows; one with a thing in it that fades, by its twin that does both, whose
+            // zero door keeps every pixel. Fades are instance data, never a run key.
+            // A masked part's pass cuts it by a variant of its own; a distance pass has none,
+            // and its twin does that too.
+            let whole = !D::blends(given)
+                && !(with.distance && mask)
+                && match opaque {
+                    Some(opaque) => opaque[first..first + count].iter().all(|opaque| *opaque),
+                    None => draws[first..first + count].iter().all(is_opaque),
+                };
+            if !whole && !fur {
+                wanted = with.skinned.door(wanted);
+            }
             if let Some(physical) = with.physical {
                 wanted = physical.of(wanted);
             }
@@ -93,9 +116,14 @@ pub(super) fn draw_meshes<D: Device + ?Sized>(
                 let Some(twin) = with.skinned.painted.grass.of(wanted) else { continue };
                 wanted = twin;
             }
+            // A thing's fur by its twin; none of it in a pass that has none (a flat mirror's).
+            if fur {
+                let Some(twin) = with.skinned.painted.fur.of(wanted) else { continue };
+                wanted = twin;
+            }
             // The passes it is drawn in: one, or a see-through thing's far side and then
             // its near side (mirrored, its faces turn the other way).
-            let [both, far, near] = if over == 0 { [wanted; 3] } else { with.over.of(wanted) };
+            let [both, far, near] = if over == 0 || fur { [wanted; 3] } else { with.over.of(wanted) };
             let passes = match (over == 2 && far != near, mirror) {
                 (false, _) => [Some(both), None],
                 (true, false) => [Some(far), Some(near)],
@@ -106,34 +134,21 @@ pub(super) fn draw_meshes<D: Device + ?Sized>(
             // the thing then covers what it draws over the thing) and after it (its depth, and
             // where one part of it stands before another), `outlines.rs`. A masked part's hull
             // would be its cards', so it has none.
-            let hull =
-                with.outlines.filter(|_| outlined && !mask).and_then(|outlines| outlines.of(wanted, mirror));
+            let hull = with
+                .outlines
+                .filter(|_| outlined && !fur && !mask)
+                .and_then(|outlines| outlines.of(wanted, mirror));
             let [before, after] = hull.map_or([None; 2], |[before, after]| [Some(before), Some(after)]);
             let lit = passes.into_iter().flatten().map(|at| (at, false));
             for (wanted, outline) in
                 before.map(|at| (at, true)).into_iter().chain(lit).chain(after.map(|at| (at, true)))
             {
-                // What lights it, by the many-lights twin where the frame has more lights
-                // than the strongest; an outline is one colour, lit by none.
-                #[cfg(feature = "3d")]
-                let wanted = match (outline, with.many) {
-                    (false, Some(many)) => many.of(wanted),
-                    _ => wanted,
-                };
                 if bound_material != Some(wanted) {
                     commands.push(Command::Pipeline(wanted));
                     commands.push(Command::View(group));
                     bound_material = Some(wanted);
                 }
-                let opaque = material == 0
-                    && !outline
-                    && tile.is_none()
-                    && !mask
-                    && !D::blends(given)
-                    && match opaque {
-                        Some(opaque) => opaque[first..first + count].iter().all(|opaque| *opaque),
-                        None => draws[first..first + count].iter().all(prepass_opaque),
-                    };
+                let opaque = whole && material == 0 && !outline && tile.is_none() && !mask;
                 commands.push(Command::Mesh {
                     mesh,
                     first: first as u32,
@@ -145,6 +160,30 @@ pub(super) fn draw_meshes<D: Device + ?Sized>(
                 calls += 1;
             }
         }
+    }
+    calls
+}
+
+/// The specks of `draws`, from `first` on, one draw a run of one mesh and at most `longest`:
+/// last, added over everything else, from where they are in the one buffer of this frame's
+/// meshes. Returns the draws.
+pub(super) fn draw_specks<D: Device + ?Sized>(
+    commands: &mut Vec<Command>,
+    draws: &[MeshDraw],
+    mut first: usize,
+    longest: usize,
+    meshes: &[D::Mesh],
+) -> u64 {
+    let mut calls = 0;
+    while first < draws.len() {
+        let mesh = draws[first].mesh;
+        let count = draws[first..].iter().take(longest).take_while(|draw| draw.mesh == mesh).count();
+        if (mesh as usize) < meshes.len() {
+            let (first, count) = (first as u32, count as u32);
+            commands.push(Command::Mesh { mesh, first, count, tile: None, opaque: false, outline: false });
+            calls += 1;
+        }
+        first += count;
     }
     calls
 }
@@ -374,7 +413,8 @@ fn draw_runs(
     runs_of.len() as u64
 }
 /// Pipeline membership, independent of a screen door's per-instance share: mesh, material,
-/// tile, mirrored (where it matters), posed, how it is blended, outlined.
+/// tile, mirrored (where it matters), posed, how it is blended, outlined (fur, which never is:
+/// drawn by a `distance` pass).
 pub(super) type Key = (u32, u32, Option<crate::Tile>, bool, bool, u8, bool);
 pub(super) fn key(draw: &MeshDraw, cull: bool) -> Key {
     let over = if !draw.over() {
@@ -386,7 +426,15 @@ pub(super) fn key(draw: &MeshDraw, cull: bool) -> Key {
     };
     let outlined = draw.outlined();
     let turned = cull || over == 2 || outlined;
-    (draw.mesh, draw.material, draw.tile, turned && mirrored(draw), draw.skin != 0, over, outlined)
+    (
+        draw.mesh,
+        draw.material,
+        draw.tile,
+        turned && mirrored(draw),
+        draw.skin != 0,
+        over,
+        outlined || draw.ahead(),
+    )
 }
 /// Runs persist until a mesh, material, winding, skin kind or blend membership changes.
 #[derive(Debug, Default)]
@@ -445,10 +493,12 @@ impl Runs {
     }
 }
 
-// Opacity-only fades and explicit depth-writing blends still shade what is behind
-// them. They must never seed the opaque depth prepass.
-pub(super) fn prepass_opaque(draw: &MeshDraw) -> bool {
-    draw.look[2] <= 0.5 && draw.look[3] >= 1.0 && draw.dither == 0.0
+/// Whether nothing shows through it, by its own look: no opacity, no blend, no door and no
+/// far picture, which is a square with a model's outline cut out of it.
+/// Opacity-only fades and explicit depth-writing blends still shade what is behind them:
+/// they are blended, and must never seed the opaque depth prepass.
+pub(super) fn is_opaque(draw: &MeshDraw) -> bool {
+    draw.look[2] <= 0.5 && draw.look[3] >= 1.0 && draw.dither == 0.0 && !draw.impostors
 }
 
 /// Shadow runs ignore alpha's colour ordering and winding, just as their pipeline does.
@@ -458,9 +508,8 @@ pub(super) fn shadow_key(draw: &MeshDraw) -> (u32, u32, Option<crate::Tile>, boo
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn opacity_and_depth_writing_transparency_never_seed_depth() {
-        let mut draw = crate::MeshDraw {
+    fn whole() -> crate::MeshDraw {
+        crate::MeshDraw {
             mesh: 0,
             rows: [[0.0; 4]; 3],
             color: crate::Color::rgb(0xffffff),
@@ -474,15 +523,40 @@ mod tests {
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
-        };
-        assert!(super::prepass_opaque(&draw));
+            impostors: false,
+        }
+    }
+
+    #[test]
+    fn opacity_and_depth_writing_transparency_never_seed_depth() {
+        let mut draw = whole();
+        assert!(super::is_opaque(&draw));
         draw.look[3] = 0.5;
-        assert!(!super::prepass_opaque(&draw));
+        assert!(!super::is_opaque(&draw));
         draw.look[3] = 1.0;
         draw.look[2] = crate::MeshDraw::BLEND + crate::MeshDraw::WRITES_DEPTH;
-        assert!(!super::prepass_opaque(&draw));
+        assert!(!super::is_opaque(&draw));
         draw.look[2] = -1.0;
         draw.dither = -0.5;
-        assert!(!super::prepass_opaque(&draw));
+        assert!(!super::is_opaque(&draw));
+    }
+
+    // Its look is its model's, a whole one: drawn as whole, the square would show round the
+    // tree, and one seeding the depth would hide the land behind it.
+    #[test]
+    fn a_far_picture_is_not_opaque_though_its_model_is() {
+        let model = whole();
+        let far = crate::MeshDraw { impostors: true, ..model };
+        assert!(super::is_opaque(&model) && !super::is_opaque(&far));
+    }
+
+    #[cfg(feature = "fur")]
+    #[test]
+    fn fur_a_distance_pass_leaves_out_is_a_run_of_its_own() {
+        let mut near = whole();
+        (near.material, near.look[2]) = (crate::stage::FUR, crate::MeshDraw::BLEND);
+        let far = near;
+        near.outline[0] = 0.5;
+        assert!(super::key(&near, true).6 && !super::key(&far, true).6 && !near.outlined());
     }
 }

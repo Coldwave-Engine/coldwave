@@ -247,6 +247,8 @@ const REFUSED: &[&str] = &[
     "net.cancel",
     "net.state",
     "net.player",
+    "net.window",
+    "page.say",
     "stream.hold",
     "scene.load",
     "frame.background",
@@ -293,6 +295,7 @@ const ASKED: &[(&str, &str)] = &[
     ("input.just_released", "assert(not input.just_released('jump'))"),
     ("input.keys", "assert(#input.keys('jump') == 0)"),
     ("input.captured", "assert(not input.captured(0))"),
+    ("input.person", "assert(input.person(0) and not input.person(1))"),
     ("stream.loaded", "assert(not stream.loaded(0, 0))"),
     ("scene.name", "assert(scene.name() == 'yard.toml')"),
     ("frame.size", "assert(frame.size() == 320)"),
@@ -403,7 +406,7 @@ fn a_pilot_that_makes_every_call_it_has_leaves_the_world_as_it_was() {
     game.host.set_focused(everything);
     game.host.add_data(
         "waves.toml",
-        Data::Table(vec![(frost_core::DataKey::Text("first".into()), Data::Number(3.0))]),
+        Data::table(vec![(frost_core::DataKey::Text("first".into()), Data::Number(3.0))]),
     );
     // One step of the game, a path it asked for and has not read, and the pilot's look.
     let rest = InputFrame::new(2, &game.map);

@@ -411,7 +411,8 @@ mod tests {
 
     /// The room with its panel dark, lit by a lamp at `x`.
     fn lamp_at(x: f32) -> Lighting {
-        let lamp = frost_gfx::PointLight { at: [x, 1.5, 0.0], range: 6.0, color: [3.0; 3], cone: None };
+        let lamp =
+            frost_gfx::PointLight { at: [x, 1.5, 0.0], range: 6.0, color: [3.0; 3], cone: None, fog: 0.0 };
         Lighting { ambient: [0.0; 3], sun: ([0.0, -1.0, 0.0], [0.0; 3]), lights: vec![lamp], sky: None }
     }
 
@@ -488,6 +489,55 @@ mod tests {
             live.step(lamp_at(-1.5), moved, 1);
         }
         assert!(bright(live.baked(), behind) < 0.5 * bright(&first, behind));
+    }
+
+    /// A lamp inside its bulb keeps its bounced light, baked and live: what is drawn round it
+    /// nearer than its drawn shadow begins (6 cm for this one, `PointLight::shadow_from`) shuts
+    /// in none of it, as the picture's shadow lets all of the direct light out; a box past
+    /// that shuts in all of it, as the picture's does.
+    #[test]
+    fn a_lamp_inside_its_bulb_keeps_its_bounced_light() {
+        let at = [0.0, 1.5, 0.0];
+        // A box round the lamp, `wide` metres across: its corners are 1.7 times as far off.
+        let round = |wide: f32| -> Vec<[[f32; 3]; 3]> {
+            cube().iter().map(|t| t.map(|p| [0, 1, 2].map(|k| at[k] + p[k] * wide))).collect()
+        };
+        let boxed = |wide: f32| {
+            let mut scene = dark_room();
+            scene.surfaces.push(Surface { albedo: [0.8; 3], ..Surface::default() });
+            scene.triangles.extend(round(wide));
+            scene.surface_of.extend([scene.surfaces.len() as u32 - 1; 12]);
+            scene.uvs.extend([[[0.0; 2]; 3]; 12]);
+            scene.lights = lamp_at(0.0).lights;
+            bake(&scene, &settings(), 2).unwrap()
+        };
+        let live = |wide: f32| {
+            let (triangles, surface) = (round(wide), Surface { albedo: [0.8; 3], ..Surface::default() });
+            let pace = Pace { probes: 1000, rays: 64 };
+            let mut live = Live::new(dark_room(), std::sync::Arc::new(baked(&lamp_at(0.0))), pace);
+            for _ in 0..12 {
+                let moved = Moved { triangles: triangles.clone(), surfaces: vec![surface; 12] };
+                live.step(lamp_at(0.0), moved, 2);
+            }
+            Baked::clone(live.baked())
+        };
+        // Two metres of the room from the lamp's own cell, and the middle of the floor.
+        for probe in [[-1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+            let (open, bulb, shut) = (
+                bright(&baked(&lamp_at(0.0)), probe),
+                bright(&boxed(0.06), probe),
+                bright(&boxed(0.14), probe),
+            );
+            assert!(
+                (bulb - open).abs() < 0.05 * open,
+                "baked at {probe:?}: {bulb} in a bulb, {open} with none"
+            );
+            assert!(shut < 0.05 * open, "baked at {probe:?}: {shut} in a box, {open} with none");
+            // Live light bounces once more each round: in a bulb still as bright as the bake.
+            let (bulb, shut) = (bright(&live(0.06), probe), bright(&live(0.14), probe));
+            assert!(bulb > 0.95 * open, "live at {probe:?}: {bulb} in a bulb, {open} baked with none");
+            assert!(shut < 0.05 * open, "live at {probe:?}: {shut} in a box, {open} baked with none");
+        }
     }
 
     /// The same steps make the same grid on any number of threads.
@@ -664,6 +714,15 @@ mod tests {
         )
         .unwrap();
         assert!(shaded < 1e-3, "a glowing shade round the lamp: {shaded}");
+        // A bulb round it, its faces nearer than where the lamp's drawn shadow begins and its
+        // corners past it: the light goes out by the faces alone, by the same rays on both.
+        let bulb = Moved {
+            triangles: cube(),
+            surfaces: vec![Surface { albedo: [0.8; 3], ..Surface::default() }; 12],
+        };
+        let rows = [[0.1, 0.0, 0.0, 1.5], [0.0, 0.1, 0.0, 1.5], [0.0, 0.0, 0.1, 0.0]];
+        let bulbed = apart(dark_room(), first.clone(), 8, || lamp_at(1.5), Some((bulb, rows))).unwrap();
+        assert!(bulbed < 1e-3, "a bulb round the lamp: {bulbed}");
         // The same shade mirrored (x scaled by a negative): its winding turns in the world,
         // and its front is the world's on the card as on the processor.
         let mirrored = [[-0.2, 0.0, 0.0, 1.5], [0.0, 0.2, 0.0, 1.5], [0.0, 0.0, 0.2, 0.0]];
@@ -734,17 +793,29 @@ mod tests {
         assert!(!card.recapturing());
     }
 
-    /// A room split by a wall at x = 0.1 `thick` metres thick, lit by a lamp on its -x side:
-    /// the light a surface 5 cm past the wall on the dark side is given over what the same
-    /// surface 5 cm before it on the lit side is given, baked with or without visibility.
-    fn leak(thick: f32, visibility: bool) -> f32 {
+    /// A room split by a wall at x = 0.1 `thick` metres thick, lit by a lamp on its -x side,
+    /// its probes between the room's planes, as a bake given no bounds puts them: the light a
+    /// surface past the wall is given over what its like as far before the wall is given,
+    /// baked with or without visibility. The wall's own face, asked 5 cm off it; then the most
+    /// of the floor and the ceiling from half a centimetre past the wall to ten.
+    fn leak(thick: f32, visibility: bool) -> [f32; 2] {
         let (a, b) = (0.1 - thick / 2.0, 0.1 + thick / 2.0);
         let mut scene = split_room(thick);
         scene.lights = lamp_at(-1.5).lights;
-        let baked = bake(&scene, &Settings { visibility, ..settings() }, 2).unwrap();
+        let bounds = Some(([-2.85, -0.8, -2.5], [2.15, 3.2, 2.5]));
+        let baked = bake(&scene, &Settings { visibility, bounds, ..settings() }, 2).unwrap();
         let bright = |at: [f32; 3], n: [f32; 3]| baked.light(at, n).0.iter().sum::<f32>();
+        let mut most = 0.0f32;
+        for (y, up) in [(0.0, 1.0), (3.0, -1.0)] {
+            for off in [0.005, 0.01, 0.02, 0.05, 0.1] {
+                for z in [-1.2, -0.3, 0.5, 1.4] {
+                    let n = [0.0, up, 0.0];
+                    most = most.max(bright([b + off, y, z], n) / bright([a - off, y, z], n));
+                }
+            }
+        }
         let lit = bright([a - 0.05, 1.0, 0.5], [-1.0, 0.0, 0.0]);
-        bright([b + 0.05, 1.0, 0.5], [1.0, 0.0, 0.0]) / lit
+        [bright([b + 0.05, 1.0, 0.5], [1.0, 0.0, 0.0]) / lit, most]
     }
 
     /// The dark room split by a wall at x = 0.1 `thick` metres thick.
@@ -769,20 +840,20 @@ mod tests {
     #[ignore]
     fn how_much_light_leaks_through_a_thin_wall() {
         for thick in [0.05f32, 0.2, 0.5] {
-            println!(
-                "a wall {thick} m thick: the dark side is given {:.4} of the lit side's light, {:.4} with visibility",
-                leak(thick, false),
-                leak(thick, true)
-            );
+            for (visibility, said) in [(false, "without"), (true, "with")] {
+                let [wall, foot] = leak(thick, visibility);
+                println!("a wall {thick} m thick, {said} visibility: its dark side is given {wall:.4} of the lit side's light, the floor and ceiling at it {foot:.4}");
+            }
         }
     }
 
-    /// With visibility a 5 cm wall keeps the lamp's light on its side: the dark side is
-    /// given under a hundredth of the lit side's (without, 0.89).
+    /// With visibility a 5 cm wall keeps the lamp's light on its side: its dark side is given
+    /// under a hundredth of the lit side's, and so are the floor and the ceiling where they
+    /// meet it, which its probes see past the wall at a slant.
     #[test]
     fn with_visibility_a_thin_wall_keeps_the_light_on_its_side() {
         let leaked = leak(0.05, true);
-        assert!(leaked < 0.01, "{leaked}");
+        assert!(leaked.iter().all(|share| *share < 0.01), "{leaked:?}");
     }
 
     #[test]

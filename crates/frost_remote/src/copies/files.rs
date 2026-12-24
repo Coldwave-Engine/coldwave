@@ -60,6 +60,10 @@ pub(crate) fn sweep(kept: &Path, store: &Path) {
                 named.insert(file["hash"].as_str().unwrap_or_default().to_owned());
             }
         }
+        // What a copy that follows keeps of its own, and of its folder.
+        for file in ["files", "own"].iter().filter_map(|key| said["follow"][*key].as_array()).flatten() {
+            named.extend(file["text"].as_str().map(str::to_owned));
+        }
     }
     for entry in fs::read_dir(store).into_iter().flatten().flatten() {
         if !named.contains(entry.file_name().to_string_lossy().as_ref()) {
@@ -112,9 +116,6 @@ fn text(bytes: &[u8]) -> Option<String> {
 /// is left out, and so is each path of `unshared`, the session's join files): the base
 /// of a new copy, or what went wrong in words.
 pub(crate) fn copied(home: &Path, folder: &Path, unshared: &[String]) -> Result<Base, String> {
-    let said = |error: std::io::Error, path: &Path| {
-        format!("{} could not be written ({error})", frost_platform::slashed(path))
-    };
     fs::create_dir_all(folder).map_err(|error| said(error, folder))?;
     let mut base = Base::empty();
     for path in listed(home).into_iter().filter(|path| !unshared.contains(path)) {
@@ -137,18 +138,68 @@ pub(crate) fn copied(home: &Path, folder: &Path, unshared: &[String]) -> Result<
     Ok(base)
 }
 
+/// A copy's own files: its folder's, but for those kept beside it, where the folder shows others'
+/// changes too (`stage/follow.rs`). All that is listed, tested and landed of a copy is read by this.
+#[derive(Clone, Copy)]
+pub(crate) struct Work<'c> {
+    folder: &'c Path,
+    over: Option<&'c super::land::Over>,
+}
+
+impl<'c> Work<'c> {
+    /// The files of a folder, as they are.
+    pub(crate) fn of(folder: &'c Path) -> Work<'c> {
+        Work { folder, over: None }
+    }
+
+    pub(super) fn with(folder: &'c Path, over: &'c super::land::Over) -> Work<'c> {
+        Work { folder, over: Some(over) }
+    }
+
+    /// Of a file kept beside the folder, its bytes, or none for no such file.
+    pub(super) fn over(&self, path: &str) -> Option<Option<&'c [u8]>> {
+        self.over?.get(path).map(Option::as_deref)
+    }
+
+    /// The paths of those.
+    pub(super) fn overs(&self) -> impl Iterator<Item = &'c str> {
+        self.over.into_iter().flat_map(|over| over.keys().map(String::as_str))
+    }
+
+    pub(crate) fn paths(&self) -> Vec<String> {
+        let mut paths = listed(self.folder);
+        paths.retain(|path| self.over(path).is_none());
+        paths.extend(self.overs().filter(|path| self.over(path) != Some(None)).map(str::to_owned));
+        paths.sort_unstable();
+        paths
+    }
+
+    pub(crate) fn read(&self, path: &str) -> Option<Vec<u8>> {
+        match self.over(path) {
+            Some(own) => own.map(<[u8]>::to_vec),
+            None => fs::read(self.folder.join(path)).ok(),
+        }
+    }
+
+    /// A mark of what is kept beside the folder.
+    pub(super) fn mark(&self) -> u64 {
+        let each = self.overs().map(|path| format!("{path}\0{:?}", self.over(path).flatten().map(hash)));
+        hash(each.collect::<Vec<_>>().join("\n").as_bytes())
+    }
+}
+
 impl Base {
     /// A base of no files.
     pub(crate) fn empty() -> Base {
         Base { step: 0, checksum: 0, landing: 0, files: Vec::new(), bytes: 0, slim: false }
     }
 
-    /// Every file in `folder` as it is now, but those of `unshared` and join files, as a
-    /// base: what a copy is on once it landed (its own folder) or was rebased (the game's).
-    pub(crate) fn read(folder: &Path, unshared: &[String]) -> Base {
+    /// Every file of `work` as it is now, but those of `unshared` and join files, as a
+    /// base: what a copy is on once it landed (its own files) or was rebased (the game's).
+    pub(crate) fn read(work: &Work, unshared: &[String]) -> Base {
         let mut base = Base::empty();
-        for path in listed(folder).into_iter().filter(|path| !unshared.contains(path)) {
-            let Ok(bytes) = fs::read(folder.join(&path)) else { continue };
+        for path in work.paths().into_iter().filter(|path| !unshared.contains(path)) {
+            let Some(bytes) = work.read(&path) else { continue };
             if joins(&bytes) {
                 continue;
             }
@@ -252,27 +303,33 @@ impl Base {
             .map(|(_, hashed, text)| (*hashed, text.as_deref()))
     }
 
+    /// Has the file at `path` be `bytes` from now on (`None`: no such file).
+    pub(super) fn put(&mut self, path: &str, bytes: Option<&[u8]>) {
+        self.files.retain(|(known, ..)| known != path);
+        self.files.extend(bytes.map(|bytes| (path.to_owned(), hash(bytes), text(bytes))));
+    }
+
     /// The texts of the base, each by its path in `folder`.
     pub(crate) fn texts(&self, folder: &Path) -> Vec<(PathBuf, String)> {
         self.files.iter().filter_map(|(path, _, text)| Some((folder.join(path), text.clone()?))).collect()
     }
 
-    /// What the copy in `folder` changed from its base: one `{path, line, added, removed}`
+    /// What the copy whose own files are `work` changed from its base: one `{path, line, added, removed}`
     /// per file changed, added or taken away, in the order of their paths (`line` the
     /// first line, from 1, that is not as it was, and the counts of lines added and
     /// taken away; for a file that is not text, all three null), and the bytes the
-    /// folder holds now.
-    pub(crate) fn changed(&self, folder: &Path) -> (Vec<Value>, u64) {
-        self.changed_with(folder, |_, _| None)
+    /// files hold now.
+    pub(crate) fn changed(&self, work: &Work) -> (Vec<Value>, u64) {
+        self.changed_with(work, |_, _| None)
     }
 
     /// Like `changed`, reading a slim base's old text only after its hash differs.
     pub(super) fn changed_with(
         &self,
-        folder: &Path,
+        work: &Work,
         mut saved: impl FnMut(&str, u64) -> Option<String>,
     ) -> (Vec<Value>, u64) {
-        let now = listed(folder);
+        let now = work.paths();
         let mut bytes = 0;
         let mut changed = Vec::new();
         let mut paths: Vec<&str> =
@@ -280,7 +337,7 @@ impl Base {
         paths.sort_unstable();
         paths.dedup();
         for path in paths {
-            let is = fs::read(folder.join(path)).ok();
+            let is = work.read(path);
             bytes += is.as_ref().map_or(0, |is| is.len() as u64);
             let was = self.files.iter().find(|(known, ..)| known == path);
             if let (Some(is), Some((_, hashed, _))) = (&is, was) {
@@ -340,20 +397,27 @@ fn lines(was: &str, is: &str) -> (usize, usize, usize) {
     (first + 1, is.len() - kept, was.len() - kept)
 }
 
-/// The copy's changes alone, written afresh in its own `.frost/changes/`: every file it
-/// changed or added, as it is now, and each file of its base it took away (that folder
-/// joined to the file's path). That folder, read over another game with those taken
-/// away, is the copy's change to it.
-pub(crate) fn staged(base: &Base, folder: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
+fn said(error: std::io::Error, path: &Path) -> String {
+    format!("{} could not be written ({error})", frost_platform::slashed(path))
+}
+
+/// The folder a copy's changes are put apart in, empty.
+pub(super) fn staging(folder: &Path) -> Result<PathBuf, String> {
     let staged = folder.join(".frost/changes");
-    let said = |error: std::io::Error, path: &Path| {
-        format!("{} could not be written ({error})", frost_platform::slashed(path))
-    };
     match fs::remove_dir_all(&staged) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(said(error, &staged)),
         _ => {}
     }
     fs::create_dir_all(&staged).map_err(|error| said(error, &staged))?;
+    Ok(staged)
+}
+
+/// The copy's changes alone, written afresh in its own `.frost/changes/`: every file it
+/// changed or added, as it is now, and each file of its base it took away (that folder
+/// joined to the file's path). That folder, read over another game with those taken
+/// away, is the copy's change to it.
+pub(crate) fn staged(base: &Base, folder: &Path) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let staged = staging(folder)?;
     for path in listed(folder) {
         let Ok(is) = fs::read(folder.join(&path)) else { continue };
         if joins(&is) || base.files.iter().any(|(known, hashed, _)| *known == path && *hashed == hash(&is)) {

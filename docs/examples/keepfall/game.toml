@@ -39,7 +39,7 @@ models = [
     "art/folk/character-knight.glb", "art/folk/character-soldier.glb",
 ]
 seed = 7
-replay = { steps = 2588, checksum = "3f1eb0947db48a8a", engine = "0.0.1 r505" }
+replay = { steps = 2588, checksum = "3f1eb0947db48a8a", engine = "0.5.3 r744" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = [

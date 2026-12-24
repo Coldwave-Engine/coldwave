@@ -19,8 +19,11 @@ fn main() {
                safe active checksum drive step step_recorded reset seek frame timed timings";
     let old = "file file_room finger key pad pointer resize save time told wheel motion captured";
     let neutral = std::env::var_os("CARGO_FEATURE_NEUTRAL").is_some();
+    // What the page says to its game, for one that listens (the `page` feature).
+    let said = std::env::var_os("CARGO_FEATURE_PAGE").map(|_| "said");
     let names = new
         .split_whitespace()
+        .chain(said)
         .map(|name| format!("_player_{name}"))
         .chain(old.split_whitespace().filter(|_| !neutral).map(|name| format!("_frost_{name}")));
     let exported = format!("-sEXPORTED_FUNCTIONS=_main,{}", names.collect::<Vec<_>>().join(","));

@@ -23,6 +23,19 @@ fn within(command: &str, args: &Args, name: &str, most: u32, what: &str) -> Resu
     }
 }
 
+/// Runs `asked` with the world shown to the `player` the command names, and as it was again
+/// after; a command that names none is of the player the session shows.
+pub(crate) fn as_player<T>(
+    session: &mut Session,
+    args: &Args,
+    asked: impl FnOnce(&mut Session) -> Result<T, RemoteError>,
+) -> Result<T, RemoteError> {
+    match args.get("player").and_then(Value::as_u64) {
+        Some(player) => session.seen_by(session.player(player)?, asked),
+        None => asked(session),
+    }
+}
+
 /// The world's rectangle `command` was asked to draw instead of what the game's camera
 /// shows, `view`, as `[left, bottom, right, top]`; `None` when it was not asked.
 pub(crate) fn asked_view(
@@ -289,8 +302,10 @@ pub(crate) fn hit(session: &Session, drawn: &Drawn) -> Value {
 }
 
 pub(crate) fn frame_at(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
-    through_eye(session, "frame.at", args, |session| {
-        with_pose(session, "frame.at", args, |session| at(session, args))
+    as_player(session, args, |session| {
+        through_eye(session, "frame.at", args, |session| {
+            with_pose(session, "frame.at", args, |session| at(session, args))
+        })
     })
 }
 
@@ -307,8 +322,10 @@ fn at(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
 }
 
 pub(crate) fn frame_in(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
-    through_eye(session, "frame.in", args, |session| {
-        with_pose(session, "frame.in", args, |session| within_box(session, args))
+    as_player(session, args, |session| {
+        through_eye(session, "frame.in", args, |session| {
+            with_pose(session, "frame.in", args, |session| within_box(session, args))
+        })
     })
 }
 
@@ -332,6 +349,16 @@ fn within_box(session: &mut Session, args: &Args) -> Result<Value, RemoteError> 
     let game = &mut session.game;
     let drawn = game.painter.inside(&game.world, [x, y, w, h], picture, of.as_deref());
     let mut answer = json!({"step": session.steps(), "x": x, "y": y, "w": w, "h": h});
+    #[cfg(feature = "render")]
+    if flag(args, "hairs")? {
+        let game = &mut session.game;
+        let sides = [(x, width), (y, height), (x + w, width), (y + h, height)];
+        let area = sides.map(|(at, side)| at as f32 / side as f32);
+        let found = game.painter.hairs(&game.world, area, of.as_deref());
+        let (hits, more) = cut(args, found, |hair| json!(id(hair.entity)), hair)?;
+        put(answer.as_object_mut(), hits, more, args);
+        return Ok(answer);
+    }
     if session.game.painter.flat() {
         // Only the hits kept are written out: a whole world's are as many as it has things.
         let made = |drawn: &Drawn| hit(session, drawn);
@@ -344,6 +371,19 @@ fn within_box(session: &mut Session, args: &Args) -> Result<Value, RemoteError> 
     let (hits, more) = cut(args, hits, |hit| hit["entity"].clone(), Value::clone)?;
     put(answer.as_object_mut(), hits, more, args);
     Ok(answer)
+}
+
+/// A hair as a client reads it: its ribbon from root to tip, to a hundredth of a millimetre.
+#[cfg(feature = "render")]
+fn hair(hair: &frost_render::Hair) -> Value {
+    let fine = |n: &f32| (f64::from(*n) * 100_000.0).round() / 100_000.0;
+    json!({
+        "entity": id(hair.entity),
+        "component": frost_core::FUR,
+        "line": hair.line.iter().map(|at| at.each_ref().map(fine)).collect::<Vec<_>>(),
+        "wide": hair.wide.iter().map(fine).collect::<Vec<_>>(),
+        "covers": places(hair.covers),
+    })
 }
 
 /// The things `frame.in` is asked about alone (`entities`, by name or id), when it names
@@ -371,6 +411,18 @@ fn things_of(session: &Session, args: &Args) -> Result<Option<Vec<frost_core::En
 /// this many it is cut, and `more` says by how many. Under it the answer is as it was.
 const MOST: usize = 10_000;
 
+/// What frame.in is asked by `name`, true or false; false when it is left out.
+fn flag(args: &Args, name: &str) -> Result<bool, RemoteError> {
+    match args.get(name) {
+        None => Ok(false),
+        Some(Value::Bool(on)) => Ok(*on),
+        Some(other) => Err(RemoteError::BadParams {
+            command: "frame.in".into(),
+            problem: format!("\"{name}\" is {other}, and it is true or false."),
+        }),
+    }
+}
+
 /// frame.in's hits as asked, and how many were left out: with `ids`, each entity's id once,
 /// in the order of its first hit; with `limit`, at most that many, else at most [`MOST`].
 /// `made` writes a hit out, for the ones kept alone. `more` is None when no limit was asked
@@ -382,11 +434,7 @@ fn cut<T>(
     made: impl Fn(&T) -> Value,
 ) -> Result<(Vec<Value>, Option<usize>), RemoteError> {
     let bad = |problem: String| RemoteError::BadParams { command: "frame.in".into(), problem };
-    let ids = match args.get("ids") {
-        None | Some(Value::Bool(false)) => false,
-        Some(Value::Bool(true)) => true,
-        Some(other) => return Err(bad(format!("\"ids\" is {other}, and it is true or false."))),
-    };
+    let ids = flag(args, "ids")?;
     if ids {
         let mut seen = std::collections::HashSet::new();
         hits.retain(|hit| seen.insert(entity(hit).to_string()));
@@ -439,6 +487,10 @@ pub(crate) fn view(session: &Session) -> Value {
 }
 
 pub(crate) fn frame_view(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
+    as_player(session, args, |session| viewed(session, args))
+}
+
+fn viewed(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
     if let Some(size) = fill_of("frame.view", args)? {
         let mut answer = seen(session);
         answer["width"] = json!(size.0);

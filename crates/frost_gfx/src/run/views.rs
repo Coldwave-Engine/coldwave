@@ -13,9 +13,35 @@
 //! writes and binds nothing here.
 use super::{BufferUse, Command, Device, Meshes};
 use crate::batch::{pack_meshes, MESH_INSTANCE_BYTES};
-#[cfg(feature = "3d")]
-use crate::grid::TAIL_BYTES;
 use crate::view3::VIEW_BYTES;
+
+/// Bytes the view's buffer has past its block from the start: room for the lights' tail in a
+/// game whose modules read it, one that can have more lights than the strongest
+/// ([`crate::Raster::many_lights`]) or whose lamps light its fog (`fog_light.rs`), and none in
+/// any other.
+pub(super) fn room(raster: &crate::Raster) -> u64 {
+    #[cfg(feature = "3d")]
+    if raster.fog_lights {
+        return crate::grid::TAIL_BYTES + crate::fog_cells::FOG_BYTES;
+    }
+    #[cfg(feature = "3d")]
+    if raster.many_lights {
+        return crate::grid::TAIL_BYTES;
+    }
+    let _ = raster;
+    0
+}
+
+/// Whether a pass of the sky draws anything: a sky, or with none the light lamps give the fog
+/// of a game that is drawn with it (`fog_light.rs`), over what the frame is cleared to.
+pub(super) fn shows_sky(raster: &crate::Raster, view: &crate::View3) -> bool {
+    #[cfg(feature = "3d")]
+    if raster.fog_lights && view.lights_fog() {
+        return true;
+    }
+    let _ = raster;
+    view.sky.is_some()
+}
 
 /// What the lit meshes of `step` read, by the devices' numbers: its ambient occlusion and
 /// how far ahead each surface is, bound in its view group; and, in a program with
@@ -49,28 +75,6 @@ pub(super) fn lit_reads(
 }
 
 impl Meshes {
-    /// Makes the tail of the lights past the strongest of `view` (`grid.rs`), when it has
-    /// them: the first time, the view's buffer is made again long enough for it, with its
-    /// groups. Whether it has them; a frame with none writes and grows nothing.
-    #[cfg(feature = "3d")]
-    pub(super) fn tail_of<D: Device + ?Sized>(&mut self, device: &mut D, view: &crate::View3) -> bool {
-        if !crate::grid::tail_of(view, &mut self.tail) {
-            return false;
-        }
-        if !std::mem::replace(&mut self.grown, true) {
-            device.free_buffer(self.view);
-            self.view = device.buffer(VIEW_BYTES + TAIL_BYTES, BufferUse::Uniform);
-            device.free_group(self.group);
-            self.group = device.view(self.view, None, None, None, [None; 2], self.joints.0, self.read());
-            if let Some((lit, _)) = self.lit.take() {
-                device.free_group(lit);
-            }
-            // The view model's view too, made again with room when next written.
-            self.free_held(device);
-        }
-        true
-    }
-
     /// The view's bind group for a pass of lit meshes: the plain one, or with the shadow
     /// maps when the frame casts shadows and the targets `read`: its ambient occlusion and
     /// how far ahead each surface is (`outlines.rs`).
@@ -154,6 +158,8 @@ pub(crate) struct Held {
     made: Option<Made>,
     /// Its draws' runs, one instanced draw each.
     pub(super) runs: super::draws::Runs,
+    /// What says where each of them was in the frame `taa` kept (`run/moves.rs`).
+    moved: Vec<u32>,
     /// The depth reset of each pass's lit pipeline it was asked for in, by that pipeline.
     resets: Vec<(u32, u32)>,
 }
@@ -179,11 +185,8 @@ impl Meshes {
         scratch: &mut Vec<u8>,
     ) {
         let Some(clip) = view.held.filter(|_| !batch.held.is_empty()) else { return };
-        // With room for the tail of the lights past the strongest once the frame's has it.
-        #[cfg(feature = "3d")]
-        let bytes = VIEW_BYTES + if self.grown { TAIL_BYTES } else { 0 };
-        #[cfg(not(feature = "3d"))]
-        let bytes = VIEW_BYTES;
+        // With room for the tail of the lights past the strongest, as the frame's has.
+        let bytes = VIEW_BYTES + self.room;
         let made = self.held.made.get_or_insert_with(|| Made {
             view: device.buffer(bytes, BufferUse::Uniform),
             instances: device.buffer(16 * MESH_INSTANCE_BYTES as u64, BufferUse::MeshInstances),
@@ -200,10 +203,13 @@ impl Meshes {
         device.write(made.view, &view.held_uniform(clip));
         // The lights past the strongest, as the frame's view has them (its own clip in the tail).
         #[cfg(feature = "3d")]
-        if !view.more.is_empty() {
+        if self.room > 0 && !view.more.is_empty() {
             device.write_at(made.view, VIEW_BYTES, &self.tail);
         }
-        pack_meshes(batch.held, scratch);
+        let mut moved = std::mem::take(&mut self.held.moved);
+        self.kept.slots.moves.hold(batch.held, &mut moved);
+        pack_meshes(batch.held, &moved, scratch);
+        self.held.moved = moved;
         device.write(made.instances, scratch);
     }
 

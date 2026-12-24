@@ -3,11 +3,27 @@
 
 use super::{find, Item, Project, ProjectError, Reader};
 
+/// What the page shows while the player downloads and starts: `[web] loader`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WebLoader {
+    /// The engine's: its mark or the game's title over a line of progress (`"default"`).
+    Engine,
+    /// Nothing (`"none"`).
+    None,
+    /// The game's own piece of a page (`crate::loading`).
+    Page {
+        /// The file, by its path from the project's folder.
+        file: String,
+        /// The project file's line that names it.
+        line: Option<usize>,
+    },
+}
+
 /// What the page of a web export shows around the game: the project's `[web]` table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Web {
-    /// Whether the page shows a loader while the player downloads.
-    pub loader: bool,
+    /// What the page shows until the game's first picture.
+    pub loader: WebLoader,
     /// The game's title: in the browser tab, and on the loader in place of the engine's
     /// mark. `None` when the project gives none.
     pub title: Option<String>,
@@ -21,6 +37,9 @@ pub struct Web {
     pub pause: frost_platform::Pause,
     /// What the page shows of its controls (`controls`): a corner's stack, a bar, or none.
     pub controls: frost_platform::Controls,
+    /// The page's own script, by its path from the project's folder, and the project file's
+    /// line that names it (`script`; `page_script.rs` reads it).
+    pub script: Option<(String, Option<usize>)>,
 }
 
 impl Default for Web {
@@ -28,12 +47,13 @@ impl Default for Web {
     /// and its corner's controls.
     fn default() -> Self {
         Self {
-            loader: true,
+            loader: WebLoader::Engine,
             title: None,
             background: 0x15171c,
             accent: 0xd3e5ee,
             pause: frost_platform::Pause::Page,
             controls: frost_platform::Controls::Stack,
+            script: None,
         }
     }
 }
@@ -48,12 +68,15 @@ impl Reader<'_> {
             |key: &str, item| self.whole(&format!("web.{key}"), item, 0, 0xff_ffff, "a colour (0xRRGGBB)");
         if let Some(item) = find(web, "loader") {
             project.web.loader = match self.string("web.loader", item)?.as_str() {
-                "default" => true,
-                "none" => false,
+                "default" => WebLoader::Engine,
+                "none" => WebLoader::None,
+                file if file.to_ascii_lowercase().ends_with(".html") => {
+                    WebLoader::Page { file: file.to_owned(), line: self.line(item.span().start) }
+                }
                 other => {
                     return Err(ProjectError::BadValue {
                         path: "web.loader".to_owned(),
-                        problem: format!("is \"{other}\", but must be \"default\" or \"none\"."),
+                        problem: format!("is \"{other}\", but must be \"default\", \"none\" or a file of the project's, like \"web/loading.html\"."),
                         line: self.line(item.span().start),
                     })
                 }
@@ -89,6 +112,17 @@ impl Reader<'_> {
                 frost_platform::Controls::Bar,
                 frost_platform::Controls::None,
             ][at];
+        }
+        if let Some(item) = find(web, "script") {
+            let (file, line) = (self.string("web.script", item)?, self.line(item.span().start));
+            if !file.ends_with(".js") {
+                return Err(ProjectError::BadValue {
+                    path: "web.script".to_owned(),
+                    problem: format!("is \"{file}\", but must be a file of the project's, like \"page.js\"."),
+                    line,
+                });
+            }
+            project.web.script = Some((file, line));
         }
         Ok(())
     }

@@ -56,7 +56,13 @@ fn the_platformer_s_recorded_game_goes_from_the_title_to_the_burning_beacon() {
     assert_eq!(before.1, SoundRequest::StopMusic { seconds: 0.0 });
     assert_eq!(
         last.1,
-        SoundRequest::Play { name: "sounds/win.wav".to_owned(), volume: 1.0, pitch: 1.0, pan: 0.0 }
+        SoundRequest::Play {
+            name: "sounds/win.wav".to_owned(),
+            volume: 1.0,
+            pitch: 1.0,
+            pan: 0.0,
+            player: None
+        }
     );
     assert_eq!((before.0, last.0), (3269, 3269), "102 steps of title, then 3167 of play");
     let embers = requests
@@ -283,7 +289,13 @@ fn the_platformer_takes_a_life_for_a_fall_puts_the_hero_back_and_ends_when_none_
 
     // Each fall is heard, and the music stops with the last one.
     let requests = server.session().sound_requests().to_vec();
-    let hurt = SoundRequest::Play { name: "sounds/hurt.wav".to_owned(), volume: 1.0, pitch: 1.0, pan: 0.0 };
+    let hurt = SoundRequest::Play {
+        name: "sounds/hurt.wav".to_owned(),
+        volume: 1.0,
+        pitch: 1.0,
+        pan: 0.0,
+        player: None,
+    };
     let falls: Vec<u64> =
         requests.iter().filter(|(_, request)| *request == hurt).map(|(step, _)| *step).collect();
     assert_eq!(falls, [235, 355, 475]);

@@ -131,7 +131,7 @@ mod measure;
 #[cfg(feature = "net")]
 mod net;
 use frost_remote::{Play, RemoteError, RunSum, Session, Shape};
-use host::answer;
+use host::{answer, hear_page, tell_page};
 
 /// What the program calls itself at the start of each line it prints: `frost_player`, or
 /// `player` in a build that is to carry none of the engine's names (the `neutral`
@@ -268,6 +268,7 @@ fn load(
     game: &Path,
     read: Option<frost_platform::GameReader>,
     place: impl FnOnce(Option<&str>, bool) -> Option<frost_platform::SavePlace>,
+    screen: Option<frost_platform::Screen>,
 ) -> Result<Session, String> {
     if game.extension().is_some_and(|ending| ending == "pack") {
         let pack = match read {
@@ -276,10 +277,11 @@ fn load(
         };
         let pack = pack.map_err(|error| error.to_string())?;
         let project = game.with_file_name("game.toml");
-        return Session::from_pack_keeping(&project, (pack, read), place).map_err(|error| error.to_string());
+        return Session::from_pack_keeping(&project, (pack, read), place, screen)
+            .map_err(|error| error.to_string());
     }
     let session = match read {
-        Some(read) => Session::from_reader_keeping(game, read, place),
+        Some(read) => Session::from_reader_keeping(game, read, place, screen),
         None => Session::load_keeping(game, place),
     };
     session.map_err(|error| error.to_string())
@@ -327,14 +329,11 @@ fn start(args: &[String]) -> Result<(), String> {
         }
         place
     };
+    let screen = frost_platform::screen().filter(|_| options.hold.is_none());
     #[cfg_attr(not(feature = "net"), allow(unused_mut))]
-    let mut session = loading::said(|| load(&options.game, frost_platform::game_reader(), place))?;
-    // Where the player keeps the seat its menu is let into, to take it back after a crash.
+    let mut session = loading::said(|| load(&options.game, frost_platform::game_reader(), place, screen))?;
     #[cfg(feature = "net")]
-    {
-        let id = session.id().map_or_else(|| frost_remote::id_from(&options.title), str::to_owned);
-        session.net_keep_seat(frost_platform::SavePlace::user_file(&id, "net-seat.toml"));
-    }
+    net::ready(&mut session, &options.title);
     #[cfg(feature = "net")]
     if asked.any() {
         net::open(&mut session, &asked)?;
@@ -585,22 +584,19 @@ impl App for Player {
     }
 
     fn start(&mut self, window: &Window) -> Flow {
-        let (width, height) = window.size();
+        let ((width, height), insets) = (window.size(), window.safe_insets());
         // A game that fills (`[window] fit = "fill"`) takes the shape of the screen's safe
         // part, live, or of the whole screen when it runs under the notch and the home bar
         // (`[window] safe = "under"`), which then says where they are (`frame.safe()`); a
-        // held step replays in the frame and with the insets its recording says.
-        let insets = window.safe_insets();
-        if self.session.fills() && self.hold.is_none() {
-            let [left, top, right, bottom] = if self.session.under() { [0; 4] } else { insets };
-            let frame =
-                self.session.filled(width.saturating_sub(left + right), height.saturating_sub(top + bottom));
+        // held step replays in its recording's. A page's game is loaded in it already.
+        if self.session.takes_shape() && self.hold.is_none() {
+            let frame = self.session.filled(((width, height), insets));
             if frame != self.session.frame_size() {
                 if let Err(error) = self.session.resize(frame.0, frame.1) {
                     return self.fail(&error);
                 }
-                println!("{NAME}: the frame fills the screen: {} by {}", frame.0, frame.1);
             }
+            println!("{NAME}: the frame fills the screen: {} by {}", frame.0, frame.1);
         }
         // A game under a phone's notch and home bar on a phone waits for the window to say
         // where they are before its first step (`frame`, `Settling`); elsewhere (iOS knows
@@ -701,6 +697,8 @@ impl App for Player {
             window.set_title(&title);
             self.titled = title;
         }
+        #[cfg(feature = "net-test")]
+        net::confirmed(&self.session);
         self.take_changes();
         // A phone's safe area, said once and again when it changes (the phone turned).
         let safe = (window.safe_insets(), window.size());
@@ -747,10 +745,12 @@ impl App for Player {
         // game steps from its first picture.
         if self.hold.is_none() && !self.driven && self.pictured {
             self.on_card(&devices);
+            hear_page(&mut self.session);
             self.play.input(&mut self.session, devices, window.size());
             if let Some(failure) = self.play.simulate(&mut self.session, window.shown_at()) {
                 self.failed(&failure);
             }
+            tell_page(&mut self.session);
         }
         // The pointer captured while the game asks (`input.capture`); a held game, or one
         // stopped by a failed script, lets it go.
@@ -943,7 +943,7 @@ mod tests {
 
         let mut session = Session::load(&game).unwrap();
         // As the player does on a tall page, 390 by 844.
-        let filled = session.filled(390, 844);
+        let filled = session.filled(((390, 844), [0; 4]));
         assert_ne!(filled, written);
         session.resize(filled.0, filled.1).unwrap();
         let mut play = Play::new(&session).unwrap();

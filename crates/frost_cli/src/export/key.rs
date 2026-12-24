@@ -130,8 +130,10 @@ pub(super) fn sysroot(root: &Path) -> Option<PathBuf> {
 }
 
 /// What a program prints when asked its version, or nothing when it is not there to ask.
+/// On Windows Emscripten's `emcc` is a `.bat` file, which is started by its whole name.
 fn version(root: &Path, program: &str, flag: &str) -> String {
-    let said = Command::new(program).current_dir(root).arg(flag).output();
+    let ask = |program: &str| Command::new(program).current_dir(root).arg(flag).output();
+    let said = ask(program).or_else(|_| ask(&format!("{program}.bat")));
     said.map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_default()
 }
 
@@ -319,7 +321,10 @@ fn watched(messages: &str) -> Result<Vec<PathBuf>, String> {
         else {
             continue;
         };
-        let package = PathBuf::from(package.split('#').next().unwrap_or_default());
+        let package = package.split('#').next().unwrap_or_default();
+        // On Windows `cargo` writes `/C:/work`: the first slash is the address's.
+        let package = if cfg!(windows) { package.trim_start_matches('/') } else { package };
+        let package = PathBuf::from(package);
         let out = PathBuf::from(message["out_dir"].as_str().unwrap_or_default());
         let output = out.parent().map(|run| run.join("output")).unwrap_or_default();
         let printed = std::fs::read_to_string(&output)

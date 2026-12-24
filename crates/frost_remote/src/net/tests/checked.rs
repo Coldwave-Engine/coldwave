@@ -32,13 +32,13 @@ fn a_late_input_that_makes_a_step_wrong_is_told_when_it_is_played_again() {
     ] {
         let mut late = game(wrong);
         let mut rollback = Rollback::new(&late, 8).unwrap();
-        rollback.give(1, PlayerId(1), &[0.0]).unwrap();
+        rollback.give(1, PlayerId(1), &[0.0, 0.0]).unwrap();
         // Three steps on the guess that the other player still holds nothing.
         for step in 1..=4 {
-            rollback.give(step, PlayerId(0), &[0.0]).unwrap();
+            rollback.give(step, PlayerId(0), &[0.0, 0.0]).unwrap();
             rollback.advance(&mut late).unwrap();
         }
-        rollback.give(3, PlayerId(1), &[1.0]).unwrap();
+        rollback.give(3, PlayerId(1), &[1.0, 0.0]).unwrap();
         assert_eq!(rollback.settle(&mut late).unwrap_err().code(), code);
         assert_eq!(rollback.counters().rollbacks, 1);
     }

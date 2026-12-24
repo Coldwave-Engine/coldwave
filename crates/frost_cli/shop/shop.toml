@@ -1,0 +1,40 @@
+# Never give an item number to another item, even after the original is gone.
+game = "com.example.game"
+version = "0"
+title = "Shop"
+origin = "http://localhost:8787"
+live = false
+seller = "stripe"
+
+[hooks]
+# bought = "https://example.invalid/bought"
+# returned = "https://example.invalid/returned"
+# kept = "https://example.invalid/kept"
+# left = "https://example.invalid/left"
+
+[[items]]
+id = "hat"
+number = 1
+name = "Hat"
+price = 200
+currency = "usd"
+tax_code = "txcd_10000000"
+picture = "https://example.invalid/hat.png"
+
+[[items]]
+id = "coat"
+number = 2
+name = "Coat"
+price = 400
+currency = "usd"
+tax_code = "txcd_10000000"
+picture = "https://example.invalid/coat.png"
+
+[[items]]
+id = "golden-kettle"
+number = 3
+name = "Golden kettle"
+price = 600
+currency = "usd"
+tax_code = "txcd_10000000"
+picture = "https://example.invalid/kettle.png"

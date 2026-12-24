@@ -246,9 +246,10 @@ impl Later {
 /// A frame into the window on the web, begun and ended (`surface.rs`): see [`Later::end_frame`].
 #[cfg(target_family = "wasm")]
 impl super::Wgpu {
-    /// Begins a frame into the window: its clock for building.
-    pub(crate) fn begin_frame(&mut self) {
+    /// Begins a frame into the window: its clock for building, now.
+    pub(crate) fn begin_frame(&mut self) -> std::time::Instant {
         self.pipelines.begin_frame();
+        std::time::Instant::now()
     }
 
     /// Ends it: whether it is shown.

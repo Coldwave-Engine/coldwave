@@ -55,7 +55,7 @@ pub(crate) struct Project {
     /// Below what parts of the picture's height a model's levels 1 and 2 are drawn, the far
     /// cut in metres (0 none), the band either way of a size, and whether a shadow map
     /// draws a scatter's models by their size in it (`[lods]`).
-    pub(crate) lods: ([f32; 2], f32, f32, bool),
+    pub(crate) lods: ([f32; 2], f32, f32, bool, f32),
     /// Which picture is used where there are two of one (`[pictures]`).
     pub(crate) pictures: Pictures,
     /// The animation clips, in name order.
@@ -135,6 +135,11 @@ pub(crate) struct Project {
     pub(crate) net_start: Option<String>,
     /// Where the game's own menu hosts and joins when it names no address: `[net] address`.
     pub(crate) net_address: Option<String>,
+    /// The relay its players meet at, its address and its public key: `[net] relay` and
+    /// `relay_key`.
+    pub(crate) net_relay: Option<(String, String)>,
+    /// The hash of the files an exported game was made from (`net/peer.rs`): `made_from`.
+    pub(crate) made_from: Option<u64>,
     /// How many players a game its menu hosts begins with, the others' seats open to late
     /// joiners: `[net] begin_with`, or every player.
     pub(crate) net_begin_with: Option<u8>,
@@ -217,6 +222,8 @@ pub struct Shot {
     /// Whether the physics is drawn over it (`overlay = "physics"`): every collider,
     /// joint and contact.
     pub overlay: bool,
+    /// The player whose picture it is (`For`).
+    pub player: u8,
 }
 
 impl Default for Project {
@@ -246,7 +253,7 @@ impl Default for Project {
             clips: Vec::new(),
             poses: Vec::new(),
             acting: Acting::default(),
-            lods: ([0.25, 0.08], 0.0, 0.10, false),
+            lods: ([0.25, 0.08], 0.0, 0.10, false, 0.05),
             pictures: Pictures { nearest: true, ..Pictures::default() },
             #[cfg(not(feature = "anim"))]
             unread_clips: false,
@@ -281,6 +288,8 @@ impl Default for Project {
             netted: false,
             net_start: None,
             net_address: None,
+            net_relay: None,
+            made_from: None,
             net_begin_with: None,
             actions: Vec::new(),
             players: 1,
@@ -346,6 +355,9 @@ pub(crate) struct Stretch {
     pub(crate) pad: bool,
     /// The device held the player's pointer captured (`player = { .., captured = true }`).
     pub(crate) captured: bool,
+    /// Whether a person played the player (`player = { .., person = false }`); `None` where
+    /// it is what the game's bindings say.
+    pub(crate) person: Option<bool>,
     /// The player whose input it is.
     pub(crate) player: u8,
     /// How many fixed steps it lasts.
@@ -360,54 +372,6 @@ pub use replay::{recording_replay, with_replay, Replay, RunSum};
 type Item<'a, 'i> = &'a Spanned<DeValue<'i>>;
 
 /// Reads a project file. `Ok(None)` means the text is a bare scene, not a project.
-/// What a project file is at a glance, read without the rest of it: its `space` ("2d"
-/// when it names none) and how many scenes it lists (`scene` and `scenes`). `None` for a
-/// text that is no project file, its `scene` not a string: a scene, a stray file, a text
-/// that is not TOML. A project file with a mistake elsewhere is still one.
-pub fn outline(text: &str) -> Option<(String, usize)> {
-    let root = DeTable::parse(text).ok()?;
-    let root = root.get_ref();
-    let field =
-        |name: &str| root.iter().find(|(key, _)| key.get_ref() == name).map(|(_, value)| value.get_ref());
-    field("scene")?.as_str()?;
-    let space = field("space").and_then(|space| space.as_str()).unwrap_or("2d").to_owned();
-    let scenes = 1 + field("scenes").and_then(|scenes| scenes.as_array()).map_or(0, |scenes| scenes.len());
-    Some((space, scenes))
-}
-
-/// What a project file asks of the display, read without loading its game: the cap and
-/// the scale (`[window] fps`, `[render] scale`), and whether a picture waits for the
-/// display (`[window] vsync`). `None` for a text that is no project file or has a mistake.
-pub fn display_asked(text: &str) -> Option<(frost_core::Display, bool)> {
-    let project = parse(text).ok()??;
-    Some((project.display, project.vsync))
-}
-
-/// The project file a saved test is a test of, as its `test_of` names it from the folder
-/// (`test_of = "game.toml"`): what an editor files the test under. `None` when the key is
-/// left out (then the folder's game.toml, as before there was a key) or the text is no
-/// project file. It plays nothing differently.
-pub fn test_of(text: &str) -> Option<String> {
-    let root = DeTable::parse(text).ok()?;
-    let root = root.get_ref();
-    let field =
-        |name: &str| root.iter().find(|(key, _)| key.get_ref() == name).map(|(_, value)| value.get_ref());
-    field("scene")?.as_str()?;
-    field("test_of")?.as_str().map(str::to_owned)
-}
-
-/// Whether a project file has a recorded run (a `replay` table), read without the rest of
-/// it: a project file with a mistake elsewhere still says so. False for a text that is no
-/// project file.
-pub fn recorded(text: &str) -> bool {
-    let Ok(root) = DeTable::parse(text) else { return false };
-    let root = root.get_ref();
-    let field =
-        |name: &str| root.iter().find(|(key, _)| key.get_ref() == name).map(|(_, value)| value.get_ref());
-    field("scene").is_some_and(|scene| scene.as_str().is_some())
-        && field("replay").is_some_and(|replay| replay.is_table())
-}
-
 pub(crate) fn parse(text: &str) -> Result<Option<Project>, ProjectError> {
     let root = DeTable::parse(text).map_err(|error| ProjectError::Syntax {
         message: error.message().to_owned(),
@@ -615,6 +579,7 @@ pub(crate) fn parse(text: &str) -> Result<Option<Project>, ProjectError> {
         project.ui = Some(reader.ui(item, &project.actions)?);
     }
     project.id = find(root, "id").map(|item| reader.id(item)).transpose()?;
+    reader.online(root, &mut project)?;
     profile::apply(&mut project, root);
     Ok(Some(project))
 }
@@ -840,7 +805,7 @@ impl Reader<'_> {
             let path = format!("{path}[{at}]");
             let (mut steps, mut held) = (None, Vec::new());
             let stretch = self.table(&path, item)?;
-            let (player, pad, captured) =
+            let (player, pad, captured, person) =
                 match find(stretch, "player").filter(|item| item.get_ref().as_table().is_some()) {
                     Some(item) => {
                         let hint = self.table(&format!("{path}.player"), item)?;
@@ -860,15 +825,17 @@ impl Reader<'_> {
                             "pad" => true,
                             _ => return Err(self.wrong(&path, "device \"keys\" or \"pad\"", device)),
                         };
-                        let captured = match find(hint, "captured") {
-                            Some(item) => item.get_ref().as_bool().ok_or_else(|| {
-                                self.wrong(&format!("{path}.player.captured"), "true or false", item)
-                            })?,
-                            None => false,
+                        let flag = |name: &str| {
+                            let read = |item: Item<'_, '_>| {
+                                item.get_ref().as_bool().ok_or_else(|| {
+                                    self.wrong(&format!("{path}.player.{name}"), "true or false", item)
+                                })
+                            };
+                            find(hint, name).map(read).transpose()
                         };
-                        (player, pad, captured)
+                        (player, pad, flag("captured")?.unwrap_or(false), flag("person")?)
                     }
-                    None => (self.player(&path, stretch, players)?, false, false),
+                    None => (self.player(&path, stretch, players)?, false, false, None),
                 };
             for (key, value) in stretch.iter().filter(|(key, _)| key.get_ref() != "player") {
                 let key_path = format!("{path}.{}", key.get_ref());
@@ -912,7 +879,7 @@ impl Reader<'_> {
             }
             let steps =
                 steps.ok_or_else(|| ProjectError::NoSteps { path, line: self.line(item.span().start) })?;
-            stretches.push(Stretch { player, steps, held, pad, captured });
+            stretches.push(Stretch { player, steps, held, pad, captured, person });
         }
         Ok(stretches)
     }
@@ -927,6 +894,7 @@ mod csharp;
 mod error;
 mod export;
 mod fonts;
+mod glance;
 mod hearing;
 mod input;
 pub mod keys;
@@ -964,6 +932,9 @@ pub(crate) use csharp::Csharp;
 pub use error::ProjectError;
 pub(crate) use export::Stores;
 pub(crate) use fonts::FontSpec;
+pub use glance::{display_asked, named, outline, recorded, test_of};
+#[cfg(feature = "net")]
+pub(crate) use input::motions;
 pub(crate) use input::unbounded;
 pub use input::{ControlsLook, FingerSlot, KeyBinding, PointerBinding};
 pub(crate) use net::Netted;
@@ -978,6 +949,6 @@ pub(crate) use saves::parse_recording;
 #[cfg(feature = "terrain")]
 pub(crate) use terrains::TerrainSpec;
 pub(crate) use ui::UiSpec;
-pub use web::Web;
+pub use web::{Web, WebLoader};
 
 pub(crate) mod stream;

@@ -27,6 +27,9 @@
 //!    important does not take its room, so two pictures do not take turns. Ties go by the
 //!    pictures' names, not by the order they were named in, which is the game's history.
 //!
+//! A picture whose file a page still fetches (`later.rs`) is never decided finer than what
+//! is here of it ([`Entry::here`]); once its file is here it is like any other.
+//!
 //! For a picture a tool takes the second rule is left out: what is on the device then is a
 //! function of the world, the view and the budget alone, whatever was there before. A
 //! picture's bytes are guessed until it is first read ([`Ledger::learn`]), so whoever takes
@@ -61,6 +64,9 @@ pub(crate) struct Entry {
     /// Whole because a web or phone export packs it, a picture inside its model as one PNG:
     /// the budget is not charged for it, so a game plays there with the one it has here.
     pub packed: bool,
+    /// The finest level whose bytes are here: 0, but for a picture whose file a page still
+    /// fetches (`later.rs`), which has the small levels its model carries until then.
+    pub here: u8,
     /// The finest level on the device, the one on its way, and the one decided.
     pub have: u8,
     pub going: u8,
@@ -178,6 +184,7 @@ impl Ledger {
             blocks: false,
             whole: whole || packed || self.all || floor == 0,
             packed,
+            here: 0,
             have: NONE,
             going: NONE,
             want: NONE,
@@ -271,13 +278,14 @@ impl Ledger {
         self.order.clear();
         let mut used = 0u64;
         for (at, entry) in self.entries.iter_mut().enumerate() {
-            let asked = entry.asked;
+            // With nothing asking, all of what is here.
+            let asked = if self.all { 0 } else { entry.asked };
             // What it is asked for, or live what it keeps: finer than asked by the second rule.
             let stays = live && turn.wrapping_sub(entry.since) < STAY;
-            let from = if stays { entry.have.min(asked) } else { asked };
-            entry.want = entry.least();
+            let from = if stays { entry.have.min(asked) } else { asked }.max(entry.here);
+            entry.want = entry.least().max(entry.here);
             used += entry.charged(entry.want);
-            for level in from..entry.least() {
+            for level in from..entry.want {
                 let there = live && level >= entry.have;
                 let steps = i32::from(level) - i32::from(asked) + i32::from(there);
                 self.order.push((
@@ -352,7 +360,14 @@ impl Ledger {
         entry.have = to;
     }
 
+    /// Whether each picture is on the device as fine as its bytes here are, and nothing is
+    /// on its way there.
+    pub(crate) fn all_here(&self) -> bool {
+        self.entries.iter().all(|entry| entry.going == NONE && entry.have == entry.here)
+    }
+
     /// Whether every picture is as decided and nothing is on its way.
+    #[cfg(test)]
     pub(crate) fn settled(&self) -> bool {
         self.entries.iter().all(|entry| entry.going == NONE && entry.want == entry.have)
     }
@@ -421,6 +436,28 @@ mod tests {
         run(&mut ledger);
         assert_eq!((ledger.entries[0].have, ledger.entries[1].have), (5, 4));
         assert!(ledger.settled() && ledger.pending() == 0);
+    }
+
+    #[test]
+    fn a_picture_on_its_way_is_as_fine_as_what_is_here_of_it_with_a_view_and_without() {
+        for all in [false, true] {
+            let mut ledger = Ledger::new(u64::MAX, all);
+            for name in ["here", "on its way"] {
+                let at = ledger.name(name, (2048, 2048), 12, false, false);
+                ledger.entries[at].whole = false;
+            }
+            ledger.entries[1].here = 5;
+            let asks = [ask(0, 1.0, 9.0), ask(1, 1.0, 9.0)];
+            ledger.decide(&asks, true);
+            run(&mut ledger);
+            assert_eq!((ledger.entries[0].have, ledger.entries[1].have), (0, 5), "all: {all}");
+            assert!(ledger.settled() && ledger.all_here());
+            ledger.entries[1].here = 0;
+            assert!(!ledger.all_here());
+            ledger.decide(&asks, true);
+            run(&mut ledger);
+            assert_eq!(ledger.entries[1].have, 0, "all: {all}");
+        }
     }
 
     #[test]

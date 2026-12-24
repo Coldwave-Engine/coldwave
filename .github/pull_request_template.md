@@ -9,6 +9,7 @@
 
 <!-- Required. The commands you ran and their real output. What else this could
      affect, and how you checked it still works.
+     Which of the four fasts it helps, by how much, and what it costs (the top of DISCIPLINE.md).
      Visible changes: before and after screenshots. Simulation changes: a replay. -->
 
 ## No-bloat test

@@ -87,10 +87,11 @@ pub(crate) fn wind_schema() -> Schema {
         .field("gusts", Value::F32(0.5))
 }
 
-/// The wind of the lowest thing with a `Wind`, or none.
-pub(crate) fn wind(world: &frost_core::World) -> frost_core::Wind {
-    let Some(wind) = world.component("Wind") else { return frost_core::Wind::default() };
-    let Some((row, _)) = world.entities(wind).enumerate().min_by_key(|(_, entity)| entity.index()) else {
+/// The `Wind` that `eyes` see blow, or none.
+pub fn wind(eyes: &frost_core::Eyes) -> frost_core::Wind {
+    let world = eyes.world();
+    let blows = |wind| Some((wind, world.row(eyes.one(wind)?, wind)?));
+    let Some((wind, row)) = world.component("Wind").and_then(blows) else {
         return frost_core::Wind::default();
     };
     let field = |name: &str| world.column_f32(wind, name).map_or(0.0, |column| column.at(row));
@@ -249,6 +250,7 @@ mod tests {
         ] {
             assert!(wgsl.contains(&line), "view.wgsl has no `{line}`");
         }
+        let wind = |world: &frost_core::World| super::wind(&world.eyes(frost_core::PlayerId(0)));
         let mut world = frost_core::World::new();
         assert_eq!(wind(&world), frost_core::Wind::default(), "no Wind, no wind");
         let id = world.declare(wind_schema()).unwrap();

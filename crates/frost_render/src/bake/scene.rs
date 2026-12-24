@@ -74,9 +74,7 @@ impl Renderer {
             ..Scene::default()
         };
         self.gather(world, still, surface, &mut scene);
-        let places = self.places.as_ref();
-        let place_of = |entity| places.and_then(|p| p.place(entity)).or_else(|| world.own_place(entity));
-        scene.lights = self.solid.as_ref()?.every_light(world, &place_of);
+        scene.lights = self.every_light(world);
         Some(scene)
     }
 
@@ -222,18 +220,36 @@ impl Renderer {
         self.solid.as_mut()?.baked.job.take()
     }
 
+    /// The grid the last picture drawn on `gfx` was lit by in a game whose light is kept live
+    /// (`set_live`): the processor's own, or the card's, read back once it has traced it.
+    /// None where the light is not live.
+    #[cfg(feature = "asks")]
+    pub fn live_light(&self, gfx: &mut frost_gfx::Gfx) -> Option<std::sync::Arc<frost_gfx::Baked>> {
+        let kept = self.solid.as_ref()?.baked.live.as_ref()?;
+        let held = kept.live.baked();
+        let traced = if kept.card { gfx.relit_grid() } else { None };
+        Some(match traced {
+            Some(floats) => std::sync::Arc::new(frost_gfx::relight::traced(held, &floats)),
+            None => std::sync::Arc::clone(held),
+        })
+    }
+
     /// The light of the frame `view` draws: its ambient light, sun and sky, and every point
     /// and spot light of `world`.
     fn lighting(&self, world: &World, view: &frost_gfx::View3) -> super::Lighting {
-        let places = self.places.as_ref();
-        let place_of = |entity| places.and_then(|p| p.place(entity)).or_else(|| world.own_place(entity));
-        let lights = self.solid.as_ref().map(|solid| solid.every_light(world, &place_of)).unwrap_or_default();
         super::Lighting {
             ambient: view.ambient,
             sun: (view.sun, view.sun_color),
-            lights,
+            lights: self.every_light(world),
             sky: view.atmosphere.clone(),
         }
+    }
+
+    /// Every point and spot light of `world` that is shown.
+    fn every_light(&self, world: &World) -> Vec<frost_gfx::PointLight> {
+        let (places, eyes) = (self.places.as_ref(), world.eyes(self.player));
+        let place_of = |entity| crate::placed::shown(places, &eyes, entity);
+        self.solid.as_ref().map(|solid| solid.every_light(&eyes, &place_of)).unwrap_or_default()
     }
 
     /// Every reflection probe traced again whole in the next frame drawn, from the scene as

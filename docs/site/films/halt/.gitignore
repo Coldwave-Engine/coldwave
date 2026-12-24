@@ -1,0 +1,5 @@
+# make.py makes them from art/scan.
+art/*.glb
+art/*.png
+__pycache__/
+out/

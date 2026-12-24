@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use frost_core::SoundRequest;
+use frost_core::{PlayerId, SoundRequest};
 use mlua::{Lua, LuaString, Result, Table, Value as LuaValue};
 
 use crate::api::{number, Context};
@@ -42,7 +42,7 @@ fn level(call: &str, what: &str, given: Option<f64>, (least, most): (f64, f64)) 
 
 /// Only the keys a call knows may be in its options table, so a misspelt key is not
 /// silently ignored.
-fn only(call: &str, options: &Option<Table>, known: &[&str]) -> Result<()> {
+pub(crate) fn only(call: &str, options: &Option<Table>, known: &[&str]) -> Result<()> {
     let Some(options) = options else { return Ok(()) };
     for pair in options.pairs::<LuaValue, LuaValue>() {
         let (key, _) = pair?;
@@ -92,7 +92,7 @@ fn placed(context: &Context, options: &Option<Table>) -> Result<(f32, f32)> {
         )?),
     };
     let hearing = heard(context.hearing, own).map_err(mlua::Error::runtime)?;
-    placed_in(world, context.size.0, hearing, at, x).map_err(mlua::Error::runtime)
+    placed_in(world, context.ear, context.size.0, hearing, at, x).map_err(mlua::Error::runtime)
 }
 
 /// A play's own `near` or `far`: a distance in metres, or None when it is not written.
@@ -104,6 +104,20 @@ fn distance(options: &Table, key: &str) -> Result<Option<f32>> {
         _ => Err(mlua::Error::runtime(format!(
             "`sound.play` needs `{key}` to be a distance in metres: a number, 0 or more."
         ))),
+    }
+}
+
+/// The one player who is to hear it, or feel it, or None when no `player` is written.
+pub(crate) fn player_of(call: &str, context: &Context, options: &Option<Table>) -> Result<Option<PlayerId>> {
+    let Some(options) = options else { return Ok(None) };
+    match options.raw_get("player")? {
+        LuaValue::Nil => Ok(None),
+        written => match number(&written) {
+            Some(player) => context.player(player).map(Some),
+            None => Err(mlua::Error::runtime(format!(
+                "`{call}` needs `player` to be the number of the one player it is for, counted from 0."
+            ))),
+        },
     }
 }
 
@@ -129,7 +143,7 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>
     let sound = lua.create_table()?;
     let ctx = Rc::clone(context);
     let play = lua.create_function(move |lua, (name, options): (LuaString, Option<Table>)| {
-        only("sound.play", &options, &["volume", "pitch", "vary", "at", "x", "near", "far"])?;
+        only("sound.play", &options, &["volume", "pitch", "vary", "at", "x", "near", "far", "player"])?;
         let volume = option("sound.play", &options, "volume", (0.0, 1.0))?;
         let mut pitch = option("sound.play", &options, "pitch", (0.25, 4.0))?;
         let vary = option("sound.play", &options, "vary", (0.0, 1.0))?;
@@ -143,7 +157,8 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>
         }
         let (pan, gain) = placed(&ctx.borrow(), &options)?;
         let volume = volume * gain;
-        ask(&ctx, SoundRequest::Play { name: name.to_str()?.to_owned(), volume, pitch, pan })
+        let player = player_of("sound.play", &ctx.borrow(), &options)?;
+        ask(&ctx, SoundRequest::Play { name: name.to_str()?.to_owned(), volume, pitch, pan, player })
     })?;
     sound.raw_set("play", play)?;
     let ctx = Rc::clone(context);

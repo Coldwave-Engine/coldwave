@@ -1,0 +1,1274 @@
+# An imp, written by make.py: what hangs from it is chains of joints (`Swing`).
+detail = 0.011
+triangles = 14000
+
+[bone."hips"]
+at = [0, 0.24, 0]
+
+[bone."chest"]
+at = [0, 0.46, 0]
+parent = "hips"
+
+[bone."neck"]
+at = [0, 0.56, 0]
+parent = "chest"
+
+[bone."head"]
+at = [0, 0.72, 0]
+parent = "neck"
+
+[bone."belly"]
+at = [0, 0.36, 0]
+parent = "hips"
+
+[bone."belly.end"]
+at = [0, 0.31, 0.2]
+parent = "belly"
+
+[part."body"]
+sphere = [0.17, 0.2, 0.15]
+color = 0xb9835a
+bone = "hips"
+at = [0, 0.34, 0]
+
+[part."belly"]
+sphere = [0.16, 0.15, 0.14]
+color = 0xecd9bd
+bone = "belly"
+at = [0, 0.32, 0.075]
+blend = 0.05
+
+[part."chest"]
+sphere = [0.13, 0.1, 0.11]
+color = 0xb9835a
+bone = "chest"
+at = [0, 0.49, 0]
+blend = 0.06
+
+[part."head"]
+sphere = [0.185, 0.165, 0.165]
+color = 0xb9835a
+bone = "head"
+at = [0, 0.72, 0]
+blend = 0.03
+
+[part."snout"]
+sphere = [0.08, 0.055, 0.06]
+color = 0xecd9bd
+bone = "head"
+at = [0, 0.67, 0.14]
+blend = 0.02
+
+[part."nose"]
+sphere = [0.024, 0.018, 0.018]
+color = 0x2a1a18
+bone = "head"
+at = [0, 0.695, 0.195]
+
+[part."eye l"]
+sphere = 0.026
+color = 0x15100f
+bone = "head"
+at = [0.068, 0.75, 0.138]
+
+[part."glint l"]
+sphere = 0.0085
+color = 0xffffff
+bone = "head"
+at = [0.06, 0.76, 0.161]
+
+[part."leg l"]
+capsule = [0.05, 0.2]
+color = 0xb9835a
+bone = "hips"
+at = [0.08, 0.12, 0]
+blend = 0.03
+
+[part."foot l"]
+sphere = [0.055, 0.035, 0.085]
+color = 0xecd9bd
+bone = "hips"
+at = [0.08, 0.035, 0.035]
+blend = 0.02
+
+[part."arm l"]
+tube = [[0, 0, 0], [0.09, -0.1, 0.03], [0.1, -0.17, 0.09]]
+radius = [0.045, 0.034]
+cap = "round"
+color = 0xb9835a
+bone = "chest"
+at = [0.1, 0.5, 0.02]
+blend = 0.02
+
+[bone."ear.l"]
+at = [0.085, 0.84, -0]
+parent = "head"
+
+[part."ear.l skin"]
+tube = [[0, 0, 0], [0.047, 0.106, -0.012]]
+radius = [0.042, 0.05]
+cap = "round"
+color = 0xb9835a
+bone = "ear.l"
+at = [0.085, 0.84, -0]
+blend = 0.012
+
+[bone."ear.l.2"]
+at = [0.132, 0.946, -0.012]
+parent = "ear.l"
+
+[part."ear.l.2 skin"]
+tube = [[0, 0, 0], [0.071, 0.088, -0.012]]
+radius = [0.05, 0.052]
+cap = "round"
+color = 0xb9835a
+bone = "ear.l.2"
+at = [0.132, 0.946, -0.012]
+blend = 0.012
+
+[bone."ear.l.3"]
+at = [0.203, 1.034, -0.024]
+parent = "ear.l.2"
+
+[part."ear.l.3 skin"]
+tube = [[0, 0, 0], [0.095, 0.07, -0.012]]
+radius = [0.052, 0.044]
+cap = "round"
+color = 0xb9835a
+bone = "ear.l.3"
+at = [0.203, 1.034, -0.024]
+blend = 0.012
+
+[bone."ear.l.4"]
+at = [0.298, 1.104, -0.036]
+parent = "ear.l.3"
+
+[part."ear.l.4 skin"]
+tube = [[0, 0, 0], [0.119, 0.052, -0.012]]
+radius = [0.044, 0.024]
+cap = "round"
+color = 0xb9835a
+bone = "ear.l.4"
+at = [0.298, 1.104, -0.036]
+blend = 0.012
+
+[part."eye r"]
+sphere = 0.026
+color = 0x15100f
+bone = "head"
+at = [-0.068, 0.75, 0.138]
+
+[part."glint r"]
+sphere = 0.0085
+color = 0xffffff
+bone = "head"
+at = [-0.06, 0.76, 0.161]
+
+[part."leg r"]
+capsule = [0.05, 0.2]
+color = 0xb9835a
+bone = "hips"
+at = [-0.08, 0.12, 0]
+blend = 0.03
+
+[part."foot r"]
+sphere = [0.055, 0.035, 0.085]
+color = 0xecd9bd
+bone = "hips"
+at = [-0.08, 0.035, 0.035]
+blend = 0.02
+
+[part."arm r"]
+tube = [[0, 0, 0], [-0.09, -0.1, 0.03], [-0.1, -0.17, 0.09]]
+radius = [0.045, 0.034]
+cap = "round"
+color = 0xb9835a
+bone = "chest"
+at = [-0.1, 0.5, 0.02]
+blend = 0.02
+
+[bone."ear.r"]
+at = [-0.085, 0.84, -0]
+parent = "head"
+
+[part."ear.r skin"]
+tube = [[0, 0, 0], [-0.047, 0.106, -0.012]]
+radius = [0.042, 0.05]
+cap = "round"
+color = 0xb9835a
+bone = "ear.r"
+at = [-0.085, 0.84, -0]
+blend = 0.012
+
+[bone."ear.r.2"]
+at = [-0.132, 0.946, -0.012]
+parent = "ear.r"
+
+[part."ear.r.2 skin"]
+tube = [[0, 0, 0], [-0.071, 0.088, -0.012]]
+radius = [0.05, 0.052]
+cap = "round"
+color = 0xb9835a
+bone = "ear.r.2"
+at = [-0.132, 0.946, -0.012]
+blend = 0.012
+
+[bone."ear.r.3"]
+at = [-0.203, 1.034, -0.024]
+parent = "ear.r.2"
+
+[part."ear.r.3 skin"]
+tube = [[0, 0, 0], [-0.095, 0.07, -0.012]]
+radius = [0.052, 0.044]
+cap = "round"
+color = 0xb9835a
+bone = "ear.r.3"
+at = [-0.203, 1.034, -0.024]
+blend = 0.012
+
+[bone."ear.r.4"]
+at = [-0.298, 1.104, -0.036]
+parent = "ear.r.3"
+
+[part."ear.r.4 skin"]
+tube = [[0, 0, 0], [-0.119, 0.052, -0.012]]
+radius = [0.044, 0.024]
+cap = "round"
+color = 0xb9835a
+bone = "ear.r.4"
+at = [-0.298, 1.104, -0.036]
+blend = 0.012
+
+[bone."hair.1"]
+at = [-0.1299, 0.825, 0.075]
+parent = "head"
+
+[part."hair.1 skin"]
+tube = [[0, 0, 0], [-0.0407, -0.08, 0.0235]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.1"
+at = [-0.1299, 0.825, 0.075]
+blend = 0.014
+
+[bone."hair.1.2"]
+at = [-0.1706, 0.745, 0.0985]
+parent = "hair.1"
+
+[part."hair.1.2 skin"]
+tube = [[0, 0, 0], [-0.009526, -0.09, 0.0055]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.1.2"
+at = [-0.1706, 0.745, 0.0985]
+blend = 0.014
+
+[bone."hair.1.3"]
+at = [-0.1801, 0.655, 0.104]
+parent = "hair.1.2"
+
+[part."hair.1.3 skin"]
+tube = [[0, 0, 0], [0.006928, -0.08, -0.004]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.1.3"
+at = [-0.1801, 0.655, 0.104]
+blend = 0.014
+
+[bone."hair.2"]
+at = [-0.1492, 0.825, 0.01568]
+parent = "head"
+
+[part."hair.2 skin"]
+tube = [[0, 0, 0], [-0.04674, -0.08, 0.004913]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.2"
+at = [-0.1492, 0.825, 0.01568]
+blend = 0.014
+
+[bone."hair.2.2"]
+at = [-0.1959, 0.745, 0.02059]
+parent = "hair.2"
+
+[part."hair.2.2 skin"]
+tube = [[0, 0, 0], [-0.01094, -0.09, 0.00115]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.2.2"
+at = [-0.1959, 0.745, 0.02059]
+blend = 0.014
+
+[bone."hair.2.3"]
+at = [-0.2069, 0.655, 0.02174]
+parent = "hair.2.2"
+
+[part."hair.2.3 skin"]
+tube = [[0, 0, 0], [0.007956, -0.08, -0.0008362]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.2.3"
+at = [-0.2069, 0.655, 0.02174]
+blend = 0.014
+
+[bone."hair.3"]
+at = [-0.1427, 0.825, -0.04635]
+parent = "head"
+
+[part."hair.3 skin"]
+tube = [[0, 0, 0], [-0.0447, -0.08, -0.01452]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.3"
+at = [-0.1427, 0.825, -0.04635]
+blend = 0.014
+
+[bone."hair.3.2"]
+at = [-0.1874, 0.745, -0.06088]
+parent = "hair.3"
+
+[part."hair.3.2 skin"]
+tube = [[0, 0, 0], [-0.01046, -0.09, -0.003399]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.3.2"
+at = [-0.1874, 0.745, -0.06088]
+blend = 0.014
+
+[bone."hair.3.3"]
+at = [-0.1978, 0.655, -0.06428]
+parent = "hair.3.2"
+
+[part."hair.3.3 skin"]
+tube = [[0, 0, 0], [0.007608, -0.08, 0.002472]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.3.3"
+at = [-0.1978, 0.655, -0.06428]
+blend = 0.014
+
+[bone."hair.4"]
+at = [-0.1115, 0.825, -0.1004]
+parent = "head"
+
+[part."hair.4 skin"]
+tube = [[0, 0, 0], [-0.03493, -0.08, -0.03145]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.4"
+at = [-0.1115, 0.825, -0.1004]
+blend = 0.014
+
+[bone."hair.4.2"]
+at = [-0.1464, 0.745, -0.1318]
+parent = "hair.4"
+
+[part."hair.4.2 skin"]
+tube = [[0, 0, 0], [-0.008175, -0.09, -0.00736]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.4.2"
+at = [-0.1464, 0.745, -0.1318]
+blend = 0.014
+
+[bone."hair.4.3"]
+at = [-0.1546, 0.655, -0.1392]
+parent = "hair.4.2"
+
+[part."hair.4.3 skin"]
+tube = [[0, 0, 0], [0.005945, -0.08, 0.005353]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.4.3"
+at = [-0.1546, 0.655, -0.1392]
+blend = 0.014
+
+[bone."hair.5"]
+at = [-0.06101, 0.825, -0.137]
+parent = "head"
+
+[part."hair.5 skin"]
+tube = [[0, 0, 0], [-0.01912, -0.08, -0.04294]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.5"
+at = [-0.06101, 0.825, -0.137]
+blend = 0.014
+
+[bone."hair.5.2"]
+at = [-0.08013, 0.745, -0.18]
+parent = "hair.5"
+
+[part."hair.5.2 skin"]
+tube = [[0, 0, 0], [-0.004474, -0.09, -0.01005]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.5.2"
+at = [-0.08013, 0.745, -0.18]
+blend = 0.014
+
+[bone."hair.5.3"]
+at = [-0.0846, 0.655, -0.19]
+parent = "hair.5.2"
+
+[part."hair.5.3 skin"]
+tube = [[0, 0, 0], [0.003254, -0.08, 0.007308]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.5.3"
+at = [-0.0846, 0.655, -0.19]
+blend = 0.014
+
+[bone."hair.6"]
+at = [0, 0.825, -0.15]
+parent = "head"
+
+[part."hair.6 skin"]
+tube = [[0, 0, 0], [0, -0.08, -0.047]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.6"
+at = [0, 0.825, -0.15]
+blend = 0.014
+
+[bone."hair.6.2"]
+at = [0, 0.745, -0.197]
+parent = "hair.6"
+
+[part."hair.6.2 skin"]
+tube = [[0, 0, 0], [0, -0.09, -0.011]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.6.2"
+at = [0, 0.745, -0.197]
+blend = 0.014
+
+[bone."hair.6.3"]
+at = [0, 0.655, -0.208]
+parent = "hair.6.2"
+
+[part."hair.6.3 skin"]
+tube = [[0, 0, 0], [0, -0.08, 0.008]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.6.3"
+at = [0, 0.655, -0.208]
+blend = 0.014
+
+[bone."hair.7"]
+at = [0.06101, 0.825, -0.137]
+parent = "head"
+
+[part."hair.7 skin"]
+tube = [[0, 0, 0], [0.01912, -0.08, -0.04294]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.7"
+at = [0.06101, 0.825, -0.137]
+blend = 0.014
+
+[bone."hair.7.2"]
+at = [0.08013, 0.745, -0.18]
+parent = "hair.7"
+
+[part."hair.7.2 skin"]
+tube = [[0, 0, 0], [0.004474, -0.09, -0.01005]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.7.2"
+at = [0.08013, 0.745, -0.18]
+blend = 0.014
+
+[bone."hair.7.3"]
+at = [0.0846, 0.655, -0.19]
+parent = "hair.7.2"
+
+[part."hair.7.3 skin"]
+tube = [[0, 0, 0], [-0.003254, -0.08, 0.007308]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.7.3"
+at = [0.0846, 0.655, -0.19]
+blend = 0.014
+
+[bone."hair.8"]
+at = [0.1115, 0.825, -0.1004]
+parent = "head"
+
+[part."hair.8 skin"]
+tube = [[0, 0, 0], [0.03493, -0.08, -0.03145]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.8"
+at = [0.1115, 0.825, -0.1004]
+blend = 0.014
+
+[bone."hair.8.2"]
+at = [0.1464, 0.745, -0.1318]
+parent = "hair.8"
+
+[part."hair.8.2 skin"]
+tube = [[0, 0, 0], [0.008175, -0.09, -0.00736]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.8.2"
+at = [0.1464, 0.745, -0.1318]
+blend = 0.014
+
+[bone."hair.8.3"]
+at = [0.1546, 0.655, -0.1392]
+parent = "hair.8.2"
+
+[part."hair.8.3 skin"]
+tube = [[0, 0, 0], [-0.005945, -0.08, 0.005353]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.8.3"
+at = [0.1546, 0.655, -0.1392]
+blend = 0.014
+
+[bone."hair.9"]
+at = [0.1427, 0.825, -0.04635]
+parent = "head"
+
+[part."hair.9 skin"]
+tube = [[0, 0, 0], [0.0447, -0.08, -0.01452]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.9"
+at = [0.1427, 0.825, -0.04635]
+blend = 0.014
+
+[bone."hair.9.2"]
+at = [0.1874, 0.745, -0.06088]
+parent = "hair.9"
+
+[part."hair.9.2 skin"]
+tube = [[0, 0, 0], [0.01046, -0.09, -0.003399]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.9.2"
+at = [0.1874, 0.745, -0.06088]
+blend = 0.014
+
+[bone."hair.9.3"]
+at = [0.1978, 0.655, -0.06428]
+parent = "hair.9.2"
+
+[part."hair.9.3 skin"]
+tube = [[0, 0, 0], [-0.007608, -0.08, 0.002472]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.9.3"
+at = [0.1978, 0.655, -0.06428]
+blend = 0.014
+
+[bone."hair.10"]
+at = [0.1492, 0.825, 0.01568]
+parent = "head"
+
+[part."hair.10 skin"]
+tube = [[0, 0, 0], [0.04674, -0.08, 0.004913]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.10"
+at = [0.1492, 0.825, 0.01568]
+blend = 0.014
+
+[bone."hair.10.2"]
+at = [0.1959, 0.745, 0.02059]
+parent = "hair.10"
+
+[part."hair.10.2 skin"]
+tube = [[0, 0, 0], [0.01094, -0.09, 0.00115]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.10.2"
+at = [0.1959, 0.745, 0.02059]
+blend = 0.014
+
+[bone."hair.10.3"]
+at = [0.2069, 0.655, 0.02174]
+parent = "hair.10.2"
+
+[part."hair.10.3 skin"]
+tube = [[0, 0, 0], [-0.007956, -0.08, -0.0008362]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.10.3"
+at = [0.2069, 0.655, 0.02174]
+blend = 0.014
+
+[bone."hair.11"]
+at = [0.1299, 0.825, 0.075]
+parent = "head"
+
+[part."hair.11 skin"]
+tube = [[0, 0, 0], [0.0407, -0.08, 0.0235]]
+radius = [0.048, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.11"
+at = [0.1299, 0.825, 0.075]
+blend = 0.014
+
+[bone."hair.11.2"]
+at = [0.1706, 0.745, 0.0985]
+parent = "hair.11"
+
+[part."hair.11.2 skin"]
+tube = [[0, 0, 0], [0.009526, -0.09, 0.0055]]
+radius = [0.05, 0.05]
+cap = "round"
+color = 0x3a2420
+bone = "hair.11.2"
+at = [0.1706, 0.745, 0.0985]
+blend = 0.014
+
+[bone."hair.11.3"]
+at = [0.1801, 0.655, 0.104]
+parent = "hair.11.2"
+
+[part."hair.11.3 skin"]
+tube = [[0, 0, 0], [-0.006928, -0.08, -0.004]]
+radius = [0.05, 0.034]
+cap = "round"
+color = 0x3a2420
+bone = "hair.11.3"
+at = [0.1801, 0.655, 0.104]
+blend = 0.014
+
+[part."crown"]
+sphere = [0.178, 0.1, 0.165]
+color = 0x3a2420
+bone = "head"
+at = [0, 0.805, -0.02]
+blend = 0.02
+
+[bone."cape.1"]
+at = [-0.1528, 0.545, -0.07452]
+parent = "chest"
+
+[part."cape.1 skin"]
+box = [0.06868, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.1"
+at = [-0.1627, 0.4985, -0.07935]
+turn = [-15.62, 244, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.1.2"]
+at = [-0.1726, 0.452, -0.08417]
+parent = "cape.1"
+
+[part."cape.1.2 skin"]
+box = [0.07779, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.1.2"
+at = [-0.1843, 0.4055, -0.08987]
+turn = [-15.62, 244, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.1.3"]
+at = [-0.1959, 0.359, -0.09556]
+parent = "cape.1.2"
+
+[part."cape.1.3 skin"]
+box = [0.08766, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.1.3"
+at = [-0.2076, 0.3125, -0.1013]
+turn = [-15.62, 244, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.1.4"]
+at = [-0.2193, 0.266, -0.107]
+parent = "cape.1.3"
+
+[part."cape.1.4 skin"]
+box = [0.09752, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.1.4"
+at = [-0.231, 0.2195, -0.1127]
+turn = [-15.62, 244, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.1.5"]
+at = [-0.2427, 0.173, -0.1184]
+parent = "cape.1.4"
+
+[part."cape.1.5 skin"]
+box = [0.1074, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.1.5"
+at = [-0.2544, 0.1265, -0.1241]
+turn = [-15.62, 244, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.2"]
+at = [-0.1263, 0.545, -0.1138]
+parent = "chest"
+
+[part."cape.2 skin"]
+box = [0.07077, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.2"
+at = [-0.1386, 0.4985, -0.1248]
+turn = [-15.62, 228, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.2.2"]
+at = [-0.1509, 0.452, -0.1358]
+parent = "cape.2"
+
+[part."cape.2.2 skin"]
+box = [0.08196, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.2.2"
+at = [-0.1605, 0.4055, -0.1445]
+turn = [-15.62, 228, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.2.3"]
+at = [-0.1702, 0.359, -0.1532]
+parent = "cape.2.2"
+
+[part."cape.2.3 skin"]
+box = [0.09183, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.2.3"
+at = [-0.1798, 0.3125, -0.1619]
+turn = [-15.62, 228, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.2.4"]
+at = [-0.1895, 0.266, -0.1706]
+parent = "cape.2.3"
+
+[part."cape.2.4 skin"]
+box = [0.1017, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.2.4"
+at = [-0.1992, 0.2195, -0.1793]
+turn = [-15.62, 228, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.2.5"]
+at = [-0.2088, 0.173, -0.188]
+parent = "cape.2.4"
+
+[part."cape.2.5 skin"]
+box = [0.1116, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.2.5"
+at = [-0.2185, 0.1265, -0.1967]
+turn = [-15.62, 228, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.3"]
+at = [-0.09009, 0.545, -0.1442]
+parent = "chest"
+
+[part."cape.3 skin"]
+box = [0.06868, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.3"
+at = [-0.09592, 0.4985, -0.1535]
+turn = [-15.62, 212, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.3.2"]
+at = [-0.1017, 0.452, -0.1628]
+parent = "cape.3"
+
+[part."cape.3.2 skin"]
+box = [0.07779, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.3.2"
+at = [-0.1086, 0.4055, -0.1738]
+turn = [-15.62, 212, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.3.3"]
+at = [-0.1155, 0.359, -0.1849]
+parent = "cape.3.2"
+
+[part."cape.3.3 skin"]
+box = [0.08766, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.3.3"
+at = [-0.1224, 0.3125, -0.1959]
+turn = [-15.62, 212, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.3.4"]
+at = [-0.1293, 0.266, -0.2069]
+parent = "cape.3.3"
+
+[part."cape.3.4 skin"]
+box = [0.09752, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.3.4"
+at = [-0.1362, 0.2195, -0.2179]
+turn = [-15.62, 212, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.3.5"]
+at = [-0.1431, 0.173, -0.229]
+parent = "cape.3.4"
+
+[part."cape.3.5 skin"]
+box = [0.1074, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.3.5"
+at = [-0.15, 0.1265, -0.24]
+turn = [-15.62, 212, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.4"]
+at = [-0.04686, 0.545, -0.1634]
+parent = "chest"
+
+[part."cape.4 skin"]
+box = [0.07077, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.4"
+at = [-0.05141, 0.4985, -0.1793]
+turn = [-15.62, 196, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.4.2"]
+at = [-0.05595, 0.452, -0.1951]
+parent = "cape.4"
+
+[part."cape.4.2 skin"]
+box = [0.08196, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.4.2"
+at = [-0.05954, 0.4055, -0.2076]
+turn = [-15.62, 196, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.4.3"]
+at = [-0.06312, 0.359, -0.2201]
+parent = "cape.4.2"
+
+[part."cape.4.3 skin"]
+box = [0.09183, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.4.3"
+at = [-0.0667, 0.3125, -0.2326]
+turn = [-15.62, 196, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.4.4"]
+at = [-0.07029, 0.266, -0.2451]
+parent = "cape.4.3"
+
+[part."cape.4.4 skin"]
+box = [0.1017, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.4.4"
+at = [-0.07387, 0.2195, -0.2576]
+turn = [-15.62, 196, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.4.5"]
+at = [-0.07745, 0.173, -0.2701]
+parent = "cape.4.4"
+
+[part."cape.4.5 skin"]
+box = [0.1116, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.4.5"
+at = [-0.08104, 0.1265, -0.2826]
+turn = [-15.62, 196, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.5"]
+at = [0, 0.545, -0.17]
+parent = "chest"
+
+[part."cape.5 skin"]
+box = [0.06868, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.5"
+at = [0, 0.4985, -0.181]
+turn = [-15.62, 180, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.5.2"]
+at = [0, 0.452, -0.192]
+parent = "cape.5"
+
+[part."cape.5.2 skin"]
+box = [0.07779, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.5.2"
+at = [0, 0.4055, -0.205]
+turn = [-15.62, 180, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.5.3"]
+at = [0, 0.359, -0.218]
+parent = "cape.5.2"
+
+[part."cape.5.3 skin"]
+box = [0.08766, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.5.3"
+at = [0, 0.3125, -0.231]
+turn = [-15.62, 180, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.5.4"]
+at = [0, 0.266, -0.244]
+parent = "cape.5.3"
+
+[part."cape.5.4 skin"]
+box = [0.09752, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.5.4"
+at = [0, 0.2195, -0.257]
+turn = [-15.62, 180, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.5.5"]
+at = [0, 0.173, -0.27]
+parent = "cape.5.4"
+
+[part."cape.5.5 skin"]
+box = [0.1074, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.5.5"
+at = [0, 0.1265, -0.283]
+turn = [-15.62, 180, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.6"]
+at = [0.04686, 0.545, -0.1634]
+parent = "chest"
+
+[part."cape.6 skin"]
+box = [0.07077, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.6"
+at = [0.05141, 0.4985, -0.1793]
+turn = [-15.62, 164, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.6.2"]
+at = [0.05595, 0.452, -0.1951]
+parent = "cape.6"
+
+[part."cape.6.2 skin"]
+box = [0.08196, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.6.2"
+at = [0.05954, 0.4055, -0.2076]
+turn = [-15.62, 164, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.6.3"]
+at = [0.06312, 0.359, -0.2201]
+parent = "cape.6.2"
+
+[part."cape.6.3 skin"]
+box = [0.09183, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.6.3"
+at = [0.0667, 0.3125, -0.2326]
+turn = [-15.62, 164, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.6.4"]
+at = [0.07029, 0.266, -0.2451]
+parent = "cape.6.3"
+
+[part."cape.6.4 skin"]
+box = [0.1017, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.6.4"
+at = [0.07387, 0.2195, -0.2576]
+turn = [-15.62, 164, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.6.5"]
+at = [0.07745, 0.173, -0.2701]
+parent = "cape.6.4"
+
+[part."cape.6.5 skin"]
+box = [0.1116, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.6.5"
+at = [0.08104, 0.1265, -0.2826]
+turn = [-15.62, 164, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.7"]
+at = [0.09009, 0.545, -0.1442]
+parent = "chest"
+
+[part."cape.7 skin"]
+box = [0.06868, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.7"
+at = [0.09592, 0.4985, -0.1535]
+turn = [-15.62, 148, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.7.2"]
+at = [0.1017, 0.452, -0.1628]
+parent = "cape.7"
+
+[part."cape.7.2 skin"]
+box = [0.07779, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.7.2"
+at = [0.1086, 0.4055, -0.1738]
+turn = [-15.62, 148, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.7.3"]
+at = [0.1155, 0.359, -0.1849]
+parent = "cape.7.2"
+
+[part."cape.7.3 skin"]
+box = [0.08766, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.7.3"
+at = [0.1224, 0.3125, -0.1959]
+turn = [-15.62, 148, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.7.4"]
+at = [0.1293, 0.266, -0.2069]
+parent = "cape.7.3"
+
+[part."cape.7.4 skin"]
+box = [0.09752, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.7.4"
+at = [0.1362, 0.2195, -0.2179]
+turn = [-15.62, 148, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.7.5"]
+at = [0.1431, 0.173, -0.229]
+parent = "cape.7.4"
+
+[part."cape.7.5 skin"]
+box = [0.1074, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.7.5"
+at = [0.15, 0.1265, -0.24]
+turn = [-15.62, 148, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.8"]
+at = [0.1263, 0.545, -0.1138]
+parent = "chest"
+
+[part."cape.8 skin"]
+box = [0.07077, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.8"
+at = [0.1386, 0.4985, -0.1248]
+turn = [-15.62, 132, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.8.2"]
+at = [0.1509, 0.452, -0.1358]
+parent = "cape.8"
+
+[part."cape.8.2 skin"]
+box = [0.08196, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.8.2"
+at = [0.1605, 0.4055, -0.1445]
+turn = [-15.62, 132, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.8.3"]
+at = [0.1702, 0.359, -0.1532]
+parent = "cape.8.2"
+
+[part."cape.8.3 skin"]
+box = [0.09183, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.8.3"
+at = [0.1798, 0.3125, -0.1619]
+turn = [-15.62, 132, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.8.4"]
+at = [0.1895, 0.266, -0.1706]
+parent = "cape.8.3"
+
+[part."cape.8.4 skin"]
+box = [0.1017, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.8.4"
+at = [0.1992, 0.2195, -0.1793]
+turn = [-15.62, 132, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.8.5"]
+at = [0.2088, 0.173, -0.188]
+parent = "cape.8.4"
+
+[part."cape.8.5 skin"]
+box = [0.1116, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.8.5"
+at = [0.2185, 0.1265, -0.1967]
+turn = [-15.62, 132, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.9"]
+at = [0.1528, 0.545, -0.07452]
+parent = "chest"
+
+[part."cape.9 skin"]
+box = [0.06868, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.9"
+at = [0.1627, 0.4985, -0.07935]
+turn = [-15.62, 116, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.9.2"]
+at = [0.1726, 0.452, -0.08417]
+parent = "cape.9"
+
+[part."cape.9.2 skin"]
+box = [0.07779, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.9.2"
+at = [0.1843, 0.4055, -0.08987]
+turn = [-15.62, 116, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.9.3"]
+at = [0.1959, 0.359, -0.09556]
+parent = "cape.9.2"
+
+[part."cape.9.3 skin"]
+box = [0.08766, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.9.3"
+at = [0.2076, 0.3125, -0.1013]
+turn = [-15.62, 116, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.9.4"]
+at = [0.2193, 0.266, -0.107]
+parent = "cape.9.3"
+
+[part."cape.9.4 skin"]
+box = [0.09752, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.9.4"
+at = [0.231, 0.2195, -0.1127]
+turn = [-15.62, 116, 0]
+round = 0.012
+blend = 0.014
+
+[bone."cape.9.5"]
+at = [0.2427, 0.173, -0.1184]
+parent = "cape.9.4"
+
+[part."cape.9.5 skin"]
+box = [0.1074, 0.112, 0.03]
+color = 0x9c2f2b
+bone = "cape.9.5"
+at = [0.2544, 0.1265, -0.1241]
+turn = [-15.62, 116, 0]
+round = 0.012
+blend = 0.014
+
+[part."collar"]
+torus = [0.115, 0.03]
+color = 0x9c2f2b
+bone = "chest"
+at = [0, 0.555, 0]
+blend = 0.015
+
+[part."clasp"]
+sphere = [0.028, 0.028, 0.016]
+color = 0xe0b04a
+bone = "chest"
+at = [0, 0.545, 0.142]

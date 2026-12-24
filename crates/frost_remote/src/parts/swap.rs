@@ -32,7 +32,7 @@ fn stages_of(
         }
         Ok(())
     };
-    graph::read_stages(graph, project, read, files, keep)?;
+    graph::read_stages(graph, project, read, None, files, keep)?;
     first.map_or(Ok(()), Err)
 }
 
@@ -56,6 +56,8 @@ impl Painter {
         let mut graph = graph.clone();
         let read = stages_of(&mut graph, project, (source, folder), &mut Vec::new());
         Some(read.map(|()| {
+            #[cfg(feature = "render")]
+            self.renderer.set_materials(&graph.materials, &graph.effects);
             self.drawing.graph = graph;
             self.drawing.ready = false;
         }))
@@ -72,15 +74,7 @@ impl Painter {
         (project, folder, source): (&Path, &Path, &Source),
         files: &mut Vec<PathBuf>,
     ) -> Result<(), RemoteError> {
-        let mut drawing = graph::Drawing::new(new, self.drawing.sky);
-        if self.drawing.outlined {
-            drawing.outline();
-        }
-        if let Some(layer) = self.drawing.glass {
-            drawing.glass(layer);
-        }
-        #[cfg(feature = "lights2d")]
-        drawing.light(self.drawing.lit);
+        let mut drawing = self.drawing.again(new);
         stages_of(&mut drawing.graph, project, (source, folder), files)?;
         if graph::reads_behind(&drawing.graph) {
             drawing.outline();
@@ -91,7 +85,7 @@ impl Painter {
                 |code| move |reason| RemoteError::Material { code, path: project.to_owned(), reason };
             let set = |renderer: &mut frost_render::Renderer, graph: &frost_gfx::graph::Graph| {
                 renderer.set_materials(&graph.materials, &graph.effects);
-                renderer.set_passes(graph.passes.iter().map(|pass| pass.name.clone()).collect());
+                renderer.set_passes(&graph.passes);
                 renderer.set_sky_size(graph.raster.sky);
                 renderer.set_lighting(&graph.raster);
             };
@@ -122,15 +116,7 @@ impl Painter {
     /// A tier names no file and no material, so the stages read when the game loaded are
     /// the ones drawn with and nothing the world names can be missing.
     pub(crate) fn draw_as(&mut self, tiered: &Project) {
-        let mut drawing = graph::Drawing::new(tiered, self.drawing.sky);
-        if self.drawing.outlined {
-            drawing.outline();
-        }
-        if let Some(layer) = self.drawing.glass {
-            drawing.glass(layer);
-        }
-        #[cfg(feature = "lights2d")]
-        drawing.light(self.drawing.lit);
+        let mut drawing = self.drawing.again(tiered);
         let (now, read) = (&mut drawing.graph, &self.drawing.graph);
         for material in &mut now.materials {
             if let Some(same) = read.materials.iter().find(|same| same.name == material.name) {
@@ -144,7 +130,7 @@ impl Painter {
         }
         #[cfg(feature = "render")]
         {
-            self.renderer.set_passes(now.passes.iter().map(|pass| pass.name.clone()).collect());
+            self.renderer.set_passes(&now.passes);
             self.renderer.set_lighting(&now.raster);
         }
         drawing.set_scale(self.drawing.scale);
@@ -156,8 +142,8 @@ impl Painter {
         self.background = frost_gfx::Color::rgb(background);
     }
     /// Takes in `file` when it is a model of the game, or a file a model names beside
-    /// itself (its buffers, its pictures): each such model read again, its pictures read
-    /// again at the next frame. A model with a rig, or one that gains one, is not taken in
+    /// itself (its buffers, its pictures): each such model read again with its far
+    /// pictures, its pictures read again at the next frame. A model with a rig, or one that gains one, is not taken in
     /// place (its bones are the world's), nor is a ground or a model the physics was given (it reads them).
     pub(crate) fn swap_model(&mut self, file: &Path, folder: &Path, source: &Source) -> Swapped {
         #[cfg(feature = "render")]
@@ -193,13 +179,41 @@ impl Painter {
                     return None;
                 }
             }
-            Some(Ok(()))
+            Some(self.far_again(&names, (source, folder)))
         }
         #[cfg(not(feature = "render"))]
         {
             let _ = (file, folder, source);
             None
         }
+    }
+}
+
+#[cfg(all(feature = "render", feature = "protocol"))]
+impl Painter {
+    /// Loads each model `world` draws that the game was not loaded with, as its load would, and
+    /// puts what it reads among `files`: whether that is all they need. A model with bones needs
+    /// more (the world has its skeleton), and one that cannot be read is for the load to say.
+    pub(crate) fn more_models(
+        &mut self,
+        world: &frost_core::World,
+        (project, folder, source): (&Path, &Path, &Source),
+        files: &mut Vec<std::path::PathBuf>,
+    ) -> bool {
+        let file = |name: &&str| frost_core::mesh_name_refused(name).is_some();
+        let known = self.renderer.model_names();
+        let names = self.renderer.mesh_names(world).into_iter().filter(file).map(str::to_owned);
+        let names: Vec<String> = names.filter(|name| !known.contains(name)).collect();
+        names.iter().all(|name| {
+            let (read, beside, loaded) = self.mesh_from(name, folder, source);
+            let levels = self.load_levels(name, (folder, source, project), None, files, &mut |step| step);
+            for path in std::iter::once(read).chain(beside) {
+                if super::shapes::shape(name).is_none() && !files.contains(&path) {
+                    files.push(path);
+                }
+            }
+            loaded.and(levels).is_ok() && !self.rigged.iter().any(|rigged| rigged.name == *name)
+        })
     }
 }
 

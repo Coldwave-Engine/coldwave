@@ -28,7 +28,7 @@ fn generics_and_dictionaries_give_what_dotnet_gives_and_stop_where_it_throws() {
     let (finished, dotnet) = walked(&sources, &out.join("run.ir"), &["--run", "--auto"]);
     assert!(finished, "{dotnet}");
     let dotnet: Vec<&str> = dotnet.lines().filter(|line| line.starts_with("gen_")).collect();
-    assert_eq!(dotnet.len(), 49, "{dotnet:?}");
+    assert_eq!(dotnet.len(), 55, "{dotnet:?}");
     let alone: Vec<&str> = dotnet.iter().map(|line| line.split([',', ' ']).next().unwrap()).collect();
     let module = crate::fusion::island(include_str!("generic.ir"), &alone).unwrap();
     if !has_node() {

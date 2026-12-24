@@ -1,12 +1,14 @@
-//! Interior fog: no sky, sun or ambient contribution. Lowest entity wins, like Sky.
-use frost_core::{ComponentId, Schema, Value, World};
+//! Interior fog: no sky, sun or ambient contribution. A player's own wins, else the lowest
+//! entity, like Sky.
+use frost_core::{ComponentId, Eyes, Schema, Value};
 
 pub(crate) fn schema() -> Schema {
     Schema::new("Fog").color("color", 0).field("density", Value::F32(0.0))
 }
 
-pub(crate) fn read(world: &World, fog: ComponentId) -> Option<[f32; 4]> {
-    let (row, _) = world.entities(fog).enumerate().min_by_key(|(_, entity)| entity.index())?;
+pub(crate) fn read(eyes: &Eyes, fog: ComponentId) -> Option<[f32; 4]> {
+    let world = eyes.world();
+    let row = world.row(eyes.one(fog)?, fog)?;
     let density = world.column_f32(fog, "density")?.at(row);
     if !density.is_finite() || density <= 0.0 {
         return None;
@@ -19,6 +21,7 @@ pub(crate) fn read(world: &World, fog: ComponentId) -> Option<[f32; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use frost_core::World;
     use frost_gfx::Camera;
 
     #[test]

@@ -2,17 +2,24 @@
 //! frame (a web page's, `frost dev --web`), orders about time, and a page's asks that it
 //! waits for the answer to.
 
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use frost_platform::{slashed, Answer, Ask, Devices};
 use frost_remote::{Changed, Play, RemoteError, Session, Shape};
 
 use super::{Player, MOST_STEPS, NAME};
 
+/// How long a frame takes in files for: the last begun is taken in whole.
+const TAKING: Duration = Duration::from_millis(4);
+
 impl Player {
-    /// Takes in files the host handed over since the last frame: each is a change.
+    /// Takes in files the host handed over, in the order they came: each is a change. A page
+    /// hands over many at once as it fetches what a game's first picture did not wait for, so
+    /// a frame takes them until [`TAKING`] has passed, and one model: its pictures go to the
+    /// device whole with the next picture drawn. The others are still on their way meanwhile.
     pub(crate) fn take_changes(&mut self) {
-        for (name, contents) in frost_platform::delivered_files() {
+        let began = Instant::now();
+        while let Some((name, contents)) = frost_platform::delivered_file() {
             let path = self.session.path_of(&name);
             self.session.put_file(&name, contents);
             match self.session.file_changed(&path, SystemTime::now()) {
@@ -34,6 +41,9 @@ impl Player {
                 Err(error) => {
                     tell!("{NAME}: {name} was not taken in; the game runs as it was.\n  {error}")
                 }
+            }
+            if name.ends_with(".vmsh") || began.elapsed() >= TAKING {
+                return;
             }
         }
     }
@@ -110,10 +120,12 @@ pub(crate) fn answer(
         }
         Ask::Step(steps) | Ask::Unsummed(steps, false) => {
             let steps = many(steps)?;
+            hear_page(session);
             play.input(session, input.0, input.1);
             for _ in 0..steps {
                 play.step(session).map_err(|error| failed(session, error))?;
             }
+            tell_page(session);
         }
         Ask::Replay(steps) | Ask::Unsummed(steps, true) => {
             let steps = many(steps)?;
@@ -135,6 +147,9 @@ pub(crate) fn answer(
                 (_, None) => session.reset(),
             };
             moved.map_err(|error| failed(session, error))?;
+            // What the steps it was moved through said is no news to the page.
+            #[cfg(feature = "page")]
+            session.take_page();
             // A script that had failed runs again in the game that was loaded.
             play.resume();
             play.start();
@@ -143,6 +158,34 @@ pub(crate) fn answer(
     // Asked for the step alone, the world is not read through for its checksum.
     let checksum = if matches!(ask, Ask::Unsummed(..)) { 0 } else { session.checksum() };
     Ok((session.steps(), checksum))
+}
+
+/// Gives the game what the web page it runs in said since the last frame: input of the
+/// player shown here, for the next step.
+pub(crate) fn hear_page(session: &mut Session) {
+    #[cfg(feature = "page")]
+    for word in frost_platform::page_said() {
+        if let Err(error) = session.hear_page(session.shown_player(), &word) {
+            tell!("{NAME}: {error}");
+        }
+    }
+    #[cfg(not(feature = "page"))]
+    let _ = session;
+}
+
+/// Tells the page what the game said to it (`page.say`) in the steps just played.
+pub(crate) fn tell_page(session: &mut Session) {
+    #[cfg(feature = "page")]
+    {
+        for (name, json) in session.take_page() {
+            frost_platform::say_page(&name, &json);
+        }
+        if let Some(problem) = session.page_refused() {
+            tell!("{NAME}: {problem}");
+        }
+    }
+    #[cfg(not(feature = "page"))]
+    let _ = session;
 }
 
 /// The game's files, as a list for a message.

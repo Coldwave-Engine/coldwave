@@ -9,6 +9,8 @@
 //! and index read is held to what the world has before it is used, so bytes from
 //! another machine give a world whose lists all agree, or an error, never a panic.
 
+use std::sync::Arc;
+
 use super::{next_version, Column, World, NO_ROW};
 use crate::bytes::{Bytes, BytesError, Reader, Writer};
 use crate::rows::{Rows, RowsMut};
@@ -113,8 +115,8 @@ impl World {
         let states: std::collections::BTreeMap<String, Data> =
             self.states.iter().map(|(name, (state, _))| (name.clone(), state.clone())).collect();
         w.put(&states);
-        w.put(&self.names);
-        w.put(&self.name_of);
+        w.put(&*self.names);
+        w.put(&*self.name_of);
         w.put(&self.rng);
         let meshes: std::collections::BTreeMap<String, crate::Built> =
             self.meshes.iter().map(|(name, kept)| (name.clone(), (*kept.mesh).clone())).collect();
@@ -175,7 +177,7 @@ impl World {
                 let kind = store.columns[at].field_type();
                 let numbers = store.numbers_mut(&mut world.arena, at, kind).unwrap_or_default();
                 match read {
-                    Read::Str(values) => store.columns[at] = Column::Str(values),
+                    Read::Str(values) => store.columns[at] = Column::Str(Arc::new(values)),
                     Read::F32(values) => RowsMut::new(numbers).copy_from(values),
                     Read::F64(values) => RowsMut::new(numbers).copy_from(values),
                     Read::I32(values) => RowsMut::new(numbers).copy_from(values),
@@ -210,8 +212,8 @@ impl World {
             .into_iter()
             .map(|(name, state)| (current_state_name(name), (state, next_version())))
             .collect();
-        world.names = r.take()?;
-        world.name_of = r.take()?;
+        world.names = Arc::new(r.take()?);
+        world.name_of = Arc::new(r.take()?);
         world.rng = r.take()?;
         let meshes: std::collections::BTreeMap<String, crate::Built> = r.take()?;
         if meshes.len() > crate::built::MESHES {
@@ -285,7 +287,7 @@ impl World {
         {
             return Err(wrong("the moment's events name what it has not".to_owned()));
         }
-        for (name, entity) in &self.names {
+        for (name, entity) in self.names.iter() {
             let own = self.name_of.get(entity.index() as usize).and_then(Option::as_deref);
             if !living(entity) || !self.alive[entity.index() as usize] || own != Some(name.as_str()) {
                 return Err(wrong(format!("the name \"{name}\" names no thing of the moment's")));

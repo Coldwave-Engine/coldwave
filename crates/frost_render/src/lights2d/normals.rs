@@ -24,6 +24,11 @@ pub(crate) struct Normals {
 }
 
 impl Normals {
+    /// Whether any picture has a normal map.
+    pub(crate) fn any(&self) -> bool {
+        self.held.iter().any(Option::is_some)
+    }
+
     /// The normal map of the picture at `at`, when it is the picture's size and the picture is
     /// RGBA bytes of one level, as a sprite's is.
     fn of(&self, at: u32, picture: &Picture) -> Option<&[u8]> {

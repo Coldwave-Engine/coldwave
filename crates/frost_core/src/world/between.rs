@@ -44,6 +44,12 @@ enum Way {
     Angle,
     /// A clock, which only goes forward: one that went back was set, and is drawn as it is.
     Clock,
+    /// How far a pose's fade has gone. One that went back began in this step, from nothing.
+    Fade,
+    /// The clock of the clip under a fade: as the fade begins, the pose's own `Then`.
+    Under,
+    /// Where a pose's clock was, drawn as it is.
+    Then,
     /// One part of a quaternion: the four together, the short way, by `quat::slerp`.
     Turn,
 }
@@ -67,14 +73,15 @@ const MOVING: [(&str, &[(&str, Way)]); 7] = [
     ),
     ("Rotation", &[("angle", Way::Angle)]),
     ("Scale", &[("x", Way::Line), ("y", Way::Line)]),
-    ("Camera", &[("zoom", Way::Line), ("fov", Way::Line)]),
+    ("Camera", &[("zoom", Way::Line), ("fov", Way::Line), ("focus", Way::Line), ("blur", Way::Line)]),
     ("Shake", &[("x", Way::Line), ("y", Way::Line)]),
     (
         crate::POSE,
         &[
             ("time", Way::Clock),
-            ("from_time", Way::Clock),
-            ("blend", Way::Clock),
+            ("from_time", Way::Under),
+            ("blend", Way::Fade),
+            ("then", Way::Then),
             ("x", Way::Line),
             ("y", Way::Line),
         ],
@@ -153,7 +160,7 @@ impl World {
     /// (0 to 1) from what it was in `before`, the step before, to what it is now; then
     /// puts every number back as it was. With `t` 1, or a moment of another world (one
     /// put back, or loaded again), the world is lent as it is.
-    pub fn drawn_between<R>(&mut self, before: &mut Moment, t: f32, draw: impl FnOnce(&World) -> R) -> R {
+    pub fn drawn_between<R>(&mut self, before: &mut Moment, t: f32, draw: impl FnOnce(&mut World) -> R) -> R {
         if t.is_nan() || t >= 1.0 || before.lineage != self.lineage.0 {
             return draw(self);
         }
@@ -184,13 +191,36 @@ impl World {
         drawn
     }
 
-    /// The slots whose turn is drawn as it is (`into`, whose room is used again): while the
-    /// game holds any player's pointer, every thing with a `Camera` and every thing it is
-    /// under, at most 32 deep as `Parent` allows.
+    /// Writes one value for a drawing, or puts it back, as [`World::drawn_between`] writes
+    /// its numbers: read again by what draws, seen by nothing else. What it held.
+    pub(crate) fn lend(
+        &mut self,
+        entity: crate::Entity,
+        component: ComponentId,
+        field: &str,
+        value: &crate::Value,
+    ) -> Option<crate::Value> {
+        let row = self.row(entity, component)?;
+        let version = next_version();
+        let store = &mut self.stores[component.0 as usize];
+        let column = store.schema.field_index(field)?;
+        let held = store.get(&self.arena, column, row);
+        store.set(&mut self.arena, column, row, value);
+        store.versions[column] = version;
+        store.stamps[row] = version;
+        store.writes.push(version, store.rows[row]);
+        Some(held)
+    }
+
+    /// The slots whose turn is drawn as it is (`into`, whose room is used again): every thing
+    /// with a `Camera` and every thing it is under, at most 32 deep as `Parent` allows, while
+    /// the game holds the pointer of the player the camera is `For`, or any player's when it
+    /// is for more than one.
     fn steady(&self, into: &mut Vec<u32>) {
         into.clear();
         let Some(camera) = self.component("Camera").filter(|_| self.captures != 0) else { return };
-        for eye in self.entities(camera) {
+        let eyes = self.eyes(crate::PlayerId(0));
+        for eye in self.entities(camera).filter(|eye| eyes.owner(*eye).is_none_or(|of| self.captures(of))) {
             let mut at = Some(eye);
             for _ in 0..=32 {
                 let Some(thing) = at else { break };
@@ -225,6 +255,8 @@ impl World {
         } else {
             JUMP_2D
         };
+        let of = |way: Way| fields.iter().position(|(_, is, _)| *is == way);
+        let (fade, then) = (of(Way::Fade), of(Way::Then));
         written.clear();
         for row in 0..store.rows.len() {
             let slot = store.rows[row] as usize;
@@ -262,13 +294,19 @@ impl World {
             let still = steady.contains(&(slot as u32));
             let blended = (turns == 4 && turn_was != turn_now && !still)
                 .then(|| quat::slerp(turn_was, turn_now, f64::from(t)));
+            let began = fade.is_some_and(|at| old(at).is_some_and(|old| now(at) < old));
             let mut turn_at = 0;
             for (at, (_, way, _)) in fields.iter().enumerate() {
-                let (Some(old), now) = (old(at), now(at)) else { continue };
+                let was = match way {
+                    Way::Fade if began => Some(0.0),
+                    Way::Under if began => then.and_then(old),
+                    _ => old(at),
+                };
+                let (Some(old), now) = (was, now(at)) else { continue };
                 let drawn = match way {
                     Way::Line | Way::Place => old + (now - old) * t,
-                    Way::Clock if now >= old => old + (now - old) * t,
-                    Way::Clock => now,
+                    Way::Clock | Way::Fade | Way::Under if now >= old => old + (now - old) * t,
+                    Way::Clock | Way::Fade | Way::Under | Way::Then => now,
                     Way::Angle if still => now,
                     Way::Angle => {
                         let turn = (now - old + 180.0).rem_euclid(360.0) - 180.0;
@@ -403,6 +441,37 @@ mod tests {
         assert_eq!(world.drawn_between(&mut before, 0.5, |world| get(world, other, transform, "x")), 9.0);
     }
 
+    /// A fade that begins is drawn from nothing, over the clip before going on; and in the
+    /// step a script asks for one after the pose went on, from that clip whole.
+    #[test]
+    fn a_fade_begins_between_two_steps_with_the_clip_before_it() {
+        let (mut world, _, pose) = world();
+        let thing = world.spawn();
+        world.insert(thing, pose).unwrap();
+        world.set(thing, pose, "clip", Value::Str("walk".into())).unwrap();
+        crate::pose_entities(&mut world, 1.0, &[], &[], &[thing]);
+        let mut before = Moment::default();
+        world.moment(&mut before);
+        crate::pose_entities(&mut world, 1.0, &[], &[], &[thing]);
+        world.set(thing, pose, "clip", Value::Str("jump".into())).unwrap();
+        set(&mut world, thing, pose, "time", 0.0);
+        set(&mut world, thing, pose, "fade", 4.0);
+        let fade = |world: &World| {
+            let Value::Str(from) = world.get(thing, pose, "from").unwrap() else { panic!() };
+            (from, get(world, thing, pose, "from_time"), get(world, thing, pose, "blend"))
+        };
+        let (sum, begun) = (world.checksum(), crate::unbegun(&world, &[thing]));
+        assert_eq!(begun, [thing]);
+        let drawn =
+            world.drawn_begun(&begun, |world| world.drawn_between(&mut before, 0.5, |world| fade(world)));
+        assert_eq!(drawn, ("walk".into(), 1.5, 0.0));
+        assert_eq!((world.checksum(), fade(&world)), (sum, (String::new(), 0.0, 1.0)), "put back");
+        world.moment(&mut before);
+        crate::pose_entities(&mut world, 1.0, &[], &[], &[thing]);
+        assert_eq!(world.drawn_between(&mut before, 0.5, |world| fade(world)), ("walk".into(), 2.5, 0.125));
+        assert!(crate::unbegun(&world, &[thing]).is_empty());
+    }
+
     #[test]
     fn a_2d_angle_turns_the_short_way() {
         let mut world = World::new();
@@ -449,5 +518,12 @@ mod tests {
         let sum = world.checksum();
         drawn(&mut world, &mut before);
         assert_eq!(world.checksum(), sum, "every bit put back");
+        // Player 1's own camera is no look of player 0's mouse, and is one of their own.
+        let whose = world.declare(crate::for_schema()).unwrap();
+        world.insert(eye, whose).unwrap();
+        world.set(eye, whose, "player", Value::I32(1)).unwrap();
+        assert!((drawn(&mut world, &mut before).1 - 15.0).abs() < 1e-3, "player 0's pointer is held");
+        world.capture(crate::input::PlayerId(1), true);
+        assert!((drawn(&mut world, &mut before).1 - 30.0).abs() < 1e-3, "and player 1's");
     }
 }

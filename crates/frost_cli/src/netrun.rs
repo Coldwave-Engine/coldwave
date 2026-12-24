@@ -9,11 +9,11 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use frost_remote::Session;
+use frost_remote::{NetMet, Session};
 
 use crate::run::RunError;
 
-const USAGE: &str = "Usage: frost run --headless (--host [IP:PORT] | --join IP:PORT | --relay HOST:PORT --relay-key KEY [--token HEX] (--host | --join CODE)) --seconds S [--condition LATENCY_MS,JITTER_MS,LOSS] [--sums FILE] [--shown] [--keys] GAME.toml";
+const USAGE: &str = "Usage: frost run --headless (--host [IP:PORT] | --join IP:PORT|CODE) [--relay ADDRESS --relay-key KEY [--token HEX]] --seconds S [--condition LATENCY_MS,JITTER_MS,LOSS] [--sums FILE] [--shown] [--keys] GAME.toml";
 
 /// A frame a window would have shown: its step, its world's checksum, and its pixels
 /// when they are measured.
@@ -27,8 +27,8 @@ struct Options {
     game: PathBuf,
     host: Option<String>,
     join: Option<String>,
-    /// Through a relay: its address, its public key and the connect token; `--host`
-    /// then makes a room and `--join` names one by its code.
+    /// The relay whose rooms `--host` makes and `--join` names by their codes, where it is
+    /// not the project's: its address, its public key and the connect token.
     relay: Option<(String, String, String)>,
     seconds: f64,
     condition: Option<(u64, u64, f64)>,
@@ -63,7 +63,7 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
             "--join" => options.join = Some(value("the host's address, IP:PORT, or a relay's room code")?),
             "--relay" => {
                 options.relay.get_or_insert_with(Default::default).0 =
-                    value("the relay's address, HOST:PORT")?
+                    value("the relay's address, wss://HOST or HOST:PORT")?
             }
             "--relay-key" => {
                 options.relay.get_or_insert_with(Default::default).1 =
@@ -103,7 +103,7 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
                     .peek()
                     .filter(|_| options.relay.is_none())
                     .filter(|next| !next.starts_with("--") && next.contains(':'));
-                options.host = Some(next.map_or_else(|| "127.0.0.1:0".to_owned(), |next| (*next).clone()));
+                options.host = Some(next.map_or_else(String::new, |next| (*next).clone()));
                 if next.is_some() {
                     rest.next();
                 }
@@ -121,7 +121,7 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
     if let Some((relay, key, _)) = &options.relay {
         if relay.is_empty() || key.is_empty() {
             return Err(wrong(
-                "through a relay, give its address (`--relay HOST:PORT`) and its key (`--relay-key`).".into(),
+                "through a relay, give its address (`--relay ADDRESS`) and its key (`--relay-key`).".into(),
             ));
         }
         // `--host` before `--relay` took the next word for its own address.
@@ -130,53 +130,25 @@ fn parse(args: &[String]) -> Result<Options, RunError> {
     Ok(options)
 }
 
-/// Makes a room on a relay, or joins the one `code` names: the player and the room's code.
-#[cfg(feature = "relay")]
-pub(crate) fn through_relay(
-    session: &mut Session,
-    relay: &str,
-    key: &str,
-    token: &str,
-    code: Option<&str>,
-) -> Result<(u8, String), RunError> {
-    Ok(session.net_relay(relay, key, token, code, Duration::from_secs(60))?)
-}
-
-/// What a frost built without the relay, as every download is, says when asked for one.
+/// What a frost built without the relay a person hosts, as every download is, says when
+/// asked for one.
 #[cfg(not(feature = "relay"))]
-pub(crate) const NO_RELAY: &str = "no download has the relay yet: in the engine's source, `cargo build --release -p frost_cli --features relay` makes a frost that has it.";
-
-/// A frost built without the relay says so.
-#[cfg(not(feature = "relay"))]
-pub(crate) fn through_relay(
-    _: &mut Session,
-    _: &str,
-    _: &str,
-    _: &str,
-    _: Option<&str>,
-) -> Result<(u8, String), RunError> {
-    Err(RunError::Usage(format!("`--relay`: {NO_RELAY}"), USAGE))
-}
+pub(crate) const NO_RELAY: &str = "this frost was built without the relay: a downloaded frost has it, and so has `cargo build --release -p frost_cli --features relay` in the engine's source.";
 
 /// Plays the game with its peers for the seconds asked, kept by the clock, and prints
 /// what it played and what a window would have shown wrong.
 pub(crate) fn run(args: &[String]) -> Result<(), RunError> {
     let options = parse(args)?;
     let mut session = Session::load(&options.game)?;
-    if let Some((relay, key, token)) = &options.relay {
-        let (player, code) = through_relay(&mut session, relay, key, token, options.join.as_deref())?;
-        // Programs read this line: it comes first and alone.
-        println!("room {code}: player {} of the relay at {relay}", player + 1);
-        let _ = std::io::stdout().flush();
-    } else if let Some(address) = &options.host {
-        let at = session.net_host(address)?;
-        // Programs read this line: it comes first and alone.
-        println!("hosting at {at}");
-        let _ = std::io::stdout().flush();
+    let relay = options.relay.as_ref().map(|(at, key, token)| (at.as_str(), key.as_str(), token.as_str()));
+    let end = (options.join.as_deref(), options.host.as_deref());
+    // Programs read these lines: they come first and alone.
+    match session.net_meet(end.0, end.1, relay, Duration::from_secs(60))? {
+        NetMet::Hosting(at) => println!("hosting at {at}"),
+        NetMet::Room(player, code) => println!("room {code}: player {} of the relay", player + 1),
+        NetMet::Joined(_) => {}
     }
-    if let (Some(address), None) = (&options.join, &options.relay) {
-        session.net_join(address, Duration::from_secs(60))?;
-    }
+    let _ = std::io::stdout().flush();
     if let Some((latency, jitter, loss)) = options.condition {
         session.net_condition(latency, jitter, loss, 7 + u64::from(options.join.is_some()));
     }
@@ -220,11 +192,12 @@ pub(crate) fn run(args: &[String]) -> Result<(), RunError> {
     let report = session.net_report().unwrap_or_default();
     let counters = &report.counters;
     println!(
-        "player {} of {}: {} steps in {took:.2} s, {} confirmed",
+        "player {} of {}: {} steps in {took:.2} s, {} confirmed, its input {} steps ahead",
         report.player + 1,
         report.players,
         report.played,
-        report.confirmed
+        report.confirmed,
+        report.delay
     );
     println!(
         "rollbacks {}, steps played again {}, deepest {}, wrong predictions {}, stalls {}, slowest frame {} us",
@@ -244,8 +217,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), RunError> {
         if options.shown { "" } else { " (pixels not measured: --shown)" }
     );
     if let Some(file) = &options.sums {
-        let text: String = report.sums.iter().map(|sum| format!("{sum:016x}\n")).collect();
-        std::fs::write(file, text)
+        std::fs::write(file, report.sum_lines())
             .map_err(|error| RunError::Write { path: file.clone(), reason: error.to_string() })?;
     }
     session.net_leave();

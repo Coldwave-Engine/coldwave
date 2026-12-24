@@ -37,7 +37,7 @@ impl Painter {
             }
         }
         self.drawing.light(true);
-        self.renderer.set_passes(self.drawing.graph.passes.iter().map(|pass| pass.name.clone()).collect());
+        self.renderer.set_passes(&self.drawing.graph.passes);
         Ok(())
     }
 }
@@ -49,12 +49,7 @@ impl Drawing {
             return;
         }
         self.lit = true;
-        self.graph = self.graph.clone().lit();
-        self.ready = false;
-        #[cfg(feature = "protocol")]
-        if let Ok(compiled) = self.drawn().compile() {
-            self.compiled = compiled;
-        }
+        self.remake(frost_gfx::graph::Graph::lit);
     }
 }
 
@@ -244,6 +239,8 @@ impl Painter {
         let file = folder.join(normal_name(name)?);
         let png = source.read_bytes(&file).ok()?;
         if let Ok((width, height, pixels)) = super::atlases::decoded(&png) {
+            #[cfg(feature = "basis")]
+            self.kinds.read(&png);
             self.renderer.set_normal(name, width, height, pixels);
         }
         Some(file)
@@ -263,7 +260,7 @@ impl Painter {
             return Vec::new();
         }
         let size = |file: &std::path::Path| {
-            source.read_bytes(file).ok().and_then(|bytes| frost_assets::image::size(&bytes).ok())
+            source.read_bytes(file).ok().and_then(|bytes| super::atlases::size(&bytes).ok())
         };
         let shown = |name: &str| frost_platform::slashed(std::path::Path::new(name));
         let mut found = Vec::new();

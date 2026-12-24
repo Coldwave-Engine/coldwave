@@ -77,9 +77,10 @@ impl Calls {
             }
             93 => {
                 let kind = Haptic::named("Haptic.Play", text(0))?;
+                let player = self.hearer(numbers[0])?;
                 match self.haptics_off.get() {
                     true => Ok(Answer::Numbers),
-                    false => self.hear(SoundRequest::Haptic(kind)),
+                    false => self.hear(SoundRequest::Haptic(kind, player)),
                 }
             }
             // Haptic.On: turned first when the second number says so.

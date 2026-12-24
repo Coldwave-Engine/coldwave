@@ -1,0 +1,51 @@
+# Two players in one yard, each behind a camera of their own (`For`, `frost reference For`).
+# Every machine holds both cameras, both HUDs and both names, plays both players and comes to
+# one checksum; what it shows is the things for everyone and those `For` the player it plays. A shot is heard from
+# where that player's camera is, and the click of a hit by the one who fired alone.
+#
+#   frost dev fixtures/eyes/game.toml
+#   frost dev fixtures/eyes/game.toml --host 127.0.0.1:4600    and in another terminal
+#   frost dev fixtures/eyes/game.toml --join 127.0.0.1:4600
+
+space = "3d"
+scene = "yard.toml"
+scripts = ["eyes.luau"]
+# Of `fixtures/arena/sounds/make.py`.
+sounds = ["shot.wav", "hit.wav"]
+seed = 1
+# One step, as each player sees it.
+shots = [
+    { name = "player-0", step = 80 },
+    { name = "player-1", step = 80, player = 1 },
+]
+replay = { steps = 120, checksum = "4c2111ca623ec7ae", engine = "0.5.3 r652" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 5228],
+]
+
+[window]
+size = [640, 360]
+background = 0x9fb4c8
+
+[components]
+Runner = { yaw = 0.0, hits = 0 }
+
+[net]
+
+[ui]
+fit = 360
+
+[input]
+actions = ["walk", "turn", "fire"]
+players = 2
+recording = "run.toml"
+
+[input.keys]
+walk = [{ negative = "S", positive = "W" }, { player = 1, negative = "Down", positive = "Up" }]
+turn = [{ negative = "A", positive = "D" }, { player = 1, negative = "Left", positive = "Right" }]
+fire = ["Space", { player = 1, key = "Enter" }]

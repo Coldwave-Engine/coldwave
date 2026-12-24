@@ -3,17 +3,29 @@
 use super::*;
 
 impl Wgpu {
-    /// The module of material `material` drawn on sprites; one the device refuses is said of
-    /// the game's own file and line.
-    pub(super) fn sprite_module(
+    /// The module of a pipeline of one function ([`crate::stage::one_function`]). One the device
+    /// refuses is said of the game's own file and line; a page's goes on without the function.
+    pub(super) fn one_module(
         &mut self,
         kind: &PipelineKind,
         materials: &[MaterialSpec],
-    ) -> Result<wgpu::ShaderModule, GfxError> {
-        let wgsl = crate::stage::one_function(kind, materials, &[]).unwrap_or_else(|| Err(String::new()));
+        effects: &[EffectSpec],
+    ) -> Result<super::modules::Module, GfxError> {
+        let label = if matches!(kind, PipelineKind::Sprite(..)) { "frost sprite" } else { "frost effect" };
+        let wgsl = crate::stage::one_function(kind, materials, effects).unwrap_or_else(|| Err(String::new()));
         let wgsl = wgsl.map_err(|reason| GfxError::Graph { reason })?;
-        self.module("frost sprite", wgsl).map_err(|error| GfxError::Graph {
-            reason: crate::stage::one_refused(kind, materials, &[], &error),
+        #[cfg(target_family = "wasm")]
+        if let Some(stage) = crate::whose::function(kind, materials, effects) {
+            let (then, plain) = crate::whose::plain_function(kind, &wgsl, stage);
+            // What WebGL2 has not is said now, before anything is drawn with it.
+            let (wgsl, whose) = match crate::whose::lacks_said(std::iter::once(stage), then) {
+                true => (plain.clone(), String::new()),
+                false => (wgsl, crate::whose::of_function(Some(stage))),
+            };
+            return Ok(self.module_later(label, wgsl, whose, (then, move || plain.clone())));
+        }
+        self.module(label, wgsl).map_err(|error| GfxError::Graph {
+            reason: crate::stage::one_refused(kind, materials, effects, &error),
         })
     }
 

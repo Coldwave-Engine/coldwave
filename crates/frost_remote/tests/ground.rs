@@ -155,9 +155,10 @@ fn frame_at_meets_the_ground_where_its_one_mesh_was() {
     // `drawn` names a thing with a `Mesh` whose triangle is drawn at the pixel; a ground has
     // no `Mesh`, so a ground's pixel names none, as with one mesh (read from 35ffeac2 too).
     assert_eq!((drawn, alone_drawn), (Value::Null, Value::Null));
-    // The hill is one tile (64 samples a side): the meshes pass makes as many draws as it
-    // made with one mesh (read from the one-mesh build too).
-    assert_eq!((draws[1].clone(), alone_draws[1].clone()), (json!(3), json!(1)), "{draws:?} {alone_draws:?}");
+    // The hill is one tile (64 samples a side): the frame makes as many draws as it made with
+    // one mesh (read from the one-mesh build too), of which one is the sky's. The sky is drawn
+    // last in the meshes pass, where nothing covers it, and its own pass makes none.
+    assert_eq!((Value::from(draws), Value::from(alone_draws)), (json!([0, 4, 0]), json!([0, 2, 0])));
 }
 
 const FIXTURE_HITS: &str = r#"[{"added":false,"alpha":255,"box":{"h":662.275,"w":6264.446,"x":-2812.223,"y":158.495},"coverage":255,"distance":13.539,"entity":"e3.0","fills":0.56,"kind":"Collider","layer":0,"material":null,"name":"field","node":false,"part":null,"pass":null,"point":[0.02,0.0,22.41],"projected":true,"tile":null,"turned":null}]"#;

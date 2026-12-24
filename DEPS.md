@@ -26,13 +26,13 @@ list, and no exception is written, without the maintainers.
 | `miniz_oxide` 0.9 | `frost_assets` (feature `png`, which `frost_remote`'s `render` turns on) | Inflates the compressed pixel data of the PNG files a game's sprites name | Inflate with its checksum is the one part of reading a PNG that is long and easy to get wrong; the rest of the format is 200 lines in `crates/frost_assets/src/image.rs` |
 | `cpal` 0.18 | `frost_audio` (feature `device`) | Opens the default sound device of macOS, Windows and Linux and asks for samples in its own thread | Three operating-system sound APIs behind one call; the mixer that fills its buffer is ours, in `crates/frost_audio/src/device.rs` |
 | `gilrs` 0.11 | `frost_platform` (feature `pads`, desktops only) | Reads gamepads on macOS, Windows and Linux, and lays each out by the SDL controller database it carries | Three operating-system pad APIs and a database of thousands of pads' button orders; the seats and the standard layout on top are ours, in `crates/frost_platform/src/pads.rs` |
-| `zune-jpeg` 0.5 | `frost_assets` (feature `cook`: the tools, never a player) | Decodes the JPEG pictures a game's sprites and models name, once, when a tool imports them | Huffman and progressive scans, every subsampling, restart markers and the damaged files of the world are a decoder's life's work; ours would be a year behind on files that are met every day |
+| `zune-jpeg` 0.5 | `frost_assets` (feature `jpeg`: the tools, and a player of a game that ships a JPEG) | Decodes the JPEG pictures a game's sprites and models name, in a tool and in the game that ships them | Huffman and progressive scans, every subsampling, restart markers and the damaged files of the world are a decoder's life's work; ours would be a year behind on files that are met every day |
 | `flate2` 1 | `frost_cli` | Compresses an exported game with gzip to report and guard what a browser downloads | The number must be what a web host's gzip produces, so it has to be a real deflate encoder |
 | `wasmprinter` 0.258 | `frost_cli` (feature `dotnet`: the `frost` with C#, never a player) | Prints a game's Fusion module as WebAssembly's text for `frost fusion inspect --functions` and the editor's Fusion panel | A printer for every instruction WebAssembly has, SIMD's 128-bit ones among them, kept in step with the standard by the people who write its validator; printed from the module's own bytes, the text cannot differ from what ships |
 | `quinn-udp` 0.6 | `frost_remote` (feature `relay`: the relay, never a player) | Reads and writes the relay's one UDP socket many datagrams a call where the system has it (`recvmmsg`, 32 at a time on Linux, with GRO), one at a time where it has not | Batched receive, its control messages and each system's quirks are `unsafe` calls to the C library; this is the crate Quinn, a QUIC stack, runs on |
-| `chacha20poly1305` 0.11 | `frost_remote` (feature `relay`) | Encrypts and authenticates every packet between a client and a relay (ChaCha20-Poly1305) | Cryptography is never ours: a constant-time cipher and MAC, reviewed and tested against the RFC's vectors |
-| `x25519-dalek` 3 | `frost_remote` (feature `relay`) | The key exchange by which a client and a relay agree on a connection's keys, the game pinning the relay's public key | As above: curve arithmetic that is correct and constant-time is a specialist's work |
-| `blake3` 1.8 (`pure`) | `frost_remote` (feature `relay`) | Derives the relay's keys from its one secret, signs connect tokens, makes the challenge cookie and the key's fingerprint | One hash that is also a MAC and a key derivation function, in pure Rust with its `pure` feature |
+| `chacha20poly1305` 0.11 | `frost_remote` (feature `relayed`: the relay, and the player of a game that names one) | Encrypts and authenticates every packet between a client and a relay (ChaCha20-Poly1305) | Cryptography is never ours: a constant-time cipher and MAC, reviewed and tested against the RFC's vectors |
+| `x25519-dalek` 3 | `frost_remote` (feature `relayed`: the relay, and the player of a game that names one) | The key exchange by which a client and a relay agree on a connection's keys, the game pinning the relay's public key | As above: curve arithmetic that is correct and constant-time is a specialist's work |
+| `blake3` 1.8 (`pure`) | `frost_remote` (feature `relayed`: the relay, and the player of a game that names one) | Derives the relay's keys from its one secret, signs connect tokens, makes the challenge cookie and the key's fingerprint | One hash that is also a MAC and a key derivation function, in pure Rust with its `pure` feature |
 | Jolt Physics 5.7.0 (C++ source in `crates/frost_physics/jolt`, not a crate) | `frost_physics` (feature `3d`) | 3D rigid bodies: collision between boxes, spheres, capsules, cylinders, hulls and meshes, a solver with stacking and sleeping, continuous collision, joints, a character controller and wheeled vehicles, and a state it can save and put back | The same as for Box2D in 3D, harder: 110,000 lines that Horizon Forbidden West and Death Stranding 2 shipped on, with a build mode that gives the same bits on every machine |
 | Recast and Detour 1.6.0 (C++ source in `crates/frost_physics/recast`, not a crate) | `frost_physics` (feature `nav3d`) | Paths in a 3D game: Recast bakes a mesh of walkable polygons from triangles (slopes, steps, headroom, an agent's width), in tiles; Detour joins the tiles and finds a path over them, counted in polygons | A voxel rasteriser, region and contour builders, a triangulator and a mesh search, 19,522 lines that most shipped 3D engines carry; the maintainers chose it on 6 Dec 2026 |
 | Basis Universal's transcoder 1.16 (C++ source in `crates/frost_assets/basis`, not a crate) | `frost_assets` (feature `basis`) | Makes a KTX2 picture's ETC1S or UASTC levels into ASTC, BC7, ETC2 or RGBA as a game loads | Two compressed formats and four outputs, with tables of conversions worked out for each: 17,479 lines and the tables beside them |
@@ -442,10 +442,10 @@ is not measured.
   MIT or Apache-2.0. It was already in the tree, building Luau for `mlua`, with `shlex`
   and `find-msvc-tools`, so it adds no crate. It runs at build time and none of it is
   linked. Compiling `browser.c` is inside the 22.1 s above; its own time is not measured.
-- **`zune-jpeg`**, added 29 Nov 2026 in `frost_assets`, optional (feature `cook`), with
-  `default-features = false` and no feature on. In the lock file as 0.5.15, with its one
-  dependency `zune-core` 0.5.3 (the same author's byte reader and options; its `log`,
-  `serde` and `std` features off). Licence of both: MIT, Apache-2.0 or Zlib. Both were
+- **`zune-jpeg`**, added 29 Nov 2026 in `frost_assets`, optional (feature `jpeg`, which
+  `cook` turns on), with `default-features = false` and no feature on. In the lock file as
+  0.5.15, with its one dependency `zune-core` 0.5.3 (the same author's byte reader and
+  options; its `log`, `serde` and `std` features off). Licence of both: MIT, Apache-2.0 or Zlib. Both were
   in the local registry; nothing else came with them. With no feature the crate is
   `#![forbid(unsafe_code)]` (its `x86` and `neon` features are what let `unsafe` in, and
   they pick a processor's path at run time whatever a decoder's options say, so they
@@ -456,12 +456,14 @@ is not measured.
   decoded to the same bytes either way, and the scalar build took 6.03 s for all of them
   against 5.60 s; against libjpeg-turbo the kept files differ by at most 3 levels in a
   channel. `frost` grows by 150,080 bytes in a release build (21,623,200 to 21,773,280)
-  and 640,272 in a debug one. No player links it (a test checks): `frost export` gives a
-  player the picture cooked, or as a PNG file, and the native and web players are the
-  size they were, to the byte. Chosen over `jpeg-decoder` (the `image` crate left it
-  for this one; it has `rayon` on by default and reads lossless JPEG, which nothing
-  here needs), which was not built or measured here. Known of 0.5.15 and worked around in `jpeg.rs`: asked
-  for RGBA from a four-ink (CMYK, YCCK) file it writes wrong bytes, so those are asked
+  and 640,272 in a debug one. Since 22 Dec 2026 a player links it too, when its game ships
+  a JPEG (`frost export` asks for the feature `jpeg`): a JPEG then travels as its own
+  file, where the PNG of its pixels was five to nine times as large. It adds 42,529 bytes
+  with gzip to a web player (627,012 to 669,541, the smallest there is) and 99,312 to a
+  macOS one (3,305,280 to 3,404,592); a game with none is the size it was. Chosen over
+  `jpeg-decoder` (the `image` crate left it for this one; it has `rayon` on by default and
+  reads lossless JPEG, which nothing here needs), which was not built or measured here.
+  Known of 0.5.15 and worked around in `jpeg.rs`: asked for RGBA from a four-ink (CMYK, YCCK) file it writes wrong bytes, so those are asked
   for as RGB; and its strict mode accepts a file cut short in its last rows, so the
   reader requires the end marker itself. Not measured: the x86 feature's bytes (it is
   never built), decoding speed against other decoders, a build on Windows or Linux.
@@ -601,6 +603,11 @@ is not measured.
   Their `unsafe` is theirs (SIMD backends, constant-time selects); ours stays `forbid`.
   The case for each, and the alternatives weighed, is `docs/design/net-relay-deps.md`;
   what they cost the relay a datagram is `docs/multiplayer.md`, "Through one relay".
+  Since 22 Dec 2026 they are behind `relayed`, which the player of a game that names a relay
+  has too, a browser's among them, and no other player.
+  Measured on `fixtures/duel/link.toml`, exported with its relay and without (22 Dec 2026,
+  gzip -9 of the module and its script): 1,735,674 and 1,568,622 bytes with WebGPU, 2,506,203
+  and 2,343,328 with WebGL2, so 167 and 163 KB for the network, the relay's client and these.
 
 ## Where each fork and copied source stands
 

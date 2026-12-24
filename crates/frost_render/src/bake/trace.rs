@@ -7,16 +7,16 @@ use frost_gfx::{Baked, Grid, Probe, BAKED_SIDE};
 
 use super::bvh::{cross, dot, Bvh};
 use super::glow::{sequence, showing, Glowing};
-use super::{Scene, Settings, Surface};
+use super::{short_of, Scene, Settings, Surface};
 
 /// The bake's own version: in every cache key, raised whenever what it makes of a scene
 /// changes.
-pub(super) const VERSION: u32 = 5;
+pub(super) const VERSION: u32 = 7;
 
 /// Probes a worker takes at once.
 const CHUNK: usize = 64;
 /// How far off a surface a ray from it starts, in metres.
-const LIFT: f32 = 0.002;
+pub(super) const LIFT: f32 = 0.002;
 /// The share of a probe's rays that may meet the back of a face before it is inside a wall.
 pub(super) const CLOSED: f64 = 0.25;
 /// The most a surface gives back of the light that reaches it, so passes cannot add up.
@@ -97,7 +97,7 @@ impl Moving {
 pub(super) struct Hit {
     pub(super) t: f32,
     front: bool,
-    normal: [f32; 3],
+    pub(super) normal: [f32; 3],
     surface: Surface,
     triangle: Option<u32>,
 }
@@ -171,7 +171,8 @@ impl Tracer<'_> {
 
     /// The light of the sun and the lights that reaches a surface at `at` facing `n`, as
     /// the lit pass adds their diffuse part (each light's colour times its falloff, its
-    /// cone and the cosine, with no division by pi), each only where nothing stands between.
+    /// cone and the cosine, with no division by pi), each only where nothing stands between,
+    /// but for what is as near a lamp as its bulb (`short_of`).
     /// The glowing surfaces' light reaches it through the grid of the pass before, as the
     /// sky's does.
     fn direct(&self, at: [f32; 3], n: [f32; 3]) -> [f32; 3] {
@@ -201,7 +202,7 @@ impl Tracer<'_> {
                 let t = ((x - outer) / (inner - outer)).clamp(0.0, 1.0);
                 strength *= t * t * (3.0 - 2.0 * t);
             }
-            if strength <= 0.0 || !self.clear(from, from_lamp, distance - LIFT * 2.0) {
+            if strength <= 0.0 || !self.clear(from, from_lamp, distance - short_of(lamp)) {
                 continue;
             }
             (0..3).for_each(|c| sum[c] += lamp.color[c] * strength);
@@ -398,7 +399,7 @@ pub fn bake(scene: &Scene, settings: &Settings, threads: usize) -> Result<Baked,
             spacing,
             counts: counts.map(|c| c as u32),
             probes: Vec::new(),
-            moments: Vec::new(),
+            faces: Vec::new(),
         });
     }
     if grids.iter().map(|grid| grid.counts[2]).sum::<u32>() > BAKED_SIDE[2] {
@@ -480,8 +481,8 @@ pub fn bake(scene: &Scene, settings: &Settings, threads: usize) -> Result<Baked,
             fill_closed(&mut grid.probes, grid.counts);
         }
         let unmade = match settings.visibility {
-            // Each probe's map of what it sees fills 32 texels after the grids, in a texture
-            // at most 256 a side: about 85 by 85 probes across at any height.
+            // Each probe's map of what it sees is 10 by 10 texels after the grids, in a texture
+            // at most 256 a side: about 50 by 50 probes across at any height.
             true => "with `visibility` the grids' probes and what each sees are more than a texture of 256 a side holds: give `spacing` more, or `from` and `to` a smaller box",
             false => "the grids could not be made",
         };

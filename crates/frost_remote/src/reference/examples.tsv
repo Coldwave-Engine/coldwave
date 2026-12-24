@@ -38,6 +38,8 @@ net.join	net.join("127.0.0.1:4000")
 net.cancel	net.cancel()
 net.state	local status = net.state()
 net.player	local player = net.player()
+net.window	state.since = (state.since or 0) + 1; if state.since == net.window() then print("sure") end
+page.say	page.say("won", { score = 3 })
 scene.load	scene.load("level2.toml")
 scene.name	local name = scene.name()
 tween	local t = tween(find("hero"), "Transform", "x", 100, 0.5, { ease = "out_quad" })
@@ -96,4 +98,5 @@ ui.measure	local width, height = ui.measure("Hello", "body")
 input.keys	local labels = input.keys("jump")
 input.capture	input.capture(0, input.held("look")) -- hidden and held while the button is
 input.captured	if input.captured(0) then state.yaw = state.yaw - input.get("turn") * 0.25 end
+input.person	if not input.person(0) then set("hero", "Body", "vy", 40) end
 world.checksum	function step(dt) print(world.checksum()) end

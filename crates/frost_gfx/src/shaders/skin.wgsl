@@ -38,8 +38,9 @@ fn one_long(v: vec3<f32>) -> vec3<f32> {
 }
 
 fn bent(corner: u32, word: u32, position: vec3<f32>, normal: vec3<f32>, tangent: vec4<f32>) -> Bent {
-    // The instance's word of joints; its top bit says the thing is solid (`vertex.wgsl`).
-    let skin = word & 0x7fffffffu;
+    // The instance's word holds its first joint in its low bits (`skin.rs`'s `SKIN_BITS`);
+    // over them where it was (`motion.wgsl`), and in its top bit that it is solid (`vertex.wgsl`).
+    let skin = word & 0x7ffffu;
     if skin == 0u {
         return Bent(position, normal, tangent);
     }

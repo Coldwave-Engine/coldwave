@@ -20,6 +20,8 @@ pub(super) struct Slots {
     shared: bool,
     /// Of each thing with many draws ([`MANY`]), the slot of each by its number.
     many: Vec<(u32, Vec<usize>)>,
+    /// What the slots written this frame held in the one `taa` kept.
+    pub(super) moves: super::moves::Moves,
 }
 
 /// A part's number from this up (below the tiles' and the specks') names one of a thing's
@@ -30,6 +32,20 @@ pub const MANY: u32 = 0x2000_0000;
 /// A part's place among its thing's many draws, when it is one.
 fn many_of(part: u32) -> Option<usize> {
     (part >> 29 == 1).then_some((part & !MANY) as usize)
+}
+
+/// The thing whose many draws are those with no identity that lasts: no entity's index.
+const NOBODY: u32 = u32::MAX - 1;
+
+/// The identity draw `at` of a frame has here. One `ids` says nothing of, or a speck (a part
+/// from 0x8000_0000 up, numbered by its place in the frame), is the draw at that place,
+/// whichever emitter's it is: the rain and the sparks change places with every step, and in
+/// a chain of the emitter's each of thousands would be walked to by all of them.
+fn identity(ids: &[(u32, u32)], at: usize) -> (u32, u32) {
+    match ids.get(at) {
+        Some(&id) if id.1 >> 31 == 0 => id,
+        _ => (NOBODY, MANY | at as u32),
+    }
 }
 
 impl Slots {
@@ -76,11 +92,16 @@ impl Slots {
                 continue;
             }
             let mut slot = self.order[at];
-            if slot == usize::MAX {
-                slot = self.new_slot(ids.get(at).copied().unwrap_or((at as u32, u32::MAX)), draw);
+            let known = slot != usize::MAX;
+            if !known {
+                slot = self.new_slot(identity(ids, at), draw);
                 self.order[at] = slot;
             }
+            if !known {
+                self.moves.note(at, slot, None);
+            }
             if !super::instances::same(&self.draws[slot], draw) {
+                self.moves.note(at, slot, Some(&self.draws[slot]));
                 self.dirty[slot] = true;
                 self.draws[slot] = *draw;
             }
@@ -99,8 +120,7 @@ impl Slots {
         let slots = &*self;
         split::each(order.chunks_mut(size).enumerate(), |(chunk, order)| {
             for (at, slot) in (chunk * size..).zip(order) {
-                let id = ids.get(at).copied().unwrap_or((at as u32, u32::MAX));
-                *slot = slots.find(id).unwrap_or(usize::MAX);
+                *slot = slots.find(identity(ids, at)).unwrap_or(usize::MAX);
             }
         });
         self.order = order;
@@ -149,8 +169,6 @@ impl Slots {
             self.shared = true;
             return slot;
         }
-        let entity = owner.0 as usize;
-        self.heads.resize(self.heads.len().max(entity + 1), None);
         let slot = if let Some(slot) = self.free.pop() {
             slot
         } else {
@@ -171,6 +189,8 @@ impl Slots {
             slots.resize(slots.len().max(at + 1), usize::MAX);
             slots[at] = slot;
         } else {
+            let entity = owner.0 as usize;
+            self.heads.resize(self.heads.len().max(entity + 1), None);
             self.next[slot] = self.heads[entity];
             self.heads[entity] = Some(slot);
         }
@@ -198,6 +218,7 @@ mod tests {
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         }
     }
     #[test]
@@ -240,6 +261,33 @@ mod tests {
         assert_eq!(slots.dirty.iter().filter(|dirty| **dirty).count(), 5_000);
         for (at, slot) in slots.order.iter().enumerate() {
             assert_eq!(slots.draws[*slot].rows[0][3], at as f32);
+        }
+    }
+
+    /// Two emitters' specks between and after the things, in an order that is another each
+    /// frame: each has the slot of its place, no slot is made beyond the most there were, and
+    /// no chain holds them.
+    #[test]
+    fn specks_have_the_slots_of_their_places_whichever_emitter_s_they_are() {
+        let mut slots = Slots::default();
+        let mut seed = 9u32;
+        let mut below = |most: usize| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as usize % most
+        };
+        for frame in 0..200 {
+            let (things, specks) = (20 + below(5), 800 + below(200));
+            let mut ids: Vec<(u32, u32)> = (0..things as u32).map(|at| (at / 3, at % 3)).collect();
+            ids.extend((0..specks).map(|at| (90 + below(2) as u32, 0x8000_0000 | (things + at) as u32)));
+            let draws: Vec<MeshDraw> = (0..ids.len()).map(|at| draw((at + frame) as f32)).collect();
+            slots.keep(&draws, &ids);
+            for (at, slot) in slots.order.iter().enumerate() {
+                assert_eq!(slots.find(identity(&ids, at)), Some(*slot));
+                assert_eq!(slots.draws[*slot].rows[0][3], (at + frame) as f32);
+            }
+            let used: std::collections::BTreeSet<usize> = slots.order.iter().copied().collect();
+            assert_eq!(slots.draws.len(), used.len() + slots.free.len());
+            assert!(slots.draws.len() <= 24 + 999 && slots.heads.len() <= 9 && !slots.shared);
         }
     }
 
@@ -291,7 +339,7 @@ mod tests {
             for (slot, &dirty) in slots.dirty.iter().enumerate() {
                 if dirty || replaced {
                     let mut packed = Vec::new();
-                    crate::batch::pack_meshes(&slots.draws[slot..slot + 1], &mut packed);
+                    crate::batch::pack_meshes(&slots.draws[slot..slot + 1], &[], &mut packed);
                     gpu[slot * stride..(slot + 1) * stride].copy_from_slice(&packed);
                 }
             }
@@ -301,7 +349,7 @@ mod tests {
                 .flat_map(|slot| gpu[slot * stride..(slot + 1) * stride].iter().copied())
                 .collect();
             let mut expected = Vec::new();
-            crate::batch::pack_meshes(&draws, &mut expected);
+            crate::batch::pack_meshes(&draws, &[], &mut expected);
             assert_eq!(visible, expected, "step {step}");
         }
     }

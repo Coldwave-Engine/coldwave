@@ -26,6 +26,16 @@ impl Sim {
         }
     }
 
+    /// See [`crate::Physics3d::take_model`].
+    pub(crate) fn take_model(&mut self, name: &str, before: &Self) -> bool {
+        let known = |known: &&Arc<Model>| known.name == name && !known.built;
+        let model = before.space.models.iter().find(known);
+        let Some(model) = model.filter(|_| self.settings.unit == before.settings.unit) else { return false };
+        self.space.models.retain(|kept| !known(&kept));
+        self.space.models.push(Arc::clone(model));
+        true
+    }
+
     /// A model of `points` and `triangles` (in world units) kept in metres, corners at the
     /// same place made one (a model drawn with a corner a face, as a flat-shaded one is, is
     /// joined at its edges, so what slides over it does not catch on them), with only the

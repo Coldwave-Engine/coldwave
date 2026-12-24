@@ -33,6 +33,13 @@ pub struct Primitive {
     pub levels: Vec<(usize, f32)>,
 }
 
+impl Primitive {
+    /// The whole mesh's part of `indices`, its first level.
+    pub(crate) fn whole(&self) -> &[u32] {
+        &self.indices[..self.levels.first().map_or(self.indices.len(), |level| level.0)]
+    }
+}
+
 /// One mesh: its name and its primitives.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Mesh {
@@ -279,6 +286,33 @@ pub fn buffer_files(file: &[u8]) -> Vec<String> {
     let buffers = list(&root, "buffers").iter().filter(|buffer| !crate::meshopt::is_fallback(buffer));
     let uris = buffers.filter_map(|buffer| buffer["uri"].as_str());
     uris.filter(|uri| !uri.starts_with("data:")).map(percent_decoded).collect()
+}
+
+/// The URIs of the pictures beside a glTF that its materials' base colours, metal and
+/// roughness are read from: what the cook that draws the model itself (`far.rs`) reads with
+/// it.
+pub(crate) fn painted_files(file: &[u8]) -> Vec<String> {
+    let json = if file.starts_with(GLB_MAGIC) {
+        glb(file).map(|(json, _)| json).unwrap_or_default()
+    } else {
+        file.to_vec()
+    };
+    let Ok(root) = serde_json::from_slice::<Value>(&json) else { return Vec::new() };
+    let mut files: Vec<String> = Vec::new();
+    let painted = |material: &Value| {
+        ["baseColorTexture", "metallicRoughnessTexture"]
+            .map(|picture| material["pbrMetallicRoughness"][picture]["index"].as_u64())
+    };
+    for texture in list(&root, "materials").iter().flat_map(painted) {
+        let Some(texture) = texture.and_then(|at| list(&root, "textures").get(at as usize)) else { continue };
+        let Some(image) = texture["source"].as_u64() else { continue };
+        let uri = list(&root, "images").get(image as usize).and_then(|image| image["uri"].as_str());
+        let Some(uri) = uri.filter(|uri| !uri.starts_with("data:")).map(percent_decoded) else { continue };
+        if !files.contains(&uri) {
+            files.push(uri);
+        }
+    }
+    files
 }
 
 /// A 4×4 column-major product, `a × b`.

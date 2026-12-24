@@ -73,8 +73,7 @@ pub fn light_with_spot(
     let towards_sun = view.sun.map(|n| -n);
     terms.sun = reflected(n, seen, towards_sun, sun, base, point.metal, point.rough);
     let mut reaches = [Reach::default(); MOST_LIGHTS];
-    // The strongest, then those past them (`View3::more`, the many-lights twin's loop,
-    // `shaders/many.wgsl`): a pixel adds every one, the second loop only those whose cell
+    // The strongest, then those past them (`View3::more`, the loop of `shaders/many.wgsl`): a pixel adds every one, the second loop only those whose cell
     // it is in, which are all that reach it, so the sum is this one.
     let strongest = view.lights.iter().take(view.count.min(LIGHTS as u32) as usize).enumerate();
     #[cfg(feature = "3d")]

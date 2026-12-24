@@ -9,12 +9,12 @@ Use when playing a sound on hit, adding music, setting volume, fading or positio
 
 | In a script | Does |
 | --- | --- |
-| `sound.play("hit.wav", { volume = 1, pitch = 1, vary = 0, at = entity })` | Plays a sound once. The table and its keys are optional: `volume` 0 to 1, `pitch` 0.25 to 4 (a speed), `vary` 0 to 1 (a fraction of `pitch`, either way); in 3D `near` and `far` too (see Sound) |
+| `sound.play("hit.wav", { volume = 1, pitch = 1, vary = 0, at = entity })` | Plays a sound once. The table and its keys are optional: `volume` 0 to 1, `pitch` 0.25 to 4 (a speed), `vary` 0 to 1 (a fraction of `pitch`, either way); in 3D `near` and `far` too; `player = 1`: only that player hears it (see Sound) |
 | `sound.volume(level)` | Sets the gain of everything heard, 0 to 1 |
 | `sound.effects(level)` | Sets the gain of effects, including loops, 0 to 1 |
 | `sound.mono(on)` | Sums everything heard to one channel (true), or leaves left and right as mixed (false) |
 | `sound.loop("hum.wav", { volume = 1, pitch = 1, pan = 0 })` | Returns a handle: `h:set{volume, pitch, pan, cutoff}` changes supplied fields; `h:stop()` stops it. `at` may replace `pan`. `times = 1`: heard once, a sound that can be stopped. `cutoff = 380`: through a low-pass |
-| `haptic.play("medium")` | Buzzes once in the player's hand, on a phone: `"light"`, `"medium"`, `"heavy"`, `"success"`, `"warning"` or `"error"`. See Haptics |
+| `haptic.play("medium")` | Buzzes once in the hand, on a phone; with `{ player = 1 }`, of that player alone: `"light"`, `"medium"`, `"heavy"`, `"success"`, `"warning"` or `"error"`. See Haptics |
 | `haptic.on(on?)` | Whether the game's haptics are on: true as a game starts. Given true or false, turns them on or off first, for a settings screen |
 | `music.play("theme.ogg", { volume = 1, crossfade = 0 })` | Loops a sound as the one music track, in place of the track before |
 | `music.stop(seconds)` | Stops the music, fading out evenly over `seconds` (left out, or held: at once) |
@@ -37,8 +37,10 @@ camera at request time (`Follow` placed it at the previous step's end). Pan foll
 distance along camera-right: behind-left stays left regardless of camera direction.
 The distance fade multiplies `volume`: full within `near` metres, silent past `far`,
 linear between. Defaults: `[sound]`, else 2 and 30; overrides in a play's table:
-`near = 1, far = 12`. Requests carry computed results: recordings sound the same
-on every machine and in a browser. At most 4 of one sound and 32 in all are heard: one
+`near = 1, far = 12`. With several players the camera is the one the program shows
+(`For`), and `player = 1` is heard by that player alone: the click of their own hit. A
+loop takes it too, as it starts. Requests carry computed results: recordings sound the
+same on every machine and in a browser. At most 4 of one sound and 32 in all are heard: one
 more eases out the quietest, the oldest on a tie. A one-shot has no handle: for a
 sound to cut off (a charge, a spoken line), `sound.loop(name, { times = 1 })` is heard
 once, the samples `sound.play` gives, and ends; `times = 3`, three times through.
@@ -70,7 +72,8 @@ replacement. Fades are 0 to 60 seconds.
 a button touched, `"medium"` for a hit, `"heavy"` for a hard landing, and `"success"`,
 `"warning"` and `"error"` for a goal reached, time running out and a move refused. Of
 several asked for in one step only the strongest is felt, the last in this order. Any
-other word is an error that lists the six.
+other word is an error that lists the six. Online every phone buzzes, unless the call says
+whose: `haptic.play("medium", { player = p })` for the one who landed the hit.
 
 Haptics are output, as sound is: no request is in the world or its checksum, and none is
 felt in `frost test`, nor while a game is moved to another step (a seek, a snapshot put

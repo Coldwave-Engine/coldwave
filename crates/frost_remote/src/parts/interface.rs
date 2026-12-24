@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+#[cfg(feature = "ui")]
+use frost_core::PlayerId;
 use frost_core::{InputFrame, InputMap, World};
 
 #[cfg(feature = "ui")]
@@ -10,6 +12,34 @@ use super::has_node;
 use super::Painter;
 use crate::error::RemoteError;
 use crate::project::Project;
+
+/// How far a screen reaches past the sides of a frame that keeps its shape on it
+/// (`Session::beyond`), in the frame's units: left, right, top and bottom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Beyond {
+    /// To where the screen's safe part ends.
+    pub(crate) safe: [f32; 4],
+    /// To the screen's own edges.
+    pub(crate) whole: [f32; 4],
+}
+
+impl Beyond {
+    /// The width and height of the screen's safe part.
+    pub(crate) fn size(&self, frame: (f32, f32)) -> (f32, f32) {
+        let [left, right, top, bottom] = self.safe;
+        (frame.0 + left + right, frame.1 + top + bottom)
+    }
+
+    /// A place -1 to 1 across and up the frame as one across and up the screen's safe part.
+    pub(crate) fn across(&self, frame: (f32, f32), (x, y): (f32, f32)) -> (f32, f32) {
+        let [left, _, _, bottom] = self.safe;
+        let (wide, tall) = self.size(frame);
+        let of = |at: f32, frame: f32, before: f32, all: f32| {
+            ((at + 1.0) / 2.0 * frame + before) / all * 2.0 - 1.0
+        };
+        (of(x, frame.0, left, wide), of(y, frame.1, bottom, tall))
+    }
+}
 
 /// The game's interface: its nodes, laid out and driven by the actions the project names.
 /// It is there only in a game that has one, so a game without sees none of its components.
@@ -24,10 +54,10 @@ pub(crate) struct Interface {
     /// Whether `Look` is declared.
     #[cfg(feature = "ui")]
     looks: bool,
-    /// Whether the last step's interface took the pointer's press, and the node it is on
-    /// (`Ui::under`): what `blame.input` is told after each step.
+    /// The players whose press of the pointer the last step's interface took, each with the
+    /// node it is on (`Ui::under`): what `blame.input` is told after each step.
     #[cfg(all(feature = "ui", feature = "protocol"))]
-    took: Option<Option<frost_core::Entity>>,
+    took: Vec<(PlayerId, Option<frost_core::Entity>)>,
 }
 
 impl Interface {
@@ -40,15 +70,15 @@ impl Interface {
             let _ = path;
             let spec = project.ui.clone().unwrap_or_default();
             let action = |name: &String| map.action(name);
-            // The pointer's place is the interface's when it is player 0's.
-            let pointer = project.pointer.as_ref().filter(|pointer| pointer.player == 0);
             let controls = frost_ui::Controls {
                 x: action(&spec.x),
                 y: action(&spec.y),
                 accept: action(&spec.accept),
                 back: action(&spec.back),
                 press: action(&spec.press),
-                pointer: pointer.and_then(|pointer| Some((map.action(&pointer.x)?, map.action(&pointer.y)?))),
+                pointer: project.pointer.as_ref().and_then(|pointer| {
+                    Some((PlayerId(pointer.player), map.action(&pointer.x)?, map.action(&pointer.y)?))
+                }),
             };
             let [normal, focus, pressed, off, locked] = spec.theme;
             let theme = frost_ui::Theme { normal, focus, pressed, off, locked };
@@ -58,7 +88,7 @@ impl Interface {
                 scale: 1.0,
                 looks: false,
                 #[cfg(feature = "protocol")]
-                took: None,
+                took: Vec::new(),
             })
         }
         #[cfg(not(feature = "ui"))]
@@ -124,7 +154,63 @@ impl Interface {
         let _ = safe;
     }
 
-    /// The interface stage of a step. A press of the pointer that began on the
+    /// Lays the interface out for this program's screen, which shows `beyond` more than the
+    /// frame, or nothing more: where [`Interface::on_screen`] has it.
+    pub(crate) fn widen(
+        &mut self,
+        world: &World,
+        painter: &mut Painter,
+        beyond: Option<Beyond>,
+    ) -> Result<(), RemoteError> {
+        #[cfg(feature = "ui")]
+        if let Some(ui) = &mut self.ui {
+            let sides = |sides: [f32; 4]| sides.map(|side| side * self.scale);
+            ui.set_beyond(beyond.map(|it| frost_ui::Beyond { safe: sides(it.safe), whole: sides(it.whole) }));
+            let measure = &mut |world: &World, entity| painter.measure(world, entity);
+            ui.widen(world, measure).map_err(RemoteError::Ui)?;
+        }
+        #[cfg(not(feature = "ui"))]
+        let _ = (world, painter, beyond);
+        Ok(())
+    }
+
+    /// Lends the world to `look` with the interface's nodes where this screen shows them.
+    pub(crate) fn on_screen<R>(&mut self, world: &mut World, look: impl FnOnce(&mut World) -> R) -> R {
+        #[cfg(feature = "ui")]
+        if let Some(elsewhere) = self.ui.as_mut().and_then(frost_ui::Ui::elsewhere) {
+            return world.drawn_elsewhere(elsewhere, look);
+        }
+        look(world)
+    }
+
+    /// The next picture is of the frame alone, its nodes where the world has them.
+    pub(crate) fn in_place(&mut self, world: &mut World) {
+        #[cfg(feature = "ui")]
+        if let Some(elsewhere) = self.ui.as_mut().and_then(frost_ui::Ui::elsewhere) {
+            world.in_place(elsewhere);
+        }
+        #[cfg(not(feature = "ui"))]
+        let _ = world;
+    }
+
+    /// The pointer's place in the frame for one at `at` on this screen, both -1 to 1 across
+    /// and up the frame, and the node it is on (`frost_ui::Ui::taken_back`).
+    pub(crate) fn taken_back(
+        &self,
+        world: &World,
+        player: frost_core::PlayerId,
+        at: (f32, f32),
+        held: Option<Option<frost_core::Entity>>,
+    ) -> ((f32, f32), Option<frost_core::Entity>) {
+        #[cfg(feature = "ui")]
+        if let Some(ui) = &self.ui {
+            return ui.taken_back(world, player, at, held);
+        }
+        let _ = (world, player, held);
+        ((at.0.clamp(-1.0, 1.0), at.1.clamp(-1.0, 1.0)), None)
+    }
+
+    /// The interface stage of a step. A press of a player's pointer that began on their
     /// interface is taken out of `input`, so the scripts that run next do not read it.
     pub(crate) fn step(
         &mut self,
@@ -136,12 +222,12 @@ impl Interface {
         if let Some(ui) = &mut self.ui {
             let measure = &mut |world: &World, entity| painter.measure(world, entity);
             let taken = ui.step(world, input, measure).map_err(RemoteError::Ui)?;
-            #[cfg(feature = "protocol")]
-            {
-                self.took = taken.then(|| ui.under(world, input));
-            }
-            if let Some(press) = ui.press().filter(|_| taken) {
-                input.set(frost_core::PlayerId(0), press, 0.0);
+            for player in (0..16).filter(|player| taken & 1 << player != 0).map(PlayerId) {
+                #[cfg(feature = "protocol")]
+                self.took.push((player, ui.under(world, input, player)));
+                if let Some(press) = ui.press() {
+                    input.set(player, press, 0.0);
+                }
             }
         }
         #[cfg(not(feature = "ui"))]
@@ -149,18 +235,17 @@ impl Interface {
         Ok(())
     }
 
-    /// Whether the interface took the pointer's press in the step that just ran, and the
-    /// node it is on: told once, so a step whose interface did not run tells nothing.
+    /// The players whose press the interface took in the step that just ran, and the node
+    /// each is on: told once, so a step whose interface did not run tells nothing.
     #[cfg(feature = "protocol")]
-    pub(crate) fn took(&mut self) -> Option<Option<frost_core::Entity>> {
+    pub(crate) fn took(&mut self) -> Vec<(PlayerId, Option<frost_core::Entity>)> {
         #[cfg(feature = "ui")]
-        return self.took.take();
+        return std::mem::take(&mut self.took);
         #[cfg(not(feature = "ui"))]
-        None
+        Vec::new()
     }
 
     /// The action whose press of the pointer the interface takes, when it has one.
-    #[cfg(feature = "protocol")]
     pub(crate) fn press(&self) -> Option<frost_core::ActionId> {
         #[cfg(feature = "ui")]
         return self.ui.as_ref().and_then(frost_ui::Ui::press);
@@ -183,18 +268,19 @@ impl Interface {
         Ok(())
     }
 
-    /// Every node as it is laid out now, for `ui.tree`, and the modal node that has
-    /// the interface when one does.
+    /// Every node as it is laid out now, for `ui.tree`, with `player`'s focus, and the modal
+    /// node that has their interface when one does.
     #[cfg(feature = "protocol")]
     pub(crate) fn tree(
         &mut self,
         world: &World,
+        player: PlayerId,
         painter: &mut Painter,
     ) -> Result<(Vec<Leaf>, Option<frost_core::Entity>), RemoteError> {
         #[cfg(feature = "ui")]
         if let Some(ui) = &mut self.ui {
             let measure = &mut |world: &World, entity| painter.measure(world, entity);
-            let branches = ui.tree(world, measure).map_err(RemoteError::Ui)?;
+            let branches = ui.tree(world, player, measure).map_err(RemoteError::Ui)?;
             let leaf = |branch: frost_ui::Branch| Leaf {
                 entity: branch.entity,
                 parent: branch.parent,
@@ -209,9 +295,9 @@ impl Interface {
                 locked: branch.locked,
                 text: branch.text,
             };
-            return Ok((branches.into_iter().map(leaf).collect(), ui.modal(world)));
+            return Ok((branches.into_iter().map(leaf).collect(), ui.modal(world, player)));
         }
-        let _ = (world, painter);
+        let _ = (world, player, painter);
         Ok((Vec::new(), None))
     }
 }

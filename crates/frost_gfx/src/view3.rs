@@ -17,11 +17,24 @@ pub struct PointLight {
     /// that way within which it shines whole (inner) and out of which not at all (outer).
     /// None: every way.
     pub cone: Option<([f32; 3], f32, f32)>,
+    /// How much light it gives the fog within its range, times what fog that thick sends on
+    /// to the eye (`shaders/fog_light.wgsl`); 0: none. Drawn by a game whose graph says so
+    /// ([`crate::Raster::fog_lights`]).
+    pub fog: f32,
 }
 
 impl Default for PointLight {
     fn default() -> Self {
-        Self { at: [0.0; 3], range: 0.0, color: [0.0; 3], cone: None }
+        Self { at: [0.0; 3], range: 0.0, color: [0.0; 3], cone: None, fog: 0.0 }
+    }
+}
+
+impl PointLight {
+    /// How far from a light that reaches `range` its shadow begins, drawn (`frost_render`'s
+    /// `casting.rs`) and traced for the light it bounces (its `bake/`) alike: a hundredth of
+    /// the range, so the bulb drawn round a lamp shuts in none of its light.
+    pub fn shadow_from(range: f32) -> f64 {
+        f64::from(range) / 100.0
     }
 }
 
@@ -126,6 +139,9 @@ pub struct View3 {
     pub haze: Option<[f32; 2]>,
     /// Without a sky: sRGB fog colour and exponential-squared density per world unit.
     pub fog: Option<[f32; 4]>,
+    /// What the frame is cleared to, sRGB from 0 to 1, set as it is drawn: what shows behind
+    /// the light lamps give that fog where nothing is drawn (`fog_light.rs`).
+    pub background: [f32; 3],
     /// With a sky: its ground fog, how thick it is at y = 0 (per world unit), the height
     /// over which it thins by e, and how far from the eye it starts (the haze's start).
     /// None: none (`Sky.fog` 0).
@@ -133,6 +149,10 @@ pub struct View3 {
     /// A view model's clip ([`crate::Batch::held`]): the world to clip space through its
     /// own lens, its depth reversed over the whole range, drawn after a depth reset. None: none.
     pub held: Option<[f32; 16]>,
+    /// The camera's lens: how many units ahead what is in focus is, and how wide the blur of
+    /// what is very far is, a share of the picture's height (`focused.rs`). None: all is sharp.
+    /// Drawn by a graph with its passes ([`crate::graph::Graph::lensed`]).
+    pub lens: Option<[f32; 2]>,
     /// The frame `taa` kept, which the runner gives a frame whose graph has `taa`
     /// (`steady.rs`): what a distance pass finds each surface's motion from. None: none.
     pub before: Option<Before>,
@@ -141,7 +161,7 @@ pub struct View3 {
 /// The frame `taa` kept, as the meshes' view gives it (`shaders/view.wgsl`'s `before` and
 /// `moved`): its world to clip space, not moved aside; how far this frame is moved aside in
 /// clip space ([`crate::steady::jitter`]); and how many seconds before this frame's clock
-/// that frame's read. A view model's is its own lens this frame: it moves with the eye.
+/// that frame's read.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Before {
     /// The world to clip space then, its columns one after another.
@@ -153,6 +173,11 @@ pub struct Before {
     /// Whether `taa` holds a picture of that frame (not in the first frame after a cut), in
     /// which screen-space reflections are traced (`ssr.rs`).
     pub kept: bool,
+    /// The clip its view model was seen through, not moved aside. None: it had none.
+    pub held: Option<[f32; 16]>,
+    /// Where what moved since then is written, in texels from the frame's first joint on
+    /// (`run/moves.rs`).
+    pub moves: u32,
 }
 
 /// The sky as a pass that draws it sees it: the ray through a pixel at clip `x, y` of the
@@ -288,6 +313,7 @@ impl Default for View3 {
             baked: None,
             haze: None,
             fog: None,
+            background: [0.0; 3],
             ground_fog: None,
             shadow: None,
             cascades: [None; CASCADES],
@@ -297,6 +323,7 @@ impl Default for View3 {
             light_shadows: [None; LIGHTS],
             faces: [None; ATLAS_FACES],
             held: None,
+            lens: None,
             before: None,
         }
     }
@@ -310,6 +337,27 @@ impl View3 {
         one.into_iter().chain(self.cascades.iter().flatten().map(|cascade| cascade.shadow))
     }
 
+    /// The view over a frame cleared to `clear`.
+    pub(crate) fn over(&self, clear: crate::Color) -> Self {
+        let background = [clear.r, clear.g, clear.b].map(|byte| f32::from(byte) / 255.0);
+        Self { background, ..self.clone() }
+    }
+
+    /// Whether a lamp gives the fog light ([`PointLight::fog`]).
+    pub(crate) fn lamps_light_fog(&self) -> bool {
+        let mut strongest = self.lights.iter().take(self.count as usize);
+        #[cfg(feature = "3d")]
+        if self.more.iter().any(|(_, light)| light.fog > 0.0) {
+            return true;
+        }
+        strongest.any(|light| light.fog > 0.0)
+    }
+
+    /// Whether a lamp lights a [`View3::fog`], which has no sky behind it.
+    pub(crate) fn lights_fog(&self) -> bool {
+        self.sky.is_none() && self.fog.is_some() && self.lamps_light_fog()
+    }
+
     /// The view's uniform block as `shaders/view.wgsl` reads it.
     pub(crate) fn uniform(&self) -> Vec<u8> {
         self.block(false)
@@ -317,12 +365,12 @@ impl View3 {
 
     /// The block of a view model's view ([`View3::held`]): its clip in place of the
     /// world's, and `clock.y` 1, which reads no ambient occlusion and no physical sky's air
-    /// (`occlusion.wgsl`'s `open`, `fog.wgsl`'s `sky_fog`). Its haze and fog are none.
+    /// (`occlusion.wgsl`'s `open`, `fog.wgsl`'s `sky_fog`). Its haze and fog are none, and
+    /// so is the light lamps give the fog.
     pub(crate) fn held_uniform(&self, clip: [f32; 16]) -> Vec<u8> {
         let before = self.before.map(|before| {
-            let mut unmoved = clip;
-            crate::steady::moved(&mut unmoved, before.aside.map(|aside| -aside));
-            Before { clip: unmoved, ..before }
+            // Through its own lens in that frame; none then, and it is new in this one.
+            Before { clip: before.held.unwrap_or(before.clip), ..before }
         });
         Self { clip, haze: None, fog: None, ground_fog: None, before, ..self.clone() }.block(true)
     }
@@ -343,6 +391,10 @@ impl View3 {
         let fog = self.fog.filter(|fog| self.sky.is_none() && fog[3].is_finite() && fog[3] > 0.0);
         if let Some([r, g, b, _]) = fog {
             sky.horizon = [r, g, b];
+            // Behind the light lamps give the fog, in the zenith's place.
+            if self.lights_fog() {
+                sky.zenith = self.background;
+            }
         }
         floats.extend(three(sky.ahead, if self.sky.is_some() { 1.0 } else { 0.0 }));
         // The ground fog rides in three of their spare `w`s: its start, thickness and height
@@ -387,15 +439,19 @@ impl View3 {
             None => floats.extend([0.0; 20]),
         }
         // How many lights cast into the atlas and the rows the physical sky's atlas takes
-        // atop the frame's floats (`skin::sky_rows`); then each light's shadow in the atlas:
-        // its first face plus one (0: none), how many, and how much of it is drawn.
+        // atop the frame's floats (`skin::sky_rows`), then 1 when a lamp gives the fog light;
+        // and where what moved since the frame `taa` kept begins (`run/moves.rs`);
+        // then each light's shadow in the atlas: its first face plus one (0: none), how many,
+        // and how much of it is drawn.
         let casting = self.light_shadows.iter().filter(|shadow| shadow.is_some()).count();
         let sky_rows = crate::skin::sky_rows(self.atmosphere.as_deref());
-        floats.extend([casting as f32, sky_rows as f32, 0.0, 0.0]);
+        let foggy = f32::from(u8::from(!held && self.lamps_light_fog()));
+        let moves = self.before.map_or(0, |before| before.moves);
+        floats.extend([casting as f32, sky_rows as f32, foggy, moves as f32]);
         for shadow in &self.light_shadows {
-            floats.extend(shadow.map_or([0.0; 4], |shadow| {
-                [shadow.first as f32 + 1.0, shadow.faces as f32, shadow.strength, 0.0]
-            }));
+            let shadow = shadow
+                .map_or([0.0; 3], |shadow| [shadow.first as f32 + 1.0, shadow.faces as f32, shadow.strength]);
+            floats.extend(three(shadow, 0.0));
         }
         // Each face: its matrix, then where its square is in the atlas (from 0 to 1) and how
         // wide, its lift, and its bias.
@@ -429,7 +485,13 @@ impl View3 {
         let before = self.before.unwrap_or_default();
         floats.extend(before.clip);
         floats.extend([before.aside[0], before.aside[1], before.ago, f32::from(u8::from(before.kept))]);
-        floats.extend([self.wind[0], self.wind[1], self.wind[2], 0.0]);
+        // How many lights past the strongest there are: what the lit pipelines of a game that can
+        // have them read first (`stage::specialize`).
+        #[cfg(feature = "3d")]
+        let more = self.more.len().min(MORE_LIGHTS) as f32;
+        #[cfg(not(feature = "3d"))]
+        let more = 0.0;
+        floats.extend([self.wind[0], self.wind[1], self.wind[2], more]);
         #[cfg(not(feature = "mirror"))]
         floats.extend([self.clock, if held { 1.0 } else { 0.0 }, 0.0, 0.0]);
         // Then a flat mirror's plane: its height, and 1 where there is one (`mirror.wgsl`).
@@ -491,6 +553,6 @@ pub(crate) const VIEW_BYTES: u64 = (16
 /// The floats of the baked light's grids at the end of the view's block, in a program with
 /// baked light (`baked.wgsl`), and none in one without.
 #[cfg(feature = "baked")]
-const BAKED_HEAD: u64 = crate::baked::HEAD as u64 * 4;
+pub(crate) const BAKED_HEAD: u64 = crate::baked::HEAD as u64 * 4;
 #[cfg(not(feature = "baked"))]
-const BAKED_HEAD: u64 = 0;
+pub(crate) const BAKED_HEAD: u64 = 0;

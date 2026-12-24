@@ -38,8 +38,9 @@ input.just_released	`Input.JustReleased`
 input.keys	`Input.Keys`
 input.capture	`Input.Capture`
 input.captured	`Input.Captured`
+input.person	`Input.Person`
 sound.loop	`Sound.Loop`; handle `.Set(...)` / `.Stop()`
-sound.play	`Sound.Play` (its `near` and `far` too, by name)
+sound.play	`Sound.Play` (its `near`, `far` and `player` too, by name)
 sound.volume	`Sound.Volume`
 sound.effects	`Sound.Effects`
 sound.mono	`Sound.Mono`
@@ -55,6 +56,8 @@ net.join	`Net.Join`
 net.cancel	`Net.Cancel`
 net.state	`Net.State`, a `NetState` (`Player` -1 while unknown)
 net.player	`Net.Player`, -1 while unknown
+net.window	`Net.Window`
+page.say	not yet in C#: a script in Luau beside it says it
 stream.loaded	`Scene.Loaded`
 stream.hold	`Scene.Hold`
 scene.load	`Scene.Load`

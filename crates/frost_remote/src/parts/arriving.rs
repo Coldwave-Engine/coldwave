@@ -20,6 +20,11 @@
 //!   that frame's own wants, with the eye still and nothing kept from before, and
 //!   every load is waited for. So a shot is the same whatever came when.
 //!
+//! A picture a page fetches while the game plays (`later.rs`, docs/design/web-loading.md) is
+//! drawn from the small levels its model carries until its file is here; then a live frame
+//! takes it in as above, with a view ring or without, and wherever a picture gets more than
+//! one level finer at once it is seen a level at a time ([`Painter::sharpen`]).
+//!
 //! Where a level comes from: a picture inside a model, in place in its blob (RGBA levels by
 //! their place, a KTX2 file's by the transcoder, a level a call); a picture beside it
 //! through the cook's cache, cooked there once with every level and read a level at a time
@@ -32,11 +37,12 @@ use frost_assets::{Head, Texture};
 use frost_gfx::{Gfx, Pouring, Texels};
 use frost_platform::workers;
 
+use self::jobs::{make, Held, Made, What};
 use super::meshes::Due;
 use super::Painter;
 use crate::error::RemoteError;
 use crate::ring::{Ask, Ledger, View, NONE};
-use crate::source::{Behind, Source};
+use crate::source::Source;
 
 /// How many bytes of decoded pictures wait for the device at most, where the game gives no
 /// `memory`: one picture over it goes alone. In a browser there is one thread and a heap
@@ -48,6 +54,10 @@ const STAGING: u64 = if cfg!(target_arch = "wasm32") { 0 } else { 128 << 20 };
 const LOADS: usize = 4;
 const SWAPS: usize = if cfg!(target_arch = "wasm32") { 1 } else { 4 };
 const REPAINTS: usize = 16;
+
+/// How many turns a picture that sharpens is seen at each level: a tenth of a second at 60
+/// frames a second.
+const SHARPEN: u8 = 6;
 
 /// How many of the pool's threads decode pictures at most: as many as the machine has
 /// processors less the frame's own, and no more than this. The pool is made that large
@@ -64,6 +74,10 @@ pub(crate) struct Levels {
     /// By the renderer's places: the entry of a picture by level.
     place: Vec<u32>,
     loads: Vec<Load>,
+    sharpening: Vec<Sharpening>,
+    /// The levels of detail taken in while the game plays that a picture is still on its way
+    /// for ([`super::levels`]): the model, the level's file and the pictures' entries.
+    pub(super) unpainted: Vec<(String, String, Vec<usize>)>,
     asks: Vec<Ask>,
     /// Where the eye was a turn ago, and when; where it will be `ahead` seconds on.
     eye: Option<([f32; 3], std::time::Instant)>,
@@ -92,8 +106,21 @@ struct From {
     colour: bool,
     /// Whether it is a KTX2 file.
     ktx2: bool,
+    /// Whether it came while the game plays and holds its level 0 as a picture's file, which is
+    /// decoded whole for any level.
+    packed: bool,
     /// A picture beside a model, once cooked: where the cache keeps it with its levels.
     kept: Option<PathBuf>,
+}
+
+/// A picture on the device that is not seen as fine as it is yet: its image, whose finest
+/// level is `to`, the level it is seen from, and for how many turns.
+struct Sharpening {
+    entry: usize,
+    image: frost_gfx::Image,
+    to: u8,
+    at: u8,
+    turns: u8,
 }
 
 /// One picture on its way.
@@ -109,35 +136,6 @@ struct Load {
 
 type Slot = Arc<Mutex<Option<Result<Made, String>>>>;
 
-/// What a job made: a run of a picture's levels from `first`, whose size is `size`.
-#[derive(Debug, PartialEq)]
-pub(super) struct Made {
-    pub(super) size: (u32, u32),
-    pub(super) texels: Texels,
-    pub(super) levels: Vec<Vec<u8>>,
-    /// How many levels the picture has in all, and where the cache keeps it.
-    count: u8,
-    kept: Option<PathBuf>,
-}
-
-/// What a job reads.
-enum What {
-    /// Every level, as a game with no view ring has them: a KTX2 file's in `Texels` where
-    /// its size is whole blocks.
-    Whole(Held, Texels, u8),
-    /// A run of levels, a KTX2 file's in `Texels`.
-    Run(Held, Texels, bool),
-    /// A run of levels of a picture the cache keeps.
-    Kept(PathBuf),
-}
-
-/// Where a job has a picture's bytes: in its model's, held; or in the file beside it, read
-/// by the first of its jobs, never on the frame's thread.
-enum Held {
-    Inside(frost_assets::Shared),
-    Beside(PathBuf, Behind),
-}
-
 impl Levels {
     pub(crate) fn new(view: Option<View>) -> Self {
         let device = view.map_or(u64::MAX, |view| view.device);
@@ -147,6 +145,8 @@ impl Levels {
             from: Vec::new(),
             place: Vec::new(),
             loads: Vec::new(),
+            sharpening: Vec::new(),
+            unpainted: Vec::new(),
             asks: Vec::new(),
             eye: None,
             ahead: [0.0; 3],
@@ -169,6 +169,7 @@ impl Levels {
         for (mut handed, _) in self.loads.drain(..).flat_map(|load| load.jobs) {
             wait(&mut handed);
         }
+        self.sharpening.clear();
         (self.staged, self.best) = (0, None);
         self.ledger.lost();
     }
@@ -222,7 +223,15 @@ impl Levels {
         self.ledger.entries.iter().find(waiting).map(|entry| entry.name.as_str())
     }
 
+    /// The entries of the pictures of `parts` that have nothing on the device yet.
+    pub(super) fn bare(&self, parts: &frost_render::Parts) -> Vec<usize> {
+        let named = |name: &str| parts.iter().any(|(_, look)| look.pictures().any(|picture| picture == name));
+        let entries = self.ledger.entries.iter().enumerate();
+        entries.filter(|(_, entry)| entry.have == NONE && named(&entry.name)).map(|(at, _)| at).collect()
+    }
+
     /// Whether every picture is as the ledger decided.
+    #[cfg(test)]
     pub(crate) fn settled(&self) -> bool {
         self.loads.is_empty() && self.ledger.settled()
     }
@@ -240,9 +249,14 @@ impl Painter {
         colour: bool,
         ktx2: Option<u32>,
     ) {
+        let mut here = 0;
         let (size, count, whole, packed) = match &due {
+            Due::Small { level, size, .. } => {
+                here = *level;
+                (*size, frost_assets::levels(size.0, size.1), false, false)
+            }
             Due::Inside(cooked) => match Texture::head(cooked) {
-                Some(head) => ((head.width, head.height), head.levels, false, head.format == 2),
+                Some(head) => ((head.width, head.height), head.levels, false, matches!(head.format, 2 | 4)),
                 None => ((1, 1), 1, true, false),
             },
             // One beside a model is cooked with every level, or has its file's; one whose
@@ -255,22 +269,34 @@ impl Painter {
         let levels = &mut self.arriving;
         let whole = whole || self.renderer.reads_pixels(named);
         let at = levels.ledger.name(named, size, count.min(250) as u8, whole, packed);
-        let from = From { due, by, colour, ktx2: ktx2.is_some(), kept: None };
+        if here > 0 {
+            (levels.ledger.entries[at].whole, levels.ledger.entries[at].here) = (whole, here);
+        }
+        let from = From { due, by, colour, ktx2: ktx2.is_some(), packed: false, kept: None };
         match levels.from.get_mut(at) {
             Some(slot) => *slot = from,
             None => levels.from.push(from),
         }
         // A load of the picture as it was is let go, and its bytes wait no longer.
         let staged = &mut levels.staged;
+        levels.sharpening.retain(|seen| seen.entry != at);
         levels.loads.retain(|load| {
             if load.entry == at {
                 *staged = staged.saturating_sub(load.bytes);
             }
             load.entry != at
         });
+        self.by_level(at, named);
+    }
+
+    /// Has the picture `named`, at `at` in the ledger, come by level: the renderer's from now
+    /// on, unless it is whole or a sprite's too.
+    fn by_level(&mut self, at: usize, named: &str) {
+        let levels = &mut self.arriving;
         if levels.ledger.entries[at].whole {
             return;
         }
+        let size = levels.ledger.entries[at].size;
         match self.renderer.set_streamed_picture(named, size.0, size.1) {
             Ok(true) => {
                 let place = self.renderer.picture_place(named).unwrap_or(u32::MAX) as usize;
@@ -282,6 +308,40 @@ impl Painter {
             }
             _ => levels.ledger.entries[at].whole = true,
         }
+    }
+
+    /// Takes in those of `files`, pictures named by a model just loaded, that were on their way
+    /// and are here by now.
+    pub(super) fn pictures_here(&mut self, files: &[PathBuf], source: &Source) -> Result<(), RemoteError> {
+        let here = files.iter().filter(|file| source.arrived(file));
+        here.filter_map(|file| self.picture_here(file, source)).collect()
+    }
+
+    /// Takes in the file of a model's picture that was on its way (`Due::Small`): the ledger
+    /// may go as fine as it is from the next frame on. None for a file that is no such
+    /// picture's; an error, and the small one stays, for one that is not the picture.
+    pub(crate) fn picture_here(&mut self, file: &Path, source: &Source) -> Option<Result<(), RemoteError>> {
+        let levels = &mut self.arriving;
+        let mut ours = None;
+        for (from, entry) in levels.from.iter_mut().zip(&mut levels.ledger.entries) {
+            let Due::Small { file: known, size, .. } = &from.due else { continue };
+            if known != file {
+                continue;
+            }
+            let head = match source.head(file, Head::BYTES) {
+                Ok(bytes) => Texture::head(&bytes).filter(|head| (head.width, head.height) == *size),
+                Err(error) => return Some(Err(error)),
+            };
+            let Some(head) = head else {
+                let reason = "it is not the picture its model was exported with. Export the game again";
+                return Some(Err(RemoteError::Model { path: file.to_owned(), reason: reason.to_owned() }));
+            };
+            (from.ktx2, from.packed) = (head.format == 3, matches!(head.format, 2 | 4));
+            from.due = Due::Beside(file.to_owned(), *size, 0);
+            entry.here = 0;
+            ours = Some(Ok(()));
+        }
+        ours
     }
 
     /// Takes the view ring's turn before a frame of `world` is drawn `target` pixels across
@@ -296,6 +356,9 @@ impl Painter {
     ) -> Result<(), RemoteError> {
         #[cfg(feature = "basis")]
         self.blocks_due(gfx)?;
+        let still = exact || std::mem::take(&mut self.arriving.still);
+        #[cfg(feature = "fur")]
+        self.renderer.grow_in_pieces(!still);
         // A model's pictures are a 3D game's ([`frost_gfx::Three`]).
         if frost_gfx::Three::new().is_none() || self.arriving.ledger.entries.is_empty() {
             return Ok(());
@@ -310,15 +373,25 @@ impl Painter {
             self.arriving.best = Some(best);
         }
         let Some(view) = self.arriving.view else {
-            // No ring: everything whole, once.
-            if self.arriving.settled() && self.arriving.ledger.entries.iter().all(|entry| entry.have == 0) {
+            // No ring: everything here, whole and once; what came since, as it comes.
+            if self.arriving.ledger.all_here() && self.arriving.sharpening.is_empty() {
                 return Ok(());
             }
             self.arriving.ledger.decide(&[], false);
-            return self.settle(source, gfx);
+            // Something is drawn with a new one at once, but for a level of detail's: its model
+            // is drawn until each of them is here.
+            let levels = &self.arriving;
+            let waits = |at: usize| levels.unpainted.iter().any(|(.., of)| of.contains(&at));
+            let bare = levels.ledger.entries.iter().enumerate();
+            let mut new = bare.filter(|(_, entry)| entry.have == NONE && entry.going == NONE);
+            match still || new.any(|(at, _)| !waits(at)) {
+                true => self.settle(source, gfx)?,
+                false => self.turn(source, gfx)?,
+            }
+            self.draw_painted_levels();
+            return Ok(());
         };
-        let still = std::mem::take(&mut self.arriving.still);
-        if exact || still {
+        if still {
             self.renderer.want_within(Some(frost_render::Asked { reach: view.reach, ahead: [0.0; 3] }));
             self.renderer.wants_of(world, self.camera, target);
             self.ask(view.reach);
@@ -384,23 +457,29 @@ impl Painter {
     /// One live turn: begins loads while there is room, pours those that are done, and has
     /// the renderer paint with those that are whole. Never waits.
     fn turn(&mut self, source: &Source, gfx: &mut Gfx) -> Result<(), RemoteError> {
+        self.sharpen(gfx, false);
         while self.arriving.loads.len() < LOADS {
             let Some((at, to)) = self.arriving.ledger.next() else { break };
             let bytes = self.arriving.ledger.entries[at].bytes(to);
             if !self.arriving.loads.is_empty() && self.arriving.staged + bytes > self.arriving.room() {
                 break;
             }
-            self.begin(source, at, to);
+            // One the browser has read goes onto the card within this frame: one a frame.
+            if self.begin(source, gfx, at, to) {
+                break;
+            }
         }
         let mut swapped = 0;
         let mut at = 0;
         while at < self.arriving.loads.len() && swapped < SWAPS {
             // Where there are no threads (a browser) a job runs when it is waited for:
-            // one picture's a frame, in the frame's own turn.
+            // one a frame, in the frame's own turn.
             if cfg!(target_arch = "wasm32") && at == 0 {
-                for (handed, _) in &mut self.arriving.loads[0].jobs {
-                    wait(handed);
-                }
+                let jobs = &mut self.arriving.loads[0].jobs;
+                jobs.iter_mut()
+                    .find(|(handed, _)| handed.is_some())
+                    .into_iter()
+                    .for_each(|(job, _)| wait(job));
             }
             let jobs = &self.arriving.loads[at].jobs;
             let done = jobs.iter().all(|(handed, _)| handed.as_ref().is_none_or(workers::Handed::done));
@@ -416,6 +495,29 @@ impl Painter {
         Ok(())
     }
 
+    /// Has each picture that is not seen as fine as it is seen one level finer, once it was
+    /// seen as it is for [`SHARPEN`] turns; or with `all` each as fine as it is, now.
+    fn sharpen(&mut self, gfx: &Gfx, all: bool) {
+        let levels = &mut self.arriving;
+        let mut next = 0;
+        while let Some(seen) = levels.sharpening.get_mut(next) {
+            seen.turns += 1;
+            if !all && seen.turns < SHARPEN {
+                next += 1;
+                continue;
+            }
+            (seen.at, seen.turns) = (seen.at - 1, 0);
+            let name = &levels.ledger.entries[seen.entry].name;
+            if all || seen.at == seen.to {
+                let seen = levels.sharpening.swap_remove(next);
+                self.renderer.swap_picture(name, seen.image);
+            } else {
+                self.renderer.swap_picture(name, gfx.from_level(&seen.image, u32::from(seen.at - seen.to)));
+                next += 1;
+            }
+        }
+    }
+
     /// Waits for the floor of every picture that has nothing on the device.
     fn settle_floors(&mut self, source: &Source, gfx: &mut Gfx) -> Result<(), RemoteError> {
         let bare = |levels: &Levels| {
@@ -427,13 +529,13 @@ impl Painter {
         };
         while let Some((at, to)) = bare(&self.arriving) {
             let mut bytes = self.arriving.ledger.entries[at].bytes(to);
-            self.begin(source, at, to);
+            self.begin(source, gfx, at, to);
             while let Some((at, to)) = bare(&self.arriving) {
                 bytes += self.arriving.ledger.entries[at].bytes(to);
                 if bytes > self.arriving.room() {
                     break;
                 }
-                self.begin(source, at, to);
+                self.begin(source, gfx, at, to);
             }
             self.land_all(gfx)?;
         }
@@ -452,17 +554,18 @@ impl Painter {
                 return Err(RemoteError::Awaited { pending, first: first.to_owned(), ms });
             }
             let mut bytes = self.arriving.ledger.entries[at].bytes(to);
-            self.begin(source, at, to);
+            self.begin(source, gfx, at, to);
             // As many more as fit in the staging, each of which the device has room for.
             while let Some((at, to)) = self.arriving.ledger.next() {
                 bytes += self.arriving.ledger.entries[at].bytes(to);
                 if bytes > self.arriving.room() {
                     break;
                 }
-                self.begin(source, at, to);
+                self.begin(source, gfx, at, to);
             }
             self.land_all(gfx)?;
         }
+        self.sharpen(gfx, true);
         self.renderer.repaint(gfx, usize::MAX).map_err(RemoteError::Gfx)?;
         Ok(())
     }
@@ -489,30 +592,46 @@ impl Painter {
     }
 
     /// Hands the reading and the decoding of what the picture `at` needs for its levels
-    /// from `to` down to the workers.
-    fn begin(&mut self, source: &Source, at: usize, to: u8) {
+    /// from `to` down to the workers; or has it on the device at once, and says so, when a
+    /// page's browser has read it already.
+    fn begin(&mut self, source: &Source, gfx: &Gfx, at: usize, to: u8) -> bool {
         let levels = &mut self.arriving;
         let entry = &levels.ledger.entries[at];
         let from = &levels.from[at];
+        if let (Due::Beside(file, size, _), 0, false) = (&from.due, to, entry.whole) {
+            let (name, count) = (frost_platform::slashed(file), u32::from(entry.count));
+            if let Some(image) = gfx.read_by_page(&name, *size, count, from.colour) {
+                levels.ledger.begun(at, to);
+                self.show(gfx, at, image, false);
+                self.arriving.ledger.ended(at, true);
+                return true;
+            }
+        }
         let best = levels.best.unwrap_or(Texels::Rgba8);
         // Something may read its pixels by now (a sprite of the same file): whole, as RGBA.
         let read = self.renderer.reads_pixels(&entry.name);
         let held = match &from.due {
-            Due::Inside(cooked) => Some(Held::Inside(cooked.clone())),
-            Due::Beside(file, ..) if from.kept.is_none() || entry.whole => {
-                Some(Held::Beside(file.clone(), source.read_behind(file)))
+            Due::Inside(cooked) | Due::Small { cooked, .. } => {
+                Held::Inside(cooked.clone(), Default::default())
             }
-            Due::Beside(..) => None,
+            Due::Beside(file, ..) => {
+                let behind = source.read_behind(file);
+                Held::Beside(file.clone(), behind, Default::default(), from.kept.clone())
+            }
         };
         let mut ranges: Vec<_> = std::iter::once(to..entry.count).collect();
         let mut blocks = entry.blocks;
-        let what = match (held, &from.kept) {
-            (Some(held), _) if entry.whole => {
+        let what = match entry.whole {
+            true => {
                 // The alpha whose coverage its levels keep (0: none), made as it is decoded.
                 let cutoff = if let Due::Beside(_, _, cutoff) = &from.due { *cutoff } else { 0 };
+                // Where a job is a frame's, one decodes it and the next makes its levels.
+                if entry.packed && entry.count > 1 && cfg!(any(target_arch = "wasm32", test)) {
+                    ranges.insert(0, 0..0);
+                }
                 What::Whole(held, if read { Texels::Rgba8 } else { best }, cutoff)
             }
-            (Some(held), _) => {
+            false => {
                 // In blocks where every level that may be its largest is whole blocks.
                 let whole_blocks = (0..=entry.floor).all(|level| {
                     let (w, h) = frost_assets::level_size(entry.size.0, entry.size.1, u32::from(level));
@@ -520,18 +639,17 @@ impl Painter {
                 });
                 blocks = from.ktx2 && best != Texels::Rgba8 && whole_blocks;
                 // Levels told apart: one a job above the floor, the floor's in one.
-                if matches!(held, Held::Inside(_)) || from.ktx2 {
+                if matches!(from.due, Due::Inside(_)) || from.ktx2 || from.kept.is_some() {
                     ranges = (to..entry.floor).map(|level| level..level + 1).collect();
                     ranges.push(to.max(entry.floor)..entry.count);
                 }
-                What::Run(held, if blocks { best } else { Texels::Rgba8 }, from.colour)
+                let first = if let Due::Small { level, .. } = from.due { level } else { 0 };
+                // Decoded in one job, halved in the next.
+                if from.packed && to + 1 < entry.count {
+                    ranges = vec![to..to + 1, to + 1..entry.count];
+                }
+                What::Run(held, if blocks { best } else { Texels::Rgba8 }, from.colour, first)
             }
-            (None, Some(kept)) => {
-                ranges = (to..entry.floor).map(|level| level..level + 1).collect();
-                ranges.push(to.max(entry.floor)..entry.count);
-                What::Kept(kept.clone())
-            }
-            (None, None) => unreachable!("a picture beside a model is read until the cache keeps it"),
         };
         let what = Arc::new(what);
         let threads = std::thread::available_parallelism().map_or(2, std::num::NonZero::get);
@@ -554,6 +672,22 @@ impl Painter {
         levels.staged += bytes;
         levels.ledger.begun(at, to);
         levels.loads.push(Load { entry: at, jobs, made: Vec::new(), pouring: None, bytes });
+        false
+    }
+
+    /// Has the picture `at` seen as `image`, which has its levels from the one on its way down:
+    /// at once when that is one level finer than before, or with `all`, else a level at a time.
+    fn show(&mut self, gfx: &Gfx, at: usize, image: frost_gfx::Image, all: bool) {
+        let levels = &mut self.arriving;
+        let entry = &levels.ledger.entries[at];
+        let (have, to) = (entry.have, entry.going);
+        levels.sharpening.retain(|seen| seen.entry != at);
+        if all || have == NONE || have <= to + 1 {
+            return self.renderer.swap_picture(&entry.name, image);
+        }
+        let level = have - 1;
+        self.renderer.swap_picture(&entry.name, gfx.from_level(&image, u32::from(level - to)));
+        levels.sharpening.push(Sharpening { entry: at, image, to, at: level, turns: 0 });
     }
 
     /// Puts the load at `at`, whose jobs are done, on the device: a whole picture handed to
@@ -594,7 +728,7 @@ impl Painter {
         let entry = &levels.ledger.entries[load.entry];
         if entry.whole {
             super::meshes::DECODED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let made = load.made.swap_remove(0);
+            let made = load.made.pop().expect("a load has a job");
             let (size, texels) = (made.size, made.texels);
             let name = entry.name.clone();
             levels.ledger.learn(load.entry, size, made.levels.len() as u8, texels != Texels::Rgba8);
@@ -637,7 +771,10 @@ impl Painter {
             }
             let (pouring, _) = load.pouring.take().expect("poured just above");
             match gfx.poured(pouring) {
-                Ok(image) => self.renderer.swap_picture(&entry.name, image),
+                Ok(image) => {
+                    let entry = load.entry;
+                    self.show(gfx, entry, image, all);
+                }
                 Err(error) => {
                     let error = bad(&entry.name, &from.due, error.to_string());
                     return failed(levels, error);
@@ -674,148 +811,13 @@ fn wait(handed: &mut Option<workers::Handed>) {
 /// The error of a picture that could not be read or decoded: its model's, naming it.
 fn bad(named: &str, due: &Due, reason: String) -> RemoteError {
     let path = match due {
-        Due::Inside(_) => Path::new(named.split('#').next().unwrap_or(named)).to_owned(),
+        Due::Inside(_) | Due::Small { .. } => Path::new(named.split('#').next().unwrap_or(named)).to_owned(),
         Due::Beside(file, ..) => file.clone(),
     };
     RemoteError::Model { path, reason: format!("its picture {named}: {reason}") }
 }
 
-/// What a job does, on a worker's thread: the levels `range` of `what`.
-fn make(what: &What, range: std::ops::Range<u8>) -> Result<Made, String> {
-    #[cfg(test)]
-    let _running = tests::Running::now();
-    match what {
-        What::Whole(held, wanted, cutoff) => whole(held, *wanted, *cutoff),
-        What::Kept(file) => kept(file, range, None),
-        What::Run(Held::Inside(cooked), texels, _) => {
-            let head = Texture::head(cooked).ok_or("it is not a cooked texture")?;
-            #[cfg(feature = "basis")]
-            if let Some((file, skip)) = Texture::ktx2_in(cooked) {
-                return ktx2_run(file, skip, range, *texels, head.levels);
-            }
-            let _ = texels;
-            let level = |level| {
-                let at = head.level(u32::from(level)).ok_or("it has fewer levels than its header says")?;
-                cooked.get(at).map(<[u8]>::to_vec).ok_or_else(|| format!("it ends inside level {level}"))
-            };
-            run(&head, range, level, None)
-        }
-        What::Run(Held::Beside(file, bytes), texels, colour) => {
-            let bytes = bytes.as_ref().map_err(String::clone)?;
-            #[cfg(feature = "basis")]
-            if frost_assets::ktx2::is(bytes) {
-                let levels = frost_assets::ktx2::head(bytes)?.levels;
-                return ktx2_run(bytes, 0, range, *texels, levels);
-            }
-            let _ = texels;
-            // Through the cache, which keeps it with its levels; else decoded and halved now.
-            #[cfg(feature = "protocol")]
-            if let Some(cooked) = crate::cooking::picture_levels(file, bytes, *colour) {
-                let cooked = cooked?;
-                return kept(&cooked, range, Some(cooked.clone()));
-            }
-            let _ = file;
-            let (width, height, rgba) = super::atlases::decoded(bytes)?;
-            let texture = Texture::made(width, height, rgba, *colour, 0);
-            let head =
-                Head { width, height, levels: 1 + texture.mips.len() as u32, format: 1, colour: *colour };
-            let mut all: Vec<Option<Vec<u8>>> =
-                std::iter::once(texture.rgba).chain(texture.mips).map(Some).collect();
-            let level = |level: u8| {
-                let taken = all.get_mut(usize::from(level)).and_then(Option::take);
-                taken.ok_or_else(|| format!("it has no level {level}"))
-            };
-            run(&head, range, level, None)
-        }
-    }
-}
-
-/// The levels `range` of a picture whose header is `head`, each read by `level`.
-fn run(
-    head: &Head,
-    range: std::ops::Range<u8>,
-    level: impl FnMut(u8) -> Result<Vec<u8>, String>,
-    kept: Option<PathBuf>,
-) -> Result<Made, String> {
-    let size = frost_assets::level_size(head.width, head.height, u32::from(range.start));
-    let count = head.levels.min(250) as u8;
-    let levels = (range.start..range.end.min(count)).map(level).collect::<Result<Vec<_>, _>>()?;
-    Ok(Made { size, texels: Texels::Rgba8, levels, count, kept })
-}
-
-/// The levels `range` of the picture the cache keeps in `file` (VTEX 1, RGBA levels in
-/// sequence): its header, then one seek and one read for the run.
-fn kept(file: &Path, range: std::ops::Range<u8>, kept: Option<PathBuf>) -> Result<Made, String> {
-    use std::io::{Read, Seek, SeekFrom};
-    let said = |error: std::io::Error| format!("the cache's copy of it could not be read: {error}");
-    let mut open = std::fs::File::open(file).map_err(said)?;
-    let mut header = [0u8; Head::BYTES];
-    open.read_exact(&mut header).map_err(said)?;
-    let head = Texture::head(&header).ok_or("the cache's copy of it is not a cooked texture")?;
-    let first = head.level(u32::from(range.start)).ok_or("the cache's copy of it has fewer levels")?;
-    open.seek(SeekFrom::Start(first.start as u64)).map_err(said)?;
-    let level = |level: u8| {
-        let at = head.level(u32::from(level)).ok_or("the cache's copy of it has fewer levels")?;
-        let mut bytes = vec![0u8; at.len()];
-        open.read_exact(&mut bytes).map_err(said)?;
-        Ok(bytes)
-    };
-    run(&head, range, level, kept)
-}
-
-/// The levels `range` of a KTX2 file, past the `skip` largest, each made into `texels`.
-#[cfg(feature = "basis")]
-fn ktx2_run(
-    file: &[u8],
-    skip: u32,
-    range: std::ops::Range<u8>,
-    texels: Texels,
-    count: u32,
-) -> Result<Made, String> {
-    let head = frost_assets::ktx2::head(file)?;
-    let size = frost_assets::level_size(head.width, head.height, skip + u32::from(range.start));
-    let count = count.min(head.levels.saturating_sub(skip)).min(250) as u8;
-    let into = super::basis::into(texels);
-    let levels = (range.start..range.end.min(count))
-        .map(|level| frost_assets::ktx2::level(file, skip + u32::from(level), into))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(Made { size, texels, levels, count, kept: None })
-}
-
-/// Every level of a picture, as a game with no view ring draws it: a KTX2 file's in
-/// `wanted` where its size is whole blocks, a cooked one's as cooked, a file beside a model
-/// through the cache as its pixels (one level).
-fn whole(held: &Held, wanted: Texels, cutoff: u8) -> Result<Made, String> {
-    let bytes = match held {
-        Held::Inside(cooked) => super::meshes::Bytes::Inside(cooked),
-        Held::Beside(file, bytes) => {
-            let bytes = bytes.as_ref().map_err(String::clone)?;
-            super::meshes::Bytes::Beside(file, Ok(std::borrow::Cow::Borrowed(&bytes[..])))
-        }
-    };
-    #[cfg(feature = "basis")]
-    if let Some(packed) = super::basis::packed(&bytes, wanted) {
-        let packed = packed?;
-        let count = packed.levels.len() as u8;
-        return Ok(Made {
-            size: packed.size,
-            texels: packed.texels,
-            levels: packed.levels,
-            count,
-            kept: None,
-        });
-    }
-    let _ = wanted;
-    let mut texture = super::meshes::texture(&bytes)?;
-    // One beside its model whose material asks has the levels that keep its coverage.
-    if cutoff > 0 {
-        texture.keep_coverage(cutoff);
-    }
-    // Every level it has, so a big picture drawn small does not shimmer.
-    let levels: Vec<Vec<u8>> = std::iter::once(texture.rgba).chain(texture.mips).collect();
-    let count = levels.len() as u8;
-    Ok(Made { size: (texture.width, texture.height), texels: Texels::Rgba8, levels, count, kept: None })
-}
-
+mod again;
+mod jobs;
 #[cfg(test)]
 mod tests;

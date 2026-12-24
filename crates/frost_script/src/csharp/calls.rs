@@ -55,7 +55,7 @@ use frost_core::{
 };
 
 /// How many calls there are: what a script compiled ahead of time was compiled against.
-pub(crate) const COUNT: i32 = 95;
+pub(crate) const COUNT: i32 = 97;
 
 /// The typed entries and their routines-table layout; since 3, a script's static fields
 /// cross as their numbers' bits (`Calls.Hand`, [`Calls::given`]), not as text.
@@ -195,6 +195,8 @@ pub(crate) struct Calls {
     pub(crate) measure: Option<std::rc::Rc<dyn frost_core::TextMeasure>>,
     /// How far a sound played at a thing is heard (`[sound]`); None is `frost_core::HEARING`.
     pub(crate) hearing: Option<(f32, f32)>,
+    /// Whose camera a sound at a thing is heard from, as Luau's.
+    pub(crate) ear: PlayerId,
     pub(crate) tuning: Vec<(String, f64)>,
     /// Why the last call failed.
     pub(crate) failure: String,
@@ -648,9 +650,9 @@ impl Calls {
                     )),
                 };
                 let hearing = crate::rules::heard(self.hearing, (own(7, "near")?, own(9, "far")?))?;
-                let (pan, gain) = crate::rules::placed_in(world, self.size.0, hearing, at, x)?;
-                let volume = volume * gain;
-                self.hear(SoundRequest::Play { name: text(0).to_owned(), volume, pitch, pan })
+                let (pan, gain) = crate::rules::placed_in(world, self.ear, self.size.0, hearing, at, x)?;
+                let (volume, player) = (volume * gain, self.hearer(numbers[11])?);
+                self.hear(SoundRequest::Play { name: text(0).to_owned(), volume, pitch, pan, player })
             }
             14 => self.hear(SoundRequest::Volume(level("Sound.Volume", "volume", numbers[0], (0.0, 1.0))?)),
             15 => self.hear(SoundRequest::EffectsVolume(level(
@@ -769,7 +771,7 @@ impl Calls {
                 self.change(Change::Focus(target), line);
                 Ok(Answer::Numbers)
             }
-            63..=66 | 73 | 74 | 86 | 87 | 90 => self.interface(op, numbers, texts, line),
+            63..=66 | 73 | 74 | 86 | 87 | 90 | 95 => self.interface(op, numbers, texts, line),
             61 => {
                 numbers[0] = f64::from(frost_core::stream_loaded(world, numbers[0], numbers[1])?);
                 Ok(Answer::Numbers)
@@ -821,6 +823,10 @@ impl Calls {
                 Ok(Answer::Numbers)
             }
             53..=57 => self.net(op, numbers, text(0)),
+            96 => {
+                numbers[0] = f64::from(self.net.window);
+                Ok(Answer::Numbers)
+            }
             81..=83 => self.nav(world, op, numbers, line),
             67.. => self.more(world, op, numbers, texts, line),
             _ => {
@@ -854,13 +860,10 @@ impl Calls {
         }
         (numbers[1], numbers[2]) = (f64::from(state.players), f64::from(state.joined));
         let (code, refused) = state.refused.clone().unwrap_or_default();
-        let parts = [
-            state.phase.name().to_owned(),
-            state.address.clone().unwrap_or_default(),
-            state.words.clone().unwrap_or_default(),
-            code,
-            refused,
-        ];
+        let phase = state.phase.name().to_owned();
+        let [address, words, room, invited] = [&state.address, &state.words, &state.room, &state.invited]
+            .map(|said| said.clone().unwrap_or_default());
+        let parts = [phase, address, words, code, refused, room, invited];
         Ok(Answer::Text(parts.join("\u{1f}")))
     }
 

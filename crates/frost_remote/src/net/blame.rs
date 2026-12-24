@@ -26,7 +26,8 @@ pub(crate) fn written(
     aside.game.tracked_since = Some(from);
     aside.game.world.writing_step(from as u32);
     aside.blame = true;
-    for (k, frame) in inputs.into_iter().enumerate() {
+    for (k, (frame, words)) in inputs.into_iter().enumerate() {
+        aside.game.activity.network(words);
         aside.game.input = frame.clone();
         aside.step().ok()?;
         if let Some((_, what)) = rollback.tampered().filter(|(at, _)| *at == from + k as u64 + 1) {

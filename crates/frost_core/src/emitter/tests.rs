@@ -229,6 +229,7 @@ fn the_material_numbers_are_added_so_a_world_that_never_sets_them_keeps_its_chec
         ("shade", 0.6, 0.0),
         ("erode", 0.2, 0.0),
         ("erode_end", 0.9, 0.0),
+        ("lit", 1.0, 0.0),
     ] {
         world.set(emitter, part, field, Value::F32(set)).unwrap();
         assert_ne!(world.checksum(), before, "{field}");
@@ -343,4 +344,23 @@ fn every_preset_lets_specks_go_that_are_drawn_from_the_engine_s_sheet() {
         let list = specks(&world, true).list;
         assert!(!list.is_empty() && list.iter().all(|speck| speck.size > 0.0), "{name}");
     }
+}
+
+/// A flash let go by what a player holds is that player's, as what lets it go is.
+#[test]
+fn a_burst_is_for_whom_its_emitter_is() {
+    let (mut world, emitter) = made(&[]);
+    let whose = world.declare(crate::for_schema()).unwrap();
+    let parent = world.declare(crate::parent_schema()).unwrap();
+    let sees = |world: &World, thing| [0, 1].map(|player| world.eyes(crate::PlayerId(player)).see(thing));
+    let shared = emit(&mut world, emitter, 1.0).unwrap();
+    assert!(!world.has(shared, whose), "an emitter for everyone writes no `For`");
+    let hands = world.spawn();
+    world.name(hands, "hands").unwrap();
+    world.insert(hands, whose).unwrap();
+    world.set(hands, whose, "player", Value::I32(1)).unwrap();
+    world.insert(emitter, parent).unwrap();
+    world.set(emitter, parent, "of", text("hands")).unwrap();
+    let flash = emit(&mut world, emitter, 1.0).unwrap();
+    assert_eq!((sees(&world, flash), sees(&world, shared)), ([false, true], [true, true]));
 }

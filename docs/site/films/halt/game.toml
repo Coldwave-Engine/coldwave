@@ -1,0 +1,57 @@
+# The snow halt: the site's film of a night train (docs/site/films.toml, `halt`). A wooden
+# halt high in the mountains in the blue hour, deep snow and more of it falling; then a
+# glow in it, and an engine comes out and stops at the lens. make.py writes the models,
+# NOTES.md says whose photographs they wear. Snow, flakes, frost on the panes, the lamps'
+# light in the air, smoke and steam are this folder's materials; the lamps, their shadows,
+# the pictured sky and its fog are the engine's.
+#
+#   python3 make.py
+#   frost film game.toml --cameras cameras.toml --out out --size 1920x1080 --fps 60
+
+title = "The snow halt"
+space = "3d"
+scene = "scene.toml"
+scripts = ["director.luau"]
+libraries = ["places.luau"]
+seed = 5
+models = ["art/engine.glb", "art/lens.glb", "art/wheel.glb", "art/pony.glb", "art/rods.glb", "art/tender.glb", "art/coach.glb", "art/coach_glass.glb", "art/cab_glass.glb", "art/fir_a.glb", "art/fir_b.glb", "art/fir_c.glb", "art/fir_d.glb"]
+
+[window]
+size = [1920, 1080]
+background = 0x000000
+
+[render.sky]
+size = 1024
+
+[render.materials]
+winter = { fragment = "winter.wgsl", light = "winter_light.wgsl", pictures = ["art/cloud.png"] }
+flakes = { vertex = "flakes_place.wgsl", fragment = "flakes.wgsl", light = "flakes_light.wgsl" }
+pane = { fragment = "pane.wgsl", light = "pane_light.wgsl", pictures = ["art/cloud.png"] }
+lens = { fragment = "lens.wgsl", light = "pane_light.wgsl" }
+air = { vertex = "air_place.wgsl", fragment = "air.wgsl", light = "air_light.wgsl", pictures = ["art/grain.png"] }
+
+# Half-float targets: the lamps are far brighter than white, and they alone bloom, at four
+# widths. Then the grade, the curve, and a grain finer than a level against bands.
+[render]
+msaa = 4
+samplers = true
+ao = { radius = 0.5, strength = 1.0 }
+effects = { grade = { file = "grade.wgsl" }, grain = { file = "grain.wgsl" } }
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" }, glow4 = { format = "rgba16f", size = "frame/4" }, soft4 = { format = "rgba16f", size = "frame/4" }, glow8 = { format = "rgba16f", size = "frame/8" }, soft8 = { format = "rgba16f", size = "frame/8" }, glow16 = { format = "rgba16f", size = "frame/16" }, soft16 = { format = "rgba16f", size = "frame/16" }, lit4 = { format = "rgba16f" }, lit8 = { format = "rgba16f" }, lit16 = { format = "rgba16f" }, graded = { format = "rgba16f" }, shown = { format = "rgba16f" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "bright", effect = "bright", read = ["radiance"], into = "glow4", threshold = 1.2 },
+    { name = "soften4", effect = "blur", read = ["glow4"], into = "soft4" },
+    { name = "down8", effect = "resample", read = ["soft4"], into = "glow8" },
+    { name = "soften8", effect = "blur", read = ["glow8"], into = "soft8" },
+    { name = "down16", effect = "resample", read = ["soft8"], into = "glow16" },
+    { name = "soften16", effect = "blur", read = ["glow16"], into = "soft16" },
+    { name = "bloom4", effect = "add", read = ["radiance", "soft4"], into = "lit4", strength = 0.20 },
+    { name = "bloom8", effect = "add", read = ["lit4", "soft8"], into = "lit8", strength = 0.18 },
+    { name = "bloom16", effect = "add", read = ["lit8", "soft16"], into = "lit16", strength = 0.20 },
+    { name = "grade", effect = "grade", read = ["lit16"], into = "graded" },
+    { name = "present", effect = "aces", read = ["graded"], into = "shown", strength = 1.25 },
+    { name = "grain", effect = "grain", read = ["shown"], threshold = 0.45, strength = 1.0 },
+    { name = "ui", draw = "layers" },
+]

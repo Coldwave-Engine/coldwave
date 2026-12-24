@@ -230,7 +230,7 @@ impl Painter {
     /// middle, as large as fits, and no bars ([`frost_render::Renderer::fill_target`]).
     #[cfg(feature = "render")]
     pub(crate) fn fill_to(&mut self, size: Option<(u32, u32)>) {
-        self.renderer.fill_target(size.is_some());
+        self.renderer.fill_target(size.is_some() || self.round);
         self.fill = size;
     }
 
@@ -255,6 +255,26 @@ impl Painter {
     pub(crate) fn solids(&mut self, world: &World) -> Option<frost_render::Solids> {
         self.shape_poses(world);
         self.renderer.solids(world, self.camera)
+    }
+
+    /// The hairs of the things `of` (every one's with none) a picture of the frame at its own
+    /// size draws in a box of it (left, top, right and bottom, 0 to 1), drawing nothing.
+    #[cfg(all(feature = "render", feature = "protocol"))]
+    pub(crate) fn hairs(
+        &mut self,
+        world: &World,
+        area: [f32; 4],
+        of: Option<&[frost_core::Entity]>,
+    ) -> Vec<frost_render::Hair> {
+        self.pose_joints(world, false);
+        self.renderer.hairs(world, self.camera, area, of)
+    }
+
+    /// How many tufts of hair a picture of the frame draws of each thing, the most first,
+    /// drawing nothing.
+    #[cfg(all(feature = "render", feature = "protocol"))]
+    pub(crate) fn tufts(&mut self, world: &World) -> Vec<(frost_core::Entity, u32)> {
+        self.renderer.tufts(world, self.camera)
     }
 
     /// Every entity that draws something whose box touches a box of the frame's pixels,

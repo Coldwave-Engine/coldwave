@@ -17,7 +17,7 @@
 //!   exports, are C# methods marked `UnmanagedCallersOnly` in code that is never unloaded; their signatures in
 //!   `Host.cs` are the types here, number for number. They catch what they throw.
 //! - **Text.** Text goes in as a C string that lives until the call returns, and comes out
-//!   into a buffer of ours with its length given, of which the runtime fills no more.
+//!   into a buffer of ours, never past the length given; one longer is asked for again.
 //! - **Columns.** What a step is lent (`lent.rs`: a component's columns, and the world's
 //!   own lists of which thing is at which row) is taken from the world inside
 //!   [`Runtime::step`], which holds the world borrowed for writing from before the
@@ -797,9 +797,13 @@ impl Runtime {
 
     fn text(&self, fill: impl Fn(*mut u8, i32) -> i32) -> String {
         let mut bytes = vec![0u8; 4096];
-        let count = fill(bytes.as_mut_ptr(), bytes.len() as i32).clamp(0, bytes.len() as i32);
-        bytes.truncate(count as usize);
-        String::from_utf8_lossy(&bytes).into_owned()
+        loop {
+            let whole = fill(bytes.as_mut_ptr(), bytes.len() as i32).max(0) as usize;
+            if whole <= bytes.len() {
+                return String::from_utf8_lossy(&bytes[..whole]).into_owned();
+            }
+            bytes.resize(whole, 0);
+        }
     }
 
     /// Why the last call failed.
@@ -838,11 +842,9 @@ impl Runtime {
     pub(crate) fn wants(&self, script: i32) -> Vec<(String, Option<Vec<String>>)> {
         // SAFETY: Functions and Text.
         let names = self.text(|to, room| unsafe { (self.wants)(script, to, room) });
-        let one = |line: &str| match line.split_once("\twrites") {
-            Some((name, fields)) => {
-                (name.to_owned(), Some(fields.split_whitespace().map(str::to_owned).collect()))
-            }
-            None => (line.to_owned(), None),
+        let one = |line: &str| {
+            let (name, all) = line.split_once("\twrites").map_or((line, None), |(name, it)| (name, Some(it)));
+            (name.to_owned(), all.map(|all| all.split_whitespace().map(str::to_owned).collect()))
         };
         names.lines().filter(|name| !name.is_empty()).map(one).collect()
     }

@@ -177,6 +177,9 @@ mod tests {
         assert!((hips[1] - turn(30.0)[1]).abs() < 0.01, "{hips:?}");
         let (hand, _) = parts(&mixed[2]);
         assert!((hand[1] - 1.5).abs() < 1e-6, "half the lift: {hand:?}");
+        // One node placed is what it is where all are, to the bit.
+        let placed = rig.place(&mixed);
+        assert!((0..3).all(|at| rig.place_one(&mixed, at) == placed[at]));
         // A clip of no weight changes nothing.
         assert_eq!(rig.locals_mixed(&[(walk, 1.0, 1.0), (lift, 1.0, 0.0)]), rig.locals(Some((walk, 1.0))));
     }

@@ -98,7 +98,7 @@ pub(crate) fn test(given: &[PathBuf], folder: &Path, write: bool, others: bool) 
 }
 
 /// The game at `game`, loaded with the tuning values `--set` gives, as `frost test` loads it.
-fn loaded(game: &Path) -> Result<frost_remote::Session, frost_remote::RemoteError> {
+pub(crate) fn loaded(game: &Path) -> Result<frost_remote::Session, frost_remote::RemoteError> {
     let set = SET.get().map_or(&[][..], Vec::as_slice);
     frost_remote::Session::load_keeping_tuned(game, |_, _| None, set)
 }

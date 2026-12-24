@@ -29,6 +29,8 @@ static KEPT: AtomicBool = AtomicBool::new(false);
 /// Whether something of each kind ([`KINDS`]) was cooked now since the program started:
 /// only the first such cook of a kind can be for the reason the `importers` file gives.
 static TOLD: [AtomicBool; 3] = [AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false)];
+/// Whether this program looked at how much the cache holds.
+static LOOKED: AtomicBool = AtomicBool::new(false);
 /// Whether a load that cooked for over half a second says so on stderr.
 static TELL: AtomicBool = AtomicBool::new(false);
 
@@ -115,6 +117,7 @@ impl Counting {
     /// What a draw cooked (a model's pictures are cooked at the first draw), said as
     /// [`Counting::done`] says a load's; nothing when it cooked nothing.
     pub(crate) fn drawn(self) -> Cooked {
+        hold_to_its_limit();
         self.told(" for the first frame")
     }
 
@@ -218,6 +221,17 @@ fn and(mut parts: Vec<String>) -> String {
         last
     } else {
         format!("{} and {last}", parts.join(", "))
+    }
+}
+
+/// Holds the cache to its limit (`Cache::make_room`) when this program has added to it, once:
+/// after a load or a frame, when what the game reads is known to be of use, and on a thread
+/// nobody waits for, which the program's end may cut off.
+pub(crate) fn hold_to_its_limit() {
+    let Some((cache, _)) = COOKING.get() else { return };
+    let cooked = FRESH.iter().any(|count| count.load(Ordering::Relaxed) > 0);
+    if cooked && !LOOKED.swap(true, Ordering::Relaxed) {
+        let _ = std::thread::Builder::new().spawn(|| cache.make_room());
     }
 }
 

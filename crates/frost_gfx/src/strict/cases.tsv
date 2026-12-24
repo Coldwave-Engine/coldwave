@@ -1,0 +1,42 @@
+# What WGSL refuses and takes of `let it = ...;` (`strict.rs`): held to by our check and by Chrome.
+# `\n` is a line break. a, b, c are u32, x and y f32, p and q bool.
+refused	a * b ^ c
+refused	a ^ b * c
+refused	a + b & c
+refused	a & b | c
+refused	a ^ b & c
+refused	a ^ a >> 16u
+refused	a << b + c
+refused	a * b << c
+refused	a << b << c
+refused	a >> 1u << 2u
+refused	max(a, b * c ^ a)
+refused	vec2<u32>(a, b)[a ^ b & 1u]
+refused	array<u32, 2 * 2 ^ 1>()
+refused	p && q || p
+refused	p && a < b || q
+refused	p | q && p
+refused	a < b == p
+refused	a == b != p
+refused	a < b | p
+refused	p & a > b
+refused	-i32(a) * 2 ^ 3
+refused	a // twice\n * b /* and */ ^ c
+taken	(a * b) ^ c
+taken	a ^ b ^ c
+taken	a ^ (a >> 16u)
+taken	a ^ ~b
+taken	p && q && a < b + c
+taken	p || a * b < c
+taken	(p && q) || p
+taken	a << (b + c)
+taken	a << b < c
+taken	a < b << c
+taken	vec2<u32>(a, b) ^ vec2<u32>(b)
+taken	array<vec2<u32>, 2>(vec2(a), vec2(b))[a >> 1u]
+taken	select(a, b, p) & 3u
+taken	x * -y - -x / 1.5e-3
+taken	!p == q
+taken	-1 * i32(a) + -2
+taken	x < y && x > -y
+taken	array<u32, (4 >> 1)>()

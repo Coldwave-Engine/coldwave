@@ -30,111 +30,7 @@ impl Written {
     }
 }
 use crate::project::Project;
-pub(crate) use interface::Interface;
-
-/// The physics' components.
-const PHYSICS: [&str; 5] = ["Body", "Collider", "TileCollider", "Mover", "Joint"];
-
-/// Whether a game has the physics: its project file has a `[physics]` table, or one of
-/// its scenes gives an entity one of the physics' components. Scenes are data and
-/// their keys say it exactly; what a script may do is not guessed at, so a game whose
-/// scripts alone make colliders writes the table. Decided once, over every scene of
-/// the project, before anything is declared, so the order of a world's components
-/// never hangs on which scene is loaded first.
-pub(crate) fn physical<'a>(project: &Project, mut scenes: impl Iterator<Item = &'a String>) -> bool {
-    // A `Vehicle` is the physics' in a 3D game, unless the game declares one of its own
-    // (which a game with physics then has to rename).
-    let own = project.components.iter().any(|schema| schema.name() == "Vehicle");
-    let car = project.space == frost_core::Space::Three && !own;
-    let named = |scene: &String| {
-        PHYSICS.iter().any(|word| has_key(scene, word)) || (car && has_key(scene, "Vehicle"))
-    };
-    project.physical || scenes.any(named)
-}
-
-/// Whether a game is drawn in 3D: its project file says `space = "3d"`, or its `[render]`
-/// graph has a pass that draws meshes, how far ahead they are, or a sky (which a 2D game may
-/// declare), or runs ambient occlusion (`ao`, `ao_blur`), which reads how far ahead they are, or it caps its lights (`[render] lights`). Read from the project file alone: a 2D world declares none of the components
-/// 3D is drawn from (`Mesh`, `Light`, `Sky`, `Pose`...), so no scene or script of a game
-/// this is false for can give a thing one. `frost export` gives the player of a game this
-/// is true for the `3d` feature, and a player without it refuses the game (`E0605`).
-#[cfg(any(feature = "protocol", not(feature = "3d")))]
-pub(crate) fn three(project: &Project) -> bool {
-    use frost_gfx::graph::Work;
-    let drawn = |work: &Work| match work {
-        Work::Meshes | Work::Distance | Work::Sky => true,
-        Work::Effect { name, .. } => name == "ao" || name == "ao_blur" || name == "taa",
-        _ => false,
-    };
-    // A game that caps its point and spot lights (`[render] lights`, a tier's): a key only
-    // a program that draws 3D knows.
-    #[cfg(feature = "3d")]
-    if (0..=project.tiers.len() as u8)
-        .any(|tier| project.tiered(tier).render.as_ref().is_some_and(|graph| graph.raster.lights != 0))
-    {
-        return true;
-    }
-    project.space == frost_core::Space::Three
-        || project.render.as_ref().is_some_and(|graph| graph.passes.iter().any(|pass| drawn(&pass.work)))
-}
-
-#[cfg(feature = "protocol")]
-impl crate::Session {
-    /// Whether the game is drawn in 3D (`three`): `frost export` gives its player `3d`.
-    pub fn three(&self) -> bool {
-        self.game.three
-    }
-}
-
-/// A scene that gives a thing a `Vehicle` in a 2D game, where nothing declares one, is
-/// refused in words that say what a 2D game has instead (`E0459`): `error` is what the
-/// scene loader said of `file`.
-pub(crate) fn flat_vehicle(
-    world: &World,
-    file: &std::path::Path,
-    error: &frost_scene::SceneError,
-) -> Option<RemoteError> {
-    let frost_scene::SceneError::UnknownComponent { entity, component, line, .. } = error else {
-        return None;
-    };
-    let flat = world.component("Transform").and_then(|transform| world.field(transform, "z")).is_none();
-    (component == "Vehicle" && flat).then(|| RemoteError::Vehicle {
-        code: "E0459",
-        at: Some((file.to_owned(), *line)),
-        problem: format!(
-            "`{entity}` has a `Vehicle`, which is a 3D game's part (`space = \"3d\"` in the project file). In a 2D game a car is a body and its wheels, each a round `Collider` with a `Body`, held to the car by a `Joint` of kind \"wheel\": the joint's `speed` and `power` drive it, and its `spring` is the suspension."
-        ),
-    })
-}
-
-/// Whether a scene's text has the component `word` as a key: given a value
-/// (`Collider = {`) or as the last part of a table's name (`[level.Tilemap]`).
-pub(crate) fn has_key(text: &str, word: &str) -> bool {
-    lines_with(text, word).any(|line| {
-        let line = line.trim();
-        let given = line.strip_prefix(word).is_some_and(|rest| rest.trim_start().starts_with('='));
-        let table = line.strip_prefix('[').and_then(|rest| rest.split(']').next());
-        given || table.is_some_and(|name| name.trim().rsplit('.').next().map(str::trim) == Some(word))
-    })
-}
-
-/// Whether a scene's text gives an entity a `Node`: a line that starts with the word.
-pub(crate) fn has_node(text: &str) -> bool {
-    let rest =
-        |line: &str| line.trim_start().strip_prefix("Node").map(|rest| rest.trim_start().starts_with('='));
-    lines_with(text, "Node").any(|line| rest(line) == Some(true))
-}
-
-/// The lines of `text` that hold `word`, each as `str::lines` gives it but for a `\r`
-/// before its end, which every test of a line here trims: only such a line can pass one,
-/// so a search for the word stands for a walk over every line of a scene of a million things.
-fn lines_with<'t>(text: &'t str, word: &'t str) -> impl Iterator<Item = &'t str> {
-    text.match_indices(word).map(move |(at, _)| {
-        let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
-        let end = text[at..].find('\n').map_or(text.len(), |end| at + end);
-        &text[start..end]
-    })
-}
+pub(crate) use interface::{Beyond, Interface};
 
 mod animation;
 pub(crate) use animation::Animation;
@@ -147,6 +43,11 @@ mod terrains;
 pub(crate) use physics::KeptPhysics;
 pub(crate) use physics::Physics;
 pub(crate) use sounds::Sounds;
+
+mod said;
+#[cfg(any(feature = "protocol", not(feature = "3d")))]
+pub(crate) use said::three;
+pub(crate) use said::{flat_vehicle, has_key, has_node, physical};
 
 mod atlases;
 #[cfg(all(feature = "render", feature = "basis"))]
@@ -161,6 +62,8 @@ pub(crate) use atlases::tag_clip_name;
 pub(crate) mod baking;
 #[cfg(feature = "protocol")]
 mod drawn;
+pub(crate) mod focused;
+pub(crate) mod fogged;
 mod graph;
 pub use graph::{scene_scale, SCENE_SCALES};
 mod grounds;
@@ -170,6 +73,7 @@ mod keys_tests;
 pub(crate) mod load;
 #[cfg(all(feature = "render", feature = "protocol"))]
 mod painted;
+pub(crate) mod pictured;
 #[cfg(feature = "render")]
 mod scatters;
 mod swap;
@@ -178,11 +82,13 @@ pub(crate) use load::LOADED;
 #[cfg(feature = "render")]
 mod arriving;
 #[cfg(feature = "render")]
+mod far;
+#[cfg(feature = "render")]
 mod levels;
 #[cfg(feature = "render")]
 pub(crate) mod meshes;
 #[cfg(feature = "render")]
-mod posing;
+pub(crate) mod posing;
 #[cfg(feature = "render")]
 pub(crate) mod shapes;
 #[cfg(feature = "render")]
@@ -224,6 +130,10 @@ pub(crate) struct Painter {
     own: Option<Camera>,
     /// The picture's size while frame.capture's `fill` is asked: the frame fills it, no bars.
     fill: Option<(u32, u32)>,
+    /// The frame keeps its shape on a screen of another and the world is drawn on round it:
+    /// a game that fills, played over a network.
+    #[cfg_attr(not(all(feature = "render", feature = "protocol")), allow(dead_code))]
+    round: bool,
     pub(crate) drawing: graph::Drawing,
     /// The grounds the world's `Ground` parts name, by name, as cooked (`grounds.rs`).
     pub(crate) grounds: grounds::Kept,
@@ -263,6 +173,9 @@ pub(crate) struct Painter {
     /// Each model with a rig, kept to pose from (`posing.rs`).
     #[cfg(feature = "render")]
     rigged: Vec<posing::Rigged>,
+    /// What `frost check` says of the models no far pictures could be made of (`far.rs`).
+    #[cfg(feature = "render")]
+    far_refused: Vec<String>,
     /// The project's blends, which a pose may name: shared with the world's skeletons.
     #[cfg(feature = "render")]
     pub(crate) blends: std::sync::Arc<[frost_core::Blend]>,
@@ -279,6 +192,9 @@ pub(crate) struct Painter {
     /// the clip and the time it is drawn at in place of its `Pose`.
     #[cfg(feature = "render")]
     pose_asked: Option<(u32, String, f32)>,
+    /// What swings (`Swing`), beside the picture (`parts/swing.rs`).
+    #[cfg(feature = "render")]
+    swinging: posing::Swinging,
     /// How a game with baked light lights each scene as it starts (`[render.baked]`).
     #[cfg(all(feature = "render", feature = "baked"))]
     pub(crate) light: Option<baking::Lighting>,
@@ -290,7 +206,7 @@ impl Painter {
     pub(crate) fn glass(&mut self, layer: i32) {
         self.drawing.glass(layer);
         #[cfg(feature = "render")]
-        self.renderer.set_passes(self.drawing.graph.passes.iter().map(|pass| pass.name.clone()).collect());
+        self.renderer.set_passes(&self.drawing.graph.passes);
     }
 
     /// Declares in `world` the components that are drawn, for a frame of the project's
@@ -308,6 +224,7 @@ impl Painter {
         let renderer = {
             let mut renderer = frost_render::Renderer::in_space(world, fonts, project.space)?;
             renderer.set_filter(project.filter);
+            renderer.fill_target(project.fill && project.netted);
             #[cfg(feature = "pixel")]
             renderer.set_pixel(project.pixel);
             renderer.set_ui_fit(project.ui.as_ref().map_or(0, |ui| ui.fit));
@@ -320,6 +237,7 @@ impl Painter {
             renderer.set_materials(graph.map_or(&[][..], |graph| &graph.materials), effects);
             renderer.set_lods(project.lods.0, project.lods.1, project.lods.2);
             renderer.set_shadow_levels(project.lods.3);
+            renderer.set_far_size(project.lods.4);
             for skin in &project.skins {
                 let points = skin.points.iter();
                 let points =
@@ -342,7 +260,7 @@ impl Painter {
         #[cfg(feature = "render")]
         let mut renderer = renderer;
         #[cfg(feature = "render")]
-        renderer.set_passes(drawing.graph.passes.iter().map(|pass| pass.name.clone()).collect());
+        renderer.set_passes(&drawing.graph.passes);
         // A 2D game's materials are drawn on its things, each with a `Material` of eight
         // numbers: declared only in a game whose graph has some, so every other game's parts
         // keep their ids (a 3D game's meshes declared its own).
@@ -365,6 +283,7 @@ impl Painter {
             camera: Camera { left: 0.0, right: width as f32, bottom: 0.0, top: height as f32 },
             own: None,
             fill: None,
+            round: project.fill && project.netted,
             drawing,
             grounds: grounds::Kept::default(),
             #[cfg(all(feature = "protocol", feature = "render"))]
@@ -386,6 +305,8 @@ impl Painter {
             #[cfg(feature = "render")]
             rigged: Vec::new(),
             #[cfg(feature = "render")]
+            far_refused: Vec::new(),
+            #[cfg(feature = "render")]
             blends: std::sync::Arc::from(Vec::new()),
             #[cfg(feature = "render")]
             can_draw: frost_gfx::Warm::default(),
@@ -395,6 +316,8 @@ impl Painter {
             drawn_as: Vec::new(),
             #[cfg(feature = "render")]
             pose_asked: None,
+            #[cfg(feature = "render")]
+            swinging: posing::Swinging::default(),
             #[cfg(all(feature = "render", feature = "baked"))]
             light: None,
         })
@@ -451,16 +374,21 @@ impl Painter {
     /// files beside each. When `checking`, the scripts already in `files` are read for
     /// a model they name that is not loaded. Each file read is put in `files`; each
     /// step's outcome goes through `keep`, which may keep a failure and go on (a check)
-    /// or stop at it.
+    /// or stop at it. What the game `before` this one made of its models is taken.
     pub(crate) fn load_models(
         &mut self,
         world: &World,
         (project, checking): (&Path, bool),
         (source, folder, listed): (&crate::source::Source, &Path, &[String]),
+        before: Option<&Self>,
         files: &mut Vec<std::path::PathBuf>,
         keep: &mut dyn FnMut(Result<(), RemoteError>) -> Result<(), RemoteError>,
     ) -> Result<(), RemoteError> {
-        self.drawing.read_stages(project, (source, folder), files, keep)?;
+        let passed = before.map(|before| &before.drawing.graph);
+        self.drawing.read_stages(project, (source, folder), passed, files, keep)?;
+        // Again, now that their text is there: what a material reads says how it is drawn far off.
+        #[cfg(feature = "render")]
+        self.renderer.set_materials(&self.drawing.graph.materials, &self.drawing.graph.effects);
         // A 2D game's things drawn with its materials (`frost_render`'s `sprites.rs`).
         #[cfg(feature = "render")]
         if self.drawing.graph.sprites() {
@@ -509,9 +437,9 @@ impl Painter {
             shapes::with_speck(world, &mut names);
             let total = names.len();
             for (at, name) in names.into_iter().enumerate() {
-                let (file, beside, loaded) = self.mesh_from(&name, folder, source);
+                let (file, beside, loaded) = self.mesh_again(&name, (folder, source), before);
                 keep(loaded)?;
-                self.load_levels(&name, (folder, source, project), files, keep)?;
+                self.load_levels(&name, (folder, source, project), before, files, keep)?;
                 crate::progress::tell("models", at + 1, total, &name);
                 // A shape the engine makes (`box`) is no file of the game.
                 if shapes::shape(&name).is_none() {
@@ -524,6 +452,8 @@ impl Painter {
                     }
                 }
             }
+            // After the scatters and the models: which are worth pictures is theirs to say.
+            self.load_far(world, (source, folder), keep)?;
         }
         #[cfg(feature = "luau")]
         if checking {
@@ -643,16 +573,15 @@ impl Painter {
         // is first drawn.
         let head = |other: &str| {
             let path = near.join(other);
-            #[cfg(feature = "protocol")]
-            let bytes = atlases::head(source, &path);
-            #[cfg(not(feature = "protocol"))]
-            let bytes = source.head(&path, 64).map_err(|error| error.to_string());
+            let later = |reason| source.later_head(folder, &path).ok_or(reason);
+            let bytes = atlases::head(source, &path).or_else(later);
             read.borrow_mut().push(path);
             bytes
         };
         if !(cfg!(feature = "protocol") && source.raw(&file).is_ok()) {
             if let Ok(blob) = source.read_shared(&cooked) {
                 let loaded = self.load_cooked_mesh(name, &cooked, blob, &head);
+                let loaded = loaded.and_then(|()| self.pictures_here(&read.borrow(), source));
                 return (cooked, read.into_inner(), loaded);
             }
         }
@@ -885,10 +814,10 @@ impl Painter {
                 let grounds: Vec<String> =
                     self.grounds.0.borrow().iter().map(|(name, _)| name.clone()).collect();
                 // A model's levels are kept again with it; a ground is made again below.
-                let again = |name: &String| !grounds.contains(name) && !name.starts_with(levels::WITHIN);
-                for name in self.renderer.model_names().into_iter().filter(again) {
+                for name in self.game_models().into_iter().filter(|name| !grounds.contains(name)) {
                     let _ = self.mesh_from(&name, folder, source);
                 }
+                let _ = self.far_again(&self.game_models(), (source, folder));
                 self.grounds_again();
             }
         }
@@ -910,7 +839,7 @@ impl Painter {
         self.drawing.ready(gfx)?;
         drop(ready);
         #[cfg(feature = "render")]
-        self.pose_things(world, gfx);
+        self.pose_things(world, gfx, true);
         #[cfg(feature = "render")]
         return self.renderer.present(world, gfx, surface, self.clear(world), self.camera, shown);
         #[cfg(not(feature = "render"))]
@@ -963,7 +892,7 @@ impl Painter {
         let ready = frost_profile::span("render.ready");
         self.drawing.ready(gfx)?;
         drop(ready);
-        self.pose_things(world, gfx);
+        self.pose_things(world, gfx, false);
         self.renderer.render_shown(world, gfx, target, self.clear(world), self.camera, shown)
     }
 
@@ -974,7 +903,7 @@ impl Painter {
         self.drawing.ready(gfx)?;
         drop(ready);
         #[cfg(feature = "render")]
-        self.pose_things(world, gfx);
+        self.pose_things(world, gfx, false);
         #[cfg(feature = "render")]
         return self.renderer.render(world, gfx, target, self.clear(world), self.camera);
         #[cfg(not(feature = "render"))]

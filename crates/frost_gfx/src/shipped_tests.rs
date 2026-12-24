@@ -27,7 +27,7 @@ fn a_comment_indentation_and_empty_lines_are_left_out_and_every_word_kept() {
 
 /// The module as naga parses it, every span taken out of what it says of it.
 #[cfg(feature = "wgpu")]
-fn parsed(name: &str, text: &str) -> String {
+pub(crate) fn parsed(name: &str, text: &str) -> String {
     let module = naga::front::wgsl::parse_str(text)
         .unwrap_or_else(|error| panic!("{name}: {}", error.emit_to_string(text)));
     let said = format!("{module:?}");
@@ -92,6 +92,16 @@ const EFFECTS_WRITTEN: [(&str, &str); 13] = [
     ("taa_keep", include_str!("effects/taa_keep.wgsl")),
 ];
 
+/// The camera's lens's, in the order of `focused::EFFECTS`.
+const LENS_WRITTEN: [&str; 6] = [
+    include_str!("effects/lens_half.wgsl"),
+    include_str!("effects/lens_quarter.wgsl"),
+    include_str!("effects/lens_near.wgsl"),
+    include_str!("effects/lens_wide.wgsl"),
+    include_str!("effects/lens_blur.wgsl"),
+    include_str!("effects/lens_sharp.wgsl"),
+];
+
 #[cfg(feature = "3d")]
 #[test]
 fn every_text_the_program_carries_is_its_files_stripped() {
@@ -107,6 +117,9 @@ fn every_text_the_program_carries_is_its_files_stripped() {
         assert_eq!(*carried, stripped(written), "{name}");
     }
     assert_eq!(BUILT_IN.len() + 1, EFFECTS_WRITTEN.len());
+    for ((name, _, carried), written) in crate::focused::EFFECTS.iter().zip(LENS_WRITTEN) {
+        assert_eq!(*carried, stripped(written), "{name}");
+    }
     #[cfg(all(feature = "pixel", feature = "masks"))]
     assert_eq!(
         crate::QUADS,
@@ -121,6 +134,9 @@ fn every_text_the_program_carries_is_its_files_stripped() {
     assert_eq!(crate::cull::ARGUMENTS, stripped(include_str!("cull_arguments.wgsl")));
     assert_eq!(stage::RESET, stripped(include_str!("shaders/reset.wgsl")));
     assert_eq!(stage::MANY, stripped(include_str!("shaders/many.wgsl")));
+    assert_eq!(stage::LAMPS, stripped(include_str!("shaders/lamps.wgsl")));
+    assert_eq!(stage::FOG_LIGHT, stripped(include_str!("shaders/fog_light.wgsl")));
+    assert_eq!(stage::IMPOSTOR, stripped(include_str!("shaders/impostor.wgsl")));
     assert_eq!(stage::BAKED_READER, stripped(include_str!("shaders/baked.wgsl")));
     #[cfg(feature = "mirror")]
     assert_eq!(stage::MIRROR_READER, stripped(include_str!("shaders/mirror.wgsl")));
@@ -167,6 +183,7 @@ fn every_module_the_engine_makes_is_the_same_module_carried_as_written() {
     same("gather", include_str!("gfx/gather.wgsl"), &stripped(include_str!("gfx/gather.wgsl")));
     same("patch", include_str!("gfx/patch.wgsl"), &stripped(include_str!("gfx/patch.wgsl")));
     same("reset", include_str!("shaders/reset.wgsl"), stage::RESET);
+    same("halve", include_str!("shaders/halve.wgsl"), &stripped(include_str!("shaders/halve.wgsl")));
     // The lit meshes' module: what stands before the engine's text is the program's own,
     // made as it runs, and not shortened.
     for (hdr, shaded) in [(false, false), (true, true)] {
@@ -178,7 +195,8 @@ fn every_module_the_engine_makes_is_the_same_module_carried_as_written() {
         let ours: String = stage::MESH_MODULES.iter().map(|(_, text)| *text).collect();
         let head = carried.strip_suffix(&ours).expect("the engine's modules come last");
         let written = head.to_owned() + &MESH_WRITTEN.iter().map(|(_, text)| *text).collect::<String>();
-        same("mesh", &written, &carried);
+        let whole = |ours: &str| stage::NONE.concat() + ours;
+        same("mesh", &whole(&written), &whole(&carried));
         // A game with no baked light has none of its text (`stage::baked`).
         let plain = stage::specialize(carried.clone(), crate::raster::Mode::default());
         assert!(!plain.contains("baked_volume") && !plain.contains("open_sky"));
@@ -188,25 +206,40 @@ fn every_module_the_engine_makes_is_the_same_module_carried_as_written() {
             mask: true,
             skin: true,
             dither: true,
+            impostors: true,
             physical: true,
             many: true,
             outline: true,
             after: true,
             motion: true,
             baked: true,
+            fog_lights: true,
             ..Default::default()
         };
         let (written, carried) = (stage::specialize(written, every), stage::specialize(carried, every));
         assert!(carried.contains("const SKIN: bool = true;") && carried.contains("const MASK: bool = true;"));
         assert_eq!(carried.matches("more_lights(&sum,").count(), 1, "the twin's loop is called once");
         assert_eq!(written.matches("lamps: Lamps,").count(), 1, "and its tail is in the view");
+        // The lamps' light stands where a surface's fog is worked out, once.
+        for text in [&written, &carried] {
+            for named in
+                ["fn hazed(", "fn fog_hazed(", "fn sky_fog(", "fn fog_aired(", "fog: array<vec4<f32>, 36>,"]
+            {
+                assert_eq!(text.matches(named).count(), 1, "{named}");
+            }
+        }
         // Baked light's hooks, each where it stands once, and its reader after.
         for (_, hooked) in stage::OPEN_SKY {
             assert_eq!(carried.matches(hooked).count(), 1, "{hooked}");
             assert_eq!(written.matches(hooked).count(), 1, "{hooked}");
         }
+        // What a distance pass for `taa` places again, in place of what every other has.
+        let (line, moved) = stage::MOVED;
+        for text in [&written, &carried] {
+            assert_eq!((text.matches(line).count(), text.matches(moved).count()), (0, 1), "{moved}");
+        }
         assert!(carried.contains("const BAKED: bool = true;") && carried.contains("if baked_ready() {"));
-        same("mesh, every variant", &written, &carried);
+        same("mesh, every variant", &whole(&written), &whole(&carried));
     }
     for hdr in [false, true] {
         let written = format!(
@@ -222,7 +255,10 @@ fn every_module_the_engine_makes_is_the_same_module_carried_as_written() {
                 include_str!("sky.wgsl")
             )
         );
-        same("sky", &written, &stage::sky(hdr));
+        let mode = crate::raster::Mode { hdr, ..Default::default() };
+        same("sky", &written, &stage::sky(mode));
+        let lit = stage::sky(crate::raster::Mode { fog_lights: true, ..mode });
+        same("sky over lit fog", &crate::fog_light::sky(written), &lit);
     }
     for (name, written) in EFFECTS_WRITTEN {
         for (float, whole) in [(false, true), (true, false)] {

@@ -25,7 +25,7 @@ pub const UI_FOCUS: &str = "ui.focus";
 pub fn ask_focus(world: &mut crate::World, entity: Entity) {
     let part = |at: f64, number: u32| (crate::DataKey::Number(at), crate::Data::Number(f64::from(number)));
     let asked = vec![part(0.0, entity.index()), part(1.0, entity.generation())];
-    world.set_state(UI_FOCUS, crate::Data::Table(asked));
+    world.set_state(UI_FOCUS, crate::Data::Table(asked.into()));
 }
 
 /// Which node has the interface's focus, as the interface keeps it: the interface gives

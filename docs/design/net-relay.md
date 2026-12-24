@@ -40,13 +40,13 @@ pub(crate) trait Transport {
 | --- | --- | --- |
 | `Link` | A UDP socket and its reading thread, peer to peer. What exists | Now: a local network, tests |
 | `Relayed` | One UDP socket to a relay; every other player is a seat behind it | With the relay |
-| WebTransport, then WebSocket | The same room from a browser, which has no UDP. Datagrams where WebTransport is, a stream where it is not | After, and a dependency: a decision of its own |
+| `Line`'s other half | The same room from a browser, which has no UDP: a WebSocket, a message a datagram (`relay/web.rs`, `frost_platform`'s `line.rs`), the framing ours | Built, 22 Dec 2026 |
+| WebTransport | Datagrams from a browser | After, and a dependency: a decision of its own |
 | A platform's own | A store's or a console's relay network, behind the same four calls | When a game needs one |
 
-A session behind `Relayed` has one peer, the relay, which passes on every other player's
-inputs. The session already takes a player's inputs from a peer that is not that player
-(the host passes on a dropped player's, `peer.rs`), so rollback, acknowledgements,
-pacing (`pace.rs`) and checksums are the code that runs today.
+A session behind `Relayed` has no peers but the relay, which rules every player's inputs
+and brings them (`relay/seat.rs`; section 8, "As built"). Rollback, checksums and the moment
+of a late joiner are the code the mesh runs.
 
 ## 2. One socket, one thread
 
@@ -127,9 +127,10 @@ decision under `DEPS.md` before any of this is built.
   client has echoed a challenge (a small stateless cookie over its address and the
   time), the relay keeps nothing for it and never answers with more bytes than it was
   sent. Anything malformed gets no answer at all.
-- **Connect tokens.** A token says: this game id and version, this room or "may
-  create", an opaque `user` of up to 64 bytes, and an expiry (30 s by default). It is
-  signed with the key. `FROST_RELAY_TOKENS=required` is the default: no token, no room.
+- **Connect tokens.** A token says: this game id and version, this room or any, an opaque
+  `user` of up to 64 bytes, the numbers of what they own, and an expiry (30 s by default).
+  It is signed (HMAC-SHA256, version 2) with a key the relay's key derives.
+  `FROST_RELAY_TOKENS=required` is the default: no token, no room.
   Where we leave the standard: its token carries the session keys and so needs a web
   backend to hand it out over HTTPS; ours rides inside a connection already encrypted
   by the key exchange, so a game with no backend can run `open` (below) with the same
@@ -157,13 +158,13 @@ decision under `DEPS.md` before any of this is built.
   counts by its /64 and a v4-mapped one as IPv4. A seated client's datagram is opened
   before it counts against that client's rate, and its question sent again is answered
   again only when it is the same question (key and tag). A room's input width is said
-  in the question that makes it, 1 to 32 actions (a game of more is refused in words,
+  in the question that makes it, at most 32 actions and whether the pointer is held (a game of more is refused in words,
   `E0588`, by its client before it asks and by the relay), and a seat's memory is had
   when it is seated; every number
   from the wire is added with a check, and a datagram that would overflow is dropped.
-- **Minting a token.** `frost relay token --game ID --room CODE|--create --user TEXT
+- **Minting a token.** `frost relay token --game ID [--room CODE] [--user TEXT] [--own 1,7]
   [--ttl 30]` prints one, reading the key as the relay does. The format is written in
-  the reference (a few fixed fields and a tag), so a game server or lobby in any
+  the relay's guide with three tokens to hold a signer to, so a game server or lobby in any
   language mints one with a standard library call. The key never leaves the owner's
   machines; a player only ever holds a token. A game's server holds only the token
   key, which `frost relay --token-key --out FILE` writes alone.
@@ -243,6 +244,15 @@ hash) are what that service reads. The relay calls no one.
   possible by its file.
 
 What the relay does not do: simulate, judge or load any game.
+
+**As built** (23 Dec 2026), the relay does one thing more than hold inputs: it rules them.
+A seat has one input a step, the one that came in time, else what it held last, else
+"nobody" (`relay/clock.rs`, whose top is the rule). So no session waits for another, a seat
+goes on with the game's bot when its person is gone, and a late joiner needs no agreement
+with anyone: it is sent the ruled inputs, and past the last 512 steps of them the game's
+moment by a player who is there (`relay/moment.rs`). What a session among peers settles with
+every other (who is dropped, from which step, the acknowledgements), a session in a room
+does not have. Spectators and recordings are not built.
 
 ## 9. "Deploy it": the page an agent follows
 

@@ -33,14 +33,9 @@ impl Wgpu {
             PipelineKind::Specks(..) => {
                 Some(self.mesh_module(materials, 0, mode, crate::graph::Lit::default())?)
             }
-            PipelineKind::Effect(name, _, whole) => {
-                Some(self.effect_module(effects, name, format == Format::Rgba16Float, *whole)?)
+            PipelineKind::Effect(..) | PipelineKind::Sprite(..) | PipelineKind::Ring(_) => {
+                Some(self.one_module(kind, materials, effects)?)
             }
-            PipelineKind::Sprite(..) => Some(self.sprite_module(kind, materials)?),
-            PipelineKind::Ring(_) => Some(
-                self.module("frost ring", crate::stage::ring_module(format == Format::Rgba16Float))
-                    .map_err(|error| GfxError::Graph { reason: format!("the outline's shader: {error}") })?,
-            ),
             _ => None,
         };
         let device = self.device.clone();
@@ -72,7 +67,18 @@ impl Wgpu {
                     if crate::stage::pictured(kind, materials, effects).is_some() { pictured } else { plain };
                 let (depth, material) = (*depth, *material);
                 Box::new(move |format| {
-                    Self::mesh_pipeline(&device, &layout, format, depth, &module, material, Drawn::Lit, mode)
+                    module.drawn(|module| {
+                        Self::mesh_pipeline(
+                            &device,
+                            &layout,
+                            format,
+                            depth,
+                            module,
+                            material,
+                            Drawn::Lit,
+                            mode,
+                        )
+                    })
                 })
             }
             (PipelineKind::Distance(_, depth, material), Some(module)) => {
@@ -81,16 +87,10 @@ impl Wgpu {
                     if crate::stage::pictured(kind, materials, effects).is_some() { pictured } else { plain };
                 let (depth, material) = (*depth, *material);
                 Box::new(move |format| {
-                    Self::mesh_pipeline(
-                        &device,
-                        &layout,
-                        format,
-                        depth,
-                        &module,
-                        material,
-                        Drawn::Distance,
-                        mode,
-                    )
+                    module.drawn(|module| {
+                        let drawn = Drawn::Distance;
+                        Self::mesh_pipeline(&device, &layout, format, depth, module, material, drawn, mode)
+                    })
                 })
             }
             (PipelineKind::Specks(_, depth), Some(module)) => {
@@ -108,16 +108,20 @@ impl Wgpu {
             }
             (PipelineKind::Sprite(..), Some(module)) => {
                 let layout = self.sprite_layout(crate::stage::pictured(kind, materials, effects).is_some());
-                Box::new(move |format| Self::sprite_pipeline(&device, &layout, &module, format))
+                Box::new(move |format| {
+                    module.drawn(|module| Self::sprite_pipeline(&device, &layout, module, format))
+                })
             }
             (PipelineKind::Effect(..) | PipelineKind::Ring(_), Some(module)) => {
                 let layout =
                     self.effect_layout_for(crate::stage::pictured(kind, materials, effects).is_some());
                 // A ring is laid over its target, premultiplied; an effect writes it whole.
                 let over = matches!(kind, PipelineKind::Ring(_));
-                Box::new(move |format| Self::effect_pipeline(&device, &layout, &module, format, over))
+                Box::new(move |format| {
+                    module.drawn(|module| Self::effect_pipeline(&device, &layout, module, format, over))
+                })
             }
-            (PipelineKind::Sky(_), _) => {
+            (&PipelineKind::Sky(_, depth), _) => {
                 // A program without 3D has no sky ([`crate::Three`]).
                 if crate::Three::new().is_none() {
                     return Err(GfxError::Graph {
@@ -127,9 +131,9 @@ impl Wgpu {
                 let [_, layout, ..] = self.layouts_for(mode);
                 let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
                     label: Some("frost sky"),
-                    source: wgpu::ShaderSource::Wgsl(crate::stage::sky(mode.hdr).into()),
+                    source: wgpu::ShaderSource::Wgsl(crate::stage::sky(mode).into()),
                 });
-                Box::new(move |format| Self::sky_pipeline(&device, &layout, &shader, format, mode))
+                Box::new(move |format| Self::sky_pipeline(&device, &layout, &shader, format, depth, mode))
             }
             _ => unreachable!("made above"),
         };

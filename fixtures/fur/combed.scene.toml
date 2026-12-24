@@ -1,0 +1,15 @@
+[camera]
+Transform = { y = 0.13, z = 1.15, turn = { x = -2 } }
+Camera = { fov = 24, near = 0.03 }
+
+[sky]
+Sky = { model = "physical", picture = "art/sky.png", shadows = true, reach = 2 }
+
+[floor]
+Transform = { y = -0.05, sx = 60, sy = 0.1, sz = 60 }
+Mesh = { file = "box", tint = 0xb9b8b2, roughness = 0.95 }
+
+[bubble]
+Transform = { y = 0.1, sx = 1.45, sy = 1.45, sz = 1.45 }
+Mesh = { file = "art/ball.gltf", tint = 0xffe27a, blend = "blend", cast = false }
+Opacity = { alpha = 0.3 }

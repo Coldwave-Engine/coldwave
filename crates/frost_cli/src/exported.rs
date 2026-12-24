@@ -327,7 +327,8 @@ fn one(game: &Path, browsers: bool) -> Checked {
     let shipped = out.join("game").join(frost_remote::PACK);
     let loaded = match shipped.is_file() {
         true => frost_remote::Pack::open(&shipped).map_err(|error| error.to_string()).and_then(|pack| {
-            Session::from_pack_keeping(&project, (pack, None), |_, _| None).map_err(|error| error.to_string())
+            Session::from_pack_keeping(&project, (pack, None), |_, _| None, None)
+                .map_err(|error| error.to_string())
         }),
         false => Session::load(&project).map_err(|error| error.to_string()),
     };

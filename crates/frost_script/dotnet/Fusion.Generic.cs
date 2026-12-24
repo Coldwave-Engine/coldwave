@@ -256,6 +256,9 @@ public sealed partial class Fusion
                 return Cut(minus.Type, $"(neg {type} {Expression(minus.Operand)})");
             case IPropertyReferenceOperation { Instance: null, Property: { IsStatic: true, Name: "Zero" or "One", ContainingType.TypeKind: TypeKind.Interface } } unit when Number(unit.Type) is string type && type is not ("bool" or "char"):
                 return unit.Property.Name == "Zero" ? Zero(unit.Type!) : Literal(Convert.ChangeType(1, Clr(type)), type);
+            // `typeof(T) == typeof(int)`: known in the instance, so an arm for one type costs the others nothing.
+            case IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals, LeftOperand: ITypeOfOperation one, RightOperand: ITypeOfOperation other } same when !Open(Bind(one.TypeOperand)) && !Open(Bind(other.TypeOperand)):
+                return SymbolEqualityComparer.Default.Equals(Bind(one.TypeOperand), Bind(other.TypeOperand)) == (same.OperatorKind == BinaryOperatorKind.Equals) ? "(bool 1)" : "(bool 0)";
             case IInvocationOperation { Instance: IOperation { Type: ITypeParameterSymbol } receiver } call:
                 return Constrained(call, receiver);
             default:

@@ -367,6 +367,14 @@ impl Session {
         if let Some(done) = self.game.painter.swap_stage(file, read) {
             return swapped(done);
         }
+        #[cfg(feature = "render")]
+        if let Some(done) = self.game.painter.picture_here(file, &self.source) {
+            return swapped(done);
+        }
+        #[cfg(feature = "render")]
+        if let Some(done) = self.game.painter.level_here(file, read) {
+            return swapped(done);
+        }
         swapped(self.game.painter.swap_model(file, &folder, &self.source)?)
     }
 

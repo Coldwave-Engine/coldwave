@@ -33,7 +33,7 @@
 //!   down)` with a `KeyboardEvent.code` (the same physical keys as [`Key`]), and
 //!   `player_file_room(length)` then `player_file(name)` with a file of the game, as bytes.
 //!   [`game_reader`] requests one file through that seam and consumes it immediately;
-//!   [`delivered_files`] takes unsolicited changes, such as a saved script arriving in
+//!   [`delivered_file`] takes unsolicited changes, such as a saved script arriving in
 //!   an open tab. On a desktop the function returns nothing.
 //! - `player_time(rate, steps)` is how the page pauses, slows and steps the game: the
 //!   program takes what was said with [`time_orders`]. On a desktop there is never any.
@@ -118,6 +118,11 @@
 //! `localStorage` in a browser. `src/saves.rs` says where on each system and how a write
 //! is made whole or not at all.
 //!
+//! # Lines
+//!
+//! A [`Line`] carries datagrams to one host and back, what a game plays with others through
+//! a relay on: a UDP socket, or a page's WebSocket.
+//!
 //! # Workers
 //!
 //! [`workers`] is the program's one pool of threads, shared by whatever splits a step's
@@ -143,6 +148,8 @@ mod ios;
 mod keys;
 #[cfg(any(target_os = "android", test))]
 mod life;
+#[cfg(not(target_os = "emscripten"))]
+mod line;
 // A desktop's alone: Android's window (`android_window.rs`) reads no pads, and an Android
 // player built with `pads`, as a download's is, would carry it unused.
 #[cfg(all(feature = "pads", not(any(target_os = "emscripten", target_os = "android"))))]
@@ -156,11 +163,11 @@ pub mod workers;
 
 #[cfg(target_os = "android")]
 pub use android_window::{
-    csharp_page, delivered_files, fusion_page, give_page, run, tell_page, time_orders, Window, WindowSurface,
+    csharp_page, delivered_file, fusion_page, give_page, run, tell_page, time_orders, Window, WindowSurface,
 };
 #[cfg(not(any(target_os = "emscripten", target_os = "android")))]
 pub use desktop::{
-    csharp_page, delivered_files, fusion_page, give_page, run, tell_page, time_orders, Window, WindowSurface,
+    csharp_page, delivered_file, fusion_page, give_page, run, tell_page, time_orders, Window, WindowSurface,
 };
 pub use error::PlatformError;
 pub use files::{
@@ -168,12 +175,14 @@ pub use files::{
     Watch, Watcher,
 };
 pub use keys::{Binding, Bindings, Key, Keys, Motion, Pad, Relative, Stick};
-pub use page::{web_manifest, web_page, web_page_csharp, Around, Controls, Loader, Pause, WebPage};
+#[cfg(not(target_os = "emscripten"))]
+pub use line::Line;
+pub use page::{web_manifest, web_page, web_page_csharp, Around, Controls, Loader, Pause, Sizes, WebPage};
 pub use saves::SavePlace;
 #[cfg(target_os = "emscripten")]
 pub use web::{
-    csharp_page, delivered_files, fusion_page, give_page, run, stopped, tell_page, time_orders, Window,
-    WindowSurface,
+    csharp_page, delivered_file, fusion_page, give_page, page_said, run, say_page, show_room, stopped,
+    tell_page, time_orders, Line, Window, WindowSurface,
 };
 
 /// Whether work handed to the graphics device counts as done once it is submitted: so in a
@@ -186,6 +195,21 @@ pub fn work_is_done_when_submitted() -> bool {
 /// Tells a web page that the program has ended. Anywhere else there is no page to tell.
 #[cfg(not(target_os = "emscripten"))]
 pub fn stopped() {}
+
+/// Puts the code of the room a game plays in into the page's address, so that the address
+/// is the room's link; with no room, takes it out. Anywhere else there is no address.
+#[cfg(not(target_os = "emscripten"))]
+pub fn show_room(_room: Option<&str>) {}
+
+/// Tells the web page the game runs in what the game said to it. Anywhere else there is none.
+#[cfg(not(target_os = "emscripten"))]
+pub fn say_page(_name: &str, _json: &str) {}
+
+/// What the web page the game runs in said to it since the last call, a line of TOML each.
+#[cfg(not(target_os = "emscripten"))]
+pub fn page_said() -> Vec<String> {
+    Vec::new()
+}
 pub use window::{
     Answer, App, Ask, Devices, Finger, Fingers, Flow, Pointer, TimeOrder, WindowOptions, MOST_FINGERS,
 };
@@ -287,6 +311,19 @@ pub fn game_reader() -> Option<GameReader> {
     #[cfg(target_os = "android")]
     return Some(android::read_file);
     #[cfg(not(any(target_os = "emscripten", target_os = "android")))]
+    None
+}
+
+/// The size of the screen's part the game is shown in, in pixels, and how far in from its
+/// left, top, right and bottom what is safe to draw on begins.
+pub type Screen = ((u32, u32), [u32; 4]);
+
+/// The [`Screen`] where it is known before a window opens: in a web page. Elsewhere the
+/// window says it.
+pub fn screen() -> Option<Screen> {
+    #[cfg(target_os = "emscripten")]
+    return web::screen();
+    #[cfg(not(target_os = "emscripten"))]
     None
 }
 

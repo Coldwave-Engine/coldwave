@@ -784,6 +784,16 @@ passes = [
     }
 
     #[test]
+    fn an_effect_reads_distance_which_no_target_is_after_meshes_and_last() {
+        let text = "scene = \"a\"\nspace = \"3d\"\n[render]\ntaa = {}\nao = {}\ntargets = { light = {}, depth = { format = \"depth\" } }\neffects = { lens = { file = \"lens.wgsl\", reads = 2 } }\npasses = [\n{ name = \"world\", draw = \"meshes\", into = \"light\", depth = \"depth\" },\n{ name = \"lens\", effect = \"lens\", read = [\"light\", \"distance\"] },\n]\n";
+        let graph = parse(text).unwrap().unwrap().render.unwrap();
+        assert_eq!(graph.passes[1].read, ["light", "distance"]);
+        let refused = |from: &str, to: &str| parse(&text.replace(from, to)).unwrap_err().to_string();
+        let first = refused("[\"light\", \"distance\"]", "[\"distance\", \"light\"]");
+        assert!(first.starts_with("E0408 line 10: `render.passes[1]` does not run: pass `lens` reads `distance` before another target"), "{first}");
+    }
+
+    #[test]
     fn materials_alone_keep_the_implicit_passes_and_name_their_functions_files() {
         let text = "scene = \"a\"\nspace = \"3d\"\n[render]\nmaterials = { road = { vertex = \"road.wgsl\" }, sea = { fragment = \"sea.wgsl\", vertex = \"s.wgsl\" }, toon = { light = \"toon.wgsl\" } }\n";
         let graph = parse(text).unwrap().unwrap().render.unwrap();

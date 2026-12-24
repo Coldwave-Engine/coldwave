@@ -218,7 +218,7 @@ Apple-silicon Mac, runs of 16 Dec 2026.
 | "On those seven tasks the median run took 48 seconds with Coldwave and 74 with Godot; Coldwave's median was lower on six of the seven." | the minutes column; `new-enemy` is the seventh (82 s against 74) |
 | "With Coldwave the agent used more tokens: a median of 312 k against 239 k a run, more on six of the seven tasks." | the tokens column; `late-bug` is the seventh |
 | "With Coldwave the agent made more tool calls: a median of 10 against 7." | the tool calls column |
-| "Every run, its prompt, its transcript and the method are published; `scripts/agent-bench` runs them again." | this page |
+| "Every run's result, the prompts and the method are published, and two transcripts; `scripts/agent-bench` runs them again." | this page |
 
 **Not supported, and not to be said:**
 

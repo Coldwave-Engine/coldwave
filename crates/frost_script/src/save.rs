@@ -75,7 +75,7 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>
             )));
         };
         let slot = slot.to_str()?;
-        let data = state::capture(&data, &|| "data".to_owned(), 0).map_err(|unfit| {
+        let data = state::capture(&data, &|| "data".to_owned()).map_err(|unfit| {
             let problem = format!(
                 "the slot \"{}\" cannot hold `{}`: it {}. A save holds numbers, strings, true or false, and tables of those.",
                 &*slot, unfit.path, unfit.problem

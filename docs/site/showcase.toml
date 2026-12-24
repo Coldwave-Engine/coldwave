@@ -23,10 +23,10 @@
 #            shown on its card, and in full on the credits page
 #   src      the heading that says it (each card's claim: scripts/site_lib/claims.py)
 #   game     a game the site lists in docs/site.toml `games`: left out when it is not
-#   group    the cards it is shown among: places (places made for this site, the newest first,
+#   group    the cards it is shown among: places (places made for this site, the best first,
 #            large, at the top of the page), text (models written as text, large), earlier
 #            (the places made before them, large),
-#            draws (films of scenes made for testing renderers and of an interface, large), lead
+#            draws (films of scenes made for testing renderers, large), lead
 #            (the one claim and what it gives you, large), games (large), templates (small),
 #            interface (three in a row); the filters, placed after `lead`, sort the groups
 #            after them. A large group of an odd number gives its first card a row
@@ -58,7 +58,7 @@ filters = [
   { group = "Made in", chips = [["2d", "2D"], ["interface", "Interface"]] },
 ]
 
-# ------------------------------------------------------------------ places: places made for this site, the newest first, large, at the top of the page
+# ------------------------------------------------------------------ places: places made for this site, the best first, large, at the top of the page
 
 [[item]]
 id = "marsh"
@@ -74,6 +74,36 @@ poster = "site/landing/home/assets/can/marsh.jpg"
 clip = "site/landing/home/assets/can/marsh.mp4"
 phone = "site/landing/home/assets/can/marsh.mp4"
 watch = "site/landing/home/assets/can/marsh-1080p.mp4"
+
+[[item]]
+id = "hall"
+group = "places"
+title = "The drowned hall"
+kind = "film"
+tags = ["3d"]
+time = "0:16"
+line = "Still water that mirrors a fallen hall, sun in shafts through its windows, and a stag that walks out to a sea in mist."
+alt = "A stag drinks in still water before the arch of a fallen stone hall, with a ruin on an island in the mist behind it"
+src = "docs/guide/showcase.md#the-drowned-hall"
+poster = "site/landing/home/assets/can/hall.jpg"
+clip = "site/landing/home/assets/can/hall.mp4"
+phone = "site/landing/home/assets/can/hall.mp4"
+watch = "site/landing/home/assets/can/hall-1080p.mp4"
+
+[[item]]
+id = "halt"
+group = "places"
+title = "The snow halt"
+kind = "film"
+tags = ["3d"]
+time = "0:16"
+line = "Deep snow at blue hour, warm windows, and a train that comes out of the falling snow with its lamp lit."
+alt = "A steam engine with its lamp lit stands at a wooden halt in deep snow at dusk, under a hanging lamp"
+src = "docs/guide/showcase.md#the-snow-halt"
+poster = "site/landing/home/assets/can/halt.jpg"
+clip = "site/landing/home/assets/can/halt.mp4"
+phone = "site/landing/home/assets/can/halt.mp4"
+watch = "site/landing/home/assets/can/halt-1080p.mp4"
 
 # ------------------------------------------------------------------ text: models written as text, large
 
@@ -147,7 +177,7 @@ alt = "Lantern-lit balconies and rope bridges wound round the trunks of giant tr
 src = "docs/guide/showcase.md#earlier-places"
 make = { full = true, crf = 27, film = "release-053/site-pictures/sennarow-cut.mp4", poster = "treecity/poster.png", poster_width = 1440, clip_at = 8 }
 
-# ------------------------------------------------------------------ draws: films of scenes made for testing renderers and of an interface, large
+# ------------------------------------------------------------------ draws: films of scenes made for testing renderers, large
 
 [[item]]
 id = "bistro-exterior"
@@ -161,7 +191,7 @@ note = "The light bounced off the walls is baked once, before play."
 credit = "\"Amazon Lumberyard Bistro\" (v5.2) by Amazon Lumberyard, from the NVIDIA Open Research Content Archive, CC BY 4.0. Converted from FBX and DDS to glTF; the lamps' glow set for the evening; camera, sky, light and engine settings set up for Coldwave. Corner credit set in IBM Plex Sans (SIL Open Font License). No endorsement by its authors, Amazon or NVIDIA is implied."
 alt = "The bistro's street after sunset: cobbles, lit street lamps, and coloured lights strung between stone houses and the restaurant's terrace"
 src = "docs/guide/showcase.md#large-scenes"
-make = { full = true, crf = 29, film = "showreel/coldwave-street-evening.mp4", poster_width = 1440, poster_at = 2, clip_at = 2, loop = 12 }
+make = { full = true, crf = 29, film = "showreel/coldwave-street-evening.mp4", poster_width = 1440, poster_at = 2, clip_at = 2 }
 
 [[item]]
 id = "bistro-interior"
@@ -191,22 +221,6 @@ alt = "A dark machine hall seen low over a glossy floor that mirrors its orange 
 src = "docs/guide/showcase.md#large-scenes"
 make = { film = "zeroday/coldwave-zeroday.mp4", poster = "zeroday/coldwave-zeroday-poster.png", clip_at = 2 }
 
-[[item]]
-id = "depot-nine"
-group = "draws"
-title = "Depot Nine"
-kind = "film"
-tags = ["interface", "3d"]
-mark_top = true
-sound = true
-time = "0:25"
-line = "Game menus written as interface components and drawn by the engine: a title screen, a logbook, a sledge manifest, a field HUD and settings over a live polar scene, with a sound for each press."
-note = "An interface demonstration: there is no Depot Nine game, and its files are not in the download."
-credit = "Type: IBM Plex Sans and Barlow Condensed (SIL Open Font License)."
-alt = "Depot Nine's title screen: the menu on the left, the air temperature on the right, a lit research station on the ice under a green aurora"
-src = "docs/guide/showcase.md#depot-nine"
-make = { film = "frontend-shots/02-depot-nine.mp4", poster_at = 3, clip_at = 2, poster_width = 1280 }
-
 # ------------------------------------------------------------------ lead: the one claim and what it gives you, large
 
 [[item]]
@@ -235,7 +249,7 @@ kind = "play"
 play = "platformer"
 tags = ["2d"]
 lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
+src = "docs/guide/start/templates.md#games-to-start-from"
 look = "Look at: the same run everywhere. Cinder's recorded run is {{facts:templates.platformer.test.steps|n}} steps long and comes to one checksum, {{facts:templates.platformer.test.checksum}}, on the desktop and in both of the browser's players, WebGPU and WebGL2."
 
 [[item]]
@@ -296,7 +310,7 @@ kind = "play"
 play = "shooter"
 tags = ["2d"]
 lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
+src = "docs/guide/start/templates.md#games-to-start-from"
 
 [[item]]
 id = "ballast"
@@ -305,7 +319,7 @@ kind = "play"
 play = "ballast"
 tags = ["2d"]
 lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
+src = "docs/guide/start/templates.md#games-to-start-from"
 
 [[item]]
 id = "arena"
@@ -314,7 +328,7 @@ kind = "play"
 play = "arena"
 tags = ["2d"]
 lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
+src = "docs/guide/start/templates.md#games-to-start-from"
 
 [[item]]
 id = "breaker"
@@ -323,7 +337,7 @@ kind = "play"
 play = "breaker"
 tags = ["2d"]
 lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
+src = "docs/guide/start/templates.md#games-to-start-from"
 
 [[item]]
 id = "pong"
@@ -332,7 +346,7 @@ kind = "play"
 play = "pong"
 tags = ["2d"]
 lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
+src = "docs/guide/start/templates.md#games-to-start-from"
 
 [[item]]
 id = "blank"
@@ -341,7 +355,7 @@ kind = "play"
 play = "blank"
 tags = ["2d"]
 lang = "luau"
-src = "docs/guide/showcase.md#games-to-start-from"
+src = "docs/guide/start/templates.md#games-to-start-from"
 
 [[item]]
 id = "galaxy"
@@ -358,24 +372,6 @@ src = "docs/guide/guides/csharp.md#running-in-this-page"
 poster = "media/showcase/demos/galaxy.webp"
 
 # ------------------------------------------------------------------ interface: screens drawn by the engine's interface
-
-[[item]]
-id = "depot-nine-screens"
-group = "interface"
-title = "Depot Nine, every screen"
-kind = "picture"
-tags = ["interface", "3d"]
-line = "Every Depot Nine screen over the same live scene: the logbook's expedition days, the sledge manifest, the HUD on the march, the pause and the settings."
-note = "An interface demonstration: there is no Depot Nine game."
-credit = "Type: IBM Plex Sans and Barlow Condensed (SIL Open Font License)."
-alt = "Depot Nine's logbook: six expedition days as picture cards, Depot Seven chosen"
-src = "docs/guide/showcase.md#depot-nine"
-make = { picture = "frontend-shots/02-screens-sheet-b.png@1280x720+0+720", stills = [
-  ["frontend-shots/02-screens-sheet.png@1280x720+1280+720", "Depot Nine's sledge manifest: twelve stores in a grid, rations chosen, with its weight and what it is for"],
-  ["frontend-shots/02-screens-sheet.png@1280x720+1280+0", "Depot Nine's HUD on the march: the heading, the compass, a map, body warmth, daylight left and the air temperature"],
-  ["frontend-shots/02-screens-sheet.png@1280x720+0+720", "Depot Nine paused on the ice: Resume, Sledge manifest and Return to the title, and the route laid so far"],
-  ["frontend-shots/02-screens-sheet.png@1280x720+0+0", "Depot Nine's settings: gameplay, video, audio and controls tabs, with a slider for the view's sway"],
-] }
 
 [[item]]
 id = "box-look"

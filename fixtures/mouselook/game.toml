@@ -1,0 +1,54 @@
+# Two walkers in a yard with walls, each seen from over the shoulder and turned by their own
+# mouse. Played over the net an input waits three steps (`delay`), and still the picture turns
+# with the hand: the `MouseLook` on each camera says how the script turns it (docs/multiplayer.md).
+# V looks back at the walker, and then the camera does not turn by the mouse.
+# Try it twice at one machine: `frost dev game.toml --host`, and `--join` with what it prints.
+
+id = "com.example.mouselook"
+space = "3d"
+scene = "scene.toml"
+scripts = ["walk.luau"]
+replay = { steps = 120, checksum = "f91ad01d2ba278f5", engine = "0.5.4 r757" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 9188],
+]
+shots = [
+    { name = "passing", step = 63 },
+]
+
+[window]
+size = [640, 360]
+background = 0x9fc4d8
+
+[components]
+Walker = { player = 0, yaw = 0.0, pitch = -12.0 }
+
+[physics]
+
+[net]
+delay = 3
+window = 12
+
+[input]
+actions = ["move_x", "move_z", "look_x", "look_y", "back"]
+players = 2
+recording = [
+    { steps = 40, move_z = -1.0, look_x = 6.0 },
+    { steps = 40, move_x = 1.0, look_x = -9.0, look_y = 4.0 },
+    { steps = 20, back = 1.0, look_x = 5.0 },
+    { steps = 20 },
+    { player = 1, steps = 80, move_z = -1.0, look_y = -3.0 },
+    { player = 1, steps = 40, look_x = 12.0 },
+]
+
+[input.keys]
+move_x = { positive = "D", negative = "A" }
+move_z = { positive = "S", negative = "W" }
+look_x = "MouseDeltaX"
+look_y = "MouseDeltaY"
+back = "V"

@@ -29,7 +29,8 @@ impl Calls {
             }
             let at = real(world, &n[base + 3..base + 5], "Sound.Loop")?;
             let hearing = crate::rules::heard(self.hearing, (None, None))?;
-            let (place, gain) = crate::rules::placed_in(world, self.size.0, hearing, Some(at), None)?;
+            let (place, gain) =
+                crate::rules::placed_in(world, self.ear, self.size.0, hearing, Some(at), None)?;
             pan = Some(place);
             if let Some(v) = &mut volume {
                 *v *= gain;
@@ -50,12 +51,14 @@ impl Calls {
             0 => 0,
             _ => crate::rules::times_of("Sound.Loop", Some(n[5]))?,
         };
+        let player = self.hearer(n[8])?;
         self.hear(SoundRequest::Loop {
             id,
             name: name.to_owned(),
             state: frost_core::LoopState {
                 times,
                 cutoff: cutoff.unwrap_or(0.0),
+                player,
                 ..frost_core::LoopState::new(volume.unwrap_or(1.0), pitch.unwrap_or(1.0), pan.unwrap_or(0.0))
             },
         })?;

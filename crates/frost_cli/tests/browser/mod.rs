@@ -44,9 +44,11 @@ pub(crate) fn chrome() -> PathBuf {
     if let Some(path) = std::env::var_os("FROST_CHROME") {
         return PathBuf::from(path);
     }
-    let mac = Path::new("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
-    if mac.is_file() {
-        return mac.to_owned();
+    let mac = PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    let windows = ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"].iter().filter_map(std::env::var_os);
+    let windows = windows.map(|root| Path::new(&root).join("Google/Chrome/Application/chrome.exe"));
+    if let Some(installed) = std::iter::once(mac).chain(windows).find(|file| file.is_file()) {
+        return installed;
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
     let names = ["google-chrome", "chromium", "chromium-browser", "chrome"];
@@ -308,9 +310,9 @@ pub(crate) fn rgb(png: &[u8]) -> (u32, u32, Vec<u8>) {
     (info.width, info.height, rgb)
 }
 
-/// The files `frost export web` into `out` wrote beside the pack for the page to fetch
-/// while the game plays, named from `game/`: those the pack's `later.toml` names
-/// (docs/design/web-loading.md). The page's loader does not count them.
+/// The game's files the page of `frost export web` into `out` fetches while the game plays:
+/// those the pack's `later.toml` names (docs/design/web-loading.md), in `later.1.pack` on,
+/// which the page's loader does not count.
 pub(crate) fn later_files(out: &Path) -> Vec<String> {
     let pack = frost_remote::Pack::open(&out.join("game/game.pack")).unwrap();
     let later =
@@ -320,9 +322,10 @@ pub(crate) fn later_files(out: &Path) -> Vec<String> {
 }
 
 /// Whether `frost export web` into `out` wrote the game's file `name` (from `game/`):
-/// sealed in `game/game.pack`, or beside it as one of its [`later_files`].
+/// sealed in `game/game.pack`, or in a pack of its [`later_files`].
 pub(crate) fn exported(out: &Path, name: &str) -> bool {
-    let pack = frost_remote::Pack::open(&out.join("game/game.pack")).unwrap();
-    pack.read(name).is_ok()
-        || (later_files(out).iter().any(|later| later == name) && out.join("game").join(name).is_file())
+    let packs = (1..).map(|at| out.join(format!("game/later.{at}.pack"))).take_while(|pack| pack.is_file());
+    packs
+        .chain([out.join("game/game.pack")])
+        .any(|pack| frost_remote::Pack::open(&pack).unwrap().read(name).is_ok())
 }

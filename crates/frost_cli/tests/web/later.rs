@@ -1,7 +1,8 @@
 //! A page that starts on its first scene's files and fetches the rest while the game plays
 //! (docs/design/web-loading.md), in a browser: names that must be escaped in an address,
 //! a held step that waits for every file and fails aloud when one does not come, and a
-//! sound that is not the file exported, which never reaches the page's audio.
+//! sound that is not the file exported, which never reaches the page's audio; and a model's
+//! JPEG read by the browser, by one that gives other colours, and by the engine alone.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -97,7 +98,7 @@ fn a_held_step_with_a_file_that_did_not_arrive_says_so_and_holds_no_picture() {
         return;
     }
     let (folder, out) = exported("web_later_missing");
-    fs::remove_file(out.join("game/art/far #3.png")).unwrap();
+    fs::remove_file(out.join("game/later.1.pack")).unwrap();
     let (report, said) = held(&out, &folder, Duration::from_secs(20));
     assert!(report.is_none(), "a held picture without one of the game's files was reported");
     assert!(
@@ -114,7 +115,15 @@ fn a_sound_that_is_not_the_file_exported_is_refused_and_never_played() {
         return;
     }
     let (folder, out) = exported("web_later_substituted");
-    fs::write(out.join("game/sounds/big.wav"), wav(&noise(80_000, 13))).unwrap();
+    // The pack of later files with another sound in it, and not gzipped, as a host that
+    // unpacked it sends it.
+    let pack = out.join("game/later.1.pack");
+    let sealed = frost_remote::Pack::open(&pack).unwrap();
+    let mut files: Vec<_> =
+        sealed.list().map(|(name, _)| (name.to_owned(), sealed.read(name).unwrap())).collect();
+    assert_eq!(files[1].0, "sounds/big.wav");
+    files[1].1 = wav(&noise(80_000, 13));
+    fs::write(&pack, frost_assets::pack::write_plain(&files)).unwrap();
     let (report, said) = held(&out, &folder, Duration::from_secs(20));
     assert!(report.is_none(), "a game with a substituted sound started");
     assert!(said.iter().any(|line| line.contains("SHA-256")), "{}", said.join("\n"));
@@ -157,7 +166,8 @@ fn a_picture_in_blocks_is_fetched_later_as_its_ktx2_file_and_drawn_once_here() {
         frost().args(["export", "web"]).arg(game.join("game.toml")).arg("--out").arg(&out).output().unwrap();
     assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
     assert_eq!(later_files(&out), ["art/far.png"]);
-    let shipped = fs::read(out.join("game/art/far.png")).unwrap();
+    let shipped = frost_remote::Pack::open(&out.join("game/later.1.pack")).unwrap();
+    let shipped = shipped.read("art/far.png").unwrap();
     assert!(frost_assets::ktx2::is(&shipped), "shipped as its KTX2 file");
 
     let (report, said) = held(&out, &folder, Duration::from_secs(60));
@@ -171,4 +181,55 @@ fn a_picture_in_blocks_is_fetched_later_as_its_ktx2_file_and_drawn_once_here() {
     let (width, height, rgba) = frost_assets::image::decode(&report.png).unwrap();
     let middle = ((height / 2 * width + width / 2) * 4) as usize;
     assert!(rgba[middle + 2] >= 190, "the frame's middle is {:?}", &rgba[middle..middle + 4]);
+}
+
+/// `fixtures/viewmodel`'s pistol has three JPEGs, a normal map among them, fetched while the
+/// game plays. A browser that reads them as they are gives the engine's own picture to within
+/// a few levels, the smaller ones made on the card. One with no such reader, and one that
+/// turns colours by the file's profile, are found out: the engine reads them, to the byte.
+#[test]
+fn a_models_jpegs_are_read_by_the_browser_only_where_it_gives_their_colours_as_they_are() {
+    let test = "a_models_jpegs_are_read_by_the_browser_only_where_it_gives_their_colours_as_they_are";
+    if !web_allowed(test) {
+        return;
+    }
+    let folder = scratch("web_later_read");
+    let out = folder.join("site");
+    let game = fixture("viewmodel").join("game.toml");
+    let export = frost().args(["export", "web"]).arg(&game).arg("--out").arg(&out).output().unwrap();
+    assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
+    let page = fs::read_to_string(out.join("index.html")).unwrap();
+    let (port, reports) = serve(out.clone());
+    let seen = |name: &str, reader: &str| {
+        let head = format!("<meta charset=\"utf-8\">\n<script>const reads = window.createImageBitmap; window.count = 0; window.createImageBitmap = {reader};</script>");
+        fs::write(out.join("index.html"), page.replacen("<meta charset=\"utf-8\">", &head, 1)).unwrap();
+        let mut page =
+            super::driven::Driven::open(port, "gpu", "640x360", folder.join(format!("chrome-{name}")));
+        let said = page.run(
+            r#"
+            await frost.fetched;
+            frost.seek(40);
+            for (let n = 0; n < 90; n++) await frost.frames(1, 0);
+            Module.ccall("player_frame", null, [], []);
+            Module.canvas.toBlob((picture) => fetch("/report", { method: "POST", body: picture,
+                headers: { "X-Frost-Backend": frost.backend } }), "image/png");
+            return { count, left: Object.keys(frost.pictures).length, failed: frost.later.failed };
+            "#,
+        );
+        let report = reports.recv_timeout(Duration::from_secs(60)).expect("the page never sent its picture");
+        fs::write(folder.join(format!("{name}.png")), &report.png).unwrap();
+        assert_eq!((said["left"].as_u64(), said["failed"].as_u64()), (Some(0), Some(0)), "{name}: {said}");
+        (said["count"].as_u64().unwrap(), rgb(&report.png).2)
+    };
+    let (count, browsers) =
+        seen("browser", "function () { count++; return reads.apply(window, arguments); }");
+    assert_eq!(count, 4, "the page's small JPEG and the pistol's three");
+    let (_, engines) = seen("none", "undefined");
+    let (count, turned) = seen("turned", "function (from) { count++; return reads.call(window, from); }");
+    assert_eq!(count, 1, "the small JPEG alone was asked of a browser that turns colours");
+    assert!(turned == engines, "the engine reads every picture where the browser is not trusted");
+    let off = browsers.iter().zip(&engines).map(|(a, b)| a.abs_diff(*b));
+    let (most, over) = (off.clone().max().unwrap(), off.filter(|off| *off > 2).count());
+    println!("read by the browser: {over} of {} values more than 2 off, by at most {most}", engines.len());
+    assert!(most <= 16 && over * 2000 < engines.len(), "{over} values more than 2 off, by at most {most}");
 }

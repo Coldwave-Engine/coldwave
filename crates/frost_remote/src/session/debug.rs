@@ -156,7 +156,15 @@ impl Session {
         self.frames.drop_all();
         // What a tool set of the project's tuning stays set in the game loaded again.
         let tuned = self.game.tuning.set_values();
-        let carried = Carried { start, scene, tuned: &tuned, safe: self.safe_override, deferred: false };
+        let carried = Carried {
+            start,
+            scene,
+            shown: self.shown,
+            tuned: &tuned,
+            safe: self.safe_override,
+            before: self.source.unchanging().then_some(&self.game),
+            ..Carried::default()
+        };
         #[cfg(feature = "debug")]
         if self.debug.attached {
             let mut game =

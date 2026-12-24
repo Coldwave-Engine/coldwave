@@ -19,6 +19,8 @@
 //! Every byte is covered: the magic is compared, the seal is the manifest's hash, the
 //! manifest gives each file's hash and length, and the lengths add up to the pack's. So a
 //! pack changed by one byte anywhere, cut short or added to is refused ([`PackError`]).
+//! On the web a pack is gzipped whole, so its texts are stored as they are, and cut into
+//! pieces a host takes (`game.pack`, `game.2.pack`); [`Pack::open`] reads both.
 //! What this is not: copy protection. Anyone who has the player can read what the player
 //! reads, and no key is hidden in it; the seal says whether the pack is the one exported.
 
@@ -140,6 +142,9 @@ impl Pack {
         let called = path.to_string_lossy().replace('\\', "/");
         let unread =
             |error: std::io::Error| PackError::Unread { pack: called.clone(), reason: error.to_string() };
+        if let Some(bytes) = for_a_page(path).map_err(unread)? {
+            return Pack::from_bytes(&called, bytes);
+        }
         let mut file = std::fs::File::open(path).map_err(unread)?;
         let total = file.metadata().map_err(unread)?.len();
         let mut head = vec![0; HEAD.min(total as usize)];
@@ -203,6 +208,39 @@ impl Pack {
             }
         }
     }
+}
+
+/// The name of a pack's piece `at`, counted from 1: `game.pack`, `game.2.pack`,
+/// `game.3.pack`: one ending for every file, for a host that takes only those it knows.
+pub fn piece(name: &str, at: usize) -> String {
+    match at {
+        1 => name.to_owned(),
+        _ => format!("{}.{at}.pack", name.strip_suffix(".pack").unwrap_or(name)),
+    }
+}
+
+/// The bytes of a pack as an export for a page wrote it at `path`, gzipped or in pieces, and
+/// None for any other pack.
+fn for_a_page(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let more = |at: usize| PathBuf::from(piece(&path.to_string_lossy(), at));
+    let mut start = Vec::new();
+    std::fs::File::open(path)?.take(2).read_to_end(&mut start)?;
+    let gzipped = start == [0x1f, 0x8b];
+    if !gzipped && !more(2).is_file() {
+        return Ok(None);
+    }
+    let mut bytes = std::fs::read(path)?;
+    for piece in (2..).map(more).take_while(|piece| piece.is_file()) {
+        bytes.extend(std::fs::read(piece)?);
+    }
+    if !gzipped {
+        return Ok(Some(bytes));
+    }
+    // Ten bytes of gzip's own first and eight last; the seal covers what is between.
+    let packed = bytes.get(10..bytes.len().saturating_sub(8)).unwrap_or_default();
+    let unpacked = miniz_oxide::inflate::decompress_to_vec(packed);
+    unpacked.map(Some).map_err(|_| std::io::Error::other("it is cut short or changed"))
 }
 
 /// Whether a file's stored bytes are what its manifest says.
@@ -312,11 +350,23 @@ pub fn deflated(bytes: &[u8]) -> usize {
 /// The same files give the same bytes on every machine.
 #[cfg(feature = "cook")]
 pub fn write(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    sealed(files, true)
+}
+
+/// [`write()`] with every file as it is, for a pack that is compressed whole.
+#[cfg(feature = "cook")]
+pub fn write_plain(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    sealed(files, false)
+}
+
+#[cfg(feature = "cook")]
+fn sealed(files: &[(String, Vec<u8>)], deflate: bool) -> Vec<u8> {
     let mut listed = (files.len() as u32).to_le_bytes().to_vec();
     let mut body = Vec::new();
     for (name, bytes) in files {
         let deflated = std::str::from_utf8(bytes)
             .ok()
+            .filter(|_| deflate)
             .map(|_| miniz_oxide::deflate::compress_to_vec(bytes, 9))
             .filter(|packed| packed.len() < bytes.len());
         let (stored, kind) = match &deflated {

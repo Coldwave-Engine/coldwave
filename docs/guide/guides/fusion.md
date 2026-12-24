@@ -56,6 +56,11 @@ line, as .NET would.
 > Fusion compiled. A game that needs those keeps that part in .NET or in a Luau script
 > beside the C#.
 
+Of C# itself, Fusion does not compile yet: LINQ, records and `with`, primary constructors,
+property patterns, `??=`, collection expressions, `Queue`, `yield` outside a coroutine, `+=` on
+a delegate, and catching .NET's own exceptions. [The compiler's page](../fusion.md) has the
+whole list beside what compiles, and a file that uses much of it.
+
 Luau scripts run first; C# scripts run after them, in the project's order, on every host.
 
 ## The example
@@ -287,9 +292,9 @@ Fusion writes `Parallel.For` as the counted loop it is, the lambda's body in pla
 module runs it on one thread with the same bits; Fusion's machine code taking such a loop
 onto threads is a later step. `Parallel.ForEach` keeps a class on .NET for now (`CW100`).
 
-`Task`, `async`, `await`, `Thread`, `ThreadPool`, .NET's own `Parallel` and PLINQ are refused
-in every script (`CW111`): within a step, `Parallel.For` does what they would, the same on
-every machine; across steps, a coroutine waits on the game's clock.
+`Task`, `Thread`, `ThreadPool`, .NET's own `Parallel` and PLINQ are refused in every script
+(`CW111`): within a step, `Parallel.For` does what they would, the same on every machine;
+across steps, a coroutine or [a job](csharp.md#jobs-async-and-await) waits on the game's clock.
 
 Measured (`tests/csharp/parallel.rs`, `parallel_speed`, run by hand, release build, Apple M4
 Max at load 59 to 65): 100,000 rows of 400 square roots each under .NET, 740 ms a step on one

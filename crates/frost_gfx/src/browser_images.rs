@@ -189,6 +189,11 @@ impl Mesh {
         Self { levels, held, paint: group, own, raster, blends: paint.blend, packed: Vec::new(), hull: None }
     }
 
+    /// Its paint's bind group as the C side knows it: without a flat mirror's bit.
+    pub(super) fn painted_with(&self) -> u32 {
+        self.paint & !(1 << 31)
+    }
+
     /// Whether its smoothed normals are on the device, for an outline: [`Gfx::hull`].
     pub fn has_hull(&self) -> bool {
         self.hull.is_some()

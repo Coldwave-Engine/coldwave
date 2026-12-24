@@ -14,7 +14,7 @@
 //! picture's sheet, how many times the picture is laid along it, and its reach in
 //! sixteenths of a unit.
 
-use frost_core::{math, quat, Place, World, DECAL};
+use frost_core::{math, quat, Eyes, Place, DECAL};
 use frost_gfx::{Color, MeshDraw};
 
 use super::{face_shift, face_size, is_effects, text_at, Shown};
@@ -67,12 +67,13 @@ pub(crate) fn square(
 /// The decals of `world` as draws, each handed to `push` with its thing's slot, in the
 /// order of the slots: seen from `seen`.
 pub(crate) fn draws(
-    world: &World,
+    eyes: &Eyes,
     shown: &Shown,
     mesh_of: &dyn Fn(&str) -> Option<(u32, u32)>,
     seen: &Place,
     mut push: impl FnMut(u32, MeshDraw),
 ) {
+    let world = eyes.world();
     let Some(part) = world.component(DECAL).filter(|part| world.len(*part) > 0) else { return };
     let float = |field: &str| world.column_f32(part, field).unwrap_or_default();
     let [ws, hs, reaches, alphas, adds, glows, softs, us] =
@@ -81,16 +82,16 @@ pub(crate) fn draws(
     let repeats = world.column_i32(part, "repeat").unwrap_or_default();
     let words = |field: &str| world.column_str(part, field).unwrap_or(&[]);
     let (images, frames) = (words("image"), words("frame"));
-    // The lens's near plane: the lowest camera's.
-    let cameras = world.component("Camera");
-    let lowest = cameras.and_then(|camera| {
-        let rows = world.entities(camera).enumerate().min_by_key(|(_, entity)| entity.index());
-        world.column_f32(camera, "near")?.get(rows?.0)
-    });
-    let near = f64::from(lowest.unwrap_or(0.1)).max(1e-3);
+    // The lens's near plane.
+    let near = world
+        .component("Camera")
+        .zip(eyes.camera())
+        .and_then(|(camera, eye)| world.column_f32(camera, "near")?.get(world.row(eye, camera)?));
+    let near = f64::from(near.unwrap_or(0.1)).max(1e-3);
     let Some((plain, _)) = mesh_of("speck") else { return };
     let mut order: Vec<_> =
         world.entities(part).enumerate().map(|(row, thing)| (thing.index(), row, thing)).collect();
+    order.retain(|(.., thing)| eyes.see(*thing));
     order.sort_unstable_by_key(|(slot, ..)| *slot);
     for (slot, row, thing) in order {
         let (w, h, alpha) = (ws.at(row), hs.at(row), alphas.at(row).clamp(0.0, 1.0));
@@ -144,6 +145,7 @@ pub(crate) fn draws(
             outline: MeshDraw::NO_OUTLINE,
             uv: [4.0 * (cell[0].round() + 64.0 * repeat), 4.0 * (cell[1].round() + 64.0 * reach)],
             solid: false,
+            impostors: false,
         };
         push(slot, draw);
     }

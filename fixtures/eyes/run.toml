@@ -1,0 +1,18 @@
+# Player 0 walks up, turns to player 1 and hits twice; player 1 turns away and fires past them,
+# then turns most of the way back and misses again.
+recording = [
+    { steps = 20 },
+    { steps = 45, walk = 1 },
+    { steps = 5, turn = 1 },
+    { steps = 2, fire = 1 },
+    { steps = 18 },
+    { steps = 2, fire = 1 },
+    { steps = 28 },
+    { player = 1, steps = 30 },
+    { player = 1, steps = 20, turn = -1 },
+    { player = 1, steps = 2, fire = 1 },
+    { player = 1, steps = 18, turn = 1 },
+    { player = 1, steps = 2 },
+    { player = 1, steps = 2, fire = 1 },
+    { player = 1, steps = 46, walk = -1 },
+]

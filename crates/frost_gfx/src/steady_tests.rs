@@ -71,14 +71,11 @@ fn a_steadied_graph_compiles_with_taa_after_the_meshes_whatever_it_drew_into() {
     let plain = Graph::implicit_3d().steadied(1.0);
     assert_eq!(names(&plain), ["taa_seen", "meshes", "taa", "taa_shown", "layers"]);
     plain.compile().unwrap();
-    // Its distance drawn into the meshes' own depth, which they then test; with four
-    // samples, into one of its own.
-    assert_eq!(plain.passes[0].depth, plain.passes[1].depth);
+    // Its distance fills the meshes' own depth, but with four samples (`occlusion.rs`).
+    assert!(plain.compile().unwrap().fills());
     let mut sampled = Graph::implicit_3d();
     sampled.raster.samples = 4;
-    let sampled = sampled.steadied(1.0);
-    assert_eq!(sampled.passes[0].depth.as_deref(), Some("taa_depth"));
-    sampled.compile().unwrap();
+    assert!(!sampled.steadied(1.0).compile().unwrap().fills());
     // With ambient occlusion its distance is read, and none drawn again.
     let occluded = Graph::implicit_sky().occluded(1.0, 1.0).steadied(1.0);
     assert!(!names(&occluded).contains(&"taa_seen".to_owned()), "{:?}", names(&occluded));

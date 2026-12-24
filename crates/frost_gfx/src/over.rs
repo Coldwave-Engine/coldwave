@@ -22,6 +22,8 @@ pub(crate) struct Over {
     /// How many pipelines there were to make twins of when they were last made; None
     /// until a frame first draws a see-through thing.
     seen: Option<usize>,
+    /// Whether they draw a thing in pieces too (`Mode::pieces`).
+    pieces: bool,
 }
 
 impl Over {
@@ -29,10 +31,11 @@ impl Over {
     /// each one's physical-sky twin) that has none yet, once they are `wanted` (the warm
     /// list, or a frame that draws a see-through thing). One drawn by coverage has none (it
     /// is not blended), and one the device refuses is drawn by the plain one, writing depth.
+    /// `fur` in the game makes them all anew, once: a thing round a coat is drawn in pieces.
     pub(crate) fn ready<D: crate::run::Device + ?Sized>(
         &mut self,
         device: &mut D,
-        wanted: bool,
+        (wanted, fur): (bool, bool),
         (skinned, physical): (&crate::skin::Skinned, &crate::physical::Physical),
         materials: &[crate::graph::MaterialSpec],
         effects: &[crate::graph::EffectSpec],
@@ -40,12 +43,17 @@ impl Over {
         if self.seen.is_none() && !wanted {
             return;
         }
+        if fur && !self.pieces {
+            (self.pieces, self.seen) = (true, None);
+            self.twins.clear();
+        }
         let known = skinned.made_count() + physical.count();
         if self.seen.replace(known) == Some(known) {
             return;
         }
         for (plain, kind, mode) in skinned.lit() {
-            if mode.coverage {
+            // Nor has a far place, which is cut out, not seen through.
+            if mode.coverage || mode.impostors {
                 continue;
             }
             let lit = (physical.of(plain), Mode { physical: true, ..mode });
@@ -53,7 +61,7 @@ impl Over {
                 if self.twins.iter().any(|(known, _)| *known == from) {
                     continue;
                 }
-                let over = Mode { over: true, ..mode };
+                let over = self.mode(mode);
                 let mut made = |mode| device.pipeline(kind, materials, effects, mode).ok();
                 let both = made(over).unwrap_or(from);
                 // One that draws one side already is drawn once.
@@ -65,11 +73,14 @@ impl Over {
         }
     }
 
-    /// How many twins were made: it grows, so the many-lights twins (`many.rs`) know to
-    /// look again.
-    #[cfg(feature = "3d")]
-    pub(crate) fn count(&self) -> usize {
-        self.twins.len()
+    /// How the twin of a pipeline of `mode` is made.
+    fn mode(&self, mode: Mode) -> Mode {
+        Mode {
+            over: true,
+            #[cfg(feature = "fur")]
+            pieces: self.pieces,
+            ..mode
+        }
     }
 
     /// The twins of `plain`: the one that draws both its sides, the one that draws its far

@@ -48,14 +48,15 @@ impl Calls {
             return Ok(Answer::Text(self.display.tier_in(&self.tiers).unwrap_or("").to_owned()));
         }
         // Input.Capture asks, a change to the world when the step returns; Input.Captured
-        // reads what the device held, recorded input.
-        if op == 65 || op == 66 {
+        // reads what the device held, recorded input, and Input.Person whether one plays.
+        if op == 65 || op == 66 || op == 95 {
             let player = self.player(numbers[0])?;
             match op {
                 65 => self.change(Change::Capture(player, numbers[1] != 0.0), line),
                 _ => {
-                    let frame = self.frame.as_ref().ok_or("Input.Captured needs a running step")?;
-                    numbers[0] = f64::from(u8::from(frame.captured(player)));
+                    let frame = self.frame.as_ref().ok_or("this call needs a running step")?;
+                    let said = if op == 66 { frame.captured(player) } else { frame.person(player) };
+                    numbers[0] = f64::from(u8::from(said));
                 }
             }
             return Ok(Answer::Numbers);

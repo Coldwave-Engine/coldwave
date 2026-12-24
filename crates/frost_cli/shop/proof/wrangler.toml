@@ -1,0 +1,12 @@
+name = "shop-proof"
+main = "proof.js"
+compatibility_date = "2026-01-01"
+assets = { directory = "public", run_worker_first = ["/shop/api/*"] }
+[[rules]]
+type = "Text"
+globs = ["**/shop.toml"]
+fallthrough = true
+[[d1_databases]]
+binding = "DB"
+database_name = "shop"
+database_id = "local"

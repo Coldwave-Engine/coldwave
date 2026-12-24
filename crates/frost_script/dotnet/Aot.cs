@@ -51,12 +51,13 @@ public static unsafe partial class Exports
 {
     [ThreadStatic] static string? failure;
 
+    /// Writes as much of `text` as there is room for, and answers how long all of it is.
     static int Put(string text, byte* to, int room)
     {
         byte[] bytes = Encoding.UTF8.GetBytes(text);
         int count = Math.Min(bytes.Length, room);
         bytes.AsSpan(0, count).CopyTo(new Span<byte>(to, count));
-        return count;
+        return bytes.Length;
     }
 
     static int Threw(Exception e)

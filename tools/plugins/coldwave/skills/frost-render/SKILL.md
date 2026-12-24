@@ -56,8 +56,8 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 - **Outlines.** `Outline = { color = 0x000000, width = 2 }` beside `Mesh`, or on a thing it
   is under (the nearest wins), draws a line round it in `color`, `width` units of the
   frame wide (`[window] size`: a pixel at the frame's own size) however near, so the same
-  share of a picture of any size, on any screen and at any `[render] scale`, with nothing
-  for a script to learn or correct: its back faces drawn again, pushed out along normals the cook
+  share of a picture of any size, on any screen and at any `[render] scale`: its back
+  faces drawn again, pushed out along normals the cook
   smooths (a script's mesh too), so hard edges keep the line whole and even, and a part
   before another is lined there too. The line runs along where a thing meets the floor;
   what stands before it hides it. Poses, instances and a material's `vertex` move it; haze
@@ -66,6 +66,20 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   `Outline` also draws how far ahead every surface is (shared with `ao`): eight outlined
   things and a walker take 0.66 ms of the card's time a frame against 0.44 with no line
   (960 by 540, M4 Max, release build), 0.1 of it that pass. A game with none pays nothing.
+
+- **The lens.** `Camera = { focus = 3, blur = 0.01 }` in 3D keeps what is `focus` metres ahead
+  sharp and spreads what is nearer or farther into discs. `blur` is how wide the disc of
+  something very far is, as a share of the picture's height, so a picture of any size looks
+  the same: 0.01 behind a face, 0.03 for a toy town, held to 0.06. What is half as far as the
+  focus is as blurred as the very far, what is nearer more.
+  `focus_on = "hero"` focuses on the thing of that name, where it is drawn, and `focus` is not
+  read: `set(camera, "Camera", "focus_on", "door")` changes the subject in one frame, writing
+  `focus` over many steps pulls it. With `blur = 0` (the default), or nothing in focus
+  (`W0468`), all is sharp. Hair and whiskers in focus keep their edge. See-through things and
+  specks are as blurred as what is behind them. It runs before `taa` and a game's own passes;
+  the editor's eye and a film's own cameras have none. 0.4 ms of the card's time at 1920x1080
+  (M4 Max), and the distances (shared with `ao`, `taa` and `Outline`). A game whose scenes and
+  scripts give no `blur` pays nothing.
 
 - **Materials.** `Mesh = { ..., material = "road" }` draws with a material that
   `[render.materials]` declares: `road = { vertex = "road.wgsl", fragment = "sea.wgsl" }`,
@@ -77,7 +91,8 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   `more()`); a Mesh's own `p0..p3` are `thing` (a `vec4<f32>`). `clock()` is the step's
   seconds, so a replay draws the same. A click finds a thing where it is, not where a
   material draws it. At most 8. `E0437`: an undeclared material, or two things giving
-  one its numbers.
+  one its numbers. `W0470`: one asks for what WebGL2 has not (`countOneBits`, `textureGather`, `ldexp`); what a
+  browser refuses is drawn plain, or left out if an effect, and named on the page's console.
 
 - **Materials that light themselves.** `toon = { light = "toon.wgsl" }` gives `fn light(n:
   vec3<f32>, seen: vec3<f32>, towards: vec3<f32>, radiance: vec3<f32>, reach: f32, base:
@@ -98,14 +113,25 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   it is, below 0 too: a shadow may take away what `fragment` lit. `frame.at` names such a pixel's light function as unread and gives
   no colour it did not work out.
 
+- Two surfaces at one depth (a pillar standing exactly on a floor, along its foot) are a tie
+  that each graphics backend may break its own way: WebGL2 takes depth through GL's -1 to 1
+  and rounds it differently, so a picture can differ there by a pixel. Sink a thing a little
+  into what it stands on (a hundredth of a unit) to have one picture everywhere.
+
+- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in
+  WebGL2 from the native and WebGPU pictures, which are the same: the browser's GL
+  averages the four samples itself and rounds its own way. Nothing else differs.
+
+- On Apple's cards a masked part (`alphaMode` `MASK`) may differ in a few pixels from one
+  drawing to the next; with `msaa = 4` it does not.
+
 - **Masked leaves.** A masked material's picture is averaged into its smaller levels, so
   what is cut out thins with distance, and a picture beside a `.gltf` has one level alone:
   far leaves sparkle and go sparse. A glTF material with `"alphaMode": "MASK"` and
   `"extras": {"coverage": true}` has its base colour picture's levels made to keep the
   share of the picture its `alphaCutoff` lets through (each level's alpha scaled, whole
   numbers, the same on every machine; inside the model or beside it), so a far crown is
-  as full as a near one. Asked for model by model; without it a model is cooked to the
-  bytes it always was. For a crown lit as one shape and not card by card, a material
+  as full as a near one. For a crown lit as one shape and not card by card, a material
   bends `lit_normal` toward the way out of its middle and lets the sun through.
 
 [Read example 1](examples.md#example-1).

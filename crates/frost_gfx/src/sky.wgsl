@@ -5,6 +5,10 @@
 // around the way to it. Everything is worked out by the engine on the CPU (a `Sky`'s time
 // in the renderer's `sky.rs`) and handed here as sRGB from 0 to 1, mixed as it is: only
 // sums, products and one square root, the same arithmetic on every backend.
+//
+// A pass of meshes that draws it itself (`run/sky.rs`) tests it against depth, reversed: its
+// first three corners are as far as depth goes, so it shows where nothing was drawn; the
+// next three are the nearest there is, so it shows everywhere.
 
 struct Seen {
     @builtin(position) position: vec4<f32>,
@@ -14,9 +18,10 @@ struct Seen {
 @vertex
 fn sky_vertex(@builtin(vertex_index) index: u32) -> Seen {
     // (-1, -1), (3, -1), (-1, 3): one triangle over the whole target.
-    let x = f32(i32(index & 1u) * 4 - 1);
-    let y = f32(i32(index >> 1u) * 4 - 1);
-    return Seen(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>(x, y));
+    let corner = index % 3u;
+    let x = f32(i32(corner & 1u) * 4 - 1);
+    let y = f32(i32(corner >> 1u) * 4 - 1);
+    return Seen(vec4<f32>(x, y, f32(index / 3u), 1.0), vec2<f32>(x, y));
 }
 
 @fragment

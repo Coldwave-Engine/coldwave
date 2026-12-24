@@ -16,15 +16,18 @@ fn through_relay(condition: Condition) -> Late {
     // As the game's server would mint them: for Duel (`duel@0`, its folder's name), to make
     // a room and to join the one made.
     let token_key = running.settings.key.token_key();
-    let mint =
-        |room| Token { expires: u64::MAX, room, game: "duel@0".into(), user: String::new() }.mint(&token_key);
+    let mint = |room| {
+        Token { expires: u64::MAX, room, game: "duel@0".into(), user: String::new(), owned: vec![] }
+            .mint(&token_key)
+    };
     let late = played_met(condition, &mut |sides| {
         let made = mint(None);
-        let (seat, code) = sides[0].net_relay(&relay, &key, &made, None, Duration::from_secs(5)).unwrap();
+        let (seat, code) =
+            sides[0].net_room(Some((&relay, &key, &made)), None, Duration::from_secs(5)).unwrap();
         assert_eq!(seat, 0);
         let joins = mint(Some(code.as_bytes().try_into().unwrap()));
         let (seat, _) =
-            sides[1].net_relay(&relay, &key, &joins, Some(&code), Duration::from_secs(5)).unwrap();
+            sides[1].net_room(Some((&relay, &key, &joins)), Some(&code), Duration::from_secs(5)).unwrap();
         assert_eq!(seat, 1);
     });
     let counts = running.stop().counts;
@@ -49,9 +52,9 @@ fn two_sessions_through_a_relay_hold_one_checksum_over_links_that_lose() {
     }
 }
 
-/// What one seat of a room played: the player it dropped and from which step, the steps
-/// confirmed, and the checksum of every confirmed step.
-type Played = (Vec<(u8, u64)>, u64, Vec<u64>);
+/// What one seat of a room played: the steps confirmed, the checksum of every confirmed
+/// step, and the player it last saw leave.
+type Played = (u64, Vec<u64>, Option<u8>);
 
 /// Duel for `seats` players through an open relay, each seat a session on a thread of its
 /// own playing its recording; the last seat goes silent after `quiet_at` steps, as a
@@ -106,7 +109,7 @@ fn one_goes_quiet(seats: u8, quiet_at: u64, steps: u64) -> Vec<Played> {
                         _ => std::thread::sleep(Duration::from_millis(5)),
                     }
                 };
-                let (me, room) = session.net_relay(&relay, &key, "", made.as_deref(), wait).unwrap();
+                let (me, room) = session.net_room(Some((&relay, &key, "")), made.as_deref(), wait).unwrap();
                 assert_eq!(me, seat);
                 *code.lock().unwrap() = (Some(room), seat + 1);
                 let mut net = session.net.take().unwrap();
@@ -123,11 +126,12 @@ fn one_goes_quiet(seats: u8, quiet_at: u64, steps: u64) -> Vec<Played> {
                     return None;
                 }
                 ran.unwrap();
-                let dropped = net.peers.iter().filter_map(|peer| Some((peer.number, peer.left?))).collect();
+                assert_eq!(session.shown_player().0, seat, "it shows its own seat's player");
+                let left = net.at.as_ref().and_then(|at| at.left).map(|(player, _)| player);
                 let confirmed = net.rollback.as_ref().map_or(0, crate::net::Rollback::confirmed);
                 session.net = Some(net);
                 let sums = session.net_report().unwrap().sums;
-                Some((dropped, confirmed, sums))
+                Some((confirmed, sums, left))
             })
         })
         .collect::<Vec<_>>()
@@ -139,23 +143,19 @@ fn one_goes_quiet(seats: u8, quiet_at: u64, steps: u64) -> Vec<Played> {
     played
 }
 
-/// In a room of three and of four, a seat that goes silent is dropped by the mesh's own
-/// rule (the lowest seat still heard decides, after the run's wait) from one step on every
-/// other seat, and they play on to one checksum at every step.
+/// In a room of three and of four, a seat that goes silent is ruled to hold what it held
+/// last, and two seconds later to be no person's: the others play on to one checksum at
+/// every step, and none is dropped.
 #[test]
-fn a_silent_seat_is_dropped_from_one_step_and_the_others_play_on() {
+fn the_others_play_on_when_a_seat_goes_silent() {
     let _links = OPENING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     for seats in [3, 4] {
         let played = one_goes_quiet(seats, 120, 400);
         assert_eq!(played.len(), usize::from(seats) - 1);
-        let (dropped, _, sums) = &played[0];
-        assert_eq!(dropped.len(), 1, "{seats} seats: one dropped");
-        assert_eq!(dropped[0].0, seats - 1, "{seats} seats: the silent one");
-        assert!(dropped[0].1 > 100 && dropped[0].1 < 400, "{seats} seats: {dropped:?}");
-        for (others, confirmed, theirs) in &played {
-            assert_eq!(others, dropped, "{seats} seats: the same player from the same step");
-            assert_eq!(*confirmed, 400, "{seats} seats");
-            assert_eq!(theirs, sums, "{seats} seats: one checksum at every confirmed step");
+        for (confirmed, sums, left) in &played {
+            assert_eq!((*confirmed, sums.len()), (400, 400), "{seats} seats");
+            assert_eq!(sums, &played[0].1, "{seats} seats: one checksum at every confirmed step");
+            assert!(left.is_some(), "{seats} seats: the silent one is no person now");
         }
     }
 }

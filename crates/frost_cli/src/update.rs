@@ -357,6 +357,7 @@ fn undone(place: &Place) -> Result<String, String> {
     Ok(said)
 }
 
-#[cfg(test)]
+// Not on Windows: there is no download for it yet, so nothing there to update from.
+#[cfg(all(test, unix))]
 #[path = "update_tests.rs"]
 mod tests;

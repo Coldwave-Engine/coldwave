@@ -4,10 +4,11 @@
 # Optional: the page a web export shows while the player downloads. The page opened with
 # `?mute` plays no sound at all and the game runs the same.
 [web]
-# "default" is the engine's mark over a thin line of real progress and the size of the
-# download; "none" shows nothing of the engine's at all.
+# "default" is the game's own first picture, soft and small (`still.jpg`, drawn by the
+# export), under the title and over a hairline of real progress; "none" shows nothing; a file
+# like "web/loading.html" is the game's own (`frost reference export`).
 loader = "default"
-# The title stands in place of the mark and names the browser tab.
+# The title over the loader; it names the browser tab too.
 title = "Night Signal"
 # The page's colour, as 0xRRGGBB, also around a frame that does not fill the window (left
 # out: the window's background).
@@ -25,6 +26,11 @@ pause = "page"
 # that opens into pause, restart, sound and fullscreen; "bar", the same along the bottom;
 # "none". F, M, P and Esc are the page's only when the game binds none of them.
 controls = "stack"
+# The page's own script, a JavaScript module run once after the engine's: a shop, a high
+# score kept by your site. `frost.say` and `frost.on` talk with the game's scripts
+# (`page.say`, `events("page")`). What it imports by a path (`./web/hud.js`) comes along; a
+# file that is not in the project is refused (E0616). Left out: none.
+script = "page.js"
 ```
 
 ## Example 2
@@ -80,5 +86,26 @@ timings = false
 [ios]
 local_network = "Find a friend's phone on this Wi-Fi to duel."
 icon = "art/AppIcon.icon"
+```
+
+## Example 4
+
+```js
+addEventListener("loading", ({ detail }) => {
+  const { stage, arrived, expected, reason } = detail; // reason: a sentence when "failed"
+});
+```
+
+## Example 5
+
+```html
+<style>
+  .ring { position: absolute; inset: 0; margin: auto; width: 72px; height: 72px; border-radius: 50%;
+          background: conic-gradient(#ffd34d calc(360deg * var(--loaded, 0)), transparent 0);
+          -webkit-mask: radial-gradient(closest-side, transparent 88%, black 90%);
+          mask: radial-gradient(closest-side, transparent 88%, black 90%); }
+</style>
+<i class="still"></i>
+<i class="ring"></i>
 ```
 

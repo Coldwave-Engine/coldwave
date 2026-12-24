@@ -78,7 +78,7 @@ const WHOLES: Kind = List(&Whole);
 const NUMBERS: Kind = List(&Number);
 
 pub(super) const SHOT: &[Key] =
-    &[key!("name", Text), key!("step", Whole), key!("overlay", Words(&["physics"]))];
+    &[key!("name", Text), key!("step", Whole), key!("overlay", Words(&["physics"])), key!("player", Whole)];
 pub(super) const REPLAY: &[Key] = &[key!("steps", Whole), key!("checksum", Text), key!("engine", Text)];
 /// `[playtest]` (`project/playtest.rs`), which only a program with the protocol reads.
 #[cfg(feature = "protocol")]
@@ -160,8 +160,13 @@ pub(super) const STATE: &[Key] =
     &[key!("clip", Text), key!("speed", Number), key!("send", Text), key!("go", List(&Table(GO)))];
 pub(super) const ACTS: &[Key] =
     &[key!("start", Text), key!("any", List(&Table(GO))), key!("states", Map(&Table(STATE)))];
-pub(super) const LODS: &[Key] =
-    &[key!("sizes", NUMBERS), key!("far", Number), key!("band", Number), key!("shadows", Flag)];
+pub(super) const LODS: &[Key] = &[
+    key!("sizes", NUMBERS),
+    key!("far", Number),
+    key!("band", Number),
+    key!("shadows", Flag),
+    key!("impostor", Number),
+];
 pub(super) const FONT: &[Key] = &[
     key!("files", TEXTS),
     key!("size", Whole),
@@ -203,12 +208,13 @@ pub(super) const WINDOW: &[Key] = &[
     key!("splash", Flag),
 ];
 pub(super) const WEB: &[Key] = &[
-    key!("loader", Words(&["default", "none"])),
+    key!("loader", Either(&[Words(&["default", "none"]), Text])),
     key!("title", Text),
     key!("background", Colour),
     key!("accent", Colour),
     key!("pause", Words(&["page", "game"])),
     key!("controls", Words(&["stack", "bar", "none"])),
+    key!("script", Text),
 ];
 pub(super) const PICTURES: &[Key] = &[
     key!("use", Words(&["ktx2", "plain"])),
@@ -238,8 +244,11 @@ pub(super) const NET: &[Key] = &[
     key!("sync_every", Whole),
     key!("start", Text),
     key!("address", Text),
+    key!("relay", Text),
+    key!("relay_key", Text),
     key!("begin_with", Whole),
     key!("wait_ms", Whole),
+    key!("late_ms", Whole),
 ];
 pub(super) const SOUND: &[Key] = &[key!("near", Number), key!("far", Number), key!("limit", Number)];
 /// A 3D game's `[physics]`: a 2D game's is these less the last ([`physics`]).
@@ -366,8 +375,12 @@ pub(super) const STREAM: &[Key] = &[
     key!("device", Either(&[Whole, Text])),
     key!("first", Words(&["floor", "whole"])),
 ];
-pub(super) const HINT: &[Key] =
-    &[key!("id", Whole), key!("device", Words(&["keys", "pad"])), key!("captured", Flag)];
+pub(super) const HINT: &[Key] = &[
+    key!("id", Whole),
+    key!("device", Words(&["keys", "pad"])),
+    key!("captured", Flag),
+    key!("person", Flag),
+];
 /// A recorded stretch's own keys; every other key of it is an action and its value.
 #[cfg(feature = "protocol")]
 pub(super) const STRETCH: &[Key] = &[key!("steps", Whole), key!("player", Either(&[Whole, Table(HINT)]))];
@@ -395,9 +408,11 @@ pub(super) const CONTROLS: &[Key] = &[key!("color", Colour), key!("alpha", Numbe
 /// One focus or visibility transition.
 pub(super) const ACTIVITY: &[Key] = &[
     key!("step", Whole),
-    key!("event", Words(&["away", "back", "reshaped", "memory", "pad_came", "pad_gone"])),
+    key!("event", Words(&["away", "back", "reshaped", "memory", "pad_came", "pad_gone", "page"])),
     key!("safe", NUMBERS),
     key!("player", Whole),
+    key!("name", Text),
+    key!("said", Any),
 ];
 pub(super) const RELOADS: &[Key] = &[key!("step", Whole), key!("script", Text), key!("source", Text)];
 /// What a recording's own file holds, and `[input]` beside its other keys; a recording's
@@ -435,6 +450,7 @@ pub const ROOT: &[Key] = &[
     key!("profile", Words(&["desktop", "phone", "web", "handheld"])),
     key!("test_of", Text),
     key!("id", Text),
+    key!("made_from", Text),
     key!("scripts", TEXTS),
     key!("scenes", TEXTS),
     key!("fatal", Text),

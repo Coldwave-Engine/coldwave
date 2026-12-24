@@ -65,7 +65,7 @@ pub(crate) struct Kept {
     time: FixedTime,
     input: InputFrame,
     played: InputFrame,
-    history: Vec<crate::game::InputRun>,
+    history: crate::runs::Runs,
     activity: crate::activity::Live,
     scenes_started: u64,
     scene: String,
@@ -81,6 +81,12 @@ pub(crate) struct Kept {
     display: Option<frost_core::Display>,
     /// Whether the game had turned its haptics off, by the rule of `display`.
     haptics_off: Option<bool>,
+    /// `Animation::begun`, for the picture alone.
+    begun: Vec<frost_core::Entity>,
+    /// How what swings hung, for the picture alone. None in a moment read from bytes, and in
+    /// one the net plays again from, which moves nothing of it.
+    #[cfg(feature = "render")]
+    swinging: Option<crate::parts::posing::Swinging>,
     /// The step that had failed when it was kept: see `Game::failed`.
     failed: Option<u64>,
     /// How many edits a client had made, and how often each script had been swapped.
@@ -120,14 +126,30 @@ impl Kept {
     pub(crate) fn world(&self) -> &World {
         &self.world
     }
+
+    /// The game's checksum at this moment ([`Game::checksum`]).
+    #[cfg(feature = "net")]
+    pub(crate) fn checksum(&self) -> u64 {
+        Game::sum_with_scene(self.world.checksum(), self.asked.as_deref())
+    }
 }
 
 impl Game {
     /// The game as it stands between two steps.
     pub(crate) fn keep(&self) -> Kept {
+        Kept {
+            #[cfg(feature = "render")]
+            swinging: Some(self.painter.swinging_kept()),
+            ..self.keep_to_replay()
+        }
+    }
+
+    /// The same for the net, which puts back many a second to where the picture already is:
+    /// what swings is not kept, and goes on from how it hangs.
+    pub(crate) fn keep_to_replay(&self) -> Kept {
         let physics = self.physics.keep();
-        let actions = self.history.first().map_or(0, |(_, values, ..)| values.len());
-        let history = self.history.len() * (size_of::<crate::game::InputRun>() + actions * 4);
+        let actions = self.history.last().map_or(0, |(_, values, ..)| values.len());
+        let history = self.history.len() * (size_of::<crate::runs::InputRun>() + actions * 4);
         // What the game has saved is part of the moment: a script reads it back.
         let saves = self.saves.all();
         let saved: usize = saves.iter().map(|(slot, data)| slot.len() + data.bytes()).sum();
@@ -157,6 +179,9 @@ impl Game {
             saves,
             display: Some(self.display),
             haptics_off: Some(self.scripts.haptics_off().get()),
+            begun: self.animation.begun.clone(),
+            #[cfg(feature = "render")]
+            swinging: None,
             failed: self.failed,
             edits: self.edits.len(),
             code: self.code.clone(),
@@ -221,6 +246,11 @@ impl Game {
         }
         if let Some(off) = kept.haptics_off {
             self.scripts.haptics_off().set(off);
+        }
+        self.animation.begun.clone_from(&kept.begun);
+        #[cfg(feature = "render")]
+        if let Some(kept) = &kept.swinging {
+            self.painter.swinging_put_back(kept);
         }
         self.failed = kept.failed;
         self.scripts.put_back(&self.world, &kept.scene);
@@ -365,12 +395,20 @@ impl Session {
         let Ok(at) = self.shelf.kept.binary_search_by_key(&id, |(id, _)| *id) else {
             return Err(RemoteError::NoSnapshot { id, kept: self.shelf.kept.len() });
         };
+        Ok(self.aside_from_here(|session| {
+            session.game.put_back(&session.shelf.kept[at].1);
+            play(session)
+        }))
+    }
+
+    /// Plays `play` on the game as it stands, aside: see [`Session::aside_from_snapshot`].
+    #[cfg(feature = "protocol")]
+    pub(crate) fn aside_from_here<T>(&mut self, play: impl FnOnce(&mut Session) -> T) -> T {
         let (now, strayed, heard) = (self.game.keep(), self.game.strayed, self.heard_kept());
         let edits = std::mem::take(&mut self.game.edits);
         let events = std::mem::take(&mut self.game.log);
         #[cfg(feature = "script")]
         let printed = std::mem::take(&mut self.game.printed);
-        self.game.put_back(&self.shelf.kept[at].1);
         let done = crate::keyframes::quietly(|| play(self));
         self.game.put_back(&now);
         (self.game.strayed, self.game.edits, self.game.log) = (strayed, edits, events);
@@ -379,7 +417,7 @@ impl Session {
             self.game.printed = printed;
         }
         self.heard_put_back(&heard);
-        Ok(done)
+        done
     }
 
     /// Lets go of the snapshot with this id, or of all of them. `E0433` when there is
@@ -540,7 +578,7 @@ mod tests {
     #[test]
     fn a_save_written_after_the_snapshot_is_not_there_in_the_game_put_back() {
         use frost_core::{Data, DataKey};
-        let table = |steps: f64| Data::Table(vec![(DataKey::Text("steps".into()), Data::Number(steps))]);
+        let table = |steps: f64| Data::table(vec![(DataKey::Text("steps".into()), Data::Number(steps))]);
         let mut game = fixture("platformer");
         run(&mut game, 20);
         game.set_save("best", Some(table(900.0))).unwrap();

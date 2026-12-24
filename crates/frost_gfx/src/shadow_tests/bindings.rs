@@ -16,6 +16,7 @@ pub(super) fn mesh() -> MeshDraw {
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     }
 }
 
@@ -41,7 +42,7 @@ fn a_view_without_testable_bounds_records_no_culling_pass() {
         assert!(device.plans.is_empty());
         let pass = device.recorded.iter().find(|p| p.name == "meshes").unwrap();
         let mut expected = Vec::new();
-        crate::batch::pack_meshes(&draws, &mut expected);
+        crate::batch::pack_meshes(&draws, &[], &mut expected);
         assert_eq!(pass.instances, expected, "fallback still transfers every instance");
     }
 }

@@ -47,9 +47,15 @@ const KTX2: &str = "-ktx2";
 /// `desktop3d-luau`): players with fewer parts than every one, for a game that uses
 /// fewer (`scripts/release` says which parts each has).
 const LIGHTER: [&str; 2] = ["-lite", "-luau"];
+/// What the name of a browser's player that plays through a relay ends in (`gpu3d-net`): the
+/// network would make every other game's download larger.
+const NET: &str = "-net";
 /// What the name of a player for C# ends in when it has no Luau (`gpucs-noluau`): the one a
 /// game whose scripts are all C# takes, by the rule that takes the fewest parts.
 const NO_LUAU: &str = "-noluau";
+/// What the name of the lighter player for C# ends in (`gpucs-lite`): no Luau, and the parts
+/// of the lighter player with Luau (`gpu-luau`), for a game in C# alone that uses no more.
+const SHARP_LITE: &str = "cs-lite";
 
 /// The folder `name` beside the running program, when there is one: where a download
 /// keeps what came with `frost`.
@@ -118,7 +124,8 @@ impl Shipped {
     /// parts `wanted` (a list with commas, the backend first): the player of that name,
     /// or else its player for 3D physics (`gpu3d`), or else either of those with .NET's
     /// door for a game in C# (`gpucs`, `gpu3dcs`; with no Luau, `gpucs-noluau`, for a game
-    /// whose scripts are all C#), or else any of those four with the
+    /// whose scripts are all C#), or else the first two with
+    /// the network (`gpu-net`), or else any of those four with the
     /// reader of KTX2 pictures (`gpu-ktx2`, `gpu3d-ktx2cs`), whichever has every part. When
     /// none does, or none is listed, the error names what the game uses that the nearest
     /// one listed lacks. The players with the reader are a download of their own
@@ -172,7 +179,7 @@ impl Shipped {
     /// The folders a player of `kind` may be in, the one every other game takes first:
     /// the kind with every part, for 3D physics, for C#, then the lighter ones (a
     /// download carries them so that a game that uses less ships less: the players for C#
-    /// with no Luau among them), then each of the first four with the reader of KTX2
+    /// with no Luau and fewer parts among them), then each of the first four with the reader of KTX2
     /// pictures, and those for C# again with no Luau.
     fn names(kind: &str) -> Vec<String> {
         // The threaded web players are twins of the 3D ones with every part (`gpu3d-threads`
@@ -182,6 +189,8 @@ impl Shipped {
         }
         let plain = [kind.to_owned(), format!("{kind}3d"), format!("{kind}cs"), format!("{kind}3dcs")];
         let lighter = LIGHTER.iter().flat_map(|tier| [format!("{kind}{tier}"), format!("{kind}3d{tier}")]);
+        let sharp = [format!("{kind}{SHARP_LITE}"), format!("{kind}3d{SHARP_LITE}")];
+        let net = [format!("{kind}{NET}"), format!("{kind}3d{NET}")];
         let ktx2 = [
             format!("{kind}{KTX2}"),
             format!("{kind}3d{KTX2}"),
@@ -189,7 +198,7 @@ impl Shipped {
             format!("{kind}3d{KTX2}cs"),
         ];
         let csharp = [&plain[2..], &ktx2[2..]].concat().into_iter().map(|name| format!("{name}{NO_LUAU}"));
-        plain.clone().into_iter().chain(lighter).chain(ktx2).chain(csharp).collect()
+        plain.clone().into_iter().chain(lighter).chain(sharp).chain(net).chain(ktx2).chain(csharp).collect()
     }
 
     /// The parts the player in `folder` was built with, as the `source.txt` beside it says.
@@ -205,7 +214,11 @@ impl Shipped {
     pub(crate) fn made_for(folder: &Path) -> String {
         let name = folder.file_name().unwrap_or_default().to_string_lossy();
         let three = if name.contains("3d") { " for 3D physics" } else { "" };
-        let sharp = if name.trim_end_matches(NO_LUAU).ends_with("cs") { " for C#" } else { "" };
+        let sharp = if name.trim_end_matches(NO_LUAU).ends_with("cs") || name.ends_with(SHARP_LITE) {
+            " for C#"
+        } else {
+            ""
+        };
         let ktx2 = if name.contains(KTX2) { " for KTX2 pictures" } else { "" };
         format!("{three}{sharp}{ktx2}")
     }
@@ -238,6 +251,7 @@ pub(crate) fn plainly(part: &str) -> &str {
         "audio" | "webaudio" => "sound",
         "ogg" => "Ogg Vorbis sounds",
         "basis" => "KTX2 pictures",
+        "jpeg" => "JPEG pictures",
         "anim" => "animation",
         "ui" => "an interface (menus and controls)",
         "fonts" => "text styles",
@@ -253,9 +267,11 @@ pub(crate) fn plainly(part: &str) -> &str {
         "specks" => "an emitter's specks (particles)",
         "reader" => "the scene reader of large scenes",
         "adapt" => "quality that adapts through the game's tiers (`[tiers] adapt`)",
+        "page" => "talking with the web page it runs in (`page.say`, `events(\"page\")`)",
         "timings" => "frame times shown over the game (`--timings`)",
         "pads" => "gamepads",
         "net" => "play over a network",
+        "relayed" => "play through a relay",
         "csharp" => "C# compiled ahead of time",
         "csweb" => "C# with .NET's runtime beside the player",
         "fusion" => "C# compiled by Fusion",
@@ -264,6 +280,7 @@ pub(crate) fn plainly(part: &str) -> &str {
         "3d" => "3D drawing",
         "baked" => "baked light",
         "mirror" => "a flat mirror",
+        "fur" => "fur on models (`Fur`)",
         "wgpu" => "the graphics of a desktop and WebGL2",
         "webgpu" => "WebGPU",
         other => other,
@@ -491,6 +508,15 @@ mod tests {
         assert_eq!(both.kind("gl", "wgpu,render,script,physics3d,csweb").unwrap(), at.join("gl3dcs"));
         assert_eq!(both.kind("gl", "wgpu,render,script").unwrap(), at.join("gl"));
         assert_eq!(Shipped::made_for(&at.join("gl3dcs-noluau")), " for 3D physics for C#");
+        // One that uses no more than the lighter player for C# has takes that; one that uses
+        // more, the player it took before.
+        both.kinds.push(("glcs-lite".to_owned(), "render,csweb".to_owned()));
+        both.kinds.push(("gl3dcs-lite".to_owned(), "render,physics3d,csweb".to_owned()));
+        assert_eq!(both.kind("gl", "render,csweb").unwrap(), at.join("glcs-lite"));
+        assert_eq!(both.kind("gl", "render,physics3d,csweb").unwrap(), at.join("gl3dcs-lite"));
+        assert_eq!(both.kind("gl", "wgpu,render,csweb").unwrap(), at.join("glcs-noluau"));
+        assert_eq!(Shipped::made_for(&at.join("glcs-lite")), " for C#");
+        assert_eq!(Shipped::made_for(&at.join("gl-lite")), "");
         // A game with a KTX2 picture takes the player with their reader, of the kind's own or
         // of 3D physics; every other game the players it always took.
         both.kinds.push(("gl-ktx2".to_owned(), "wgpu,render,script,basis".to_owned()));
@@ -504,6 +530,10 @@ mod tests {
             said,
             ["", " for 3D physics", " for KTX2 pictures", " for 3D physics for C# for KTX2 pictures"]
         );
+        // A game played through a relay takes the player with the network, and no other does.
+        both.kinds.push(("gl-net".to_owned(), "wgpu,render,script,net,relayed".to_owned()));
+        assert_eq!(both.kind("gl", "wgpu,render,script,net,relayed").unwrap(), at.join("gl-net"));
+        assert_eq!(both.kind("gl", "wgpu,render,script").unwrap(), at.join("gl"));
         // A download from before those players says what the game uses and both ways on.
         let lacking = shipped.kind("gl", "wgpu,render,basis").unwrap_err().to_string();
         assert!(lacking.starts_with("E0518: this game uses KTX2 pictures, and the gl player"), "{lacking}");

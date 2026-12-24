@@ -5,7 +5,8 @@
 //!
 //! Once the game plays with peers, every peer plays the same steps and must come to the
 //! same world, so a script is told nothing that differs between them: `net.state`,
-//! `net.player` and the requests are refused then (`E0544`).
+//! `net.player` and the requests are refused then (`E0544`). `net.window` is a number of
+//! the project's, and answers always.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,6 +22,9 @@ use crate::rules::{ask, playing};
 pub(crate) struct Asked {
     pub(crate) asked: Vec<NetRequest>,
     pub(crate) state: NetState,
+    /// What scripts said to the page (`page.rs`).
+    #[cfg(feature = "page")]
+    pub(crate) page: Vec<frost_core::PageSaid>,
 }
 
 /// An address given, or none.
@@ -29,7 +33,7 @@ fn address(call: &str, given: &LuaValue) -> Result<Option<String>> {
         LuaValue::Nil => Ok(None),
         LuaValue::String(text) => Ok(Some(text.to_str()?.to_owned())),
         _ => Err(mlua::Error::runtime(format!(
-            "`{call}` needs an address as text, IP:PORT (\"127.0.0.1:7170\"), or nothing for the project's `[net] address`."
+            "`{call}` needs an address as text, IP:PORT (\"127.0.0.1:7170\") or a room's code (\"K7MX2Q\"), or nothing for the project's `[net] relay` or `address`."
         ))),
     }
 }
@@ -67,6 +71,8 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Asked>>) 
         table.raw_set("joined", state.joined)?;
         table.raw_set("address", state.address.clone())?;
         table.raw_set("words", state.words.clone())?;
+        table.raw_set("room", state.room.clone())?;
+        table.raw_set("invited", state.invited.clone())?;
         if let Some((code, words)) = &state.refused {
             let refused = lua.create_table()?;
             refused.raw_set("code", code.as_str())?;
@@ -85,5 +91,8 @@ pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Asked>>) 
         }
     })?;
     net.raw_set("player", player)?;
+    let ctx = Rc::clone(context);
+    // A number of the game's, the same on every machine: asked while it plays too.
+    net.raw_set("window", lua.create_function(move |_, ()| Ok(ctx.borrow().state.window))?)?;
     globals.raw_set("net", net)
 }

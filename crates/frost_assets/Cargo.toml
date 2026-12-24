@@ -10,9 +10,10 @@ repository.workspace = true
 # What a program that only plays a game leaves out, it does not link.
 #   png   The PNG reader the renderer's pictures are decoded with, and the writer a picture
 #         is saved with (the cook's, and a shipped player's own `--picture-at`).
-#   cook  The cook: the importers, the key, the cache, the JPEG reader (src/jpeg.rs), and
-#         Basis Universal's encoder (src/encode.cpp), which makes a 2D picture into blocks
-#         (src/blocks.rs). For tools; a player never cooks, and so links neither.
+#   jpeg  The JPEG reader (src/jpeg.rs). A player has it only when its game ships such a picture.
+#   cook  The cook: the importers, the key, the cache, and Basis Universal's encoder
+#         (src/encode.cpp), which makes a 2D picture into blocks (src/blocks.rs). For
+#         tools; a player never cooks, and so links none of it.
 #   pack  The sealed pack an export writes and a player reads (src/pack.rs): every player has
 #         it, and its inflate is the PNG reader's.
 #   basis KTX2 pictures of Basis Universal's kinds (src/ktx2.rs), made into what the device
@@ -22,7 +23,8 @@ default = ["png", "cook"]
 png = ["dep:miniz_oxide"]
 pack = ["dep:miniz_oxide"]
 basis = ["dep:cc"]
-cook = ["png", "pack", "basis", "dep:toml", "dep:serde_json", "dep:zune-jpeg"]
+jpeg = ["png", "dep:zune-jpeg"]
+cook = ["png", "pack", "basis", "jpeg", "dep:toml", "dep:serde_json"]
 
 [dependencies]
 # Inflate for the PNG reader in src/image.rs, deflate for its writer (a cooked picture, and a
@@ -31,10 +33,10 @@ miniz_oxide = { version = "0.9", default-features = false, features = ["with-all
 toml = { version = "1.2", default-features = false, features = ["parse"], optional = true }
 # glTF's JSON, for the `model` importer. Already in the tree for the protocol.
 serde_json = { version = "1", default-features = false, features = ["std"], optional = true }
-# JPEG pictures, decoded when a tool imports them (src/jpeg.rs). No feature of it is ever
-# turned on: `x86` and `neon` are its processor-specific paths, which hold its only
-# `unsafe` and are what could round another way on another machine; without them the
-# crate forbids `unsafe` and decodes in whole numbers. A test in frost_cli holds this line.
+# JPEG pictures (src/jpeg.rs), in a tool and in a player of a game that has one. No feature of
+# it is ever turned on: `x86` and `neon` are its processor-specific paths, which hold its only
+# `unsafe` and are what could round another way on another machine; without them the crate
+# forbids `unsafe` and decodes in whole numbers. A test in frost_cli holds this line.
 zune-jpeg = { version = "0.5.15", default-features = false, optional = true }
 
 [build-dependencies]

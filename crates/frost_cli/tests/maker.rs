@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use frost_platform::slashed;
+
 fn frost(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_frost")).args(args).output().expect("the frost binary runs")
 }
@@ -84,7 +86,7 @@ end
     // `frost run` says the step, and where, as a place a terminal or an editor opens.
     let run = frost(&["run", "--headless", "--steps", "3", path.to_str().unwrap()]);
     let said = text(&run.stderr);
-    let place = format!("{}:7:5: step 1 failed here.", frost_platform::slashed(&folder.join("main.luau")));
+    let place = format!("{}:7:5: step 1 failed here.", slashed(&folder.join("main.luau")));
     assert!(said.lines().nth(1).is_some_and(|line| line.starts_with(&place)), "{said}");
     // Nothing was written beside the game.
     let mut files: Vec<String> = fs::read_dir(&folder)
@@ -125,7 +127,7 @@ fn a_folder_is_tested_for_every_project_file_that_has_a_replay() {
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines.len(), 4, "{said}");
     // The folder's game.toml, by a path that works from where the test ran.
-    let next = format!("next: frost dev {}/game.toml\n", folder.display());
+    let next = format!("next: frost dev {}/game.toml\n", slashed(&folder));
     assert!(text(&tested.stderr).ends_with(&next), "{}", text(&tested.stderr));
     assert!(lines[0].contains("/game-pad.toml: ok: 6 steps to run checksum "), "{said}");
     assert!(lines[1].contains("/game-pointer.toml: ok: 9 steps to run checksum "), "{said}");

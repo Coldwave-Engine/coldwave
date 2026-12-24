@@ -1,7 +1,7 @@
-//! A game's pictures as the loader reads them: a PNG file (in a tool a JPEG too), or an atlas (`.atlas.toml`),
-//! many pictures on one page with a name for each, which a sprite's `frame` names. A
-//! program with the cook makes the atlas from its file; a player reads the one `frost
-//! export` cooked for it, `NAME.vatl`.
+//! A game's pictures as the loader reads them: a picture file (`frost_assets::picture`), or
+//! an atlas (`.atlas.toml`), many pictures on one page with a name for each, which a sprite's
+//! `frame` names. A program with the cook makes the atlas from its file; a player reads the
+//! one `frost export` cooked for it, `NAME.vatl`.
 
 use std::path::{Path, PathBuf};
 
@@ -10,39 +10,17 @@ use crate::error::{AtlasError, RemoteError};
 use crate::source::Source;
 
 /// A picture file's width, height and RGBA bytes (`decoded`), and its width and height
-/// from its headers (`size`). A program with the cook (a tool) reads a PNG or a JPEG,
-/// told by its first bytes; a player reads a PNG, which is what every picture of an
-/// exported game is (`frost export` writes a JPEG as the PNG of its pixels), and is built
-/// exactly as it was before a tool read JPEG.
-#[cfg(all(feature = "render", not(feature = "protocol"), not(feature = "basis")))]
-pub(crate) use frost_assets::image::{decode as decoded, size};
-#[cfg(all(feature = "render", feature = "protocol"))]
+/// from its headers (`size`).
+#[cfg(feature = "render")]
 pub(crate) use frost_assets::picture::{decode as decoded, size};
-
-/// The same in a player whose game has a KTX2 picture: a PNG or a KTX2 file.
-#[cfg(all(feature = "render", not(feature = "protocol"), feature = "basis"))]
-pub(crate) fn decoded(file: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
-    match frost_assets::ktx2::is(file) {
-        true => frost_assets::ktx2::decode(file),
-        false => frost_assets::image::decode(file),
-    }
-}
-
-/// See [`decoded`].
-#[cfg(all(feature = "render", not(feature = "protocol"), feature = "basis"))]
-pub(crate) fn size(file: &[u8]) -> Result<(u32, u32), String> {
-    match frost_assets::ktx2::is(file) {
-        true => frost_assets::ktx2::size(file),
-        false => frost_assets::image::size(file),
-    }
-}
 
 /// As much of the picture at `path` as says its size ([`size`]), read when a model that
 /// names it loads: a PNG's first 64 bytes, and the whole of a JPEG, whose frame header
-/// can be anywhere before its pixels. A tool's: a player reads the 64 bytes itself.
-#[cfg(all(feature = "render", feature = "protocol"))]
+/// can be anywhere before its pixels.
+#[cfg(feature = "render")]
 pub(crate) fn head(source: &Source, path: &Path) -> Result<Vec<u8>, String> {
     let bytes = source.head(path, 64).map_err(|error| error.to_string())?;
+    #[cfg(feature = "jpeg")]
     if frost_assets::jpeg::is(&bytes) {
         return source.read_bytes(path).map(|bytes| bytes.into_owned()).map_err(|error| error.to_string());
     }
@@ -164,6 +142,8 @@ impl Painter {
             Some(pixels) => pixels,
             None => decoded(png).map_err(bad)?,
         };
+        #[cfg(feature = "basis")]
+        self.kinds.read(png);
         #[cfg(feature = "basis")]
         self.kinds.page(name, (width, height), (frost_assets::ktx2::is(png), false), self.kinds.kept(name));
         self.renderer.set_image(name, width, height, pixels).map_err(|error| bad(error.to_string()))

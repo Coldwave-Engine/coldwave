@@ -170,23 +170,11 @@ fn a_game_is_named_by_its_title_or_its_folder_and_the_program_by_what_a_file_can
     let page = |title: &str| {
         let (tab, on_loader) = names(title);
         frost_platform::web_page(&WebPage {
-            name: None,
             title: &tab,
             project: "game.toml",
             files: &["game.toml".to_owned()],
-            later: &[],
-            sounds: &[],
-            saves: None,
-            asks: false,
-            dev: false,
-            frame: (320, 180),
-            fill: false,
-            under: false,
-            background: 0,
-            loader: Some(Loader { title: on_loader.as_deref(), accent: 0xd3e5ee }),
-            sizes: [(0, 0); 2],
-            threaded: None,
-            around: frost_platform::Around::default(),
+            loader: Some(Loader { title: on_loader.as_deref(), accent: 0xd3e5ee, own: None, still: false }),
+            ..WebPage::default()
         })
     };
     let titled_page = page("title = \"Night Signal\"\n");
@@ -275,23 +263,10 @@ fn a_font_file_two_styles_name_is_exported_and_counted_once() {
 #[test]
 fn the_page_options_the_help_names_are_the_ones_the_page_and_the_player_take() {
     let page = frost_platform::web_page(&WebPage {
-        name: None,
         title: "t",
         project: "game.toml",
         files: &["game.toml".to_owned()],
-        later: &[],
-        sounds: &[],
-        saves: None,
-        asks: false,
-        dev: false,
-        frame: (320, 180),
-        fill: false,
-        under: false,
-        background: 0,
-        loader: None,
-        sizes: [(0, 0); 2],
-        threaded: None,
-        around: frost_platform::Around::default(),
+        ..WebPage::default()
     });
     for (said, read) in [
         ("/?hold=N", "options.has(\"hold\") ? [\"--hold\", options.get(\"hold\")]"),
@@ -307,23 +282,11 @@ fn the_page_options_the_help_names_are_the_ones_the_page_and_the_player_take() {
     }
     // A page of a game with sounds reads `mute` too.
     let sounding = frost_platform::web_page(&WebPage {
-        name: None,
         title: "t",
         project: "game.toml",
         files: &["game.toml".to_owned(), "blip.wav".to_owned()],
-        later: &[],
         sounds: &["blip.wav".to_owned()],
-        saves: None,
-        asks: false,
-        dev: false,
-        frame: (320, 180),
-        fill: false,
-        under: false,
-        background: 0,
-        loader: None,
-        sizes: [(0, 0); 2],
-        threaded: None,
-        around: frost_platform::Around::default(),
+        ..WebPage::default()
     });
     assert!(crate::help::HELP.contains("&mute") && sounding.contains("options.has(\"mute\")"));
 }
@@ -355,7 +318,7 @@ fn a_game_that_saves_ships_with_an_id_and_one_that_does_not_ships_as_it_was() {
     fs::write(folder.join("k.luau"), "function step(dt) save.set(\"a\", {}) end").unwrap();
     let session = Session::load(&game).unwrap();
     assert_eq!(save_id(&session, &game), Some(("night-signal".into(), true)));
-    let warned = no_id("night-signal");
+    let warned = files::no_id("night-signal");
     assert!(
         warned.starts_with("W0452: ") && warned.contains("id = \"com.example.night-signal\""),
         "{warned}"
@@ -368,7 +331,7 @@ fn a_game_that_saves_ships_with_an_id_and_one_that_does_not_ships_as_it_was() {
             &names,
             &folder.join("out"),
             recorded,
-            Some("night-signal"),
+            "id = \"night-signal\"\n",
             ("desktop", &none),
             (loose, &[]),
         )
@@ -379,7 +342,7 @@ fn a_game_that_saves_ships_with_an_id_and_one_that_does_not_ships_as_it_was() {
             &names,
             &folder.join("sealed"),
             recorded,
-            Some("night-signal"),
+            "id = \"night-signal\"\n",
             ("desktop", &none),
             (Packing::Pack, &[]),
         );
@@ -409,20 +372,14 @@ fn a_script_fusion_compiled_ships_as_its_description_in_the_pack_as_loose() {
         ["game.toml", "m.cs", "k.luau"].iter().map(|name| (folder.join(name), name.to_string())).collect();
     let described = [("m.cs".to_owned(), b"compiled 0\n".to_vec())];
     let none = frost_remote::Pictures::default();
-    let packed = copy_game(
-        &names,
-        &folder.join("sealed"),
-        false,
-        None,
-        ("desktop", &none),
-        (Packing::Pack, &described),
-    );
+    let packed =
+        copy_game(&names, &folder.join("sealed"), false, "", ("desktop", &none), (Packing::Pack, &described));
     assert_eq!(packed.unwrap(), ["game.pack"]);
     let pack = frost_remote::Pack::open(&folder.join("sealed/game.pack")).unwrap();
     assert_eq!(pack.read("m.cs").unwrap(), b"compiled 0\n");
     assert_eq!(pack.read("k.luau").unwrap(), b"function step(dt) end");
     assert!(!folder.join("sealed/m.cs").exists(), "nothing beside the pack");
-    copy_game(&names, &folder.join("out"), false, None, ("desktop", &none), (Packing::Loose, &described))
+    copy_game(&names, &folder.join("out"), false, "", ("desktop", &none), (Packing::Loose, &described))
         .unwrap();
     assert_eq!(fs::read_to_string(folder.join("out/m.cs")).unwrap(), "compiled 0\n");
     fs::remove_dir_all(&folder).unwrap();
@@ -509,7 +466,7 @@ fn a_phone_s_game_is_cooked_for_a_phone_not_for_a_desktop() {
     let to = frost_platform::test_folder().join(format!("frost_phone_cook_{}", std::process::id()));
     let _ = fs::remove_dir_all(&to);
     // Sealed, as an app has it by default: the pack holds the phone's cook.
-    mobile::phone_game(&names, &to, false, (None, session.pictures_chosen()), (Packing::Pack, &[])).unwrap();
+    mobile::phone_game(&names, &to, false, ("", session.pictures_chosen()), (Packing::Pack, &[])).unwrap();
     // The model's own cook for each profile: a phone's has the picture inside it packed, a
     // desktop's does not, and what is in the app is the phone's.
     let model = game.with_file_name("art/crate.glb");
@@ -598,14 +555,59 @@ fn a_failed_install_names_its_fix() {
     assert_eq!(said("adb: device offline"), None);
 }
 
-/// What a web export of the game at `game` writes into `game/` of `out` (a pack, or
-/// loose), and the names of the files fetched while the game plays.
+/// What a web export of the game at `game` writes into `game/` of `out` (packs, or loose):
+/// what is fetched first, and the names of the game's files fetched while it plays.
 fn exported_for_the_web(game: &Path, out: &Path, files: Packing) -> (Vec<String>, Vec<String>) {
     let session = Session::load(game).unwrap();
     let names = project_named(&session, game, false).unwrap();
     let over = files::over(&session, game, &names, Vec::new()).unwrap();
     let _ = fs::remove_dir_all(out);
-    copy_web(&session, &names, out, (false, None), (files, &over)).unwrap()
+    let fetched = copy_web(&session, &names, out, (false, ""), (files, &over), true).unwrap();
+    let later = fetched.later.iter().flat_map(|(name, count)| match files {
+        Packing::Loose => vec![name.clone()],
+        Packing::Pack => {
+            let held = frost_remote::Pack::open(&out.join(name)).unwrap();
+            let names: Vec<String> = held.list().map(|(name, _)| name.to_owned()).collect();
+            assert_eq!(names.len(), *count, "{name}");
+            names
+        }
+    });
+    let later = later.collect();
+    (fetched.first, later)
+}
+
+/// A pack for a page is gzipped whole, or cut into pieces a host takes; both open as any
+/// pack does, and what an export before left beside them is gone.
+#[test]
+fn a_pack_for_a_page_is_gzipped_or_in_pieces_and_opens_as_any_pack_does() {
+    let folder = frost_platform::test_folder().join(format!("frost-web-pieces-{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+    let files = [
+        ("a.toml".to_owned(), b"scene = \"a.toml\"\n".repeat(9)),
+        ("b.bin".to_owned(), vec![7; 2 * files::LARGEST]),
+    ];
+    let opened = || {
+        let pack = frost_remote::Pack::open(&folder.join("later.1.pack")).unwrap();
+        files.iter().all(|(name, bytes)| pack.read(name).unwrap() == *bytes)
+    };
+    let here = |piece: &str| fs::metadata(folder.join(piece)).map(|file| file.len() as usize).ok();
+    assert_eq!(files::write_for_a_page(&folder, "later.1.pack", &files, false).unwrap(), 3);
+    assert_eq!(here("later.1.2.pack"), Some(files::LARGEST));
+    assert!(here("later.1.3.pack").is_some_and(|size| size < 1000) && opened());
+    let later = [("later.1.pack".to_owned(), 2), ("later.2.pack".to_owned(), 1)];
+    assert_eq!(
+        files::on_disk(later.iter().map(|(name, _)| name), &[("later.1.pack".to_owned(), 3)]),
+        ["later.1.pack", "later.1.2.pack", "later.1.3.pack", "later.2.pack"]
+    );
+    assert_eq!(files::write_for_a_page(&folder, "later.1.pack", &files, true).unwrap(), 1);
+    assert!(here("later.1.pack").is_some_and(|size| size < 100_000), "gzipped");
+    assert!(here("later.1.2.pack").is_none() && opened());
+    // One cut short is refused with the pack's own sentence.
+    let short = fs::read(folder.join("later.1.pack")).unwrap();
+    fs::write(folder.join("later.1.pack"), &short[..short.len() / 2]).unwrap();
+    let said = frost_remote::Pack::open(&folder.join("later.1.pack")).unwrap_err().to_string();
+    assert!(said.starts_with("E0803: ") && said.contains("cut short"), "{said}");
+    fs::remove_dir_all(&folder).unwrap();
 }
 
 #[test]
@@ -638,13 +640,13 @@ fn a_web_export_fetches_first_what_the_first_scene_needs_and_what_is_small() {
     assert!(out.join("large.png").is_file());
     let said = fs::read_to_string(out.join(frost_remote::LATER)).unwrap();
     assert!(said.contains("name = \"large.png\"") && said.contains("picture = [160, 160]"), "{said}");
-    // Sealed, the first files are the pack, `later.toml` in it, and the rest beside it.
+    // Sealed, the first files are the pack, `later.toml` in it, and the rest a pack beside it.
     let out = folder.join("sealed");
     let (first, sealed) = exported_for_the_web(&game, &out, Packing::Pack);
     assert_eq!((first, sealed), (vec![frost_remote::PACK.to_owned()], later));
     let pack = frost_remote::Pack::open(&out.join(frost_remote::PACK)).unwrap();
     assert!(pack.read(frost_remote::LATER).is_ok() && pack.read("small.png").is_ok());
-    assert!(pack.read("large.png").is_err() && out.join("large.png").is_file());
+    assert!(pack.read("large.png").is_err() && !out.join("large.png").exists());
     // Pong's sounds are small, and its first scene plays them: it fetches all first.
     let pong = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/pong/game.toml");
     let (first, later) = exported_for_the_web(&pong, &folder.join("pong"), Packing::Loose);
@@ -683,7 +685,7 @@ fn a_picture_cooked_into_blocks_waits_as_its_ktx2_file_like_any_picture() {
     let out = folder.join("out");
     let (first, later) = exported_for_the_web(&folder.join("game.toml"), &out, Packing::Pack);
     assert_eq!((first, later), (vec![frost_remote::PACK.to_owned()], vec!["far.png".to_owned()]));
-    let shipped = fs::read(out.join("far.png")).unwrap();
+    let shipped = frost_remote::Pack::open(&out.join("later.1.pack")).unwrap().read("far.png").unwrap();
     assert!(frost_assets::ktx2::is(&shipped), "the picture is shipped in blocks");
     let pack = frost_remote::Pack::open(&out.join(frost_remote::PACK)).unwrap();
     let said = String::from_utf8(pack.read(frost_remote::LATER).unwrap().to_vec()).unwrap();
@@ -753,6 +755,84 @@ fn a_picture_a_material_or_a_model_reads_never_waits() {
     assert!(!later.contains(&"art/puff.png".to_owned()), "{later:?}");
 }
 
+thread_local! {
+    // What a page has fetched so far of the game `WEB_GAME`, a folder.
+    static HERE: std::cell::RefCell<(PathBuf, Vec<String>)> = std::cell::RefCell::default();
+}
+
+/// Reads a file the way a page does: one it has, and an error for one not here yet.
+fn page(path: &Path) -> Result<Vec<u8>, String> {
+    HERE.with_borrow(|(folder, here)| match here.iter().any(|name| Path::new(name) == path) {
+        true => fs::read(folder.join(path)).map_err(|error| error.to_string()),
+        false => Err("the page has no such file".to_owned()),
+    })
+}
+
+/// A 3D game on a slow line and on a fast one is the same game step for step: a rigged
+/// gun held by rigged arms, whose large pictures and level of detail arrive while it plays.
+#[test]
+fn a_models_pictures_and_levels_arrive_at_any_step_and_the_world_is_the_same() {
+    let folder = fixture_copy("viewmodel");
+    fs::copy(folder.join("art/pistol.glb"), folder.join("art/pistol.lod1.glb")).unwrap();
+    let game = folder.join("game.toml");
+    let (out, sealed) = (folder.join("out"), folder.join("sealed"));
+    let (first, later) = exported_for_the_web(&game, &out, Packing::Loose);
+    let level = "art/pistol.lod1.glb.vmsh".to_owned();
+    assert_eq!(later[0], level, "the levels before the pictures: {later:?}");
+    let pictures = later[1..].iter().filter(|name| name.ends_with(".vtex")).count();
+    assert!(pictures >= 2 && pictures == later.len() - 1, "{later:?}");
+    assert!(first.iter().any(|name| name == "art/pistol.glb.vmsh"), "a rigged model is first: {first:?}");
+    let (first_pack, later_packed) = exported_for_the_web(&game, &sealed, Packing::Pack);
+    assert_eq!(first_pack, [frost_remote::PACK]);
+    assert_eq!(later_packed, later, "in the same order");
+
+    let started = |here: Vec<String>| {
+        HERE.set((out.clone(), here));
+        Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None, None).unwrap()
+    };
+    let arrive = |session: &mut Session, name: &String| {
+        HERE.with_borrow_mut(|(_, here)| here.push(name.clone()));
+        let changed = session.file_changed(Path::new(name), std::time::SystemTime::now()).unwrap();
+        assert!(matches!(changed, frost_remote::Changed::Swapped(_)), "{name}: {changed:?}");
+    };
+    let steps = 600;
+    let played = |mut session: Session, arrivals: &[(u64, &String)]| {
+        let mut sums = vec![session.checksum()];
+        for step in 1..=steps {
+            for (_, name) in arrivals.iter().filter(|(at, _)| *at == step) {
+                arrive(&mut session, name);
+            }
+            session.step().unwrap();
+            sums.push(session.checksum());
+        }
+        sums
+    };
+    let whole = played(Session::load(&game).unwrap(), &[]);
+    let all = first.iter().chain(&later).cloned().collect();
+    assert!(played(started(all), &[]) == whole, "with every file here is the game's own run");
+    assert!(played(started(first.clone()), &[]) == whole, "with files that never arrive");
+    let at_once: Vec<_> = later.iter().map(|name| (1, name)).collect();
+    assert!(played(started(first.clone()), &at_once) == whole, "with every file at step 1");
+    let reversed: Vec<_> = (2..).zip(later.iter().rev()).collect();
+    assert!(played(started(first.clone()), &reversed) == whole, "with one a step, the last first");
+    // Half of them here, then back to the start and forward again.
+    let mut session = started(first.clone());
+    for name in later.iter().step_by(2) {
+        arrive(&mut session, name);
+    }
+    session.reset().unwrap();
+    assert_eq!(session.checksum(), whole[0]);
+    session.seek(300).unwrap();
+    assert_eq!(session.checksum(), whole[300]);
+    // One that is not the file exported is refused, and the game goes on as it was.
+    fs::write(out.join(&later[1]), b"something else").unwrap();
+    HERE.with_borrow_mut(|(_, here)| here.push(later[1].clone()));
+    let refused = session.file_changed(Path::new(&later[1]), std::time::SystemTime::now()).unwrap_err();
+    assert!(refused.to_string().contains("SHA-256"), "{refused}");
+    assert_eq!(session.checksum(), whole[300]);
+    fs::remove_dir_all(&folder).unwrap();
+}
+
 /// A picture only a model paints is the model's file, shipped as the model reads it: never
 /// cooked into blocks as a sprite's picture is by default, which a player with no KTX2
 /// reader cannot read (each 3D game of fixtures/edges drew nothing in a browser).
@@ -784,10 +864,10 @@ fn first_play_bytes() {
             frost_platform::test_folder().join(format!("frost-web-before-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&before);
         let profile = ("web", session.pictures_chosen());
-        let whole = copy_game(&names, &before, false, None, profile, (Packing::Pack, &over)).unwrap();
+        let whole = copy_game(&names, &before, false, "", profile, (Packing::Pack, &over)).unwrap();
         let out =
             frost_platform::test_folder().join(format!("frost-web-after-{}-{name}", std::process::id()));
-        let (first, later) = exported_for_the_web(&game, &out, Packing::Pack);
+        let (first, later) = exported_for_the_web(&game, &out, Packing::Loose);
         let kb = |bytes: u64| format!("{:.1} KB", bytes as f64 / 1e3);
         println!(
             "| {name} | {} | {} | {} ({} files) |",
@@ -810,15 +890,19 @@ fn files_fetched_while_the_game_plays_are_measured_apart_and_packed_too() {
         ("gl/frost_player.js", vec![4; 100]),
         ("game/game.pack", vec![5; 300]),
         ("game/sounds/theme.wav", vec![0; 50_000]),
+        // An export made there before left it: the page fetches it never.
+        ("game/art/old.png", vec![6; 70_000]),
     ] {
         fs::create_dir_all(out.join(path).parent().unwrap()).unwrap();
         fs::write(out.join(path), bytes).unwrap();
     }
     let later = ["sounds/theme.wav".to_owned()];
-    let downloads = measure(&out, false, &later).unwrap();
+    let downloads = measure(&out, false, (&["game.pack".to_owned()], &later)).unwrap();
     for download in &downloads {
         // What the page waits for leaves the theme out; what it sends has it.
-        assert!(!download.files.iter().any(|(path, ..)| path == "game/sounds/theme.wav"));
+        let game =
+            download.files.iter().map(|(path, ..)| path.as_str()).filter(|path| path.starts_with("game/"));
+        assert_eq!(game.collect::<Vec<_>>(), ["game/game.pack"]);
         assert_eq!(
             download.later.iter().map(|(path, raw, _)| (path.as_str(), *raw)).collect::<Vec<_>>(),
             [("game/sounds/theme.wav", 50_000)]

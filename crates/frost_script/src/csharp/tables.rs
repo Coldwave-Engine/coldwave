@@ -22,7 +22,7 @@ fn key(key: &DataKey) -> String {
             format!("{}", *number as i64)
         }
         DataKey::Number(number) => format!("{number:?}"),
-        DataKey::Text(text) => text.clone(),
+        DataKey::Text(text) => text.to_string(),
     }
 }
 
@@ -63,7 +63,7 @@ fn put(table: &mut Vec<(DataKey, Data)>, path: &[&str], value: Data) {
     let Some((first, rest)) = path.split_first() else { return };
     let at = match first.parse::<f64>() {
         Ok(number) if number.is_finite() => DataKey::Number(number),
-        _ => DataKey::Text((*first).to_owned()),
+        _ => DataKey::Text((*first).into()),
     };
     let found = table.iter().position(|(key, _)| *key == at);
     if rest.is_empty() {
@@ -74,11 +74,11 @@ fn put(table: &mut Vec<(DataKey, Data)>, path: &[&str], value: Data) {
         return;
     }
     let found = found.unwrap_or_else(|| {
-        table.push((at, Data::Table(Vec::new())));
+        table.push((at, Data::empty()));
         table.len() - 1
     });
     if !matches!(table[found].1, Data::Table(_)) {
-        table[found].1 = Data::Table(Vec::new());
+        table[found].1 = Data::empty();
     }
     if let Data::Table(inner) = &mut table[found].1 {
         put(inner, rest, value);
@@ -95,7 +95,7 @@ fn order(data: &mut Data) {
             (DataKey::Text(_), DataKey::Number(_)) => std::cmp::Ordering::Greater,
             (DataKey::Text(a), DataKey::Text(b)) => a.as_bytes().cmp(b.as_bytes()),
         });
-        for (_, value) in entries {
+        for (_, value) in entries.iter_mut() {
             order(value);
         }
     }
@@ -118,7 +118,7 @@ pub(crate) fn table(text: &str) -> Result<Data, String> {
         let path: Vec<&str> = path.split('.').collect();
         put(&mut entries, &path, value);
     }
-    let mut data = Data::Table(entries);
+    let mut data = Data::Table(entries.into());
     order(&mut data);
     Ok(data)
 }
@@ -191,24 +191,24 @@ mod tests {
 
     #[test]
     fn a_table_of_tables_crosses_whole_and_comes_back_the_same() {
-        let data = Data::Table(vec![
-            (DataKey::Text("best".to_owned()), Data::Number(120.5)),
+        let data = Data::table(vec![
+            (DataKey::Text("best".into()), Data::Number(120.5)),
             (
-                DataKey::Text("waves".to_owned()),
-                Data::Table(vec![
+                DataKey::Text("waves".into()),
+                Data::table(vec![
                     (
                         DataKey::Number(1.0),
-                        Data::Table(vec![(DataKey::Text("count".to_owned()), Data::Number(3.0))]),
+                        Data::table(vec![(DataKey::Text("count".into()), Data::Number(3.0))]),
                     ),
                     (DataKey::Number(2.0), Data::Bool(true)),
                 ]),
             ),
-            (DataKey::Text("who".to_owned()), Data::Text("Ada".to_owned())),
+            (DataKey::Text("who".into()), Data::Text("Ada".to_owned())),
         ]);
         let text = flat(&data);
         assert!(text.contains("waves.1.count\u{1f}n\u{1f}3.0"), "{text:?}");
         assert_eq!(table(&text).unwrap(), data);
-        let tenth = Data::Table(vec![(DataKey::Text("x".to_owned()), Data::Number(0.1))]);
+        let tenth = Data::table(vec![(DataKey::Text("x".into()), Data::Number(0.1))]);
         assert_eq!(table(&flat(&tenth)).unwrap(), tenth, "to the bit");
     }
 
@@ -219,8 +219,7 @@ mod tests {
     /// which is what that oracle hands .NET and Fusion to refuse.
     #[test]
     fn the_numbers_the_oracle_reads_are_the_engine_s_own_text_of_each() {
-        let one =
-            |number: f64| flat(&Data::Table(vec![(DataKey::Text("v".to_owned()), Data::Number(number))]));
+        let one = |number: f64| flat(&Data::table(vec![(DataKey::Text("v".into()), Data::Number(number))]));
         let all = include_str!("../../tests/fusion_oracle/tables.txt");
         let numbers = all.split("== data/numbers.toml\n").nth(1).unwrap();
         let mut held = 0;

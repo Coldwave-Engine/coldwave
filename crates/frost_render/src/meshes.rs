@@ -5,7 +5,7 @@
 //! composed places, `placed.rs`), with `frost_core`'s matrices, so the list is the same bits on every
 //! machine and in the browser.
 
-use frost_core::{ComponentId, Entity, Place, Rows, Schema, Value, World, WorldError};
+use frost_core::{ComponentId, Entity, Eyes, Place, Rows, Schema, Value, World, WorldError};
 use frost_gfx::{Camera, Color, Gfx, GfxError, MeshData, MeshDraw, View3};
 
 /// The 3D components a 3D game has: its `Camera` (declared with the 3D fields),
@@ -26,6 +26,9 @@ pub(crate) struct Components {
     pub(crate) mapped: std::cell::RefCell<crate::scatter::Mapped>,
     /// `Grass`, and the grass models made (`grounds/grass.rs`).
     pub(crate) grass: crate::grounds::grass::Grown,
+    /// The coats made for the models a `Fur` is on (`fur.rs`).
+    #[cfg(feature = "fur")]
+    pub(crate) coats: crate::fur::Coats,
     emission: ComponentId,
     outline: ComponentId,
     /// Whether the last list built had a thing with an `Outline`.
@@ -107,31 +110,8 @@ impl Default for Look {
     }
 }
 
-/// A place a 3D game is looked at from in place of its `Camera`: what an editor that
-/// looks around a game draws and picks through ([`crate::Renderer::look_from`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Eye {
-    /// Where it is, in the world.
-    pub at: [f64; 3],
-    /// How it is turned, a quaternion one long: it looks along its own -z, its up its +y.
-    pub turn: [f64; 4],
-    /// Degrees from the bottom of the picture to its top; None: the game camera's.
-    pub fov: Option<f32>,
-    /// The near plane's distance; None: the game camera's.
-    pub near: Option<f32>,
-    /// The far plane's, 0 for none; None: the game camera's.
-    pub far: Option<f32>,
-    /// With no perspective: how much of the world the picture shows from its bottom to
-    /// its top, in world units, in place of `fov`. With no far plane it sees
-    /// 10,000 units past its near one.
-    pub ortho: Option<f32>,
-    /// How far the picture is moved aside, in clip space across and up: a part of a pixel,
-    /// as `frost_gfx::steady::jitter` places it, for a film's moments (`frost film`). Every
-    /// point lands that far aside, near or far. `[0.0, 0.0]`: not moved.
-    pub shift: [f32; 2],
-}
-
 use lens::flat_lens;
+pub use lens::Eye;
 
 /// One picture layer of a ground, as [`crate::Renderer::set_ground`] takes it.
 #[derive(Clone, Debug, PartialEq)]
@@ -161,13 +141,19 @@ pub(crate) type Found<'a> =
 pub type Parts = Vec<(MeshData, Look)>;
 
 /// The 3D `Camera`: the 2D one's `zoom`, which the layers drawn over the meshes are
-/// seen with, and the lens the meshes are seen with.
+/// seen with, and the lens the meshes are seen with (its focus and blur: `meshes/lens.rs`).
 pub(crate) fn camera() -> Schema {
     Schema::new("Camera")
         .field("zoom", Value::F32(1.0))
         .field("fov", Value::F32(60.0))
         .field("near", Value::F32(0.1))
         .field("far", Value::F32(0.0))
+        .field("focus", Value::F32(0.0))
+        .field("focus_on", Value::Str(String::new()))
+        .field("blur", Value::F32(0.0))
+        .added("focus")
+        .added("focus_on")
+        .added("blur")
 }
 
 impl Components {
@@ -251,6 +237,8 @@ impl Components {
             scatter,
             strewn: Vec::new(),
             grass,
+            #[cfg(feature = "fur")]
+            coats: Default::default(),
             emission,
             outline,
             outlining: Default::default(),
@@ -318,7 +306,7 @@ impl Components {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn build(
         &self,
-        world: &World,
+        eyes: &Eyes,
         posed: &crate::posed::Posing,
         eye: Option<&Eye>,
         (aspect, tall, clock): (f32, f64, f32),
@@ -334,10 +322,11 @@ impl Components {
         #[cfg(feature = "specks")] shown: &crate::specks::Shown<'_>,
     ) -> View3 {
         let geometry = frost_profile::span("render.geometry");
+        let world = eyes.world();
         let kept = &mut *self.kept.borrow_mut();
         let mut draws = std::mem::take(&mut kept.made);
         draws.clear();
-        kept.begin(world, self.mesh, materials, posed);
+        kept.begin(eyes, self.mesh, materials, posed);
         let number_of =
             |name: &str| materials.iter().position(|known| known == name).map_or(0, |at| at as u32 + 1);
         let files = world.column_str(self.mesh, "file").expect(DECLARED);
@@ -469,7 +458,7 @@ impl Components {
                 let color =
                     if by == 0xff_ffff { color } else { colour_of(entity, crate::tinted::times(tint, by)) };
                 // How the part is blended, its model's say made its own: a see-through one
-                // tests depth and writes none, unless the thing says it writes.
+                // tests depth, writes none unless the thing says so, and has no outline.
                 let how = if blend == 0.0 && see_through(mesh) { MeshDraw::BLEND } else { blend };
                 let how = if how > 0.5 { how + writes } else { how };
                 let look = [roughs.at(row), metals.at(row), how, opacity];
@@ -484,20 +473,21 @@ impl Components {
                     tile: None,
                     skin,
                     dither: 0.0,
-                    outline,
+                    outline: if how > 0.5 { MeshDraw::NO_OUTLINE } else { outline },
                     uv,
                     solid: false,
+                    impostors: false,
                 };
                 draws.push((material << 24 | mesh, entity.index(), draw));
             }
         }
         kept.finish(&mut draws);
         drop(geometry);
-        let (view, place) = self.view(world, eye, aspect, picture_of, place_of, materials);
+        let (view, place) = self.view(eyes, eye, aspect, picture_of, place_of, materials);
         let extras = frost_profile::span("render.extras");
         // The specks of the bursts emitters let go, after every mesh (`specks.rs`).
         #[cfg(feature = "specks")]
-        crate::specks::speck_draws(world, shown, mesh_of, &place, (&mut kept.specks, &mut draws));
+        crate::specks::speck_draws(eyes, shown, mesh_of, &place, (&mut kept.specks, &mut draws));
         // A Ground is drawn as the tiles of its heights in view, in its colour, with no
         // material, or in its picture layers.
         crate::grounds::ground_draws(
@@ -513,7 +503,7 @@ impl Components {
         kept.many.clear();
         let found = (self.scatter, &self.strewn[..]);
         crate::scatter::scatter_draws(
-            world,
+            eyes,
             found,
             mesh_of,
             place_of,
@@ -530,11 +520,27 @@ impl Components {
             view.eye,
             (&mut draws, &mut kept.many),
         );
+        // And the fur on things, a draw a coat (`fur.rs`).
+        #[cfg(feature = "fur")]
+        crate::fur::fur_draws(
+            world,
+            self,
+            (mesh_of, models.0),
+            (posed, place_of),
+            (&view, tall),
+            &|entity| {
+                let tint = world.row(entity, self.mesh).map_or(0xff_ffff, |row| tints.at(row));
+                (colour_of(entity, tint), opacity_of(entity), emission_of(entity))
+            },
+            (&mut draws, &mut kept.many),
+        );
         drop(extras);
         let extras = !draws.is_empty();
         if extras {
             // After every mesh, in one list with them.
             draws.splice(0..0, kept.draws.iter().copied());
+            #[cfg(feature = "fur")]
+            crate::fur::wet_skin(world, self.mesh, &kept.offsets, &mut draws);
             many += kept.draws.len();
         }
         let mut changed = kept.rebuilt || kept.extras || extras || kept.levels != levels.is_some();
@@ -564,8 +570,8 @@ impl Components {
             }
             &kept.parts
         };
-        let numbered = (&kept.many[..], many);
-        kept.output_changed = kept.order.apply((source, parts), numbered, place.at, changed, out);
+        let (numbered, seen) = ((&kept.many[..], many), (place.at, (models.0, &view)));
+        kept.output_changed = kept.order.apply((source, parts), numbered, seen, changed, out);
         kept.made = draws;
         view
     }
@@ -609,8 +615,8 @@ impl crate::Renderer {
     }
 
     /// Whether the world holds more point and spot lights than the strongest a frame's own
-    /// block lights ([`frost_gfx::LIGHTS`]) and the game draws more: a frame of it may be
-    /// drawn by the many-lights twins, which the device then makes as the game loads.
+    /// block lights ([`frost_gfx::LIGHTS`]) and the game draws more: its lit pipelines must
+    /// then read those past them (`Graph::many_lit`).
     #[cfg(feature = "3d")]
     pub fn can_light_more(&self, world: &World) -> bool {
         let Some(solid) = self.solid.as_ref().filter(|solid| solid.lights > frost_gfx::LIGHTS) else {
@@ -628,10 +634,11 @@ impl crate::Renderer {
 
     /// Keeps a model as the one `Mesh` components call `name`: its parts, each a mesh
     /// and how it is painted.
-    pub fn set_model(&mut self, name: &str, parts: Parts) {
+    pub fn set_model(&mut self, name: &str, parts: impl Into<std::sync::Arc<Parts>>) {
+        let parts = parts.into();
         match self.meshes.iter_mut().find(|(known, _)| known == name) {
             Some((_, kept)) => *kept = parts,
-            None => self.meshes.push((name.to_owned(), parts)),
+            None => return self.add_model(name, parts),
         }
         self.models_changed();
     }
@@ -645,20 +652,12 @@ impl crate::Renderer {
         self.tinted.clear();
         self.forget_balls();
         self.lods.table = None;
-        self.lods.cache = crate::lods::cache::Cache::default();
+        self.lods.boxes.clear();
+        self.lods.cache.forget();
         self.on_device.clear();
+        self.handed.clear();
         self.wants.forget();
         self.held.rewritten.clear();
-    }
-
-    /// Whether a model's picture let its pixels go and is not on the device: after the
-    /// device changed, until each is handed over again with [`Self::set_model_picture`].
-    /// One that comes by level is never lost: it is drawn from what arrives.
-    pub fn model_pictures_lost(&self) -> bool {
-        self.pictures.iter().enumerate().any(|(at, picture)| {
-            let whole = picture.model && self.wants.arrived_later(at as u32).is_none();
-            whole && picture.pixels.is_empty() && self.uploaded.get(at).is_none()
-        })
     }
 
     /// The meshes not on `gfx` yet go there, after the speck models `world` wants painted
@@ -678,19 +677,28 @@ impl crate::Renderer {
         #[cfg(not(feature = "specks"))]
         let _ = world;
         self.grow_grass(world);
+        #[cfg(feature = "fur")]
+        self.grow_fur(world);
         let parts = self.meshes.iter().map(|(_, parts)| parts.len()).sum::<usize>();
-        if self.on_device.len() == parts {
+        self.painted_anew(gfx)?;
+        let there = self.on_device.len();
+        if there == parts {
             return self.rewrite_meshes(gfx);
         }
-        self.held.rewritten.clear();
-        let mut made = Vec::with_capacity(parts);
-        for (name, parts) in &self.meshes {
-            for (data, look) in parts {
-                made.push(self.part_on(name, (data, &self.paint_of(look)), gfx)?);
-            }
+        if there == 0 {
+            self.held.rewritten.clear();
         }
-        self.on_device = made;
-        Ok(())
+        let mut made = Vec::with_capacity(parts - there);
+        let all = self.meshes.iter().flat_map(|(name, parts)| parts.iter().map(move |part| (name, part)));
+        for (at, (name, (data, look))) in all.enumerate().skip(there) {
+            made.push(match self.handed.get_mut(at).and_then(Option::take) {
+                Some(mesh) => mesh,
+                None => self.part_on(name, (data, &self.paint_of(look)), gfx)?,
+            });
+        }
+        self.handed.clear();
+        self.on_device.append(&mut made);
+        self.rewrite_meshes(gfx)
     }
 
     /// Puts on `gfx` the smoothed normals of each mesh this frame draws a thing outlined
@@ -708,17 +716,19 @@ impl crate::Renderer {
         wanted.sort_unstable();
         wanted.dedup();
         for mesh in wanted {
-            let mut parts = self
-                .meshes
-                .iter_mut()
-                .flat_map(|(name, parts)| parts.iter_mut().map(|part| (name.as_str(), part)));
-            let Some((name, (data, _))) = parts.nth(mesh as usize) else { continue };
+            let mut part = mesh as usize;
+            let model = self.meshes.iter_mut().find(|(_, parts)| {
+                let here = part < parts.len();
+                part -= if here { 0 } else { parts.len() };
+                here
+            });
+            let Some((name, parts)) = model else { continue };
             // A script's mesh has its seams worked out now, as its hull is first wanted.
             if self.held.names.iter().any(|(held, _)| held == name) {
-                crate::built::seams(data);
+                crate::built::seams(&mut std::sync::Arc::make_mut(parts)[part].0);
             }
             if let Some(on) = self.on_device.get_mut(mesh as usize) {
-                gfx.hull(on, data);
+                gfx.hull(on, &parts[part].0);
             }
         }
     }
@@ -758,40 +768,17 @@ impl crate::Renderer {
         self.drawn_clip
     }
 
-    /// Looks at a 3D game from `eye` in place of its `Camera`, in every picture and every
-    /// question from now on, or from the camera again with None. While it does, what the
-    /// layers draw is left out: that is the game's own view, placed in its frame. What
-    /// [`Self::view_projection`] answered before is answered again after. Nothing in a 2D game.
-    pub fn look_from(&mut self, eye: Option<Eye>) {
-        if self.solid.is_none() {
-            return;
-        }
-        if let Some((_, before)) = self.looking.take() {
-            self.drawn_clip = before;
-        }
-        self.looking = eye.map(|eye| (eye, self.drawn_clip));
-    }
-
-    /// In a 3D game, the matrix a picture of the frame `camera` at its own shape draws its
-    /// meshes of `world` with now, drawing nothing: what [`crate::Renderer::view_projection`]
-    /// answers after such a picture. None in a 2D game.
-    pub fn frame_view_projection(&mut self, world: &World, camera: Camera) -> Option<[f32; 16]> {
-        self.solid.as_ref()?;
-        self.batch(world, camera);
-        Some(self.solid(world, camera, camera).clip)
-    }
-
     /// The frame's view and lights without drawing, including both shadow volumes for
     /// deciding which animated meshes can cast into the picture.
     pub fn frame_lighting(&mut self, world: &World, camera: Camera) -> Option<View3> {
         let solid = self.solid.as_ref()?;
         self.places.keep(world, self.transform);
-        let places = self.places.as_ref();
-        let place_of = |entity| places.and_then(|p| p.place(entity)).or_else(|| world.own_place(entity));
+        let (places, eyes) = (self.places.as_ref(), world.eyes(self.player));
+        let place_of = |entity| crate::placed::shown(places, &eyes, entity);
         let aspect =
             (camera.right - camera.left).abs() / (camera.top - camera.bottom).abs().max(f32::MIN_POSITIVE);
         let (mut view, _) = solid.view(
-            world,
+            &eyes,
             self.looking.as_ref().map(|(eye, _)| eye),
             aspect,
             &|name| self.named.get(name).copied(),
@@ -843,9 +830,8 @@ impl crate::Renderer {
         let blended: Vec<bool> =
             names.iter().flat_map(|(_, parts)| parts.iter().map(|(_, look)| look.blend)).collect();
         let see_through = |mesh: u32| blended.get(mesh as usize).copied().unwrap_or(false);
-        let places = self.places.as_ref();
-        let place_of =
-            |entity| places.and_then(|places| places.place(entity)).or_else(|| world.own_place(entity));
+        let (places, eyes) = (self.places.as_ref(), world.eyes(self.player));
+        let place_of = |entity| crate::placed::shown(places, &eyes, entity);
         let eye = self.looking.as_ref().map(|(eye, _)| eye);
         let grounds = &self.grounds;
         let tiled = |name: &str| grounds.iter().find(|(known, _)| known == name).map(|(_, tiled)| tiled);
@@ -858,7 +844,7 @@ impl crate::Renderer {
         let table = self.lods.table.as_deref();
         let levels = table.filter(|_| use_levels).map(|table| (table, rule, &mut self.lods.cache));
         let mut view = solid.build(
-            world,
+            &eyes,
             &self.posing,
             eye,
             (aspect, pixels, self.clock),
@@ -949,6 +935,9 @@ impl crate::Renderer {
         if let Some(sky) = &mut view.sky {
             sky.right = sky.right.map(|n| n / across.max(f32::MIN_POSITIVE));
             sky.up = sky.up.map(|n| n / up.max(f32::MIN_POSITIVE));
+            let off = |n: usize| sky.ahead[n] - off_x * sky.right[n] - off_y * sky.up[n];
+            sky.ahead =
+                if off_x.is_finite() && off_y.is_finite() { [off(0), off(1), off(2)] } else { sky.ahead };
         }
         // The view model's things, and their draws taken apart (`viewmodel.rs`).
         if let Some(solid) = &self.solid {

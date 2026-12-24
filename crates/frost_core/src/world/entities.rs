@@ -2,6 +2,7 @@
 use super::{next_version, ComponentId, Entity, Handle, World, WorldError};
 use crate::schema::Value;
 use std::collections::btree_map::Entry;
+use std::sync::Arc;
 
 impl World {
     /// Creates an entity with no components.
@@ -122,8 +123,10 @@ impl World {
         if let Some(tracker) = &mut self.tracker {
             tracker.gone(entity, self.name_of.get(slot).and_then(Option::as_deref));
         }
-        if let Some(name) = self.name_of.get_mut(slot).and_then(Option::take) {
-            self.names.remove(&name);
+        if self.name_of.get(slot).is_some_and(Option::is_some) {
+            if let Some(name) = Arc::make_mut(&mut self.name_of)[slot].take() {
+                Arc::make_mut(&mut self.names).remove(&name);
+            }
             self.renamed = next_version();
         }
         if let Some(parent) = self.parents.slots.get_mut(slot) {
@@ -150,19 +153,21 @@ impl World {
         }
         // One search of the map: the name is taken by another, is this thing's already, or
         // goes in. A load names a million things.
-        match self.names.entry(name.to_owned()) {
+        let names = Arc::make_mut(&mut self.names);
+        match names.entry(name.to_owned()) {
             Entry::Occupied(held) if *held.get() == entity => return Ok(()),
             Entry::Occupied(_) => return Err(WorldError::DuplicateName(name.to_owned())),
             Entry::Vacant(place) => drop(place.insert(entity)),
         }
         let slot = entity.index as usize;
-        if self.name_of.len() <= slot {
-            self.name_of.resize(slot + 1, None);
+        let name_of = Arc::make_mut(&mut self.name_of);
+        if name_of.len() <= slot {
+            name_of.resize(slot + 1, None);
         }
         // A rename: the old name, which is not the new one, goes.
-        let old = self.name_of[slot].replace(name.to_owned());
+        let old = name_of[slot].replace(name.to_owned());
         if let Some(old) = &old {
-            self.names.remove(old);
+            names.remove(old);
         }
         self.resolve_named_parents(old.as_deref(), name);
         self.renamed = next_version();

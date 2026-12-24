@@ -134,6 +134,13 @@ pub enum RemoteError {
         /// The project file.
         path: PathBuf,
     },
+    /// The game has fur (a text of it names `Fur`), and this program was built without it
+    /// (the player of a game with none).
+    #[cfg(not(feature = "fur"))]
+    NoFur {
+        /// The project file.
+        path: PathBuf,
+    },
     /// A collider, a body or a mover cannot be simulated as it is written.
     #[cfg(any(feature = "physics", feature = "physics3d"))]
     Physics(frost_physics::PhysicsError),
@@ -600,7 +607,8 @@ pub enum RemoteError {
     /// at their limit (`E0479`), a copy given on is no longer the hand's or cannot be given
     /// to it (`E0480`), or a copy cannot be woken, parked, landed or rebased as it stands
     /// (`E0481`: found with no record, busy, or not loading), or a landing queue asked by a
-    /// hand that may not (`E0550`), or a copy queued twice.
+    /// hand that may not (`E0550`), or a copy queued twice; or what the Stage does not take
+    /// (`E0615`).
     #[cfg(feature = "protocol")]
     Copy {
         /// The code of the refusal.
@@ -639,6 +647,20 @@ pub enum RemoteError {
         /// The project file, or the pilot when it is the pilot's mistake.
         path: PathBuf,
         /// The 1-based line it is on, when it is on one.
+        line: Option<usize>,
+        /// What is wrong and what to do, as whole sentences.
+        problem: String,
+    },
+    /// A file the project's `[web]` names for the game's page that cannot go there: its loading
+    /// page (`E0615`; `loading.rs`), or its script and what that imports (`E0616`;
+    /// `page_script.rs`), is not there, is outside the project or is a whole page.
+    #[cfg(feature = "protocol")]
+    PageFile {
+        /// The code of the refusal.
+        code: &'static str,
+        /// The file that names it: the project file, or the script that imports it.
+        path: PathBuf,
+        /// The 1-based line it is named on.
         line: Option<usize>,
         /// What is wrong and what to do, as whole sentences.
         problem: String,
@@ -768,6 +790,8 @@ impl RemoteError {
             RemoteError::NoThree { .. } => "E0605",
             #[cfg(not(feature = "specks"))]
             RemoteError::NoSpecks { .. } => "E0607",
+            #[cfg(not(feature = "fur"))]
+            RemoteError::NoFur { .. } => "E0615",
             RemoteError::ClipFrames { .. } => "E0453",
             RemoteError::EngineOwns { .. } => "E0528",
             #[cfg(any(feature = "physics", feature = "physics3d"))]
@@ -824,7 +848,7 @@ impl RemoteError {
             #[cfg(all(feature = "protocol", feature = "render"))]
             RemoteError::Film { code, .. } => code,
             #[cfg(feature = "protocol")]
-            RemoteError::Playtest { code, .. } => code,
+            RemoteError::Playtest { code, .. } | RemoteError::PageFile { code, .. } => code,
             #[cfg(feature = "net")]
             RemoteError::Net { code, .. } => code,
             #[cfg(feature = "protocol")]
@@ -893,9 +917,11 @@ impl RemoteError {
             RemoteError::NoThree { path } => Some(path),
             #[cfg(not(feature = "specks"))]
             RemoteError::NoSpecks { path } => Some(path),
+            #[cfg(not(feature = "fur"))]
+            RemoteError::NoFur { path } => Some(path),
             RemoteError::Vehicle { at, .. } => at.as_ref().map(|(path, _)| path.as_path()),
             #[cfg(feature = "protocol")]
-            RemoteError::Playtest { path, .. } => Some(path),
+            RemoteError::Playtest { path, .. } | RemoteError::PageFile { path, .. } => Some(path),
             #[cfg(feature = "fonts")]
             RemoteError::Font { path, .. } => Some(path),
             #[cfg(feature = "script")]
@@ -940,7 +966,7 @@ impl RemoteError {
             RemoteError::ClipFrames { line, .. } => *line,
             RemoteError::Vehicle { at, .. } => at.as_ref().and_then(|(_, line)| *line),
             #[cfg(feature = "protocol")]
-            RemoteError::Playtest { line, .. } => *line,
+            RemoteError::Playtest { line, .. } | RemoteError::PageFile { line, .. } => *line,
             _ => None,
         }
     }

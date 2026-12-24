@@ -161,10 +161,10 @@ pub fn tell_page(_message: &str) {}
 /// Hands the host page numbers. A desktop has no page, so nothing happens.
 pub fn give_page(_about: &str, _numbers: &[f32]) {}
 
-/// Files the host handed to the program since the last call. A desktop hands over none:
-/// its files are on disk.
-pub fn delivered_files() -> Vec<(String, Vec<u8>)> {
-    Vec::new()
+/// The next file the host handed to the program. A desktop hands over none: its files are
+/// on disk.
+pub fn delivered_file() -> Option<(String, Vec<u8>)> {
+    None
 }
 
 /// What the host said about time since the last call. A desktop has no host page, so

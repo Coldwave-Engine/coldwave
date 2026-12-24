@@ -628,6 +628,7 @@ class Site:
         problems, found = claims.check(self.root, body)
         self.claims += found
         self.problems += [f"{p.hand}: {x}" for x in problems]
+        body = self.pieces(body, p.hand)
         body = factsheet.fill(body, self.facts, self.problems, p.hand, self.facts_used)
         body = re.sub(r"\{\{logo:([a-z0-9-]+)\}\}", lambda m: template.logo(self, m.group(1)), body)
         cut = self.reel_cut()
@@ -639,6 +640,25 @@ class Site:
         body = re.sub(r"<code>([^<]*)</code>", lambda m: "<code>" + md.highlight.inline(html.unescape(m.group(1))) + "</code>", body)
         self.publish_files(body, p.hand)
         return public(unsourced(body))
+
+    def pieces(self, body, where):
+        """`{{code:examples/NAME/FILE.cs 1-7}}` in hand-made HTML: those lines of an example's own
+        file, coloured. The pieces of a file must be the whole of it in its order (only blank
+        lines left out), so no note stands beside other lines once the file has changed."""
+        at = {}
+        def piece(m):
+            name, first, last = m.group(1), int(m.group(2)), int(m.group(3))
+            lines = (self.root / "docs" / name).read_text().rstrip("\n").split("\n")
+            left_out = lines[at.get(name, 0):first - 1]
+            if first <= at.get(name, 0) or last > len(lines) or any(l.strip() for l in left_out):
+                self.problems.append(f"{where}: {name}: lines {first}-{last} do not go on from line {at.get(name, 0)}")
+            at[name] = last
+            return highlight.colour("\n".join(lines[first - 1:last]), "cs")
+        body = re.sub(r"\{\{code:(examples/[\w./-]+\.cs) (\d+)-(\d+)\}\}", piece, body)
+        for name, last in at.items():
+            if last != len((self.root / "docs" / name).read_text().rstrip("\n").split("\n")):
+                self.problems.append(f"{where}: {name} is shown to its line {last}, not to its end")
+        return body
 
     def publish_files(self, body, where, lead=""):
         """The repository's files a hand-made page names under files/ (`lead` is "/" on the

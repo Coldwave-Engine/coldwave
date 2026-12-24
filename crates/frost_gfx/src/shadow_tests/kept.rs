@@ -20,6 +20,7 @@ fn thing(x: f32, skin: u32) -> MeshDraw {
         outline: MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     }
 }
 
@@ -227,4 +228,86 @@ fn the_suns_map_and_its_cascades_are_kept_while_nothing_moves_and_the_spots_map_
     runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
     let names: Vec<_> = device.recorded[from..].iter().map(|pass| pass.name.as_str()).collect();
     assert!(names.contains(&"shadow.sun") && !names.contains(&"shadow.spot"), "{names:?}");
+}
+
+/// Which maps are drawn again as a thing in all their views comes, moves, goes, or begins or
+/// stops casting follows from the maps it casts into, then and now ([`Batch::visibility`]):
+/// none for what casts into none, however little is known of its bounds.
+#[test]
+fn a_thing_that_moves_has_only_the_maps_it_casts_into_drawn_again() {
+    const PICTURE: u32 = 1 << 16;
+    let mut device = Recorder::default();
+    let mut runner = Runner::new(&mut device, Graph::implicit_3d().compile().unwrap()).unwrap();
+    let mut batch = Batch::new(Color::rgb(0), Camera::pixels(64., 64.), &[]);
+    let all = face(0.0, [0, 0]);
+    batch.view.shadow = Some(all.shadow);
+    batch.view.spot_shadow = Some(SpotShadow { light: 0, shadow: all.shadow });
+    batch.view.faces[0] = Some(all);
+    // Whether the sun's map, the spot's and the atlas are drawn again in a frame of a still
+    // caster and `other`, in its passes, its ball known (0.1 round it) or not (-1).
+    let mut frame = |other: Option<(MeshDraw, u32, f32)>| -> [bool; 3] {
+        let (mut things, mut balls, mut passes) =
+            (vec![thing(0.0, 0)], vec![[0.0, 0.0, 0.5, 0.1]], vec![u32::MAX]);
+        if let Some((draw, into, reach)) = other {
+            things.push(draw);
+            balls.push([draw.rows[0][3], 0.0, 0.5, reach]);
+            passes.push(into);
+        }
+        let ids = &[(1, 0), (2, 0)][..things.len()];
+        let batch = Batch {
+            meshes: &things,
+            bounds: &balls,
+            visibility: &passes,
+            instance_ids: ids,
+            ..batch.clone()
+        };
+        let from = device.recorded.len();
+        runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
+        ["shadow.sun", "shadow.spot", "shadow.atlas"]
+            .map(|map| device.recorded[from..].iter().any(|pass| pass.name == map))
+    };
+    let (none, every) = ([false; 3], [true; 3]);
+    assert_eq!(frame(None), every, "the first frame draws each");
+
+    // `Mesh.cast = false`, hair, grass and a kind that casts none; then light that is added
+    // to what is behind it and a ground's tile no light sees, whatever passes they are given.
+    let glow = |x: f32| MeshDraw { look: [0.0, 0.0, MeshDraw::ADD, 1.0], ..thing(x, 0) };
+    let tile = |x: f32| {
+        let at = (x * 10.0) as u32;
+        let tile = crate::Tile { level: 0, at, seen: true, casts: false, place: [x; 4] };
+        MeshDraw { tile: Some(tile), ..thing(x, 0) }
+    };
+    for reach in [0.1, -1.0] {
+        for (x, step) in [(0.1, "comes"), (0.2, "moves"), (0.2, "stands")] {
+            assert_eq!(frame(Some((thing(x, 0), PICTURE, reach))), none, "it {step}, its reach {reach}");
+        }
+        assert_eq!(frame(None), none, "it goes, its reach {reach}");
+        for x in [0.1, 0.2] {
+            assert_eq!(frame(Some((glow(x), u32::MAX, reach))), none, "a glow at {x}, its reach {reach}");
+        }
+        for x in [0.1, 0.2] {
+            assert_eq!(frame(Some((tile(x), u32::MAX, reach))), none, "a tile at {x}, its reach {reach}");
+        }
+        assert_eq!(frame(None), none);
+    }
+
+    // What casts has each map it casts into drawn again: a thing every one, a level of a place
+    // that one of the sun's cascades draws (`[lods] shadows`) the sun's alone, and so on.
+    let ways = [
+        (u32::MAX, every),
+        (PICTURE | 1 << 17, [true, false, false]),
+        (1 << 20, [true, false, false]),
+        (PICTURE | 1 << 18, [false, true, false]),
+        (PICTURE | 0xffff, [false, false, true]),
+    ];
+    for (into, again) in ways {
+        let at = |x: f32, into: u32| Some((thing(x, 0), into, 0.1));
+        assert_eq!(frame(at(0.1, into)), again, "{into:x} comes");
+        assert_eq!(frame(at(0.1, into)), none, "{into:x} stands");
+        assert_eq!(frame(at(0.2, into)), again, "{into:x} moves");
+        assert_eq!(frame(at(0.2, PICTURE)), again, "{into:x} casts no more: once more without it");
+        assert_eq!(frame(at(0.3, PICTURE)), none, "and moves");
+        assert_eq!(frame(at(0.3, into)), again, "{into:x} casts again");
+        assert_eq!(frame(None), again, "{into:x} goes");
+    }
 }

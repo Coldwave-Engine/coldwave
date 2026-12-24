@@ -18,6 +18,9 @@ pub struct Shown<'a> {
     /// The frame runs under the notch and the home bar (`[window] safe = "under"`): it is
     /// fitted to the whole window, and only the controls keep inside `safe`.
     pub under: bool,
+    /// The window shows more than the frame, which keeps its shape: the touch controls are
+    /// laid out in the whole of `safe`'s part, their regions of it and not of the frame.
+    pub beyond: bool,
     /// "Made with Coldwave" over all of it, laid out inside `safe` (`src/splash.rs`).
     pub splash: Option<Splash>,
     /// The live clock discarded catch-up time; show "Running slow" over the picture.

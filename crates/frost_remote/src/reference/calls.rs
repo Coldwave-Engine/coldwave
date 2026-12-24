@@ -169,7 +169,8 @@ fn range(name: &str, texts: &[&str]) -> Option<String> {
 }
 
 /// The lines of an entry's parameters, from Luau's types, with each default the Luau
-/// form or the C# signature writes and each range the sources say beside its name.
+/// form or the C# signature writes and each range the sources say beside its name. An
+/// `entity` and a -1 are how a form says there is none.
 fn parameters(call: &Call) -> String {
     let Some((first, gives)) = call.typed.overloads.first() else { return String::new() };
     let written: Vec<(String, String)> = call
@@ -195,7 +196,7 @@ fn parameters(call: &Call) -> String {
         if kind.ends_with('?') {
             line += ", optional";
         }
-        if let Some(value) = default(name).filter(|value| value != "entity") {
+        if let Some(value) = default(name).filter(|value| value != "entity" && value != "-1") {
             line += &format!(", default {value}");
         }
         if let Some(range) = range(name, &docs) {

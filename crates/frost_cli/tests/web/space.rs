@@ -412,7 +412,8 @@ fn outlines_are_the_same_natively_and_in_both_web_builds_within_the_lit_bound() 
 /// `fixtures/viewmodel`: first-person arms and a pistol drawn over the world by
 /// `ViewModel` (its own lens and depth, its own instances and view, the culled world's
 /// indirect counts left for its own), fired as the eye stands close to the room's wall:
-/// the flash blooms, with four samples a pixel and ambient occlusion. Held to the lit bound.
+/// the flash blooms, with four samples a pixel and ambient occlusion. The pistol's pictures are
+/// fetched while the game plays, and the held step has them. Held to the lit bound.
 #[test]
 fn a_view_model_is_the_same_natively_and_in_both_web_builds_within_the_lit_bound() {
     if !web_allowed("a_view_model_is_the_same_natively_and_in_both_web_builds_within_the_lit_bound") {
@@ -422,7 +423,7 @@ fn a_view_model_is_the_same_natively_and_in_both_web_builds_within_the_lit_bound
         "viewmodel",
         582,
         (640, 360),
-        &["game/art/fparms.glb.vmsh", "game/art/pistol.glb.vmsh", "game/tour.luau"],
+        &["game/art/fparms.glb.vmsh", "game/art/pistol.glb.vmsh", "game/art/pistol.glb.0.vtex"],
     );
 }
 

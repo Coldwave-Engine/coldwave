@@ -1,7 +1,8 @@
 //! The `shots` list of a project file: the frames a game is judged by, each a name and the
-//! step it is taken after, with `overlay = "physics"` for the colliders drawn over it.
+//! step it is taken after, with `overlay = "physics"` for the colliders drawn over it and
+//! `player` for whose picture it is.
 
-use super::{find, keys, Item, ProjectError, Reader, Shot};
+use super::{find, input::MOST_PLAYERS, keys, Item, ProjectError, Reader, Shot};
 
 impl Reader<'_> {
     pub(super) fn shots(&self, item: Item<'_, '_>) -> Result<Vec<Shot>, ProjectError> {
@@ -45,7 +46,10 @@ impl Reader<'_> {
                     }
                 },
             };
-            shots.push(Shot { name, step, overlay });
+            let player = find(shot, "player").map_or(Ok(0), |item| {
+                self.whole(&format!("{path}.player"), item, 0, MOST_PLAYERS - 1, "a player")
+            })?;
+            shots.push(Shot { name, step, overlay, player: player as u8 });
         }
         shots.sort_by_key(|shot| shot.step);
         Ok(shots)

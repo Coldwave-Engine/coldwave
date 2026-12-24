@@ -315,6 +315,41 @@ fn a_game_with_no_specks_ships_none_and_its_player_refuses_a_game_with_them() {
     );
 }
 
+/// A game whose texts name no `Fur` ships a player without it (the `fur` feature), and that
+/// player, given a game with fur, refuses it as it loads (E0615).
+#[test]
+fn a_game_with_no_fur_ships_none_and_its_player_refuses_a_game_with_it() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("shipped_fur");
+    let _ = std::fs::remove_dir_all(&folder);
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let [plain, furry] = ["room", "fur"].map(|name| {
+        let out = folder.join(name);
+        let exported = Command::new(env!("CARGO_BIN_EXE_frost"))
+            .args(["export", "desktop"])
+            .arg(fixtures.join(name).join("game.toml"))
+            .arg("--out")
+            .arg(&out)
+            .output()
+            .unwrap();
+        assert!(exported.status.success(), "{name}: {}", String::from_utf8_lossy(&exported.stderr));
+        out.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+    });
+    let has = |player: &Path| {
+        let text = b"fn fur_fragment(";
+        std::fs::read(player).unwrap().windows(text.len()).any(|window| window == text)
+    };
+    assert!(has(&furry), "a game with fur has its fragment");
+    assert!(!has(&plain), "a 3D game with none has not");
+    let played = Command::new(&plain)
+        .arg(fixtures.join("fur/game.toml"))
+        .args(["--picture-at", "1", "--out"])
+        .arg(folder.join("never.png"))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&played.stderr);
+    assert!(!played.status.success() && said.contains("E0615: "), "{said}");
+}
+
 /// Baked light and a flat mirror are parts a game ships only when its project file asks
 /// (`[render] baked`, `[render] mirror`: the `baked` and `mirror` features, which `frost
 /// export` turns on from those keys alone): the bake's reader is in `fixtures/bounce`'s player

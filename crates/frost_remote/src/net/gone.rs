@@ -72,7 +72,7 @@ impl Net {
     /// Sends what this peer decided of dropped players, and passes on each dropped
     /// player's inputs to the peers that lack some before the step it rests from.
     pub(crate) fn send_gone(&mut self) {
-        let actions = self.rollback.as_ref().map_or(0, Rollback::actions) as u16;
+        let actions = self.rollback.as_ref().map_or(0, Rollback::width) as u16;
         let played = self.rollback.as_ref().map_or(0, Rollback::played);
         let dropped: Vec<(u8, u64)> =
             self.peers.iter().filter_map(|peer| Some((peer.number, peer.left?))).collect();
@@ -117,14 +117,14 @@ impl Net {
     }
 
     /// Gives the rollback, for each player whose peer left, its input at rest from the
-    /// step its goodbye named: what every peer does alike.
+    /// step its goodbye named, no person's (`AWAY`): what every peer does alike.
     pub(crate) fn give_left(&mut self) {
         let Some(rollback) = &mut self.rollback else { return };
         let upto = rollback.played() + 1 + self.plan.window;
-        let rest = vec![0.0; rollback.actions()];
+        let rest = vec![super::rollback::AWAY; rollback.width()];
         // A player's seat but the host's is the host's to rest (`join.rs`), so its player
-        // may come back to it; through a relay, where no seat is open, every peer's own.
-        for peer in self.peers.iter().filter(|peer| peer.number == 0 || self.relayed) {
+        // may come back to it.
+        for peer in self.peers.iter().filter(|peer| peer.number == 0) {
             let Some(from) = peer.left else { continue };
             let player = PlayerId(peer.number);
             for step in from.max(rollback.given_through(player) + 1)..=upto {

@@ -24,7 +24,7 @@
 //! keeps "as long as `n`" for it through every loop and every write, and in machine code's
 //! module "its last byte was read" too, since every `new T[n]` of 1. is followed by that
 //! read. Whether the array is none is still asked where it is used.
-use crate::fusion::fold::{self, Rewrite};
+use crate::fusion::fold;
 use crate::fusion::tree::{Builtin, Expr, Function, Param, Scalar, Stmt, Type};
 
 /// What a local is given where it is named or written.
@@ -59,14 +59,14 @@ fn write(stmt: &Stmt) -> Option<(&str, Given<'_>)> {
 /// inside its expressions (folded methods), with whether there is a `try` and the names
 /// one binds.
 #[derive(Default)]
-struct Lists {
-    all: Vec<Vec<Stmt>>,
+struct Lists<'a> {
+    all: Vec<&'a [Stmt]>,
     tries: bool,
 }
 
-impl Lists {
-    fn under(&mut self, body: &[Stmt]) {
-        self.all.push(body.to_vec());
+impl<'a> Lists<'a> {
+    fn under(&mut self, body: &'a [Stmt]) {
+        self.all.push(body);
         for stmt in body {
             match stmt {
                 Stmt::If(_, _, yes, no) => {
@@ -87,23 +87,16 @@ impl Lists {
     }
 }
 
-impl Rewrite for Lists {
-    fn after(&mut self, expr: Expr) -> Expr {
-        match &expr {
-            Expr::Block(body, ..) | Expr::Body(body, _) => self.under(body),
-            Expr::Builtin(Builtin::Try | Builtin::Rethrow | Builtin::Leave, _) => self.tries = true,
-            _ => {}
-        }
-        expr
-    }
-}
-
 /// Each array local of the method that is none or as long as a local wherever a
 /// statement begins, with that local (above).
 pub(super) fn family(function: &Function) -> Vec<(String, String)> {
     let mut lists = Lists::default();
     lists.under(&function.body);
-    fold::block(&mut lists, &function.body);
+    fold::each(&function.body, &mut |expr| match expr {
+        Expr::Block(body, ..) | Expr::Body(body, _) => lists.under(body),
+        Expr::Builtin(Builtin::Try | Builtin::Rethrow | Builtin::Leave, _) => lists.tries = true,
+        _ => {}
+    });
     if lists.tries {
         return Vec::new();
     }
@@ -116,7 +109,7 @@ pub(super) fn family(function: &Function) -> Vec<(String, String)> {
             name.as_str()
         })
         .collect();
-    let stmts = || lists.all.iter().flatten();
+    let stmts = || lists.all.iter().copied().flatten();
     for stmt in stmts() {
         if let Stmt::For(_, name, ..) | Stmt::Each(_, name, ..) = stmt {
             bound.push(name);

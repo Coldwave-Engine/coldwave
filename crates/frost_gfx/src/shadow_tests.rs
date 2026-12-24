@@ -124,7 +124,7 @@ impl Device for Recorder {
     fn write_joints(&mut self, _: u32, _: u32, bytes: &[u8]) {
         self.joints_written.push(bytes.len());
     }
-    fn shadow_pipeline(&mut self, _: &[MaterialSpec], _: u32, _: bool) -> Result<u32, GfxError> {
+    fn shadow_pipeline(&mut self, _: &[MaterialSpec], _: u32, _: Mode) -> Result<u32, GfxError> {
         self.pipelines += 1;
         Ok(self.id())
     }
@@ -341,14 +341,9 @@ fn msaa_resolves_float_colour_reuses_resources_and_leaves_shadow_maps_single_sam
     assert_eq!(device.freed.len(), 3, "resize releases only graph colour/depth and MSAA attachments");
 }
 
-#[test]
-fn culling_splits_mirrored_instances_and_coverage_is_only_for_masks() {
-    let mut graph = Graph::implicit_3d();
-    graph.raster.samples = 4;
-    graph.raster.cull = true;
-    let mut device = Recorder::default();
-    let mut runner = Runner::new(&mut device, graph.compile().unwrap()).unwrap();
-    let draw = crate::MeshDraw {
+/// The part 0, white, where its model has it.
+fn white_part() -> crate::MeshDraw {
+    crate::MeshDraw {
         mesh: 0,
         rows: [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]],
         color: Color::rgb(0xffffff),
@@ -362,7 +357,18 @@ fn culling_splits_mirrored_instances_and_coverage_is_only_for_masks() {
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
-    };
+        impostors: false,
+    }
+}
+
+#[test]
+fn culling_splits_mirrored_instances_and_coverage_is_only_for_masks() {
+    let mut graph = Graph::implicit_3d();
+    graph.raster.samples = 4;
+    graph.raster.cull = true;
+    let mut device = Recorder::default();
+    let mut runner = Runner::new(&mut device, graph.compile().unwrap()).unwrap();
+    let draw = white_part();
     let mut mirror = draw;
     mirror.rows[0][0] = -1.;
     let draws = [draw, mirror, crate::MeshDraw { mesh: 1, ..draw }, crate::MeshDraw { mesh: 2, ..draw }];
@@ -393,21 +399,7 @@ fn only_a_masked_part_with_one_sample_is_drawn_by_a_module_that_discards() {
     let mut runner = Runner::new(&mut device, graph.compile().unwrap()).unwrap();
     assert!(device.modes.iter().all(|(_, _, mode)| !mode.mask), "none is made before a masked mesh is");
     runner.warm(&mut device, crate::Warm { posed: true, ..Default::default() });
-    let draw = crate::MeshDraw {
-        mesh: 0,
-        rows: [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]],
-        color: Color::rgb(0xffffff),
-        material: 0,
-        own: [0.; 4],
-        look: crate::MeshDraw::MODEL_S,
-        emission: [0.; 4],
-        tile: None,
-        skin: 0,
-        dither: 0.0,
-        outline: crate::MeshDraw::NO_OUTLINE,
-        uv: [0.0; 2],
-        solid: false,
-    };
+    let draw = white_part();
     let mut mirror = crate::MeshDraw { mesh: 1, ..draw };
     mirror.rows[0][0] = -1.;
     let posed = crate::MeshDraw { mesh: 1, skin: 1, ..draw };
@@ -458,8 +450,7 @@ fn sky_and_meshes_share_samples_then_ui_uses_the_resolved_frame() {
     let mut runner = Runner::new(&mut device, graph.compile().unwrap()).unwrap();
     let batch = Batch::new(Color::rgb(0), Camera::pixels(64., 64.), &[]);
     runner.frame(&mut device, &(), (64, 64), &batch, &[], &[]);
-    assert_eq!(device.resolves.len(), 2);
-    assert_eq!(device.resolves[0], device.resolves[1]);
+    assert_eq!(device.resolves.len(), 1, "one pass draws both");
     assert_eq!(device.attachments.len(), 2, "one depth and one MSAA colour; UI adds no attachment");
     assert!(device
         .modes
@@ -508,20 +499,17 @@ fn hdr_msaa_resolves_linear_sky_and_meshes_before_aces_then_single_sample_ui() {
     batch.specks = 1;
     batch.view.sky = Some(crate::SkyView::default());
     runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, true)]);
-    assert_eq!(device.recorded.len(), 4, "sky, meshes, ACES, UI");
+    assert_eq!(device.recorded.len(), 3, "the meshes with the sky behind them, ACES, UI");
     let passes = &device.recorded;
     let resolved = passes[0].target.unwrap();
     let (sampled, kept) = passes[0].multisample.unwrap();
-    assert!(kept, "the sky's samples are kept for the meshes");
-    assert_eq!(passes[1].target, Some(resolved));
-    assert_eq!(passes[1].multisample, Some((sampled, false)), "the last pass into them only resolves");
+    assert!(!kept, "the only pass into them resolves");
     assert!(device.attachments.contains(&(resolved, Format::Rgba16Float, 1)));
     assert!(device.attachments.contains(&(sampled, Format::Rgba16Float, 4)));
     assert!(!device.attachments.iter().any(|(_, format, _)| *format == Format::Rgba8));
     assert_eq!(device.reads, [[resolved, resolved]], "ACES reads the float resolve");
     assert_eq!(passes[0].clear.unwrap()[0], f64::from(crate::lit::linear(24. / 255.)));
-    assert!(passes[1].clear.is_none(), "meshes retain the sky's samples");
-    for pass in &passes[2..] {
+    for pass in &passes[1..] {
         assert_eq!(pass.target, None, "presentation and UI draw into the frame");
         assert_eq!(pass.multisample, None);
     }
@@ -534,18 +522,17 @@ fn hdr_msaa_resolves_linear_sky_and_meshes_before_aces_then_single_sample_ui() {
             })
             .collect()
     };
-    assert!(matches!(kinds(&passes[0])[0].0, PipelineKind::Sky(Format::Rgba16Float)));
-    assert!(kinds(&passes[1]).iter().any(|(_, mode)| mode.coverage && mode.faces == 1));
-    assert!(kinds(&passes[1]).iter().any(|(kind, _)| matches!(kind, PipelineKind::Specks(..))));
-    for pass in &passes[..2] {
-        assert!(kinds(pass).iter().all(|(_, mode)| mode.hdr && mode.samples == 4));
-    }
+    let sky = |command: &&Command| matches!(command, Command::Sky { everywhere: false, .. });
+    assert_eq!(passes[0].commands.iter().filter(sky).count(), 1, "one sky, where nothing hides it");
+    assert!(kinds(&passes[0]).iter().any(|(_, mode)| mode.coverage && mode.faces == 1));
+    assert!(kinds(&passes[0]).iter().any(|(kind, _)| matches!(kind, PipelineKind::Specks(..))));
+    assert!(kinds(&passes[0]).iter().all(|(_, mode)| mode.hdr && mode.samples == 4));
     assert!(
-        matches!(kinds(&passes[2])[0].0, PipelineKind::Effect(name, Format::Rgba8, false) if name == "aces")
+        matches!(kinds(&passes[1])[0].0, PipelineKind::Effect(name, Format::Rgba8, false) if name == "aces")
     );
-    assert!(matches!(kinds(&passes[3])[0].0, PipelineKind::Quads(Format::Rgba8)));
-    assert!(kinds(&passes[3]).iter().all(|(_, mode)| !mode.hdr && mode.samples == 1));
-    assert!(passes[3].clear.is_none(), "UI loads the tone-mapped frame");
+    assert!(matches!(kinds(&passes[2])[0].0, PipelineKind::Quads(Format::Rgba8)));
+    assert!(kinds(&passes[2]).iter().all(|(_, mode)| !mode.hdr && mode.samples == 1));
+    assert!(passes[2].clear.is_none(), "UI loads the tone-mapped frame");
 }
 
 #[test]
@@ -610,21 +597,7 @@ fn skinned_pipelines_are_made_once_when_a_posed_mesh_is_first_drawn_and_only_its
     let mut device = Recorder::default();
     let mut runner = Runner::new(&mut device, Graph::implicit_3d().compile().unwrap()).unwrap();
     let skins = |device: &Recorder| device.modes.iter().filter(|(_, _, mode)| mode.skin).count();
-    let plain = crate::MeshDraw {
-        mesh: 0,
-        rows: [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
-        color: Color::rgb(0xffffff),
-        material: 0,
-        own: [0.0; 4],
-        look: crate::MeshDraw::MODEL_S,
-        emission: [0.0; 4],
-        tile: None,
-        skin: 0,
-        dither: 0.0,
-        outline: crate::MeshDraw::NO_OUTLINE,
-        uv: [0.0; 2],
-        solid: false,
-    };
+    let plain = white_part();
     let unposed = [plain, plain];
     let mut batch = Batch { meshes: &unposed, ..Batch::new(Color::rgb(0), Camera::pixels(64.0, 64.0), &[]) };
     runner.frame(&mut device, &(), (64, 64), &batch, &[], &[(false, false)]);
@@ -674,21 +647,7 @@ fn a_physical_sky_draws_with_lit_twins_made_once_and_a_frame_without_one_never_d
     graph.raster.cull = true;
     let mut device = Recorder::default();
     let mut runner = Runner::new(&mut device, graph.compile().unwrap()).unwrap();
-    let draw = crate::MeshDraw {
-        mesh: 0,
-        rows: [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.]],
-        color: Color::rgb(0xffffff),
-        material: 0,
-        own: [0.; 4],
-        look: crate::MeshDraw::MODEL_S,
-        emission: [0.; 4],
-        tile: None,
-        skin: 0,
-        dither: 0.0,
-        outline: crate::MeshDraw::NO_OUTLINE,
-        uv: [0.0; 2],
-        solid: false,
-    };
+    let draw = white_part();
     let draws = [draw];
     let mut batch = Batch { meshes: &draws, ..Batch::new(Color::rgb(0), Camera::pixels(64., 64.), &[]) };
     let physical = |device: &Recorder| -> Vec<(bool, bool)> {
@@ -776,6 +735,7 @@ fn each_view_compacts_survivors_into_one_run_without_uploading_reordered_payload
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     };
     let draws = [draw(1.0), draw(2.0), draw(3.0)];
     let mut batch = Batch::new(Color::rgb(0), Camera::pixels(64.0, 64.0), &[]);
@@ -793,7 +753,7 @@ fn each_view_compacts_survivors_into_one_run_without_uploading_reordered_payload
     ] {
         let pass = device.recorded.iter().find(|pass| pass.name == name).unwrap();
         let mut bytes = Vec::new();
-        crate::batch::pack_meshes(&selected, &mut bytes);
+        crate::batch::pack_meshes(&selected, &[], &mut bytes);
         assert_eq!(pass.instances, bytes, "{name}");
         let runs: Vec<_> = pass
             .commands
@@ -836,6 +796,7 @@ fn a_few_draws_are_selected_on_the_cpu_where_the_device_could_cull_and_one_out_o
         outline: crate::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     };
     let draws = [draw(0), draw(1), draw(0)];
     let mut batch = Batch::new(Color::rgb(0), Camera::pixels(64., 64.), &[]);
@@ -847,7 +808,7 @@ fn a_few_draws_are_selected_on_the_cpu_where_the_device_could_cull_and_one_out_o
     assert!(device.plans.is_empty(), "nothing is culled on the device");
     let pass = device.recorded.iter().find(|pass| pass.name == "meshes").unwrap();
     let mut bytes = Vec::new();
-    crate::batch::pack_meshes(&[draws[0], draws[2]], &mut bytes);
+    crate::batch::pack_meshes(&[draws[0], draws[2]], &[], &mut bytes);
     assert_eq!(pass.instances, bytes, "only what the view holds");
     let meshes: Vec<_> = pass
         .commands
@@ -879,6 +840,7 @@ fn compute_runs_cover_every_colour_and_shadow_indirect_command_in_order() {
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         };
         // More than a frame the CPU selects whatever the device.
         instances::FEW + 140
@@ -943,6 +905,12 @@ fn compute_runs_cover_every_colour_and_shadow_indirect_command_in_order() {
 mod bindings;
 #[path = "shadow_tests/cascades.rs"]
 mod cascades;
+#[path = "shadow_tests/fades.rs"]
+mod fades;
+#[path = "shadow_tests/fog_lights.rs"]
+mod fog_lights;
+#[path = "shadow_tests/impostors.rs"]
+mod impostors;
 #[path = "shadow_tests/kept.rs"]
 mod kept;
 #[path = "shadow_tests/many.rs"]
@@ -950,8 +918,18 @@ mod many;
 #[cfg(feature = "mirror")]
 #[path = "shadow_tests/mirror.rs"]
 mod mirror;
+#[cfg(all(feature = "wgpu", feature = "3d", feature = "mirror", feature = "baked", feature = "fur"))]
+#[path = "shadow_tests/names.rs"]
+mod names;
 #[path = "shadow_tests/outlines.rs"]
 mod outlines;
+#[cfg(feature = "fur")]
+#[path = "shadow_tests/pieces.rs"]
+mod pieces;
+#[path = "shadow_tests/rest.rs"]
+mod rest;
+#[path = "shadow_tests/sky.rs"]
+mod sky;
 #[path = "shadow_tests/steady.rs"]
 mod steady;
 

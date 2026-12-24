@@ -132,23 +132,27 @@ triangles = [0, 1, 2]
 # Optional: levels of detail and the far cut, the picture's alone (no checksum moves). A
 # model `x.glb` with `x.lod1.glb` and `x.lod2.glb` beside it (either may be left out: the
 # nearest present is drawn) is drawn at level 1 below the first of `sizes` (parts of the
-# picture's height, by its box at rest) and level 2 below the second (left out: 0.25 and
-# 0.08). Nothing pops: within `band` either way of a size (a part of it; left out 0.10;
+# picture's height, by the longest side of its box at rest, however it lies or is looked
+# at) and level 2 below the second (left out: 0.25 and 0.08). Nothing pops: within `band` either way of a size (a part of it; left out 0.10;
 # 0 changes level at once) both levels are drawn, each through a screen door that keeps
 # its share of the pixels; shadows and ambient occlusion draw both whole. Nothing farther than `far` metres from the eye is drawn, nor its shadow, nor what
 # it holds (0, or left out: no cut), each faded out through the door over the last tenth.
 # `shadows` true: each of the sun's shadow maps draws a scatter's models at the level their
-# height as a part of that map's asks for, by `sizes`, in place of the picture's level. A
+# size as a part of that map's asks for, by `sizes`, in place of the picture's level. A
 # tree beside the eye is then its lowest level in a far cascade, whose pixels are metres
 # wide, and a sun's shadows over a forest cost a fraction of their triangles, for more
 # draws on the processor: for a game the card bounds. A shadow's edge is that level's
 # (left out or false: the picture's level in every map).
 # A rigged level must have its model's joints (E0491); `frost check` says (W0462) of a level
-# painted with other materials than its model.
+# painted with other materials than its model, and (W0469) of a file called like a level
+# that is never read (`gun-far.glb`, `gun.lod3.glb`).
+# `impostor`: under what part of the picture's height a model of many triangles is drawn from
+# pictures the cook makes of it (`frost reference ground`, Far pictures; 0: never).
 [lods]
 sizes = [0.25, 0.08]
 far = 120
 band = 0.10
+impostor = 0.05
 ```
 
 ## Example 10
@@ -181,10 +185,12 @@ ktx2 = ["art/hull.glb"]
 # a normal map, metal and roughness, occlusion as linear data), made into the device's own as
 # the game loads: a quarter of the graphics memory. Kept as its pixels: a picture blocks
 # would change past 40 dB, one whose side is no multiple of 4 pixels, and every picture of a
-# model `plain` names (or all with `use = "plain"`). Each is held to it by what it is: a colour
-# at 40 dB, a normal map within 2 degrees on average, other data at 36 dB. "small": the same,
-# but its colour pictures in ETC1S, a fifth of the bytes to download or less and visibly
-# blockier (smudged 4 by 4 squares on flat colour; held at 30 dB). Left out: "plain".
+# model `plain` names (or all with `use = "plain"`); a web or phone export ships a JPEG so
+# kept as the JPEG it is, and any other, or one over 2048 on a side, as a PNG. Each is held
+# to it by what it is: a colour at 40 dB, a normal map within 2 degrees on average, other
+# data at 36 dB. "small": the same, but its colour pictures in ETC1S, a fifth of the bytes
+# to download or less and visibly blockier (smudged 4 by 4 squares on flat colour; held at
+# 30 dB). Left out: "plain".
 # models = "blocks"
 ```
 

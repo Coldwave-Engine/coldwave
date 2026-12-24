@@ -95,8 +95,8 @@ fn a_place_in_a_script_being_written_is_offered_the_names_of_this_game_that_fit(
     let part = complete(&mut server, source, 1, 21);
     assert_eq!(
         (labels(&part), &part["from"], &part["read"]),
-        // `Follow` is the engine's, in every game.
-        (vec!["Follow", "Foe"], &json!(20), &json!("text")),
+        // `Follow` and `For` are the engine's, in every game.
+        (vec!["Follow", "For", "Foe"], &json!(20), &json!("text")),
         "{part}"
     );
     assert_eq!(part["items"][0]["kind"], "part");

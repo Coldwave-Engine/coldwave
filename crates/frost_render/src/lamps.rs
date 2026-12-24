@@ -39,6 +39,18 @@ pub(crate) fn schema() -> Schema {
         .added("night")
         .field("cascades", Value::I32(1))
         .added("cascades")
+        .field("fog", Value::F32(0.0))
+        .added("fog")
+}
+
+/// How much a lamp that says `fog` lights the fog it stands in: that, or nothing for less
+/// than 0 and for what is no number.
+pub(crate) fn in_fog(asked: f32) -> f32 {
+    if asked.is_finite() {
+        asked.max(0.0)
+    } else {
+        0.0
+    }
 }
 
 /// How far over the best light left out a drawn light's rank must be to be drawn at its
@@ -135,7 +147,7 @@ mod tests {
     }
 
     fn lamp(at: [f32; 3], range: f32, bright: f32) -> PointLight {
-        PointLight { at, range, color: [bright; 3], cone: None }
+        PointLight { at, range, color: [bright; 3], cone: None, fog: 0.0 }
     }
 
     #[test]

@@ -2,6 +2,8 @@
 //! Its columns of numbers are one block of the world's arena (`arena.rs`), with room for
 //! `capacity` rows each.
 
+use std::sync::Arc;
+
 use super::{next_version, writes, NO_ROW};
 use crate::arena::{Arena, ALIGN};
 use crate::column::{self, width, Column};
@@ -10,7 +12,8 @@ use crate::schema::{FieldType, Schema, Value};
 /// Storage for one component: a column per field, plus the entity of each row.
 #[derive(Clone, Debug)]
 pub(super) struct Store {
-    pub(super) schema: Schema,
+    /// One memory with every copy of the world, as text columns are.
+    pub(super) schema: Arc<Schema>,
     pub(super) columns: Vec<Column>,
     /// Where in the arena the block of the columns of numbers starts, and how many rows
     /// each has room for.
@@ -40,7 +43,7 @@ impl Store {
             schema.fields().iter().map(|f| Column::new(f.default.field_type())).collect();
         Self {
             versions: vec![0; columns.len()],
-            schema,
+            schema: Arc::new(schema),
             columns,
             block: 0,
             capacity: 0,
@@ -155,7 +158,11 @@ impl Store {
         debug_assert!(row < self.rows.len(), "a row past the last");
         match (&mut self.columns[column], value) {
             (Column::Numbers { at, .. }, value) => column::set(arena, self.block + *at, row, value),
-            (Column::Str(values), Value::Str(x)) => values[row].clone_from(x),
+            (Column::Str(values), Value::Str(x)) => {
+                if values[row] != *x {
+                    Arc::make_mut(values)[row].clone_from(x);
+                }
+            }
             _ => unreachable!("value type is checked by World::set"),
         }
     }
@@ -208,7 +215,7 @@ impl Store {
     /// room for it. The caller has already checked the type.
     pub(super) fn push(&mut self, arena: &mut Arena, column: usize, value: Value) {
         match (&mut self.columns[column], value) {
-            (Column::Str(values), Value::Str(x)) => values.push(x),
+            (Column::Str(values), Value::Str(x)) => Arc::make_mut(values).push(x),
             (Column::Numbers { .. }, value) => self.set(arena, column, self.rows.len() - 1, &value),
             _ => unreachable!("column type is checked when the schema is declared"),
         }
@@ -222,7 +229,7 @@ impl Store {
         for column in &mut self.columns {
             match column {
                 Column::Str(values) => {
-                    values.swap_remove(row);
+                    Arc::make_mut(values).swap_remove(row);
                 }
                 Column::Numbers { kind, at } => {
                     let at = self.block + *at;
@@ -253,7 +260,7 @@ impl Store {
     pub(super) fn wipe(&mut self, arena: &mut Arena) {
         for column in &mut self.columns {
             match column {
-                Column::Str(values) => values.clear(),
+                Column::Str(values) => *values = Arc::default(),
                 Column::Numbers { kind, at } => {
                     arena.bytes_mut(self.block + *at, self.rows.len() * width(*kind)).fill(0);
                 }

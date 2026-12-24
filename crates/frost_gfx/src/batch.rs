@@ -320,6 +320,9 @@ pub struct Batch<'a> {
     /// Numbers a pass is drawn with this frame instead of its own: its name, threshold
     /// and strength, then the eight more an effect reads by `numbers()` (a `Pass`'s `p0..p7`).
     pub tuned: &'a [(&'a str, [f32; 10])],
+    /// The passes that rest this frame, by name (a `Pass`'s `on`): of those that can
+    /// ([`crate::graph::Work::rests`]), nothing is drawn and what they write first is cleared.
+    pub resting: &'a [&'a str],
     /// How the meshes are seen and lit.
     pub view: View3,
     /// The joints skinned meshes are bent by this frame ([`MeshDraw::skin`]): three
@@ -417,7 +420,11 @@ pub struct MeshDraw {
     pub dither: f32,
     /// Its outline (`outlines.rs`): how wide, in units of the frame, then its colour,
     /// sRGB from 0 to 1. A width of 0 ([`MeshDraw::NO_OUTLINE`]) is none. Drawn only where
-    /// the thing is whole: not see-through, not faded, not masked.
+    /// the thing is whole: not see-through, not faded, not masked. Fur has none: its first
+    /// is how much of it a `distance` pass draws, from 0 (none) to 1. Nor has what is
+    /// see-through ([`MeshDraw::BLEND`] and the two after it): its first two are the
+    /// nearest and the farthest it is drawn at, in metres ahead of the eye (a farthest of
+    /// 0: all of it), for a thing drawn in pieces before and after another.
     pub outline: [f32; 4],
     /// Added to each of its corners' uv before its pictures are read (`Mesh.u` and `Mesh.v`):
     /// a face moved to another cell of its sheet, a belt scrolled. 0, 0: as the model has them.
@@ -428,6 +435,11 @@ pub struct MeshDraw {
     /// every backend. Without it the two depths there differ in their last bits, each
     /// backend rounding its own way, and the nearer is a toss.
     pub solid: bool,
+    /// Its mesh's corners are far places, not points of a model ([`crate::impostor`],
+    /// `shaders/impostor.wgsl`), drawn by pipelines of their own: each is a square with its
+    /// model's pictures. Its `uv` and `emission` may have each place choose itself on the
+    /// device, by its size in the picture ([`crate::impostor::Asked`]).
+    pub impostors: bool,
 }
 
 impl MeshDraw {
@@ -464,8 +476,13 @@ impl MeshDraw {
     }
 
     /// Whether it is see-through by its own say and writes no depth.
-    pub(crate) fn over(&self) -> bool {
+    pub fn over(&self) -> bool {
         self.look[2] > 0.5 && self.look[2] < 7.5
+    }
+
+    /// Whether it is fur a `distance` pass draws.
+    pub(crate) fn ahead(&self) -> bool {
+        crate::stage::fur(self.material) && self.outline[0] > 0.0
     }
 
     /// Whether it is drawn with an outline: one is asked for, and it is whole.
@@ -568,17 +585,18 @@ pub(crate) fn check_rewrite(data: &MeshData, levels: usize, tile: u64) -> Result
     Ok(())
 }
 
-/// Packs placed meshes as instance data, replacing what was in `out`.
-pub(crate) fn pack_meshes(draws: &[MeshDraw], out: &mut Vec<u8>) {
+/// Packs placed meshes as instance data, replacing what was in `out`; `moved` is each one's
+/// word of where it was (`run/moves.rs`; none past its end).
+pub(crate) fn pack_meshes(draws: &[MeshDraw], moved: &[u32], out: &mut Vec<u8>) {
     out.clear();
     out.reserve(draws.len() * MESH_INSTANCE_BYTES);
-    for draw in draws {
-        out.extend_from_slice(&pack_mesh(draw));
+    for (at, draw) in draws.iter().enumerate() {
+        out.extend_from_slice(&pack_mesh(draw, moved.get(at).copied().unwrap_or(0)));
     }
 }
 
 /// One placed mesh as the device reads it: what [`pack_meshes`] writes for each.
-pub(crate) fn pack_mesh(draw: &MeshDraw) -> [u8; MESH_INSTANCE_BYTES] {
+pub(crate) fn pack_mesh(draw: &MeshDraw, moved: u32) -> [u8; MESH_INSTANCE_BYTES] {
     let mut words = [0u32; MESH_INSTANCE_BYTES / 4];
     let [a, b, c] = &draw.rows;
     let tile = draw.tile.map_or(draw.outline, |tile| tile.place);
@@ -592,8 +610,9 @@ pub(crate) fn pack_mesh(draw: &MeshDraw) -> [u8; MESH_INSTANCE_BYTES] {
     words[21..24].copy_from_slice(&[0, 1, 2].map(|at| draw.emission[at].to_bits()));
     words[24] = draw.dither.to_bits();
     words[25..29].copy_from_slice(&tile.map(f32::to_bits));
-    // Joints are counted far below the top bit, which says the thing is solid.
-    words[29] = draw.skin | u32::from(draw.solid) << 31;
+    // Its joints in the low bits ([`crate::skin::SKIN_BITS`]), what says where it was over
+    // them (`run/moves.rs`; of a part with no joints, in all of them), and solid in the top one.
+    words[29] = draw.skin | moved | u32::from(draw.solid) << 31;
     words[30..32].copy_from_slice(&draw.uv.map(f32::to_bits));
     let mut bytes = [0; MESH_INSTANCE_BYTES];
     for (bytes, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
@@ -617,6 +636,7 @@ impl<'a> Batch<'a> {
             meshes: &[],
             specks: 0,
             tuned: &[],
+            resting: &[],
             view: View3::default(),
             joints: &[],
             atlas_casts: &[],

@@ -325,7 +325,7 @@ impl Audio {
             | SoundRequest::Loop { name, .. }
             | SoundRequest::Crossfade { name, .. } => self.clips.iter().any(|(known, _)| known == name),
             // Felt, not heard.
-            SoundRequest::Haptic(_) => false,
+            SoundRequest::Haptic(..) => false,
             _ => true,
         };
         #[cfg(feature = "device")]
@@ -403,7 +403,7 @@ fn told(request: &SoundRequest, rate: u32) -> String {
         SoundRequest::Crossfade { name, volume, seconds } => {
             format!("sound\tcrossfade\t{volume}\t{seconds}\t{name}")
         }
-        SoundRequest::Play { name, volume, pitch, pan } => {
+        SoundRequest::Play { name, volume, pitch, pan, .. } => {
             format!("sound\tplay\t{volume}\t{pitch}\t{pan}\t{name}")
         }
         SoundRequest::Music { name, volume } => format!("sound\tmusic\t{volume}\t{name}"),
@@ -411,7 +411,7 @@ fn told(request: &SoundRequest, rate: u32) -> String {
         SoundRequest::Volume(volume) => format!("sound\tvolume\t{volume}"),
         SoundRequest::EffectsVolume(volume) => format!("sound\teffects\t{volume}"),
         SoundRequest::Mono(on) => format!("sound\tmono\t{}", u8::from(*on)),
-        SoundRequest::Haptic(_) => unreachable!("let go of by `Audio::play`"),
+        SoundRequest::Haptic(..) => unreachable!("let go of by `Audio::play`"),
         SoundRequest::PauseMusic => "sound\tpause".to_owned(),
         SoundRequest::ResumeMusic => "sound\tresume".to_owned(),
         SoundRequest::MusicVolume { volume, seconds } => format!("sound\tfade\t{volume}\t{seconds}"),
@@ -485,8 +485,8 @@ mod tests {
         // Nothing here is meant to be heard: every gain is 0.
         let requests = [
             SoundRequest::Volume(0.0),
-            SoundRequest::Play { name: "tone.wav".into(), volume: 0.0, pitch: 2.0, pan: 0.0 },
-            SoundRequest::Play { name: "gone.wav".into(), volume: 0.0, pitch: 1.0, pan: 0.0 },
+            SoundRequest::Play { name: "tone.wav".into(), volume: 0.0, pitch: 2.0, pan: 0.0, player: None },
+            SoundRequest::Play { name: "gone.wav".into(), volume: 0.0, pitch: 1.0, pan: 0.0, player: None },
             SoundRequest::Music { name: "tone.wav".into(), volume: 0.0 },
             SoundRequest::Music { name: "tone.wav".into(), volume: 0.0 },
             SoundRequest::StopMusic { seconds: 0.0 },
@@ -501,7 +501,13 @@ mod tests {
     #[test]
     fn a_request_is_told_to_the_page_as_one_line_with_the_name_last() {
         let lines = [
-            SoundRequest::Play { name: "sfx/hit one.wav".into(), volume: 0.25, pitch: 2.0, pan: 0.0 },
+            SoundRequest::Play {
+                name: "sfx/hit one.wav".into(),
+                volume: 0.25,
+                pitch: 2.0,
+                pan: 0.0,
+                player: None,
+            },
             SoundRequest::Music { name: "theme.wav".into(), volume: 1.0 },
             SoundRequest::StopMusic { seconds: 0.0 },
             SoundRequest::StopMusic { seconds: 2.5 },

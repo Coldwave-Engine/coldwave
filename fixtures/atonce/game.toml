@@ -1,0 +1,55 @@
+# Two shooters in a yard, each seen from behind. Played over the net a press waits some steps
+# (`delay`) before it counts, and still its flash and its sound come with the hand: the `AtOnce`
+# on each flash says which press shows it and, each step, whether one would fire now
+# (docs/multiplayer.md). Six shots and then the gun is loaded: a press while it rests or is
+# loaded shows nothing.
+# Try it twice at one machine: `frost dev game.toml --host`, and `--join` with what it prints.
+
+id = "com.example.atonce"
+space = "3d"
+scene = "scene.toml"
+scripts = ["shoot.luau"]
+# Of `fixtures/arena/sounds/make.py`.
+sounds = ["shot.wav"]
+replay = { steps = 120, checksum = "b2189bd2b9c0a96f", engine = "0.5.4 r757" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [120, 3260],
+]
+shots = [
+    { name = "atonce_12", step = 12 },
+]
+
+[window]
+size = [640, 360]
+background = 0x9fc4d8
+
+[components]
+Shooter = { player = 0, rest = 0, left = 6, lit = 0, shots = 0 }
+
+[net]
+delay = 5
+window = 12
+
+[input]
+actions = ["fire"]
+players = 2
+recording = [
+    { steps = 10 },
+    { steps = 4, fire = 1.0 },
+    { steps = 6 },
+    { steps = 4, fire = 1.0 },
+    { steps = 16 },
+    { steps = 30, fire = 1.0 },
+    { player = 1, steps = 22 },
+    { player = 1, steps = 3, fire = 1.0 },
+    { player = 1, steps = 20 },
+    { player = 1, steps = 3, fire = 1.0 },
+]
+
+[input.keys]
+fire = "Space"

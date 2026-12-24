@@ -1,5 +1,5 @@
 //! Twin of shaders/fog.wgsl; transmission is sampled from the CPU atlas.
-use super::{dot, encoded, normalize, Terms, View3};
+use super::{dot, encoded, linear, normalize, Terms, View3};
 /// How far a point at `at` fades into fog or the sky's horizon, 0 to 1: `shaders/fog.wgsl`'s
 /// `hazed`. Sky haze is smooth between its endpoints; independent fog is exponential
 /// squared in distance from the eye. Zero with neither; a sky takes precedence.
@@ -35,7 +35,8 @@ pub fn ground_fog(view: &View3, off: [f32; 3]) -> f32 {
 }
 
 /// The pixel a point at `at` lit by `terms` is drawn as: the sum cut to 1, encoded as sRGB,
-/// faded into the fog or sky horizon colour there ([`haze`]), a byte a channel.
+/// faded into the fog or sky horizon colour there ([`haze`]), with the light lamps give the
+/// fog before it ([`super::fog_lights`]), a byte a channel.
 pub fn hazed_pixel(view: &View3, terms: &Terms, at: [f32; 3]) -> [u8; 3] {
     covered_pixel(view, terms, at, 1.0)
 }
@@ -43,19 +44,32 @@ pub fn hazed_pixel(view: &View3, terms: &Terms, at: [f32; 3]) -> [u8; 3] {
 /// The fragment's premultiplied sRGB contribution: haze first, then `cover`, then byte
 /// rounding. The destination's colour times `1 - cover` is still needed for the pixel.
 pub fn covered_pixel(view: &View3, terms: &Terms, at: [f32; 3], cover: f32) -> [u8; 3] {
-    if let Some(data) = &view.atmosphere {
-        let off = [0, 1, 2].map(|c| at[c] - view.eye[c]);
-        let fog = ground_fog(view, off);
-        let trans = data.transmission(off).map(|t| t * fog);
-        let shade = if data.weather[0][3] > 0.5 { data.weather[4][3] } else { 1.0 };
-        let sky = data.air(normalize(off)).map(|c| c * shade);
-        let sum = terms.sum();
-        return [0, 1, 2].map(|c| {
-            (encoded((sum[c] * trans[c] + sky[c] * (1.0 - trans[c])).min(1.0)) * cover * 255.0)
-                .round()
-                .clamp(0.0, 255.0) as u8
-        });
-    }
+    let lamps = super::fog_lights(view, at);
+    let given = [0, 1, 2].map(|c| lamps.iter().map(|lit| lit.light[c]).sum::<f32>());
+    let shown = if view.atmosphere.is_none() && given == [0.0; 3] {
+        hazed(view, terms, at)
+    } else {
+        let light = fogged_light(view, terms, at);
+        [0, 1, 2].map(|c| encoded((light[c] + given[c]).min(1.0)))
+    };
+    shown.map(|c| (c * cover * 255.0).round().clamp(0.0, 255.0) as u8)
+}
+
+/// What the eye has of the light of a point at `at` lit by `terms`, linear, with the fog's, the
+/// haze's or the air's own before it, and without what lamps give that fog.
+pub fn fogged_light(view: &View3, terms: &Terms, at: [f32; 3]) -> [f32; 3] {
+    let Some(data) = &view.atmosphere else { return hazed(view, terms, at).map(linear) };
+    let off = [0, 1, 2].map(|c| at[c] - view.eye[c]);
+    let fog = ground_fog(view, off);
+    let trans = data.transmission(off).map(|t| t * fog);
+    let shade = if data.weather[0][3] > 0.5 { data.weather[4][3] } else { 1.0 };
+    let sky = data.air(normalize(off)).map(|c| c * shade);
+    let sum = terms.sum();
+    [0, 1, 2].map(|c| sum[c] * trans[c] + sky[c] * (1.0 - trans[c]))
+}
+
+/// The same with no physical sky, encoded, as the pass fades it.
+fn hazed(view: &View3, terms: &Terms, at: [f32; 3]) -> [f32; 3] {
     let off = [0, 1, 2].map(|c| at[c] - view.eye[c]);
     let (weight, through) = (haze(view, at), ground_fog(view, off));
     let horizon = match (view.sky, view.fog) {
@@ -69,6 +83,6 @@ pub fn covered_pixel(view: &View3, terms: &Terms, at: [f32; 3], cover: f32) -> [
         if through < 1.0 {
             hazed = horizon[c] * (1.0 - through) + hazed * through;
         }
-        (hazed * cover * 255.0).round().clamp(0.0, 255.0) as u8
+        hazed
     })
 }

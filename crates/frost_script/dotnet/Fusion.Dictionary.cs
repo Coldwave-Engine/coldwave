@@ -113,12 +113,59 @@ public sealed partial class Fusion
     }
 
     // `d[key]`: its value, or a stop where .NET throws for a key it does not have.
-    string Found(INamedTypeSymbol fused, string dictionary, string key)
+    string Found(INamedTypeSymbol fused, string dictionary, string key) => Found(fused, dictionary, key, Temp("slot"));
+
+    string Found(INamedTypeSymbol fused, string dictionary, string key, string slot)
     {
-        string held = Temp("dict"), slot = Temp("slot");
+        string held = Temp("dict");
         return $"(seq {Value(fused.TypeArguments[1])} ((let {line} {held} {Value(fused)} (nonnull {dictionary})) (let {line} {slot} i32 (call {Fn(fused, "Find", 1)} (local {held}) {key}))"
-            + $" (if {line} (bin lt i32 (local {slot}) (i32 0)) ((stop {line})) ())) (call {Fn(fused, "ValueAt", 1)} (local {held}) (local {slot})))";
+            + $" (if {line} (bin eq i32 (local {slot}) (i32 -1)) ((stop {line})) ())) (call {Fn(fused, "ValueAt", 1)} (local {held}) (local {slot})))";
     }
+
+    // The slot each `TryGetValue` and `ContainsKey` walked found, by the local it is in.
+    readonly Dictionary<IOperation, string> looked = new Dictionary<IOperation, string>();
+
+    // The local that has the slot of `key` in the dictionary `on` where `set` gives it `value`,
+    // or none: the statement right before `set`, or the test of the `if` it is the first
+    // statement of an arm of, was `on.TryGetValue(key, ..)` or `on.ContainsKey(key)` (or
+    // `!` of one), with both named alone and neither written by it, and `value`
+    // calls and changes nothing. So nothing ran in between, and the slot is still the key's.
+    string? Looked(IOperation set, IOperation on, IOperation key, IOperation value)
+    {
+        if (resuming != null || !Idle(value) || Standing(on) is not ISymbol table || Standing(key) is not ISymbol of || set.Parent is not IExpressionStatementOperation statement) return null;
+        IOperation at = statement;
+        IOperation? last = null;
+        if ((at.Parent is IBlockOperation block ? block.Operations : (at.Parent as ISwitchCaseOperation)?.Body) is { } among)
+        {
+            int place = among.IndexOf(at);
+            if (place > 0) last = among[place - 1];
+            else at = at.Parent!;
+        }
+        if (last == null && at.Parent is IConditionalOperation branch && (branch.WhenTrue == at || branch.WhenFalse == at)) last = branch.Condition;
+        IOperation? asked = last switch
+        {
+            IExpressionStatementOperation alone => alone.Operation,
+            IVariableDeclarationGroupOperation { Declarations: { Length: 1 } one } when one[0].Declarators.Length == 1 => one[0].Declarators[0].Initializer?.Value,
+            IConditionalOperation => null,
+            _ => last,
+        };
+        if (asked is IUnaryOperation { OperatorKind: UnaryOperatorKind.Not, OperatorMethod: null } not) asked = not.Operand;
+        if (asked is not IInvocationOperation { Instance: IOperation before, Arguments: var given } || !looked.TryGetValue(asked, out string? slot)) return null;
+        bool same = SymbolEqualityComparer.Default.Equals(Standing(before), table) && SymbolEqualityComparer.Default.Equals(Standing(given[0].Value), of);
+        // Where `TryGetValue` puts the value: a name of neither, or none.
+        bool apart = given.Length == 1 || given[1].Value is IDiscardOperation or IDeclarationExpressionOperation
+            || (Standing(given[1].Value) is ISymbol into && !SymbolEqualityComparer.Default.Equals(into, table) && !SymbolEqualityComparer.Default.Equals(into, of));
+        return same && apart ? slot : null;
+    }
+
+    // The local, the parameter, the static field or the field of `this` an expression is, alone.
+    static ISymbol? Standing(IOperation op) => op switch
+    {
+        IFieldReferenceOperation { Field.RefKind: RefKind.None, Instance: null or IInstanceReferenceOperation } field => field.Field,
+        ILocalReferenceOperation { Local.RefKind: RefKind.None } local => local.Local,
+        IParameterReferenceOperation { Parameter.RefKind: RefKind.None } parameter => parameter.Parameter,
+        _ => null,
+    };
 
     // `Add`: a key it has already stops the step, as .NET throws.
     string Added(INamedTypeSymbol fused, string dictionary, string key, string value, List<string> before)
@@ -177,22 +224,23 @@ public sealed partial class Fusion
             case ("TryAdd", 2):
                 return After(before, "bool", $"(call {Fn(fused, "Insert", 3)} {self} {asked[0]} {asked[1]} (bool 0))");
             case ("ContainsKey", 1):
-                return After(before, "bool", $"(bin ge i32 (call {Fn(fused, "Find", 1)} {self} {asked[0]}) (i32 0))");
+                string there = looked[call] = Temp("slot");
+                return $"(seq bool ({string.Concat(before.Select(one => one + " "))}(let {line} {there} i32 (call {Fn(fused, "Find", 1)} {self} {asked[0]}))) (bin ne i32 (local {there}) (i32 -1)))";
             case ("Remove", 1):
                 return After(before, "bool", $"(call {Fn(fused, "Remove", 1)} {self} {asked[0]})");
             case ("Clear", 0):
                 return $"(call {Fn(fused, "Clear", 0)} {self})";
             case ("TryGetValue", 2):
                 // The value when the key is there, and the value type's zero when it is not.
-                string value = Value(fused.TypeArguments[1])!, held = Temp("dict"), slot = Temp("slot");
-                string found = $"(if {value} (bin ge i32 (local {slot}) (i32 0)) (call {Fn(fused, "ValueAt", 1)} (local {held}) (local {slot})) {Zero(fused.TypeArguments[1])})";
+                string value = Value(fused.TypeArguments[1])!, held = Temp("dict"), slot = looked[call] = Temp("slot");
+                string found = $"(if {value} (bin ne i32 (local {slot}) (i32 -1)) (call {Fn(fused, "ValueAt", 1)} (local {held}) (local {slot})) {Zero(fused.TypeArguments[1])})";
                 string put = given[1] switch
                 {
                     IDiscardOperation => "",
                     IDeclarationExpressionOperation { Expression: ILocalReferenceOperation fresh } => $" (let {line} {fresh.Local.Name} {value} {found})",
                     IOperation place => $" (set {line} {KeptPlace(place, before)} {found})",
                 };
-                return $"(seq bool ({string.Concat(before.Select(one => one + " "))}(let {line} {held} {Value(fused)} {self}) (let {line} {slot} i32 (call {Fn(fused, "Find", 1)} (local {held}) {asked[0]})){put}) (bin ge i32 (local {slot}) (i32 0)))";
+                return $"(seq bool ({string.Concat(before.Select(one => one + " "))}(let {line} {held} {Value(fused)} {self}) (let {line} {slot} i32 (call {Fn(fused, "Find", 1)} (local {held}) {asked[0]})){put}) (bin ne i32 (local {slot}) (i32 -1)))";
             default:
                 return Refuse(call, $"`Dictionary.{call.TargetMethod.Name}` ({Has})");
         }
@@ -215,6 +263,11 @@ public sealed partial class Fusion
             var first = new List<string>();
             var (dictionary, given) = Asked(on, first, at[0].Value, simple.Value);
             foreach (string one in first) Line(one);
+            if (first.Count == 0 && Looked(op, on, at[0].Value, simple.Value) is string near)
+            {
+                Line($"(do {line} (call {Fn(fused, "Put", 3)} (nonnull {dictionary}) (local {near}) {given[0]} {given[1]}))");
+                return true;
+            }
             Line($"(do {line} (call {insert} (nonnull {dictionary}) {given[0]} {given[1]} (bool 1)))");
             return true;
         }
@@ -239,8 +292,12 @@ public sealed partial class Fusion
         // With a key that could change something, the dictionary is found to be null after it (`Found` looks).
         Line($"(let {line} {held} {Value(fused)} {(Idle(at[0].Value) ? $"(nonnull {Expression(on)})" : Expression(on))})");
         Line($"(let {line} {key} {keyKind} {Key(at[0].Value)})");
-        Line($"(let {line} {old} {kind} {Found(fused, $"(local {held})", $"(local {key})")})");
-        Line($"(do {line} (call {insert} (local {held}) (local {key}) {next} (bool 1)))");
+        string place = Temp("slot");
+        Line($"(let {line} {old} {kind} {Found(fused, $"(local {held})", $"(local {key})", place)})");
+        // The slot is still the key's unless what is added could change the dictionary.
+        Line(op is ICompoundAssignmentOperation { Value: var added } && !Idle(added)
+            ? $"(do {line} (call {insert} (local {held}) (local {key}) {next} (bool 1)))"
+            : $"(do {line} (call {Fn(fused, "Put", 3)} (local {held}) (local {place}) (local {key}) {next}))");
         return true;
     }
 

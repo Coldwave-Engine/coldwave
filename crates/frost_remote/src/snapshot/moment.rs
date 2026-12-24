@@ -2,10 +2,10 @@
 //! under way, and what a save of a run or a snapshot kept on disk could be one day.
 //!
 //! ```text
-//! "VMOM"  version u32 (1)
+//! "VMOM"  version u32 (2)  sum u64: the FNV-1a hash of every byte after it
 //! then sections, each:  tag u32 ("HEAD", "WRLD", ...)  length u64  bytes
 //!   HEAD  the engine's version, the files' hash, the step, players, 2D or 3D, the
-//!         pointer width, and each other section's tag with the FNV-1a hash of its bytes
+//!         pointer width
 //!   WRLD  the world (`World::write_into`): stores, entities, names, events, `state`, random
 //!   TIME  the clock, the input held and played, the input's history, the scene and the
 //!         scene asked for, tuning, saves, the step that failed
@@ -18,18 +18,19 @@
 //! sound being heard.
 //!
 //! The bytes may come from another machine, so reading them trusts nothing that can be
-//! checked: the magic and version, the engine's version, the pointer width, the files'
-//! hash (`E0541`: another game), each section's length against the bytes that are left and
-//! its hash against `HEAD`'s, the world's components against this game's, every count
+//! checked: the magic and version, the sum before anything after it, the engine's version,
+//! the pointer width where there is 2D physics, the files' hash (`E0541`: another game),
+//! each section's length against the bytes that are left, the world's components against this game's, every count
 //! against the bytes left before anything of that size is made, and every slot, row and
 //! name against the lists they index. A moment that fails any of it is refused (`E0566`:
 //! it does not fit this game; `E0567`: it is not a moment this engine reads) before the
 //! game is touched. Box2D's image and Jolt's state are then read by C and C++ that check
 //! their headers, sizes and the bodies they name but trust the rest: a moment is only
-//! ever taken from the host the player chose to join (`docs/multiplayer.md`).
+//! ever taken from the host the player chose to join, or in a relay's room as
+//! `docs/multiplayer.md` says ("What is trusted").
 
 use frost_core::bytes::{BytesError, Reader, Writer};
-use frost_core::{FixedTime, InputFrame, PlayerId, World};
+use frost_core::{FixedTime, InputFrame, Marks, PlayerId, World};
 
 use super::Kept;
 use crate::error::RemoteError;
@@ -38,14 +39,13 @@ use crate::session::Session;
 /// The first four bytes.
 const MAGIC: &[u8; 4] = b"VMOM";
 /// The version of the form: one more for any change to what is written.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 fn tag(name: &[u8; 4]) -> u32 {
     u32::from_le_bytes(*name)
 }
 
-/// FNV-1a over a section's bytes: what `HEAD` holds of each other section, to find one
-/// that was cut or changed on the way.
+/// FNV-1a: what finds a moment that was cut or changed on the way.
 fn hash(bytes: &[u8]) -> u64 {
     bytes
         .iter()
@@ -84,11 +84,20 @@ fn whole<T>(
 impl Session {
     /// The game as it stands between two steps, as bytes: see the top of this file.
     pub fn moment(&self) -> Vec<u8> {
-        self.moment_of(&self.game.keep())
+        let kept = self.game.keep();
+        self.written(&kept, &kept.history)
     }
 
-    /// A moment kept of this session's game (a rollback's confirmed one), as bytes.
-    pub(crate) fn moment_of(&self, kept: &Kept) -> Vec<u8> {
+    /// A moment kept of this session's game (a rollback's confirmed one), as bytes for a
+    /// player who joins it now. The input so far is left out (one run of nobody's): no step
+    /// reads it, and with it a match of ten minutes would be megabytes to join. So what a
+    /// late joiner recorded (`input.history`) begins where they came in.
+    pub(crate) fn moment_to_join(&self, kept: &Kept) -> Vec<u8> {
+        let nobody = (kept.time.steps(), vec![0.0; kept.input.values().len()], Marks::default());
+        self.written(kept, &std::iter::once(nobody).filter(|(steps, ..)| *steps > 0).collect())
+    }
+
+    fn written(&self, kept: &Kept, history: &crate::runs::Runs) -> Vec<u8> {
         let game = &self.game;
         let mut world = Writer::new();
         kept.world.write_into(&mut world);
@@ -96,9 +105,8 @@ impl Session {
         time.put(&kept.time);
         time.put(&kept.input.values().to_vec());
         time.put(&kept.played.values().to_vec());
-        let history: Vec<_> =
-            kept.history.iter().map(|(steps, values, ..)| (*steps, values.clone())).collect();
-        time.put(&history);
+        let runs: Vec<_> = history.iter().map(|(steps, values, ..)| (*steps, values.clone())).collect();
+        time.put(&runs);
         time.put(&kept.scenes_started);
         time.put(&kept.scene);
         time.put(&kept.asked);
@@ -119,29 +127,37 @@ impl Session {
             checksum.put(&sum);
             sections.push((tag(b"CSUM"), checksum.into_bytes()));
         }
-        if kept.input.pads() != 0
-            || kept.played.pads() != 0
-            || kept.history.iter().any(|(_, _, pads, _)| *pads != 0)
+        if kept.input.marks().pads != 0
+            || kept.played.marks().pads != 0
+            || history.iter().any(|(.., marks)| marks.pads != 0)
         {
             let mut hints = Writer::new();
-            hints.put(&kept.input.pads());
-            hints.put(&kept.played.pads());
-            hints.put(&kept.history.iter().map(|(_, _, pads, _)| *pads).collect::<Vec<_>>());
+            hints.put(&kept.input.marks().pads);
+            hints.put(&kept.played.marks().pads);
+            hints.put(&history.iter().map(|(.., marks)| marks.pads).collect::<Vec<_>>());
             sections.push((tag(b"HINT"), hints.into_bytes()));
         }
         // Pointer captures, once any was asked or granted: what the game asked (world
         // state), then what the device held, as `HINT` keeps the pads.
         if kept.world.capture_mask() != 0
-            || kept.input.captured_mask() != 0
-            || kept.played.captured_mask() != 0
-            || kept.history.iter().any(|(.., captured)| *captured != 0)
+            || kept.input.marks().captured != 0
+            || kept.played.marks().captured != 0
+            || history.iter().any(|(.., marks)| marks.captured != 0)
         {
             let mut captures = Writer::new();
             captures.put(&kept.world.capture_mask());
-            captures.put(&kept.input.captured_mask());
-            captures.put(&kept.played.captured_mask());
-            captures.put(&kept.history.iter().map(|(.., captured)| *captured).collect::<Vec<_>>());
+            captures.put(&kept.input.marks().captured);
+            captures.put(&kept.played.marks().captured);
+            captures.put(&history.iter().map(|(.., marks)| marks.captured).collect::<Vec<_>>());
             sections.push((tag(b"CAPT"), captures.into_bytes()));
+        }
+        // Whom a person played, where it was ever not what the game's bindings say.
+        let alone = game.input.marks().persons;
+        if history.iter().map(|run| run.2).chain([kept.played.marks()]).any(|marks| marks.persons != alone) {
+            let mut persons = Writer::new();
+            persons.put(&kept.played.marks().persons);
+            persons.put(&history.iter().map(|(.., marks)| marks.persons).collect::<Vec<_>>());
+            sections.push((tag(b"SEAT"), persons.into_bytes()));
         }
         if let Some(activity) = kept.activity.written() {
             sections.push((tag(b"ACTV"), activity));
@@ -156,17 +172,19 @@ impl Session {
         head.put(&game.players);
         head.put(&u8::from(deep(&game.world)));
         head.put(&((usize::BITS / 8) as u8));
-        let hashes: Vec<(u32, u64)> = sections.iter().map(|(tag, bytes)| (*tag, hash(bytes))).collect();
-        head.put(&hashes);
         sections.insert(0, (tag(b"HEAD"), head.into_bytes()));
         let mut out = Writer::new();
-        out.raw(MAGIC);
-        out.put(&VERSION);
         for (tag, bytes) in &sections {
             out.put(tag);
             out.len_of(bytes.len());
             out.raw(bytes);
         }
+        let all = out.into_bytes();
+        let mut out = Writer::new();
+        out.raw(MAGIC);
+        out.put(&VERSION);
+        out.put(&hash(&all));
+        out.raw(&all);
         out.into_bytes()
     }
 
@@ -190,6 +208,11 @@ impl Session {
         if version != VERSION {
             return Err(unread(format!("it is of version {version}, and this engine reads {VERSION}")));
         }
+        // Before anything of it is read.
+        let sum: u64 = r.take().map_err(unread)?;
+        if hash(&bytes[bytes.len() - r.left()..]) != sum {
+            return Err(unread("it was cut or changed on the way: its sum is another"));
+        }
         let mut sections: Vec<(u32, &[u8])> = Vec::new();
         while r.left() > 0 {
             let at: u32 = r.take().map_err(unread)?;
@@ -206,12 +229,11 @@ impl Session {
         if *first != tag(b"HEAD") {
             return Err(unread("its first section is not HEAD"));
         }
-        let (engine, files, step, players, space, width, hashes) = whole(head, |r| {
+        let (engine, files, step, players, space, width) = whole(head, |r| {
             let engine: String = r.take()?;
             let (files, step, players, space, width): (u64, u64, u8, u8, u8) =
                 (r.take()?, r.take()?, r.take()?, r.take()?, r.take()?);
-            let hashes: Vec<(u32, u64)> = r.take()?;
-            Ok((engine, files, step, players, space, width, hashes))
+            Ok((engine, files, step, players, space, width))
         })
         .map_err(|error| unread(format!("HEAD: {error}")))?;
         if engine != env!("CARGO_PKG_VERSION") {
@@ -220,21 +242,14 @@ impl Session {
                 env!("CARGO_PKG_VERSION")
             )));
         }
-        if usize::from(width) != (usize::BITS / 8) as usize {
+        // Box2D's image is its structures as they lie in memory, and three hold a pointer.
+        let flat = rest.iter().any(|(at, _)| *at == tag(b"BOX2"));
+        if flat && usize::from(width) != (usize::BITS / 8) as usize {
             return Err(unread(format!(
-                "it was written on a machine of {}-bit pointers, and this one's are {}-bit: a moment is read only between machines of one width until that is measured",
+                "it holds 2D physics as a machine of {}-bit pointers keeps it, and this one's are {}-bit: a browser and a desktop cannot take a 2D game with physics from each other",
                 u32::from(width) * 8,
                 usize::BITS
             )));
-        }
-        if hashes.len() != rest.len()
-            || rest
-                .iter()
-                .any(|(at, bytes)| !hashes.iter().any(|(listed, sum)| listed == at && *sum == hash(bytes)))
-        {
-            return Err(unread(
-                "a section was cut or changed on the way: its hash is not the one HEAD holds",
-            ));
         }
         if files != crate::net::files_hash(self) {
             return Err(RemoteError::Net {
@@ -253,6 +268,7 @@ impl Session {
             tag(b"JOLT"),
             tag(b"HINT"),
             tag(b"CAPT"),
+            tag(b"SEAT"),
             tag(b"ACTV"),
             tag(b"CSUM"),
             tag(b"SNDI"),
@@ -275,9 +291,12 @@ impl Session {
                 kept.input.set_pad(PlayerId(player), input & (1 << player) != 0);
                 kept.played.set_pad(PlayerId(player), played & (1 << player) != 0);
             }
-            for (run, pads) in kept.history.iter_mut().zip(history) {
-                run.2 = pads;
-            }
+            kept.history = kept
+                .history
+                .iter()
+                .zip(history)
+                .map(|(run, pads)| (run.0, run.1.clone(), Marks { pads, ..run.2 }))
+                .collect();
         }
         let (asked, input, played, history): (u16, u16, u16, Vec<u16>) = match section(b"CAPT") {
             Some(captures) => {
@@ -293,8 +312,21 @@ impl Session {
             kept.input.set_captured(PlayerId(player), input & (1 << player) != 0);
             kept.played.set_captured(PlayerId(player), played & (1 << player) != 0);
         }
-        for (run, captured) in kept.history.iter_mut().zip(history) {
-            run.3 = captured;
+        if history.iter().any(|captured| *captured != 0) {
+            let runs = kept.history.iter().zip(history);
+            kept.history =
+                runs.map(|(run, captured)| (run.0, run.1.clone(), Marks { captured, ..run.2 })).collect();
+        }
+        if let Some(persons) = section(b"SEAT") {
+            let (played, history): (u16, Vec<u16>) =
+                whole(persons, |r| Ok((r.take()?, r.take()?))).map_err(unfit)?;
+            if history.len() != kept.history.len() {
+                return Err(unfit("SEAT has another history length"));
+            }
+            kept.played.set_marks(Marks { persons: played, ..kept.played.marks() });
+            let runs = kept.history.iter().zip(history);
+            kept.history =
+                runs.map(|(run, persons)| (run.0, run.1.clone(), Marks { persons, ..run.2 })).collect();
         }
         // With none written it is the world's own, worked out when the game is put back
         // and only for a game whose scripts read it.
@@ -359,6 +391,7 @@ impl Session {
             return Err(unfit(format!("it is in the scene \"{scene}\", which this game has not")));
         }
         let physics = game.physics.read_kept(flat, solid).map_err(unfit)?;
+        let alone = game.input.marks().persons;
         Ok(Kept {
             world,
             completed_checksum: None,
@@ -367,7 +400,10 @@ impl Session {
             time: clock,
             input,
             played,
-            history: history.into_iter().map(|(steps, values)| (steps, values, 0, 0)).collect(),
+            history: history
+                .into_iter()
+                .map(|(steps, values)| (steps, values, Marks { persons: alone, ..Marks::default() }))
+                .collect(),
             activity: crate::activity::Live::default(),
             scenes_started,
             scene,
@@ -378,6 +414,9 @@ impl Session {
             saves,
             display: None,
             haptics_off: None,
+            begun: Vec::new(),
+            #[cfg(feature = "render")]
+            swinging: None,
             failed,
             edits: game.edits.len(),
             code: game.code.clone(),

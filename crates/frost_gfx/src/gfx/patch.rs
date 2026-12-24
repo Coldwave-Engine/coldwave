@@ -55,7 +55,12 @@ impl Patch {
     }
 }
 impl Wgpu {
-    pub(super) fn patch_slots(&mut self, to: u32, draws: &[MeshDraw], dirty: &[bool]) -> bool {
+    pub(super) fn patch_slots(
+        &mut self,
+        to: u32,
+        (draws, moved): (&[MeshDraw], &[u32]),
+        dirty: &[bool],
+    ) -> bool {
         let Some(patch) = &mut self.patch else { return false };
         let dest = self.buffers[to as usize].as_ref().expect("instance destination");
         patch.slots.clear();
@@ -104,7 +109,8 @@ impl Wgpu {
         let work = work.map(|slots| (slots, places.by_ref().take(slots.len()).collect::<Vec<_>>()));
         split::each(work, |(slots, places)| {
             for (&slot, place) in slots.iter().zip(places) {
-                place.write(pack_mesh(&draws[slot as usize]));
+                let moved = moved.get(slot as usize).copied().unwrap_or(0);
+                place.write(pack_mesh(&draws[slot as usize], moved));
             }
         });
         drop(staging);

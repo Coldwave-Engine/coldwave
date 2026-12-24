@@ -486,6 +486,33 @@ fn a_step_s_spans_are_a_tree_down_to_the_engine_calls_a_script_made_and_a_range_
     assert_eq!(refused["error"]["data"]["code"], "E0413", "{refused}");
 }
 
+#[test]
+fn a_range_tells_a_function_its_own_time_and_the_collector_its_own() {
+    let script = "local function heavy()\n    local n = 0\n    for i = 1, 20000 do n += i % 7 end\n    return n\nend\nlocal function calls()\n    for i = 1, 500 do local made = {i, i} end\n    return heavy()\nend\nfunction step(dt)\n    calls()\nend\n";
+    let files = vec![
+        ("game.toml".to_owned(), b"scene = \"scene.toml\"\nscripts = [\"a.luau\"]\n".to_vec()),
+        ("scene.toml".to_owned(), b"[ant]\nTransform = { x = 10 }\n".to_vec()),
+        ("a.luau".to_owned(), script.as_bytes().to_vec()),
+    ];
+    let session = Session::from_files(Path::new("game.toml"), files).unwrap();
+    let mut server = Server::new(session, Dialect::Protocol, Trust::Write);
+    ask(&mut server, "game.step", json!({"steps": 60}));
+    let answer = ask(&mut server, "profile.steps", json!({"from": 1, "to": 60, "totals": true, "worst": 0}));
+    let spans = answer["totals"]["spans"].as_array().unwrap();
+    let ms = |name: &str, at: Value| {
+        spans
+            .iter()
+            .find(|span| span["name"] == name && span["at"] == at)
+            .map_or(0.0, |s| s["ms"].as_f64().unwrap())
+    };
+    let (heavy, calls) = (ms("function", json!("a.luau:1")), ms("function", json!("a.luau:6")));
+    assert!(heavy > 2.0 * calls && heavy > 0.0, "heavy {heavy} ms, calls {calls} ms: {answer}");
+    assert!(ms("collect", Value::Null) > 0.0, "{answer}");
+    frost_profile::end_frame();
+    let summary = ask(&mut server, "profile.summary", json!({}));
+    assert_eq!(summary["scripts"]["functions"][0]["at"], "a.luau:1", "{summary}");
+}
+
 /// A game whose script loops `state.n` times a step, one more each step.
 fn looping() -> Server {
     let files = vec![

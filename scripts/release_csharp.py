@@ -193,14 +193,14 @@ def fused(kit, frost, home, scratch, env):
 def small_game(kit, frost, home, scratch, env):
     """The smallest game in C# (fixtures/csharp/again, the gate's measure of budgets.toml's
     `web_csharp_game_gzip_mb`) exported to the web from the download: its scripts are all C#,
-    so it must take the players for C# with no Luau (`gpucs-noluau`), whose list of libraries
+    so it must take the lighter players for C#, with no Luau (`gpucs-lite`), whose list of libraries
     names none of Luau's, and its page must be within that budget by `frost budgets`, as a
     person who exports it gets it. Ends the script otherwise; gives back the budget's line."""
     game, out = scratch / "games" / "again" / "game.toml", scratch / "out-again-web"
     done = subprocess.run([frost, "export", "web", "--verbose", str(game), "--out", str(out)],
                           capture_output=True, text=True, env=env, cwd=scratch)
     took = kit.taken(done.stderr)
-    wanted = {"gpu": f"gpucs{kit.NO_LUAU}", "gl": f"glcs{kit.NO_LUAU}"}
+    wanted = {"gpu": "gpucs-lite", "gl": "glcs-lite"}
     if done.returncode != 0 or "nothing is built" not in done.stderr or took != wanted:
         sys.exit(f"scripts/release: a game in C# alone (again) exported to the web did not take {wanted}:\n"
                  f"{done.stdout}{done.stderr}")

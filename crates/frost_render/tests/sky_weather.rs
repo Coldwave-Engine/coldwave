@@ -16,6 +16,17 @@ fn soft_cloud_fragments_follow_the_cpu_twin() {
     ]);
 }
 
+/// And a sky the clouds have closed, in both forms: half way, and wholly.
+#[test]
+fn a_closed_sky_s_fragments_follow_the_cpu_twin() {
+    for (clouds, coverage) in [("", 1.5), ("", 2.0), ("soft", 2.0)] {
+        fragments_follow_the_cpu_twin(&[
+            ("clouds", Value::Str(clouds.into())),
+            ("cloud_coverage", Value::F32(coverage)),
+        ]);
+    }
+}
+
 fn fragments_follow_the_cpu_twin(fields: &[(&str, Value)]) {
     let mut gfx = match Gfx::headless() {
         Ok(gfx) => gfx,

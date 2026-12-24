@@ -17,7 +17,7 @@
 
 use std::collections::VecDeque;
 
-use frost_core::Entity;
+use frost_core::{Entity, PlayerId};
 use frost_platform::Key;
 use serde_json::{json, Value};
 
@@ -34,20 +34,20 @@ const MOST: usize = 4096;
 pub(crate) struct Went {
     /// Steps up to this one are not known: the record started again there, or forgot them.
     start: u64,
-    /// Runs of steps in which the interface took the pointer's press: the first and the
-    /// last step and the node the press was on (null when none was, under a modal one).
-    taken: VecDeque<(u64, u64, Option<Entity>)>,
+    /// Runs of steps in which the interface took a player's press of the pointer: the first
+    /// and the last step, the player and the node the press was on (null when none was,
+    /// under a modal one).
+    taken: VecDeque<(u64, u64, (PlayerId, Option<Entity>))>,
     /// Keys that went down bound to no action, with the step that read the keys after.
     loose: VecDeque<(u64, Key)>,
 }
 
 impl Went {
     /// Takes what the interface said of the step that came to `step`.
-    pub(crate) fn took(&mut self, step: u64, took: Option<Option<Entity>>) {
-        let Some(node) = took else { return };
+    pub(crate) fn took(&mut self, step: u64, took: (PlayerId, Option<Entity>)) {
         match self.taken.back_mut() {
-            Some((_, last, held)) if *last + 1 == step && *held == node => *last = step,
-            _ => self.taken.push_back((step, step, node)),
+            Some((_, last, held)) if *last + 1 == step && *held == took => *last = step,
+            _ => self.taken.push_back((step, step, took)),
         }
         if self.taken.len() > MOST {
             if let Some((_, last, _)) = self.taken.pop_front() {
@@ -73,9 +73,12 @@ impl Went {
         self.start = step;
     }
 
-    /// Whether the interface held the press in the step that came to `step`, and on which node.
-    fn taken_at(&self, step: u64) -> Option<Option<Entity>> {
-        self.taken.iter().rev().find(|(first, last, _)| (*first..=*last).contains(&step)).map(|run| run.2)
+    /// Whether the interface held a player's press in the step that came to `step`, and on
+    /// which node.
+    fn taken_at(&self, step: u64, player: usize) -> Option<Option<Entity>> {
+        let of = |held: PlayerId| usize::from(held.0) == player;
+        let mut runs = self.taken.iter().rev();
+        runs.find(|(first, last, held)| of(held.0) && (*first..=*last).contains(&step)).map(|run| run.2 .1)
     }
 }
 
@@ -85,9 +88,9 @@ fn given(session: &Session, step: u64) -> (Vec<f32>, u16) {
     let history = &session.game.history;
     let total: u64 = history.iter().map(|run| run.0).sum();
     let mut at = session.steps().saturating_sub(total);
-    for (steps, values, _, captured) in history {
+    for (steps, values, marks) in history.iter() {
         if step > at && step <= at + steps {
-            return (values.clone(), *captured);
+            return (values.clone(), marks.captured);
         }
         at += steps;
     }
@@ -116,7 +119,7 @@ fn ran(session: &Session, change: &Changed, captured: u16) -> Value {
     let press = session.game.interface.press().filter(|press| Some(*press) == session.action(action));
     // A press goes to the interface where it took it; its letting go where it held it.
     let held = if value > 0.5 { step } else { step.saturating_sub(1) };
-    let taken = press.filter(|_| player == 0).and(session.game.log.went.taken_at(held));
+    let taken = press.and_then(|_| session.game.log.went.taken_at(held, player));
     if let Some(node) = taken {
         let events: Vec<Value> = session
             .game

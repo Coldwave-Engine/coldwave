@@ -137,7 +137,7 @@ impl CsharpHost {
         // The `dotnet` a load's `dotnet --list-runtimes` would run: each folder of the path
         // looked in, up to the first that has one.
         for folder in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
-            let dotnet = folder.join("dotnet");
+            let dotnet = folder.join(format!("dotnet{}", std::env::consts::EXE_SUFFIX));
             let stamp = stamp(&dotnet);
             parts.push((format!("probed {}", super::slashed(&dotnet)), stamp.clone().into_bytes()));
             if stamp != "absent" {

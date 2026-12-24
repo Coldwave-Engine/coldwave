@@ -112,8 +112,20 @@ mod tests {
         let (blip, hum) = (sound(&[16384, -16384, 8192]), sound(&[4096; 4]));
         let mut tape = Tape::new([("blip.wav", &blip), ("hum.wav", &hum)].into_iter(), 0.0);
         tape.run(2);
-        tape.play(&SoundRequest::Play { name: "blip.wav".into(), volume: 0.5, pitch: 1.0, pan: 0.0 });
-        tape.play(&SoundRequest::Play { name: "gone.wav".into(), volume: 1.0, pitch: 1.0, pan: 0.0 });
+        tape.play(&SoundRequest::Play {
+            name: "blip.wav".into(),
+            volume: 0.5,
+            pitch: 1.0,
+            pan: 0.0,
+            player: None,
+        });
+        tape.play(&SoundRequest::Play {
+            name: "gone.wav".into(),
+            volume: 1.0,
+            pitch: 1.0,
+            pan: 0.0,
+            player: None,
+        });
         tape.run(2);
         tape.play(&SoundRequest::Music { name: "hum.wav".into(), volume: 1.0 });
         tape.run(3);
@@ -136,7 +148,13 @@ mod tests {
         let (loud, hum) = (sound(&[24576; 3]), sound(&[8192; 8]));
         let mut tape = Tape::new([("loud.wav", &loud), ("hum.wav", &hum)].into_iter(), 0.0);
         for name in ["loud.wav", "loud.wav", "hum.wav"] {
-            tape.play(&SoundRequest::Play { name: name.into(), volume: 1.0, pitch: 1.0, pan: 0.0 });
+            tape.play(&SoundRequest::Play {
+                name: name.into(),
+                volume: 1.0,
+                pitch: 1.0,
+                pan: 0.0,
+                player: None,
+            });
         }
         tape.run(5);
         tape.forget();
@@ -152,7 +170,13 @@ mod tests {
             let mut tape = Tape::new([("tone.wav", &tone)].into_iter(), 0.0);
             tape.play(&SoundRequest::Volume(0.5));
             tape.run(quiet);
-            tape.play(&SoundRequest::Play { name: "tone.wav".into(), volume: 1.0, pitch: 1.0, pan: 0.0 });
+            tape.play(&SoundRequest::Play {
+                name: "tone.wav".into(),
+                volume: 1.0,
+                pitch: 1.0,
+                pan: 0.0,
+                player: None,
+            });
             tape.run(1);
             (tape.peak(), tape.mixer.loud.moments)
         };

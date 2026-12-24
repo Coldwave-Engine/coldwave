@@ -184,6 +184,14 @@ The first slice measures this on a fixture, and a test holds the CPU part.
 4. **Present or compositor:** CPU and GPU were within budget, but a vsync was missed.
 5. **Outside the game:** nothing above grew. The load average is attached.
 
+**And whose time it was, in a word** (`Spike::whose`): `game`, `collector` or `machine`. The
+collector has its own span, so its word is its own time's. Between the other two the numbers
+of one frame cannot always decide: a sort of a large table counts as one call, and a frame
+that lost the processor looks the same. No clock of the thread's processor time is read
+(neither `std` nor a crate we have gives one on macOS and Windows). `frost profile summary`
+plays the step again instead, up to three times from a kept moment, drawn as it was, and takes
+the least: the step's work comes back, the machine's doing does not.
+
 ### 2.6 Flame graphs, continuously (the Pyroscope part)
 
 Pyroscope samples stacks on every machine at all times, labels the samples, and keeps them

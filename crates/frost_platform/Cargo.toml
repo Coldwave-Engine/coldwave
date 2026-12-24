@@ -16,6 +16,8 @@ pads = ["dep:gilrs"]
 # The web player without the names its exports had before (`frost_…`): only `player_…`.
 # What `frost export web --player-name` builds.
 neutral = []
+# Exports what a page says to its game by (`player_said`): a player of a game that listens.
+page = []
 
 [dependencies]
 frost_core = { path = "../frost_core" }

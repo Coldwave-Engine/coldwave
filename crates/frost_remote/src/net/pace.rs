@@ -91,7 +91,7 @@ impl Net {
                 .filter(|p| *p != self.me || late)
                 .map(|p| (p, rollback.given_through(PlayerId(p)))),
         );
-        let actions = rollback.actions() as u16;
+        let actions = rollback.width() as u16;
         let played = rollback.played();
         // What every peer holds is kept no longer.
         let held = self

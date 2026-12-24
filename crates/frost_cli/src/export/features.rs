@@ -48,6 +48,9 @@ pub(super) fn features(session: &Session, backend: &str, web: bool) -> String {
     if session.basis() {
         features.push_str(",basis");
     }
+    if session.jpeg() {
+        features.push_str(",jpeg");
+    }
     if session.animated() {
         features.push_str(",anim");
     }
@@ -63,8 +66,8 @@ pub(super) fn features(session: &Session, backend: &str, web: bool) -> String {
     // their shadows (a lit game whose scenes give a thing an `Occluder`, which only then is
     // declared: in any other nothing can cast one), their normal maps (a lit game that loads
     // a picture with one beside it), specks (a game whose texts name an `Emitter` or a
-    // `Burst`, which only then are declared), quality that adapts through the game's tiers
-    // (`[tiers] adapt`) and the timings over the window.
+    // `Burst`, which only then are declared), fur (a 3D game whose texts name `Fur`), quality
+    // that adapts through the game's tiers (`[tiers] adapt`), the timings over the window, and talking with the web page.
     let (styled, pixel, ordered, masked) =
         (session.styled(), session.pixel(), session.ordered(), session.masked());
     let more = [
@@ -78,8 +81,10 @@ pub(super) fn features(session: &Session, backend: &str, web: bool) -> String {
         (session.shadowed(), ",shadows2d"),
         (session.normaled(), ",normals2d"),
         (session.speckled(), ",specks"),
+        (session.furred(), ",fur"),
         (!session.adapt_tiers().is_empty(), ",adapt"),
         (session.timings(), ",timings"),
+        (session.talks(), ",page"),
     ];
     more.iter().filter(|(asked, _)| *asked).for_each(|(_, feature)| features.push_str(feature));
     // The scene reader, for a game that loads a large scene: a small one loads in
@@ -109,9 +114,10 @@ pub(super) fn features(session: &Session, backend: &str, web: bool) -> String {
     if !web && session.keys().iter().any(|key| pad(&key.positive) || key.negative.as_ref().is_some_and(pad)) {
         features.push_str(",pads");
     }
-    // Played with other players over UDP: a desktop only (a browser has no UDP).
-    if !web && session.netted() {
-        features.push_str(",net");
+    // Played with other players: over UDP, or through the relay the project names, which
+    // is the only way for a browser (it has no UDP).
+    if session.relayed() || (!web && session.netted()) {
+        features.push_str(if session.relayed() { ",net,relayed" } else { ",net" });
         // The flags of the engine's own tests (`--condition` and its kin): never in a
         // game that ships, only when a test asks.
         if std::env::var_os("FROST_NET_TEST").is_some_and(|on| on == "1") {

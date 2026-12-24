@@ -2,13 +2,15 @@
 //! over by name, put on the device the first time they are drawn and again when one is
 //! handed over anew, and a model's with every level, its pixels let go once there.
 
+use std::sync::Arc;
+
 use frost_core::World;
 use frost_gfx::{Filter, Gfx, GfxError, Image, Pixels, Texels};
 
 use crate::Renderer;
 
 /// A decoded picture: its size and RGBA bytes, top row first.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Picture {
     pub(crate) width: u32,
     pub(crate) height: u32,
@@ -30,8 +32,11 @@ pub(crate) struct Picture {
     pub(crate) alpha: Vec<u8>,
     /// A sprite's picture the cook made into blocks, whatever this device holds it as: its
     /// last blocks run past a side that is no whole number of 4 pixels, so a `Repeat`
-    /// cannot run past that side ([`Renderer::repeated_past`]).
-    pub(crate) cooked: bool,
+    /// cannot run past that side ([`Renderer::repeated_past`]). In a 3D game it is the
+    /// KTX2 file, for what reads the picture's pixels itself where a script names it, which
+    /// no load foresees (a coat's comb, a sky's light): the device's blocks are none. Empty
+    /// in a 2D game.
+    pub(crate) cooked: Option<Arc<[u8]>>,
 }
 
 impl Picture {
@@ -70,14 +75,14 @@ impl Renderer {
             let picture = &mut self.pictures[at as usize];
             (picture.filter, picture.levels, picture.model) = (frost_gfx::Filter::Linear, levels, !cpu);
         }
-        self.on_device.clear();
+        self.paint_anew(name);
         Ok(())
     }
 
     /// Keeps the name and size of a model's picture with no pixels (`wants.rs`).
     pub(crate) fn keep_streamed(&mut self, name: &str, width: u32, height: u32) {
         let (pixels, levels, alpha) = (Vec::new(), Vec::new(), Vec::new());
-        let (filter, fixed, model, texels, cooked) = (Filter::Linear, false, true, Texels::Rgba8, false);
+        let (filter, fixed, model, texels, cooked) = (Filter::Linear, false, true, Texels::Rgba8, None);
         self.keep(
             name,
             Picture { width, height, pixels, filter, fixed, levels, model, texels, alpha, cooked },
@@ -110,12 +115,12 @@ impl Renderer {
         if texels.bytes(width, height) != pixels.len() as u64 {
             return Err(GfxError::PixelCount { width, height, bytes: pixels.len() });
         }
-        let (filter, fixed, model, alpha, cooked) = (Filter::Linear, false, true, Vec::new(), false);
+        let (filter, fixed, model, alpha, cooked) = (Filter::Linear, false, true, Vec::new(), None);
         self.keep(
             name,
             Picture { width, height, pixels, filter, fixed, levels, model, texels, alpha, cooked },
         );
-        self.on_device.clear();
+        self.paint_anew(name);
         Ok(())
     }
 
@@ -198,7 +203,7 @@ impl Renderer {
             model: false,
             texels: Texels::Rgba8,
             alpha: Vec::new(),
-            cooked: false,
+            cooked: None,
         };
         self.keep(name, picture);
         Ok(())
@@ -207,14 +212,20 @@ impl Renderer {
     /// Keeps the name and size of a sprite's picture that is in blocks before the device
     /// is known: what it is made into waits for the device ([`Self::set_packed_image`]),
     /// which is handed it before anything is drawn. Until then it is known, measured and
-    /// framed, and nothing is under a point of it.
-    pub fn set_waiting_image(&mut self, name: &str, width: u32, height: u32) -> Result<(), GfxError> {
+    /// framed, and nothing is under a point of it. `file` is the KTX2 file, which a
+    /// coat combed by it or a sky's light is read from.
+    pub fn set_waiting_image(
+        &mut self,
+        name: &str,
+        (width, height): (u32, u32),
+        file: &[u8],
+    ) -> Result<(), GfxError> {
         if width == 0 || height == 0 {
             return Err(GfxError::BadSize { width, height, max: u32::MAX });
         }
         let (pixels, levels, alpha) = (Vec::new(), Vec::new(), Vec::new());
         let (filter, fixed, model, texels) = (self.filter, false, false, Texels::Rgba8);
-        let cooked = true;
+        let cooked = Some(if self.solid.is_some() { file.into() } else { Arc::default() });
         self.keep(
             name,
             Picture { width, height, pixels, filter, fixed, levels, model, texels, alpha, cooked },
@@ -241,7 +252,9 @@ impl Renderer {
         if width == 0 || height == 0 || texels.bytes(width, height) != blocks.len() as u64 || !whole {
             return Err(GfxError::PixelCount { width, height, bytes: blocks.len() });
         }
-        let (filter, fixed, model, levels, cooked) = (self.filter, false, false, Vec::new(), true);
+        let (filter, fixed, model, levels) = (self.filter, false, false, Vec::new());
+        let cooked = self.named.get(name).and_then(|at| self.pictures[*at as usize].cooked.clone());
+        let cooked = Some(cooked.unwrap_or_default());
         self.keep(
             name,
             Picture { width, height, pixels: blocks, filter, fixed, levels, model, texels, alpha, cooked },
@@ -250,7 +263,7 @@ impl Renderer {
     }
 
     /// Keeps `picture` under `name`, in place of the one it was.
-    fn keep(&mut self, name: &str, picture: Picture) {
+    pub(crate) fn keep(&mut self, name: &str, picture: Picture) {
         self.atmosphere.invalidate();
         // A text's icon may show it.
         #[cfg(feature = "fonts")]
@@ -259,6 +272,17 @@ impl Renderer {
         // own: the others stay where they are.
         match self.named.get(name) {
             Some(&at) => {
+                #[cfg(feature = "fur")]
+                if let Some(solid) = &mut self.solid {
+                    let had = &self.pictures[at as usize];
+                    let other = match (&had.cooked, &picture.cooked) {
+                        (None, None) => !had.pixels.is_empty() && had.pixels != picture.pixels,
+                        (had, now) => had != now,
+                    };
+                    if other {
+                        solid.coats.comb_anew(name);
+                    }
+                }
                 self.pictures[at as usize] = picture;
                 self.wants.renewed(at);
                 self.gone.retain(|gone| *gone != at);
@@ -275,11 +299,26 @@ impl Renderer {
         }
     }
 
+    /// Has the picture `name` as its pixels from now on, here and on the device, where it is
+    /// in blocks: a sky's, whose light is read from them again and again.
+    #[cfg(feature = "basis")]
+    pub(crate) fn out_of_blocks(&mut self, name: &str) {
+        let Some(&at) = self.named.get(name) else { return };
+        let picture = &mut self.pictures[at as usize];
+        let there = picture.texels == Texels::Rgba8 && !picture.pixels.is_empty();
+        let Some(file) = picture.cooked.as_ref().filter(|file| !there && !file.is_empty()) else { return };
+        let Ok((_, _, pixels)) = frost_assets::ktx2::decode(file) else { return };
+        (picture.pixels, picture.texels, picture.alpha) = (pixels, Texels::Rgba8, Vec::new());
+        if (at as usize) < self.uploaded.len() && !self.stale.contains(&at) {
+            self.stale.push(at);
+        }
+    }
+
     /// Gives back the pixels of every sprite's picture and atlas's page on the device, for
     /// a system short of memory: the device draws from its own copy, so the next picture
     /// is the same picture. [`Self::gone`] says which were given back, for their files to
     /// be read again when the device is new. Kept: a picture `world`'s sky reads its light
-    /// from, one a model's part is painted with too (its smaller levels), and the glyph
+    /// from, one a coat of fur is grown by ahead, one a model's part is painted with too (its smaller levels), and the glyph
     /// pages, which the faces look after. With `alpha`, a picture keeps its alpha, a byte a
     /// pixel, for what is under a point (a tool asks it; a player does not). The answer is
     /// the bytes given back.
@@ -287,6 +326,14 @@ impl Renderer {
         let sky = self.solid.as_ref().and_then(|solid| world.column_str(solid.sky, "picture"));
         let skies: Vec<u32> =
             sky.into_iter().flatten().filter_map(|name| self.named.get(name.as_str()).copied()).collect();
+        #[cfg(feature = "fur")]
+        let skies: Vec<u32> = {
+            let combs = self
+                .named
+                .iter()
+                .filter(|(name, _)| self.solid.as_ref().is_some_and(|solid| solid.coats.needs(name)));
+            combs.map(|(_, at)| *at).chain(skies).collect()
+        };
         let mut freed = 0;
         for (at, picture) in self.pictures.iter_mut().enumerate().take(self.uploaded.len()) {
             let at = at as u32;
@@ -348,7 +395,7 @@ impl Renderer {
         let levels: Vec<Vec<&[u8]>> =
             wanted.iter().map(|at| levels_of(&self.pictures[*at as usize])).collect();
         let pixels: Vec<Pixels<'_>> = (wanted.iter().zip(&levels))
-            .filter(|(at, _)| !self.pictures[**at as usize].model)
+            .filter(|(at, _)| !self.pictures[**at as usize].model && !self.wants.waits(**at))
             .map(|(at, levels)| {
                 let picture = &self.pictures[*at as usize];
                 let (width, height) = picture.spread();
@@ -360,8 +407,9 @@ impl Renderer {
         // Those with a normal map (`lights2d/normals.rs`) with it, on shelves of pairs.
         #[cfg(feature = "normals2d")]
         let mut shelved = {
+            let ats = wanted.iter().copied();
             let ats: Vec<u32> =
-                wanted.iter().copied().filter(|at| !self.pictures[*at as usize].model).collect();
+                ats.filter(|at| !self.pictures[*at as usize].model && !self.wants.waits(*at)).collect();
             self.lit.normals.put(gfx, &ats, &pixels, &self.pictures)?.into_iter()
         };
         drop(pixels);
@@ -374,13 +422,16 @@ impl Renderer {
             let bytes = picture.levels.iter().fold(picture.pixels.len(), |bytes, level| bytes + level.len());
             frost_profile::work("picture_bytes", bytes as u64);
             let image = match picture.model {
-                // One that comes by level: what arrived of it, or white until some has.
-                true if self.wants.arrived_later(at).is_some() => match self.wants.arrived(at) {
+                // One that comes by level: what arrived of it, or white until some has. One the
+                // game before had whole on the device is as it was (`again.rs`).
+                true => match self.wants.arrived(at) {
                     Some(image) => image,
-                    None => gfx.packed(1, 1, &[&[255; 4]], Texels::Rgba8, picture.filter)?,
+                    None if self.wants.arrived_later(at).is_some() => {
+                        gfx.packed(1, 1, &[&[255; 4]], Texels::Rgba8, picture.filter)?
+                    }
+                    None => put_model(gfx, picture)?,
                 },
-                true => put_model(gfx, picture)?,
-                false => match shelved.next() {
+                false => match self.wants.arrived(at).or_else(|| shelved.next()) {
                     Some(image) => image,
                     None => continue,
                 },

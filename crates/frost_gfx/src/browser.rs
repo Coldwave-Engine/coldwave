@@ -18,6 +18,17 @@ use crate::shelf::Pixels;
 use crate::texels::Texels;
 use crate::window::{Presented, WindowSource};
 
+#[cfg(all(feature = "3d", feature = "jpeg"))]
+extern "C" {
+    fn frost_webgpu_page_image(
+        name: *const c_char,
+        of: *mut u32,
+        levels: u32,
+        colour: c_int,
+        wgsl: *const c_char,
+        length: usize,
+    ) -> u32;
+}
 #[cfg(feature = "baked")]
 extern "C" {
     fn frost_webgpu_relight_open(source: *const c_char, length: usize) -> u32;
@@ -34,7 +45,7 @@ extern "C" {
     ) -> u32;
 }
 extern "C" {
-    fn frost_webgpu_open(width: u32, height: u32, quads: *const c_char, quads_len: usize) -> c_int;
+    fn frost_webgpu_open(width: u32, height: u32, texts: *const c_char, texts_len: usize) -> c_int;
     fn frost_webgpu_resize(width: u32, height: u32);
     fn frost_webgpu_image(
         of: *mut u32,
@@ -45,6 +56,7 @@ extern "C" {
     ) -> u32;
     fn frost_webgpu_has_texels(texels: c_int) -> c_int;
     fn frost_webgpu_image_free(picture: u32);
+    fn frost_webgpu_image_from(picture: u32, level: u32) -> u32;
     fn frost_webgpu_paint(
         pictures: *const u32,
         factors: *const f32,
@@ -173,16 +185,16 @@ pub struct Image {
 
 impl Drop for Mesh {
     fn drop(&mut self) {
-        for level in &self.levels {
-            // SAFETY: plain numbers, which the C side checks against its table.
-            unsafe {
+        // SAFETY: plain numbers, which the C side checks against its tables.
+        unsafe {
+            for level in &self.levels {
                 frost_webgpu_buffer_free(level.corners);
                 frost_webgpu_buffer_free(level.indices);
             }
-        }
-        if let Some((hull, _)) = self.hull {
-            // SAFETY: a plain number, which the C side checks against its table.
-            unsafe { frost_webgpu_buffer_free(hull) };
+            if let Some((hull, _)) = self.hull {
+                frost_webgpu_buffer_free(hull);
+            }
+            frost_webgpu_group_free(self.painted_with());
         }
     }
 }
@@ -249,6 +261,24 @@ impl Gfx {
         }
     }
 
+    /// The picture `image`, one made by [`Gfx::poured`], from its level `level` down, as the
+    /// `wgpu` backend's `Gfx::from_level` does; the white pixel's when there is no memory.
+    pub fn from_level(&self, image: &Image, level: u32) -> Image {
+        // SAFETY: plain numbers, which the C side checks against its tables.
+        let picture = unsafe { frost_webgpu_image_from(image.picture, level) };
+        let (width, height) = ((image.width >> level).max(1), (image.height >> level).max(1));
+        Image { picture, placed: image.placed, width, height }
+    }
+
+    /// [`Gfx::read_by_page`]'s call: `of` as [`Gfx::put`] has it.
+    #[cfg(all(feature = "3d", feature = "jpeg"))]
+    fn page_image(name: &std::ffi::CStr, of: &mut [u32; 5], levels: u32, colour: bool, wgsl: &str) -> u32 {
+        let (colour, text) = (c_int::from(colour), wgsl.as_ptr().cast());
+        // SAFETY: `name` ends in a zero, `of` is five numbers and `text` is `wgsl`: all are read,
+        // and `of` written, during the call. The device exists: only `windowed` makes a `Gfx`.
+        unsafe { frost_webgpu_page_image(name.as_ptr(), of.as_mut_ptr(), levels, colour, text, wgsl.len()) }
+    }
+
     /// Takes the WebGPU device the page prepared and configures the page's canvas, `width` by `height`
     /// pixels, in the format the browser prefers. Frames are shown with the browser's vsync. The quads'
     /// pipeline is asked for here. The page has one canvas, so `window` only says that there is one. Each
@@ -262,8 +292,9 @@ impl Gfx {
         let quads = crate::QUADS;
         #[cfg(feature = "lights2d")]
         let quads = crate::lit2d::module(quads);
-        // SAFETY: the pointer and length describe static text, which the C side reads in the call.
-        let failed = unsafe { frost_webgpu_open(width, height, quads.as_ptr().cast(), quads.len()) };
+        let texts = format!("{quads}\0{}", crate::whose::plain().join("\0"));
+        // SAFETY: the pointer and length describe text alive for the call, in which it is read.
+        let failed = unsafe { frost_webgpu_open(width, height, texts.as_ptr().cast(), texts.len()) };
         let reason = match failed {
             0 => {
                 let graph = Graph::implicit()
@@ -698,12 +729,10 @@ impl Device for Browser {
         &mut self,
         materials: &[MaterialSpec],
         material: u32,
-        skin: bool,
+        mode: crate::raster::Mode,
     ) -> Result<u32, GfxError> {
         self.built += 1;
-        let mode = crate::raster::Mode { skin, ..crate::raster::Mode::default() };
-        let wgsl =
-            crate::stage::specialize(crate::stage::module(materials, material, false, Lit::default()), mode);
+        let wgsl = crate::whose::meshes(materials, material, (false, Lit::default()), mode);
         let ground = recipe::shadow_ground(material);
         // SAFETY: the pointer and length describe `wgsl`, alive for the call, which the C
         // side reads during it.
@@ -732,7 +761,7 @@ impl Device for Browser {
             // The material's functions spliced in: the browser compiles the module.
             let wgsl = match adds {
                 9 | 11 => crate::stage::RESET.to_owned(),
-                _ => crate::stage::specialize(crate::stage::module(materials, material, hdr, lit), mode),
+                _ => crate::whose::meshes(materials, material, (hdr, lit), mode),
             };
             let float = c_int::from(format == Format::Rgba16Float);
             // SAFETY: the pointer and length describe `wgsl`, alive for the call, which the
@@ -744,8 +773,9 @@ impl Device for Browser {
                     float,
                     c_int::from(depth),
                     recipe::ground(material),
-                    // 16 more: see-through, it marks what it covers (`Mode::marks`).
-                    adds | c_int::from(mode.marks) << 4,
+                    // 16 more: see-through, it marks what it covers (`Mode::marks`); a distance
+                    // pass's, it draws whole things alone (`Mode::bare`).
+                    adds | c_int::from(mode.marks || mode.bare()) << 4,
                     mode.samples,
                     mode.faces,
                     c_int::from(mode.coverage),
@@ -790,17 +820,22 @@ impl Device for Browser {
         }
         let float = c_int::from(format == Format::Rgba16Float);
         self.built += 1;
-        if let PipelineKind::Sky(_) = kind {
+        if let PipelineKind::Sky(_, depth) = kind {
             // Nor a sky's ([`crate::Three`]).
             if crate::Three::new().is_none() {
                 return Err(GfxError::Graph { reason: "a sky is 3D, and this program has none".to_owned() });
             }
-            let wgsl = crate::stage::sky(mode.hdr);
+            let wgsl = crate::stage::sky(mode);
             let float = float | images::baked_bit(&mode);
             // SAFETY: the pointer and length describe `wgsl`, alive for the call, which the
             // C side reads during it.
             return match unsafe {
-                frost_webgpu_sky_pipeline(wgsl.as_ptr().cast(), wgsl.len(), float, mode.samples)
+                frost_webgpu_sky_pipeline(
+                    wgsl.as_ptr().cast(),
+                    wgsl.len(),
+                    float | c_int::from(*depth) << 2,
+                    mode.samples,
+                )
             } {
                 u32::MAX => {
                     Err(GfxError::Graph { reason: "the browser refused the sky's shader".to_owned() })
@@ -809,7 +844,7 @@ impl Device for Browser {
             };
         }
         // A function run over a target (an effect, a ring) or on a material's quads.
-        if let Some(wgsl) = crate::stage::one_function(kind, materials, effects) {
+        if let Some(wgsl) = crate::whose::one_function(kind, materials, effects) {
             let wgsl = wgsl.map_err(|reason| GfxError::Graph { reason })?;
             let how = recipe::one_function(kind, materials, effects);
             // SAFETY: the pointer and length describe `wgsl`, alive for the call, which the

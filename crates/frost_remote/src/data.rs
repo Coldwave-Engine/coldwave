@@ -31,7 +31,7 @@ fn table(text: &str, path: &str, table: &DeTable<'_>) -> Result<Data, ProjectErr
     for (key, value) in table {
         let key = key.get_ref().to_string();
         let inner = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
-        entries.push((DataKey::Text(key), self::value(text, &inner, value)?));
+        entries.push((DataKey::Text(key.into()), self::value(text, &inner, value)?));
     }
     Ok(Data::table(entries))
 }
@@ -78,7 +78,7 @@ fn value(text: &str, path: &str, item: &Spanned<DeValue<'_>>) -> Result<Data, Pr
                 )]
                 entries.push((DataKey::Number((at + 1) as f64), entry));
             }
-            Data::Table(entries)
+            Data::Table(entries.into())
         }
         DeValue::Table(inner) => table(text, path, inner)?,
     })
@@ -121,7 +121,7 @@ mod tests {
         let huge = read("[seeds]\nlist = [1, 9007199254740993]\n").unwrap_err();
         assert!(huge.to_string().contains("`seeds.list[1]` is 9007199254740993, past what"), "{huge}");
         assert_eq!(read("big = 9_007_199_254_740_992\nhex = 0xff\n").unwrap(), {
-            Data::Table(vec![
+            Data::table(vec![
                 (DataKey::Text("big".into()), Data::Number(9_007_199_254_740_992.0)),
                 (DataKey::Text("hex".into()), Data::Number(255.0)),
             ])

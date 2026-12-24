@@ -1,6 +1,9 @@
 //! A game with a `[net]` table played with other players: `--host [IP:PORT]` opens a
 //! session (127.0.0.1 and a free port unless given) and prints the address to join,
-//! `--join IP:PORT` joins one; the window then plays with the peers by rollback, its
+//! `--join IP:PORT` joins one. In a game that names a relay (`[net] relay`), `--host` alone
+//! makes a room there and prints its code, `--join CODE` takes a seat in one, and `--room
+//! CODE` leaves that to the game's menu, which is told of the invitation: what a page does
+//! with the code in its address. The window then plays with the peers by rollback, its
 //! title saying who is waited for (`docs/multiplayer.md`). `--for SECONDS` plays with no
 //! window, each player's input its recording, and prints the steps played and
 //! confirmed. Built only with the player's `net` feature, which `frost export` asks for
@@ -19,7 +22,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use frost_remote::Session;
+use frost_remote::{NetMet, Session};
 
 /// What the command line asked of the network.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -46,7 +49,8 @@ impl Asked {
     }
 }
 
-/// Takes the network's options out of the arguments, leaving the rest.
+/// Takes the network's options out of the arguments, leaving the rest. A room this machine
+/// is invited to is handed on at once: the game's first `on_scene` asks for it.
 pub(crate) fn take(args: &[String]) -> Result<(Vec<String>, Asked), String> {
     let wrong = |problem: String| format!("E0801: {problem}");
     let (mut rest, mut asked) = (Vec::new(), Asked::default());
@@ -55,7 +59,9 @@ pub(crate) fn take(args: &[String]) -> Result<(Vec<String>, Asked), String> {
         let mut value =
             |what: &str| args.next().cloned().ok_or_else(|| wrong(format!("`{arg}` needs {what} after it.")));
         match arg.as_str() {
-            "--join" => asked.join = Some(value("the host's address, IP:PORT")?),
+            "--join" => asked.join = Some(value("the host's address, IP:PORT, or a room's code")?),
+            #[cfg(feature = "relayed")]
+            "--room" => frost_remote::invite(&value("a room's code")?),
             #[cfg(feature = "net-test")]
             "--keys" => asked.keys = true,
             #[cfg(feature = "net-test")]
@@ -90,7 +96,7 @@ pub(crate) fn take(args: &[String]) -> Result<(Vec<String>, Asked), String> {
             }
             "--host" => {
                 let next = args.peek().filter(|next| !next.starts_with("--") && next.contains(':'));
-                asked.host = Some(next.map_or_else(|| "127.0.0.1:0".to_owned(), |next| (*next).clone()));
+                asked.host = Some(next.map_or_else(String::new, |next| (*next).clone()));
                 if next.is_some() {
                     args.next();
                 }
@@ -126,16 +132,21 @@ pub(crate) fn take(args: &[String]) -> Result<(Vec<String>, Asked), String> {
     Ok((rest, asked))
 }
 
+/// Readies the game's own menu: the seat it is let into is kept, to be taken back after a
+/// crash.
+pub(crate) fn ready(session: &mut Session, title: &str) {
+    let id = session.id().map_or_else(|| frost_remote::id_from(title), str::to_owned);
+    session.net_keep_seat(frost_platform::SavePlace::user_file(&id, "net-seat.toml"));
+}
+
 /// Opens or joins the session the command line asked for.
 pub(crate) fn open(session: &mut Session, asked: &Asked) -> Result<(), String> {
-    if let Some(address) = &asked.host {
-        let at = session.net_host(address).map_err(|error| error.to_string())?;
-        // Programs read this line: it comes first and alone.
-        say!("hosting at {at}");
-    }
-    if let Some(address) = &asked.join {
-        let player = session.net_join(address, Duration::from_secs(60)).map_err(|error| error.to_string())?;
-        say!("joined as player {}", player + 1);
+    // Programs read these lines: they come first and alone.
+    let met = session.net_meet(asked.join.as_deref(), asked.host.as_deref(), None, Duration::from_secs(60));
+    match met.map_err(|error| error.to_string())? {
+        NetMet::Hosting(at) => say!("hosting at {at}"),
+        NetMet::Joined(player) => say!("joined as player {}", player + 1),
+        NetMet::Room(player, code) => say!("room {code}: player {}", player + 1),
     }
     #[cfg(feature = "net-test")]
     if let Some((latency, jitter, loss)) = asked.condition {
@@ -193,12 +204,26 @@ pub(crate) fn play_for(session: &mut Session, asked: &Asked, seconds: f64) -> Re
     );
     #[cfg(feature = "net-test")]
     if let Some(file) = &asked.sums {
-        let text: String = report.sums.iter().map(|sum| format!("{sum:016x}\n")).collect();
-        std::fs::write(file, text)
+        std::fs::write(file, report.sum_lines())
             .map_err(|error| format!("cannot write {}: {error}", frost_platform::slashed(file)))?;
     }
     session.net_leave();
     Ok(())
+}
+
+/// Prints the checksum of every sixtieth confirmed step once, for a test that reads what a
+/// window or a page prints.
+#[cfg(feature = "net-test")]
+pub(crate) fn confirmed(session: &Session) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static SAID: AtomicUsize = AtomicUsize::new(0);
+    let Some(report) = session.net_report() else { return };
+    let from = report.from as usize;
+    let step = SAID.load(Ordering::Relaxed).max(from) / 60 * 60 + 60;
+    if let Some(sum) = report.sums.get(step - from - 1) {
+        say!("confirmed step {step}: {sum:016x}");
+        SAID.store(step, Ordering::Relaxed);
+    }
 }
 
 /// The window's title with the session's words in it.
@@ -224,10 +249,7 @@ mod tests {
         let args = |text: &str| text.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
         let (rest, asked) = take(&args("game.toml --host --for 60 --keys")).unwrap();
         assert_eq!(rest, args("game.toml"));
-        assert_eq!(
-            (asked.host.as_deref(), asked.seconds, asked.keys),
-            (Some("127.0.0.1:0"), Some(60.0), true)
-        );
+        assert_eq!((asked.host.as_deref(), asked.seconds, asked.keys), (Some(""), Some(60.0), true));
         let (_, joined) = take(&args("--join 127.0.0.1:7100 game.toml --condition 30,10,0.1")).unwrap();
         assert_eq!((joined.join.as_deref(), joined.condition), (Some("127.0.0.1:7100"), Some((30, 10, 0.1))));
         assert!(take(&args("game.toml --host --join 127.0.0.1:1")).is_err());

@@ -31,8 +31,11 @@ pub(crate) const OVERHEAD: usize = 8 + 16;
 
 /// What a relay's key derives, by its purpose. Changing one changes every key: the date
 /// is part of the name so that a later scheme never meets an old one's keys.
+#[cfg(feature = "relay")]
 const EXCHANGE: &str = "coldwave relay 2026-12-19 key exchange";
-const TOKENS: &str = "coldwave relay 2026-12-19 connect token";
+#[cfg(feature = "relay")]
+const TOKENS: &str = "coldwave relay 2026-12-23 connect token";
+#[cfg(feature = "relay")]
 const FINGERPRINT: &str = "coldwave relay 2026-12-19 fingerprint";
 const SESSION: &str = "coldwave relay 2026-12-19 session keys";
 const QUESTION: &str = "coldwave relay 2026-12-19 question";
@@ -40,9 +43,11 @@ const QUESTION: &str = "coldwave relay 2026-12-19 question";
 pub(crate) const FRESH: usize = 32;
 
 /// The relay's secret: 32 bytes, never printed.
+#[cfg(feature = "relay")]
 #[derive(Clone)]
 pub(crate) struct RelayKey([u8; 32]);
 
+#[cfg(feature = "relay")]
 impl RelayKey {
     pub(crate) fn new(bytes: [u8; 32]) -> Self {
         Self(bytes)
@@ -75,6 +80,7 @@ impl RelayKey {
 }
 
 /// Lowercase hex.
+#[cfg(feature = "relay")]
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -171,6 +177,14 @@ impl Receiving {
     /// `sealed` opened over `out` as the plain datagram (header and body), or `None` when
     /// it is not authentic, is too short, or its number came before or is too old.
     pub(crate) fn open(&mut self, sealed: &[u8], out: &mut Vec<u8>) -> Option<()> {
+        let number = self.opens(sealed, out)?;
+        self.mark(number);
+        Some(())
+    }
+
+    /// The number of `sealed`, opened over `out` as [`Receiving::open`] opens it and not
+    /// taken for having come: whether it is from this connection's other end.
+    pub(crate) fn opens(&self, sealed: &[u8], out: &mut Vec<u8>) -> Option<u64> {
         if sealed.len() < HEADER + OVERHEAD {
             return None;
         }
@@ -185,14 +199,7 @@ impl Receiving {
         out.extend_from_slice(body);
         let tag = Tag::try_from(tag).ok()?;
         self.cipher.decrypt_inout_detached(&nonce(number), aad, (&mut out[HEADER..]).into(), &tag).ok()?;
-        self.mark(number);
-        Some(())
-    }
-
-    /// Which numbers came: the newest (0 before any) and the 64 before it, bit k for
-    /// newest - 1 - k. What a relay tells a client of its datagrams (`RUNS`).
-    pub(crate) fn window(&self) -> (u64, u64) {
-        (self.newest.unwrap_or(0), self.seen)
+        Some(number)
     }
 
     fn was_seen(&self, number: u64) -> bool {
@@ -299,7 +306,7 @@ impl Connection {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "relay"))]
 mod tests {
     use super::*;
 

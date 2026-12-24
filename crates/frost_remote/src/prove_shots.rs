@@ -36,9 +36,7 @@ pub(crate) fn at(
     let step = new.steps();
     let named: Vec<_> = new.shots().iter().filter(|shot| shot.step == step).cloned().collect();
     for shot in named {
-        let captured = new
-            .capture_with(u32::MAX, u32::MAX, shot.overlay)
-            .and_then(|now| old.capture_with(u32::MAX, u32::MAX, shot.overlay).map(|was| (was, now)));
+        let captured = new.capture_shot(&shot).and_then(|now| old.capture_shot(&shot).map(|was| (was, now)));
         let (was, now) = match captured {
             Ok(pair) => pair,
             Err(error) => {

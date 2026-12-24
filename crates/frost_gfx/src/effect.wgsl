@@ -43,7 +43,8 @@ struct Pass {
 @group(0) @binding(1) var second_read: texture_2d<f32>;
 @group(0) @binding(2) var smooth_read: sampler;
 @group(0) @binding(3) var<uniform> written: Pass;
-// What `taa` kept the frame before (`steady.rs`); for any other effect the first target again.
+// What `taa` kept the frame before (`steady.rs`), or the third target one of the
+// lens's reads (`focused.rs`); for any other effect the first again.
 @group(0) @binding(4) var third_read: texture_2d<f32>;
 
 // The size of the first and second target read, in pixels.
@@ -58,6 +59,17 @@ fn two_size() -> vec2<i32> {
 // The pixel `px` of the first or second target read; one outside is the nearest edge's.
 fn one(px: vec2<i32>) -> vec4<f32> {
     return textureLoad(first_read, clamp(px, vec2<i32>(0), one_size() - 1), 0);
+}
+
+// `one(px)` as numbers a half float holds: a channel that is not a number is 0, and one
+// without end 60000. One such pixel (a light divided by nothing) would reach the whole
+// picture with the first blur, and stay for good where a frame is read again the next. By
+// its bits: a device may take it that no float is one.
+fn one_finite(px: vec2<i32>) -> vec4<f32> {
+    let c = one(px);
+    let bits = bitcast<vec4<u32>>(c) & vec4<u32>(0x7fffffffu);
+    let bright = select(min(c, vec4<f32>(60000.0)), vec4<f32>(60000.0), bits == vec4<u32>(0x7f800000u));
+    return select(bright, vec4<f32>(0.0), bits > vec4<u32>(0x7f800000u));
 }
 
 fn two(px: vec2<i32>) -> vec4<f32> {
@@ -83,7 +95,7 @@ fn two_soft(uv: vec2<f32>) -> vec4<f32> {
     return textureSampleLevel(second_read, smooth_read, uv, 0.0);
 }
 
-// The third target read at `uv`, between its pixels, smoothly: what `taa` kept.
+// The third target read at `uv`, between its pixels, smoothly (see `third_read`).
 fn three_soft(uv: vec2<f32>) -> vec4<f32> {
     return textureSampleLevel(third_read, smooth_read, uv, 0.0);
 }

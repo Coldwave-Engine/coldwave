@@ -116,6 +116,7 @@ fn most_differing(gfx: &mut Gfx, samples: u32, cutoff: f32) -> Option<usize> {
         outline: frost_gfx::MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     };
     let draws = [tree(-0.25, -0.3, 1.0, 0.6), tree(0.2, -0.2, 0.75, 0.4)];
     let clip = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.];

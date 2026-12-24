@@ -1,0 +1,5 @@
+.dev.vars*
+.wrangler/
+.env*
+proof/public/shop/
+proof/chrome*/

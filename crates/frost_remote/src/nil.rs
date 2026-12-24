@@ -45,7 +45,7 @@ fn there(state: Option<&Data>, keys: &[&str]) -> bool {
         let Some(Data::Table(entries)) = at else { return false };
         at = entries
             .iter()
-            .find(|(known, _)| matches!(known, DataKey::Text(text) if text == key))
+            .find(|(known, _)| matches!(known, DataKey::Text(text) if text == *key))
             .map(|(_, value)| value);
     }
     at.is_some()

@@ -17,6 +17,7 @@
 //! pixels under its name ([`Renderer::set_image`]); pictures are sampled the way
 //! [`Renderer::set_filter`] says, [`Filter::Nearest`] or [`Filter::Linear`].
 
+mod again;
 mod atmosphere;
 #[cfg(feature = "baked")]
 pub mod bake;
@@ -30,6 +31,8 @@ mod declare;
 mod drawn;
 #[cfg(feature = "fonts")]
 mod faces;
+mod far;
+pub use far::far_picture;
 #[cfg(feature = "fonts")]
 mod field;
 mod fit;
@@ -39,6 +42,8 @@ mod font;
 #[cfg(feature = "fonts")]
 mod font_error;
 mod frames;
+#[cfg(feature = "fur")]
+mod fur;
 mod grounds;
 mod hit;
 mod interface;
@@ -89,17 +94,20 @@ use std::collections::HashMap;
 
 pub use flipbook::{Flipbook, Leaf};
 pub use frames::{page_name, wraps_past, Framed};
-use frost_core::{ComponentId, Entity, Rows, World};
+use frost_core::{ComponentId, Entity, PlayerId, Rows, World};
 use frost_gfx::{
     Batch, Camera, Color, Gfx, GfxError, Image, Mesh, MeshDraw, Presented, Quad, Surface, Target,
 };
 pub use frost_gfx::{Filter, MeshData};
+#[cfg(feature = "fur")]
+pub use fur::{CoatOf, Hair};
 pub use hit::{Drawn, Hit};
 pub use known::ModelsKnown;
 pub use meshes::{Eye, GroundLayer, Look, Parts};
 use placed::Coords;
 pub use shown::Shown;
 pub use skin2d::{Skin, SkinPoint};
+pub use sky::wind;
 pub use solids::{Solid, Solids};
 pub use splash::{Splash, SPLASH_IN};
 pub use sprites::material_schema;
@@ -215,8 +223,8 @@ pub struct Renderer {
     atmosphere: Box<atmosphere::Cache>,
     /// `Pass`, and the frame graph's passes by name, which it names.
     pass: ComponentId,
-    pass_names: Vec<String>,
-    meshes: Vec<(String, meshes::Parts)>,
+    passes: Vec<(String, bool)>,
+    meshes: Vec<(String, std::sync::Arc<meshes::Parts>)>,
     /// The grounds, by name, cut into tiles.
     grounds: Vec<(String, grounds::Tiled)>,
     /// How many pixels high the target drawn into last is: what a ground's tiles' levels are picked for.
@@ -228,6 +236,11 @@ pub struct Renderer {
     /// it fits: what a style kept as fields is kept as fine as (`faces::Faces::fit`).
     pixels: f32,
     on_device: Vec<Mesh>,
+    /// Meshes the game before this one put there, by their places here, until they are `on_device`
+    /// (`again.rs`).
+    handed: Vec<Option<Mesh>>,
+    /// The pictures kept as the game before had them ([`Renderer::keep_image_of`]).
+    kept_of: Vec<String>,
     /// What a view ring reads of each frame, and its pictures on their way (`wants.rs`).
     wants: wants::Wants,
     /// The world's meshes held as models (`built.rs`).
@@ -245,6 +258,8 @@ pub struct Renderer {
     inherited: lineage::Cached,
     /// The world to clip space the last picture's meshes were drawn with: None in 2D.
     drawn_clip: Option<[f32; 16]>,
+    /// Who is shown the world ([`Renderer::show`]).
+    player: PlayerId,
     /// The eye looked from in place of the world's camera ([`Renderer::look_from`]), and
     /// what `drawn_clip` was before it.
     looking: Option<(Eye, Option<[f32; 16]>)>,
@@ -355,15 +370,7 @@ impl Renderer {
         self.upload(gfx)?;
         self.upload_meshes(world, gfx)?;
         let over = self.quads.len() as u32;
-        let fitted = fit::fit_within(
-            camera,
-            size,
-            if shown.under { [0; 4] } else { shown.safe },
-            clear,
-            &mut self.quads,
-            pixel,
-        );
-        font::on_whole_pixels(&mut self.quads[..over as usize], FONT, fitted, size);
+        let fitted = self.fitted(camera, size, if shown.under { [0; 4] } else { shown.safe }, clear);
         if let Some(atlas) = atlas {
             self.draw_controls(world, camera, fitted, size, shown, atlas);
         }
@@ -383,7 +390,7 @@ impl Renderer {
         let _finish = frost_profile::span("render.finish");
         self.drawn_clip = self.solid.is_some().then_some(view.clip);
         let (quads, layers, meshes) = (&self.quads, &self.layers, &self.draws);
-        let (tuned, joints) = (&self.tuned(world), &self.posing.joints);
+        let (tuned, resting, joints) = (&self.tuned(world), &self.resting(world), &self.posing.joints);
         let specks = self.specks;
         let batch = Batch {
             clear,
@@ -399,6 +406,7 @@ impl Renderer {
             meshes,
             specks,
             tuned,
+            resting,
             view,
             joints,
             atlas_casts: &[],
@@ -417,6 +425,7 @@ impl Renderer {
     /// Builds the batch: [`Renderer::batch_seeing`] of a frame whose inputs changed.
     pub(crate) fn build(&mut self, world: &World, view: Camera, seen: Option<[f32; 4]>) {
         self.take_meshes(world);
+        let eyes = world.eyes(self.player);
         const DECLARED: &str = "Renderer::new declared this field with this type";
         let number = |component, field| world.column_f32(component, field).expect(DECLARED);
         let whole = |component, field| world.column_i32(component, field).expect(DECLARED);
@@ -465,7 +474,7 @@ impl Renderer {
             (self.rotation, self.rotation.map_or(Rows::default(), |c| number(c, "angle")));
         let (pivot, pivots) = (self.pivot, (number(self.pivot, "x"), number(self.pivot, "y")));
         #[cfg(feature = "lights2d")]
-        self.lit.at(world, (xs, ys), &composed, (eye, middle, zoom, view));
+        self.lit.at(&eyes, (xs, ys), &composed, (eye, middle, zoom, view));
         // A rectangle or a sprite turned, anticlockwise in degrees, about its centre or about its
         // pivot: the point of it, counted from its centre, that stands on `Transform`. `offset` is
         // where the quad's own centre is from the entity's: a piece of a sliced sprite is not at its middle.
@@ -536,8 +545,12 @@ impl Renderer {
         let masked = self.masked.cleared();
         let count = std::cell::Cell::new(0);
         let ui_scale = if self.ui_fit == 0 { 1.0 } else { (view.top - view.bottom) / self.ui_fit as f32 };
-        // An entity's opacity scales the alpha of all it draws; none left, none drawn.
+        // An entity's opacity scales the alpha of all it draws; none left, none drawn. A thing
+        // that is `For` another player has none.
         let alpha_of = |entity: Entity| {
+            if !eyes.see(entity) {
+                return (0.0, None);
+            }
             let alpha = row_of(entity, opacity).map_or(1.0, |at| alphas.at(at).min(1.0));
             let alpha = taken(entity).map_or(alpha, |(inherited, _, _)| alpha * inherited);
             let above = lineage.as_ref().and_then(|lineage| lineage.of_entity(entity));
@@ -625,6 +638,9 @@ impl Renderer {
         // The strongest blur a box of glass asks this frame, in frame units.
         let blurred = std::cell::Cell::new(0.0f32);
         let looked = |entity: Entity| {
+            if !eyes.see(entity) {
+                return None;
+            }
             let by = grown(entity);
             let look = looks.look(entity, &row_of)?;
             let on_screen = row_of(entity, screen).is_some();

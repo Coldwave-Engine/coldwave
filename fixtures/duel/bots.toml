@@ -1,0 +1,61 @@
+# Duel where every empty seat is played: one person begins (`begin_with = 1`), bots.luau
+# plays the paddles nobody has, and whoever opens the room's link takes one over while the
+# game goes on. Its recording is a match of player 0 alone in which a person sits at player
+# 2 for a while. The relay and its key here are nobody's: see link.toml.
+
+id = "com.example.duel.bots"
+scene = "square.toml"
+scripts = ["duel.luau", "bots.luau"]
+sounds = ["sounds/hit.wav", "sounds/point.wav"]
+seed = 3
+replay = { steps = 600, checksum = "555a5ee9a70fc802", engine = "0.5.4 r757" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "aefc88774a23ce6f"], [512, "b4b97bff14b8b984"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 19237], [512, 37959], [600, 44671],
+]
+shots = [
+    { name = "bots", step = 388 },
+]
+
+[window]
+size = [640, 360]
+background = 0x15171c
+
+[components]
+Paddle = { player = 0, across = false }
+Match = { score0 = 0, score1 = 0, serves = 0, travel = 0.0 }
+
+[physics]
+gravity = [0, 0]
+
+[net]
+delay = 2
+window = 12
+sync_every = 30
+begin_with = 1
+relay = "wss://relay.example.com"
+relay_key = "d29a82645cce993b4460e914f7083194b9929a0576f2532a8d1c3a320a788a6a"
+
+[input]
+actions = ["move"]
+players = 4
+recording = [
+    { steps = 20, move = 1 },
+    { steps = 40, move = -1 },
+    { steps = 60, move = 1 },
+    { steps = 480 },
+    { player = 2, steps = 200 },
+    { player = { id = 2, device = "keys", person = true }, steps = 60, move = 1 },
+    { player = { id = 2, device = "keys", person = true }, steps = 60, move = -1 },
+    { player = { id = 2, device = "keys", person = true }, steps = 80 },
+    { player = 2, steps = 200 },
+]
+
+[input.keys]
+move = [{ negative = "S", positive = "W" }]

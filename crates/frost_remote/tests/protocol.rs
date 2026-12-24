@@ -210,8 +210,8 @@ fn components_and_fields_say_what_they_are_where_a_reference_or_a_comment_does()
     assert!(silent.is_empty(), "{silent:?}");
     assert_eq!(
         components.len(),
-        55,
-        "the engine's 56 but `Font`, which comes with text styles, and `Emitter` and `Burst`, which come with specks, and the game's two"
+        56,
+        "the engine's 57 but `Font`, which comes with text styles, and `Emitter` and `Burst`, which come with specks, and the game's two"
     );
 }
 
@@ -260,6 +260,7 @@ fn the_world_can_be_read_and_written_field_by_field() {
             "Tween",
             "Reach",
             "Parent",
+            "For",
             "Tags",
             "Note",
             "Player",

@@ -8,6 +8,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use frost_platform::slashed;
 use serde_json::{json, Value};
 
 fn frost(args: &[&str]) -> String {
@@ -42,8 +43,7 @@ fn copy_as(name: &str, tag: &str) -> PathBuf {
 fn held(folder: &Path) -> BTreeMap<String, Vec<u8>> {
     fn walk(folder: &Path, at: &Path, files: &mut BTreeMap<String, Vec<u8>>) {
         for entry in fs::read_dir(at).unwrap().flatten() {
-            let (path, name) =
-                (entry.path(), entry.path().strip_prefix(folder).unwrap().display().to_string());
+            let (path, name) = (entry.path(), slashed(entry.path().strip_prefix(folder).unwrap()));
             if path.is_dir() {
                 files.insert(name + "/", Vec::new());
                 walk(folder, &path, files);

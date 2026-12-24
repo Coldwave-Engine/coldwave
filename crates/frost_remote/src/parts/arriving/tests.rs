@@ -1,6 +1,7 @@
 //! What a job makes: the same bytes whichever job is done first, a level alone the level
 //! the whole picture has, and a picture the cache keeps read a level at a time.
 
+use super::jobs::kept;
 use super::*;
 use crate::Session;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,7 +37,7 @@ impl Drop for Running {
 fn picture(seed: u8, colour: bool, packed: bool) -> (Texture, frost_assets::Shared) {
     let rgba: Vec<u8> = (0..16 * 8 * 4).map(|at| (at as u8).wrapping_mul(seed)).collect();
     let texture = Texture::made(16, 8, rgba, colour, 0);
-    let cooked = if packed { texture.to_packed_bytes() } else { texture.to_bytes() };
+    let cooked = if packed { texture.to_packed_bytes(None, 0) } else { texture.to_bytes() };
     (texture, cooked.into())
 }
 
@@ -53,7 +54,8 @@ fn pictures_are_made_together_to_the_same_bytes_in_any_order_and_no_job_outlives
         let jobs: Vec<(workers::Handed, Slot)> = order
             .iter()
             .map(|at| {
-                let what = What::Whole(Held::Inside(made[*at].1.clone()), Texels::Rgba8, 0);
+                let what =
+                    What::Whole(Held::Inside(made[*at].1.clone(), Default::default()), Texels::Rgba8, 0);
                 let slot: Slot = Arc::default();
                 let to = slot.clone();
                 let work = move || *to.lock().unwrap() = Some(make(&what, 0..u8::MAX));
@@ -76,7 +78,7 @@ fn a_level_made_alone_is_the_level_the_whole_picture_has() {
     let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let (texture, cooked) = picture(11, true, false);
     let all = levels_of(&texture);
-    let what = What::Run(Held::Inside(cooked), Texels::Rgba8, true);
+    let what = What::Run(Held::Inside(cooked, Default::default()), Texels::Rgba8, true, 0);
     for level in 0..all.len() as u8 {
         let made = make(&what, level..level + 1).unwrap();
         assert_eq!(made.levels, [all[usize::from(level)].clone()], "level {level}");
@@ -113,11 +115,14 @@ fn a_picture_decoded_with_no_cache_has_the_levels_the_cook_would_keep() {
     let png = frost_assets::image::encode(32, 32, &rgba);
     let source = Source::memory(Path::new("game.toml"), [("art/a.png".to_owned(), png)]);
     let file = Path::new("art/a.png");
-    let what = What::Run(Held::Beside(file.into(), source.read_behind(file)), Texels::Rgba8, false);
-    let made = make(&what, 1..u8::MAX).unwrap();
     let whole = Texture::made(32, 32, rgba, false, 0);
-    assert_eq!(made.levels, whole.mips);
-    assert_eq!((made.size, made.count), ((16, 16), 6));
+    // And so has one the cache kept as it was seen first, and let go of since.
+    for cached in [None, Some(std::env::temp_dir().join("frost-arriving-let-go"))] {
+        let held = Held::Beside(file.into(), source.read_behind(file), Default::default(), cached);
+        let made = make(&What::Run(held, Texels::Rgba8, false, 0), 1..u8::MAX).unwrap();
+        assert_eq!(made.levels, whole.mips);
+        assert_eq!((made.size, made.count), ((16, 16), 6));
+    }
 }
 
 /// The order a played game's loads land in.
@@ -294,6 +299,265 @@ fn a_played_eye_crossing_a_boundary_a_hundred_times_loads_nothing_after_the_seco
     assert!(crossed, "no place where a picture is read a level finer was crossed");
 }
 
+/// What a page has fetched, each file by its name: read by the jobs' threads too.
+static PAGE: Mutex<Vec<(String, Vec<u8>)>> = Mutex::new(Vec::new());
+
+fn page(path: &Path) -> Result<Vec<u8>, String> {
+    let named = frost_platform::slashed(path);
+    let page = PAGE.lock().unwrap();
+    let found = page.iter().find(|(name, _)| *name == named);
+    found.map(|(_, bytes)| bytes.clone()).ok_or_else(|| "it is not here yet".to_owned())
+}
+
+/// The files a web export of a fixture ships, and which of them a page fetches while it plays.
+fn exported(fixture: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
+    exported_as(fixture, "game.toml")
+}
+
+/// The same of the fixture's project file `project`.
+fn exported_as(fixture: &str, project: &str) -> (Vec<(String, Vec<u8>)>, Vec<String>) {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(fixture);
+    let native = Session::load(&folder.join(project)).unwrap();
+    let mut shipped: Vec<(String, Vec<u8>)> = Vec::new();
+    for file in native.files() {
+        let (bytes, name) = (std::fs::read(file).unwrap(), file.strip_prefix(&folder).unwrap());
+        let name = frost_platform::slashed(name);
+        shipped.push(match [".glb", ".gltf", ".shape.toml"].iter().any(|end| name.ends_with(end)) {
+            true => {
+                let near =
+                    |other: &str| std::fs::read(file.with_file_name(other)).map_err(|no| no.to_string());
+                (format!("{name}.vmsh"), crate::cooking::model_shipped(file, &bytes, &near, "web").unwrap())
+            }
+            false if name.ends_with(".atlas.toml") => {
+                let beside =
+                    |other: &str| std::fs::read(file.with_file_name(other)).map_err(|no| no.to_string());
+                let near = crate::listed(file.parent().unwrap());
+                let atlas = crate::cooking::cooked_atlas_in(file, &bytes, (&beside, &near), None).unwrap();
+                (format!("{name}.vatl"), atlas.to_bytes())
+            }
+            false => (name, bytes),
+        });
+    }
+    let (later, text) = native.later_files(&mut shipped);
+    shipped.push((crate::later::FILE.to_owned(), text.into_bytes()));
+    (shipped, later)
+}
+
+/// A game of an export loaded again is the same game and the same pictures, and nothing its
+/// files are made into is made, decoded or put on the device twice.
+#[test]
+fn a_game_loaded_again_keeps_what_the_one_before_made_of_its_files() {
+    let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    for fixture in ["viewmodel", "fur", "decals", "glade", "quarry", "modelblocks"] {
+        let (shipped, later) = exported(fixture);
+        // The large pictures on their way still, but for the first, and then all here.
+        for waiting in [later.get(1..).unwrap_or_default(), &[]] {
+            *PAGE.lock().unwrap() =
+                shipped.iter().filter(|(name, _)| !waiting.contains(name)).cloned().collect();
+            let load = || Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None, None);
+            let seen = |session: &mut Session| {
+                let first = session.picture();
+                (0..30).for_each(|_| session.step().unwrap());
+                (first, session.checksum(), session.picture())
+            };
+            // Every model of a file, its levels and its coats: what is made of nothing is made again.
+            let kept = |session: &Session| {
+                let renderer = &session.game.painter.renderer;
+                let made = renderer.model_names().into_iter().filter(|name| {
+                    shipped
+                        .iter()
+                        .any(|(file, _)| file.strip_suffix(".vmsh").is_some_and(|file| name.contains(file)))
+                });
+                made.map(|name| (Arc::as_ptr(&renderer.shared_model(&name).unwrap()), name))
+                    .collect::<Vec<_>>()
+            };
+            let mut fresh = load().unwrap();
+            let (first, sum, last) = seen(&mut fresh);
+            let Some(first) = drew(first) else { return };
+            let last = last.unwrap();
+            let mut session = load().unwrap();
+            let _ = seen(&mut session);
+            let (models, decoded) = (kept(&session), super::super::meshes::model_pictures_decoded());
+            for _ in 0..2 {
+                #[cfg(feature = "luau")]
+                let code = session.game.scripts.host().bytecode();
+                session.reset().unwrap();
+                #[cfg(feature = "luau")]
+                assert!(
+                    code.is_some() && session.game.scripts.host().bytecode() == code,
+                    "{fixture}: its scripts"
+                );
+                let (again, again_sum, again_last) = seen(&mut session);
+                assert!(again.unwrap() == first, "{fixture}: its first picture");
+                assert_eq!(again_sum, sum, "{fixture}");
+                assert!(again_last.unwrap() == last, "{fixture}: its picture at step 30");
+            }
+            assert_eq!(
+                super::super::meshes::model_pictures_decoded(),
+                decoded,
+                "{fixture}: a picture was decoded again"
+            );
+            assert!(kept(&session) == models, "{fixture}: a model was made again");
+        }
+    }
+}
+
+/// A 2D game's pictures are whole in it too: an atlas with its pages and frames, a picture with
+/// its normal map.
+#[test]
+fn a_game_loaded_again_has_its_atlases_frames_and_its_normal_maps() {
+    let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    for (fixture, project) in
+        [("atlas", "game.toml"), ("flipbook", "game.toml"), ("lights2d", "normals.toml")]
+    {
+        let (shipped, _) = exported_as(fixture, project);
+        *PAGE.lock().unwrap() = shipped;
+        let mut session = Session::from_reader_keeping(Path::new(project), page, |_, _| None, None).unwrap();
+        let seen = |session: &mut Session| {
+            let first = session.picture();
+            (0..30).for_each(|_| session.step().unwrap());
+            (first, session.checksum(), session.picture())
+        };
+        let (first, sum, last) = seen(&mut session);
+        let Some(first) = drew(first) else { return };
+        let last = last.unwrap();
+        for _ in 0..2 {
+            session.reset().unwrap();
+            let (again, again_sum, again_last) = seen(&mut session);
+            assert!(again.unwrap() == first, "{fixture}: its first picture");
+            assert_eq!(again_sum, sum, "{fixture}");
+            assert!(again_last.unwrap() == last, "{fixture}: its picture at step 30");
+        }
+    }
+}
+
+/// A page's picture whose models' pictures arrive while it plays comes to the very bytes of
+/// one that had them all, and on the way each picture is seen one level finer at a time.
+#[test]
+fn a_picture_that_arrives_sharpens_a_level_at_a_time_to_what_it_would_have_been() {
+    // The second's are on a model bent by its joints, whose paint holds them too.
+    for fixture in ["viewmodel", "retarget"] {
+        arrives_and_sharpens(fixture);
+    }
+}
+
+fn arrives_and_sharpens(fixture: &str) {
+    let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (shipped, later) = exported(fixture);
+    assert!(later.len() >= 2, "{later:?}");
+    let started = |waiting: &[String]| {
+        *PAGE.lock().unwrap() = shipped.iter().filter(|(name, _)| !waiting.contains(name)).cloned().collect();
+        let mut session =
+            Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None, None).unwrap();
+        for _ in 0..40 {
+            session.step().unwrap();
+        }
+        session
+    };
+    let Some(whole) = drew(started(&[]).picture()) else { return };
+    let mut session = started(&later);
+    let small = session.picture().unwrap();
+    assert!(small != whole, "a small level is not the picture");
+    session.draw_as_played().unwrap();
+    for name in &later {
+        let file = shipped.iter().find(|(known, _)| known == name).unwrap().clone();
+        PAGE.lock().unwrap().push(file);
+        session.file_changed(Path::new(name), std::time::SystemTime::now()).unwrap();
+    }
+    // Every level each picture is seen at, in turn, until all are as fine as they are.
+    let mut seen: std::collections::BTreeMap<usize, Vec<u8>> = std::collections::BTreeMap::new();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        session.draw_as_played().unwrap();
+        let levels = &session.game.painter.arriving;
+        for one in &levels.sharpening {
+            let seen = seen.entry(one.entry).or_default();
+            if seen.last() != Some(&one.at) {
+                seen.push(one.at);
+            }
+        }
+        if levels.ledger.all_here() && levels.sharpening.is_empty() {
+            break;
+        }
+        assert!(std::time::Instant::now() < until, "{:?} is still to come", levels.waiting());
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(seen.len(), later.len(), "{seen:?}");
+    for (entry, levels) in &seen {
+        let from = session.game.painter.arriving.ledger.entries[*entry].size.0.ilog2() as u8 - 6;
+        assert_eq!(*levels, (1..from).rev().collect::<Vec<_>>(), "from 64 pixels, one finer at a time");
+    }
+    assert!(
+        session.picture().unwrap() == whole,
+        "{fixture}: with everything here it is the whole game's picture"
+    );
+}
+
+/// A model's level of detail that arrives while a page plays is drawn once its pictures are on
+/// the device, and they go there in the frames' own turns: no frame waits for them all. One
+/// picture read back has the whole of it at once, and is the picture of a game that had it.
+#[test]
+fn a_level_of_detail_that_arrives_is_drawn_once_its_pictures_are_there() {
+    let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let folder = std::env::temp_dir().join(format!("frost-levels-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("art")).unwrap();
+    let gun =
+        std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/viewmodel/art/pistol.glb"));
+    let gun = gun.unwrap();
+    // Far enough for its level to be drawn.
+    let files = [
+        ("game.toml", &b"space = \"3d\"\nscene = \"scene.toml\"\n[window]\nsize = [160, 90]\n"[..]),
+        (
+            "scene.toml",
+            b"[camera]\nTransform = { z = 60 }\nCamera = { fov = 30 }\n\
+              [air]\nLight = { kind = \"ambient\", color = 0xffffff, energy = 1 }\n\
+              [gun]\nMesh = { file = \"art/gun.glb\" }\n",
+        ),
+        ("art/gun.glb", &gun),
+        ("art/gun.lod1.glb", &gun),
+    ];
+    for (name, bytes) in files {
+        std::fs::write(folder.join(name), bytes).unwrap();
+    }
+    let (shipped, later) = exported(folder.to_str().unwrap());
+    std::fs::remove_dir_all(&folder).unwrap();
+    let level = "art/gun.lod1.glb.vmsh";
+    // The model's own pictures are here: what is on its way is the level.
+    assert!(later.iter().any(|name| name == level), "{later:?}");
+    let later = [level.to_owned()];
+    let started = |waiting: &[String]| {
+        *PAGE.lock().unwrap() = shipped.iter().filter(|(name, _)| !waiting.contains(name)).cloned().collect();
+        Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None, None).unwrap()
+    };
+    let Some(whole) = drew(started(&[]).picture()) else { return };
+    let decoded = super::super::meshes::model_pictures_decoded;
+    let arrives = |session: &mut Session| {
+        session.draw_as_played().unwrap();
+        *PAGE.lock().unwrap() = shipped.clone();
+        session.file_changed(Path::new(&later[0]), std::time::SystemTime::now()).unwrap();
+        assert_eq!(session.game.painter.arriving.unpainted.len(), 1, "its pictures are to come");
+    };
+    let mut session = started(&later);
+    arrives(&mut session);
+    let pictures = session.game.painter.arriving.unpainted[0].2.len();
+    assert!(pictures >= 2, "{pictures}");
+    let mut landed = Vec::new();
+    while !session.game.painter.arriving.unpainted.is_empty() {
+        assert!(landed.len() < 10_000, "{landed:?}");
+        let had = decoded();
+        session.draw_as_played().unwrap();
+        landed.push(decoded() - had);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(landed.iter().sum::<usize>(), pictures);
+    assert!(landed.iter().all(|landed| *landed <= SWAPS), "{landed:?}");
+    assert!(session.picture().unwrap() == whole);
+    let mut read = started(&later);
+    arrives(&mut read);
+    assert!(read.picture().unwrap() == whole);
+    assert!(read.game.painter.arriving.unpainted.is_empty(), "a picture read back waits for all");
+}
+
 #[test]
 fn a_picture_two_models_share_is_kept_as_the_first_to_name_it_says() {
     // The rings' model and the stripes' name one picture, and one of the two asks for its
@@ -392,4 +656,88 @@ fn a_shot_of_pictures_in_blocks_is_the_same_first_and_after_others() {
     after.seek(0).unwrap();
     assert!(drew(after.capture()).unwrap().png == first.png, "after a flight it is another");
     assert_eq!(levels(&after), held);
+}
+
+/// A thing with fur the game spawns at step 60. An export that notes the coats of the recorded
+/// run has the coat before it is seen; one that does not shows the thing without it and grows
+/// it in the next frames; and a picture read back has it at once, the same bytes in all three.
+#[test]
+fn a_coat_the_recorded_run_shows_is_grown_before_it_is_seen() {
+    let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let folder = std::env::temp_dir().join(format!("frost-coats-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let files = [
+        (
+            "game.toml",
+            "space = \"3d\"\nscene = \"scene.toml\"\nscripts = [\"come.luau\"]\nmodels = [\"pom.shape.toml\"]\n\
+             replay = { steps = 80, checksum = \"0000000000000000\" }\n[window]\nsize = [160, 90]\n",
+        ),
+        (
+            "scene.toml",
+            "[camera]\nTransform = { y = 0.2, z = 3 }\nCamera = { fov = 30 }\n\
+             [air]\nLight = { kind = \"ambient\", color = 0xffffff, energy = 1 }\n\
+             [floor]\nTransform = { y = -1, sx = 9, sy = 0.1, sz = 9 }\nMesh = { file = \"box\" }\n",
+        ),
+        (
+            "come.luau",
+            "function step()\nstate.n = (state.n or 0) + 1\nif state.n == 60 then\n\
+             spawn({ Transform = {}, Mesh = { file = \"pom.shape.toml\" }, Fur = { length = 0.1 } })\nend\nend\n",
+        ),
+        ("pom.shape.toml", "[part.pom]\nsphere = [0.4, 0.4, 0.4]\ncolor = 0xc88a50\n"),
+    ];
+    for (name, text) in files {
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    let native = Session::load(&folder.join("game.toml")).unwrap();
+    let mut shipped: Vec<(String, Vec<u8>)> =
+        files.map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec())).into();
+    let (later, text) = native.later_files(&mut shipped);
+    assert!(later.is_empty() && native.coats_file().unwrap() == text, "{text}");
+    assert_eq!(text.matches("file = \"pom.shape.toml\"").count(), 1, "{text}");
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    let there = |session: &Session| {
+        session.game.painter.renderer.model_names().iter().any(|name| name == "pom.shape.toml#fur")
+    };
+    let step = |session: &mut Session, steps: usize| (0..steps).for_each(|_| session.step().unwrap());
+    let started = |noted: bool| {
+        let mut files = shipped.clone();
+        files.extend(noted.then(|| (crate::later::FILE.to_owned(), text.clone().into_bytes())));
+        *PAGE.lock().unwrap() = files;
+        Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None, None).unwrap()
+    };
+    // A picture read back, of a game that drew nothing before it.
+    let mut still = started(false);
+    step(&mut still, 60);
+    let Some(whole) = drew(still.picture()) else { return };
+
+    let mut noted = started(true);
+    noted.draw_as_played().unwrap();
+    assert!(!there(&noted), "the first picture waits for no coat of a later moment");
+    // As many frames as a slow machine needs.
+    let frames = (1..10_000).find(|_| {
+        noted.draw_as_played().unwrap();
+        there(&noted)
+    });
+    assert!(frames.is_some(), "{} coats", text.matches("[[coat]]").count());
+    step(&mut noted, 60);
+    assert!(noted.picture().unwrap() == whole);
+
+    let mut unsaid = started(false);
+    unsaid.draw_as_played().unwrap();
+    step(&mut unsaid, 60);
+    unsaid.draw_as_played().unwrap();
+    assert!(!there(&unsaid), "no frame grows a coat whole");
+    let grown = (1..10_000).any(|_| {
+        unsaid.draw_as_played().unwrap();
+        there(&unsaid)
+    });
+    assert!(grown && unsaid.picture().unwrap() == whole);
+
+    // A picture read back in the middle of it.
+    let mut read = started(false);
+    read.draw_as_played().unwrap();
+    step(&mut read, 60);
+    read.draw_as_played().unwrap();
+    assert!(read.picture().unwrap() == whole);
 }

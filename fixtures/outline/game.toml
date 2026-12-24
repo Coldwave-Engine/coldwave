@@ -11,7 +11,7 @@ space = "3d"
 scene = "scene.toml"
 scripts = ["outline.luau"]
 shots = [{ name = "start", step = 1 }, { name = "outlined", step = 90 }]
-replay = { steps = 90, checksum = "65d16fd6fe0d8f81", engine = "0.0.1 r473" }
+replay = { steps = 90, checksum = "65d16fd6fe0d8f81", engine = "0.5.3 r746" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = []

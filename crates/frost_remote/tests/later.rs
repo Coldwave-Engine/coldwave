@@ -76,7 +76,7 @@ fn loaded(files: &BTreeMap<String, Vec<u8>>, waiting: &[String]) -> Session {
     let mut here = files.clone();
     here.retain(|name, _| !waiting.contains(name));
     HERE.with_borrow_mut(|page| *page = here);
-    Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None).unwrap()
+    Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None, None).unwrap()
 }
 
 /// A file arrives: the page has it and hands it over, as `frost.file` does.
@@ -116,8 +116,8 @@ fn the_first_scene_needs_what_it_draws_and_plays_and_small_files_never_wait() {
     }
     // And none of its files is larger than a round trip carries: nothing waits.
     let (files, later) = exported();
-    let shipped: Vec<_> = files.into_iter().filter(|(name, _)| name != LATER).collect();
-    assert_eq!(session.later_files(&shipped).0, [] as [String; 0]);
+    let mut shipped: Vec<_> = files.into_iter().filter(|(name, _)| name != LATER).collect();
+    assert_eq!(session.later_files(&mut shipped).0, [] as [String; 0]);
     assert!(later.contains(&"art/foes.png".to_owned()) && later.len() > 8, "{later:?}");
 }
 
@@ -166,7 +166,7 @@ fn a_pack_takes_a_file_beside_it_only_as_the_export_sealed_it() {
     // The page has the pack's files' names and none of the files beside it yet.
     HERE.with_borrow_mut(|page| page.clear());
     let mut session =
-        Session::from_pack_keeping(Path::new("game.toml"), (pack, Some(page)), |_, _| None).unwrap();
+        Session::from_pack_keeping(Path::new("game.toml"), (pack, Some(page)), |_, _| None, None).unwrap();
     let before = session.checksum();
     arrive(&mut session, &files, "art/foes.png");
     assert_eq!(session.checksum(), before);
@@ -201,7 +201,7 @@ fn a_file_that_arrived_and_is_not_the_one_exported_is_an_error_not_a_wait() {
     let (mut files, later) = exported();
     files.insert("art/foes.png".to_owned(), b"not a picture".to_vec());
     HERE.with_borrow_mut(|page| *page = files.clone());
-    let refused = Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None).err();
+    let refused = Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None, None).err();
     let refused = refused.expect("a damaged file that arrived loads").to_string();
     assert!(refused.contains("art/foes.png") && refused.contains("SHA-256"), "{refused}");
     // One not here yet is waited for.
@@ -214,7 +214,7 @@ fn a_game_s_own_later_toml_is_not_the_export_s() {
     let (mut files, _) = exported();
     files.insert(LATER.to_owned(), b"file = \"example\"\n".to_vec());
     HERE.with_borrow_mut(|page| *page = files.clone());
-    Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None).unwrap();
+    Session::from_reader_keeping(Path::new("game.toml"), page, |_, _| None, None).unwrap();
 }
 
 #[test]

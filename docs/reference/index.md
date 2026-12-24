@@ -10,16 +10,17 @@
 - `navigation`: Use when finding a path round walls and obstacles in 2D or 3D, walking it, or setting how large an agent is. Calls: nav.cancel, nav.path, nav.request.
 - `joints`: Use when connecting bodies with joints, building wheels, vehicles, ropes, hinges or 3D constraints. Calls: physics.joint, physics.wheels.
 - `animation`: Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events. Calls: bone, tween.
-- `skeletons`: Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins bent by bones, or an arm that reaches for a target (two-bone IK).
-- `particles`: Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground. Calls: emit.
+- `hair`: Use when giving an animal fur, or hair, ears, a tail or a cape that swings.
+- `skeletons`: Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins, two-bone reach (IK), or a 3D `Hand` that holds.
+- `particles`: Use when emitting particles such as sparks, smoke, fire or trails, from a preset or a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground. Calls: emit.
 - `sound`: Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics). Calls: haptic.on, haptic.play, music.pause, music.play, music.resume, music.stop, music.volume, sound.effects, sound.loop, sound.mono, sound.play, sound.volume.
-- `input`: Use when binding keyboard, mouse, touch or gamepad controls, reading player actions or setting up multiplayer input. Calls: input.capture, input.captured, input.get, input.held, input.just_pressed, input.just_released, input.keys, net.cancel, net.host, net.join, net.player, net.state.
+- `input`: Use when binding keyboard, mouse, touch or gamepad, reading actions or for multiplayer. Calls: input.capture, input.captured, input.get, input.held, input.just_pressed, input.just_released, input.keys, input.person, net.cancel, net.host, net.join, net.player, net.state, net.window.
 - `ui`: Use when building menus, buttons, sliders or HUD layout, or changing focus. Calls: ui.focus, ui.focused, ui.measure.
 - `text`: Use when displaying text, loading fonts, wrapping, outlining or shadowing words.
 - `looks`: Use when giving a box rounded corners, a border, a shadow, a ring, a gradient or glass.
 - `state`: Use when saving progress, keeping script state, recording a playthrough, restoring snapshots or checking replay determinism. Calls: keeps_things, on_restore, save.delete, save.get, save.set, save.slots, state, world.checksum.
-- `event-flow`: Use when sending or reading gameplay events, handling contacts, sensors or the order events reach scripts. Calls: events, send.
-- `ecs`: Use when deciding where game data lives, walking many entities, spawning and despawning, or asking when a write or an event lands and what the checksum covers.
+- `event-flow`: Use when sending or reading gameplay events, handling contacts, sensors or the order events reach scripts. Calls: events, page.say, send.
+- `ecs`: Use when deciding where game data lives, walking many entities, or asking when a write or an event lands and what the checksum covers.
 - `project`: Use when editing game.toml or scene files, declaring custom components, loading assets or sharing scene content. Calls: stream.hold, stream.loaded.
 - `render`: Use when configuring bloom, materials, outlines, see-through meshes, frame graphs, effects or quality tiers. Calls: frame.fps, frame.scale, frame.tier, mesh.make, mesh.rewrite.
 - `csharp`: Use when writing gameplay in C#, checking Luau API parity or preparing the .NET tools and platform build.
@@ -28,5 +29,5 @@
 - `export`: Use when shipping a game to desktop or browser, choosing export settings or customising the web loader.
 - `words`: Use when a word of the engine is unclear, such as entity or thing, component or part, recording, run, replay, test, accept, or the two meanings of player.
 - `protocol`: Use when inspecting or driving a running game through MCP or JSON-RPC, debugging a dark pixel, profiling, or testing agent edits.
-- `playtest`: Use when asking whether a game can still be won after a change, or writing the pilot that plays it.
-- `optimize`: Use when making a game faster or lighter on graphics memory (KTX2 pictures), profiling it, or keeping only the changes the engine's verdict proves the same game and faster.
+- `playtest`: Use when asking whether a game can still be won, or writing the pilot that plays it.
+- `optimize`: Use when making a game faster or lighter on graphics memory (KTX2 pictures), profiling it, or keeping only the changes proved the same game and faster.

@@ -68,59 +68,36 @@ impl Rewrite for Names {
     }
 }
 
-/// The part whose columns a loop's body reads or writes at its counter's row: the first met.
-struct Rowed<'a>(&'a str, Option<String>);
-
-impl Rewrite for Rowed<'_> {
-    fn after(&mut self, expr: Expr) -> Expr {
-        if let Expr::At(part, _, index) = &expr {
-            if self.1.is_none() && matches!(&**index, Expr::Local(i) if i == self.0) {
-                self.1 = Some(part.clone());
+/// The part a loop's counter is a row of, by what its body reads and writes at the
+/// counter's row: the first met.
+pub(in crate::fusion::emit) fn rowed(counter: &str, body: &[Stmt]) -> Option<String> {
+    let mut found = None;
+    fold::each(body, &mut |expr| {
+        if let Expr::At(part, _, index) = expr {
+            if found.is_none() && matches!(&**index, Expr::Local(i) if i == counter) {
+                found = Some(part.clone());
             }
         }
-        expr
-    }
-}
-
-/// The part a loop's counter is a row of, by what its body reads and writes.
-pub(in crate::fusion::emit) fn rowed(counter: &str, body: &[Stmt]) -> Option<String> {
-    let mut found = Rowed(counter, None);
-    fold::block(&mut found, body);
-    found.1
-}
-
-/// Whether a loop's body reads or writes a column at all.
-struct Columned(bool);
-
-impl Rewrite for Columned {
-    fn after(&mut self, expr: Expr) -> Expr {
-        self.0 |= matches!(expr, Expr::At(..));
-        expr
-    }
+    });
+    found
 }
 
 /// Whether a loop's body reads or writes an element at its counter: `a[i]`.
-struct Indexed<'a>(&'a str, bool);
-
-impl Rewrite for Indexed<'_> {
-    fn after(&mut self, expr: Expr) -> Expr {
-        if let Expr::Index(_, at) = &expr {
-            self.1 |= matches!(&**at, Expr::Local(i) if i == self.0);
-        }
-        expr
-    }
-}
-
 pub(in crate::fusion::emit) fn indexed(counter: &str, body: &[Stmt]) -> bool {
-    let mut found = Indexed(counter, false);
-    fold::block(&mut found, body);
-    found.1
+    let mut found = false;
+    fold::each(body, &mut |expr| {
+        if let Expr::Index(_, at) = expr {
+            found |= matches!(&**at, Expr::Local(i) if i == counter);
+        }
+    });
+    found
 }
 
+/// Whether a loop's body reads or writes a column at all.
 pub(in crate::fusion::emit) fn columned(body: &[Stmt]) -> bool {
-    let mut found = Columned(false);
-    fold::block(&mut found, body);
-    found.0
+    let mut found = false;
+    fold::each(body, &mut |expr| found |= matches!(expr, Expr::At(..)));
+    found
 }
 
 /// A type by its C# name.
@@ -165,7 +142,11 @@ pub(super) fn object(expr: &Expr, held: &HashMap<String, String>) -> Option<Said
 pub(in crate::fusion::emit) fn held(body: &[Stmt]) -> HashMap<String, String> {
     let mut names = Names::default();
     names.sets(body);
-    fold::block(&mut names, body);
+    fold::each(body, &mut |expr| {
+        if let Expr::Block(body, ..) | Expr::Body(body, _) = expr {
+            names.sets(body);
+        }
+    });
     names.held
 }
 

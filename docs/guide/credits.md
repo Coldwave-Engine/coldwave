@@ -43,6 +43,8 @@ No credit is required; these are thanked. Licence: [CC0 1.0](https://creativecom
 | Rocks, bark, ferns, roots, trunks and ground of Sennarow (the Showcase) | Dario Barresi, Rob Tuytel, Rico Cilliers, Kless Gyzen, Jenelle van Heerden, Charlotte Baglioni, Dimitrios Savva and eye-candy.xyz (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
 | Leaf Set 022 (Sennarow's leaves, and the fallen ones in The marsh before sunrise) | Lennart Demes (ambientCG) | [ambientcg.com](https://ambientcg.com/view?id=LeafSet022) |
 | Brown Planks 05, Fine Grained Wood, Chinese Cedar Bark, Forest Ground 04 and Mossy Rock (the surfaces of The marsh before sunrise, on the home page and the Showcase) | Rob Tuytel, Charlotte Baglioni and Rico Cilliers (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
+| Mossy Rock and Rock Moss Set 02 (the stone and the rocks of The drowned hall, on the home page and the Showcase) | Rob Tuytel and Kless Gyzen (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
+| Brown Planks 05, Fine Grained Wood, Chinese Cedar Bark and Mossy Rock (the wood, the bark and the iron of The snow halt, on the home page and the Showcase) | Rob Tuytel and Charlotte Baglioni (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
 | Farm Buildings Pack, Farm Animal Pack, Ultimate Nature Pack, Animated Knight Pack and Modular Weapons Pack (the farm: A day, in the guide to 3D rendering, and the samples Ink, A camp at night and The wood) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com) |
 | Modular Character Outfits - Fantasy and Universal Animation Library (the ranger and the woodsman of the farm) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) |
 | Survival Kit 2.0 (the tents, the fire pit and the camp's things in the sample A camp at night) | Kenney (www.kenney.nl) | [kenney.nl](https://kenney.nl/assets/survival-kit) |
@@ -74,8 +76,7 @@ The letters of Caravan's interface, in the guide to interfaces (Barlow Semi Cond
 | --- | --- | --- |
 | Marcellus | Brian J. Bonislawsky, Astigmatic | [github.com](https://github.com/google/fonts/tree/main/ofl/marcellus) |
 | Fraunces (Keepfall's type, and the Showcase's box look: two fixed instances, cut to Latin-1) | The Fraunces Project Authors (Undercase Type) | [github.com](https://github.com/google/fonts/tree/main/ofl/fraunces) |
-| IBM Plex Sans (the Showcase's Depot Nine, and the corner credit of its bistro and Zero-Day films) | IBM Corp. | [github.com](https://github.com/google/fonts/tree/main/ofl/ibmplexsans) |
-| Barlow Condensed (the Showcase's Depot Nine) | The Barlow Project Authors | [github.com](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) |
+| IBM Plex Sans (the corner credit of the Showcase's bistro and Zero-Day films) | IBM Corp. | [github.com](https://github.com/google/fonts/tree/main/ofl/ibmplexsans) |
 | Alegreya Sans, Medium and Bold | Juan Pablo del Peral, Huerta Tipografica | [github.com](https://github.com/google/fonts/tree/main/ofl/alegreyasans) |
 
 This site's letters are Instrument Sans, by the Instrument studio, under the same licence:

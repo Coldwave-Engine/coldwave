@@ -136,7 +136,6 @@ fn an_outline_a_scene_or_a_script_can_draw_is_made_as_the_game_loads_and_none_wh
     let (warmed, played) = asked(boxed("Outline = {}\n", none), 3).unwrap();
     assert!(warmed > plain, "{plain} then {warmed}");
     assert_eq!(played, warmed, "nothing compiles while it plays");
-    // A script gives one, later: the same, made as it loads.
     // A script gives one, after the first picture: the same, made as it loads.
     let later = "local made = false\nfunction step()\n  if not made then\n    made = true\n    spawn(\"Transform\", { Transform = { x = 1 }, Mesh = { file = \"box\" }, Outline = {} })\n  end\nend\n";
     let (by_script, played) = asked(boxed("", later), 3).unwrap();
@@ -145,6 +144,26 @@ fn an_outline_a_scene_or_a_script_can_draw_is_made_as_the_game_loads_and_none_wh
     // A game that can draw none makes none, and draws as it did.
     let (_, played) = asked(boxed("", none), 3).unwrap();
     assert_eq!(played, plain, "a game with no outline builds no pipeline of one");
+}
+
+/// A script that gives a lamp may give any number of them, at once and in the middle of a
+/// fight: the lit pipelines read those past the strongest sixteen from the load on.
+#[test]
+fn twenty_guns_fired_at_once_ask_for_no_pipeline_while_the_game_plays() {
+    let fire = "local step_of = 0\nfunction step()\n  step_of += 1\n  if step_of == 2 then\n    for i = 1, 20 do\n      spawn({ Transform = { x = i / 10 - 1, z = 1 }, Light = { kind = \"point\", range = 6 } })\n    end\n  end\nend\n";
+    let Some((plain, _)) = asked(boxed("", "function step() end\n"), 0) else {
+        println!("SKIPPED twenty_guns_...: this machine has no graphics adapter (E0201)");
+        return;
+    };
+    let (warmed, played) = asked(boxed("", fire), 4).unwrap();
+    assert_eq!(warmed, plain, "as many as a game with no lamp of its own has: one set, not two");
+    assert_eq!(played, warmed, "nothing compiles while it plays");
+    // Lamps no text says are the load's too: every one the scene holds as it starts.
+    let lamps: String = (0..20)
+        .map(|i| format!("\n[lamp{i}]\nTransform = {{ x = {i}, z = 1 }}\nLight.range = 6\n"))
+        .collect();
+    let (warmed, played) = asked(boxed(&lamps, "function step() end\n"), 3).unwrap();
+    assert_eq!((warmed, played), (plain, plain));
 }
 
 #[test]

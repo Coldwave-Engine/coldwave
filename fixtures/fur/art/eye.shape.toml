@@ -1,0 +1,46 @@
+# A kitten's eye, looking along +z, forty times its size: a dark ball, an iris that pales to
+# its middle, a wide pupil, each a cap of a ball a little larger than the one before.
+detail = 0.01
+triangles = 9000
+
+[material.wet]
+color = 0x14100a
+rough = 0.05
+
+[part.ball]
+sphere = 0.38
+material = "wet"
+
+[part.iris]
+sphere = 0.388
+material = "wet"
+color = 0x5f7434
+[part.iris_edge]
+cylinder = [0.325, 1]
+at = [0, 0, 0.5]
+turn = [90, 0, 0]
+op = "intersect"
+in = "iris"
+
+[part.pale]
+sphere = 0.396
+material = "wet"
+blend = 0.02
+color = 0xb5a94e
+[part.pale_edge]
+cylinder = [0.275, 1]
+at = [0, 0, 0.5]
+turn = [90, 0, 0]
+op = "intersect"
+in = "pale"
+
+[part.pupil]
+sphere = 0.404
+material = "wet"
+color = 0x020202
+[part.pupil_edge]
+cylinder = [0.215, 1]
+at = [0, 0, 0.5]
+turn = [90, 0, 0]
+op = "intersect"
+in = "pupil"

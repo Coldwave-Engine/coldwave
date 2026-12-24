@@ -17,18 +17,18 @@ use crate::session::Session;
 
 /// Its copies' changes merged on the game's files, in the order named: refused (`E0477`,
 /// naming the field) when two changed one field two ways.
-pub(super) fn merged(session: &Session, of: &[String]) -> Result<Over, RemoteError> {
+pub(super) fn merged(session: &Session, of: &[String], command: &str) -> Result<Over, RemoteError> {
     let mut over = Over::new();
     for name in of {
         let copy = session.copies.all.iter().find(|copy| copy.name == *name).expect("known");
-        if !copy.of.is_empty() {
+        if !copy.lasts() {
             return Err(refused(
                 "E0552",
-                format!("no copy was made: \"{name}\" is a together copy itself; name the copies it is of."),
+                format!("no copy was made: \"{name}\" shows other copies' changes itself; name the copies they are of."),
             ));
         }
         for one in
-            merged_over(session, copy, "copy.make", &over)?.into_iter().filter(|one| one.result != one.theirs)
+            merged_over(session, copy, command, &over)?.into_iter().filter(|one| one.result != one.theirs)
         {
             over.insert(one.path.clone(), one.result.clone());
         }
@@ -57,12 +57,9 @@ pub(super) fn write(folder: &std::path::Path, over: &Over) -> Result<(), String>
 pub(super) fn marks(session: &Session, of: &[String]) -> Vec<(String, u64)> {
     of.iter()
         .map(|name| {
-            let mark = session
-                .copies
-                .all
-                .iter()
-                .find(|copy| copy.name == *name)
-                .map_or(0, |copy| events::signature(&copy.folder) ^ copy.base.fingerprint());
+            let mark = session.copies.all.iter().find(|copy| copy.name == *name).map_or(0, |copy| {
+                events::signature(&copy.folder) ^ copy.work().mark() ^ copy.base.fingerprint()
+            });
             (name.clone(), mark)
         })
         .collect()
@@ -131,9 +128,13 @@ pub(super) fn check(session: &mut Session, name: &str, command: &str) -> Result<
     ))
 }
 
-/// Refused for a together copy: it is never landed, rebased, queued or given.
+/// Refused for a together copy, and for the Stage: it is never landed, rebased, queued or given.
 pub(super) fn not_for(session: &Session, name: &str, command: &str) -> Result<(), RemoteError> {
-    match session.copies.all.iter().any(|copy| copy.name == name && !copy.of.is_empty()) {
+    let copy = session.copies.all.iter().find(|copy| copy.name == name);
+    if copy.is_some_and(|copy| copy.stage.is_some()) {
+        return Err(super::stage::refusal(command, "it shows every copy's changes and has none of its own, so it is never landed, rebased, queued or given. Land the copies"));
+    }
+    match copy.is_some_and(|copy| !copy.of.is_empty()) {
         true => Err(refused(
             "E0552",
             format!("{command} is refused: \"{name}\" is a together copy, made to see its copies' changes together; it is never landed, rebased, queued or given. Land the copies it is of."),

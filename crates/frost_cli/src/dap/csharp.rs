@@ -42,7 +42,8 @@ fn netcoredbg() -> Result<PathBuf, String> {
         return Ok(itself(PathBuf::from(named)));
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path).map(|folder| folder.join("netcoredbg")).find(|file| file.is_file()).map(itself).ok_or_else(|| {
+    let program = format!("netcoredbg{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(&path).map(|folder| folder.join(&program)).find(|file| file.is_file()).map(itself).ok_or_else(|| {
         "debugging a game in C# needs netcoredbg, the .NET debugger, on the path (or named by FROST_NETCOREDBG): frost starts the person's own and installs none. Get it from https://github.com/Samsung/netcoredbg/releases, or debug the game's Luau scripts.".to_owned()
     })
 }

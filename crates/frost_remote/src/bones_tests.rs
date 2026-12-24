@@ -21,6 +21,10 @@ impl frost_core::Skeleton for Joints {
             false => Err(format!("E0574: no joint `{name}`")),
         }
     }
+
+    fn named(&self, name: &str) -> Result<(), String> {
+        self.0.contains(&name).then_some(()).ok_or_else(|| format!("E0574: no joint `{name}`"))
+    }
 }
 
 struct Scene {
@@ -191,4 +195,59 @@ fn a_joint_read_over_queued_pose_writes_is_the_joint_once_they_are_written() {
         }
     }
     assert!(posed > 400 && moved > 100, "{posed} posed, {moved} moved");
+}
+
+/// A model that counts how often it is asked for a joint.
+#[derive(Debug, Default)]
+struct Counted(std::sync::atomic::AtomicUsize, std::sync::atomic::AtomicUsize);
+
+impl frost_core::Skeleton for Counted {
+    fn joint(
+        &self,
+        _: &World,
+        _: Entity,
+        _: &str,
+        _: &[frost_core::Written],
+    ) -> Result<frost_core::Place, String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(frost_core::Place::ORIGIN)
+    }
+
+    fn named(&self, name: &str) -> Result<(), String> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        (name != "tail").then_some(()).ok_or_else(|| "E0574: no joint `tail`".to_owned())
+    }
+}
+
+/// A fight colours and moves its things every step: what swings is looked at again when its
+/// model, its joints or a name is another, and no model is posed to learn that it has a joint.
+#[test]
+fn a_colour_written_does_not_look_for_the_joints_that_swing_again() {
+    let mut world = World::new();
+    world.declare(frost_core::Space::Three.transform()).unwrap();
+    let schema = Schema::new("Mesh").field("file", Value::Str("man".into())).field("tint", Value::I32(0));
+    let mesh = world.declare(schema).unwrap();
+    let swing = world.declare(frost_core::swing_schema()).unwrap();
+    let model = Arc::new(Counted::default());
+    world.set_skeleton("man", model.clone());
+    let [man, tail] = [world.spawn(), world.spawn()];
+    world.name(man, "man").unwrap();
+    world.insert(man, mesh).unwrap();
+    world.insert(tail, swing).unwrap();
+    world.set(tail, swing, "of", Value::Str("man".into())).unwrap();
+    world.set(tail, swing, "joints", Value::Str("ear.l, ear.r".into())).unwrap();
+    world.set(tail, swing, "hold", Value::Str("head 0.2".into())).unwrap();
+    let watch = Watch::default();
+    for tint in 0..100 {
+        world.set(man, mesh, "tint", Value::I32(tint)).unwrap();
+        watch.check(&world).unwrap();
+    }
+    let [posed, asked] = [&model.0, &model.1].map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!((posed, asked), (0, 3));
+    world.set(tail, swing, "joints", Value::Str("tail".into())).unwrap();
+    assert_eq!(watch.check(&world).unwrap_err(), "E0574: no joint `tail`");
+    world.set(tail, swing, "joints", Value::Str("ear.l".into())).unwrap();
+    watch.check(&world).unwrap();
+    world.name(man, "woman").unwrap();
+    assert!(watch.check(&world).unwrap_err().contains("names no thing"));
 }

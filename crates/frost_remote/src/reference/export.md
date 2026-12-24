@@ -14,7 +14,9 @@ anything, and refuses one changed by a byte with `E0803`, naming the pack: insta
 export it again. `--files loose` (or `files = "loose"`) writes each file as it is, for a
 game that is to be read or modded, the same bytes. `frost pack list game/game.pack` names
 each file and its size, never what is in it. A pack stops a game being read or changed by
-opening a folder and detects tampering; it is not copy protection: no key is hidden in the
+opening a folder and detects tampering. A page's packs are gzipped and under 24 MB each (cut in
+pieces, `game.2.pack`, where larger), and what it fetches while the game plays is in
+`later.1.pack` on: any host that sends files will do. A pack is not copy protection: no key is hidden in the
 player, and whoever has it can in the end read what it reads. `frost dev`, `frost run`,
 `frost serve`, `frost test` and the editor always read the game's own files.
 
@@ -31,6 +33,52 @@ not load it, so no browser downloads it), inside the `.app` for iOS, and
 `assets/licences.txt` in an apk. Not in it: what a compiler adds to every program (the
 Rust standard library, the C and C++ runtime) and .NET's runtime in C# compiled ahead of
 time.
+
+## The loading page
+
+Until the game's first picture a page shows the engine's loader: `still.jpg`, the game's own
+first picture that is not one flat colour (looked for in its first two seconds), 640 wide and
+under 60 KB; the title, if the game has one; a hairline that fills with the bytes that have
+arrived; and after three seconds how much comes in all. It fades out over the real frame. The export draws the still, so a machine with
+no graphics device writes none and says so; the engine's mark, a line and the size of the
+download then stand there. With a menu up in it, the still is softer and dimmed: nobody can
+press it.
+
+`[web] loader = "web/loading.html"` puts a piece of HTML of the game's own there instead: what
+stands in a page's body, with its `<style>`, and whatever it needs inside it (SVG, `data:`).
+The page says how far it is on the element it stands in, `#loader`:
+
+| what | is |
+| --- | --- |
+| `--loaded` | 0 to 1, for CSS: `width: calc(100% * var(--loaded))`; it never goes back |
+| `data-stage` | `fetching`, `starting` (every byte is here), then `done` (it fades and is taken away) or `failed` (the page says why over it) |
+| `data-size` | what comes in all, `10.9 MB`: `content: attr(data-size)` |
+| `<i class="still"></i>` | the game's first picture, where its frame will stand |
+| `<i class="bar"></i>` | the hairline, in `[web] accent` |
+
+A script hears the same as an event, in bytes as they come over the line:
+
+```js
+addEventListener("loading", ({ detail }) => {
+  const { stage, arrived, expected, reason } = detail; // reason: a sentence when "failed"
+});
+```
+
+A whole one, with no script, is a ring that closes over the game's first picture:
+
+```html
+<style>
+  .ring { position: absolute; inset: 0; margin: auto; width: 72px; height: 72px; border-radius: 50%;
+          background: conic-gradient(#ffd34d calc(360deg * var(--loaded, 0)), transparent 0);
+          -webkit-mask: radial-gradient(closest-side, transparent 88%, black 90%);
+          mask: radial-gradient(closest-side, transparent 88%, black 90%); }
+</style>
+<i class="still"></i>
+<i class="ring"></i>
+```
+
+A file that is not there, is outside the project, or is a whole page (`<html>`) is `E0615`, which `frost check`
+finds. A game script is told nothing of any of it: what has arrived is no part of a run.
 
 A game with a KTX2 picture is exported with a player that reads them; any other game's
 player has no reader. From a checkout that player is built. For a downloaded `frost` those

@@ -1,6 +1,6 @@
 # playtest
 
-Use when asking whether a game can still be won after a change, or writing the pilot that plays it.
+Use when asking whether a game can still be won, or writing the pilot that plays it.
 
 ```toml
 # Optional: whether the game can still be won. `frost playtest` (`game.playtest`) plays the

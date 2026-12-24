@@ -90,6 +90,17 @@ pub(crate) struct Wants {
     /// last of them is.
     repaint: Vec<u32>,
     retired: Vec<Image>,
+    /// The parts on the device whose picture was handed over anew: painted again all at the
+    /// next draw, once that picture is there ([`Renderer::paint_anew`]).
+    anew: Vec<u32>,
+}
+
+impl crate::Look {
+    /// The names of the pictures it is painted with.
+    pub fn pictures(&self) -> impl Iterator<Item = &str> {
+        let pictures = [&self.base, &self.normal, &self.surface, &self.occlusion, &self.glow];
+        pictures.into_iter().filter_map(|picture| picture.as_deref())
+    }
 }
 
 /// In how many frames a played game goes through its draws once: tens of thousands of them
@@ -102,6 +113,7 @@ impl Wants {
         self.density.clear();
         self.painted.clear();
         self.repaint.clear();
+        self.anew.clear();
         self.turn = 0;
     }
 
@@ -110,6 +122,7 @@ impl Wants {
         self.given.clear();
         self.arrived.clear();
         self.repaint.clear();
+        self.anew.clear();
         self.retired.clear();
     }
 
@@ -135,6 +148,22 @@ impl Wants {
         Some(self.arrived.swap_remove(found?).1)
     }
 
+    /// Whether what the picture at `at` is on the device has come and waits for its place.
+    pub(crate) fn waits(&self, at: u32) -> bool {
+        self.arrived.iter().any(|(known, _)| *known == at)
+    }
+
+    /// Has the picture at `at` go up as `image`, which is on the device already.
+    pub(crate) fn wait(&mut self, at: u32, image: Image) {
+        self.arrived.retain(|(known, _)| *known != at);
+        self.arrived.push((at, image));
+    }
+
+    /// The parts yet to be painted again, by their places.
+    pub(crate) fn unpainted(&self) -> &[u32] {
+        &self.repaint
+    }
+
     /// Notes that the picture at `at` was given what is on the device.
     fn give(&mut self, at: u32) {
         if self.given.len() <= at as usize {
@@ -146,7 +175,7 @@ impl Wants {
     /// Whether the picture at `at` comes by level: Some, and what arrived of it since.
     pub(crate) fn arrived_later(&self, at: u32) -> Option<bool> {
         let streamed = self.streamed.get(at as usize) == Some(&true);
-        streamed.then(|| self.arrived.iter().any(|(known, _)| *known == at))
+        streamed.then(|| self.waits(at))
     }
 }
 
@@ -222,6 +251,24 @@ impl Renderer {
         self.wants.streamed[at] = true;
         self.wants.named = usize::MAX;
         Ok(true)
+    }
+
+    /// Keeps one more model, after those there, whose meshes stay on the device where they
+    /// are, with what waits to be written over or painted again among them.
+    /// So is what was worked out from the corners of those there.
+    pub(crate) fn add_model(&mut self, name: &str, parts: std::sync::Arc<crate::meshes::Parts>) {
+        self.meshes.push((name.to_owned(), parts));
+        let on_device = std::mem::take(&mut self.on_device);
+        let handed = std::mem::take(&mut self.handed);
+        let rewritten = std::mem::take(&mut self.held.rewritten);
+        let repaint = std::mem::take(&mut self.wants.repaint);
+        let anew = std::mem::take(&mut self.wants.anew);
+        let balls = std::mem::take(&mut self.casting.balls);
+        let boxes = std::mem::take(&mut self.lods.boxes);
+        self.models_changed();
+        (self.on_device, self.handed) = (on_device, handed);
+        (self.held.rewritten, self.wants.repaint, self.wants.anew) = (rewritten, repaint, anew);
+        (self.casting.balls, self.lods.boxes) = (balls, boxes);
     }
 
     /// Whether a picture by level that had its levels was put on the device again with
@@ -352,7 +399,9 @@ impl Renderer {
     fn want_tables(&mut self) {
         let parts = self.meshes.iter().map(|(_, parts)| parts.len()).sum::<usize>();
         let wants = &mut self.wants;
-        if wants.painted.len() == parts && wants.named == self.named.len() {
+        // Read by a view ring's wants alone, and dear to work out: with none asked there is none.
+        let dense = wants.asked.is_none() || wants.density.len() == parts;
+        if dense && wants.painted.len() == parts && wants.named == self.named.len() {
             return;
         }
         let place = |name: &Option<String>| {
@@ -364,7 +413,7 @@ impl Renderer {
         wants.painted.extend(all().map(|(_, look)| {
             [&look.base, &look.normal, &look.surface, &look.occlusion, &look.glow].map(place)
         }));
-        if wants.density.len() != parts {
+        if !dense {
             wants.density.clear();
             // A part no picture by level paints is never asked for its uvs.
             wants.density.extend(all().zip(&wants.painted).map(|((data, look), painted)| {
@@ -389,8 +438,7 @@ impl Renderer {
         }
         self.wants.give(at);
         if at as usize >= self.uploaded.len() {
-            self.wants.arrived.retain(|(known, _)| *known != at);
-            self.wants.arrived.push((at, image));
+            self.wants.wait(at, image);
             return;
         }
         // What it is drawn from is here: nothing of it waits to be put on the device.
@@ -410,17 +458,58 @@ impl Renderer {
     }
 
     /// Paints again at most `most` of the parts whose picture was swapped, and says how
-    /// many still wait. A part bent by joints, or a ground's, is put on the device anew.
+    /// many still wait.
     pub fn repaint(&mut self, gfx: &mut Gfx, most: usize) -> Result<usize, GfxError> {
+        let left = self.wants.repaint.len().saturating_sub(most);
+        let parts = self.wants.repaint.split_off(left);
+        self.paint_parts(gfx, &parts)?;
+        if self.wants.repaint.is_empty() {
+            self.wants.retired.clear();
+        }
+        Ok(self.wants.repaint.len())
+    }
+
+    /// The picture `name` was handed over anew: the parts painted with it are painted again at
+    /// the next draw, and every other part stays on the device as it is.
+    pub(crate) fn paint_anew(&mut self, name: &str) {
+        // A painted ground reads pictures of its own beside its parts'.
+        let of_ground = |tiled: &crate::grounds::Tiled| {
+            tiled.painted.as_ref().is_some_and(|(_, names)| names.iter().any(|known| known == name))
+        };
+        if self.grounds.iter().any(|(_, tiled)| of_ground(tiled)) {
+            return self.on_device.clear();
+        }
+        for (at, (_, look)) in self.meshes.iter().flat_map(|(_, parts)| parts.iter()).enumerate() {
+            if !look.pictures().any(|picture| picture == name) {
+                continue;
+            }
+            if at < self.on_device.len() {
+                self.wants.anew.push(at as u32);
+            } else if let Some(handed) = self.handed.get_mut(at) {
+                *handed = None;
+            }
+        }
+    }
+
+    /// Paints the parts [`Self::paint_anew`] named, whose pictures are on the device now.
+    pub(crate) fn painted_anew(&mut self, gfx: &mut Gfx) -> Result<(), GfxError> {
+        let mut parts = std::mem::take(&mut self.wants.anew);
+        parts.sort_unstable();
+        parts.dedup();
+        self.paint_parts(gfx, &parts)
+    }
+
+    /// Paints `these` of the parts on the device with their pictures as they are now. A
+    /// ground's is put there anew.
+    fn paint_parts(&mut self, gfx: &mut Gfx, these: &[u32]) -> Result<(), GfxError> {
         // The parts are taken out while they are painted: a paint borrows the pictures.
         let mut on_device = std::mem::take(&mut self.on_device);
         let mut done = Ok(());
-        for _ in 0..most {
-            let Some(part) = self.wants.repaint.pop() else { break };
+        for part in these {
             let mut parts =
                 self.meshes.iter().flat_map(|(name, parts)| parts.iter().map(move |part| (name, part)));
             let (Some((name, (data, look))), Some(mesh)) =
-                (parts.nth(part as usize), on_device.get_mut(part as usize))
+                (parts.nth(*part as usize), on_device.get_mut(*part as usize))
             else {
                 continue;
             };
@@ -435,11 +524,7 @@ impl Renderer {
             }
         }
         self.on_device = on_device;
-        done?;
-        if self.wants.repaint.is_empty() {
-            self.wants.retired.clear();
-        }
-        Ok(self.wants.repaint.len())
+        done
     }
 }
 

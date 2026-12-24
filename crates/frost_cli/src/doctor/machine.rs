@@ -56,17 +56,21 @@ pub(crate) const PATH: Check = Check {
     run: |env, _| {
         let Some(name) = env.program.file_name() else { return skip("this frost's own path is not known") };
         let folder = env.program.parent().map(slashed).unwrap_or_default();
+        let first = match env.os {
+            "windows" => format!("$env:Path = \"{folder};$env:Path\"   (in PowerShell; to keep it, add the folder to Path in Windows' settings)"),
+            _ => format!("export PATH=\"{folder}:$PATH\"   (and in your shell's profile, to keep it)"),
+        };
         let found = env.path.iter().map(|folder| folder.join(name)).filter(|found| found.is_file());
         let found: Vec<PathBuf> = found.collect();
         match found.iter().find(|found| found.canonicalize().is_ok_and(|real| real == env.program)) {
             Some(at) if found.first() == Some(at) => ok(format!("frost is on PATH: {}", slashed(at))),
             Some(at) => fix(
                 format!("another frost comes first on PATH ({}), before this one ({})", slashed(&found[0]), slashed(at)),
-                format!("export PATH=\"{folder}:$PATH\"   (and in your shell's profile, to keep it)"),
+                first,
             ),
             None => fix(
                 format!("frost is not on PATH ({} is not found by its name)", slashed(&env.program)),
-                format!("export PATH=\"{folder}:$PATH\"   (and in your shell's profile, to keep it)"),
+                first,
             ),
         }
     },
@@ -874,7 +878,7 @@ pub(crate) const DISK: Check = Check {
     name: "disk",
     of: Of::Machine,
     instead: "df -h",
-    why: "The cook cache keeps every cooked picture and model (FROST_CACHE, else the system's folder for caches, in coldwave/cooked); a frost built from a checkout builds players into its target folder (CARGO_TARGET_DIR, else the checkout's target/). Both grow, and a disk under about 10 GB free makes builds and exports fail in ways that do not say so. The cache is made again when it is needed, so emptying it is safe. Its size is counted for as long as the doctor has, and says \"at least\" when it was cut short.",
+    why: "The cook cache keeps every cooked picture and model (FROST_CACHE, else the system's folder for caches, in coldwave/cooked); a frost built from a checkout builds players into its target folder (CARGO_TARGET_DIR, else the checkout's target/). A disk under about 10 GB free makes builds and exports fail in ways that do not say so. Over 20 GB the cache lets go of what was used longest ago, but of nothing read within a day, or left unread for less long than it had been read: a large game worked on daily is never cooked again for it. It is made again when it is needed, so emptying it is safe. Its size is counted for as long as the doctor has, and says \"at least\" when it was cut short.",
     run: |env, _| {
         let off = env.var("FROST_CACHE").is_some_and(|cache| cache == "off");
         let cache = (!off).then(|| frost_assets::Cache::folder_for(env.os, |name| env.folder(name))).flatten();
@@ -885,9 +889,10 @@ pub(crate) const DISK: Check = Check {
             (None, _) => "the cook cache is off".to_owned(),
             (Some(cache), None) => format!("cook cache empty ({})", slashed(cache)),
             (Some(cache), Some((bytes, whole))) => format!(
-                "cook cache {}{} at {}",
+                "cook cache {}{} (over {} it lets go what was used longest ago) at {}",
                 if whole { "" } else { "at least " },
                 self::bytes(bytes),
+                self::bytes(frost_assets::CACHE_LIMIT),
                 slashed(cache)
             ),
         };

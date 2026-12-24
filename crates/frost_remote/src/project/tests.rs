@@ -40,8 +40,15 @@ fn a_project_reads_into_paths_schemas_actions_and_stretches() {
     assert_eq!(
         project.recording,
         [
-            Stretch { pad: false, captured: false, player: 0, steps: 20, held: vec![] },
-            Stretch { pad: false, captured: false, player: 0, steps: 2, held: vec![(1, 1.0), (0, -0.5)] }
+            Stretch { pad: false, captured: false, person: None, player: 0, steps: 20, held: vec![] },
+            Stretch {
+                pad: false,
+                captured: false,
+                person: None,
+                player: 0,
+                steps: 2,
+                held: vec![(1, 1.0), (0, -0.5)]
+            }
         ]
     );
 }
@@ -112,7 +119,7 @@ fn the_picture_the_players_and_the_seed_are_read_and_bad_values_say_what_is_allo
     );
     assert_eq!(
         project.recording,
-        [Stretch { pad: false, captured: false, player: 1, steps: 3, held: vec![(0, -1.0)] }]
+        [Stretch { pad: false, captured: false, person: None, player: 1, steps: 3, held: vec![(0, -1.0)] }]
     );
     let bound: Vec<_> = project
         .keys
@@ -121,17 +128,18 @@ fn the_picture_the_players_and_the_seed_are_read_and_bad_values_say_what_is_allo
         .collect();
     assert_eq!(bound, [(0, Some("S"), "W", Some(11)), (1, None, "Up", Some(11))]);
 
-    let shown = "scene = \"a\"\nimages = [\"art/coin.png\"]\nsounds = [\"hit.wav\", \"sfx/win.wav\"]\n[window]\nfilter = \"linear\"\n[web]\nloader = \"none\"\ntitle = \"Night Signal\"\nbackground = 0x1d2b53\naccent = 0xffec27\n";
+    let shown = "scene = \"a\"\nimages = [\"art/coin.png\"]\nsounds = [\"hit.wav\", \"sfx/win.wav\"]\n[window]\nfilter = \"linear\"\n[web]\nloader = \"none\"\ntitle = \"Night Signal\"\nbackground = 0x1d2b53\naccent = 0xffec27\nscript = \"web/page.js\"\n";
     let project = parse(shown).unwrap().unwrap();
     assert_eq!((project.images, project.filter), (vec!["art/coin.png".to_owned()], Filter::Linear));
     assert_eq!(project.sounds, ["hit.wav", "sfx/win.wav"]);
     let web = Web {
-        loader: false,
+        loader: WebLoader::None,
         title: Some("Night Signal".into()),
         background: 0x1d2b53,
         accent: 0xffec27,
         pause: frost_platform::Pause::Page,
         controls: frost_platform::Controls::Stack,
+        script: Some(("web/page.js".into(), Some(11))),
     };
     assert_eq!(project.web, web);
     let own = parse("scene = \"a\"\n[web]\npause = \"game\"\ncontrols = \"none\"\n").unwrap().unwrap();
@@ -141,7 +149,10 @@ fn the_picture_the_players_and_the_seed_are_read_and_bad_values_say_what_is_allo
         "a game with a pause of its own, and no controls in the corner"
     );
     let plain = Project::default();
-    assert_eq!((plain.filter, plain.web.loader, plain.web.accent), (Filter::Nearest, true, 0xd3e5ee));
+    assert_eq!(
+        (plain.filter, plain.web.loader, plain.web.accent),
+        (Filter::Nearest, WebLoader::Engine, 0xd3e5ee)
+    );
     let tinted = parse("scene = \"a\"\n[window]\nbackground = 0x102030\n").unwrap().unwrap();
     assert_eq!(tinted.web.background, 0x102030, "the page takes the frame's background");
 
@@ -155,10 +166,11 @@ fn the_picture_the_players_and_the_seed_are_read_and_bad_values_say_what_is_allo
             (with("[window]\nbackground = 0x1000000"), "E0408 line 3: `window.background` is 16777216, but a colour (0xRRGGBB) is a whole number from 0 to 16777215."),
             (with("[window]\ntitle = \"x\""), "E0404 line 3: `window.title` is not known here. What can be written here: fps, vsync, size, background, filter, orientation, fit, safe, pixel, splash."),
             (with("[window]\nfilter = \"smooth\""), "E0408 line 3: `window.filter` is \"smooth\", but must be \"nearest\" or \"linear\"."),
-            (with("[web]\nloader = \"spinner\""), "E0408 line 3: `web.loader` is \"spinner\", but must be \"default\" or \"none\"."),
+            (with("[web]\nloader = \"spinner\""), "E0408 line 3: `web.loader` is \"spinner\", but must be \"default\", \"none\" or a file of the project's, like \"web/loading.html\"."),
             (with("[web]\naccent = \"red\""), "E0403 line 3: `web.accent` must be a whole number, but the file has string."),
-            (with("[web]\nlogo = \"x\""), "E0404 line 3: `web.logo` is not known here. What can be written here: loader, title, background, accent, pause, controls."),
+            (with("[web]\nlogo = \"x\""), "E0404 line 3: `web.logo` is not known here. What can be written here: loader, title, background, accent, pause, controls, script."),
             (with("[web]\npause = \"never\""), "E0408 line 3: `web.pause` is \"never\", but must be \"page\" or \"game\"."),
+            (with("[web]\nscript = \"page.ts\""), "E0408 line 3: `web.script` is \"page.ts\", but must be a file of the project's, like \"page.js\"."),
             (with("[web]\ncontrols = \"puck\""), "E0408 line 3: `web.controls` is \"puck\", but must be \"stack\", \"bar\" or \"none\"."),
             (input("players = 0"), "E0408 line 4: `input.players` is 0, but the number of players is a whole number from 1 to 16."),
             (input("players = 17"), "E0408 line 4: `input.players` is 17, "),
@@ -183,12 +195,14 @@ fn a_history_is_written_as_a_recording_that_reads_back_the_same() {
     let actions = ["move".to_owned(), "fire-2".to_owned(), "left stick".to_owned()];
     // Two players, three actions each: player 0 first.
     let history = [
-        (3, vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0, 0),
-        (2, vec![1.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0, 0),
-        (4, vec![1.0, 0.0, 0.0, -0.25, 1.0, 0.0], 0, 0),
-        (1, vec![0.0, 0.0, 0.1, 0.0, 0.0, 0.0], 0, 0),
-    ];
-    let text = recording_text(&history, &actions, 2);
+        (3, vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.0], frost_core::Marks::default()),
+        (2, vec![1.0, 0.0, 0.0, 0.0, 0.0, 0.0], frost_core::Marks::default()),
+        (4, vec![1.0, 0.0, 0.0, -0.25, 1.0, 0.0], frost_core::Marks::default()),
+        (1, vec![0.0, 0.0, 0.1, 0.0, 0.0, 0.0], frost_core::Marks::default()),
+    ]
+    .into_iter()
+    .collect();
+    let text = recording_text(&history, &actions, 2, 0);
     assert_eq!(
             text,
             "recording = [\n    { steps = 3 },\n    { steps = 6, move = 1 },\n    { steps = 1, \"left stick\" = 0.1 },\n    { player = 1, steps = 5 },\n    { player = 1, steps = 4, move = -0.25, fire-2 = 1 },\n]\n"
@@ -198,12 +212,22 @@ fn a_history_is_written_as_a_recording_that_reads_back_the_same() {
     );
     let read = parse(&project).unwrap().unwrap().recording;
     assert_eq!(read.len(), 5);
-    assert_eq!(read[2], Stretch { pad: false, captured: false, player: 0, steps: 1, held: vec![(2, 0.1)] });
+    assert_eq!(
+        read[2],
+        Stretch { pad: false, captured: false, person: None, player: 0, steps: 1, held: vec![(2, 0.1)] }
+    );
     assert_eq!(
         read[4],
-        Stretch { pad: false, captured: false, player: 1, steps: 4, held: vec![(1, 1.0), (0, -0.25)] }
+        Stretch {
+            pad: false,
+            captured: false,
+            person: None,
+            player: 1,
+            steps: 4,
+            held: vec![(1, 1.0), (0, -0.25)]
+        }
     );
-    assert_eq!(recording_text(&[], &actions, 2), "recording = [\n]\n");
+    assert_eq!(recording_text(&crate::runs::Runs::default(), &actions, 2, 0), "recording = [\n]\n");
 }
 
 #[test]
@@ -220,7 +244,7 @@ fn every_error_has_a_code_a_line_and_a_suggestion() {
             ("scene = 3", "E0403 line 1: `scene` must be a string in quotes, but the file has integer."),
             ("scene = \"a\"\nscripts = \"b\"", "E0403 line 2: `scripts` must be a list of strings, but the file has string."),
             ("scene = \"a\"\nscripts = [\"b\",\n 4]", "E0403 line 3: `scripts[1]` must be a string in quotes"),
-            ("scene = \"a\"\nscript = []", "E0404 line 2: `script` is not known here. Did you mean \"scripts\"? What can be written here: scene, space, profile, test_of, id, scripts, scenes, fatal, shots, replay, checkpoints, work, playtest, libraries, data, title, seed, images, models, sounds, components, clips, poses, acts, skins, rigs, lods, pictures, fonts, terrains, ui, window, web, export, ios, android, csharp, net, sound, physics, navigation, input, tuning, layers, render, tiers, stream."),
+            ("scene = \"a\"\nscript = []", "E0404 line 2: `script` is not known here. Did you mean \"scripts\"? What can be written here: scene, space, profile, test_of, id, made_from, scripts, scenes, fatal, shots, replay, checkpoints, work, playtest, libraries, data, title, seed, images, models, sounds, components, clips, poses, acts, skins, rigs, lods, pictures, fonts, terrains, ui, window, web, export, ios, android, csharp, net, sound, physics, navigation, input, tuning, layers, render, tiers, stream."),
             ("scene = \"a\"\n[lods]\nsizes = [0.1, 0.2]", "E0408 line 3: `lods.sizes` is two parts of the picture's height, the first larger, both above 0 and at most 1: below the first a model's level 1 is drawn, below the second its level 2, as `sizes = [0.25, 0.08]`."),
             ("scene = \"a\"\n[fonts]\nbody = 3", "E0403 line 3: `fonts.body` must be a table, but the file has integer."),
             ("scene = \"a\"\n[fonts]\nbody = { size = 16 }", "E0408 line 3: `fonts.body` needs `files`: one to eight font files (.ttf or .otf), as `files = [\"fonts/Inter.ttf\"]`. Each character is drawn from the first that has it."),
@@ -232,7 +256,7 @@ fn every_error_has_a_code_a_line_and_a_suggestion() {
             ("scene = \"a\"\n[input]\nactions = [\"jump\"]\n[ui]\naccept = \"fire\"", "E0408 line 5: `ui.accept` is \"fire\", which is not an action. List it in `actions` under `[input]`."),
             ("scene = \"a\"\n[ui.theme]\nfocus = 0x1000000", "E0408 line 3: `ui.theme.focus` is 16777216, but a colour (0xRRGGBB) is a whole number from 0 to 16777215."),
             ("scene = \"a\"\nshots = 3", "E0403 line 2: `shots` must be a list of tables, but the file has integer."),
-            ("scene = \"a\"\nshots = [{ name = \"a\", step = 1, size = 2 }]", "E0404 line 2: `shots[0].size` is not known here. What can be written here: name, step, overlay."),
+            ("scene = \"a\"\nshots = [{ name = \"a\", step = 1, size = 2 }]", "E0404 line 2: `shots[0].size` is not known here. What can be written here: name, step, overlay, player."),
             ("scene = \"a\"\nshots = [{ name = \"a\", step = 1, overlay = \"boxes\" }]", "E0408 line 2: `shots[0].overlay` is \"boxes\". The one overlay is \"physics\": the colliders, joints and contacts drawn over the frame. Leave the key out for the frame alone."),
             ("scene = \"a\"\nshots = [{ step = 1 }]", "E0408 line 2: `shots[0].name` is missing: a shot has a `name` and a `step`."),
             ("scene = \"a\"\nshots = [{ name = \"../a\", step = 1 }]", "E0408 line 2: `shots[0].name` names the shot's picture file, so it is letters, digits, `-` and `_` only."),
@@ -357,4 +381,25 @@ fingers = [{ region = { x = 0, y = -1, w = 1, h = 2 }, press = "jump", shown = t
     assert_eq!(project.controls.size, 80.0);
     assert_eq!(project.fingers[0].while_node, Some(("menu".into(), false)));
     assert_eq!(project.saves[0].0, "profile");
+}
+
+/// A bot's steps and a person's, in a player the game binds nothing to and in one it does:
+/// only what the bindings do not say is written, and it reads back.
+#[test]
+fn a_recording_says_who_was_a_person_where_the_bindings_do_not() {
+    let actions = ["move".to_owned()];
+    let run = |steps, persons| (steps, vec![0.0; 3], frost_core::Marks { persons, ..Default::default() });
+    let history = [run(4, 0b011), run(3, 0b101), run(2, 0b011)].into_iter().collect();
+    let text = recording_text(&history, &actions, 3, 0b011);
+    assert_eq!(
+        text,
+        "recording = [\n    { steps = 9 },\n    { player = 1, steps = 4 },\n    { player = { id = 1, device = \"keys\", person = false }, steps = 3 },\n    { player = 1, steps = 2 },\n    { player = 2, steps = 4 },\n    { player = { id = 2, device = \"keys\", person = true }, steps = 3 },\n    { player = 2, steps = 2 },\n]\n"
+    );
+    let project = format!("scene = \"a\"\n[input]\nactions = [\"move\"]\nplayers = 3\n{text}");
+    let read = parse(&project).unwrap().unwrap().recording;
+    let persons: Vec<_> = read.iter().map(|stretch| (stretch.player, stretch.person)).collect();
+    assert_eq!(
+        persons,
+        [(0, None), (1, None), (1, Some(false)), (1, None), (2, None), (2, Some(true)), (2, None)]
+    );
 }

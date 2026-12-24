@@ -33,7 +33,7 @@
     "run_checksum": "765740dff6e9adc2",
     "run_steps": 1704
   },
-  "command_count": 37,
+  "command_count": 38,
   "commands": [
     "add",
     "bench",
@@ -62,6 +62,7 @@
     "protocol",
     "prove",
     "reference",
+    "relay",
     "remove",
     "review",
     "run",
@@ -74,44 +75,44 @@
     "update"
   ],
   "csharp": {
-    "check_ms": 4202,
+    "check_ms": 676,
     "errors": 0,
-    "wall_ms": 4214
+    "wall_ms": 685
   },
   "csharp_web": {
     "webgl2": {
-      "bytes": 10361708,
-      "gzip": 3963723
+      "bytes": 8786639,
+      "gzip": 3486716
     },
     "webgpu": {
-      "bytes": 8603501,
-      "gzip": 3264101
+      "bytes": 6788139,
+      "gzip": 2699243
     }
   },
   "empty_game": {
-    "desktop_bytes": 7525443,
+    "desktop_bytes": 6690209,
     "web": {
       "webgl2": {
-        "bytes": 6362096,
-        "gzip": 2515346
+        "bytes": 6146723,
+        "gzip": 2410569
       },
       "webgpu": {
-        "bytes": 4342044,
-        "gzip": 1733601
+        "bytes": 3836290,
+        "gzip": 1534473
       }
     }
   },
   "engine": {
-    "revision": "r649",
-    "said": "frost 0.5.3 r649 (commit 283b25e0eb9d, source aed745178f8f8662)",
-    "version": "0.5.3"
+    "revision": "r757",
+    "said": "frost 0.5.4 r757 (commit 7e762be40b4e, source ab3b224770cf36f6)",
+    "version": "0.5.4"
   },
   "error_codes": {
-    "errors": 70,
-    "warnings": 25
+    "errors": 72,
+    "warnings": 31
   },
   "fusion": {
-    "dotnet_bytes": 1651728,
+    "dotnet_bytes": 1668320,
     "dotnet_file": "csharp/scripts.dylib",
     "fusion_bytes": 50168,
     "fusion_file": "csharp/fusion.dylib",
@@ -128,11 +129,11 @@
   },
   "machine": {
     "arch": "arm64",
-    "load_average": 8.0,
+    "load_average": 7.8,
     "system": "Darwin"
   },
   "mcp_tools": 11,
-  "measured": "2026-12-22",
+  "measured": "2026-12-24",
   "perf": {
     "build": "frost 0.5.2 r627, release build",
     "chip": "Apple M4 Max",
@@ -517,6 +518,11 @@
     },
     {
       "group": "input",
+      "name": "input.page",
+      "purpose": "Says a name and a value in the stead of a player's web page, as recorded input: the next step reads it as a row { player, name, said } of events(\"page\")."
+    },
+    {
+      "group": "input",
       "name": "input.keys",
       "purpose": "Lists the keys the project binds to input actions, and every key name the engine knows."
     },
@@ -664,6 +670,11 @@
       "group": "copy",
       "name": "copy.events",
       "purpose": "What the party did, in order, for an editor's Party column and anyone watching it work: one event per copy made, working, asked to land, tested, landed, held, refused, queued, rebased, parked, given or dropped."
+    },
+    {
+      "group": "copy",
+      "name": "copy.stage",
+      "purpose": "The Stage: one live world with every copy's changes on it at once, landed or not, made at the first ask and kept up with every save."
     },
     {
       "group": "copy",
@@ -1086,7 +1097,7 @@
       "purpose": "Says goodbye to every peer and closes the session and its socket."
     }
   ],
-  "protocol_commands": 135,
+  "protocol_commands": 137,
   "scrap_riot": {
     "cs_files": 0,
     "lines": 76815,
@@ -1144,7 +1155,7 @@
     {
       "command": "ven test basics",
       "output": [
-        "basics/game.toml: FAILED: the game goes another way after step 0: the run checksum at step 180 is dd8829109e8ac4f2, and `replay` says 4dc3795c2a4e1351. If the change is meant, `frost test --write` writes the new one. Nothing here keeps the game as it was when `replay` was written (`frost test --write` keeps it in .frost/accepted, and so does a git commit), so whether the game changed since cannot be told, nor where: if you changed it, look at the run and `frost test --write` writes it; `change.test {says, before: {folder}}` names the first step and line that differ from a folder that has the game as it was. The engine changed too: `replay` was written by engine 0.0.1 r280 and this is 0.5.3 r649. `frost changes 280` prints the 369 changes since, each with what it does to a game and what to write to keep the old behaviour.",
+        "basics/game.toml: FAILED: the game goes another way after step 0: the run checksum at step 180 is dd8829109e8ac4f2, and `replay` says 4dc3795c2a4e1351. If the change is meant, `frost test --write` writes the new one. Nothing here keeps the game as it was when `replay` was written (`frost test --write` keeps it in .frost/accepted, and so does a git commit), so whether the game changed since cannot be told, nor where: if you changed it, look at the run and `frost test --write` writes it; `change.test {says, before: {folder}}` names the first step and line that differ from a folder that has the game as it was. The engine changed too: `replay` was written by engine 0.0.1 r280 and this is 0.5.4 r757. `frost changes 280` prints the 477 changes since, each with what it does to a game and what to write to keep the old behaviour.",
         "tested 1 game: 1 failed",
         "next: frost prove basics/game.toml"
       ],
@@ -1173,12 +1184,7 @@
   "templates": [
     {
       "about": "Vigil: a one-screen arcade game with waves of enemies, shooting, a score, lives and music.",
-      "bench": {
-        "load_average": 8.1,
-        "step_median_ms": 0.0311,
-        "step_p99_ms": 0.0801
-      },
-      "desktop_bytes": 7721249,
+      "desktop_bytes": 6836018,
       "name": "arena",
       "test": {
         "checksum": "63b3b2ba4f7947ba",
@@ -1188,23 +1194,18 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6573913,
-          "gzip": 2591253
+          "bytes": 6253387,
+          "gzip": 2499529
         },
         "webgpu": {
-          "bytes": 4553861,
-          "gzip": 1809508
+          "bytes": 3942930,
+          "gzip": 1622912
         }
       }
     },
     {
       "about": "Ballast: a physics puzzle in three rooms. Push a crate onto a switch and ride the lift, drop a weight on a seesaw, let a drawbridge off its chain, and get past the darts behind a shield.",
-      "bench": {
-        "load_average": 8.1,
-        "step_median_ms": 0.041,
-        "step_p99_ms": 0.0923
-      },
-      "desktop_bytes": 9242681,
+      "desktop_bytes": 7599033,
       "name": "ballast",
       "test": {
         "checksum": "f05c66b028d35c28",
@@ -1214,23 +1215,18 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 8083954,
-          "gzip": 3219026
+          "bytes": 6790109,
+          "gzip": 2736150
         },
         "webgpu": {
-          "bytes": 6050746,
-          "gzip": 2434880
+          "bytes": 4478915,
+          "gzip": 1861021
         }
       }
     },
     {
       "about": "An empty game to start from: one square that moves with the arrow keys, and a project file with every key written out.",
-      "bench": {
-        "load_average": 8.1,
-        "step_median_ms": 0.15,
-        "step_p99_ms": 0.1938
-      },
-      "desktop_bytes": 7525443,
+      "desktop_bytes": 6690209,
       "name": "blank",
       "test": {
         "checksum": "dc2e67a5bceaa44d",
@@ -1240,23 +1236,18 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6362096,
-          "gzip": 2515346
+          "bytes": 6146723,
+          "gzip": 2410569
         },
         "webgpu": {
-          "bytes": 4342044,
-          "gzip": 1733601
+          "bytes": 3836290,
+          "gzip": 1534473
         }
       }
     },
     {
       "about": "Breaker: a brick breaker with three levels as scenes, capsules, a combo and a full recorded game.",
-      "bench": {
-        "load_average": 8.02,
-        "step_median_ms": 0.0418,
-        "step_p99_ms": 0.1316
-      },
-      "desktop_bytes": 7741486,
+      "desktop_bytes": 6856255,
       "name": "breaker",
       "test": {
         "checksum": "f1a8d6f76dd3f4d0",
@@ -1266,23 +1257,18 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6594187,
-          "gzip": 2609670
+          "bytes": 6275913,
+          "gzip": 2521953
         },
         "webgpu": {
-          "bytes": 4574135,
-          "gzip": 1827925
+          "bytes": 3965456,
+          "gzip": 1645336
         }
       }
     },
     {
       "about": "Embers: a third-person arena in 3D. Steer the hero round ramps and pillars with the camera behind, gather eight glowing embers, and keep clear of the two wardens.",
-      "bench": {
-        "load_average": 8.02,
-        "step_median_ms": 0.0418,
-        "step_p99_ms": 0.0791
-      },
-      "desktop_bytes": 9585741,
+      "desktop_bytes": 9820234,
       "name": "embers",
       "test": {
         "checksum": "8837e2296bf76c1f",
@@ -1292,23 +1278,18 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 8834210,
-          "gzip": 3295548
+          "bytes": 9074236,
+          "gzip": 3589032
         },
         "webgpu": {
-          "bytes": 6814192,
-          "gzip": 2509778
+          "bytes": 6733507,
+          "gzip": 2700099
         }
       }
     },
     {
       "about": "Flint: a first-person target range in 3D. Look with the mouse, walk a walled yard with a raised walkway, and hit three waves of rising targets with one pistol before the clock runs out.",
-      "bench": {
-        "load_average": 8.25,
-        "step_median_ms": 0.0525,
-        "step_p99_ms": 0.1251
-      },
-      "desktop_bytes": 9208360,
+      "desktop_bytes": 9561332,
       "name": "flint",
       "test": {
         "checksum": "445bdbc6fcd4a8f7",
@@ -1318,23 +1299,18 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 8456995,
-          "gzip": 3239784
+          "bytes": 8991463,
+          "gzip": 3505587
         },
         "webgpu": {
-          "bytes": 6436977,
-          "gzip": 2454014
+          "bytes": 6650734,
+          "gzip": 2616654
         }
       }
     },
     {
       "about": "Cinder: a side-scrolling platformer with a tilemap level, a camera, enemies, pickups, lives and music.",
-      "bench": {
-        "load_average": 8.25,
-        "step_median_ms": 0.0838,
-        "step_p99_ms": 0.137
-      },
-      "desktop_bytes": 7739175,
+      "desktop_bytes": 6936808,
       "name": "platformer",
       "test": {
         "checksum": "a1c8d2c55f03d320",
@@ -1344,23 +1320,18 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6592600,
-          "gzip": 2630034
+          "bytes": 6369554,
+          "gzip": 2571252
         },
         "webgpu": {
-          "bytes": 4572548,
-          "gzip": 1848289
+          "bytes": 4058206,
+          "gzip": 1695285
         }
       }
     },
     {
       "about": "Two paddles and a ball for two players on one keyboard: the smallest whole game, one script.",
-      "bench": {
-        "load_average": 8.47,
-        "step_median_ms": 0.021,
-        "step_p99_ms": 0.0548
-      },
-      "desktop_bytes": 7539871,
+      "desktop_bytes": 6737504,
       "name": "pong",
       "test": {
         "checksum": "6647a5b3f2657606",
@@ -1370,23 +1341,18 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6392381,
-          "gzip": 2525218
+          "bytes": 6253814,
+          "gzip": 2454863
         },
         "webgpu": {
-          "bytes": 4372329,
-          "gzip": 1743473
+          "bytes": 3942466,
+          "gzip": 1578896
         }
       }
     },
     {
       "about": "The Last Lamplighter: a top-down shooter aimed with the pointer, four waves and a boss in three scenes, with the bot that plays it.",
-      "bench": {
-        "load_average": 8.47,
-        "step_median_ms": 0.0417,
-        "step_p99_ms": 0.1045
-      },
-      "desktop_bytes": 7803153,
+      "desktop_bytes": 7000786,
       "name": "shooter",
       "test": {
         "checksum": "b8e07237badb3262",
@@ -1396,12 +1362,12 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6467154,
-          "gzip": 2570810
+          "bytes": 6314260,
+          "gzip": 2518036
         },
         "webgpu": {
-          "bytes": 4447102,
-          "gzip": 1789065
+          "bytes": 4002912,
+          "gzip": 1642069
         }
       }
     }

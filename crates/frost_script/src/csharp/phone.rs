@@ -3,7 +3,7 @@
 //! Native AOT into a shared library for the phone's runtime identifier, as Microsoft's guide
 //! to Native AOT on iOS-like platforms has it. The library goes into the app where its system
 //! loads an app's own code from, and the phone's player, the same for every game, opens it
-//! there by name ([`crate::csharp::PHONE`]): on iOS a framework in the app's `Frameworks`
+//! there by name ([`crate::csharp::names::PHONE`]): on iOS a framework in the app's `Frameworks`
 //! (`ColdwaveScripts.framework`, its install name `@rpath/ColdwaveScripts.framework/ColdwaveScripts`), on
 //! Android `libvenscripts.so` beside the player in the apk.
 //!
@@ -126,7 +126,7 @@ pub(super) fn keep(phone: &Phone, built: &Path, app: &Path) -> Result<Vec<(Strin
         Ok((name.to_owned(), bytes.map_err(|error| wrote(&to, error))?))
     };
     if !phone.apple() {
-        return Ok(vec![put(super::PHONE[1], Some(built), "")?]);
+        return Ok(vec![put(super::names::PHONE[1], Some(built), "")?]);
     }
     let folder = format!("Frameworks/{FRAMEWORK}.framework");
     let platform = if phone.rid.starts_with("iossimulator") { "iPhoneSimulator" } else { "iPhoneOS" };
@@ -220,7 +220,7 @@ mod tests {
                 "Frameworks/ColdwaveScripts.framework/Info.plist"
             ]
         );
-        assert_eq!(super::super::PHONE[0], format!("@executable_path/{}", names[0]));
+        assert_eq!(super::super::names::PHONE[0], format!("@executable_path/{}", names[0]));
         let plist = fs::read_to_string(app.join(names[1])).unwrap();
         assert!(plist.contains("<string>FMWK</string>") && plist.contains("iPhoneSimulator"), "{plist}");
         let apk = keep(&android(), &built, &app).unwrap();

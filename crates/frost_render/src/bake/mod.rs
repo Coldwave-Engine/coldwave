@@ -90,6 +90,13 @@ pub struct Scene {
     pub sky: Option<std::sync::Arc<frost_gfx::SkyData>>,
 }
 
+/// How far short of `lamp` a ray towards it stops: where the lamp's drawn shadow begins, so
+/// what is drawn round a lamp shuts in no more of the light it bounces than of the light it
+/// gives in the picture (the card's tracer is handed the number, `card.rs`).
+fn short_of(lamp: &frost_gfx::PointLight) -> f32 {
+    (frost_gfx::PointLight::shadow_from(lamp.range) as f32).max(trace::LIFT * 2.0)
+}
+
 /// How a bake is made (`[render.baked]`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {

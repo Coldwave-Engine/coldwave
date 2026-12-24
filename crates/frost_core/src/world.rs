@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 
 use crate::arena::Arena;
 use crate::blame::{Change, Tracker, Writer};
@@ -17,6 +18,7 @@ mod between;
 mod bytes;
 mod captures;
 mod checksum;
+mod elsewhere;
 mod entities;
 mod keys;
 mod lent;
@@ -28,6 +30,7 @@ mod store;
 mod writes;
 pub use between::Moment;
 pub use checksum::Part;
+pub use elsewhere::Elsewhere;
 pub use lent::Taken;
 use store::Store;
 
@@ -138,7 +141,8 @@ pub struct World {
     stores: Vec<Store>,
     /// Where every column of numbers is kept: see `arena.rs`.
     arena: Arena,
-    by_name: BTreeMap<String, ComponentId>,
+    /// Shared, as names are, by copies of the world until one of them writes it.
+    by_name: Arc<BTreeMap<String, ComponentId>>,
     change_tick: u32,
     events: Vec<Event>,
     /// How many of `events`, at the front, the last clear kept from the step before.
@@ -154,9 +158,9 @@ pub struct World {
     meshes: BTreeMap<String, crate::built::Kept>,
     meshes_written: u64,
     /// The entities that have a name, by it.
-    names: BTreeMap<String, Entity>,
+    names: Arc<BTreeMap<String, Entity>>,
     /// Each slot's name, when its entity has one: so a despawn knows without looking.
-    name_of: Vec<Option<String>>,
+    name_of: Arc<Vec<Option<String>>>,
     /// The random source of the simulation.
     rng: Rng,
     /// Who wrote what, while somebody asks: see [`World::track`]. Boxed, so a world
@@ -187,7 +191,7 @@ impl World {
             free: Vec::new(),
             stores: Vec::new(),
             arena: Arena::default(),
-            by_name: BTreeMap::new(),
+            by_name: Arc::default(),
             change_tick: 1,
             events: Vec::new(),
             kept: 0,
@@ -196,8 +200,8 @@ impl World {
             states: BTreeMap::new(),
             meshes: BTreeMap::new(),
             meshes_written: 0,
-            names: BTreeMap::new(),
-            name_of: Vec::new(),
+            names: Arc::default(),
+            name_of: Arc::default(),
             rng: Rng::new(0),
             tracker: None,
             lineage: Lineage(next_version()),
@@ -215,7 +219,7 @@ impl World {
             return Err(WorldError::DuplicateComponent(schema.name().to_owned()));
         }
         let id = ComponentId(self.stores.len() as u32);
-        self.by_name.insert(schema.name().to_owned(), id);
+        Arc::make_mut(&mut self.by_name).insert(schema.name().to_owned(), id);
         self.stores.push(Store::new(schema));
         if self.schema(id).name() == crate::PARENT {
             self.parents.component = Some(id);
@@ -242,7 +246,7 @@ impl World {
     /// Gives values of a component's whole-number field the names the game calls them
     /// by ([`Schema::name_values`]). It changes no value, no checksum and no snapshot.
     pub fn name_values(&mut self, component: ComponentId, field: &str, names: &[(String, i32)]) {
-        self.stores[component.0 as usize].schema.name_values(field, names);
+        Arc::make_mut(&mut self.stores[component.0 as usize].schema).name_values(field, names);
     }
 
     /// Adds a component with its default values. Does nothing if it is already there.
@@ -566,6 +570,15 @@ impl World {
         self.stores[component.0 as usize].shape
     }
 
+    /// The same for one entity's component: another whenever a field of it may be, and 0
+    /// where the entity has it not.
+    pub fn row_version(&self, entity: Entity, component: ComponentId) -> u64 {
+        if distrusted() {
+            return next_version();
+        }
+        self.row(entity, component).map_or(0, |row| self.stores[component.0 as usize].stamps[row])
+    }
+
     /// The same for the whole component: any field of it, or which entities have it.
     pub fn component_version(&self, component: ComponentId) -> u64 {
         if distrusted() {
@@ -867,12 +880,18 @@ impl World {
 
     /// Queues an event. Subsystems meet through events instead of calling each other.
     pub fn send(&mut self, id: EventId, entity: Option<Entity>, value: Option<Value>) {
-        self.events.push(Event { id, entity, value, other: None });
+        self.events.push(Event { id, entity, value, other: None, page: None });
+    }
+
+    /// Queues `page`: what a player's page said.
+    pub fn send_page(&mut self, word: crate::PageWord) {
+        let id = self.declare_event("page");
+        self.events.push(Event { id, entity: None, value: None, other: None, page: Some(Box::new(word)) });
     }
 
     /// Queues an event between two entities, such as a contact: `entity` and `other`.
     pub fn send_between(&mut self, id: EventId, entity: Entity, other: Entity) {
-        self.events.push(Event { id, entity: Some(entity), value: None, other: Some(other) });
+        self.events.push(Event { id, entity: Some(entity), value: None, other: Some(other), page: None });
     }
 
     /// The queued events, in the order they were sent: those kept from the step before

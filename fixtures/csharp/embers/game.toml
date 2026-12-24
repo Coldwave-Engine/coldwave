@@ -15,7 +15,7 @@ scene = "arena.toml"
 scripts = ["main.cs"]
 seed = 7
 shots = [{ name = "title", step = 30 }, { name = "chase", step = 1300 }, { name = "rise", step = 2100 }, { name = "won", step = 2653 }]
-replay = { steps = 2653, checksum = "bc468b29879d4352", engine = "0.0.1 r500" }
+replay = { steps = 2653, checksum = "bc468b29879d4352", engine = "0.5.3 r744" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = [

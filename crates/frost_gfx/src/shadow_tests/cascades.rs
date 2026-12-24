@@ -18,6 +18,7 @@ fn mesh() -> MeshDraw {
         outline: MeshDraw::NO_OUTLINE,
         uv: [0.0; 2],
         solid: false,
+        impostors: false,
     }
 }
 

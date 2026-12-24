@@ -7,8 +7,8 @@
 //! - `--public-key` prints what a game pins: the relay's public key, and the fingerprint.
 //! - `--token-key [--out FILE]` writes the key tokens are signed with, alone: what a
 //!   game's server holds to mint them, without the relay's own key.
-//! - `token --game ID@VERSION (--room CODE | --create) [--user TEXT] [--ttl SECONDS]
-//!   [--token-key FILE]` mints a connect token (`token.rs`), with the relay's key or that file.
+//! - `token --game ID@VERSION [--room CODE] [--user TEXT] [--own 1,7,300] [--ttl SECONDS]
+//!   [--token-key FILE]` signs a connect token (`token.rs`), with the relay's key or that file.
 //! - `--check HOST:PORT --game ID@VERSION` proves a relay that runs with these settings'
 //!   key: one line a check.
 
@@ -16,17 +16,18 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::client;
 use super::secure::{hex, RelayKey};
+use super::server::Relay;
 use super::settings::{Log, Settings};
 use super::token::Token;
-use super::{client, Relay};
 use crate::error::RemoteError;
 
 fn bad(problem: String) -> RemoteError {
     crate::net::refused("E0583", problem)
 }
 
-const USAGE: &str = "frost relay [--config FILE] [--print-config | --public-key | --new-key [--out FILE] | --token-key [--out FILE] | --check HOST:PORT --game ID@VERSION | token --game ID@VERSION (--room CODE | --create) [--user TEXT] [--ttl SECONDS] [--token-key FILE]]";
+const USAGE: &str = "frost relay [--config FILE] [--print-config | --public-key | --new-key [--out FILE] | --token-key [--out FILE] | --check HOST:PORT --game ID@VERSION | token --game ID@VERSION [--room CODE] [--user TEXT] [--own 1,7,300] [--ttl SECONDS] [--token-key FILE]]";
 
 /// The settings, from the environment and `--config FILE`.
 fn settings(config: Option<&Path>) -> Result<Settings, RemoteError> {
@@ -91,16 +92,30 @@ pub fn relay(args: &[String]) -> Result<(), RemoteError> {
             )
         }
         Some("token") => {
-            let game = value("--game").ok_or_else(|| bad(format!("a token names its game: {USAGE}")))?;
-            let room = match (value("--room"), rest.contains(&"--create")) {
-                (Some(code), false) if code.len() == 6 => Some(code.as_bytes().try_into().expect("6")),
-                (None, true) => None,
-                _ => return Err(bad(format!("a token joins one room (--room CODE, 6 characters) or may create one (--create): {USAGE}"))),
-            };
+            let game = value("--game")
+                .filter(|game| (1..=128).contains(&game.len()))
+                .ok_or_else(|| bad(format!("a token names its game, in 128 bytes at most: {USAGE}")))?;
+            let room = value("--room")
+                .map(|code| {
+                    let code = super::code(&code).ok_or_else(|| {
+                        bad(format!("--room is a room's code, 6 letters and digits, not `{code}`; without it the token lets into any."))
+                    })?;
+                    Ok::<_, RemoteError>(code.as_bytes().try_into().expect("6"))
+                })
+                .transpose()?;
             let user = value("--user").unwrap_or_default();
             if user.len() > 64 {
                 return Err(bad("--user is 64 bytes at most: the game's own id for the player.".to_owned()));
             }
+            let own = value("--own").unwrap_or_default();
+            let owned: Option<Vec<u16>> = own
+                .split(',')
+                .filter(|item| !item.is_empty())
+                .map(|item| item.trim().parse().ok().filter(|item| *item > 0))
+                .collect();
+            let owned = owned.filter(|owned| owned.len() <= 128).ok_or_else(|| {
+                bad("--own is at most 128 item numbers from 1 to 65535, between commas.".to_owned())
+            })?;
             let ttl: u64 = value("--ttl")
                 .map_or(Ok(30), |ttl| ttl.parse())
                 .map_err(|_| bad("--ttl is whole seconds.".to_owned()))?;
@@ -109,7 +124,7 @@ pub fn relay(args: &[String]) -> Result<(), RemoteError> {
                 None => settings(config)?.key.token_key(),
             };
             let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
-            println!("{}", Token { expires: now.saturating_add(ttl), room, game, user }.mint(&key));
+            println!("{}", Token { expires: now.saturating_add(ttl), room, game, user, owned }.mint(&key));
             Ok(())
         }
         Some("--check") => {
@@ -132,8 +147,9 @@ fn run(settings: Settings) -> Result<(), RemoteError> {
     let tokens = if settings.tokens { "required" } else { "open" };
     let mut relay = Relay::bind(settings)?;
     let address = relay.address().map(|at| at.to_string()).unwrap_or_default();
+    let web = relay.web_address().map(|at| format!("\"web\":\"{at}\",")).unwrap_or_default();
     relay.log(Log::Info, || {
-        format!("\"event\":\"listening\",\"address\":\"{address}\",\"key\":\"{fingerprint}\",\"tokens\":\"{tokens}\"")
+        format!("\"event\":\"listening\",\"address\":\"{address}\",{web}\"key\":\"{fingerprint}\",\"tokens\":\"{tokens}\"")
     });
     relay.run(&AtomicBool::new(false));
     Ok(())

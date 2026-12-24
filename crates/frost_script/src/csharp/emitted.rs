@@ -20,36 +20,28 @@ pub(super) fn kept(
     native: bool,
     emit: impl FnOnce() -> Result<Game, String>,
 ) -> Result<Game, String> {
+    let _span = frost_profile::span("compile.emit");
+    let looking = frost_profile::span("compile.emit.look");
     let cache = sdk::work().join("fusion-emit");
-    let folder = frost_platform::beside(&cache.join("asked"));
-    let asked = (|| {
-        fs::create_dir_all(folder.join("trees"))?;
-        fs::write(folder.join("engine.txt"), engine())?;
-        fs::write(folder.join("schema.txt"), schema)?;
-        fs::write(folder.join("native.txt"), if native { "machine code" } else { "page" })?;
-        for (at, (name, tree)) in trees.iter().enumerate() {
-            fs::write(folder.join("trees").join(format!("{at:05}.ir")), format!("{name}\n{tree}"))?;
-        }
-        std::io::Result::Ok(())
-    })();
-    let key = match asked.map(|()| kept::kept_or_key(&cache, &folder, &[], KEEP)) {
-        Ok(Ok(_)) => match fs::read(folder.join(KEEP[0])).ok().and_then(|bytes| read(&bytes)) {
-            Some(game) => {
-                let _ = fs::remove_dir_all(&folder);
-                return Ok(game);
-            }
-            None => None,
-        },
-        Ok(Err(key)) => Some(key),
-        Err(_) => None,
-    };
-    let made = emit();
-    if let (Ok(game), Some(key)) = (&made, key) {
-        if fs::write(folder.join(KEEP[0]), write(game)).is_ok() {
-            kept::store(&cache, &folder, &key, &folder.join(KEEP[0]), KEEP);
-        }
+    let native = if native { "machine code" } else { "page" };
+    let said = [("engine", engine()), ("schema", schema), ("native", native)];
+    let asked = said.iter().chain(trees).map(|(name, text)| (*name, text.as_bytes()));
+    let key = kept::key(asked, &cache, &[]);
+    let kept = kept::found(&cache, &key).and_then(|kept| fs::read(kept.join(KEEP[0])).ok());
+    if let Some(game) = kept.and_then(|bytes| read(&bytes)) {
+        return Ok(game);
     }
-    let _ = fs::remove_dir_all(&folder);
+    drop(looking);
+    let made = emit();
+    let _keeping = frost_profile::span("compile.emit.keep");
+    if let Ok(game) = &made {
+        let folder = frost_platform::beside(&cache.join("made"));
+        let file = folder.join(KEEP[0]);
+        if fs::create_dir_all(&folder).and_then(|()| fs::write(&file, write(game))).is_ok() {
+            kept::store(&cache, &folder, &key, &file, KEEP);
+        }
+        let _ = fs::remove_dir_all(&folder);
+    }
     made
 }
 

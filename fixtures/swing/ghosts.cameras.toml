@@ -1,0 +1,3 @@
+# The game's own camera, for `frost film` to draw ghosts.toml frame after frame.
+[camera.play]
+game = true

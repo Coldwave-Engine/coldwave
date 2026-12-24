@@ -243,6 +243,14 @@ impl Wgpu {
                             argument += 20;
                         }
                     }
+                    Command::Sky { pipeline, everywhere } => {
+                        if let Some((target, window)) = self.pipelines.get(pipeline) {
+                            pass.set_pipeline(window.as_ref().filter(|_| in_window).unwrap_or(target));
+                            self.anew |= self.drawn.insert((pipeline, Drew::Picture(0)));
+                            let first = u32::from(everywhere) * 3;
+                            pass.draw(first..first + 3, 0..1);
+                        }
+                    }
                     Command::Draw { vertices, first, count } => {
                         self.anew |=
                             with.is_some_and(|with| self.drawn.insert((with, Drew::Picture(picture))));

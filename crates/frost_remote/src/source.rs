@@ -185,6 +185,13 @@ impl Source {
         }
     }
 
+    /// Whether its files cannot change while the program runs: an exported game's, which a
+    /// page or a phone holds. One loaded again from it is made of the same bytes, but for a
+    /// file that had yet to arrive.
+    pub(crate) fn unchanging(&self) -> bool {
+        matches!(self, Source::Pack { .. } | Source::Reader { .. })
+    }
+
     /// Whether the host has handed over the file at `path`, good or not: false for one
     /// on its way (`later.rs`) that has not arrived. Every other source has what it has.
     pub(crate) fn arrived(&self, path: &Path) -> bool {
@@ -195,6 +202,18 @@ impl Source {
                     || host.is_some_and(|host| host(path).is_ok())
             }
             _ => true,
+        }
+    }
+
+    /// The header of the model's picture at `path`, of the game in `folder`, when it is one on
+    /// its way that has not arrived: a cooked texture's, of the size `later.toml` gives.
+    #[cfg(feature = "render")]
+    pub(crate) fn later_head(&self, folder: &Path, path: &Path) -> Option<Vec<u8>> {
+        match self.later().head(&inside(folder, path)?)? {
+            crate::later::Head::Picture(width, height) if !self.arrived(path) => {
+                Some(frost_assets::Texture::header((width, height)))
+            }
+            _ => None,
         }
     }
 
@@ -907,7 +926,8 @@ mod bytes {
             });
             Ok(frost_assets::image::encode(1, 1, &[255, 255, 255, alpha]))
         }
-        let mut session = Session::from_reader_keeping(Path::new("scene.toml"), read, |_, _| None).unwrap();
+        let mut session =
+            Session::from_reader_keeping(Path::new("scene.toml"), read, |_, _| None, None).unwrap();
         let before = session.checksum();
         let count = READS.with(std::cell::Cell::get);
         assert_eq!(
@@ -938,7 +958,8 @@ mod bytes {
             })
         }
         FILES.with_borrow_mut(|(scene, _)| *scene = "[hero]\nTransform = { x = 1.0, y = 2.0 }".into());
-        let mut session = Session::from_reader_keeping(Path::new("scene.toml"), read, |_, _| None).unwrap();
+        let mut session =
+            Session::from_reader_keeping(Path::new("scene.toml"), read, |_, _| None, None).unwrap();
         let before = session.checksum();
         let reads = FILES.with_borrow(|(_, reads)| *reads);
         session.reset().unwrap();

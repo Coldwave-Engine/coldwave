@@ -33,7 +33,7 @@ use super::{sdk, slashed};
 pub const WASM2C: &str = "1.0.42";
 
 /// The door, compiled beside the generated C.
-const DOOR: &str = include_str!("../fusion/door.c");
+pub(super) const DOOR: &str = include_str!("../fusion/door.c");
 /// wasm2c's header for the C it writes (WABT, Apache-2.0).
 const RUNTIME_H: &str = include_str!("../../wasm2c/wasm-rt.h");
 /// simde's header for WebAssembly's four-row instructions (MIT), which Fusion's widened
@@ -74,9 +74,17 @@ pub const FLAGS: [&str; 11] = [
 /// methods, 44,000 of them and a third of the library.
 const WHOLE: [&str; 2] = ["-Xclang", "-fno-split-cold-code"];
 
+/// The headers every unit of the C includes beside its own, by the path it names each by.
+pub(super) const HEADERS: [(&str, &str); 2] = [("wasm-rt.h", RUNTIME_H), ("simde/wasm/simd128.h", SIMD_H)];
+
 /// What wasm2c writes after every call: the memory's size, read again in case the call
 /// made the memory longer. See [`once`].
 const AGAIN: &str = "wasm_rt_local_memory_size = (instance->w2c_env_memory)->size;";
+
+/// Whether a module asks for more memory anywhere: see [`once`].
+fn grows(c: &str) -> bool {
+    c.contains("wasm_rt_grow_memory(")
+}
 
 /// The C of a module that never makes its memory longer, with the memory's size read once
 /// a function instead of after every call. The proof is in the text: wasm2c writes
@@ -84,8 +92,8 @@ const AGAIN: &str = "wasm_rt_local_memory_size = (instance->w2c_env_memory)->siz
 /// what it lent while a call runs, and no store can reach the size, which is on the door's
 /// stack, outside the memory every store is checked against. With the size one value for
 /// the whole function, the C compiler drops a check an earlier one already covers.
-fn once(c: &str) -> String {
-    if c.contains("wasm_rt_grow_memory(") {
+fn once(c: &str, grows: bool) -> String {
+    if grows {
         return c.to_owned();
     }
     c.split_inclusive('\n').filter(|line| line.trim() != AGAIN).collect()
@@ -172,6 +180,52 @@ fn widening(c: &str) -> String {
     }
 }
 
+/// wasm2c's C of `module` as it is compiled: every rewrite here and of `covered.rs`,
+/// `scaled.rs` and `constants.rs`. Each looks at one function at a time, or at the top of
+/// the file, so the functions are shared out and written again at once.
+fn rewritten(c: &str, module: &[u8], held: bool) -> String {
+    let grows = grows(c);
+    let (top, functions) = functions(c);
+    // Which accesses the module marks: believed when the C has the module's functions.
+    let marks = super::covered::accesses(module).filter(|marks| marks.len() == functions.len());
+    let functions: Vec<_> = functions
+        .into_iter()
+        .enumerate()
+        .map(|(at, function)| (function, marks.as_ref().map(|marks| &marks[at][..])))
+        .collect();
+    let top = super::constants::top(&widening(&saturating(&once(top, grows))));
+    // A share is several functions: some are a line, some a script's whole step.
+    let share = functions.len().div_ceil(64).max(1);
+    let shares = crate::at_once::at_once(functions.chunks(share).collect(), |share| {
+        let mut out = String::new();
+        for (function, marks) in share {
+            let c = once(function, grows);
+            let c = super::covered::function(&c, marks.unwrap_or_default(), held);
+            out += &super::constants::function(&super::scaled::c(&c, held));
+        }
+        out
+    });
+    top + &shares.concat()
+}
+
+/// wasm2c's C as its top and each function of the module's own, with what is between it and
+/// the next.
+fn functions(c: &str) -> (&str, Vec<&str>) {
+    // Where each function starts: after the blank line or the `}` before its first line.
+    let mut starts = Vec::new();
+    let mut from = 0;
+    while let Some(at) = c[from..].find(BEGUN).map(|at| from + at) {
+        starts.push(c[..at].rfind("\n}\n").map_or(0, |end| end + 3).max(from));
+        from = at + BEGUN.len();
+    }
+    let ends = starts.iter().skip(1).copied().chain([c.len()]);
+    let functions = starts.iter().zip(ends).map(|(start, end)| &c[*start..end]).collect();
+    (&c[..starts.first().copied().unwrap_or(c.len())], functions)
+}
+
+/// The first line of every function of the module's own in wasm2c's C.
+pub(super) const BEGUN: &str = "\n  FUNC_PROLOGUE;\n";
+
 /// What a game's module is compiled for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -200,6 +254,9 @@ pub struct Machine {
     target: Target,
     /// The oracle's C: every check kept, each mark held to what was reached (`covered.rs`).
     held: bool,
+    /// The compiler's own words for its version (`xcrun clang` is asked as `xcrun clang
+    /// --version`): what a kept library is kept by with the compiler's arguments.
+    version: Vec<u8>,
 }
 
 /// What was made.
@@ -232,7 +289,13 @@ impl Machine {
         let wasm2c = named
             .or(beside.map(|folder| folder.join(format!("wasm2c{exe}"))).filter(|file| file.is_file()))
             .unwrap_or_else(|| PathBuf::from(format!("wasm2c{exe}")));
-        match runs(Command::new(&wasm2c).arg("--version")) {
+        // Both tools are asked at once: each is a process.
+        let (writer, compiler) = std::thread::scope(|scope| {
+            let writer = scope.spawn(|| runs(Command::new(&wasm2c).arg("--version")));
+            let compiler = Self::compiler(&target);
+            (writer.join().unwrap_or_default(), compiler)
+        });
+        match writer {
             Some(version) if version == WASM2C => {}
             Some(version) => {
                 return Err(format!(
@@ -246,21 +309,33 @@ impl Machine {
                 ))
             }
         }
+        let (compiler, version) = compiler?;
+        // A test's `frost` makes the oracle's C when told: a released one reads nothing.
+        let held = cfg!(debug_assertions) && std::env::var_os("FROST_FUSION_HELD").is_some();
+        Ok(Self { wasm2c, compiler, target, held, version })
+    }
+
+    /// The target's C compiler with every argument that is the target's, and its own words
+    /// for its version.
+    fn compiler(target: &Target) -> Result<(Vec<String>, Vec<u8>), String> {
+        let exe = std::env::consts::EXE_SUFFIX;
         let mac = std::env::consts::OS == "macos";
-        let compiler: Vec<String> = match &target {
+        let mut version = None;
+        let compiler: Vec<String> = match target {
             Target::Desktop => {
                 // On a Mac with no command line tools `cc` is a stub that opens a window.
                 if mac && runs(Command::new("xcode-select").arg("-p")).is_none() {
                     return Err("there is no C compiler here: install Xcode's command line tools (`xcode-select --install`)".to_owned());
                 }
                 let cc = std::env::var("CC").unwrap_or_else(|_| "cc".to_owned());
-                let Some(version) = runs(Command::new(&cc).arg("--version")) else {
+                let Some(said) = runs(Command::new(&cc).arg("--version")) else {
                     return Err(format!("there is no C compiler here (`{cc}` did not run): install clang or gcc, or name one with CC"));
                 };
                 let mut compiler = vec![cc];
-                if version.contains("Apple clang") {
+                if said.contains("Apple clang") {
                     compiler.extend(WHOLE.map(str::to_owned));
                 }
+                version = Some(said);
                 if mac {
                     let arch = if std::env::consts::ARCH == "aarch64" { "arm64" } else { "x86_64" };
                     compiler.extend(
@@ -303,9 +378,9 @@ impl Machine {
                 vec![slashed(&clang), "-shared".to_owned(), "-Wl,-z,max-page-size=16384".to_owned()]
             }
         };
-        // A test's `frost` makes the oracle's C when told: a released one reads nothing.
-        let held = cfg!(debug_assertions) && std::env::var_os("FROST_FUSION_HELD").is_some();
-        Ok(Self { wasm2c, compiler, target, held })
+        let tool = if compiler[0] == "xcrun" { &compiler[..2] } else { &compiler[..1] };
+        let version = version.or_else(|| runs(Command::new(&tool[0]).args(&tool[1..]).arg("--version")));
+        Ok((compiler, version.unwrap_or_default().into_bytes()))
     }
 
     /// The same tools, making the oracle's C: for a test that holds the marks.
@@ -318,19 +393,17 @@ impl Machine {
     /// `game.c` and `game.h` of it (the module is named `game`, the names `door.c` calls),
     /// and beside them the door and the two headers. Everything a C compiler needs, and
     /// what a person reads to see what their C# became.
-    pub fn c_of(&self, module: &[u8], folder: &Path) -> Result<(), String> {
+    /// Gives what `game.c` holds.
+    pub fn c_of(&self, module: &[u8], folder: &Path) -> Result<String, String> {
         let wrote =
             |at: &Path, error: std::io::Error| format!("`{}` could not be written: {error}", slashed(at));
         fs::create_dir_all(folder.join("simde/wasm")).map_err(|error| wrote(folder, error))?;
-        for (name, text) in [
-            ("game.wasm", module),
-            ("door.c", DOOR.as_bytes()),
-            ("wasm-rt.h", RUNTIME_H.as_bytes()),
-            ("simde/wasm/simd128.h", SIMD_H.as_bytes()),
-        ] {
+        let headers = HEADERS.map(|(name, text)| (name, text.as_bytes()));
+        for (name, text) in [("game.wasm", module), ("door.c", DOOR.as_bytes())].into_iter().chain(headers) {
             let file = folder.join(name);
             fs::write(&file, text).map_err(|error| wrote(&file, error))?;
         }
+        let running = frost_profile::span("compile.c.wasm2c");
         let made = Command::new(&self.wasm2c)
             .args(["game.wasm", "-n", "game", "-o", "game.c"])
             .current_dir(folder)
@@ -339,12 +412,13 @@ impl Machine {
         if !made.status.success() {
             return Err(format!("wasm2c refused the game's module: {}", said(&made).trim()));
         }
+        drop(running);
+        let _span = frost_profile::span("compile.c.rewrite");
         let file = folder.join("game.c");
         let c = fs::read_to_string(&file).map_err(|error| wrote(&file, error))?;
-        let c = widening(&saturating(&once(&c)));
-        let c = super::covered::c(&c, module, self.held);
-        let c = super::constants::c(&super::scaled::c(&c, self.held));
-        fs::write(&file, c).map_err(|error| wrote(&file, error))
+        let c = rewritten(&c, module, self.held);
+        fs::write(&file, &c).map_err(|error| wrote(&file, error))?;
+        Ok(c)
     }
 
     /// Compiles `module` (Fusion's WebAssembly of the whole game) into the library the
@@ -355,6 +429,7 @@ impl Machine {
     pub fn build(&self, module: &[u8], owners: Option<&str>, into: &Path) -> Result<Built, String> {
         let wrote =
             |at: &Path, error: std::io::Error| format!("`{}` could not be written: {error}", slashed(at));
+        let _span = frost_profile::span("compile.c");
         let cache = sdk::work().join("fusion-native");
         let folders = cache.join("c");
         fs::create_dir_all(&folders).map_err(|error| wrote(&folders, error))?;
@@ -370,14 +445,17 @@ impl Machine {
         let _ = fs::remove_dir_all(&work);
         // A module compiled before (`units::Before`): its library is the one made then.
         // One another program takes away meanwhile is made again.
-        let version = self.version();
-        let before = super::units::Before::of(&cache, module, owners, &self.compiler, &version, self.held);
+        let looking = frost_profile::span("compile.c.look");
+        let before =
+            super::units::Before::of(&cache, module, owners, &self.compiler, &self.version, self.held);
         if let Some(place) = own.is_none().then(|| before.found(&folders)).flatten() {
             if let Ok(built) = self.placed(&place.join("made"), into, place) {
                 return Ok(built);
             }
         }
-        let built = self.compiled(module, owners, into, &cache, &work, &version);
+        drop(looking);
+        let built = self.compiled(module, owners, into, &cache, &work, &self.version);
+        let _keeping = frost_profile::span("compile.c.keep");
         if own.is_some() {
             return built.map(|built| Built { kept: work, ..built });
         }
@@ -416,7 +494,7 @@ impl Machine {
         let wrote =
             |at: &Path, error: std::io::Error| format!("`{}` could not be written: {error}", slashed(at));
         let work = work.to_owned();
-        self.c_of(module, &work)?;
+        let c = self.c_of(module, &work)?;
         fs::write(work.join("compiler.txt"), version).map_err(|error| wrote(&work, error))?;
         // A module that asks the engine: wasm2c then declares its two imports, which the
         // door defines only when told (`door.c`).
@@ -434,7 +512,7 @@ impl Machine {
                 .chain(cuts.then_some(&CUTS))
                 .map(|flag| flag.to_string()),
         );
-        let kept = super::units::made(&compiler, &work, cache, owners, &log);
+        let kept = super::units::made(&compiler, version, &c, &work, cache, owners, &log);
         let (kept, _, _) = kept.map_err(|error| format!("the C compiler did not start: {error}"))?;
         if !made.is_file() {
             return Err(format!(
@@ -444,14 +522,6 @@ impl Machine {
             ));
         }
         self.placed(&made, into, kept)
-    }
-
-    /// The compiler's own words for its version (`xcrun clang` is asked as `xcrun clang
-    /// --version`): what a kept library is kept by with the compiler's arguments.
-    fn version(&self) -> Vec<u8> {
-        let tool = if self.compiler[0] == "xcrun" { &self.compiler[..2] } else { &self.compiler[..1] };
-        let version = Command::new(&tool[0]).args(&tool[1..]).arg("--version").output();
-        version.map(|said| said.stdout).unwrap_or_default()
     }
 
     /// Puts the library `made` where the target's player opens it, under `into`, made
@@ -505,6 +575,7 @@ const FRAMEWORK: &str = "ColdwaveFusion";
 
 #[cfg(test)]
 mod tests {
+    use super::super::constants;
     use super::*;
 
     #[test]
@@ -522,9 +593,28 @@ mod tests {
     fn the_size_is_read_once_unless_the_module_makes_its_memory_longer() {
         let call = "  var_i0 = w2c_game_f2(instance, var_i0);\n";
         let c = format!("{call}  {AGAIN}\n  var_l5 = var_i0;\n");
-        assert_eq!(once(&c), format!("{call}  var_l5 = var_i0;\n"));
-        let grows = format!("{c}  var_i0 = wasm_rt_grow_memory(instance->w2c_env_memory, var_i0);\n");
-        assert_eq!(once(&grows), grows);
+        assert_eq!(once(&c, grows(&c)), format!("{call}  var_l5 = var_i0;\n"));
+        let more = format!("{c}  var_i0 = wasm_rt_grow_memory(instance->w2c_env_memory, var_i0);\n");
+        assert_eq!(once(&more, grows(&more)), more);
+    }
+
+    /// The C is cut where a function ends, whatever stands between two, and nothing is lost.
+    #[test]
+    fn the_c_is_its_top_and_each_function_of_the_module_s_own() {
+        let one = |at: usize| {
+            format!(
+                "u32 w2c_game_f{at}(w2c_game* instance) {{\n  FUNC_PROLOGUE;\n  if (var_i0) {{\n  }}\n}}\n"
+            )
+        };
+        let top = "static double wasm_floor(double x) {\n  return x;\n}\n";
+        let between = "\nstatic const u8 data[] = {\n  0x61,\n};\n\n";
+        let c = format!("{top}{between}{}{between}{}{}", one(0), one(1), one(2));
+        let (first, all) = functions(&c);
+        assert_eq!(first, top);
+        assert_eq!(all, [format!("{between}{}", one(0)), format!("{between}{}", one(1)), one(2)]);
+        assert_eq!(functions(top), (top, Vec::new()));
+        // Written again by shares, as it is whole.
+        assert_eq!(rewritten(&c, b"", false), constants::top(&widening(&c)));
     }
 
     /// Each saturating conversion as arm64 makes it is WebAssembly's (which Rust's `as`

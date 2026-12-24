@@ -95,7 +95,7 @@ impl Runner {
             let read = |at: usize| self.made.slots[step.read[at.min(step.read.len() - 1)]];
             // `taa` reads each surface's motion in the place of its distance pass's target,
             // and third what it kept, with a second group reading the other kept target
-            // (`run/steady.rs`); any other step its two, and the first again.
+            // (`run/steady.rs`); any other step its two, and its third or the first again.
             let kept = self
                 .made
                 .steady
@@ -103,8 +103,8 @@ impl Runner {
                 .filter(|kept| kept.at == at)
                 .map(|kept| (kept.motion, kept.history));
             let second = kept.map_or(read(1), |(motion, _)| motion);
-            let group =
-                device.effect([read(0), second, kept.map_or(read(0), |(_, [first, _])| first)], buffer);
+            let third = read(if step.read.len() > 2 { 2 } else { 0 });
+            let group = device.effect([read(0), second, kept.map_or(third, |(_, [first, _])| first)], buffer);
             if let (Some((_, [_, other])), Some(steady)) = (kept, self.made.steady.as_mut()) {
                 steady.second = Some(device.effect([read(0), second, other], buffer));
             }

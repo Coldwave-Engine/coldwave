@@ -2,6 +2,8 @@
 //! of numbers is rows of bytes in the world's arena (`arena.rs`), least byte first, a
 //! true-or-false one byte (0 or 1); a column of text is a list of its own.
 
+use std::sync::Arc;
+
 use crate::arena::Arena;
 use crate::data::{bits, bits32};
 use crate::rows::Rows;
@@ -10,11 +12,9 @@ use crate::schema::{FieldType, Value};
 #[derive(Clone, Debug)]
 pub(crate) enum Column {
     /// Numbers of one kind: where the first row is in the component's block.
-    Numbers {
-        kind: FieldType,
-        at: usize,
-    },
-    Str(Vec<String>),
+    Numbers { kind: FieldType, at: usize },
+    /// Text, one memory with every copy of the world until one of them writes it.
+    Str(Arc<Vec<String>>),
 }
 
 /// How many bytes a row of a kind of number is; none for text, which is not in the arena.
@@ -30,7 +30,7 @@ pub(crate) fn width(kind: FieldType) -> usize {
 impl Column {
     pub(crate) fn new(kind: FieldType) -> Self {
         match kind {
-            FieldType::Str => Column::Str(Vec::new()),
+            FieldType::Str => Column::Str(Arc::default()),
             kind => Column::Numbers { kind, at: 0 },
         }
     }

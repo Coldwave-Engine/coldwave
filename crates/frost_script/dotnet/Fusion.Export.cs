@@ -44,6 +44,8 @@ public static class FusionExport
         while ((line = Console.In.ReadLine()) != null)
         {
             string[] batch = line.Split('\t', StringSplitOptions.RemoveEmptyEntries);
+            var cpu = Environment.CpuUsage.TotalTime;
+            Array.Clear(took);
             // Libraries met in an earlier batch and not in this one are let go.
             var used = new System.Collections.Concurrent.ConcurrentDictionary<(string, string), bool>();
             System.Threading.Tasks.Parallel.ForEach(batch, job =>
@@ -62,17 +64,31 @@ public static class FusionExport
                         used[(named[at], text)] = true;
                         return parsed.GetOrAdd((named[at], text), key => CSharpSyntaxTree.ParseText(key.Item2, Options(defines), path: key.Item1));
                     }
+                    long began = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trees = Enumerable.Range(0, sources.Length).Select(Tree).ToArray();
+                    Took(0, ref began);
                     Walk(references, generator, Path.Combine(job, "schema.txt"), trees, named, Path.Combine(job, "trees.ir"), log);
                 }
                 catch (Exception e) { log.WriteLine(e.ToString()); }
                 File.WriteAllText(said, log.ToString());
             });
             foreach (var key in parsed.Keys.Where(key => !used.ContainsKey(key)).ToList()) parsed.TryRemove(key, out _);
-            Console.Out.WriteLine("done");
+            Took(6, (Environment.CpuUsage.TotalTime - cpu).Ticks);
+            Console.Out.WriteLine("done " + string.Join(" ", took.Select(ticks => ticks / 10)));
             Console.Out.Flush();
         }
         return 0;
+    }
+
+    // How long each part of the batch's walks took, added up over its scripts, in .NET's ticks
+    // (ten a microsecond), in the order `fusion.rs`'s `WALKED` names them.
+    static readonly long[] took = new long[7];
+    static void Took(int part, long ticks) => Interlocked.Add(ref took[part], ticks);
+    static void Took(int part, ref long began)
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        Took(part, System.Diagnostics.Stopwatch.GetElapsedTime(began, now).Ticks);
+        began = now;
     }
 
     static System.Collections.Generic.List<MetadataReference> References(string list) =>
@@ -118,6 +134,7 @@ public static class FusionExport
     /// output's folder gets `verdict.txt`. 1 when the compiler refused it, said to `log`.
     static int Walk(System.Collections.Generic.IEnumerable<MetadataReference> references, Type bindings, string schema, SyntaxTree[] trees, string[] sources, string output, TextWriter log)
     {
+        long began = System.Diagnostics.Stopwatch.GetTimestamp();
         var options = (CSharpParseOptions)trees[0].Options;
         // The libraries first and the script last, as `frost` compiles a script for .NET
         // (`compiled.rs`): the order the walk numbers classes in and keeps static fields in
@@ -134,6 +151,7 @@ public static class FusionExport
         var texts = new AdditionalText[] { new Schema(schema), new Libraries(sources) };
         GeneratorDriver driver = Driven.Latest(bindings, options).ReplaceAdditionalTexts(System.Collections.Immutable.ImmutableArray.Create(texts));
         Driven.Ran(driver.RunGeneratorsAndUpdateCompilation(compilation, out compilation, out _));
+        Took(1, ref began);
         // What the compiler says of the declarations. The bodies are not bound for it again:
         // a script is walked only as a host holds it, which is once its compile under .NET
         // (the same compiler, generator, references, symbols and libraries) had no error
@@ -145,11 +163,14 @@ public static class FusionExport
             foreach (Diagnostic d in wrong) log.WriteLine(d.ToString());
             return 1;
         }
+        Took(2, ref began);
         // Every method of the script and its libraries is tried, marked or not: the script is
         // Fusion's when all of them compile, and otherwise the first that did not says why.
         var walk = new Fusion(auto: true) { Script = trees[0] };
         foreach (SyntaxTree tree in compilation.SyntaxTrees) walk.Walk(compilation.GetSemanticModel(tree));
+        Took(3, ref began);
         walk.Finish();
+        Took(4, ref began);
         string At(Location where) => $"{Path.GetFileName(where.SourceTree?.FilePath)} line {where.GetLineSpan().StartLinePosition.Line + 1}";
         // The source files are written `source-N-NAME`: the reason names the game's own file.
         string Said(string at) => System.Text.RegularExpressions.Regex.Replace(at, @"^source-\d+-", "");
@@ -179,6 +200,7 @@ public static class FusionExport
         string writes = string.Concat(wants.Split('\n').Where(line => line.Contains("\twrites"))
             .Select(line => $"(writes {line.Replace("\twrites", "")})\n"));
         File.WriteAllText(output, walk.Code + walk.Steps + writes);
+        Took(5, ref began);
         return 0;
     }
 

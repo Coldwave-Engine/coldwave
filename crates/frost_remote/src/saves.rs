@@ -20,7 +20,9 @@
 #[cfg(feature = "protocol")]
 pub(crate) mod protocol;
 mod text;
-pub(crate) use text::quoted;
+#[cfg(feature = "page")]
+pub(crate) use text::read;
+pub(crate) use text::{data, inline, quoted, Unfit};
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,7 +33,7 @@ use frost_core::{Data, DataKey, Saves};
 use frost_platform::SavePlace;
 
 use crate::error::RemoteError;
-use crate::game::{Game, Source};
+use crate::game::{Carried, Game, Source};
 use crate::session::Session;
 
 pub(crate) use text::table;
@@ -137,7 +139,8 @@ impl Store {
         if inner.start.is_empty() {
             return String::new();
         }
-        let slots = inner.start.iter().map(|(slot, data)| (DataKey::Text(slot.clone()), data.clone()));
+        let slots =
+            inner.start.iter().map(|(slot, data)| (DataKey::Text(slot.as_str().into()), data.clone()));
         let mut line = String::from("saves = ");
         // Checked when the run started: every slot is a table TOML can write.
         let _ = text::inline(&Data::Table(slots.collect()), "saves", &mut line);
@@ -333,15 +336,18 @@ impl Session {
     /// bytes in the session. The reader receives the project path and other paths
     /// joined to its folder, in the same way the disk does; it must also serve resets
     /// and device recovery. Assets must be cooked already: this reader cannot list folders.
-    /// A changed file is read anew by [`Session::file_changed`].
+    /// A changed file is read anew by [`Session::file_changed`]. A game that fills its
+    /// screen is loaded in the shape of `screen`, where that is known ([`Session::filled`]).
     pub fn from_reader_keeping(
         path: &Path,
         read: fn(&Path) -> Result<Vec<u8>, String>,
         place: impl FnOnce(Option<&str>, bool) -> Option<SavePlace>,
+        screen: Option<frost_platform::Screen>,
     ) -> Result<Self, RemoteError> {
         let source = Source::host(read, path.parent().unwrap_or(Path::new("")));
         let (id, uses) = asked(path, &source);
-        Self::from_source(path, source, place(id.as_deref(), uses), &[], None)
+        let carried = Carried { screen, ..Carried::default() };
+        Self::from_source_with(path, source, place(id.as_deref(), uses), None, carried)
     }
 
     /// Whether an export writes the game's files as they are, from the project's
@@ -355,17 +361,20 @@ impl Session {
     /// each read from the pack. `path` names the project file, `game.toml`, in the folder
     /// the pack stands for; C# compiled ahead of time is read from that folder on disk.
     /// `host`, a web page's, reads the files the page fetches while the game plays, which
-    /// are beside the pack and not in it (`later.rs`).
+    /// are beside the pack and not in it (`later.rs`). `screen` as in
+    /// [`Session::from_reader_keeping`].
     pub fn from_pack_keeping(
         path: &Path,
         (pack, host): (crate::Pack, Option<frost_platform::GameReader>),
         place: impl FnOnce(Option<&str>, bool) -> Option<SavePlace>,
+        screen: Option<frost_platform::Screen>,
     ) -> Result<Self, RemoteError> {
         let folder = path.parent().unwrap_or(Path::new("")).to_owned();
         let source =
             Source::Pack { folder, pack: std::sync::Arc::new(pack), host, later: Default::default() };
         let (id, uses) = asked(path, &source);
-        Self::from_source(path, source, place(id.as_deref(), uses), &[], None)
+        let carried = Carried { screen, ..Carried::default() };
+        Self::from_source_with(path, source, place(id.as_deref(), uses), None, carried)
     }
 
     /// Where the saves are kept, in words: a folder, or the browser's storage. `None`
@@ -385,8 +394,14 @@ impl Session {
     /// text: a picture read so was noted as a text, which every command then read whole
     /// to tell whether it changed (`game.info` asks this).
     pub fn uses_saves(&self) -> bool {
-        let named =
-            |file: &std::path::PathBuf| self.source.read(file).is_ok_and(|text| text.contains("save."));
+        self.scripts_name(&["save."])
+    }
+
+    /// Whether the text of a script or a library of the game has one of `words`.
+    pub(crate) fn scripts_name(&self, words: &[&str]) -> bool {
+        let named = |file: &std::path::PathBuf| {
+            self.source.read(file).is_ok_and(|text| words.iter().any(|word| text.contains(word)))
+        };
         let (scripts, game) = (self.game.scripts_at, &self.game);
         let code = scripts..scripts + game.script_names.len() + game.libraries.len();
         game.files.get(code).unwrap_or_default().iter().any(named)
@@ -456,8 +471,19 @@ impl Session {
         Ok(())
     }
 
-    pub(crate) fn restart(&mut self, game: Game) {
+    /// Has `game`, loaded again from the files, take the place of the one that stands: with
+    /// what that one has on the graphics device, where the files are the same.
+    #[cfg_attr(not(feature = "render"), allow(unused_mut))]
+    pub(crate) fn replace(&mut self, mut game: Game) {
+        #[cfg(feature = "render")]
+        if self.source.unchanging() {
+            game.painter.take_over(&mut self.game.painter);
+        }
         self.game = game;
+    }
+
+    pub(crate) fn restart(&mut self, game: Game) {
+        self.replace(game);
         self.loaded_again();
         self.hear();
     }
@@ -530,7 +556,7 @@ mod tests {
     use super::*;
 
     fn held(best: f64) -> Data {
-        Data::Table(vec![(DataKey::Text("best".into()), Data::Number(best))])
+        Data::table(vec![(DataKey::Text("best".into()), Data::Number(best))])
     }
 
     #[test]

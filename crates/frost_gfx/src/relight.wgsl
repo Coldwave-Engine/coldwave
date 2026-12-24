@@ -49,7 +49,7 @@ const S_GLOW_TRIS: u32 = 6u;
 const S_LEVELS: u32 = 7u;
 const S_CLOSED: u32 = 8u;
 const S_LEVEL_AT: u32 = 9u;
-const S_MOMENTS: u32 = 14u;
+const S_FACES: u32 = 14u;
 // The frame's head (`relight::frame`).
 const F_AMBIENT: u32 = 0u;
 const F_SUN: u32 = 3u;
@@ -69,7 +69,7 @@ const F_GLOWS_AT: u32 = 51u;
 const F_INSTANCES_AT: u32 = 52u;
 const F_HEADS: u32 = 56u;
 const HEAD: u32 = 12u;
-const LIGHT: u32 = 13u;
+const LIGHT: u32 = 14u;
 const INSTANCE: u32 = 33u;
 
 // A still triangle's record: its normal, its surface, its leaf in the light tree (NONE
@@ -278,7 +278,7 @@ fn clear(at: vec3<f32>, dir: vec3<f32>, most: f32) -> bool {
 }
 
 // The light of the sun and the lights that reaches a surface at `at` facing `n`, each only
-// where nothing stands between.
+// where nothing stands between, but for what is as near a lamp as its bulb.
 fn direct(at: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     let source = at + n * LIFT;
     var sum = vec3<f32>(0.0);
@@ -308,7 +308,7 @@ fn direct(at: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             let t = clamp((x - ff(l + 12u)) / (ff(l + 11u) - ff(l + 12u)), 0.0, 1.0);
             strength *= t * t * (3.0 - 2.0 * t);
         }
-        if strength <= 0.0 || !clear(source, from_lamp, distance - LIFT * 2.0) {
+        if strength <= 0.0 || !clear(source, from_lamp, distance - ff(l + 13u)) {
             continue;
         }
         sum += fv(l + 4u) * strength;
@@ -405,19 +405,23 @@ fn wrapped(t: vec2<i32>) -> u32 {
     return u32(x + 8 * y);
 }
 
-// The mean distance and mean square probe `p`'s map gives along `dir`.
-fn along(p: u32, dir: vec3<f32>) -> vec2<f32> {
-    let u = fold(dir) * 8.0 - 0.5;
+// How far past the faces round its way probe `p`'s map holds the point `to` from it lies (x),
+// and the share of the rays there that go on past them (y).
+fn past(p: u32, to: vec3<f32>) -> vec2<f32> {
+    let u = fold(to) * 8.0 - 0.5;
     let base = floor(u);
     let f = u - base;
-    var out = vec2<f32>(0.0);
+    var sum = vec3<f32>(0.0);
     for (var k = 0u; k < 4u; k++) {
         let o = vec2<u32>(k & 1u, k >> 1u);
         let near = select(1.0 - f, f, o == vec2<u32>(1u));
-        let at = scene[S_MOMENTS] + 2u * (64u * p + wrapped(vec2<i32>(base) + vec2<i32>(o)));
-        out += vec2<f32>(sf(at), sf(at + 1u)) * (near.x * near.y);
+        let at = scene[S_FACES] + 4u * (64u * p + wrapped(vec2<i32>(base) + vec2<i32>(o)));
+        let over = dot(sv(at), to) - 1.0;
+        if over > 0.0 {
+            sum += vec3<f32>(over, sf(at + 3u), 1.0) * (near.x * near.y);
+        }
     }
-    return out;
+    return vec2<f32>(sum.x, sum.y / max(sum.z, 1e-6));
 }
 
 // How much probe `p` at `probe` counts for a surface at `world` facing `n`, read at `read`.
@@ -428,16 +432,11 @@ fn weight(p: u32, probe: vec3<f32>, world: vec3<f32>, n: vec3<f32>, read: vec3<f
     let back = max((facing + 1.0) * 0.5, 1e-4);
     var w = back * back + 0.2;
     let to = read - probe;
-    let far = length(to);
-    if far > 1e-6 {
-        let m = along(p, to / far);
-        if far > m.x {
-            // At least a ten-thousandth of the mean squared (`visibility::VARIANCE`).
-            let variance = max(abs(m.x * m.x - m.y), 1e-4 * m.x * m.x);
-            let past = far - m.x;
-            let chance = variance / (variance + past * past);
-            w *= chance * chance * chance;
-        }
+    if dot(to, to) > 1e-12 {
+        let over = past(p, to);
+        // A hundredth of the way to a face is on it (`visibility::ON_FACE`).
+        let on = 1e-4 / (1e-4 + over.x * over.x);
+        w *= over.y + (1.0 - over.y) * on;
     }
     w = max(w, 1e-6);
     if w < 0.2 {
@@ -456,7 +455,7 @@ fn mixed(g: u32, world: vec3<f32>, n: vec3<f32>) -> Mix {
     let p = clamp((read - fv(h)) / spacing, vec3<f32>(0.0), vec3<f32>(c - 1u));
     let base = min(vec3<u32>(floor(p)), max(c, vec3<u32>(2u)) - 2u);
     let f = p - vec3<f32>(base);
-    let seen = scene[S_MOMENTS] != 0u;
+    let seen = scene[S_FACES] != 0u;
     var m = Mix(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0));
     var total = 0.0;
     for (var k = 0u; k < 8u; k++) {

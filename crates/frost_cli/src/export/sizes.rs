@@ -7,16 +7,23 @@ use std::path::Path;
 
 use flate2::write::GzEncoder;
 use flate2::Compression;
+use frost_platform::Sizes;
 
-use super::{build_of, Download, BUILDS, THREADED};
+use super::still::NAME as STILL;
+use super::{build_of, written, Download, BUILDS, THREADED};
 use crate::run::RunError;
 
 /// What each kind of browser downloads from an exported folder, the two plain builds and
 /// then the two threaded ones when the folder has them: the page (with `page`),
 /// one build of the player, for a game in C# .NET's runtime and the scripts beside it
-/// (`dotnet/_framework/`), and everything under `game/`, the files of `later` (named from
-/// `game/`) apart: the page fetches those while the game plays.
-pub(crate) fn measure(out: &Path, page: bool, later: &[String]) -> Result<Vec<Download>, RunError> {
+/// (`dotnet/_framework/`), and the game's files the page fetches, named from `game/`: `first`,
+/// and `later`, apart, while the game plays. Whatever else lies in the folder, as an export
+/// made there before left it, is no part of it. With no `first`, everything under `game/`.
+pub(crate) fn measure(
+    out: &Path,
+    page: bool,
+    (first, later): (&[String], &[String]),
+) -> Result<Vec<Download>, RunError> {
     let unread = |path: &Path| {
         let path = path.to_owned();
         move |error: std::io::Error| {
@@ -40,7 +47,10 @@ pub(crate) fn measure(out: &Path, page: bool, later: &[String]) -> Result<Vec<Do
             match entry.path().is_dir() {
                 true => folders.push(path),
                 false if noted => {}
-                false => game.push(path),
+                false if first.is_empty() || first.iter().chain(later).any(|name| path[5..] == **name) => {
+                    game.push(path)
+                }
+                false => {}
             }
         }
     }
@@ -54,6 +64,7 @@ pub(crate) fn measure(out: &Path, page: bool, later: &[String]) -> Result<Vec<Do
         .collect();
     dotnet.sort();
 
+    let page = if page { page_files(out)? } else { Vec::new() };
     let mut downloads = Vec::new();
     let threaded = THREADED.iter().filter(|build| out.join(build.folder).is_dir());
     for build in BUILDS.iter().chain(threaded) {
@@ -67,24 +78,67 @@ pub(crate) fn measure(out: &Path, page: bool, later: &[String]) -> Result<Vec<Do
             .collect();
         player.sort();
         let (mut files, mut fetched) = (Vec::new(), Vec::new());
-        let page = page.then(|| "index.html".to_owned());
-        for path in page.into_iter().chain(player).chain(dotnet.iter().cloned()).chain(game.iter().cloned()) {
+        files.extend(page.iter().cloned());
+        for path in player.into_iter().chain(dotnet.iter().cloned()).chain(game.iter().cloned()) {
             let bytes = fs::read(out.join(&path)).map_err(unread(&out.join(&path)))?;
             let waits =
                 path.strip_prefix("game/").is_some_and(|name| later.iter().any(|later| later == name));
             let into = if waits { &mut fetched } else { &mut files };
-            into.push((path, bytes.len() as u64, gzip(&bytes)));
+            // A pack is gzipped already, and no smaller twice.
+            let raw = bytes.len() as u64;
+            into.push((path, raw, gzip(&bytes).min(raw)));
         }
         downloads.push(Download { build: build.folder, files, later: fetched });
     }
     Ok(downloads)
 }
 
-/// The size of `bytes` compressed with gzip at its best level, as a web host would.
-pub(crate) fn gzip(bytes: &[u8]) -> u64 {
+/// The page and the still it shows while the rest comes, as [`Download::files`] has them.
+pub(super) fn page_files(out: &Path) -> Result<Vec<(String, u64, u64)>, RunError> {
+    let mut files = Vec::new();
+    for name in ["index.html", STILL] {
+        let file = out.join(name);
+        if name == STILL && !file.is_file() {
+            continue;
+        }
+        let bytes = fs::read(&file).map_err(written(&file))?;
+        files.push((name.to_owned(), bytes.len() as u64, gzip(&bytes).min(bytes.len() as u64)));
+    }
+    Ok(files)
+}
+
+/// Where a game in C# has .NET's runtime and its scripts, which the page's loader does not
+/// count: .NET fetches them itself.
+const DOTNET: &str = "dotnet/";
+
+/// What each build's loader counts of `downloads`, with the player's file gzipped beside it but
+/// for `dev`.
+pub(super) fn of_builds(downloads: &[Download], dev: bool) -> Vec<Sizes> {
+    let of = |download: &Download| {
+        let mut sizes = Sizes::default();
+        for (path, raw, gzip) in download.files.iter().filter(|(path, ..)| !path.starts_with(DOTNET)) {
+            if path.ends_with(".wasm") && !path.starts_with("game/") {
+                sizes.program += raw;
+                sizes.gzipped += if dev { 0 } else { *gzip };
+            } else {
+                sizes.rest += raw;
+            }
+        }
+        sizes
+    };
+    downloads.iter().map(of).collect()
+}
+
+/// `bytes` compressed with gzip at its best level.
+pub(super) fn gzipped(bytes: &[u8]) -> Vec<u8> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
     let done = encoder.write_all(bytes).and_then(|()| encoder.finish());
-    done.expect("compressing into memory cannot fail").len() as u64
+    done.expect("compressing into memory cannot fail")
+}
+
+/// The size of `bytes` compressed with gzip at its best level, as a web host would.
+pub(crate) fn gzip(bytes: &[u8]) -> u64 {
+    gzipped(bytes).len() as u64
 }
 
 /// Whether the export says everything it did (`--verbose`): which player it took and

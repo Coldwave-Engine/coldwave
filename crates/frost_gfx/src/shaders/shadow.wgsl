@@ -11,8 +11,7 @@ fn sunlit(at: vec3<f32>, world: vec3<f32>, normal: vec3<f32>) -> f32 {
         return one;
     }
     // The nearest cascade that holds the point, and the next one, which its edge fades into
-    // (none past the last). Both are read in every case, where the flow is the same for
-    // every pixel.
+    // (none past the last) and which is read only there.
     var count = 0u;
     var k = 4u;
     for (var i = 3; i >= 0; i--) {
@@ -26,14 +25,15 @@ fn sunlit(at: vec3<f32>, world: vec3<f32>, normal: vec3<f32>) -> f32 {
     let a = cascade_at(first, world, normal);
     let b = cascade_at(next, world, normal);
     let near = cascade_lit(first, a);
+    // How far out to its edge the point is, 0 at the middle to 1 at the edge: over the
+    // last tenth it fades into the next cascade, which is read only there.
+    let out = max(abs(a.x * 2.0 - 1.0), abs(a.y * 2.0 - 1.0));
+    let fade = smoothstep(0.9, 1.0, out);
     // Past the last, the sun is whole; beside a next that does not hold the point, this one
     // goes on.
     let beyond = select(near, 1.0, next == first);
-    let far = select(beyond, cascade_lit(next, b), next != first && held(b));
-    // How far out to its edge the point is, 0 at the middle to 1 at the edge: over the
-    // last tenth it fades into the next cascade.
-    let out = max(abs(a.x * 2.0 - 1.0), abs(a.y * 2.0 - 1.0));
-    let fade = smoothstep(0.9, 1.0, out);
+    var far = beyond;
+    if fade > 0.0 && next != first && held(b) { far = cascade_lit(next, b); }
     return select(mix(near, far, fade), 1.0, k == 4u);
 }
 
@@ -70,7 +70,9 @@ fn held(at: vec3<f32>) -> bool {
 // each way, g how far the point is past a texel's middle. Worked out here, with each texel
 // read at its very middle, so that no device's rounding of where a look falls between two
 // texels decides a pixel (a near cascade's texel spans many). The point is kept a texel and
-// a half inside the cascade's square, so every texel read is the cascade's own.
+// a half inside the cascade's square, so every texel read is the cascade's own. The map has
+// one level, and a look that names it may follow a branch that differs between pixels, as
+// a plain comparison may not.
 fn cascade_lit(k: u32, at: vec3<f32>) -> f32 {
     let f = view.cascades[k];
     let side = 1.0 / f.numbers.y;
@@ -86,7 +88,7 @@ fn cascade_lit(k: u32, at: vec3<f32>) -> f32 {
             let texel = (first + vec2<f32>(f32(column), f32(row)) + 0.5) * f.numbers.y;
             let wx = select(select(g.x, 1.0, column == 1), 1.0 - g.x, column == 0);
             let wy = select(select(g.y, 1.0, row == 1), 1.0 - g.y, row == 0);
-            seen += wx * wy * textureSampleCompare(shadow_map, shadow_sampler, texel, near);
+            seen += wx * wy * textureSampleCompareLevel(shadow_map, shadow_sampler, texel, near);
         }
     }
     return seen * 0.25;

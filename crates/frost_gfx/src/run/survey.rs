@@ -1,7 +1,7 @@
 //! What a frame asks of every draw, asked once: the list is long in a big scene and each
 //! draw a hundred and fifty bytes, so each pass over it that answers one question costs as
 //! much as this one, which answers them all in ranges (`split.rs`).
-use super::draws::{key, prepass_opaque, Key};
+use super::draws::{is_opaque, key, Key};
 use crate::{split, MeshDraw};
 
 /// Fewer draws than this a part are not worth a thread.
@@ -11,32 +11,40 @@ pub(super) const LEAST: usize = 16_384;
 pub(super) struct Survey {
     /// Each draw's run membership, for the faces rule it was asked with.
     pub(super) keys: Vec<Key>,
-    /// Whether each may seed the depth prepass, by its own look.
+    /// Whether nothing shows through each, by its own look ([`is_opaque`]).
     pub(super) opaque: Vec<bool>,
     pub(super) any: Any,
 }
 
-/// Whether any draw is posed, seen through a door, blended, outlined, a painted ground's or its grass's,
-/// or a tile the camera's pass leaves out.
+/// Whether any draw is posed, fades (through a door, by its opacity, or see-through and writing
+/// depth: what a lit pipeline's door twin draws), is a scatter's far places, blended, outlined, a
+/// painted ground's or its grass's, fur, or a tile the camera's pass leaves out.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Any {
     pub(super) skin: bool,
     pub(super) door: bool,
+    pub(super) impostors: bool,
     pub(super) over: bool,
     pub(super) outline: bool,
     pub(super) painted: bool,
     pub(super) grass: bool,
+    pub(super) fur: bool,
     pub(super) hidden: bool,
 }
 
 impl Any {
-    fn add(&mut self, draw: &MeshDraw) {
+    /// A `speck`'s dither is no door: how much it is lit, or that it is a ribbon's or a decal's.
+    fn add(&mut self, draw: &MeshDraw, speck: bool) {
         self.skin |= draw.skin != 0;
-        self.door |= draw.dither != 0.0;
-        self.over |= draw.over();
+        self.door |= !speck && !draw.impostors && (draw.dither != 0.0 || !(is_opaque(draw) || draw.over()));
+        self.impostors |= draw.impostors;
+        // Fur is blended by twins of its own.
+        let fur = crate::stage::fur(draw.material);
+        self.over |= !fur && draw.over();
         self.outline |= draw.outlined();
         self.painted |= draw.material == crate::stage::PAINTED;
         self.grass |= draw.material == crate::stage::GRASS;
+        self.fur |= fur;
         self.hidden |= draw.tile.is_some_and(|tile| !tile.seen);
     }
 
@@ -44,17 +52,20 @@ impl Any {
         Self {
             skin: self.skin | other.skin,
             door: self.door | other.door,
+            impostors: self.impostors | other.impostors,
             over: self.over | other.over,
             outline: self.outline | other.outline,
             painted: self.painted | other.painted,
             grass: self.grass | other.grass,
+            fur: self.fur | other.fur,
             hidden: self.hidden | other.hidden,
         }
     }
 }
 
 impl Survey {
-    pub(super) fn keep(&mut self, draws: &[MeshDraw], cull: bool) {
+    /// Of `draws`, the last `specks` a 3D game's specks (`Batch::specks`).
+    pub(super) fn keep(&mut self, draws: &[MeshDraw], specks: usize, cull: bool) {
         let count = draws.len();
         let Some(first) = draws.first() else {
             self.keys.clear();
@@ -66,11 +77,13 @@ impl Survey {
         self.opaque.resize(count, false);
         let size = split::size(count, split::parts(count, LEAST));
         let mut found = vec![Any::default(); count.div_ceil(size)];
-        let work = draws.chunks(size).zip(self.keys.chunks_mut(size)).zip(self.opaque.chunks_mut(size));
-        split::each(work.zip(&mut found), |(((draws, keys), opaque), found)| {
-            for ((draw, to), opaque) in draws.iter().zip(keys).zip(opaque) {
-                (*to, *opaque) = (key(draw, cull), prepass_opaque(draw));
-                found.add(draw);
+        let solid = count.saturating_sub(specks);
+        let work =
+            draws.chunks(size).enumerate().zip(self.keys.chunks_mut(size)).zip(self.opaque.chunks_mut(size));
+        split::each(work.zip(&mut found), |((((part, draws), keys), opaque), found)| {
+            for (at, ((draw, to), opaque)) in draws.iter().zip(keys).zip(opaque).enumerate() {
+                (*to, *opaque) = (key(draw, cull), is_opaque(draw));
+                found.add(draw, part * size + at >= solid);
             }
         });
         self.any = found.into_iter().fold(Any::default(), Any::with);
@@ -97,11 +110,12 @@ mod tests {
             outline: MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         };
         // Enough for several parts, with each odd one in the last.
         let mut draws = vec![plain; LEAST * 4 + 7];
         let mut survey = Survey::default();
-        survey.keep(&draws, true);
+        survey.keep(&draws, 0, true);
         assert_eq!(survey.any, Any::default());
         let end = draws.len();
         draws[end - 1].skin = 3;
@@ -109,22 +123,40 @@ mod tests {
         draws[end - 3].look[2] = MeshDraw::BLEND;
         draws[end - 4].rows[0][0] = -1.0;
         draws[end - 5].outline = [2.0, 0.0, 0.0, 0.0];
-        survey.keep(&draws, true);
+        draws[end - 6].impostors = true;
+        survey.keep(&draws, 0, true);
         assert_eq!(
             survey.any,
             Any {
                 skin: true,
                 door: true,
+                impostors: true,
                 over: true,
                 outline: true,
                 painted: false,
                 grass: false,
+                fur: false,
                 hidden: false
             }
         );
+        survey.keep(&draws, 2, true);
+        assert!(!survey.any.door && survey.any.skin, "the one at the door is a speck");
         assert!(draws.iter().zip(&survey.keys).all(|(draw, kept)| key(draw, true) == *kept));
-        assert!(draws.iter().zip(&survey.opaque).all(|(draw, kept)| prepass_opaque(draw) == *kept));
-        survey.keep(&[], true);
+        assert!(draws.iter().zip(&survey.opaque).all(|(draw, kept)| is_opaque(draw) == *kept));
+        // A thing that fades by its opacity, or is see-through and writes depth, needs the door's
+        // twin, which blends; one that writes none has its own.
+        let mut door = |change: fn(&mut MeshDraw)| {
+            let mut draw = plain;
+            change(&mut draw);
+            survey.keep(&[draw], 0, true);
+            survey.any.door
+        };
+        assert!(door(|draw| draw.look[3] = 0.5));
+        assert!(door(|draw| draw.look[2] = MeshDraw::BLEND + MeshDraw::WRITES_DEPTH));
+        assert!(!door(|draw| draw.look[2..].copy_from_slice(&[MeshDraw::BLEND, 0.5])));
+        // A scatter's far places have twins of their own, and no door's.
+        assert!(!door(|draw| draw.impostors = true));
+        survey.keep(&[], 0, true);
         assert!(survey.keys.is_empty() && survey.any == Any::default());
     }
 }

@@ -1,0 +1,12 @@
+# The game's own camera again, which stands still, as a camera of the film: `frost film` moves
+# each moment of a picture aside by a part of a pixel for a camera it places itself, and that
+# is what makes a still edge smooth. Steps 0 to 1440 are the loop's 24 seconds.
+[camera.eye]
+keys = [{ step = 0, at = [0, 1.6, 0], look = [0, 1.6, -100], fov = 39.597752 }]
+
+[[cut]]
+camera = "eye"
+steps = [0, 1440]
+
+[sound]
+game = 0

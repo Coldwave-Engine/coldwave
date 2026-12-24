@@ -567,7 +567,7 @@ fn an_editor_joins_a_game_another_program_runs_on_standard_streams() {
 fn netcoredbg() -> bool {
     std::env::var_os("FROST_NETCOREDBG").is_some()
         || std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-            .any(|folder| folder.join("netcoredbg").is_file())
+            .any(|folder| folder.join(format!("netcoredbg{}", std::env::consts::EXE_SUFFIX)).is_file())
 }
 
 #[cfg(feature = "dotnet")]

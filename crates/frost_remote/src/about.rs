@@ -227,7 +227,7 @@ mod tests {
         let about = session.about();
         let names: Vec<String> = session.components().map(|schema| schema.name().to_owned()).collect();
         #[cfg(all(feature = "render", feature = "anim", feature = "physics", feature = "ui"))]
-        assert_eq!(names.len(), 56, "{names:?}");
+        assert_eq!(names.len(), 57, "{names:?}");
         for name in &names {
             assert!(about.of(name, None).is_some_and(|said| !said.contains('|')), "{name} says nothing");
         }

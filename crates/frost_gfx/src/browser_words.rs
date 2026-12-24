@@ -82,6 +82,10 @@ pub(super) fn encode(
             }
             Command::Instances(buffer, bytes) => [4, buffer, bytes as u32, (bytes >> 32) as u32],
             Command::Draw { vertices, first, count } => [5, vertices, first, count],
+            Command::Sky { pipeline, everywhere } => {
+                out.extend_from_slice(&[1, pipeline, 0, 0]);
+                [23, u32::from(everywhere) * 3, 0, 0]
+            }
             Command::Viewport { at, side } => [14, at[0] | at[1] << 16, side, 0],
             Command::Scissor([x, y, width, height]) => [16, x | y << 16, width | height << 16, 0],
             #[cfg(feature = "masks")]
@@ -110,11 +114,7 @@ pub(super) fn encode(
                     out.extend_from_slice(&[12, level.corners, from as u32, level.tile as u32]);
                     out.extend_from_slice(&[13, level.indices, level.count, 0]);
                 }
-                #[cfg(not(feature = "mirror"))]
-                out.extend_from_slice(&[11, mesh.paint, 0, 0]);
-                // Its top bit says a flat mirror's part (`images::Part`): not the group's.
-                #[cfg(feature = "mirror")]
-                out.extend_from_slice(&[11, mesh.paint & !(1 << 31), 0, 0]);
+                out.extend_from_slice(&[11, mesh.painted_with(), 0, 0]);
                 if outline {
                     out.extend_from_slice(&[15, hull, 0, 0]);
                 }

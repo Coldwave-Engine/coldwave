@@ -9,6 +9,8 @@
 //! snapshot restores it and a recording plays it back.
 #![doc = include_str!("../reference.md")]
 
+mod boxes;
+mod drawn;
 mod error;
 mod focus;
 mod layout;
@@ -16,15 +18,18 @@ mod layout;
 pub mod screens;
 mod scroll;
 mod seen;
+mod wide;
 mod widgets;
 
 use frost_core::{
     ActionId, ComponentId, Entity, InputFrame, PlayerId, Range, Schema, Value, World, WorldError,
 };
 
+use boxes::{left_since, Boxes};
 pub use error::UiError;
 pub use focus::{kept_things, FocusRead};
-use layout::{Placed, Scratch};
+use layout::{Frame, Placed};
+pub use wide::Beyond;
 
 /// The interface as a game's author reads it, in Markdown: the components, the project
 /// file's `[ui]` table, focus and events. This crate's documentation includes it and
@@ -60,9 +65,10 @@ pub struct Controls {
     pub back: Option<ActionId>,
     /// A button: the pointer's, which uses the node the pointer is on.
     pub press: Option<ActionId>,
-    /// The two axes that say where the pointer is, each -1 to 1 across the frame, x from
-    /// the left and y from the bottom.
-    pub pointer: Option<(ActionId, ActionId)>,
+    /// The player the project gives the pointer to, and the two axes that say where it is,
+    /// each -1 to 1 across the frame, x from the left and y from the bottom. Another
+    /// player's place is read from the same two.
+    pub pointer: Option<(PlayerId, ActionId, ActionId)>,
 }
 
 /// The colours a button, a slider or a choice takes as it is used, each `0xRRGGBB`. One
@@ -80,10 +86,6 @@ pub struct Theme {
     /// A node that is locked and does not have the focus.
     pub locked: Option<i32>,
 }
-
-/// When boxes were worked out: the world's lineage, a mark, its names' version, the frame
-/// and its safe part.
-type PlacedAt = (u64, u64, u64, (f32, f32), [f32; 4]);
 
 /// The components this crate declares.
 pub(crate) struct Ids {
@@ -147,24 +149,20 @@ pub struct Ui {
     controls: Controls,
     theme: Theme,
     start: String,
-    // Kept between steps so that a step asks for no memory once they have grown.
-    placed: Vec<Placed>,
-    scratch: Scratch,
+    /// Every node's box in the frame.
+    boxes: Boxes,
+    /// Every node's box on a screen that shows more than the frame, when it is one.
+    wide: Option<Box<wide::Wide>>,
     work: widgets::Work,
-    /// When `placed` was last worked out and written, and of which world and names
+    /// The player who uses each node of `boxes` (`focus::Whose`); empty in a world where
+    /// nothing is `For` a player, whose one user is player 0.
+    users: Vec<u8>,
+    /// When the boxes were last worked out and written, and of which world and names
     /// ([`World::lineage`], [`World::mark`], [`World::names_version`]): taken after
     /// this crate's own writes, so what was written since, somebody else wrote. None
     /// when it has to be worked out whatever the world says.
     laid: Option<(u64, u64, u64)>,
-    /// When the boxes in `placed` were last worked out (lineage, mark, names, frame and
-    /// safe part): a pass asked again with nothing written since that a layout reads
-    /// keeps them, as working them out again would come to the same.
-    placed_at: Option<PlacedAt>,
-    /// The rows of the nodes placed again since the boxes were last written, or all of
-    /// them (`whole`), and when they were last written (lineage, mark): what `write`
-    /// writes.
-    again: Vec<usize>,
-    whole: bool,
+    /// When the boxes were last written into the world (lineage, mark).
     written: Option<(u64, u64)>,
 }
 
@@ -323,13 +321,11 @@ impl Ui {
             controls,
             theme,
             start: String::new(),
-            placed: Vec::new(),
-            scratch: Scratch::default(),
+            boxes: Boxes::default(),
+            wide: None,
             work: widgets::Work::default(),
+            users: Vec::new(),
             laid: None,
-            placed_at: None,
-            again: Vec::new(),
-            whole: true,
             written: None,
         })
     }
@@ -358,7 +354,7 @@ impl Ui {
         if world.is_empty(self.ids.node) {
             return Ok(());
         }
-        self.scratch.seen.look(&self.ids, world, self.frame);
+        self.boxes.scratch.seen.look(&self.ids, world, self.frame);
         // Nobody wrote to the interface since it was laid out, and nobody asked for the
         // focus: all of this would come to what is there.
         let asked = matches!(world.state(frost_core::UI_FOCUS), Some(frost_core::Data::Table(_)));
@@ -368,18 +364,15 @@ impl Ui {
         };
         if left {
             // A tween is nothing a layout reads, and may be new all the same.
-            return layout::steady(world, &self.placed);
+            return layout::steady(world, &self.boxes.placed);
         }
         let _span = frost_profile::span("ui.place");
         self.laid = None;
         self.place(world, measure)?;
-        widgets::drive(&self.ids, world, &self.placed, None, &self.theme, &self.start, &mut self.work);
-        if asked {
-            self.reveal(world, None);
-        }
-        widgets::show(&self.ids, world, &self.placed)?;
+        self.drive(world, None);
+        widgets::show(&self.ids, world, &self.boxes.placed)?;
         self.place(world, measure)?;
-        layout::steady(world, &self.placed)?;
+        layout::steady(world, &self.boxes.placed)?;
         self.write(world);
         self.laid = Some((world.lineage(), world.mark(), world.names_version()));
         self.applied();
@@ -404,132 +397,36 @@ impl Ui {
         else {
             return false;
         };
-        self.scratch.seen.moved.is_empty() && self.left_since(world, mark, false)
+        self.boxes.scratch.seen.moved.is_empty() && left_since(&self.ids, world, mark, false)
     }
 
-    /// Works the boxes out into `placed`, unless they were worked out in this world with
-    /// nothing a layout reads written since (`left_since`, with `Corners`, which a view's
-    /// clip is rounded by): the second pass of a step that changed nothing in between.
+    /// Works the boxes out in the frame.
     fn place(&mut self, world: &World, measure: Measure) -> Result<(), UiError> {
-        let now = (world.lineage(), world.names_version(), self.frame, self.safe);
-        if let Some((lineage, mark, names, frame, safe)) = self.placed_at {
-            if (lineage, names, frame, safe) == now {
-                if self.scratch.seen.moved.is_empty() && self.left_since(world, mark, true) {
-                    return Ok(());
-                }
-                // Only some nodes changed: those and what they reach are placed again.
-                if let Some(dirty) = self.dirty_since(world, mark) {
-                    let area = (self.frame, self.safe);
-                    self.placed_at = None;
-                    if layout::place_some(
-                        &self.ids,
-                        world,
-                        area,
-                        &mut self.placed,
-                        &mut self.scratch,
-                        &dirty,
-                        &mut *measure,
-                    )? {
-                        self.again.extend_from_slice(&self.scratch.again);
-                        let count = dirty.written.len() + dirty.transformed.len() + dirty.faded.len();
-                        frost_profile::count("ui.moved", count as u64);
-                        self.placed_at = Some((now.0, world.mark(), now.1, now.2, now.3));
-                        self.scratch.seen.moved.clear();
-                        return Ok(());
-                    }
-                }
-            }
-        }
-        self.placed_at = None;
-        self.whole = true;
-        frost_profile::count("ui.whole", 1);
-        frost_profile::work("ui.relaid", world.len(self.ids.node) as u64);
-        layout::place(
-            &self.ids,
-            world,
-            (self.frame, self.safe),
-            &mut self.placed,
-            &mut self.scratch,
-            measure,
-        )?;
-        self.placed_at = Some((now.0, world.mark(), now.1, now.2, now.3));
-        self.scratch.seen.moved.clear();
-        Ok(())
+        self.boxes.work_out(&self.ids, world, self.in_frame(), measure).map(|_| ())
     }
 
-    /// What was written since `mark` that only some nodes' boxes depend on
-    /// (`layout::Dirty`), when nothing was that a whole layout reads otherwise: the tree,
-    /// a stack's, a grid's or a view's fields, a text style or its breaking, how an
-    /// anchor stretches or bleeds, a component taken off a node, or the words of a node
-    /// sized by them. None then: the whole interface is laid out.
-    fn dirty_since(&self, world: &World, mark: u64) -> Option<layout::Dirty> {
-        let ids = &self.ids;
-        let unchanged =
-            |component: ComponentId, field: &str| world.version(component, field).is_none_or(|v| v <= mark);
-        let tree = world.rows_version(ids.node) <= mark
-            && unchanged(ids.node, "parent")
-            && unchanged(ids.node, "order");
-        let anchor = world.rows_version(ids.anchor) <= mark
-            && ["stretch_x", "stretch_y", "bleed"].iter().all(|field| unchanged(ids.anchor, field));
-        let font = ["Font", "Wrap"].map(|name| world.component(name));
-        let others = [Some(ids.stack), Some(ids.grid), font[0], font[1]];
-        if !tree || !anchor || others.into_iter().flatten().any(|c| world.component_version(c) > mark) {
-            return None;
-        }
-        // A view scrolled (its `x` or `y`, nothing else of its `Scroll`) is a written node:
-        // read and sized again, and all it holds placed again by its new offset, none of it
-        // measured or sized again.
-        if world.rows_version(ids.scroll) > mark || !unchanged(ids.scroll, "axis") {
-            return None;
-        }
-        let rows = |component: Option<ComponentId>| -> Vec<usize> {
-            let Some(component) = component else { return Vec::new() };
-            world.written_since(component, mark).filter_map(|entity| world.row(entity, ids.node)).collect()
-        };
-        // Taken off some thing: which, the layout finds by what it kept (`Dirty::lost`).
-        let lost = |name: &str| world.component(name).is_some_and(|c| world.lost_since(c, mark));
-        if lost("Text") {
-            return None;
-        }
-        // A node's words reach only it: its size, when its words give it one.
-        let mut written = rows(Some(ids.node));
-        written.extend(rows(Some(ids.anchor)));
-        written.extend(rows(world.component("Text")));
-        written.extend(rows(Some(ids.scroll)));
-        // A node whose thing is seen elsewhere (`Anchor.to`).
-        written.extend_from_slice(&self.scratch.seen.moved);
-        let transformed = rows(world.component("Transform"));
-        let mut faded = Vec::new();
-        for name in ["Opacity", "Scale", "Corners"] {
-            faded.extend(rows(world.component(name)));
-        }
-        let lost = ["Transform", "Opacity", "Scale", "Corners"].iter().any(|name| lost(name));
-        Some(layout::Dirty { written, transformed, faded, lost })
+    /// The frame the world's nodes stand in.
+    fn in_frame(&self) -> Frame {
+        Frame { size: self.frame, safe: self.safe, whole: [0.0; 4] }
     }
 
-    /// Whether nothing a layout reads or writes was written since `mark` (`as_left`);
-    /// with `corners`, a `Corners` of a node's too.
-    fn left_since(&self, world: &World, mark: u64, corners: bool) -> bool {
-        self.left_but(world, mark, corners, &[])
-    }
-
-    /// Writes what the boxes say into the world (`layout::apply`): of the nodes placed
+    /// Writes what the boxes say into the world (`drawn::apply`): of the nodes placed
     /// again since it last did and those whose fields it writes somebody else wrote since,
     /// or of every node after a whole layout, in another world, or when a node's `Inherit`
     /// was taken off (it is given one again). A node that lost a `Transform`, a `Rect` or a
     /// `Sprite` has nothing of it written.
     fn write(&mut self, world: &mut World) {
         // Laid out: every node's box is as worked out now (`ui.written` counts those written).
-        frost_profile::count("ui.laid", self.placed.len() as u64);
+        frost_profile::count("ui.laid", self.boxes.placed.len() as u64);
         let written = ["Transform", "Rect", "Sprite"].map(|name| world.component(name));
         let fields = written.into_iter().flatten().chain([self.ids.inherit]);
-        let all = self.whole
+        let all = self.boxes.whole
             || !self.written.is_some_and(|(lineage, mark)| {
                 lineage == world.lineage() && !world.lost_since(self.ids.inherit, mark)
             });
-        let mut again = std::mem::take(&mut self.again);
+        let mut again = std::mem::take(&mut self.boxes.again);
         if all {
-            layout::apply(&self.ids, world, &self.placed, None);
+            drawn::apply(&self.ids, world, &self.boxes.placed, None);
         } else {
             let mark = self.written.map_or(0, |(_, mark)| mark);
             let node = self.ids.node;
@@ -540,69 +437,21 @@ impl Ui {
             }
             again.sort_unstable();
             again.dedup();
-            layout::apply(&self.ids, world, &self.placed, Some(&again));
+            drawn::apply(&self.ids, world, &self.boxes.placed, Some(&again));
         }
         again.clear();
-        (self.again, self.whole) = (again, false);
+        (self.boxes.again, self.boxes.whole) = (again, false);
         self.written = Some((world.lineage(), world.mark()));
     }
 
     /// The boxes were just written into the world: what was written is what they say, so
     /// the boxes stand as worked out as of now (the mark of `laid`).
     fn applied(&mut self) {
-        if let (Some(placed), Some((lineage, mark, names))) = (self.placed_at.as_mut(), self.laid) {
+        if let (Some(placed), Some((lineage, mark, names))) = (self.boxes.at.as_mut(), self.laid) {
             if (placed.0, placed.2) == (lineage, names) {
                 placed.1 = mark;
             }
         }
-    }
-
-    /// `left_since`, leaving out the components of `but`.
-    fn left_but(&self, world: &World, mark: u64, corners: bool, but: &[ComponentId]) -> bool {
-        let ids = &self.ids;
-        let own = [
-            Some(ids.node),
-            Some(ids.anchor),
-            Some(ids.stack),
-            Some(ids.grid),
-            Some(ids.button),
-            Some(ids.slider),
-            Some(ids.choice),
-            Some(ids.toggle),
-            Some(ids.bar),
-            Some(ids.inherit),
-            Some(ids.scroll),
-        ];
-        let shared =
-            ["Transform", "Rect", "Sprite", "Opacity", "Scale", if corners { "Corners" } else { "Scale" }]
-                .map(|name| world.component(name));
-        let words = ["Text", "Font", "Wrap"].map(|name| world.component(name));
-        // The names a choice or a slider gives its label: an entity the interface writes.
-        let labelled = |entity| {
-            world.name_of(entity).is_some_and(|name| {
-                [ids.choice, ids.slider].into_iter().any(|widget| {
-                    world
-                        .column_str(widget, "label")
-                        .is_some_and(|labels| labels.iter().any(|label| label == name))
-                })
-            })
-        };
-        let left = |component: ComponentId, counts: &dyn Fn(Entity) -> bool| {
-            world.component_version(component) <= mark
-                || !(world.lost_since(component, mark) || world.written_since(component, mark).any(counts))
-        };
-        own.into_iter()
-            .flatten()
-            .filter(|component| !but.contains(component))
-            .all(|component| world.component_version(component) <= mark)
-            && shared
-                .into_iter()
-                .flatten()
-                .all(|component| left(component, &|entity| world.has(entity, ids.node)))
-            && words
-                .into_iter()
-                .flatten()
-                .all(|component| left(component, &|entity| world.has(entity, ids.node) || labelled(entity)))
     }
 
     /// One fixed step: nodes are laid out, player 0's input moves the focus and uses the
@@ -612,14 +461,17 @@ impl Ui {
     ///
     /// A world with no `Node` is left exactly as it is.
     ///
-    /// The answer is whether the pointer's press is the interface's this step: it began
-    /// on a node's box, or while a modal node was shown. What runs after should not take
-    /// that press for its own.
-    pub fn step(&mut self, world: &mut World, input: &InputFrame, measure: Measure) -> Result<bool, UiError> {
+    /// Each player's input drives the nodes `For` them and no others, with a focus of their
+    /// own; player 0's drives also what is for everyone, or for all but one.
+    ///
+    /// The answer has a bit for each player (1 for player 0, 2 for player 1) whose press of
+    /// the pointer is the interface's this step: it began on the box of a node of theirs, or
+    /// while a modal one was shown. What runs after should not take that press for its own.
+    pub fn step(&mut self, world: &mut World, input: &InputFrame, measure: Measure) -> Result<u16, UiError> {
         if world.is_empty(self.ids.node) {
-            return Ok(false);
+            return Ok(0);
         }
-        self.scratch.seen.look(&self.ids, world, self.frame);
+        self.boxes.scratch.seen.look(&self.ids, world, self.frame);
         // The boxes kept are still the boxes, unless somebody wrote to the interface.
         let left = {
             let _span = frost_profile::span("ui.check");
@@ -630,16 +482,9 @@ impl Ui {
             self.laid = None;
             self.place(world, measure)?;
         }
-        let held = self.held(input);
         self.work.fired.clear();
-        let (ids, placed) = (&self.ids, &self.placed);
         let drive = frost_profile::span("ui.drive");
-        let before = focus::focused(world);
-        let taken = widgets::drive(ids, world, placed, Some(&held), &self.theme, &self.start, &mut self.work);
-        // A direction that brings the focus to a node out of sight brings it into sight.
-        if held.dir != (0, 0) {
-            self.reveal(world, before);
-        }
+        let taken = self.drive(world, Some(input));
         drop(drive);
         // And they stay so when using the interface changed nothing either.
         let done = {
@@ -648,7 +493,7 @@ impl Ui {
         };
         if !done {
             self.laid = None;
-            widgets::show(&self.ids, world, &self.placed)?;
+            widgets::show(&self.ids, world, &self.boxes.placed)?;
         }
         for (name, entity, value) in self.work.fired.drain(..) {
             let id = world.declare_event(&name);
@@ -656,14 +501,51 @@ impl Ui {
         }
         if !done {
             self.place(world, measure)?;
-            layout::steady(world, &self.placed)?;
+            layout::steady(world, &self.boxes.placed)?;
             self.write(world);
             self.laid = Some((world.lineage(), world.mark(), world.names_version()));
             self.applied();
         } else {
-            layout::steady(world, &self.placed)?;
+            layout::steady(world, &self.boxes.placed)?;
         }
         Ok(taken)
+    }
+
+    /// Drives each player's own nodes as `input` says, or with none gives each player's focus
+    /// to the node that should have it; answers as [`Ui::step`] does.
+    fn drive(&mut self, world: &mut World, input: Option<&InputFrame>) -> u16 {
+        let (mut players, mut taken) = (1_u16, 0);
+        self.users.clear();
+        if world.component(frost_core::FOR).is_some_and(|whose| !world.is_empty(whose)) {
+            let eyes = world.eyes(PlayerId(0));
+            // One `For` a player no game can have is nobody's to use.
+            self.users
+                .extend(self.boxes.placed.iter().map(|node| eyes.owner(node.entity).map_or(0, |p| p.0)));
+            players |= self.users.iter().filter(|user| **user < 16).fold(0, |all, user| all | 1 << user);
+        }
+        let asked = focus::asked(world);
+        for player in (0..16).filter(|player| players & 1 << player != 0).map(PlayerId) {
+            let whose = focus::Whose { player, users: &self.users };
+            let held = input.map(|input| self.held(input, player));
+            let before = focus::focused(world, player).filter(|_| held.is_some());
+            let (ids, how) = (&self.ids, (whose, held.as_ref(), asked));
+            let took =
+                widgets::drive(ids, world, &self.boxes.placed, how, &self.theme, &self.start, &mut self.work);
+            taken |= u16::from(took) << player.0;
+            // A direction that brings the focus to a node out of sight brings it into sight,
+            // and so does being asked for.
+            let goes = match held {
+                Some(held) => held.dir != (0, 0),
+                None => asked.is_some_and(|asked| {
+                    let node = self.boxes.placed.iter().position(|node| focus::id(node.entity) == asked);
+                    whose.uses(node.unwrap_or(usize::MAX))
+                }),
+            };
+            if goes {
+                self.reveal(world, player, before);
+            }
+        }
+        taken
     }
 
     /// Says how far in from the frame's left, right, top and bottom its safe part begins,
@@ -682,7 +564,7 @@ impl Ui {
     /// placed where the camera shows the thing on that frame, in the interface's units.
     /// The same as the interface's frame until said.
     pub fn set_world_frame(&mut self, size: (f32, f32)) {
-        self.scratch.seen.world = Some(size);
+        self.boxes.scratch.seen.world = Some(size);
     }
 
     /// Names the node that takes the focus when nothing has it and that node can: the
@@ -700,27 +582,26 @@ impl Ui {
     /// Every node as it would be laid out now, in the order the world keeps them: what
     /// an editor or a test reads to see the interface without a picture. Nothing in
     /// the world is changed.
-    pub fn tree(&mut self, world: &World, measure: Measure) -> Result<Vec<Branch>, UiError> {
+    pub fn tree(
+        &mut self,
+        world: &World,
+        player: PlayerId,
+        measure: Measure,
+    ) -> Result<Vec<Branch>, UiError> {
         if world.is_empty(self.ids.node) {
             return Ok(Vec::new());
         }
-        self.scratch.seen.look(&self.ids, world, self.frame);
-        layout::place(
-            &self.ids,
-            world,
-            (self.frame, self.safe),
-            &mut self.placed,
-            &mut self.scratch,
-            measure,
-        )?;
+        self.boxes.scratch.seen.look(&self.ids, world, self.frame);
+        let (frame, boxes) = (self.in_frame(), &mut self.boxes);
+        layout::place(&self.ids, world, frame, &mut boxes.placed, &mut boxes.scratch, measure)?;
         // The boxes were worked out afresh: the next write writes every node.
-        self.whole = true;
-        let focused = focus::focused(world);
+        self.boxes.whole = true;
+        let focused = focus::focused(world, player);
         let branch = |node: &Placed| {
             let (kind, value) = widgets::kind(&self.ids, world, node.entity);
             Branch {
                 entity: node.entity,
-                parent: node.parent.map(|parent| self.placed[parent].entity),
+                parent: node.parent.map(|parent| self.boxes.placed[parent].entity),
                 at: (node.x, node.y),
                 size: (node.w, node.h),
                 turn: node.turn,
@@ -733,7 +614,7 @@ impl Ui {
                 text: widgets::reads(&self.ids, world, node.entity),
             }
         };
-        Ok(self.placed.iter().map(branch).collect())
+        Ok(self.boxes.placed.iter().map(branch).collect())
     }
 
     /// The node a press of the pointer is on as `input` holds it: the frontmost shown
@@ -742,40 +623,48 @@ impl Ui {
     /// press for; read after it, with the boxes it left.
     #[cfg(feature = "asks")]
     #[inline]
-    pub fn under(&self, world: &World, input: &InputFrame) -> Option<Entity> {
+    pub fn under(&self, world: &World, input: &InputFrame, player: PlayerId) -> Option<Entity> {
+        let at = self.held(input, player).pointer?;
+        let front = self.front(world, &self.boxes.placed, player, at);
+        let front = front.map(|at| self.boxes.placed[at].entity);
+        front.or_else(|| self.modal(world, player))
+    }
+
+    /// The shown node that keeps `player`'s interface to itself, when one does: the modal
+    /// node that [`Ui::tree`]'s nodes are used under.
+    pub fn modal(&self, world: &World, player: PlayerId) -> Option<Entity> {
+        focus::modal(&self.ids, world, &self.boxes.placed, self.whose(player))
+            .map(|at| self.boxes.placed[at].entity)
+    }
+
+    /// The frontmost shown node with a box in `placed` that takes `player`'s pointer at a point.
+    fn front(&self, world: &World, placed: &[Placed], player: PlayerId, point: (f32, f32)) -> Option<usize> {
         let parts = (world.component("Screen"), world.component("Mask"));
-        let on = |pointer| {
-            self.placed.iter().rev().find(|node| {
-                node.shown
-                    && node.w > 0.0
-                    && node.h > 0.0
-                    && node.holds(pointer)
-                    && widgets::pointed(&self.ids, world, &self.placed, parts, node.entity, pointer)
-            })
-        };
-        let front = self.held(input).pointer.and_then(on).map(|node| node.entity);
-        front.or_else(|| self.modal(world))
+        let whose = self.whose(player);
+        (0..placed.len()).rev().find(|&at| {
+            let node = &placed[at];
+            (whose.uses(at) && node.shown && node.w > 0.0 && node.h > 0.0 && node.holds(point))
+                && widgets::pointed(&self.ids, world, placed, parts, node.entity, point)
+        })
     }
 
-    /// The shown node that keeps the interface to itself, when one does: the modal node
-    /// that [`Ui::tree`]'s nodes are used under.
-    pub fn modal(&self, world: &World) -> Option<Entity> {
-        focus::modal(&self.ids, world, &self.placed).map(|at| self.placed[at].entity)
+    fn whose(&self, player: PlayerId) -> focus::Whose<'_> {
+        focus::Whose { player, users: &self.users }
     }
 
-    /// Brings the node with the focus into sight in the views it is in, when it is not
+    /// Brings the node with `player`'s focus into sight in the views it is in, when it is not
     /// the node that had it `before`.
-    fn reveal(&self, world: &mut World, before: Option<focus::Id>) {
-        let now = focus::focused(world).filter(|now| Some(*now) != before);
-        let at = now.and_then(|now| self.placed.iter().position(|node| focus::id(node.entity) == now));
+    fn reveal(&self, world: &mut World, player: PlayerId, before: Option<focus::Id>) {
+        let now = focus::focused(world, player).filter(|now| Some(*now) != before);
+        let at = now.and_then(|now| self.boxes.placed.iter().position(|node| focus::id(node.entity) == now));
         if let Some(at) = at.filter(|_| !world.is_empty(self.ids.scroll)) {
-            scroll::reveal(&self.ids, world, &self.placed, at);
+            scroll::reveal(&self.ids, world, &self.boxes.placed, at);
         }
     }
 
-    /// What player 0 holds of the interface's actions this step.
-    fn held(&self, input: &InputFrame) -> widgets::Held {
-        let get = |action: Option<ActionId>| action.map_or(0.0, |action| input.get(PlayerId(0), action));
+    /// What `player` holds of the interface's actions this step.
+    fn held(&self, input: &InputFrame, player: PlayerId) -> widgets::Held {
+        let get = |action: Option<ActionId>| action.map_or(0.0, |action| input.get(player, action));
         let side = |value: f32| i32::from(value > 0.5) - i32::from(value < -0.5);
         let controls = &self.controls;
         // A stick pushed both ways goes the way it is pushed further.
@@ -790,8 +679,12 @@ impl Ui {
             accept: get(controls.accept) > 0.5,
             back: get(controls.back) > 0.5,
             press: get(controls.press) > 0.5,
-            pointer: controls.pointer.map(|(x, y)| {
-                ((get(Some(x)) + 1.0) / 2.0 * self.frame.0, (get(Some(y)) + 1.0) / 2.0 * self.frame.1)
+            pointer: controls.pointer.and_then(|(first, x, y)| {
+                // The exact middle is where a pointer nobody has moved is: only the player the
+                // game gives the pointer to has one there.
+                let (x, y) = (get(Some(x)), get(Some(y)));
+                let there = first == player || (x, y) != (0.0, 0.0);
+                there.then_some(((x + 1.0) / 2.0 * self.frame.0, (y + 1.0) / 2.0 * self.frame.1))
             }),
         }
     }

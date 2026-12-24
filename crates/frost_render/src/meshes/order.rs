@@ -2,8 +2,11 @@
 //! order for all blending, and authored order for tiles and specks that add their light,
 //! far-to-near for specks once one covers what is behind it. Equal depth is
 //! order-sensitive even for opaque geometry; addition rounds after every fragment.
-use crate::lods::Part;
-use frost_gfx::{split, MeshDraw};
+use crate::lods::{Model, Part};
+use frost_gfx::{split, MeshDraw, View3};
+
+#[cfg(feature = "fur")]
+mod beside;
 
 type Draw = (u32, u32, MeshDraw);
 
@@ -13,8 +16,13 @@ type Draw = (u32, u32, MeshDraw);
 #[derive(Debug, Default)]
 pub(super) struct Order {
     opaque: Keys<u64>,
-    through: Keys<[u64; 2]>,
+    through: Keys<[u64; 3]>,
     last: Keys<[u64; 2]>,
+    /// The pieces of what is drawn in two beside fur (`order/beside.rs`): which part each is of, and
+    /// from how far ahead to how far. A place past the parts is one of these.
+    pieces: Vec<(u32, [f32; 2])>,
+    #[cfg(feature = "fur")]
+    coats: beside::Coats,
     room: Vec<(u64, u32)>,
     places: Vec<u32>,
     /// By slot, the least mesh its thing is drawn with: what its parts are numbered from.
@@ -24,6 +32,9 @@ pub(super) struct Order {
 /// What a frame's draws are put together into: each one's key and slot, its stable
 /// identity (`Batch::instance_ids`), and the draws.
 pub(super) type Out<'a> = (&'a mut Vec<(u32, u32)>, &'a mut Vec<(u32, u32)>, &'a mut Vec<MeshDraw>);
+
+/// In a draw's number, beside its part's: the far one of its two pieces.
+const FAR_PIECE: u32 = 1 << 28;
 
 /// Fewer draws than this a part are not worth a thread to put together.
 const LEAST: usize = 8_192;
@@ -58,12 +69,13 @@ impl<K: Copy + PartialEq> Keys<K> {
 impl Order {
     /// Puts `parts` of `source` in drawing order into `out`, with each draw's key and slot in
     /// `placed` (a scatter's, `source`'s from `numbered` on, numbered by `numbers`), when
-    /// `changed` says a draw of it did or the order did: says whether.
+    /// `changed` says a draw of it did or the order did: says whether. `eye` is where the view
+    /// is seen from, with the frame's `models`.
     pub(super) fn apply(
         &mut self,
         (source, parts): (&[Draw], &[Part]),
         (numbers, numbered): (&[u32], usize),
-        eye: [f64; 3],
+        (eye, seen): ([f64; 3], (&[Model], &View3)),
         changed: bool,
         (placed, ids, out): Out<'_>,
     ) -> bool {
@@ -84,11 +96,16 @@ impl Order {
                 self.last.now.push(([u64::from(slot), u64::from(at)], at));
             } else if part.through {
                 let far = farthest_first(&source[part.at as usize].2, eye);
-                self.through.now.push(([far, (u64::from(slot) << 32) | u64::from(part.mesh)], at));
+                self.through.now.push(([far, far, (u64::from(slot) << 32) | u64::from(part.mesh)], at));
             } else {
                 self.opaque.now.push(((u64::from(key) << 32) | u64::from(slot), at));
             }
         }
+        self.pieces.clear();
+        #[cfg(feature = "fur")]
+        self.beside(source, parts, numbered, seen);
+        #[cfg(not(feature = "fur"))]
+        let _ = seen;
         // Once a speck covers what is behind it, every speck is drawn farthest first, so a
         // puff of smoke hides the sparks behind it and not those before it.
         if covers {
@@ -144,7 +161,7 @@ impl Order {
             }
             self.least[slot] = self.least[slot].min(part.mesh);
         }
-        let count = parts.len();
+        let count = self.places.len();
         let Some((_, _, any)) = source.first() else {
             placed.clear();
             ids.clear();
@@ -155,16 +172,18 @@ impl Order {
         ids.resize(count, (0, 0));
         out.resize(count, *any);
         let size = split::size(count, split::parts(count, LEAST));
-        let (least, places) = (&self.least, &self.places);
+        let (least, places, pieces) = (&self.least, &self.places, &self.pieces);
         let work = places.chunks(size).zip(placed.chunks_mut(size));
         let work = work.zip(ids.chunks_mut(size)).zip(out.chunks_mut(size)).enumerate();
         split::each(work, |(chunk, (((places, placed), ids), out))| {
             let to = placed.iter_mut().zip(ids).zip(out).enumerate();
             for (&place, (at, ((placed, id), out))) in places.iter().zip(to) {
                 let at = chunk * size + at;
-                let part = &parts[place as usize];
+                let piece = (place as usize).checked_sub(parts.len()).map(|at| pieces[at]);
+                let part = &parts[piece.map_or(place, |(of, _)| of) as usize];
                 *out = source[part.at as usize].2;
                 (out.mesh, out.color, out.dither) = (part.mesh, part.color, part.dither);
+                (out.impostors, out.solid) = (part.far, out.solid && !part.far);
                 *placed = (part.key, part.slot);
                 let number = if part.key == u32::MAX {
                     0x8000_0000 | at as u32
@@ -178,9 +197,47 @@ impl Order {
                     part.mesh - least[part.slot as usize]
                 };
                 *id = (part.slot, number);
+                if let Some((_, [near, far])) = piece {
+                    out.outline = [near, far, 0.0, 0.0];
+                    id.1 |= if near > 0.0 { FAR_PIECE } else { 0 };
+                }
             }
         });
         true
+    }
+}
+
+#[cfg(feature = "fur")]
+impl Order {
+    /// Puts each see-through thing that writes no depth where it goes beside the frame's coats,
+    /// those from `numbered` on (a scatter's places) as they are.
+    fn beside(&mut self, source: &[Draw], parts: &[Part], numbered: usize, seen: beside::Seen<'_>) {
+        use beside::Goes;
+        self.coats.clear();
+        let of = |at: u32| &parts[at as usize];
+        for ([far, ..], at) in &self.through.now {
+            let draw = &source[of(*at).at as usize].2;
+            if draw.material == frost_gfx::graph::FUR {
+                self.coats.note(draw, (*far, of(*at).slot), seen);
+            }
+        }
+        for at in 0..if self.coats.is_empty() { 0 } else { self.through.now.len() } {
+            let ([own, _, last], place) = self.through.now[at];
+            let part = of(place);
+            let draw = &source[part.at as usize].2;
+            if part.at as usize >= numbered || !draw.over() || draw.material == frost_gfx::graph::FUR {
+                continue;
+            }
+            match self.coats.place(&MeshDraw { mesh: part.mesh, ..*draw }, own, seen) {
+                Goes::Whole(key) => self.through.now[at].0[0] = key,
+                Goes::Cut(far, near, cut) => {
+                    let first = (parts.len() + self.pieces.len()) as u32;
+                    self.pieces.extend([(place, [cut, f32::MAX]), (place, [0.0, cut])]);
+                    self.through.now[at] = ([far, own, last], first);
+                    self.through.now.push(([near, own, last], first + 1));
+                }
+            }
+        }
     }
 }
 
@@ -302,6 +359,11 @@ fn order(draws: &mut [(u32, u32, MeshDraw)], see_through: &dyn Fn(u32) -> bool, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The first of [`draws`], where it is whole.
+    #[cfg(feature = "fur")]
+    pub(super) fn plain() -> MeshDraw {
+        MeshDraw { look: MeshDraw::MODEL_S, ..draws()[0].2 }
+    }
     fn draws() -> Vec<Draw> {
         (0..1024)
             .map(|i| {
@@ -332,6 +394,7 @@ mod tests {
                         outline: frost_gfx::MeshDraw::NO_OUTLINE,
                         uv: [0.0; 2],
                         solid: false,
+                        impostors: false,
                     },
                 )
             })
@@ -360,7 +423,7 @@ mod tests {
             cache.apply(
                 (&source, &parts),
                 (&[], usize::MAX),
-                eye,
+                (eye, (&[], &View3::default())),
                 changed,
                 (&mut placed, &mut Vec::new(), &mut out),
             );
@@ -382,7 +445,7 @@ mod tests {
         assert!(cache.apply(
             (&draws, &whole(&draws, &|_| false)),
             (&[], usize::MAX),
-            [0.; 3],
+            ([0.; 3], (&[], &View3::default())),
             true,
             (&mut placed, &mut Vec::new(), &mut out)
         ));
@@ -391,7 +454,7 @@ mod tests {
             !cache.apply(
                 (&draws, &whole(&draws, &|_| false)),
                 (&[], usize::MAX),
-                [1.; 3],
+                ([1.; 3], (&[], &View3::default())),
                 false,
                 (&mut placed, &mut Vec::new(), &mut out)
             ),
@@ -405,7 +468,7 @@ mod tests {
         cache.apply(
             (&draws, &whole(&draws, &|_| false)),
             (&[], usize::MAX),
-            [0.; 3],
+            ([0.; 3], (&[], &View3::default())),
             true,
             (&mut placed, &mut Vec::new(), &mut out),
         );

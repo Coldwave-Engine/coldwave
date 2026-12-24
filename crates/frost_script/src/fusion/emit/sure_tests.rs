@@ -70,3 +70,50 @@ fn where_j_is_not_i_was_false_j_is_i_and_below_n_as_i_is() {
         assert_eq!(checks(&source, Passes::ALL)[..2], [2, 0], "{source}");
     }
 }
+
+#[test]
+fn a_loop_up_to_the_lesser_of_the_rows_and_a_number_stays_in_the_rows_and_one_up_to_the_greater_does_not() {
+    let source = |some: &str, before: &str, from: &str, body: &str| {
+        format!(
+            "(fn f entry (params (columns p (X f32)) (value n i32)) (returns f32)
+(let 1 some i32 {some})
+(let 2 t f32 (f32 0x00000000))
+{before}
+(for 3 i {from} (local some)
+  (set 3 (local t) (bin add f32 (local t) (at p X (local i))))
+  {body})
+(return 4 (local t)))"
+        )
+    };
+    let picked = |op: &str, a: &str, b: &str, yes: &str, no: &str| {
+        format!("(if i32 (bin {op} i32 {a} {b}) {yes} {no})")
+    };
+    let (rows, most) = ("(rows p)", "(i32 20000)");
+    let asked = |source: &str| checks(source, Passes { wide: false, ..Passes::ALL })[..2].to_vec();
+    for some in [
+        rows.to_owned(),
+        format!("(bin min i32 {rows} (local n))"),
+        picked("lt", rows, most, rows, most),
+        picked("le", rows, most, rows, most),
+        picked("gt", rows, most, most, rows),
+        picked("ge", most, rows, rows, most),
+    ] {
+        let source = source(&some, "", "(i32 0)", "");
+        assert_eq!(asked(&source), [0, 1], "{source}");
+    }
+    let lesser = picked("lt", rows, most, rows, most);
+    for (some, before, from, body) in [
+        // The greater of the two, and a number that was not compared.
+        (picked("lt", rows, most, most, rows), "", "(i32 0)", ""),
+        (picked("lt", rows, most, rows, "(local n)"), "", "(i32 0)", ""),
+        (format!("(bin max i32 {rows} {most})"), "", "(i32 0)", ""),
+        // Written since, or the counter is, or it may start below zero.
+        (lesser.clone(), "(set 2 (local some) (local n))", "(i32 0)", ""),
+        (lesser.clone(), "", "(i32 0)", "(set 3 (local i) (local n))"),
+        (lesser.clone(), "", "(local n)", ""),
+        (lesser, "", "(i32 -1)", ""),
+    ] {
+        let source = source(&some, before, from, body);
+        assert_eq!(asked(&source), [1, 0], "{source}");
+    }
+}

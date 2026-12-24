@@ -96,7 +96,7 @@ const CSHARP_ASKS: &str = r#"
 /// it where it starts ([`CSHARP_LOAD`]), and a runtime that failed says so there, as a file
 /// that did not arrive does.
 const CSHARP_START: &str =
-    "\n  var dotnetStarted = frost.loadCsharp();\n  dotnetStarted.catch(function () {});";
+    "\n  var dotnetStarted = frost.loadCsharp();\n  dotnetStarted.catch(function () {});\n  parts.push(dotnetStarted);";
 const CSHARP_LOAD: &str = "\n        await dotnetStarted;";
 
 /// The engine's mark, the Coldwave symbol in its mid cut (drawn for 33 to 95 pixels; the
@@ -104,18 +104,38 @@ const CSHARP_LOAD: &str = "\n        await dotnetStarted;";
 /// and the line between, in the loader's text colour.
 const MARK: &str = r##"<svg viewBox="0 0 512 512" aria-hidden="true"><g fill="currentColor" transform="translate(15.32,15.32) scale(0.9402)"><path d="M256,60 A196,196 0 0 1 450.3,230 L387.5,230 A134,134 0 0 0 256,122 L256,60 Z M256,60 A196,196 0 0 0 61.7,230 L124.5,230 A134,134 0 0 1 256,122 L256,60 Z"/><path d="M450.3,282 A196,196 0 0 1 256,452 L256,452 L256,416 A160,160 0 0 0 413.9,282 Z M61.7,282 A196,196 0 0 0 256,452 L256,452 L256,416 A160,160 0 0 1 98.1,282 Z"/><path d="M26,247 L486,247 L486,265 L26,265 Z"/></g></svg>"##;
 
-/// The loader's looks. `BG`, `FG` and `ACCENT` are filled in.
-const LOADER_STYLE: &str = "#loader { position: fixed; inset: 0; background: BG; color: FG; transition: opacity .5s; }
+/// What every loader stands on, and the two parts a game's own may use as the engine's does:
+/// `class="still"`, the game's first picture where its frame will be, and `class="bar"`, a
+/// hairline that fills with the bytes that have arrived. The page's controls come with the
+/// game. `BG`, `FG`, `ACCENT`, `STILL` and `EDGE` are filled in.
+const LOADER_STYLE: &str = "\
+#loader { position: fixed; inset: 0; overflow: hidden; background: BG; color: FG; transition: opacity .5s; }
+#loader .still { position: absolute; inset: EDGE; background: STILL; }
+#loader .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(ACCENT, ACCENT) 0 0 / calc(100% * var(--loaded, 0)) 100% no-repeat color-mix(in srgb, FG 16%, BG); transition: background-size .2s ease-out; }
+#loader:not([data-stage=\"done\"]) ~ #over { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { #loader, #loader * { animation: none !important; transition: none !important; } }
+";
+
+/// The engine's own loader over the game's still: its title as a poster has it, in the lower
+/// left corner on a dark that falls off, and, once a visitor has waited three seconds, how much
+/// comes, or that it is starting.
+const LOADER_STILL: &str = "\
+#loader b { position: absolute; left: 0; right: 0; bottom: 0; padding: 26vmin calc(5vmin + env(safe-area-inset-right)) calc(5vmin + env(safe-area-inset-bottom)) calc(5vmin + env(safe-area-inset-left)); color: #fff; font: 750 clamp(40px, 13vmin, 132px)/.95 system-ui, sans-serif; letter-spacing: -.03em; overflow-wrap: anywhere; background: radial-gradient(130% 100% at 0 100%, rgba(0, 0, 0, .72), rgba(0, 0, 0, .3) 45%, transparent 72%); }
+#loader::after { content: attr(data-size); position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); color: #fff; font: 12px system-ui, sans-serif; text-shadow: 0 0 4px black; animation: loading .6s 3s both; }
+#loader[data-stage=\"starting\"]::after { content: 'starting'; }
+@keyframes loading { from { opacity: 0; } }
+";
+
+/// The engine's own loader where there is no still: its mark or the game's title over a short
+/// line, and how many bytes are to come.
+const LOADER_PLAIN: &str = "\
 #loader::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60vmax 38vmax at 50% 46%, color-mix(in srgb, FG 7%, transparent), transparent); }
 #loader svg, #loader b { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); animation: loading .6s ease-out; }
 #loader svg { width: 72px; height: 72px; }
 #loader b { width: 86vw; text-align: center; font: 650 clamp(28px, 6vmin, 52px)/1.1 system-ui, sans-serif; letter-spacing: -.01em; }
-#loader i { position: absolute; left: 50%; top: 60%; width: min(240px, 56vw); height: 2px; border-radius: 1px; overflow: hidden; transform: translateX(-50%); background: color-mix(in srgb, FG 16%, BG); }
-#loader u { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: ACCENT; }
-#loader u { transition: width .2s ease-out; }
-#loader span { position: absolute; left: 0; right: 0; top: calc(60% + 16px); text-align: center; font: 12px system-ui, sans-serif; font-variant-numeric: tabular-nums; opacity: .6; }
+#loader .bar { left: 50%; right: auto; top: 60%; width: min(240px, 56vw); height: 2px; border-radius: 1px; transform: translateX(-50%); }
+#loader::after { content: attr(data-size); position: absolute; left: 0; right: 0; top: calc(60% + 16px); text-align: center; font: 12px system-ui, sans-serif; font-variant-numeric: tabular-nums; opacity: .6; }
 @keyframes loading { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #loader, #loader * { animation: none !important; transition: none !important; } }
 ";
 
 /// Who pauses the game on its page: `[web] pause`.
@@ -152,10 +172,65 @@ pub struct Around<'a> {
     pub bound: &'a [String],
     /// The game is played over a network: the page never stops its clock.
     pub netted: bool,
+    /// It is played through a relay: the page's address names the room (`#K7MX2Q`), which
+    /// the game is told, and is given the room the game comes to play in.
+    pub relayed: bool,
+    /// Its scripts talk with the page (`page.say`, `events("page")`).
+    pub talks: bool,
     /// Which way a phone holds it on its home screen: `Some(true)` on its side, `Some(false)`
     /// upright, `None` either way.
     pub landscape: Option<bool>,
 }
+
+/// For a game played through a relay: the page's address is its room's.
+const ROOM: &str = r##"  // The room is the address's fragment, so the address is what a player sends a friend. A
+  // link opened in a page that plays already is another room: the page starts again.
+  var invited = /^#([0-9A-Za-z]{6})$/.exec(location.hash);
+  if (invited) Module["arguments"].push("--room", invited[1]);
+  frost.room = function (code) {
+    history.replaceState(history.state, "", code ? "#" + code : location.pathname + location.search);
+  };
+  window.addEventListener("hashchange", function () { location.reload(); });
+"##;
+
+/// For a game that talks with its page: `frost.on(name, heard)` and `frost.say(name, value)`.
+/// What the page says goes to the game as a line of TOML, which has a word for all JSON has
+/// but `null`.
+const TALK: &str = r##"  var heard = {}, may = 4, since = 0;
+  frost.on = function (name, listener) { (heard["$" + name] = heard["$" + name] || []).push(listener); };
+  // Once the frame is over, so a listener may ask anything of the game, and one that fails
+  // is one error of the page's own.
+  frost.said = function (name, json) {
+    (heard["$" + name] || []).forEach(function (listener) {
+      queueMicrotask(function () { listener(JSON.parse(json)); });
+    });
+  };
+  function toml(value) {
+    if (typeof value === "string") return JSON.stringify(value).replace(/\x7f/g, "\\u007f");
+    if (typeof value === "boolean") return String(value);
+    if (typeof value === "number" && isFinite(value))
+      return Number.isSafeInteger(value) ? String(value) : value.toExponential();
+    if (Array.isArray(value)) return "[" + value.map(toml).join(", ") + "]";
+    if (!value || typeof value !== "object") throw new TypeError("no value a game can hold");
+    return "{" + Object.keys(value).map(function (key) { return toml(key) + " = " + toml(value[key]); }).join(", ") + "}";
+  }
+  // False, and nothing said, for a value no game can hold (null, a function, NaN), more than
+  // 512 bytes, or more than one a second after a burst of four.
+  frost.say = function (name, value) {
+    var line, now = performance.now();
+    try {
+      line = new TextEncoder().encode(toml(String(name)) + " = " + (value === undefined ? "{}" : toml(value)));
+    } catch (error) {
+      return false;
+    }
+    may = Math.min(4, may + (now - since) / 1000);
+    since = now;
+    if (line.length > (name === "token" ? 1024 : 512) || may < 1) return false;
+    may -= 1;
+    frost.ready.then(function () { hand("", line, "player_said"); });
+    return true;
+  };
+"##;
 
 /// The page object's name in `web/index.html`, and the name a page given none keeps.
 const OBJECT: &str = "frost";
@@ -166,7 +241,7 @@ const OBJECT: &str = "frost";
 const SAVED: &str = "frost.save.";
 
 /// What the page for one game is made from.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct WebPage<'a> {
     /// The name in the browser tab.
     pub title: &'a str,
@@ -177,8 +252,12 @@ pub struct WebPage<'a> {
     pub files: &'a [String],
     /// The files the page fetches while the game plays, in that order, after `files`
     /// (docs/design/web-loading.md): each is handed to the engine as it arrives, as a saved
-    /// file is, and the engine draws or plays it as nothing until then.
-    pub later: &'a [String],
+    /// file is, and the engine draws or plays it as nothing until then. Beside each, how many
+    /// of the game's files it holds: 1, or a pack's.
+    pub later: &'a [(String, usize)],
+    /// The packs of `files` and `later` that lie in pieces (`game.pack`, `game.2.pack`), and
+    /// how many each has.
+    pub cut: &'a [(String, usize)],
     /// The files among `files` and `later` that are sounds (WAV). The page plays them with the
     /// browser's audio when the engine asks; with none, it carries no sound code.
     pub sounds: &'a [String],
@@ -194,6 +273,8 @@ pub struct WebPage<'a> {
     /// Whether the game's Fusion module (`compiled.wasm` among `files`) asks the engine:
     /// the page then hands its calls to the player, which is one with C#'s calls.
     pub asks: bool,
+    /// The page's own script among `game/` (`[web] script`), a module run after the page's.
+    pub script: Option<&'a str>,
     /// Whether the page also listens to the server it came from for saved files.
     pub dev: bool,
     /// The width and height of the game's frame. The canvas keeps this shape and is as
@@ -210,16 +291,27 @@ pub struct WebPage<'a> {
     /// What is shown while the player downloads. `None` shows nothing.
     pub loader: Option<Loader<'a>>,
     /// The bytes a browser downloads beside the page, for the WebGPU build and then the
-    /// WebGL2 build: the WebAssembly file, and the rest (its script and the game's
-    /// files). The loader's line is the bytes that have arrived out of these.
-    pub sizes: [(u64, u64); 2],
+    /// WebGL2 build. The loader's line is the bytes that have arrived out of these.
+    pub sizes: [Sizes; 2],
     /// The same for the threaded players (`gpu-threads/`, `gl-threads/`), when the export
     /// has them: a game with 3D physics on threads. A page that is cross-origin isolated,
     /// and so may share memory between threads, loads one of them; any other loads the
     /// plain one, to the same checksums, and says why in the console.
-    pub threaded: Option<[(u64, u64); 2]>,
+    pub threaded: Option<[Sizes; 2]>,
     /// What the page does around the game.
     pub around: Around<'a>,
+}
+
+/// What a browser downloads of one build beside the page, in bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sizes {
+    /// The player's WebAssembly file.
+    pub program: u64,
+    /// The same file gzipped beside it (`frost_player.wasm.gz`), which the page takes from a
+    /// host that does not compress the plain one; 0 when there is none.
+    pub gzipped: u64,
+    /// Everything else: the player's script and the game's files.
+    pub rest: u64,
 }
 
 /// The loader: a mark or a title over a thin line of progress and the size of the
@@ -228,6 +320,10 @@ pub struct WebPage<'a> {
 pub struct Loader<'a> {
     /// Shown in place of the engine's mark.
     pub title: Option<&'a str>,
+    /// The game's own piece of HTML in place of the engine's, as it is (`[web] loader`).
+    pub own: Option<&'a str>,
+    /// Whether the game's first picture lies beside the page as `still.jpg`.
+    pub still: bool,
     /// The colour of the progress line, as 0xRRGGBB.
     pub accent: u32,
 }
@@ -245,11 +341,21 @@ pub fn web_page_csharp(page: &WebPage) -> String {
 fn written(page: &WebPage, csharp: bool) -> String {
     let list: Vec<String> = page.files.iter().map(|file| quoted(file)).collect();
     let colour = |colour: u32| format!("#{:06x}", colour & 0xff_ffff);
-    let [gpu, gl] = page.sizes;
-    let threaded = page.threaded.map_or(String::new(), |[gpu, gl]| {
-        format!(", \"gpu-threads\": [{}, {}], \"gl-threads\": [{}, {}]", gpu.0, gpu.1, gl.0, gl.1)
-    });
-    let sizes = format!("{{ \"gpu\": [{}, {}], \"gl\": [{}, {}]{threaded} }}", gpu.0, gpu.1, gl.0, gl.1);
+    let threaded = page.threaded.unwrap_or_default();
+    let builds = page.sizes.iter().chain(threaded.iter().filter(|_| page.threaded.is_some()));
+    let sizes: Vec<String> = ["gpu", "gl", "gpu-threads", "gl-threads"]
+        .iter()
+        .zip(builds)
+        .map(|(build, size)| format!("\"{build}\": [{}, {}, {}]", size.program, size.gzipped, size.rest))
+        .collect();
+    let sizes = format!("{{ {} }}", sizes.join(", "));
+    // A name and a number each, in order: no name of a file is a whole number, which
+    // JavaScript would put first.
+    let numbered = |list: &[(String, usize)]| {
+        let each: Vec<String> =
+            list.iter().map(|(name, number)| format!("{}: {number}", quoted(name))).collect();
+        format!("{{{}}}", each.join(", "))
+    };
     // The brand's ice on a dark page and its ink on a light one.
     let [_, red, green, blue] = page.background.to_be_bytes().map(u32::from);
     let dark = red * 299 + green * 587 + blue * 114 < 128_000;
@@ -257,15 +363,34 @@ fn written(page: &WebPage, csharp: bool) -> String {
     let (style, loader) = match page.loader {
         None => (String::new(), String::new()),
         Some(loader) => {
-            let style = LOADER_STYLE
+            // A frame of its own shape stands in the page as the canvas does.
+            let fit = if page.fill { "cover" } else { "contain" };
+            // Beside a phone's cut-out too, unless the game draws under it.
+            let edge = ["top", "right", "bottom", "left"].map(|side| format!("env(safe-area-inset-{side})"));
+            let edge = if page.under { "0".to_owned() } else { edge.join(" ") };
+            let still = match loader.still {
+                true => format!("url(still.jpg) center / {fit} no-repeat"),
+                false => "none".to_owned(),
+            };
+            let looks = match (loader.own, loader.still) {
+                (Some(_), _) => "",
+                (None, true) => LOADER_STILL,
+                (None, false) => LOADER_PLAIN,
+            };
+            let style = format!("{LOADER_STYLE}{looks}")
+                .replace("STILL", &still)
+                .replace("EDGE", &edge)
                 .replace("BG", &colour(page.background))
                 .replace("FG", ink)
                 .replace("ACCENT", &colour(loader.accent));
-            let face = match loader.title {
-                Some(title) => format!("<b>{}</b>", escaped(title)),
-                None => MARK.to_owned(),
+            let title = loader.title.map(|title| format!("<b>{}</b>", escaped(title)));
+            const BAR: &str = "<i class=\"bar\"></i>";
+            let face = match (loader.own, loader.still) {
+                (Some(own), _) => own.trim_end().to_owned(),
+                (None, true) => format!("<i class=\"still\"></i>{}{BAR}", title.unwrap_or_default()),
+                (None, false) => format!("{}{BAR}", title.as_deref().unwrap_or(MARK)),
             };
-            (style, format!("<div id=\"loader\">{face}<i><u></u></i><span></span></div>\n"))
+            (style, format!("<div id=\"loader\">{face}</div>\n"))
         }
     };
     // The script's comments are for the people who read `web/index.html`; a browser is
@@ -287,8 +412,11 @@ fn written(page: &WebPage, csharp: bool) -> String {
         .replace("__CSHARP_LOAD__", if csharp { CSHARP_LOAD } else { "" })
         .replace("__AUDIO__", if page.sounds.is_empty() { "" } else { AUDIO.trim_end() })
         .replace("__CONTROLS__", CONTROLS.trim_end())
+        .replace("__ROOM__", if page.around.relayed { ROOM } else { "" })
+        .replace("__TALK__", if page.around.talks { TALK } else { "" })
         .replace("__SAVES__", if page.saves.is_some() { SAVES } else { "" })
-        .replace("__DEV__", if page.dev { DEV } else { "" });
+        .replace("__DEV__", if page.dev { DEV } else { "" })
+        .replace("__SCRIPT__", &page.script.map_or_else(String::new, linked));
     let text: Vec<&str> = text.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
     let text = text.join("\n") + "\n";
     // The engine's names, or the one the page is given in their place. They are written
@@ -327,17 +455,16 @@ fn written(page: &WebPage, csharp: bool) -> String {
         .replace("__BACKGROUND__", &colour(page.background))
         .replace("__INK__", ink)
         .replace("__LOADER_STYLE__", &style)
-        .replace("__LOADER__", &loader)
         .replace("__SIZES__", &sizes)
         .replace("__FRAME__", &format!("[{}, {}]", page.frame.0, page.frame.1))
         .replace("__FILL__", if page.fill { "true" } else { "false" })
         .replace("__UNDER__", if page.under { "true" } else { "false" })
         .replace("\"__PROJECT__\"", &quoted(page.project))
         .replace("__FILES__", &format!("[{}]", list.join(", ")))
-        .replace(
-            "__LATER__",
-            &format!("[{}]", page.later.iter().map(|file| quoted(file)).collect::<Vec<_>>().join(", ")),
-        )
+        .replace("__CUT__", &numbered(page.cut))
+        .replace("__LATER__", &numbered(page.later))
+        // Last: a game's own may hold any word.
+        .replacen("__LOADER__", &loader, 1)
 }
 
 /// The page's web-app manifest (`manifest.webmanifest`, beside it): a phone that keeps the
@@ -402,28 +529,44 @@ fn escaped(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;")
 }
 
+/// The element that runs the module `name` of the game's files, its address escaped as the
+/// page's `address` does.
+fn linked(name: &str) -> String {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"/-_.~".contains(&byte);
+    let address: String = name
+        .bytes()
+        .map(|byte| if plain(byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") })
+        .collect();
+    format!("<script type=\"module\" src=\"game/{address}\"></script>\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn page<'a>(title: &'a str, project: &'a str, files: &'a [String]) -> WebPage<'a> {
-        let loader = Some(Loader { title: None, accent: 0xd3e5ee });
+        let loader = Some(Loader { title: None, accent: 0xd3e5ee, own: None, still: false });
         WebPage {
             title,
             project,
             files,
             later: &[],
+            cut: &[],
             sounds: &[],
             saves: None,
             name: None,
             asks: false,
+            script: None,
             dev: false,
             frame: (320, 180),
             fill: false,
             under: false,
             background: 0x15171c,
             loader,
-            sizes: [(1000, 20), (3000, 40)],
+            sizes: [
+                Sizes { program: 1000, gzipped: 400, rest: 20 },
+                Sizes { program: 3000, gzipped: 0, rest: 40 },
+            ],
             threaded: None,
             around: Around::default(),
         }
@@ -436,7 +579,7 @@ mod tests {
         assert!(text.contains("<title>Demo &lt;1></title>"), "{text}");
         assert!(text.contains("var project = \"game.toml\";"));
         assert!(text.contains("var names = [\"game.toml\", \"levels/one.toml\"];"));
-        assert!(text.contains("var sizes = { \"gpu\": [1000, 20], \"gl\": [3000, 40] };"));
+        assert!(text.contains("var sizes = { \"gpu\": [1000, 400, 20], \"gl\": [3000, 0, 40] };"));
         assert!(text.contains("var frame = [320, 180], fill = false, under = false;"));
         assert!(!text.contains("__"), "a placeholder is left");
         assert!(!text.lines().any(|line| line.trim_start().starts_with("//")), "a comment is left");
@@ -481,19 +624,14 @@ mod tests {
         assert!(marked.contains("<div id=\"loader\"><svg viewBox=\"0 0 512 512\""), "{marked}");
         assert!(marked.contains("fill=\"currentColor\""), "the mark is drawn in the loader's text colour");
         assert!(marked.contains("background: #15171c; color: #d3e5ee;"));
-        assert!(marked.contains(
-            "#loader u { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #d3e5ee; }"
-        ));
+        assert!(marked.contains("linear-gradient(#d3e5ee, #d3e5ee) 0 0 / calc(100% * var(--loaded, 0))"));
 
-        let loader = Some(Loader { title: Some("Held <Note>"), accent: 0xffec27 });
+        let loader = Some(Loader { title: Some("Held <Note>"), accent: 0xffec27, own: None, still: false });
         let own = web_page(&WebPage { background: 0xfff1e8, loader, ..page("Held", "game.toml", &files) });
-        assert!(
-            own.contains("<div id=\"loader\"><b>Held &lt;Note></b><i><u></u></i><span></span></div>"),
-            "{own}"
-        );
+        assert!(own.contains("<div id=\"loader\"><b>Held &lt;Note></b><i class=\"bar\"></i></div>"), "{own}");
         assert!(!own.contains("0 0 512 512"), "a game with a title does not show the engine's mark");
         assert!(own.contains("background: #fff1e8; color: #0a0e13;"), "dark text on a light page");
-        assert!(own.contains("background: #ffec27; }"));
+        assert!(own.contains("linear-gradient(#ffec27, #ffec27)"));
 
         let none = web_page(&WebPage { loader: None, ..page("Demo", "game.toml", &files) });
         assert!(
@@ -516,6 +654,64 @@ mod tests {
     }
 
     #[test]
+    fn a_still_stands_under_the_title_alone_and_a_page_of_the_game_s_own_is_as_it_is() {
+        let files = ["game.toml".to_owned()];
+        let shown = |title, own, still| {
+            let loader = Some(Loader { title, accent: 0xffec27, own, still });
+            web_page(&WebPage { loader, ..page("Held", "game.toml", &files) })
+        };
+        let still = shown(Some("Held"), None, true);
+        assert!(still
+            .contains("<div id=\"loader\"><i class=\"still\"></i><b>Held</b><i class=\"bar\"></i></div>"));
+        assert!(
+            still.contains("url(still.jpg) center / contain")
+                && still.contains("animation: loading .6s 3s both")
+        );
+        // A game with no title shows no word and no mark of ours over its picture.
+        assert!(shown(None, None, true)
+            .contains("<div id=\"loader\"><i class=\"still\"></i><i class=\"bar\"></i></div>"));
+        // The game's own: as it is, whatever it holds, with the two parts there to use.
+        let words =
+            "<style>p { color: red }</style>\n<p>__LATER__ __LOADER__ // BG</p>\n<i class=\"bar\"></i>";
+        let own = shown(Some("Held"), Some(words), false);
+        assert!(own.contains(&format!("<div id=\"loader\">{words}</div>")), "{own}");
+        assert!(own.contains("inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: none; }"));
+        assert!(!own.contains("url(") && !own.contains("<b>Held") && !own.contains("#loader b {"));
+    }
+
+    /// The page's script is put together from several files that share one function's scope: a
+    /// name declared in two of them is the last one's everywhere, and only in a game with both.
+    #[test]
+    fn no_function_of_the_page_is_declared_twice_whatever_the_game_has() {
+        let files = ["game.toml".to_owned(), "sfx/hit.wav".to_owned(), "compiled.wasm".to_owned()];
+        let whole = WebPage { sounds: &files[1..2], asks: true, ..page("Demo", "game.toml", &files) };
+        for text in [web_page(&whole), web_page_csharp(&whole)] {
+            let named = |line: &str| {
+                let rest = line.strip_prefix("  ")?;
+                let rest = rest.strip_prefix("async ").unwrap_or(rest).strip_prefix("function ")?;
+                Some(rest.split('(').next()?.to_owned())
+            };
+            let mut names: Vec<String> = text.lines().filter_map(named).collect();
+            assert!(names.len() > 20, "{names:?}");
+            names.sort();
+            let twice: Vec<_> = names.windows(2).filter(|two| two[0] == two[1]).collect();
+            assert!(twice.is_empty(), "{twice:?}");
+        }
+    }
+
+    #[test]
+    fn the_page_s_own_script_is_linked_once_after_the_engine_s() {
+        let files = ["game.toml".to_owned()];
+        let plain = web_page(&page("Demo", "game.toml", &files));
+        assert!(plain.ends_with("})();\n</script>\n</html>\n") && !plain.contains("__SCRIPT__"));
+        let own =
+            web_page(&WebPage { script: Some("web/my \"page\".js"), ..page("Demo", "game.toml", &files) });
+        let line =
+            "</script>\n<script type=\"module\" src=\"game/web/my%20%22page%22.js\"></script>\n</html>\n";
+        assert!(own.ends_with(line), "{own}");
+    }
+
+    #[test]
     fn a_game_with_sounds_gets_the_sound_code_and_its_sounds_by_name() {
         let files = ["game.toml".to_owned(), "sfx/hit.wav".to_owned()];
         let text = web_page(&WebPage { sounds: &files[1..], ..page("Demo", "game.toml", &files) });
@@ -535,6 +731,37 @@ mod tests {
         assert!(!text.contains("__"), "a placeholder is left");
     }
 
+    /// The page's parts share one scope, so a name one part gives again takes the place of
+    /// another part's function or value in silence.
+    #[test]
+    fn no_part_of_the_page_takes_another_s_name() {
+        let files = ["game.toml".to_owned(), "sfx/hit.wav".to_owned()];
+        let whole =
+            WebPage { sounds: &files[1..], saves: Some("a"), dev: true, ..page("Demo", "game.toml", &files) };
+        let text = web_page(&whole);
+        // The names one `var` gives: what stands before each `=`, or alone, outside any bracket.
+        let given = |line: &str| -> Vec<String> {
+            let mut depth = 0;
+            let parts = line.split(|c: char| {
+                depth += i32::from("([{".contains(c)) - i32::from(")]}".contains(c));
+                depth == 0 && c == ','
+            });
+            let name = |part: &str| part.split(['=', ';']).next().unwrap().trim().to_owned();
+            parts.map(name).collect()
+        };
+        let functions: Vec<String> = text
+            .lines()
+            .filter_map(|line| Some(line.strip_prefix("  function ")?.split_once('(')?.0.to_owned()))
+            .collect();
+        assert!(functions.iter().any(|name| name == "here"), "{functions:?}");
+        let vars: Vec<String> =
+            text.lines().filter_map(|line| line.strip_prefix("  var ")).flat_map(given).collect();
+        let mut names: Vec<&String> = functions.iter().chain(&vars).collect();
+        names.sort();
+        let twice: Vec<&String> = names.windows(2).filter(|two| two[0] == two[1]).map(|two| two[0]).collect();
+        assert!(twice.is_empty(), "one name given twice on the page: {twice:?}");
+    }
+
     /// A page given a name carries none of the engine's: not in its object, its
     /// player's files, a save's key, the lines it waits for or a header it sends.
     #[test]
@@ -551,7 +778,7 @@ mod tests {
         let text = web_page(&named);
         assert!(text.contains("var player = window.player = {"), "{text}");
         assert!(text.contains("\"page\": player,"), "the engine finds the page's functions");
-        assert!(text.contains("fetch(player.folder + \"/player.wasm\")"));
+        assert!(text.contains("program = player.folder + \"/player.wasm\";"));
         assert!(text.contains("script.src = player.folder + \"/player.js\";"));
         assert!(text.contains("var kept = \"player.save.night-signal.\";"));
         assert!(text.contains("\"player: holding at step \"") && text.contains("\"X-Player-Backend\""));
@@ -608,8 +835,8 @@ mod tests {
         assert!(text.contains("frost.loadFusion = async function (player)"));
         assert!(text.contains("{ env: { memory: memory } }"));
         assert!(text.contains("view.buffer !== memory.buffer"));
-        let called = text.find("await frost.loadFusion(made.instance)").unwrap();
-        let started = text.find("done(made.instance, made.module)").unwrap();
+        let called = text.find("await frost.loadFusion(instance)").unwrap();
+        let started = text.find("done(instance, module)").unwrap();
         assert!(called < started);
         assert!(!text.contains("__"));
         // Only a page whose module asks the engine hands its calls to the player.
@@ -638,14 +865,14 @@ mod tests {
         // The runtime is started before the game's files are asked for, and waited for
         // before the player starts.
         let started = csharp.find("var dotnetStarted = frost.loadCsharp();").unwrap();
-        assert!(started < csharp.find("var files = await").unwrap());
+        assert!(started < csharp.find("fetch(address(piece)").unwrap());
         let called = csharp.find("await dotnetStarted;").unwrap();
-        assert!(called < csharp.find("done(made.instance, made.module)").unwrap());
+        assert!(called < csharp.find("done(instance, module)").unwrap());
         // The browser is asked before the first of the game's files is, and for C#'s
         // exceptions before SIMD, so an old one is told the newer versions C# needs.
         let asked = csharp.find("does not take try_table").unwrap();
         assert!(asked < csharp.find("does not take WebAssembly's SIMD").unwrap());
-        assert!(asked < csharp.find("var files = await").unwrap());
+        assert!(asked < csharp.find("fetch(address(piece)").unwrap());
         assert!(!csharp.contains("__"));
     }
 
@@ -656,8 +883,9 @@ mod tests {
             [web_page(&page("Luau", "game.toml", &files)), web_page_csharp(&page("C#", "game.toml", &files))]
         {
             let asked = text.find("does not take WebAssembly's SIMD").unwrap();
-            assert!(asked < text.find("var files = await").unwrap());
+            assert!(asked < text.find("fetch(address(piece)").unwrap());
             assert!(text[..asked].contains("sorry(\"It needs a newer browser: Safari 16.4"));
+            assert!(text[..asked].contains("typeof DecompressionStream === \"undefined\""));
         }
     }
 
@@ -682,6 +910,8 @@ mod tests {
             controls: Controls::Bar,
             bound: &bound,
             netted: true,
+            relayed: true,
+            talks: true,
             landscape: None,
         };
         let own = web_page(&WebPage { around, loader: None, ..page("Demo", "game.toml", &files) });
@@ -691,6 +921,8 @@ mod tests {
             ),
             "{own}"
         );
+        assert!(own.contains(".push(\"--room\", invited[1])") && !plain.contains("--room"), "{own}");
+        assert!(own.contains("frost.say = ") && !plain.contains("frost.say"), "{own}");
         assert!(!own.contains("0 0 512 512"), "no loader, nothing of the engine's: no mark");
         let dev = web_page(&WebPage { dev: true, ..page("Demo", "game.toml", &files) });
         assert!(!dev.contains("manifest"), "a development page has no manifest beside it");
@@ -712,7 +944,7 @@ mod tests {
     #[test]
     fn the_corner_s_dots_are_drawn_and_only_the_mark_is_filled_and_opens() {
         let files = ["game.toml".to_owned()];
-        let loader = Some(Loader { title: Some("Held"), accent: 0xd3e5ee });
+        let loader = Some(Loader { title: Some("Held"), accent: 0xd3e5ee, own: None, still: false });
         let own = web_page(&WebPage { loader, ..page("Held", "game.toml", &files) });
         assert!(own.contains(&format!("aria-label=\"Controls\">{DOTS}</button>")), "{own}");
         assert!(!DOTS.contains("<g") && MARK.contains("<g fill=\"currentColor\""));

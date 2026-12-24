@@ -1,14 +1,14 @@
 //! What the system says to a running game is input: queued until a step, recorded there,
 //! and replayed. The window going away and coming back, a phone turned so that its
-//! notch and home bar cover other sides of the frame, a warning that memory is low, and
-//! a gamepad that comes or goes.
+//! notch and home bar cover other sides of the frame, a warning that memory is low,
+//! a gamepad that comes or goes, and what the web page around the game says.
 
 use frost_core::World;
 
 use crate::Session;
 
 /// One thing the system said.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Said {
     /// Focus or visibility lost: `events("away")`.
     Away,
@@ -29,6 +29,8 @@ pub(crate) enum Said {
     /// The frame's safe insets from this step on, left, right, top and bottom in its
     /// units (`frame.safe()`): `events("reshaped")`.
     Safe([f32; 4]),
+    /// What a player's web page said: `events("page")` (`page.rs`).
+    Page(frost_core::PageWord),
 }
 
 pub(crate) type Changes = Vec<(u64, Said)>;
@@ -87,10 +89,18 @@ impl Activity {
         safe != waited.unwrap_or(now)
     }
 
-    /// Peers exchange actions only, like pointer capture and device labels.
+    /// What a player's page said, for the next step.
+    #[cfg(feature = "page")]
+    pub(crate) fn said_by_page(&mut self, word: frost_core::PageWord) {
+        self.live.pending.push(Said::Page(word));
+    }
+
+    /// Peers exchange actions only, like pointer capture and device labels; through a relay
+    /// their pages' `words` for the step too.
     #[cfg(feature = "net")]
-    pub(crate) fn network(&mut self) {
+    pub(crate) fn network(&mut self, words: &[frost_core::PageWord]) {
         self.live.pending.clear();
+        self.live.pending.extend(words.iter().cloned().map(Said::Page));
     }
 
     /// Gives `step` what the system said for it, recorded or live, and returns whether
@@ -103,7 +113,7 @@ impl Activity {
             self.live.pending.clear();
             for at in 0..self.recorded.len() {
                 if self.recorded[at].0 == step {
-                    self.live.take(step, self.recorded[at].1, world);
+                    self.live.take(step, self.recorded[at].1.clone(), world);
                 }
             }
         } else {
@@ -119,13 +129,20 @@ impl Activity {
             return String::new();
         }
         let mut text = String::from("activity = [\n");
-        for &(step, said) in &self.live.history {
+        for (step, said) in &self.live.history {
             text += &format!("    {{ step = {step}, event = {:?}", said.name());
             match said {
                 Said::Safe([left, right, top, bottom]) => {
                     text += &format!(", safe = [{left}, {right}, {top}, {bottom}]");
                 }
                 Said::Pad { player, .. } => text += &format!(", player = {player}"),
+                Said::Page(word) => {
+                    text += &format!(", player = {}, name = ", word.player);
+                    crate::saves::quoted(&word.name, &mut text);
+                    text += ", said = ";
+                    // It was read from such a text, or from a moment such a text was in.
+                    let _ = crate::saves::inline(&word.said, "said", &mut text);
+                }
                 _ => {}
             }
             text += " },\n";
@@ -145,11 +162,12 @@ impl Live {
             Said::Away => self.away = true,
             Said::Back => self.away = false,
             Said::Safe(safe) => self.safe = Some(safe),
-            Said::Memory | Said::Pad { .. } => {}
+            Said::Memory | Said::Pad { .. } | Said::Page(_) => {}
         }
-        self.history.push((step, said));
+        self.history.push((step, said.clone()));
         let event = world.declare_event(said.name());
         let value = match said {
+            Said::Page(word) => return world.send_page(word),
             Said::Pad { player, .. } => Some(frost_core::Value::I32(i32::from(player))),
             _ => None,
         };
@@ -198,7 +216,7 @@ impl Live {
 
 impl Said {
     /// The event a script reads it by.
-    pub(crate) fn name(self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             Said::Away => "away",
             Said::Back => "back",
@@ -206,6 +224,7 @@ impl Said {
             Said::Memory => "memory",
             Said::Pad { came: true, .. } => "pad_came",
             Said::Pad { came: false, .. } => "pad_gone",
+            Said::Page(_) => "page",
         }
     }
 }
@@ -226,6 +245,10 @@ impl frost_core::bytes::Bytes for Said {
                 w.put(player);
                 w.put(came);
             }
+            Said::Page(word) => {
+                w.put(&5u8);
+                w.put(word);
+            }
         }
     }
 
@@ -236,6 +259,7 @@ impl frost_core::bytes::Bytes for Said {
             2 => Ok(Said::Safe(r.take()?)),
             3 => Ok(Said::Memory),
             4 => Ok(Said::Pad { player: r.take()?, came: r.take()? }),
+            5 => Ok(Said::Page(r.take()?)),
             n => Err(frost_core::bytes::BytesError(format!("{n} is nothing the system says to a game"))),
         }
     }

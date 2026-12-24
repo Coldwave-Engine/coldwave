@@ -21,10 +21,14 @@
 //!
 //! The motion is the camera's and what a material's `vertex` moves by the clock: that pass
 //! places each corner twice, at this frame's clock and at the kept frame's, and sees the
-//! second through that frame's camera. A thing a script moves and a posed mesh's joints are
-//! followed as if they stood still (that would need each one's placement and joints the
-//! frame before), and held to the colours round them, which leaves no trail but steadies
-//! them less; a see-through part draws no distance and is followed as what is behind it is.
+//! second through that frame's camera. A thing that moves by itself, that a script moves,
+//! bends by its joints or swings, is followed by its own motion: the second place is the one
+//! its placement and joints of the kept frame gave the corner (`run/moves.rs`), and a hair of
+//! fur goes as the skin at its root does. A pixel beside such a thing goes with it, since its
+//! edge crosses the pixel in some of the eight places. Where there is nothing to follow (the
+//! thing just came, or was hidden; or a nearer one stood at the pixel and has moved on) the
+//! kept picture is dropped and the new frame shown. A see-through part draws no distance and
+//! is followed as what is behind it is.
 //! What see-through things show moves by itself (mist, falling water), so where they cover
 //! a pixel the new frame takes up to half of it: in a graph with `taa` their pipelines leave
 //! in the target's alpha what no see-through thing covers (`Mode::marks`), which `taa` reads
@@ -162,9 +166,9 @@ impl Graph {
     /// target or draws layers into it. Meshes drawn into `frame` are drawn into `taa_scene`
     /// instead, and `taa_shown` copies `taa_steady` to the frame. How far ahead each surface
     /// is comes from the graph's `distance` pass before the meshes when it has one (ambient
-    /// occlusion's), or from `taa_distance`, which `taa_seen` draws before them, into
-    /// their own depth when they have one and one sample (else `taa_depth`). A graph that draws no
-    /// meshes is as it was.
+    /// occlusion's), or from `taa_distance`, which `taa_seen` draws before them
+    /// (tested against `taa_depth`, or the meshes' own: `Self::shared_depth`). A graph that
+    /// draws no meshes is as it was.
     pub fn steadied(mut self, strength: f32) -> Self {
         let Some(mut first) = self.passes.iter().position(|pass| pass.work == Work::Meshes) else {
             return self;
@@ -176,21 +180,15 @@ impl Graph {
         let distance = match known {
             Some(pass) => pass.into.clone(),
             None => {
-                self.targets.push(TargetSpec { name: DISTANCE.to_owned(), format: Format::Rgba8, size });
-                // With one sample it draws into the meshes' own depth, which they then test
-                // and do not clear: what it hides is not lit, as behind a depth prepass, so
-                // drawing the meshes twice costs little more than once.
-                let shared = self.passes[first].depth.clone().filter(|_| self.raster.samples == 1);
-                let depth = shared.unwrap_or_else(|| {
-                    self.targets.push(TargetSpec { name: DEPTH.to_owned(), format: Format::Depth, size });
-                    DEPTH.to_owned()
-                });
+                for (name, format) in [(DISTANCE, Format::Rgba8), (DEPTH, Format::Depth)] {
+                    self.targets.push(TargetSpec { name: name.to_owned(), format, size });
+                }
                 let seen = PassSpec {
                     name: SEEN.to_owned(),
                     work: Work::Distance,
                     into: DISTANCE.to_owned(),
                     read: Vec::new(),
-                    depth: Some(depth),
+                    depth: Some(DEPTH.to_owned()),
                 };
                 self.passes.insert(first, seen);
                 first += 1;
@@ -198,12 +196,7 @@ impl Graph {
             }
         };
         // The first pass after the meshes that reads their target or draws layers into it.
-        let after = self.passes[first + 1..]
-            .iter()
-            .position(|pass| {
-                pass.read.contains(&drawn) || (pass.into == drawn && matches!(pass.work, Work::Layers { .. }))
-            })
-            .map_or(self.passes.len(), |at| first + 1 + at);
+        let after = self.after_meshes(first);
         // `taa` writes a target of its own, which what follows reads and draws into in the
         // place of the meshes' target. Drawn into the frame, what is drawn before goes into
         // `taa_scene` and `taa_shown` copies `taa` to the frame.

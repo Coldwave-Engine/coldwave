@@ -50,7 +50,8 @@
     button.textContent = "Copy";
     button.setAttribute("aria-label", "Copy this code");
     button.addEventListener("click", function () {
-      var text = pre.querySelector("code").innerText;
+      // A file shown in pieces (the Fusion page's) is copied whole.
+      var text = Array.from(block.querySelectorAll("pre code"), function (code) { return code.innerText; }).join("\n\n");
       var done = function () {
         button.textContent = "Copied";
         button.classList.add("done");

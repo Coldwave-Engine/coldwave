@@ -181,6 +181,20 @@ pub fn layer_schema() -> Schema {
 /// A layer's pose fades from nothing and to nothing too. What it plays now is what a
 /// change is seen against next.
 pub(crate) fn begin(world: &mut World, entity: Entity, pose: crate::ComponentId, clip: String, fade: f32) {
+    for (field, value) in beginning(world, entity, pose, &clip, fade) {
+        let _ = world.set(entity, pose, field, value);
+    }
+    let _ = world.set(entity, pose, "was", Value::Str(clip));
+}
+
+/// What a `Pose` holds of its fade as it begins `clip` ([`begin`]).
+fn beginning(
+    world: &World,
+    entity: Entity,
+    pose: crate::ComponentId,
+    clip: &str,
+    fade: f32,
+) -> Vec<(&'static str, Value)> {
     let was = match world.get(entity, pose, "was") {
         Ok(Value::Str(was)) => was,
         _ => String::new(),
@@ -191,14 +205,48 @@ pub(crate) fn begin(world: &mut World, entity: Entity, pose: crate::ComponentId,
         _ => 0.0,
     };
     let fades = (layer || (!was.is_empty() && !clip.is_empty())) && fade > 0.0;
-    let written = match fades {
+    match fades {
         true => vec![("from", Value::Str(was)), ("from_time", Value::F32(then)), ("blend", Value::F32(0.0))],
         false => vec![("from", Value::Str(String::new())), ("blend", Value::F32(1.0))],
-    };
-    for (field, value) in written {
-        let _ = world.set(entity, pose, field, value);
     }
-    let _ = world.set(entity, pose, "was", Value::Str(clip));
+}
+
+/// Those of `early`, posed before the scripts, that a script has since set to another
+/// clip: they begin it in the next step ([`World::drawn_begun`]).
+pub fn unbegun(world: &World, early: &[Entity]) -> Vec<Entity> {
+    let Some(pose) = world.component(POSE) else { return Vec::new() };
+    early.iter().copied().filter(|entity| waits(world, *entity, pose).is_some()).collect()
+}
+
+/// The clip a `Pose` was set to since it last went on, and its fade.
+fn waits(world: &World, entity: Entity, pose: crate::ComponentId) -> Option<(String, f32)> {
+    let row = world.row(entity, pose)?;
+    let text = |field| world.column_str(pose, field).map(|texts| &texts[row]);
+    let (clip, was, fade) = (text("clip")?, text("was")?, world.column_f32(pose, "fade")?.at(row));
+    (clip != was).then(|| (clip.clone(), fade))
+}
+
+impl World {
+    /// Lends the world to `draw` with the clip begun that each pose of `begun` waits for
+    /// ([`unbegun`]): a picture of the step a script asked for a fade in shows the clip
+    /// before, and not the new one whole for that picture alone. Then every value is put
+    /// back, as [`World::drawn_between`] does it, and the checksum never sees one.
+    pub fn drawn_begun<R>(&mut self, begun: &[Entity], draw: impl FnOnce(&mut World) -> R) -> R {
+        let mut back = Vec::new();
+        if let Some(pose) = self.component(POSE).filter(|_| !begun.is_empty()) {
+            for &entity in begun {
+                let Some((clip, fade)) = waits(self, entity, pose) else { continue };
+                for (field, value) in beginning(self, entity, pose, &clip, fade) {
+                    back.extend(self.lend(entity, pose, field, &value).map(|was| (entity, pose, field, was)));
+                }
+            }
+        }
+        let drawn = draw(self);
+        for (entity, pose, field, was) in back {
+            self.lend(entity, pose, field, &was);
+        }
+        drawn
+    }
 }
 
 /// What a model's clip sends as it plays: the project's `[poses]`, by the clip's name. Its

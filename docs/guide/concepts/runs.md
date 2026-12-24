@@ -97,7 +97,8 @@ A `local` at the top of a script is a cache. The checksum does not cover it, a r
 empties it, and a world put back by a rewind or a test does not bring it back. Keep there
 only what you can build again from the world and `state`, and empty it in `on_restore()`,
 which the engine calls after a world is put back. `frost test --restore` finds a script
-that breaks this rule.
+that breaks this rule: it puts the game back at each checkpoint and plays on, once on the
+same input and once after a stretch of other input.
 
 Input is read by action (`input.get("move")`), never by device, so a key, a pad, a finger
 and a recording all drive the same game.

@@ -39,13 +39,14 @@
 | `Tilemap` | `layer` | whole number | 0 | Drawing order, shared with the others |
 | `Tilemap` | `turns` | text | `""` | How each tile is turned: lines like `rows`, a character for the tile in the same place. `1` to `3` turn it that many quarters anticlockwise, `4` mirrors it left to right, `5` to `7` mirror it and then turn it 1 to 3 quarters. Any other character, or none, leaves it as drawn |
 | `Tilemap` | `clips` | text | `""` | Characters that play a clip of `[clips]` wherever they are, parted by commas: `"~ = water, * = torch"`. A clip the game has not, an entry not so written, or a clip of atlas frames kept turned or trimmed stops it with `E0589` |
-| `Camera` | | | | Makes the entity the camera, whose place is the middle of the frame |
+| `Camera` | | | | Makes the entity the camera, whose place is the middle of the frame. One for each player: `For` |
 | `Camera` | `zoom` | number | 1 | How many frame units one world unit covers. Not above 0 is 1 |
 | `Pass` | | | | Gives a frame graph pass its numbers this frame: one thing a pass |
 | `Pass` | `of` | text | `""` | The pass's name in `[render]`: `bright`, `add`, `panini`, `aces`, an outline or a game's own effect: these read numbers (`frost check` warns of another, W0457) |
 | `Pass` | `threshold` | number | 0.6 | Its threshold, as the pass's own |
 | `Pass` | `strength` | number | 1 | Bloom strength, Panini distance, ACES exposure, or how much of an outline's ring is drawn (0 none) |
 | `Pass` | `p0`..`p7` | number | 0 | Eight more for a game's own effect, which reads them by `numbers()` |
+| `Pass` | `on` | true or false | true | `false` puts a pass that draws meshes or layers, or the flat mirror (`mirrored`), to rest: it draws nothing, and what reads its target finds it cleared (a mirror's floor shows the sky). Not for an effect, whose numbers turn it off (`E0449`). Passes made for the meshes (`ao`, `taa`, `distance`) go on |
 | `Screen` | | | | Keeps the entity in place on the frame: the camera does not move it |
 | `Opacity` | | | | Makes what the entity, and everything under it (`Parent`), draws see-through, or hides it: a parent at 0.5 over a child at 0.5 is 0.25 |
 | `Opacity` | `alpha` | number | 1 | How much of what the entity draws covers what is behind: 1 all of it, 0.5 half. Not above 0 hides the entity: nothing is drawn for it. Above 1 is 1 |
@@ -240,7 +241,9 @@
   the frame's bottom-left corner. An entity with a `Camera` and a `Transform` is the
   camera: its `Transform` is the world point at the middle of the frame, and `zoom`
   scales the world about that point. With several, the one in the lowest entity slot
-  is used. The camera is world state like any other: a script moves it with `set`.
+  is used; in a game for several players each has their own (`For = { player = 1 }`), seen
+  through by that player alone. The camera is world state like any other: a script moves it
+  with `set`.
   The renderer does not round: for sharp pixel art keep the camera, and what moves,
   on whole units, or draw the game pixel-perfect (`[window] pixel = true`), which does.
 - **Screen.** A score, a title or a backdrop that must stay put has `Screen`: its
@@ -270,8 +273,8 @@ Text = { text = "0", size = 4, color = 0xd9b98a, layer = 9 }
 A sprite's picture is a PNG or a JPEG file (`.jpg`, `.jpeg`) named by its path, relative
 to the project file. Every sprite of one picture shares it. A JPEG is baseline or
 progressive, 8 bits a channel, told by its first bytes, drawn as stored (EXIF orientation
-is not applied); one that cannot be read is `E0534`. `frost export` ships it as the PNG of
-its pixels under its own name, so a JPEG saves no download. A `.ktx2`
+is not applied); one that cannot be read is `E0534`. `frost export` ships it as the file it
+is, and the game's player then has the JPEG reader (43 KB of a page with gzip). A `.ktx2`
 (Basis Universal) ships as it is, at most 8192 a side; `E0538`: it cannot be read; `E0539`:
 the project's `[pictures]` asks for plain ones. One too
 large for the memory left ends the game. Animation is a script changing `src_x` and `src_y` to
@@ -292,7 +295,7 @@ picture's texel that far from the pixel's, clear outside the part shown (an outl
 them whole, the same on every device. A hit flash: `return vec4<f32>(select(color.rgb,
 p[0].yzw, p[0].x > 0.5), color.a);`. Drawn unlit, not pixel-snapped, and plain inside a
 `Mask`. A material's file saved is drawn from the next frame. `E0437`: a material
-undeclared; `E0456`: one that does not compile, at its file and line.
+undeclared; `E0456`: one that does not compile, here or in a browser, at its file and line.
 
 # Atlases
 
@@ -471,7 +474,8 @@ when a scene entity has `Sky`.
   legacy `Mesh.tint` still multiplies it.
   Linear lighting uses metal, roughness, normal, occlusion and glow pictures and factors;
   occlusion may share the metal/roughness picture or have its own. Normals follow
-  an uneven scale (the inverse transpose), also under joints. All pictures use the
+  an uneven scale, also under joints. An odd number of scales below 0 draws the thing's
+  mirror image (`sz = -1`), lit as one. All pictures use the
   base colour picture's `KHR_texture_transform`. Masked materials omit pixels below
   their cutoff; blended ones use alpha, drawn after opaque things, farthest position
   first. A thing's faces are unsorted; intersecting see-through things draw in
@@ -494,13 +498,11 @@ when a scene entity has `Sky`.
   `Tints = { list = "wax_seal = 0xff3020, #2 = 0x2050ff" }` beside `Mesh` multiplies
   named material parts by colours over `tint` and `Tint`, leaving others unchanged.
   Name materials as in the file (bare or double-quoted), or by zero-based `#` index.
-  Colours are `0xRRGGBB`; use `Opacity` for alpha. Separate entries with commas;
-  spaces and a trailing comma are allowed. Invalid tints or unknown materials raise
+  Colours are `0xRRGGBB`; use `Opacity` for alpha. Invalid tints or unknown materials raise
   `E0483`. Update with `set(e, "Tints", "list", "...")` (C#: `World.Set`). Differently
   tinted things still draw together.
   Model pictures over 2048 on a side are halved until they fit on the web (`W0455` names
-  them and their web sizes). Checksums match native; frames differ. `frost test` captures
-  and compares shots only natively, never against browser frames.
+  them): the same checksums, other pictures. `frost test` compares shots natively alone.
 - **See-through meshes.** Blended model materials or `Mesh.blend` make a mesh see-through.
   Coverage is the alpha its material's `fragment` returns (see Materials). `color.a`
   holds corner-colour alpha times picture alpha: return it unchanged, or vary it for
@@ -540,8 +542,7 @@ when a scene entity has `Sky`.
   like a `Collider` of 1: a box is 1 each way; a plane lies flat facing up; spheres and
   upright cylinders are 1 high; capsules are 2 high, matching
   `Collider = { shape = "capsule", w = 1, h = 2 }`. White and rough, coloured by `tint`.
-  These are the only shape names without `.glb`/`.gltf`.
-  Every program, including players, makes them: no game file or exported asset.
+  They need no file: every player makes them.
   `assets.cooked {path = "box"}` reads their parts.
 - `Emission = { color = 0xffffff, strength = 0 }` beside `Mesh` adds linear colour times
   strength, independent of lighting, plus every ancestor's emission (`Parent`). Flash all
@@ -552,8 +553,8 @@ when a scene entity has `Sky`.
 - **Outlines.** `Outline = { color = 0x000000, width = 2 }` beside `Mesh`, or on a thing it
   is under (the nearest wins), draws a line round it in `color`, `width` units of the
   frame wide (`[window] size`: a pixel at the frame's own size) however near, so the same
-  share of a picture of any size, on any screen and at any `[render] scale`, with nothing
-  for a script to learn or correct: its back faces drawn again, pushed out along normals the cook
+  share of a picture of any size, on any screen and at any `[render] scale`: its back
+  faces drawn again, pushed out along normals the cook
   smooths (a script's mesh too), so hard edges keep the line whole and even, and a part
   before another is lined there too. The line runs along where a thing meets the floor;
   what stands before it hides it. Poses, instances and a material's `vertex` move it; haze
@@ -562,35 +563,52 @@ when a scene entity has `Sky`.
   `Outline` also draws how far ahead every surface is (shared with `ao`): eight outlined
   things and a walker take 0.66 ms of the card's time a frame against 0.44 with no line
   (960 by 540, M4 Max, release build), 0.1 of it that pass. A game with none pays nothing.
-- `Camera = { zoom = 1, fov = 60, near = 0.1, far = 0 }` is the eye: it looks along its turn's -z,
-  `fov` degrees from the frame's bottom to its top, from `near` to `far` (0: no far end).
-  The lowest entity with a Camera and a Transform sees.
+- **The lens.** `Camera = { focus = 3, blur = 0.01 }` in 3D keeps what is `focus` metres ahead
+  sharp and spreads what is nearer or farther into discs. `blur` is how wide the disc of
+  something very far is, as a share of the picture's height, so a picture of any size looks
+  the same: 0.01 behind a face, 0.03 for a toy town, held to 0.06. What is half as far as the
+  focus is as blurred as the very far, what is nearer more.
+  `focus_on = "hero"` focuses on the thing of that name, where it is drawn, and `focus` is not
+  read: `set(camera, "Camera", "focus_on", "door")` changes the subject in one frame, writing
+  `focus` over many steps pulls it. With `blur = 0` (the default), or nothing in focus
+  (`W0468`), all is sharp. Hair and whiskers in focus keep their edge. See-through things and
+  specks are as blurred as what is behind them. It runs before `taa` and a game's own passes;
+  the editor's eye and a film's own cameras have none. 0.4 ms of the card's time at 1920x1080
+  (M4 Max), and the distances (shared with `ao`, `taa` and `Outline`). A game whose scenes and
+  scripts give no `blur` pays nothing.
+- `Camera = { zoom = 1, fov = 60, near = 0.1, far = 0, focus = 0, focus_on = "", blur = 0 }` is
+  the eye: it looks along its turn's -z, `fov` degrees from the frame's bottom to its top, from
+  `near` to `far` (0: no far end). `focus` and `blur`: its lens (page `render`).
+  The lowest entity with a Camera and a Transform sees; one `For` the player shown, first.
 - `ViewModel = { fov = 55 }` on a held rig's root: drawn over the world at its own `fov`,
-  never cut by walls; casts no shadow; no fog or AO. One a game (`E0449`).
-- `Light = { kind = "point", color = 0xffffff, energy = 1, range = 10, inner = 20, outer = 30 }`:
+  never cut by walls; casts no shadow; no fog or AO. One to a player: with several, each
+  has the `For` of its own (`E0449`).
+- `Light = { kind = "point", color = 0xffffff, energy = 1, range = 10, inner = 20, outer = 30, fog = 0 }`:
   `"ambient"` everywhere, `"sun"` along local -z, `"point"` from its place fading to
   nothing at `range`, `"spot"` likewise in a cone along local -z: whole within `inner`
   degrees, fading to nothing at `outer`. Each frame lights the points/spots that give
   the view the most light, up to 144 (`[render] lights`; brightness, nearness to the eye
   for the range); off ones and ones reaching nothing in view take no place; ties go to
   the lower entity; the 16 strongest alone cast shadows. With more, the last fade out.
+  `fog = 1` has a point or spot light the fog round it (`Sky.fog`, or `Fog`): a glow round
+  a street lamp, a beam under a spot. 1 is what fog that thick sends on; 2 or 3 suits a thin
+  mist. It ends at the surface seen and at no other wall: keep an indoor lamp's `range` to its
+  room. No cookie is in it. `frame.at` says each lamp's share (`fog_light`), `W0467` a lamp
+  with no fog. At 1920x1080 on an M4 Max 40 such spots in view take 0.5 ms, 40 points 0.9.
   A sun with `shadows = true` first draws a 2048² map of the ball `range` units round
-  the point `range` ahead of the Camera; it lights only points with nothing nearer in
-  that map, soft over one map pixel at shadow edges. `cascades = 2` to `4` (default 1:
-  the one map) splits the same `2 × range` ahead (no further than the Camera's `far`)
-  into that many 1024² maps, each reaching three times as far as the one before, each
-  round the ball that holds its slice of the Camera's view: its size the same however the
-  Camera turns, its middle on a whole pixel, so edges do not crawl. A point reads the
-  nearest cascade holding it and fades into the next over its outer tenth, and past the
-  last into no shadow. An eye with no perspective keeps the one map. A shadowing spot uses a 1024²
+  the point `range` ahead of the Camera, soft over one map pixel at shadow edges.
+  `cascades = 2` to `4` (default 1: the one map) splits the same `2 × range` ahead (no further than the Camera's `far`)
+  into that many 1024² maps, each reaching three times as far as the one before, steady
+  as the Camera moves and turns, so edges do not crawl. A point reads the nearest cascade
+  holding it and fades into the next over its outer tenth, and past the last into no
+  shadow. An eye with no perspective keeps the one map. A shadowing spot uses a 1024²
   perspective map of its cone to `range`, equally soft. Among the lights drawn,
   the lowest entity spot requesting shadows with `0 < outer < 90` wins.
   Its near plane is range/100; closer casters are clipped.
   Other drawn points and spots with `shadows = true` share one 2048² atlas, the same on
   every device: a point six 512² faces, a spot 1024², two points and a spot at most;
   those giving the view most light first, the rest unshadowed, each fading as it nears
-  the best left out. A mesh is drawn into the faces its bounds meet; posed ones use their model reach.
-  A map is drawn again only where its light or a caster moved.
+  the best left out. A map is drawn again only where its light or a caster moved.
   `Mesh.cast = false` leaves a thing out of every shadow map (the sun's, a spot's, the
   atlas): drawn, lit and shaded as before, and it still takes shadows (a vault over a road).
   Off by default: no extra pass. A `Sky` controls its sun's shadows.
@@ -614,18 +632,16 @@ when a scene entity has `Sky`.
   `fog = 0.01, fog_height = 30` adds ground fog to either sky: `fog` thick per unit at
   y = 0, thinning by e each `fog_height` units up, met only past `haze` from the eye, so
   low ground and far valleys fill with the horizon's colour (the physical sky's air) while
-  heights and what is near stay clear. Worked out along each ray in closed form. Default
-  `fog = 0`: none, every picture as before.
+  heights and what is near stay clear. Default `fog = 0`: none.
   A `draw = "sky"` pass draws horizon, zenith, ground and sun disc over its whole target,
   before meshes. Games whose scripts alone make Sky, or with their own `[render]`,
   name that pass: `{ name = "sky", draw = "sky" }`. A scene's Sky with explicit passes
   but no sky pass is `W0458` (check and load): lit, unseen.
-  The lowest entity's Sky wins. Like any component, `world.set`, script
-  `set(find("sky"), "Sky", "time", 18)`, recordings and checksums see it.
+  The lowest entity's Sky wins. A script moves it: `set(find("sky"), "Sky", "time", 18)`.
   **Physical sky (base tier, all backends):** opt in with
   `Sky = { model = "physical", look = "desert", time = 17.75 }`.
-  Leaving `model`, `look` and `picture` empty keeps the exact legacy sky and checksums.
-  A nonempty `look` or `picture` also opts in. Presets are `clear` (default), `desert`,
+  A nonempty `look` or `picture` opts in too; with all three empty the sky is the plain one.
+  Presets are `clear` (default), `desert`,
   `alpine`, `overcast`, `storm`; e.g. `Sky = { look = "alpine", time = 9 }`.
   The atmosphere (Rayleigh, Mie, ozone, multiple scattering), twilight, sun, phased moon,
   stars and two cloud sheets are worked out by portable CPU maths. Sky light is nine
@@ -634,18 +650,18 @@ when a scene entity has `Sky`.
   for ground views (not for flying through); cirrus a thin sheet; the ground is shaded by
   the cloud above it. Wind and twinkle follow the saved step. The sun stays HDR for bloom.
 
-  Additional fields (examples show one override; include `model = "physical"` or `look`):
+  More fields (each with `model = "physical"` or a `look`):
 
   | Field | Meaning and one-line example |
   | --- | --- |
   | `turbidity` | Aerosol multiplier, 1..10; `turbidity = 5` for dust. |
-  | `albedo` | Ground reflectance, 0..0.95; `albedo = 0.4` for pale sand. |
+  | `albedo` | Ground reflectance, 0..0.95; `albedo = 0.4` for pale sand. What lights things from below under an overcast sky. |
   | `tint` | sRGB tint of atmosphere/clouds; `tint = 0xffd8bb`. Default white. |
   | `altitude` | Ground elevation in metres, added to camera y; `altitude = 2000`. Default 0; view altitude clamped 1..50000. |
-  | `cloud_coverage` | Low-sheet coverage, 0..1; `cloud_coverage = 0.6`. |
-  | `cloud_density` | Low-sheet optical thickness, 0..4; `cloud_density = 1.4`. |
+  | `cloud_coverage` | Low-sheet coverage, 0..2; `cloud_coverage = 0.6`. Over 1 it closes the sun too: at `2` (`overcast`, `storm`) no sun, moon, star or shadow is left and the sky is grey, brightest overhead. With a `picture` it does nothing up to 1 (`W0458`); over 1 it closes sun, moon and shadows and leaves the picture and its light. |
+  | `cloud_density` | Low-sheet optical thickness, 0..4; `cloud_density = 1.4`. How dark an overcast day is: `0.5` pale (`overcast`), `1.5` heavy (`storm`). |
   | `cloud_height` | Low sheet above world y=0, metres, 100..20000; `cloud_height = 1800` (default). |
-  | `clouds` | Form of the low sheet; `clouds = "soft"`: rims that thin out, bodies lit by the sun with depth, seen from the side too. Default `""`: the slab, as before. |
+  | `clouds` | Form of the low sheet; `clouds = "soft"`: rims that thin out, bodies lit by the sun with depth, seen from the side too. Default `""`: the slab. |
   | `cirrus_coverage` | High-sheet coverage, 0..1; `cirrus_coverage = 0.3`. |
   | `cirrus_density` | High-sheet optical thickness, 0..4; `cirrus_density = 0.3` (default). |
   | `cirrus_height` | High sheet above world y=0, metres, 100..20000; `cirrus_height = 8000` (default). |
@@ -653,26 +669,24 @@ when a scene entity has `Sky`.
   | `wind_z` | Cloud drift in metres/second along z; `wind_z = -2` (default +2). |
   | `seed` | Integer stellar/noise seed; `seed = 1` (default). |
   | `moon_phase` | Orbit fraction, 0 new, .25/.75 quarter, .5 full; `moon_phase = 0.5` (default). |
-  | `night_light` | How bright the night is: moonlight and the night sky's glow, and the light they give things, 0..4; `night_light = 0.3` lets lamps carry a night scene. Default 1. The moon's disc and the stars are drawn as before. |
-  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. SH/reflections derive from it; procedural clouds/stars are suppressed. Size: `[render.sky]`. |
+  | `night_light` | How bright the night is: moonlight and the night sky's glow, and the light they give things, 0..4; `night_light = 0.3` lets lamps carry a night scene. Default 1. |
+  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. SH/reflections derive from it; procedural clouds/stars are suppressed. The sun still shines at its `time`: `cloud_coverage = 2` closes it, for a painted overcast. Size: `[render.sky]`. |
 
   `turbidity`, `albedo`, both coverages and `cloud_density` default to -1 (preset);
   nonnegative overrides clamp to the ranges above. Clear defaults: 2, .2, .35, .25, 1
-  respectively. `time`, `turn`, `shadows`, `reach` keep their meanings; physical shadows
-  follow the sun (moonlight is unshadowed). RGB aerial transmission replaces flat haze
-  before sRGB encoding. `haze_far`: sampled distance (default 100000 metres); `haze`:
-  un-fogged distance before it. `air = 8` puts eight times the air between the eye and a
-  thing (default 1): a 4 km world's far range fades into the sky's own colour there,
-  warmer toward the sun, as a 32 km view does; ground fog is as before, in the same sum. Pictured skies also supply distant radiance.
-  Weather changes only uniforms. Sun moves over 0.3 degrees, 20-metre altitude-band
-  crossings or atmosphere edits rebuild in slices (`sky.slice`), one a step, fading over
-  30 steps. No timed rebuilds. Captures settle exactly, reusing unchanged lighting.
+  respectively. Shadows follow the sun (moonlight casts none). RGB aerial transmission
+  replaces flat haze before sRGB encoding. `haze_far`: sampled distance (default 100000 metres); `haze`:
+  un-fogged distance before it. `air = 8` puts eight times the air before a
+  thing (default 1): a 4 km world's far range fades into the sky's own colour, warmer toward
+  the sun, as a 32 km view does.
+  Sun moves over 0.3 degrees, 20-metre altitude-band crossings or atmosphere edits rebuild
+  in slices (`sky.slice`), one a step, fading over 30 steps. Captures settle exactly.
 
 - `Fog = { color = 0x000000, density = 0 }`: without Sky, the lowest entity's Fog fades
   lit meshes and ground towards its sRGB colour by `1 - exp(-(density * distance)^2)`,
-  distance from the eye in world units. Nonpositive density is off; try `0.058`.
-  Sky takes precedence. Background stays unchanged; set it to the fog colour if wanted.
-  `frame.at` explains fog; no beam scattering.
+  distance from the eye in world units. 0 is none; try `0.058`. A Sky's own `fog` stands
+  in its place. The background stays as it is: set it to the fog's colour if wanted. Lamps
+  light it with `Light.fog`.
 - `Ground = { file = "art/hill.ground.toml", color = 0x7c8a5c }` is a height field, drawn
   lit in one colour where its thing's Transform puts its middle (its turn and scale are not
   read). The file is a few lines of TOML: `heights = "hill.png"` (a grey PNG beside it,
@@ -746,7 +760,7 @@ when a scene entity has `Sky`.
   that text file beside the scatter, a line a place in the thing's frame, numbers with
   spaces between: `x y z`, then its turn `x y z w` (none: upright), then its size, one
   number or along `x y z` (none: 1); `#` starts a comment. Such a kind has no `density` or
-  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`), any order of lines draws, and a
+  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`, `impostor`), any order of lines draws, and a
   scatter whose kinds all have `places` needs no `ground`. `material = "leaves"` draws a kind
   with that material of `[render.materials]`, as `Mesh.material` draws a thing, and
   `p = [a, b, c, d]` are its own four numbers (`thing`). Each kind is drawn out to `far = [start, end]`
@@ -754,11 +768,42 @@ when a scene entity has `Sky`.
   shadows unless `cast = false`; one instanced run a mesh, culled against the view on the
   device. A kind's model with levels beside it (`Pine.lod1.glb`, `Pine.lod2.glb`) is drawn
   at the level each place's size in the picture asks for, by `[lods] sizes` and `band` as a
-  thing with a `Mesh` is: two levels through the door within a band, nothing pops. Places
+  thing with a `Mesh` is: two levels through the door within a band, nothing pops.
+  A place too small in the picture for its model is its far picture (Far pictures, below);
+  `impostor = 0.03` says under what part of the picture's height for this kind, whatever its
+  model's triangles, and `impostor = 0` has none. A kind drawn so shrinks into the ground
+  over its `far` band and fades through no door; with no `far` it goes on to the horizon.
+  Places
   are gone through a `cell` at a time: a cell out of the picture, past its kind's `far` and
   in no shadow's view costs one test, so a land of 135,000 places costs what the picture
   holds (a flat mirror shows the places the picture or a shadow holds). `E0590`: a scatter
   the cook cannot place.
+- **Far pictures** need no art and no key: the cook draws a model from 64 sides into two
+  pictures (`NAME.vfar`), and where it is under 0.05 of the picture's height it is drawn as
+  one square with them, lit by the sun, the sky and the lamps as the model is, in its fog, in
+  the sun's shadows and its own shade; it casts from a flat card turned to the sun. A model
+  has them that has over 4,096 triangles and either a `Scatter` strews it or the scenes begin
+  with 8 things or more of it, or that has over 512 and, at its last level, a million in all
+  its places. `[lods] impostor = 0.05` sets the size for every model (0: none has any), a
+  scatter's kind its own, whatever its model's triangles. The model and its picture change
+  places within `[lods] band` of that size, pixel by strewn pixel, so nothing pops. Far places
+  of a scatter are drawn a block at a time and cost the processor nothing a place. A far one
+  does not sway and casts no shadow from a lamp. A thing is itself however far where its parts
+  are tinted apart, see-through or outlined. A model no pictures can be made of is `W0471` and
+  drawn as it is. A model's take 2.8 MB on the card, 0.5 to 0.7 MB in an export and a second
+  or two of cooking.
+- **Far pictures and materials.** A material's `fragment` and `light` run on the square with
+  what they read on the model: `world` (its surface, about), `origin`, `thing`, `p`, `clock()`,
+  `uv2.y`, the normals, and as `color` and `corner_color` the model's own colour there with its
+  pictures in it. What a square has not is the part's own pictures, `uv`, `uv2.x`, a colour's
+  alpha (the model's mean stands for it) and the slope of `world` (`dpdx`). A model drawn with
+  a material that reads one, or has a `vertex`, is drawn as itself however far, and so is one
+  that glows or is see-through in part or has bones: far pictures never change a game's
+  picture for the worse unasked. A scatter's kind that says `impostor` has them all the same
+  and `frost check` says what it loses (`W0466`). Its pictures are of the model as its file
+  paints it, and `base_picture` is white there: `textureSample(base_picture, paint_sampler,
+  uv) * corner_color` comes out right, and one that samples it elsewhere, or not on every
+  part, has the file's colours far off and its own near by.
 - `Grass = { layers = "0", density = 60, tall = 0.45, far = 40 }` beside a painted `Ground`
   grows blades on it near the eye, drawn and not things: none moves a checksum, none is a
   collider, none casts a shadow. `layers` are the ground's layers it grows on, by their
@@ -795,9 +840,40 @@ when a scene entity has `Sky`.
   are carried as far as it blew where they are over their age. Drawing alone, one formula
   on the CPU and the device (`frost_core::Wind`): no checksum moves. Clouds keep the
   Sky's `wind_x` and `wind_z`.
+- `Fur = { length = 0.02, comb = "art/cat.comb.png", wet = 0.0 }` beside a `Mesh` grows
+  hair on its model, thousands of fine strands rooted on its skin, bent by its joints as a
+  `Pose` plays, blown by the `Wind`, coloured by the model's own picture under each root.
+  `length` is the longest hair (metres); `density` (1) how many of a coat's tufts, `thick`
+  (1) how thick a hair, `lie` (0.6) how flat (0 stands, 1 lies), `curl` (0.1) and `clump`
+  (0.4) how much it winds and gathers in locks. `wet` (0 to 1) lays it flat in dark, shining
+  points, clear drops at the tips of a few long hairs round its edge, and darkens the skin
+  too: a script writes it as rain falls (`set(cat, "Fur", "wet", 0.6)`).
+  With no `comb` hair lies away from the nose (the farthest corner toward +z) and a little
+  down, its length times the corner colour's alpha (a `.shape.toml` part's `fur`, 0 to 1).
+  A `comb` picture says it over the model's uv: red and green the way along u and up v (128
+  none), blue how long (of `length`), alpha how thick, 0 none (eyes, a nose): 256 to 512 pixels
+  across hold all a coat reads of one, a sixteenth of the memory of 2048. It grows then
+  only on parts painted with a picture, and shortens by itself toward bare skin. Lit as a
+  mesh is, and by light from behind; its body casts the shadow, and a flat mirror shows the
+  body. A coat is grown over some frames as it is first seen; an export grows those its
+  recorded run (`replay`) shows ahead, so have every furred thing in it. Fewer, wider tufts as it is smaller on the screen, none where hair is under two
+  pixels. Drawing alone: no checksum moves. 3D games only. What reads how far ahead a pixel
+  is (`ao`, `taa`) sees a coat whose hair is over 50 pixels long (10 with `blur`), else its
+  body; where two animals' hair overlaps it sees the one drawn last, which may be the farther.
+  Fur is seen through glass, plastic or water as it is beside it: a see-through thing round a
+  coat (a visor, a bubble) is drawn in two pieces, behind the hair and before it. It is cut
+  for one coat, the largest in the picture; a `Scatter`'s places and what writes depth are not cut.
+  With no graphics card: where each hair stands at a step (`frame.in` with `hairs: true`), and how
+  many tufts each thing draws, which is what a coat costs by (`profile.summary`'s `fur`).
+- `Swing = { joints = "ear.l, ear.r, tail", stiff = 3 }` beside a skinned `Mesh` lets what
+  hangs from those joints swing by itself: hair, ears, a tail, a cape, a gown. It lags behind
+  the clips' pose, swings past and settles, blows in the `Wind`, and never enters what `hold`
+  names nor the ground. Drawing alone: no checksum, `bone` or `Parent.joint` has it. Another
+  on the same model stands on a thing of its own, with `of`. 3D games only.
+- Fur, and hair, ears, tails and capes that swing: the page `hair`.
 - The 2D layers are drawn over the meshes as in a 2D game: seen from the Camera's `x`
-  and `y` with its `zoom`, and a `Screen` thing stays where the frame puts it. `zoom`
-  never touches the meshes' view: to frame a 3D scene, move the Camera or change `fov`.
+  and `y` with its `zoom`; a `Screen` thing stays where the frame puts it. `zoom` never
+  touches the meshes: move the Camera or change `fov`.
 - **Materials.** `Mesh = { ..., material = "road" }` draws with a material that
   `[render.materials]` declares: `road = { vertex = "road.wgsl", fragment = "sea.wgsl" }`,
   any of `vertex`, `fragment` and `light`, each file one WGSL function. `fn vertex(world: vec3<f32>, p:
@@ -808,7 +884,8 @@ when a scene entity has `Sky`.
   `more()`); a Mesh's own `p0..p3` are `thing` (a `vec4<f32>`). `clock()` is the step's
   seconds, so a replay draws the same. A click finds a thing where it is, not where a
   material draws it. At most 8. `E0437`: an undeclared material, or two things giving
-  one its numbers.
+  one its numbers. `W0470`: one asks for what WebGL2 has not (`countOneBits`, `textureGather`, `ldexp`); what a
+  browser refuses is drawn plain, or left out if an effect, and named on the page's console.
 - **A material's own pictures.** `pictures = ["art/water.png"]` (at most 2) gives it
   `picture_0`, `picture_1` and a repeating `picture_sampler`; read them at the top of
   `fragment` or `light`. `uv2`: a model's `TEXCOORD_1`, else its first uvs.
@@ -821,13 +898,12 @@ when a scene entity has `Sky`.
   `fragment`: `corner_color`, `face_normal` (before the normal picture), and the part's own
   pictures at any uv, read at its top: `textureSample(base_picture, paint_sampler, at)`,
   `normal_picture` (`normal_sampler`), `surface_picture`, `glow_picture`,
-  `occlusion_picture` (a rock read along the world's three axes; with a material's own 2
-  that is 7, and a lit pass has no slot left of WebGL2's 16). `fragment` may write what the
+  `occlusion_picture` (with a material's own 2 that is 7,
+  and no slot of WebGL2's 16 is left). `fragment` may write what the
   light reads: `lit_normal` (one long), `lit_rough`, `lit_metal`. `behind(world)` is how
   far behind a see-through surface the whole one at its pixel is (a water's depth, its foam
   at the shore; 1000000 for none). `linear(c)` decodes sRGB. In `light`, `reflected(n, seen,
-  towards, radiance, base, metal, rough)` is the engine's own, to add to (light through a
-  leaf). Leaves, rock, water, a fall and cloth are written so.
+  towards, radiance, base, metal, rough)` is the engine's own, to add to (light through a leaf).
 - **Materials that light themselves.** `toon = { light = "toon.wgsl" }` gives `fn light(n:
   vec3<f32>, seen: vec3<f32>, towards: vec3<f32>, radiance: vec3<f32>, reach: f32, base:
   vec3<f32>, p: array<vec4<f32>, 2>) -> vec3<f32>`: what one light gives the surface, in
@@ -861,8 +937,7 @@ when a scene entity has `Sky`.
   `"extras": {"coverage": true}` has its base colour picture's levels made to keep the
   share of the picture its `alphaCutoff` lets through (each level's alpha scaled, whole
   numbers, the same on every machine; inside the model or beside it), so a far crown is
-  as full as a near one. Asked for model by model; without it a model is cooked to the
-  bytes it always was. For a crown lit as one shape and not card by card, a material
+  as full as a near one. For a crown lit as one shape and not card by card, a material
   bends `lit_normal` toward the way out of its middle and lets the sun through.
 - A model only a script names goes in the project's `models` (`E0438`: a Mesh names one
   not loaded; `frost check` says `E0439` of a script naming one).

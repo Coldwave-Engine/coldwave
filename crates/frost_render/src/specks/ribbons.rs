@@ -270,15 +270,13 @@ fn clear(data: &mut MeshData) {
 }
 
 impl Renderer {
-    /// Where the frame is looked at from: the eye looked from, else the lowest camera.
+    /// Where the frame is looked at from: the eye looked from, else the player's camera.
     fn eye_at(&self, world: &World) -> [f32; 3] {
         if let Some((eye, _)) = &self.looking {
             return eye.at.map(|n| n as f32);
         }
-        let camera = world.component("Camera").into_iter().flat_map(|camera| world.entities(camera));
-        let lowest =
-            camera.filter_map(|entity| Some((entity.index(), world.place(entity)?))).min_by_key(|c| c.0);
-        lowest.map_or([0.0; 3], |(_, place)| place.at.map(|n| n as f32))
+        let place = world.eyes(self.player).camera().and_then(|camera| world.place(camera));
+        place.map_or([0.0; 3], |place| place.at.map(|n| n as f32))
     }
 
     /// Makes this frame's ribbons: a model for each look not seen before, and each look's
@@ -306,8 +304,9 @@ impl Renderer {
         let ons = world.column_bool(part, "on").unwrap_or_default();
         // Each ribbon with ends, in the order of the slots, with its look's group.
         kept.order.clear();
+        let eyes = world.eyes(self.player);
         for (row, entity) in world.entities(part).enumerate() {
-            if points[row].is_empty() {
+            if points[row].is_empty() || !eyes.see(entity) {
                 continue;
             }
             let look = [adds.at(row), glows.at(row), depths.at(row)].map(f32::to_bits);
@@ -408,6 +407,7 @@ pub(crate) fn draws(
             outline: MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         };
         push(entity, draw);
     }

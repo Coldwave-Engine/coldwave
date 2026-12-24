@@ -7,7 +7,9 @@ that `optimize.try` did not give.
 1. **Profile.** Play the game (`game.step`, or `frost dev`) and ask `profile.summary`:
    what bounds the frame (`gpu`, `cpu`, `vsync`) and the largest costs, each at its
    script line or render pass. `profile.flame` shows where the scripts' work goes, by
-   line; `profile.spikes` the frames much slower than the rest, and why.
+   line; `profile.spikes` the frames much slower than the rest, and whose time each was:
+   `game`, `collector` (Luau's garbage) or `machine`, which is no work of yours. On a busy
+   machine ask `frost profile summary GAME.toml`: it plays the slow steps again to tell.
 2. **Choose a lever.** `optimize.levers` ranks what can lower what the profile shows,
    each with `why`, `how` and `picture`: `same` (the pictures cannot change) or `trade`
    (a quality trade).

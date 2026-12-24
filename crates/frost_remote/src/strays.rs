@@ -25,6 +25,9 @@ pub(crate) fn warnings(world: &World, file: &Path) -> Vec<(PathBuf, String)> {
         }
     }
     found.extend(crate::placed::warnings(world, file));
+    found.extend(crate::parts::fogged::warnings(world, file));
+    found.extend(crate::parts::focused::warnings(world, file));
+    found.extend(crate::parts::pictured::warnings(world, file));
     found
 }
 

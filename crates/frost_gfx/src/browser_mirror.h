@@ -1,9 +1,8 @@
-// Reflections on the browser's WebGPU (FROST_MIRROR, the `mirror` feature): the pass
-// command that names a flat mirror's target and what `taa` kept (`Command::Reflections`,
+// Reflections on the browser's WebGPU (FROST_MIRROR, the `mirror` feature): what the pass
+// command SET_MIRROR binds, a flat mirror's target and what `taa` kept (`Command::Reflections`,
 // after the stencil and the shelves), bound as group 3 of each pipeline that reads them. A
 // game with none binds what it bound before there were any. Included by browser.c after
 // browser_paint.h.
-#define SET_MIRROR 22
 
 // Binds a flat mirror's target `mirror` and taa's kept picture `kept` (ssr.wgsl) as group 3 of
 // `pass` (mirror.wgsl), where a material's own pictures are bound, in their layout, a white

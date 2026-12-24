@@ -116,6 +116,7 @@ fn the_frame_coder_writes_and_reads_the_rfcs_own_frames() {
 
 /// A browser asked to close is given its time to go by itself, which is how it cleans up
 /// after itself, and only one that stays is killed.
+#[cfg(unix)] // Windows has no `sleep`, and a killed program there has an exit code.
 #[test]
 fn a_program_that_ends_by_itself_is_not_killed_and_one_that_stays_is() {
     use std::process::Command;

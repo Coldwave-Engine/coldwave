@@ -13,28 +13,38 @@ the scheme is public (GGPO and its kin), the code is ours.
 ```toml
 [input]
 actions = ["move"]
-players = 2            # 2 to 8 over a network
+players = 2            # 2 to 8 over a network, to 16 through a relay
 
 [net]                  # optional; these are the defaults
 delay = 2              # steps a player's input waits before its step, 0 to 8
 window = 8             # steps that may be played on predicted input, 1 to 16
 sync_every = 30        # steps between checksum comparisons, 1 to 600
 wait_ms = 10000        # how long the game waits for a silent player before dropping it, 1000 to 60000
+late_ms = 100          # how long a relay waits for an input the others have given, 20 to 10000
 ```
 
 A script reads each player's input by number, as it does for a recording or a test:
 `input.get("move", 1)`. It is never told which player is the local one, because that
 would make the worlds differ; what the window shows the local player is the window's
-choice, outside the world. `fixtures/duel` is the example: two paddles, a ball and a
+choice, outside the world: what is for everyone and what is `For` the player it plays, whose
+camera it looks through (`fixtures/eyes`; `crates/frost_core/src/eyes.rs` is the rule,
+`crates/frost_remote/src/session/eyes.rs` who is shown). `fixtures/duel` is the example: two paddles, a ball and a
 crate it knocks about, all of it 2D physics; `four.toml` beside it is the same court for
 four.
+
+A seat nobody has, or whose person went, has its actions at rest, and
+`input.person(player)` is false for it, on every machine from the same step. A game may
+play such a seat with a bot of its own: `fixtures/duel/bots.toml` does, in 16 lines of Luau
+that read the ball and move the paddle. The bot is part of the game, so every machine plays
+it alike and nothing of it is sent; the step a person sits there, `input.person` is true and
+the bot stops.
 
 ## What is refused, and why
 
 | Code | When |
 | --- | --- |
 | `E0540` | The game put back at the middle of its recording (at most 600 steps) does not go on the same: a rollback would differ from the game it rolls back. Keep what the game is in the world or in `state`, not in a script's `local`; `frost test --restore` finds where |
-| `E0541` | A peer's files are not the host's, file for file |
+| `E0541` | A peer's files are not the host's, file for file, or its engine's version is another. An exported game carries what it was made from, so a page, a phone and `frost dev` on the source are one game |
 | `E0542` | Two worlds differ: not a refusal, but the `code` of `net.status`'s `desync`, which `net.run` returns with as soon as it is named |
 | `E0543` | A game in C#: not yet. It is lifted when the engine's C# generator refuses the clock and unseeded random at compile time (done: `CW105`), and a second kind of CPU has played Vigil in C# to the bit (not yet) |
 | `E0544` | A setting out of its range, a second session, or none |
@@ -45,10 +55,10 @@ four.
 | `E0549` | A host or peer that says nothing for the time allowed |
 | `E0565` | A game's menu asked to host or join, and the game has no `[net]` table |
 | `E0566` | A moment of a game as bytes does not fit this game: its components, players, scenes, tuning or physics are not these (see "A moment as bytes") |
-| `E0567` | Bytes that are not a moment this engine reads: not `VMOM`, another version or engine, another pointer width, or cut or changed on the way |
+| `E0567` | Bytes that are not a moment this engine reads: not `VMOM`, another version or engine, 2D physics of another pointer width (a browser's is not a desktop's), or cut or changed on the way |
 | `E0568` | A late join to a game whose moment is over 1,000,000 bytes: the refusal says its size |
 | `E0569` | A join to a seat whose player left, without that seat's token: only its player can take it back |
-| `E0570` | The other program speaks another version of the wire (below, "How far it goes": 2 since 19 Dec 2026). A host tells a joiner of another version so in that version's own bytes, since the first 11 bytes and a refusal are the same in every version; a joiner answered in another version stops with it. A program from before has no word for it and says `E0544` with this refusal's sentence; a newer joiner asking an older host is not answered (`E0549`) |
+| `E0570` | The other program speaks another version of the wire (below, "How far it goes": 2 since 19 Dec 2026, 5 since 23 Dec 2026). A host tells a joiner of another version so in that version's own bytes, since the first 11 bytes and a refusal are the same in every version; a joiner answered in another version stops with it. A program from before has no word for it and says `E0544` with this refusal's sentence; a newer joiner asking an older host is not answered (`E0549`) |
 
 ## Playing it live
 
@@ -57,7 +67,8 @@ frost dev fixtures/duel/game.toml --host               hosting at 127.0.0.1:5237
 frost dev fixtures/duel/game.toml --join 127.0.0.1:52371
 ```
 
-Each window plays at 60 steps a second by its clock, its own player's keys as input,
+Each window plays at 60 steps a second by its clock, its own player's keys as input
+(player 0's bindings for a player the project binds nothing to),
 `delay` steps ahead. A step that would be more than `window` steps past the confirmed
 one waits; the time waited is not made up later, so a peer ahead of the others falls
 back to them, and a peer more than a step ahead of the furthest behind (measured from
@@ -88,6 +99,31 @@ step after the newest of its inputs any peer still in holds (the decider knows e
 one's from their acknowledgements), so nobody has confirmed a step past it; the decision
 rides with every round of inputs, and the peers pass the dropped player's inputs to any
 peer that lacks some before that step. With two players the one left decides alone.
+
+### Windows of other shapes
+
+Players have other screens: a browser's window, a phone, a tablet. The frame is part of the
+world (anchored interface stands on its edges, scripts ask `frame.size()`), so a game with a
+`[net]` table is played in the project's own `[window] size` on every machine, its menu too,
+and `frame.safe()` is 0. With `fit = "fill"` no screen shows bars: the same camera draws the
+world on round the frame, under a phone's notch as well, and nothing of that is in the
+world. So a wider screen sees more to the sides, a taller one more above and below.
+`fit = "letterbox"` keeps its bars.
+
+The interface is drawn at each screen's own edges, clear of its notch: a node anchored to
+the right stands at the right of the window, one that stretches is as wide as the window,
+and touch controls lie under the thumbs. That is the picture alone. In the world every node
+is where the frame has it, for scripts too. A pointer or a finger is taken back before it
+becomes input: a press on a node is told as the same share of that node's box in the frame,
+so seven tenths along a slider is seven tenths on every machine, and a press where a node
+stands in the frame but is not drawn on this screen misses it. A view (`Scroll`) keeps the
+length it has in the frame. What a script puts on the screen by hand, from
+`screen.project` or `frame.size()`, stays in the frame: use an `Anchor` (`to` for a name
+over a head) for what belongs at an edge.
+
+Held by four pages of 1161x720, 844x390, 1024x768 and 1280x720 in one room
+(`crates/frost_cli/tests/web/shapes.rs`), by four sessions, one with a phone's notch
+(`net/relay/shapes.rs`), and in `crates/frost_ui/tests/wide.rs`.
 
 ## A shipped game
 
@@ -140,12 +176,13 @@ address = "127.0.0.1:7170"  # where net.host() and net.join() go when given no a
 | `net.cancel()` | Stops hosting or joining |
 | `net.state()` | `{phase, player, players, joined, address, words, refused}`: `phase` is `off` (no `[net]` table, or a program with no network), `alone`, `hosting`, `joining` or `playing`; `words` are the window title's (`waiting for 1 more player to join at 127.0.0.1:7170`, `waiting for the host`); `refused` is the last request that could not be done, `{code, words}` |
 | `net.player()` | The player this machine plays, from 0, once it is known |
+| `net.window()` | `[net] window`, the same everywhere, so it answers during the game too: after this many steps nothing is taken back, and a thing to be said once waits for it |
 
 A request that cannot be done is not an error in the step: `net.state().refused` says it,
 with its code. A game with no `[net]` table: `E0565`. A host or a join while a session is
 open: `E0544`, "a session is open already, so this machine cannot join another: `net.cancel()`
 it first". An address that is none: `E0548`. Refused by the host: `E0541`, `E0546`. A host
-that does not answer in 60 s: `E0549`. Once the game plays with the others, each of these
+that does not answer in 60 s: `E0549`. Once the game plays with the others, each of the first
 five calls stops the step with `E0544`: every peer plays the same steps and would be told
 something different. So `net.player()` answers in the menu ("you will be player 2") and
 not in the game: a script has no drawing code that runs outside the world. A test or a
@@ -160,10 +197,189 @@ checksum at every one of 1800 confirmed steps, in 30.12 s and 30.00 s
 (`crates/frost_cli/tests/net_export.rs`, ignored: release, by hand; load 23 to 26 on 14
 cores).
 
-The web player has no network yet: a browser has no UDP. It would take WebRTC data
-channels (unreliable, unordered: the same datagrams, the `Link` seam's second kind),
-which need a signalling server to introduce the peers, or a WebSocket relay (reliable
-and ordered, so a lost packet delays all behind it). Neither is built.
+## Click a link, be in the game
+
+A browser has no UDP, so it plays through a relay, which you run
+([the guide](guide/guides/relay.md)). The project names it, and nothing else is needed:
+
+```toml
+id = "com.example.duel"
+
+[net]
+relay = "wss://relay.example.com"   # desktop and phone programs use the same two lines
+relay_key = "…"                     # `frost relay --public-key`
+begin_with = 2                      # left out: begins with every player of `[input] players`
+```
+
+| Call | With a relay |
+| --- | --- |
+| `net.host()` | Makes a room of its own, which only its code finds |
+| `net.state().room` | The room's code, `"K7MX2Q"`, from the moment there is one |
+| `net.join("K7MX2Q")` | Takes a seat in it |
+| `net.join()` | A room of this game with a free seat; makes one when there is none |
+| `net.state().invited` | The room whose link opened the game, until it hosts or joins |
+
+On a page the address is the room's: `https://example.com/duel/#K7MX2Q`. Whoever is in a room
+sends the address they see, and a menu that joins what it is invited to is all a link needs:
+
+```lua
+local now = net.state()
+if now.invited then
+    net.join(now.invited)
+end
+```
+
+`fixtures/duel/link.toml` is that game. `frost export web` gives its page the network;
+a web game that names no relay ships none of it. `frost dev GAME.toml --host` makes a room of
+the project's relay and prints its code, `--join K7MX2Q` joins one; an exported desktop
+game takes the same two, and `--room K7MX2Q`, which only tells its menu.
+
+The room begins when `begin_with` players are there (`begin_with = 1`: at once, with the
+game's own bots in the other seats). Each seat is one connection: a page whose connection
+breaks opens another and is in its seat again. A page that is closed has left.
+
+**Nobody waits for a slow player.** The relay holds every input, so it keeps the time. When
+one player's input has not come `[net] late_ms` after the others', the relay rules that they
+held what they held last, and that is the input on every machine, the late one's too. Their
+own machine then gives its inputs further ahead and plays on, by as much as they came too late,
+measured once they are that far ahead; what is too much of it goes two seconds later, all at
+once (`relay/clicks.rs`, four who come in as a room begins: at most 7 steps ahead at first and
+then the project's `delay`, where they were 28 to 42 for seconds). After two seconds with nothing
+in time the seat is nobody's (`input.person` is false, the bot plays), and theirs again with
+the first input that comes in time.
+
+A pointer's motion (`MouseDeltaX`, `MouseDeltaY`, `MouseWheel`, `MouseWheelX`) is how far it went
+in that step, not something held: an action bound to that alone is ruled 0 where it came too late,
+and guessed 0 for the others, never the step before again. Its player's machine adds what did
+not count to the next input it gives, so a player's way arrives whole and once, a little later
+(`relay/under_way.rs`, `a_way_that_came_too_late_arrives_whole_with_the_next`). What is moved in
+the two seconds before a seat becomes nobody's still counts so; what is moved while it is, does not.
+An action with a key or a stick beside the motion is held as keys are. What the pointer moved
+before a player's first step in a room, or while no step was taken for a quarter of a second (a
+scene loads, the others are waited for), is let go: it was the way to a button. What it moved with
+one of its buttons down is a drag, and waits for its step.
+
+**A click is one click.** A key, a button or a finger that went down and came up while no step was
+given its player's input (a machine that catches up plays steps and gives none) is pressed in the
+next that is. One whose every step came too late is pressed again, for one step, with the next
+input its machine gives, so a tap shorter than a hitch of the line still counts, a little later,
+once. Two clicks in one such hitch count as one, and the click is where the pointer is when it
+counts.
+
+**A slow machine far from the relay.** What a player does is seen at once on their own
+machine, which plays ahead of what is certain (at 80 ms there and back about eight steps) and
+plays those steps again whenever another player did something else than was guessed: with a hand
+on a mouse, nearly every frame. A session measures what that takes. While it is more than 6 ms
+of a step's 16.7 it gives its own player's input one step further ahead, up to six, and plays
+one step less again for each: their own keys and look are then felt 17 to 100 ms later, on that
+machine alone. Once a step less would have cost nothing for a second (nobody else moves, or the
+steps are cheap again) they go, one every sixth of a second. A machine that is fast enough, or
+near its relay, never has any. Nothing is set for it and no script is told, since the machines
+differ in it: `frost.timings().counters` has it for a page
+(`net.delay`, the steps given ahead, and `net.lead`, the steps played past the certain one),
+`net.status` has it as `delay`, and `frost run --headless` ends with it. A cheaper step is the
+better cure: it takes nothing from the hand.
+
+**The head turns at once.** An input that waits for its step is felt most in the look. A
+`MouseLook` on the camera says how the script turns it, so the engine turns the picture by
+what the player looked and no step has played yet:
+
+```toml
+[eye]
+Transform = {}
+Camera = {}
+MouseLook = { right = "look_x", up = "look_y", right_degrees = 0.15, up_degrees = 0.15, lowest = -60, highest = 40, around = "hero", height = 1.6 }
+```
+
+```lua
+yaw -= input.get("look_x", player) * 0.15
+pitch = math.clamp(pitch + input.get("look_y", player) * 0.15, -60, 40)
+```
+
+The turned camera is lent to the drawing alone: the world, the checksums and every script stay
+as they are, and when the step is played the script has turned the camera as far and nothing is
+added any more. With `around` it goes round that thing, a point `height` above its place, and
+stays in front of `walls`; without, it turns on the spot, on a body of its own too. The script
+must turn the camera by that plain sum, with no easing; while it does not (a photo, another
+player's eyes), it sets `on` to false. What still waits for its step: the body, the keys, the
+shot, which goes where the eye pointed when the button went down, and what the script puts on
+the screen by the camera (`screen.project`), such as a name over a head. It names
+one action a way: a stick that turns the camera by an action of its own still waits. Measured
+(`fixtures/mouselook`; `crates/frost_cli/tests/web/looked.rs`): in Chrome, an input eight steps
+ahead, 40 ms from the relay, the picture turns in the frame after the mouse moved, not nine
+frames later. It costs under a thousandth of a millisecond a frame, two rays for the walls
+with it.
+
+**The own shot is seen and heard at once.** The shot itself waits for its step, as every
+machine must agree who was hit. Its flash and its sound need not. Put an `AtOnce` on the thing
+that is the flash:
+
+```toml
+[flash]
+Transform = { y = 1.1, z = -1.2 }
+Mesh = { file = "sphere" }
+Opacity = { alpha = 0 }
+AtOnce = { player = 0, action = "fire", sound = "shot.wav", steps = 3 }
+```
+
+```lua
+if input.just_pressed("fire", player) and rest == 0 then
+    rest, lit = 15, 3
+    sound.play("shot.wav")
+end
+set(flash, "Opacity", "alpha", if lit > 0 then 1 else 0)
+set(flash, "AtOnce", "ready", rest == 0)
+```
+
+The script shows the flash and plays the sound in the shot's step, as in a game alone. The one
+new line is the last: whether a press would fire now. When that player presses, their own
+machine shows the thing in full for `steps` steps and plays the sound, and lets both go by when
+the shot's step comes. The world, the checksums and every other player's picture stay as they
+are.
+
+- **A flash with no shot** is seen where the player went down, or was stopped, in the few steps
+  between: the script did not know it yet. So `ready` is false while the gun rests, is empty or
+  is loaded, and while the player is down.
+- **Held fire**: the first shot of a press comes at once and the others in their steps, so the
+  first pause is longer by what the input waits.
+- One press at a time: until the first has had its step, another shows nothing early.
+- A light, a trail or a hit mark is not shown early, nor is the camera's kick.
+
+`fixtures/atonce` is two such shooters; try it at one machine with `--host` and `--join`.
+
+**Coming in while it runs.** `net.join()` and a room's link take any seat nobody has, at any
+time. For the first eight seconds of a game the relay still holds every input, and the
+newcomer plays them through at once, silently. After that another player's machine sends the
+game as it stands (at most 1,000,000 bytes), through the relay. The seat is the newcomer's
+from the first of their inputs that comes in time. (`net.join()` with no code, in a desktop or
+phone program, takes a seat only in a room at most four seconds old, else makes one: who sent
+such a program the game would be a stranger. See "What is trusted".)
+
+| Keep | How long |
+| --- | --- |
+| A slow player's input is waited for | `late_ms`, 100 ms |
+| Their seat stays theirs with nothing in time | 2 s, then the bot plays until they are back |
+| The seat itself, for a machine that says nothing | the relay's `FROST_RELAY_IDLE_S`, 60 s |
+
+A browser and a desktop program hand each other a 3D game or one without physics; the 2D
+physics' image is laid out by a machine's pointers, so in a 2D game a browser fetches from a
+browser and a desktop program from its like, and a newcomer who is the first of their kind
+in a room older than eight seconds is refused (`E0567`).
+
+`crates/frost_cli/tests/web/relay.rs` plays it in headless Chrome through a real `frost
+relay`: one page hosts, a second (the other web build) opens the first one's address,
+`frost run --headless --join CODE` takes the third seat, and the second page's connection
+is cut on the way. A third page opens the link at step 1,200 and takes the last seat, the
+second page is closed at 1,500, and at 1,800 all have one checksum at every sixtieth step.
+A second test has a page take a 3D game under way from a desktop program.
+On an Apple M4 Max, one run, 22 Dec 2026: the room's address stood 3.7 s after the first
+page was opened, the splash and the menu in it, and the 1,800 steps (30 s) were confirmed on
+both pages 31.2 s after the third asked to join. Duel binds keys for player 0 alone, and
+each page's keys drive the paddle of the player it plays, seen in one place on both.
+
+**WebSocket is TCP**: a packet lost on the way holds back those behind it until it is sent
+again, one round trip later, where UDP loses the one. Rollback covers a round trip within
+its window; past it the game waits. WebTransport, which has datagrams, is not built.
 
 ## Driving it: every capability a command
 
@@ -198,11 +414,17 @@ The counters (`net.status`): `steps` played the first time, `rollbacks`, steps
 
 ## How it works
 
-- **The core** (`frost_remote::Rollback`, `crates/frost_remote/src/net/rollback.rs`) keeps a
-  moment after every step not yet confirmed (the same moment `game.snapshot` keeps: the
-  world with every script's `state`, the physics' own memory, the clock, the input), at
-  most the window's. A step is confirmed once every player's real input for it and for
-  every step before it is in and it was played with them: its checksum is then final.
+- **The core** (`frost_remote::Rollback`, `crates/frost_remote/src/net/rollback.rs`) keeps the
+  moments it may go back to (the same moment `game.snapshot` keeps: the world with every
+  script's `state`, the physics' own memory, the clock, the input): after the confirmed step,
+  after each step played for the first time and after each played again. Two wrong guesses no
+  more than four steps apart, and of the steps played again it leaves out those that will be
+  played over at the next one: the ones it keeps are the newest with no guess in it, the
+  first that has one, the newest of all, and those somebody asks for. One that is confirmed
+  after all is played once more. A step is confirmed once every player's real input for it and
+  for every step before it is in and it was played with them: its checksum is then final. The
+  window of a shipped game asks for the steps whose checksums are compared, and works out no
+  other's; a tool, a headless run and `net.status {sums: true}` have every step's.
 - **On the wire** (`net/wire.rs`, `net/link.rs`): one UDP datagram at a time, standard
   library sockets, no other crate. Each carries every input of the sender's player the
   receiver has not acknowledged, so a lost datagram costs only its turn. Peer n is player
@@ -250,12 +472,12 @@ load is beside every number in the measurement notes):
 
 What a host will send a player who joins a game under way: the game between two steps,
 as bytes (`VMOM`, `crates/frost_remote/src/snapshot/moment.rs`; `Session::moment` and
-`Session::put_moment`). Little-endian; `"VMOM"`, a version (1), then sections, each a tag,
-a length (u64) and its bytes:
+`Session::put_moment`). Little-endian; `"VMOM"`, a version (2), the FNV-1a sum of every byte
+after it, then sections, each a tag, a length (u64) and its bytes:
 
 | Section | Holds |
 | --- | --- |
-| `HEAD` | the engine's version, the hash of the game's files (as a joiner's are held to the host's), the step, the players, 2D or 3D, the pointer width, and the FNV-1a hash of each other section |
+| `HEAD` | the engine's version, the hash of the game's files (as a joiner's are held to the host's), the step, the players, 2D or 3D, the pointer width |
 | `WRLD` | the world: each component's name and fields with their types, its rows and columns; the entities' slots, names, the events kept, every script's `state`, the random source |
 | `TIME` | the clock, the input held and played, the input's history, the scene and the scene asked for, tuning, saves, the step that failed |
 | `BOX2` | Box2D's image as Box2D saves it, and the records this engine keeps beside it (a 2D game with physics) |
@@ -284,29 +506,32 @@ datagrams only: two or three round trips, 60 to 90 ms at 30 ms each way.
 
 **Reading it trusts nothing that can be checked.** Bytes that are not a whole moment of
 this game are refused before the game is touched: `E0567` for bytes that are not `VMOM`,
-another version, another engine version, another pointer width (a 32-bit browser and a
-64-bit desktop are not mixed until it is measured), or a section whose length runs past
-the bytes or whose hash is not the one `HEAD` holds (cut or changed on the way); `E0541`
+another version, any byte cut or changed on the way (the sum is held before anything else is
+read), another engine version, 2D physics of another pointer width (a browser's is 32 bits, a
+desktop's 64), or a section whose length runs past the bytes; `E0541`
 for another game's files; `E0566` for a moment that does not fit this game: other
 components or fields, another number of players or actions, a scene or a tuning value it
 has not, or physics it has not. Every count is held to the bytes that are left before
 anything of that size is made, nesting is bounded (64), and every slot, row, name and event
 the world names is held to the lists it indexes. A test cuts a real moment at every
-section's edge and at 200 places drawn at random, and changes each byte of `HEAD` and of
-every section's tag and length: each is refused with a code, and nothing panics.
+section's edge and at 200 places drawn at random, and changes each byte before and of
+`HEAD`, of every section's tag and length and at those 200 places: each is refused with a code, and nothing panics.
 
 **What is trusted.** Box2D's image and Jolt's state are read by C and C++ that check their
 own header and version, the layout of what they copy (Box2D) and their length, and the
 bodies, joints and vehicles they name (Jolt), and copy the rest into memory as it is: an
 image made on purpose to be wrong could make them read or write out of bounds. So a moment
 is only ever taken from the host the player chose to join, as a game's files are, and
-never from a peer that merely asks. What the Rust side checks before handing the bytes to
-them: the whole moment's form above, `HEAD`'s hash of the section, that the game has that
+never from a peer that merely asks. In a relay's room it comes from another player: a
+browser's page takes it, whose memory is the page's own, and a program outside one only in
+a room it was given the code of (`--join CODE`, `net.join(CODE)`). Asking for any room, it is
+put in one it can play from step 1, at most four seconds old, else in a new one, and is
+never handed a moment (`relay/moment.rs`). Checking every count and body number of Jolt's
+state before C++ reads it would lift that; it is not built. What the Rust side checks before handing the bytes to
+them: the whole moment's sum and form above, that the game has that
 simulation, and (Jolt) that each body's number is within the bodies Jolt has room for. The
-hashes are FNV-1a: they find a datagram cut or changed by the way, not a host that lies,
-which no hash in the bytes could find. A hash for each section, as built, costs 12 bytes a
-section and says which section was hurt; one for the whole moment would do as well for the
-join, which asks for all of it again either way.
+sum finds a datagram cut or changed by the way, not a player who lies, which nothing in
+the bytes could find.
 
 **Across builds.** A moment is read only by the engine version that wrote it (`HEAD`), and
 the form's own version is raised with any change to what it holds. Within one version it
@@ -593,6 +818,16 @@ it (`wire.rs`'s test holds the last number):
 
 With four players and two actions it is 76 bytes in version 1 and 51 in version 2.
 
+**Whose pointer is held** (wire version 3, `rollback.rs`'s `row`). Only a player's own machine
+knows whether it holds their pointer (`input.captured`), so that is input like a key: the last
+value of each step, a byte, 1 or 0. The datagram of the table is 41 bytes with it, and what
+predicts, passes on or rests a step's values does so to this one. The device labels
+(`input.keys`) are still the keyboard's on every machine.
+
+**Which actions are motion** (wire version 5, `relay/wire.rs`'s `Asked`). A relay knows no
+game, so whoever asks it for a room says which actions are bound to the pointer's motion alone:
+four bytes, once.
+
 **No allocation a datagram** (`pace.rs`, `wire.rs`, `link.rs`). A peer gathered a
 datagram's values, copied its acknowledgements and wrote its bytes into three new
 allocations, and the reading thread and the reader made four more. Now the values, the
@@ -811,15 +1046,16 @@ What to conclude:
 
 A session plays through `frost relay` as it plays peer to peer: the same rollback,
 pacing, acknowledgements and checksums, over a seat in a room in place of a socket a
-peer (`net/relay/seated.rs`, a second `Transport`). No download has the relay yet: a
-`frost` built from this source with `--features relay` has it.
+peer (`net/relay/seated.rs`, a second `Transport`). Every `frost` and every exported
+game that names a relay can; the relay itself is `frost relay`, in every download.
 
 ```sh
 frost dev game.toml --relay HOST:PORT --relay-key KEY --token HEX --host          # prints "room K7MX2Q"
 frost dev game.toml --relay HOST:PORT --relay-key KEY --token HEX --join K7MX2Q
 ```
 
-`frost run --headless` takes the same flags. `KEY` is the relay's public key (`frost
+`frost run --headless` takes the same flags. Where the project names a relay the three may
+be left out. `KEY` is the relay's public key (`frost
 relay --public-key`), the token one the game's server minted for the game (its `id`,
 else its folder's name, `@` its `[export] version`, else 0) and the room.
 
@@ -833,37 +1069,109 @@ checksum at every step.
 **How soon inputs come**, Duel between two sessions of one program on loopback, 300
 steps, a step every 16 turns of the test's clock (a turn is about a millisecond; the
 harness of `tests/loss.rs`), the same links peer to peer and through a relay, back to
-back, measured 19 Dec 2026 at a load of 8 to 17. The relay's rows before it said which
-of a seat's datagrams came are kept for what that changed:
+back:
 
-| Link | Inputs in their own step, of 1,000 | 99 in 100 within, steps | Turns: half / 99 in 100 within | Rollbacks | Datagrams a step, both peers, last 60 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| clean, peer to peer | 1,000 | 0 | 1 / 1 | 1 | 1.03 |
-| clean, through a relay | 1,000 | 0 | 1 / 1 | 1 | 1.03 |
-| 5% lost, peer to peer | 1,000 | 0 | 1 / 4 | 2 | 7.03 |
-| 5% lost, through a relay | 1,000 | 0 | 1 / 4 | 2 | 6.88 |
-| 5% lost, relay saying nothing of what came | 971 | 1 | 1 / 17 | 2 | 1.03 |
-| 20% lost, peer to peer | 1,000 | 0 | 1 / 7 | 2 | 7.03 |
-| 20% lost, through a relay | 1,000 | 0 | 1 / 7 | 2 | 6.97 |
-| 20% lost, relay saying nothing of what came | 891 | 2 (all within 3) | 1 / 33 | 3 | 1.03 |
+| Link | Inputs in their own step, of 1,000 | 99 in 100 within, steps | All within | Datagrams a step, last 60 |
+| --- | ---: | ---: | ---: | ---: |
+| clean, peer to peer | 1,000 | 0 | 0 | 1.11 |
+| clean, through a relay | 1,000 | 0 | 0 | 1.05 |
+| 5% lost, peer to peer | 1,000 | 0 | 0 | 7.00 |
+| 5% lost, through a relay | 935 | 1 | 2 | 1.07 |
+| 20% lost, peer to peer | 1,000 | 0 | 0 | 6.75 |
+| 20% lost, through a relay | 768 | 3 | 4 | 1.07 |
+
+(23 Dec 2026, one Apple M4 Max with other builders at work.) A lost input comes with the
+next step's datagram, which repeats what is not acknowledged: a step late, inside the two
+steps of `[net] delay`. Peer to peer sends again every 4 ms after a loss (`pace.rs`), which
+seven times the datagrams buy.
+
+**A session in a relay's room** (`net/relay/seat.rs`) is not a mesh of one. The relay rules
+every input, the session's own too: `RUNS` brings every seat's inputs since the last,
+what a session gave itself stands as a guess until it comes back, and where the relay ruled
+otherwise the steps since are played again. Each `RUNS` says how many steps early the
+session's newest input came. Too late, or ruled before it was given, and the session gives its
+inputs past what is ruled at once; then its clock runs a tenth faster and plays each of those
+steps further past the confirmed one instead. Steps ruled since are played at once. The
+clock's rules are `relay/clock.rs`, the moment for a late one `relay/moment.rs`.
+
+**Nobody waits**, measured (`net::relay::under_way`, one program, 23 Dec 2026): sixteen
+players for 12 seconds at 60 steps a second, each changing all of its 32 actions at every step,
+the widest a room may be; one with 400 ms (±40) on its way to the relay and 5% lost. The other
+fifteen: 720 or 721 steps confirmed each, no wait, one or two rollbacks. The slow one: 721
+steps, its guesses put right 562 times. One checksum at every step on all sixteen.
+
+**Whoever plays keeps their keys when another comes**, measured (`what_another_coming_costs`,
+23 Dec 2026, one Apple M4 Max with other builders at work): a second player comes into a room
+where one plays; dead inputs are steps the relay ruled because that player's came late, the
+longest run of them in the worst join. "Before" is the engine up to r682, where whoever fell
+behind the newcomer said nothing the relay could count until a clock a tenth faster had
+caught up.
+
+| The line (on the way to the relay) | Before, 24 joins | Now, 24 joins | Before, 160, 40 rooms at once | Now, 160, 40 rooms at once |
+| --- | --- | --- | --- | --- |
+| both near | 87 | 1 | 93 | 1 |
+| 100 ms (±20) and 1% lost to who comes | 77 | 3 | 88 | 3 |
+| the same to who is there | 9 | 11 | 9 | 14 |
+| the same to both | 11 | 10 | 17 | 12 |
+
+The middle join costs one step or none now (before: 83 with both near). What is left is of
+those far away, who learn a tenth of a second later that the room's time moved, and once or
+twice; their worst join was no better before. The room's own time held to 60 steps a second
+within 5 in 100 (before: up to 112 a second for a while, each hurrying the other).
+
+**Coming in late**, measured: Duel on loopback, a seat taken over from its bot 0.10 s after
+the link by the inputs alone (step 60), 0.17 s by the moment (step 607, 16 KB). A 3D field of 24
+characters, 100 crates of physics and 124 things a script keeps a table about, ten seconds
+in: its moment is 122 KB, made in 0.3 ms and put in place in 0.6 ms; over a line of 25 ms
+(±5) each way that loses 1 in 100, a person was in the seat 0.65 and 0.78 s after asking.
+
+### More than eight
+
+A room has up to 16 players, as many as a game has. Peers who meet without a relay stay at 8:
+each sends to every other, and a home's line would carry 15 copies of every input.
+
+**In a page**, measured 23 Dec 2026 on one Apple M4 Max with other builders at work, two runs
+of sixteen and one of eight (`crates/frost_cli/tests/web/sixteen.rs`): `fixtures/sixteen` (3D,
+24 runners with bots in the empty seats, 100 crates of physics) in headless Chrome, its line to
+the relay 40 ms each way, and 15 `frost run --headless --join` of 40 ms (±5) and 1% lost, every
+one looking round at every step as a hand on a mouse does.
+
+| People in the room | All seated after | Work a frame, median / p99 / worst ms | Of it steps (rolled back and played again), ms | Frames a second | The page's line in / out, MB an hour |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 (and 8 seats of bots) | 1.6 s | 5.5 / 6.6 / 7.0 | 3.4 (8 steps) | 60 | 57 / 19 |
+| 16 | 1.6 s | 5.2 / 7.0 / 7.5 | 3.1 (8 steps) | 60 | 60 / 18 |
+| 16 again | 1.6 s | 4.6 / 5.2 / 5.5 | 2.8 (7 steps) | 60 | 60 / 19 |
+
+Every checksum compared was one (225 of sixteen, 105 of eight). A person costs what a bot
+does, but for their inputs: eleven bytes a step more for eight more people. What costs is how
+far away the relay is: a page 80 ms from it and back plays seven or eight steps in each frame,
+one of them new. So a game for sixteen has a step of 1 ms or less in a page, or its players a
+relay near them.
+
+**The relay's thread** (as "Through one relay" has it: scripted clients of two actions, which
+change at every step; rows of a load above 8 ROUGH):
+
+| Clients | Room | Relay cores | CPU µs a datagram | Bytes a datagram in / out | A room is sent, MB an hour at 60 a second | Transit p50 / p99 ms | Inputs lost | Load |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 8 | 0.60 | 5.1 | 67 / 105 | 181 | 27.2 / 37.5 | 0 of 4.2 M | 6 |
+| 1,008 | 16 | 0.60 | 5.0 | 83 / 169 | 584 | 31.0 / 49.1 | 0 of 9.1 M | 9 ROUGH |
+| 1,008 | 24 | 0.61 | 5.1 | 99 / 234 | 1,213 | 30.1 / 80.5 | 0 of 13.9 M | 17 ROUGH |
+| 2,000 | 16 | 0.87 | 4.4 | 85 / 191 | 660 | 46.1 / 200 | 0 of 18.0 M | 17 ROUGH |
+| 1,992 | 24 | 0.66 | 6.1 | 111 / 374 | 1,939 | 101.8 / 200 | 0 of 27.5 M | 16 ROUGH |
 
 What to conclude:
 
-- **On a clean link the relay costs nothing measurable here**: every input in its own
-  step, half within one turn, as peer to peer.
-- **On a link that loses, a relay recovers as peer to peer does.** Each `RUNS` says
-  which of the seat's datagrams came (the relay's replay window of its connection, the
-  newest number and the 64 before it), which the seat reads as a peer's word of which
-  rounds came; so it sends again every 4 ms for 3 s after a loss, as `pace.rs` says,
-  and every input is in its own step. Before the relay said so, a lost input came a
-  step late (two at 20%): the rows kept above.
-- **A silent seat is dropped by the mesh's rule.** Each `RUNS` names the seats the
-  relay heard from since the last; a seat not heard from is silent to the session, the
-  lowest seat still heard drops it after the run's wait, and the relay passes its `Gone`
-  on to every seat and waits for the dropped one no longer. Every other seat rests its
-  input from the one step `Gone` names (`net::relay::played`, rooms of three and four).
-- **Not carried through a relay yet:** naming the part and value of a world that
-  differs (the relay names the step and the player, `DIFFERS`), and a late joiner.
+- **A larger room costs the relay's thread no more a player**, and its line more: twice the
+  players are about three times the bytes. `fixtures/sixteen`, whose hands turn at every step,
+  is 60 MB an hour to each page and 19 from it: 1.3 GB an hour for a full room, its headers
+  not counted. That is what a game for sixteen pays for.
+- **A datagram has room.** Sixteen players' new steps are 278 bytes of 1,200 there. The widest
+  a room may be, 32 actions that all change, is two datagrams a step, and the relay repeats
+  older steps only where they fit beside the new. (Up to r682 it repeated them first: at that
+  width sixteen got few new steps and ran at half their time, and eight lost the one far away.)
+- **24 is not built.** The relay would carry it; a game's players are 16 in every recording,
+  every script's call and a checksum's bytes, and a page's line would pass 80 MB an hour. A
+  field of 24 is 16 people and bots, as here.
 
 **Credits.** Rollback as GGPO describes it (the top of this page). Numbering every
 datagram and acknowledging it with the newest number heard and a field of bits for
@@ -875,7 +1183,7 @@ are used (`pace.rs`, `docs/design/net-relay.md`); every line of the code is ours
 
 ## Not yet
 
-A seat the host left (the others rest it themselves, as before, and it cannot be taken
-back), a relay, a lobby that finds games, the web
-player, C# games, and the editor's network view. A drawing hook in scripts, where
+Peer to peer, a seat the host left (the others rest it themselves, and it cannot be taken
+back). Through a relay, naming the part and value of a world that differs (the relay names
+the step and the player). A relay in the download, a list of open rooms, C# games, and the editor's network view. A drawing hook in scripts, where
 `net.player()` could answer during the game.

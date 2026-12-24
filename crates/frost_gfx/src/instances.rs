@@ -25,7 +25,7 @@ const SPECK_RUN: usize = 1_024;
 
 #[derive(Debug, Default)]
 pub(super) struct Instances {
-    slots: super::slots::Slots,
+    pub(super) slots: super::slots::Slots,
     pub(super) draws: Vec<MeshDraw>,
     whole: bool,
     pub(super) runs: super::draws::Runs,
@@ -57,8 +57,30 @@ pub(super) fn same(a: &MeshDraw, b: &MeshDraw) -> bool {
         && same(&a.uv, &b.uv)
 }
 
+/// The camera's pass among a draw's ([`passes`]); every other is a shadow map's.
+pub(super) const CAMERA: u32 = 1 << 16;
+
+/// The passes the draw at `at` is in, a bit each: 0 to 15 an atlas face, 16 the camera, 17 the
+/// sun, 18 the spot, 19 to 21 the sun's cascades past the nearest. Its masks' own, but in no
+/// shadow map for light that is added to what is behind it and for a ground's tile that no
+/// light's view holds, and not in the camera's for a tile that it does not see.
+pub(super) fn passes(batch: &crate::Batch<'_>, at: usize) -> u32 {
+    let draw = &batch.meshes[at];
+    let mut passes = batch.visibility.get(at).copied().unwrap_or(u32::MAX);
+    if let Some(&faces) = batch.atlas_casts.get(at) {
+        passes &= !0xffff | u32::from(faces);
+    }
+    if draw.adds() || draw.tile.is_some_and(|tile| !tile.casts) {
+        passes &= CAMERA;
+    }
+    if draw.tile.is_some_and(|tile| !tile.seen) {
+        passes &= !CAMERA;
+    }
+    passes
+}
+
 impl Instances {
-    /// Of each draw selected, whether it may seed the depth prepass, when that is known.
+    /// Of each draw selected, whether nothing shows through it, when that is known.
     pub(super) fn opaque(&self) -> Option<&[bool]> {
         self.whole.then_some(&self.survey.opaque[..])
     }
@@ -91,12 +113,13 @@ impl super::Meshes {
     ) {
         let _span = frost_profile::span("render.instances");
         let (cull, materials) = (graph.raster.cull, &graph.materials[..]);
-        self.kept.survey.keep(batch.meshes, cull);
+        self.kept.survey.keep(batch.meshes, batch.specks as usize, cull);
         let slots = &mut self.kept.slots;
         slots.keep(batch.meshes, batch.instance_ids);
         self.kept.squares.follow(batch, &self.kept.slots, materials);
         let slots = &mut self.kept.slots;
-        let count = slots.draws.len().max(batch.meshes.len()) as u64;
+        slots.moves.record(&slots.draws, &slots.order, &mut slots.dirty);
+        let (moved, count) = (&slots.moves.words, slots.draws.len().max(batch.meshes.len()) as u64);
         let replaced = count > self.capacity;
         if replaced {
             self.capacity = count.next_power_of_two();
@@ -113,7 +136,10 @@ impl super::Meshes {
             .enumerate()
             .filter(|&(at, dirty)| *dirty && (at == 0 || !slots.dirty[at - 1]))
             .count();
-        if !replaced && ranges > 16 && device.patch_instances(self.source, &slots.draws, &slots.dirty) {
+        if !replaced
+            && ranges > 16
+            && device.patch_instances(self.source, (&slots.draws, moved), &slots.dirty)
+        {
             return;
         }
         let mut bytes = 0;
@@ -129,7 +155,7 @@ impl super::Meshes {
             while at < slots.draws.len() && (replaced || slots.dirty[at]) {
                 at += 1;
             }
-            pack_meshes(&slots.draws[first..at], scratch);
+            pack_meshes(&slots.draws[first..at], moved.get(first..at).unwrap_or_default(), scratch);
             device.write_at(self.source, (first * MESH_INSTANCE_BYTES) as u64, scratch);
             bytes += scratch.len() as u64;
             writes += 1;
@@ -138,11 +164,9 @@ impl super::Meshes {
         frost_profile::count("mesh_instance_writes", writes);
     }
 
-    /// Selects one view without changing persistent slots: the draws pass `bit` of their
-    /// masks lets in (0 to 15 an atlas face, 16 the camera, 17 the sun, 18 the spot, 19 to 21
-    /// the sun's cascades past the nearest) whose bounds meet the volume `clip` sees. The
-    /// following pass consumes its compact runs before another view writes them, on either
-    /// selection backend.
+    /// Selects one view without changing persistent slots: the draws in pass `bit`
+    /// ([`passes`]) whose bounds meet the volume `clip` sees. The following pass consumes its
+    /// compact runs before another view writes them, on either selection backend.
     pub(super) fn select<D: Device + ?Sized>(
         &mut self,
         device: &mut D,
@@ -174,20 +198,12 @@ impl super::Meshes {
                 if at >= end && bit != 16 {
                     continue;
                 }
-                let visible = batch.visibility.get(at).is_none_or(|mask| mask & (1 << bit) != 0);
-                let atlas = bit >= 16 || batch.atlas_casts.get(at).is_none_or(|mask| mask & (1 << bit) != 0);
-                let tile = draw.tile.is_none_or(|tile| if bit == 16 { tile.seen } else { tile.casts });
                 let ball = if at >= end {
                     [0.0, 0.0, 0.0, -1.0]
                 } else {
                     batch.bounds.get(at).copied().unwrap_or([0.0, 0.0, 0.0, -1.0])
                 };
-                if visible
-                    && atlas
-                    && tile
-                    && (bit == 16 || !draw.adds())
-                    && (gpu || crate::cull::visible(ball, &planes))
-                {
+                if passes(batch, at) & (1 << bit) != 0 && (gpu || crate::cull::visible(ball, &planes)) {
                     kept.draws.push(*draw);
                     kept.selected.push(kept.slots.order[at]);
                     kept.bounds.push(ball);
@@ -243,8 +259,10 @@ impl super::Meshes {
                 device.compact(self.source, self.instances, &[]);
                 kept.packed.clear();
                 kept.packed.reserve(selected.len() * MESH_INSTANCE_BYTES);
+                let moved = &kept.slots.moves.words;
                 for &slot in selected {
-                    kept.packed.extend_from_slice(&pack_mesh(&kept.slots.draws[slot]));
+                    let moved = moved.get(slot).copied().unwrap_or(0);
+                    kept.packed.extend_from_slice(&pack_mesh(&kept.slots.draws[slot], moved));
                 }
                 device.copy_packed(self.instances, &kept.packed);
                 frost_profile::count("mesh_instance_packed_runs", runs as u64);
@@ -339,6 +357,7 @@ mod tests {
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         }
     }
 

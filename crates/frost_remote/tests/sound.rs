@@ -58,8 +58,13 @@ fn pong_asks_for_its_sounds_at_the_same_steps_every_run_and_its_checksum_is_what
 
     let requests = session.sound_requests();
     assert_eq!(requests.len(), 27);
-    let play =
-        |name: &str, volume, pitch| SoundRequest::Play { name: name.to_owned(), volume, pitch, pan: 0.0 };
+    let play = |name: &str, volume, pitch| SoundRequest::Play {
+        name: name.to_owned(),
+        volume,
+        pitch,
+        pan: 0.0,
+        player: None,
+    };
     assert_eq!(requests[0], (112, play("sounds/hit.wav", 1.0, 1.03)));
     assert_eq!(requests[1], (128, play("sounds/wall.wav", 0.6, 1.0)));
     assert_eq!(requests[3], (277, play("sounds/point.wav", 1.0, 1.0)));

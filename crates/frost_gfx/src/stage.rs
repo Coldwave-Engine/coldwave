@@ -16,9 +16,10 @@
 //! function reads them at any uv: no slot is added (`gfx/slots.rs` counts WebGL2's 16).
 //!
 //! The project's text goes first in the module, so a line it is told about is the line of
-//! its own file; the engine's declared shader modules follow. Every backend takes the module as
-//! WGSL: the desktop's and WebGL2's through wgpu (naga turns it into what the device runs),
-//! the browser's WebGPU as it is.
+//! its own file, with the names it declares its own whatever ours are called (`own.rs`); the
+//! engine's declared shader modules follow. Every backend takes the module as WGSL: the
+//! desktop's and WebGL2's through wgpu (naga turns it into what the device runs), the
+//! browser's WebGPU as it is.
 
 use crate::shipped::shipped;
 
@@ -54,6 +55,40 @@ pub const GRASS: u32 = 251;
 /// The grass's vertex and fragment, in its pipelines' modules alone.
 const GRASS_READER: &str = shipped!(include_str!("shaders/grass.wgsl"));
 
+/// The material number of a thing's fur (`frost_render`'s `fur.rs`): its model's strands,
+/// placed by `fur_vertex`, drawn by `fur_fragment` and lit by a `light` of their own
+/// (`shaders/fur.wgsl`), both faces, blended over the body and what is behind it. Its
+/// pipelines are twins of a mesh's lit ones (`painted.rs`), made only for a game with fur;
+/// it casts no shadow of its own (its body does) and is in no pass of how far ahead.
+pub const FUR: u32 = 250;
+
+/// Whether `material` is a thing's fur: never in a program without it (the `fur` feature).
+pub(crate) const fn fur(material: u32) -> bool {
+    cfg!(feature = "fur") && material == FUR
+}
+
+/// The fur's vertex, fragment and light, in its pipelines' modules alone.
+#[cfg(feature = "fur")]
+const FUR_READER: &str = shipped!(include_str!("shaders/fur.wgsl"));
+
+/// The fragment of a distance pass's pipeline: what is `whole`'s, fur's or any other mesh's, with its
+/// motion for `taa` when `moving` (`browser.c` names the same).
+#[cfg(feature = "wgpu")]
+pub(crate) fn distance_fragment((whole, fur): (bool, bool), moving: bool) -> &'static str {
+    match (whole, fur, moving) {
+        (_, true, true) => "fur_moving_distance_fragment",
+        (_, true, false) => "fur_distance_fragment",
+        (true, _, true) => "whole_moving_distance_fragment",
+        (true, _, false) => "whole_distance_fragment",
+        (false, _, true) => "moving_distance_fragment",
+        (false, _, false) => "distance_fragment",
+    }
+}
+
+/// What fur's vertex and fragment have more in a distance pass for `taa` ([`FUR_MOVED`]).
+#[cfg(feature = "fur")]
+const FUR_MOTION: &str = shipped!(include_str!("shaders/fur_motion.wgsl"));
+
 /// The material number of the shadow pipeline that clears one square of a shadow map and
 /// keeps the others (`kept.rs`): one triangle over the square at the far depth, which is
 /// what a whole map is cleared to, `far_vertex` in `shaders/vertex.wgsl`.
@@ -66,6 +101,14 @@ pub struct Stage {
     pub file: String,
     /// The WGSL, read from the file when the game loads.
     pub wgsl: String,
+}
+
+#[cfg(feature = "wgpu")]
+impl Stage {
+    /// Its file, the line and the word of the first thing it asks for that WebGL2 has not.
+    pub fn not_in_webgl2(&self) -> Option<(&str, usize, &'static str)> {
+        crate::strict::not_in_webgl2(&self.wgsl).map(|(lacked, line)| (self.file.as_str(), line, lacked))
+    }
 }
 
 /// A material a game declares.
@@ -93,6 +136,11 @@ pub struct MaterialSpec {
     /// on is then left out of a view its ball, grown by this, is out of. 0: not said, and
     /// what a `vertex` is drawn on is in every view.
     pub reach: f32,
+}
+
+/// Material `number` of a game's, from 1 on.
+pub(crate) fn material(materials: &[MaterialSpec], number: u32) -> Option<&MaterialSpec> {
+    number.checked_sub(1).and_then(|at| materials.get(at as usize))
 }
 
 /// How many pictures of its own a material may read: what the lit pass's groups leave of
@@ -261,11 +309,55 @@ pub(crate) const MIRROR_READER: &str = shipped!(include_str!("shaders/mirror.wgs
 #[cfg(feature = "mirror")]
 pub(crate) const SSR_READER: &str = shipped!(include_str!("shaders/ssr.wgsl"));
 /// What stands for each function a material leaves out, in the module's order.
-const NONE: [&str; 3] = [NO_VERTEX, NO_FRAGMENT, NO_LIGHT];
+pub(crate) const NONE: [&str; 3] = [NO_VERTEX, NO_FRAGMENT, NO_LIGHT];
 
-/// The lit meshes' module for material `number` (0: none, else the material at
-/// `number - 1`), as WGSL; with `shaded`, one that reads ambient occlusion (in a program with
-/// a flat mirror, `lit` says that and whether it reads the mirror).
+/// The lit meshes' module for material `number` (0: none, else the material at `number - 1`) in
+/// a pipeline of `mode` that reads what `lit` says, as WGSL: its functions, or what stands for
+/// one it leaves out, then the engine's part, in which alone a text is looked for or put in.
+pub(crate) fn meshes(
+    materials: &[MaterialSpec],
+    number: u32,
+    (hdr, lit): (bool, crate::graph::Lit),
+    mode: crate::raster::Mode,
+) -> String {
+    // None in a program without 3D, which refuses a graph that draws meshes as the game
+    // loads: its shaders' text is then no part of the program ([`crate::Three`]).
+    if crate::Three::new().is_none() {
+        return String::new();
+    }
+    let ours = specialize(module(materials, number, hdr, lit), mode);
+    let stages = material(materials, number).map_or([&None; 3], MaterialSpec::stages);
+    let texts = stages.map(|stage| stage.as_ref().map_or("", |stage| stage.wgsl.trim_end()));
+    let named = CALLED.into_iter().zip(stages).filter_map(|(name, stage)| stage.as_ref().map(|_| name));
+    let met = crate::own::met(&texts, &named.collect::<Vec<_>>(), &ours);
+    let mut wgsl = String::new();
+    for ((stage, text), none) in stages.into_iter().zip(texts).zip(NONE) {
+        match stage {
+            Some(_) if mode.impostors => {
+                wgsl += &(crate::impostor::whitened(&crate::own::marked(text, &met)) + "\n");
+            }
+            Some(_) => wgsl += &(crate::own::marked(text, &met) + "\n"),
+            // Fur has a light of its own (`fur.wgsl`).
+            None if fur(number) && none == NO_LIGHT => {}
+            None => wgsl += none,
+        }
+    }
+    wgsl + &ours
+}
+
+/// The functions of a material's that the engine's part calls, in the module's order.
+const CALLED: [&str; 3] = ["vertex", "fragment", "light"];
+
+/// The module of a game's one function `called`, in its file's text `own`, before `ours`, what
+/// it is run with.
+fn before(own: &str, called: &str, ours: &str) -> String {
+    let own = own.trim_end();
+    crate::own::marked(own, &crate::own::met(&[own], &[called], ours)) + "\n" + ours
+}
+
+/// The engine's part of the lit meshes' module for material `number`, with none of the texts
+/// [`specialize`] adds; with `shaded`, one that reads ambient occlusion (in a program with a
+/// flat mirror, `lit` says that and whether it reads the mirror).
 pub(crate) fn module(
     materials: &[MaterialSpec],
     number: u32,
@@ -273,30 +365,22 @@ pub(crate) fn module(
     #[cfg(not(feature = "mirror"))] shaded: bool,
     #[cfg(feature = "mirror")] lit: crate::graph::Lit,
 ) -> String {
-    // None in a program without 3D, which refuses a graph that draws meshes as the game
-    // loads: its shaders' text is then no part of the program ([`crate::Three`]).
-    if crate::Three::new().is_none() {
-        return String::new();
-    }
     // A ground's is the plain module, with its own fragment; a painted one's has its own
     // after, and its grass's its own after that.
     let grass = number == GRASS;
     let painted = number == PAINTED || grass;
-    let number = if [GROUND, GROUND_PLAIN, FAR, PAINTED, GRASS].contains(&number) { 0 } else { number };
-    let material = number.checked_sub(1).and_then(|at| materials.get(at as usize));
-    let stages = material.map_or([&None; 3], MaterialSpec::stages);
+    // Fur's is the plain module with its own vertex, fragment and light.
+    let fur = fur(number);
+    let number =
+        if fur || [GROUND, GROUND_PLAIN, FAR, PAINTED, GRASS].contains(&number) { 0 } else { number };
+    let material = material(materials, number);
     let mut wgsl = String::new();
-    for (stage, none) in stages.into_iter().zip(NONE) {
-        match stage {
-            Some(stage) => wgsl += &format!("{}\n", stage.wgsl.trim_end()),
-            None => wgsl += none,
-        }
-    }
     if painted || material.is_some_and(|material| !material.pictures.is_empty()) {
         wgsl += &own_pictures(MATERIAL_GROUP);
     }
     wgsl += &format!("const MATERIAL: u32 = {}u;\n", number.saturating_sub(1));
-    wgsl += &format!("const LIGHT: bool = {};\n", stages[2].is_some());
+    let light = material.is_some_and(|material| material.light.is_some());
+    wgsl += &format!("const LIGHT: bool = {};\n", light || fur);
     #[cfg(feature = "mirror")]
     let shaded = lit.occlusion;
     wgsl += &format!("const HDR: bool = {hdr};\nconst AO: bool = {shaded};\n");
@@ -309,6 +393,10 @@ pub(crate) fn module(
     if grass {
         wgsl += GRASS_READER;
     }
+    #[cfg(feature = "fur")]
+    if fur {
+        wgsl += FUR_READER;
+    }
     // A flat mirror's text only in the modules of its passes (`mirror::composed`): every
     // other module is the text it was before there was a mirror.
     #[cfg(feature = "mirror")]
@@ -316,18 +404,46 @@ pub(crate) fn module(
     wgsl
 }
 
-/// The lit meshes' module `wgsl` with `mode`'s constants set: a masked part drawn by its
+/// `wgsl` with `text` in place of `line`, which it has exactly once: the one way text is put
+/// into a shader at a line of it. A line that was renamed, or is there twice, fails every test
+/// and debug build that makes the module; it would draw a wrong picture and say nothing.
+pub(crate) fn once(wgsl: &str, line: &str, text: &str) -> String {
+    debug_assert_eq!(wgsl.matches(line).count(), 1, "the shader has this line once: {line:?}");
+    wgsl.replacen(line, text, 1)
+}
+
+/// The engine's part `wgsl` with `mode`'s constants set: a masked part drawn by its
 /// coverage, corners bent by their joints (`skin.wgsl`), and the light of a physical sky
-/// (`lights.wgsl`); an outline's hull has `outline.wgsl` after it, and the many-lights
-/// twin `many.wgsl` with its tail last in the view and its loop after the strongest's.
-/// Every other module is the text as it was, so an unposed mesh under no physical sky
-/// with no more than the strongest lights is the same compiled code it was before any.
+/// (`lights.wgsl`); an outline's hull has `outline.wgsl` after it, far places
+/// `impostor.wgsl` with its corners in place of a model's, a game that can have more
+/// lights than the strongest `many.wgsl` with its tail last in the view and its loop after the
+/// strongest's, and a game whose lamps light its fog `fog_light.wgsl` (`fog_light.rs`).
+/// Every other module is the text as it was, so an unposed mesh under no physical sky in a
+/// game with no more than the strongest lights is the same compiled code it was before any.
 pub(crate) fn specialize(mut wgsl: String, mode: crate::raster::Mode) -> String {
     if mode.outline {
         wgsl += OUTLINE;
     }
     if mode.motion {
+        let (line, moved) = MOVED;
+        wgsl = once(&wgsl, line, moved);
+        #[cfg(feature = "fur")]
+        if wgsl.contains("fn fur_vertex(") {
+            for (line, moved) in &FUR_MOVED {
+                wgsl = once(&wgsl, line, moved);
+            }
+            wgsl += FUR_MOTION;
+        }
         wgsl += MOTION;
+    }
+    if mode.impostors {
+        wgsl = crate::impostor::module(wgsl);
+    }
+    #[cfg(feature = "fur")]
+    if mode.pieces {
+        for (line, cut) in &CUT {
+            wgsl = once(&wgsl, line, cut);
+        }
     }
     #[cfg(feature = "baked")]
     if mode.baked {
@@ -337,15 +453,17 @@ pub(crate) fn specialize(mut wgsl: String, mode: crate::raster::Mode) -> String 
     if mode.many {
         wgsl = many(wgsl);
     }
+    #[cfg(feature = "3d")]
+    if mode.fog_lights {
+        wgsl = crate::fog_light::lit(wgsl, mode.many);
+    }
     let set = |wgsl: String, name: &str, on: bool| match on {
-        true => {
-            wgsl.replacen(&format!("const {name}: bool = false;"), &format!("const {name}: bool = true;"), 1)
-        }
+        true => once(&wgsl, &format!("const {name}: bool = false;"), &format!("const {name}: bool = true;")),
         false => wgsl,
     };
     let set3 = set(set(set(wgsl, "COVERAGE", mode.coverage), "SKIN", mode.skin), "DITHER", mode.dither);
     let set6 = set(set(set(set3, "PHYSICAL", mode.physical), "MASK", mode.mask), "AFTER", mode.after);
-    let set6 = set(set6, "MOTION", mode.clocked);
+    let set6 = set(set6, "CLOCKED", mode.clocked);
     #[cfg(feature = "baked")]
     let set6 = set(set6, "BAKED", mode.baked);
     set6
@@ -354,12 +472,65 @@ pub(crate) fn specialize(mut wgsl: String, mode: crate::raster::Mode) -> String 
 /// An outline's hull (`outlines.rs`): in its own pipelines' modules alone.
 const OUTLINE: &str = shipped!(include_str!("shaders/outline.wgsl"));
 
+/// A scatter's far places (`impostor.rs`): in the modules of the twins that draw them alone.
+pub(crate) const IMPOSTOR: &str = shipped!(include_str!("shaders/impostor.wgsl"));
+
 /// Each surface's motion (`steady.rs`): in the modules of a distance pass for `taa` alone.
 const MOTION: &str = shipped!(include_str!("shaders/motion.wgsl"));
 
-/// The lights past the strongest (`grid.rs`): in the many-lights twin's modules alone.
+/// The line of `mesh_vertex` where a distance pass's for `taa` places the corner again where it
+/// was (`earlier` in `motion.wgsl`), and those lines there. Every other module has the first.
+pub(crate) const MOVED: (&str, &str) = (
+    "let then = world;\n",
+    "let then = earlier(index, skin, rest, placed, world);\ntangent.w = f32(record_of(skin) != 0u);\n",
+);
+
+/// The same of a hair (`fur_motion.wgsl`): `bent` keeps the joint that moves it most, and the
+/// vertex hands on how far that joint moved it, in the numbers of a light it does not draw there.
+#[cfg(feature = "fur")]
+pub(crate) const FUR_MOVED: [(&str, &str); 4] = [
+    ("r2 += w * joint_texel(at + 2u);\n", "r2 += w * joint_texel(at + 2u);\nhair_joint(w, u32(which[k]));\n"),
+    ("var normal = stands;\n", "var normal = stands;\nlet laid = at;\n"),
+    ("long *= scale;\n", "long *= scale;\nlet stood = at;\n"),
+    (
+        "vec4<f32>(emission.rgb, edge)",
+        "vec4<f32>(hair_moved(skin, dot(out, seen) < -0.6 || cover < 0.1, laid, stood, row0, row1, row2), edge)",
+    ),
+];
+
+/// The lines by which a see-through thing's modules (`Mode::pieces`) draw one piece of it, that
+/// between two distances ahead ([`crate::MeshDraw::outline`]): the vertex hands on how far each
+/// corner is inside either, and a pixel outside one shows nothing. Never a `discard`, for which
+/// a card may shade the whole module by another road (`MASK` in `main.wgsl`).
+#[cfg(feature = "fur")]
+const CUT: [(&str, &str); 3] = [
+    (
+        "@location(15) shift: vec2<f32>,\n) -> Corner {\n",
+        "@location(15) shift: vec2<f32>,\n@location(12) piece: vec4<f32>,\n) -> Corner {\n",
+    ),
+    (
+        "let then = world;\n",
+        "let far = ahead(world);\nlet then = vec3<f32>(far - piece.x, select(1.0, piece.y - far, piece.y > 0.0), 0.0);\n",
+    ),
+    (
+        "let left = corner.look.w;\nlet cover",
+        "let left = select(corner.look.w, 0.0, corner.then.x < 0.0 || corner.then.y <= 0.0);\nlet cover",
+    ),
+];
+
+/// The lights past the strongest (`grid.rs`): in the lit modules of a game that can have more
+/// than the strongest alone ([`crate::Raster::many_lights`]).
 #[cfg(feature = "3d")]
 pub(crate) const MANY: &str = shipped!(include_str!("shaders/many.wgsl"));
+
+/// The tail of the view's block they are in, in the modules that read it ([`tailed`]).
+#[cfg(feature = "3d")]
+pub(crate) const LAMPS: &str = shipped!(include_str!("shaders/lamps.wgsl"));
+
+/// The light lamps give the fog along a ray, one's and the strongest's, in every module that
+/// adds it (`fog_light.rs`).
+#[cfg(feature = "3d")]
+pub(crate) const FOG_LIGHT: &str = shipped!(include_str!("shaders/fog_light.wgsl"));
 
 /// The baked light's reader (`baked.wgsl`), in the modules of a game with baked light alone.
 #[cfg(feature = "baked")]
@@ -392,16 +563,17 @@ pub(crate) const OPEN_SKY: [(&str, &str); 4] = [
 pub(crate) fn open_sky(mut wgsl: String) -> String {
     if !wgsl.contains("var open_sky = 1.0;") {
         for (line, hooked) in OPEN_SKY {
-            wgsl = wgsl.replacen(line, hooked, 1);
+            wgsl = once(&wgsl, line, hooked);
         }
     }
     wgsl
 }
 
-/// The line of the lit module, as written or as carried, where the sun's light is taken
-/// (there once): what reads the light that is everywhere is hooked in before it.
+/// The line of the lit module, as written or as carried, where the clouds shade the sun's
+/// light (there once; grass takes the sun's light too, but at its own corner): what reads the
+/// light that is everywhere is hooked in before it, and none of that reads the sun's.
 #[cfg(any(feature = "baked", feature = "mirror"))]
-pub(crate) const SUN: &str = "var sun = view.sun_color.rgb;";
+pub(crate) const SUN: &str = "if PHYSICAL && view.atmosphere.x > 0.5 { sun *= cloud_shadow(world); }";
 
 /// `wgsl`, as written or as carried, lit by baked light: where the light that is everywhere
 /// is first summed, what the grid says takes its place (`baked_light`: what the scene gives
@@ -411,17 +583,15 @@ pub(crate) const SUN: &str = "var sun = view.sun_color.rgb;";
 /// the reader after it all.
 #[cfg(feature = "baked")]
 fn baked(wgsl: String) -> String {
-    let mut wgsl = open_sky(baked_field(wgsl));
+    let wgsl = open_sky(baked_field(wgsl));
     // Where a reader of reflections is in the module, it keeps as diffuse only what the
     // surface does not reflect: the bake's diffuse, which says so itself, is added after it, once.
     let (open, close) = baked_hooks(&wgsl);
-    let at = wgsl.find("var open_sky = 1.0;\n").expect("open_sky is hooked") + "var open_sky = 1.0;\n".len();
-    wgsl.insert_str(at, open);
+    let hooked = "var open_sky = 1.0;\n";
+    let wgsl = once(&wgsl, hooked, &[hooked, open].concat());
     // Its glossy part, added before the sun's light: after a flat mirror's reader, which
     // stands in for it where the mirror shows anything.
-    let at = wgsl.find(SUN).expect("lights.wgsl takes the sun's light");
-    wgsl.insert_str(at, close);
-    wgsl + BAKED_READER
+    once(&wgsl, SUN, &[close, SUN].concat()) + BAKED_READER
 }
 
 /// What baked light puts where the light that is everywhere is first summed: the grid's
@@ -469,45 +639,48 @@ pub(crate) const PROBES_READ: &str = "{\nlet probed = baked_reflected(world, ref
 /// which [`baked`] adds after.
 #[cfg(feature = "baked")]
 fn probed(wgsl: String) -> String {
-    let mut wgsl = open_sky(wgsl);
-    let at = wgsl.find(SUN).expect("lights.wgsl takes the sun's light");
+    let wgsl = open_sky(wgsl);
     let reflected = if wgsl.contains(REFLECTED) { "" } else { REFLECTED };
-    wgsl.insert_str(at, &[reflected, PROBES_READ].concat());
-    wgsl
+    once(&wgsl, SUN, &[reflected, PROBES_READ, SUN].concat())
 }
 
-/// `wgsl`, as written or as carried, made the many-lights twin: the view's tail last in
-/// `View`, `more_lights` added to the sum after the strongest's loop and before the moon's
-/// light (where the physical sky's block that adds it begins), and `MANY` after it all.
+/// `wgsl`, as written or as carried, lit by the lights past the strongest too: the view's tail
+/// last in `View`, `more_lights` added to the sum after the strongest's loop and before the
+/// moon's light (where the physical sky's block that adds it begins) in a frame that has any,
+/// and `MANY` after it all.
 #[cfg(feature = "3d")]
 fn many(wgsl: String) -> String {
-    // In a program with baked light every view's block has room for its grids before the
-    // tail (`View3::block`).
-    #[cfg(feature = "baked")]
-    let wgsl = baked_field(wgsl);
-    let last_field = LAST_FIELD;
     let moon =
         wgsl.find("view.moon_color.rgb, 1.0, base, numbers()").expect("lights.wgsl adds the moon's light");
     let block =
         wgsl[..moon].rfind("if PHYSICAL && view.atmosphere.x > 0.5 {").expect("in a physical sky's block");
-    let call = "more_lights(&sum, world, n, seen, base, metal, rough);\n";
-    let mut out = String::with_capacity(wgsl.len() + MANY.len() + 64);
+    let call = "if view.wind.w > 0.5 {\nmore_lights(&sum, world, n, seen, base, metal, rough);\n}\n";
+    let mut out = String::with_capacity(wgsl.len() + LAMPS.len() + MANY.len() + 64);
     out += &wgsl[..block];
     out += call;
     out += &wgsl[block..];
-    let tail = out.replacen(last_field, LAMPS, 1);
-    tail + MANY
+    tailed(out) + MANY
+}
+
+/// `wgsl` with the tail of the lights past the strongest last in `View`, and what it is after
+/// it all. In a program with baked light every view's block has room for its grids before the
+/// tail (`View3::block`).
+#[cfg(feature = "3d")]
+pub(crate) fn tailed(wgsl: String) -> String {
+    #[cfg(feature = "baked")]
+    let wgsl = baked_field(wgsl);
+    once(&wgsl, LAST_FIELD, TAILED) + LAMPS
 }
 
 /// The last field of `View` before the many lights' tail, and it with the tail after.
 #[cfg(all(feature = "3d", not(feature = "baked")))]
 const LAST_FIELD: &str = "clock: vec4<f32>,";
 #[cfg(all(feature = "3d", not(feature = "baked")))]
-const LAMPS: &str = "clock: vec4<f32>,\nlamps: Lamps,";
+const TAILED: &str = "clock: vec4<f32>,\nlamps: Lamps,";
 #[cfg(feature = "baked")]
 const LAST_FIELD: &str = "baked: array<vec4<f32>, 33>,";
 #[cfg(feature = "baked")]
-const LAMPS: &str = "baked: array<vec4<f32>, 33>,\nlamps: Lamps,";
+const TAILED: &str = "baked: array<vec4<f32>, 33>,\nlamps: Lamps,";
 // The field's length is the block's (`baked::HEAD`).
 #[cfg(feature = "baked")]
 const _: () = assert!(crate::baked::HEAD == 33);
@@ -519,7 +692,7 @@ fn baked_field(wgsl: String) -> String {
     if wgsl.contains(LAST_FIELD) {
         return wgsl;
     }
-    wgsl.replacen("clock: vec4<f32>,", &format!("clock: vec4<f32>,\n{LAST_FIELD}"), 1)
+    once(&wgsl, "clock: vec4<f32>,", &format!("clock: vec4<f32>,\n{LAST_FIELD}"))
 }
 
 pub(crate) const MESH_MODULES: &[(&str, &str)] = &[
@@ -549,16 +722,19 @@ pub(crate) const MESH_MODULES: &[(&str, &str)] = &[
 
 /// The depth reset before a view model (`run/views.rs`): its pipeline's whole module. A
 /// view model is a 3D game's: none in a program without 3D ([`three`]).
+#[cfg(all(feature = "webgpu", not(feature = "wgpu"), feature = "3d", feature = "jpeg"))]
+pub(crate) const HALVE: &str = shipped!(include_str!("shaders/halve.wgsl"));
 pub(crate) const RESET: &str = three(shipped!(include_str!("shaders/reset.wgsl")));
 
 /// The sky shader specialized before the first frame.
-pub(crate) fn sky(hdr: bool) -> String {
+pub(crate) fn sky(mode: crate::raster::Mode) -> String {
     // As `module`: none in a program without 3D.
     if crate::Three::new().is_none() {
         return String::new();
     }
-    format!(
-        "const HDR: bool = {hdr};\n{}\n{}\n{}\n{}",
+    let wgsl = format!(
+        "const HDR: bool = {};\n{}\n{}\n{}\n{}",
+        mode.hdr,
         shipped!(include_str!("shaders/view.wgsl")),
         shipped!(include_str!("shaders/sky_data.wgsl")),
         shipped!(include_str!("shaders/color.wgsl")),
@@ -569,16 +745,21 @@ pub(crate) fn sky(hdr: bool) -> String {
             "\n",
             include_str!("sky.wgsl")
         ))
-    )
+    );
+    #[cfg(feature = "3d")]
+    if mode.fog_lights {
+        return crate::fog_light::sky(wgsl);
+    }
+    wgsl
 }
 
 /// Why the module of material `number` was refused, said of the project's own file and
 /// line when the device's message points into one.
 pub(crate) fn refused(materials: &[MaterialSpec], number: u32, message: &str) -> String {
-    let Some(material) = number.checked_sub(1).and_then(|at| materials.get(at as usize)) else {
+    let Some(material) = material(materials, number) else {
         return format!("the lit meshes' shader was refused: {message}");
     };
-    let first_line = message.lines().find(|line| !line.trim().is_empty()).unwrap_or(message).trim();
+    let said = wrong(message);
     // The function the line is in, by how many lines each takes in the module, and the
     // line counted from that function's first.
     let mut line = line_of(message);
@@ -596,9 +777,9 @@ pub(crate) fn refused(materials: &[MaterialSpec], number: u32, message: &str) ->
     }
     match whose {
         Some((file, line)) => {
-            format!("material `{}`: {file} line {line}: {first_line}", material.name)
+            format!("material `{}`: {file} line {line}: {said}", material.name)
         }
-        None => format!("material `{}`: its shader was refused: {first_line}", material.name),
+        None => format!("material `{}`: its shader was refused: {said}", material.name),
     }
 }
 
@@ -610,26 +791,23 @@ const SPRITE: &str = shipped!(include_str!("sprite.wgsl"));
 /// the line of its own file, its own pictures, then what it is run with. None for a number
 /// that is no material's or one with no `fragment`.
 pub(crate) fn sprite_module(materials: &[MaterialSpec], number: u32) -> Option<String> {
-    let material = number.checked_sub(1).and_then(|at| materials.get(at as usize))?;
-    let mut wgsl = format!("{}\n", material.fragment.as_ref()?.wgsl.trim_end());
-    if !material.pictures.is_empty() {
-        wgsl += &own_pictures(MATERIAL_GROUP);
-    }
-    Some(wgsl + SPRITE)
+    let material = material(materials, number)?;
+    let pictures = if material.pictures.is_empty() { String::new() } else { own_pictures(MATERIAL_GROUP) };
+    Some(before(&material.fragment.as_ref()?.wgsl, "fragment", &(pictures + SPRITE)))
 }
 
 /// Why material `number`'s sprite module was refused, said of its own file and line when
 /// the device's message points into it.
 pub(crate) fn sprite_refused(materials: &[MaterialSpec], number: u32, message: &str) -> String {
-    let first_line = message.lines().find(|line| !line.trim().is_empty()).unwrap_or(message).trim();
-    let Some(material) = number.checked_sub(1).and_then(|at| materials.get(at as usize)) else {
-        return format!("the sprites' shader was refused: {first_line}");
+    let said = wrong(message);
+    let Some(material) = material(materials, number) else {
+        return format!("the sprites' shader was refused: {said}");
     };
     match (&material.fragment, line_of(message)) {
         (Some(stage), Some(line)) if line <= stage.wgsl.trim_end().lines().count() => {
-            format!("material `{}`: {} line {line}: {first_line}", material.name, stage.file)
+            format!("material `{}`: {} line {line}: {said}", material.name, stage.file)
         }
-        _ => format!("material `{}`: its shader was refused: {first_line}", material.name),
+        _ => format!("material `{}`: its shader was refused: {said}", material.name),
     }
 }
 
@@ -677,7 +855,7 @@ pub(crate) const KEEP: (&str, &str) =
 /// An effect's text that only a 3D game runs (ambient occlusion reads how far ahead its
 /// meshes are), and none in a program without 3D, which refuses a graph that names it as the
 /// game loads ([`crate::Three`]).
-const fn three(text: &'static str) -> &'static str {
+pub(crate) const fn three(text: &'static str) -> &'static str {
     match crate::Three::new() {
         Some(_) => text,
         None => "",
@@ -700,39 +878,39 @@ pub(crate) fn ring_module(float: bool) -> String {
 /// read hold 8-bit colour, as two constants the module may read: between 8-bit targets
 /// the bloom's three effects count in whole levels (`bloom.rs`).
 pub(crate) fn effect_module(effects: &[EffectSpec], name: &str, float: bool, whole: bool) -> Option<String> {
-    let (text, pictured) = match BUILT_IN.iter().chain([&KEEP]).find(|(known, _)| *known == name) {
-        Some((_, text)) => (*text, false),
-        None => {
-            let effect = effects.iter().find(|effect| effect.name == name)?;
-            (effect.stage.wgsl.as_str(), !effect.pictures.is_empty())
-        }
+    let lens = crate::focused::text(name);
+    let built_in = BUILT_IN.iter().chain([&KEEP]).find(|(known, _)| *known == name);
+    let ours = built_in.map(|(_, text)| *text).or(lens);
+    let game = effects.iter().find(|effect| effect.name == name).filter(|_| ours.is_none());
+    let text = ours.or(game.map(|effect| effect.stage.wgsl.as_str()))?;
+    let mut run = match game {
+        Some(effect) if !effect.pictures.is_empty() => own_pictures(EFFECT_GROUP),
+        _ => String::new(),
     };
-    let pictures = if pictured { own_pictures(EFFECT_GROUP) } else { String::new() };
-    let text = format!(
-        "{text}\n{pictures}const BRIGHT_FLOAT: bool = {float};\nconst WHOLE_LEVELS: bool = {whole};\n"
-    );
-    Some(
-        format!(
-            "{}
-",
-            text.trim_end()
-        ) + shipped!(include_str!("effect.wgsl")),
-    )
+    if crate::measured::asks(text) {
+        run += crate::measured::AHEAD_AT;
+    }
+    if lens.is_some() {
+        run += crate::focused::SPREAD;
+    }
+    run += &format!("const BRIGHT_FLOAT: bool = {float};\nconst WHOLE_LEVELS: bool = {whole};\n");
+    run += shipped!(include_str!("effect.wgsl"));
+    Some(if game.is_some() { before(text, "effect", &run) } else { format!("{}\n{run}", text.trim_end()) })
 }
 
 /// Why the module of effect `name` was refused, said of the game's own file and line when
 /// the device's message points into it.
 pub(crate) fn effect_refused(effects: &[EffectSpec], name: &str, message: &str) -> String {
-    let first_line = message.lines().find(|line| !line.trim().is_empty()).unwrap_or(message).trim();
+    let said = wrong(message);
     let Some(effect) = effects.iter().find(|effect| effect.name == name) else {
-        return format!("effect `{name}`: its shader was refused: {first_line}");
+        return format!("effect `{name}`: its shader was refused: {said}");
     };
     let lines = effect.stage.wgsl.trim_end().lines().count();
     match line_of(message) {
         Some(line) if line <= lines => {
-            format!("effect `{name}`: {} line {line}: {first_line}", effect.stage.file)
+            format!("effect `{name}`: {} line {line}: {said}", effect.stage.file)
         }
-        _ => format!("effect `{name}`: {}: its shader was refused: {first_line}", effect.stage.file),
+        _ => format!("effect `{name}`: {}: its shader was refused: {said}", effect.stage.file),
     }
 }
 
@@ -772,65 +950,16 @@ pub(crate) fn one_refused(
     }
 }
 
-/// Why effect `name`'s module does not compile, said of the game's own file and line, with
-/// no device: a check, and a game made for the browser, which says nothing of a line, are
-/// refused here first. Ok for the engine's effects and a name there is not.
-#[cfg(feature = "wgpu")]
-pub fn check_effect(effects: &[EffectSpec], name: &str) -> Result<(), String> {
-    let Some(wgsl) = effects
-        .iter()
-        .any(|effect| effect.name == name)
-        .then(|| effect_module(effects, name, false, true))
-        .flatten()
-    else {
-        return Ok(());
-    };
-    naga_says(&wgsl).map_err(|message| effect_refused(effects, name, &message))
-}
-
-/// Why material `name`'s module does not compile, said of its own file and line with
-/// naga's own words, with no device: what loading a game refuses, so a material that
-/// does not compile is never found first by the frame that draws it. Ok for a name that
-/// is none of `materials`.
-///
-/// With `sprites` the material is drawn on sprites ([`crate::graph::Graph::sprites`]),
-/// which run its `fragment` alone: one with none, or with a `vertex` or a `light`, is refused.
-#[cfg(feature = "wgpu")]
-pub fn check_material(materials: &[MaterialSpec], name: &str, sprites: bool) -> Result<(), String> {
-    let Some(at) = materials.iter().position(|material| material.name == name) else { return Ok(()) };
-    let number = at as u32 + 1;
-    if !sprites {
-        return naga_says(&module(materials, number, false, crate::graph::Lit::default()))
-            .map_err(|message| refused(materials, number, &message));
-    }
-    let material = &materials[at];
-    if material.fragment.is_none() || material.vertex.is_some() || material.light.is_some() {
-        return Err(format!("material `{name}` is drawn on sprites, in a game whose frame graph draws no meshes, and a sprite runs a material's `fragment` alone: name its file as `fragment`, and no `vertex` or `light`"));
-    }
-    let wgsl = sprite_module(materials, number).unwrap_or_default();
-    naga_says(&wgsl).map_err(|message| sprite_refused(materials, number, &message))
-}
-
-/// What naga says of a module that does not parse or validate: its message and where
-/// (`wgsl:LINE:COLUMN`), which [`line_of`] reads.
-#[cfg(feature = "wgpu")]
-fn naga_says(wgsl: &str) -> Result<(), String> {
-    let (message, at) = match naga::front::wgsl::parse_str(wgsl) {
-        Err(error) => (error.message().to_owned(), error.location(wgsl)),
-        Ok(module) => {
-            let flags = naga::valid::ValidationFlags::all();
-            match naga::valid::Validator::new(flags, naga::valid::Capabilities::default()).validate(&module) {
-                Ok(_) => return Ok(()),
-                Err(error) => (error.as_inner().to_string(), error.location(wgsl)),
-            }
-        }
-    };
-    let at = at.map_or_else(String::new, |at| format!("\nwgsl:{}:{}", at.line_number, at.line_position));
-    Err(format!("{message}{at}"))
+/// What `message`, a compiler's or a device's, says is wrong, in one line: past the heading a
+/// device writes over it, and with each name of the game's as its maker wrote it (`own.rs`).
+pub(crate) fn wrong(message: &str) -> String {
+    let lines = || message.lines().map(str::trim).filter(|line| !line.is_empty());
+    let line = lines().find(|line| line.starts_with("Shader") || line.contains("error"));
+    line.or_else(|| lines().next()).unwrap_or_default().replace(crate::own::MARK, "")
 }
 
 /// The line naga's message points at (`wgsl:LINE:COLUMN`), if it points at one.
-fn line_of(message: &str) -> Option<usize> {
+pub(crate) fn line_of(message: &str) -> Option<usize> {
     message
         .split("wgsl:")
         .nth(1)

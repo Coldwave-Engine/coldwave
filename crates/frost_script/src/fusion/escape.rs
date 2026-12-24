@@ -53,11 +53,11 @@ fn inner_ref(of: &Type) -> bool {
     }
 }
 
-fn types_in(body: &[Stmt], found: &mut Vec<Type>) {
+fn types_in<'a>(body: &'a [Stmt], found: &mut Vec<&'a Type>) {
     for stmt in body {
         match stmt {
             Stmt::Let(_, _, of, value) => {
-                found.push(of.clone());
+                found.push(of);
                 exprs_in(value, found);
             }
             Stmt::Set(_, place, value) => {
@@ -88,7 +88,7 @@ fn types_in(body: &[Stmt], found: &mut Vec<Type>) {
                 types_in(body, found);
             }
             Stmt::Each(_, _, of, over, body) => {
-                found.push(of.clone());
+                found.push(of);
                 exprs_in(over, found);
                 types_in(body, found);
             }
@@ -97,12 +97,11 @@ fn types_in(body: &[Stmt], found: &mut Vec<Type>) {
     }
 }
 
-fn exprs_in(expr: &Expr, found: &mut Vec<Type>) {
+fn exprs_in<'a>(expr: &'a Expr, found: &mut Vec<&'a Type>) {
     match expr {
         Expr::Null(of) | Expr::NewArray(of, _) | Expr::Stackalloc(of, _) | Expr::NewList(of, _) => {
-            found.push(of.clone())
+            found.push(of)
         }
-        Expr::Filled(of, _) => found.push(Type::Scalar(*of)),
         Expr::Block(body, _, _) | Expr::Body(body, _) => types_in(body, found),
         _ => {}
     }

@@ -5,8 +5,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::Duration;
 
-use super::slashed;
+use super::{server, slashed};
 use crate::dotnet::Runtime;
 
 /// The engine's own C#: what loads scripts, and what is written into each as it compiles.
@@ -142,12 +145,14 @@ pub(crate) fn members(name: &str) -> Vec<(&'static str, String)> {
 /// and no ICU is loaded; a number is written and read one way, whatever region the machine is
 /// set to; and no culture but the invariant one can be made. So a game's text has one rule
 /// under `frost run`, in a desktop or a phone export and in a browser.
-const GLOBALIZATION: &str = r#""configProperties":{"System.Globalization.Invariant":true,"System.Globalization.PredefinedCulturesOnly":true}"#;
+const GLOBALIZATION: &str =
+    r#""System.Globalization.Invariant":true,"System.Globalization.PredefinedCulturesOnly":true"#;
 
-/// The `runtimeconfig.json` of the engine's own C#, for the .NET of version `major`.
-fn settings(major: u32) -> String {
+/// The `runtimeconfig.json` of the engine's own C#, for the .NET of version `major`, with
+/// `more` of its properties (`,"NAME":VALUE` each).
+pub(super) fn settings(major: u32, more: &str) -> String {
     format!(
-        "{{\"runtimeOptions\":{{\"tfm\":\"net{major}.0\",\"framework\":{{\"name\":\"Microsoft.NETCore.App\",\"version\":\"{major}.0.0\"}},{GLOBALIZATION}}}}}\n"
+        "{{\"runtimeOptions\":{{\"tfm\":\"net{major}.0\",\"framework\":{{\"name\":\"Microsoft.NETCore.App\",\"version\":\"{major}.0.0\"}},\"configProperties\":{{{GLOBALIZATION}{more}}}}}}}\n"
     )
 }
 
@@ -270,11 +275,39 @@ fn newest(parent: &Path, holds: impl Fn(&Path) -> bool) -> Option<PathBuf> {
         .max_by(|a, b| version(&named(a)).cmp(&version(&named(b))).then_with(|| named(a).cmp(&named(b))))
 }
 
+/// How long a wait for another's compile is said nothing of.
+const QUIET: Duration = Duration::from_secs(2);
+
 /// The only one writing in a folder of the cache, until what it returns is dropped: who
-/// else asks waits, in this process or another.
-pub(super) fn alone(folder: &Path) -> Result<fs::File, String> {
+/// else asks waits, in this process or another. A wait of more than [`QUIET`] is said on
+/// standard error, once a process, with `what` it is that another compiles.
+pub(super) fn alone(folder: &Path, what: &str) -> Result<fs::File, String> {
+    static SAID: AtomicBool = AtomicBool::new(false);
     let file = folder.join("lock");
-    let locked = fs::File::create(&file).and_then(|lock| lock.lock().map(|()| lock));
+    let locked = fs::File::create(&file).and_then(|lock| {
+        if lock.try_lock().is_ok() {
+            return Ok(lock);
+        }
+        let (held, waited) = std::sync::mpsc::channel::<()>();
+        let said = || {
+            eprintln!(
+                "frost: waiting for another `frost` that compiles {what} in the same cache (`{}`)",
+                slashed(&file)
+            );
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let long = waited.recv_timeout(QUIET) == Err(RecvTimeoutError::Timeout);
+                if long && !SAID.swap(true, Ordering::Relaxed) {
+                    said();
+                }
+            });
+            let locked = lock.lock();
+            drop(held);
+            locked
+        })?;
+        Ok(lock)
+    });
     locked.map_err(|error| format!("`{}` could not be locked: {error}", slashed(&file)))
 }
 
@@ -309,8 +342,10 @@ pub(super) fn start() -> Result<Started, String> {
             .into_iter()
             .find(|file| file.file_name().is_some_and(|name| name.to_string_lossy().starts_with(start)))
     };
-    let fxr = newest(&root.join("host/fxr"), |folder| named(folder, "libhostfxr.").is_some())
-        .and_then(|folder| named(&folder, "libhostfxr."))
+    // `libhostfxr.so`, `libhostfxr.dylib` or `hostfxr.dll`.
+    let library = format!("{}hostfxr.", std::env::consts::DLL_PREFIX);
+    let fxr = newest(&root.join("host/fxr"), |folder| named(folder, &library).is_some())
+        .and_then(|folder| named(&folder, &library))
         .ok_or_else(|| lacks("hosting library (`host/fxr`)"))?;
     let sdk = newest(&root.join("sdk"), |folder| folder.join("Roslyn/bincore/csc.dll").is_file())
         .ok_or_else(|| lacks("C# compiler (`sdk/*/Roslyn/bincore/csc.dll`)"))?;
@@ -320,7 +355,8 @@ pub(super) fn start() -> Result<Started, String> {
         newest(&pack.join("ref"), |folder| folder.is_dir()).ok_or_else(|| lacks("reference assemblies"))?;
     let major =
         version(&pack.file_name().unwrap_or_default().to_string_lossy()).core.first().copied().unwrap_or(10);
-    let (dotnet, compiler) = (root.join("dotnet"), sdk.join("Roslyn/bincore/csc.dll"));
+    let dotnet = root.join(format!("dotnet{}", std::env::consts::EXE_SUFFIX));
+    let compiler = sdk.join("Roslyn/bincore/csc.dll");
 
     // The engine's own C#, compiled once for this text of it and this SDK.
     let mut key = 0xcbf2_9ce4_8422_2325_u64;
@@ -342,7 +378,7 @@ pub(super) fn start() -> Result<Started, String> {
     let rules = folder.join("Coldwave.Rules.dll");
     // Two `frost`s that start together find the folder empty together: the second waits
     // here, and then finds it whole.
-    let alone = alone(&folder)?;
+    let alone = alone(&folder, "the engine's own C#")?;
     if !config.is_file() {
         let mut list = String::new();
         for file in fs::read_dir(&framework).map_err(wrote)?.filter_map(|entry| Some(entry.ok()?.path())) {
@@ -385,7 +421,7 @@ pub(super) fn start() -> Result<Started, String> {
         compile(&dotnet, &compiler, &references, &rules, &folder.join("Rules.Unreplayable.cs"), &rule)
             .map_err(own)?;
         // Written last: its presence says the folder is whole.
-        fs::write(&config, settings(major)).map_err(wrote)?;
+        fs::write(&config, settings(major, "")).map_err(wrote)?;
     }
     // What the compiler says its version is, asked once for this SDK and kept beside what
     // it compiled: an editor's own compiler must be no older (`editor.rs`).
@@ -417,10 +453,10 @@ pub(super) fn start() -> Result<Started, String> {
     Ok(Started { runtime, dotnet, compiler, references, generator, rules, major, framework, version, commit })
 }
 
-/// Compiles one C# file to a library, through the compiler's server so that the next
-/// compile does not start the compiler again. An error is what the compiler printed; so
-/// is what comes back from one that compiled: nothing, or the one warning it is let say
-/// ([`left_behind`]).
+/// Compiles one C# file to a library, through the compiler's server where there may be one
+/// (`server.rs`), so that the next compile does not start the compiler again. An error is
+/// what the compiler printed; so is what comes back from one that compiled: nothing, or the
+/// one warning it is let say ([`left_behind`]).
 pub(super) fn compile(
     dotnet: &Path,
     compiler: &Path,
@@ -451,11 +487,7 @@ pub(super) fn compiling(
     // Without these the compiler cannot start its server, waits twenty seconds for one,
     // and then compiles on its own: every time.
     command.env("DOTNET_HOST_PATH", dotnet).env("DOTNET_ROOT", dotnet.parent().unwrap_or(Path::new("")));
-    let shared = match server() {
-        Some(named) => format!("-shared:{named}"),
-        None => "-shared".to_owned(),
-    };
-    command.arg(compiler).arg(shared).args(arguments(references, out, source, extra));
+    command.arg(compiler).args(server::shared()).args(arguments(references, out, source, extra));
     // What it prints goes to a file, not a pipe: the server the first compile starts
     // inherits what the compiler was given, and a pipe would stay open as long as it lives.
     let said = out.with_extension("txt");
@@ -464,16 +496,8 @@ pub(super) fn compiling(
     Ok(command)
 }
 
-/// The person's own compiler server, or the one a test named for itself (the module's doc):
-/// None for the one the compiler names for this person and its folder.
-fn server() -> Option<String> {
-    let named = std::env::var("FROST_CSHARP_SERVER").unwrap_or_default();
-    let plain = !named.is_empty() && named.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    plain.then_some(named)
-}
-
 /// What the compiler is told for [`compile`], but which server compiles it.
-fn arguments(references: &Path, out: &Path, source: &Path, extra: &[String]) -> Vec<String> {
+pub(super) fn arguments(references: &Path, out: &Path, source: &Path, extra: &[String]) -> Vec<String> {
     let mut arguments: Vec<String> = ["-nologo", "-target:library", "-optimize+", "-debug:portable"]
         .into_iter()
         .chain(["-deterministic+", "-langversion:latest", "-warn:0"])
@@ -489,36 +513,6 @@ fn arguments(references: &Path, out: &Path, source: &Path, extra: &[String]) -> 
     arguments.extend(extra.iter().cloned());
     arguments.push(source.to_string_lossy().into_owned());
     arguments
-}
-
-/// [`compile`] by the compiler's server, asked from this process (`Runtime::compile`): the
-/// same arguments, the same server, the same bytes and the same printed text as the
-/// compiler's own client, without starting one for each compile (measured: about 50 ms,
-/// the whole of a compile of nothing). When the server is not asked or does not compile it
-/// (none is running yet, it is of another version, it refused), the client is started,
-/// which starts a server for the next.
-pub(super) fn served(
-    started: &Started,
-    out: &Path,
-    source: &Path,
-    extra: &[String],
-) -> Result<String, String> {
-    let folder = started.compiler.parent().unwrap_or(Path::new(""));
-    let said = out.with_extension("txt");
-    let mut request = vec![server().unwrap_or_default(), folder.to_string_lossy().into_owned()];
-    request.extend([started.commit.clone(), said.to_string_lossy().into_owned()]);
-    request.extend(arguments(&started.references, out, source, extra));
-    let fits = !started.commit.is_empty() && request.iter().all(|line| !line.contains('\n'));
-    match fits.then(|| started.runtime.compile(&request.join("\n"))) {
-        Some(Ok(code)) => {
-            let printed = fs::read_to_string(&said).unwrap_or_default();
-            match code {
-                0 => Ok(printed),
-                _ => Err(printed),
-            }
-        }
-        _ => compile(&started.dotnet, &started.compiler, &started.references, out, source, extra),
-    }
 }
 
 /// The `W0317` warnings in what a compile that succeeded printed, for the script `name`:
@@ -643,7 +637,7 @@ mod tests {
     #[test]
     fn the_runtime_is_started_as_a_shipped_game_s_is_with_invariant_globalization() {
         assert_eq!(
-            settings(11),
+            settings(11, ""),
             "{\"runtimeOptions\":{\"tfm\":\"net11.0\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"11.0.0\"},\"configProperties\":{\"System.Globalization.Invariant\":true,\"System.Globalization.PredefinedCulturesOnly\":true}}}\n"
         );
         // The environment cannot say otherwise: what .NET would obey is refused.
@@ -680,7 +674,7 @@ mod tests {
             let by_client = fs::read(&out).ok();
             let _ = fs::remove_file(&out);
             // The client's compile has started a server if none ran, so this one is the server's.
-            let mut request = vec![server().unwrap_or_default()];
+            let mut request = vec![server::named().unwrap_or_default()];
             request.push(started.compiler.parent().unwrap().to_string_lossy().into_owned());
             request.push(started.commit.clone());
             request.push(out.with_extension("txt").to_string_lossy().into_owned());
@@ -694,7 +688,7 @@ mod tests {
             );
             if compiles {
                 assert_eq!(by_client, fs::read(&out).ok(), "the two libraries");
-                assert_eq!(served(started, &out, source, &extra), client);
+                assert_eq!(server::served(started, &out, source, &extra), client);
             } else {
                 assert!(printed.contains("error CS1002"), "{printed}");
             }
@@ -768,7 +762,7 @@ mod tests {
         };
         for (round, own) in ["a", "b", "a", "b"].into_iter().enumerate() {
             fs::write(&script, if own == "a" { step.to_owned() } else { format!("{step}{nearer}") }).unwrap();
-            let said = refusals(&served(started, &out, &script, &extra).unwrap_err());
+            let said = refusals(&server::served(started, &out, &script, &extra).unwrap_err());
             let at = |file: &str| said.iter().filter(|line| line.contains(file)).count();
             assert_eq!(at("bad.cs(2,"), 1, "round {round}: {said:?}");
             assert_eq!(at("tools.cs(3,"), usize::from(own == "b"), "round {round}: {said:?}");

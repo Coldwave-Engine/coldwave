@@ -3,7 +3,7 @@
 //! parts: it is projected again, and its parts are made again only when its level, its
 //! door or its surface changed. Items are worked on in ranges (`frost_gfx::split`), and
 //! what the ranges draw is put together in their order.
-use super::{through, Blended, Drawn, Model, Part, FADE};
+use super::{through, Blended, Drawn, Model, Part, FADE, FAR};
 use frost_core::{Entity, World};
 use frost_gfx::{split, MeshDraw, View3};
 
@@ -32,14 +32,17 @@ pub(crate) struct Cache {
     lefts: Vec<f32>,
     view: Option<([f32; 16], [f32; 3])>,
     frame: u64,
-    counts: [u64; 3],
+    counts: [u64; 4],
     culled: u64,
+    /// Of each of the graph's materials, whether what is drawn with it is itself however far
+    /// (`far.rs`): it reads what a far place has not, or moves its corners.
+    pub(crate) near: Vec<bool>,
 }
 
 #[derive(Debug, Default)]
 struct Range {
     parts: Vec<Part>,
-    counts: [u64; 3],
+    counts: [u64; 4],
     culled: u64,
     projected: u64,
     rebuilt: u64,
@@ -55,6 +58,9 @@ struct Item {
     model: usize,
     rows: [[f32; 4]; 3],
     cut: f32,
+    /// Whether its far pictures may stand for it: it is drawn all of one colour, whole, with
+    /// no bones, no outline and no material among `near`.
+    plain: bool,
     own: (f32, usize, f32),
     chosen: Option<Drawn>,
     output: std::ops::Range<usize>,
@@ -64,6 +70,11 @@ struct Item {
 }
 
 impl Cache {
+    /// Forgets what it kept of the frames before.
+    pub(crate) fn forget(&mut self) {
+        *self = Self { near: std::mem::take(&mut self.near), ..Self::default() };
+    }
+
     fn item(&self, slot: u32) -> Option<&Item> {
         let at = self.places.get(slot as usize)?.checked_sub(1)?;
         self.items.get(at as usize)
@@ -108,19 +119,19 @@ impl Cache {
         let kept = (reusable || stable) && self.frame > 1;
         let mut membership = changes.all;
         if !kept {
-            membership |= self.members(world, changes, &cut_of, (draws, many));
+            membership |= self.members(world, changes, &cut_of, blended, (draws, many));
         }
         let count = self.items.len();
         let size = split::size(count, split::parts(count, LEAST));
         self.ranges.resize_with(count.div_ceil(size).max(1), Range::default);
         for range in &mut self.ranges {
             range.parts.clear();
-            (range.counts, range.culled, range.projected) = ([0; 3], 0, 0);
+            (range.counts, range.culled, range.projected) = ([0; 4], 0, 0);
             (range.rebuilt, range.fading) = (0, false);
         }
         // Every thing's own level, share and cut. Fixed source ranges keep membership: only
         // a dirty thing reads its geometry again, and a camera that moved projects all.
-        let models = &self.models;
+        let (models, near) = (&self.models, &self.near);
         split::each(self.items.chunks_mut(size).zip(&mut self.ranges), |(items, range)| {
             for item in items {
                 if kept {
@@ -128,14 +139,18 @@ impl Cache {
                     if item.dirty {
                         let draw = &draws[item.first].2;
                         let (model, cut) = (models[draw.mesh as usize], cut_of(item.slot));
+                        let plain = plain(&draws[item.first..item.end], blended, near);
                         item.fresh |= item.model != model || item.rows != draw.rows || item.cut != cut;
-                        (item.model, item.rows, item.cut) = (model, draw.rows, cut);
+                        item.fresh |= item.plain != plain;
+                        (item.model, item.rows, item.cut, item.plain) = (model, draw.rows, cut, plain);
                     }
                 }
                 if moved || item.fresh {
                     item.fresh = false;
                     range.projected += 1;
-                    item.own = own(&table[item.model], item.rows, item.cut, sizes, band, view);
+                    let model = &table[item.model];
+                    let size_far = model.far.filter(|_| item.plain).map_or(0.0, |(.., size)| size);
+                    item.own = own(model, item.rows, (item.cut, size_far), (sizes, band), view);
                 }
                 range.fading |= item.own.0 < 1.0;
             }
@@ -161,8 +176,7 @@ impl Cache {
                 let start = range.parts.len();
                 if let Some(chosen) = chosen {
                     for (place, _) in std::iter::once(chosen.first).chain(chosen.second) {
-                        let level = model.places.iter().position(|&p| p == place).unwrap_or(0);
-                        range.counts[level] += 1;
+                        range.counts[model.drawn(place).0] += 1;
                     }
                     // Parts hold no place and no skin: a thing that moved keeps them.
                     if surfaces_kept && item.chosen == Some(chosen) && !surfaces.has_slot(item.slot) {
@@ -181,7 +195,7 @@ impl Cache {
         });
         // Put together in the ranges' order, each item's output where it came to be.
         self.out.clear();
-        let (mut counts, mut culled, mut projected, mut rebuilt) = ([0; 3], 0, 0, 0);
+        let (mut counts, mut culled, mut projected, mut rebuilt) = ([0; 4], 0, 0, 0);
         for (at, range) in self.ranges.iter().enumerate() {
             let before = self.out.len();
             if before > 0 {
@@ -190,7 +204,7 @@ impl Cache {
                 }
             }
             self.out.extend_from_slice(&range.parts);
-            (0..3).for_each(|level| counts[level] += range.counts[level]);
+            (0..4).for_each(|level| counts[level] += range.counts[level]);
             culled += range.culled;
             projected += range.projected;
             rebuilt += range.rebuilt;
@@ -212,6 +226,7 @@ impl Cache {
         world: &World,
         changes: &crate::changes::Changes,
         cut_of: &dyn Fn(u32) -> f32,
+        blended: Blended<'_>,
         (draws, many): (&[Draw], usize),
     ) -> bool {
         std::mem::swap(&mut self.items, &mut self.old);
@@ -236,6 +251,7 @@ impl Cache {
                 model,
                 rows: draw.rows,
                 cut: cut_of(*slot),
+                plain: false,
                 own: (1.0, 0, -1.0),
                 chosen: None,
                 output: 0..0,
@@ -246,6 +262,7 @@ impl Cache {
         self.items.sort_by_key(|item| item.slot);
         let mut came = false;
         for item in &mut self.items {
+            item.plain = plain(&draws[item.first..item.end], blended, &self.near);
             let old = self.places.get(item.slot as usize).and_then(|at| at.checked_sub(1));
             let old = old.and_then(|at| self.old.get(at as usize));
             let Some(old) = old.filter(|old| old.generation == item.generation) else {
@@ -254,6 +271,7 @@ impl Cache {
             };
             (item.own, item.chosen) = (old.own, old.chosen);
             item.fresh = item.model != old.model || item.rows != old.rows || item.cut != old.cut;
+            item.fresh |= item.plain != old.plain;
             item.dirty = item.fresh || changes.has_slot(item.slot);
         }
         self.places.fill(0);
@@ -266,7 +284,7 @@ impl Cache {
 
     fn count(&self, projected: u64, rebuilt: u64) {
         for (at, count) in self.counts.iter().enumerate() {
-            frost_profile::count(["lod0", "lod1", "lod2"][at], *count);
+            frost_profile::count(["lod0", "lod1", "lod2", "lod_far"][at], *count);
         }
         frost_profile::count("far_culled", self.culled);
         frost_profile::count("lod_projected", projected);
@@ -299,57 +317,92 @@ fn under(world: &World, slot: u32, left: f32, (lefts, places): (&[f32], &[u32]))
     left
 }
 
+/// Whether a thing drawn by `records` may be drawn from its model's far pictures: they are of
+/// the model in one colour, whole, as it stands at rest, and have no hull for an outline, nor
+/// what the materials that are `near` read.
+fn plain(records: &[Draw], blended: Blended<'_>, near: &[bool]) -> bool {
+    let first = &records[0].2;
+    records.iter().all(|(_, _, draw)| {
+        let near = (draw.material as usize).checked_sub(1).and_then(|at| near.get(at)) == Some(&true);
+        let own = !near && draw.skin == 0 && draw.outline[0] <= 0.0 && draw.uv == [0.0; 2];
+        own && draw.color == first.color && !through(draw, draw.mesh, blended)
+    })
+}
+
+/// The two levels a thing is drawn at within a band of a size and the finer's share of it, as
+/// [`own`] says them in one number: below 0 for one level, 0 and 1 the level and the next,
+/// 4 to 6 the first of the three and [`FAR`].
+pub(super) fn pair(band: f32) -> Option<(usize, usize, f32)> {
+    let at = (band >= 0.0).then(|| band.floor() as usize)?;
+    let (finer, coarser) = if at < 4 { (at, (at + 1).min(2)) } else { (at - 4, FAR) };
+    Some((finer, coarser, band.fract().max(f32::MIN_POSITIVE)))
+}
+
+/// How much of a thing its far `cut` leaves, the level its size asks for and, within `band`
+/// of a size, the two it is drawn at ([`pair`]). Under `size_far` (0: none) it is
+/// [`FAR`], whatever the project's `sizes`.
 pub(super) fn own(
     model: &Model,
     rows: [[f32; 4]; 3],
-    cut: f32,
-    sizes: [f32; 2],
-    band: f32,
+    (cut, size_far): (f32, f32),
+    (sizes, band): ([f32; 2], f32),
     view: &View3,
 ) -> (f32, usize, f32) {
     // Models with no alternate geometry or far cut need no camera calculation.
-    if model.places.iter().all(|p| *p == model.places[0]) && cut <= 0.0 {
+    if model.places.iter().all(|p| *p == model.places[0]) && cut <= 0.0 && size_far <= 0.0 {
         return (1.0, 0, -1.0);
     }
     let at = |p: [f32; 3]| rows.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
     let middle: [f32; 3] = std::array::from_fn(|a| (model.low[a] + model.high[a]) / 2.0);
-    let (foot, top) = (at([middle[0], model.low[1], middle[2]]), at([middle[0], model.high[1], middle[2]]));
-    let seen = |p: [f32; 3]| {
-        let c = |r: usize| {
-            view.clip[r] * p[0] + view.clip[4 + r] * p[1] + view.clip[8 + r] * p[2] + view.clip[12 + r]
-        };
-        (c(3) > 0.0).then(|| c(1) / c(3))
-    };
-    let size = match (seen(foot), seen(top)) {
-        (Some(a), Some(b)) => (b - a).abs() / 2.0,
-        _ => 1.0,
-    };
     let centre = at(middle);
+    let size = model.share(&rows, centre, view);
     let away = (0..3).map(|a| (centre[a] - view.eye[a]).powi(2)).sum::<f32>().sqrt();
     let left = if cut > 0.0 { ((cut - away) / (cut * FADE)).clamp(0.0, 1.0) } else { 1.0 };
     let level = sizes.iter().filter(|size_at| size < **size_at).count();
-    let share = sizes.iter().enumerate().find_map(|(at, size_at)| {
+    let within = |size_at: f32, band: f32| {
         let (low, high) = (size_at * (1.0 - band), size_at * (1.0 + band));
-        (band > 0.0 && (low..high).contains(&size)).then(|| (at, (size - low) / (high - low)))
-    });
+        (band > 0.0 && (low..high).contains(&size)).then(|| (size - low) / (high - low))
+    };
+    if size_far > 0.0 {
+        if let Some(share) = within(size_far, crate::far::band(band)) {
+            return (left, level, (level + 4) as f32 + share);
+        }
+        if size < size_far {
+            return (left, FAR, -1.0);
+        }
+    }
+    let share = sizes.iter().enumerate().find_map(|(at, size_at)| Some((at, within(*size_at, band)?)));
     (left, level, share.map_or(-1.0, |(at, share)| at as f32 + share))
 }
 
+/// The screen door that lets `share` of a thing through: strewn (`impostor::GRAIN`) for a
+/// model with `far` pictures.
+pub(super) fn door(share: f32, far: bool) -> f32 {
+    if far {
+        frost_gfx::impostor::GRAIN + share
+    } else {
+        share
+    }
+}
+
 pub(super) fn choose(model: &Model, left: f32, level: usize, band: f32) -> Option<Drawn> {
-    match (left, band) {
+    let place = |level: usize| match model.far {
+        Some((_, far, _)) if level == FAR => far,
+        _ => model.places[level.min(2)],
+    };
+    let far = model.far.is_some();
+    match (left, pair(band)) {
         (left, _) if left <= 0.0 => None,
-        (left, _) if left < 1.0 => Some(Drawn { first: (model.places[level], left), second: None }),
-        (_, band) if band >= 0.0 => {
-            let finer = band.floor() as usize;
-            let share = band.fract().max(f32::MIN_POSITIVE);
-            let (a, b) = (model.places[finer], model.places[(finer + 1).min(2)]);
+        (left, _) if left < 1.0 => Some(Drawn { first: (place(level), door(left, far)), second: None }),
+        (_, Some((finer, coarser, share))) => {
+            let (a, b) = (place(finer), place(coarser));
             Some(if a == b {
                 Drawn { first: (a, 0.0), second: None }
             } else {
-                Drawn { first: (a, share), second: Some((b, -share)) }
+                Drawn { first: (a, door(share, far)), second: Some((b, -door(share, far))) }
             })
         }
-        _ => Some(Drawn { first: (model.places[level], 0.0), second: None }),
+        _ => Some(Drawn { first: (place(level), 0.0), second: None }),
     }
 }
 
@@ -361,28 +414,28 @@ fn expand(
     blended: Blended<'_>,
     out: &mut Vec<Part>,
 ) {
-    let (_, slot, draw) = &source[0];
     let record = first;
     for (place, door) in std::iter::once(chosen.first).chain(chosen.second) {
-        let level = model.places.iter().position(|&p| p == place).unwrap_or(0);
-        let (first, count) = model.ranges[level];
+        let (level, (first, count)) = model.drawn(place);
         for mesh in first..first + count {
             let at = (mesh - first) as usize;
             let named = table.get(place).and_then(|m| m.materials.get(at)?.as_deref());
             let same = named.and_then(|name| {
-                source.iter().rev().find(|(_, _, d)| {
+                source.iter().rposition(|(_, _, d)| {
                     model.materials.get((d.mesh - model.ranges[0].0) as usize).and_then(Option::as_deref)
                         == Some(name)
                 })
             });
-            let part = same.or_else(|| source.get(at));
-            let color = part.map_or(draw.color, |(_, _, d)| d.color);
-            let dither = if door >= 1.0 { 0.0 } else { door };
+            // The record of that part is what it is drawn from: its colour, and whether it is
+            // see-through, are its own and not the first part's.
+            let part = same.unwrap_or(if at < source.len() { at } else { 0 });
+            let (_, slot, draw) = &source[part];
             out.push(Part {
-                at: record,
+                at: record + part as u32,
                 mesh,
-                color,
-                dither,
+                color: draw.color,
+                dither: door,
+                far: level == FAR,
                 key: draw.material << 24 | mesh,
                 slot: *slot,
                 through: through(draw, mesh, blended),

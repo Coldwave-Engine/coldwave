@@ -58,7 +58,7 @@ public static class Overflow
         World.Send("made_" + when, made, (double)kept.Steps);
         if (kept.Steps % 10 == 0 && World.Despawn(kept.Last)) World.Send("gone", kept.Last);
         kept.Last = made;
-        Sound.Play("sounds/hit.wav", 0.5, vary: 0.25);
+        Sound.Play("sounds/hit.wav", 0.5, vary: 0.25, player: 0);
         World.Print($"overflow.cs step {kept.Steps} {when}");
         Table? saved = Save.Get("progress");
         double count = saved == null ? 0 : saved.GetNumber("count", 0);

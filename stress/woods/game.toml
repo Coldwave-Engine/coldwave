@@ -13,7 +13,7 @@ space = "3d"
 scene = "scene.toml"
 scripts = ["fly.luau"]
 seed = 1
-replay = { steps = 300, checksum = "42031a633d8c429e", engine = "0.5.2 r637" }
+replay = { steps = 300, checksum = "42031a633d8c429e", engine = "0.5.3 r744" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = [

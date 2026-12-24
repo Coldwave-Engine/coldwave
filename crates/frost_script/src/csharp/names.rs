@@ -11,5 +11,6 @@ pub fn native_name() -> String {
 /// Where a phone's player finds the game's scripts compiled ahead of time, by the names its
 /// system's loader takes: in the iOS app's `Frameworks` (`ColdwaveScripts.framework`) and among an
 /// Android app's own libraries (`lib/arm64-v8a` of the apk). See `csharp/phone.rs`.
+#[cfg(not(feature = "csweb"))]
 pub(crate) const PHONE: [&str; 2] =
     ["@executable_path/Frameworks/ColdwaveScripts.framework/ColdwaveScripts", "libvenscripts.so"];

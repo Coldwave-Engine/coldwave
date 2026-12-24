@@ -27,7 +27,9 @@
 //! `sway` (0, none: a rock; 1, a flower's; `frost_core::Wind`). `material = "leaves"` draws
 //! it with that material of the game's `[render.materials]`, as `Mesh.material` draws a thing,
 //! and `p = [a, b, c, d]` are its own four numbers, which the material's functions read as
-//! `thing`.
+//! `thing`. `impostor = 0.05` has a place smaller than that part of the picture's height drawn
+//! as one square from pictures of its model (`far.rs`), 0 none; with none written the renderer
+//! says which models are worth it.
 //!
 //! A kind with `places = "trees.places"` is placed by that file instead, a line a place
 //! (`scatter/places.rs`): `{ model = "Pine.glb", places = "pines.places", far = [300, 340] }`.
@@ -45,7 +47,9 @@
 //! Places are in cell order: rows of cells from -z, each from -x. Then, only when a kind
 //! sways or has a material or numbers, each kind's `sway` f32 (a table that sways nothing is
 //! the bytes it always was). Then, only when a kind has a material or numbers, each kind's
-//! material's name (length u32, then UTF-8; none: empty) and its four numbers f32.
+//! material's name (length u32, then UTF-8; none: empty) and its four numbers f32. Then, only
+//! when a kind says an `impostor` (the two parts before it are then written whatever they
+//! say), each kind's f32, below 0 where it says none.
 
 const MAGIC: &[u8; 4] = b"VSCT";
 const VERSION: u32 = 1;
@@ -76,6 +80,9 @@ pub struct Kind {
     pub material: String,
     /// Its own four numbers, which its material's functions read as `thing`.
     pub p: [f32; 4],
+    /// The part of the picture's height under which a place is drawn from its model's far
+    /// pictures (`far.rs`); 0: never; None: as the renderer finds best.
+    pub impostor: Option<f32>,
     /// How many places were dropped: off the ground, off its slope, off its heights, off its
     /// layers or its drifts.
     pub dropped: [u32; 4],
@@ -97,12 +104,13 @@ pub struct Placed {
 /// The keys of a `.scatter.toml`.
 pub const KEYS: [&str; 4] = ["ground", "seed", "cell", "kinds"];
 /// The keys of one of its `kinds`.
-pub const KIND_KEYS: [&str; 19] = [
+pub const KIND_KEYS: [&str; 20] = [
     "model", "density", "slope", "height", "layers", "least", "sink", "tilt", "scale", "tall", "turn", "far",
-    "cast", "tint", "sway", "places", "material", "p", "drift",
+    "cast", "tint", "sway", "places", "material", "p", "drift", "impostor",
 ];
 /// The keys of a kind placed by its `places` file: where and how each stands is the file's.
-pub const PLACED_KEYS: [&str; 8] = ["model", "places", "far", "cast", "tint", "sway", "material", "p"];
+pub const PLACED_KEYS: [&str; 9] =
+    ["model", "places", "far", "cast", "tint", "sway", "material", "p", "impostor"];
 
 /// The fewest and most metres a cell.
 pub const CELLS: (f32, f32) = (1.0, 256.0);
@@ -139,7 +147,8 @@ impl Scatter {
                 }
             }
         }
-        let own = self.kinds.iter().any(|kind| !kind.material.is_empty() || kind.p != [0.0; 4]);
+        let far = self.kinds.iter().any(|kind| kind.impostor.is_some());
+        let own = far || self.kinds.iter().any(|kind| !kind.material.is_empty() || kind.p != [0.0; 4]);
         if own || self.kinds.iter().any(|kind| kind.sway != 0.0) {
             self.kinds.iter().for_each(|kind| out.extend_from_slice(&kind.sway.to_le_bytes()));
         }
@@ -147,6 +156,9 @@ impl Scatter {
             out.extend_from_slice(&(kind.material.len() as u32).to_le_bytes());
             out.extend_from_slice(kind.material.as_bytes());
             kind.p.iter().for_each(|n| out.extend_from_slice(&n.to_le_bytes()));
+        }
+        for kind in self.kinds.iter().filter(|_| far) {
+            out.extend_from_slice(&kind.impostor.unwrap_or(-1.0).to_le_bytes());
         }
         out
     }
@@ -191,7 +203,8 @@ impl Scatter {
                 .collect();
             at += count * 40;
             let (material, p) = (String::new(), [0.0; 4]);
-            kinds.push(Kind { model, far, cast, tint, sway: 0.0, material, p, dropped, placed });
+            let impostor = None;
+            kinds.push(Kind { model, far, cast, tint, sway: 0.0, material, p, impostor, dropped, placed });
         }
         if at + 4 * kinds.len() <= rest.len() && at != rest.len() {
             for kind in &mut kinds {
@@ -208,6 +221,13 @@ impl Scatter {
                 at += 4 + length;
                 kind.p = [float(at)?, float(at + 4)?, float(at + 8)?, float(at + 12)?];
                 at += 16;
+            }
+        }
+        // Each kind's impostor, in a table that has any.
+        if at != rest.len() {
+            for kind in &mut kinds {
+                kind.impostor = Some(float(at)?).filter(|size| *size >= 0.0);
+                at += 4;
             }
         }
         if at != rest.len() {
@@ -245,6 +265,7 @@ struct Said {
     sway: f64,
     material: String,
     p: [f32; 4],
+    impostor: Option<f32>,
 }
 
 /// What a `.scatter.toml` says: its ground, seed, cell and kinds.
@@ -439,6 +460,10 @@ fn read(source: &[u8]) -> Result<File, String> {
             }
             Some(_) => return Err(wrong("has a `p` that is not four numbers")),
         };
+        let part = |n: f64| (0.0..=1.0).contains(&n);
+        let impostor = field("impostor")
+            .map(|_| one("impostor", 0.0, &part, "a part of the picture's height from 0 to 1"));
+        let impostor = impostor.transpose()?.map(|size| size as f32);
         let model = model.to_string();
         // A kind with its places draws none by density.
         let density = if places.is_some() { 0.0 } else { density };
@@ -462,6 +487,7 @@ fn read(source: &[u8]) -> Result<File, String> {
             sway,
             material,
             p,
+            impostor,
         });
     }
     Ok(File { ground, seed, cell, kinds })
@@ -523,6 +549,7 @@ fn bare(file: &File) -> Vec<Kind> {
         sway: said.sway as f32,
         material: said.material.clone(),
         p: said.p,
+        impostor: said.impostor,
         dropped: [0; 4],
         placed: Vec::new(),
     };

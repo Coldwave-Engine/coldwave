@@ -46,7 +46,7 @@ fn the_static_fields_of_a_marked_class_are_in_the_world_and_put_back_with_it() {
         let Some(Data::Table(fields)) = world.state("counter.cs") else { return "nothing".to_owned() };
         let field = |(key, value): &(DataKey, Data)| match (key, value) {
             (DataKey::Text(key), Data::Number(number)) => format!("{key}={number}"),
-            (DataKey::Text(key), Data::Text(_) | Data::Numbers(_)) => key.clone(),
+            (DataKey::Text(key), Data::Text(_) | Data::Numbers(_)) => key.to_string(),
             other => format!("{other:?}"),
         };
         fields.iter().map(field).collect::<Vec<_>>().join(" ")
@@ -88,7 +88,7 @@ fn new_code_starts_from_its_own_static_fields_and_the_same_code_goes_on() {
         let Some(Data::Table(fields)) = world.state("counter.cs") else { return "nothing".to_owned() };
         let field = |(key, value): &(DataKey, Data)| match (key, value) {
             (DataKey::Text(key), Data::Number(number)) => format!("{key}={number}"),
-            (DataKey::Text(key), Data::Text(_) | Data::Numbers(_)) => key.clone(),
+            (DataKey::Text(key), Data::Text(_) | Data::Numbers(_)) => key.to_string(),
             other => format!("{other:?}"),
         };
         fields.iter().map(field).collect::<Vec<_>>().join(" ")

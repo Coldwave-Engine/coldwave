@@ -21,8 +21,10 @@
 //! shadows, with no haze or fog and no ambient occlusion.
 //!
 //! A game with no `ViewModel` masks nothing and hands nothing apart: its frame is as before.
+//! In a game of many players each has one of their own (`For`), and a picture holds its
+//! player's.
 
-use frost_core::{Entity, Mat4, Schema, Value, World};
+use frost_core::{Entity, Mat4, PlayerId, Schema, Value, World};
 
 /// The `ViewModel` part: declared in a 3D game.
 pub(crate) fn schema() -> Schema {
@@ -109,8 +111,8 @@ pub(crate) fn behind(eye: [f32; 3], ahead: [f32; 3]) -> [f32; 4] {
     [eye[0] - ahead[0] * 1000.0, eye[1] - ahead[1] * 1000.0, eye[2] - ahead[2] * 1000.0, 0.0]
 }
 
-/// Why the world's view models cannot be drawn: more than one, or one with no camera to
-/// be held before. `marked` is `ViewModel`, `camera` the 3D `Camera`.
+/// Why the world's view models cannot be drawn: more than one shown to one player, or one
+/// with no camera to be held before. `marked` is `ViewModel`, `camera` the 3D `Camera`.
 pub(crate) fn check(
     world: &World,
     marked: frost_core::ComponentId,
@@ -119,14 +121,19 @@ pub(crate) fn check(
     let name = |entity: Entity| {
         world.name_of(entity).map_or_else(|| format!("thing {}", entity.index()), str::to_owned)
     };
-    let mut held = world.entities(marked);
-    let Some(first) = held.next() else { return Ok(()) };
-    if let Some(second) = held.next() {
-        return Err(format!(
-            "`{}.ViewModel` and `{}.ViewModel`: a camera holds one view model; put both under one thing and mark that",
-            name(first),
-            name(second)
-        ));
+    let Some(first) = world.entities(marked).next() else { return Ok(()) };
+    // Whoever is shown one is shown no other: its player, or for one that is for everyone a
+    // player no `For` names.
+    let eyes = world.eyes(PlayerId(u8::MAX));
+    for held in world.entities(marked) {
+        let eyes = eyes.owner(held).map_or(eyes, |player| world.eyes(player));
+        if let Some(other) = world.entities(marked).find(|other| *other != held && eyes.see(*other)) {
+            return Err(format!(
+                "`{}.ViewModel` and `{}.ViewModel`: a camera holds one view model; put both under one thing and mark that, or in a game of many players give each the `For` of its player",
+                name(held),
+                name(other)
+            ));
+        }
     }
     if world.len(camera) == 0 {
         return Err(format!(

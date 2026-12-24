@@ -33,7 +33,7 @@ Four numbers, each with how it was measured:
   {{facts:agents.one_prompt.model}}, on a build from before the first release
   ({{facts:agents.one_prompt.engine}}) ([the benchmark](../agents/benchmark.md#results)).
 - {{facts:templates.pong.web.webgpu.gzip|mb}}: Pong, a whole game, downloaded by a browser
-  with WebGPU, with gzip ([the templates](showcase.md#games-to-start-from)).
+  with WebGPU, with gzip ([the templates](start/templates.md)).
 - {{facts:perf.starts.platformer.cold_ms}} ms from the command to the first frame of Cinder,
   a whole platformer, and {{facts:perf.scenes.game.frame_ms|ms}} a frame of a whole game of
   2,000 sprites, 300 bodies, 200 scripted units, 100 interface nodes and a tilemap: both

@@ -63,7 +63,7 @@ pub(super) fn install(lua: &Lua, sound: &Table, context: &Rc<RefCell<Context>>) 
     register(lua)?;
     let ctx = Rc::clone(context);
     let looping = lua.create_function(move |lua, (name, options): (LuaString, Option<Table>)| {
-        only("sound.loop", &options, &["volume", "pitch", "pan", "at", "times", "cutoff"])?;
+        only("sound.loop", &options, &["volume", "pitch", "pan", "at", "times", "cutoff", "player"])?;
         let times: LuaValue =
             options.as_ref().map(|o| o.raw_get("times")).transpose()?.unwrap_or(LuaValue::Nil);
         let times = match (times.is_nil(), number(&times)) {
@@ -91,6 +91,7 @@ pub(super) fn install(lua: &Lua, sound: &Table, context: &Rc<RefCell<Context>>) 
             }
             (level("sound.loop", "pan", number(&written), (-1.0, 1.0))?, 1.0)
         };
+        let player = player_of("sound.loop", &ctx.borrow(), &options)?;
         let id =
             ctx.borrow().sound_id.checked_add(2).filter(|id| *id < (1 << 53)).ok_or_else(|| {
                 mlua::Error::runtime("sound loop identities are exhausted; restart the game.")
@@ -103,6 +104,7 @@ pub(super) fn install(lua: &Lua, sound: &Table, context: &Rc<RefCell<Context>>) 
                 state: frost_core::LoopState {
                     times,
                     cutoff,
+                    player,
                     ..frost_core::LoopState::new(volume * gain, pitch, pan)
                 },
             },

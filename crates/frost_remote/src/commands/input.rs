@@ -47,9 +47,9 @@ pub(crate) fn input_set(session: &mut Session, args: &Args) -> Result<Value, Rem
     let mut held = serde_json::Map::new();
     let mut last = json!({});
     for (player, action, name, value) in checked {
-        session.set_input(PlayerId(player as u8), action, value);
+        session.set_input(player, action, value);
         held.insert(name.clone(), json!(number(value)));
-        last = json!({"player": player, "action": name, "value": number(value)});
+        last = json!({"player": player.0, "action": name, "value": number(value)});
     }
     last["actions"] = match args.get("actions") {
         Some(_) => Value::Object(held),
@@ -64,20 +64,13 @@ fn one_input(
     args: &Args,
     name: &str,
     value: f64,
-) -> Result<(u64, frost_core::ActionId, String, f32), RemoteError> {
+) -> Result<(PlayerId, frost_core::ActionId, String, f32), RemoteError> {
     let action = session.action(name).ok_or_else(|| RemoteError::UnknownName {
         what: "input action",
         name: name.to_owned(),
         known: session.actions().to_vec(),
     })?;
-    let player = args.get("player").and_then(Value::as_u64).unwrap_or_default();
-    if player >= u64::from(session.players()) {
-        return Err(RemoteError::UnknownName {
-            what: "player",
-            name: player.to_string(),
-            known: (0..session.players()).map(|player| player.to_string()).collect(),
-        });
-    }
+    let player = session.player(args.get("player").and_then(Value::as_u64).unwrap_or_default())?;
     // The pointer's motion has no end (`MouseDeltaX`, `MouseWheel`): any finite value.
     let free = relative(session, name);
     if !(-1.0..=1.0).contains(&value) && !(free && value.is_finite() && value.abs() <= f64::from(f32::MAX)) {

@@ -10,13 +10,10 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use flate2::write::GzEncoder;
-use flate2::Compression;
-
+use super::sizes::gzipped;
 use super::{build_of, grouped, on_path, written, Download};
 use crate::run::RunError;
 
@@ -45,8 +42,7 @@ pub(super) fn write(out: &Path, downloads: &[Download]) -> Result<String, RunErr
         }
         let file = out.join(path);
         let bytes = fs::read(&file).map_err(written(&file))?;
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
-        let packed = encoder.write_all(&bytes).and_then(|()| encoder.finish()).map_err(written(&file))?;
+        let packed = gzipped(&bytes);
         let gz = out.join(format!("{path}.gz"));
         let mut gzip = *raw;
         if (packed.len() as u64) < *raw {

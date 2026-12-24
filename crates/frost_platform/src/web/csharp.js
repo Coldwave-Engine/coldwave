@@ -81,10 +81,11 @@
       }
       return kept[script];
     }
+    // As much as there is room for, and how long all of it is.
     function text(value, to, space) {
-      var bytes = utf8.encode(value), count = Math.min(bytes.length, space);
-      Module["HEAPU8"].set(bytes.subarray(0, count), to);
-      return count;
+      var bytes = utf8.encode(value);
+      Module["HEAPU8"].set(bytes.subarray(0, space), to);
+      return bytes.length;
     }
     // A script's numbers, there and back around `run`.
     function state(script, at, run) {

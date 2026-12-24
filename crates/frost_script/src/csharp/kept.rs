@@ -4,10 +4,10 @@
 //! Fusion's trees of a script (`fusion.rs`) and the machine code its module is compiled to
 //! (`machine.rs`). One mechanism for every route.
 //!
-//! THE KEY. 128 bits of FNV-1a over the path and bytes of every file in the folder as the
+//! THE KEY. 128 bits over the path and bytes of every file in the folder as the
 //! route hands it over (the scripts, the projects, `NuGet.config`: a route writes all it
-//! asks for before it runs anything), each command's program, arguments, working folder
-//! (from the folder, when it is in it) and the variables it is given, and the bytes of every file an argument names. What a
+//! asks for before it runs anything, or gives the same from memory: [`key`]), each command's program, arguments, working folder
+//! (from the folder, when it is in it) and the variables it is given, and the bytes of every file outside it an argument names (read once for a program while its length and its time stay: [`known`]). What a
 //! project reads outside its folder it names by a path written in it: the engine's
 //! generator, in a folder named by the hash of every text of the engine's C# and of the
 //! SDK's folder (`sdk::start`), and the packages, by name and version. A tool named by no
@@ -29,27 +29,69 @@
 //! whole (renamed away, then removed), so a reader finds all of it or none, and a reader
 //! that finds none makes it again: slower, never wrong and never an error.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
 
 /// How many results a route keeps: more than a gate compiles (about thirty games ahead of
 /// time, 5 MB each).
 const MOST: usize = 128;
 
-/// FNV-1a over 128 bits.
-struct Key(u128);
+/// A key of 128 bits, eight bytes at a time as FNV-1a takes one: each word put in and
+/// multiplied, then turned, so that what is high in a word reaches what is low in the key.
+/// No two keys meet for a word that differs (each turn has an inverse).
+pub(super) struct Key(u128);
 
 impl Key {
-    fn add(&mut self, bytes: &[u8]) {
-        for &byte in bytes.iter().chain(&(bytes.len() as u64).to_le_bytes()) {
-            self.0 = (self.0 ^ u128::from(byte)).wrapping_mul(0x0000_0000_0100_0000_0000_0000_0000_013B);
-        }
+    const START: u128 = 0x6C62_272E_07BB_0142_62B8_2175_6295_C58D;
+
+    pub(super) fn new() -> Self {
+        Self(Self::START)
     }
 
-    fn file(&mut self, file: &Path) {
-        self.add(file.as_os_str().as_encoded_bytes());
-        self.add(&fs::read(file).unwrap_or_default());
+    fn word(&mut self, word: u64) {
+        self.0 = (self.0 ^ u128::from(word)).wrapping_mul(Self::START).rotate_left(61);
+    }
+
+    /// The bytes, and how many they are.
+    pub(super) fn add(&mut self, bytes: &[u8]) -> &mut Self {
+        let (words, rest) = bytes.as_chunks::<8>();
+        words.iter().for_each(|word| self.word(u64::from_le_bytes(*word)));
+        let mut last = [0; 8];
+        last[..rest.len()].copy_from_slice(rest);
+        self.word(u64::from_le_bytes(last));
+        self.word(bytes.len() as u64);
+        self
+    }
+
+    /// As it names a folder.
+    pub(super) fn text(&self) -> String {
+        let mut end = Self(self.0);
+        end.word(0);
+        end.word(0);
+        format!("{:032x}", end.0)
+    }
+}
+
+/// The bytes of a file no run writes (a tool, what it reads), as 128 bits: read once for the
+/// program while the file has the length and the time it had.
+fn known(file: &Path) -> [u8; 16] {
+    type Known = HashMap<PathBuf, (u64, Option<SystemTime>, [u8; 16])>;
+    static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+    let meta = fs::metadata(file).ok();
+    let (long, when) = meta.map_or((0, None), |meta| (meta.len(), meta.modified().ok()));
+    let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = known.get_or_insert_default();
+    match known.get(file) {
+        Some((length, time, bytes)) if when.is_some() && (*length, *time) == (long, when) => *bytes,
+        _ => {
+            let bytes = Key::new().add(&fs::read(file).unwrap_or_default()).0.to_le_bytes();
+            known.insert(file.to_owned(), (long, when, bytes));
+            bytes
+        }
     }
 }
 
@@ -67,21 +109,25 @@ fn files(folder: &Path, under: &Path, into: &mut Vec<PathBuf>) {
     }
 }
 
-/// The key of `folder` as it stands, run by `steps`.
-fn key(folder: &Path, steps: &[Command]) -> String {
-    let mut key = Key(0x6C62_272E_07BB_0142_62B8_2175_6295_C58D);
-    let mut written = Vec::new();
-    files(folder, folder, &mut written);
-    for name in written {
-        key.add(name.as_os_str().as_encoded_bytes());
-        key.add(&fs::read(folder.join(&name)).unwrap_or_default());
+/// The key of `folder` with these files in it (each by its path from there), run by `steps`.
+pub(super) fn key<'a>(
+    files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
+    folder: &Path,
+    steps: &[Command],
+) -> String {
+    let mut key = Key::new();
+    for (name, bytes) in files {
+        key.add(name.as_bytes()).add(bytes);
     }
     for step in steps {
-        key.file(Path::new(step.get_program()));
+        let program = Path::new(step.get_program());
+        key.add(program.as_os_str().as_encoded_bytes()).add(&known(program));
         for argument in step.get_args() {
             key.add(argument.as_encoded_bytes());
-            if Path::new(argument).is_file() {
-                key.file(Path::new(argument));
+            // One in the folder is among its files.
+            let named = Path::new(argument);
+            if !named.starts_with(folder) && named.is_file() {
+                key.add(&known(named));
             }
         }
         // The folder itself by no name: it is keyed by what is in it, and a route may write
@@ -93,7 +139,26 @@ fn key(folder: &Path, steps: &[Command]) -> String {
             key.add(value.map_or(&b"\0unset"[..], |value| value.as_encoded_bytes()));
         }
     }
-    format!("{:032x}", key.0)
+    key.text()
+}
+
+/// The folder a result is kept in under `key`, whole and used now; none when none is.
+pub(super) fn found(cache: &Path, key: &str) -> Option<PathBuf> {
+    let kept = cache.join("kept").join(key);
+    // Whole: every file `used` names is still there. A cleaner that deletes files and leaves
+    // their folders takes parts of a result; what is left of it goes, and the steps run again.
+    let whole = fs::read_to_string(kept.join("used"))
+        .is_ok_and(|names| names.lines().all(|name| kept.join(name).exists()));
+    if !whole {
+        if kept.is_dir() {
+            let _ = frost_platform::take_away(&kept);
+        }
+        return None;
+    }
+    // Used now: the last to go.
+    let used = fs::File::options().write(true).open(kept.join("used"));
+    let _ = used.and_then(|file| file.set_modified(SystemTime::now()));
+    Some(kept)
 }
 
 /// Copies `from` (a file or a folder) to `to`, replacing what is there.
@@ -150,12 +215,16 @@ pub(super) fn kept_or_key(
     steps: &[Command],
     keep: &[&str],
 ) -> Result<PathBuf, String> {
-    let key = key(folder, steps);
-    let kept = cache.join("kept").join(&key);
-    if kept.is_dir() {
-        // Used now: the last to go.
-        let used = fs::File::options().write(true).open(kept.join("used"));
-        let _ = used.and_then(|file| file.set_modified(std::time::SystemTime::now()));
+    let mut written = Vec::new();
+    files(folder, folder, &mut written);
+    let read = |name: PathBuf| {
+        let bytes = fs::read(folder.join(&name)).unwrap_or_default();
+        (super::slashed(&name), bytes)
+    };
+    let written: Vec<(String, Vec<u8>)> = written.into_iter().map(read).collect();
+    let files = written.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice()));
+    let key = key(files, folder, steps);
+    if let Some(kept) = found(cache, &key) {
         let back = keep.iter().try_for_each(|name| match kept.join(name).exists() {
             true => copy(&kept.join(name), &folder.join(name)),
             false => Ok(()),
@@ -180,7 +249,8 @@ pub(super) fn store(cache: &Path, folder: &Path, key: &str, made: &Path, keep: &
         false => Ok(()),
     });
     // Whole or not at all: a folder of the key is one whose every file was copied.
-    match copied.and_then(|()| fs::write(making.join("used"), "")) {
+    let names: Vec<&str> = keep.iter().copied().filter(|name| making.join(name).exists()).collect();
+    match copied.and_then(|()| fs::write(making.join("used"), names.join("\n"))) {
         Ok(()) => {
             let _ = frost_platform::put_whole(&making, &kept);
         }
@@ -295,6 +365,35 @@ mod tests {
         assert!(kept.unwrap().is_dir());
         assert_eq!(fs::read_to_string(elsewhere.join("made")).unwrap(), "one");
         assert_eq!(fs::read_to_string(&runs).unwrap().lines().count(), 5);
+        fs::remove_dir_all(&cache).unwrap();
+    }
+
+    /// A cleaner took a kept result's files: one of them, its mark, or all of them. The folder
+    /// that is left is no result: the steps run again, and what they make is kept whole.
+    #[test]
+    fn a_result_whose_files_are_gone_is_made_again() {
+        let cache = frost_platform::test_folder().join(format!("frost-kept-gone-{}", std::process::id()));
+        let (folder, runs) = (cache.join("work"), cache.join("runs.txt"));
+        let _ = fs::remove_dir_all(&cache);
+        let made = || {
+            let _ = fs::remove_dir_all(&folder);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("input"), "one").unwrap();
+            let steps = vec![step(&folder, &runs)];
+            let kept = run(&cache, &folder, steps, &folder.join("made"), &["made", "never"]).unwrap();
+            assert_eq!(fs::read_to_string(kept.join("made")).unwrap(), "one");
+            (kept, fs::read_to_string(&runs).unwrap().lines().count())
+        };
+        assert_eq!(made().1, 1);
+        assert_eq!(made().1, 1, "kept, though one file it asks for was never made");
+        for (ran, gone) in [(2, &["made"][..]), (3, &["used"]), (4, &["made", "used"])] {
+            let (kept, _) = made();
+            for name in gone {
+                fs::remove_file(kept.join(name)).unwrap();
+            }
+            assert_eq!(made().1, ran, "without {gone:?}");
+            assert_eq!(made().1, ran);
+        }
         fs::remove_dir_all(&cache).unwrap();
     }
 

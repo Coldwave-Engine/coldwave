@@ -1,0 +1,64 @@
+# Sixteen: the most players a relay's room has, in a game the size of a real one. Twenty-four
+# runners on a field of a hundred crates (3D physics) and a hundred things scripts keep tables
+# about; sixteen of the runners are players', and the game's own bot runs those nobody has.
+# Each looks round with the mouse, runs, jumps and shoots by a ray. What a room of sixteen
+# costs is measured with it (docs/multiplayer.md, "More than eight").
+
+id = "com.example.sixteen"
+space = "3d"
+scene = "scene.toml"
+scripts = ["field.luau"]
+models = ["art/runner.shape.toml"]
+replay = { steps = 200, checksum = "e4fa8b5f3d6c0b19", engine = "0.5.4 r757" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [200, 173438],
+]
+shots = [
+    { name = "crowd", step = 89 },
+]
+
+[window]
+size = [640, 360]
+background = 0x9fc4d8
+
+[components]
+Runner = { player = 0, yaw = 0.0, pitch = 0.0, hits = 0 }
+Loot = { kind = "tin", worth = 1 }
+
+[physics]
+
+[net]
+window = 12
+begin_with = 1
+relay = "wss://relay.example.com"
+relay_key = "d29a82645cce993b4460e914f7083194b9929a0576f2532a8d1c3a320a788a6a"
+
+[input]
+actions = ["move_x", "move_z", "look_x", "look_y", "jump", "fire", "aim", "use", "reload", "sprint"]
+players = 16
+recording = [
+    { steps = 40, move_z = 1.0, look_x = 3.0 },
+    { steps = 5, move_z = 1.0, jump = 1 },
+    { steps = 60, move_x = 1.0, look_x = -2.5, fire = 1 },
+    { steps = 95 },
+    { player = 9, steps = 70, move_z = -1.0, sprint = 1, look_x = 1.5 },
+    { player = 9, steps = 30, fire = 1, look_y = 0.5 },
+    { player = 15, steps = 100, move_x = -1.0, look_x = 4.0, fire = 1 },
+]
+
+[input.keys]
+move_x = { positive = "D", negative = "A" }
+move_z = { positive = "S", negative = "W" }
+look_x = "MouseDeltaX"
+look_y = "MouseDeltaY"
+jump = "Space"
+fire = "MouseLeft"
+aim = "MouseRight"
+use = "E"
+reload = "R"
+sprint = "ShiftLeft"

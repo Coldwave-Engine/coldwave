@@ -1,11 +1,11 @@
 ---
 name: frost-ecs
-description: Use when deciding where game data lives, walking many entities, spawning and despawning, or asking when a write or an event lands and what the checksum covers.
+description: Use when deciding where game data lives, walking many entities, or asking when a write or an event lands and what the checksum covers.
 ---
 
 # ecs
 
-Use when deciding where game data lives, walking many entities, spawning and despawning, or asking when a write or an event lands and what the checksum covers.
+Use when deciding where game data lives, walking many entities, or asking when a write or an event lands and what the checksum covers.
 
 ## Rules
 

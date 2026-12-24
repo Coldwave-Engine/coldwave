@@ -291,7 +291,20 @@ pub(crate) fn bound(
     texture: &wgpu::Texture,
     filter: Filter,
 ) -> Plain {
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    seen(device, layout, texture, 0, filter)
+}
+
+/// A plain picture's `texture` from its level `level` down (its last, for one it has not),
+/// bound through `layout`.
+pub(crate) fn seen(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    texture: &wgpu::Texture,
+    level: u32,
+    filter: Filter,
+) -> Plain {
+    let base_mip_level = level.min(texture.mip_level_count() - 1);
+    let view = texture.create_view(&wgpu::TextureViewDescriptor { base_mip_level, ..Default::default() });
     let bindings = groups(device, layout, &view, filter);
     Plain { view, bindings }
 }

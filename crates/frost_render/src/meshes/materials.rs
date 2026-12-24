@@ -14,7 +14,6 @@ impl crate::Renderer {
         effects: &[frost_gfx::graph::EffectSpec],
     ) {
         use frost_gfx::graph::MATERIALS;
-        self.lods.cache = crate::lods::cache::Cache::default();
         self.materials = materials.iter().map(|material| material.name.clone()).collect();
         // One with no `vertex` moves nothing; one with it as far as it says, or anywhere.
         let moves = |material: &frost_gfx::graph::MaterialSpec| match (&material.vertex, material.reach) {
@@ -23,6 +22,13 @@ impl crate::Renderer {
             (Some(_), _) => f32::INFINITY,
         };
         self.moves = materials.iter().map(moves).collect();
+        // A far place stands where its model does: no `vertex` moves it.
+        let near = |material: &frost_gfx::graph::MaterialSpec| {
+            material.vertex.is_some() || frost_gfx::impostor::lost(material).is_some()
+        };
+        self.lods.cache.forget();
+        self.lods.cache.near = materials.iter().map(near).collect();
+        self.strew_far();
         let mut rows: Vec<Vec<String>> = materials.iter().map(|material| material.pictures.clone()).collect();
         rows.resize(MATERIALS, Vec::new());
         rows.extend(effects.iter().map(|effect| effect.pictures.clone()));

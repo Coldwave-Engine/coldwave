@@ -109,35 +109,43 @@ impl Play {
             if let Err(error) = session.net_answer(crate::NetHands::Held) {
                 return Some(error.to_string());
             }
+            if let Some(refusal) = session.net_refused_anew() {
+                eprintln!("{refusal}");
+            }
         }
         None
     }
 
     /// [`Play::simulate`] for a game played with peers: each step owed is played with
     /// them, or waits (keeping the time owed) while it would be more than the window ahead
-    /// of the confirmed step. A peer ahead of the slowest lets one owed step in ten go
-    /// by, so the peers' clocks come together.
+    /// of the confirmed step. One owed step in ten goes by, or is one more, as
+    /// [`Session::net_pace`] says, so the players' clocks come together.
     #[cfg(feature = "net")]
     fn simulate_with_peers(&mut self, session: &mut Session, step: f64) -> Option<String> {
         let hands = crate::NetHands::Held;
+        #[cfg(not(feature = "protocol"))]
+        session.net_sum_compared();
         if let Err(error) = session.net_pump(hands) {
             self.paused = true;
             return Some(error.to_string());
         }
+        self.spend_given(session);
         for _ in 0..MAX_STEPS {
             if self.owed < step || self.paused {
                 break;
             }
-            self.turns += 1;
-            if session.net_ahead() && self.turns.is_multiple_of(10) {
-                self.owed -= step;
-                continue;
-            }
-            match session.net_step(hands, u64::MAX) {
-                Ok(true) => {
+            match session.net_pace() {
+                -1 => {
                     self.owed -= step;
-                    self.spend_motion(session);
+                    continue;
                 }
+                1 => self.owed += step,
+                _ => {}
+            }
+            let stepped = session.net_step(hands, u64::MAX);
+            self.spend_given(session);
+            match stepped {
+                Ok(true) => self.owed -= step,
                 Ok(false) => {
                     // Waiting for the others: the time waited is not owed again, so a
                     // peer ahead of the others falls back to them.
@@ -151,6 +159,16 @@ impl Play {
             }
         }
         None
+    }
+
+    /// What the hands did is one step's, whichever turn gave it: the pointer's motion, and
+    /// the keys that are up again.
+    #[cfg(feature = "net")]
+    fn spend_given(&mut self, session: &mut Session) {
+        if session.net_gave() {
+            self.unstepped.1 = Devices::default();
+            self.spend_motion(session);
+        }
     }
 }
 

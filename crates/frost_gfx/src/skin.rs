@@ -34,6 +34,11 @@ const JOINT_ROWS: u32 = MOST_ROWS - SKY_ROWS;
 /// A frame that poses more is refused (a panic), never cut short.
 pub const MOST_JOINTS: usize = (JOINT_ROWS * ROW / 3) as usize;
 
+/// The bits of an instance's word its first joint takes ([`MOST_JOINTS`] and one more):
+/// `SKIN_BITS` in `skin.wgsl`. The rest say where it was (`run/moves.rs`).
+pub(crate) const SKIN_BITS: u32 = 19;
+const _: () = assert!(MOST_JOINTS < (1 << SKIN_BITS));
+
 /// A skinned mesh's corners as its picture has them, in whole rows, and how many rows:
 /// each corner's four joints (as floats, which hold them whole), then its four weights.
 /// None for a mesh no joint moves, or one with too many corners to be bent (more than the
@@ -94,10 +99,10 @@ fn sky_bytes(sky: &crate::SkyData, (first, count): (usize, usize), out: &mut Vec
     }
 }
 
-/// The frame's joints as the picture's whole rows hold them.
-pub(crate) fn joint_bytes(joints: &[[f32; 4]], out: &mut Vec<u8>) {
+/// The frame's joints, and what lies under them, as the picture's whole rows hold them.
+pub(crate) fn joint_bytes(joints: [&[[f32; 4]]; 3], out: &mut Vec<u8>) {
     out.clear();
-    for texel in joints {
+    for texel in joints.into_iter().flatten() {
         for value in texel {
             out.extend_from_slice(&value.to_le_bytes());
         }
@@ -118,8 +123,9 @@ pub fn door_keeps(at: (u32, u32), door: f32) -> bool {
 }
 
 impl crate::run::Meshes {
-    /// Writes the frame's `joints` into its picture under the sky's rows, the picture made
-    /// taller first when they outgrow it. More than [`MOST_JOINTS`] are refused.
+    /// Writes the frame's `joints` into its picture under the sky's rows, and what moved
+    /// since the frame `taa` kept under them (`run/moves.rs`), the picture made taller first
+    /// when they outgrow it. More than [`MOST_JOINTS`] are refused.
     pub(crate) fn joints_for<D: crate::run::Device + ?Sized>(
         &mut self,
         device: &mut D,
@@ -129,12 +135,15 @@ impl crate::run::Meshes {
         let posed = joints.len().div_ceil(3);
         assert!(posed <= MOST_JOINTS, "a frame poses {posed} joints, and {MOST_JOINTS} at most");
         let sky = sky_rows(self.sky.as_deref());
-        let rows = sky + joint_rows(joints.len());
+        let under = self.under();
+        let texels = joints.len() + under[0].len() + under[1].len();
+        let rows = sky + joint_rows(texels);
         if rows > self.joints.1 {
             self.floats_of(device, rows, scratch);
         }
-        if !joints.is_empty() {
-            joint_bytes(joints, scratch);
+        if texels > 0 {
+            let [before, records] = self.under();
+            joint_bytes([joints, before, records], scratch);
             device.write_joints(self.joints.0, sky, scratch);
         }
     }
@@ -209,11 +218,16 @@ pub(crate) struct Skinned {
     /// Each material's skinned shadow pipeline (0: none), once made.
     shadow: Vec<u32>,
     tried: bool,
-    /// Each lit pipeline's variant through a screen door (`Mode::dither`, `const DITHER`;
-    /// plain and skinned), by its own number: made as a game with levels or a far cut
-    /// loads, or the first time a frame draws a thing fading.
+    /// Each lit pipeline's variant for what fades (`Mode::dither`: through a screen door,
+    /// `const DITHER`, and blended; plain and skinned), by its own number: made as a game with
+    /// levels, a far cut or an opacity loads, or the first time a frame draws a thing fading.
+    /// And each distance pipeline's, for all that is not whole (`Mode::whole`): made too for a
+    /// game with a masked part or a see-through thing.
     doors: Vec<(u32, u32)>,
     doors_tried: bool,
+    cuts_tried: bool,
+    /// Each pass's twin for a scatter's far places (`impostor.rs`), and their cards' pipeline.
+    pub(crate) far: crate::impostor::Twins,
     /// Each lit ground pipeline's painted twin (`painted.rs`), kept beside the pipelines it
     /// is made from, so every pass that draws meshes finds it.
     pub(crate) painted: crate::painted::Painted,
@@ -228,44 +242,44 @@ impl Skinned {
         }
     }
 
-    /// Makes every skinned variant, once, when `posed` is wanted, and every variant through
-    /// a door when `doors` is (`run/warm.rs`); one the device refuses is left out (its
-    /// meshes are drawn by the plain one, unbent).
+    /// Makes every skinned variant, once, when `posed` is wanted, every variant through a
+    /// door when `doors` is, those of the distance pipelines alone when `cuts` is, and the twins
+    /// that draw a scatter's far places when `far` is (`run/warm.rs`); one the device refuses is
+    /// left out (its meshes are drawn by the plain one, unbent).
     pub(crate) fn ready<D: crate::run::Device + ?Sized>(
         &mut self,
         device: &mut D,
-        (posed, doors): (bool, bool),
+        (posed, doors, cuts, far): (bool, bool, bool, bool),
         materials: &[crate::graph::MaterialSpec],
         effects: &[crate::graph::EffectSpec],
     ) {
         if !self.tried && posed {
             self.warm(device, materials, effects);
         }
-        if !self.doors_tried && doors {
-            self.warm_doors(device, materials, effects);
+        if (doors && !self.doors_tried) || (cuts && !self.cuts_tried) {
+            self.warm_doors(device, doors, materials, effects);
         }
+        self.far.ready(device, far, &self.made, (materials, effects));
     }
 
-    /// Makes every lit pipeline's variant through a screen door now, once: of each plain one
-    /// and of each skinned one made so far (the skinned ones first, when a game poses too).
+    /// Makes every variant through a screen door now that is not made: of each plain pipeline
+    /// and of each skinned one made so far (the skinned ones first, when a game poses too), the
+    /// lit ones when `lit`, and always a distance pass's: it may fill the meshes' own depth
+    /// (`Graph::shared_depth`), where a pixel its door leaves out would hide what is behind it.
     fn warm_doors<D: crate::run::Device + ?Sized>(
         &mut self,
         device: &mut D,
+        lit: bool,
         materials: &[crate::graph::MaterialSpec],
         effects: &[crate::graph::EffectSpec],
     ) {
-        if std::mem::replace(&mut self.doors_tried, true) {
-            return;
-        }
         use crate::graph::PipelineKind;
-        // A distance pass's too: it may fill the meshes' own depth (`steady.rs`), where a pixel
-        // the door leaves out would hide the level of detail that fades in behind it.
-        let lit = self
-            .made
-            .iter()
-            .filter(|(_, kind, _)| matches!(kind, PipelineKind::Meshes(..) | PipelineKind::Distance(..)));
+        (self.doors_tried, self.cuts_tried) = (self.doors_tried || lit, true);
         let mut made = Vec::new();
-        for (id, kind, mode) in lit {
+        for (id, kind, mode) in &self.made {
+            if self.door(*id) != *id || (!lit && !matches!(kind, PipelineKind::Distance(..))) {
+                continue;
+            }
             let bent = self.lit.iter().find(|(plain, _)| plain == id).map(|(_, bent)| *bent);
             let plain = std::iter::once((*id, *mode));
             for (from, mode) in
@@ -277,7 +291,7 @@ impl Skinned {
                 }
             }
         }
-        self.doors = made;
+        self.doors.extend(made);
     }
 
     /// Makes, of every lit pipeline the graph made, the variant that cuts a masked part by
@@ -317,7 +331,7 @@ impl Skinned {
     }
 
     /// The variant through a screen door of the lit pipeline `pipeline` (plain or skinned),
-    /// or it where it has none (a distance pass's pipeline: drawn whole).
+    /// or it where it has none.
     pub(crate) fn door(&self, pipeline: u32) -> u32 {
         self.doors.iter().find(|(known, _)| *known == pipeline).map_or(pipeline, |(_, through)| *through)
     }
@@ -338,8 +352,8 @@ impl Skinned {
             if let Ok(bent) = device.pipeline(kind, materials, effects, skin) {
                 self.lit.push((*id, bent));
                 // Doors already made: the skinned one's too, so a posed thing fades as well.
-                use crate::graph::PipelineKind::{Distance, Meshes};
-                if self.doors_tried && matches!(kind, Meshes(..) | Distance(..)) {
+                let distance = matches!(kind, crate::graph::PipelineKind::Distance(..));
+                if self.doors_tried || (self.cuts_tried && distance) {
                     let door = crate::raster::Mode { dither: true, ..skin };
                     if let Ok(through) = device.pipeline(kind, materials, effects, door) {
                         self.doors.push((bent, through));
@@ -347,19 +361,27 @@ impl Skinned {
                 }
             }
         }
+        let skin = crate::raster::Mode { skin: true, ..Default::default() };
         let shadows =
-            (0..=materials.len() as u32).map(|material| device.shadow_pipeline(materials, material, true));
+            (0..=materials.len() as u32).map(|material| device.shadow_pipeline(materials, material, skin));
         self.shadow = shadows.collect::<Result<_, _>>().unwrap_or_default();
     }
 
     /// Every lit meshes pipeline made so far, plain and skinned and through a screen door,
-    /// with its kind and mode: what a physical sky makes again (`physical.rs`).
+    /// and a scatter's far places', with its kind and mode: what a physical sky makes again
+    /// (`physical.rs`).
     pub(crate) fn lit(&self) -> Vec<(u32, &crate::graph::PipelineKind, crate::raster::Mode)> {
-        use crate::graph::PipelineKind;
+        let mut out = self.every();
+        out.retain(|(_, kind, _)| matches!(kind, crate::graph::PipelineKind::Meshes(..)));
+        out
+    }
+
+    /// The same, and those of a pass of how far ahead: what fur has twins of (`painted.rs`).
+    pub(crate) fn every(&self) -> Vec<(u32, &crate::graph::PipelineKind, crate::raster::Mode)> {
         let mut out = Vec::new();
-        for (id, kind, mode) in
-            self.made.iter().filter(|(_, kind, _)| matches!(kind, PipelineKind::Meshes(..)))
-        {
+        for (id, kind, mode) in &self.made {
+            let far = self.far.of(*id).zip(crate::impostor::twin(kind, *mode));
+            out.extend(far.map(|(twin, mode)| (twin, kind, mode)));
             let bent = self.lit.iter().find(|(plain, _)| plain == id).map(|(_, bent)| *bent);
             let plain = std::iter::once((*id, *mode));
             for (from, mode) in
@@ -374,10 +396,11 @@ impl Skinned {
         out
     }
 
-    /// How many pipelines are known here, plain, skinned and through a screen door: it grows
-    /// as variants are made, so another's twins (`physical.rs`) know when to look again.
+    /// How many pipelines are known here, plain, skinned, through a screen door and for far
+    /// places: it grows as variants are made, so another's twins (`physical.rs`) know when
+    /// to look again.
     pub(crate) fn made_count(&self) -> usize {
-        self.made.len() + self.lit.len() + self.doors.len()
+        self.made.len() + self.lit.len() + self.doors.len() + self.far.count()
     }
 
     /// The skinned variant of the pipeline `plain`, or it where there is none.
@@ -521,7 +544,7 @@ mod tests {
         // Under the largest sky's rows, within the most a picture has.
         assert_eq!(joint_rows(MOST_JOINTS * 3), MOST_ROWS - SKY_ROWS);
         let mut out = Vec::new();
-        joint_bytes(&[[1.0, 2.0, 3.0, 4.0]; 3], &mut out);
+        joint_bytes([&[[1.0, 2.0, 3.0, 4.0]; 3], &[], &[]], &mut out);
         assert_eq!(out.len(), ROW as usize * TEXEL);
         assert_eq!(f32::from_le_bytes(out[44..48].try_into().unwrap()), 4.0);
         assert!(out[48..].iter().all(|byte| *byte == 0));

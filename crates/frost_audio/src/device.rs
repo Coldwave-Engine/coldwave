@@ -208,6 +208,7 @@ mod tests {
             volume: 1.0,
             pitch: 1.0,
             pan: 0.0,
+            player: None,
         });
         assert_eq!(device.opened(), 1, "the same sounds again open nothing");
         device.add("boop", &Data::whole(48000, 1, &[0.0; 32]));

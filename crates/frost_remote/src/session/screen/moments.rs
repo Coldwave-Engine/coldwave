@@ -75,36 +75,37 @@ impl Session {
         }
         let Screen { gfx, target, .. } = screen;
         let target = target.as_ref().expect("made above");
-        let Game { world, painter, .. } = &mut self.game;
-        let mut draw = |world: &frost_core::World| -> Result<(), frost_gfx::GfxError> {
-            for again in [false, true] {
-                match shot {
-                    Shot::View(view) => {
-                        let picture = painter.picture(world, Some(*view));
-                        painter.render_picture(world, gfx, target, picture)?;
+        let drawn = self.game.pictured(|world, painter| {
+            let mut draw = |world: &frost_core::World| -> Result<(), frost_gfx::GfxError> {
+                for again in [false, true] {
+                    match shot {
+                        Shot::View(view) => {
+                            let picture = painter.picture(world, Some(*view));
+                            painter.render_picture(world, gfx, target, picture)?;
+                        }
+                        _ => {
+                            painter.settle_sky(world);
+                            painter.render(world, gfx, target)?;
+                        }
                     }
-                    _ => {
-                        painter.settle_sky(world);
-                        painter.render(world, gfx, target)?;
+                    // The first draw of a pipeline with a thing is drawn again once the card has
+                    // it, as the same frame (`Gfx::draw_again`): a film's frames follow one
+                    // another as a window's do, each with what the one before kept (`taa`'s
+                    // picture, which `ssr` is traced in; live light a step on), so none is a
+                    // still, as a picture read back alone is (`Session::still`).
+                    if again || !gfx.drew_anew() {
+                        break;
                     }
+                    gfx.draw_again();
+                    frost_profile::drawing_again();
                 }
-                // The first draw of a pipeline with a thing is drawn again once the card has
-                // it, as the same frame (`Gfx::draw_again`): a film's frames follow one
-                // another as a window's do, each with what the one before kept (`taa`'s
-                // picture, which `ssr` is traced in; live light a step on), so none is a
-                // still, as a picture read back alone is (`Session::still`).
-                if again || !gfx.drew_anew() {
-                    break;
-                }
-                gfx.draw_again();
-                frost_profile::drawing_again();
+                Ok(())
+            };
+            match before {
+                Some((moment, t)) => world.drawn_between(moment, t, |world| draw(world)),
+                None => draw(world),
             }
-            Ok(())
-        };
-        let drawn = match before {
-            Some((moment, t)) => world.drawn_between(moment, t, &mut draw),
-            None => draw(world),
-        };
+        });
         drawn.map_err(RemoteError::Gfx)?;
         gfx.read(target).map_err(RemoteError::Gfx)
     }

@@ -1,5 +1,6 @@
 //! KTX2 pictures: which of the device's blocks a model's picture is made into, and whether
-//! the game has one, which is what `frost export` gives a player its reader for.
+//! the game has one, which is what `frost export` gives a player its reader for (and
+//! whether it has a JPEG, for the same).
 
 use frost_assets::ktx2::{self, Into};
 use frost_gfx::Texels;
@@ -115,6 +116,8 @@ impl Picture {
 pub(crate) struct Kinds {
     /// Whether a picture the game named is a KTX2 file, or is made into one.
     pub(super) any: bool,
+    /// Whether an export of the game ships a picture as the JPEG file it is.
+    jpeg: bool,
     /// The project's `[pictures]`.
     pub(super) chosen: crate::project::Pictures,
     /// The pictures the scenes' worlds use so that they may need their pixels, as the load
@@ -135,6 +138,18 @@ impl Kinds {
             Some("small") => None,
             Some(why) => Some(why),
             None => Some("faithful"),
+        }
+    }
+
+    /// Notes a picture's file that is drawn as its pixels, which an export ships as it is.
+    pub(super) fn read(&mut self, file: &[u8]) {
+        self.jpeg |= frost_assets::image::is_jpeg(file);
+    }
+
+    /// Notes the model's picture `name` as the game `before` had it.
+    pub(super) fn as_before(&mut self, name: &str, before: &Self) {
+        if let Some(picture) = before.held.iter().find(|known| known.name == name) {
+            self.note(picture.clone());
         }
     }
 
@@ -177,6 +192,7 @@ impl Kinds {
         let levels =
             cooked.get(16..20).map_or(1, |word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]));
         let ktx2 = frost_assets::Texture::ktx2_in(cooked).is_some();
+        self.jpeg |= frost_assets::Texture::from_jpeg(cooked);
         let picture = Picture {
             name: named.to_owned(),
             width,
@@ -204,6 +220,7 @@ impl Kinds {
             let picture = format!("its picture {uri}");
             return Err(frost_assets::ktx2_only(&picture, frost_assets::PLAIN_IN_MODEL, model));
         }
+        self.read(head);
         // A KTX2 file says how many levels it has; any other beside a model is drawn as one.
         let levels = ktx2::levels_said(head).filter(|_| ktx2).unwrap_or(1);
         let picture = Picture {
@@ -247,6 +264,12 @@ impl crate::session::Session {
     pub fn basis(&self) -> bool {
         self.game.painter.kinds.any
     }
+
+    /// Whether an export of the game ships a picture as the JPEG file it is, a sprite's or a
+    /// model's: a player for a game with none is built without their reader.
+    pub fn jpeg(&self) -> bool {
+        self.game.painter.kinds.jpeg
+    }
 }
 
 impl super::Painter {
@@ -260,7 +283,7 @@ impl super::Painter {
         // blocks, which is made into RGBA (`ktx2::padded`), and says so.
         let whole = head.width.is_multiple_of(4) && head.height.is_multiple_of(4);
         self.kinds.page(name, size, (true, whole || head.levels == 1), None);
-        self.renderer.set_waiting_image(name, size.0, size.1).map_err(|error| error.to_string())?;
+        self.renderer.set_waiting_image(name, size, &file).map_err(|error| error.to_string())?;
         self.blocks_due.retain(|(known, _)| known != name);
         self.blocks_due.push((name.to_owned(), file));
         Ok(())

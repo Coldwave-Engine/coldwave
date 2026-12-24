@@ -88,7 +88,13 @@ They are timed in every step by every program, so a measurement needs no special
 ### `profile.steps`
 
 The slowest steps' time, each stage, each script, down to each engine call a script made,
-by the line that made it. `totals` adds a stretch up.
+by the line that made it. `totals` adds a stretch up, and tells each Luau function what it
+took itself, without the functions and engine calls it made. Luau's garbage collector is a
+span of its own, `collect`, so no function is told its time. Its bytes are not measured.
+
+What a function took itself is worked out from short stretches timed in every 1,024th unit
+of the scripts' work, so it needs a few hundred steps to be right, and a page, whose clock
+is too coarse, has none.
 
 Time is never part of the game: it is in no checksum and no snapshot, and it differs from
 run to run. A step played again by a seek is told as it last ran.
@@ -106,9 +112,13 @@ run to run. A step played again by a seek is told as it last ran.
   sentence saying why: the game's work, the card, a one-off load, the display, or nothing
   in the game. `profile.spikes` lists them (`wait_ms` waits for the next one), and
   `profile.watch` sets what counts as slow.
+- **Whose time it was, in a word.** Each spike says `game`, `collector` (Luau's garbage) or
+  `machine`. On a busy machine a slow frame's own numbers often cannot tell: `frost profile
+  summary` plays its step again, and work that is the game's is there again.
 - **An answer to act on.** `profile.summary` says why frames are slow in a few sentences:
   the bound, then the largest costs by script line or render pass. `frost profile summary
-  GAME.toml` prints the same.
+  GAME.toml` prints the same. With no graphics adapter, as in an agent's sandbox, it plays the
+  steps without drawing, names what the scripts cost and says that drawing was not measured.
 
 It costs about 10 µs a frame, always on (0.06 % of a frame at 60 a second), and an
 exported game pays nothing.

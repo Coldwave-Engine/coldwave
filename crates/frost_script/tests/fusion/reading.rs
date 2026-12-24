@@ -51,7 +51,8 @@ fn malformed_forms_have_distinct_sentences_and_lines() {
         ),
     ];
     for (source, sentence) in cases {
-        let forms = text::parse(&format!("; before\n{source}")).unwrap();
+        let text = format!("; before\n{source}");
+        let forms = text::parse(&text).unwrap();
         assert_eq!(read::read(&forms).err().unwrap(), format!("line 2: {sentence}"), "{source}");
     }
     let forms = text::parse("(fn f (params) (returns)\n (do 9\n (bad)))").unwrap();

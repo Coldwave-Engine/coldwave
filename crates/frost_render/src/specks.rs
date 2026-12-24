@@ -8,7 +8,9 @@ mod facing;
 mod ribbons;
 mod sheet;
 
-use frost_core::{quat, Entity, Place, Rows, Specks, World, BURST, TRAIL_POINTS};
+pub(crate) use sheet::{frames, EFFECTS};
+
+use frost_core::{quat, Entity, Eyes, Place, Rows, Specks, World, BURST, TRAIL_POINTS};
 use frost_gfx::{Color, MeshDraw, Quad};
 
 use crate::flipbook::{Face, Known};
@@ -204,7 +206,7 @@ impl Renderer {
                 continue;
             };
             let name = face_model(&picture, size);
-            let parts = square
+            let parts: crate::Parts = square
                 .iter()
                 .map(|(data, look)| {
                     let uv = [0.0, 0.0, 0.0, f32::from_bits(size[0]), f32::from_bits(size[1])];
@@ -281,21 +283,22 @@ type Drawing = (Entity, Option<(u32, u32)>, Option<[f32; 2]>, bool);
 /// with a `Wind` has carried each, and its trail with it, as far as it blew where the speck
 /// is over its age (`frost_core::Wind::carried`): drawing alone, the world's specks stay.
 pub(crate) fn speck_draws(
-    world: &World,
+    eyes: &Eyes,
     shown: &Shown,
     mesh_of: &dyn Fn(&str) -> Option<(u32, u32)>,
     seen: &Place,
     (specks, draws): (&mut frost_core::Specks, &mut Vec<Drawn>),
 ) {
+    let world = eyes.world();
     specks.fill(world, true);
     ribbons::draws(shown.ribbons, mesh_of, |ribbon, draw| draws.push((u32::MAX, ribbon.index(), draw)));
-    decals::draws(world, shown, mesh_of, seen, |decal, draw| draws.push((u32::MAX, decal, draw)));
+    decals::draws(eyes, shown, mesh_of, seen, |decal, draw| draws.push((u32::MAX, decal, draw)));
     let Some(burst) = world.component(frost_core::BURST) else { return };
     let words = |field: &str| world.column_str(burst, field).unwrap_or(&[]);
     let [models, images, frames, clips] = ["model", "image", "frame", "clip"].map(words);
     let speck = mesh_of("speck");
     let forward = quat::rotate(seen.turn, [0.0, 0.0, -1.0]);
-    let wind = crate::sky::wind(world);
+    let wind = crate::sky::wind(eyes);
     let blown = wind.strength() > 0.0;
     let mut model: Option<Drawing> = None;
     // Whether the burst's picture is the engine's effect sheet, read as one whatever its
@@ -319,6 +322,8 @@ pub(crate) fn speck_draws(
                 Some((mesh_of(name), face_shift(face)))
             });
             model = Some(match (file.is_empty(), painted) {
+                // For another player: it has no mesh to be drawn as.
+                _ if !eyes.see(one.burst) => (one.burst, None, None, false),
                 // A model's uvs cover the sheet's first cell: moved by the cell's place.
                 (false, _) => (one.burst, mesh_of(file), None, false),
                 (true, Some((mesh, shift))) => (one.burst, mesh, Some(shift), false),
@@ -332,8 +337,8 @@ pub(crate) fn speck_draws(
         let cells = if shift.is_some() && !plain { 1.0 } else { 0.0 };
         let [r, g, b] = one.color;
         let fade = one.depth_fade.max(0.0);
-        // Its light times `glow`, its core and halo, in its emission (no speck is lit); how
-        // much of it is eroded where its roughness would be, below 0 for a picture of
+        // Its light times `glow`, its core and halo, in its emission, whose last number in the
+        // shader is the draw's `dither`: below 0 how much it is lit; how much of it is eroded where its roughness would be, below 0 for a picture of
         // colour, not an effect sheet (`speck_fragment`).
         let draw =
             |rows: [[f32; 4]; 3], alpha: f32, soft: f32, plain: bool, uv: [f32; 2], erode: f32| MeshDraw {
@@ -346,10 +351,11 @@ pub(crate) fn speck_draws(
                 emission: [one.glow, one.core, one.shade, 0.0],
                 tile: None,
                 skin: 0,
-                dither: 0.0,
+                dither: 0.0 - one.lit,
                 outline: frost_gfx::MeshDraw::NO_OUTLINE,
                 uv,
                 solid: false,
+                impostors: false,
             };
         if let (Some(at), Some((square, _))) = (one.trail, speck) {
             let points = &specks.trails[at as usize..at as usize + frost_core::TRAIL_POINTS];

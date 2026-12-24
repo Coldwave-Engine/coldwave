@@ -10,7 +10,7 @@ const STATUS: &[Field] = &[
     field("started", Kind::Scalar, "Whether the game has begun: every player is in and a net.run has played."),
     field("played", Kind::Integer, "The steps played: the step the game stands at, some of it predicted."),
     field("confirmed", Kind::Integer, "The newest step every player's real input is in for: never played again, its checksum final."),
-    field("delay", Kind::Integer, "Steps between a local input and the step it is for."),
+    field("delay", Kind::Integer, "Steps between a local input and the step it is for: [net] delay, and in a relay's room up to four more while this machine could not play all it is ahead again in time."),
     field("window", Kind::Integer, "The most steps played ahead of the confirmed one."),
     field("sync_every", Kind::Integer, "Steps between two exchanges of the world's checksum."),
     field("counters", Kind::Record, "{steps, rollbacks, replayed, deepest, wrong, stalls, late_sounds, stray_sounds, slowest_us}: steps played for the first time; times the game was put back; steps played again; the most one rollback played again; real inputs that differed from what was predicted; times the next step waited for the window; sounds a correction asked for, played late; sounds only a wrong prediction asked for, let finish; the slowest frame of rollback in microseconds."),

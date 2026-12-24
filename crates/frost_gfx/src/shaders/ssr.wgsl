@@ -15,10 +15,14 @@ const SSR_HALVINGS: i32 = 5;
 const SSR_SHARP: f32 = 0.3;
 const SSR_DULL: f32 = 0.6;
 
-// How far ahead of the eye the surface kept at pixel `px` was (60000 for the sky).
+// How far ahead of the eye the surface kept at pixel `px` was (60000 for the sky; a thing's
+// that moved is kept below -2, `effects/taa_keep.wgsl`), whatever see-through things covered it,
+// where it is kept from -1 to 0: what stands in mist or behind a glow is mirrored as the screen
+// shows it, through them.
 fn ssr_ahead(px: vec2<i32>) -> f32 {
     let last = vec2<i32>(textureDimensions(kept_map)) - 1;
-    return textureLoad(kept_map, clamp(px, vec2<i32>(0), last), 0).a;
+    let ahead = textureLoad(kept_map, clamp(px, vec2<i32>(0), last), 0).a;
+    return select(select(ahead, -1.0 / ahead - 1.0, ahead < 0.0), -2.0 - ahead, ahead < -1.5);
 }
 
 // A number from 0 to 1 that changes from pixel to pixel and frame to frame, so the eight

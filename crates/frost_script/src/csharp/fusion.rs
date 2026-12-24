@@ -120,14 +120,16 @@ impl CsharpHost {
         if self.recall.deferred {
             return Err(error(super::recall::UNRECORDED.to_owned()));
         }
+        let _span = frost_profile::span("compile.walk");
         let started = RUNTIME.get_or_init(sdk::start).as_ref().map_err(|e| error(e.clone()))?;
         let folder = started.generator.parent().expect("generator folder").join("fusion");
         fs::create_dir_all(&folder).map_err(|e| error(e.to_string()))?;
-        let _lock = sdk::alone(&folder).map_err(error)?;
+        let _lock = sdk::alone(&folder, "what reads a game's C# for Fusion").map_err(error)?;
         let source = folder.join("Export.cs");
         let driver = folder.join("Export.dll");
         let stamp = folder.join("driver.txt");
-        if fs::read_to_string(&stamp).ok().as_deref() != Some(DRIVER) || !driver.is_file() {
+        let made_of = format!("{DRIVER}{WALKER_HAS}");
+        if fs::read_to_string(&stamp).ok().as_ref() != Some(&made_of) || !driver.is_file() {
             fs::write(&source, DRIVER).map_err(|e| error(e.to_string()))?;
             let compiler = started.compiler.parent().expect("compiler folder");
             let extra = vec![
@@ -138,72 +140,82 @@ impl CsharpHost {
             ];
             sdk::compile(&started.dotnet, &started.compiler, &started.references, &driver, &source, &extra)
                 .map_err(error)?;
-            fs::copy(
-                started.generator.with_file_name("Coldwave.Host.runtimeconfig.json"),
-                driver.with_extension("runtimeconfig.json"),
-            )
-            .and_then(|_| fs::copy(&started.generator, folder.join("Coldwave.Generator.dll")))
-            .map_err(|e| error(e.to_string()))?;
-            fs::write(&stamp, DRIVER).map_err(|e| error(e.to_string()))?;
+            fs::write(driver.with_extension("runtimeconfig.json"), sdk::settings(started.major, WALKER_HAS))
+                .and_then(|()| fs::copy(&started.generator, folder.join("Coldwave.Generator.dll")))
+                .map_err(|e| error(e.to_string()))?;
+            fs::write(&stamp, made_of).map_err(|e| error(e.to_string()))?;
         }
-        // Each script's walk in a folder of its own: what is in it is what the walk is kept
-        // by (`kept.rs`), with the driver and the generator it is run with. A walk not kept
-        // is moved to a folder of the batch, and the batch is walked at once by one walker
-        // ([`Walker`]), each script as if in that folder: the same bytes.
+        // Each script's walk is kept by what a folder of its own would hold (`kept.rs`), with
+        // the driver and the generator it is run with. Only one not kept has the folder
+        // written, in the batch, and the batch is walked at once by one walker ([`Walker`]),
+        // each script as if in the folder `run`: the same bytes.
         let run = folder.join("run");
         let batch = folder.join("batch");
         let _ = fs::remove_dir_all(&batch);
         let mut walked: Vec<(&str, Option<Result<String, String>>)> = Vec::new();
+        let looking = frost_profile::span("compile.walk.look");
         let (mut pending, mut folders) = (Vec::new(), Vec::new());
+        // A script of the version the host walked before is that walk, whatever else changed
+        // but the libraries and the schema.
+        let walks = self.walks.borrow();
+        let before = |name: &str, version: u32| {
+            let same = |walk: &&Walk| walk.libraries == self.libraries && walk.schema == self.schema;
+            walks.iter().filter(same).find_map(|walk| {
+                let at = walk.scripts.iter().position(|(had, of)| had == name && *of == version)?;
+                Some((walk.walked.get(at)?.clone(), walk.folders.get(at)?.clone()))
+            })
+        };
         for (name, version) in self.loaded() {
             let (_, code, _) = &self.versions[version as usize];
             if marked && !renamed::marked(code) {
                 continue;
             }
-            let _ = fs::remove_dir_all(&run);
-            fs::create_dir_all(&run).map_err(|e| error(e.to_string()))?;
-            let schema = run.join("schema.txt");
-            fs::write(&schema, &self.schema).map_err(|e| error(e.to_string()))?;
-            let mut sources = Vec::new();
+            if let Some((trees, kept)) = before(name, version) {
+                walked.push((name, Some(trees)));
+                folders.push(kept);
+                continue;
+            }
+            let mut files = vec![("schema.txt".to_owned(), self.schema.as_str())];
             for (at, (name, code)) in std::iter::once((name, code.as_ref()))
                 .chain(self.libraries.iter().map(|(n, c)| (n.as_str(), c.as_str())))
                 .enumerate()
             {
-                let path = run.join(format!(
-                    "source-{at}-{}",
-                    std::path::Path::new(name).file_name().unwrap_or_default().to_string_lossy()
-                ));
-                fs::write(&path, code).map_err(|e| error(e.to_string()))?;
-                sources.push(slashed(&path));
+                let name = std::path::Path::new(name).file_name().unwrap_or_default();
+                files.push((format!("source-{at}-{}", name.to_string_lossy()), code));
             }
-            let list = run.join("sources.txt");
-            let output = run.join("trees.ir");
-            fs::write(&list, sources.join("\n")).map_err(|e| error(e.to_string()))?;
+            let sources: Vec<String> = files[1..].iter().map(|(name, _)| slashed(&run.join(name))).collect();
+            let sources = sources.join("\n");
+            files.push(("sources.txt".to_owned(), &sources));
             // The one-script walk this batch stands for: what the result is kept by.
             let mut walk = Command::new(&started.dotnet);
             walk.arg(&driver)
                 .arg(started.compiler.parent().expect("compiler folder"))
-                .args([&started.references, &started.generator, &schema, &list, &output])
+                .args([&started.references, &started.generator])
+                .args(["schema.txt", "sources.txt", "trees.ir"].map(|name| run.join(name)))
                 .arg(sdk::defined(started.major));
-            match kept::kept_or_key(&folder, &run, &[walk], KEEP) {
-                Ok(kept) => {
-                    walked.push((name, Some(read(&run, name)?)));
-                    folders.push(kept);
-                }
-                Err(key) => {
-                    folders.push(folder.join("kept").join(&key));
-                    let job = batch.join(pending.len().to_string());
-                    fs::create_dir_all(&batch).map_err(|e| error(e.to_string()))?;
-                    fs::rename(&run, &job).map_err(|e| error(e.to_string()))?;
-                    pending.push((walked.len(), job, key));
-                    walked.push((name, None));
-                }
+            let asked = files.iter().map(|(name, text)| (name.as_str(), text.as_bytes()));
+            let key = kept::key(asked, &run, &[walk]);
+            if let Some(kept) = kept::found(&folder, &key) {
+                walked.push((name, Some(read(&kept, name)?)));
+                folders.push(kept);
+                continue;
             }
+            folders.push(folder.join("kept").join(&key));
+            let job = batch.join(pending.len().to_string());
+            fs::create_dir_all(&job).map_err(|e| error(e.to_string()))?;
+            for (name, text) in &files {
+                fs::write(job.join(name), text).map_err(|e| error(e.to_string()))?;
+            }
+            pending.push((walked.len(), job, key));
+            walked.push((name, None));
         }
+        drop(walks);
+        drop(looking);
         let mut walker = None;
         if !pending.is_empty() {
             let jobs: Vec<&std::path::Path> = pending.iter().map(|(_, job, _)| job.as_path()).collect();
             walker = Some(Walker::walk(started, &driver, &run, &jobs).map_err(error)?);
+            let _span = frost_profile::span("compile.walk.keep");
             for (at, job, key) in &pending {
                 kept::store(&folder, job, key, &job.join("verdict.txt"), KEEP);
                 walked[*at].1 = Some(read(job, walked[*at].0)?);
@@ -312,6 +324,7 @@ impl Walker {
         jobs: &[&std::path::Path],
     ) -> Result<u32, String> {
         use std::io::{BufRead, Write};
+        let _span = frost_profile::span("compile.walk.run");
         let mut walker = WALKER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if walker.as_mut().is_none_or(|walker| !matches!(walker.child.try_wait(), Ok(None))) {
             let said = run.with_file_name("walker.txt");
@@ -337,14 +350,36 @@ impl Walker {
         let mut answer = String::new();
         let asked = writeln!(at.asks, "{}", line.join("\t")).and_then(|()| at.asks.flush());
         let answered = asked.and_then(|()| at.answers.read_line(&mut answer));
-        if !matches!(answered, Ok(n) if n > 0) || answer.trim() != "done" {
+        if !matches!(answered, Ok(n) if n > 0) || !answer.starts_with("done") {
             let said = fs::read_to_string(run.with_file_name("walker.txt")).unwrap_or_default();
             *walker = None;
             return Err(format!("the walker of the scripts ended: {}", said.trim()));
         }
+        // What each part of the walk took, added up over the scripts, in microseconds.
+        for (word, name) in answer.split_whitespace().skip(1).zip(WALKED) {
+            frost_profile::count(name, word.parse().unwrap_or(0));
+        }
         Ok(at.child.id())
     }
 }
+
+/// What the walker's .NET is told beside how it treats text. A walk is code run a few times
+/// over: counting its calls to compile it better by them (`TieredPGO`) took more than it
+/// gave back for the first dozen edits. And the scripts of a game are walked on every core
+/// at once, each making and dropping whole trees: one heap for them all had the cores wait
+/// for each other (50 scripts: 18.9 s with neither, 4.2 s with both).
+const WALKER_HAS: &str = r#","System.Runtime.TieredPGO":false,"System.GC.Server":true"#;
+
+/// The counters of a walk's parts, in the order the walker answers them (`Fusion.Export.cs`).
+const WALKED: [&str; 7] = [
+    "compile.walk.read_us",
+    "compile.walk.generate_us",
+    "compile.walk.check_us",
+    "compile.walk.bind_us",
+    "compile.walk.finish_us",
+    "compile.walk.write_us",
+    "compile.walk.cpu_us",
+];
 
 #[cfg(all(test, feature = "dotnet"))]
 mod tests {

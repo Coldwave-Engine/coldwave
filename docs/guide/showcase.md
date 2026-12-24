@@ -4,7 +4,7 @@ What Coldwave does, shown. **Play in your browser** is a game running live in th
 
 ## Places
 
-Places made for this site, the newest first. Each is a film, drawn by the engine frame by frame, not a game at full speed. [What the engine did in the marsh](#the-marsh-before-sunrise).
+Places made for this site, one shot each. All are films, drawn by the engine frame by frame, not games at full speed. What the engine did in [the marsh](#the-marsh-before-sunrise), [the hall](#the-drowned-hall) and [the snow](#the-snow-halt).
 
 @@showcase:places@@
 
@@ -20,15 +20,10 @@ Places made to find out how far the engine's drawing goes. All are films, drawn 
 
 @@showcase:earlier@@
 
-## Large scenes and a whole interface
+## Large scenes
 
-The engine draws scenes far larger than a small game, and a whole game front end written
-as interface components. All four are films:
-
-- **Three large scenes**, made for testing renderers: drawn by Coldwave, frame by frame.
-- **A game front end** over a live scene. It is an interface demonstration, with no game
-  behind it.
-
+The engine draws scenes far larger than a small game. These three were made for testing
+renderers; all are films, drawn by Coldwave frame by frame.
 [About the large scenes](#large-scenes).
 
 @@showcase:draws@@
@@ -61,8 +56,8 @@ C#, and its source is there to read.
 
 Finished small games to start yours from; Cinder, above, is one of them. Each runs live in
 this page, fetched only when you press Play. The last card is no template: a galaxy in C#,
-which runs live on the C# page. [Every template](#games-to-start-from), the two in 3D
-included, is in a table below.
+which runs live on the C# page. [Every template](start/templates.md), the two in 3D
+included, is in a table on a page of its own.
 
 @@showcase:templates@@
 
@@ -159,6 +154,38 @@ surfaces are photographs of real wood, bark, mud and stone, all CC0 ([credits](c
 :::
 
 ::: details
+### The drowned hall
+One shot of sixteen seconds through a fallen hall and out to the sea behind it, made for this
+site (`docs/site/films/hall`) and drawn by `frost film`: a film, not a game running. A
+picture took about half a second on an Apple M4 Max, and is the average of eight the engine
+drew within that sixtieth of a second.
+
+::: did What the engine did here
+- The still water mirrors the walls and the stag ([reflections on the screen](guides/3d-rendering.md#reflections-on-the-screen)).
+- The sea outside, the moss and the damp on the stones are [materials of the scene's own](guides/3d-rendering.md#your-own-materials).
+- The shafts of sun are such a material too, which reads the sun's shadows. The engine's fog does not take the sun's light by itself.
+:::
+
+A script models the hall, the ivy and the stag (`docs/site/films/hall/make.py`). The rocks are
+scans, and the stone is a photograph, all CC0 ([credits](credits.md)).
+:::
+
+::: details
+### The snow halt
+One shot of sixteen seconds at a mountain halt in the blue hour: snow falls, and a train comes
+out of it. Made for this site (`docs/site/films/halt`) and drawn by `frost film`: a film, not a
+game running. A picture took about two seconds on an Apple M4 Max, and is the average of eight.
+
+::: did What the engine did here
+- The snow is a model wherever its edge shows, and the falling snow is 82,000 small squares that face the camera, lit by the train's lamp.
+- The lamp's beam, the smoke and the steam are one [material of the scene's own](guides/3d-rendering.md#your-own-materials), summed along each line of sight.
+:::
+
+A script models all of it (`docs/site/films/halt/make.py`). Wood, bark and iron are photographs
+of real ones, all CC0 ([credits](credits.md)).
+:::
+
+::: details
 ### Large scenes
 Three flights through scenes made for testing renderers: a Paris street of about two and a
 half million triangles, the bistro inside it, and Zero-Day, a machine hall of about six
@@ -179,47 +206,8 @@ Each scene's credit is on its card and on the [credits](credits.md) page.
 What these demonstrations show is in {{facts:engine.version}}; the [changelog](../../CHANGES.md) says how to
 use each.
 
-#### Depot Nine
-
-An interface demonstration: there is no Depot Nine game, and its files are not in the
-download. It is the front end of a polar survey game, made to see how far the engine's
-interface goes: a title screen, a logbook, a sledge manifest, a HUD, a pause screen and
-settings, written as components over a live scene, with a sound for each press.
-
 #### The box look
 
 Boxes with rounded corners, borders, soft shadows, glows and gradients, set on any panel or
 button. The pictures are the same screens without the box look and with it.
-:::
-
-::: details
-### Games to start from
-Each template is a finished small game: `frost new mygame --template NAME` copies one for
-you to change, and `frost new --list` names them all. Those in 2D are played above, in this
-page, as the engine exports them. An export plays the run its template was recorded with:
-Cinder's comes to the checksum `{{facts:templates.platformer.test.checksum}}` on the desktop and in both of the
-browser's players, WebGPU and WebGL2 (`frost test --exported web`).
-[A first-person game, from its template](walk/first-person.md) walks through Flint and plays it.
-
-| Template | What it is | What it shows you | Recorded run | Web download, gzip |
-| --- | --- | --- | --- | --- |
-| `pong` | Two paddles and a ball for two players on one keyboard | The smallest whole game: one scene, one script | {{facts:templates.pong.test.steps|n}} steps | {{facts:templates.pong.web.webgpu.gzip|mb}} (WebGPU) |
-| `platformer` | Cinder: a side-scroller with a tilemap level, a camera, enemies, pickups, lives and music | A 2D level, a camera that follows, music | {{facts:templates.platformer.test.steps|n}} steps | {{facts:templates.platformer.web.webgpu.gzip|mb}} (WebGPU) |
-| `arena` | Vigil: one screen, waves of enemies, shooting, a score and lives | Spawning waves and keeping score | {{facts:templates.arena.test.steps|n}} steps | {{facts:templates.arena.web.webgpu.gzip|mb}} (WebGPU) |
-| `breaker` | A brick breaker with three levels, capsules and a combo | Levels as separate scenes | {{facts:templates.breaker.test.steps|n}} steps | {{facts:templates.breaker.web.webgpu.gzip|mb}} (WebGPU) |
-| `shooter` | The Last Lamplighter: a top-down shooter aimed with the pointer, four waves and a boss | Aiming with the mouse | {{facts:templates.shooter.test.steps|n}} steps | {{facts:templates.shooter.web.webgpu.gzip|mb}} (WebGPU) |
-| `ballast` | A physics puzzle in three rooms: a crate on a switch, a lift, a seesaw, a drawbridge on a chain | 2D physics: a switch, a lift, a chain | {{facts:templates.ballast.test.steps|n}} steps | {{facts:templates.ballast.web.webgpu.gzip|mb}} (WebGPU) |
-| `embers` | A third-person arena in 3D: gather eight embers and keep clear of two wardens | 3D, a following camera, touch controls | {{facts:templates.embers.test.steps|n}} steps | {{facts:templates.embers.web.webgpu.gzip|mb}} (WebGPU) |
-| `flint` | A first-person target range in 3D: three waves of targets, one pistol, a walkway up a ramp | First person: mouse look, hitscan, a held pistol, tuning | {{facts:templates.flint.test.steps|n}} steps | {{facts:templates.flint.web.webgpu.gzip|mb}} (WebGPU) |
-| `blank` | One square that moves | A project file with every key written out | {{facts:templates.blank.test.steps|n}} steps | {{facts:templates.blank.web.webgpu.gzip|mb}} (WebGPU) |
-
-Every template comes with a recorded run, so `frost test` tells you at once whether a
-change altered how it plays. Each exports to iPhone and Android with one command,
-`frost export ios` or `frost export android` (with Xcode or the Android SDK). Runs and sizes:
-`frost` {{facts:engine.version}} {{facts:engine.revision}}, {{facts:measured}}.
-
-**Keepfall** is no template but an example in 3D, with its code to read: a castle on a sea
-cliff brought down by a trebuchet, every wall, tower and roof a body of the physics
-([docs/examples/keepfall](../examples/keepfall/README.md)). Its models and sounds are free
-ones ([credits](credits.md)).
 :::

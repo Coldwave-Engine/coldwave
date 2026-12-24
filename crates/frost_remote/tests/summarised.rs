@@ -122,6 +122,48 @@ fn spikes_have_a_cause_and_a_reason_and_since_hears_only_what_is_new() {
 }
 
 #[test]
+fn a_slow_step_played_again_is_told_the_game_s_and_a_frame_held_up_beside_it_the_machine_s() {
+    use frost_profile::Whose;
+    // Step 70 sorts a long table: one call, so no more work is counted for the time it takes.
+    let script = "function step(dt)\n    state.n = (state.n or 0) + 1\n    if state.n == 70 then\n        local list = table.create(1500, 0)\n        for i = 1, 1500 do list[i] = string.rep(\"x\", 20000) .. (i * 7919) % 1511 end\n        table.sort(list)\n    end\nend\n";
+    let files = vec![
+        ("game.toml".to_owned(), b"scene = \"scene.toml\"\nscripts = [\"a.luau\"]\n".to_vec()),
+        ("scene.toml".to_owned(), b"[ant]\nTransform = { x = 10 }\n".to_vec()),
+        ("a.luau".to_owned(), script.as_bytes().to_vec()),
+    ];
+    let mut session = frost_remote::Session::from_files(std::path::Path::new("game.toml"), files).unwrap();
+    frost_profile::spike_rule(frost_profile::Rule { ratio: 2.0, budget_ns: Some(3_000_000) });
+    for step in 1..=100 {
+        session.step_recorded().unwrap();
+        if let Err(error) = session.draw_as_played() {
+            assert!(no_adapter("play_again", &json!(error.code())), "{error}");
+            return;
+        }
+        session.wait_for_device();
+        if step == 85 {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        frost_profile::end_frame();
+    }
+    let before = frost_profile::step_times(99).unwrap();
+    let whose = |session: &mut frost_remote::Session, step: u64| {
+        let spikes = frost_profile::spikes();
+        let spike = spikes.into_iter().find(|spike| spike.row.steps == Some((step, step)));
+        frost_remote::profiling::play_again(session, spike.expect("a spike")).unwrap()
+    };
+    assert_eq!(whose(&mut session, 85), Some(Whose::Machine));
+    assert_eq!(whose(&mut session, 70), Some(Whose::Game));
+    let told = frost_remote::profiling::spikes_answer(0, 3);
+    assert_eq!(
+        (&told["spikes"][0]["whose"], &told["spikes"][0]["steps"]),
+        (&json!("game"), &json!([70, 70]))
+    );
+    assert!(told["spikes"][0]["again_ms"].as_f64().unwrap() > 0.0, "{told}");
+    // What was played again is nowhere in the profile.
+    assert_eq!(frost_profile::step_times(99).unwrap(), before);
+}
+
+#[test]
 fn a_spike_request_that_may_wait_is_answered_at_once_on_its_own_streams() {
     let mut server = served(Dialect::Protocol, Trust::Trusted);
     let started = Instant::now();

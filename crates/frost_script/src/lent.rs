@@ -612,21 +612,21 @@ impl Keeping {
                 (Some((outer, inner)), Some((DataKey::Text(last), Data::Table(fields))))
                     if last == outer && self.inside.iter().any(|(known, _)| known == outer) =>
                 {
-                    fields.push((DataKey::Text(inner.to_owned()), value));
+                    fields.push((DataKey::Text(inner.into()), value));
                 }
                 (Some((outer, inner)), _) => table.push((
-                    DataKey::Text(outer.to_owned()),
-                    Data::Table(vec![(DataKey::Text(inner.to_owned()), value)]),
+                    DataKey::Text(outer.into()),
+                    Data::table(vec![(DataKey::Text(inner.into()), value)]),
                 )),
-                (None, _) => table.push((DataKey::Text(name.to_owned()), value)),
+                (None, _) => table.push((DataKey::Text(name.into()), value)),
             }
         }
         if let Some(held) = &self.statics {
-            let key = DataKey::Text(STATICS.to_owned());
+            let key = DataKey::Text(STATICS.into());
             let at = table.partition_point(|(other, _)| other.order(&key).is_lt());
             table.insert(at, (key, held.clone()));
         }
-        world.set_state(&self.name, Data::Table(table));
+        world.set_state(&self.name, Data::Table(table.into()));
     }
 }
 /// The world's components as `Generator.cs` reads them: `Transform x:f32 y:f32`, a line each.

@@ -191,6 +191,18 @@ Transform = { y = 0.1 }
 Emitter = { rate = 9, life = 0.6, speed = 0.9, spread = 8, size = 0.5, size_end = 0.25, image = "effects", frame = "flame", color = 0xff8a30, color_end = 0xa02000, glow = 2.2, core = 1, shade = 0.5, erode_end = 0.85 }
 ```
 
+A speck shines by itself: that is right for fire, and wrong for rain, snow, dust and smoke,
+which show only the light that falls on them. `lit = 1` gives a speck that: the sky, the sun
+and the view's 16 strongest lamps light it, so rain is bright under a street lamp and nearly
+gone in the dark between two. Nothing's shadow falls on it. With `fog` on the lamps
+(3D rendering, "Lamps in fog") the air round them glows too.
+
+```toml
+[rain]
+Transform = { y = 9, z = -12, turn = { z = 180 } }
+Emitter = { shape = "box", w = 12, h = 46, rate = 5000, life = 0.95, speed = 11, spread = 1.5, face = "velocity", stretch = 0.03, size = 0.012, size_end = 0.012, add = 0.6, lit = 1, color = 0xaeb8c4, color_end = 0xaeb8c4 }
+```
+
 ### Effects by name
 
 `preset` starts an emitter as one of the engine's effects, drawn from its own sheet with

@@ -255,18 +255,18 @@ fn the_player_links_no_tools() {
     let tree = String::from_utf8(tree.stdout).unwrap();
     let crates: Vec<&str> = tree.lines().filter_map(|line| line.split(' ').next()).collect();
     assert!(crates.contains(&"frost_remote") && crates.contains(&"frost_script"), "{tree}");
-    for tool in ["png", "serde_json", "frost_cli", "flate2", "zune-jpeg", "zune-core"] {
+    for tool in ["png", "serde_json", "frost_cli", "flate2"] {
         assert!(!crates.contains(&tool), "the player links {tool}:\n{tree}");
     }
 }
 
-/// The JPEG reader is the cook's, and it is built with none of its features: with `x86`
-/// or `neon` it compiles processor-specific paths (with `unsafe`, and chosen at run time
-/// whatever the decoder's options say), and the cooked picture must be the same bytes on
-/// every machine. So no manifest but frost_assets' names the crate, it names it with no
-/// feature, and the resolved graph of the whole workspace turns none on.
+/// The JPEG reader is built with none of its features: with `x86` or `neon` it compiles
+/// processor-specific paths (with `unsafe`, and chosen at run time whatever the decoder's
+/// options say), and a picture must be the same bytes on every machine and in a page.
+/// So no manifest but frost_assets' names the crate, it names it with no feature, and the
+/// resolved graph of the whole workspace turns none on.
 #[test]
-fn the_jpeg_reader_is_built_with_no_features_and_named_by_the_cook_alone() {
+fn the_jpeg_reader_is_built_with_no_features_and_named_by_one_crate() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut naming = Vec::new();
     for entry in fs::read_dir(root.join("crates")).unwrap().flatten() {

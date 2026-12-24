@@ -96,6 +96,7 @@ fn torch_shadow_attenuates_only_its_light_and_no_opt_in_changes_nothing() {
         color: [1.0; 3],
         range: 20.0,
         cone: Some(([0.0, 0.0, -1.0], 0.9, 0.8)),
+        fog: 0.0,
     };
     let mut view = View3 {
         eye: [0.0, 0.0, 3.0],
@@ -119,8 +120,13 @@ fn torch_shadow_attenuates_only_its_light_and_no_opt_in_changes_nothing() {
 #[test]
 fn torch_cone_is_whole_inside_inner_soft_between_and_dark_outside() {
     use frost_gfx::PointLight;
-    let lamp =
-        PointLight { at: [0.0; 3], range: 20.0, color: [1.0; 3], cone: Some(([0.0, 0.0, -1.0], 0.9, 0.8)) };
+    let lamp = PointLight {
+        at: [0.0; 3],
+        range: 20.0,
+        color: [1.0; 3],
+        cone: Some(([0.0, 0.0, -1.0], 0.9, 0.8)),
+        fog: 0.0,
+    };
     let view =
         View3 { eye: [0.0, 0.0, 1.0], lights: [lamp; frost_gfx::LIGHTS], count: 1, ..View3::default() };
     for (cosine, expected) in [(1.0_f32, 1.0), (0.95, 1.0), (0.85, 0.5), (0.7, 0.0)] {
@@ -190,13 +196,19 @@ fn occlusion_shades_the_ambient_light_and_the_mirrored_sky_and_no_direct_light()
         count: 2,
         ..View3::default()
     };
-    view.lights[0] =
-        frost_gfx::PointLight { at: [1.0, 1.0, 2.0], range: 6.0, color: [0.9, 0.2, 0.1], cone: None };
+    view.lights[0] = frost_gfx::PointLight {
+        at: [1.0, 1.0, 2.0],
+        range: 6.0,
+        color: [0.9, 0.2, 0.1],
+        cone: None,
+        fog: 0.0,
+    };
     view.lights[1] = frost_gfx::PointLight {
         at: [-1.0, 0.5, 1.5],
         range: 5.0,
         color: [0.1, 0.8, 0.3],
         cone: Some(([0.5, -0.25, -0.75], 0.9, 0.5)),
+        fog: 0.0,
     };
     let open = LitPoint { shade: 1.0, glow: [0.25, 0.5, 0.75], ..point() };
     let closed = LitPoint { shade: 0.25, ..open };
@@ -245,14 +257,15 @@ fn a_normal_is_turned_by_the_inverse_transpose_where_a_thing_is_scaled_unevenly(
 #[test]
 fn a_light_past_the_strongest_gives_what_it_would_as_one_of_them() {
     use frost_gfx::{PointLight, LIGHTS};
-    let near = PointLight { at: [1.0, 1.0, 2.0], range: 6.0, color: [0.9, 0.2, 0.1], cone: None };
+    let near = PointLight { at: [1.0, 1.0, 2.0], range: 6.0, color: [0.9, 0.2, 0.1], cone: None, fog: 0.0 };
     let other = PointLight {
         at: [-1.0, 0.5, 1.5],
         range: 5.0,
         color: [0.1, 0.8, 0.3],
         cone: Some(([0.5, -0.25, -0.75], 0.9, 0.5)),
+        fog: 0.0,
     };
-    let far = PointLight { at: [40.0, 0.0, 0.0], range: 3.0, color: [1.0; 3], cone: None };
+    let far = PointLight { at: [40.0, 0.0, 0.0], range: 3.0, color: [1.0; 3], cone: None, fog: 0.0 };
     let base = View3 { eye: [0.5, 1.0, 3.0], count: 2, ..View3::default() };
     let mut both = base.clone();
     (both.lights[0], both.lights[1]) = (near, other);
@@ -285,7 +298,7 @@ fn under_baked_light_the_same_every_way_a_white_surface_gives_that_light_back() 
         spacing: 1.0,
         counts: [5; 3],
         probes: vec![probe; 125],
-        moments: Vec::new(),
+        faces: Vec::new(),
     };
     let baked = frost_gfx::Baked::new(vec![grid]).map(std::sync::Arc::new);
     let view = View3 { eye: [0.0, 0.0, 3.0], baked, ..View3::default() };

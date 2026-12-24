@@ -49,18 +49,31 @@ fn baked_grid(g: u32, world: vec3<f32>, n: vec3<f32>) -> BakedGrid {
 // eight probes read one by one, each weighed by how near it is and how well it sees the
 // point, the weights made to sum to one. Each probe's map is a tile of 10 by 10 texels, the
 // 8 by 8 with the texel across the fold round it, the tiles side by side from the depth the
-// view gives (`Baked::head`, `Baked::moment_at`), after the reflection probes' slices, so
-// the card's filter mixes a way's four texels in one read. Twin: `Grid::mixed`.
+// view gives (`Baked::head`, `Baked::face_at`), after the reflection probes' slices, so the
+// four texels round a way stand side by side. Twin: `Grid::mixed`.
 
-// The mean distance and mean square probe `p`'s map gives along `dir`. Twin: `along`.
-fn baked_along(p: u32, dir: vec3<f32>) -> vec2<f32> {
-    let size = vec3<f32>(textureDimensions(baked_volume));
-    let across = u32(size.x) / 10u;
-    let up = u32(size.y) / 10u;
+// How far past the faces round its way probe `p`'s map holds the point `to` from it lies (x),
+// and the share of the rays there that go on past them (y). Twin: `past`.
+fn baked_past(p: u32, to: vec3<f32>) -> vec2<f32> {
+    let size = textureDimensions(baked_volume);
+    let across = size.x / 10u;
+    let up = size.y / 10u;
     let row = p / across;
-    let corner = vec3<f32>(f32((p - row * across) * 10u), f32(row % up * 10u), view.baked[8].z + f32(row / up));
-    let at = corner + vec3<f32>(1.0 + baked_fold(dir) * 8.0, 0.5);
-    return textureSampleLevel(baked_volume, baked_sampler, at / size, 0.0).xy;
+    let tile = vec3<u32>((p - row * across) * 10u, row % up * 10u, u32(view.baked[8].z) + row / up);
+    let u = baked_fold(to) * 8.0 + 0.5;
+    let base = floor(u);
+    let f = u - base;
+    var sum = vec3<f32>(0.0);
+    for (var k = 0u; k < 4u; k++) {
+        let o = vec2<u32>(k & 1u, k >> 1u);
+        let near = select(1.0 - f, f, o == vec2<u32>(1u));
+        let face = textureLoad(baked_volume, tile + vec3<u32>(vec2<u32>(base) + o, 0u), 0);
+        let over = dot(face.xyz, to) - 1.0;
+        if over > 0.0 {
+            sum += vec3<f32>(over, face.w, 1.0) * (near.x * near.y);
+        }
+    }
+    return vec2<f32>(sum.x, sum.y / max(sum.z, 1e-6));
 }
 
 // How much probe `p` at `probe` counts for a surface at `world` facing `n`, read at `read`,
@@ -72,16 +85,11 @@ fn baked_weight(p: u32, probe: vec3<f32>, world: vec3<f32>, n: vec3<f32>, read: 
     let back = max((facing + 1.0) * 0.5, 1e-4);
     var w = back * back + 0.2;
     let to = read - probe;
-    let far = length(to);
-    if far > 1e-6 {
-        let m = baked_along(p, to / far);
-        if far > m.x {
-            // At least a ten-thousandth of the mean squared (`visibility::VARIANCE`).
-            let variance = max(abs(m.x * m.x - m.y), 1e-4 * m.x * m.x);
-            let past = far - m.x;
-            let chance = variance / (variance + past * past);
-            w *= chance * chance * chance;
-        }
+    if dot(to, to) > 1e-12 {
+        let over = baked_past(p, to);
+        // A hundredth of the way to a face is on it (`visibility::ON_FACE`).
+        let on = 1e-4 / (1e-4 + over.x * over.x);
+        w *= over.y + (1.0 - over.y) * on;
     }
     w = max(w, 1e-6);
     if w < 0.2 {

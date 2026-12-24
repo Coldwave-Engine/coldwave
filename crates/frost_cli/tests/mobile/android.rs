@@ -821,7 +821,6 @@ fn embers_by_touch(embers: &Exported) {
     let sides: Vec<f64> =
         filled.rsplit(": ").next().unwrap().split(" by ").map(|side| side.trim().parse().unwrap()).collect();
     assert!(sides[1] == 540.0 && sides[0] > 960.0, "the frame keeps its height and grows wider: {filled}");
-    // The player says its safe area at its first frame, after it says it is playing.
     let at = frame_on_screen(&settled_safe_area(&lines).0, sides[0] / sides[1]);
     // The screen's picture once it is `as_wanted`, looked at every two seconds for a
     // minute: the emulator draws in software, and how long after a line of the player's

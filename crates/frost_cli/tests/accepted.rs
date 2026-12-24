@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use frost_platform::slashed;
 use serde_json::{json, Value};
 
 fn frost(args: &[&str]) -> Output {
@@ -71,7 +72,7 @@ fn a_failing_test_is_told_against_what_was_last_accepted() {
     );
     // The next command shows every part that changed, and why, against what was accepted.
     let told = String::from_utf8_lossy(&output.stderr);
-    assert!(told.ends_with(&format!("next: frost prove {} --against accepted\n", game.display())), "{told}");
+    assert!(told.ends_with(&format!("next: frost prove {} --against accepted\n", slashed(&game))), "{told}");
 
     // Accepted, and changed again: told against the new acceptance (it parts at step 131,
     // where it is slower than what was accepted), not the old (which it leaves at 400).

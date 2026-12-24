@@ -3,8 +3,12 @@
 //! A thing that moves, or a camera that does, writes nothing of the interface; what moves
 //! such a node is that its thing is seen somewhere else, and only those nodes are placed
 //! again.
+//!
+//! Where a node is is the world's, one place on every machine: a node that is for one
+//! player (`For`) is where that player's camera sees the thing, and one that several are
+//! shown is where player 0's does.
 
-use frost_core::World;
+use frost_core::{Entity, PlayerId, World};
 
 use crate::Ids;
 
@@ -21,6 +25,9 @@ pub(crate) struct Seen {
     /// Those as last looked at, and the rows whose point is another since the last layout.
     looked: Vec<(usize, Option<(f32, f32)>)>,
     pub(crate) moved: Vec<usize>,
+    /// The camera each player looks through, of those a node was placed for: found once a
+    /// look.
+    cameras: Vec<(PlayerId, Option<Entity>)>,
 }
 
 impl Seen {
@@ -34,10 +41,19 @@ impl Seen {
         let Some(to) = world.column_str(ids.anchor, "to") else { return };
         let world_frame = self.world.unwrap_or(frame);
         let scale = (frame.0 / world_frame.0, frame.1 / world_frame.1);
+        let eyes = world.eyes(PlayerId(0));
+        self.cameras.clear();
         for (entity, name) in world.entities(ids.anchor).zip(to).filter(|(_, name)| !name.is_empty()) {
             let Some(row) = world.row(entity, ids.node) else { continue };
+            let player = eyes.owner(entity).unwrap_or(eyes.player());
+            let found = self.cameras.iter().find(|(whose, _)| *whose == player);
+            let camera = found.map(|(_, camera)| *camera).unwrap_or_else(|| {
+                let camera = world.eyes(player).camera();
+                self.cameras.push((player, camera));
+                camera
+            });
             let thing = world.named(name);
-            let point = thing.and_then(|thing| frost_core::seen(world, thing, world_frame));
+            let point = thing.and_then(|thing| frost_core::seen(world, camera, thing, world_frame));
             let point = point.map(|[x, y, _]| (x as f32 * scale.0, y as f32 * scale.1));
             self.points.push((row, point));
         }

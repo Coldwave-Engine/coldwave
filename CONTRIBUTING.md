@@ -67,7 +67,7 @@ script:
 
     git config core.hooksPath .githooks    # once per checkout
     scripts/verify                         # everything: minutes
-    scripts/verify fast                    # format, file lengths, layers, banned words, public: seconds
+    scripts/verify fast                    # format, lengths, layers, banned words, public, the smallest player: seconds
 
 The hooks run it for you: `pre-commit` runs the fast part and `pre-push` what the pushed
 change can reach, everything for `main` (`scripts/verify push`; of the
@@ -113,6 +113,42 @@ something private, or a name on a private list kept outside the repository, in t
 and in each commit you have not pushed. Without that list it checks paths and links. It
 also fails on an issue's number written in a file (`#123`, "issue 123"): a comment or a
 doc says what was decided and why, not where it was discussed.
+
+## Windows
+
+**Nothing has run on Windows.** The workspace was checked and linted from a Mac for
+`x86_64-pc-windows-gnu`, never built with Microsoft's compiler; what is below was found by
+reading. It needs, on an x64 PC:
+
+- Visual Studio 2022 17.9 or later, or its Build Tools, with "Desktop development with C++"
+  (the compiler and a Windows SDK);
+- Rust by [rustup](https://rustup.rs) with its default host, `x86_64-pc-windows-msvc`, and
+  Git for Windows;
+- Python 3 that answers to `python3`, which three tests of the scripts start;
+- a checkout in a short folder (`C:\coldwave`): the build's own paths are long and Microsoft's
+  compiler stops at 260 characters;
+- for the tests that draw, nothing more: wgpu takes the card's driver, or with no card
+  Windows' software Direct3D 12 adapter.
+
+One command, in PowerShell, builds `frost` and the player and runs every test:
+
+    cargo test --workspace --no-fail-fast
+
+`.github/workflows/windows.yml` runs the same on GitHub's machine and keeps the logs; it
+starts by hand only, each minute is paid for, and it has not been started.
+
+Not there yet, or left out there:
+
+- a build with `dotnet`, `csharp` or `fusion-native` does not link: the .NET host and Fusion's
+  machine code are opened by `dlopen`, which Windows does not have;
+- the relay (`relay`) refuses to make its secrets, which it reads from `/dev/urandom`;
+- `frost export android` and `ios`; a download, and with it `frost update` and the part `csharp`;
+- the tests that fake a program as a shell script (the doctor's machine, the iPhone's tools,
+  the installer, the site's facts) and those of a download are not built there, so what
+  they hold is held on macOS and Linux alone.
+
+Kept pictures come from Apple's GPUs, so some shots may differ by a few pixels, as on Linux.
+A checksum that differs is a fault: report the game and the step.
 
 ## Sign-off
 

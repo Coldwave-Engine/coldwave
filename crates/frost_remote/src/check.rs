@@ -202,11 +202,37 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
         let file = Some(path.to_owned());
         problems.push(Problem { error: false, code: "W0462".to_owned(), file, line: None, message });
     }
+    // A file called like a level of a model beside it, which nothing reads.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    for (file, message) in game.painter.never_read(&game.files, source) {
+        problems.push(Problem {
+            error: false,
+            code: "W0469".to_owned(),
+            file: Some(file),
+            line: None,
+            message,
+        });
+    }
+    // A model with no far pictures, or whose material does not draw them right.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    for message in game.painter.far_warnings() {
+        let (code, file) = (message.split(' ').next().unwrap_or_default().to_owned(), Some(path.to_owned()));
+        problems.push(Problem { error: false, code, file, line: None, message });
+    }
     // A normal map that is not drawn: of another size than its picture, or by an atlas.
     #[cfg(all(feature = "protocol", feature = "normals2d"))]
     for (file, message) in game.painter.normal_warnings(&game.images, folder, source) {
         let code = message.split(' ').next().unwrap_or_default().to_owned();
         problems.push(Problem { error: false, code, file: Some(file), line: None, message });
+    }
+    #[cfg(feature = "protocol")]
+    let of_the_page = [
+        crate::loading::page(path, &game.web.loader, source).err(),
+        crate::page_script::files(path, game.web.script.as_ref(), source).err(),
+    ];
+    #[cfg(feature = "protocol")]
+    for error in of_the_page.into_iter().flatten() {
+        problems.push(Problem::of(&error, folder));
     }
     for bound in &game.keys {
         if let Err(error) = binding(path, bound) {
@@ -298,6 +324,12 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
             line: None,
             message,
         });
+    }
+    // A shader's function that asks for what WebGL2 has not.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    for (file, line, message) in game.painter.drawing.not_in_webgl2() {
+        let (code, file) = ("W0470".to_owned(), Some(folder.join(file)));
+        problems.push(Problem { error: false, code, file, line: Some(line), message });
     }
     // A ground whose one mesh a phone or a browser may not have room for.
     #[cfg(all(feature = "protocol", feature = "render"))]

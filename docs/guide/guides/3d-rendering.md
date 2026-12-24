@@ -44,7 +44,7 @@ Its project file:
   what reads it do not, and a replay shakes the same way. A degree or two reads as a heavy
   blow; more is rarely kind.
 - With no `[render]` table the frame is the sky, then the meshes, then the 2D layers over
-  them (the interface, text).
+  them (the interface, text). The sky is worked out only where nothing hides it.
 
 ## Meshes and shapes
 
@@ -218,6 +218,66 @@ light and reflections from that same sky, on every backend:
 Sky = { model = "physical", look = "desert", time = 17.75 }
 ```
 
+### An overcast day
+
+`look = "overcast"` is a low grey sky with no sun in it, `look = "storm"` a heavier one:
+
+```toml
+Sky = { look = "overcast", clouds = "soft", time = 16 }
+```
+
+- The sky is grey, brightest overhead and half as bright at the horizon. No sun, moon or star
+  is left and nothing casts a shadow by them: things stand in the sky's light alone, and are
+  lit from below only by what the ground gives back (`albedo`).
+- `cloud_density` says how dark the day is: at 0.5 (`overcast`) a little over half of a clear
+  day's light comes through, at 1.5 (`storm`) three tenths. `clouds = "soft"` gives the grey
+  soft bodies to look at; the plain form is drawn thin on it.
+- The horizon, the haze, the `fog` and the light on things are one grey, so land fades into the
+  sky with no seam. It is the sky for a landscape in mist, and towards evening, `time` 17 to 18,
+  for a cold street with one warm window in it.
+- `cloud_coverage` closes the clouds: 2 in both looks, and at 1 the sun still shines through. A
+  script may close them by and by: the light follows within a few seconds, as it follows the
+  sun. A step of more than a quarter at once, a cut, is lit at once, in one longer frame.
+
+## Lamps in fog
+
+A lamp lights surfaces. With `fog` it lights the fog round it too, the Sky's (`Sky.fog`) or a
+`Fog`'s: a glow round a street lamp, a beam under a spot.
+
+```toml
+[sky]
+Sky = { look = "overcast", cloud_coverage = 2, clouds = "soft", time = 18, fog = 0.036, fog_height = 3.6 }
+
+[lamp]
+Transform = { x = 4, y = 3.2, z = -8 }
+Light = { kind = "point", color = 0xffb066, energy = 1.2, range = 7, fog = 0.6 }
+```
+
+- `fog = 1` is as much light as fog that thick really sends on to the eye, so thicker fog
+  glows more by itself; 2 or 3 shows a lamp in a thin mist, less than 1 keeps a glow close in
+  a thick one. Left out it is 0: give it to the lamps that carry the picture, not to every
+  small light.
+- The glow is strongest at the lamp and thins by the square of the distance, as light in real
+  fog does, to nothing at the lamp's `range`. A lamp with a longer `range` is a larger lamp,
+  and glows wider.
+- It is worked out along each pixel's ray, not in steps, so it has no noise and nothing to
+  settle: the first picture is the last, the same in a still, a film and a browser. It is
+  there before surfaces, see-through things, specks and the sky. The fog between the eye and
+  the lamp dims it, and bloom, the tone curve and `taa` take it as light.
+- The lamps past the 16 strongest light the fog too. A pixel pays for the lamps whose glow is
+  before its surface, so many small ones cost less than a few that overlap everywhere.
+- `frost check` says of a lamp that asks where there is no fog (`W0467`), and `frame.at` gives
+  each lamp's share of a pixel, `fog_light`.
+
+> **Limit.** The glow ends at the surface the eye sees and at no other wall: a lamp in a hut
+> lights the fog outside its walls. Keep its `range` to the room, or leave its `fog` out. A
+> spot's `cookie` is not in its beam.
+
+**Cost.** Nothing for a game whose lamps leave `fog` out. Else it grows with the lamps whose
+range a pixel looks through: 40 lamps of range 5 before and behind a bed of reeds took the
+graphics card from 3.9 to 5.6 ms a frame at 1920x1080 on an Apple M4 Max, and 40 spots from
+3.8 to 5.7 (`frost bench --draw`, median of three).
+
 ## Ground
 
 `Ground = { file = "art/hill.ground.toml" }` is a height field from a grey PNG: drawn in
@@ -293,7 +353,8 @@ before. `[render] ao` still darkens it. Past the grid's box the light is as with
 | `live` | none | `{ probes = 64, rays = 128 }`: the grid kept up as the game plays ([below](#live-light)) |
 
 `frame.at` names the grid's share of a pixel as `baked`. A grid of more than 256 probes
-along x or z, or 85 up y, is refused (`E0484`): give a larger `spacing` or a smaller box.
+along x or z, or 64 up y, is refused (`E0484`), and with `visibility` one of more than about
+50 by 50 along x and z: give a larger `spacing` or a smaller box.
 `fixtures/bounce` is a room lit this way, and `flat.toml` beside it the same room without.
 
 ### Reflection probes
@@ -377,13 +438,16 @@ side of the wall is given this much of the near side's light:
 | 20 cm | 0.23 | 0.002 |
 | 50 cm | 0.002 | 0.000 |
 
-`visibility = true` in `[render.baked]` has each probe keep how far it sees every way: the
-mean distance to what its rays meet and the mean of its square, on an 8 by 8 octahedral map,
-traced once of the still meshes when the bake is made. A point then weighs each of the eight
-probes by the chance the probe sees it (Chebyshev's bound from those two numbers, read a
+`visibility = true` in `[render.baked]` has each probe keep the face it sees each way: of
+nine rays through each part of an 8 by 8 octahedral map, the flat face most of them meet, and
+the share that go on past its edge, traced once of the still meshes when the bake is made. A
+point then weighs each of the eight probes by whether it lies past those faces (read a
 quarter spacing off the surface) and by whether the probe stands in front of it, then by how
 near it is, and the weights are made to sum to one: the visibility of Majercik and others'
-irradiance fields (DDGI, 2019). A probe inside a wall sees nothing and counts for nothing, so
+irradiance fields (DDGI, 2019), which keep how far a probe sees each way and how much that
+varies. A wall seen at a slant is at many distances at once, more of them than it is thick,
+so those two numbers let its light out along its foot; a face says exactly which points are
+behind it. A probe inside a wall sees nothing and counts for nothing, so
 a closed room is not lit through its walls by the probes outside it either (its light that is
 everywhere comes in by its doors and windows alone). One mechanism in the lit pass, in the
 processor's twin and in live light's tracers on the card and on the processor, so a frame is
@@ -391,10 +455,12 @@ the same on the desktop, in WebGPU and WebGL2; `fixtures/relight/wall.toml` is i
 5 cm wall with an opening, the lamp on one side: its light comes through the opening, not the
 wall), and a test holds the device's pixels to the twin's.
 
-It costs 256 bytes a probe in the shipped grid, 800 in the texture (each probe's map a tile
-of 10 by 10 texels, its edges the texels across the fold, so the card's filter reads a way in
-one read; a probe is 40 bytes of the texture without) and 512 in live light's scene on the
-card. The lit pass reads the eight probes one by one where it filtered them in five reads.
+It costs 512 bytes a probe in the shipped grid: a house of 12 by 6 by 10 metres is 1,792
+probes at a `spacing` of 0.75, so 0.9 MB more in what ships, and 5,760 at 0.5, 2.9 MB. It is
+800 bytes a probe in the texture (each probe's map a tile of 10 by 10 texels, its edges the
+texels across the fold, so the four round a way stand side by side; a probe is 40 bytes of
+the texture without) and 1,024 in live light's scene on the card. The lit pass reads the
+eight probes one by one where it filtered them in five reads.
 Measured on `fixtures/relight` at 1920 by 1080 (a release build, `frost bench --draw`, 240
 steps, medians, an Apple M4 Max at a load of 26 to 30, so take them as a rough guide; the
 processor path is native forced to WebGL2's with the tests' `FROST_LIVE_ON_PROCESSOR=1`):
@@ -459,10 +525,13 @@ thirty-second of itself, so older frames weigh less, bright pixels are tamed bef
 are mixed, and what was kept is held to the colours round the pixel now. Measured, its
 flicker is close to an offline film's eight pictures a frame (see [status](../status.md)). `strength` (0 to 1, 1 by default) is how much of the frames before stays.
 
-It follows the camera and what a material's `vertex` moves by the clock (a flag, leaves in
-the wind): the pass that draws how far ahead each surface is also writes where it was the
-frame before. A thing a script moves, or a walker's joints, is held to the colours round
-it, so it leaves no trail, but it is steadied less. Light that changes (a lamp carried
+It follows the camera, what a material's `vertex` moves by the clock (a flag, leaves in
+the wind) and whatever moves by itself: a thing a script moves, a walker bent by its joints,
+a plume that swings, an instanced row, fur with the skin it grows from. The pass that draws
+how far ahead each surface is also writes where it was the frame before. A thing that just
+came, and what one uncovers as it moves on, has nothing to follow and shows the new frame at
+once, so nothing leaves a ghost. You declare none of it. A thing that jumps (a teleport) is
+followed too, and what is kept there is held to its colours now. Light that changes (a lamp carried
 round a room, a light put out) is followed the same way: what it lit is held to the
 colours round it now, and nothing of the old light stays (`fixtures/relight/smear.toml`
 is a room with a lamp that circles it). Where mist, falling water or another
@@ -479,6 +548,40 @@ frame `taa` starts from, in the first of its places, and a shot is the same pict
 whether the game was played to its step, put back to it, or drawn on the way or not.
 Only a window's frames follow each other: the steady edges, and the reflections on the
 screen below, are in what a window shows and not in a shot.
+
+## The camera's lens
+
+A lens has one distance in focus, and what is nearer or farther is blurred. It says what to look
+at: a face before a street, a ship before its harbour.
+
+```toml
+[eye]
+Transform = { y = 1.4, z = 4 }
+Camera = { fov = 40, focus_on = "hero", blur = 0.01 }
+```
+
+- `blur` is how wide something very far is spread, as a share of the picture's height, so the
+  picture looks the same at every size: 0.005 is a hint, 0.01 a portrait, 0.03 a toy town. 0.06
+  is the most. 0, the default, is no lens.
+- `focus` is the distance in focus, in metres ahead of the camera. `focus_on` names a thing to
+  be in focus instead, found where it is drawn in each frame, so it is never a step late.
+- What is half as far as the focus is as blurred as what is very far; what is nearer still, more.
+- To change the subject, write `focus_on` in the step that changes the picture:
+  `set(eye, "Camera", "focus_on", "door")`. To pull the focus slowly, leave `focus_on` empty and
+  write `focus` a little farther each step; it is drawn smoothly between steps.
+- What is in focus is as it was drawn, to its edge: no light of it lies on what is behind, and
+  single hairs stay, steadied by `taa` where the game has it.
+
+`frost check` says of a `blur` with nothing in focus (`W0468`).
+
+> **Limit.** A see-through thing or a speck is blurred as what is behind it, for that is the
+> distance the engine has there: a pane before a far street is as blurred as the street. The
+> focus of a film's own cameras is not built; one with `game = true` has the game's lens.
+
+**Cost.** Nothing for a game whose cameras have no `blur`. Else 0.4 ms of the graphics card at
+1920x1080 on an Apple M4 Max with the subject near and sharp, 0.6 with it near and blurred
+(`frost bench --draw`), and the pass that draws how far away each surface is, which `ao`, `taa`
+and outlines share.
 
 ## Reflections on the screen
 
@@ -503,6 +606,7 @@ cannot show is read from them instead of the sky.
 | What draws where | `layers`, `meshes`, `sky` |
 | Effects that read targets | `copy`, `bright`, `blur`, `add`, `aces`, `panini` |
 | Your own effects | Up to eight WGSL files with one function, `effect(at, size, threshold, strength)`, that returns a pixel's colour |
+| How far away a surface is | `read = ["scene", "distance"]`: the engine gives the effect the distances, and `ahead_at(under_two(at))` is the metres to the surface at a pixel. For mist or a scan line, with no second drawing of the meshes to get them |
 
 - A `Pass` component sets a pass's numbers from a script each frame.
 - `render.passes` over the protocol lists the graph that is running.

@@ -17,6 +17,8 @@ pub struct Mesh {
     pub(crate) levels: Vec<Level>,
     /// Its paint: its pictures, their sampler and their factors.
     pub(crate) paint: wgpu::BindGroup,
+    /// The joints of a skinned mesh's corners, which its paint binds beside its pictures.
+    pub(crate) skin: Option<wgpu::TextureView>,
     /// A painted ground's layers' atlases (`Paint::own`), bound with its draws as group 3.
     pub(crate) own: Option<wgpu::BindGroup>,
     /// The bytes of every buffer it has on the device.
@@ -186,6 +188,7 @@ impl Gfx {
             held,
             levels: vec![level],
             paint,
+            skin,
             own,
             raster,
             blends,
@@ -269,6 +272,7 @@ impl Gfx {
             held,
             levels: made,
             paint,
+            skin: None,
             own,
             raster,
             blends,
@@ -656,13 +660,26 @@ impl Wgpu {
         material: u32,
         mode: crate::raster::Mode,
         lit: crate::graph::Lit,
-    ) -> Result<wgpu::ShaderModule, GfxError> {
+    ) -> Result<crate::gfx::modules::Module, GfxError> {
         // A program without 3D has no mesh pipelines ([`crate::Three`]).
         if crate::Three::new().is_none() {
             return Err(GfxError::Graph { reason: "meshes are 3D, and this program has none".to_owned() });
         }
-        let wgsl = crate::stage::specialize(crate::stage::module(materials, material, mode.hdr, lit), mode);
-        self.module("frost mesh", wgsl)
+        let text = move |materials: &[MaterialSpec], material| {
+            crate::stage::meshes(materials, material, (mode.hdr, lit), mode)
+        };
+        #[cfg(target_family = "wasm")]
+        {
+            // What WebGL2 has not is said now, before anything is drawn with it.
+            let then = crate::whose::PLAIN;
+            let own = crate::stage::material(materials, material).into_iter().flat_map(MaterialSpec::stages);
+            let material = if crate::whose::lacks_said(own.flatten(), then) { 0 } else { material };
+            let whose = crate::whose::of_material(materials, material);
+            let plain = move || text(&[], 0);
+            Ok(self.module_later("frost mesh", text(materials, material), whose, (then, plain)))
+        }
+        #[cfg(not(target_family = "wasm"))]
+        self.module("frost mesh", text(materials, material))
             .map_err(|error| GfxError::Graph { reason: crate::stage::refused(materials, material, &error) })
     }
 
@@ -770,22 +787,25 @@ impl Wgpu {
         let layered = material == crate::stage::GROUND;
         let painted = material == crate::stage::PAINTED;
         let grass = material == crate::stage::GRASS;
+        let fur = crate::stage::fur(material);
         let ground = layered || painted || material == crate::stage::GROUND_PLAIN;
         let adds = drawn == Drawn::Specks;
+        let through = mode.over && (!fur || drawn == Drawn::Distance);
         let fragment = match (drawn, ground, layered) {
-            (Drawn::Distance, true, _) if mode.motion => "ground_moving_distance_fragment",
-            (Drawn::Distance, false, _) if mode.motion => "moving_distance_fragment",
-            (Drawn::Distance, true, _) => "ground_distance_fragment",
-            (Drawn::Distance, false, _) => "distance_fragment",
+            (Drawn::Distance, ..) => {
+                crate::stage::distance_fragment((ground || mode.bare(), fur), mode.motion)
+            }
             (_, _, true) => "ground_fragment",
             _ if painted => "painted_fragment",
             _ if grass => "grass_fragment",
+            _ if fur => "fur_fragment",
             _ if mode.outline => "outline_fragment",
             (Drawn::Specks, _, _) => "speck_fragment",
             _ => "mesh_fragment",
         };
         let (entry, buffers): (_, &[_]) = match (ground, mode.outline) {
             _ if grass => ("grass_vertex", &MESH_BUFFERS),
+            _ if fur => ("fur_vertex", &MESH_BUFFERS),
             (true, _) => ("ground_vertex", &GROUND_BUFFERS),
             (false, true) => ("outline_vertex", &OUTLINE_BUFFERS),
             (false, false) => ("mesh_vertex", &MESH_BUFFERS),
@@ -801,7 +821,8 @@ impl Wgpu {
             },
             // Both faces are drawn: a room is seen from inside its walls. A part that is
             // see-through writes its colour premultiplied by its alpha and is blended over
-            // what is behind it; any other writes alpha 1, which this blend leaves as it is.
+            // what is behind it; any other writes alpha 1, which this blend leaves as it is and
+            // a pipeline of whole things alone has not (`Mode::blends`).
             // An outline's hull is the faces turned away alone.
             primitive: wgpu::PrimitiveState {
                 cull_mode: match mode.side {
@@ -816,8 +837,9 @@ impl Wgpu {
             depth_stencil: depth.then_some(wgpu::DepthStencilState {
                 format: wgpu::TextureFormat::Depth32Float,
                 // An outline's hull is drawn before its thing writing none, and after it
-                // writing where the line is (`outlines.rs`).
-                depth_write_enabled: Some(!adds && !mode.over && (!mode.outline || mode.after)),
+                // writing where the line is (`outlines.rs`). Fur in a distance pass writes
+                // none: the lit pass may test that depth.
+                depth_write_enabled: Some(!adds && !through && (!mode.outline || mode.after)),
                 // Reversed: nearer is more. An outline's hull decides itself what hides it
                 // (`outline.wgsl`).
                 depth_compare: Some(if mode.outline {
@@ -831,7 +853,8 @@ impl Wgpu {
                 // two pipelines round the same vertex differently (crowd/held lost two pixels).
                 // More only rejects less, since the lit pass still tests depth itself.
                 bias: wgpu::DepthBiasState {
-                    constant: if drawn == Drawn::Depth || mode.motion { -64 } else { 0 }, // `taa`'s too
+                    // The prepass, and a distance pass that fills the lit pass's depth or may.
+                    constant: if drawn == Drawn::Depth || mode.fills || mode.motion { -64 } else { 0 },
                     ..Default::default()
                 },
             }),
@@ -856,11 +879,11 @@ impl Wgpu {
                                     ..wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING
                                 })
                             }
-                            Drawn::Lit | Drawn::Specks => {
+                            Drawn::Lit | Drawn::Specks if adds || mode.blends() => {
                                 Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING)
                             }
                             // The four bytes of a number are never blended.
-                            Drawn::Distance | Drawn::Depth => None,
+                            Drawn::Lit | Drawn::Specks | Drawn::Distance | Drawn::Depth => None,
                         },
                         write_mask: wgpu::ColorWrites::ALL,
                     }),
@@ -913,41 +936,6 @@ impl Wgpu {
                 entry_point: Some("reset_fragment"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &targets[..1 + usize::from(mode.motion)],
-            }),
-            multiview_mask: None,
-            cache: None,
-        })
-    }
-
-    /// The sky's pipeline into `format`: one triangle over the target, bound to the view.
-    pub(crate) fn sky_pipeline(
-        device: &wgpu::Device,
-        layout: &wgpu::PipelineLayout,
-        shader: &wgpu::ShaderModule,
-        format: wgpu::TextureFormat,
-        mode: crate::raster::Mode,
-    ) -> wgpu::RenderPipeline {
-        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("frost sky"),
-            layout: Some(layout),
-            vertex: wgpu::VertexState {
-                module: shader,
-                entry_point: Some("sky_vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState { count: mode.samples, ..Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: shader,
-                entry_point: Some("sky_fragment"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
             }),
             multiview_mask: None,
             cache: None,

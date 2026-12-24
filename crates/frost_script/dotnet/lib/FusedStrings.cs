@@ -24,6 +24,8 @@ namespace Coldwave
     {
         // The first slot of each bucket, counted from one (0: none).
         int[]? buckets;
+        // How far a hash is shifted to its bucket: 32 less the bits of the buckets' number.
+        int shift;
         // Each slot's hash, the next slot of its bucket (-1: the last) and its item.
         // A free slot's `next` is -3 less the next free slot, as .NET writes it.
         int[]? hashes;
@@ -48,34 +50,26 @@ namespace Coldwave
 
         void Initialize(int capacity)
         {
-            int size = Prime(capacity);
-            buckets = new int[size];
+            int size = Sized(capacity);
             hashes = new int[size];
             nexts = new int[size];
             items = new string?[size];
             freeList = -1;
         }
 
-        // The least prime at least `least`, and at least 3: how many slots there are. The
-        // number of slots changes where an item's bucket is, never the order.
-        static int Prime(int least)
+        // How many slots there are for at least `least` items, a power of two of at least 4,
+        // and four times as many buckets made for them, as `FusedDictionary` has it. How many
+        // there are changes where an item's bucket is, never the order.
+        int Sized(int least)
         {
-            int at = least < 3 ? 3 : least | 1;
-            while (true)
-            {
-                bool prime = true;
-                for (int divisor = 3; divisor * divisor <= at; divisor += 2)
-                    if (at % divisor == 0)
-                    {
-                        prime = false;
-                        break;
-                    }
-                if (prime) return at;
-                at += 2;
-            }
+            int bits = 2;
+            while (bits < 28 && 1 << bits < least) bits++;
+            buckets = new int[4 << bits];
+            shift = 30 - bits;
+            return 1 << bits;
         }
 
-        int Bucket(int hash) => (int)((uint)hash % (uint)buckets!.Length);
+        int Bucket(int hash) => (int)((uint)hash * 0x9E3779B1u >> shift);
 
         // A string's hash: of its code units; of none, 0.
         static int Hash(string? item)
@@ -143,7 +137,7 @@ namespace Coldwave
         // Twice as many slots, each item in the slot it had, the buckets made again.
         void Resize()
         {
-            int size = Prime(2 * used);
+            int size = Sized(2 * used);
             int[] moreHashes = new int[size], moreNexts = new int[size];
             string?[] moreItems = new string?[size];
             Array.Copy(hashes!, moreHashes, used);
@@ -152,12 +146,11 @@ namespace Coldwave
             hashes = moreHashes;
             nexts = moreNexts;
             items = moreItems;
-            buckets = new int[size];
             for (int slot = 0; slot < used; slot++)
             {
                 if (moreNexts[slot] < -1) continue;
                 int bucket = Bucket(moreHashes[slot]);
-                moreNexts[slot] = buckets[bucket] - 1;
+                moreNexts[slot] = buckets![bucket] - 1;
                 buckets[bucket] = slot + 1;
             }
         }

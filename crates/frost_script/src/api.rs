@@ -97,6 +97,11 @@ pub(crate) struct Context {
     pub(crate) haptics_off: Rc<Cell<bool>>,
     /// The libraries a script can take in with `library`: each name with its source text.
     pub(crate) libraries: Vec<(String, String)>,
+    /// Each of them compiled, by its name: what every `library` of it runs a copy of. Made
+    /// when first run, and again after its text or the compiler changed.
+    pub(crate) compiled: Vec<(String, mlua::Function)>,
+    /// Where the code of every text is kept for a host after this one (`host/bytecode.rs`).
+    pub(crate) bytecode: Option<(crate::Bytecode, mlua::chunk::Compiler)>,
     /// The data files a script can read with `data`: each name with its values.
     pub(crate) data: Vec<(String, frost_core::Data)>,
     /// The scene a script asked for with `scene.load`, until the host hands it on.
@@ -130,6 +135,9 @@ pub(crate) struct Context {
     /// In a 3D game, how far a sound played at a thing is heard, as the host was told
     /// (`[sound]`): None is `frost_core::HEARING`.
     pub(crate) hearing: Option<(f32, f32)>,
+    /// Whose camera a sound at a thing is heard from: the program's own player. No script is
+    /// told, and nothing a call answers may be worked out from it.
+    pub(crate) ear: PlayerId,
     /// The project's tuning values by name, as the host was last told: what `tuning.x` reads.
     pub(crate) tuning: Vec<(String, f64)>,
     /// The chunks whose lines have written to a world that keeps its writers: a writer
@@ -182,6 +190,8 @@ impl Context {
             sound_id: 0,
             haptics_off: Rc::default(),
             libraries: Vec::new(),
+            compiled: Vec::new(),
+            bytecode: None,
             data: Vec::new(),
             scene: None,
             scene_by: None,
@@ -195,6 +205,7 @@ impl Context {
             measure: None,
             focused: None,
             hearing: None,
+            ear: PlayerId(0),
             seconds: 1.0 / 60.0,
             tuning: Vec::new(),
             sources: Vec::new(),
@@ -413,42 +424,6 @@ fn encode(entity: Entity) -> f64 {
     f64::from(entity.generation()) * SLOTS + f64::from(entity.index())
 }
 
-/// The file of the Luau code that called the engine's function, as the project names it:
-/// the nearest frame that is not one of Luau's own (`pcall`). `None` from Rust.
-fn caller(lua: &Lua) -> Option<String> {
-    (1..=3).find_map(|level| {
-        lua.inspect_stack(level, |frame| {
-            let source = frame.source();
-            let file = source.source.as_deref().filter(|_| source.what != "C")?;
-            Some(file.strip_prefix('=').unwrap_or(file).to_owned())
-        })
-        .flatten()
-    })
-}
-
-/// The path a library name stands for: `./x` and `../x` from the folder of `from` (the
-/// file that takes it in), anything else as written; `.` and `..` parts worked out, so
-/// `rush/./num.luau` and `rush/sim/../num.luau` are `rush/num.luau`. A `..` that climbs
-/// above where it started is kept, as a project file may name `../lib/kit.luau`.
-pub(crate) fn library_path(name: &str, from: Option<&str>) -> String {
-    let relative = name.starts_with("./") || name.starts_with("../");
-    let folder = match (relative, from) {
-        (true, Some(from)) => from.rsplit_once('/').map_or("", |(folder, _)| folder),
-        _ => "",
-    };
-    let mut parts: Vec<&str> = Vec::new();
-    for part in folder.split('/').chain(name.split('/')) {
-        match part {
-            "" | "." => {}
-            ".." if parts.last().is_some_and(|last| *last != "..") => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    parts.join("/")
-}
-
 /// Times an engine call a script makes as a span at the line that called it, a span of
 /// its own for each line, when anybody keeps spans (`frost_profile::keeping`); when nobody
 /// does, as in an exported player, it is none and no line is looked up. Only the calls
@@ -603,88 +578,7 @@ fn type_words(value: &Value) -> &'static str {
 
 /// Installs the script API into `globals`. Call before the sandbox makes them read-only.
 pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>) -> Result<()> {
-    // `library` runs a library the host was given, in an environment of its own, and
-    // returns what it returns. It reads no file: the name is looked up among the
-    // libraries, and every call runs the library again, so two scripts share nothing.
-    // A name that starts with `./` or `../` is from the folder of the file that calls
-    // `library`; any other is as the project file writes it.
-    let ctx = Rc::clone(context);
-    let library = lua.create_function(move |lua, name: LuaString| {
-        let _timed = timed(lua, "library");
-        let name = name.to_str()?;
-        let from = caller(lua);
-        let wanted = library_path(&name, from.as_deref());
-        let (known, source) = {
-            let ctx = ctx.borrow();
-            let found = ctx
-                .libraries
-                .iter()
-                .find(|(known, _)| *known == *name)
-                .or_else(|| ctx.libraries.iter().find(|(known, _)| library_path(known, None) == wanted));
-            found.map(|(known, source)| (known.clone(), source.clone())).ok_or_else(|| {
-                let names: Vec<&str> = ctx.libraries.iter().map(|(known, _)| known.as_str()).collect();
-                let have = if names.is_empty() { "none".to_owned() } else { names.join(", ") };
-                let read = match &from {
-                    Some(from) if wanted != *name => format!(" (from {from}, that is \"{wanted}\")"),
-                    _ => String::new(),
-                };
-                mlua::Error::runtime(format!(
-                    "there is no library named \"{}\"{read}. The project's libraries: {have}. A library is a Luau file the project file lists under `libraries`, named by the path written there, or from the folder of the file that takes it in with `./` or `../`. See `frost reference library`.",
-                    &*name
-                ))
-            })?
-        };
-        let environment = lua.create_table()?;
-        let fallback = lua.create_table()?;
-        fallback.raw_set("__index", lua.globals())?;
-        environment.set_metatable(Some(fallback))?;
-        crate::math::safe(&environment);
-        // Named as the project writes it, so the names it takes in with `./` are from its folder.
-        ctx.borrow_mut().loading(&known, &source);
-        let chunk = lua.load(source).set_name(format!("={known}")).set_environment(environment);
-        let chunk = chunk.into_function()?;
-        #[cfg(feature = "debug")]
-        if let Some(taken) = &mut ctx.borrow_mut().taken {
-            taken.push((known.clone(), chunk.clone()));
-        }
-        chunk.call::<LuaValue>(())
-    })?;
-    // `require` is Luau's own spelling of the same: one function, two names.
-    globals.raw_set("require", library.clone())?;
-    globals.raw_set("library", library)?;
-
-    // `data` hands a script a data file's values as a new plain table: a TOML file the
-    // project lists under `data`, read when the game loaded. Every call makes a new table,
-    // so a script that changes it changes only its own. Names as `library` takes them.
-    let ctx = Rc::clone(context);
-    let data = lua.create_function(move |lua, name: LuaString| {
-        let name = name.to_str()?;
-        let from = caller(lua);
-        let wanted = library_path(&name, from.as_deref());
-        let ctx = ctx.borrow();
-        let found = ctx
-            .data
-            .iter()
-            .find(|(known, _)| *known == *name)
-            .or_else(|| ctx.data.iter().find(|(known, _)| library_path(known, None) == wanted));
-        let Some((_, values)) = found else {
-            let names: Vec<&str> = ctx.data.iter().map(|(known, _)| known.as_str()).collect();
-            let have = if names.is_empty() { "none".to_owned() } else { names.join(", ") };
-            let read = match &from {
-                Some(from) if wanted != *name => format!(" (from {from}, that is \"{wanted}\")"),
-                _ => String::new(),
-            };
-            return Err(mlua::Error::runtime(format!(
-                "there is no data file named \"{}\"{read}. The project's data files: {have}. A data file is a TOML file the project file lists under `data`, named by the path written there, or from the folder of the file that reads it with `./` or `../`. See `frost reference data`.",
-                &*name
-            )));
-        };
-        let table = lua.create_table()?;
-        crate::state::fill(lua, &table, values)?;
-        Ok(table)
-    })?;
-    globals.raw_set("data", data)?;
-
+    crate::library::install(lua, globals, context)?;
     let ctx = Rc::clone(context);
     let get = lua.create_function(move |lua, (entity, component, field): (f64, LuaString, LuaString)| {
         let ctx = ctx.borrow();
@@ -947,6 +841,8 @@ fn install_events(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>) ->
             if let Some(value) = event.value {
                 row.raw_set("value", to_lua(lua, value)?)?;
             }
+            #[cfg(feature = "page")]
+            crate::page::row(lua, &row, event.page.as_deref())?;
             list.raw_push(row)?;
         }
         Ok(list)
@@ -967,21 +863,4 @@ fn install_random(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>) ->
     let math: Table = globals.raw_get("math")?;
     math.raw_set("random", random)?;
     math.raw_set("randomseed", LuaValue::Nil)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::library_path;
-
-    #[test]
-    fn a_library_name_with_dots_is_from_the_folder_of_the_file_that_takes_it_in() {
-        assert_eq!(library_path("./num.luau", Some("rush/sim.luau")), "rush/num.luau");
-        assert_eq!(library_path("../kit.luau", Some("rush/sim/more.luau")), "rush/kit.luau");
-        assert_eq!(library_path("./maths/num.luau", Some("../shared/kit.luau")), "../shared/maths/num.luau");
-        assert_eq!(library_path("./kit.luau", Some("main.luau")), "kit.luau");
-        // Any other name is as the project writes it, `.` and `..` worked out.
-        assert_eq!(library_path("rush/num.luau", Some("x/y.luau")), "rush/num.luau");
-        assert_eq!(library_path("rush/./sim/../num.luau", None), "rush/num.luau");
-        assert_eq!(library_path("../lib/kit.luau", None), "../lib/kit.luau");
-    }
 }

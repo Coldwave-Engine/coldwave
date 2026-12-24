@@ -6,6 +6,18 @@ use crate::error::UiError;
 use crate::scroll;
 use crate::{called, number, text, whole, Ids, Measure, DIRECTIONS};
 
+/// What the nodes with no parent are placed in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Frame {
+    /// The width and height of the frame, in the units of an entity with `Screen`.
+    pub(crate) size: (f32, f32),
+    /// How far in from the frame's left, right, top and bottom its safe part begins, below
+    /// 0 for one that reaches past it.
+    pub(crate) safe: [f32; 4],
+    /// The same for what a node that bleeds is placed in.
+    pub(crate) whole: [f32; 4],
+}
+
 /// A node and the box it has this step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Placed {
@@ -70,6 +82,27 @@ impl Placed {
         Area { x: self.x, y: self.y, w: self.w, h: self.h, shown: self.shown }
     }
 
+    /// Where it is drawn: its middle, or, for a text that was measured, the point of its box
+    /// its `align` says.
+    pub(crate) fn place(&self) -> [f32; 2] {
+        let lean = turned((self.lean * self.w * self.grow.0, 0.0), self.turn);
+        [self.x + lean.0, if self.turn == 0.0 { self.y } else { self.y + lean.1 }]
+    }
+
+    /// What it takes from the nodes it is in, as `Inherit` holds it: nothing at all of a
+    /// hidden one.
+    pub(crate) fn takes(&self) -> [f32; 9] {
+        let [x, y, w, h] = self.clip.map(|clip| scroll::kept(self, clip)).map_or(
+            [0.0, 0.0, -1.0, -1.0],
+            |[left, bottom, right, top]| {
+                [(left + right) / 2.0, (bottom + top) / 2.0, right - left, top - bottom]
+            },
+        );
+        let shown = if self.shown { self.fade } else { 0.0 };
+        let round = if self.clip.is_some() { self.round } else { 0.0 };
+        [shown, self.grow.0, self.grow.1, self.turn, x, y, w, h, round]
+    }
+
     /// A point as the box sees it: from its middle, along its own sides, so a turned
     /// node is pressed where it is drawn.
     pub(crate) fn local(&self, (x, y): (f32, f32)) -> (f32, f32) {
@@ -127,7 +160,7 @@ pub(crate) struct Scratch {
     /// nodes again starts from.
     sized: Vec<Placed>,
     stepped: Vec<Placed>,
-    snapped: Option<((f32, f32), [f32; 4])>,
+    snapped: Option<Frame>,
     /// Which nodes had an `Opacity`, a `Scale` and `Corners` (`looks_of`).
     looks: Vec<u8>,
     taken: Vec<(f32, usize)>,
@@ -142,6 +175,12 @@ pub(crate) struct Scratch {
     partial: Partial,
     /// Where the things nodes are anchored to are seen (`Anchor.to`).
     pub(crate) seen: crate::seen::Seen,
+    /// The nodes' boxes in the frame, when these are not they (`wide.rs`): what a view
+    /// takes its length from. Empty for the frame's own.
+    pub(crate) framed: Vec<Placed>,
+    /// Each slider's and bar's fill then, its row and the slider's, and what the fill keeps
+    /// clear at each end: its width in the world is of the slider in the frame.
+    pub(crate) fills: Vec<(usize, usize, f32)>,
 }
 
 /// [`place_some`]'s lists, by node: placed again, taking a look again, pending, under one
@@ -210,7 +249,7 @@ fn upright(ids: &Ids, world: &World, stack: Entity) -> bool {
 pub(crate) fn place(
     ids: &Ids,
     world: &World,
-    (frame, safe): ((f32, f32), [f32; 4]),
+    frame: Frame,
     placed: &mut Vec<Placed>,
     scratch: &mut Scratch,
     measure: Measure,
@@ -268,7 +307,7 @@ pub(crate) fn place(
     scratch.taken.resize(placed.len(), (0.0, 0));
     scratch.sized.clone_from(placed);
     let order = std::mem::take(&mut scratch.order);
-    let done = put(ids, world, (frame, safe), placed, scratch, &order);
+    let done = put(ids, world, frame, placed, scratch, &order);
     scratch.order = order;
     done?;
     scratch.laid.clear();
@@ -278,7 +317,7 @@ pub(crate) fn place(
     let order = std::mem::take(&mut scratch.order);
     inherit(world, placed, &scratch.laid, &order);
     scratch.order = order;
-    scratch.snapped = Some((frame, safe));
+    scratch.snapped = Some(frame);
     looks_of(world, placed, &mut scratch.looks);
     Ok(())
 }
@@ -288,15 +327,20 @@ pub(crate) fn place(
 fn put(
     ids: &Ids,
     world: &World,
-    (frame, safe): ((f32, f32), [f32; 4]),
+    frame: Frame,
     placed: &mut [Placed],
     scratch: &mut Scratch,
     order: &[(usize, i32, usize)],
 ) -> Result<(), UiError> {
-    let whole_frame = Area { x: frame.0 / 2.0, y: frame.1 / 2.0, w: frame.0, h: frame.1, shown: true };
-    let safe_part = safe_area(frame, safe);
+    let whole_frame = safe_area(frame.size, frame.whole);
+    let safe_part = safe_area(frame.size, frame.safe);
     for &(_, _, at) in order {
-        let node = placed[at];
+        let mut node = placed[at];
+        if let Some(&(_, of, clear)) = scratch.fills.iter().find(|(fill, ..)| *fill == at) {
+            let room = |slider: &Placed| (slider.w - 2.0 * clear).max(0.0);
+            let framed = room(&scratch.framed[of]);
+            node.w *= if framed > 0.0 { room(&placed[of]) / framed } else { 1.0 };
+        }
         let bleeds = truth(world, node.entity, ids.fields.anchor[6]);
         let frame_part = if bleeds { whole_frame } else { safe_part };
         let mut inside = node.parent.map_or(frame_part, |parent| placed[parent].area());
@@ -327,6 +371,13 @@ fn put(
         if let Some((x, y, w, h)) = spot {
             (node.x, node.y, node.moved) = (x, y, true);
             (node.w, node.h) = (w.max(least("min_w")), h.max(least("min_h")));
+        }
+        // A view shows on every screen what it shows in the frame: what more of its nodes a
+        // longer one showed, the world would not let be pressed.
+        if let Some(framed) = scratch.framed.get(at).filter(|_| world.has(node.entity, ids.scroll)) {
+            let axis = text(world, node.entity, ids.scroll, "axis");
+            node.w = if axis == "y" { node.w } else { framed.w };
+            node.h = if axis == "x" { node.h } else { framed.h };
         }
     }
     Ok(())
@@ -403,14 +454,14 @@ pub(crate) struct Dirty {
 pub(crate) fn place_some(
     ids: &Ids,
     world: &World,
-    (frame, safe): ((f32, f32), [f32; 4]),
+    frame: Frame,
     placed: &mut [Placed],
     scratch: &mut Scratch,
     dirty: &Dirty,
     measure: Measure,
 ) -> Result<bool, UiError> {
     let n = placed.len();
-    if scratch.snapped != Some((frame, safe)) || scratch.sized.len() != n || scratch.stepped.len() != n {
+    if scratch.snapped != Some(frame) || scratch.sized.len() != n || scratch.stepped.len() != n {
         return Ok(false);
     }
     let view = |at: usize| world.has(placed[at].entity, ids.scroll);
@@ -518,7 +569,7 @@ pub(crate) fn place_some(
         stepped[at] = scratch.sized[at];
         scratch.taken[at] = (0.0, 0);
     }
-    let done = put(ids, world, (frame, safe), &mut stepped, scratch, placing);
+    let done = put(ids, world, frame, &mut stepped, scratch, placing);
     for &(_, _, at) in placing.iter() {
         scratch.laid[at] = (stepped[at].x, stepped[at].y);
     }
@@ -875,74 +926,4 @@ pub(crate) fn steady(world: &World, placed: &[Placed]) -> Result<(), UiError> {
         }
     }
     Ok(())
-}
-
-/// Writes what the boxes say into what the renderer reads, by name: a node's place into
-/// its `Transform`, its size into its `Rect` and `Sprite`, and what it takes from the
-/// nodes it is in (nothing at all of a hidden one) and how far it is turned into its
-/// `Inherit`, which a node is given when it first needs one. A node's own `Opacity`
-/// and `Scale` are never written.
-///
-/// `only`, the rows of the nodes to write, in rising order: those whose boxes changed or
-/// whose written fields somebody else wrote since the last `apply` (every other node's
-/// fields hold what its box says already, so writing it would change nothing). None: all.
-pub(crate) fn apply(ids: &Ids, world: &mut World, placed: &[Placed], only: Option<&[usize]>) {
-    let [transform, rect, sprite] = ["Transform", "Rect", "Sprite"].map(|name| world.component(name));
-    let inherit = ids.inherit;
-    // Every field written, by handle, found once: a write compares and writes in one look.
-    let handle = |component: Option<ComponentId>, field| component.and_then(|c| world.field(c, field));
-    let places = [handle(transform, "x"), handle(transform, "y")];
-    let sizes = [rect, sprite].map(|c| [handle(c, "w"), handle(c, "h")]);
-    let scrolls = [handle(Some(ids.scroll), "x"), handle(Some(ids.scroll), "y")];
-    let fields = ["alpha", "x", "y", "turn", "clip_x", "clip_y", "clip_w", "clip_h", "clip_r"];
-    let takes_fields = fields.map(|field| handle(Some(inherit), field));
-    let put = |world: &mut World, entity, field: Option<frost_core::Handle>, value: f32| {
-        if let Some(field) = field {
-            world.put_changed(entity, field, &Value::F32(value));
-        }
-    };
-    let all = 0..placed.len() * usize::from(only.is_none());
-    let rows = only.unwrap_or_default().iter().copied().chain(all);
-    frost_profile::work("ui.written", rows.clone().count() as u64);
-    for node in rows.filter_map(|at| placed.get(at)) {
-        let has = |world: &World, component: Option<ComponentId>| {
-            component.filter(|component| world.has(node.entity, *component))
-        };
-        if has(world, transform).is_some() && node.moved {
-            // A text that was measured is placed by the point its `align` says.
-            let lean = turned((node.lean * node.w * node.grow.0, 0.0), node.turn);
-            let y = if node.turn == 0.0 { node.y } else { node.y + lean.1 };
-            put(world, node.entity, places[0], node.x + lean.0);
-            put(world, node.entity, places[1], y);
-        }
-        for (sized, [w, h]) in [rect, sprite].into_iter().zip(sizes) {
-            if has(world, sized).is_some() && node.w > 0.0 && node.h > 0.0 {
-                put(world, node.entity, w, node.w);
-                put(world, node.entity, h, node.h);
-            }
-        }
-        if let Some((x, y)) = node.scroll {
-            put(world, node.entity, scrolls[0], x);
-            put(world, node.entity, scrolls[1], y);
-        }
-        let [x, y, w, h] = node.clip.map(|clip| scroll::kept(node, clip)).map_or(
-            [0.0, 0.0, -1.0, -1.0],
-            |[left, bottom, right, top]| {
-                [(left + right) / 2.0, (bottom + top) / 2.0, right - left, top - bottom]
-            },
-        );
-        let shown = if node.shown { node.fade } else { 0.0 };
-        let round = if node.clip.is_some() { node.round } else { 0.0 };
-        let takes = [shown, node.grow.0, node.grow.1, node.turn, x, y, w, h, round];
-        if !world.has(node.entity, inherit) {
-            if takes == [1.0, 1.0, 1.0, 0.0, 0.0, 0.0, -1.0, -1.0, 0.0] {
-                continue;
-            }
-            // The node is alive and the component declared: `place` found it this step.
-            let _ = world.insert(node.entity, inherit);
-        }
-        for (field, value) in takes_fields.into_iter().zip(takes) {
-            put(world, node.entity, field, value);
-        }
-    }
 }

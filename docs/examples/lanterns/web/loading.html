@@ -1,0 +1,27 @@
+<!-- The page's loader, in place of the engine's: a lantern that fills with light as the
+     game arrives. The page sets `--loaded` (0 to 1) and `data-stage` on the element this
+     stands in; everything here follows from those two. `frost reference export` says more. -->
+<style>
+  #loader { background: radial-gradient(circle at 50% 46%, #1c2333, #0d1117 60%); }
+  #lamp { position: absolute; inset: 0; margin: auto; height: min(46vh, 320px); overflow: visible; transform-origin: 50% 0; animation: sway 5s ease-in-out infinite alternate; }
+  #halo { opacity: var(--loaded, 0); transition: opacity .3s; }
+  #light { transform: scaleY(var(--loaded, 0)); transform-origin: 0 118px; transition: transform .3s ease-out; }
+  #loader[data-stage="starting"] #halo { animation: breathe 1s ease-in-out infinite alternate; }
+  #loader[data-stage="failed"] #lamp { filter: grayscale(1) brightness(.6); animation: none; }
+  @keyframes sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+  @keyframes breathe { to { opacity: .75; } }
+</style>
+<svg id="lamp" viewBox="0 0 100 150" role="img" aria-label="Lanterns is loading">
+  <defs>
+    <radialGradient id="glow"><stop stop-color="#ffd27a" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>
+    <linearGradient id="oil" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#ff9d3c"/><stop offset="1" stop-color="#ffe9a8"/></linearGradient>
+    <clipPath id="glass"><path d="M30 52 Q22 85 32 118 H68 Q78 85 70 52 Z"/></clipPath>
+  </defs>
+  <circle id="halo" cx="50" cy="86" r="95" fill="url(#glow)"/>
+  <g clip-path="url(#glass)"><rect x="20" y="48" width="60" height="74" fill="#161c28"/><rect id="light" x="20" y="50" width="60" height="68" fill="url(#oil)"/></g>
+  <g fill="none" stroke="#8b98ad" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M50 -60 V22 M38 40 Q38 22 50 22 Q62 22 62 40"/>
+    <path d="M30 52 Q22 85 32 118 H68 Q78 85 70 52 Z M50 52 V118" stroke-opacity=".7"/>
+    <path d="M26 52 L34 40 H66 L74 52 Z M28 118 H72 L68 128 H32 Z" fill="#232c3d"/>
+  </g>
+</svg>

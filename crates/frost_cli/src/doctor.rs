@@ -23,7 +23,8 @@
 mod env;
 mod game;
 mod machine;
-#[cfg(test)]
+// The machine these tests make up is one of shell scripts.
+#[cfg(all(test, unix))]
 mod tests;
 
 use std::path::{Path, PathBuf};

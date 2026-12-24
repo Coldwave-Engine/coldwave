@@ -31,6 +31,17 @@ fn every_error_of_this_crate_starts_with_its_own_code_and_has_one_json_rpc_numbe
             "E0614",
             1,
         ),
+        #[cfg(feature = "protocol")]
+        (
+            RemoteError::PageFile {
+                code: "E0616",
+                path: "g.toml".into(),
+                line: Some(3),
+                problem: text("no."),
+            },
+            "E0616",
+            1,
+        ),
         (RemoteError::Listen { port: 80, reason: text("denied") }, "E0406", 1),
         (RemoteError::NoScripts { script: text("a.luau") }, "E0407", 1),
         (RemoteError::NoCsharp { script: text("a.cs"), export: false }, "E0482", 1),

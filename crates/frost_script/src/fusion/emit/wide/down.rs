@@ -30,6 +30,21 @@ pub(in crate::fusion::emit) struct Turn {
     walked: Option<(u32, u32)>,
 }
 
+/// The longest turn, in bytes of the module, that a loop written by hand has four times in
+/// its body, and the longest it has twice. Four of a turn over several columns cost more
+/// than two: the C compiler then steps each column's pointer by an instruction of its own.
+const SHORT: usize = 256;
+const LONG: usize = 1024;
+
+/// The turns of a loop written by hand, being written: the twin, the turns left, how many
+/// rows a turn, and the code before them.
+pub(in crate::fusion::emit) struct Strides {
+    pub(in crate::fusion::emit) twin: u32,
+    left: u32,
+    rows: u32,
+    before: Vec<u8>,
+}
+
 impl Writer<'_> {
     /// Opens a loop from `i` while it is below `last`, `rows` rows a turn, for a body that
     /// writes neither. Counted down (above), the turns are `last - i` rounded up to whole
@@ -93,6 +108,11 @@ impl Writer<'_> {
         self.wide(i64::from(rows));
         self.op(0x7C);
         self.set(twin);
+        self.counted_off(left);
+    }
+
+    /// A turn taken off those left: whether any is left is on the stack.
+    fn counted_off(&mut self, left: u32) {
         self.get(left);
         self.wide(1);
         self.op(0x7D);
@@ -131,14 +151,8 @@ impl Writer<'_> {
     /// `i + k <= rows` as whole numbers, so the test as written would have passed it.
     /// Where that count is not above zero (the test's sum wrapped: never in a loop that
     /// reads a covered row, `strided`) one turn is done and the test asked, as written.
-    /// Gives the twin and the turns left, the inner loop open.
-    pub(in crate::fusion::emit) fn strides_opened(
-        &mut self,
-        i: u32,
-        rows: u32,
-        k: u32,
-        s: u32,
-    ) -> (u32, u32) {
+    /// What is written from here to [`Self::strides_closed`] is one such turn, set aside.
+    pub(in crate::fusion::emit) fn strides_opened(&mut self, i: u32, rows: u32, k: u32, s: u32) -> Strides {
         let (twin, left) = (self.fresh(I64), self.fresh(I64));
         self.get(i);
         self.op(0xAD);
@@ -162,7 +176,52 @@ impl Writer<'_> {
         self.op(0x55);
         self.op(0x1B);
         self.set(left);
-        self.open(0x03, EMPTY);
-        (twin, left)
+        // The turn is written as deep as it will stand: in an `if` and a loop of its own.
+        self.depth += 2;
+        Strides { twin, left, rows: s, before: std::mem::take(&mut self.code) }
+    }
+
+    /// The turn just written, where [`Self::strides_opened`] said: a short one stands four
+    /// times in the inner loop's body, a longer one twice and a long one once, one after the
+    /// other as the loop written would do them, so the count and the jump are paid once for
+    /// them. The turns that make no whole body are done first, in a loop of their own.
+    pub(in crate::fusion::emit) fn strides_closed(&mut self, strides: Strides) {
+        let Strides { twin, left, rows, before } = strides;
+        self.get(twin);
+        self.wide(i64::from(rows));
+        self.op(0x7C);
+        self.set(twin);
+        let turn = std::mem::replace(&mut self.code, before);
+        self.depth -= 2;
+        let halvings = i64::from(turn.len() <= SHORT) + i64::from(turn.len() <= LONG);
+        if halvings > 0 {
+            let odd = self.fresh(I64);
+            self.get(left);
+            self.wide((1 << halvings) - 1);
+            self.op(0x83);
+            self.set(odd);
+            self.turns_of(&turn, 1, odd);
+            self.get(left);
+            self.wide(halvings);
+            self.op(0x88);
+            self.set(left);
+        }
+        self.turns_of(&turn, 1 << halvings, left);
+    }
+
+    /// The loop of `left` turns, `times` copies of `turn` each, and nothing where `left` is 0.
+    fn turns_of(&mut self, turn: &[u8], times: usize, left: u32) {
+        self.get(left);
+        self.wide(0);
+        self.op(0x52);
+        self.open(0x04, EMPTY);
+        let top = self.open(0x03, EMPTY);
+        for _ in 0..times {
+            self.code.extend_from_slice(turn);
+        }
+        self.counted_off(left);
+        self.jump(0x0D, top);
+        self.close();
+        self.close();
     }
 }

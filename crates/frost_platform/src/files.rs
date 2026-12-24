@@ -30,6 +30,8 @@ pub fn test_folder() -> PathBuf {
 /// A path as text with `/` between its parts on every system. Everything the engine
 /// prints or reports a file by goes through this, so a message, a protocol reply and a
 /// test read the same on Windows as elsewhere. Windows opens a path written this way.
+/// `canonicalize` there gives a path in its long form (`\\?\C:\work`), which is written
+/// here as people and other programs write it (`C:/work`).
 pub fn slashed(path: &Path) -> String {
     with_slashes(&path.to_string_lossy(), std::path::MAIN_SEPARATOR)
 }
@@ -37,9 +39,15 @@ pub fn slashed(path: &Path) -> String {
 /// `text` with `/` wherever it has `separator`, the system's own mark between the parts
 /// of a path.
 fn with_slashes(text: &str, separator: char) -> String {
-    match separator {
-        '/' => text.to_owned(),
-        other => text.replace(other, "/"),
+    if separator == '/' {
+        return text.to_owned();
+    }
+    let text = text.replace(separator, "/");
+    match text.strip_prefix("//?/") {
+        // A folder another machine shares: `\\?\UNC\server\share`.
+        Some(shared) if shared.starts_with("UNC/") => format!("/{}", &shared[3..]),
+        Some(drive) if drive.as_bytes().get(1) == Some(&b':') => drive.to_owned(),
+        _ => text,
     }
 }
 
@@ -59,17 +67,25 @@ pub fn beside(place: &Path) -> PathBuf {
 /// Puts `made` (a file or a folder [`beside`] made) at `place` by one rename, so a reader
 /// finds all of it or nothing. For what is kept under a key of its contents: when `place`
 /// could not be renamed onto because another writer of the same key put it there first,
-/// that one is this one's too, `made` is taken away and the answer is `Ok`. On any error
-/// `made` is taken away.
+/// that one is this one's too, `made` is taken away and the answer is `Ok`. When what
+/// refused the rename is gone by the time it is looked for (a cache that lets go of its
+/// oldest, [`take_away`]), the place is free and `made` is put there after all. On any
+/// error `made` is taken away.
 pub fn put_whole(made: &Path, place: &Path) -> std::io::Result<()> {
-    let done = fs::rename(made, place);
-    if done.is_err() || made.exists() {
+    // Looked at before `made` is taken away: it is all there is if `place` is gone. Each
+    // turn needs another program to put one there and take it away again in between.
+    let mut turns = 0;
+    let done = loop {
+        match fs::rename(made, place) {
+            Err(_) if place.exists() => break Ok(()),
+            Err(_) if made.exists() && turns < 64 => turns += 1,
+            done => break done,
+        }
+    };
+    if made.exists() {
         let _ = if made.is_dir() { fs::remove_dir_all(made) } else { fs::remove_file(made) };
     }
-    match done {
-        Err(_) if place.exists() => Ok(()),
-        done => done,
-    }
+    done
 }
 
 /// Takes `place` (a kept folder) away so that a reader finds all of it or nothing: it is
@@ -309,10 +325,14 @@ pub fn others_may_read(file: &Path) -> bool {
     }
 }
 
-/// Fills `bytes` from the system's source of secret randomness (`/dev/urandom`). Where
-/// there is none we read yet, an error says so.
+/// Fills `bytes` from the system's source of secret randomness: `/dev/urandom`, or the
+/// browser's `crypto`. Where there is none we read yet, an error says so.
 pub fn random_bytes(bytes: &mut [u8]) -> std::io::Result<()> {
-    #[cfg(unix)]
+    #[cfg(target_os = "emscripten")]
+    {
+        crate::web::random_bytes(bytes)
+    }
+    #[cfg(all(unix, not(target_os = "emscripten")))]
     {
         std::io::Read::read_exact(&mut fs::File::open("/dev/urandom")?, bytes)
     }
@@ -349,10 +369,53 @@ mod tests {
     }
 
     #[test]
+    fn what_a_cache_lets_go_of_while_another_puts_it_there_is_there_after_all() {
+        // One key, made again and again by three at once while a fourth lets go of it, as
+        // a cache's oldest is. A rename refused because the key was there used to answer
+        // with that refusal when it was gone a moment later, and what was made with it.
+        let folder = crate::test_folder().join(format!("frost_platform_whole_{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let place = folder.join("key");
+        let over = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let gone = scope.spawn(|| {
+                while !over.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = take_away(&place);
+                }
+            });
+            let made = [0, 1, 2].map(|_| {
+                scope.spawn(|| {
+                    (0..400).try_for_each(|_| {
+                        let made = beside(&place);
+                        fs::create_dir_all(&made)?;
+                        for file in 0..8 {
+                            fs::write(made.join(file.to_string()), "made")?;
+                        }
+                        put_whole(&made, &place)
+                    })
+                })
+            });
+            let made = made.map(|made| made.join().unwrap());
+            over.store(true, std::sync::atomic::Ordering::Relaxed);
+            gone.join().unwrap();
+            for made in made {
+                made.unwrap();
+            }
+        });
+        let left = fs::read_dir(&folder).unwrap().filter(|entry| entry.as_ref().unwrap().path() != place);
+        assert_eq!(left.count(), 0, "nothing half made or half gone is left");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn a_path_is_written_with_slashes_on_every_system() {
         // What Windows makes of a joined path, on any machine that runs this test.
         assert_eq!(with_slashes("game\\art\\tiles.png", '\\'), "game/art/tiles.png");
         assert_eq!(with_slashes("C:\\work\\game\\game.toml", '\\'), "C:/work/game/game.toml");
+        // The long form `canonicalize` gives there, of a drive and of a shared folder.
+        assert_eq!(with_slashes(r"\\?\C:\work\game.toml", '\\'), "C:/work/game.toml");
+        assert_eq!(with_slashes(r"\\?\UNC\server\art\a.png", '\\'), "//server/art/a.png");
+        assert_eq!(with_slashes(r"\\server\art\a.png", '\\'), "//server/art/a.png");
         // Where `/` is the separator a backslash is part of a name and is left alone.
         assert_eq!(with_slashes("game/odd\\name.png", '/'), "game/odd\\name.png");
         // And the real thing, whatever this system joins with.

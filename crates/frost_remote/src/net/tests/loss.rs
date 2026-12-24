@@ -12,7 +12,7 @@
 //! must stay within it.
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use frost_core::{NetRequest, PlayerId};
 
@@ -24,6 +24,12 @@ use crate::session::Session;
 const TURNS: u64 = 16;
 /// Steps played.
 const STEPS: u64 = 300;
+/// A step given this soon after the one before it is in time. A peer that gives none for
+/// `pace.rs`'s 34 ms sends early, as it should, so the steps a busy machine is late with say
+/// nothing of what a step takes.
+const IN_TIME: Duration = Duration::from_millis(30);
+/// How long after the two met a clean link is taken for one: `pace.rs`'s `HOLD` and a bit.
+const SETTLED: Duration = Duration::from_millis(3200);
 
 fn duel(address: &str) -> Session {
     let mut session =
@@ -43,10 +49,11 @@ pub(crate) struct Late {
     pub(super) stalls: u64,
     /// The same in turns, of about a millisecond: half the inputs within, 99 of 100 within.
     pub(super) turns: (u64, u64),
-    /// Datagrams a peer sent a step played, over the whole game and over its last 60
-    /// steps.
+    /// Datagrams a peer sent a step played, over the whole game; and a step given in time,
+    /// once a clean link is known for one: how many steps those were, both peers'.
     pub(super) sent_a_step: f64,
-    pub(super) sent_at_last: f64,
+    pub(super) sent_in_time: f64,
+    pub(super) in_time: u64,
     /// Times a peer's game was put back, both peers'.
     pub(super) rollbacks: u64,
 }
@@ -55,8 +62,8 @@ impl std::fmt::Display for Late {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{} in 1,000 inputs in their step, 99 in 100 within {} steps, all within {} (in turns: half within {}, 99 in 100 within {}); {} stalls, {} rollbacks; {:.2} datagrams a step, {:.2} over the last 60",
-            self.at_once, self.p99, self.most, self.turns.0, self.turns.1, self.stalls, self.rollbacks, self.sent_a_step, self.sent_at_last
+            "{} in 1,000 inputs in their step, 99 in 100 within {} steps, all within {} (in turns: half within {}, 99 in 100 within {}); {} stalls, {} rollbacks; {:.2} datagrams a step, {:.2} over {} in time",
+            self.at_once, self.p99, self.most, self.turns.0, self.turns.1, self.stalls, self.rollbacks, self.sent_a_step, self.sent_in_time, self.in_time
         )
     }
 }
@@ -70,8 +77,11 @@ struct Side {
     /// The turn each of the other player's steps was held in.
     held: Vec<u64>,
     owed: u64,
-    /// What its link had sent when 60 steps were left to play.
-    sent_before_last: Option<u64>,
+    met: Instant,
+    /// When it gave its newest step, and what its link had sent then.
+    newest: (Instant, u64),
+    /// The steps given in time so far, and what its link sent for them.
+    in_time: (u64, u64),
 }
 
 impl Side {
@@ -97,8 +107,11 @@ impl Side {
         let net = self.game.net.as_ref().unwrap();
         let Some(rollback) = &net.rollback else { return };
         let other = PlayerId(1 - net.me);
-        if rollback.played() + 60 >= STEPS {
-            self.sent_before_last.get_or_insert(net.link.sent);
+        if net.given.min(STEPS) > self.gave.len() as u64 {
+            let (at, sent) = std::mem::replace(&mut self.newest, (Instant::now(), net.link.sent));
+            if self.met.elapsed() > SETTLED && at.elapsed() < IN_TIME {
+                self.in_time = (self.in_time.0 + 1, self.in_time.1 + net.link.sent - sent);
+            }
         }
         while (self.gave.len() as u64) < net.given.min(STEPS) {
             self.gave.push(turn);
@@ -134,14 +147,16 @@ pub(crate) fn played_met(condition: Condition, meet: &mut dyn FnMut(&mut [&mut S
             gave: Vec::new(),
             held: Vec::new(),
             owed: 0,
-            sent_before_last: None,
+            met: Instant::now(),
+            newest: (Instant::now(), 0),
+            in_time: (0, 0),
         })
         .collect();
     {
         let [one, two] = &mut sides[..] else { unreachable!("two sides") };
         meet(&mut [&mut one.game, &mut two.game]);
     }
-    let begun = std::time::Instant::now();
+    let begun = Instant::now();
     while !sides.iter().all(|side| side.game.net_live()) {
         for side in &mut sides {
             side.game.net_answer(NetHands::Held).unwrap();
@@ -152,6 +167,7 @@ pub(crate) fn played_met(condition: Condition, meet: &mut dyn FnMut(&mut [&mut S
     }
     for (k, side) in sides.iter_mut().enumerate() {
         side.game.net.as_mut().unwrap().condition(Condition { seed: condition.seed + k as u64, ..condition });
+        side.met = Instant::now();
     }
     let sent_before: u64 = sides.iter().map(|side| side.game.net.as_ref().unwrap().link.sent).sum();
     let mut turn = 0_u64;
@@ -189,10 +205,8 @@ pub(crate) fn played_met(condition: Condition, meet: &mut dyn FnMut(&mut [&mut S
     late.iter_mut().for_each(|turns| *turns /= TURNS);
     let sent: u64 = sides.iter().map(|side| side.game.net.as_ref().unwrap().link.sent).sum();
     let steps: u64 = reports.iter().map(|report| report.played).sum();
-    let at_last: u64 = sides
-        .iter()
-        .map(|side| side.game.net.as_ref().unwrap().link.sent - side.sent_before_last.unwrap())
-        .sum();
+    let (in_time, for_them) =
+        sides.iter().fold((0, 0), |all, side| (all.0 + side.in_time.0, all.1 + side.in_time.1));
     Late {
         at_once: late.iter().filter(|steps| **steps == 0).count() as u64 * 1000 / late.len() as u64,
         p99: late[(late.len() - 1) * 99 / 100],
@@ -200,7 +214,8 @@ pub(crate) fn played_met(condition: Condition, meet: &mut dyn FnMut(&mut [&mut S
         turns,
         stalls: reports.iter().map(|report| report.counters.stalls).sum(),
         sent_a_step: (sent - sent_before) as f64 / steps as f64,
-        sent_at_last: at_last as f64 / 120.0,
+        sent_in_time: for_them as f64 / in_time as f64,
+        in_time,
         rollbacks: reports.iter().map(|report| report.counters.rollbacks).sum(),
     }
 }
@@ -260,9 +275,9 @@ fn a_clean_link_carries_one_datagram_a_step_and_a_losing_one_more() {
     let clean = played_over(Condition::default());
     println!("clean: {clean}");
     // One a step, and a checksum every 30 steps.
-    assert!(clean.sent_at_last <= 1.25, "{clean}");
+    assert!(clean.in_time >= 20 && clean.sent_in_time <= 1.25, "{clean}");
     assert_eq!((clean.p99, clean.most, clean.stalls), (0, 0, 0), "{clean}");
     let losing = played_over(Condition { loss: 0.05, seed: 3, ..Condition::default() });
     println!("5% lost: {losing}");
-    assert!(losing.sent_at_last >= 3.0, "{losing}");
+    assert!(losing.in_time >= 20 && losing.sent_in_time >= 3.0, "{losing}");
 }

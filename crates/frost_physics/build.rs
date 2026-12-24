@@ -17,7 +17,7 @@ fn main() {
         .collect();
     // A fixed order, so the library is the same bytes whatever order the folder lists.
     sources.sort();
-    build.files(sources).file("src/shim.c").include("box2d/include").include("box2d/src");
+    build.include("box2d/include").include("box2d/src");
     // The GNU dialect: Box2D's timer asks for the POSIX clock, which strict C17 hides
     // under Emscripten. Contraction is turned off by name below, not by the dialect.
     // Microsoft's compiler has no such dialect and needs none. (Not built there yet.)
@@ -58,7 +58,20 @@ fn main() {
     if threaded {
         build.flag("-pthread");
     }
-    build.compile("frost_physics_box2d");
+    // Box2D's solver of eight contacts at once, which it runs only on an x64 processor with
+    // AVX2: clang and GCC are told so inside the file, Microsoft's compiler only by a flag,
+    // and refuses the file without it. The flag is for that file alone, so that the rest
+    // still runs on a processor without AVX2.
+    if microsoft && var("CARGO_CFG_TARGET_ARCH") == "x86_64" {
+        let eight = |path: &std::path::PathBuf| path.ends_with("contact_solver_w8.c");
+        let mut alone = build.clone();
+        alone.files(sources.iter().filter(|path| eight(path))).flag("/arch:AVX2");
+        for object in alone.compile_intermediates() {
+            build.object(object);
+        }
+        sources.retain(|path| !eight(path));
+    }
+    build.files(sources).file("src/shim.c").compile("frost_physics_box2d");
     if std::env::var_os("CARGO_FEATURE_3D").is_some() {
         jolt(web, threaded);
     }

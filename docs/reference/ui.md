@@ -212,6 +212,12 @@ explicit line with `...`, shortened further if even the dots cannot fit.
   swallow presses. A node stretched across its stack fills it from pad to pad, those
   stretched along it share what the rest leave, and one in a grid fills its cell.
 
+- **Online, at each screen's edges.** With a `[net]` table and `fit = "fill"` every player
+  has one frame, and a screen that shows more draws anchored nodes at its own edges and
+  takes a press there as the node's. Only the picture: a script reads the node where the
+  frame has it. What it places by hand from `screen.project` or `frame.size()` stays in
+  the frame; an `Anchor` does not.
+
 - **Stacks and grids.** A stack puts its nodes one after another by their `order`,
   from the edge its direction leaves. Give each its `order` (1, 2, 3): a scene file's
   entities are kept by name, not as written. A grid fills rows from the top, left to

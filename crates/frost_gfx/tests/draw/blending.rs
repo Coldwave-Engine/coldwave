@@ -303,6 +303,8 @@ fn a_see_through_mesh_loaded_has_its_pipelines_made_before_it_is_drawn() {
         [gfx.mesh(&sheet([255; 4]), &Paint::default()).unwrap(), gfx.mesh(&sheet([255; 4]), &glass).unwrap()];
     let loaded = frame(&mut gfx, &both, &[placed(0, 0.0, 0.0, -3.0)]);
     assert!(loaded > opened, "made once a see-through mesh is loaded, before any is drawn");
-    let shown = frame(&mut gfx, &both, &[placed(0, 0.0, 0.0, -3.0), placed(1, 0.0, 0.0, -2.0)]);
+    // As a scene's thing is drawn: see-through by its model's paint, writing no depth.
+    let pane = MeshDraw { look: [-1.0, -1.0, MeshDraw::BLEND, 1.0], ..placed(1, 0.0, 0.0, -2.0) };
+    let shown = frame(&mut gfx, &both, &[placed(0, 0.0, 0.0, -3.0), pane]);
     assert_eq!(shown, loaded, "the frame that first shows it builds none");
 }

@@ -12,7 +12,8 @@
 // built yet draws nothing into the canvas, which keeps the last picture, and says it was
 // not shown (frost_webgpu_shown): the first picture is the first frame whose pipelines
 // are all built. Nothing of the game is changed by it. A pipeline the browser refuses
-// draws nothing, as one refused always did, and the browser's words are printed.
+// draws nothing, as one refused always did, and the browser's words are printed; one of a
+// game's whose module it refuses is built again of the plain one (`draw_plain`).
 // Included where the pipelines' table is.
 
 #include <stdio.h>
@@ -24,11 +25,11 @@ typedef struct {
     uint8_t half;
     // QUADS: shapes. EFFECT: over; its own pictures when `pictured`. SPRITE: a material's own pictures when `pictured`. MESH: depth, ground, adds, coverage; shadow when
     // `shadow`, with a group of the material's own pictures when `pictured` (with baked
-    // light, its second bit: over the view of a game with it). SKY: that view when `pictured`.
+    // light, its second bit: over the view of a game with it). SKY: a, depth; that view when `pictured`.
     int a, b, c, d;
     uint8_t shadow, pictured;
     uint32_t samples, faces;
-    WGPUShaderModule module;
+    uint32_t module; // `keep`'s number; 0: the quads', kept apart.
 } Recipe;
 
 // Each twin's state: none for a twin the pipeline does not have (the canvas's, for one
@@ -41,6 +42,7 @@ typedef struct {
     WGPURenderPipeline target;
     Recipe recipe;
     uint8_t state[2];
+    uint8_t again[2]; // whether each was asked for once more, of the plain module
 } Pipeline;
 static Pipeline *pipelines;
 static uint32_t pipeline_count;
@@ -57,10 +59,13 @@ static int frame_missing, frame_shown;
 // game, which is playing.
 #define WARMING 4
 
+static WGPUShaderModule module_of(uint32_t number); // browser_module.h
+static size_t modules_made(void);
+static int is_plain(uint32_t number);
 static void quad_pipeline(WGPUTextureFormat into, int shapes);
 static void effect_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int over, int pictured);
 static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int depth, int ground, int adds, uint32_t samples, uint32_t faces, int coverage, int pictured);
-static void sky_pipeline(WGPUShaderModule module, WGPUTextureFormat into, uint32_t samples);
+static void sky_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int depth, uint32_t samples);
 static void sprite_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int pictured);
 #ifdef FROST_BAKED
 // Whether the sky's pipeline being built is a game with baked light's (browser_baked.h).
@@ -73,6 +78,16 @@ static struct {
     int twin;
 } asking;
 
+// Has a refused pipeline built once more, its module now the plain one. Returns whether it is.
+static int ask_again(uint32_t slot, int twin) {
+    Pipeline *p = &pipelines[slot];
+    if (p->state[twin] != REFUSED || p->again[twin]) return 0;
+    p->again[twin] = 1;
+    p->state[twin] = ASKED;
+    if (warm_cursor > 2 * slot) warm_cursor = 2 * slot;
+    return 1;
+}
+
 static void built(WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipeline, WGPUStringView message, void *slot_p, void *twin_p) {
     uint32_t slot = (uint32_t)(uintptr_t)slot_p;
     int twin = (int)(uintptr_t)twin_p;
@@ -84,7 +99,16 @@ static void built(WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipel
         pipelines[slot].state[twin] = BUILT;
     } else {
         pipelines[slot].state[twin] = REFUSED;
+        if (is_plain(pipelines[slot].recipe.module) && ask_again(slot, twin)) return;
         fprintf(stderr, "the browser refused a pipeline: %.*s\n", (int)(message.length == WGPU_STRLEN ? 0 : message.length), message.data ? message.data : "");
+    }
+}
+
+// The browser refused the module `number` and the plain one is in its place: what was refused
+// with it before it said so is asked for again.
+static void build_again(uint32_t number) {
+    for (uint32_t slot = 0; slot < pipeline_count; slot++) {
+        for (int twin = 0; twin < 2 && pipelines[slot].recipe.module == number; twin++) ask_again(slot, twin);
     }
 }
 
@@ -112,13 +136,13 @@ static void begin(uint32_t slot, int twin) {
     asking.twin = twin;
     switch (r->kind) {
     case QUADS: quad_pipeline(into, r->a); break;
-    case EFFECT: effect_pipeline(r->module, into, r->a, r->pictured); break;
-    case SPRITE: sprite_pipeline(r->module, into, r->pictured); break;
-    case MESH: mesh_pipeline(r->module, into, r->a, r->b, r->c, r->samples, r->faces, r->d, r->pictured); break;
+    case EFFECT: effect_pipeline(module_of(r->module), into, r->a, r->pictured); break;
+    case SPRITE: sprite_pipeline(module_of(r->module), into, r->pictured); break;
+    case MESH: mesh_pipeline(module_of(r->module), into, r->a, r->b, r->c, r->samples, r->faces, r->d, r->pictured); break;
 #ifdef FROST_BAKED
-    case SKY: sky_baked = r->pictured; sky_pipeline(r->module, into, r->samples); break;
+    case SKY: sky_baked = r->pictured; sky_pipeline(module_of(r->module), into, r->a, r->samples); break;
 #else
-    case SKY: sky_pipeline(r->module, into, r->samples); break;
+    case SKY: sky_pipeline(module_of(r->module), into, r->a, r->samples); break;
 #endif
     }
 }
@@ -138,17 +162,18 @@ static uint32_t ask(Recipe recipe) {
     Pipeline *grown = realloc(pipelines, (pipeline_count + 1) * sizeof(Pipeline));
     if (!grown) return UINT32_MAX;
     pipelines = grown;
-    if (recipe.module) wgpuShaderModuleAddRef(recipe.module);
     Pipeline *p = &pipelines[pipeline_count];
-    *p = (Pipeline){NULL, NULL, recipe, {recipe.half || recipe.shadow ? NONE : ASKED, ASKED}};
+    *p = (Pipeline){NULL, NULL, recipe, {recipe.half || recipe.shadow ? NONE : ASKED, ASKED}, {0, 0}};
     return pipeline_count++;
 }
 
 // Begins the pipelines no frame asked for yet, keeping WARMING requests open, once a
 // picture was shown. A graph made ready later asks for more, and the cursor goes on to them.
+// One new module a frame: the browser reads it where it also takes in the frame's writes.
 static void warm(void) {
     if (!shown_once) return;
-    while (in_flight < WARMING && warm_cursor < 2 * pipeline_count) {
+    size_t before = modules_made();
+    while (in_flight < WARMING && warm_cursor < 2 * pipeline_count && modules_made() == before) {
         uint32_t slot = warm_cursor / 2;
         int twin = warm_cursor % 2;
         warm_cursor++;

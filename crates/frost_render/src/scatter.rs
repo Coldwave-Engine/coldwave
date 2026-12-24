@@ -16,9 +16,14 @@
 //! its shadow too. Each place's draw has a number of its own among its thing's
 //! ([`frost_gfx::MANY`]), so the device keeps what a still place wrote however others come
 //! and go.
+//!
+//! A kind whose model has far pictures (`far.rs`) draws its far places as squares with them,
+//! a block of cells a draw: `scatter/far.rs`.
 
-use frost_core::{ComponentId, Mat4, Schema, Value, World};
-use frost_gfx::{MeshDraw, View3};
+mod far;
+
+use frost_core::{ComponentId, Eyes, Mat4, Schema, Value, World};
+use frost_gfx::{impostor, MeshDraw, View3};
 
 /// The `Scatter` part: the `.scatter.toml` file whose places the thing draws.
 pub(crate) fn schema() -> Schema {
@@ -29,52 +34,51 @@ pub(crate) fn schema() -> Schema {
 /// models, with its places' matrices in the thing's frame, cell by cell.
 #[derive(Debug, Default)]
 pub(crate) struct Strewn {
-    kinds: Vec<Kind>,
+    /// Metres a cell.
+    side: f32,
+    pub(crate) kinds: Vec<Kind>,
 }
 
 #[derive(Debug)]
-struct Kind {
-    model: String,
+pub(crate) struct Kind {
+    pub(crate) model: String,
     far: [f32; 2],
     cast: bool,
     tint: frost_gfx::Color,
     sway: f32,
     /// The material it is drawn with, by name (empty: none), and its own four numbers.
-    material: String,
+    pub(crate) material: String,
     own: [f32; 4],
     /// The largest size of any of its places, along any of its axes.
     most: f32,
     /// Each cell's middle, its reach (from the middle to its farthest place) and its places.
     cells: Vec<([f32; 3], f32, std::ops::Range<usize>)>,
-    rows: Vec<[[f32; 4]; 3]>,
+    pub(crate) rows: Vec<[[f32; 4]; 3]>,
+    /// The part of the picture's height it says its places are drawn from its model's far
+    /// pictures under; 0: never; None: the project's.
+    pub(crate) impostor: Option<f32>,
+    /// Its far places, drawn as squares (`far.rs`); None: every place its model.
+    pub(crate) flat: Option<far::Far>,
 }
 
 impl Strewn {
-    /// `scatter`'s kinds, each model named from the folder of the scatter's file, `folder`.
+    /// `scatter`'s kinds, each model named from the folder `folder`.
     pub(crate) fn of(scatter: &frost_assets::Scatter, folder: &str) -> Self {
-        let kinds = scatter
-            .kinds
-            .iter()
-            .map(|kind| {
-                let model =
-                    if folder.is_empty() { kind.model.clone() } else { format!("{folder}/{}", kind.model) };
-                let rows: Vec<[[f32; 4]; 3]> = kind.placed.iter().map(rows_of).collect();
-                let tint = frost_gfx::Color::rgb(kind.tint);
-                Kind {
-                    model,
-                    far: kind.far,
-                    cast: kind.cast,
-                    tint,
-                    sway: kind.sway,
-                    material: kind.material.clone(),
-                    own: kind.p,
-                    most: kind.placed.iter().flat_map(|place| place.scale).fold(0.0, f32::max),
-                    cells: cells(scatter.cell, &kind.placed),
-                    rows,
-                }
-            })
-            .collect();
-        Self { kinds }
+        let kinds = scatter.kinds.iter().map(|kind| Kind {
+            model: if folder.is_empty() { kind.model.clone() } else { format!("{folder}/{}", kind.model) },
+            far: kind.far,
+            cast: kind.cast,
+            tint: frost_gfx::Color::rgb(kind.tint),
+            sway: kind.sway,
+            material: kind.material.clone(),
+            own: kind.p,
+            most: kind.placed.iter().flat_map(|place| place.scale).fold(0.0, f32::max),
+            cells: cells(scatter.cell, &kind.placed),
+            rows: kind.placed.iter().map(rows_of).collect(),
+            impostor: kind.impostor,
+            flat: None,
+        });
+        Self { side: scatter.cell, kinds: kinds.collect() }
     }
 
     /// Its kinds' models.
@@ -87,11 +91,6 @@ impl Strewn {
         let named = self.kinds.iter().filter(|kind| !kind.material.is_empty());
         named.map(|kind| (kind.model.as_str(), kind.material.as_str()))
     }
-
-    /// Whether a kind of it fades out over a band.
-    pub(crate) fn fades(&self) -> bool {
-        self.kinds.iter().any(|kind| kind.far[1] > 0.0)
-    }
 }
 
 impl crate::Renderer {
@@ -103,6 +102,34 @@ impl crate::Renderer {
         let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
         solid.strewn.retain(|(known, _)| known != name);
         solid.strewn.push((name.to_owned(), Strewn::of(scatter, folder)));
+        self.strew_far();
+    }
+
+    /// Every scatter kept, by its file.
+    pub(crate) fn strewn(&self) -> impl Iterator<Item = &(String, Strewn)> {
+        self.solid.iter().flat_map(|solid| &solid.strewn)
+    }
+
+    /// Makes the meshes of the far places of every kind whose model has far pictures.
+    pub(crate) fn strew_far(&mut self) {
+        let mut made = Vec::new();
+        for (file, strewn) in self.strewn() {
+            for (at, kind) in strewn.kinds.iter().enumerate() {
+                let size = self.far_size(&kind.model, &kind.material, kind.impostor);
+                let Some(shape) = self.far_shape(&kind.model).filter(|_| size > 0.0) else { continue };
+                let stands = (kind.rows.as_slice(), strewn.side, kind.cast);
+                made.push((file.clone(), at, far::Far::of((shape, size), stands, format!("{file}#far{at}"))));
+            }
+        }
+        let strewn = self.solid.iter_mut().flat_map(|solid| &mut solid.strewn);
+        strewn.flat_map(|(_, strewn)| &mut strewn.kinds).for_each(|kind| kind.flat = None);
+        for (file, at, (flat, parts)) in made {
+            self.set_model(&flat.model, parts);
+            let mut strewn = self.solid.iter_mut().flat_map(|solid| &mut solid.strewn);
+            if let Some((_, strewn)) = strewn.find(|(known, _)| *known == file) {
+                strewn.kinds[at].flat = Some(flat);
+            }
+        }
     }
 
     /// Whether the scatter cooked from the file `name` is kept.
@@ -122,11 +149,11 @@ impl crate::Renderer {
         names
     }
 
-    /// Whether the pictures fade things through a screen door: by levels of detail or a far
-    /// cut ([`Self::has_lods`]), or a scatter's kind over its band.
+    /// Whether the pictures draw what fades (`frost_gfx::Warm::doors`): by levels of detail or a
+    /// far cut ([`Self::has_lods`]), or a scatter, whose kinds fade over their bands and whose
+    /// see-through models write depth.
     pub fn has_doors(&self) -> bool {
-        self.has_lods()
-            || self.solid.as_ref().is_some_and(|solid| solid.strewn.iter().any(|(_, s)| s.fades()))
+        self.has_lods() || self.solid.as_ref().is_some_and(|solid| !solid.strewn.is_empty())
     }
 }
 
@@ -266,14 +293,22 @@ impl Mapped {
 struct Sight {
     seen: [[f32; 4]; 6],
     cast: Vec<[[f32; 4]; 6]>,
+    /// How many of `cast` are the sun's: the first ones.
+    sun: usize,
     lamps: bool,
 }
 
 impl Sight {
     fn of(view: &View3) -> Self {
         let mut cast: Vec<_> = view.sun_maps().map(|shadow| planes(&shadow.clip)).collect();
+        let sun = cast.len();
         cast.extend(view.spot_shadow.map(|spot| planes(&spot.shadow.clip)));
-        Self { seen: planes(&view.clip), cast, lamps: view.faces.iter().any(Option::is_some) }
+        Self { seen: planes(&view.clip), cast, sun, lamps: view.faces.iter().any(Option::is_some) }
+    }
+
+    /// Whether a ball is in one of the sun's maps' views.
+    fn casts(&self, middle: [f32; 3], reach: f32) -> bool {
+        self.cast[..self.sun].iter().any(|planes| held(planes, middle, reach))
     }
 
     /// Whether a ball is in the picture, or, casting, in a shadow's view.
@@ -303,7 +338,7 @@ pub(crate) type Out<'a> = (&'a mut Vec<(u32, u32, MeshDraw)>, &'a mut Vec<u32>, 
 /// scatters are the renderer's by file (`strewn`), the models on the device as `mesh_of`
 /// finds them.
 pub(crate) fn scatter_draws(
-    world: &World,
+    eyes: &Eyes,
     (scatter, strewn): (ComponentId, &[(String, Strewn)]),
     mesh_of: &dyn Fn(&str) -> Option<(u32, u32)>,
     place_of: &dyn Fn(frost_core::Entity) -> Option<frost_core::Place>,
@@ -311,6 +346,7 @@ pub(crate) fn scatter_draws(
     (draws, numbers, mapped): Out<'_>,
 ) {
     mapped.passes.clear();
+    let world = eyes.world();
     let Some(files) = world.column_str(scatter, "file") else { return };
     // Of each of the sun's maps, what part of its height a metre is (`[lods] shadows`).
     // Kept in place: a frame's draws ask for no memory.
@@ -323,7 +359,7 @@ pub(crate) fn scatter_draws(
         }
     }
     let spans = &spans[..maps];
-    let wind = crate::sky::wind(world);
+    let wind = crate::sky::wind(eyes);
     let (eye, sight) = (view.eye, Sight::of(view));
     let before = draws.len();
     let mut cells = 0;
@@ -349,19 +385,11 @@ pub(crate) fn scatter_draws(
         // How far its frame stretches: its cells' reaches and the bands are in its own metres.
         let stretch = (0..3).map(|c| m[c * 4..c * 4 + 3].iter().map(|n| n * n).sum::<f32>().sqrt());
         let stretch = stretch.fold(0.0, f32::max);
-        // The draws of the kinds before: each place has a number for each part of each level.
-        let mut counted = 0;
-        for kind in &strewn.kinds {
-            let Some(whole) = mesh_of(&kind.model) else { continue };
-            // Its material's number: one more than its place among the game's (0: none).
-            let material = materials.iter().position(|known| *known == kind.material);
-            // How far it moves a point, where it says: its cells reach that much farther. One
-            // that does not say has them measured as its models stand, not drawn everywhere.
-            let moved = material.and_then(|at| moves.get(at)).filter(|moved| moved.is_finite());
-            let moved = moved.copied().unwrap_or(0.0);
-            let material = material.map_or(0, |at| at as u32 + 1);
-            // Its model among the renderer's, for its levels and its reach; one not there
-            // (none is, in a test of this alone) is its one level, held wherever it is.
+        // A kind's model on the device, the same among the renderer's for its levels and its
+        // reach (one not there, as none is in a test of this alone, is its one level, held
+        // wherever it is), how many levels it has and how many parts its widest level.
+        let shape = |kind: &Kind| {
+            let whole = mesh_of(&kind.model)?;
             let model = models.iter().find(|model| model.range(0) == whole);
             let levels =
                 model.map_or(
@@ -369,9 +397,73 @@ pub(crate) fn scatter_draws(
                     |model| if model.range(1) == whole && model.range(2) == whole { 1 } else { 3 },
                 );
             let wide = (0..levels).map(|level| model.map_or(whole, |model| model.range(level)).1).max();
-            let wide = wide.unwrap_or(whole.1) as usize;
+            Some((whole, model, levels, wide.unwrap_or(whole.1) as usize))
+        };
+        // The draws of the kinds before: each place has a number for each part of each
+        // level; the far draws' numbers follow every place's.
+        let (mut counted, mut far_counted) = (0, 0);
+        let places =
+            |kind: &Kind| shape(kind).map_or(0, |(_, _, levels, wide)| kind.rows.len() * levels * wide);
+        let after: usize = strewn.kinds.iter().map(places).sum();
+        for kind in &strewn.kinds {
+            let Some((whole, model, levels, wide)) = shape(kind) else { continue };
+            // Its material's number: one more than its place among the game's (0: none).
+            let material = materials.iter().position(|known| *known == kind.material);
+            // How far it moves a point, where it says: its cells reach that much farther. One
+            // that does not say has them measured as its models stand, not drawn everywhere.
+            let moved = material.and_then(|at| moves.get(at)).filter(|moved| moved.is_finite());
+            let moved = moved.copied().unwrap_or(0.0);
+            let material = material.map_or(0, |at| at as u32 + 1);
             let grown = model.map_or(f32::INFINITY, |model| model.reach() * kind.most);
             let [start, end] = kind.far.map(|n| n * stretch);
+            // Its far places, a block a draw, each place choosing itself on the device.
+            let flat = model.and(kind.flat.as_ref());
+            let flat =
+                flat.and_then(|flat| Some((flat, mesh_of(&flat.model)?.0, far::ahead(flat.size, view))));
+            if let Some((flat, first, ahead)) = flat {
+                let cards = usize::from(kind.cast) + 1;
+                let asked = impostor::Asked { ahead, band: crate::far::band(rule.1), far: [start, end] };
+                let (uv, emission) = asked.said();
+                for (at, (middle, reach)) in flat.blocks.iter().enumerate() {
+                    let (middle, reach) = (at_of(*middle), reach * stretch);
+                    if end > 0.0 && distance(middle, eye) - reach > end {
+                        continue;
+                    }
+                    let (seen, casting) = (held(&sight.seen, middle, reach), sight.casts(middle, reach));
+                    for card in (0..cards).filter(|card| if *card == 0 { seen } else { casting }) {
+                        let mesh = first + (at * cards + card) as u32;
+                        let draw = MeshDraw {
+                            mesh,
+                            rows: world_of(&[
+                                [1.0, 0.0, 0.0, 0.0],
+                                [0.0, 1.0, 0.0, 0.0],
+                                [0.0, 0.0, 1.0, 0.0],
+                            ]),
+                            color: kind.tint,
+                            material,
+                            own: kind.own,
+                            look: MeshDraw::MODEL_S,
+                            emission,
+                            tile: None,
+                            skin: 0,
+                            dither: 0.0,
+                            outline: MeshDraw::NO_OUTLINE,
+                            uv,
+                            solid: false,
+                            impostors: true,
+                        };
+                        draws.push((mesh, entity.index(), draw));
+                        // The squares are in the picture alone, the cards in the sun's maps.
+                        let number = self::number(after + far_counted + at * cards + card, card == 1);
+                        numbers.push(number);
+                        if card == 1 {
+                            let sun = SUN.iter().fold(0, |all, map| all | map);
+                            mapped.passes.push(((entity.index(), number), sun));
+                        }
+                    }
+                }
+                far_counted += flat.blocks.len() * cards;
+            }
             for (middle, reach, places) in &kind.cells {
                 let middle = at_of(*middle);
                 if end > 0.0 && distance(middle, eye) - reach * stretch > end {
@@ -379,6 +471,15 @@ pub(crate) fn scatter_draws(
                 }
                 let ball = (middle, (reach + grown) * stretch + moved);
                 if !sight.holds(ball.0, ball.1, kind.cast) {
+                    continue;
+                }
+                // Every place of it its square: none of its models is drawn.
+                let past = |(_, _, ahead): (&far::Far, u32, f32), model: &crate::lods::Model| {
+                    let long = model.long() * kind.most * stretch;
+                    let ahead = ahead / (1.0 - crate::far::band(rule.1));
+                    far::all_past((middle, reach * stretch), long, ahead, view)
+                };
+                if flat.zip(model).is_some_and(|(flat, model)| past(flat, model)) {
                     continue;
                 }
                 cells += 1;
@@ -402,22 +503,34 @@ pub(crate) fn scatter_draws(
                         0.0
                     };
                     // Its level by its size in the picture, as it stands (not as it leans);
-                    // fading out, the one level through the fade's door.
-                    let chosen = match model.filter(|_| levels > 1) {
-                        Some(model) => crate::lods::levels_of(model, placed, rule, view),
+                    // fading out, the one level through the fade's door, or shrinking into
+                    // the ground where its far places are squares, which do too.
+                    let size = flat.map_or(0.0, |(flat, ..)| flat.size);
+                    let mut chosen = match model.filter(|_| levels > 1 || size > 0.0) {
+                        Some(model) => crate::lods::levels_of(model, placed, (rule, size), view),
                         None => [Some((0, 0.0)), None],
                     };
-                    let chosen =
-                        if fade > 0.0 { [chosen[0].map(|(level, _)| (level, fade)), None] } else { chosen };
-                    let rows = swayed(placed, kind.sway, (&wind, clock));
-                    // The level each of the sun's maps draws it at: by its height as a part
+                    // Its square is its block's draw.
+                    chosen.iter_mut().for_each(|level| {
+                        *level = level.filter(|(level, _)| *level != crate::lods::FAR);
+                    });
+                    if chosen[0].is_none() {
+                        continue;
+                    }
+                    let mut stands = placed;
+                    match flat {
+                        Some(_) if fade > 0.0 => stands = far::shrunk(placed, fade),
+                        _ if fade > 0.0 => chosen = [chosen[0].map(|(level, _)| (level, fade)), None],
+                        _ => {}
+                    }
+                    let rows = swayed(stands, kind.sway, (&wind, clock));
+                    // The level each of the sun's maps draws it at: by its size as a part
                     // of the map's, which is the same wherever the eye is, so none changes.
                     let by_map =
                         model.filter(|_| levels > 1 && kind.cast && !spans.is_empty()).map(|model| {
-                            let up = distance([placed[0][1], placed[1][1], placed[2][1]], [0.0; 3]);
-                            let tall = up * model.tall();
+                            let long = model.longest(&placed);
                             let level =
-                                |span: &f32| rule.0.iter().filter(|size| tall * span < **size).count();
+                                |span: &f32| rule.0.iter().filter(|size| long * span < **size).count();
                             std::array::from_fn::<_, { frost_gfx::CASCADES }, _>(|k| {
                                 inside[k].then(|| level(&spans[k]))
                             })
@@ -445,6 +558,7 @@ pub(crate) fn scatter_draws(
                                 outline: MeshDraw::NO_OUTLINE,
                                 uv: [0.0; 2],
                                 solid: true,
+                                impostors: false,
                             };
                             draws.push((mesh, entity.index(), draw));
                             let number = counted + (at * levels + level) * wide + part as usize;
@@ -544,6 +658,7 @@ mod tests {
             sway: 0.0,
             material: "blown".to_owned(),
             p: [0.0; 4],
+            impostor: None,
             dropped: [0; 4],
             placed,
         };
@@ -597,7 +712,7 @@ mod tests {
         let (mut draws, mut numbers, mut mapped) =
             (Vec::new(), Vec::new(), Mapped { on, passes: Vec::new() });
         scatter_draws(
-            world,
+            &world.eyes(frost_core::PlayerId(0)),
             (*scatter, strewn),
             &|_| Some((0, 1)),
             &|entity| world.own_place(entity),
@@ -712,5 +827,73 @@ mod tests {
         // A model with no levels is drawn as it was: one number a part a place.
         let plain = drawn(&strewn(&[[0.0, 0.0, -60.0]], true, [0.0; 2]), &view, &[]);
         assert_eq!(plain.iter().map(|draw| (draw.0, draw.3)).collect::<Vec<_>>(), [(0, number(0, true))]);
+    }
+
+    /// A kind with far places: a place smaller in the picture than its size is not drawn
+    /// by its cell (its block's draw draws its square, in the picture alone, and its card,
+    /// in the sun's maps alone), one larger is its model as before, and one in the band of
+    /// that size its model through the door beside its block. A block is one draw however
+    /// many places it holds, and its numbers follow every place's.
+    #[test]
+    fn a_far_place_is_its_block_s_draw_and_no_draw_of_its_own() {
+        // Two metres tall through a 50 degree lens: 0.05 of the picture at 42.9 metres.
+        let view = looking([0.0, 1.0, 0.0]);
+        let at = |places: &[[f32; 3]], cast: bool, far: [f32; 2], view: &View3| {
+            let mut found = strewn(places, cast, far);
+            let kind = &mut found.2[0].1.kinds[0];
+            let (low, high) = ([-0.5, 0.0, -0.5], [0.5, 2.0, 0.5]);
+            let shape = crate::far::Shape {
+                kind: impostor::Kind { low, high, reach: 1.2, frames: 8, alpha: 255 },
+                card: [0.5; 5],
+                look: crate::Look::default(),
+            };
+            kind.flat = Some(far::Far::of((&shape, 0.05), (&kind.rows, 16.0, cast), "#far".to_owned()).0);
+            let (mut draws, mut numbers, mut mapped) =
+                (Vec::new(), Vec::new(), Mapped { on: false, passes: Vec::new() });
+            scatter_draws(
+                &found.0.eyes(frost_core::PlayerId(0)),
+                (found.1, &found.2),
+                // The kind's own model is meshes 0 to 3, its far places' 10 on.
+                &|model| Some(if model.contains("#far") { (10, 2) } else { (0, 1) }),
+                &|entity| found.0.own_place(entity),
+                (view, 0.0, &tree(), ([0.25, 0.08], 0.1), (&[], &[])),
+                (&mut draws, &mut numbers, &mut mapped),
+            );
+            let told: Vec<(u32, bool, f32, u32)> = draws
+                .iter()
+                .zip(numbers)
+                .map(|((_, _, draw), number)| (draw.mesh, draw.impostors, draw.dither, number))
+                .collect();
+            (told, mapped.passes, draws)
+        };
+        // Far off, three places of one block: the block's squares, and nothing of the cell.
+        let far = [[0.0, 0.0, -90.0], [3.0, 0.0, -95.0], [-4.0, 0.0, -99.0]];
+        let (draws, passes, _) = at(&far, false, [0.0; 2], &view);
+        // Three places, each three levels of at most two parts: the block's number is next.
+        assert_eq!(draws, [(10, true, 0.0, number(3 * 3 * 2, false))]);
+        assert!(passes.is_empty() && !casts(draws[0].3), "the squares cast nothing");
+        // Near: the block's draw (the device draws none of it) and the model as it was.
+        let (draws, ..) = at(&[[0.0, 0.0, -4.0]], false, [0.0; 2], &view);
+        assert_eq!(
+            draws.iter().map(|draw| (draw.0, draw.1, draw.2)).collect::<Vec<_>>(),
+            [(10, true, 0.0), (0, false, 0.0)]
+        );
+        // In the band of the size: the model through the door, its share of the pixels.
+        let (draws, ..) = at(&[[0.0, 0.0, -42.9]], false, [0.0; 2], &view);
+        assert_eq!((draws.len(), draws[1].0, draws[1].1), (2, 3, false));
+        let grain = impostor::GRAIN;
+        assert!(draws[1].2 > grain && draws[1].2 < grain + 1.0, "strewn: {draws:?}");
+        // Near its kind's end a model is whole and shrunk, never through a door.
+        let (told, _, draws) = at(&[[0.0, 0.0, -15.0]], false, [10.0, 20.0], &view);
+        assert!(told[1..].iter().all(|draw| draw.2 == 0.0) && told.len() == 3, "{told:?}");
+        assert!((draws[1].2.rows[1][1] - 0.5).abs() < 0.01, "half way through the band");
+        // A kind that casts: its cards too, once a map of the sun's holds the block, in the
+        // sun's maps and no other pass.
+        assert_eq!(at(&far, true, [0.0; 2], &view).0.len(), 1, "no shadow is cast: no card is drawn");
+        let shadow = Some(frost_gfx::Shadow { clip: view.clip, lift: 0.0, bias: 0.0 });
+        let (draws, passes, _) = at(&far, true, [0.0; 2], &View3 { shadow, ..view.clone() });
+        let cards = number(3 * 3 * 2 + 1, true);
+        assert_eq!(draws, [(10, true, 0.0, number(3 * 3 * 2, false)), (11, true, 0.0, cards)]);
+        assert_eq!(passes, [((0, cards), SUN.iter().fold(0, |all, map| all | map))]);
     }
 }

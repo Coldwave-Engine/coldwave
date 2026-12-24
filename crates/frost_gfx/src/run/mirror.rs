@@ -26,7 +26,7 @@ impl Glass {
     }
 
     fn new<D: Device + ?Sized>(device: &mut D, joints: u32, graph: &Compiled) -> Self {
-        let view = device.buffer(VIEW_BYTES, BufferUse::Uniform);
+        let view = device.buffer(VIEW_BYTES + super::views::room(&graph.raster), BufferUse::Uniform);
         // A game with baked light binds its views in the baked layout, its mirror's too.
         #[cfg(feature = "baked")]
         let read = super::Read { bakes: graph.raster.baked, ..super::Read::default() };
@@ -67,6 +67,11 @@ impl Meshes {
         view.mirror = y;
         glass.clip = seen.clip;
         device.write(glass.view, &seen.uniform());
+        // Its own cells of the lamps, in a game whose modules read them.
+        #[cfg(feature = "3d")]
+        if crate::grid::tail_of(&seen, self.room, &mut self.tail) {
+            device.write_at(glass.view, VIEW_BYTES, &self.tail);
+        }
     }
 
     /// Adds to `commands` those that draw the meshes into the mirror (`with` its

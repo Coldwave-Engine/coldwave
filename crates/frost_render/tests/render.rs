@@ -2,6 +2,7 @@
 //! machine with no adapter the test says so and passes without drawing.
 
 use frost_core::{Value, World};
+use frost_gfx::graph::{PassSpec, Work};
 use frost_gfx::{Camera, Color, Gfx, GfxError};
 use frost_render::Renderer;
 
@@ -282,7 +283,15 @@ fn a_material_is_given_its_numbers_by_one_thing_and_named_only_when_declared() {
 fn a_pass_is_given_its_numbers_by_one_thing_and_only_when_the_graph_has_it() {
     let mut world = World::new();
     let mut renderer = Renderer::new(&mut world).unwrap();
-    renderer.set_passes(vec!["world".to_owned(), "bloom".to_owned()]);
+    let pass = |name: &str, work| PassSpec {
+        name: name.to_owned(),
+        work,
+        into: String::new(),
+        read: Vec::new(),
+        depth: None,
+    };
+    let add = Work::Effect { name: "add".to_owned(), threshold: 0.0, strength: 1.0 };
+    renderer.set_passes(&[pass("world", Work::Meshes), pass("bloom", add)]);
     let pass = world.component("Pass").unwrap();
     let thing = |world: &mut World, name: &str, of: &str| {
         let e = world.spawn();
@@ -291,7 +300,7 @@ fn a_pass_is_given_its_numbers_by_one_thing_and_only_when_the_graph_has_it() {
         world.set(e, pass, "of", Value::Str(of.to_owned())).unwrap();
         e
     };
-    thing(&mut world, "glow", "bloom");
+    let glow = thing(&mut world, "glow", "bloom");
     assert_eq!(renderer.check_passes(&world), Ok(()));
     let stray = thing(&mut world, "lens", "panini");
     assert_eq!(
@@ -299,11 +308,18 @@ fn a_pass_is_given_its_numbers_by_one_thing_and_only_when_the_graph_has_it() {
         "`lens.Pass` gives the numbers of pass `panini`, and the frame graph's passes are world, bloom"
     );
     assert!(world.despawn(stray));
-    thing(&mut world, "more", "bloom");
+    let more = thing(&mut world, "more", "bloom");
     assert_eq!(
         renderer.check_passes(&world).unwrap_err(),
         "`more.Pass` gives the numbers of pass `bloom`, which `glow.Pass` already gives: one thing gives a pass its numbers"
     );
+    assert!(world.despawn(more));
+    // A pass that draws may rest; an effect may not.
+    let still = thing(&mut world, "still", "world");
+    world.set(still, pass, "on", Value::Bool(false)).unwrap();
+    assert_eq!(renderer.check_passes(&world), Ok(()));
+    world.set(glow, pass, "on", Value::Bool(false)).unwrap();
+    assert!(renderer.check_passes(&world).unwrap_err().starts_with("`glow.Pass` puts pass `bloom` to rest"));
 }
 
 #[test]

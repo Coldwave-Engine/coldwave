@@ -187,15 +187,30 @@ impl Gfx {
         Ok(Image::plain_only(pouring.class.width, pouring.class.height, plain))
     }
 
+    /// The picture a web page's own browser has read from the file `name`: none here, where
+    /// the engine reads every picture itself.
+    pub fn read_by_page(&self, _name: &str, _size: (u32, u32), _levels: u32, _colour: bool) -> Option<Image> {
+        None
+    }
+
+    /// The picture `image`, one a [`Pouring`] became, as it is from its level `level` down: the
+    /// same texture on the device, seen from there, so a picture that arrived whole can
+    /// sharpen a level at a time. A level it has not is its last.
+    pub fn from_level(&self, image: &Image, level: u32) -> Image {
+        let wgpu = &self.wgpu;
+        let whole = &image.plain(&wgpu.device, &wgpu.queue, &wgpu.image_layout).view;
+        let plain = shelves::seen(&wgpu.device, &wgpu.image_layout, whole.texture(), level, Filter::Linear);
+        // Each image counts the texture down when it goes.
+        super::Held::Texture.add(super::texture_bytes(whole.texture()));
+        Image::plain_only((image.width() >> level).max(1), (image.height() >> level).max(1), plain)
+    }
+
     /// Paints `mesh`, already on the device, with `paint` in place of what it was painted
     /// with: `data` is what it was made from. Its corners and triangles stay where they
     /// are; only what binds its pictures is made anew, so a picture that arrived is drawn
-    /// with from the next frame on. False, with nothing changed, for a mesh bent by joints,
-    /// whose paint binds them too: that one is put on the device again ([`Gfx::mesh`]).
-    pub fn repaint(&mut self, mesh: &mut Mesh, data: &MeshData, paint: &Paint<'_>) -> bool {
-        if !data.joints.is_empty() {
-            return false;
-        }
+    /// with from the next frame on. False, with nothing changed, where the browser makes no
+    /// paint: that mesh is put on the device again ([`Gfx::mesh`]).
+    pub fn repaint(&mut self, mesh: &mut Mesh, _data: &MeshData, paint: &Paint<'_>) -> bool {
         let _span = frost_profile::span("stream.swap");
         // What a picture cuts out or lets through shows in a shadow kept from before.
         if mesh.raster.1 || mesh.blends {
@@ -206,7 +221,7 @@ impl Gfx {
         #[cfg(feature = "mirror")]
         let paint = &mirrored;
         mesh.own = self.wgpu.own_group(paint);
-        mesh.paint = self.paint_group(paint, None).0;
+        mesh.paint = self.paint_group(paint, mesh.skin.as_ref()).0;
         true
     }
 }

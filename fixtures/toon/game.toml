@@ -10,7 +10,7 @@
 space = "3d"
 scene = "scene.toml"
 shots = [{ name = "toon", step = 1 }]
-replay = { steps = 2, checksum = "db88dc7cd552ae1c", engine = "0.0.1 r482" }
+replay = { steps = 2, checksum = "db88dc7cd552ae1c", engine = "0.5.3 r746" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = []

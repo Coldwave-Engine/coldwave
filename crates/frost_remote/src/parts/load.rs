@@ -19,7 +19,11 @@ fn numberless(world: &World, graph: &frost_gfx::graph::Graph, file: &Path) -> Ve
     let Some(pass) = world.component("Pass") else { return Vec::new() };
     let Some(ofs) = world.column_str(pass, "of") else { return Vec::new() };
     let mut found = Vec::new();
-    for (entity, of) in world.entities(pass).zip(ofs) {
+    // A pass that draws may be given its rest alone (`on`), which it reads.
+    let column = |field: &str| world.column_f32(pass, field);
+    let Some((thresholds, strengths)) = column("threshold").zip(column("strength")) else { return found };
+    let given = thresholds.iter().zip(strengths.iter()).map(|(a, b)| (a, b) != (0.6, 1.0));
+    for ((entity, of), given) in world.entities(pass).zip(ofs).zip(given) {
         let Some(spec) = graph.passes.iter().find(|spec| spec.name == *of) else { continue };
         let reads = |name: &str| {
             matches!(name, "bright" | "add" | "panini" | "ao" | "ao_blur")
@@ -29,6 +33,7 @@ fn numberless(world: &World, graph: &frost_gfx::graph::Graph, file: &Path) -> Ve
             frost_gfx::graph::Work::Effect { name, .. } if reads(name) => continue,
             frost_gfx::graph::Work::Outline { .. } => continue,
             frost_gfx::graph::Work::Effect { name, .. } => format!("runs `{name}`"),
+            work if work.rests() && !given => continue,
             _ => "draws".to_owned(),
         };
         let who = world.name_of(entity).map_or_else(|| "an entity".to_owned(), |name| format!("`{name}`"));
@@ -197,7 +202,11 @@ impl Game {
         // for or the one its recording was made in.
         let written_size = project.as_ref().map_or(Project::default().size, |(project, _)| project.size);
         let sized = |mut project: Project| {
-            project.size = size.or(project.recorded_frame).unwrap_or(project.size);
+            let filled = carried
+                .screen
+                .filter(|_| project.fill && !project.netted)
+                .map(|screen| crate::shipped::filled(written_size, project.under == Some(true), screen));
+            project.size = filled.or(size).or(project.recorded_frame).unwrap_or(project.size);
             project.safe = carried.safe.or(project.recorded_safe).unwrap_or_default();
             project
         };
@@ -286,6 +295,12 @@ impl Game {
             painter.can_draw = named
                 .iter()
                 .fold(painter.can_draw, |can, scene| can.or(super::graph::drawn_with(scene, true)));
+            // The cells of a streamed world are in it together.
+            #[cfg(feature = "3d")]
+            if settings.stream.is_some() {
+                let lamps: usize = named.iter().map(|scene| super::said::lamps(scene).count()).sum();
+                painter.can_draw.many |= lamps > frost_gfx::LIGHTS;
+            }
         }
         // What is asked of these texts below, asked now: they are a copy of every scene, as
         // large as the scenes, let go before the scene is loaded beside them.
@@ -301,6 +316,8 @@ impl Game {
         let mut physics = Physics::new(&mut world, &settings, physical).map_err(declare)?;
         // What an entity is under: in every game (a part no entity has costs nothing).
         world.declare(frost_core::parent_schema()).map_err(declare)?;
+        // Which player is shown it: in every game likewise.
+        world.declare(frost_core::for_schema()).map_err(declare)?;
         // The words a thing is known by: in every game too (`world.query {tag}`).
         world.declare(tags_schema()).map_err(declare)?;
         // The names the project gives its drawing layers, on the fields that hold one.
@@ -308,6 +325,14 @@ impl Game {
         let mut map = InputMap::new();
         for name in &settings.actions {
             map.declare(name);
+        }
+        // Said here, by `frost check` and an export too, and not once a room is asked for.
+        #[cfg(feature = "relayed")]
+        if project.as_ref().is_some_and(|(project, _)| project.net_relay.is_some()) {
+            let width = u16::try_from(map.len() + 1).unwrap_or(u16::MAX);
+            if let Some(problem) = crate::net::relay::too_many_actions(width) {
+                return Err(crate::net::refused("E0588", problem));
+            }
         }
         let mut interface = Interface::new(&settings, &map, path)?;
         let mut files = vec![path.to_owned()];
@@ -477,7 +502,16 @@ impl Game {
         #[cfg(feature = "protocol")]
         let masked = (given("Mask"), given("Order"));
         let mut scripts = Scripts::new(settings.size, project.hearing);
+        // Compiled once where the files cannot change: a page loads its game again in play.
+        #[cfg(feature = "luau")]
+        if source.unchanging() {
+            let kept = carried.before.and_then(|game| game.scripts.host().bytecode());
+            scripts.host_mut().keep_bytecode(kept.unwrap_or_default());
+        }
         scripts.set_safe(settings.safe);
+        scripts.set_ear(carried.shown);
+        #[cfg(feature = "render")]
+        painter.renderer.show(carried.shown);
         scripts.set_tiers(project.tiers());
         scripts.set_display(project.display);
         painter.set_scale(project.display.scale);
@@ -496,7 +530,15 @@ impl Game {
             true => frost_core::NetPhase::Alone,
             false => frost_core::NetPhase::Off,
         };
-        scripts.set_net(&frost_core::NetState { phase, players: settings.players, ..Default::default() });
+        let window = if settings.netted { settings.net.window as u8 } else { 0 };
+        scripts.set_net(&frost_core::NetState {
+            phase,
+            players: settings.players,
+            window,
+            #[cfg(feature = "net")]
+            invited: crate::net::invited().filter(|_| settings.netted),
+            ..Default::default()
+        });
         #[cfg(all(feature = "protocol", feature = "script"))]
         scripts.keep_prints();
         #[cfg(feature = "debug")]
@@ -575,11 +617,9 @@ impl Game {
             crate::progress::tell("scripts", project.libraries.len() + at + 1, script_total, script);
         }
         files.extend(libraries);
-        // A game that can outline, or fade a speck before a surface, sees how far ahead each is.
+        // Every scene and script is read: the graph is made for what they say it can draw.
         #[cfg(feature = "render")]
-        if painter.can_draw.ahead() {
-            painter.drawing.outline();
-        }
+        painter.as_it_can_draw();
         if whole {
             pass(found, scripts.settle(&mut world))?;
         }
@@ -651,6 +691,13 @@ impl Game {
         #[cfg(not(all(feature = "render", feature = "protocol")))]
         let mut ahead = ();
         for (at, name) in images.iter().enumerate() {
+            #[cfg(feature = "render")]
+            if carried.before.is_some_and(|before| painter.picture_again(name, &before.painter)) {
+                files.push(folder.join(name));
+                #[cfg(feature = "normals2d")]
+                files.extend(painter.normal_of(name, &folder, source));
+                continue;
+            }
             let (file, loaded) = painter.picture_from(name, &folder, source, &mut ahead);
             pass(found, later.picture((&mut painter, source), (name, &file), loaded))?;
             files.push(file);
@@ -677,11 +724,21 @@ impl Game {
                 models.push(file.clone());
             }
         }
-        painter.load_models(model_world, checked, (source, &folder, &models), &mut files, keep)?;
+        let read = (source, folder.as_path(), &models[..]);
+        painter.load_models(
+            model_world,
+            checked,
+            read,
+            carried.before.map(|game| &game.painter),
+            &mut files,
+            keep,
+        )?;
         // A model's clip goes round as the project's `[poses]` says, and lasts as long (E0486),
         // before the joints the world reads are posed from it.
         #[cfg(feature = "render")]
         pass(found, painter.arriving.fits(path))?;
+        #[cfg(all(feature = "render", feature = "fur"))]
+        painter.renderer.grow_ahead(source.later().coats.clone());
         #[cfg(feature = "render")]
         pass(found, painter.check_poses(&project.poses, path))?;
         // A model plays the clips it borrows from another's (E0604), bound once, now.
@@ -696,8 +753,9 @@ impl Game {
         #[cfg(all(feature = "render", feature = "3d"))]
         for rigged in &painter.rigged {
             if let Some(rig) = &rigged.rig {
-                let skeleton: std::sync::Arc<dyn frost_core::Skeleton> =
-                    std::sync::Arc::new(crate::bones::Skeleton(rig.clone(), painter.blends.clone()));
+                let skeleton: std::sync::Arc<dyn frost_core::Skeleton> = std::sync::Arc::new(
+                    crate::bones::Skeleton(rig.clone(), painter.blends.clone(), Default::default()),
+                );
                 world.set_skeleton(&rigged.name, skeleton.clone());
                 if let Some((_, trial)) = &mut streamed {
                     trial.set_skeleton(&rigged.name, skeleton);
@@ -708,18 +766,15 @@ impl Game {
         for (name, ground) in painter.grounds.0.borrow().iter() {
             physics.set_ground(name, ground);
         }
-        // The models a `Collider` of shape "mesh" or "hull" may be: those the scene's such
-        // colliders draw, and those the project lists, which a script may spawn one of.
         #[cfg(feature = "render")]
-        for name in held_models(&world, &project.models) {
-            let given = painter
-                .model_shape(&name)
-                .is_some_and(|(points, triangles)| physics.set_model(&name, &points, &triangles));
-            if given && !painter.held.contains(&name) {
-                painter.held.push(name);
-            }
+        painter.give_models(&mut physics, (&world, &project.models), carried.before);
+        // Alone, a person plays player 0 and whomever a key, a finger or the pointer is bound to.
+        let mut input = InputFrame::new(project.players, &map);
+        let bound = project.keys.iter().map(|key| key.player);
+        let bound = bound.chain(project.fingers.iter().map(|finger| finger.player));
+        for player in bound.chain(project.pointer.as_ref().map(|pointer| pointer.player)) {
+            input.set_person(frost_core::PlayerId(player), true);
         }
-        let input = InputFrame::new(project.players, &map);
         let recording_file = project.recording_file.as_ref().map(|name| folder.join(name));
         // A check reads the recording now, to say what is wrong with it; a game that is
         // loaded to be played may never need it.
@@ -746,6 +801,7 @@ impl Game {
             world,
             completed_checksum: None,
             painter,
+            passing: false,
             bones: Default::default(),
             animation,
             physics,
@@ -792,8 +848,12 @@ impl Game {
             netted: project.netted,
             net_start: project.net_start,
             net_address: project.net_address,
+            net_relay: project.net_relay,
+            made_from: project.made_from,
             net_begin_with: project.net_begin_with,
             net_asked: Vec::new(),
+            #[cfg(feature = "page")]
+            page_said: Vec::new(),
             title: project.title,
             played: input.clone(),
             before: input.clone(),
@@ -801,7 +861,7 @@ impl Game {
             recording: Vec::new(),
             recording_file,
             recorded_from: None,
-            history: Vec::new(),
+            history: crate::runs::Runs::default(),
             activity: crate::activity::Activity::new(project.activity),
             keys: project.keys,
             pointer: project.pointer,
@@ -878,8 +938,8 @@ impl Game {
             pass(found, stream.validate(&game.world).map_err(|e| crate::stream::error(path, e)))?;
         }
         pass(found, crate::bones::checked(&game.world, path))?;
-        // A bare scene has no script to fill it, and is held to its pictures and text
-        // styles all the same: as it is loaded, not at its first step.
+        pass(found, crate::looked::checked(&game.world, &game.map, &game.sounds.names, path))?;
+        // A bare scene has no script to fill it: its pictures and text styles are held to now.
         if found.is_none() {
             game.painter.check_images(&game.world, &game.images)?;
         }
@@ -890,8 +950,12 @@ impl Game {
             // What follows a thing is put behind it, against those bodies: the first
             // picture is from there (as `Game::load_scene` does for a later scene).
             let frame = [f64::from(game.size.0), f64::from(game.size.1)];
+            frost_core::hands(&mut game.world, 0.0);
             frost_core::follow(&mut game.world, 0.0, game.physics.queries().as_deref(), frame);
         }
+        // More lamps than the strongest that no text of its own says: one scene's many includes.
+        #[cfg(all(feature = "render", feature = "3d"))]
+        game.painter.count_lamps(&game.world);
         // The light bounced round the scene as it starts, baked now or taken from the cache;
         // a check does not bake.
         #[cfg(all(feature = "render", feature = "baked"))]
@@ -907,6 +971,8 @@ impl Game {
             game.strays.splice(at..at, unnamed);
         }
         game.complete_checksum();
+        #[cfg(all(feature = "protocol", feature = "render"))]
+        crate::cooking::hold_to_its_limit();
         Ok(game)
     }
 }
@@ -928,33 +994,4 @@ pub(super) fn keep_read<T>(
         Ok(value) => Ok(Some(value)),
         Err(error) => keep(Err(error)).map(|()| None),
     }
-}
-
-/// The models a 3D game's physics is given for its colliders of shape "mesh" or "hull":
-/// the `Mesh.file` of each thing whose `Collider` is one, then the project's `models`,
-/// each once, in that order.
-#[cfg(feature = "render")]
-fn held_models(world: &World, listed: &[String]) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    // A program without 3D has no models ([`frost_gfx::Three`]).
-    if frost_gfx::Three::new().is_none() {
-        return names;
-    }
-    let (Some(collider), Some(mesh)) = (world.component("Collider"), world.component("Mesh")) else {
-        return names;
-    };
-    for entity in world.entities(collider).collect::<Vec<_>>() {
-        let shaped = matches!(world.get(entity, collider, "shape"), Ok(frost_core::Value::Str(shape)) if shape == "mesh" || shape == "hull");
-        if let (true, Ok(frost_core::Value::Str(file))) = (shaped, world.get(entity, mesh, "file")) {
-            if !names.contains(&file) {
-                names.push(file);
-            }
-        }
-    }
-    for name in listed {
-        if !names.contains(name) {
-            names.push(name.clone());
-        }
-    }
-    names
 }

@@ -62,7 +62,6 @@ mod types;
 mod unit_tests;
 mod update;
 mod web_dev;
-mod web_socket;
 mod worked;
 
 use std::process::ExitCode;

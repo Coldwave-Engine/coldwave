@@ -58,6 +58,7 @@
 mod access;
 #[cfg(feature = "luau")]
 mod api;
+mod at_once;
 #[cfg(feature = "luau")]
 mod bones;
 #[cfg(feature = "luau")]
@@ -100,6 +101,8 @@ mod input;
 mod kept;
 #[cfg(any(feature = "csharp", feature = "fusion"))]
 mod lent;
+#[cfg(feature = "luau")]
+mod library;
 #[cfg(feature = "fusion")]
 #[doc(hidden)]
 pub use fusion_again::first_heap;
@@ -117,6 +120,8 @@ mod names;
 mod nav;
 #[cfg(feature = "luau")]
 mod net;
+#[cfg(feature = "page")]
+mod page;
 #[cfg(feature = "luau")]
 mod physics;
 #[cfg(feature = "luau")]
@@ -191,10 +196,10 @@ pub use dotnet::page::{door as csharp_door, Door as CsharpDoor};
 pub use error::LibraryError;
 pub use error::ScriptError;
 pub use fault::{fault, first_column, Fault, Nil, Wrote};
+#[cfg(feature = "luau")]
+pub use host::{Bytecode, Pilot, ScriptHost};
 #[cfg(feature = "debug")]
 pub use host::{DebugFrame, DebugVariable, StepKind, Stop, StopReason};
-#[cfg(feature = "luau")]
-pub use host::{Pilot, ScriptHost};
 pub use kept::{kept_writes, KeptWrite};
 pub use prints::{hold_prints, quietly, Printed};
 pub use rules::Written;

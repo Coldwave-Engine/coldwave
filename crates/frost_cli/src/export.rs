@@ -74,6 +74,7 @@ mod files;
 mod game_activity;
 mod icon;
 mod iphone;
+mod jpeg;
 mod key;
 mod licences;
 pub(crate) mod mobile;
@@ -81,6 +82,7 @@ mod packed;
 mod pages;
 mod play;
 mod sizes;
+mod still;
 mod store;
 mod symbols;
 mod unused;
@@ -95,7 +97,7 @@ use csharp::{ship, shippable};
 use features::features;
 pub(crate) use files::game_files;
 pub(crate) use files::Packing;
-use files::{copy_game, copy_web};
+use files::{copy_game, copy_web, first_lines, Fetched};
 pub(crate) use files::{project_named, shipped_files};
 pub(crate) use iphone::{
     app as play_app, iphones, report as iphones_report, rows as iphone_rows, Tools as IphoneTools,
@@ -103,6 +105,7 @@ pub(crate) use iphone::{
 pub(crate) use mobile::{java_in, java_version, newest, on_path as program_on_path, scenes_adopted};
 pub(crate) use mobile::{sdk_folder, sdk_folder_in, ANDROID_API, ANDROID_TARGET_API};
 pub(crate) use play::apk as play_apk;
+use sizes::gzipped;
 pub(crate) use sizes::{grouped, gzip, measure, report};
 pub(crate) use store::store;
 
@@ -119,10 +122,6 @@ fn profile(features: &str) -> &'static str {
         false => "ship-abort",
     }
 }
-/// Where a game in C# has .NET's runtime and its scripts, which the page's loader does not
-/// count: .NET fetches them itself.
-const DOTNET: &str = "dotnet/";
-
 /// One of the two player builds.
 struct Build {
     /// The folder it is exported to.
@@ -199,7 +198,7 @@ impl Download {
 pub(crate) fn export(args: &[String]) -> Result<(), RunError> {
     let wrong = |problem: String| RunError::Usage(problem, USAGE);
     let (mut game, mut out, mut recorded, mut engine) = (None, None, false, Engine::default());
-    let (mut device, mut play, mut compressed) = (false, false, false);
+    let (mut device, mut play) = (false, false);
     let mut playing = play::Playing::default();
     let mut rest = args.iter();
     let target = match rest.next().map(String::as_str) {
@@ -248,7 +247,7 @@ pub(crate) fn export(args: &[String]) -> Result<(), RunError> {
             "--" if target == "ios" => {
                 playing.args = rest.by_ref().cloned().collect();
             }
-            "--compressed" if target == "web" => compressed = true,
+            "--compressed" if target == "web" => engine.compressed = true,
             "--timings" => engine.timings = true,
             "--files" => {
                 let said = rest.next().map(String::as_str).unwrap_or_default();
@@ -319,7 +318,7 @@ pub(crate) fn export(args: &[String]) -> Result<(), RunError> {
         true => format!("\n{}", report(&downloads).trim_end()),
     };
     println!("exported {} to {}{said}", slashed(&game), slashed(&out));
-    let packed = if compressed { packed::write(&out, &downloads)? } else { String::new() };
+    let packed = if engine.compressed { packed::write(&out, &downloads)? } else { String::new() };
     if sizes::verbose() {
         print!("{packed}{}", crate::costs::exported(&session, &game, target)?);
     }
@@ -338,21 +337,6 @@ fn written(path: &Path) -> impl FnOnce(std::io::Error) -> RunError {
 fn save_id(session: &Session, game: &Path) -> Option<(String, bool)> {
     let made = || (frost_remote::id_from(&folder_name(game)), true);
     session.uses_saves().then(|| session.id().map_or_else(made, |id| (id.to_owned(), false)))
-}
-
-/// What an export says of a game that saves and gives no `id` (`W0452`).
-fn no_id(id: &str) -> String {
-    format!(
-        "W0452: the game saves and its project file gives no `id`, so the exported game keeps its saves under \"{id}\", from the folder's name. Two games with one id share saves on a player's machine. Add an `id` only this game has at the top of the project file, like id = \"com.example.{id}\", before the game ships: changing it later leaves the saves players have behind."
-    )
-}
-
-/// The id the exported project file is to carry because the author's does not, after
-/// warning of it.
-fn made_id(id: &Option<(String, bool)>) -> Option<&str> {
-    let (id, _) = id.as_ref().filter(|(_, made)| *made)?;
-    eprintln!("frost export: warning: {}", no_id(id));
-    Some(id)
 }
 
 /// Whether `frost dev --web`'s page runs the game's C# in .NET's runtime, published beside
@@ -396,6 +380,8 @@ pub(crate) struct Engine {
     pub(crate) files: Option<Packing>,
     /// `--timings`: the build shows its frame times over the game, as `[export] timings` says.
     pub(crate) timings: bool,
+    /// `--compressed`: each file is packed beside itself, so no pack is gzipped inside.
+    pub(crate) compressed: bool,
 }
 
 /// The engine's own name for a web player's files.
@@ -711,8 +697,8 @@ fn desktop_with(
     let id = save_id(session, game);
     let files = Packing::of(engine.files, session);
     // In place of each script Fusion compiled, what the player reads of it.
-    let over =
-        files::over(session, game, &names, fused.as_ref().map(csharp::Fused::described).unwrap_or_default())?;
+    let described = fused.as_ref().map(csharp::Fused::described).unwrap_or_default();
+    let over = files::over_whole(session, game, &names, described)?;
     let files = (files, over.as_slice());
     let profile = ("desktop", session.pictures_chosen());
     let shipped;
@@ -725,7 +711,7 @@ fn desktop_with(
         let from = built.join(format!("frost_player{}", std::env::consts::EXE_SUFFIX));
         fs::copy(from, out.join(&name)).map_err(written(&out.join(&name)))?;
         program = Some(name);
-        shipped = copy_game(&names, &out.join("game"), recorded, made_id(&id), profile, files)?;
+        shipped = copy_game(&names, &out.join("game"), recorded, &first_lines(session, &id), profile, files)?;
         credited = crate::credits::write(session, &game_name(session, game), out)?;
         let mut libraries = players.libraries(session, "desktop", "wgpu", None)?;
         if let (Some(libraries), Some(fused)) = (&mut libraries, &fused) {
@@ -734,7 +720,7 @@ fn desktop_with(
         let dotnet = sharp(session) && (fused.is_none() || csharp::mixed());
         licensed = licences::write(out, &[("", libraries)], dotnet)?;
     } else {
-        shipped = copy_game(&names, &out.join("game"), recorded, made_id(&id), profile, files)?;
+        shipped = copy_game(&names, &out.join("game"), recorded, &first_lines(session, &id), profile, files)?;
     }
     let ahead = match &fused {
         Some(fused) => {
@@ -772,6 +758,7 @@ pub(crate) fn web(
     engine: Engine,
 ) -> Result<Vec<Download>, RunError> {
     shippable(session, true)?;
+    let own = session.loading_page()?;
     // `frost dev --web` runs every class on .NET, Fusion's too, so that a save reaches the
     // tab with no export: the parity tests hold the two to one result (`web_dev.rs` says so).
     let develop = dev && csharp_beside(session);
@@ -783,6 +770,7 @@ pub(crate) fn web(
     for warning in session.warnings().iter().filter(|warning| warning.starts_with("W0314 ")) {
         eprintln!("frost export: warning: {warning}");
     }
+    let script = session.page_script()?;
     // What `frost dev --web` serves is the game's files as they are, which it sends again
     // as each is saved: never a pack. A pack names the project file `game.toml`, as a
     // player looks for it.
@@ -797,6 +785,9 @@ pub(crate) fn web(
     };
     // A picture the web cooks smaller is said, never found later in a shot.
     for (_, warning) in frost_remote::grounds_over_the_cap(session.folder(), session.files()) {
+        eprintln!("frost export: warning: {warning}");
+    }
+    for warning in session.not_in_webgl2() {
         eprintln!("frost export: warning: {warning}");
     }
     for (_, warning) in frost_remote::over_the_web_cap(session.folder(), session.files()) {
@@ -820,7 +811,13 @@ pub(crate) fn web(
         // Written without what no browser reads (`unused.rs`).
         let module = built.join("frost_player.wasm");
         let module = fs::read(&module).map_err(written(&module))?;
-        fs::write(&program, unused::left_out(module)).map_err(written(&program))?;
+        let module = unused::left_out(module);
+        fs::write(&program, &module).map_err(written(&program))?;
+        // The page takes this one from a host that does not compress the other.
+        let twin = to.join(format!("{name}.wasm.gz"));
+        if !dev {
+            fs::write(&twin, gzipped(&module)).map_err(written(&twin))?;
+        }
         match engine.named {
             None => fs::copy(built.join("frost_player.js"), &script).map(|_| ()),
             // The script names the file it was built beside; the page fetches the
@@ -834,15 +831,14 @@ pub(crate) fn web(
     let over = files::over(session, game, &names, csharp::described_web(fusion.as_ref(), &fused))?;
     // A page starts on what the first scene needs and fetches the rest while it plays;
     // what `frost dev --web` serves is fetched whole, as it is.
-    let (shipped, later) = match dev {
+    let (to, lines) = (out.join("game"), first_lines(session, &id));
+    let Fetched { first: mut listed, later, cut } = match dev {
         true => {
             let profile = ("web", session.pictures_chosen());
-            (
-                copy_game(&names, &out.join("game"), recorded, made_id(&id), profile, (files, &over))?,
-                Vec::new(),
-            )
+            let first = copy_game(&names, &to, recorded, &lines, profile, (files, &over))?;
+            Fetched { first, ..Fetched::default() }
         }
-        false => copy_web(session, &names, &out.join("game"), (recorded, made_id(&id)), (files, &over))?,
+        false => copy_web(session, &names, &to, (recorded, &lines), (files, &over), !engine.compressed)?,
     };
     crate::credits::write(session, &game_name(session, game), out)?;
     // .NET's runtime for a game in C#, published beside the players: a library this export
@@ -868,24 +864,13 @@ pub(crate) fn web(
             ));
         }
     }
-    let mut listed = shipped;
     csharp::write_fusion(session, out, &mut listed, fusion, &fused)?;
     let web = session.web();
     let (tab, on_loader) = page_names(session, game);
     // The page tells its loader how much is to come, so the rest is measured first.
-    let sizes: Vec<(u64, u64)> = measure(out, false, &later)?
-        .iter()
-        .map(|download| {
-            let size = |wanted: bool| {
-                let files =
-                    download.files.iter().filter(|(path, ..)| !path.starts_with(DOTNET)).filter(
-                        |(path, ..)| (path.ends_with(".wasm") && !path.starts_with("game/")) == wanted,
-                    );
-                files.map(|(_, raw, _)| raw).sum()
-            };
-            (size(true), size(false))
-        })
-        .collect();
+    let after = files::on_disk(later.iter().map(|(name, _)| name), &cut);
+    let mut downloads = measure(out, false, (&files::on_disk(listed.iter(), &cut), &after))?;
+    let sizes = sizes::of_builds(&downloads, dev);
     let write = if beside { frost_platform::web_page_csharp } else { frost_platform::web_page };
     // The keys the game binds, as a browser names them: the page leaves those to the game.
     let named = |name: &String| frost_platform::Key::named(name).ok().map(frost_platform::Key::code);
@@ -897,23 +882,36 @@ pub(crate) fn web(
         controls: web.controls,
         bound: &bound,
         netted: session.netted(),
+        relayed: session.relayed(),
+        talks: session.talks(),
         landscape: session.orientation(),
     };
+    // The engine's loader shows the still, and so does a game's own that says `still`.
+    let shows = web.loader != frost_remote::WebLoader::None;
+    let still = shows && !dev && own.as_ref().is_none_or(|own| own.contains("still"));
+    let still = still::write(game, out, still)?;
     let shown = WebPage {
         title: &tab,
         project: &listed[0],
         files: &listed,
         later: &later,
+        cut: &cut,
         sounds: session.sounds(),
         saves: id.as_ref().map(|(id, _)| id.as_str()),
         name: engine.named,
         asks: csharp::called(),
+        script: script.first().map(|(name, _)| name.as_str()),
         dev,
         frame: session.frame_size(),
         fill: session.fills(),
-        under: session.under(),
+        under: session.covers(),
         background: web.background,
-        loader: web.loader.then_some(Loader { title: on_loader.as_deref(), accent: web.accent }),
+        loader: shows.then_some(Loader {
+            title: on_loader.as_deref(),
+            accent: web.accent,
+            own: own.as_deref(),
+            still,
+        }),
         sizes: [sizes[0], sizes[1]],
         threaded: (sizes.len() == 4).then(|| [sizes[2], sizes[3]]),
         around,
@@ -924,7 +922,16 @@ pub(crate) fn web(
         fs::write(&manifest, frost_platform::web_manifest(&shown)).map_err(written(&manifest))?;
     }
 
-    let downloads = measure(out, true, &later)?;
+    // The page's own script, which its loader waits for no more than for the page itself.
+    for (name, text) in script.iter().filter(|_| !dev) {
+        let file = to.join(name);
+        let folder = file.parent().unwrap_or(&to);
+        fs::create_dir_all(folder).and_then(|()| fs::write(&file, text)).map_err(written(&file))?;
+    }
+    let script =
+        script.iter().map(|(name, text)| (format!("game/{name}"), text.len() as u64, gzip(text.as_bytes())));
+    let page: Vec<_> = sizes::page_files(out)?.into_iter().chain(script).collect();
+    downloads.iter_mut().for_each(|download| drop(download.files.splice(..0, page.iter().cloned())));
     Ok(downloads)
 }
 

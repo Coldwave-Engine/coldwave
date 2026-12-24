@@ -1,10 +1,12 @@
 //! JPEG pictures at the command line: `frost cook` reads one alone or inside a model, a
 //! game with one that cannot be read is told which file and what to do (`E0534`) by
-//! `frost check` and `frost run`, and no player links the reader.
+//! `frost check` and `frost run`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+use frost_platform::slashed;
 
 fn art(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jpeg/art").join(name)
@@ -85,7 +87,7 @@ fn a_game_with_a_jpeg_that_cannot_be_read_is_told_which_and_what_to_do() {
     fs::write(folder.join("scene.toml"), "[a]\nTransform = {}\nSprite = { image = \"sign.jpg\" }\n").unwrap();
     let game = folder.join("game.toml");
     fs::write(&game, "scene = \"scene.toml\"\n").unwrap();
-    let at = folder.join("sign.jpg").display().to_string();
+    let at = slashed(&folder.join("sign.jpg"));
     let sentence = format!(
         "E0534: {at} cannot be shown as a picture: it is a JPEG file that ends before its pixels do: the file is cut short or damaged. Export it again from the program that made it."
     );
@@ -103,7 +105,7 @@ fn a_game_with_a_jpeg_that_cannot_be_read_is_told_which_and_what_to_do() {
     fs::write(&game, "space = \"3d\"\nscene = \"room.toml\"\n").unwrap();
     let check = frost(&["check", game.to_str().unwrap()]);
     assert_eq!(check.status.code(), Some(1));
-    let at = folder.join("old.glb").display().to_string();
+    let at = slashed(&folder.join("old.glb"));
     assert!(
         text(&check.stdout).contains(&format!(
             "E0534: {at} cannot be drawn as a model: its picture 0 inside it is a JPEG file of a kind this engine does not read (lossless JPEG): save it again as an ordinary JPEG (baseline or progressive, 8 bits a channel) or as a PNG file."

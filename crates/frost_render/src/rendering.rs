@@ -24,18 +24,7 @@ impl Renderer {
         self.upload(gfx)?;
         self.upload_meshes(world, gfx)?;
         let over = self.quads.len() as u32;
-        let pixel = self.pixel();
-        let fitted = fit::fit(camera, (target.width(), target.height()), clear, &mut self.quads, pixel);
-        font::on_whole_pixels(
-            &mut self.quads[..over as usize],
-            FONT,
-            fitted,
-            (target.width(), target.height()),
-        );
-        if self.filling {
-            // No bars: what the camera sees beside the frame is drawn there.
-            self.quads.truncate(over as usize);
-        }
+        let fitted = self.fitted(camera, (target.width(), target.height()), [0; 4], clear);
         self.target_tall = target.height();
         drop(prepare);
         let view = self.solid_on(gfx, world, camera, fitted);
@@ -43,7 +32,7 @@ impl Renderer {
         let _finish = frost_profile::span("render.finish");
         self.drawn_clip = self.solid.is_some().then_some(view.clip);
         let (quads, layers, meshes) = (&self.quads, &self.layers, &self.draws);
-        let (tuned, joints) = (&self.tuned(world), &self.posing.joints);
+        let (tuned, resting, joints) = (&self.tuned(world), &self.resting(world), &self.posing.joints);
         let specks = self.specks;
         let batch = Batch {
             clear,
@@ -59,6 +48,7 @@ impl Renderer {
             meshes,
             specks,
             tuned,
+            resting,
             view,
             joints,
             atlas_casts: &[],
@@ -77,6 +67,26 @@ impl Renderer {
     /// with the camera's field of view held within the frame).
     pub fn fill_target(&mut self, on: bool) {
         self.filling = on;
+    }
+
+    /// What a target `size` pixels across and down shows of the world with `frame` fitted
+    /// inside its `insets`, the batch's text put on whole pixels: bars of `clear` beside the
+    /// frame, or none for a picture that is filled ([`Renderer::fill_target`]), where what
+    /// the camera sees beside the frame is drawn.
+    pub(crate) fn fitted(
+        &mut self,
+        frame: Camera,
+        size: (u32, u32),
+        insets: [u32; 4],
+        clear: Color,
+    ) -> Camera {
+        let (over, pixel) = (self.quads.len(), self.pixel());
+        let fitted = fit::fit_within(frame, size, insets, clear, &mut self.quads, pixel);
+        if self.filling {
+            self.quads.truncate(over);
+        }
+        font::on_whole_pixels(&mut self.quads[..over], FONT, fitted, size);
+        fitted
     }
     /// In a 3D game, the matrix a picture `target` pixels across and down that the frame
     /// `camera` fills draws its meshes of `world` with now, drawing nothing: what

@@ -39,10 +39,11 @@ fn sparse_updates_preserve_clean_slots_and_order_two_updates_before_submission()
             outline: crate::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         })
         .collect();
     let mut packed = Vec::new();
-    crate::batch::pack_meshes(&draws, &mut packed);
+    crate::batch::pack_meshes(&draws, &[], &mut packed);
     gpu.write(dest, &packed);
     // Repeat across submissions too: the per-pass input buffers are reused only
     // after their previous encoded users have been submitted.
@@ -57,8 +58,8 @@ fn sparse_updates_preserve_clean_slots_and_order_two_updates_before_submission()
                     draw.own[0] = -0.0;
                 }
             }
-            assert!(gpu.patch_instances(dest, &draws, &dirty));
-            crate::batch::pack_meshes(&draws, &mut packed);
+            assert!(gpu.patch_instances(dest, (&draws, &[]), &dirty));
+            crate::batch::pack_meshes(&draws, &[], &mut packed);
             let read = gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("test sparse readback"),
                 size: bytes,

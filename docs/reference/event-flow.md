@@ -6,6 +6,7 @@ Use when sending or reading gameplay events, handling contacts, sensors or the o
 | --- | --- |
 | `send("event", entity?, value?)` | Queues a world event. A number is sent as a 32-bit float |
 | `events("event")` | The queued events of that name, each `{ entity = ..., value = ... }`, and `other` for an event between two entities (see Physics) |
+| `page.say("won", { score = 3 })` | Tells the web page the game runs in a name and a plain value: `frost.on("won", ...)` in its script hears it, once, when the step is certain. With `{ player = 1 }` as a third value that player's page alone hears it, else every one. At most 16 a step, 4 KB each; nothing without a page and in a replay. See `events("page")` |
 | `events("contact_enter")`, `events("contact_exit")` | Two colliders began or stopped touching this step, one or both on a dynamic body: `{ entity, other }`. Named as `sensor_enter` and `sensor_exit` are; `contact` and `contact_end`, their names before, are read as these for one more release, with a warning (W0314) |
 | `events("sensor_enter")`, `events("sensor_exit")` | Something came into or left a sensor: `entity` is the sensor, `other` the visitor. A static collider or a tilemap is no visitor unless the sensor's `senses` is `"all"` |
 

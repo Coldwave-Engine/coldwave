@@ -1,0 +1,36 @@
+# The copse fixture's far places: a scatter's kinds with an `impostor`. A pine smaller in
+# the picture than its kind's size is drawn as a square with the pictures the cook made of
+# its model (its colours, its normals and its leaf paint from every side), lit by the sun
+# and the sky as the model is, and casts its shadow from a card; nearer it is its model,
+# and within the band of that size both, through the screen door. The eye goes over the
+# pines, so they cross from one to the other all the way.
+#
+#   frost run --headless --steps 90 --shot far.png fixtures/copse/far.toml
+
+space = "3d"
+scene = "far.scene.toml"
+scripts = ["walk.luau"]
+replay = { steps = 300, checksum = "105a3aa4578be71e", engine = "0.5.3 r744" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "710d29e0fc0f2089"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1280], [300, 1500],
+]
+shots = [{ name = "far", step = 30 }, { name = "far_walked", step = 240 }]
+
+[window]
+size = [640, 360]
+background = 0x8fa6c0
+
+[render]
+cull = true
+materials = { tree = { vertex = "art/tree.wgsl", reach = 1.0 } }
+
+[lods]
+sizes = [0.06, 0.015]
+shadows = true

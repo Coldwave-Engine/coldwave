@@ -6,8 +6,28 @@ use std::path::{Path, PathBuf};
 
 use frost_remote::Session;
 
+use super::sizes::{gzipped, verbose};
 use super::{written, PROJECT};
 use crate::run::RunError;
+
+/// What an export says of a game that saves and gives no `id` (`W0452`).
+pub(super) fn no_id(id: &str) -> String {
+    format!(
+        "W0452: the game saves and its project file gives no `id`, so the exported game keeps its saves under \"{id}\", from the folder's name. Two games with one id share saves on a player's machine. Add an `id` only this game has at the top of the project file, like id = \"com.example.{id}\", before the game ships: changing it later leaves the saves players have behind."
+    )
+}
+
+/// The keys an export writes at the top of the project file it ships: the id saves are
+/// kept under when the author's file gives none, after warning of it, and for a game
+/// played over a network what it is made from ([`Session::made_from`]).
+pub(super) fn first_lines(session: &Session, id: &Option<(String, bool)>) -> String {
+    let id = id.as_ref().filter(|(_, made)| *made).map(|(id, _)| {
+        eprintln!("frost export: warning: {}", no_id(id));
+        format!("id = \"{id}\"\n")
+    });
+    let made_from = session.made_from().map(|files| format!("made_from = \"{files:016x}\"\n"));
+    id.into_iter().chain(made_from).collect()
+}
 
 /// The game's files with the names they have inside an exported folder: their paths
 /// from the project file's folder, with `/` between the parts. The project file is first.
@@ -40,6 +60,7 @@ pub(crate) fn game_files(
             names.push((file.to_owned(), name));
         }
     }
+    names.extend(session.far_files());
     Ok(names)
 }
 
@@ -96,51 +117,135 @@ pub(super) fn copy_game(
     names: &[(PathBuf, String)],
     to: &Path,
     recorded: bool,
-    id: Option<&str>,
+    first: &str,
     profile: (&str, &frost_remote::Pictures),
     (files, over): (Packing, &[(String, Vec<u8>)]),
 ) -> Result<Vec<String>, RunError> {
-    let shipped = shipped_over(names, recorded, id, profile, over)?;
+    let shipped = shipped_over(names, recorded, first, profile, over)?;
     write_game(to, &shipped, files)
+}
+
+/// The most bytes one file of a sealed web export has: hosts of games refuse larger ones
+/// (the smallest limit we know of is 25 MB).
+pub(super) const LARGEST: usize = 24_000_000;
+
+/// How many bytes of files, before they are gzipped, one pack of later files holds: a second
+/// or two of a home's line, so that few of them are on their way at a time.
+const LATER_PACK: usize = 5_000_000;
+
+/// What a page fetches of its game, named from `game/`.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Fetched {
+    /// Before the game starts.
+    pub(super) first: Vec<String>,
+    /// While it plays, in this order, and how many of the game's files are in each.
+    pub(super) later: Vec<(String, usize)>,
+    /// The packs written in pieces ([`frost_assets::pack::piece`]), and how many each has.
+    pub(super) cut: Vec<(String, usize)>,
+}
+
+/// The files `names` as they are in the folder, those of `cut` piece by piece.
+pub(super) fn on_disk<'a>(names: impl Iterator<Item = &'a String>, cut: &[(String, usize)]) -> Vec<String> {
+    let pieces = |name: &str| cut.iter().find(|(cut, _)| cut == name).map_or(1, |(_, pieces)| *pieces);
+    let each =
+        |name: &String| (1..=pieces(name)).map(|at| frost_assets::pack::piece(name, at)).collect::<Vec<_>>();
+    names.flat_map(each).collect()
 }
 
 /// [`copy_game`] for a web page that starts on its first scene's files
 /// (docs/design/web-loading.md): the files the page fetches while the game plays
-/// ([`Session::later_files`]) are written loose beside the others, which hold
-/// `later.toml`, the list of them. Gives the names fetched first (as `copy_game` does) and
-/// those fetched later, in that order. A game with a file of its own named `later.toml`
-/// is fetched whole, as before.
+/// ([`Session::later_files`]) are written apart from the others, which hold `later.toml`,
+/// the list of them: in packs of their own (`later.1.pack`) of [`LATER_PACK`] bytes, or loose.
+/// A game with a file of its own named `later.toml` is fetched whole. Every pack for a page
+/// is gzipped whole, so that a host that compresses nothing sends as little as one that
+/// does, unless `zipped` is false (`--compressed`, which packs each file beside itself).
 pub(super) fn copy_web(
     session: &Session,
     names: &[(PathBuf, String)],
     to: &Path,
-    (recorded, id): (bool, Option<&str>),
+    (recorded, lines): (bool, &str),
     (files, over): (Packing, &[(String, Vec<u8>)]),
-) -> Result<(Vec<String>, Vec<String>), RunError> {
-    let shipped = shipped_over(names, recorded, id, ("web", session.pictures_chosen()), over)?;
+    zipped: bool,
+) -> Result<Fetched, RunError> {
+    let mut shipped = shipped_over(names, recorded, lines, ("web", session.pictures_chosen()), over)?;
     let (later, text) = match shipped.iter().any(|(name, _)| name == frost_remote::LATER) {
         true => (Vec::new(), String::new()),
-        false => session.later_files(&shipped),
+        false => session.later_files(&mut shipped),
     };
-    let (waiting, mut first): (Vec<_>, Vec<_>) =
+    let (mut waiting, mut first): (Vec<_>, Vec<_>) =
         shipped.into_iter().partition(|(name, _)| later.contains(name));
-    if !later.is_empty() {
+    waiting.sort_by_key(|(name, _)| later.iter().position(|later| later == name));
+    say_coats(session, &text);
+    if !text.is_empty() {
         first.push((frost_remote::LATER.to_owned(), text.into_bytes()));
     }
-    let written = write_game(to, &first, files)?;
-    write_game(to, &waiting, Packing::Loose)?;
-    Ok((written, later))
+    if files == Packing::Loose {
+        let first = write_game(to, &first, files)?;
+        write_game(to, &waiting, files)?;
+        let later = later.into_iter().map(|name| (name, 1)).collect();
+        return Ok(Fetched { first, later, cut: Vec::new() });
+    }
+    fs::create_dir_all(to).map_err(written(to))?;
+    let mut packs = vec![(frost_remote::PACK.to_owned(), first.as_slice())];
+    let mut rest = waiting.as_slice();
+    while !rest.is_empty() {
+        let mut bytes = 0;
+        let fits = rest.iter().take_while(|(_, file)| {
+            bytes += file.len();
+            bytes <= LATER_PACK
+        });
+        let (pack, after) = rest.split_at(fits.count().max(1));
+        packs.push((format!("later.{}.pack", packs.len()), pack));
+        rest = after;
+    }
+    let mut cut = Vec::new();
+    for (name, files) in &packs {
+        let pieces = write_for_a_page(to, name, files, zipped)?;
+        cut.extend((pieces > 1).then(|| (name.clone(), pieces)));
+    }
+    // What an export before this one left here.
+    remove_all((packs.len()..).map(|at| to.join(format!("later.{at}.pack"))))?;
+    let later = packs.split_off(1).into_iter().map(|(name, files)| (name, files.len())).collect();
+    Ok(Fetched { first: vec![frost_remote::PACK.to_owned()], later, cut })
+}
+
+/// Writes `files` as one pack for a page, `name` in `to`, gzipped when `zipped`, and in pieces
+/// of [`LARGEST`] bytes when it is larger; gives how many.
+pub(super) fn write_for_a_page(
+    to: &Path,
+    name: &str,
+    files: &[(String, Vec<u8>)],
+    zipped: bool,
+) -> Result<usize, RunError> {
+    let pack = frost_assets::pack::write_plain(files);
+    let pack = if zipped { gzipped(&pack) } else { pack };
+    let mut pieces = 0;
+    for piece in pack.chunks(LARGEST) {
+        pieces += 1;
+        let file = to.join(frost_assets::pack::piece(name, pieces));
+        fs::write(&file, piece).map_err(written(&file))?;
+    }
+    remove_all((pieces + 1..).map(|at| to.join(frost_assets::pack::piece(name, at))))?;
+    Ok(pieces)
+}
+
+/// Removes `files` up to the first that is not there.
+fn remove_all(files: impl Iterator<Item = PathBuf>) -> Result<(), RunError> {
+    for file in files.take_while(|file| file.is_file()) {
+        fs::remove_file(&file).map_err(written(&file))?;
+    }
+    Ok(())
 }
 
 /// The game's files as [`shipped_files`] makes them, but for those `over` names.
 fn shipped_over(
     names: &[(PathBuf, String)],
     recorded: bool,
-    id: Option<&str>,
+    first: &str,
     profile: (&str, &frost_remote::Pictures),
     over: &[(String, Vec<u8>)],
 ) -> Result<Vec<(String, Vec<u8>)>, RunError> {
-    let mut shipped = shipped_files(names, recorded, id, profile)?;
+    let mut shipped = shipped_files(names, recorded, first, profile)?;
     for (name, text) in over {
         match shipped.iter_mut().find(|(shipped, _)| shipped == name) {
             Some((_, bytes)) => *bytes = text.clone(),
@@ -184,7 +289,7 @@ pub(crate) static TIMED: std::sync::OnceLock<String> = std::sync::OnceLock::new(
 pub(crate) fn shipped_files(
     names: &[(PathBuf, String)],
     recorded: bool,
-    id: Option<&str>,
+    first: &str,
     (profile, pictures): (&str, &frost_remote::Pictures),
 ) -> Result<Vec<(String, Vec<u8>)>, RunError> {
     let plain = |name: &str| name.strip_suffix(".vmsh").is_some_and(|model| pictures.plain_for(model));
@@ -214,9 +319,8 @@ pub(crate) fn shipped_files(
                     Some(line) => frost_remote::timed_project(&shipped, line),
                     None => shipped,
                 };
-                // The id goes first: a key at the top of the file belongs to no table.
-                let named = id.map(|id| format!("id = \"{id}\"\n")).unwrap_or_default();
-                (named + &shipped).into_bytes()
+                // What the export adds goes first: a key at the top of a file is in no table.
+                (first.to_owned() + &shipped).into_bytes()
             }
             None => crate::models::shipped(file, name, profile)?,
         };
@@ -247,6 +351,34 @@ pub(crate) fn over(
         over.push((format!("{name}.baked"), bytes));
     }
     Ok(over)
+}
+
+/// [`over`] for a game that is shipped whole (a page's `later.toml` is [`copy_web`]'s), with
+/// the file that names the coats of fur its recorded run shows, for its player to grow them
+/// before they are seen.
+pub(super) fn over_whole(
+    session: &Session,
+    game: &Path,
+    names: &[(PathBuf, String)],
+    described: Vec<(String, String)>,
+) -> Result<Vec<(String, Vec<u8>)>, RunError> {
+    let mut over = over(session, game, names, described)?;
+    let text = session.coats_file();
+    say_coats(session, text.as_deref().unwrap_or_default());
+    // A game's own file of that name stays what it is.
+    let own = names.iter().any(|(_, name)| name == frost_remote::LATER);
+    over.extend(text.filter(|_| !own).map(|text| (frost_remote::LATER.to_owned(), text.into_bytes())));
+    Ok(over)
+}
+
+/// Says with `--verbose` how many coats of fur `text`, a `later.toml`, names.
+fn say_coats(session: &Session, text: &str) {
+    if verbose() && session.furred() {
+        let coats = text.matches("[[coat]]").count();
+        println!(
+            "{coats} coats of fur in the recorded run, grown ahead of being seen; another grows when seen"
+        );
+    }
 }
 
 /// The game's files as [`game_files`] names them, with the project file as `game.toml`:

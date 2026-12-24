@@ -161,3 +161,57 @@ fn frost_add_kit_writes_the_kit_for_the_games_space_and_names_it_under_libraries
         !refused.status.success() && text(&refused.stderr).contains("E0446") && !bare.join("kit").exists()
     );
 }
+
+/// `frost add shop` starts a shop that knows its game, writes the engine's files again and
+/// never the game's, and its own tests pass where it was written (they need Node, as the
+/// gate's machines have it).
+#[test]
+fn frost_add_shop_writes_a_shop_that_knows_its_game_and_passes_its_own_tests() {
+    let folder = game("cli-add-shop");
+    let without = frost(&["add", "shop"], &folder);
+    assert!(!without.status.success() && text(&without.stderr).contains("needs an `id`"), "{without:?}");
+    assert!(!folder.join("shop").exists());
+    let project = "id = \"com.example.duel\"\ntitle = \"Duel \\\"at\\\" dawn\"\nscene = \"start.toml\"\n";
+    fs::write(folder.join("game.toml"), project).unwrap();
+    let added = frost(&["add", "shop"], &folder);
+    assert!(added.status.success(), "{added:?}");
+    let shop = folder.join("shop");
+    let catalogue = fs::read_to_string(shop.join("shop.toml")).unwrap();
+    assert!(catalogue.contains("game = \"com.example.duel\"\n"), "{catalogue}");
+    assert!(catalogue.contains("title = \"Duel \\\"at\\\" dawn\"\n"), "{catalogue}");
+    // The shop as written, then as the engine keeps it, with the parts of its browser proof.
+    for folder in [&shop, &Path::new(env!("CARGO_MANIFEST_DIR")).join("shop")] {
+        let node = Command::new("node").arg("--test").current_dir(folder).output().expect("node runs");
+        assert!(node.status.success(), "{}", text(&node.stdout));
+    }
+    fs::write(shop.join("shop.toml"), "# mine\n").unwrap();
+    fs::write(shop.join("page.js"), "old").unwrap();
+    let again = frost(&["add", "shop", "game.toml"], &folder);
+    assert!(again.status.success() && text(&again.stdout).contains("left as they are"), "{again:?}");
+    assert_eq!(fs::read_to_string(shop.join("shop.toml")).unwrap(), "# mine\n");
+    assert_ne!(fs::read_to_string(shop.join("page.js")).unwrap(), "old");
+    // The page's script is the shop's, named once, and the export's own check knows it.
+    let named = "scene = \"start.toml\"\n\n[web]\nscript = \"shop/game.js\"\n";
+    let written = fs::read_to_string(folder.join("game.toml")).unwrap();
+    assert!(written.ends_with(named), "{written}");
+    let checked = frost(&["check", "game.toml"], &folder);
+    assert!(checked.status.success() && !text(&checked.stderr).contains("shop"), "{checked:?}");
+    fs::remove_file(shop.join("page.js")).unwrap();
+    let checked = text(&frost(&["check", "game.toml"], &folder).stdout).to_owned();
+    assert!(checked.contains("E0616: shop/game.js line 3: "), "{checked}");
+    // A page with a script of its own keeps it, and is told how that one brings the shop's.
+    let own = "id = \"com.example.duel\"\nscene = \"start.toml\"\n[web] # the page\nscript = \"web/my.js\"\n";
+    fs::write(folder.join("game.toml"), own).unwrap();
+    fs::remove_file(shop.join("game.js")).unwrap();
+    let added = frost(&["add", "shop"], &folder);
+    assert!(text(&added.stdout).contains("write `import '../shop/game.js'` in it"), "{added:?}");
+    assert_eq!(fs::read_to_string(folder.join("game.toml")).unwrap(), own);
+    fs::write(folder.join("game.toml"), own.replace("script = \"web/my.js\"\n", "title = \"Duel\"\n"))
+        .unwrap();
+    assert!(frost(&["add", "shop"], &folder).status.success());
+    let written = fs::read_to_string(folder.join("game.toml")).unwrap();
+    assert!(
+        written.ends_with("[web] # the page\nscript = \"shop/game.js\"\ntitle = \"Duel\"\n"),
+        "{written}"
+    );
+}

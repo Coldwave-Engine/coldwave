@@ -54,7 +54,8 @@ impl Outlines {
         use crate::graph::PipelineKind;
         use crate::stage::{GROUND, GROUND_PLAIN};
         for (plain, kind, mode) in skinned.lit() {
-            if matches!(kind, PipelineKind::Meshes(_, _, material, _) if [GROUND, GROUND_PLAIN].contains(material))
+            if mode.impostors
+                || matches!(kind, PipelineKind::Meshes(_, _, material, _) if [GROUND, GROUND_PLAIN].contains(material))
             {
                 continue;
             }
@@ -101,10 +102,6 @@ impl Outlines {
     }
 }
 
-/// The target an outline's own `distance` pass draws into, when the graph has none of
-/// ambient occlusion's to share.
-const AHEAD: &str = "outline_distance";
-
 impl crate::graph::Graph {
     /// This graph for a game that outlines: its passes that draw meshes also read how far
     /// ahead of the eye each whole surface is, which an outline's hull is drawn by
@@ -114,29 +111,11 @@ impl crate::graph::Graph {
     /// (tested against `outline_depth`), both the frame's size. A graph that draws no
     /// meshes is as it was, and so is one already outlined.
     pub fn outlined(mut self) -> Self {
-        use crate::graph::{Format, PassSpec, Size, TargetSpec, Work};
+        use crate::graph::Work;
         let Some(first) = self.passes.iter().position(|pass| pass.work == Work::Meshes) else {
             return self;
         };
-        let shared = self.passes[..first].iter().find(|pass| pass.work == Work::Distance);
-        let ahead = match shared {
-            Some(pass) => pass.into.clone(),
-            None => {
-                let depth = "outline_depth";
-                for (name, format) in [(AHEAD, Format::Rgba8), (depth, Format::Depth)] {
-                    self.targets.push(TargetSpec { name: name.to_owned(), format, size: Size::Frame });
-                }
-                let seen = PassSpec {
-                    name: "outline_seen".to_owned(),
-                    work: Work::Distance,
-                    into: AHEAD.to_owned(),
-                    read: Vec::new(),
-                    depth: Some(depth.to_owned()),
-                };
-                self.passes.insert(first, seen);
-                AHEAD.to_owned()
-            }
-        };
+        let ahead = self.ahead(first, "outline");
         for pass in self.passes.iter_mut().filter(|pass| pass.work == Work::Meshes) {
             if !pass.read.contains(&ahead) {
                 pass.read.push(ahead.clone());

@@ -29,18 +29,23 @@
 //!   strings it points to belong to prototypes the stack's frames keep alive, and are
 //!   handed on before this returns. The sample is by count, so it is the same on every
 //!   machine: where the scripts' work goes, with no noise (`frost_profile/src/samples.rs`).
+//! - **The collector.** Luau calls the interrupt as each step of its collector begins and
+//!   again as it ends, with `gc` 0 or more. What lies between is the collector's, not the
+//!   function's it interrupted, and is told so while anybody keeps a profile.
 #![allow(unsafe_code)]
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_int;
 use std::rc::Rc;
+use std::time::Instant;
 
 use mlua::{ffi, Lua};
 
 use crate::host::STEP_BUDGET;
 
-/// A machine's main state's address, its step's counter, and its count since it was made.
-type Counts = (usize, Rc<Cell<u64>>, Cell<u64>);
+/// A machine's main state's address, its step's counter, its count since it was made, and,
+/// while a profile is kept, when the step of its collector that runs now began.
+type Counts = (usize, Rc<Cell<u64>>, Cell<u64>, Cell<Option<Instant>>);
 
 thread_local! {
     /// Each machine's counter on this thread, by its main state's address, and its count
@@ -77,34 +82,55 @@ pub(crate) fn install(lua: &Lua, spent: &Rc<Cell<u64>>) -> mlua::Result<Counted>
     COUNTS.with_borrow_mut(|counts| {
         // A machine that is gone may have left its address to this one.
         counts.retain(|(kept, ..)| *kept != machine);
-        counts.push((machine, Rc::clone(spent), Cell::new(0)));
+        counts.push((machine, Rc::clone(spent), Cell::new(0), Cell::new(None)));
     });
     Ok(Counted(machine))
+}
+
+/// A step of the collector of the machine at `machine` begins, or ends: told in turns.
+fn collecting(machine: usize) {
+    let _ = COUNTS.try_with(|counts| {
+        let Ok(counts) = counts.try_borrow() else { return };
+        let Some((.., began)) = counts.iter().find(|(kept, ..)| *kept == machine) else { return };
+        match began.take() {
+            None => began.set(Some(Instant::now())),
+            Some(began) => frost_profile::collected(began.elapsed().as_nanos() as u64),
+        }
+    });
 }
 
 /// Counts one loop turn or call; raises past the budget. `gc` is 0 or more when Luau
 /// calls this for its collector, which is not counted (as the binding did not).
 extern "C-unwind" fn on_interrupt(l: *mut ffi::lua_State, gc: c_int) {
-    if gc >= 0 {
+    if gc >= 0 && !frost_profile::keeping() {
         return;
     }
     // SAFETY: states; `lua_mainthread` reads one field and raises nothing.
     let machine = unsafe { ffi::lua_mainthread(l) } as usize;
+    if gc >= 0 {
+        return collecting(machine);
+    }
     // No panic leaves this function: it runs between Luau's C++ frames, so a lookup that
     // cannot be made (the thread ending, or the list borrowed by a host made or dropped
     // from inside a script's call) is a call not counted, as for a machine with none.
     let spent = COUNTS
         .try_with(|counts| {
             let counts = counts.try_borrow().ok()?;
-            let (_, spent, all) = counts.iter().find(|(kept, ..)| *kept == machine)?;
+            let (_, spent, all, _) = counts.iter().find(|(kept, ..)| *kept == machine)?;
             spent.set(spent.get() + 1);
             all.set(all.get() + 1);
             Some((spent.get(), all.get()))
         })
         .ok()
         .flatten();
-    if spent.is_some_and(|(_, all)| all % frost_profile::sample_every() == 0) && frost_profile::keeping() {
-        sample(l);
+    // The unit before a sampled one, or one sampled.
+    if spent.is_some_and(|(_, all)| (all + 1) % frost_profile::sample_every() <= 1)
+        && frost_profile::keeping()
+    {
+        match spent.is_some_and(|(_, all)| all % frost_profile::sample_every() == 0) {
+            true => sample(l, Instant::now()),
+            false => frost_profile::stretch(),
+        }
     }
     // A machine with no counter here is one being dropped; it is not stopped.
     if spent.is_some_and(|(spent, _)| spent > STEP_BUDGET) {
@@ -119,7 +145,7 @@ extern "C-unwind" fn on_interrupt(l: *mut ffi::lua_State, gc: c_int) {
 
 /// Hands `frost_profile` the stack of `l`: each Luau frame's file, the line its function
 /// begins on and the line it is at, innermost first. A frame of C (`pcall`) is left out.
-fn sample(l: *mut ffi::lua_State) {
+fn sample(l: *mut ffi::lua_State, now: Instant) {
     let mut frames: [(&str, u32, u32); frost_profile::SAMPLE_DEPTH] =
         [("", 0, 0); frost_profile::SAMPLE_DEPTH];
     let mut taken = 0;
@@ -142,6 +168,6 @@ fn sample(l: *mut ffi::lua_State) {
         }
     }
     if taken > 0 {
-        frost_profile::sampled(&frames[..taken]);
+        frost_profile::sampled(&frames[..taken], now);
     }
 }

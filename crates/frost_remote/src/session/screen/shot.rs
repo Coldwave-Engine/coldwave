@@ -30,6 +30,8 @@ pub(crate) struct Shooting {
     /// The name of the picture last captured, when `unless` asked for it, and whether it
     /// is the one the client holds: it was not written again.
     pub(crate) named: Option<(String, bool)>,
+    /// Whether the next picture read back follows the last ([`Session::frames_follow`]).
+    pub(super) follows: bool,
 }
 
 /// How a picture is made of a frame's pixels: the bounds it is shrunk to fit, smoothly or

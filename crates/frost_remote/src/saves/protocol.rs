@@ -10,11 +10,11 @@ use crate::session::Session;
 
 /// JSON as plain data: a list becomes a table with keys 1 to n, an object a table of
 /// names. `null` has no place in a save and is refused with where it is.
-fn data(value: &Value, path: &str) -> Result<Data, RemoteError> {
+pub(crate) fn data(value: &Value, path: &str) -> Result<Data, RemoteError> {
     Ok(match value {
         Value::Null => {
             return Err(RemoteError::Save {
-                problem: format!("`{path}` is null, and a save holds numbers, strings, true or false, lists and objects. Leave the key out."),
+                problem: format!("`{path}` is null, and a game keeps numbers, strings, true or false, lists and objects. Leave the key out."),
             })
         }
         Value::Bool(value) => Data::Bool(*value),
@@ -25,7 +25,7 @@ fn data(value: &Value, path: &str) -> Result<Data, RemoteError> {
             Data::Table(items.iter().enumerate().map(item).collect::<Result<_, RemoteError>>()?)
         }
         Value::Object(named) => {
-            let item = |(key, item): (&String, &Value)| Ok((DataKey::Text(key.clone()), data(item, &format!("{path}.{key}"))?));
+            let item = |(key, item): (&String, &Value)| Ok((DataKey::Text(key.as_str().into()), data(item, &format!("{path}.{key}"))?));
             let entries: Vec<_> = named.iter().map(item).collect::<Result<_, RemoteError>>()?;
                         Data::table(entries)
         }

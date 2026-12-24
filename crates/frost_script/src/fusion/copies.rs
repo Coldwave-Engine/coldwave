@@ -2,26 +2,12 @@
 //! caller instead of trapping (`emit/caught.rs` writes them and says why).
 use std::collections::{HashMap, HashSet};
 
-use super::fold::{block, calls, expr as again, Calls, Rewrite};
+use super::fold::{block, calls, each, expr as again, within, Rewrite};
 use crate::fusion::tree::{Arg, Binary, Builtin, Expr, Function, Module, Param, Scalar, Stmt, Type};
 
 /// What a copy of a method that gives a stop back to its caller is named after
 /// (`emit/caught.rs`): no name of a script's has `~` in it.
 pub const CAUGHT: &str = "~caught";
-
-/// Every call inside a `try`.
-struct Tried(Vec<String>);
-
-impl Rewrite for Tried {
-    fn after(&mut self, expr: Expr) -> Expr {
-        if let Expr::Builtin(Builtin::Try, given) = &expr {
-            let mut found = Calls(Vec::new());
-            given.iter().for_each(|one| drop(again(&mut found, one)));
-            self.0.extend(found.0);
-        }
-        expr
-    }
-}
 
 /// Every call of one of `these` made a call of its copy.
 struct Copies<'a>(&'a HashSet<String>);
@@ -52,15 +38,23 @@ impl Rewrite for Within<'_> {
 /// Every method a `try` can reach: what one calls, and what those call.
 fn reached(module: &Module) -> HashSet<String> {
     let by: HashMap<&str, &Function> = module.functions.iter().map(|f| (f.name.as_str(), f)).collect();
+    // Every call inside a `try`.
     let mut next = Vec::new();
     for function in &module.functions {
-        let mut tried = Tried(Vec::new());
-        block(&mut tried, &function.body);
-        next.extend(tried.0);
+        each(&function.body, &mut |expr| {
+            let Expr::Builtin(Builtin::Try, given) = expr else { return };
+            given.iter().for_each(|one| {
+                within(one, &mut |expr| {
+                    if let Expr::Call(name, _) = expr {
+                        next.push(name.as_str());
+                    }
+                })
+            });
+        });
     }
     let mut reached: HashSet<String> = HashSet::new();
     while let Some(name) = next.pop() {
-        if let Some(function) = by.get(name.as_str()).filter(|_| reached.insert(name.clone())) {
+        if let Some(function) = by.get(name).filter(|_| reached.insert(name.to_owned())) {
             next.extend(calls(function));
         }
     }

@@ -17,6 +17,7 @@ use crate::gltf::{self, Gltf, Image as Source};
 use crate::mesh::{
     flags, octahedral, AlphaMode, Extra, Image, Level, Material, Mesh, Model, Primitive, VERTEX,
 };
+use crate::tangents::{cross, dot, sub, tangents, unit};
 use crate::texture::Texture;
 
 /// Cooks a glTF file whose buffers beside it `beside` reads, by their URIs, its pictures
@@ -44,13 +45,7 @@ pub(crate) fn cook_as(
     blocks: Option<crate::Faithful>,
     beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<u8>, String> {
-    // A shape's text is a source of its own: its meshes, materials and rig as a glTF
-    // file's are read, and all that follows is one way.
-    let shape = if crate::is_shape(path) { Some(crate::shape::read(path, source)?) } else { None };
-    let (mut gltf, shaped) = match shape {
-        Some((gltf, rig)) => (gltf, Some(rig)),
-        None => (gltf::read_as(source, beside, plain)?, None),
-    };
+    let (mut gltf, mut rig) = read((path, source), plain, beside)?;
     if plain {
         // No texture names a KTX2 picture now (`read_as` refused one that did): what is
         // left of them inside the file is not the game's.
@@ -60,16 +55,31 @@ pub(crate) fn cook_as(
             }
         }
     }
-    // Its nodes, skins and clips, kept when it has a skin or a clip: what a `Pose` plays. A
-    // skinned mesh is placed where its skin binds it at rest (`Rig::placed`), so it is the
-    // model as drawn whether a thing poses it or not.
-    let mut rig = match shaped {
-        Some(rig) => rig,
-        None => crate::rig::read(source, beside)?,
-    };
+    // Its nodes, skins and clips, kept when it has a skin or a clip: what a `Pose` plays.
     crate::rig::file::fit(path, &mut rig, beside)?;
     let rigged = (!rig.skins.is_empty() || !rig.clips.is_empty()) && rig.drawn.len() == gltf.placed.len();
+    let mut model = model(&gltf, (most, packed), blocks)?;
     if rigged {
+        model.rig = Some(rig);
+    }
+    Ok(model.to_bytes())
+}
+
+/// What the model at `path` is made of: a glTF file's meshes and materials, or a shape's
+/// text as the source of its own it is, and its rig. Each mesh is where its scene places it,
+/// a skinned one where its skin binds it at rest (`Rig::placed`), so it is the model as
+/// drawn whether a thing poses it or not.
+pub(crate) fn read(
+    (path, source): (&str, &[u8]),
+    plain: bool,
+    beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+) -> Result<(Gltf, crate::rig::Rig), String> {
+    let (mut gltf, rig) = if crate::is_shape(path) {
+        crate::shape::read(path, source)?
+    } else {
+        (gltf::read_as(source, beside, plain)?, crate::rig::read(source, beside)?)
+    };
+    if !rig.skins.is_empty() && rig.drawn.len() == gltf.placed.len() {
         let rest = rig.pose(None, 0.0);
         for (at, placed) in gltf.placed.iter_mut().enumerate() {
             if let Some(bound) = rig.drawn[at].skin.and_then(|_| rig.placed(at, &rest)) {
@@ -77,11 +87,7 @@ pub(crate) fn cook_as(
             }
         }
     }
-    let mut model = model(&gltf, (most, packed), blocks)?;
-    if rigged {
-        model.rig = Some(rig);
-    }
-    Ok(model.to_bytes())
+    Ok((gltf, rig))
 }
 
 /// The model a read glTF file makes, its pictures inside it with every level, no longer
@@ -180,9 +186,10 @@ pub(crate) fn model(
             .find(asks)
             .map(|material| (material.alpha_cutoff * 255.0).round().clamp(1.0, 255.0) as u8)
     };
+    let shown: Vec<u32> = materials.iter().flat_map(|material| material.pictures).flatten().collect();
     // A normal map is held to its normals' angles in blocks; other data to its numbers.
     let normals: Vec<u32> = materials.iter().filter_map(|material| material.pictures[2]).collect();
-    let images = gltf
+    let mut images = gltf
         .images
         .iter()
         .enumerate()
@@ -197,8 +204,11 @@ pub(crate) fn model(
                     Ok(Image { colour, file: String::new(), cooked: cooked.into() })
                 }
                 Source::Inside(bytes) => {
+                    // A JPEG file is kept as it is where its pixels are: not halved.
+                    let jpeg = Some(&bytes[..]).filter(|bytes| crate::jpeg::is(bytes));
                     let made = |(width, height, rgba)| -> Result<Vec<u8>, String> {
                         let mut texture = Texture::made(width, height, rgba, colour, most);
+                        let jpeg = jpeg.filter(|_| (texture.width, texture.height) == (width, height));
                         if let Some(cutoff) = kept(at) {
                             texture.keep_coverage(cutoff);
                         }
@@ -214,15 +224,16 @@ pub(crate) fn model(
                                 return Texture::ktx2_bytes(&file, colour, 0);
                             }
                         }
-                        Ok(match (packed, kept(at)) {
-                            (true, Some(cutoff)) => texture.to_packed_bytes_keeping(cutoff),
-                            (true, None) => texture.to_packed_bytes(),
-                            (false, _) => texture.to_bytes(),
-                        })
+                        if packed {
+                            return Ok(texture.to_packed_bytes(jpeg, kept(at).unwrap_or(0)));
+                        }
+                        let mut cooked = texture.to_bytes();
+                        cooked[23] = u8::from(jpeg.is_some());
+                        Ok(cooked)
                     };
                     // A JPEG or a PNG, told by its first bytes, is cooked, or the model is
                     // refused, saying which picture and what to do.
-                    let cooked = if crate::jpeg::is(bytes) {
+                    let cooked = if jpeg.is_some() {
                         made(crate::jpeg::decode(bytes).map_err(|reason| {
                             format!("its picture {at} inside it {}", reason.trim_start_matches("it "))
                         })?)?
@@ -238,44 +249,25 @@ pub(crate) fn model(
             }
         })
         .collect::<Result<Vec<_>, String>>()?;
+    // One no material shows is read, so a damaged one is refused, and left out: nothing
+    // would ever ask for it.
+    let unseen = images.iter_mut().enumerate().filter(|(at, _)| !shown.contains(&(*at as u32)));
+    unseen.for_each(|(_, image)| image.cooked = Vec::new().into());
     Ok(Model { rig: None, meshes, materials, images })
 }
 
-/// `a × b` for three-vectors.
-fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-/// `v` made a unit vector, or `fallback` when it has no length.
-fn unit(v: [f32; 3], fallback: [f32; 3]) -> [f32; 3] {
-    let length = dot(v, v).sqrt();
-    if length > 0.0 && length.is_finite() {
-        [v[0] / length, v[1] / length, v[2] / length]
-    } else {
-        fallback
-    }
-}
-
 /// A point placed by a column-major matrix.
-fn place(m: &[f32; 16], p: [f32; 3]) -> [f32; 3] {
+pub(crate) fn place(m: &[f32; 16], p: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|row| m[row] * p[0] + m[4 + row] * p[1] + m[8 + row] * p[2] + m[12 + row])
 }
 
 /// A direction turned by a 3×3 matrix (column-major).
-fn turn(m: &[[f32; 3]; 3], d: [f32; 3]) -> [f32; 3] {
+pub(crate) fn turn(m: &[[f32; 3]; 3], d: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|row| m[0][row] * d[0] + m[1][row] * d[1] + m[2][row] * d[2])
 }
 
 /// The upper 3×3 of a placement, its inverse transpose (for normals) and its determinant.
-fn linear(m: &[f32; 16]) -> ([[f32; 3]; 3], [[f32; 3]; 3], f32) {
+pub(crate) fn linear(m: &[f32; 16]) -> ([[f32; 3]; 3], [[f32; 3]; 3], f32) {
     let columns = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
     let determinant = dot(columns[0], cross(columns[1], columns[2]));
     // The inverse transpose's columns are the cross products of the others, over the determinant.
@@ -314,46 +306,6 @@ fn packed(
         bytes[24..28].copy_from_slice(&uv[1].to_le_bytes());
     }
     bytes
-}
-
-/// Tangents for `triangles` of these corners (Lengyel): each triangle's direction of
-/// growing u and of growing v, summed at its corners, the first made square to the
-/// normal; the sign says whether the second agrees with normal × tangent.
-fn tangents(
-    positions: &[[f32; 3]],
-    normals: &[[f32; 3]],
-    uvs: &[[f32; 2]],
-    triangles: &[u32],
-) -> Vec<[f32; 4]> {
-    let mut along_u = vec![[0f32; 3]; positions.len()];
-    let mut along_v = vec![[0f32; 3]; positions.len()];
-    for triangle in triangles.as_chunks::<3>().0 {
-        let [a, b, c] = triangle.map(|at| at as usize);
-        let (e1, e2) = (sub(positions[b], positions[a]), sub(positions[c], positions[a]));
-        let (du1, dv1) = (uvs[b][0] - uvs[a][0], uvs[b][1] - uvs[a][1]);
-        let (du2, dv2) = (uvs[c][0] - uvs[a][0], uvs[c][1] - uvs[a][1]);
-        let area = du1 * dv2 - du2 * dv1;
-        if area == 0.0 || !area.is_finite() {
-            continue;
-        }
-        let r = 1.0 / area;
-        let u: [f32; 3] = std::array::from_fn(|axis| (e1[axis] * dv2 - e2[axis] * dv1) * r);
-        let v: [f32; 3] = std::array::from_fn(|axis| (e2[axis] * du1 - e1[axis] * du2) * r);
-        for corner in [a, b, c] {
-            for axis in 0..3 {
-                along_u[corner][axis] += u[axis];
-                along_v[corner][axis] += v[axis];
-            }
-        }
-    }
-    (0..positions.len())
-        .map(|at| {
-            let n = normals[at];
-            let t = unit(sub(along_u[at], n.map(|x| x * dot(n, along_u[at]))), [1.0, 0.0, 0.0]);
-            let sign = if dot(cross(n, t), along_v[at]) < 0.0 { -1.0 } else { 1.0 };
-            [t[0], t[1], t[2], sign]
-        })
-        .collect()
 }
 
 fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
@@ -781,9 +733,10 @@ mod tests {
         let model = cooked(file.glb(json!({
             "meshes": [{"primitives": [tile]}],
             "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
-            "textures": [{"source": 0}],
-            "images": [{"bufferView": view, "mimeType": "image/png"}],
+            "textures": [{"source": 0}, {"source": 1}],
+            "images": [{"bufferView": view, "mimeType": "image/png"}, {"bufferView": view, "mimeType": "image/png"}],
         })));
+        assert!(model.images[1].cooked.is_empty(), "a picture no material shows is left out");
         assert!(model.images[0].colour && model.images[0].file.is_empty());
         let texture = Texture::from_bytes(&model.images[0].cooked).unwrap();
         assert_eq!((texture.width, texture.height, texture.rgba), (1, 1, vec![9, 8, 7, 255]));
@@ -827,6 +780,47 @@ mod tests {
         let capped = picture(2);
         assert_eq!((capped.width, capped.height, capped.mips.len()), (2, 1, 1));
         assert_eq!(capped.rgba, whole.mips[0], "level 0 is the whole picture's level 1");
+    }
+
+    #[test]
+    fn a_jpeg_inside_a_model_is_kept_packed_but_for_one_that_is_halved() {
+        // 50 by 37, a cut-out's colour whose levels keep its coverage: the hardest to keep.
+        let jpeg = include_bytes!("../tests/data/jpeg/base420.jpg");
+        let mut file = File::new();
+        let mut tile = square(&mut file, true);
+        tile["material"] = json!(0);
+        let start = file.bin.len();
+        file.bin.extend(jpeg);
+        file.views.push(json!({"buffer": 0, "byteOffset": start, "byteLength": jpeg.len()}));
+        let view = file.views.len() - 1;
+        let glb = file.glb(json!({
+            "meshes": [{"primitives": [tile]}],
+            "materials": [{"alphaMode": "MASK", "extras": {"coverage": true},
+                "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+            "textures": [{"source": 0}],
+            "images": [{"bufferView": view, "mimeType": "image/jpeg"}],
+        }));
+        let none = |uri: &str| Err(format!("no {uri}"));
+        let model = |most, packed| Model::from_bytes(&cook(&glb, most, packed, &none).unwrap()).unwrap();
+        for (most, format) in [(0, 4), (50, 4), (49, 2)] {
+            let (packed, plain) = (model(most, true), model(most, false));
+            assert_eq!(
+                packed.images[0].cooked[20..],
+                *[&[format, 1, 128, 0], &packed.images[0].cooked[24..]].concat()
+            );
+            assert_eq!(
+                packed.images[0].cooked[24..] == jpeg[..],
+                format == 4,
+                "at most {most}: the file's bytes"
+            );
+            assert_eq!(packed.picture(0).unwrap(), plain.picture(0).unwrap(), "every level, byte for byte");
+            assert_eq!(Texture::from_jpeg(&packed.images[0].cooked), format == 4);
+            assert_eq!(
+                Texture::from_jpeg(&plain.images[0].cooked),
+                format == 4,
+                "and one with its levels says it"
+            );
+        }
     }
 
     #[test]

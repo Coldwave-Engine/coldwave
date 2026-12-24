@@ -462,6 +462,9 @@ mod bloom;
 #[path = "draw/edges.rs"]
 mod edges;
 
+#[path = "draw/fades.rs"]
+mod fades;
+
 #[path = "draw/repeats.rs"]
 mod repeats;
 

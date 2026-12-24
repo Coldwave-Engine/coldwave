@@ -102,6 +102,7 @@ mod tests {
             soft: 0.0,
             depth_fade: 0.0,
             turn: 0.0,
+            lit: 0.0,
             glow: 1.0,
             core: 0.0,
             shade: 0.0,

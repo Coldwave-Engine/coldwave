@@ -44,6 +44,8 @@ extern "C" {
     );
     /// Emscripten: `performance.now()`, the clock the frame's time is on.
     fn emscripten_get_now() -> f64;
+    /// The C library's: fills at most 256 bytes from the browser's `crypto`, 0 when it did.
+    fn getentropy(at: *mut c_void, length: usize) -> c_int;
 }
 
 // The page's side of the seam, `web/seam.js`, linked into the player: each calls a
@@ -71,6 +73,16 @@ extern "C" {
     fn seam_haptic(kind: c_int);
     /// `frost.framed(ms)`: a frame the page asked to have timed took this long.
     fn seam_framed(milliseconds: f64);
+    /// `frost.room(code)`: the room the game plays in, empty for none.
+    fn seam_room(code: *const u8, length: usize);
+    /// `frost.said(name, json)`: what the game said to its page.
+    fn seam_say(name: *const u8, length: usize, at: *const u8, count: usize);
+    /// The browser's WebSocket, one of them a line ([`Line`]): its number.
+    fn seam_line_open(address: *const u8, length: usize) -> c_int;
+    fn seam_line_send(line: c_int, at: *const u8, length: usize) -> c_int;
+    fn seam_line_next(line: c_int, at: *mut u8, room: usize) -> c_int;
+    fn seam_line_again(line: c_int);
+    fn seam_line_close(line: c_int);
 }
 
 /// What the page has told the engine so far.
@@ -99,6 +111,7 @@ struct Page {
     files: Vec<(String, Vec<u8>)>,
     /// Saved slots handed over and not yet taken: each slot's name and its text.
     saves: Vec<(String, String)>,
+    said: Vec<String>,
     /// The room made for the file the page is writing now.
     arriving: Vec<u8>,
     /// What the page said about time and the program has not taken yet.
@@ -139,6 +152,7 @@ thread_local! {
             size: None,
             files: Vec::new(),
             saves: Vec::new(),
+            said: Vec::new(),
             arriving: Vec::new(),
             orders: Vec::new(),
             telling: Vec::new(),
@@ -155,6 +169,12 @@ thread_local! {
 
 /// The page's canvas.
 pub struct Window(());
+
+/// The canvas's size and what of it is not safe to draw on, which a page says before the
+/// program starts: a game that takes its shape is loaded in it at once, not twice.
+pub(crate) fn screen() -> Option<crate::Screen> {
+    PAGE.with_borrow(|page| page.size.map(|size| (size, page.safe)))
+}
 
 impl Window {
     /// Pixels to a point. The page sizes the canvas in device pixels and does not say the
@@ -439,9 +459,9 @@ pub extern "C" fn player_seek(step: f64) -> *const c_char {
     ask(Ask::Seek(if step >= 0.0 { step as u64 } else { 0 }))
 }
 
-/// Files the page handed over without a read request: live changes since the last call.
-pub fn delivered_files() -> Vec<(String, Vec<u8>)> {
-    PAGE.with_borrow_mut(|page| std::mem::take(&mut page.files))
+/// The next file the page handed over without a read request, in the order they came.
+pub fn delivered_file() -> Option<(String, Vec<u8>)> {
+    PAGE.with_borrow_mut(|page| (!page.files.is_empty()).then(|| page.files.remove(0)))
 }
 
 /// Reads one of the page's fetched files. The page is the backing store for resets;
@@ -499,6 +519,97 @@ pub fn give_page(about: &str, numbers: &[f32]) {
 pub(crate) fn haptic(kind: frost_core::Haptic) {
     // SAFETY: the page's function takes one number, and keeps nothing.
     unsafe { seam_haptic(kind as c_int) };
+}
+
+/// Fills `bytes` from the browser's `crypto`.
+pub(crate) fn random_bytes(bytes: &mut [u8]) -> std::io::Result<()> {
+    for some in bytes.chunks_mut(256) {
+        // SAFETY: it writes `some.len()` bytes, at most the 256 it takes, into `some`.
+        if unsafe { getentropy(some.as_mut_ptr().cast(), some.len()) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+/// Puts the code of the room a game plays in into the page's address, so that the address
+/// is the room's link; with no room, takes it out.
+pub fn show_room(room: Option<&str>) {
+    let room = room.unwrap_or("");
+    // SAFETY: the page's function reads `room`, borrowed for the whole call.
+    unsafe { seam_room(room.as_ptr(), room.len()) };
+}
+
+/// Tells the page what the game said to it: a name and its value as JSON.
+pub fn say_page(name: &str, json: &str) {
+    // SAFETY: the page's function reads both texts, borrowed for the whole call.
+    unsafe { seam_say(name.as_ptr(), name.len(), json.as_ptr(), json.len()) };
+}
+
+/// What the page said to the game since the last call, a line of TOML each.
+pub fn page_said() -> Vec<String> {
+    PAGE.with_borrow_mut(|page| std::mem::take(&mut page.said))
+}
+
+/// Called by the page: the bytes written into the room [`player_file_room`] made are what it
+/// says to the game (`frost.say`). What is no text is not taken.
+#[no_mangle]
+pub extern "C" fn player_said() {
+    PAGE.with_borrow_mut(|page| {
+        page.said.extend(String::from_utf8(std::mem::take(&mut page.arriving)));
+    });
+}
+
+/// A line of datagrams to one host, as `src/line.rs` says: here the browser's WebSocket,
+/// which `web/seam.js` opens again whenever the network cuts it, so that a cut is only
+/// datagrams lost.
+pub struct Line(c_int);
+
+impl Line {
+    /// A line to the WebSocket at `web`; what is before it is a program's that has UDP.
+    pub fn open(_host: &str, _udp: u16, web: &str) -> Self {
+        // SAFETY: the page's script copies the text before it returns.
+        Self(unsafe { seam_line_open(web.as_ptr(), web.len()) })
+    }
+
+    /// Sends a datagram: false when the line takes none now, because it is not open or
+    /// what was sent before still waits in it.
+    pub fn send(&self, bytes: &[u8]) -> bool {
+        // SAFETY: the page's script copies the bytes before it returns.
+        unsafe { seam_line_send(self.0, bytes.as_ptr(), bytes.len()) != 0 }
+    }
+
+    /// The next datagram that came, over `buffer`: its length, or `None` when none waits.
+    pub fn receive(&self, buffer: &mut [u8]) -> Option<usize> {
+        // SAFETY: the page's script writes at most `buffer.len()` bytes into `buffer`,
+        // borrowed for the whole call, and answers how many, or -1 for no datagram.
+        let n = unsafe { seam_line_next(self.0, buffer.as_mut_ptr(), buffer.len()) };
+        usize::try_from(n).ok()
+    }
+
+    /// Opens the line anew: for one on which nothing has come for a while, which the
+    /// browser may not have found out is dead.
+    pub fn again(&self) {
+        // SAFETY: a number, and nothing borrowed.
+        unsafe { seam_line_again(self.0) };
+    }
+
+    /// Nothing: a page does not know where it is.
+    pub fn address(&self) -> Option<std::net::SocketAddr> {
+        None
+    }
+
+    /// Nothing: a browser says why a WebSocket did not open in its console alone.
+    pub fn trouble(&self) -> Option<String> {
+        None
+    }
+}
+
+impl Drop for Line {
+    fn drop(&mut self) {
+        // SAFETY: a number, and nothing borrowed.
+        unsafe { seam_line_close(self.0) };
+    }
 }
 
 /// Exchanges a synchronous Fusion request with the page. The first six words are its

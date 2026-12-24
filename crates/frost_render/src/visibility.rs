@@ -132,6 +132,7 @@ mod tests {
             outline: frost_gfx::MeshDraw::NO_OUTLINE,
             uv: [0.0; 2],
             solid: false,
+            impostors: false,
         }
     }
     #[test]

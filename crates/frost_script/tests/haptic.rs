@@ -36,8 +36,9 @@ fn the_six_kinds_are_written_down_in_order_beside_the_sounds_and_leave_the_world
     let before = world.checksum();
     step(&mut host, &mut world).unwrap();
     assert_eq!(world.checksum(), before, "a request is not in the world");
-    let hit = SoundRequest::Play { name: "hit.wav".into(), volume: 1.0, pitch: 1.0, pan: 0.0 };
-    let asked: Vec<_> = Haptic::ALL.into_iter().map(SoundRequest::Haptic).chain([hit]).collect();
+    let hit = SoundRequest::Play { name: "hit.wav".into(), volume: 1.0, pitch: 1.0, pan: 0.0, player: None };
+    let asked: Vec<_> =
+        Haptic::ALL.into_iter().map(|kind| SoundRequest::Haptic(kind, None)).chain([hit]).collect();
     assert_eq!(host.take_sounds(), asked);
     assert_eq!(host.take_sounds(), [], "taken once");
 }
@@ -88,7 +89,7 @@ fn turned_off_a_game_asks_for_no_haptic_until_they_are_on_again() {
     end"#;
     host.load("switch", source).unwrap();
     step(&mut host, &mut world).unwrap();
-    let asked = [Haptic::Light, Haptic::Error].map(SoundRequest::Haptic);
+    let asked = [Haptic::Light, Haptic::Error].map(|kind| SoundRequest::Haptic(kind, None));
     assert_eq!(host.take_sounds(), asked);
 }
 
@@ -135,7 +136,7 @@ public static class Buzz
     let before = world.checksum();
     host.step(&mut world, 0.5).unwrap();
     assert_eq!(world.checksum(), before, "a request is not in the world");
-    assert_eq!(host.take_sounds(), Haptic::ALL.map(SoundRequest::Haptic));
+    assert_eq!(host.take_sounds(), Haptic::ALL.map(|kind| SoundRequest::Haptic(kind, None)));
     let mut luau = ScriptHost::new();
     luau.set_haptics(off);
     luau.load("reads", "function step(dt) assert(haptic.on() == false) end").unwrap();
@@ -152,4 +153,36 @@ public static class Buzz
         )),
         "{message}"
     );
+}
+
+#[cfg(feature = "dotnet")]
+#[test]
+fn a_csharp_script_names_the_one_player_a_sound_a_loop_or_a_buzz_is_for() {
+    let source = r#"
+using Coldwave;
+
+public static class Hit
+{
+    public static void Step(float dt)
+    {
+        Sound.Play("hit.wav", player: 0);
+        Sound.Play("hit.wav");
+        Sound.Loop("hit.wav", player: 1);
+        Sound.Loop("hit.wav", cutoff: 380);
+        Haptic.Play("medium", player: 0);
+        Haptic.Play("medium");
+        Sound.Play("hit.wav", player: 2);
+    }
+}
+"#;
+    let mut world = probe();
+    let mut host = frost_script::CsharpHost::new();
+    host.load("hit.cs", source).unwrap();
+    host.settle(&mut world).unwrap();
+    let map = InputMap::new();
+    let said = host.play(&mut world, &InputFrame::new(2, &map), &map, 0.5).unwrap_err().to_string();
+    assert!(said.contains("hit.cs line 14") && said.contains("there is no player 2"), "{said}");
+    let whose: Vec<_> = host.take_sounds().iter().map(SoundRequest::player).collect();
+    let [one, other] = [0, 1].map(|player| Some(frost_core::PlayerId(player)));
+    assert_eq!(whose, [one, None, other, None, one, None]);
 }

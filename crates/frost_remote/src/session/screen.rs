@@ -115,6 +115,8 @@ impl Session {
             between: Between::default(),
             #[cfg(feature = "protocol")]
             shadow: None,
+            #[cfg(feature = "protocol")]
+            light: None,
             #[cfg(feature = "show")]
             shown: None,
         });
@@ -327,11 +329,26 @@ impl Session {
             let screen = self.screen.as_mut().expect("screen exists");
             let target = screen.surface.as_ref().map_or((width, height), |on| (on.width(), on.height()));
             let seen = (&self.game.world, target);
+            #[cfg(feature = "fur")]
+            self.game.painter.renderer.cover(self.game.splash.1.is_some());
             self.game.painter.pictures_turn(&self.source, &mut screen.gfx, seen, false)?;
             #[cfg(feature = "protocol")]
             self.cooked.add(counting.drawn());
         }
         let steps = self.steps();
+        self.widen((width, height))?;
+        #[cfg(feature = "render")]
+        let (under, beyond) = (self.under(), self.beyond((width, height)).is_some());
+        // A player's look is seen at once, though its step is still to be played.
+        #[cfg(all(feature = "net", feature = "3d"))]
+        let looked = self.looked();
+        #[cfg(not(all(feature = "net", feature = "3d")))]
+        let looked = None;
+        // And what they pressed, where a thing says so.
+        #[cfg(feature = "net")]
+        let mut lent = self.lent_at_once();
+        #[cfg(not(feature = "net"))]
+        let mut lent = [];
         let Some(Screen { gfx, surface: Some(surface), scale, pixels, between, .. }) = &mut self.screen
         else {
             return Ok(false);
@@ -347,7 +364,7 @@ impl Session {
         // Live, the picture is drawn between the last two steps (`screen/between.rs`).
         let mut none = frost_core::Moment::default();
         let (moment, t) = between.picture(steps).unwrap_or((&mut none, 1.0));
-        let painter = &mut self.game.painter;
+        let (painter, interface) = (&mut self.game.painter, &mut self.game.interface);
         painter.set_clock_back(&self.game.time, 1.0 - t);
         // How far behind its last step the picture is, in thousandths of a step: a
         // frame's motion is the steps it ran less the change of this.
@@ -358,22 +375,33 @@ impl Session {
             controls: &controls,
             look: frost_render::ControlsLook { color: look.color, alpha: look.alpha, size: look.size },
             scale: self.controls.1,
-            under: self.game.under,
+            under,
+            beyond,
             splash: self.game.splash.1.map(|(seconds, shown)| frost_render::Splash { seconds, shown }),
             running_slow: self.game.pace.running_slow(now),
             rate: self.game.pace.measured(now),
             #[cfg(feature = "timings")]
             timings: crate::timings::lines(&mut self.game.stores.timings, gfx, &self.game.script_names),
         };
-        let shown = self.game.world.drawn_between(moment, t, |world| {
-            painter.present(
-                world,
-                gfx,
-                surface,
-                #[cfg(feature = "render")]
-                shown_with,
-            )
+        // As `Game::pictured`, beside the timings lent above.
+        let shown = self.game.world.drawn_begun(&self.game.animation.begun, |world| {
+            let present = |world: &mut frost_core::World| {
+                painter.present(
+                    world,
+                    gfx,
+                    surface,
+                    #[cfg(feature = "render")]
+                    shown_with,
+                )
+            };
+            world.drawn_at(looked, |world| {
+                world.drawn_faded(&mut lent, |world| {
+                    world.drawn_between(moment, t, |world| interface.on_screen(world, present))
+                })
+            })
         });
+        #[cfg(feature = "net")]
+        self.drew_at_once(lent);
         self.game.painter.set_clock_back(&self.game.time, 0.0);
         if shown.map_err(RemoteError::Gfx)? != Presented::Shown {
             return Ok(false);
@@ -483,10 +511,30 @@ impl Session {
         self.screen.as_ref().map_or(&[], |screen| screen.gfx.pass_times())
     }
 
+    /// Draws the frame as it is played ([`Session::draw_as_played`]) and waits for the device
+    /// to have drawn it, as a measured frame is; whether it did. On a machine with no graphics
+    /// adapter (`E0201`) it does not, looks for one once, and `profile.summary` says so.
+    pub fn draw_and_wait(&mut self) -> Result<bool, RemoteError> {
+        if self.blind {
+            return Ok(false);
+        }
+        {
+            let _span = frost_profile::span("draw");
+            match self.draw_as_played() {
+                Err(_) if self.blind => return Ok(false),
+                drawn => drawn?,
+            }
+        }
+        self.wait_for_device();
+        Ok(true)
+    }
+
     /// The graphics device, opened off-screen if there is none yet.
     fn device(&mut self) -> Result<(), RemoteError> {
         if self.screen.is_none() {
-            let gfx = Gfx::headless().map_err(RemoteError::Gfx)?;
+            let gfx = Gfx::headless();
+            self.blind = matches!(gfx, Err(frost_gfx::GfxError::NoAdapter { .. }));
+            let gfx = gfx.map_err(RemoteError::Gfx)?;
             let folder = self.path.parent().unwrap_or(Path::new("")).to_owned();
             self.game.painter.device_changed(&self.source, &folder, &self.game.images);
             self.screen = Some(Screen {
@@ -498,6 +546,8 @@ impl Session {
                 between: Between::default(),
                 #[cfg(feature = "protocol")]
                 shadow: None,
+                #[cfg(feature = "protocol")]
+                light: None,
                 #[cfg(feature = "show")]
                 shown: None,
             });
@@ -526,19 +576,37 @@ impl Session {
     /// or not, or read twice draws one picture there. It is drawn again, once the card has
     /// finished it, when the frame was the first draw of a pipeline with one of its things
     /// (`Gfx::drew_anew`), so the picture is the settled one, the first a process draws as
-    /// every one after it.
+    /// every one after it. Not a still when it follows the last ([`Session::frames_follow`]).
     fn draw_to_read(&mut self) -> Result<(), RemoteError> {
         self.device()?;
-        self.still();
+        // Only a tool writes the pictures of steps in a row.
+        #[cfg(feature = "protocol")]
+        let follows = self.shot.follows;
+        #[cfg(not(feature = "protocol"))]
+        let follows = false;
+        if !follows {
+            self.still();
+        }
         self.draw()?;
         let gfx = &mut self.screen.as_mut().expect("drawing opened the device").gfx;
         if gfx.drew_anew() {
-            gfx.still();
+            match follows {
+                true => gfx.draw_again(),
+                false => gfx.still(),
+            }
             // The picture counts once in its frame (`profile.frame`), as in its step's record.
             frost_profile::drawing_again();
             self.draw()?;
         }
         Ok(())
+    }
+
+    /// Whether the pictures read back from now on follow one another, each with what the one
+    /// before kept (`taa`'s picture, live light), as a window's frames do; else each is a
+    /// still ([`Session::still`]), as they start. For the pictures of steps in a row.
+    #[cfg(feature = "protocol")]
+    pub fn frames_follow(&mut self, follow: bool) {
+        self.shot.follows = follow;
     }
 
     /// The next picture drawn is a still: the world's picture alone. What a frame keeps
@@ -624,20 +692,23 @@ impl Session {
                 look: frost_render::ControlsLook { color: look.color, alpha: look.alpha, size: look.size },
                 scale: self.controls.1,
                 under: false,
+                beyond: false,
                 splash: self.game.splash.1.map(|(seconds, shown)| frost_render::Splash { seconds, shown }),
                 running_slow: false,
                 rate: None,
                 #[cfg(feature = "timings")]
                 timings: "",
             };
-            self.game.painter.render_shown(&self.game.world, gfx, target, shown).map_err(RemoteError::Gfx)?;
+            self.game
+                .pictured(|world, painter| painter.render_shown(world, gfx, target, shown))
+                .map_err(RemoteError::Gfx)?;
             frost_profile::drew(self.steps());
             return Ok(());
         }
         if exact {
             self.game.painter.settle_sky(&self.game.world);
         }
-        self.game.painter.render(&self.game.world, gfx, target).map_err(RemoteError::Gfx)?;
+        self.game.pictured(|world, painter| painter.render(world, gfx, target)).map_err(RemoteError::Gfx)?;
         frost_profile::drew(self.steps());
         Ok(())
     }
@@ -670,9 +741,11 @@ impl Session {
             Overlay::None => {}
             Overlay::Physics => {
                 let (sizes, clip) = ((full, self.game.size), self.game.painter.drawn_view_projection());
-                self.game.physics.overlay(&self.game.world, &mut rgba, sizes, clip);
+                self.game.physics.overlay(&self.game.world.eyes(self.shown), &mut rgba, sizes, clip);
             }
-            Overlay::Skeleton => self.game.painter.draw_skeletons(&self.game.world, &mut rgba, full),
+            Overlay::Skeleton => {
+                self.game.pictured(|world, painter| painter.draw_skeletons(world, &mut rgba, full));
+            }
         }
         let (width, height) = crate::scale::fit(full, (width.max(1), height.max(1)));
         let rgba = match (width, height) == full {
@@ -809,11 +882,11 @@ pub(crate) enum Overlay {
     Skeleton,
 }
 
-/// What a sun's shadow map is drawn of: the step, the world's checksum, the edits made, the
-/// map's matrix (which follows the eye) and a pose asked for the picture. A copy of the map
-/// is good while these are the same.
+/// What a held frame is a picture of: the step, the world's checksum, the edits made, the
+/// sun's shadow map's matrices (which follow the eye), a pose asked for the picture and the player
+/// it is shown to. What was copied out of the device for it is good while these are the same.
 #[cfg(feature = "protocol")]
-pub(crate) type ShadowKey = (u64, u64, usize, Vec<u32>, Option<(u32, String, u32)>);
+pub(crate) type HeldKey = (u64, u64, usize, Vec<u32>, Option<(u32, String, u32)>, PlayerId);
 
 /// How many times this process has copied a sun's shadow map out of the device.
 #[cfg(feature = "protocol")]
@@ -829,9 +902,8 @@ pub fn shadow_maps_copied() -> usize {
 impl Session {
     /// The four by four block of the sun's shadow map from texel `first`, as a picture
     /// drawn now casts it with the map's matrices `clips` (one, or a cascade's each; see
-    /// [`frost_gfx::lit::sunlit`]). The map is copied out once a held frame: kept while the
-    /// step, the world, its edits, the matrices and a pose asked are the same, and drawn
-    /// and copied again when one is not.
+    /// [`frost_gfx::lit::sunlit`]). The map is copied out once a held frame: kept while all
+    /// it is drawn of is the same ([`HeldKey`]), and drawn and copied again when it is not.
     /// None when it casts no shadows.
     #[cfg(feature = "protocol")]
     pub(crate) fn shadow_texels(
@@ -839,13 +911,7 @@ impl Session {
         first: [i32; 2],
         clips: &[[f32; 16]],
     ) -> Result<Option<[f32; 16]>, RemoteError> {
-        let key: ShadowKey = (
-            self.steps(),
-            self.game.checksum(),
-            self.game.edits.len(),
-            clips.iter().flatten().map(|n| n.to_bits()).collect(),
-            self.game.painter.asked_pose(),
-        );
+        let key = self.held(clips);
         let kept = self.screen.as_ref().and_then(|screen| screen.shadow.as_ref());
         if let Some((_, map)) = kept.filter(|(known, _)| *known == key) {
             return Ok(Some(frost_gfx::lit::block_of(map, first)));
@@ -858,6 +924,41 @@ impl Session {
         let block = frost_gfx::lit::block_of(&map, first);
         screen.shadow = Some((key, map));
         Ok(Some(block))
+    }
+
+    /// The grid a picture drawn now is lit by where the light is kept live
+    /// (`[render.baked] live`), which the card traces and keeps: a still's, traced for the
+    /// world as it stands and read back once a held frame, as the shadow map is. None where
+    /// the light is not live, and on a machine with no graphics device, where a frame's view
+    /// has the processor's.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn live_light(&mut self) -> Result<Option<std::sync::Arc<frost_gfx::Baked>>, RemoteError> {
+        if !self.game.painter.lit_live() || self.device().is_err() {
+            return Ok(None);
+        }
+        let key = self.held(&[]);
+        let kept = self.screen.as_ref().and_then(|screen| screen.light.as_ref());
+        if let Some((_, grid)) = kept.filter(|(known, _)| *known == key) {
+            return Ok(Some(std::sync::Arc::clone(grid)));
+        }
+        self.draw_to_read()?;
+        let screen = self.screen.as_mut().expect("drawing opened the device");
+        let grid = self.game.painter.live_light(&mut screen.gfx);
+        screen.light = grid.clone().map(|grid| (key, grid));
+        Ok(grid)
+    }
+
+    /// What the frame held now is a picture of, its shadow map drawn with `clips`.
+    #[cfg(feature = "protocol")]
+    fn held(&self, clips: &[[f32; 16]]) -> HeldKey {
+        (
+            self.steps(),
+            self.game.checksum(),
+            self.game.edits.len(),
+            clips.iter().flatten().map(|n| n.to_bits()).collect(),
+            self.game.painter.asked_pose(),
+            self.shown,
+        )
     }
 }
 

@@ -244,10 +244,10 @@ mechanism for every route):
 | Stage | Kept by | Where | After one script changed |
 | --- | --- | --- | --- |
 | the .NET load (each script compiled and loaded, its `OnScene` run) | every file the load read, each folder it listed, each file it looked for and did not find, the export's arguments, `FROST_*`, `DOTNET_*` and the other variables a load reads, the `dotnet` on `PATH` and every `global.json` from the game's folder up, this `frost`; the record holds the SDK as the last real load found it (each path's size and time, each folder's names) | `loads/kept/` | the game is loaded under .NET again |
-| the walk | the script, its libraries, the schema, the walker and the generator | `host-*/fusion/kept/` | that script is walked |
-| the emitter | every script's trees in order, the schema, the route, this `frost`'s bytes (`csharp/emitted.rs`) | `fusion-emit/kept/` | the whole module is emitted again (about a second for each 50 scripts) |
-| wasm2c and the library | the module, whose each function is, the compiler with every argument and its version, this `frost` (`units::Before`) | `fusion-native/modules/` names a folder of `fusion-native/c/` | the whole module is written as C again |
-| a unit's object | the unit's C, `split.h`, the compiler and its arguments | `fusion-native/objects/` | that script's unit and a shared unit whose function changed |
+| the walk | the script, its libraries, the schema, the walker and the generator | `host-*/fusion/kept/` | that script is walked, by a walker that stays |
+| the emitter | every script's trees in order, the schema, the route, this `frost`'s bytes (`csharp/emitted.rs`) | `fusion-emit/kept/` | the whole module is emitted again: what was read of each script and folded in it at once with the others |
+| wasm2c and the library | the module, whose each function is, the compiler with every argument and its version, this `frost` (`units::Before`) | `fusion-native/modules/` names a folder of `fusion-native/c/` | the whole module is written as C again, and our changes to it made in each function at once |
+| a unit's object (`door.c`'s too) | the unit's C, every header it includes (`split.h`, `game.h`, `wasm-rt.h`, `simd128.h`), the compiler and its arguments | `fusion-native/objects/` | that script's unit and a shared unit whose function changed |
 
 The load is kept since 15 Dec 2026 (`csharp/recall.rs`, `frost_remote`'s `session/recall.rs`):
 what an export reads of the scripts is their texts, for the walk, and what the load said, its
@@ -310,7 +310,7 @@ wasm2c writes into every copy: now each script's texts are in a segment of their
 what no script owns in one more), so the edit recompiles that script's unit alone. `frost
 export` also loaded the game twice (once more for the costs it prints): now once.
 
-What an edit costs now (debug `frost`, wall and CPU, units of C compiled):
+What an edit cost then (debug `frost`, wall and CPU, units of C compiled):
 
 | Export | 50 scripts (load 41 to 55) | 300 scripts (load 37 to 79) |
 | --- | --- | --- |
@@ -318,6 +318,33 @@ What an edit costs now (debug `frost`, wall and CPU, units of C compiled):
 | a constant changed | 8.7 s, 5.2 s CPU, 2 of 57 | 37.5 s, 29.9 s CPU, 2 of 307 |
 | a text changed | 11.5 s, 4.6 s CPU, 1 of 57 | 44.9 s, 30.7 s CPU, 1 of 307 (was 301) |
 | a call added | 6.2 s, 4.2 s CPU, 1 of 57 | 61.6 s, 30.2 s CPU, 1 of 307 |
+
+Since 23 Dec 2026, 50 scripts, a release `frost`, each edit another number in one
+method; the loads were not the same, and the second column's was the higher:
+
+| | Before (load 30 to 40) | Now (load 84 to 112) |
+| --- | --- | --- |
+| Fusion's compile, nothing kept | 39.9 to 41.9 s | 9.0 to 11.5 s |
+| the walk of it | 26.6 to 28 s | 4.7 to 6.0 s |
+| an edit, saved to a new library | 7.5 to 12.1 s | 1.2 to 2.4 s |
+| nothing changed | 588 ms | 66 to 79 ms |
+| emitter, wasm2c and our changes to the C, instructions | 24.5 G | 11.3 G |
+
+The times are not settled. A later run the same evening, at loads of 57 to 89 and with 6.8 of
+7.2 GB of swap used, took 30 s from nothing and 5.7 to 9.3 s an edit, of another line of that
+script. wasm2c, the same program on much the same module, took nearly four times as long there
+too (a median of 550 ms an edit where it had been 145), which points at the machine; only a
+quiet one can say. The instructions do not depend on it.
+
+What it was, each held to the same module and the same C, byte for byte, over the 48 project
+files with C# of the tree: the walker's .NET kept one heap for every core and counted calls to
+compile them again (`WALKER_HAS` in `csharp/fusion.rs`); a key was made of files written for it
+(now from memory, a tool's file read once while its length and time stay); a tree that was
+only read was made again to read it (`each` in `fusion/rewrite.rs`); the scripts were read,
+folded and their C changed one after another (`at_once.rs`); and `door.c` was compiled with
+every link. How long each part takes is on record in every program: the spans `compile.walk`,
+`compile.emit`, `compile.c` and `compile.dotnet`, each with its parts under it, and the counter
+`compile.units`.
 
 At 1,000 scripts (the same `frost`, loads 29 to 57): the first export completes through
 Fusion in 997 s of wall and 487 s of CPU, at a peak of 5.5 GB (the walk 714 s, the emit 47 s,
@@ -2662,6 +2689,16 @@ engine's own routine of two lanes (`crates/frost_script/src/fusion/lanes.ir`,
   its second and third only when a lane's own test asks. `Near` is `Medium`'s first round
   with the multiple given, so one round serves both. Each is IEEE arithmetic of doubles,
   which two lanes do as one does, and there is no fused multiply-add.
+- **Nearly every pair goes straight** (since 23 Dec 2026). Before any of those ways the
+  routine does `Medium`'s first round for both lanes, whatever their size, and takes its
+  answer where what is left is under 0.785, a little less than a quarter of pi, and not
+  under the number itself over 2^16. Then no range names another multiple, no second round
+  is asked and the number is far inside `Medium`; not-a-number and infinity fail both
+  compares. So both polynomials of that one round are the one-row routine's answer, bit
+  for bit, with no question of a number's size. Any other pair takes the ways above
+  (`musl_turns_any`). `lanes.ir` has the argument; `musl.rs` holds 120,000 numbers of
+  every size, and close to every eighth of a turn, to the one-row routine, and 2.4 billion
+  were held once by hand: no bit differed.
 - **Beyond, the one-row reduction.** A lane past 2^20 halves of pi is reduced by the
   script's own `RemPio2` (24-bit digits of 2/pi, a loop over an array), alone, and then
   takes the polynomials as any lane does; a lane that is not a number or is infinite is
@@ -4121,10 +4158,10 @@ Names and units follow from what a function is and whose it is, never from its p
 module, so a line changed in one script changes that script's unit alone. Every unit includes
 `split.h` (the top of wasm2c's file) and declares what it defines and calls in the order of
 their names. The units are compiled at once on every core; each object is kept under a key of
-its C, the header, the compiler's own words for its version and every flag
+its C, every header it includes, the compiler's own words for its version and every flag
 (`fusion-native/objects/KEY/unit.o`), made beside its place and renamed in whole, never
-written again, the 2,500 used last kept. The objects are linked with the door. The library is
-still kept by the key of all the C, so an export of a game that did not change compiles and
+written again, the 2,500 used last kept. The door is one more unit. The library is
+still kept by the keys of them all, so an export of a game that did not change compiles and
 links nothing. `frost fusion inspect --functions` builds one unit, as before, since it names
 the machine code by wasm2c's own names.
 
@@ -5044,6 +5081,87 @@ code or text of Unity's is in this project, and none was read (DISCIPLINE, secti
 
 ## What was measured
 
+### Against C and .NET, in instructions and in time (23 Dec 2026)
+
+Fusion here is commit 7066c6611: the dictionary, the sine and cosine and the loops written
+with vectors of the parts dated 23 Dec below; `nested`, `integrate`, `bounds` and `table`
+changed again after it, in the parts that name them. 100,000 rows, one thread, arm64: an Apple
+M4 Max, macOS 27.2.1, .NET 11.0.100, Apple clang 21.0.0. `scripts/fusion-bench` measures each
+of these sides (the step alone, the C, .NET ahead of time); benches/fusion/README.md is its
+method.
+
+**In time Fusion is ahead of plain C on five of the eleven (`branchy`, `table`, `maths`, `fill`,
+`sums`), level on two (`nested`, `vectors`) and behind on four (`integrate`, `bounds`, `text`,
+`arrays`).** Instructions and time do not agree on every row, and time is what a game has.
+
+A step alone, on both sides:
+
+| kernel | Fusion, µs | C, µs | Fusion / C | Fusion, instructions | C, instructions | Fusion / C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| integrate | 18.3 | 17.0 | 1.08 | 279,819 | 250,159 | 1.12 |
+| bounds | 30.2 | 28.1 | 1.07 | 679,820 | 675,224 | 1.01 |
+| branchy | 54.0 | 57.3 | 0.94 | 1,012,767 | 2,000,153 | 0.51 |
+| nested | 66.3 | 65.7 | 1.01 | 1,494,760 | 1,270,449 | 1.18 |
+| table | 58.5 | 74.0 | 0.79 | 1,212,005 | 1,511,530 | 0.80 |
+| text | 1.4 | 1.2 | 1.13 | 30,232 | 24,086 | 1.26 |
+| maths | 63.9 | 69.2 | 0.92 | 1,105,372 | 1,786,913 | 0.62 |
+| fill | 16.7 | 21.6 | 0.77 | 137,241 | 131,384 | 1.04 |
+| arrays | 22.6 | 18.5 | 1.23 | 185,145 | 153,893 | 1.20 |
+| vectors | 28.3 | 27.9 | 1.01 | 650,202 | 675,198 | 0.96 |
+| sums | 15.5 | 18.8 | 0.82 | 87,715 | 231,459 | 0.38 |
+
+What belongs beside any of these numbers:
+
+- **The C** is `clang -O3` with no fast maths and no fused multiply-add: Fusion's bits are
+  .NET's, and it takes neither. The C checks no bound; Fusion stops where .NET does.
+- **Answers.** Fusion's are held to .NET's world and to its tape, byte for byte.
+- **How the time was taken.** The median step, then the median of five rounds with the sides
+  in turn, between 22:20 and 22:23. The machine was not empty: a load of 10 to 11 in the
+  first three rounds, up to 30 in the last two. Fusion's rounds lie 3 to 6 % apart, 12 % on
+  `fill`, so a ratio within some 5 % of 1.00 is neither ahead nor behind. `text` takes 1.4 µs,
+  and its ratio is rough.
+- **The clock was corrected, in our favour.** Until this day Fusion's replay
+  (`tests/fusion_oracle/replay.c`) used a clock of whole microseconds, read the count of
+  instructions inside the timed part, some 1 µs a step, and copied the step's whole memory
+  before each play, which pushed the step's rows out of the cache. The C was never timed so.
+  Both now read the count outside the clock, and between two plays only what the step
+  changed is put back, outside the clock too. Times of Fusion's step alone in the older parts
+  below carry the old cost; their instructions do not. What was put back still cost
+  `integrate` about 1 µs in this table, found later the same day ("Two vectors read before
+  either is written"): step after step, as the C is timed, it is level with C.
+- **The steps are not the same ones.** Fusion's are the twelve of its tape, C's those after the
+  thirtieth of four hundred. The same step inside the running game takes the same time within
+  3 % on every row but `text`.
+- Eleven small loops that we chose, on one machine and one processor.
+
+Against .NET compiled ahead of time the step alone cannot be had, so both run in the engine
+and both numbers hold the engine's own work for a script (the lending and the marks of what
+was written). **They cannot be put beside the C's.** Instructions are the medians of three
+rounds of `frost bench`, a long run less a short one, less the same game with no C#; time is
+the script's span, the median of five rounds:
+
+| kernel | Fusion, instructions | .NET, instructions | Fusion / .NET | Fusion, µs | .NET, µs | Fusion / .NET |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| integrate | 680,293 | 4,284,848 | 0.16 | 44.3 | 209.0 | 0.21 |
+| bounds | 1,373,525 | 7,435,305 | 0.18 | 73.1 | 383.3 | 0.19 |
+| branchy | 1,261,880 | 3,730,685 | 0.34 | 72.1 | 180.2 | 0.40 |
+| nested | 1,592,671 | 7,635,597 | 0.21 | 77.8 | 405.3 | 0.19 |
+| table | 1,308,665 | 5,014,873 | 0.26 | 68.4 | 260.2 | 0.26 |
+| text | 132,940 | 587,848 | 0.23 | 11.4 | 70.2 | 0.16 |
+| maths | 1,203,105 | 5,125,538 | 0.23 | 73.7 | 347.3 | 0.21 |
+| fill | 565,894 | 6,596,023 | 0.09 | 34.3 | 327.5 | 0.10 |
+| arrays | 842,076 | 4,056,941 | 0.21 | 42.9 | 251.1 | 0.17 |
+| vectors | 1,336,295 | 2,635,765 | 0.51 | 69.7 | 139.8 | 0.50 |
+| sums | 212,856 | 1,070,100 | 0.20 | 25.4 | 83.3 | 0.31 |
+
+(In five of the rows, `bounds`, `branchy`, `fill`, `vectors` and `sums`, one or two of the five
+rounds took two or three times as long: read "a tenth to a half of .NET's time" and no single ratio.) Every
+kernel ends on the same world on both routes.
+
+A whole game, Vigil over steps 300 to 3,700 of its recording: 189,978 instructions a step
+against .NET's 210,280 (0.90), and 7.1 µs against 7.8 (0.91), the same world. Most of such a
+step is the engine's; the script's own part is 4.0 µs against 6.2 (0.65).
+
 ### Against C and Burst (21 Dec 2026)
 
 The eleven kernels were measured against Unity's Burst as well as against C, each written
@@ -5220,6 +5338,165 @@ are), `maths` (the sine and cosine, not in this work) and `vectors` (1.00 agains
 
 What is left in `nested` over the C was not read from the machine code this time; the
 outer loop's rows go one at a time in both.
+
+#### Sums side by side: `nested` 1.00 times C (23 Dec 2026)
+
+`nested` counts, for each of 256 rows, how many of the rows are near it: two columns read, one
+whole number added up, nothing written. Machine code's module did two vectors of rows a
+turn, and both added into one sum.
+
+- **Eight vectors a turn where a loop only adds up.** The C compiler then loads two of a
+  column at once, and the counting is one part in eight. A loop that also writes its rows
+  stays at two: more was measured and is worse, each column's pointer is stepped apart.
+- **Two sums, not one.** Added into one, each vector waits for the one before it. Whole
+  numbers wrap, so two added up after the loop are the one sum, bit for bit. A sum of
+  floats is never split: its order is its result.
+
+| instructions a step | C | Fusion before | Fusion after | after / C |
+| --- | ---: | ---: | ---: | ---: |
+| nested | 1,270,449 | 1,494,676 | 1,275,059 | 1.00 |
+
+(One round of 200 plays.) **The time hardly moved: 70.7 to 69.2 µs, in turn on a busy
+machine.** What holds it is the arithmetic, seven operations a vector as the source writes
+them, and C's take as long.
+
+#### Two vectors read before either is written: `integrate` 1.02 times C (23 Dec 2026)
+
+A loop that reads and writes its rows did two vectors a turn, the second's loads after the
+first's stores. The C compiler cannot know that the two never meet, so it moved one vector
+at a time, where C moves two with one instruction (`ldp`, `stp`). The counters say what that
+costs: 60 % of `integrate`'s cycles wait for memory (C's 53 %), and a core has room for only so
+many loads and stores under way.
+
+Now each statement of such a turn works out both vectors first and then writes both
+(`together`, `emit/wide/turns.rs`). Each row's statements stay in their order, and no row reads
+what another wrote: a column or an array is read and written at the counter's own index
+alone, and two of them are one place or two that never overlap. It is what a loop that
+writes arrays alone had already; there is one way now. Machine code's module alone.
+
+| | C | Fusion before | after | after / C |
+| --- | ---: | ---: | ---: | ---: |
+| integrate, instructions | 250,259 | 279,868 | 254,805 | 1.02 |
+| integrate, µs, step after step | 18.54 | | 18.79 | 1.01 |
+| bounds, instructions | 675,216 | 679,820 | 629,822 | 0.93 |
+
+(Medians of five rounds in turn with C, on a busy machine: for the ratio alone.) `bounds` has
+fewer instructions than C and still takes 1.07 times its time.
+
+Looked at and not the cause: where the columns lie (ten layouts, within 2 %), the loop's
+pieces of 4,096 rows (the same time as in one piece), and the size of the pages.
+
+**Our replay still cost us 1 µs here.** Before each play it puts back what the step wrote, and
+`integrate` writes 800 KB: that pushes its columns out of the nearest cache right before the
+clock starts. The C is timed step after step, so now `replay.c` is too, for every kernel: each
+play goes on from what the last one left. Only the count of instructions puts the memory
+back. For `fill` that is the slower of the two.
+
+#### A bucket with no division, and four of them a slot: `table` in time (23 Dec 2026)
+
+The processor's own counters (`xctrace`, the template CPU Counters, one step played over and
+over) said where `table`'s time went: 11 % of the cycles to wrong guesses, a third to
+waiting. 840 keys lay in 1,361 buckets, so one look-up in five went on to a second entry of
+its chain, and which one does cannot be foreseen.
+
+- **Four buckets a slot**, both a power of two (`Sized`, `lib/FusedDictionary.cs`). It costs
+  16 bytes a slot where it was 4. Timed alone at 200 to 625,000 keys, in a grid and at
+  random, four is quicker than two at every size but one, and than one at all of them.
+- **The bucket is the high bits of the hash times 0x9E3779B1**, 2^32 over the golden ratio,
+  where it was the remainder by a prime. Over 84 sets of a game's kinds of keys (numbers in
+  a row, by a step, the squares of fields) 4 % of the keys are not the first of their
+  bucket, where it was 10 %.
+- `HashSet` has the same (`FusedSet.cs`, `FusedStrings.cs`).
+
+| | instructions before | after | µs before | after | after / before |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `table` | 1,212,022 | 1,210,370 | 59.7 | 49.6 | 0.83 |
+| the same loop on a `HashSet<int>` | 2,455,052 | 2,426,451 | 100.9 | 82.2 | 0.81 |
+
+The times are medians of seven rounds, the two builds in turn, on a busy machine: only their
+ratio says anything. The order of entries does not depend on a bucket, so it and every
+checksum are as before.
+
+Tried and left out, each measured: twice as many buckets (0.90); the remainder replaced by a
+mask of low bits (it lays the squares of a field on each other), or by a rotation and a mask,
+which would need no check of the index (as slow, and it spreads worse); and the keys of
+several rows worked out ahead with vectors (no gain in a loop of its own).
+
+#### The dictionary again, and a loop up to `some`: `table` 0.80 times C (23 Dec 2026)
+
+What was left in `table`'s machine code was work done twice and tests whose answer is known:
+
+- **A key just looked up is not looked up again** (`Fusion.Dictionary.cs`, `Looked`).
+  `d.TryGetValue(key, out int had); d[key] = had + 1;` hashed and walked the chain twice.
+  Now the set writes to the slot the look-up found (`FusedDictionary.Put`), or puts a new
+  entry in with no second walk. Only where nothing can have changed between: the look-up
+  is the statement right before, or the test of the `if` whose arm the set begins, of the
+  same local, parameter or field and the same key, each named alone and not written by the
+  look-up, and what is given can neither call a method nor write. `d[key] += x` and
+  `d[key]++` set by their own look-up's slot. Any other set looks its key up as before
+  (`generic.cs`, `Looked`, has each near miss, held to .NET).
+- **A whole-number key is compared alone.** Its hash is the number, so the kept hash says
+  nothing the key does not. `typeof(TKey) == typeof(int)` is now known when a generic is
+  written out for its types, as .NET knows it.
+- **`i < some` is inside the rows** (`rows_over`, `emit/stops.rs`), where `some` is
+  `body.Rows < 20000 ? body.Rows : 20000`, `Math.Min` of the two, or another local so
+  made, not written since. A loop up to it asked at every row whether there is such a
+  row. `nested` and `text` have such loops too. This is so on a page as well.
+
+The order of entries, what is kept from step to step and every stop are .NET's as before.
+
+| instructions a step | C | Fusion before | Fusion after | after / C |
+| --- | ---: | ---: | ---: | ---: |
+| table | 1,511,475 | 1,923,884 | 1,211,963 | 0.80 |
+| nested | 1,270,418 | 1,496,204 | 1,494,676 | 1.18 |
+| text | 24,373 | 30,980 | 30,264 | 1.24 |
+
+(One round of 200 plays.)
+
+Tried and left out: the last slot found, kept in the dictionary, so that any later set
+could use it. It writes to a static dictionary at every look-up, so a step that only reads
+one is no longer quiet, and its statics would be written out to the world every step.
+
+#### The sine and the cosine in a straight line: `maths` 0.62 times C (23 Dec 2026)
+
+The routine of two lanes worked out each way some lane's size asks and picked by masks: 122
+instructions a row. A number a game asks for takes the same way as its neighbour, whatever
+range it is in, once it is reduced by a round that holds in all of them. That round and the
+two polynomials are now straight code with one test before them ("The sine and the cosine
+four rows at a time", above). The same bits on every machine and both routes, a page's too,
+no fast maths and no fused multiply-add.
+
+| instructions a step | C | Fusion before | Fusion after | after / C |
+| --- | ---: | ---: | ---: | ---: |
+| maths | 1,786,956 | 2,435,238 | 1,105,284 | 0.62 |
+
+(One round of 200 plays.) A pair with a lane past 51,446, within 0.0004 of an odd eighth of
+a turn, or as near to a quarter turn as a 65,536th of itself, pays the test and then goes as
+before.
+
+#### Several turns at once of a loop written with vectors: `sums` 0.38, `vectors` 0.96 (23 Dec 2026)
+
+A loop written by hand with vectors is counted down inside its own test ("The loop's shape").
+Its turns now stand several times in that inner loop (`strides_closed`,
+`emit/wide/down.rs`), one after the other as written, and the turns left over come first, in
+a loop of their own. So every operation is done on the same numbers in the same order, sums
+of floats too: the author wrote which lane adds what. Machine code's module alone.
+
+- **A short turn four times** (up to 256 bytes of the module, one or two columns read): the
+  C compiler then loads two vectors at once.
+- **A longer one twice** (up to 1,024). Four was measured on `vectors` and is worse, 662,699:
+  the pointer of each column is then stepped by an instruction of its own, where with two
+  the last load or store steps it.
+- **A long one once**: the count is nothing beside it, and twice is only size.
+
+| instructions a step | C | Fusion before | Fusion after | after / C |
+| --- | ---: | ---: | ---: | ---: |
+| vectors | 675,226 | 675,203 | 650,204 | 0.96 |
+| sums | 231,483 | 150,210 | 87,705 | 0.38 |
+
+(One round of 200 plays.) What `vectors` has left is 25 instructions a vector of the
+arithmetic as written and one of counting. One of the 25 copies a mask the C compiler could
+have picked in place, as it does for the other column; nothing in the module asks for it.
 
 ### Kernels against C, and real games against .NET: the one method (15 Dec 2026)
 
@@ -6016,6 +6293,58 @@ must say nothing was built, and must play to its recorded checksum.
   `x86_64-apple-darwin` target installed.
 - **Linux, Windows**: Linux's path is written (`cc -shared`) and never ran. Windows has
   no `dlopen` and falls back to .NET with the line.
+
+## The language, feature by feature (22 Dec 2026)
+
+What of C# a `[FusionCompile]` class may be written in, tried one at a time with the released
+0.5.3 (`frost 0.5.3 r649`, the download with C#, on an Apple M4 Max). Each try is a game of
+one script whose `Step` holds the lines below (`s` is its `[State]` struct of two whole
+numbers) and whose project asks for `fusion = "native"`; `frost check` then says of the script
+"Fusion compiles all of it", or the line and what is not in Fusion.
+
+| Compiles | Tried as |
+| --- | --- |
+| Local function, lambda that captures | `int Two(int a) => a * 2;`, `Func<int, int> f = a => a + k;` |
+| Abstract class, interface | a sealed class under each, called through it |
+| Operator, extension method | `P operator +(P a, P b)`, `3.Twice()` (the class that declares it marked too) |
+| Nullable value | `int? a = s.N > 3 ? s.N : null; s.N = a ?? 4;` |
+| `try` with `finally`, `using` | `try { s.N = 10 / (s.N + 1); } finally { s.M++; }` |
+| Index from the end, array of two ranks, span on the stack | `a[^1]`, `new int[3, 4]`, `stackalloc int[4]` |
+| `HashSet<int>`, a list sorted by a lambda | `l.Sort((a, b) => a.CompareTo(b));` |
+| Text | `" Ab,c ".Trim().ToUpperInvariant()`, `Split`, `StringBuilder` |
+| `Vector4` | `new Vector4(1, 2, 3, 4) * 2f` |
+| `Events.Count` | `s.N = Events.Count("x");` |
+
+| Does not compile yet | Tried as |
+| --- | --- |
+| LINQ | `l.Where(a => a > 1).Sum()` |
+| `record`, `record struct`, `with`, a primary constructor | `record P(int A, int B)`, `p with { A = 5 }`, `class P(int a)` |
+| Property pattern, `??=`, collection expression | `p is { A: 3 }`, `name ??= "a"`, `List<int> l = [1, 2, 3];` |
+| `yield` outside a coroutine | a method that returns `IEnumerable<int>` |
+| Catching an exception of .NET's own | `catch (DivideByZeroException)` |
+| `+=` on a delegate | in a local and in a static field |
+| `Queue<int>`, `Vector2` | `q.Enqueue(2)`, `new Vector2(1, 2) + new Vector2(3, 4)` |
+| `Events.Read`, `Save` | `foreach (var e in Events.Read("x"))`, `Save.Keys()` |
+
+Found while the example below was written: a tuple inside a tuple taken apart by a `foreach`
+(`foreach (var ((x, y), n) in crowd)`) and a part's column handed on as a span
+(`Sum(fly.Glow)`) do not compile either. `Task` is refused in every script (`CW111`); the
+engine's own `Job` is what `async` returns (docs/guide/guides/csharp.md, "Jobs").
+
+**All of it at once**: `docs/examples/fireflies-cs`, 135 lines in one file, which is shown at the
+top of the site's Fusion page: classes behind an interface, a generic struct over
+`INumber<T>`, tuples, switch patterns, a list of objects made each step, a dictionary keyed by
+a tuple, a sort by a lambda, an exception of its own, a coroutine, `Vector128` by hand and
+calls of the engine. With the same download:
+
+- `frost check`: Fusion compiles all of it.
+- `frost fusion inspect`: a module of 72,894 bytes; 2 of 6 loops over rows go four rows at a
+  time, the one at line 65 by itself and the one at line 102 written by hand.
+- `frost test --exported`: its 600 recorded steps come to the run checksum `b011ea60e7cc60e1`
+  under .NET and as Fusion's machine code, from the start, after a reset and after seeks.
+- The exported game holds no .NET; its library is 116,408 bytes.
+
+Not measured: its speed, and nobody has judged its picture.
 
 ## Not done, in the order it should be
 

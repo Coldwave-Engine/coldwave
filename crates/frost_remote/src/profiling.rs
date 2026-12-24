@@ -11,7 +11,7 @@
 
 use std::cell::RefCell;
 
-use frost_profile::{Cause, FrameRow, Spike, Spread};
+use frost_profile::{Cause, FrameRow, Spike, Spread, Whose};
 use serde_json::{json, Value};
 
 use crate::catalogue::Args;
@@ -22,6 +22,8 @@ use crate::{RemoteError, Session};
 const RECENT: u64 = 600;
 /// How many costs a summary ranks.
 const TOP: usize = 8;
+/// How many of the scripts' functions a summary names.
+const FUNCTIONS: usize = 5;
 /// How many spans and passes a spike in `profile.spikes` names: the longest.
 const SPIKE_PARTS: usize = 3;
 /// The most bytes an answer for an agent is held to (`profile.summary`, `profile.spikes`
@@ -80,6 +82,7 @@ fn ms(ns: u64) -> String {
 fn no_gpu(session: &Session, timed: bool) -> Option<&'static str> {
     match (timed, session.times_passes()) {
         (true, _) => None,
+        (false, None) if session.blind => Some("this machine has no graphics adapter (E0201): the steps were played and nothing was drawn, so neither the card's part of a frame nor the processor's part of drawing it was measured"),
         (false, None) => Some("nothing is drawn in this session, so the graphics card does no work for it"),
         (false, Some(false)) => Some("this graphics device has no timestamp queries (WebGL2, the iOS simulator, or a driver without them)"),
         (false, Some(true)) => Some("no frame in the range had its graphics card's time back yet"),
@@ -94,7 +97,7 @@ pub(crate) fn profile_summary(session: &mut Session, args: &Args) -> Result<Valu
 }
 
 /// The summary of frames `from` to `to`, as `profile.summary` answers.
-pub fn summary(session: &Session, from: u64, to: u64) -> Value {
+pub fn summary(session: &mut Session, from: u64, to: u64) -> Value {
     let frames = frost_profile::frames(from, to);
     let rows = frost_profile::frame_rows(frames.from, frames.to);
     if rows.is_empty() {
@@ -102,7 +105,7 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
             "from": 0, "to": 0, "frames": 0,
             "text": "No frames are kept in this range. Step the game, then ask for the recent frames.",
             "bound": null, "frame": null, "top": [], "counters": {}, "spikes": 0, "gpu_unavailable": null,
-            "gpu_overlapped": null, "sky": null, "window": null, "display": crate::commands::display(session), "kept": frost_profile::kept(),
+            "gpu_overlapped": null, "scripts": null, "sky": null, "fur": null, "window": null, "display": crate::commands::display(session), "kept": frost_profile::kept(),
         });
     }
     let n = rows.len() as u64;
@@ -117,7 +120,13 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
     let period = frost_profile::period();
     let presenting = rows.iter().filter(|row| row.present_ns > 0).count() * 2 > rows.len();
     let bound = bound(Pace { median, cpu, gpu, period, missed: frames.missed, presenting });
-    let top = costs(&frames.passes, &rows, n);
+    let mut top = costs(&frames.passes, &rows, n);
+    // The scripts apart, whatever else is larger: what the collector takes, and the functions
+    // that take most themselves.
+    let collector = top.iter().find(|cost| cost.name == frost_profile::COLLECT).map(|cost| cost.ns);
+    let function = |cost: &&Cost| cost.name == frost_profile::FUNCTION || cost.name.ends_with("()");
+    let functions: Vec<Cost> = top.iter().filter(function).take(FUNCTIONS).cloned().collect();
+    top.truncate(TOP);
     // A frame's work over the frames that did it: what was drawn over those that drew a
     // picture, the scripts' over those that stepped (a request that only reads does
     // neither, and is no frame of the game's).
@@ -183,6 +192,9 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
                 ms(gpu)
             )
         }
+        (_, None) if session.blind => {
+            format!("The steps take {} ms of the processor; {}.", ms(cpu), reason.unwrap_or_default())
+        }
         (_, None) => format!(
             "The processor takes {} ms of the median frame; the graphics card's time is not known: {}.",
             ms(cpu),
@@ -207,9 +219,22 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
             );
         }
     }
-    text.push(format!(
-        "A median frame drawn: {draws} draw calls, {triangles} triangles; a median step: {work} script work."
-    ));
+    text.push(if session.blind {
+        format!("A median step: {work} script work.")
+    } else {
+        format!(
+            "A median frame drawn: {draws} draw calls, {triangles} triangles; a median step: {work} script work."
+        )
+    });
+    if !functions.is_empty() {
+        let named = functions.iter().take(3).filter_map(|cost| Some((cost.at.as_ref()?, cost.ns)));
+        let named: Vec<String> = named.map(|(at, ns)| format!("{at} {} ms", ms(ns))).collect();
+        text.push(format!(
+            "In the scripts, the functions that take most themselves, a frame: {}; Luau's collector {} ms.",
+            named.join(", "),
+            ms(collector.unwrap_or(0))
+        ));
+    }
     // The physical sky (`frost_render`'s `sky` span): what it takes, and how often its light
     // was worked out again (`sky.slice`), which a sky that does not change never needs.
     let span = |name: &str| frames.spans.iter().find(|span| span.name == name);
@@ -220,6 +245,21 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
             ms(sky.median_ns),
             ms(sky.max_ns),
             sky.frames
+        ));
+    }
+    let fur = fur(session);
+    if let Some(fur) = &fur {
+        let things = fur["things"].as_array().into_iter().flatten().take(3);
+        let named = things.map(|thing| {
+            let name = thing["name"].as_str().or(thing["entity"].as_str()).unwrap_or_default();
+            format!("{name} {}", thing["tufts"])
+        });
+        text.push(format!(
+            "Fur draws {} tufts now, each a ribbon of up to eight hairs, on {} thing{}; the most: {}.",
+            fur["tufts"],
+            fur["drawn"],
+            if fur["drawn"] == 1 { "" } else { "s" },
+            named.collect::<Vec<_>>().join(", ")
         ));
     }
     if let Some(worst) = spikes.first() {
@@ -251,7 +291,8 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
         "to": frames.to,
         "frames": n,
         "text": text.join(" "),
-        "bound": bound,
+        // What bounds a frame that was not drawn is not known.
+        "bound": (!session.blind).then_some(bound),
         "frame": {
             "median_ms": milliseconds(median),
             "p99_ms": milliseconds(p99),
@@ -269,6 +310,10 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
             "kind": cost.kind,
             "at": cost.at,
         })).collect::<Vec<_>>(),
+        "scripts": (!functions.is_empty()).then(|| json!({
+            "collector_ms": milliseconds(collector.unwrap_or(0)),
+            "functions": functions.iter().map(|cost| json!({"at": cost.at, "ms": milliseconds(cost.ns)})).collect::<Vec<_>>(),
+        })),
         "counters": {
             "draw_calls": draws,
             "triangles": triangles,
@@ -281,6 +326,7 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
             "frames": sky.frames,
             "worked_out": sliced,
         })),
+        "fur": fur,
         "spikes": spikes.len(),
         "gpu_unavailable": reason,
         "gpu_overlapped": gpu.map(|_| overlapped),
@@ -289,6 +335,26 @@ pub fn summary(session: &Session, from: u64, to: u64) -> Value {
         "kept": frost_profile::kept(),
         "load": load,
     })
+}
+
+/// The tufts of hair a picture of the world as it stands draws, in all and of the five things
+/// that have the most: worked out, not drawn, so it needs no graphics card. None with no fur.
+fn fur(session: &mut Session) -> Option<Value> {
+    let game = &mut session.game;
+    #[cfg(feature = "render")]
+    let drawn = game.painter.tufts(&game.world);
+    #[cfg(not(feature = "render"))]
+    let drawn: Vec<(frost_core::Entity, u32)> = Vec::new();
+    let things = drawn.iter().take(5).map(|(entity, tufts)| {
+        json!({
+            "entity": crate::commands::id(*entity),
+            "name": game.world.name_of(*entity),
+            "tufts": tufts,
+        })
+    });
+    let all: u64 = drawn.iter().map(|(_, tufts)| u64::from(*tufts)).sum();
+    (!drawn.is_empty())
+        .then(|| json!({"tufts": all, "drawn": drawn.len(), "things": things.collect::<Vec<_>>()}))
 }
 
 /// The sentence that names the cap and the scale the frames were drawn under: a frame's
@@ -375,7 +441,6 @@ fn costs(passes: &[Spread], rows: &[FrameRow], frames: u64) -> Vec<Cost> {
     }
     costs.retain(|cost| cost.ns > 0);
     costs.sort_by_key(|cost| std::cmp::Reverse(cost.ns));
-    costs.truncate(TOP);
     costs
 }
 
@@ -408,8 +473,81 @@ fn changes(median: u64, top: &[Cost]) -> Option<String> {
     })
 }
 
-/// The sentence that says why a spike was slow.
+/// How many frames before a spike's are drawn as it is played again, so that its picture is
+/// drawn after the one before it, as it was; and how many times it is played, unless a first
+/// is no slower than its neighbours by more than [`STEADY`].
+const LEAD: u64 = 4;
+const AGAIN: usize = 3;
+
+/// Plays the steps of `spike` again on the game's recording, drawn and waited for as `frost
+/// profile` does, and keeps the least they took beside the least of the frames before them:
+/// whose time it was, whatever else the machine does meanwhile, since a step's work comes
+/// back with it and nothing else does. Leaves the game at the spike's step; no step played
+/// here is kept in the profile, whose records it would write over. One that does not repeat ([`Spike::repeats`]) is not played.
+/// Answers whose it was.
+#[cfg(feature = "render")]
+pub fn play_again(session: &mut Session, mut spike: Spike) -> Result<Option<Whose>, RemoteError> {
+    let Some((first, last)) = spike.row.steps.filter(|_| spike.repeats()) else { return Ok(spike.whose()) };
+    let (mut least, mut beside) = (u64::MAX, spike.median_ns);
+    for _ in 0..AGAIN {
+        session.seek_as(first.saturating_sub(LEAD + 1), frost_profile::Run::Aside)?;
+        session.run_as(frost_profile::Run::Aside, |session| {
+            while session.steps() < last {
+                let began = std::time::Instant::now();
+                session.step_recorded()?;
+                while session.steps() >= first && session.steps() < last {
+                    session.step_recorded()?;
+                }
+                session.draw_and_wait()?;
+                let took = began.elapsed().as_nanos() as u64;
+                // The first picture after the game was put back is no ordinary one.
+                match session.steps() {
+                    step if step == last => least = least.min(took),
+                    step if step + LEAD > first => beside = beside.min(took),
+                    _ => {}
+                }
+            }
+            Ok::<_, RemoteError>(())
+        })?;
+        if least as f64 <= beside as f64 * (1.0 + STEADY) {
+            break;
+        }
+    }
+    frost_profile::spike_again(spike.frame, least, beside);
+    spike.again = Some((least, beside));
+    Ok(spike.whose())
+}
+
+/// The sentences that say why a spike was slow, and whose time it was.
 pub fn why(spike: &Spike) -> String {
+    let (collected, median) = spike.collected();
+    match (spike.whose(), spike.again) {
+        (Some(Whose::Collector), _) => format!(
+            "Luau's garbage collector took {} ms of it against its {} ms median, for what the scripts allocated.",
+            ms(collected),
+            ms(median)
+        ),
+        (Some(Whose::Game), Some((again, beside))) => format!(
+            "{} Played again it is as slow, {} ms where the frames before it take {} ms: the game's work.",
+            grew(spike),
+            ms(again),
+            ms(beside)
+        ),
+        (Some(Whose::Machine), Some((again, beside))) => format!(
+            "The machine's: played again it takes {} ms, and the frames before it {} ms.",
+            ms(again),
+            ms(beside)
+        ),
+        (None, _) => format!(
+            "{} Whether that is the game's work or the machine's, `frost profile summary` tells by playing it again.",
+            grew(spike)
+        ),
+        _ => grew(spike),
+    }
+}
+
+/// The sentence that says what grew in a spike.
+fn grew(spike: &Spike) -> String {
     let verdict = spike.verdict();
     let span = |with_median: bool| {
         verdict.span.as_ref().map_or(String::new(), |span| {
@@ -451,7 +589,7 @@ pub fn why(spike: &Spike) -> String {
         ),
         Cause::OneOff => format!("Something that does not run every frame took the time: {}.", span(false)),
         Cause::Cpu => format!(
-            "{} with the same work counted (script_work {} against {}): the machine was slower at it (a collection, another program, the system), not the game doing more.",
+            "{} with the same work counted (script_work {} against {}).",
             span(true),
             spike.row.script_work,
             spike.work_medians[0]
@@ -569,6 +707,8 @@ fn spike_value(spike: &Spike) -> Value {
         "gpu_median_ms": spike.gpu_median_ns.map(milliseconds),
         "missed": spike.row.missed,
         "ratio": (spike.severity() * 100.0).round() / 100.0,
+        "whose": spike.whose().map(Whose::name),
+        "again_ms": spike.again.map(|(least, _)| milliseconds(least)),
         "cause": verdict.cause.name(),
         "why": why(spike),
         // Condensed: an agent's answer is held to 4 KB; profile.frame {step} has the rest.

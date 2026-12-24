@@ -2,8 +2,10 @@
 //! threshold, strength, p0..p7 }` on one thing draws pass `of` with those numbers instead
 //! of its own, so a script can turn a bloom up or bend a wide view by a Panini projection as
 //! the game goes; a game's own effect reads the eight more by `numbers()`. One thing per pass.
+//! `on = false` puts a pass that draws to rest: a menu's mirror costs a fight nothing.
 
 use frost_core::{ComponentId, Entity, Rows, Schema, Value, World, WorldError};
+use frost_gfx::graph::PassSpec;
 
 const DECLARED: &str = "passes::declare declared this field with this type";
 
@@ -17,13 +19,26 @@ pub(crate) fn declare(world: &mut World) -> Result<ComponentId, WorldError> {
     let more = crate::sprites::NUMBERS[..8]
         .iter()
         .fold(pass, |pass, name| pass.field(*name, Value::F32(0.0)).added(name));
-    world.declare(more)
+    world.declare(more.field("on", Value::Bool(true)).added("on"))
 }
 
 impl crate::Renderer {
-    /// The frame graph's passes, by name, which `Pass.of` names.
-    pub fn set_passes(&mut self, names: Vec<String>) {
-        self.pass_names = names;
+    /// The frame graph's passes, which `Pass.of` names.
+    pub fn set_passes(&mut self, passes: &[PassSpec]) {
+        self.passes = passes.iter().map(|pass| (pass.name.clone(), pass.work.rests())).collect();
+    }
+
+    /// The passes things put to rest this frame, by name.
+    pub(crate) fn resting<'w>(&self, world: &'w World) -> Vec<&'w str> {
+        self.off(world).map(|(_, of)| of).collect()
+    }
+
+    /// The things whose `Pass` is not `on`, and the pass each names.
+    fn off<'w>(&self, world: &'w World) -> impl Iterator<Item = (Entity, &'w str)> {
+        let ofs = world.column_str(self.pass, "of").expect(DECLARED);
+        let on = world.column_bool(self.pass, "on").expect(DECLARED);
+        let named = world.entities(self.pass).zip(ofs.iter().map(String::as_str));
+        named.zip(on.iter()).filter(|(_, on)| !*on).map(|(named, _)| named)
     }
 
     /// This frame's numbers for the passes things give them: each pass's name, threshold
@@ -57,11 +72,11 @@ impl crate::Renderer {
         let givers: Vec<(Entity, &str)> =
             world.entities(self.pass).zip(ofs.iter().map(String::as_str)).collect();
         for (at, (entity, of)) in givers.iter().enumerate() {
-            if !of.is_empty() && !self.pass_names.iter().any(|known| known == of) {
+            if !of.is_empty() && !self.passes.iter().any(|(known, _)| known == of) {
                 return Err(format!(
                     "`{}.Pass` gives the numbers of pass `{of}`, and the frame graph's passes are {}",
                     name(*entity),
-                    self.pass_names.join(", ")
+                    self.passes.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>().join(", ")
                 ));
             }
             if let Some((first, _)) = givers[..at].iter().find(|(_, before)| before == of) {
@@ -71,6 +86,13 @@ impl crate::Renderer {
                     name(*first)
                 ));
             }
+        }
+        let still = |of: &str| self.passes.iter().any(|(name, rests)| name == of && !rests);
+        if let Some((entity, of)) = self.off(world).find(|(_, of)| still(of)) {
+            return Err(format!(
+                "`{}.Pass` puts pass `{of}` to rest (`on = false`), which draws no things of its own: what reads it would have nothing. A pass that draws meshes or layers and the flat mirror (`mirrored`) can rest; an effect is turned off by its numbers (`strength = 0`)",
+                name(entity)
+            ));
         }
         Ok(())
     }

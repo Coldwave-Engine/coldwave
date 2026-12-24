@@ -14,7 +14,7 @@ fn the_timings_asked_at_the_start_are_kept_through_a_reset() {
     assert!(!session.timings(), "the project asks for none");
     session.show_timings();
     session.reset().unwrap();
-    let filled = session.filled(390, 844);
+    let filled = session.filled(((390, 844), [0; 4]));
     session.resize(filled.0, filled.1).unwrap();
     assert!(session.timings());
 }

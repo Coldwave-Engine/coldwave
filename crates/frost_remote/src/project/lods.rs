@@ -2,12 +2,14 @@
 //! level 1, then level 2, is drawn, and how far from the eye anything is drawn at all:
 //! `[lods] sizes = [0.25, 0.08]`, `far = 120`, and how far either way of a size two levels
 //! are both drawn through a screen door, `band = 0.10` (`frost_render`'s `lods.rs`); and
-//! whether a shadow map draws a scatter's models by their size in it, `shadows = true`.
+//! whether a shadow map draws a scatter's models by their size in it, `shadows = true`; and
+//! below what part of the picture's height a model of many triangles is drawn from its far
+//! pictures, `impostor = 0.05` (`frost_render`'s `far.rs`).
 
 use super::{find, Item, ProjectError, Reader};
 
 impl Reader<'_> {
-    pub(super) fn lods(&self, item: Item<'_, '_>) -> Result<([f32; 2], f32, f32, bool), ProjectError> {
+    pub(super) fn lods(&self, item: Item<'_, '_>) -> Result<([f32; 2], f32, f32, bool, f32), ProjectError> {
         let table = self.table("lods", item)?;
         self.only(table, "lods.", &super::keys::names(super::keys::LODS))?;
         let bad = |key: &str, problem: &str, item: Item<'_, '_>| ProjectError::BadValue {
@@ -56,6 +58,13 @@ impl Reader<'_> {
             shadows =
                 item.get_ref().as_bool().ok_or_else(|| self.wrong("lods.shadows", "true or false", item))?;
         }
-        Ok((sizes, far, band, shadows))
+        let mut impostor = 0.05;
+        if let Some(item) = find(table, "impostor") {
+            impostor = self.number("lods.impostor", item)?;
+            if !(0.0..=1.0).contains(&impostor) {
+                return Err(bad("impostor", "is the part of the picture's height below which a model of many triangles is drawn from pictures of it, from 0 (none is) to 1, as `impostor = 0.05`.", item));
+            }
+        }
+        Ok((sizes, far, band, shadows, impostor))
     }
 }

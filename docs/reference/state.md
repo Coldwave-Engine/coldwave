@@ -92,7 +92,8 @@ top runs again on a reload.
 # changed. `frost test --write` takes a shot's first picture when none is kept; a kept
 # one that changed it leaves, writing the frame now beside it as `shots/NAME.new.png`,
 # and fails: `frost test --write --accept-shots` or `frost check --shots --write-shots`
-# writes over it, the game maker's yes. With `overlay = "physics"` a shot has every collider, joint and contact
+# writes over it, the game maker's yes. With `player = 1` a shot is what player 1 sees
+# (`For`). With `overlay = "physics"` a shot has every collider, joint and contact
 # drawn over it (as `frame.capture` draws them, and `frost run --overlay physics` at any `--size`): a
 # picture of what collides. In a 3D game, each collider as the lines of its shape.
 shots = [{ name = "title", step = 60 }, { name = "mid-level", step = 1960 }]
@@ -128,6 +129,9 @@ players = 2                    # how many players have input, 1 to 16. Left out:
 # To replay binding hints, player = { id = 0, device = "pad" } selects pad labels;
 # a numeric or omitted player selects keyboard labels. The last device stays held.
 # `captured = true` in that table: the device held the player's pointer captured.
+# `person = false` there: nobody played the player, as an online seat no one has
+# (`input.person`); left out, player 0 and each player a key, a finger or the pointer is
+# bound to has a person, and no other.
 # `input.history` returns a played session in exactly this form.
 recording = [
     { steps = 20 },
@@ -150,8 +154,10 @@ safe = [62, 62, 0, 21]
 # "away" and "back": focus or visibility lost and back. "reshaped": a phone turned, with
 # the frame's safe insets from that step on (`safe`, as above). "memory": the system
 # warned that memory is low. "pad_came" and "pad_gone": a gamepad came to a player's seat
-# or went from it (`player`, from 0).
-activity = [{ step = 10, event = "away" }, { step = 20, event = "back" }, { step = 30, event = "reshaped", safe = [0, 62, 0, 21] }, { step = 40, event = "pad_gone", player = 0 }]
+# or went from it (`player`, from 0). "page": the web page of a player said `name` with the
+# value `said` (`events("page")`); "token" with `{ user, owned }` is what a relay says of a
+# player's connect token.
+activity = [{ step = 10, event = "away" }, { step = 20, event = "back" }, { step = 30, event = "reshaped", safe = [0, 62, 0, 21] }, { step = 40, event = "pad_gone", player = 0 }, { step = 50, event = "page", player = 0, name = "colour", said = { hue = 3 } }]
 # Optional: script reloads, each after the steps run before it, with the script's new
 # code; input.history writes these, and a replay swaps the code in before the next step.
 reloads = [{ step = 120, script = "main.luau", source = "function step(dt) end" }]

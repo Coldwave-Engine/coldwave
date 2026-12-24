@@ -12,11 +12,8 @@
 //! shipped as the KTX2 file of its blocks under its own name, where the cook found them
 //! faithful to it, and an atlas's page so inside its `.vatl` (`frost_assets::blocks`).
 //!
-//! And JPEG pictures: a player reads PNG alone (a JPEG reader is a tool's, so that no
-//! player carries one), so a picture that is a JPEG file (a sprite's, or one beside a
-//! model) is shipped as the PNG of its pixels, under the name the game calls it by. A
-//! picture is told by its first bytes in every program, so the name misleads no reader
-//! of ours; `frost check --costs` and the export's own list say what it weighs so.
+//! A JPEG file is shipped as it is, read once here so that one no player could read stops
+//! the export. A picture is told by its first bytes in every program, never by its name.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -59,16 +56,6 @@ pub(crate) fn tagged(
 pub(crate) fn is_picture(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     [".png", ".jpg", ".jpeg", ".ktx2"].iter().any(|end| lower.ends_with(end))
-}
-
-/// A picture file's bytes as an exported game holds them: a JPEG file (by its first
-/// bytes) as the PNG of its pixels, any other as it is. The error is the reader's.
-pub(crate) fn shipped_picture(source: Vec<u8>) -> Result<Vec<u8>, String> {
-    if !frost_assets::jpeg::is(&source) {
-        return Ok(source);
-    }
-    let (width, height, rgba) = frost_assets::jpeg::decode(&source)?;
-    Ok(frost_assets::image::encode(width, height, &rgba))
 }
 
 /// The game's files with each model's name made the cooked model's, `NAME.vmsh`, and
@@ -121,10 +108,14 @@ pub(crate) fn shipped(file: &Path, to_name: &str, profile: &str) -> Result<Vec<u
         let blocks = frost_remote::picture_in_blocks(file, &source, profile).map_err(refused)?;
         return match blocks {
             Some(made) => Ok(made),
-            None => shipped_picture(source).map_err(refused),
+            None if frost_assets::jpeg::is(&source) => {
+                frost_assets::jpeg::decode(&source).map_err(refused)?;
+                Ok(source)
+            }
+            None => Ok(source),
         };
     }
-    if ![".vmsh", ".vatl", ".vgrd", ".vsct"].iter().any(|end| to_name.ends_with(end)) {
+    if ![".vmsh", ".vfar", ".vatl", ".vgrd", ".vsct"].iter().any(|end| to_name.ends_with(end)) {
         return fs::read(file)
             .map_err(|error| RunError::Write { path: file.to_owned(), reason: error.to_string() });
     }
@@ -149,6 +140,9 @@ pub(crate) fn shipped(file: &Path, to_name: &str, profile: &str) -> Result<Vec<u
         }
         model if model.ends_with(".vmsh") => {
             Some(frost_remote::model_shipped(file, &source, &beside, profile))
+        }
+        far if far.ends_with(".vfar") => {
+            Some(frost_remote::model_shipped(file, &source, &beside, &frost_assets::profile_far()))
         }
         _ => None,
     };
@@ -179,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn an_export_ships_a_jpeg_as_the_png_of_its_pixels_under_its_own_name() {
+    fn an_export_ships_a_jpeg_as_the_file_it_is_and_refuses_one_it_cannot_read() {
         let art = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jpeg/art");
         let folder = frost_platform::test_folder().join(format!("frost_models_unit_{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
@@ -187,14 +181,7 @@ mod tests {
         for name in ["sign.jpeg", "boards.jpg"] {
             let to = folder.join(name);
             copy(&art.join(name), &to, "desktop").unwrap();
-            let shipped = fs::read(&to).unwrap();
-            assert!(shipped.starts_with(b"\x89PNG"), "{name}: a player reads PNG alone");
-            let source = fs::read(art.join(name)).unwrap();
-            assert_eq!(
-                frost_assets::image::decode(&shipped),
-                frost_assets::jpeg::decode(&source),
-                "{name}: the pixels a tool draws from the JPEG"
-            );
+            assert!(fs::read(&to).unwrap() == fs::read(art.join(name)).unwrap(), "{name}: byte for byte");
         }
         // A PNG is shipped as it is, byte for byte, whatever it is called.
         let png = frost_assets::image::encode(1, 1, &[1, 2, 3, 4]);

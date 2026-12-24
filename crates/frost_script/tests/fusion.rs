@@ -1,4 +1,6 @@
 //! The emitter's tests use its private modules without adding a second public entry.
+#[path = "../src/at_once.rs"]
+mod at_once;
 #[path = "fusion/encoding.rs"]
 mod encoding;
 #[path = "fusion/expressions.rs"]

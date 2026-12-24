@@ -24,7 +24,8 @@
 //! top of wasm2c's file (its macros and helpers, the instance's types), and declares the
 //! functions it defines and calls in the order of their names.
 //!
-//! Each unit's object is kept under a key of its C, the header's, the compiler's own words
+//! The door (`door.c`) is one more unit. Each unit's object is kept under a key of its C,
+//! that of every header it includes, the compiler's own words
 //! for its version and every argument (`objects/KEY/unit.o`), made beside its place and
 //! renamed in whole (`frost_platform::beside`, `put_whole`), never written again; the
 //! [`MOST`] used last are kept. The objects are linked with the door as before.
@@ -300,14 +301,15 @@ pub(super) fn write(split: &Split, folder: &Path) -> Result<Vec<PathBuf>, String
     Ok(files)
 }
 
-/// Compiles each unit of `units` (files under `folder`) with `compiler` (the program and
-/// its arguments, every flag), on every core at once, each object kept under `cache`'s
-/// `objects/` by its key; answers each object, linked into `folder/objects/` in the units'
-/// order, and how many were compiled.
-pub(super) fn compile(
+/// Compiles each unit of `units` (files under `folder`, with their C) with `compiler` (the
+/// program and its arguments, every flag), on every core at once, each object kept under
+/// `cache`'s `objects/` by its key (`same`: what is the same for every unit); answers each
+/// object, linked into `folder/objects/` in the units' order, and how many were compiled.
+fn compile(
     compiler: &[String],
     folder: &Path,
-    units: &[PathBuf],
+    same: &[&[u8]],
+    units: &[(PathBuf, &str)],
     cache: &Path,
 ) -> Result<(Vec<PathBuf>, usize), String> {
     let objects = cache.join("objects");
@@ -315,19 +317,10 @@ pub(super) fn compile(
         |at: &Path, error: std::io::Error| format!("`{}` could not be written: {error}", super::slashed(at));
     fs::create_dir_all(&objects).map_err(|error| wrote(&objects, error))?;
     fs::create_dir_all(folder.join("objects")).map_err(|error| wrote(folder, error))?;
-    let version = fs::read(folder.join("compiler.txt")).unwrap_or_default();
-    let header = fs::read(folder.join("split.h")).map_err(|error| wrote(folder, error))?;
-    let mut keyed = Vec::new();
-    for unit in units {
-        let text = fs::read(folder.join(unit)).map_err(|error| wrote(&folder.join(unit), error))?;
-        let mut key = Vec::new();
-        for part in compiler.iter().map(String::as_bytes).chain([&version[..], &header[..], &text[..]]) {
-            key.extend_from_slice(&(part.len() as u64).to_le_bytes());
-            key.extend_from_slice(part);
-        }
-        let key = format!("{:016x}{:016x}", fnv(&key, 1), fnv(&key, 2));
-        keyed.push((unit.clone(), objects.join(key)));
-    }
+    let keyed: Vec<(PathBuf, PathBuf)> = units
+        .iter()
+        .map(|(unit, text)| (unit.clone(), objects.join(keyed(compiler, same, text.as_bytes()))))
+        .collect();
     // A unit's object in the folder, and it linked there from its place in the cache.
     let object =
         |unit: &Path| PathBuf::from("objects").join(unit.with_extension("o").file_name().unwrap_or_default());
@@ -415,7 +408,16 @@ pub(super) fn compile(
     Ok((linked, compiled.into_inner()))
 }
 
-/// Compiles the C `machine.rs` wrote in `work` into `work/made` with `compiler` (the
+/// The key of `text` compiled by `compiler` with `same` beside it.
+fn keyed(compiler: &[String], same: &[&[u8]], text: &[u8]) -> String {
+    let mut key = super::kept::Key::new();
+    for part in compiler.iter().map(String::as_bytes).chain(same.iter().copied()).chain([text]) {
+        key.add(part);
+    }
+    key.text()
+}
+
+/// Compiles the C `machine.rs` wrote in `work` (`c`, its `game.c`) into `work/made` with `compiler` (the
 /// program, its arguments and every flag), unless a library of the same key is kept in
 /// `cache` (`kept.rs`): as one unit, `game.c` with the door, when `owners` is none; else cut
 /// by them ([`split`]), each unit compiled at once on every core or its object kept, and
@@ -423,6 +425,8 @@ pub(super) fn compile(
 /// how many were compiled.
 pub(super) fn made(
     compiler: &[String],
+    version: &[u8],
+    c: &str,
     work: &Path,
     cache: &Path,
     owners: Option<&str>,
@@ -432,12 +436,7 @@ pub(super) fn made(
         |at: &Path, error: std::io::Error| format!("`{}` could not be written: {error}", super::slashed(at));
     let command = |files: &[PathBuf]| -> Result<Command, String> {
         let mut command = Command::new(&compiler[0]);
-        command
-            .args(&compiler[1..])
-            .args(["-I.", "door.c"])
-            .args(files)
-            .args(["-o", "made"])
-            .current_dir(work);
+        command.args(&compiler[1..]).arg("-I.").args(files).args(["-o", "made"]).current_dir(work);
         command
             .stdout(log.try_clone().map_err(|error| wrote(work, error))?)
             .stderr(log.try_clone().map_err(|error| wrote(work, error))?);
@@ -447,21 +446,37 @@ pub(super) fn made(
         let kept = super::kept::run(
             cache,
             work,
-            vec![command(&[PathBuf::from("game.c")])?],
+            vec![command(&["door.c", "game.c"].map(PathBuf::from))?],
             &work.join("made"),
             &["made"],
         )?;
         return Ok((kept, 1, 1));
     };
-    let c = fs::read_to_string(work.join("game.c")).map_err(|error| wrote(work, error))?;
-    let units = write(&split(&c, owners)?, work)?;
-    // Kept by the units' C, as one command of them would be.
-    let key = match super::kept::kept_or_key(cache, work, &[command(&units)?], &["made"]) {
-        Ok(kept) => return Ok((kept, units.len(), 0)),
-        Err(key) => key,
-    };
-    let (objects, compiled) = compile(compiler, work, &units, cache)?;
+    let splitting = frost_profile::span("compile.c.split");
+    let split = split(c, owners)?;
+    let files = write(&split, work)?;
+    // The door includes the headers the units do: it is one more.
+    let mut units = vec![(PathBuf::from("door.c"), super::machine::DOOR)];
+    units.extend(files.into_iter().zip(split.units.values().map(String::as_str)));
+    let types = fs::read(work.join("game.h")).map_err(|error| wrote(work, error))?;
+    let [runtime, lanes] = super::machine::HEADERS.map(|(_, text)| text.as_bytes());
+    let same = [version, split.header.as_bytes(), &types, runtime, lanes];
+    // The library is kept by its units, in their order.
+    let texts: Vec<&[u8]> = units.iter().map(|(_, text)| text.as_bytes()).collect();
+    let key = keyed(compiler, &[&same[..], &texts[..]].concat(), b"linked");
+    if let Some(kept) = super::kept::found(cache, &key) {
+        if fs::copy(kept.join("made"), work.join("made")).is_ok() {
+            return Ok((kept, units.len(), 0));
+        }
+    }
+    drop(splitting);
+    let compiling = frost_profile::span("compile.c.clang");
+    let (objects, compiled) = compile(compiler, work, &same, &units, cache)?;
+    drop(compiling);
+    frost_profile::count("compile.units", compiled as u64);
+    let linking = frost_profile::span("compile.c.link");
     command(&objects)?.status().map_err(|error| format!("the C compiler did not start: {error}"))?;
+    drop(linking);
     super::kept::store(cache, work, &key, &work.join("made"), &["made"]);
     Ok((cache.join("kept").join(key), units.len(), compiled))
 }
@@ -486,14 +501,10 @@ impl Before {
         version: &[u8],
         held: bool,
     ) -> Self {
-        let mut key = Vec::new();
-        let parts = [super::emitted::engine().as_bytes(), module, owners.unwrap_or("\0").as_bytes(), version];
+        let engine = super::emitted::engine().as_bytes();
         let held: &[u8] = if held { b"held" } else { b"" };
-        for part in parts.into_iter().chain([held]).chain(compiler.iter().map(String::as_bytes)) {
-            key.extend_from_slice(&(part.len() as u64).to_le_bytes());
-            key.extend_from_slice(part);
-        }
-        let key = format!("{:016x}{:016x}", fnv(&key, 1), fnv(&key, 2));
+        let same = [engine, owners.unwrap_or("\0").as_bytes(), version, held];
+        let key = keyed(compiler, &same, module);
         Self { modules: cache.join("modules"), key }
     }
 
@@ -536,7 +547,26 @@ impl Before {
 
 #[cfg(test)]
 mod tests {
-    use super::split;
+    use super::{keyed, split};
+
+    /// What every unit includes is part of each object's key, the engine's headers too: an
+    /// engine that brings another of them never takes a unit the one before compiled.
+    #[test]
+    fn a_unit_compiled_with_another_header_or_compiler_is_another_unit() {
+        let compiler = ["cc", "-O2"].map(str::to_owned);
+        let same: [&[u8]; 5] = [b"version", b"split.h", b"game.h", b"wasm-rt.h", b"simd128.h"];
+        let key = keyed(&compiler, &same, b"unit");
+        assert_eq!(key, keyed(&compiler, &same, b"unit"));
+        assert_ne!(key, keyed(&compiler, &same, b"unit "));
+        assert_ne!(key, keyed(&["cc", "-O1"].map(str::to_owned), &same, b"unit"));
+        for at in 0..same.len() {
+            let mut other = same;
+            other[at] = b"another";
+            assert_ne!(key, keyed(&compiler, &other, b"unit"), "header {at}");
+        }
+        // Nor do two parts meet where one ends sooner.
+        assert_ne!(keyed(&compiler, &[b"ab", b"c"], b""), keyed(&compiler, &[b"a", b"bc"], b""));
+    }
 
     /// wasm2c's shape, in small: the top, the declarations, a struct, a data segment, the
     /// rest, then the functions.

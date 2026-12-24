@@ -30,8 +30,8 @@ repository.workspace = true
 #   3d        A 3D game's drawing: see below.
 #   debug     The script debugger. Never in a shipped game.
 [features]
-default = ["protocol", "luau", "render", "physics", "physics3d", "nav3d", "wgpu", "device", "ogg", "anim", "ui", "fonts", "terrain", "debug", "show", "tsx", "3d", "timings", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror"]
-protocol = ["dep:png", "dep:serde_json", "frost_assets/cook", "aseprite", "basis", "net", "3d", "pixel", "order", "masks", "reader", "frost_profile/work", "frost_render?/asks", "frost_ui?/asks", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror", "adapt"]
+default = ["protocol", "luau", "render", "physics", "physics3d", "nav3d", "wgpu", "device", "ogg", "anim", "ui", "fonts", "terrain", "debug", "show", "tsx", "3d", "timings", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror", "fur"]
+protocol = ["dep:png", "dep:serde_json", "frost_assets/cook", "aseprite", "basis", "jpeg", "net", "3d", "pixel", "order", "masks", "reader", "frost_profile/work", "frost_render?/asks", "frost_ui?/asks", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror", "fur", "adapt", "page"]
 # Pixel-perfect 2D (`[window] pixel`): the shader text that draws a world at its frame's own
 # pixels. `frost export` asks for it for a game that says so; every program with the protocol has it.
 pixel = ["frost_gfx/pixel", "frost_render?/pixel"]
@@ -53,9 +53,16 @@ reader = ["frost_scene/reader"]
 # Playing with peers by rollback (`src/net/`): what a shipped game with a `[net]` table
 # needs and nothing of the protocol. Every program with the protocol has it.
 net = []
-# `frost relay`: a relay a person hosts, one socket and one thread for many games
+# A seat in a relay's room (`src/net/relay/`'s client half): what a game whose project names
+# a relay (`[net] relay`) plays through, on a desktop, a phone and in a browser.
+relayed = ["net", "dep:chacha20poly1305", "dep:x25519-dalek", "dep:blake3"]
+# A game and the web page it runs in say things to each other (`src/page.rs`; `page.say`,
+# `events("page")`). `frost export` asks for it for a game whose scripts name either; every
+# program with the protocol has it.
+page = ["frost_script?/page"]
+# `frost relay`: a relay a person hosts, one thread for many games
 # (`docs/design/net-relay.md`), every packet encrypted and authenticated. No player has it.
-relay = ["net", "dep:quinn-udp", "dep:chacha20poly1305", "dep:x25519-dalek", "dep:blake3"]
+relay = ["protocol", "relayed", "dep:quinn-udp"]
 # The script debugger and the protocol's `debug.` commands. For tools only: the player
 # has no feature that turns it on.
 debug = ["protocol", "luau", "frost_script/debug"]
@@ -118,8 +125,14 @@ specks = ["frost_core/specks", "frost_gfx/specks", "frost_render?/specks"]
 baked = ["3d", "frost_render?/baked", "frost_gfx/baked"]
 # A flat mirror (`[render] mirror`): its reading, and the pass and reader it adds to the graph.
 mirror = ["3d", "frost_render?/mirror", "frost_gfx/mirror"]
+# Fur (`frost_render`'s `fur.rs`, `frost_gfx`'s `fur.wgsl`): what a 3D game whose texts name
+# `Fur` has (`parts/animation.rs`'s `effects`); `frost export` gives it to such a game, and a
+# player without it refuses one (`E0615`).
+fur = ["3d", "frost_render?/fur", "frost_gfx/fur"]
 # KTX2 pictures of Basis Universal's kinds. `frost export` leaves it out of a game with none.
 basis = ["frost_assets/basis", "frost_render?/basis"]
+# JPEG pictures, read by the engine's own reader. `frost export` leaves it out of a game with none.
+jpeg = ["frost_assets/jpeg", "frost_gfx/jpeg"]
 # Sounds in Ogg Vorbis files (stb_vorbis, compiled into frost_audio).
 ogg = ["audio", "frost_audio/ogg"]
 # The tape: what a game sounds like written down by the software mixer, with no device
@@ -159,8 +172,8 @@ serde_json = { version = "1", default-features = false, features = ["std", "floa
 toml = { version = "1.2", default-features = false, features = ["parse"] }
 # The relay's socket: many datagrams a call where the system has it (`relay` only).
 quinn-udp = { version = "0.6.3", default-features = false, optional = true }
-# The relay's cryptography (`relay` only): the AEAD of every packet, the key exchange, and
-# the hash that derives keys and signs connect tokens. Pure Rust, no C.
+# The cryptography of a relay and of a seat behind one (`relayed`): the AEAD of every packet,
+# the key exchange, and the hash that derives keys and signs connect tokens. Pure Rust, no C.
 chacha20poly1305 = { version = "0.11.0", default-features = false, optional = true }
 x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets", "zeroize"], optional = true }
 blake3 = { version = "1.8.9", default-features = false, features = ["pure"], optional = true }

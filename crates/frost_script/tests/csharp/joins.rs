@@ -82,9 +82,9 @@ fn join_by_hand(
         Some(lead) if world.has(lead, transform) => f32_of(world, lead, transform, "x"),
         Some(_) => -1.0,
     };
-    let field = |name: &str, value: f64| (DataKey::Text(name.to_owned()), Data::Number(value));
+    let field = |name: &str, value: f64| (DataKey::Text(name.into()), Data::Number(value));
     let kept = vec![field("Lead", number(*lead)), field("Lit", lit), field("Reach", f64::from(reach))];
-    world.set_state("join.cs", Data::Table(kept));
+    world.set_state("join.cs", Data::Table(kept.into()));
 }
 
 #[test]

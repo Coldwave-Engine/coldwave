@@ -17,9 +17,11 @@ The default target is desktop. Desktop and web use 14 ms at p99; phone uses 11 m
 all at 60 Hz. `--budget-ms MS` overrides the limit. These are local timing budgets,
 not a claim about a different device. `--tier NAME` measures the game in one of its
 project file's `[tiers]`, and the verdict names the tier its frames were drawn in. `--steps N` limits the recording and `--warm N`
-leaves its first N frames out (30 by default). Profiling needs a graphics adapter;
-a device without GPU timestamps still reports CPU timing and says why GPU timing is
-unavailable. The summary covers at most the frames the profiler keeps (3,600 unless
+leaves its first N frames out (30 by default). A machine with no graphics adapter
+(`E0201`, an agent's sandbox) plays the steps without drawing them: the costs are the
+scripts' and the other steps' work, the answer says that drawing was not measured, and
+the verdict is `unknown` unless the steps alone break the budget. A device without GPU
+timestamps still reports CPU timing and says why GPU timing is unavailable. The summary covers at most the frames the profiler keeps (3,600 unless
 FROST_PROFILE_FRAMES says another number). Frame median,
 p99 and worst are whole-frame times; costs show own time per frame, or the GPU pass's
 median. No per-line p99 is invented from those averages.

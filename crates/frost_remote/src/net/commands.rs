@@ -154,8 +154,8 @@ pub(crate) fn net_desync(session: &mut Session, args: &Args) -> Result<Value, Re
 }
 
 pub(crate) fn net_leave(session: &mut Session, _: &Args) -> Result<Value, RemoteError> {
-    net(session)?.leave();
-    session.net = None;
+    net(session)?;
+    session.net_leave();
     Ok(json!({"step": session.steps(), "checksum": format!("{:016x}", session.checksum())}))
 }
 
@@ -189,7 +189,7 @@ pub(crate) fn net_status(session: &mut Session, args: &Args) -> Result<Value, Re
         "started": net.rollback.is_some(),
         "played": played,
         "confirmed": confirmed,
-        "delay": net.plan.delay,
+        "delay": net.delay(),
         "window": net.plan.window,
         "sync_every": net.plan.sync_every,
         "counters": {

@@ -182,6 +182,7 @@ fn a_second_harness_is_added_beside_the_first_and_both_stay_current() {
 
 /// A static file server for one test: the files under `root` by their paths, 404 for the
 /// rest. Answers until the test's process ends.
+#[cfg(unix)]
 fn serve(root: PathBuf) -> String {
     use std::io::{BufRead, BufReader};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -216,6 +217,7 @@ fn serve(root: PathBuf) -> String {
 /// it installs nothing and sets the game up for a second harness. With `--csharp --yes` it
 /// asks nothing and has that `frost` install the part `csharp` from a release's folder on
 /// this machine (`frost_cli`'s `parts.rs`), after which `frost` still answers.
+#[cfg(unix)] // The installer is a shell script, for macOS and Linux.
 #[test]
 fn the_installer_fetches_checks_installs_and_sets_a_game_up() {
     let root = folder("harnesses-install");

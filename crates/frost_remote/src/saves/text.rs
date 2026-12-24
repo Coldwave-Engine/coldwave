@@ -202,14 +202,14 @@ pub(crate) fn table(table: &DeTable<'_>, source: &str, path: &str) -> Result<Dat
         let key = key.get_ref().to_string();
         let (key, path) = match numbered(&key).filter(|_| bare) {
             Some(number) => (DataKey::Number(number), format!("{path}[{key}]")),
-            None => (DataKey::Text(key.clone()), format!("{path}.{key}")),
+            None => (DataKey::Text(key.as_str().into()), format!("{path}.{key}")),
         };
         entries.push((key, data(value.get_ref(), source, &path)?));
     }
     Ok(Data::table(entries))
 }
 
-fn data(value: &DeValue<'_>, source: &str, path: &str) -> Result<Data, Unfit> {
+pub(crate) fn data(value: &DeValue<'_>, source: &str, path: &str) -> Result<Data, Unfit> {
     let unfit = |problem: &str| Unfit { path: path.to_owned(), problem: problem.to_owned() };
     Ok(match value {
         DeValue::String(text) => Data::Text(text.to_string()),
@@ -233,7 +233,7 @@ fn data(value: &DeValue<'_>, source: &str, path: &str) -> Result<Data, Unfit> {
                 let value = data(item.get_ref(), source, &format!("{path}[{}]", at + 1))?;
                 entries.push((DataKey::Number((at + 1) as f64), value));
             }
-            Data::Table(entries)
+            Data::Table(entries.into())
         }
         DeValue::Table(inner) => table(inner, source, path)?,
     })
@@ -245,7 +245,7 @@ mod tests {
 
     fn named(entries: Vec<(&str, Data)>) -> Data {
         let entries: Vec<_> =
-            entries.into_iter().map(|(key, value)| (DataKey::Text(key.to_owned()), value)).collect();
+            entries.into_iter().map(|(key, value)| (DataKey::Text(key.into()), value)).collect();
         Data::table(entries)
     }
 
@@ -273,7 +273,7 @@ mod tests {
             ),
             ("scores", list(vec![Data::Number(120.0), Data::Number(-0.0), Data::Number(1e21)])),
             ("levels", list(vec![named(vec![("stars", Data::Number(2.0))]), named(vec![])])),
-            ("odd key", Data::Table(Vec::new())),
+            ("odd key", Data::empty()),
             ("1", Data::Number(f64::INFINITY)),
         ]);
         let written = document(&save).unwrap();
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn tables_with_gaps_and_with_numbers_beside_names_are_kept_as_they_are() {
-        let keyed = |entries: Vec<(DataKey, Data)>| Data::Table(entries);
+        let keyed = |entries: Vec<(DataKey, Data)>| Data::Table(entries.into());
         let number = DataKey::Number;
         // A best time for each stage played, and a table with both kinds of key.
         let times = keyed(vec![(number(3.0), Data::Number(41.5)), (number(7.0), Data::Number(60.0))]);

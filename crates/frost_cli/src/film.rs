@@ -13,10 +13,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use frost_core::PlayerId;
 use frost_remote::film::{self, CutRun, FilmError, Held, Lens, Overlaid, Plan, Sum};
 use frost_remote::Session;
 
-const USAGE: &str = "Usage: frost film GAME.toml --cameras FILE.toml [--cameras FILE.toml]... [--out DIR] [--size WxH] [--fps N] [--shutter K] [--angle DEGREES] [--only CAMERA]... [--takes] [--codec x264|videotoolbox|prores] [--frames] [--check] [--still STEP]...";
+const USAGE: &str = "Usage: frost film GAME.toml --cameras FILE.toml [--cameras FILE.toml]... [--out DIR] [--size WxH] [--fps N] [--shutter K] [--angle DEGREES] [--only CAMERA]... [--player N] [--takes] [--codec x264|videotoolbox|prores] [--frames] [--check] [--still STEP]...";
 
 /// What the command line asked.
 struct Options {
@@ -28,6 +29,8 @@ struct Options {
     shutter: u16,
     angle: f64,
     only: Vec<String>,
+    /// The player the run is filmed for (`For`).
+    player: PlayerId,
     takes: bool,
     codec: String,
     frames: bool,
@@ -46,6 +49,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         shutter: 8,
         angle: 360.0,
         only: Vec::new(),
+        player: PlayerId(0),
         takes: false,
         codec: "x264".into(),
         frames: false,
@@ -86,6 +90,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
                 options.angle = text.parse().ok().filter(|n: &f64| (1.0..=360.0).contains(n)).ok_or_else(|| usage(format!("`--angle {text}` is how long the shutter is open, in degrees of the frame: 1 to 360.")))?;
             }
             "--only" => options.only.push(value("a camera's name")?),
+            "--player" => options.player = crate::run::player(&value("a player's number")?).map_err(usage)?,
             "--takes" => options.takes = true,
             "--codec" => {
                 let text = value("x264, videotoolbox or prores")?;
@@ -132,7 +137,7 @@ pub(crate) fn film(args: &[String]) -> Result<(), String> {
     let said = |error: FilmError| error.to_string();
     let track = film::read_all(&files).map_err(said)?;
     let started = Instant::now();
-    let mut planning = Session::load(&options.game).map_err(|error| error.to_string())?;
+    let mut planning = load(&options)?;
     let plan = film::plan(&mut planning, track, options.takes, &options.only).map_err(said)?;
     drop(planning);
     let planned = started.elapsed().as_secs_f64();
@@ -153,6 +158,13 @@ pub(crate) fn film(args: &[String]) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", slashed(&out.join("film.txt"))))?;
     print!("{report}");
     Ok(())
+}
+
+/// The game as it is filmed: loaded, and shown to the player asked for.
+fn load(options: &Options) -> Result<Session, String> {
+    let mut game = Session::load(&options.game).map_err(|error| error.to_string())?;
+    game.show_player(options.player).map_err(|error| error.to_string())?;
+    Ok(game)
 }
 
 /// What `--check` prints: each camera's span, the outputs and their length, and the time
@@ -200,7 +212,7 @@ fn lens(plan: &Plan, size: (u32, u32)) -> Lens {
 
 /// `--still STEP`: each camera's picture at each step asked, one moment, as PNG files.
 fn stills(options: &Options, plan: &Plan, out: &Path) -> Result<(), String> {
-    let mut game = Session::load(&options.game).map_err(|error| error.to_string())?;
+    let mut game = load(options)?;
     let mut steps = options.stills.clone();
     steps.sort_unstable();
     for step in steps {
@@ -236,7 +248,7 @@ enum Sink {
 /// the record (`film.txt`).
 fn render(options: &Options, plan: &Plan, out: &Path, ffmpeg: Option<&Path>) -> Result<String, String> {
     let started = Instant::now();
-    let mut game = Session::load(&options.game).map_err(|error| error.to_string())?;
+    let mut game = load(options)?;
     game.tape_sound();
     let (size, fps, shutter) = (options.size, options.fps, options.shutter);
     let wanted: Vec<usize> = (0..plan.segments.len()).collect();

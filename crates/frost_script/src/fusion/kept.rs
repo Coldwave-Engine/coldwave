@@ -752,14 +752,10 @@ pub fn add(
             "the trees that keep the static fields of `{prefix}`: {error}; this is a fault of the engine's"
         )
     })?;
-    // The module's classes are told once, by the first script with static fields; after
-    // that, only what each adds (where each told the whole module again: scripts times
-    // module, 73 % of emitting 300 scripts).
-    if module.saves.iter().all(Option::is_none) {
-        fold::objects(module);
-    }
-    let classes = module.structs.iter().filter(|one| one.object).map(|one| one.name.clone()).collect();
-    fold::types(&mut more, &mut fold::Objects(classes));
+    // The module's own trees were told its classes as they were read: only what is added is
+    // (where each script told the whole module again: scripts times module, 73 % of emitting
+    // 300 scripts).
+    fold::objects_of(&mut more, module);
     module.functions.append(&mut more.functions);
     Ok(Some((keeper, backer)))
 }

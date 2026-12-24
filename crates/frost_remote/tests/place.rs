@@ -147,15 +147,132 @@ fn check_warns_of_a_sky_in_a_game_whose_own_graph_does_not_draw_one() {
 }
 
 #[test]
+fn check_warns_of_clouds_that_a_skys_picture_hides() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pictured");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::copy(common::fixtures().join("../skypicture/art/sky.png"), folder.join("sky.png")).unwrap();
+    std::fs::write(folder.join("game.toml"), "space = \"3d\"\nscene = \"s.toml\"\n").unwrap();
+    let warnings = |sky: &str| -> Vec<String> {
+        let scene = format!("[weather]\nSky = {{ model = \"physical\", {sky} }}\n");
+        std::fs::write(folder.join("s.toml"), scene).unwrap();
+        let session = Session::load(&folder.join("game.toml")).unwrap();
+        let lines = session.problems().into_iter().map(|problem| problem.message);
+        lines.filter(|line| line.starts_with("W0458")).collect()
+    };
+    let picture = "picture = \"sky.png\"";
+    for coverage in ["0", "0.6", "1"] {
+        let said = warnings(&format!("{picture}, cloud_coverage = {coverage}"));
+        assert!(said.len() == 1 && said[0].contains("`weather`"), "{coverage}: {said:?}");
+        assert!(said[0].contains("the picture hides them"), "{said:?}");
+    }
+    for good in [picture, "cloud_coverage = 0.6"] {
+        assert!(warnings(good).is_empty(), "{good}");
+    }
+    assert!(warnings(&format!("{picture}, cloud_coverage = 1.5")).is_empty(), "it fades the sun");
+    assert!(
+        warnings(&format!("{picture}, look = \"storm\", cloud_coverage = 1")).is_empty(),
+        "it keeps the sun"
+    );
+}
+
+#[test]
+fn check_warns_of_a_light_that_asks_to_light_fog_where_it_lights_none() {
+    let warnings = |scene: &str| -> Vec<String> {
+        let session = game("space = \"3d\"", scene, "").unwrap();
+        let lines = session.problems().into_iter().map(|problem| problem.message);
+        lines.filter(|line| line.starts_with("W0467")).collect()
+    };
+    let lamp = |name: &str| format!("[{name}]\nTransform = {{}}\nLight = {{ kind = \"point\", fog = 1 }}\n");
+    let two = lamp("near") + &lamp("far");
+    let said = warnings(&two);
+    assert_eq!(said.len(), 1, "one line for them all: {said:?}");
+    assert!(said[0].contains("(and 1 more)") && said[0].contains("a `Fog`, or a `Sky`"), "{said:?}");
+    // Under a Sky its own fog is the one drawn, and a `Fog` is not read.
+    let mist = "[mist]\nFog = { density = 0.05 }\n";
+    let said = warnings(&format!("{two}{mist}[sky]\nSky = {{ time = 20 }}\n"));
+    assert!(said.len() == 1 && said[0].contains("Give the Sky a `fog`"), "{said:?}");
+    assert!(warnings(&format!("{two}{mist}")).is_empty());
+    assert!(warnings(&format!("{two}[sky]\nSky = {{ time = 20, fog = 0.03 }}\n")).is_empty());
+    assert!(warnings(&lamp("near").replace(", fog = 1", "")).is_empty());
+    let said = warnings(&format!("{mist}[sun]\nLight = {{ kind = \"sun\", fog = 1 }}\n"));
+    assert!(said.len() == 1 && said[0].contains("`sun`") && said[0].contains("Leave it out"), "{said:?}");
+}
+
+/// What WebGL2 has not, in a comment and in the code, of a material and of an effect.
+#[test]
+fn check_warns_of_a_shader_that_asks_for_what_webgl2_has_not() {
+    let top = "space = \"3d\"\n[render]\nmaterials = { sea = { fragment = \"sea.wgsl\" } }\neffects = { film = { file = \"film.wgsl\" } }\ntargets = { t = {} }\npasses = [{ name = \"world\", draw = \"meshes\", into = \"t\" }, { name = \"show\", effect = \"film\", read = [\"t\"] }]\n";
+    let sea = "// countOneBits\nfn fragment(world: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, p: array<vec4<f32>, 2>) -> vec4<f32> {\n    return color * f32(BITS(u32(world.x)));\n}\n";
+    let film = "fn effect(at: vec2<f32>, size: vec2<f32>, threshold: f32, strength: f32) -> vec4<f32> {\n    return one(under_one(at)) * ldexp(1.0, 2);\n}\n";
+    let files = |bits: &str| {
+        [
+            ("game.toml", format!("scene = \"s.toml\"\n{top}")),
+            ("s.toml", String::new()),
+            ("sea.wgsl", sea.replace("BITS", bits)),
+            ("film.wgsl", film.to_owned()),
+        ]
+        .map(|(name, text)| (name.to_owned(), text))
+    };
+    let warned = |bits: &str| -> Vec<(Option<usize>, String)> {
+        let session = Session::from_files(Path::new("game.toml"), files(bits)).unwrap();
+        let problems = session.problems().into_iter().filter(|problem| problem.code == "W0470");
+        problems.map(|problem| (problem.line, problem.message)).collect()
+    };
+    let said = warned("countOneBits");
+    assert_eq!(said.iter().map(|(line, _)| *line).collect::<Vec<_>>(), [Some(3), Some(2)], "{said:?}");
+    assert!(
+        said[0].1.contains("material `sea` asks for `countOneBits`") && said[0].1.contains("plain material")
+    );
+    assert!(
+        said[1].1.contains("effect `film` asks for `ldexp`") && said[1].1.contains("shown without it there")
+    );
+    assert_eq!(warned("abs").len(), 1, "the comment asks for nothing");
+}
+
+#[test]
+fn check_warns_of_a_camera_that_blurs_with_nothing_in_focus() {
+    let warnings = |camera: &str| -> Vec<String> {
+        let scene = format!(
+            "[eye]\nTransform = {{}}\nCamera = {{ {camera} }}\n[hero]\nTransform = {{ z = -3 }}\n[mist]\nFog = {{}}\n"
+        );
+        let session = game("space = \"3d\"", &scene, "").unwrap();
+        let lines = session.problems().into_iter().map(|problem| problem.message);
+        lines.filter(|line| line.starts_with("W0468")).collect()
+    };
+    let said = warnings("blur = 0.01");
+    assert!(
+        said.len() == 1 && said[0].contains("`eye`") && said[0].contains("give it a `focus`"),
+        "{said:?}"
+    );
+    let said = warnings("blur = 0.01, focus = 3, focus_on = \"her\"");
+    assert!(said.len() == 1 && said[0].contains("`focus_on = \"her\"`"), "{said:?}");
+    let said = warnings("blur = 0.01, focus_on = \"mist\"");
+    assert!(said.len() == 1 && said[0].contains("has a Transform"), "a thing with no place: {said:?}");
+    for good in ["blur = 0.01, focus = 3", "blur = 0.01, focus_on = \"hero\"", "focus = 3", ""] {
+        assert!(warnings(good).is_empty(), "{good}");
+    }
+}
+
+#[test]
 fn check_warns_of_a_pass_given_numbers_it_does_not_read() {
     let top = "[render]\ntargets = { world = {}, glow = {}, haze = {} }\npasses = [\n    { name = \"scene\", draw = \"layers\", into = \"world\" },\n    { name = \"lit\", effect = \"bright\", read = [\"world\"], into = \"glow\" },\n    { name = \"soft\", effect = \"blur\", read = [\"glow\"], into = \"haze\" },\n    { name = \"out\", effect = \"add\", read = [\"world\", \"haze\"] },\n]\n";
-    let scene = "[bloom]\nPass = { of = \"lit\" }\n\n[haze]\nPass = { of = \"soft\" }\n\n[words]\nPass = { of = \"scene\" }\n";
+    let scene = "[bloom]\nPass = { of = \"lit\" }\n\n[haze]\nPass = { of = \"soft\" }\n\n[words]\nPass = { of = \"scene\", strength = 0.5 }\n";
     let session = game(top, scene, "").unwrap();
     let warnings: Vec<String> = session.problems().into_iter().map(|problem| problem.message).collect();
     let numberless: Vec<&String> = warnings.iter().filter(|line| line.starts_with("W0457")).collect();
     assert_eq!(numberless.len(), 2, "{warnings:?}");
     assert!(numberless[0].contains("`haze`") && numberless[0].contains("runs `blur`"), "{numberless:?}");
     assert!(numberless[1].contains("`words`") && numberless[1].contains("draws"), "{numberless:?}");
+    // One with no numbers is there to be put to rest (`on`), which a pass that draws can and an
+    // effect cannot: what reads it would have nothing.
+    for rest in ["", ", on = false"] {
+        let still = scene.replace(", strength = 0.5", rest);
+        let problems = game(top, &still, "").unwrap().problems().into_iter();
+        assert_eq!(problems.filter(|problem| problem.message.starts_with("W0457")).count(), 1);
+    }
+    let still = scene.replace("of = \"lit\"", "of = \"lit\", on = false");
+    let said = game(top, &still, "").err().unwrap().to_string();
+    assert!(said.contains("E0449") && said.contains("`bloom.Pass` puts pass `lit` to rest"), "{said}");
 }
 
 #[test]
@@ -172,4 +289,14 @@ fn a_game_s_effect_that_does_not_compile_is_refused_when_it_loads_at_its_own_lin
     assert!(load(effect("return one(under_one(at));")).is_ok());
     let said = load(effect("return one(under_one(at)) *;")).err().unwrap().to_string();
     assert!(said.starts_with("E0456: game.toml: effect `lines`: lines.wgsl line 3: "), "{said}");
+    // What naga takes and a browser refuses: a picture here and a grey page there.
+    let said =
+        load(effect("return one(under_one(at)) * f32(u32(at.x) * 3u ^ 5u);")).err().unwrap().to_string();
+    assert!(
+        said.starts_with(
+            "E0456: game.toml: effect `lines`: lines.wgsl line 3: WGSL gives `*` and `^` no order"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("`(a * b) ^ c`"), "{said}");
 }

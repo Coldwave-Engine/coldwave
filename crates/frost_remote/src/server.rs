@@ -187,6 +187,8 @@ impl Server {
             }
         }
         let (session, granted) = (&mut self.session, self.granted);
+        // What is asked of the picture is asked of the frame, not of this window.
+        session.game.interface.in_place(&mut session.game.world);
         let folder = session.folder().to_owned();
         Ok(match self.dialect {
             Dialect::Protocol => rpc::answer(line, &folder, |request| {

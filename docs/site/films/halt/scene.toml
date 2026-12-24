@@ -1,0 +1,115 @@
+# The snow halt. director.luau brings the train, swings the lamp, moves the camera and
+# stands the firs; make.py writes the models.
+
+[camera]
+Transform = { x = 0, y = 1.6, z = 1.0 }
+Camera = { fov = 35, near = 0.05 }
+
+# The engine's great lamp: first, so its shadows have the map that is a spot's own.
+[beam]
+Transform = { x = 2.75, y = 2.85, z = -160 }
+Light = { kind = "spot", color = 0xffe6c4, energy = 0, range = 140, inner = 3, outer = 19, shadows = true }
+
+# The lamp over the platform.
+[lamplight]
+Transform = { x = -0.52, y = 2.53, z = -5.35, turn = { x = -90, y = 0, z = 0 } }
+Light = { kind = "spot", color = 0xffcc98, energy = 1.22, range = 5.9, inner = 10, outer = 74, shadows = true }
+
+# What leaves the same lamp sideways, under its shade's rim.
+[spill]
+Transform = { x = -0.52, y = 2.48, z = -5.35 }
+Light = { kind = "point", color = 0xffc48a, energy = 0.34, range = 8 }
+
+# What the snow before the engine throws back at it: the great lamp lights nothing behind
+# itself, yet the engine's face is seen. The director brings it along.
+[glare]
+Transform = { x = 2.3, y = 1.2, z = -160 }
+Light = { kind = "point", color = 0xffe2bc, energy = 0, range = 9 }
+
+# The two rooms.
+[hearth]
+Transform = { x = -5.05, y = 1.78, z = -7.75 }
+Light = { kind = "point", color = 0xffb266, energy = 1.5, range = 9, shadows = true }
+
+[office]
+Transform = { x = -4.0, y = 1.80, z = -11.2 }
+Light = { kind = "point", color = 0xffb266, energy = 0.2, range = 8, shadows = true }
+
+# What comes out through its frosted window: a soft pool on the platform, no hard bars. It
+# hangs before the wall, so that the drift under the window is not lit from behind.
+[office_window]
+Transform = { x = -1.2, y = 2.1, z = -11.65, turn = { x = -58, y = -90, z = 0 } }
+Light = { kind = "spot", color = 0xffbe80, energy = 0.34, range = 6, inner = 2, outer = 46 }
+
+# What the lit snow gives back to the wall over it: no lamp, so no shadow.
+[given_back]
+Transform = { x = -3.3, y = 0.25, z = -4.7 }
+Light = { kind = "point", color = 0xffb880, energy = 0.09, range = 6.5 }
+
+# The blue hour, thick with snow (art/sky.png, by make.py): no sun on anything, palest low
+# down past the end of the line; the air takes the sky's own colour along each line of sight.
+[sky]
+Sky = { picture = "art/sky.png", time = 5, night_light = 0, turbidity = 9, air = 6, haze = 4, haze_far = 330, fog = 0.0155, fog_height = 40 }
+
+[breeze]
+Wind = { turn = 200, strength = 0.8, gusts = 0.5 }
+
+[ground]
+Transform = {}
+Mesh = { file = "art/ground.glb", material = "winter" }
+
+[track]
+Transform = {}
+Mesh = { file = "art/track.glb", material = "winter", p3 = 1, cast = false }
+
+[telegraph]
+Transform = {}
+Mesh = { file = "art/telegraph.glb", material = "winter", p0 = 0.5 }
+
+[house]
+Transform = {}
+Mesh = { file = "art/house.glb", material = "winter", p0 = 0.22 }
+
+[panes]
+Transform = { z = -12 }
+Mesh = { file = "art/panes.glb", material = "pane", blend = "blend", cast = false, p1 = 0.55 }
+
+[globe]
+Transform = { x = -5.05, y = 1.84, z = -7.75 }
+Mesh = { file = "art/globe.glb", cast = false }
+
+[post]
+Transform = {}
+Mesh = { file = "art/post.glb", material = "winter", p0 = 0.35 }
+
+[lamp]
+Transform = { x = -0.52, y = 2.93, z = -5.35 }
+Mesh = { file = "art/lamp.glb", material = "winter", cast = false, p3 = 1 }
+
+# What falls, farthest first: see-through things are drawn by where they stand.
+[flakes_far]
+Transform = { z = -30 }
+Mesh = { file = "art/flakes_far.glb", material = "flakes", blend = "blend", cast = false, p0 = 44, p1 = 15, p2 = 46, p3 = 0.010 }
+
+[flakes_mid]
+Transform = { z = -14 }
+Mesh = { file = "art/flakes_mid.glb", material = "flakes", blend = "blend", cast = false, p0 = 13, p1 = 7, p2 = 13, p3 = 0.0085 }
+
+[flakes_near]
+Transform = { z = -2 }
+Mesh = { file = "art/flakes_near.glb", material = "flakes", blend = "blend", cast = false, p0 = 3.4, p1 = 2.2, p2 = 3.4, p3 = 0.0100 }
+
+# The air: beam, glows, smoke, steam, powder. It is drawn over the far flakes and under the near.
+[air]
+Transform = { z = -9, sx = 9, sz = 9 }
+Mesh = { file = "plane", material = "air", blend = "premultiplied", cast = false }
+
+# What the materials read (director.luau writes them each step).
+[eye]
+Material = { of = "air", p3 = 0.3153, p8 = -0.52, p9 = 2.53, p10 = -5.35, p11 = 1, p12 = -9, p13 = 1.7, p14 = 12.4, p15 = 1 }
+
+[fall]
+Material = { of = "flakes", p3 = 0.4, p7 = -400 }
+
+[look]
+Pass = { of = "grade", p0 = 0.94, p1 = 0.97, p2 = 1.0, p3 = 1.05, p4 = 0.34 }

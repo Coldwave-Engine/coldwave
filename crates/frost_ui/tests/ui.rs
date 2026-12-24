@@ -3,7 +3,7 @@
 mod bench;
 
 use bench::*;
-use frost_core::{Entity, Value, World};
+use frost_core::{Entity, PlayerId, Value, World};
 use frost_ui::{Controls, Theme, Ui, UiError, DIRECTIONS};
 
 #[test]
@@ -366,7 +366,7 @@ fn a_toggle_switches_a_bar_fills_and_an_anchor_stretches_no_smaller_than_the_lea
     assert_eq!(bench.seen(tick), 1.0);
 
     // What the tree says of all this, with no picture.
-    let tree = bench.ui.tree(&bench.world, &mut measure).unwrap();
+    let tree = bench.ui.tree(&bench.world, PlayerId(0), &mut measure).unwrap();
     let of = |entity| tree.iter().find(|branch| branch.entity == entity).unwrap();
     assert_eq!(tree.len(), 5);
     assert_eq!(
@@ -422,7 +422,7 @@ fn a_modal_node_keeps_the_interface_and_back_sends_what_the_nearest_node_names()
     bench.point(x, y);
     bench.hold(PRESS, 1.0);
     assert_eq!(bench.step(), []);
-    assert!(bench.ui.step(&mut bench.world, &bench.input, &mut measure).unwrap());
+    assert_eq!(bench.ui.step(&mut bench.world, &bench.input, &mut measure).unwrap(), 1);
     bench.hold(PRESS, 0.0);
     bench.step();
 
@@ -446,31 +446,31 @@ fn a_press_that_begins_on_a_node_is_the_interface_s_until_it_is_let_go() {
     bench.set(label, "Transform.x", Value::F32(20.0));
     bench.set(label, "Transform.y", Value::F32(20.0));
     let step = |bench: &mut Bench| bench.ui.step(&mut bench.world, &bench.input, &mut measure).unwrap();
-    assert!(!step(&mut bench));
+    assert_eq!(step(&mut bench), 0);
     let before = bench.world.checksum();
-    assert!(!step(&mut bench));
+    assert_eq!(step(&mut bench), 0);
     assert_eq!(bench.world.checksum(), before, "an interface nobody uses keeps nothing");
 
     // Off every box, the press is the game's: on bare frame, and on a node with no size.
     bench.hold(PRESS, 1.0);
-    assert!(!step(&mut bench));
+    assert_eq!(step(&mut bench), 0);
     bench.point(20.0, 20.0);
-    assert!(!step(&mut bench));
+    assert_eq!(step(&mut bench), 0);
     // Dragged onto the panel it is still the game's: it did not begin there.
     bench.point(160.0, 90.0);
-    assert!(!step(&mut bench));
+    assert_eq!(step(&mut bench), 0);
     bench.hold(PRESS, 0.0);
-    assert!(!step(&mut bench));
+    assert_eq!(step(&mut bench), 0);
 
     // Begun on the panel it is the interface's, off the panel too, until it is let go.
     bench.hold(PRESS, 1.0);
-    assert!(step(&mut bench));
+    assert_eq!(step(&mut bench), 1);
     bench.point(10.0, 10.0);
-    assert!(step(&mut bench));
+    assert_eq!(step(&mut bench), 1);
     bench.hold(PRESS, 0.0);
-    assert!(!step(&mut bench));
+    assert_eq!(step(&mut bench), 0);
     bench.hold(PRESS, 1.0);
-    assert!(!step(&mut bench), "a new press, off the panel");
+    assert_eq!(step(&mut bench), 0, "a new press, off the panel");
     bench.hold(PRESS, 0.0);
     step(&mut bench);
 
@@ -478,7 +478,7 @@ fn a_press_that_begins_on_a_node_is_the_interface_s_until_it_is_let_go() {
     bench.set(panel, "Node.shown", Value::Bool(false));
     bench.point(160.0, 90.0);
     bench.hold(PRESS, 1.0);
-    assert!(!step(&mut bench));
+    assert_eq!(step(&mut bench), 0);
 }
 
 #[test]

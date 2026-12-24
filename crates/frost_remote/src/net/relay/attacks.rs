@@ -7,18 +7,21 @@ use std::time::{Duration, Instant};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 use super::client::Relayed;
+use super::clock::CAP;
 use super::secure::{exchange, seal_question, FRESH, HEADER};
-use super::tests::{input, next, settings, Running, GAME, WAIT};
+use super::server::{At, Rate, Relay};
+use super::tests::{create, input, next, settings, Running, GAME, WAIT};
 use super::wire::{self, Ask};
-use super::{handshake, Relay, CAP, MOST_ACTIONS};
+use super::{handshake, MOST_ACTIONS};
 use crate::net::wire::{self as net_wire, Input, Message};
 
-fn open() -> super::Settings {
+fn open() -> super::settings::Settings {
     settings(&[("TOKENS", "open".into()), ("RATE_ADDRESS", "1000,1000,1000".into())])
 }
 
-fn host(running: &Running, players: u8) -> Relayed {
-    let ask = Ask::Create { players, listed: false };
+/// A client in a room of its own for two, whose game begins with `begin_with` of them.
+fn host(running: &Running, begin_with: u8) -> Relayed {
+    let ask = create(2, begin_with, false);
     Relayed::connect(&running.pinned(&[]), "127.0.0.1:0", GAME, 1, 2, ask, WAIT).unwrap()
 }
 
@@ -26,7 +29,7 @@ fn send_input(relayed: &mut Relayed, first: u64, actions: u16, values: &[f32], a
     let mut out = Vec::new();
     let input = Input { player: relayed.seat, first, actions, values, acks, played: first };
     net_wire::write_input(&mut out, relayed.session, relayed.seat, &input);
-    relayed.send(relayed.address().unwrap(), &out);
+    relayed.send(&out);
 }
 
 /// H1: a seat's width is the room's, said when it was made and capped, so no datagram
@@ -35,7 +38,7 @@ fn send_input(relayed: &mut Relayed, first: u64, actions: u16, values: &[f32], a
 #[test]
 fn a_seat_s_width_is_fixed_when_it_is_seated_and_capped() {
     let running = Running::start(open());
-    let mut host = host(&running, 2);
+    let mut host = host(&running, 1);
     for actions in [65_535, 65_534, MOST_ACTIONS as u16 + 1] {
         send_input(&mut host, 1, actions, &[], &[]);
     }
@@ -47,9 +50,58 @@ fn a_seat_s_width_is_fixed_when_it_is_seated_and_capped() {
     std::thread::sleep(Duration::from_millis(50));
     let relay = running.stop();
     let held = &relay.rooms[0].held[0];
-    assert_eq!((held.actions, held.to), (2, 1));
+    assert_eq!((relay.rooms[0].actions, held.to), (2, 1));
     assert_eq!(held.values.capacity(), CAP as usize * 2);
     assert_eq!(relay.counts.inputs_in, 1);
+}
+
+/// A checksum of a seat whose own input counts for nothing yet (it came back to a game under
+/// way, or just says so) is compared with nobody's: it stopped the relay, and every room.
+#[test]
+fn a_checksum_with_nobody_to_compare_never_stops_the_relay() {
+    let running = Running::start(open());
+    let mut first = host(&running, 1);
+    let code = first.room.code;
+    input(&mut first, 1, 1, &[]);
+    next(&mut first);
+    let ask = Ask::Join { code };
+    let mut late = Relayed::connect(&running.pinned(&[]), "127.0.0.1:0", GAME, 1, 2, ask, WAIT).unwrap();
+    let say = |relayed: &mut Relayed, step: u64| {
+        let sum = net_wire::write(relayed.session, relayed.seat, &Message::Sum { step, sum: 7 });
+        relayed.send(&sum);
+    };
+    // Of a step before anyone's first, and of one while it is away, alone and with the other.
+    say(&mut late, 0);
+    say(&mut late, 60);
+    say(&mut first, 0);
+    first.send(&net_wire::write(first.session, first.seat, &Message::Bye { from: 2 }));
+    say(&mut late, 120);
+    std::thread::sleep(Duration::from_millis(50));
+    host(&running, 1);
+}
+
+/// A mistake of the relay's own while it reads one player's datagram, made here by taking a
+/// room's memory from it, ends that room, whose players are told, and no other.
+#[test]
+fn a_panic_ends_one_room_and_the_others_play_on() {
+    let running = Running::start(open());
+    let mut players: Vec<Relayed> = (0..2).map(|_| host(&running, 1)).collect();
+    let ask = Ask::Join { code: players[0].room.code };
+    players.push(Relayed::connect(&running.pinned(&[]), "127.0.0.1:0", GAME, 1, 2, ask, WAIT).unwrap());
+    let mut relay = running.stop();
+    let broken = relay.by_code[&players[0].room.code] as usize;
+    relay.rooms[broken].held[0].values = Vec::new();
+    let running = Running::of(relay);
+    input(&mut players[0], 1, 1, &[]);
+    for at in [0, 2] {
+        let said = net_wire::read(&next(&mut players[at])).unwrap();
+        let Message::Refuse { code, problem } = said.message else { panic!("{said:?}") };
+        assert_eq!((code.as_str(), said.session), ("E0549", players[at].session));
+        assert!(problem.contains("ask for a room again"), "{problem}");
+    }
+    input(&mut players[1], 1, 1, &[]);
+    next(&mut players[1]);
+    assert_eq!(running.stop().sizes(), (1, 1), "the other room and its player");
 }
 
 /// H2: nothing is counted for an address before its cookie comes back: forged first
@@ -70,7 +122,7 @@ fn an_address_is_counted_only_once_its_cookie_comes_back() {
     let now = Instant::now();
     for k in 0..20_000_u32 {
         let ip = std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, (k >> 16) as u16, k as u16);
-        relay.handle(&junk, SocketAddr::new(ip.into(), 4000), now);
+        relay.handle(&junk, At::Udp(SocketAddr::new(ip.into(), 4000)), now);
     }
     assert_eq!(relay.rates.len(), 0, "no address is kept before its cookie");
     let a: std::net::IpAddr = "2001:db8:1:2:3:4:5:6".parse().unwrap();
@@ -80,10 +132,10 @@ fn an_address_is_counted_only_once_its_cookie_comes_back() {
     for k in 0..handshake::MOST_RATES as u32 {
         relay.rates.insert(
             std::net::Ipv4Addr::from(k).into(),
-            super::Rate { firsts: 0, firsts_since: now, rooms: 0, rooms_since: now, clients: 1 },
+            Rate { firsts: 0, firsts_since: now, rooms: 0, rooms_since: now, clients: 1 },
         );
     }
-    let from: SocketAddr = "[2001:db8:9::1]:4000".parse().unwrap();
+    let from = At::Udp("[2001:db8:9::1]:4000".parse().unwrap());
     let window = relay.started.elapsed().as_secs() / 10;
     let cookie = relay.cookie(from, window, &[9; 32]);
     let dropped = relay.counts.dropped_rate;
@@ -107,7 +159,8 @@ fn a_replayed_question_makes_a_connection_of_new_keys() {
         game: GAME.into(),
         files: 1,
         actions: 2,
-        ask: Ask::Create { players: 2, listed: false },
+        motions: 0,
+        ask: create(2, 2, false),
         token: vec![],
     };
     let sealed = seal_question(&made.question, &wire::covered(&public), &wire::write_asked(&asked));
@@ -149,7 +202,7 @@ fn inputs_of_any_numbers_never_stop_the_relay() {
         GAME,
         1,
         2,
-        Ask::Join { code: host.code },
+        Ask::Join { code: host.room.code },
         WAIT,
     )
     .unwrap();
@@ -179,12 +232,12 @@ fn inputs_of_any_numbers_never_stop_the_relay() {
         if let Some(magic) = bytes.get_mut(..4) {
             magic.copy_from_slice(b"VNET");
         }
-        guest.send(guest.address().unwrap(), &bytes);
+        guest.send(&bytes);
     }
     // It still plays: a step of the guest's goes through, once a new second of its rate
     // has begun.
     std::thread::sleep(Duration::from_millis(1_100));
-    while host.receive(&mut [0; 2048]).is_some() {}
+    while host.receive().is_some() {}
     input(&mut guest, 1, 1, &[]);
     std::thread::sleep(Duration::from_millis(100));
     let counts = running.stop().counts;
@@ -198,7 +251,7 @@ fn inputs_of_any_numbers_never_stop_the_relay() {
 fn a_datagram_forged_from_a_client_s_address_costs_that_client_nothing() {
     let running = Running::start(open());
     let host = host(&running, 2);
-    let address = host.address().unwrap();
+    let address = At::Udp(host.line.address().unwrap());
     let mut relay = running.stop();
     let slot = relay.by_address[&address];
     let (datagrams, heard) = (relay.clients[slot as usize].datagrams, relay.clients[slot as usize].heard);
@@ -237,31 +290,60 @@ fn the_token_key_is_written_alone_and_signs_tokens_the_relay_takes() {
     let token_key = super::settings::read_key_file(&out.to_string_lossy(), "--token-key").unwrap().secret();
     let settings = settings(&[]);
     assert_eq!(token_key, settings.key.token_key());
-    let minted =
-        super::token::Token { expires: u64::MAX, room: None, game: GAME.into(), user: String::new() }
-            .mint(&token_key);
+    let minted = super::token::Token {
+        expires: u64::MAX,
+        room: None,
+        game: GAME.into(),
+        user: String::new(),
+        owned: vec![],
+    }
+    .mint(&token_key);
     let read = super::token::Token::read(
         &super::token::Token::bytes_of(&minted).unwrap(),
         &[settings.key.token_key()],
     );
-    assert!(read.is_some());
+    assert!(read.is_ok());
     assert!(super::relay(&args).is_err(), "a key is never written over");
 }
 
-/// A game of more actions than a relay carries is refused with words, by its client
-/// before it asks and by the relay when another client asks anyway: never dropped.
+/// A game of more actions than a relay carries is refused with words: as it loads, when its
+/// project names a relay (so by `frost check` and an export), else by its client before it
+/// asks and by the relay when another client asks anyway: never dropped.
 #[test]
 fn a_game_of_more_actions_than_a_relay_carries_is_refused_in_words() {
     let running = Running::start(open());
-    let create = || Ask::Create { players: 2, listed: false };
     for actions in [0, MOST_ACTIONS as u16 + 1] {
-        let error = Relayed::connect(&running.pinned(&[]), "127.0.0.1:0", GAME, 1, actions, create(), WAIT)
-            .err()
-            .unwrap();
+        let error = Relayed::connect(
+            &running.pinned(&[]),
+            "127.0.0.1:0",
+            GAME,
+            1,
+            actions,
+            create(2, 2, false),
+            WAIT,
+        )
+        .err()
+        .unwrap();
         assert_eq!(error.code(), "E0588");
-        assert!(error.to_string().contains(&format!("has {actions} input actions")), "{error}");
+        assert!(
+            error.to_string().contains(&format!("has {} input actions", actions.saturating_sub(1))),
+            "{error}"
+        );
     }
     assert_eq!(running.stop().counts.handshakes, 0, "nothing was asked");
+    let load = |actions: usize, relay: &str| {
+        let actions: Vec<String> = (0..actions).map(|n| format!("\"a{n}\"")).collect();
+        let game = format!("id = \"com.example.many\"\nscene = \"scene.toml\"\n[net]\n{relay}\n[input]\nplayers = 2\nactions = [{}]\n", actions.join(", "));
+        let files =
+            [("game.toml".into(), game), ("scene.toml".into(), "[thing]\nTransform = {}\n".to_owned())];
+        crate::session::Session::from_files(std::path::Path::new("game.toml"), files)
+    };
+    let key = super::secure::hex(&open().key.public());
+    let relay = format!("relay = \"wss://relay.example.com\"\nrelay_key = \"{key}\"");
+    let error = load(33, &relay).err().unwrap();
+    assert!(error.to_string().starts_with("E0588: the game has 33 input actions"), "{error}");
+    load(32, &relay).unwrap();
+    load(33, "").unwrap();
 
     // Another client asks anyway: the relay answers the same refusal.
     let running = Running::start(open());
@@ -271,7 +353,14 @@ fn a_game_of_more_actions_than_a_relay_carries_is_refused_in_words() {
     let secret = StaticSecret::from([43_u8; 32]);
     let public = PublicKey::from(&secret).to_bytes();
     let made = exchange(&secret, &relay_public, &public, &relay_public).unwrap();
-    let asked = wire::Asked { game: GAME.into(), files: 1, actions: 40, ask: create(), token: vec![] };
+    let asked = wire::Asked {
+        game: GAME.into(),
+        files: 1,
+        actions: 40,
+        motions: 0,
+        ask: create(2, 2, false),
+        token: vec![],
+    };
     let sealed = seal_question(&made.question, &wire::covered(&public), &wire::write_asked(&asked));
     let mut buffer = [0_u8; 2048];
     socket.send_to(&wire::write_ask(0, &public, &sealed), running.address).unwrap();
@@ -286,6 +375,63 @@ fn a_game_of_more_actions_than_a_relay_carries_is_refused_in_words() {
         panic!("not a refusal")
     };
     assert_eq!(code, "E0588");
-    assert!(problem.contains("has 40 input actions") && problem.contains("1 to 32"), "{problem}");
+    assert!(problem.contains("has 39 input actions") && problem.contains("at most 32"), "{problem}");
     assert_eq!(running.stop().rooms.len(), 0);
+}
+
+/// A client that says what it likes in its page's stead is held to one word a second after
+/// a burst of four, each of at most 512 bytes and the next by its number, and a token that is
+/// none is answered in words; the others are sent no more than that.
+#[test]
+fn a_page_s_words_are_held_to_their_size_their_number_and_their_rate() {
+    let running = Running::start(open());
+    let mut client = host(&running, 1);
+    let (session, seat) = (client.session, client.seat);
+    let began = Instant::now();
+    let (mut out, mut taken, mut words, mut refused) = (Vec::new(), 0_u8, 0, 0);
+    let (mut values, mut runs, mut acked) = (Vec::new(), Vec::new(), 0);
+    for step in 1..=94 {
+        input(&mut client, step, 1, &[(seat, acked)]);
+        let number = u32::from(taken) + 1;
+        let long = [&[wire::SAID][..], &[b'x'; 513]].concat();
+        for (session, number, word) in [
+            (session ^ 1, number, &b"\0a = 1"[..]),
+            (session, number + 1, b"\0a = 1"),
+            (session, 0, b"\0a = 1"),
+            (session, number, &long),
+            (session, number, b"\0"),
+            (session, number, if step == 1 { b"\x01no token" } else { b"\0a = 1" }),
+        ]
+        .into_iter()
+        .filter(|_| step <= 90)
+        {
+            wire::write_word(&mut out, session, seat, number, word);
+            client.send(&out);
+        }
+        let turn = Instant::now();
+        while turn.elapsed() < Duration::from_millis(25) {
+            let Some(bytes) = client.receive() else {
+                std::thread::sleep(Duration::from_millis(1));
+                continue;
+            };
+            if let Some(said) = wire::read_runs(&bytes, 2, &mut values, &mut runs) {
+                taken = said.words;
+                for run in &runs {
+                    let last = run.first + run.steps as u64 - 1;
+                    words += usize::from(run.word.is_some() && last > acked);
+                    acked = acked.max(last);
+                }
+            } else if let Some(net_wire::Datagram { message: Message::Refuse { code, .. }, .. }) =
+                net_wire::read(&bytes)
+            {
+                assert_eq!(code, "E0585");
+                refused += 1;
+            }
+        }
+    }
+    let most = 5 + began.elapsed().as_secs() as usize;
+    println!("{taken} words taken in {:?}, {words} given a step, {refused} refused", began.elapsed());
+    assert!((4..=most).contains(&usize::from(taken)), "{taken} of at most {most}");
+    assert_eq!((words, refused), (usize::from(taken) - 1, 1), "each once, and the token never");
+    assert!(running.stop().counts.dropped_unread >= 90 * 3, "a wrong session, too long, too short");
 }

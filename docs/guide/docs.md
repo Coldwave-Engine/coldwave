@@ -129,7 +129,7 @@ Every call, component and protocol command, written by the engine itself.
 @@play:platformer@@
 
 Cinder, the platformer template, played in this page as the engine exports it for the web.
-[The showcase](showcase.md#games-to-start-from) lists every template and plays those in 2D.
+[Games to start from](start/templates.md) lists every template; [the Showcase](showcase.md) plays those in 2D.
 
 ## Before you start
 

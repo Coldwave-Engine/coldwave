@@ -132,6 +132,44 @@ pub fn add_libraries(project: &Path, files: &[(&str, &str)]) -> Result<Vec<Strin
     Ok(wrote)
 }
 
+/// Names `file` as the script of the game's web page (`[web] script`) in the project file at
+/// `project`, every other line and comment kept, and answers the script the page has then:
+/// `file`, or the one the project named already, which stays. Refused with `E0446`, nothing
+/// written, for a text with no place for the line.
+pub fn add_page_script(project: &Path, file: &str) -> Result<String, RemoteError> {
+    let refuse = |problem: String| RemoteError::Add { problem };
+    let text = fs::read_to_string(project)
+        .map_err(|error| RemoteError::Read { path: project.to_owned(), reason: error.to_string() })?;
+    let script = |text: &str| {
+        project::parse(text)
+            .map(|project| project.and_then(|project| project.web.script))
+            .map(|script| script.map(|(file, _)| file))
+    };
+    if let Some(named) =
+        script(&text).map_err(|error| RemoteError::Project { path: project.to_owned(), error })?
+    {
+        return Ok(named);
+    }
+    let root = DeTable::parse(&text).map_err(|error| refuse(error.message().to_owned()))?;
+    let line = format!("script = \"{file}\"\n");
+    let edited = match root.get_ref().iter().find(|(name, _)| name.get_ref() == "web") {
+        Some((web, _)) => {
+            let end = text[web.span().end..].find('\n').map_or(text.len(), |at| web.span().end + at + 1);
+            format!("{}{line}{}", &text[..end], &text[end..])
+        }
+        None => format!("{}\n\n[web]\n{line}", text.trim_end()),
+    };
+    // The edit must read back as the page with that script.
+    if script(&edited).ok().flatten().is_none_or(|named| named != file) {
+        return Err(refuse(format!(
+            "{} could not be edited in place. Write `script = \"{file}\"` under `[web]` by hand.",
+            slashed(project)
+        )));
+    }
+    write_whole(project, &edited)?;
+    Ok(file.to_owned())
+}
+
 /// The project file as an answer names it: its file name.
 fn shown(project: &Path) -> String {
     project.file_name().map_or_else(|| slashed(project), |name| name.to_string_lossy().into_owned())

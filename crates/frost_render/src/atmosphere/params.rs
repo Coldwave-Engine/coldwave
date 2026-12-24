@@ -69,8 +69,11 @@ impl Params {
             turbidity: number("turbidity", v[0]).clamp(1.0, 10.0),
             albedo: number("albedo", v[1]).clamp(0.0, 0.95),
             tint: [16, 8, 0].map(|s| f64::from(frost_core::linear_of(((tint >> s) & 255) as u8))),
-            coverage: [number("cloud_coverage", v[2]), number("cirrus_coverage", v[3])]
-                .map(|n| n.clamp(0.0, 1.0)),
+            coverage: [
+                // Over 1 the low sheet closes over the whole sky (`deck.rs`).
+                number("cloud_coverage", v[2]).clamp(0.0, 2.0),
+                number("cirrus_coverage", v[3]).clamp(0.0, 1.0),
+            ],
             density: [number("cloud_density", v[4]), number("cirrus_density", 0.3)]
                 .map(|n| n.clamp(0.0, 4.0)),
             height: [number("cloud_height", 1800.0), number("cirrus_height", 8000.0)]

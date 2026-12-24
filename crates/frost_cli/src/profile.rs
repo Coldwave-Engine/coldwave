@@ -9,7 +9,9 @@
 //!
 //! The game is played on its recorded input as `frost bench --draw` plays it: each step
 //! drawn off-screen and the frame waited for until the graphics card has finished it, so
-//! a frame's time is its whole cost. What is printed is the protocol's `profile.summary`
+//! a frame's time is its whole cost. On a machine with no graphics adapter (`E0201`), an
+//! agent's sandbox, the steps are played and not drawn: their scripts and physics are
+//! measured, and every answer says that drawing was not. What is printed is the protocol's `profile.summary`
 //! and `profile.spikes` over the measured frames, made by the same code
 //! (`frost_remote::profiling`), so a person at a terminal and an agent over MCP read the
 //! same sentences.
@@ -25,6 +27,10 @@ const USAGE: &str = "Usage: frost profile summary GAME.toml [--steps N] [--warm 
 
 /// Steps played when the game has no `replay` to say how many.
 const STEPS: u64 = 600;
+/// How many spikes are told, the worst that are not the machine's first.
+const WORST: usize = 3;
+/// How many are played again at most to find them.
+const LOOKED_AT: usize = 12;
 
 #[derive(Debug, Default, PartialEq)]
 struct Options {
@@ -144,30 +150,38 @@ pub(crate) fn profile(args: &[String]) -> Result<(), RunError> {
     }
     let warm = options.warm.min(steps.saturating_sub(1));
     frost_profile::end_frame();
-    let mut first = 0;
+    let (mut first, mut drawn) = (0, true);
     for step in 0..steps {
         if step == warm {
             first = frost_profile::frame_number();
         }
         session.step_recorded()?;
-        {
-            let _span = frost_profile::span("draw");
-            session.draw_as_played()?;
-        }
-        session.wait_for_device();
+        drawn = session.draw_and_wait()?;
         frost_profile::end_frame();
     }
     let last = frost_profile::frame_number() - 1;
     // The last frames' times on the graphics card come back over two more submits.
     for _ in 0..2 {
-        session.draw_as_played()?;
-        session.wait_for_device();
+        session.draw_and_wait()?;
         frost_profile::end_frame();
     }
     // At most the frames the profiler keeps: the last of them.
     let from = first.max(last.saturating_sub(frost_profile::kept() as u64 - 1));
-    let summary = frost_remote::profiling::summary(&session, from, last);
-    let spikes = frost_remote::profiling::spikes_answer(from.saturating_sub(1), 3);
+    // Whose time the worst were, by playing them again: the sentences below say it. On a busy
+    // machine most are the machine's: those with more work counted are looked at first.
+    let mut told = 0;
+    let mut worst = if options.golden { Vec::new() } else { frost_profile::spikes() };
+    worst.retain(|spike| (from..=last).contains(&spike.frame));
+    worst.sort_by_key(|spike| !spike.worked());
+    for spike in worst.into_iter().take(LOOKED_AT) {
+        let whose = frost_remote::profiling::play_again(&mut session, spike)?;
+        told += usize::from(whose != Some(frost_profile::Whose::Machine));
+        if told == WORST {
+            break;
+        }
+    }
+    let summary = frost_remote::profiling::summary(&mut session, from, last);
+    let spikes = frost_remote::profiling::spikes_answer(from.saturating_sub(1), WORST);
     if options.golden {
         let levers = crate::golden::call(&mut session, "optimize.levers", &serde_json::Map::new())?;
         let target = options.target.as_deref().unwrap_or("desktop");
@@ -183,8 +197,9 @@ pub(crate) fn profile(args: &[String]) -> Result<(), RunError> {
         return Ok(());
     }
     let mut text = format!(
-        "{}: {steps} steps played, each drawn off-screen and waited for ({warm} to warm up, not summed up)\n",
-        frost_platform::slashed(game)
+        "{}: {steps} steps played, {} ({warm} to warm up, not summed up)\n",
+        frost_platform::slashed(game),
+        if drawn { "each drawn off-screen and waited for" } else { "none drawn" }
     );
     if let Some(listed) = spikes["spikes"].as_array().filter(|listed| !listed.is_empty()) {
         let rule = &spikes["rule"];
@@ -194,16 +209,40 @@ pub(crate) fn profile(args: &[String]) -> Result<(), RunError> {
             text += &format!(
                 "  frame {} ({}): {} ms, {}\n",
                 spike["frame"],
-                spike["cause"].as_str().unwrap_or_default(),
+                spike["whose"].as_str().or(spike["cause"].as_str()).unwrap_or_default(),
                 spike["total_ms"],
                 spike["why"].as_str().unwrap_or_default()
             );
         }
     }
     text += &format!("{}\n", summary["text"].as_str().unwrap_or_default());
-    let answer = json!({"next": "frost optimize try", "game": frost_platform::slashed(game), "summary": summary, "spikes": spikes});
+    let mut answer = json!({"next": "frost optimize try", "game": frost_platform::slashed(game), "summary": summary, "spikes": spikes});
+    if options.json {
+        fit(&mut answer);
+    }
     crate::golden::emit(options.json, &answer, &text)?;
     Ok(())
+}
+
+/// Makes `answer` short enough for one: each spike then says its steps, whose it was and how
+/// long it took, and `profile.frame {step}` has the rest; if that is not enough the least of
+/// them go, and `count` says how many there are.
+fn fit(answer: &mut serde_json::Value) {
+    let long = |answer: &serde_json::Value| answer.to_string().len() >= frost_remote::profiling::ANSWER_BYTES;
+    if !long(answer) {
+        return;
+    }
+    if let Some(told) = answer["spikes"].as_object_mut() {
+        told.remove("text");
+    }
+    for spike in answer["spikes"]["spikes"].as_array_mut().into_iter().flatten() {
+        if let Some(parts) = spike.as_object_mut() {
+            parts.retain(|name, _| {
+                ["steps", "whose", "again_ms", "total_ms", "cause"].contains(&name.as_str())
+            });
+        }
+    }
+    while long(answer) && answer["spikes"]["spikes"].as_array_mut().and_then(Vec::pop).is_some() {}
 }
 
 /// `frost profile ab`: the protocol's `profile.ab`, printed.
@@ -238,6 +277,20 @@ mod tests {
 
     fn args(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn an_answer_too_long_for_one_keeps_whose_every_spike_was() {
+        let spike = json!({"steps": [70, 70], "whose": "game", "again_ms": 35.1, "total_ms": 36.2, "cause": "cpu", "why": "x".repeat(600)});
+        let whole = json!({"summary": {"text": "y"}, "spikes": {"count": 1, "text": "z", "spikes": [spike]}});
+        let mut short = whole.clone();
+        fit(&mut short);
+        assert_eq!(short, whole, "nothing goes from one that fits");
+        let mut long = json!({"summary": {"text": "y".repeat(3_000)}, "spikes": {"count": 3, "text": "z", "spikes": [spike, spike, spike]}});
+        fit(&mut long);
+        assert!(long.to_string().len() < frost_remote::profiling::ANSWER_BYTES);
+        let told = long["spikes"]["spikes"].as_array().unwrap();
+        assert!(told.len() == 3 && told.iter().all(|spike| spike["whose"] == "game"), "{long}");
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! Cheap live parameters: weather, light direction and the eye-adapted night response.
 use super::{
-    night,
+    deck, night,
     params::Params,
-    tables::{self, Tables, R},
+    tables::{Tables, R},
 };
 use frost_gfx::SkyData;
 pub(super) fn update(data: &mut SkyData, p: &Params, t: &Tables, eye: [f32; 3], step: u32) {
@@ -11,16 +11,11 @@ pub(super) fn update(data: &mut SkyData, p: &Params, t: &Tables, eye: [f32; 3], 
     let moon = night::moon(p);
     let at = [0.0, R + p.altitude / 1000.0, 0.0];
     let sunlight = t.sun(at, sun);
-    let phase = (1.0 - tables::dot(moon, sun)) * 0.5;
-    let dark = ((-sun[1] - 0.015) / 0.14).clamp(0.0, 1.0);
-    let dark = dark * dark * (3.0 - 2.0 * dark);
-    let moon_tr = t.sun(at, moon);
+    let (phase, dark) = (night::phase(moon, sun), night::dark(sun));
     data.sun = sun.map(|v| v as f32);
     data.moon = moon.map(|v| v as f32);
     // Smooth, history-free eye response: the same saved step has the same night.
-    data.moon_color = [0, 1, 2].map(|c| {
-        (moon_tr[c] * [0.16, 0.24, 0.40][c] * phase * p.tint[c] * (0.2 + 0.8 * dark) * p.night) as f32
-    });
+    data.moon_color = night::light(p, t.sun(at, moon), (phase, dark), p.tint).map(|v| v as f32);
     let cloudlight = t.sun([0.0, R + p.height[0] / 1000.0, 0.0], sun);
     let cloudlight = [0, 1, 2].map(|c| cloudlight[c] * p.tint[c]);
     let sunlight = [0, 1, 2].map(|c| sunlight[c] * p.tint[c]);
@@ -37,6 +32,7 @@ pub(super) fn update(data: &mut SkyData, p: &Params, t: &Tables, eye: [f32; 3], 
     for (c, value) in fill.iter().enumerate() {
         data.weather[6][c] += value;
     }
+    deck::close(data, p, t);
     shade_air(data);
 }
 
@@ -44,13 +40,17 @@ pub(super) fn update(data: &mut SkyData, p: &Params, t: &Tables, eye: [f32; 3], 
 pub(super) fn weather(data: &mut SkyData, p: &Params, eye: [f32; 3], step: u32) {
     data.distance = (p.distance - p.haze_start).max(1.0);
     data.haze_start = p.haze_start;
-    data.weather[1] = [p.coverage[0] as f32, p.density[0] as f32, p.height[0] as f32, p.tint[0] as f32];
-    data.weather[2] = [p.coverage[1] as f32, p.density[1] as f32, p.height[1] as f32, p.tint[1] as f32];
+    data.closed = p.closed() as f32;
+    // The tint is read here by what glows in the open sky alone, which a closed one hides.
+    let tint = p.tint.map(|c| (c * (1.0 - p.deck())) as f32);
+    data.weather[1] = [p.cover() as f32, p.thickness() as f32, p.height[0] as f32, tint[0]];
+    let [high, thin] = p.above();
+    data.weather[2] = [high as f32, thin as f32, p.height[1] as f32, tint[1]];
     data.weather[3] = [
         (p.wind[0] * f64::from(step) / 60.0) as f32,
         (p.wind[1] * f64::from(step) / 60.0) as f32,
         step as f32,
-        p.tint[2] as f32,
+        tint[2],
     ];
     data.weather[4] = [eye[0], eye[1], eye[2], 0.0];
     shade_air(data);
@@ -58,14 +58,15 @@ pub(super) fn weather(data: &mut SkyData, p: &Params, eye: [f32; 3], step: u32) 
 
 /// How much of the clear air's light the clouds leave it round the eye, in
 /// `weather[4][3]`: the cloud shadow's mean over nine points 800 m apart about the eye,
-/// once a frame, which the fog dims the air's light by (`sky_fog`).
+/// once a frame, which the fog dims the air's light by (`sky_fog`). All of it under a closed
+/// deck, whose light is what came through already.
 fn shade_air(data: &mut SkyData) {
     let [x, _, z, _] = data.weather[4];
     let mut sum = 0.0;
     for (i, j) in (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))) {
         sum += data.cloud_shadow([x + i as f32 * 800.0, 0.0, z + j as f32 * 800.0]);
     }
-    data.weather[4][3] = sum / 9.0;
+    data.weather[4][3] = sum / 9.0 * (1.0 - data.closed) + data.closed;
 }
 
 /// `weather[0][3]`: 0 a pictured sky (no weather), 1 weather, 2 weather whose low clouds

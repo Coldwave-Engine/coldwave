@@ -101,7 +101,7 @@ fn with_a_mirror_the_lit_pass_reads_it_but_through_a_material_s_own_pictures() {
 }
 
 /// What has pictures of its own is drawn by its own pipeline in every lit pass, whatever the
-/// pass reflects: a material's part, a painted ground's tiles and its grass, beside a flat
+/// pass reflects: a material's part, a painted ground's tiles and its grass, fur, beside a flat
 /// mirror, `ssr` or both, in the frame's pass and in the mirror's. Such a pipeline binds its
 /// pictures where a pass binds what it reflects and so reads none (`Lit::of`); named without
 /// that rule it was not the one the graph made, and a ground's pipeline drew the part: a
@@ -109,7 +109,7 @@ fn with_a_mirror_the_lit_pass_reads_it_but_through_a_material_s_own_pictures() {
 /// for a glow.
 #[test]
 fn what_has_pictures_of_its_own_is_drawn_by_its_own_pipeline_whatever_the_pass_reflects() {
-    use crate::stage::{GRASS, PAINTED};
+    use crate::stage::{FUR, GRASS, PAINTED};
     for (mirror, ssr) in [(true, false), (false, true), (true, true)] {
         let mut graph = Graph::implicit_3d();
         graph.materials.push(MaterialSpec { name: "plain".into(), ..MaterialSpec::default() });
@@ -128,8 +128,8 @@ fn what_has_pictures_of_its_own_is_drawn_by_its_own_pipeline_whatever_the_pass_r
         let mut device = Recorder::default();
         let mut runner = Runner::new(&mut device, graph.compile().unwrap()).unwrap();
         let draws =
-            [0, 1, 2, PAINTED, GRASS].map(|material| MeshDraw { material, ..super::bindings::mesh() });
-        let bounds = [[0., 0., 0.5, 0.1]; 5];
+            [0, 1, 2, PAINTED, GRASS, FUR].map(|material| MeshDraw { material, ..super::bindings::mesh() });
+        let bounds = [[0., 0., 0.5, 0.1]; 6];
         let batch = Batch {
             meshes: &draws,
             bounds: &bounds,
@@ -152,11 +152,17 @@ fn what_has_pictures_of_its_own_is_drawn_by_its_own_pipeline_whatever_the_pass_r
                 })
                 .collect();
             drew.sort_unstable();
-            assert_eq!(
-                drew,
-                [(0, reflects), (1, reflects), (2, false), (GRASS, false), (PAINTED, false)],
-                "the {pass} pass of a game with a mirror ({mirror}) and ssr ({ssr})"
-            );
+            // A flat mirror shows a body and not its fur.
+            let mut wanted = vec![
+                (0, reflects),
+                (1, reflects),
+                (2, false),
+                (FUR, false),
+                (GRASS, false),
+                (PAINTED, false),
+            ];
+            wanted.retain(|(material, _)| pass == "meshes" || *material != FUR);
+            assert_eq!(drew, wanted, "the {pass} pass of a game with a mirror ({mirror}) and ssr ({ssr})");
         }
     }
 }

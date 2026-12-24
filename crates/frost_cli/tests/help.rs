@@ -124,24 +124,33 @@ fn the_first_help_is_short_and_starts_with_making_a_game() {
     }
 }
 
-/// No download has the relay (`scripts/release` names what its `frost` is built with), and
-/// wherever the help tells of one it says so, as a `frost` without it does when asked for it.
+/// Every download has the relay: it is among the features `frost` has when none is named, and
+/// `scripts/release` builds its `frost` with those. The help tells of it, and a `frost` built
+/// without it says where to get one. Playing through one every `frost` can.
 #[test]
-fn the_help_says_no_download_has_the_relay_and_none_has() {
-    let release = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release");
-    assert!(!std::fs::read_to_string(release).unwrap().contains("relay"), "a download has it: say so");
+fn every_download_has_the_relay_and_the_help_tells_of_it() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = std::fs::read_to_string(here.join("Cargo.toml")).unwrap();
+    let default = manifest.lines().find(|line| line.starts_with("default = ")).expect("its default features");
+    assert!(default.contains("\"relay\""), "{default}");
+    let release = std::fs::read_to_string(here.join("../../scripts/release")).unwrap();
+    let built = release
+        .split_once("def build(")
+        .and_then(|(_, rest)| rest.split_once("\ndef "))
+        .expect("its build")
+        .0;
+    assert!(built.contains("\"frost_cli\"") && !built.contains("--no-default-features"), "{built}");
     let help = frost(&["help", "--all"]).0.split_whitespace().collect::<Vec<_>>().join(" ");
     for said in [
-        "The same through a relay (`frost relay`, which no download has yet)",
-        "Run a relay for games played over the internet. No download has it yet",
+        "The same through the relay the project names (`[net] relay`)",
+        "Run a relay for games played over the internet. One UDP socket",
     ] {
         assert!(help.contains(said), "{said}");
     }
-    if !cfg!(feature = "relay") {
-        let asked = Command::new(env!("CARGO_BIN_EXE_frost")).arg("relay").output().unwrap();
-        assert!(String::from_utf8_lossy(&asked.stderr).contains("no download has the relay yet"));
-        assert_eq!(asked.status.code(), Some(2));
-    }
+    assert!(!help.contains("No download"), "the help says a download lacks something");
+    let asked = Command::new(env!("CARGO_BIN_EXE_frost")).args(["relay", "--public-key"]).output().unwrap();
+    let said = String::from_utf8_lossy(&asked.stderr);
+    assert_eq!(said.contains("built without the relay"), !cfg!(feature = "relay"), "{said}");
 }
 
 /// `frost doctor` checks this machine and this `frost` and changes nothing: a line a check,
@@ -165,7 +174,8 @@ fn doctor_says_what_is_ready_and_what_to_fix() {
     // With a PATH that has no `frost`, the path check says so and how to fix it.
     let path =
         lines.iter().position(|line| line.starts_with("FIX  path        frost is not on PATH")).expect(&said);
-    assert!(lines[path + 1].trim_start().starts_with("export PATH=\""), "{said}");
+    let set = if cfg!(windows) { "$env:Path = \"" } else { "export PATH=\"" };
+    assert!(lines[path + 1].trim_start().starts_with(set), "{said}");
     assert!(said.contains("templates"), "{said}");
     let last = lines.last().unwrap();
     assert!(last.contains("to fix (") && last.ends_with("explains one"), "{said}");

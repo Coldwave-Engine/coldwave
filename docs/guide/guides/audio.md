@@ -41,6 +41,7 @@ plays a sound once.
   camera. In 3D, `at` pans by the thing's side of the camera and fades it with distance:
   full within `near` metres, silent past `far` (`[sound] near` and `far`, 2 and 30 when
   left out).
+- `player = 1` is heard by that player alone, in a game for several.
 - At most 4 plays of one sound and 32 in all are heard; one more eases out the quietest.
 
 A playing sound has no handle: it cannot be stopped, looped or moved once asked for, and

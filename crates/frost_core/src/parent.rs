@@ -26,7 +26,7 @@ pub const PARENT: &str = "Parent";
 
 /// The interface's component, whose `parent` names the node a node is in: `frost_ui`
 /// declares it, and an author's despawn takes the nodes in a node with it.
-const NODE: &str = "Node";
+pub(crate) const NODE: &str = "Node";
 
 /// A value written to a field of a thing but not yet in its column: what the `_with` reads
 /// ([`World::place_with`], [`World::joint_with`]) read in place of the column, the last of
@@ -181,21 +181,37 @@ impl World {
 
     /// [`World::place`] with values not yet in their columns ([`Written`]).
     pub fn place_with(&self, entity: Entity, written: &[Written]) -> Option<Place> {
+        let joint = |up: Entity, joint: &str| self.joint_local_with(up, joint, written).ok();
+        self.place_under(entity, None, written, joint).map(|(place, _)| place)
+    }
+
+    /// [`World::place_with`], each joint it hangs from read by `joint`, and stopped at
+    /// `under` when it is under that: its place in that thing's own frame then, and true.
+    pub fn place_under(
+        &self,
+        entity: Entity,
+        under: Option<Entity>,
+        written: &[Written],
+        joint: impl Fn(Entity, &str) -> Option<Place>,
+    ) -> Option<(Place, bool)> {
         let own = self.own_place_with(entity, written)?;
         let (chain, _) = self.parents(entity);
         let mut placed = own;
         let mut child = entity;
         for up in chain {
-            let joint = self.parent_joint(child);
-            if !joint.is_empty() {
-                placed = self.joint_local_with(up, joint, written).ok()?.compose(&placed);
+            let name = self.parent_joint(child);
+            if !name.is_empty() {
+                placed = joint(up, name)?.compose(&placed);
+            }
+            if Some(up) == under {
+                return Some((placed, true));
             }
             if let Some(above) = self.own_place_with(up, written) {
                 placed = above.compose(&placed);
             }
             child = up;
         }
-        Some(placed)
+        Some((placed, false))
     }
 
     /// What is directly under `entity`, which [`World::despawn`] despawns after it: none in

@@ -40,19 +40,22 @@ __LOADER__<script>
 //                                   in three headers, and what sound did in a fourth
 //                                   when the game has sounds
 //
-// While the player downloads, the page may show a loader: an element with the id
-// "loader" holding a line (<u>) that grows with the bytes that have arrived and a size
-// (<span>). The project file decides whether it is there; this script works without it.
+// While the player downloads, the page may show a loader: the element with the id "loader",
+// the engine's or the game's own (`[web] loader`). It is told what has come (`progress`, below).
+// The project file decides whether it is there; this script works without it.
 (async function () {
   var options = new URLSearchParams(location.search);
   var canvas = document.getElementById("canvas");
   var project = "__PROJECT__";
   var names = __FILES__;
-  // The files the first scene does not need, fetched while the game plays (below).
+  // The files the first scene does not need, fetched while the game plays (below), and how
+  // many of the game's files each holds: one, or a pack's.
   var later = __LATER__;
+  // The packs that lie in pieces (`game.pack`, `game.2.pack`), and how many.
+  var cut = __CUT__;
   var lines = [];
   // Bytes of the player and the game, as the export measured them, per build: the
-  // WebAssembly file, and everything else.
+  // WebAssembly file, the same gzipped beside it (0: there is none), and everything else.
   var sizes = __SIZES__;
   var frost = window.frost = { backend: null, lines: lines, started: false, received: 0, expected: 0 };
   var loader = document.getElementById("loader");
@@ -67,7 +70,7 @@ __LOADER__<script>
   var showed, seen = false;
   frost.shown = new Promise(function (done) { showed = done; });
   frost.times = { "ready_ms": null, "shown_ms": null, "shown_step": null };
-  function shown(line) {
+__TALK__  function shown(line) {
     // The loader goes with the first picture drawn, the splash's or the game's: until then
     // the browser may still be building what the game draws with, and the canvas is empty.
     if (/^__SAYS__: (showing the splash|first picture at step|holding at step)/.test(line)) uncover();
@@ -84,24 +87,43 @@ __LOADER__<script>
   // Takes the loader away, fading; it lets touches and clicks through to the game it
   // uncovers at once.
   function uncover() {
+    progress("done");
     if (!loader || loader.style.pointerEvents === "none") return;
     loader.style.pointerEvents = "none";
     loader.style.opacity = 0;
     setTimeout(function () { loader.remove(); loader = null; }, 500);
   }
 
-  // Counts bytes that arrived and moves the loader's line.
+  // Says how far the page is, to a loader of the game's own as to the engine's. On its element:
+  // `--loaded`, from 0 to 1, which never goes back; `data-stage`; and `data-size`, what comes
+  // over the line in all. To a script: the event "loading" on the window, whose `detail` is
+  // { stage, arrived, expected, reason }, in bytes. The stages: "fetching"; "starting", every
+  // byte here and the game on its way to its first picture; then "done" or "failed", whose
+  // reason is a sentence.
+  var loaded = 0, stage = "fetching";
+  function progress(now, reason) {
+    if (stage === "done" || stage === "failed") return;
+    stage = now;
+    var expected = Math.round(frost.expected), here = Math.min(expected, Math.round(frost.received));
+    loaded = Math.max(loaded, here / expected || 0);
+    if (loader) {
+      loader.style.setProperty("--loaded", loaded);
+      loader.dataset.stage = stage;
+      loader.dataset.size = (expected / 1e6).toFixed(1) + " MB";
+    }
+    window.dispatchEvent(new CustomEvent("loading", { detail: { "stage": stage, "arrived": here, "expected": expected, "reason": reason || null } }));
+  }
+  // Counts bytes that arrived.
   function arrived(bytes) {
     frost.received += bytes;
-    if (loader && frost.expected) {
-      loader.querySelector("u").style.width = Math.min(100, 100 * frost.received / frost.expected) + "%";
-    }
+    if (frost.expected) progress(frost.expected - frost.received < 1 ? "starting" : "fetching");
   }
   // Says on the page, over whatever is there, that the game cannot be played, why in a
   // person's words, and offers another try. With no loader in the project it is the same:
   // a page that stays empty says nothing to anyone.
   function sorry(why) {
     if (document.getElementById("sorry")) return;
+    progress("failed", why);
     var said = document.createElement("div"), again = document.createElement("button");
     said.id = "sorry";
     said.setAttribute("role", "alert");
@@ -142,85 +164,56 @@ __LOADER__<script>
   // compiled with, by a module of one function that uses each: WebAssembly's 128-bit SIMD
   // (a `v128.const`; the physics and a game's Fusion module), its exceptions (a `try`;
   // Rust's unwinding) and its references (a `ref.null`). One that does not would fail to
-  // compile the player after its download. The versions are `docs/web-page.md`'s ("Which
+  // compile the player after its download. And whether it unpacks gzip
+  // (`DecompressionStream`), as the game's packs are sent. The versions are `docs/web-page.md`'s ("Which
   // browser"). A page for a game in C# asked for more, above.
-  if (!WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 29, 1, 27, 0, 253, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 26, 6, 64, 11, 208, 112, 26, 11]))) {
-    sorry("It needs a newer browser: Safari 16.4 (on an iPhone or iPad, iOS 16.4), Chrome 96, Edge 96 or Firefox 100, or later.");
-    throw new Error("this browser does not take WebAssembly's SIMD, exceptions or references, which the player is compiled with");
-  }__CSHARP__
+  if (typeof DecompressionStream === "undefined" || !WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 10, 29, 1, 27, 0, 253, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 26, 6, 64, 11, 208, 112, 26, 11]))) {
+    sorry("It needs a newer browser: Safari 16.4 (on an iPhone or iPad, iOS 16.4), Chrome 96, Edge 96 or Firefox 113, or later.");
+    throw new Error("this browser does not take WebAssembly's SIMD, exceptions or references, which the player is compiled with, or has no DecompressionStream");
+  }
+  // What the player is made of, each kept when its last byte is here.
+  var parts = [];__CSHARP__
 
   // A file of the game's address: each part of its name escaped (`art/level#2.png`).
   function address(name) {
     return "game/" + name.split("/").map(encodeURIComponent).join("/");
   }
-  var files = await Promise.all(names.map(function (name) {
-    return fetch(address(name)).then(function (reply) {
-      if (!reply.ok) throw new Error("game/" + name + ": " + reply.status);
-      return reply.arrayBuffer();
-    });
-  })).catch(failed);
-  // What the page waits for, counted before any file it fetches while the game plays.
-  var game = files.reduce(function (sum, file) { return sum + file.byteLength; }, 0);
-  // The files the game's first scene does not need (docs/design/web-loading.md): fetched
-  // now, while it starts and plays, four at a time in their order. Each is handed to the
-  // engine as it arrives, as a saved file is (`frost.file`); until then the engine draws
-  // or plays it as nothing. One that does not arrive is said and counted, and the game
-  // plays on without it. `frost.later` counts them; `frost.fetched` is kept when each has
-  // come or failed. A sound the page decodes itself waits for the engine to say it took
-  // the file in, held to the export's SHA-256 (`audio.js`, "here").
-  frost.later = { "files": later.length, "arrived": 0, "received": 0, "failed": 0 };
-  frost.fetched = (function () {
-    var next = 0;
-    function one() {
-      if (next >= later.length) return Promise.resolve();
-      var name = later[next++];
-      return fetch(address(name)).then(function (reply) {
-        if (!reply.ok) throw new Error(reply.status);
-        return reply.arrayBuffer();
-      }).then(function (bytes) {
-        frost.later["arrived"] += 1;
-        frost.later["received"] += bytes.byteLength;
-        // Before the player starts, it is one of the files the game loads from, which the
-        // load holds to the export's SHA-256 (refused, the game does not start).
-        if (frost.started) frost.file(name, new Uint8Array(bytes));
-        else {
-          names.push(name);
-          files.push(bytes);
-          if (frost.audio) frost.audio.here[name] = true;
-        }
-      }, function (error) {
-        frost.later["failed"] += 1;
-        console.log("game/" + name + " did not arrive (" + error + "): the game plays on without it");
-      }).then(one);
-    }
-    return Promise.all([one(), one(), one(), one()]);
-  })();
-  // A file of the game by its name: as fetched, or out of the sealed pack an export wrote
-  // (`game.pack`: frost_assets' pack.rs has its format), for what the page itself reads of
-  // the game, its sounds. The engine checks the pack whole before it plays any of it.
-  function fileOf(name) {
-    var at = names.indexOf(name), pack = names.indexOf("game.pack");
-    if (at >= 0 || pack < 0) return Promise.resolve(at >= 0 ? files[at] : null);
-    var whole = files[pack], bytes = new Uint8Array(whole), view = new DataView(whole);
-    var start = 44 + view.getUint32(40, true), read = 48, count = view.getUint32(44, true);
-    for (var i = 0; i < count; i++) {
-      var size = view.getUint16(read, true);
-      var entry = new TextDecoder().decode(bytes.subarray(read + 2, read + 2 + size));
-      read += 2 + size;
-      var deflated = bytes[read] === 1, stored = Number(view.getBigUint64(read + 9, true));
-      read += 49;
-      if (entry === name) {
-        var part = whole.slice(start, start + stored);
-        if (!deflated) return Promise.resolve(part);
-        return new Response(new Blob([part]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
-      }
-      start += stored;
-    }
-    return Promise.resolve(null);
+  // An export seals the game in packs (`game.pack`, and `later.1.pack` on for what can wait),
+  // or writes its files loose.
+  var sealed = project === "game.pack";
+  // The bytes of `stream`, unpacked when they are gzipped. Its first byte says so, and not
+  // the reply's headers: a host may have unpacked it already, or packed it once more.
+  async function unpacked(stream) {
+    var two = stream.tee(), reader = two[0].getReader(), start = await reader.read();
+    reader.cancel();
+    return !start.done && start.value[0] === 0x1f ? two[1].pipeThrough(new DecompressionStream("gzip")) : two[1];
   }
-__AUDIO__
-__SAVES__
-__FUSION__
+  // The game's file `name` as it comes, all its pieces asked for at once; `count` is told
+  // the bytes of each chunk as they are in the export's folder.
+  function pour(name, priority, count) {
+    var line = new TransformStream({ transform: function (chunk, out) { count(chunk.length); out.enqueue(chunk); } });
+    var pieces = cut[name] || 1, before = Promise.resolve();
+    for (var at = 1; at <= pieces; at++) {
+      (function (at) {
+        var piece = at > 1 ? name.replace(/pack$/, at + ".pack") : name, asked = fetch(address(piece), { priority: priority });
+        asked.catch(function () {});
+        before = before.then(function () { return asked; }).then(function (reply) {
+          if (!reply.ok) throw new Error("game/" + piece + ": " + reply.status);
+          return reply.body.pipeTo(line.writable, { preventClose: at < pieces });
+        });
+      })(at);
+    }
+    before.catch(function (error) { return line.writable.abort(error); }).catch(function () {});
+    return sealed && /\.pack$/.test(name) ? unpacked(line.readable) : Promise.resolve(line.readable);
+  }
+  function whole(stream) { return new Response(stream).arrayBuffer(); }
+  // The order of the download, which holds in every browser: the files the first scene
+  // needs and the player, side by side; and only when the player's last byte is here, the
+  // files that can wait, one of which would else share the line with it. The browser is
+  // told the same (`priority`), and may not hear it.
+  var game = 0, files, first = Promise.all(names.map(function (name) {
+    return pour(name, "high", function (bytes) { game += bytes; arrived(bytes); }).then(whole);
+  })).catch(failed);
   var device = null;
   if (options.get("backend") !== "gl") {
     try {
@@ -235,6 +228,21 @@ __FUSION__
       });
     } catch (error) { device = null; }
   }
+  // What WebGPU refuses it refuses in silence: the frame is not drawn and the program is
+  // not told. So the page says it, each reason once and five at most, and when the browser
+  // takes the device away.
+  if (device) {
+    var wrongs = [];
+    device.addEventListener("uncapturederror", function (event) {
+      var why = event.error.message;
+      if (wrongs.indexOf(why) >= 0 || wrongs.length > 4) return;
+      wrongs.push(why);
+      console.error("__SAYS__: the browser refused what was to be drawn: " + why);
+    });
+    device.lost.then(function (gone) {
+      if (gone.reason !== "destroyed") console.error("__SAYS__: the browser took the graphics device away: " + gone.message);
+    });
+  }
   frost.backend = device ? "gpu" : "gl";
   // The longest side a picture may have here, which a large screen at two or three pixels
   // a point can pass: the canvas then has fewer pixels than the screen, and fills it still.
@@ -245,6 +253,20 @@ __FUSION__
     sorry("This browser gives it no graphics (WebGPU or WebGL2). Try a current Chrome, Edge, Firefox or Safari, with hardware acceleration on.");
     throw new Error("no WebGPU and no WebGL2 in this browser");
   }
+  // A picture of 32-bit floats (the sky's light, a rig's joints, a 2D light's shadows) is
+  // read a texel at a time, never blended, and says so. wgpu leaves it set to blend wherever
+  // a browser can draw into one, which is another thing: where it cannot blend them (an
+  // iPhone, many Android phones) such a picture reads as nothing, and a scene lit by it is
+  // black with no error.
+  if (!device) ["texStorage2D", "texStorage3D"].forEach(function (name) {
+    var gl = WebGL2RenderingContext.prototype, make = gl[name];
+    gl[name] = function (target, levels, format) {
+      make.apply(this, arguments);
+      if ([gl.R32F, gl.RG32F, gl.RGBA32F].indexOf(format) < 0) return;
+      this.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      this.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    };
+  });
   // The canvas's pixels for one of the page's.
   function density() {
     return Math.min(window.devicePixelRatio || 1, longest / Math.max(1, canvas.clientWidth, canvas.clientHeight));
@@ -258,13 +280,166 @@ __FUSION__
     if (self.crossOriginIsolated) frost.folder = frost.backend + "-threads";
     else console.log("frost: the physics runs on one thread: the page is not cross-origin isolated (its host sends no Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp)");
   }
-  var wasm = sizes[frost.folder][0], rest = sizes[frost.folder][1];
-  frost.expected = wasm + rest;
-  arrived(game);
+  var wasm = sizes[frost.folder][0], gzipped = sizes[frost.folder][1], rest = sizes[frost.folder][2];
+  frost.expected = (gzipped || wasm) + rest;
   if (options.get("backend") === "gpu" && !device) {
     document.title = "No WebGPU in this browser";
     throw new Error("?backend=gpu was asked for, and this browser gave no WebGPU device");
   }
+  // The player: its script, which runs once the game's files are here (below), and its
+  // WebAssembly file, compiled while it arrives, its bytes counted as they come.
+  var glue = document.createElement("link");
+  glue.rel = "preload";
+  glue.as = "script";
+  glue.href = frost.folder + "/__PLAYER__.js";
+  parts.push(new Promise(function (done) { glue.onload = glue.onerror = done; }));
+  document.head.appendChild(glue);
+  var allCame, program = frost.folder + "/__PLAYER__.wasm";
+  parts.push(new Promise(function (done) { allCame = done; }));
+  var compiled = fetch(program, { priority: "high" }).then(function (reply) {
+    // A host that compresses it may do it better than gzip. From one that does not, the
+    // file gzipped beside it is taken instead, for one more round trip; and from one that
+    // refuses that file, or answers with a page of its own, the plain one after all.
+    if (!gzipped || !reply.ok || reply.headers.get("Content-Encoding")) return reply;
+    reply.body.cancel();
+    return fetch(program + ".gz", { priority: "high" }).then(function (packed) {
+      if (packed.ok && !/html/.test(packed.headers.get("Content-Type"))) return packed;
+      console.warn("frost: this host does not serve " + program + ".gz (" + packed.status + "), so the player comes unpacked: " + wasm + " bytes, not " + gzipped);
+      packed.body.cancel();
+      gzipped = 0;
+      return fetch(program, { priority: "high" });
+    });
+  }).then(async function (reply) {
+    if (!reply.ok) throw new Error(program + ": " + reply.status);
+    // What comes over the wire, when the host says it.
+    var sent = Number(reply.headers.get("Content-Length")) || gzipped || wasm;
+    frost.expected = sent + rest;
+    progress("fetching");
+    var counted = (await unpacked(reply.body)).pipeThrough(new TransformStream({
+      transform: function (chunk, out) { arrived(chunk.length * sent / wasm); out.enqueue(chunk); },
+      flush: allCame
+    }));
+    return WebAssembly.compileStreaming(new Response(counted, { headers: { "Content-Type": "application/wasm" } }));
+  }).catch(failed);
+
+  files = await first;
+  // The files the game's first scene does not need (docs/design/web-loading.md): fetched
+  // once the player is here too, while it starts and plays, in their order: two packs at a
+  // time, or four loose files. Each of the game's files is handed to the engine as its last
+  // byte arrives, as a saved file is (`frost.file`), with its pack still on the way; until
+  // then the engine draws or plays it as nothing. One that does not arrive is said and
+  // counted, and the game plays on without it. `frost.later` counts them;
+  // `frost.fetched` is kept when each has come or failed. A sound the page decodes itself
+  // waits for the engine to say it took the file in, held to the export's SHA-256
+  // (`audio.js`, "here").
+  var waiting = Object.keys(later), waited = {};
+  frost.later = { "files": waiting.reduce(function (sum, name) { return sum + later[name]; }, 0), "arrived": 0, "received": 0, "failed": 0 };
+  // A model's JPEG (`NAME.glb.0.vtex`, 24 bytes before the file) is read by the browser, off
+  // this thread, for the WebGPU player, which takes it onto the card from `frost.pictures`
+  // (frost_gfx's browser_page.h); the engine reads it itself where there is none. The browser
+  // must give its colours as they are: it is asked once with a small JPEG whose profile swaps
+  // red and blue. A page that holds a step reads every picture as every other program does.
+  frost.pictures = {};
+  var checked;
+  function bitmap(bytes) {
+    return createImageBitmap(new Blob([bytes], { type: "image/jpeg" }),
+      { colorSpaceConversion: "none", premultiplyAlpha: "none", imageOrientation: "none" });
+  }
+  function trusted() {
+    return checked = checked || bitmap(Uint8Array.from(atob("/9j/4gFISUNDX1BST0ZJTEUAAQEAAAE4AAAAAAIQAABtbnRyUkdCIFhZWiAAAAAAAAAAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAdyWFlaAAAA2AAAABRnWFlaAAAA7AAAABRiWFlaAAABAAAAABR3dHB0AAABFAAAABRyVFJDAAABKAAAAA5nVFJDAAABKAAAAA5iVFJDAAABKAAAAA5YWVogAAAAAAAAJKIAAA+DAAC2wlhZWiAAAAAAAABilgAAt4cAABjcWFlaIAAAAAAAAG+kAAA49gAAA49YWVogAAAAAAAA9tYAAQAAAADTLWN1cnYAAAAAAAAAAQIzAAD/2wBDAAgBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAARCAAIACADAREAAhEAAxEA/8QALgAAAAAJAAAAAAAAAAAAAAAAAAECAwQFBgcIEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIAAwAAPwBOPAIoghG2HBg5gy5jESz/2Q=="), function (one) { return one.charCodeAt(0); })).then(function (made) {
+      var on = document.createElement("canvas").getContext("2d");
+      on.drawImage(made, 0, 0);
+      return [[128, 128, 255], [200, 90, 230], [60, 170, 220], [230, 40, 90]].every(function (want, at) {
+        var had = on.getImageData(at * 8 + 4, 4, 1, 1).data;
+        return want.every(function (value, i) { return Math.abs(value - had[i]) < 5; });
+      });
+    });
+  }
+  function pictured(name, bytes) {
+    var model = /\.vtex$/.test(name) && new Uint8Array(bytes);
+    var given = Promise.resolve();
+    if (!device || options.has("hold") || !model || model[20] !== 4) return given;
+    return given.then(trusted).then(function (yes) { return yes && bitmap(model.subarray(24)); }).then(function (made) {
+      if (made) frost.pictures[name] = made;
+    }).catch(function () {});
+  }
+  frost.fetched = (function () {
+    function one() {
+      if (!waiting.length) return Promise.resolve();
+      var from = waiting.shift(), left = later[from];
+      function take(name, bytes) {
+        left -= 1;
+        waited[name] = true;
+        frost.later["arrived"] += 1;
+        return pictured(name, bytes).then(function () {
+          // Before the player starts, it is one of the files the game loads from, which the
+          // load holds to the export's SHA-256 (refused, the game does not start).
+          if (frost.started) frost.file(name, new Uint8Array(bytes));
+          else {
+            names.push(name);
+            files.push(bytes);
+            if (frost.audio) frost.audio.here[name] = true;
+          }
+        });
+      }
+      return pour(from, "low", function (bytes) { frost.later["received"] += bytes; }).then(function (stream) {
+        return sealed ? unseal(stream, take) : whole(stream).then(function (bytes) { return take(from, bytes); });
+      }).catch(function (error) {
+        frost.later["failed"] += left;
+        console.log("game/" + from + " did not arrive (" + error + "): the game plays on without it");
+      }).then(one);
+    }
+    var line = sealed ? [one, one] : [one, one, one, one];
+    return waiting.length ? Promise.all(parts).then(function () { return Promise.all(line.map(function (one) { return one(); })); }) : Promise.resolve();
+  })();
+  // What a pack holds by its manifest (frost_assets' pack.rs has its format): each file's name
+  // and size, in the order of their bytes. A pack for a page is gzipped whole, if at all, and
+  // each file in it is as it is.
+  function listed(bytes) {
+    var view = new DataView(bytes.buffer, bytes.byteOffset), held = [];
+    for (var left = view.getUint32(0, true), at = 4; left; left--) {
+      var end = at + 2 + view.getUint16(at, true);
+      held.push([new TextDecoder().decode(bytes.subarray(at + 2, end)), Number(view.getBigUint64(end + 1, true))]);
+      at = end + 49;
+    }
+    return held;
+  }
+  // Hands `take` each file of the pack in `stream`, by its name, as its last byte comes.
+  async function unseal(stream, take) {
+    var reader = stream.getReader(), left = new Uint8Array(0);
+    async function next(size) {
+      for (var bytes = new Uint8Array(size), at = 0; at < size;) {
+        if (!left.length) {
+          var more = await reader.read();
+          if (more.done) throw new Error("it is cut short");
+          left = more.value;
+        }
+        var part = left.subarray(0, size - at);
+        bytes.set(part, at);
+        at += part.length;
+        left = left.subarray(part.length);
+      }
+      return bytes;
+    }
+    var head = await next(44), held = listed(await next(new DataView(head.buffer).getUint32(40, true)));
+    for (var i = 0; i < held.length; i++) await take(held[i][0], (await next(held[i][1])).buffer);
+  }
+  // A file of the game by its name: as fetched, or out of `game.pack`, for what the page
+  // itself reads of the game, its sounds. The engine checks the pack whole before it plays
+  // any of it.
+  function fileOf(name) {
+    var at = names.indexOf(name), pack = files[names.indexOf("game.pack")];
+    if (at >= 0 || !pack) return Promise.resolve(at >= 0 ? files[at] : null);
+    var end = 44 + new DataView(pack).getUint32(40, true), held = listed(new Uint8Array(pack, 44));
+    for (var i = 0; i < held.length; i++) {
+      if (held[i][0] === name) return Promise.resolve(pack.slice(end, end + held[i][1]));
+      end += held[i][1];
+    }
+    return Promise.resolve(null);
+  }
+__AUDIO__
+__SAVES__
+__FUSION__
 
   // The canvas is as large as fits the window's safe part (inside a phone's notch and
   // home bar: the body's padding): in the frame's shape, or the whole of it for a game
@@ -312,7 +487,7 @@ __FUSION__
     // The picture is read in the same task that drew it, before the browser clears it.
     canvas.toBlob(function (picture) {
       var headers = { "X-Frost-Backend": frost.backend, "X-Frost-Lines": encodeURIComponent(lines.join("\n")),
-                      "X-Frost-Download": frost.received + " of " + frost.expected + (document.getElementById("loader") ? " loader" : "") };
+                      "X-Frost-Download": Math.round(frost.received) + " of " + frost.expected + (document.getElementById("loader") ? " loader" : "") };
       if (frost.heard) headers["X-Frost-Sounds"] = frost.heard();
       fetch(path, { method: "POST", body: picture, headers: headers });
     }, "image/png");
@@ -333,31 +508,20 @@ __FUSION__
       if (code) trouble = code[1];
     },
     "onAbort": function () { sorry("It stopped unexpectedly."); },
-    // The page downloads the WebAssembly file itself, to count its bytes as they come.
-    // It is compiled while it arrives, as the player's own loading would do.
+    // The page downloads the WebAssembly file itself, above.
     "instantiateWasm": function (imports, done) {
-      fetch(frost.folder + "/__PLAYER__.wasm").then(function (reply) {
-        if (!reply.ok) throw new Error(frost.folder + "/__PLAYER__.wasm: " + reply.status);
-        // What comes over the wire, when the host says it: smaller than the file if
-        // the host compresses.
-        var sent = Number(reply.headers.get("Content-Length")) || wasm;
-        if (loader) loader.querySelector("span").textContent = ((sent + rest) / 1e6).toFixed(1) + " MB";
-        var counted = reply.body.pipeThrough(new TransformStream({
-          transform: function (chunk, out) { arrived(chunk.length); out.enqueue(chunk); }
-        }));
-        var response = new Response(counted, { headers: { "Content-Type": "application/wasm" } });
-        // The memory the page shares with the threads of a threaded player, which hands it
-        // in among its imports (`playerHeap`); a plain player makes its own.
-        frost.memory = null;
-        Object.keys(imports).forEach(function (module) {
-          Object.keys(imports[module]).forEach(function (name) {
-            if (imports[module][name] instanceof WebAssembly.Memory) frost.memory = imports[module][name];
-          });
+      // The memory the page shares with the threads of a threaded player, which hands it
+      // in among its imports (`playerHeap`); a plain player makes its own.
+      frost.memory = null;
+      Object.keys(imports).forEach(function (module) {
+        Object.keys(imports[module]).forEach(function (name) {
+          if (imports[module][name] instanceof WebAssembly.Memory) frost.memory = imports[module][name];
         });
-        return WebAssembly.instantiateStreaming(response, imports);
-      }).then(async function (made) {
-        if (frost.loadFusion) await frost.loadFusion(made.instance);__CSHARP_LOAD__
-        done(made.instance, made.module);
+      });
+      compiled.then(async function (module) {
+        var instance = await WebAssembly.instantiate(module, imports);
+        if (frost.loadFusion) await frost.loadFusion(instance);__CSHARP_LOAD__
+        done(instance, module);
       }).catch(failed);
       return {};
     },
@@ -658,7 +822,7 @@ __FUSION__
   });
 __CONTROLS__
   place();
-__DEV__
+__ROOM____DEV__
   // A held step (`?hold`) is a picture of the whole game at that step, for a check: the
   // player starts once every file is here, the ones fetched while a game plays too, and
   // not at all when one did not arrive.
@@ -668,10 +832,10 @@ __DEV__
   }
   var script = document.createElement("script");
   script.src = frost.folder + "/__PLAYER__.js";
-  // The script file is the rest of the download, after the game's files.
+  // The script file is the rest of the download, beside the game's files.
   script.onload = function () { arrived(rest - game); };
   script.onerror = function () { failed(new Error(script.src + " did not load")); };
   document.body.appendChild(script);
 })();
 </script>
-</html>
+__SCRIPT__</html>

@@ -318,7 +318,7 @@ impl CsharpHost {
         // One export at a time writes the projects: held until the library is copied out.
         let _alone = fs::create_dir_all(&cache)
             .map_err(|error| error.to_string())
-            .and_then(|()| alone(&cache))
+            .and_then(|()| alone(&cache, "an export's scripts"))
             .map_err(|message| failed(&first.name, message))?;
         let _ = fs::remove_dir_all(&folder);
         let wrote = |error: std::io::Error| {

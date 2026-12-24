@@ -57,8 +57,8 @@ uint32_t frost_webgpu_view(uint32_t buffer, uint32_t shadow, uint32_t spot, uint
 }
 
 // Builds the sky's pipeline for one target format: one triangle over the target, bound to
-// the view (sky.wgsl).
-static void sky_pipeline(WGPUShaderModule module, WGPUTextureFormat into, uint32_t samples) {
+// the view (sky.wgsl), and with `depth` tested against a pass of meshes' (run/sky.rs).
+static void sky_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int depth, uint32_t samples) {
     WGPUColorTargetState target = WGPU_COLOR_TARGET_STATE_INIT;
     target.format = into;
     target.writeMask = WGPUColorWriteMask_All;
@@ -73,6 +73,11 @@ static void sky_pipeline(WGPUShaderModule module, WGPUTextureFormat into, uint32
 #ifdef FROST_BAKED
     if (sky_baked) pipeline_d.layout = baked_sky_pipeline_layout;
 #endif
+    WGPUDepthStencilState tested = WGPU_DEPTH_STENCIL_STATE_INIT;
+    tested.format = WGPUTextureFormat_Depth32Float;
+    tested.depthWriteEnabled = WGPUOptionalBool_False;
+    tested.depthCompare = WGPUCompareFunction_GreaterEqual;
+    if (depth) pipeline_d.depthStencil = &tested;
     pipeline_d.multisample.count = samples;
     pipeline_d.vertex.module = module;
     pipeline_d.vertex.entryPoint = text("sky_vertex");
@@ -82,17 +87,17 @@ static void sky_pipeline(WGPUShaderModule module, WGPUTextureFormat into, uint32
 }
 
 // Asks for the sky's pipeline from `wgsl` (sky.wgsl) as frost_webgpu_mesh_pipeline does a
-// mesh's. Returns its number, or UINT32_MAX when the browser refused its module.
+// mesh's, tested against depth with the third bit of `half`. Returns its number, or
+// UINT32_MAX when the browser refused its module.
 uint32_t frost_webgpu_sky_pipeline(const char *wgsl, size_t wgsl_len, int half, uint32_t samples) {
     if (!open_meshes()) return UINT32_MAX;
-    WGPUShaderModule module = compile(wgsl, wgsl_len, "frost sky");
+    uint32_t module = keep(wgsl, wgsl_len, "frost sky");
     if (!module) return UINT32_MAX;
 #ifdef FROST_BAKED
     // `half`'s second bit: over the view of a game with baked light.
-    uint32_t made = ask((Recipe){.kind = SKY, .half = half & 1, .pictured = half >> 1, .samples = samples, .module = module});
+    uint32_t made = ask((Recipe){.kind = SKY, .half = half & 1, .pictured = half >> 1 & 1, .a = half >> 2, .samples = samples, .module = module});
 #else
-    uint32_t made = ask((Recipe){.kind = SKY, .half = half, .samples = samples, .module = module});
+    uint32_t made = ask((Recipe){.kind = SKY, .half = half & 1, .a = half >> 2, .samples = samples, .module = module});
 #endif
-    wgpuShaderModuleRelease(module);
     return made;
 }

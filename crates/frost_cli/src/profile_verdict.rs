@@ -7,7 +7,15 @@ pub(crate) fn answer(summary: &Value, levers: &Value, target: &str, budget: f64)
     let number = |name| frame[name].as_f64().unwrap_or(0.0);
     let (median, p99, worst) = (number("median_ms"), number("p99_ms"), number("max_ms"));
     let over = p99 > budget;
-    let verdict = if over {
+    // Steps that were not drawn (no graphics adapter) are a part of the frame: they can break
+    // its budget and cannot say that it holds.
+    let part = !frame.is_null() && summary["bound"].is_null();
+    let verdict = if part && !over {
+        format!(
+            "NOT KNOWN whether it fits the {target} budget: the steps alone leave {:.1} ms of it, and drawing was not measured,",
+            budget - p99
+        )
+    } else if over {
         format!("OVER the {target} budget by {:.1} ms", p99 - budget)
     } else {
         format!("FITS the {target} budget with {:.1} ms to spare", budget - p99)
@@ -35,7 +43,7 @@ pub(crate) fn answer(summary: &Value, levers: &Value, target: &str, budget: f64)
     } else {
         "frost optimize try  (after trying the first lever)"
     };
-    json!({"verdict": if over {"over"} else {"fits"}, "line": line, "target": target,
+    json!({"verdict": if over {"over"} else if part {"unknown"} else {"fits"}, "line": line, "target": target,
         "measured_on": "this machine", "target_measured": target == "desktop",
         "budget_ms": budget, "bound": summary["bound"], "display": display, "frame": frame, "top": top,
         "levers": levers, "gpu_unavailable": summary["gpu_unavailable"], "load": summary["load"], "next": next})

@@ -93,7 +93,7 @@ fn a_moment_as_bytes_goes_on_bit_for_bit_in_every_game() {
 /// Where each section of a moment begins (its tag), and where its length is.
 fn sections(bytes: &[u8]) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
-    let mut at = 8;
+    let mut at = 16;
     while at < bytes.len() {
         let length = u64::from_le_bytes(bytes[at + 4..at + 12].try_into().unwrap()) as usize;
         found.push((at, length));
@@ -103,9 +103,9 @@ fn sections(bytes: &[u8]) -> Vec<(usize, usize)> {
 }
 
 /// Bytes from another machine are hostile until shown otherwise: a moment cut short at
-/// every section's edge and at 200 places drawn at random, and one with any byte of its
-/// HEAD, a section's tag or a section's length changed, is refused each time with a code,
-/// and nothing panics.
+/// every section's edge and at 200 places drawn at random, and one with any byte changed
+/// of what is before its sections, of HEAD, of a section's tag or length, or at 200 places,
+/// is refused each time with a code, and nothing panics.
 #[test]
 fn bytes_that_are_not_a_whole_moment_of_this_game_are_refused_and_never_panic() {
     // Box2D's image (Duel) and Jolt's state (Embers): the two that C and C++ read.
@@ -133,7 +133,7 @@ fn refused_whatever_is_cut_or_changed(file: &str, physics: &str) {
     let tags: Vec<String> =
         edges.iter().map(|(at, _)| String::from_utf8_lossy(&bytes[*at..at + 4]).into_owned()).collect();
     assert_eq!(tags, ["HEAD", "WRLD", "TIME", physics]);
-    let mut cuts: Vec<usize> = vec![0, 3, 4, 7];
+    let mut cuts: Vec<usize> = vec![0, 3, 4, 7, 8, 15];
     for (at, length) in &edges {
         cuts.extend([*at, at + 4, at + 11, at + 12, at + 12 + length - 1]);
     }
@@ -144,11 +144,11 @@ fn refused_whatever_is_cut_or_changed(file: &str, physics: &str) {
         dice ^= dice << 17;
         cuts.push((dice % bytes.len() as u64) as usize);
     }
-    for cut in cuts.into_iter().filter(|cut| *cut < bytes.len()) {
+    for cut in cuts.iter().copied().filter(|cut| *cut < bytes.len()) {
         refused(&bytes[..cut], &format!("cut at {cut} of {}", bytes.len()));
     }
     let (head, head_length) = edges[0];
-    let mut flipped: Vec<usize> = (head..head + 12 + head_length).collect();
+    let mut flipped: Vec<usize> = (0..head + 12 + head_length).chain(cuts.iter().copied()).collect();
     for (at, _) in &edges[1..] {
         flipped.extend(*at..at + 12);
     }
@@ -157,7 +157,7 @@ fn refused_whatever_is_cut_or_changed(file: &str, physics: &str) {
         changed[at] ^= 0x5a;
         refused(&changed, &format!("byte {at} changed"));
     }
-    // A section's bytes changed on the way: its hash in HEAD says so.
+    // A section's bytes changed on the way: the sum says so.
     let (world, _) = edges[1];
     let mut changed = bytes.clone();
     changed[world + 40] ^= 1;

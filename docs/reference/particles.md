@@ -1,6 +1,6 @@
 # particles
 
-Use when emitting particles such as sparks, smoke, fire or trails, from an effect preset or as a burst from a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground.
+Use when emitting particles such as sparks, smoke, fire or trails, from a preset or a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground.
 
 | In a script | Does |
 | --- | --- |
@@ -36,6 +36,7 @@ Use when emitting particles such as sparks, smoke, fire or trails, from an effec
 | `Emitter` | `trail` | number | 0 | Seconds of where it was drawn behind it, a ribbon thinning and fading to its tail (in 3D facing the eye). 0: none |
 | `Emitter` | `depth_fade` | number | 0 | 3D: units before the surface behind a speck over which it fades out, so smoke meets a floor or wall with no hard line. Above 0 the game draws how far ahead each surface is. 0: none |
 | `Emitter` | `glow` | number | 1 | 3D: its light times this; above 1 it glows in an HDR graph's bloom |
+| `Emitter` | `lit` | number | 0 | 3D: how much it shows the light that reaches it in place of its own, 0 to 1: 1 for rain, snow, dust or smoke, bright in a lamp's light and dark out of it. From the sky, the sun and the view's 16 strongest lamps, with no shadows. 4,700 raindrops under six lamps: 0.3 ms of the card or less at 1920x1080 (M4 Max) |
 | `Emitter` | `core` | number | 0 | 3D: how much its effect sheet's hot core (green) whitens it |
 | `Emitter` | `shade` | number | 0 | 3D: how dark its sheet's halo (alpha) lies under it, 0 to 1, so a pale shape reads on pale ground |
 | `Emitter` | `erode` | number | 0 | 3D: how much of it its sheet's dissolve map (blue) has eaten at its start, 0 to 1 |

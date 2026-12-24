@@ -27,8 +27,7 @@ screenshots and recordings of the engine's own drawing, from games whose files a
 in the repository, and three flights through third-party scenes drawn by 0.5 with work not
 in 0.5, baked light and a floor that mirrors (credits in docs/guide/credits.md). Every film but
 the street's opens with the engine's splash, so a film's poster and its card's clip are taken after it.
-The films of 13 December: Depot Nine re-recorded with the splash
-(`frontend-shots/`), and the bistro from the showreel's 1920x1080 film, its poster the
+The film of 13 December: the bistro from the showreel's 1920x1080 film, its poster the
 showreel's own (`showreel/`, with its README and CREDITS). Zero-Day's film
 is the reworked one of 14 December, 1920x1080 with baked light and a floor that mirrors the
 hall, its poster a still of the low aisle made with it (`zeroday/`). Each file here is a small
@@ -77,9 +76,6 @@ camera it opens on and the trees on the hill between, whose leaves show their ca
 | `docs/media/showcase/new/sennarow.webp` | 223 kB | Sennarow: 1440 wide | `treecity/poster.png` |
 | `docs/media/showcase/new/sennarow-whole.mp4` | 1,787 kB | Sennarow: 960 wide, whole, for the card and for phones | `release-053/site-pictures/sennarow-cut.mp4` |
 | `docs/media/showcase/new/sennarow-1080p.mp4` | 6,441 kB | Sennarow: 1920 wide, whole (no sound) | `release-053/site-pictures/sennarow-cut.mp4` |
-| `docs/media/showcase/new/depot-nine.webp` | 27 kB | Depot Nine: 1280 wide, the frame at 3 s | `frontend-shots/02-depot-nine.mp4` |
-| `docs/media/showcase/new/depot-nine.mp4` | 269 kB | Depot Nine: 640 wide, 8 s from 2 s | `frontend-shots/02-depot-nine.mp4` |
-| `docs/media/showcase/new/depot-nine-720p.mp4` | 4,235 kB | Depot Nine: 1280 wide, whole, with its sound | `frontend-shots/02-depot-nine.mp4` |
 | `docs/media/showcase/new/box-look-1-before.webp` | 17 kB | The box look: 1280 wide | `uilook-shots/before-shop.png` |
 | `docs/media/showcase/new/box-look-1-after.webp` | 24 kB | The box look: 1280 wide | `uilook-shots/after-shop.png` |
 | `docs/media/showcase/new/box-look-2-before.webp` | 7 kB | The box look: 1280 wide | `uilook-shots/before-title-settings-open.png` |
@@ -88,12 +84,6 @@ camera it opens on and the trees on the hill between, whose leaves show their ca
 | `docs/media/showcase/new/box-look-3-after.webp` | 13 kB | The box look: 1280 wide | `uilook-shots/after-title.png` |
 | `docs/media/showcase/new/box-look-4-before.webp` | 12 kB | The box look: 1280 wide | `uilook-shots/before-hud.png` |
 | `docs/media/showcase/new/box-look-4-after.webp` | 15 kB | The box look: 1280 wide | `uilook-shots/after-hud.png` |
-| `docs/media/showcase/new/depot-nine-screens.webp` | 33 kB | Depot Nine, every screen: 960 wide | `frontend-shots/02-screens-sheet-b.png@1280x720+0+720` |
-| `docs/media/showcase/new/depot-nine-screens-large.webp` | 53 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet-b.png@1280x720+0+720` |
-| `docs/media/showcase/new/depot-nine-screens-1.webp` | 36 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet.png@1280x720+1280+720` |
-| `docs/media/showcase/new/depot-nine-screens-2.webp` | 42 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet.png@1280x720+1280+0` |
-| `docs/media/showcase/new/depot-nine-screens-3.webp` | 22 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet.png@1280x720+0+720` |
-| `docs/media/showcase/new/depot-nine-screens-4.webp` | 32 kB | Depot Nine, every screen: 1920 wide | `frontend-shots/02-screens-sheet.png@1280x720+0+0` |
 | `docs/media/showcase/new/box-look-cards.webp` | 20 kB | The box look, an inventory: 960 wide | `uilook-shots/uilook-2x-cards.png` |
 | `docs/media/showcase/new/box-look-cards-large.webp` | 33 kB | The box look, an inventory: 1920 wide | `uilook-shots/uilook-2x-cards.png` |
 | `docs/media/showcase/new/bistro-interior.webp` | 70 kB | The bistro, inside: 960 wide | `showreel/coldwave-bistro-poster.png` |
@@ -115,20 +105,21 @@ Cut from the four earlier places' films, which the engine drew frame by frame, n
 time: Vaura Cut to its station, the armada's opening, Sennarow, the terrace of Last rain at
 Otheryn, and the armada's gate. The film of 17 December also had the armada's pass through the
 ice and The river of bells: their rocks and leaves show their facets at full size, so this one
-leaves them out. 54 seconds, no sound; its poster is Vaura Cut's card's
-(`docs/media/showcase/new/vaura-cut.webp`).
+leaves them out, and two seconds of Sennarow whose trees look flat beside the rest. 54 seconds,
+no sound; its poster is the loop's first picture.
 
 What the page plays by itself is a loop of twelve seconds, three of each place, cut from the
-same films without the titles: Vaura Cut from 13.4 s, the armada's gate from 22 s, Sennarow
-from 29.4 s and the terrace from 30.6 s, 3.4 s of each. Each crosses into the next over 0.4 s,
+same films without the titles: the armada's gate from 22 s, Sennarow from 29.4 s, the terrace
+from 30.6 s and Vaura Cut from 13.4 s, 3.4 s of each. Each crosses into the next over 0.4 s,
 the last into the first.
 
 | File | Size | Shows | Where |
 | --- | --- | --- | --- |
-| `docs/site/landing/home/assets/can/four-places-1080p.mp4` | 19.85 MB | the film, 1920x1080, 60 fps | front page, when pressed |
-| `docs/site/landing/home/assets/can/four-places.mp4` | 8.57 MB | the film, 1280x720, 30 fps | front page, when pressed on a phone |
-| `docs/site/landing/home/assets/can/four-places-loop.mp4` | 1.94 MB | the loop, 1280x720, 30 fps | front page |
-| `docs/site/landing/home/assets/can/four-places-loop-phone.mp4` | 942 kB | the loop, 854x480, 30 fps | front page, on a phone |
+| `docs/site/landing/home/assets/can/four-places-1080p.mp4` | 19.45 MB | the film, 1920x1080, 60 fps | front page, when pressed |
+| `docs/site/landing/home/assets/can/four-places.mp4` | 8.40 MB | the film, 1280x720, 30 fps | front page, when pressed on a phone |
+| `docs/site/landing/home/assets/can/four-places-loop.mp4` | 1.95 MB | the loop, 1280x720, 30 fps | front page |
+| `docs/site/landing/home/assets/can/four-places-loop-phone.mp4` | 947 kB | the loop, 854x480, 30 fps | front page, on a phone |
+| `docs/site/landing/home/assets/can/four-places.jpg` | 107 kB | the loop's first picture, 1280x720 | front page |
 
 ## Made on 9 December 2026: the farm
 
@@ -154,6 +145,16 @@ Engine: `frost 0.0.1 r473` (engine main `07dd5b93`), release build, on an Apple 
 | `docs/site/landing/home/assets/can/marsh-phone.mp4` | 804 kB | the same loop, 854x480, 30 fps | front page, New in the release, on a phone | `docs/site/films/marsh/loop.py --width 854 --crf 27` |
 | `docs/site/landing/home/assets/can/marsh-1080p.mp4` | 17.06 MB | `docs/site/films/marsh/game.toml` steps 9 to 849 at 1920x1080 from the cameras of `docs/site/films/marsh/cameras.toml` (no recorded input), by `frost 0.5.2 r639`, a build after 0.5.2 | front page, New in the release, when pressed; the Showcase | `scripts/site_films marsh`, here in fourteen runs of 60 pictures (docs/site/films/marsh/NOTES.md) |
 | `docs/site/landing/home/assets/can/marsh.jpg` | 133 kB | the loop's first picture, 1280x720 | front page, New in the release; the Showcase | `docs/site/films/marsh/loop.py --poster` |
+| `docs/site/landing/home/assets/can/hall.mp4` | 1.91 MB | The drowned hall as a loop of 12 s, 1280x720, 30 fps | front page, Made with it; the Showcase | `docs/site/films/hall/loop.py`, by `frost 0.5.2 r639`, a build after 0.5.2 (docs/site/films/hall/NOTES.md) |
+| `docs/site/landing/home/assets/can/hall-phone.mp4` | 725 kB | the same loop, 854x480, 30 fps | front page, Made with it, on a phone | `docs/site/films/hall/loop.py --width 854 --crf 27` |
+| `docs/site/landing/home/assets/can/hall-1080p.mp4` | 9.68 MB | `docs/site/films/hall/game.toml` steps 10 to 960 at 1920x1080 from the cameras of `docs/site/films/hall/cameras.toml` (no recorded input), by `frost 0.5.2 r639`, a build after 0.5.2 | front page, Made with it, when pressed; the Showcase | `scripts/site_films hall`, here in sixteen runs of 60 pictures (docs/site/films/hall/NOTES.md) |
+| `docs/site/landing/home/assets/can/hall.jpg` | 97 kB | the loop's first picture, 1280x720 | front page, Made with it; the Showcase | `docs/site/films/hall/loop.py --poster` |
+| `docs/site/landing/home/assets/can/halt.mp4` | 2.22 MB | The snow halt as a loop of 12 s, 1280x720, 30 fps: the standing train dissolves into the empty line | front page, Made with it; the Showcase | `docs/site/films/halt/loop.py`, by `frost 0.5.2 r639`, a build after 0.5.2 (docs/site/films/halt/NOTES.md) |
+| `docs/site/landing/home/assets/can/halt-phone.mp4` | 833 kB | the same loop, 854x480, 30 fps | front page, Made with it, on a phone | `docs/site/films/halt/loop.py --width 854` |
+| `docs/site/landing/home/assets/can/halt-1080p.mp4` | 19.59 MB | `docs/site/films/halt/game.toml` steps 13 to 972 at 1920x1080 from the cameras of `docs/site/films/halt/cameras.toml` (no recorded input), by `frost 0.5.2 r639`, a build after 0.5.2 | front page, Made with it, when pressed; the Showcase | `scripts/site_films halt`, here in 27 runs of 36 pictures, then `docs/site/films/halt/unweave.py` (docs/site/films/halt/NOTES.md) |
+| `docs/site/landing/home/assets/can/halt.jpg` | 138 kB | the loop's first picture, 1280x720 | front page, Made with it; the Showcase | `docs/site/films/halt/loop.py --poster` |
+| `docs/site/landing/home/assets/moon.mp4` | 1.53 MB | Frozen Horizon, `docs/site/films/horizon/game.toml` steps 0 to 1440 at 3840x2160 (no recorded input), eight moments a frame and half the shutter: a loop of 24 s, here 1280x720, 30 fps | the top of the front page | `docs/site/films/horizon/film.py`, by `frost 0.5.2 r639`, a build after 0.5.2 (docs/site/films/horizon/NOTES.md) |
+| `docs/site/landing/home/assets/moon-poster.jpg` | 105 kB | the loop's first picture, 1280x720 | the top of the front page | `docs/site/films/horizon/film.py`, of the same pictures |
 | `docs/site/landing/home/assets/can/fromtext.mp4` | 2.13 MB | `docs/site/films/fromtext/game.toml` steps 238 to 398 and 612 to 1172 at 1920x1080, sixteen moments a frame and half the shutter, from the cuts of `docs/site/films/fromtext/loop.toml` (no recorded input), by `frost 0.5.2 r642` | front page, Models; the Showcase | `scripts/site_films fromtext-loop` |
 | `docs/site/landing/home/assets/can/fromtext-phone.mp4` | 0.86 MB | `docs/site/films/fromtext/game.toml` steps 238 to 398 and 612 to 1172 at 1920x1080, sixteen moments a frame and half the shutter, from the cuts of `docs/site/films/fromtext/loop.toml` (no recorded input), by `frost 0.5.2 r642` | front page, Models, on a phone | `scripts/site_films fromtext-loop` |
 | `docs/site/landing/home/assets/can/fromtext-1080p.mp4` | 9.66 MB | `docs/site/films/fromtext/game.toml` steps 0 to 1800 at 1920x1080, sixteen moments a frame and half the shutter, from the cuts of `docs/site/films/fromtext/cameras.toml` (no recorded input), by `frost 0.5.2 r642` | front page, Models; the Showcase | `scripts/site_films fromtext` |
@@ -224,9 +225,9 @@ editor in the state the row says, and take the window's picture through the brid
   `docs/media/demos/touch.*`, `docs/media/reel/`, `home/assets/scrap-riot.*`,
   `home/assets/caravan.jpg`): the games' own footage, from their repositories; no claim on
   the site needs a newer capture.
-- The front page's hero, Frozen Horizon (`home/assets/moon.mp4`, `moon-poster.jpg`): a scene
-  made on r336 and earlier engines that is not in this repository, a true film of what the
-  engine drew. An older still of it (`docs/media/showcase/demos/horizon.webp`) is in the blog.
+- `docs/media/showcase/demos/horizon.webp`, in the blog: a still of the first Frozen Horizon, a
+  scene made on r336 or an earlier engine that is not in this repository. The front page's film
+  was made anew on 22 December, with a ring that is round (its rows above).
 - The live C# galaxy (`docs/site/live/swirl-cs/`, its `poster.png`, and
   `docs/media/showcase/demos/galaxy.webp`): its poster needs a `frost` built with C#.
 - `docs/media/ecs/*.svg`: diagrams, not captures.

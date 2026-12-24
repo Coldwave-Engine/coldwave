@@ -194,13 +194,21 @@ fn a_level_painted_otherwise_is_said_by_frost_check_and_one_left_out_is_drawn_by
     let mut files = files(&repaint, &[]);
     let lamp = files.iter_mut().find(|(name, _)| name == "art/lamp.lod1.gltf").unwrap();
     lamp.1 = String::from_utf8(lamp.1.clone()).unwrap().replace("\"paint\"", "\"glass\"").into_bytes();
+    // And a third level, which there is not.
+    files.push(("art/lamp.lod3.gltf".to_owned(), Vec::new()));
     let session = Session::from_files(Path::new("game.toml"), files).unwrap();
-    let said: Vec<String> = session
-        .problems()
-        .into_iter()
-        .filter(|problem| problem.code == "W0462")
-        .map(|problem| problem.message)
-        .collect();
+    let problems = session.problems();
+    let of = |code: &str| -> Vec<String> {
+        problems.iter().filter(|p| p.code == code).map(|p| p.message.clone()).collect()
+    };
+    let unread = of("W0469");
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert!(
+        unread[0].starts_with("W0469 art/lamp.lod3.gltf: never read") && unread[0].contains("lamp.lod1.gltf"),
+        "{}",
+        unread[0]
+    );
+    let said = of("W0462");
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains("art/lamp.lod1.gltf: level 1 of art/lamp.gltf is painted with glass, and art/lamp.gltf with paint"), "{}", said[0]);
     // The lamp has no level 2: far off, it is drawn by its level 1.

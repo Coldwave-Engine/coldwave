@@ -1,0 +1,52 @@
+# Five things that move by themselves before a wall that stands, and a camera that does: an
+# imp whose ears, hair and cape swing; one in fur, its head bent by a `Bone`; a row of
+# pickets; a ball; and a gate that turns. ghosts.luau moves them all.
+
+[camera]
+Transform = { x = -3.1, y = 0.95, z = 0, turn = { x = -4, y = -90 } }
+Camera = { fov = 40 }
+
+[sky]
+Sky = { time = 14.5, turn = 45, shadows = true }
+
+[air]
+Light = { kind = "ambient", color = 0xc8d0dc, energy = 0.5 }
+
+[sun]
+Transform = { turn = { y = -60, x = -48 } }
+Light = { kind = "sun", color = 0xfff1e0, energy = 1.1, shadows = true, range = 12 }
+
+[floor]
+Transform = { y = -0.5, sx = 60, sz = 60 }
+Mesh = { file = "box", tint = 0x7f9468 }
+
+[wall]
+Transform = { x = 1.6, y = 1.5, sx = 0.1, sy = 4, sz = 9 }
+Mesh = { file = "box", tint = 0xb9b2a4 }
+
+[imp]
+Transform = { z = -0.75 }
+Mesh = { file = "art/imp.shape.toml" }
+Swing = { joints = "ear.l, ear.r", stiff = 2.6, damp = 0.22, hold = "head 0.15" }
+
+[hair]
+Swing = { of = "imp", joints = "hair.1, hair.2, hair.3, hair.4, hair.5, hair.6, hair.7, hair.8, hair.9, hair.10, hair.11", stiff = 2.2, damp = 0.35, cloth = true, hold = "head 0.16" }
+
+[cape]
+Swing = { of = "imp", joints = "cape.1, cape.2, cape.3, cape.4, cape.5, cape.6, cape.7, cape.8, cape.9", stiff = 0.5, damp = 0.4, cloth = true, hold = "chest 0.19" }
+
+[furred]
+Transform = { z = 0.75, turn = { y = -90 } }
+Mesh = { file = "art/imp.shape.toml" }
+Fur = { length = 0.03 }
+
+[nod]
+Bone = { of = "furred", joint = "head" }
+
+[ball]
+Transform = { x = 0.4, y = 1.65, sx = 0.22, sy = 0.22, sz = 0.22 }
+Mesh = { file = "sphere", tint = 0xd8452e }
+
+[gate]
+Transform = { x = 0.4, y = 0.55, sx = 0.05, sy = 0.9, sz = 0.7 }
+Mesh = { file = "box", tint = 0x2f3b52 }

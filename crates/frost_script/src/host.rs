@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use frost_core::{InputFrame, InputMap, SoundRequest, World};
+use frost_core::{Entries, InputFrame, InputMap, SoundRequest, World};
 use mlua::{Function, Lua, LuaOptions, StdLib, Table, Value as LuaValue};
 
 use crate::api::{self, Context};
@@ -11,10 +11,13 @@ use crate::error::ScriptError;
 use crate::rules::Written;
 use crate::state;
 
+pub(crate) mod bytecode;
 #[cfg(feature = "debug")]
 mod debugger;
+mod keeping;
 mod memory;
 mod pilot;
+pub use bytecode::Bytecode;
 #[cfg(feature = "debug")]
 pub use debugger::{DebugFrame, DebugVariable, StepKind, Stop, StopReason};
 pub use pilot::Pilot;
@@ -98,6 +101,13 @@ struct Script {
     /// table last matched: when the world's is another, the world was rolled back or a
     /// client wrote to it. The world holds the only copy; 0 is no version.
     seen: u64,
+    /// Whether the table went on past what the world was last given of it: see
+    /// [`ScriptHost::passing`].
+    ahead: bool,
+    /// What the `state` table holds while no script runs, and how it was walked last:
+    /// what a rollback and the next step's end go by.
+    held: Option<Entries>,
+    walk: state::Walk,
     /// The code breakpoints are set in: see [`Loaded`].
     #[cfg(feature = "debug")]
     chunks: debugger::Chunks,
@@ -124,8 +134,10 @@ pub struct ScriptHost {
     globals: Table,
     pub(crate) context: Rc<RefCell<Context>>,
     /// What scripts asked of the network and are told of it (`net.rs`).
-    net: Rc<RefCell<crate::net::Asked>>,
+    pub(crate) net: Rc<RefCell<crate::net::Asked>>,
     scripts: Vec<Script>,
+    /// See [`ScriptHost::passing`].
+    passing: bool,
     /// Loop turns and function calls made by the script that is running now.
     spent: Rc<Cell<u64>>,
     /// Every loop turn and call the scripts made since the host was made: what `frost
@@ -181,6 +193,7 @@ impl ScriptHost {
             context,
             net,
             scripts: Vec::new(),
+            passing: false,
             spent,
             work: Cell::new(0),
             _counted: counted,
@@ -297,6 +310,12 @@ impl ScriptHost {
         self.context.borrow_mut().hearing = Some((near, far));
     }
 
+    /// Tells the calls, and no script, whose camera those sounds are heard from: that of the
+    /// player the program shows the world to. Untold, player 0's.
+    pub fn set_ear(&mut self, player: frost_core::PlayerId) {
+        self.context.borrow_mut().ear = player;
+    }
+
     /// Gives the scripts what keeps the game's saves: what `save.get`, `save.set`,
     /// `save.delete` and `save.slots` read and write. Without it those calls fail with a
     /// message that says so. Give it before the scripts are loaded: a script may read a
@@ -377,11 +396,14 @@ impl ScriptHost {
     /// it is found now, and run only where a script asks for it. A name given twice keeps the
     /// later source.
     pub fn add_library(&mut self, name: &str, source: &str) -> Result<(), ScriptError> {
-        let compiled = self.lua.load(source).set_name(format!("={name}")).into_function();
-        compiled.map_err(|error| self.error(name, &error))?;
+        let kept = self.context.borrow().bytecode.clone();
+        let compiled = bytecode::function(&self.lua, kept.as_ref(), (name, source), None);
+        let compiled = compiled.map_err(|error| self.error(name, &error))?;
         let mut context = self.context.borrow_mut();
         context.libraries.retain(|(known, _)| known != name);
         context.libraries.push((name.to_owned(), source.to_owned()));
+        context.compiled.retain(|(known, _)| known != name);
+        context.compiled.push((name.to_owned(), compiled));
         Ok(())
     }
 
@@ -440,6 +462,9 @@ impl ScriptHost {
             things: loaded.things,
             strays: loaded.strays,
             seen: 0,
+            ahead: false,
+            held: None,
+            walk: state::Walk::default(),
             #[cfg(feature = "debug")]
             chunks: loaded.chunks,
             #[cfg(feature = "debug")]
@@ -458,7 +483,8 @@ impl ScriptHost {
         };
         // What `state` holds now, to put back if the new top level fails half way. Between
         // steps it is what was stored, so it can be kept; reloads are rare.
-        let before = state::capture(&self.scripts[index].state, &|| "state".to_owned(), 0).ok();
+        let before = state::capture(&self.scripts[index].state, &|| "state".to_owned()).ok();
+        self.scripts[index].held = None;
         match self.run(name, new_source, &self.scripts[index].state) {
             Ok(loaded) => {
                 self.scripts[index].lines = loaded.lines();
@@ -555,7 +581,16 @@ impl ScriptHost {
         scene.clone_into(&mut context.current);
         for script in &mut self.scripts {
             script.put_back = true;
+            script.let_go();
         }
+    }
+
+    /// Whether what `state` holds after the calls from now on stays out of the world: a step
+    /// that is played over before anything reads the world. The scripts go on from their
+    /// tables; the next call after this is taken back leaves the world whole again, and so does
+    /// putting the game back ([`ScriptHost::put_back`]).
+    pub fn passing(&mut self, passing: bool) {
+        self.passing = passing;
     }
 
     /// Lends the world to the scripts and calls, in load order, the function of each
@@ -569,7 +604,7 @@ impl ScriptHost {
         entry: Entry,
     ) -> Result<(), ScriptError> {
         for script in &mut self.scripts {
-            script.restore(&self.lua, world);
+            script.restore(&self.lua, &self.globals, world);
         }
         self.lend(world, input, map);
         let result = self.restored().and_then(|()| self.run_from(0, entry, &argument));
@@ -644,6 +679,10 @@ impl ScriptHost {
             return result;
         }
         // The states are stored even when a script failed, like its writes to the world.
+        if self.passing && result.is_ok() {
+            self.scripts.iter_mut().for_each(|script| script.ahead = true);
+            return result;
+        }
         let kept = self.scripts.iter_mut().try_for_each(|script| script.store(world));
         result.and(kept)
     }
@@ -661,9 +700,9 @@ impl ScriptHost {
             fallback.raw_set("__index", &self.globals)?;
             environment.set_metatable(Some(fallback))?;
             crate::math::safe(&environment);
+            let kept = self.context.borrow().bytecode.clone();
             let chunk =
-                self.lua.load(source).set_name(format!("={name}")).set_environment(environment.clone());
-            let chunk = chunk.into_function()?;
+                bytecode::function(&self.lua, kept.as_ref(), (name, source), Some(environment.clone()))?;
             #[cfg(feature = "debug")]
             self.context.borrow_mut().taken.replace(vec![(name.to_owned(), chunk.clone())]);
             chunk.call::<()>(())?;
@@ -851,43 +890,6 @@ impl ScriptHost {
     }
 }
 
-impl Script {
-    /// Takes `state` from the world when the world holds something else than this script
-    /// last stored: the world was rolled back, or a client wrote to it.
-    fn restore(&mut self, lua: &Lua, world: &World) {
-        let Some(held) = world.state(&self.name) else { return };
-        let version = world.state_version(&self.name);
-        // The version says it is the write this table last matched; where it cannot
-        // (a copy put back, a test that distrusts versions) the contents decide.
-        if version == self.seen || state::same(&self.state, held) {
-            self.seen = version;
-            return;
-        }
-        // Filling a table only fails when memory runs out; the step that follows then
-        // fails for the same reason and says so.
-        if state::fill(lua, &self.state, held).is_ok() {
-            self.seen = version;
-            self.put_back = true;
-        }
-    }
-
-    /// Writes `state` into the world when it changed since it was last stored. The
-    /// world keeps the one copy. The table is captured and the capture compared with what
-    /// the world holds, in Rust: walking the Luau table against the held data (`same`)
-    /// cost an unchanged step more than capturing it does (1,000 numbers: 64 µs against
-    /// 40), and a changed step captures anyway.
-    fn store(&mut self, world: &mut World) -> Result<(), ScriptError> {
-        let now = state::capture(&self.state, &|| "state".to_owned(), 0).map_err(|refused| {
-            ScriptError::State { script: self.name.clone(), path: refused.path, problem: refused.problem }
-        })?;
-        if world.state(&self.name) == Some(&now) {
-            return Ok(());
-        }
-        self.seen = world.set_state(&self.name, now);
-        Ok(())
-    }
-}
-
 impl Default for ScriptHost {
     fn default() -> Self {
         Self::new()
@@ -921,6 +923,8 @@ fn machine(
     crate::sound::install(&lua, &globals, context)?;
     crate::haptic::install(&lua, &globals, context)?;
     crate::net::install(&lua, &globals, net)?;
+    #[cfg(feature = "page")]
+    crate::page::install(&lua, &globals, context, net)?;
     crate::tween::install(&lua, &globals, context)?;
     crate::helpers::install(&lua, &globals, context)?;
     api::install_checksum(&lua, &globals, context)?;

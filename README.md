@@ -37,8 +37,8 @@ tests, profiles and exports it.
 - **Models as text.** A file such as `fox.shape.toml` names parts, joins and paints them and
   gives them bones, and the engine makes the model from it: the same bytes on Apple silicon,
   on x86-64 and in a browser.
-- **Small.** Built by the 0.5.3 release, a 2D game with a script (the `pong` template) is
-  7.5 MB on the desktop and 1.74 MB for the web with gzip (WebGPU; 2.53 MB with WebGL2).
+- **Small.** Built by the 0.5.4 release, a 2D game with a script (the `pong` template) is
+  7.9 MB on the desktop and 1.92 MB for the web with gzip (WebGPU; 2.82 MB with WebGL2).
   `frost export` takes the smallest prebuilt player that has every part the game uses.
 
 <p align="center"><a href="https://coldwave.sh/showcase"><img src="docs/readme/made-from-text.jpg" width="880" alt="A fox, a lit lantern and a rover with a headlamp stand on wet ground in the mist; each of the three is a model written as a text file"></a><br>
@@ -46,7 +46,7 @@ tests, profiles and exports it.
 
 ## What works today, and what does not
 
-The current version is 0.5.3: `frost` with 9 templates and 135 protocol commands.
+The current version is 0.5.4: `frost` with 9 templates and 137 protocol commands.
 
 | | |
 | --- | --- |

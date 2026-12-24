@@ -43,6 +43,13 @@ fn announce(kind: &str, of: &str, features: &str, stamp: &Path) {
     }
 }
 
+/// What the WebGL2 player is built with besides: the crate that reads the shaders at level 2.
+/// Its page translates every shader on one thread before its first picture: of a large 3D game
+/// that came after 2.8 s where it took 3.45 (two runs each in turn, M4 Max, load 15 to 21),
+/// for 93 kB of its download with gzip. A native player would be 430 kB larger for a wait
+/// nobody has, and a WebGPU page has no such crate. `scripts/release` says the same.
+const FAST_SHADERS: &str = "profile.ship.package.naga.opt-level=2";
+
 /// Builds one kind of player with its profile ([`profile`]) from the checkout at `root` and
 /// returns the folder its files are in. `same` is whether that checkout is the source
 /// this `frost` was built from. `target` is the target to build for, or `None` for this
@@ -136,6 +143,9 @@ pub(super) fn build_player(
     if let Some(target) = target {
         cargo.args(["--target", target]);
     }
+    if target == Some(TARGET) && features.split(',').any(|feature| feature == "wgpu") {
+        cargo.args(["--config", FAST_SHADERS]);
+    }
     // What each build script read is in what `cargo` prints so (`Key::covers`).
     cargo.args(["--message-format", "json-render-diagnostics"]);
     // Not with `--any-engine` over a checkout of another source: its players are not ours
@@ -220,7 +230,7 @@ fn configured(config: &str, name: &str) -> Option<String> {
 /// No folder of the checkout is among them, so a player built in one worktree is the
 /// player another builds (`key.rs`).
 fn remapped(root: &Path) -> Vec<(String, &'static str)> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
     let cargo =
         std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| Some(home.clone()?.join(".cargo")));
     let rust = super::key::sysroot(root).map(|sysroot| sysroot.join("lib/rustlib/src/rust"));

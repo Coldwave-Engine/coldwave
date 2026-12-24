@@ -6,7 +6,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use frost_core::{Haptic, SoundRequest};
+use frost_core::{Haptic, PlayerId, SoundRequest};
 use frost_platform::{slashed, PlatformError, SavePlace};
 use frost_remote::{Dialect, Record, RemoteError, RunSum, Server, Session, Trust};
 
@@ -18,7 +18,7 @@ use frames::{beside, pictured, write_frame};
 const RECORD_EVERY: u64 = 60;
 
 const USAGE: &str =
-    "Usage: frost run --headless --steps N [--shot [STEP=]FILE.png]... [--frames DIR [--from N] [--to M] [--every K]] [--overlay physics] [--input FILE.toml] [--reload STEP=FILE.luau] [--sounds] [--wav FILE.wav] [--state] [--record FILE.jsonl] [--saves DIR] [--size WxH] [--frame WxH] [--safe L,R,T,B[@STEP]]... [--touch] [--splash SECONDS] [--set NAME=VALUE]... [--beside REF.png] [--compare NAME=VALUE] GAME.toml";
+    "Usage: frost run --headless --steps N [--shot [STEP=]FILE.png]... [--frames DIR [--from N] [--to M] [--every K]] [--overlay physics] [--input FILE.toml] [--reload STEP=FILE.luau] [--sounds] [--wav FILE.wav] [--state] [--record FILE.jsonl] [--saves DIR] [--size WxH] [--frame WxH] [--player N] [--safe L,R,T,B[@STEP]]... [--touch] [--splash SECONDS] [--set NAME=VALUE]... [--beside REF.png] [--compare NAME=VALUE] GAME.toml";
 
 /// What `frost run` was asked to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +62,8 @@ pub(crate) struct Options {
     /// The frame's size in place of the one the project or its recording gives: another
     /// game, at another shape.
     frame: Option<(u32, u32)>,
+    /// The player the pictures are shown to (`For`).
+    player: PlayerId,
     /// Whether the touch controls are drawn over every picture, as a phone shows them.
     touch: bool,
     /// The frame's safe insets in place of the recording's: left, right, top and bottom,
@@ -421,7 +423,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, RunError> {
     let (mut from, mut to, mut every) = (None, None, None);
     let (mut overlay, mut set, mut size, mut frame, mut touch) = (false, Vec::new(), None, None, false);
     let (mut beside, mut compare) = (None, None);
-    let (mut safe, mut splash) = (Vec::new(), None);
+    let (mut safe, mut splash, mut shown) = (Vec::new(), None, PlayerId(0));
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value =
@@ -431,6 +433,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, RunError> {
             "--sounds" => sounds = true,
             "--state" => state = true,
             "--touch" => touch = true,
+            "--player" => shown = player(value("a player's number")?).map_err(usage)?,
             "--splash" => {
                 let text = value("a number of seconds")?;
                 let seconds =
@@ -590,10 +593,19 @@ pub(crate) fn parse(args: &[String]) -> Result<Options, RunError> {
         saves,
         size,
         frame,
+        player: shown,
         touch,
         safe,
         splash,
         game,
+    })
+}
+
+/// `--player N`: the player a game is shown to, or what to say of a number that is none.
+pub(crate) fn player(text: &str) -> Result<PlayerId, String> {
+    let number = text.parse().map(PlayerId);
+    number.map_err(|_| {
+        format!("`--player {text}` is not a player's number. They count from 0, like `--player 1`.")
     })
 }
 
@@ -717,6 +729,7 @@ fn run_once(options: &Options) -> Result<u64, RunError> {
     let tuned: Vec<(String, f64)> =
         options.set.iter().map(|(name, value)| (name.clone(), value.parse().unwrap_or(f64::NAN))).collect();
     let mut game = Session::load_keeping_tuned(&options.game, place, &tuned)?;
+    game.show_player(options.player)?;
     let recorded_at = game.frame_size();
     if let Some((width, height)) = options.frame {
         game.resize(width, height)?;
@@ -844,10 +857,13 @@ fn run_once(options: &Options) -> Result<u64, RunError> {
         if let Some(folder) = options.frames.as_ref().filter(|_| blind.is_none()) {
             if now >= from && to.is_none_or(|to| now <= to) && (now - from).is_multiple_of(every) {
                 let path = folder.join(frame_name(now));
+                // Every step's frame is drawn after the last one's, as a window draws them.
+                game.frames_follow(every == 1 && now > from);
                 pictured(
                     write_frame(&mut game, &path, options.overlay, options.touch, options.size),
                     &mut blind,
                 )?;
+                game.frames_follow(false);
             }
         }
         if blind.is_none() {
@@ -934,9 +950,10 @@ fn haptics(game: &Session) -> Option<String> {
 fn print_sounds(game: &Session) {
     let now = game.steps();
     for (step, request) in game.sound_requests().iter().filter(|(step, _)| *step == now) {
+        let whose = request.player().map(|player| format!(" for player {}", player.0)).unwrap_or_default();
         let request = match request {
             // Where it is heard from is said only for a sound that is not in the middle.
-            SoundRequest::Play { name, volume, pitch, pan } if *pan != 0.0 => {
+            SoundRequest::Play { name, volume, pitch, pan, .. } if *pan != 0.0 => {
                 format!("play {name} {volume} {pitch} {pan}")
             }
             SoundRequest::Play { name, volume, pitch, .. } => format!("play {name} {volume} {pitch}"),
@@ -963,12 +980,12 @@ fn print_sounds(game: &Session) {
             SoundRequest::Volume(volume) => format!("volume {volume}"),
             SoundRequest::EffectsVolume(volume) => format!("effects {volume}"),
             SoundRequest::Mono(on) => format!("mono {on}"),
-            SoundRequest::Haptic(kind) => format!("haptic {}", kind.name()),
+            SoundRequest::Haptic(kind, _) => format!("haptic {}", kind.name()),
             SoundRequest::PauseMusic => "pause".to_owned(),
             SoundRequest::ResumeMusic => "resume".to_owned(),
             SoundRequest::MusicVolume { volume, seconds } => format!("fade {volume} {seconds}"),
         };
-        println!("sound: step {step} {request}");
+        println!("sound: step {step} {request}{whose}");
     }
 }
 

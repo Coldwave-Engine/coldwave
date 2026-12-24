@@ -40,7 +40,8 @@ mod tests {
     #[cfg(feature = "wgpu")]
     #[test]
     fn a_lit_module_that_traces_reads_the_kept_picture_after_the_mirror() {
-        let module = |lit| crate::stage::module(&[], 0, true, lit);
+        let made = |lit, mode| crate::stage::meshes(&[], 0, (true, lit), mode);
+        let module = |lit| made(lit, Default::default());
         let plain = module(Lit::default());
         assert!(!plain.contains("kept_map") && !plain.contains("reflection_shown"));
         let traced = module(Lit { ssr: true, ..Lit::default() });
@@ -52,7 +53,7 @@ mod tests {
         assert!(mirror.zip(screen).is_some_and(|(m, s)| m < s), "the mirror's reader first");
         valid(&both);
         for mode in [crate::raster::Mode { baked: true, ..Default::default() }, Default::default()] {
-            valid(&crate::stage::specialize(traced.clone(), mode));
+            valid(&made(Lit { ssr: true, ..Lit::default() }, mode));
         }
     }
 

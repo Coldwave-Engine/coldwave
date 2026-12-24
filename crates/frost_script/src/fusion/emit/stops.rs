@@ -28,6 +28,42 @@ impl<'a> Writer<'a> {
             if self.inside.iter().any(|(c, p, many)| c == counter && p == part && *many >= rows))
     }
 
+    /// The part whose row count the whole number `value` is not above, if that is known: the
+    /// count itself (a parameter nothing writes), a local known so, the lesser of one such
+    /// and any other, or a pick between two that is one written out: `a < b ? a : b`, where
+    /// `a` and `b` only read, so that what is picked is what was compared.
+    pub(super) fn rows_over(&self, value: &Expr) -> Option<String> {
+        if !self.passes.checks {
+            return None;
+        }
+        match value {
+            Expr::Rows(part) => Some(part.clone()),
+            Expr::Local(_) => {
+                let name = self.own(value)?;
+                self.sure.rowed.iter().find(|(some, _)| some == name).map(|(_, part)| part.clone())
+            }
+            Expr::Binary(Binary::Min, Scalar::I32, a, b) => self.rows_over(a).or_else(|| self.rows_over(b)),
+            Expr::If(Type::Scalar(Scalar::I32), condition, yes, no) => {
+                let Expr::Binary(op, Scalar::I32, a, b) = &**condition else { return None };
+                // Where it is true `less` is not above `more`, and where it is not, the other way.
+                let (less, more) = match op {
+                    Binary::Lt | Binary::Le => (a, b),
+                    Binary::Gt | Binary::Ge => (b, a),
+                    _ => return None,
+                };
+                if !sure::still(less) || !sure::still(more) {
+                    return None;
+                }
+                let over = |picked: &Expr, least: &Expr, most: &Expr| {
+                    self.rows_over(picked).or_else(|| self.rows_over(most).filter(|_| picked == least))
+                };
+                let part = over(yes, less, more)?;
+                (over(no, more, less)? == part).then_some(part)
+            }
+            _ => None,
+        }
+    }
+
     /// Leaves the address of `part.name[index]` on the stack, having stopped the step if
     /// there is no such row, and says what a row is.
     ///

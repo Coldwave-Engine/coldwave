@@ -6,14 +6,19 @@ use frost_core::{PlayerId, SoundRequest};
 
 use super::Rollback;
 
+mod at_once;
 mod checked;
+mod eyes;
 mod gone;
 mod inputs;
 mod join;
+mod looked;
 pub(super) mod loss;
 mod menu;
 mod moment;
+mod passed_over;
 mod scale;
+mod seen;
 mod version;
 use crate::session::Session;
 
@@ -30,9 +35,19 @@ struct Truth {
     sounds: Vec<String>,
 }
 
+/// A player's step as a peer says it: its actions' values, and no pointer held.
+fn said(values: &[f32]) -> Vec<f32> {
+    [values, &[0.0]].concat()
+}
+
 /// The game played with inputs made by dice: each player's every action held at -1, 0
 /// or 1 for 1 to 20 steps at a time.
 fn truth(name: &str, steps: u64, dice: &mut Dice) -> Truth {
+    truth_held(name, steps, dice, 20)
+}
+
+/// The same with each value held for at most `most` steps.
+fn truth_held(name: &str, steps: u64, dice: &mut Dice, most: u64) -> Truth {
     let mut game = fixture(name);
     let (players, actions) = (game.game.players, game.game.map.len());
     let mut values = vec![vec![0.0_f32; actions]; usize::from(players)];
@@ -43,7 +58,7 @@ fn truth(name: &str, steps: u64, dice: &mut Dice) -> Truth {
             for a in 0..actions {
                 if until[p][a] <= step {
                     values[p][a] = dice.below(3) as f32 - 1.0;
-                    until[p][a] = step + 1 + dice.below(20);
+                    until[p][a] = step + 1 + dice.below(most);
                 }
             }
             game.game.input.set_player(PlayerId(p as u8), &values[p]);
@@ -105,7 +120,7 @@ fn held_to_the_truth(
         for (step, when) in arrives.iter().enumerate() {
             for (p, at) in when.iter().enumerate() {
                 if *at == frame {
-                    rollback.give(step as u64 + 1, PlayerId(p as u8), &truth.inputs[step][p]).unwrap();
+                    rollback.give(step as u64 + 1, PlayerId(p as u8), &said(&truth.inputs[step][p])).unwrap();
                 }
             }
         }
@@ -184,9 +199,9 @@ fn a_window_out_of_range_and_an_input_that_cannot_be_taken_are_refused() {
     assert_eq!(Rollback::new(&game, 0).err().map(|error| error.code()), Some("E0544"));
     assert_eq!(Rollback::new(&game, 17).err().map(|error| error.code()), Some("E0544"));
     let mut rollback = Rollback::new(&game, 8).unwrap();
-    assert_eq!(rollback.give(1, PlayerId(2), &[0.0]).unwrap_err().code(), "E0547");
-    assert_eq!(rollback.give(1, PlayerId(0), &[0.0, 1.0]).unwrap_err().code(), "E0547");
-    assert_eq!(rollback.give(700, PlayerId(0), &[0.0]).unwrap_err().code(), "E0547");
+    assert_eq!(rollback.give(1, PlayerId(2), &[0.0, 0.0]).unwrap_err().code(), "E0547");
+    assert_eq!(rollback.give(1, PlayerId(0), &[0.0, 1.0, 0.0]).unwrap_err().code(), "E0547");
+    assert_eq!(rollback.give(700, PlayerId(0), &[0.0, 0.0]).unwrap_err().code(), "E0547");
 }
 
 #[test]

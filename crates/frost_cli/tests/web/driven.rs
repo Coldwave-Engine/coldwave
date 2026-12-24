@@ -394,7 +394,7 @@ fn an_export_with_a_player_name_sends_a_browser_none_of_the_engine_s_names() {
         let mut files: Vec<_> =
             fs::read_dir(out.join(build)).unwrap().map(|entry| entry.unwrap().file_name()).collect();
         files.sort();
-        assert_eq!(files, ["player.js", "player.wasm"], "{build}");
+        assert_eq!(files, ["player.js", "player.wasm", "player.wasm.gz"], "{build}");
         let script = fs::read_to_string(out.join(build).join("player.js")).unwrap();
         assert_eq!(old_names(&script), [""; 0], "{build}/player.js");
         // The program is not text: the names are looked for as bytes, in any case.
@@ -508,17 +508,15 @@ fn a_device_refused_with_compressed_pictures_is_asked_for_again_without_them() {
     let game = fixture("arena").join("game.toml");
     let export = frost().args(["export", "web"]).arg(game).arg("--out").arg(&out).output().unwrap();
     assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
-    let page = fs::read_to_string(out.join("index.html")).unwrap();
-    let refusing = "<meta charset=\"utf-8\">\n<script>\
+    let refusing = "\
         window.asked = [];\
         var given = GPUAdapter.prototype.requestDevice;\
         GPUAdapter.prototype.requestDevice = function (wanted) {\
           window.asked.push(wanted && wanted.requiredFeatures ? wanted.requiredFeatures.length : null);\
           if (window.asked.length === 1) return Promise.reject(new TypeError('refused by the test'));\
           return given.call(this, wanted);\
-        };</script>";
-    assert!(page.contains("<meta charset=\"utf-8\">"), "the page's head is as this test knows it");
-    fs::write(out.join("index.html"), page.replacen("<meta charset=\"utf-8\">", refusing, 1)).unwrap();
+        };";
+    in_another_browser(&out, refusing);
 
     let (port, _reports) = serve(out.clone());
     let mut page = Driven::open(port, "gpu", "480x270", folder.join("chrome-gpu"));
@@ -527,4 +525,56 @@ fn a_device_refused_with_compressed_pictures_is_asked_for_again_without_them() {
     assert_eq!((&said["backend"], &said["started"]), (&json!("gpu"), &json!(true)));
     assert_eq!(said["asked"].as_array().map(Vec::len), Some(2), "refused once, then given: {said}");
     assert!(said["asked"][0].is_number() && said["asked"][1].is_null(), "then with none asked for: {said}");
+}
+
+/// The page of the export `out`, run in a browser that `script` has changed first.
+fn in_another_browser(out: &Path, script: &str) {
+    let page = fs::read_to_string(out.join("index.html")).unwrap();
+    let head = "<meta charset=\"utf-8\">";
+    assert!(page.contains(head), "the page's head is as this test knows it");
+    let page = page.replacen(head, &format!("{head}\n<script>{script}</script>"), 1);
+    fs::write(out.join("index.html"), page).unwrap();
+}
+
+/// A phone's WebGL2 (an iPhone's, many an Android's) cannot blend the texels of a picture of
+/// 32-bit floats, which a Mac's can: the browser here is made to say so (it has no
+/// `OES_texture_float_linear`), and draws the same picture, within the lit bound. The
+/// physical sky's light, a rig's joints and the shadows of 2D lights are read from such
+/// pictures, and were nothing there.
+#[test]
+fn a_browser_that_blends_no_floats_draws_the_same_picture() {
+    if !web_allowed("a_browser_that_blends_no_floats_draws_the_same_picture") {
+        return;
+    }
+    let folder = scratch("web_no_float_linear");
+    for (name, game, size) in [
+        ("sky", "flint/game.toml", "640x360"),
+        ("rig", "retarget/game.toml", "480x270"),
+        ("shadows", "lights2d/shadows.toml", "320x192"),
+    ] {
+        let out = folder.join(name);
+        let export = ["export", "web", "--recording"];
+        let export = frost().args(export).arg(fixture(game)).arg("--out").arg(&out).output().unwrap();
+        assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
+        let (port, reports) = serve(out.clone());
+        let mut drawn = Vec::new();
+        for browser in ["mac", "phone"] {
+            if browser == "phone" {
+                in_another_browser(&out, "\
+                    var gl = WebGL2RenderingContext.prototype, all = gl.getSupportedExtensions, one = gl.getExtension;\
+                    var linear = function (name) { return /texture_float_linear/.test(name); };\
+                    gl.getSupportedExtensions = function () { return all.call(this).filter(function (name) { return !linear(name); }); };\
+                    gl.getExtension = function (name) { return linear(name) ? null : one.call(this, name); };");
+            }
+            let url = format!("http://127.0.0.1:{port}/?backend=gl&size={size}&hold=30&report=/report");
+            let _browser = Browser::open(&url, folder.join(format!("chrome-{name}-{browser}")));
+            let report =
+                reports.recv_timeout(Duration::from_secs(60)).expect("the page reported its picture");
+            fs::write(folder.join(format!("{name}-{browser}.png")), &report.png).unwrap();
+            drawn.push(rgb(&report.png));
+        }
+        assert!(drawn[0].2.iter().any(|value| *value > 60), "{name}: a picture with something in it");
+        super::bound::held("gl", &drawn[0].2, &drawn[1].2, None)
+            .unwrap_or_else(|why| panic!("{name}: {why}"));
+    }
 }

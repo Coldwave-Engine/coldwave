@@ -1,6 +1,7 @@
 # Multiplayer
 
-Let 2 to 8 players on different machines play one game. You write the game as you would
+Let 2 to 8 players on different machines play one game, or up to 16 through
+[a relay](relay.md). You write the game as you would
 for players sharing a keyboard: read each player's input by number, and the engine keeps
 every machine's game the same.
 
@@ -20,11 +21,10 @@ machine](../concepts/runs.md) for the same input, so:
 
 You write no network code for any of it.
 
-> **Note.** Multiplayer with the download is for games among friends on one network:
-> players connect directly to the host's address over UDP. The relay is in the engine's
-> source, behind the build feature `relay`, and no download has it yet. There is no lobby
-> that finds games and no multiplayer in the web player yet, and a game in C# is refused.
-> See [not yet](#not-yet).
+Players on one network connect directly to the host's address over UDP. Over the internet,
+and in a browser, they meet in a room of a relay you run ([below](#play-by-a-link)).
+
+> **Note.** A game in C# is refused. See [not yet](#not-yet).
 
 ## Make a game for two or more
 
@@ -33,13 +33,14 @@ A project file for two players, with the `[net]` table at its defaults:
 ```toml
 [input]
 actions = ["move"]
-players = 2            # 2 to 8 over a network
+players = 2            # 2 to 8 over a network, to 16 through a relay
 
 [net]                  # optional; these are the defaults
 delay = 2              # steps a player's input waits before its step, 0 to 8
 window = 8             # steps that may be played on predicted input, 1 to 16
 sync_every = 30        # steps between checksum comparisons, 1 to 600
 wait_ms = 10000        # how long the game waits for a silent player before dropping it, 1000 to 60000
+late_ms = 100          # how long a relay waits for an input the others have given, 20 to 10000
 ```
 
 The `[net]` table, every key:
@@ -50,8 +51,11 @@ The `[net]` table, every key:
 | `window` | 1 to 16 | 8 | Steps that may be played on predicted input |
 | `sync_every` | 1 to 600 | 30 | Steps between checksum comparisons |
 | `wait_ms` | 1000 to 60000 | 10000 | How long the game waits for a silent player before dropping it |
+| `late_ms` | 20 to 10000 | 100 | With a relay: how long after the others' a player's input may come before it counts as what they held last ([below](#play-by-a-link)) |
 | `start` | a scene | none | The scene every player starts in, from your own menu ([below](#host-and-join-from-your-own-menu)) |
 | `address` | `HOST:PORT` | none | Where `net.host()` and `net.join()` go when given no address |
+| `relay` | `wss://HOST` | none | The relay whose rooms the game is played in ([below](#play-by-a-link)) |
+| `relay_key` | 64 hex digits | none | That relay's public key |
 | `begin_with` | a number of players | none | A game your menu hosts begins with that many, the other seats open ([below](#join-a-game-already-under-way)) |
 
 A script reads each player's input by number, as it does for a recording or a test:
@@ -61,7 +65,14 @@ because that would make the players' worlds differ.
 **The one rule:** everything your game is must live in components or in `state`, never
 in a script's `local`. A rollback puts the world back, and a `local` does not come back
 with it. The engine checks this before a network game starts (`E0540`), and
-`frost test --restore` tells you where the problem is.
+`frost test --restore` tells you where the problem is. A cache in a `local`
+(`cache[id]`) is the usual way to break it: filled while the engine guessed another
+player's input wrong, it is still there when the step is played again. Empty it in
+`on_restore()`. `frost test` plays a wrong guess of this kind in every game with a `[net]`
+table and names the first value that differs.
+
+**Each player's own view.** Give every player a camera and a HUD of their own with
+[`For`](#give-each-player-a-camera-and-a-hud).
 
 The engine's own example, Duel, has two paddles, a ball and a crate it knocks about, all
 of it 2D physics, with a version of the same court for four players.
@@ -75,6 +86,10 @@ what it prints:
 frost dev game.toml --host               hosting at 127.0.0.1:52371: ...
 frost dev game.toml --join 127.0.0.1:52371
 ```
+
+Bind keys, pointer and touch for player 0 alone and every player online has them at their
+own machine. A player the project binds something to (`player = 1`, for two at one
+keyboard) has what is bound to them and no more.
 
 **How you know it worked:** each window plays at 60 steps a second with its own player's
 keys. The title bar says which player the window is and, when the game waits, why:
@@ -92,6 +107,110 @@ keys. The title bar says which player the window is and, when the game waits, wh
 
 With no window, `frost run --headless --host` or `--join ADDRESS`, with `--seconds S`,
 does the same with each player's recording as its input.
+
+## Give each player a camera and a HUD
+
+Every machine plays the whole world and holds every player's camera. `For` says whose eyes
+a thing is for, and each program shows what is for its own player:
+
+```toml
+# Player 1's camera, behind their hero. Player 0 has the same with 0.
+[eye-1]
+Transform = {}
+Camera = { fov = 60 }
+Follow = { of = "hero-1", back = 4, up = 2.4 }
+For = { player = 1 }
+
+# Player 1's HUD: everything under it is for player 1 too.
+[hud-1]
+Transform = {}
+Screen = {}
+Node = { w = 100, h = 22 }
+Anchor = { x = 0, y = 1, dx = 10, dy = -10 }
+Rect = { color = 0x2f68ab, layer = 10 }
+For = { player = 1 }
+
+[hits-1]
+Transform = {}
+Screen = {}
+Node = { parent = "hud-1" }
+Anchor = {}
+Text = { text = "Hits: 0", layer = 11 }
+
+# What everyone sees but player 1: a mark over their own head, or in a first-person game
+# the body their camera is in.
+[head-1]
+Parent = { of = "hero-1" }
+Transform = { y = 2.1 }
+For = { except = 1 }
+```
+
+A game that makes its players in a script does the same in `spawn`:
+
+```lua
+spawn({ Transform = {}, Camera = { fov = 60 }, Follow = { of = "hero-" .. p }, For = { player = p } })
+```
+
+- **What `For` is for.** Anything drawn: a camera, a mesh, a sprite, a text, a light, a
+  `Sky`, a `Fog`, a held gun (`ViewModel`), a node of the interface. What is under it, by
+  `Parent` or by a node's `parent`, is for the same player unless it has a `For` of its own.
+- **What a player looks through.** The camera `For` them, else the first camera that is for
+  everyone. A game with one camera and no `For` is as it was: everybody looks through it.
+- **A name over a head** is a node with `Anchor = { to = "hero-0" }`, and it is where one
+  camera sees that head. So make one for each player who reads it, `For` that player. One
+  node that several are shown stands where player 0 sees the head.
+- **Whose buttons.** A player's keys and pointer use the nodes `For` them, each with a
+  focus of their own, and a menu one player opens keeps nobody else's interface. Every
+  machine runs every player's press, so read the event as any other. A button inside a
+  HUD follows the HUD's `For`; give it the same one itself, and a script reads whose it is:
+
+  ```lua
+  for _, event in ipairs(events("buy")) do
+      local buyer = get(event.entity, "For", "player")
+  end
+  ```
+
+  A node that several players are shown answers player 0 alone: for a vote or a ready
+  button, give each player their own.
+- **What a player hears and feels.** `sound.play("hit.wav", { player = p })` is heard by player `p`
+  alone, as the click of a hit is by the one who fired; `sound.loop` takes the same when it
+  starts, and so does `haptic.play("medium", { player = p })`, without which every phone in
+  the game buzzes. In 3D a sound played `at` a thing is heard from the camera of the player at that
+  machine, so a shot is loud for the one beside it and faint across the yard, with nothing
+  written for it.
+- **Whose mouse is held.** `input.capture(p, true)` holds the mouse at player `p`'s machine and
+  no other, and `input.captured(p)` says on every machine, at the same step, whether it is: it
+  travels with that player's keys. A player who pressed Escape is one whose `captured` turned
+  false; one on a phone never has it, so turn a camera without asking it.
+- **Said once, when it is sure.** A step played on guessed input may be played again, and a
+  thing that seemed to happen (a hat shot off) may not have. A score puts itself right; a
+  camera's shout must not come and be taken back. After `net.window()` steps nothing is, so
+  keep the step it happened at and shout that many steps later (8 steps are 0.13 s). It
+  comes once, on every machine and in a replay, and `For` shows it to one player:
+
+  ```lua
+  function step()
+      state.now = (state.now or 0) + 1
+      if state.lost and state.now - state.lost == net.window() then
+          spawn({ Text = { text = "HAT LOST", size = 4 }, For = { player = state.whose } })
+      end
+  end
+  ```
+- **The rules never ask.** `For` changes what is drawn and nothing else: write every player's
+  HUD on every machine, as you write every player's score. The checksums agree while the
+  pictures differ.
+
+**How you know it worked:** look through each player's eyes without a second machine.
+
+```text
+frost dev game.toml --player 1
+frost run --headless --steps 80 --player 1 --shot p1.png game.toml
+```
+
+Both runs of the second line, for player 0 and player 1, print the same checksum. The
+engine's example is `fixtures/eyes`: two players in one yard, each behind a camera of
+their own. An agent or a tool asks a served game the same: `frame.capture`, `frame.at`,
+`frame.in` and `frame.view` take `player`.
 
 ## Host and join from your own menu
 
@@ -118,6 +237,7 @@ address = "127.0.0.1:7170"  # where net.host() and net.join() go when given no a
 | `net.cancel()` | Stops hosting or joining |
 | `net.state()` | `{phase, player, players, joined, address, words, refused}` ([below](#what-netstate-answers)) |
 | `net.player()` | The player this machine plays, from 0, once it is known |
+| `net.window()` | `[net] window`: after this many steps nothing is taken back ([said once](#give-each-player-a-camera-and-a-hud)). It answers while the game plays too |
 
 ### What `net.state()` answers
 
@@ -132,9 +252,10 @@ address = "127.0.0.1:7170"  # where net.host() and net.join() go when given no a
 - A test or a replay keeps the requests and does nothing with them, so a menu that hosts
   still replays.
 
-> **Warning.** Once the game is playing with the others, these five calls stop the step
+> **Warning.** Once the game is playing with the others, the first five calls stop the step
 > with `E0544`, because each machine would get a different answer. So ask `net.player()`
-> in the menu ("you will be player 2"), not in the game.
+> in the menu ("you will be player 2"), not in the game: what a player alone should see is
+> [`For` them](#give-each-player-a-camera-and-a-hud).
 
 The Duel example has such a menu, with HOST, JOIN and PLAY ALONE (`lobby.toml`,
 `menu.toml` and `menu.luau`).
@@ -247,13 +368,86 @@ an AI agent:
 
 [The protocol's net commands](../../reference/protocol/net.md) have the details.
 
+## Play by a link
+
+[Run a relay](relay.md) and name it in the project file, with the game's `id`:
+
+```toml
+id = "com.example.duel"
+
+[net]
+relay = "wss://relay.example.com"
+relay_key = "…"        # what `frost relay --public-key` prints
+```
+
+`net.host()` now makes a room, `net.state().room` is its code, and `net.join("K7MX2Q")` takes a
+seat; `net.join()` finds a room of this game with a free seat, or makes one. Export the game
+for the web, and its page's address is the room's: `https://example.com/duel/#K7MX2Q`. Whoever
+opens it finds the code in `net.state().invited`:
+
+```lua
+local now = net.state()
+if now.invited then
+    net.join(now.invited)
+end
+```
+
+The room begins when `begin_with` players are in it (`[input] players` when left out), at the
+scene `[net] start` names. Browsers, desktops and phones play in one room.
+`fixtures/duel/link.toml` is a whole game that does this.
+
+**Open it and play.** With `begin_with = 1` the game begins at once, and its own bots play the
+seats nobody has. Whoever opens the page takes one over within a second, however long the
+game has run, and whoever closes it gives it back to the bot:
+
+```lua
+function on_scene()
+    local now = net.state()
+    if now.phase == "alone" then
+        net.join(now.invited)      -- the link's room, else any with a seat, else a new one
+    end
+end
+
+function step()
+    for _, hero in each("Hero") do
+        local player = get(hero, "Hero", "player")
+        if input.person(player) then
+            walk(hero, input.get("x", player), input.get("y", player))
+        else
+            bot(hero)
+        end
+    end
+end
+```
+
+`fixtures/duel/bots.toml` is that game. A newcomer to a match older than eight seconds is
+sent the game by another player's machine, at most 1,000,000 bytes (`E0568`). A desktop or
+phone program takes that only in a room it has the code of; its `net.join()` with no code
+finds a room at most four seconds old, else makes one.
+
+**Nobody waits for a slow player.** When one player's input comes later than `late_ms` after
+the others', the game goes on as if they held what they held last, on every machine alike,
+and theirs puts its own picture right. The mouse's motion is not held: it counts as none, and
+what was lost comes with their next input, and so does a click that was over before it counted.
+After two seconds of that, `input.person` is false
+for them and the bot plays, until their inputs come in time again. Keep `late_ms` well inside
+`window` (a step is 17 ms): a machine stops only when it would be further than `window` past
+the last step it knows every input of.
+
+**The head turns at once.** With a `delay`, or on a slow machine far from the relay, an input
+waits a few steps. Put a `MouseLook` on a 3D game's camera and the picture turns with the
+player's hand all the same; `fixtures/mouselook` shows how. An `AtOnce` on a gun's flash does
+the same for the own shot: seen and heard with the press, while the hit waits for its step
+(`fixtures/atonce`).
+
+**The page around it** may say things to the game and hear from it, such as a shop's what a
+player owns: [talk with the game](../../web-page.md#talk-with-the-game).
+
+A game has at most 32 `[input] actions` with a relay, which `frost check` says (`E0588`).
+
 ## Not yet
 
-- A relay in the download: the relay is in the engine's source, behind the build feature
-  `relay`, and no download has it yet.
-- A lobby that finds games: players connect directly to the host's address, or to a
-  relay's room by its code.
-- Multiplayer in the web player: a browser has no UDP.
+- A list of open rooms to choose from: `net.join()` takes the first with a free seat.
 - Games in C# (`E0543`).
 - Taking back the seat of a host who left.
 - A network view in the editor.

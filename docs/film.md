@@ -116,7 +116,9 @@ are smooth with nothing shimmering. `--shutter 1` is one moment a frame, sharp.
   is settled for that step), so it is the same whichever others were asked. A film's
   frames follow one another as a window's do and keep both.
 - Then the render. `--only CAMERA` renders that camera's take alone; `--frames` writes
-  PNG frames in place of MP4s (no ffmpeg needed).
+  PNG frames in place of MP4s (no ffmpeg needed). In a game for several players a film shows
+  what player 0 is shown (`For`: their HUD, and not the body their camera is in), and with
+  `--player N` what player N is.
 
 `cameras` in the protocol is the camera file's text, or a file beside the project.
 
@@ -146,5 +148,6 @@ moment a frame and 54 ms with eight; at 3840x2160, 40 and 113. `frost run --head
 --frames`, which writes a PNG for each frame, took 340 ms a frame at 1080p and 850 at 4K
 for the same steps, before any encoding.
 
-Not built yet: depth of field, a film from a recording other than the project's own
+Not built yet: a focus and a blur on a film's own cameras (`game = true` has the game's own
+lens, `Camera.blur`), a film from a recording other than the project's own
 (`--input`), the protocol's `film.render`.

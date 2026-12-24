@@ -11,7 +11,8 @@
 //! by a copy's hand's token is in that copy, and each of its commands is answered there
 //! with no new parameter; the owner (the standard streams, or the session's own token)
 //! names a copy with `copy: NAME` on any command, which is taken off before the command
-//! sees it. `copy.*`, `session.*`, `change.test`, `change.prove` and `optimize.try` are the game's session's to answer.
+//! sees it. Any hand may name `copy: "stage"`, the one world that shows every copy's changes at
+//! once (`stage.rs`). `copy.*`, `session.*`, `change.test`, `change.prove` and `optimize.try` are the game's session's to answer.
 //!
 //! Each copy keeps its base: the step and checksum it started at and every file as it
 //! was copied (a text whole, anything else by a hash), so `copy.list` says what the copy
@@ -30,12 +31,14 @@ mod fields;
 mod files;
 mod keep;
 mod land;
+mod listing;
 #[cfg(test)]
 mod listing_tests;
 pub(crate) mod live;
 mod merge;
 pub(crate) mod proved;
 mod queue;
+mod stage;
 mod together;
 mod undo;
 
@@ -44,7 +47,9 @@ pub(crate) use diff::diff;
 pub(crate) use events::events;
 pub(crate) use keep::{give, park, said_who, token_for};
 pub(crate) use land::{land, landed, landed_parts, overlap, rebase};
+pub(crate) use listing::list;
 pub(crate) use queue::{flush, queue};
+pub(crate) use stage::stage;
 pub(crate) use undo::undo;
 
 use std::path::{Path, PathBuf};
@@ -64,9 +69,6 @@ use live::{Ask, Own, Seen, Start};
 
 /// Where copies are kept, from the project file's folder.
 const KEPT: &str = ".frost/copies";
-
-/// The most rows `copy.list` answers when no `limit` is asked: the rest come after `next`.
-const ROWS: usize = 100;
 
 /// The longest name a copy may have, in characters.
 const LONGEST: usize = 64;
@@ -114,6 +116,11 @@ pub(crate) struct Copies {
     /// Each copy's last passing test, under the key of what it played (`proved.rs`): what
     /// its landing reuses rather than playing the same test again.
     proved: std::collections::BTreeMap<String, (u64, Value)>,
+    /// In the Stage's own session, on its thread: what it shows (`stage/world.rs`).
+    world: Option<Box<stage::World>>,
+    /// While it takes a change in: whether a thing put into a scene, or taken out of it, is so in the
+    /// running world (`held.rs`).
+    pub(crate) goes_on: bool,
 }
 
 /// A copy's changes as `copy.list` last read them: its folder's and its base's marks
@@ -154,6 +161,14 @@ struct Copy {
     /// For a together copy (`copy.make {of}`): the copies it is of, each with its mark
     /// when it was made (`together.rs`). Empty for any other.
     of: Vec<(String, u64)>,
+    /// For one that follows the Stage (`copy.make {follow}`): what was last given to it of others'
+    /// changes (`stage/follow.rs`).
+    follow: Option<stage::Follow>,
+    /// Its edits as the Stage last had them, kept in its record: which of two hands' was the last
+    /// word on a place holds in a later session too.
+    edits: Vec<Arc<stage::Edit>>,
+    /// For the Stage: what the last look at every copy's folder found (`stage/look.rs`).
+    stage: Option<stage::Seen>,
     /// Its game, on its thread; or parked.
     at: At,
 }
@@ -182,6 +197,29 @@ impl Copy {
         matches!(self.at, At::Live { .. })
     }
 
+    /// Its own files: what it lands, and what is listed and tested of it.
+    fn work(&self) -> files::Work<'_> {
+        match &self.follow {
+            Some(follow) => files::Work::with(&self.folder, &follow.over),
+            None => files::Work::of(&self.folder),
+        }
+    }
+
+    /// Puts it on another base, as it landed or was rebased, its own files `own` from then on.
+    fn put_on(&mut self, base: files::Base, own: impl Iterator<Item = (String, Option<Vec<u8>>)>) {
+        self.base = base;
+        if let Some(follow) = &mut self.follow {
+            let shown = |path: &str| std::fs::read(self.folder.join(path)).ok();
+            follow.put_on(own.filter(|(path, own)| *own != shown(path)).collect());
+        }
+    }
+
+    /// Whether it outlives the session, with a record on disk: one that only shows other
+    /// copies' changes, a together copy or the Stage, does not.
+    fn lasts(&self) -> bool {
+        self.of.is_empty() && self.stage.is_none()
+    }
+
     fn busy(&self) -> bool {
         self.live() && self.seen.busy.load(Ordering::Relaxed)
     }
@@ -192,14 +230,10 @@ impl Drop for Copies {
         // The folders stay, and each copy's record says where it last stood: only their
         // games go with the session.
         if let Some(kept) = self.kept.clone() {
-            self.all
-                .iter()
-                .filter(|copy| copy.known && copy.of.is_empty())
-                .for_each(|copy| keep::record(&kept, copy));
+            self.all.iter_mut().filter(|copy| copy.known).for_each(|copy| keep::record(&kept, copy));
         }
         self.all.iter_mut().for_each(Copy::stop);
-        // A together copy does not outlive the session.
-        for copy in self.all.iter().filter(|copy| !copy.of.is_empty()) {
+        for copy in self.all.iter().filter(|copy| !copy.lasts()) {
             let _ = std::fs::remove_dir_all(&copy.folder);
         }
         self.going.drain(..).for_each(|thread| {
@@ -302,7 +336,8 @@ pub(crate) fn way(session: &mut Session, dialect: Dialect, line: &str) -> Way {
     let hand = session.hands.current();
     let bound = session.copies.of_hand(hand).map(str::to_owned);
     // A game with no copy, a hand in none and no copy named: nothing to read.
-    if bound.is_none() && session.copies.all.is_empty() && !line.contains("\"copy\"") {
+    let names = |word: &str| line.contains(word);
+    if bound.is_none() && session.copies.all.is_empty() && !names("\"copy\"") && !names("stage\"") {
         return Way::Here;
     }
     let Ok(Value::Object(mut message)) = serde_json::from_str::<Value>(line) else { return Way::Here };
@@ -324,7 +359,9 @@ pub(crate) fn way(session: &mut Session, dialect: Dialect, line: &str) -> Way {
         Dialect::Mcp => return Way::Here,
     };
     let Some(command) = catalogue::find(&name) else { return Way::Here };
-    if the_sessions(command.name) {
+    // The Stage answers for itself; every other command of the copies is the session's.
+    let of_stage = command.name == stage::COMMAND;
+    if the_sessions(command.name) && !of_stage {
         return Way::Here;
     }
     let bound = match own(session, command.name) {
@@ -340,7 +377,10 @@ pub(crate) fn way(session: &mut Session, dialect: Dialect, line: &str) -> Way {
             return Way::Refused(RemoteError::BadParams { command: command.name.into(), problem });
         }
     };
+    // Whoever may play the game may look at the Stage: it is no one's.
+    let on_stage = of_stage || named.as_deref() == Some(stage::NAME);
     let target = match (bound, named) {
+        _ if on_stage => stage::NAME.to_owned(),
         (Some(own), Some(named)) if named != own => {
             return Way::Refused(RemoteError::Copy {
                 code: "E0474",
@@ -371,17 +411,38 @@ pub(crate) fn way(session: &mut Session, dialect: Dialect, line: &str) -> Way {
     if let Err(error) = together::check(session, &target, command.name) {
         return Way::Refused(error);
     }
-    if let Err(error) = keep::wake(session, &target, command.name) {
-        return Way::Refused(error);
-    }
+    let ready = match on_stage {
+        true => stage::ask(session, command).map(|()| false),
+        false => given(session, &target).and_then(|given| {
+            keep::wake(session, &target, command.name)?;
+            Ok(given)
+        }),
+    };
+    let given = match ready {
+        Ok(given) => given,
+        Err(error) => return Way::Refused(error),
+    };
     let copy = session.copies.named(&target).expect("named");
     copy.used = Instant::now();
     let At::Live { asks, .. } = &copy.at else {
         return Way::Refused(RemoteError::Internal { reason: "the copy's game has stopped".into() });
     };
     let asks = asks.clone();
+    if given {
+        // A copy whose thread is gone says so to the command itself.
+        let _ = asks.send(Ask::Take);
+    }
     let line = Value::Object(message).to_string();
     Way::There(There { asks, line, command: command.name.to_owned(), hand, who })
+}
+
+/// Has the copy `name`, when it follows the Stage, hold what others changed: whether its game has
+/// something of it to take in.
+fn given(session: &mut Session, name: &str) -> Result<bool, RemoteError> {
+    match session.copies.named(name)?.follow.is_some() {
+        true => stage::follow(session, name),
+        false => Ok(false),
+    }
 }
 
 /// The parameters of a request as its command gets them.
@@ -438,8 +499,17 @@ pub(crate) fn make(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
         .filter_map(Value::as_str)
         .map(str::to_owned)
         .collect();
+    let follow = args.get("follow").and_then(Value::as_bool).unwrap_or(false);
+    if !of.is_empty() && follow {
+        return Err(bad(
+            "\"of\" makes a together copy, whose files are its copies': leave \"follow\" out.".into()
+        ));
+    }
     if !of.is_empty() && (!args.text("for").is_empty() || args.get("at").is_some()) {
         return Err(bad("\"of\" makes a together copy, which has no hand and stands where the game stands: leave \"for\" and \"at\" out.".into()));
+    }
+    if !of.is_empty() {
+        stage::settle(session);
     }
     for name in &of {
         keep::known(session, name, "copy.make")?;
@@ -472,6 +542,9 @@ pub(crate) fn make(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
             format!("no copy was made: the hand of \"{tag}\" (hand {hand}) works in the copy \"{other}\", and a hand is in one copy. Make this one for another tag, or copy.drop \"{other}\" (or copy.give it to another) first."),
         ));
     }
+    if name == stage::NAME {
+        return Err(refused("E0476", format!("no copy was made: \"{name}\" is the name of the Stage, the one world that shows every copy's changes at once. Give another, or leave \"name\" out for one made up.")));
+    }
     let folder = kept.join(&name);
     if session.copies.named(&name).is_ok() || session.copies.hands.iter().any(|(_, of)| *of == name) {
         return Err(refused("E0476", format!("no copy was made: the name \"{name}\" is taken in this session. Give another, or leave \"name\" out for one made up.")));
@@ -483,7 +556,7 @@ pub(crate) fn make(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
     let parked = keep::room_live(session, None)?;
     let over = match of.is_empty() {
         true => None,
-        false => Some(together::merged(session, &of)?),
+        false => Some(together::merged(session, &of, "copy.make")?),
     };
     let start = match args.get("at").and_then(Value::as_u64) {
         Some(step) => Start::At(step),
@@ -510,7 +583,7 @@ pub(crate) fn make(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
             let _ = std::fs::remove_dir_all(&folder);
             refused("E0476", format!("no copy was made: {problem}"))
         })?;
-        base = files::Base::read(&folder, &unshared);
+        base = files::Base::read(&files::Work::of(&folder), &unshared);
     }
     let of_marks = together::marks(session, &of);
     let n = Arc::new(AtomicU64::new(0));
@@ -565,6 +638,9 @@ pub(crate) fn make(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
         made,
         born: made_from,
         of: of_marks,
+        follow: follow.then(Default::default),
+        edits: Vec::new(),
+        stage: None,
         at,
     });
     keep::recorded(session, &name);
@@ -575,6 +651,10 @@ pub(crate) fn make(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
     let of_names: Vec<&str> = of.iter().map(String::as_str).collect();
     events::push(session, &name, "made", json!({"about": about, "of": of_names}));
     events::seen_now(session, &name);
+    if follow {
+        // What is on the Stage already comes in now, or is on its way for its first command.
+        given(session, &name)?;
+    }
     let copies = &session.copies;
     Ok(json!({
         "copy": name,
@@ -638,162 +718,6 @@ fn started_in(
     }
 }
 
-/// `copy.list`.
-/// The group a copy is counted in by `copy.list {summary}`: its hand's tag up to a `/`
-/// (`red/a` is in `red`), or the first word of what it is about, or none.
-fn group_of(session: &Session, copy: &Copy) -> String {
-    let who = copy.hand.and_then(|hand| session.hands.who(hand)).map(|(who, _)| who);
-    match who {
-        Some(who) => who.split('/').next().unwrap_or_default().to_owned(),
-        None => copy.about.split_whitespace().next().unwrap_or_default().to_owned(),
-    }
-}
-
-/// `copy.list`.
-pub(crate) fn list(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
-    keep::look(session);
-    let queued: Vec<String> = session.copies.queued.iter().map(|one| one.copy().to_owned()).collect();
-    let landing = session.copies.log.landed;
-    if args.get("summary").and_then(Value::as_bool).unwrap_or(false) {
-        return Ok(summary(session, landing, &queued));
-    }
-    let group = Some(args.text("group")).filter(|group| !group.is_empty());
-    let after = Some(args.text("after")).filter(|after| !after.is_empty());
-    let limit = args.get("limit").and_then(Value::as_u64).map_or(ROWS, |limit| limit.max(1) as usize);
-    // The copies asked for, in the order they were made.
-    let mut names: Vec<String> = session
-        .copies
-        .all
-        .iter()
-        .filter(|copy| group.is_none_or(|group| group_of(session, copy) == group))
-        .map(|copy| copy.name.clone())
-        .collect();
-    if let Some(after) = after {
-        let at = names.iter().position(|name| name == after).map_or(0, |at| at + 1);
-        names.drain(..at);
-    }
-    let next = match names.len() > limit {
-        true => {
-            names.truncate(limit);
-            names.last().cloned()
-        }
-        false => None,
-    };
-    let mut listed = Vec::new();
-    // How many parked copies hold each moment.
-    let mut sharing: std::collections::HashMap<*const crate::snapshot::Kept, usize> =
-        std::collections::HashMap::new();
-    for copy in &session.copies.all {
-        if let At::Parked { moment: Some((moment, _)), .. } = &copy.at {
-            *sharing.entry(Arc::as_ptr(moment)).or_default() += 1;
-        }
-    }
-    for name in &names {
-        let Some(copy) = session.copies.all.iter().find(|copy| copy.name == *name) else { continue };
-        let (changed, bytes) = changed_of(session, copy);
-        let hands = &session.hands;
-        // Never waited for: a copy busy with a long command is listed as it last stood.
-        let looked = copy.seen.last();
-        let base = copy.known.then(|| {
-            json!({"landing": copy.base.landing, "step": copy.base.step, "checksum": format!("{:016x}", copy.base.checksum)})
-        });
-        let (state, held, moment, shared) = match &copy.at {
-            At::Live { .. } => ("live", Value::Null, Value::Null, Value::Null),
-            At::Parked { moment, own } => {
-                let shared = moment
-                    .as_ref()
-                    .map_or(1, |(moment, _)| sharing.get(&Arc::as_ptr(moment)).copied().unwrap_or(1));
-                let held = moment.as_ref().map_or(0, |(moment, _)| moment.bytes / shared)
-                    + own.as_ref().map_or(0, Own::held)
-                    + copy.base.held();
-                ("parked", json!(held), json!(moment.is_some()), json!(moment.as_ref().map(|_| shared)))
-            }
-        };
-        let hand = copy.hand.unwrap_or(0);
-        listed.push(json!({
-            "copy": copy.name,
-            "hand": copy.hand,
-            "who": hands.who(hand).map(|(who, _)| who).or(copy.who.as_deref()),
-            "for": copy.tag,
-            "about": copy.about,
-            "mode": copy.hand.and_then(|hand| hands.mode(hand)),
-            "state": state,
-            "busy": copy.busy(),
-            "held": held,
-            "moment": moment,
-            "shared": shared,
-            "step": looked["step"],
-            "checksum": looked["checksum"],
-            "base": base,
-            "behind": copy.known.then(|| session.copies.log.behind(&copy.name, copy.base.landing)),
-            "files": changed,
-            "says": copy.says,
-            "test": copy.test,
-            "tests": {"run": copy.tests.0, "failed": copy.tests.1},
-            "last_change": looked["last_change"],
-            "last_run": looked["last_run"],
-            "bytes": bytes,
-            "idle_s": copy.used.elapsed().as_secs_f64(),
-            "folder": frost_platform::slashed(&copy.folder),
-            "claims": claims::of(session, &copy.name),
-            "of": (!copy.of.is_empty()).then(|| copy.of.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>()),
-        }));
-    }
-    Ok(json!({"landing": landing, "queued": queued, "copies": listed, "next": next}))
-}
-
-/// What a copy changed of its base and the bytes its folder holds, read again only when
-/// its folder (each file's length and time) or its base is not as when last read.
-fn changed_of(session: &Session, copy: &Copy) -> (Value, u64) {
-    let key = (events::signature(&copy.folder), copy.base.fingerprint());
-    if let Some((was, changed, bytes)) = session.copies.listed.borrow().get(&copy.name) {
-        if *was == key {
-            return (changed.clone(), *bytes);
-        }
-    }
-    let kept = session.copies.kept.clone().unwrap_or_default();
-    let (changed, bytes) = keep::changed(&kept, copy);
-    session.copies.listed.borrow_mut().insert(copy.name.clone(), (key, changed.clone(), bytes));
-    (changed, bytes)
-}
-
-/// `copy.list {summary}`: counts, by state, behind, last test and group, from what the
-/// session holds: no folder is read.
-fn summary(session: &Session, landing: u64, queued: &[String]) -> Value {
-    let all = &session.copies.all;
-    let behind = |copy: &Copy| {
-        if copy.known {
-            session.copies.log.behind(&copy.name, copy.base.landing)
-        } else {
-            0
-        }
-    };
-    let count = |keep: &dyn Fn(&Copy) -> bool| all.iter().filter(|copy| keep(copy)).count();
-    let mut groups: std::collections::BTreeMap<String, (usize, usize, usize)> =
-        std::collections::BTreeMap::new();
-    for copy in all {
-        let entry = groups.entry(group_of(session, copy)).or_default();
-        entry.0 += 1;
-        entry.1 += usize::from(copy.live());
-        entry.2 += usize::from(behind(copy) > 0);
-    }
-    let groups: Vec<Value> = groups
-        .into_iter()
-        .map(|(group, (count, live, behind))| json!({"group": group, "count": count, "live": live, "behind": behind}))
-        .collect();
-    let passes = |copy: &Copy| copy.test.as_ref().map(|test| test["passes"] == json!(true));
-    json!({
-        "landing": landing,
-        "queued": queued,
-        "count": all.len(),
-        "states": {"live": count(&Copy::live), "parked": count(&|copy| !copy.live()), "busy": count(&Copy::busy)},
-        "behind": {"0": count(&|copy| behind(copy) == 0), "1-9": count(&|copy| (1..10).contains(&behind(copy))), "10+": count(&|copy| behind(copy) >= 10)},
-        "tests": {"passes": count(&|copy| passes(copy) == Some(true)), "failed": count(&|copy| passes(copy) == Some(false)), "none": count(&|copy| passes(copy).is_none())},
-        "groups": groups,
-        "claims": claims::count(session),
-    })
-}
-
 /// The copy a command of the current hand names in `copy`, or its own when it names
 /// none: refused when a hand in a copy names another, or anyone but the owner names
 /// one. `None` when none is named and the hand is in none.
@@ -823,6 +747,7 @@ pub(crate) fn drop_copy(session: &mut Session, args: &Args) -> Result<Value, Rem
     let bytes = keep::bytes(&copy.folder);
     if let Some(kept) = &copies.kept {
         let _ = std::fs::remove_file(kept.join(format!("{name}.json")));
+        let _ = std::fs::remove_file(keep::steps(kept, &name));
     }
     // A copy busy with a long command is not waited for: its thread takes its folder
     // away as it ends.
@@ -870,11 +795,26 @@ pub(crate) fn changes(
         |hand: Option<u32>| hand.and_then(|hand| session.hands.who(hand)).map(|(who, _)| who.to_owned());
     let copy = session.copies.all.iter().find(|copy| copy.name == name);
     let who = who(copy.and_then(|copy| copy.hand));
+    stage::settle(session);
     keep::known(session, name, "change.test")?;
+    // Of one that follows the Stage its files have others' changes too, so its own are put on the
+    // game's files, as its landing puts them.
+    let own = match session.copies.named(name)?.follow.is_some() {
+        true => Some(together::merged(session, &[name.to_owned()], "change.test")?),
+        false => None,
+    };
     // What its last test accepted there is written over: its landing plays it again.
     session.copies.proved.remove(name);
     let copy = session.copies.named(name)?;
-    let (staged, gone) = files::staged(&copy.base, &copy.folder).map_err(|problem| {
+    let staged = match &own {
+        None => files::staged(&copy.base, &copy.folder),
+        Some(own) => files::staging(&copy.folder).and_then(|staged| {
+            together::write(&staged, own)?;
+            let gone = own.iter().filter(|(_, bytes)| bytes.is_none()).map(|(path, _)| staged.join(path));
+            Ok((staged.clone(), gone.collect()))
+        }),
+    };
+    let (staged, gone) = staged.map_err(|problem| {
         refused(
             "E0476",
             format!("the changes of the copy \"{name}\" could not be put apart to test: {problem}"),
@@ -886,11 +826,15 @@ pub(crate) fn changes(
 /// When the copy `name` is behind landings that changed a file it changed too: what a test
 /// of it says first, and the answer's `behind` (`{base, landings, files}`). A test plays the
 /// copy's own files, which do not have what landed there since its base, so it reads as
-/// taking that away. `None` when no landing since its base changed a file it changed.
+/// taking that away. `None` when no landing since its base changed a file it changed, and for
+/// one that follows the Stage, which is tested on the game as it is.
 pub(crate) fn behind_on(session: &Session, name: &str) -> Option<(String, Value)> {
     let copy = session.copies.all.iter().find(|copy| copy.name == name && copy.known)?;
+    if copy.follow.is_some() {
+        return None;
+    }
     let base = copy.base.landing;
-    let (changed, _) = changed_of(session, copy);
+    let (changed, _) = listing::changed_of(session, copy);
     let paths: Vec<String> =
         changed.as_array()?.iter().filter_map(|file| file["path"].as_str()).map(str::to_owned).collect();
     let mut since: Vec<(u64, String, Option<String>, Vec<String>)> = Vec::new();

@@ -5,6 +5,8 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use frost_platform::slashed;
+
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/2d")
 }
@@ -154,6 +156,49 @@ fn frames_are_numbered_one_file_per_step_and_the_shot_matches_the_last() {
     assert!(shot.exists(), "the bare shot is still the last frame");
 }
 
+/// Frames of steps in a row keep what `taa` kept, as a player's do; the first of them, a
+/// frame with a gap before it and a shot are stills.
+#[test]
+fn frames_in_a_row_follow_one_another_and_a_still_stands_alone() {
+    let folder = scratch("follow");
+    let game = folder.join("game.toml");
+    let project = r#"space = "3d"
+scene = "main.scene.toml"
+[window]
+size = [160, 90]
+[render]
+taa = {}
+"#;
+    fs::write(&game, project).unwrap();
+    let scene = r#"[eye]
+Transform = { z = 4.0 }
+Camera = { fov = 40 }
+[box]
+Transform = { turn = { z = 17 } }
+Mesh = { file = "box" }
+"#;
+    fs::write(folder.join("main.scene.toml"), scene).unwrap();
+    let (row, gaps) = (folder.join("row"), folder.join("gaps"));
+    let still = |step: u32| folder.join(format!("still_{step}.png"));
+    let shots = [2, 4].map(|step| format!("{step}={}", still(step).to_str().unwrap()));
+    let run = |more: &[&str]| {
+        frost(&[&["run", "--headless", "--steps", "4"], more, &[game.to_str().unwrap()]].concat())
+    };
+    let output = run(&["--frames", row.to_str().unwrap(), "--from", "2"]);
+    if skipped_for_no_adapter("frames_in_a_row_follow_one_another_and_a_still_stands_alone", &output) {
+        return;
+    }
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let gapped = ["--frames", gaps.to_str().unwrap(), "--from", "2", "--every", "2"];
+    let output = run(&[&gapped[..], &["--shot", &shots[0], "--shot", &shots[1]]].concat());
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let frame = |folder: &Path, step: u32| decode(&folder.join(format!("frame_{step:05}.png")));
+    assert_eq!(frame(&row, 2), decode(&still(2)), "the first is a still");
+    assert_ne!(frame(&row, 4), decode(&still(4)), "one after others keeps what they left");
+    assert_eq!(frame(&gaps, 2), decode(&still(2)));
+    assert_eq!(frame(&gaps, 4), decode(&still(4)), "one with a gap before it is a still");
+}
+
 #[test]
 fn a_reload_swaps_the_script_mid_run_without_a_restart() {
     let folder = scratch("reload");
@@ -238,20 +283,20 @@ fn failures_exit_with_2_and_a_coded_message() {
     write("blank.toml", "[a]\nTransform = {}\nSprite = {}\n");
     let unloaded = write("unloaded.toml", "scene = \"blank.toml\"\nscripts = [\"swap.luau\"]\n");
     let cases: [(&Path, String); 11] = [
-        (&no_picture, format!("E0401: cannot read {}", folder.join("art/gone.png").display())),
+        (&no_picture, format!("E0401: cannot read {}", slashed(&folder.join("art/gone.png")))),
         (
             &bad_picture,
-            format!("E0409: {} cannot be shown as a picture: it is not a PNG file.", folder.join("not.png").display()),
+            format!("E0409: {} cannot be shown as a picture: it is not a PNG file.", slashed(&folder.join("not.png"))),
         ),
         (&unloaded, "E0420: the sprite of entity e0.0 names the picture \"other.png\", which was not loaded with the game. Loaded: none.".into()),
-        (&bad_project, format!("{}: E0404 line 2: `script` is not known here.", bad_project.display())),
-        (&bad_scene, format!("{}: E0103 line 2: entity `a` uses component `Ghost`", broken.display())),
-        (&no_script, format!("E0401: cannot read {}", folder.join("gone.luau").display())),
+        (&bad_project, format!("{}: E0404 line 2: `script` is not known here.", slashed(&bad_project))),
+        (&bad_scene, format!("{}: E0103 line 2: entity `a` uses component `Ghost`", slashed(&broken))),
+        (&no_script, format!("E0401: cannot read {}", slashed(&folder.join("gone.luau")))),
         (&bad_script, "E0301 typo.luau line 2: the script is not valid Luau: ".into()),
         (&stuck, "E0305 stuck.luau: the script did not finish within one step's budget".into()),
-        (&twice, format!("E0528: {} line 3: `Rect` is the engine's own component, so the game's [components] cannot declare one", twice.display())),
-        (&missing, format!("E0401: cannot read {}", missing.display())),
-        (&broken, format!("{}: E0103 line 2: entity `a` uses component `Ghost`", broken.display())),
+        (&twice, format!("E0528: {} line 3: `Rect` is the engine's own component, so the game's [components] cannot declare one", slashed(&twice))),
+        (&missing, format!("E0401: cannot read {}", slashed(&missing))),
+        (&broken, format!("{}: E0103 line 2: entity `a` uses component `Ghost`", slashed(&broken))),
     ];
     for (game, says) in cases {
         let output = frost(&["run", "--headless", "--steps", "1", game.to_str().unwrap()]);
@@ -408,7 +453,7 @@ fn check_lists_every_problem_with_its_file_and_line_and_exits_1_when_the_game_wo
     assert_eq!(found.status.code(), Some(1), "{}", text(&found.stderr));
     let printed = text(&found.stdout);
     let lines: Vec<_> = printed.lines().collect();
-    let at = |file: &str| folder.join(file).display().to_string();
+    let at = |file: &str| slashed(&folder.join(file));
     let starts = [
         format!("{}:2: E0301", at("typo.luau")),
         format!("{}: E0401: cannot read {}", at("gone.luau"), at("gone.luau")),
@@ -758,7 +803,7 @@ fn check_finds_a_sound_a_script_names_that_the_project_does_not_list() {
     assert!(
         said.starts_with(&format!(
             "{}:5: E0421: a script asked for the sound \"sounds/late.wav\", which was not loaded with the game.",
-            folder.join("main.luau").display()
+            slashed(&folder.join("main.luau"))
         )) && said.contains("(found in the script's text by `frost check`, without playing it.)\n"),
         "{said}"
     );

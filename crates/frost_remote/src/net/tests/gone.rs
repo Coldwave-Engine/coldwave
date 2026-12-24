@@ -104,7 +104,7 @@ fn a_dropped_player_s_inputs_past_the_step_it_rests_from_are_let_go() {
     // host rests the seat.
     let (session_number, actions, to) = {
         let net = sessions[1].net.as_ref().unwrap();
-        (net.session, net.rollback.as_ref().unwrap().actions(), net.link.address().unwrap())
+        (net.session, net.rollback.as_ref().unwrap().width(), net.link.address().unwrap())
     };
     let late = Message::Input {
         player: gone,

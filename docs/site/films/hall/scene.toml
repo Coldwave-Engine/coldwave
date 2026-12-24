@@ -1,0 +1,93 @@
+# The drowned hall. director.luau moves the camera and tells the air where it looks; make.py
+# writes the models.
+
+[camera]
+Transform = { x = 0.9, y = 0.8, z = -0.6 }
+Camera = { fov = 50, near = 0.05 }
+
+# A morning in mist (art/sky.png, by maker/beyond.py). The sun comes in through the breaches on
+# the left: 26 degrees up, 48 left of the way ahead.
+[sky]
+Sky = { picture = "art/sky.png", time = 8.3271, turn = 113.842, shadows = true, reach = 15, air = 1, haze = 60, haze_far = 100000 }
+
+# What lies beyond the hall, on a shell that goes with the eye; and the water, as far as the
+# shell. One material draws both (sea.wgsl).
+[beyond]
+Transform = { sx = 31, sy = 31, sz = 31 }
+Mesh = { file = "art/beyond.glb", material = "sea", cast = false }
+
+[water]
+Transform = {}
+Mesh = { file = "art/water.glb", material = "sea", cast = false }
+
+# What the bake takes the water to be; it lies just under it, unseen.
+[floor]
+Transform = { x = 0, y = -0.05, z = -7.6, sx = 10.4, sy = 1, sz = 24.4 }
+Mesh = { file = "plane", cast = false, tint = 0x2a2e24 }
+
+# Plain shapes behind the stones: they close the joints, and stand for the stones where
+# light is baked. The colours of these two are what the bake takes them to be.
+[plain]
+Transform = {}
+Mesh = { file = "art/plain.glb", tint = 0x5e5b4e }
+
+[left]
+Transform = {}
+Mesh = { file = "art/left.glb", material = "stone" }
+
+[right]
+Transform = {}
+Mesh = { file = "art/right.glb", material = "stone" }
+
+[over]
+Transform = {}
+Mesh = { file = "art/over.glb", material = "stone" }
+
+[end]
+Transform = {}
+Mesh = { file = "art/end.glb", material = "stone" }
+
+[fallen]
+Transform = {}
+Mesh = { file = "art/fallen.glb", material = "stone" }
+
+# Scans of real rocks, by the way and beyond the door.
+[rocks]
+Transform = {}
+Mesh = { file = "art/rocks.glb", material = "scan" }
+
+[growth]
+Transform = {}
+Mesh = { file = "art/growth.glb", material = "leaf" }
+
+# A stag, in the shallow water before the door: it drinks, looks up, and walks out into the
+# light (maker/stag.py; director.luau says when and where).
+[stag]
+Transform = {}
+Mesh = { file = "art/stag.glb", material = "coat" }
+Pose = { clip = "deed", speed = 0 }
+
+# The light in the air: a square before the eye (air.wgsl).
+[air]
+Transform = {}
+Mesh = { file = "plane", blend = "add", material = "air", cast = false }
+Emission = { color = 0xffeccc, strength = 1.6 }
+
+# What the materials read.
+[rock]
+Material = { of = "stone", p0 = 0.62, p1 = 0.7, p2 = 0.26, p3 = 0.9, p4 = 0.115, p5 = 0.150, p6 = 0.026, p7 = 1.3 }
+
+[boulder]
+Material = { of = "scan", p0 = 0.95, p1 = 0.55, p2 = 0.12, p4 = 0.115, p5 = 0.150, p6 = 0.026 }
+
+[hide]
+Material = { of = "coat", p0 = 0.24, p1 = 0.9 }
+
+[haze]
+Material = { of = "air", p3 = 30, p4 = 0.0032, p5 = 0.10, p6 = 0.45, p7 = -18.4 }
+
+[morning]
+Material = { of = "sea", p0 = 7.0, p1 = 0.055, p2 = 260, p3 = 0.30, p4 = 1.5, p5 = 1.7, p6 = 30, p7 = 12.5, p8 = 0.0060, p9 = 0.42 }
+
+[look]
+Pass = { of = "grade", p0 = 2.6, p1 = 0.94, p2 = 0.30, p3 = 0.94, p4 = 1.0, p5 = 1.06 }

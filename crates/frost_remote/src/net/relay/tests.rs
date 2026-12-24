@@ -8,9 +8,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::client::{Pinned, Relayed};
+use super::clock::CAP;
+use super::server::Relay;
+use super::settings::Settings;
 use super::token::Token;
-use super::wire::{self, Ask, Code, Run};
-use super::{Relay, Settings};
+use super::wire::{self, Ask, Code};
+use super::SEATS;
 use crate::net::wire::{self as net_wire, Input, Message, MOST};
 
 pub(super) const GAME: &str = "com.example.duel@1.0";
@@ -48,8 +51,8 @@ pub(super) fn settings(pairs: &[(&str, String)]) -> Settings {
 pub(super) fn token(settings: &Settings, room: Option<Code>, ttl: i64) -> Vec<u8> {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let expires = now.saturating_add_signed(ttl);
-    let minted =
-        Token { expires, room, game: GAME.into(), user: "player 7".into() }.mint(&settings.key.token_key());
+    let minted = Token { expires, room, game: GAME.into(), user: "player 7".into(), owned: vec![7] }
+        .mint(&settings.key.token_key());
     Token::bytes_of(&minted).unwrap()
 }
 
@@ -63,7 +66,11 @@ pub(super) struct Running {
 
 impl Running {
     pub(super) fn start(settings: Settings) -> Self {
-        let mut relay = Relay::bind(settings.clone()).unwrap();
+        Self::of(Relay::bind(settings).unwrap())
+    }
+    /// A relay that was stopped, going on.
+    pub(super) fn of(mut relay: Relay) -> Self {
+        let settings = relay.settings.clone();
         let address = relay.address().unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = Arc::clone(&stop);
@@ -93,7 +100,7 @@ impl Drop for Running {
 }
 
 pub(super) fn input(relayed: &mut Relayed, first: u64, steps: u64, acks: &[(u8, u64)]) {
-    let values: Vec<f32> = (first..first + steps).flat_map(|s| [s as f32, -(s as f32)]).collect();
+    let values: Vec<f32> = (first..first + steps).flat_map(|s| [s as f32, (s % 2) as f32]).collect();
     let mut out = Vec::new();
     let played = first + steps - 1;
     net_wire::write_input(
@@ -102,16 +109,48 @@ pub(super) fn input(relayed: &mut Relayed, first: u64, steps: u64, acks: &[(u8, 
         relayed.seat,
         &Input { player: relayed.seat, first, actions: 2, values: &values, acks, played },
     );
-    relayed.send(relayed.address().unwrap(), &out);
+    relayed.send(&out);
 }
 
-/// Waits for the next datagram of the relay.
+/// A room for `players` that waits ten seconds for a late input, so that a busy machine
+/// rules none late.
+pub(super) fn create(players: u8, begin_with: u8, listed: bool) -> Ask {
+    Ask::Create { players, begin_with, late_ms: 10_000, listed }
+}
+
+pub(super) fn any(players: u8, begin_with: u8) -> Ask {
+    Ask::Any { players, begin_with, late_ms: 10_000 }
+}
+
+/// The next `RUNS`: each seat, its first step and its values (its runs as one: a run ends
+/// where its page's word is, `page_tests`), and the newest step of the reader's own the
+/// relay heard.
+pub(super) fn heard(relayed: &mut Relayed) -> (Vec<(u8, u64, Vec<f32>)>, u64) {
+    let (mut values, mut runs) = (Vec::new(), Vec::new());
+    let said = wire::read_runs(&next(relayed), 2, &mut values, &mut runs).expect("RUNS");
+    assert_eq!(said.session, relayed.session);
+    let mut seats: Vec<(u8, u64, Vec<f32>)> = Vec::new();
+    for run in &runs {
+        let values = &values[run.at..][..run.steps * 2];
+        match seats.last_mut() {
+            Some((seat, first, before))
+                if (*seat, *first + before.len() as u64 / 2) == (run.player, run.first) =>
+            {
+                before.extend_from_slice(values);
+            }
+            _ => seats.push((run.player, run.first, values.to_vec())),
+        }
+    }
+    (seats, said.newest)
+}
+
+/// Waits for the next datagram of the relay, but its word of the room.
 pub(super) fn next(relayed: &mut Relayed) -> Vec<u8> {
     let until = Instant::now() + WAIT;
-    let mut buffer = [0_u8; 2048];
     while Instant::now() < until {
-        if let Some((n, _)) = relayed.receive(&mut buffer) {
-            return buffer[..n].to_vec();
+        // Who is in the room is told when it changes: the tests of that read it themselves.
+        if let Some(bytes) = relayed.receive().filter(|bytes| wire::read_room(bytes).is_none()) {
+            return bytes;
         }
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -121,75 +160,53 @@ pub(super) fn next(relayed: &mut Relayed) -> Vec<u8> {
 #[test]
 fn rooms_are_made_joined_and_listed_and_inputs_and_a_difference_go_through_the_relay() {
     let running = Running::start(settings(&[]));
-    let relay = running.address;
-    let create = token(&running.settings, None, 30);
-    let mut host = Relayed::connect(
-        &running.pinned(&create),
-        "127.0.0.1:0",
-        GAME,
-        77,
-        2,
-        Ask::Create { players: 2, listed: true },
-        WAIT,
-    )
-    .unwrap();
-    assert_eq!((host.seat, host.players), (0, 2));
-    assert!(host.code.iter().all(|symbol| wire::SYMBOLS.contains(symbol)));
-    let listed = Relayed::list(&running.pinned(&create), GAME, WAIT).unwrap();
-    assert_eq!(listed, vec![wire::Listed { code: host.code, players: 2, seated: 1 }]);
+    let made = token(&running.settings, None, 30);
+    let mut host =
+        Relayed::connect(&running.pinned(&made), "127.0.0.1:0", GAME, 77, 2, create(2, 2, true), WAIT)
+            .unwrap();
+    assert_eq!((host.seat, host.room.players), (0, 2));
+    assert!(host.room.code.iter().all(|symbol| wire::SYMBOLS.contains(symbol)));
+    let listed = Relayed::list(&running.pinned(&made), GAME, WAIT).unwrap();
+    assert_eq!(listed, vec![wire::Listed { code: host.room.code, players: 2, seated: 1 }]);
 
-    let join = token(&running.settings, Some(host.code), 30);
+    let join = token(&running.settings, Some(host.room.code), 30);
     let mut guest = Relayed::connect(
         &running.pinned(&join),
         "127.0.0.1:0",
         GAME,
         77,
         2,
-        Ask::Join { code: host.code },
+        Ask::Join { code: host.room.code },
         WAIT,
     )
     .unwrap();
     assert_eq!((guest.seat, guest.session), (1, host.session));
     assert!(
-        Relayed::list(&running.pinned(&create), GAME, WAIT).unwrap().is_empty(),
+        Relayed::list(&running.pinned(&made), GAME, WAIT).unwrap().is_empty(),
         "a full room is not listed"
     );
 
     // The host's steps 1 to 3 go to the guest as they come.
     input(&mut host, 1, 3, &[]);
-    let (mut values, mut runs) = (Vec::new(), Vec::new());
-    assert_eq!(
-        wire::read_runs(&next(&mut guest), &mut values, &mut runs).map(|said| (said.session, said.held)),
-        Some((host.session, 0))
-    );
-    assert_eq!(runs, [Run { player: 0, first: 1, actions: 2, at: 0, len: 6 }]);
-    assert_eq!(values, [1.0, -1.0, 2.0, -2.0, 3.0, -3.0]);
-    // The guest's 1 to 2 go to the host, with the relay's acknowledgement of its 3.
+    assert_eq!(heard(&mut guest), (vec![(0, 1, vec![1.0, 1.0, 2.0, 0.0, 3.0, 1.0])], 0));
+    // The guest's 1 to 2 go to the host, whose own 3 come back as they count.
     input(&mut guest, 1, 2, &[(0, 3)]);
-    assert_eq!(
-        wire::read_runs(&next(&mut host), &mut values, &mut runs).map(|said| (said.session, said.held)),
-        Some((host.session, 3))
-    );
-    assert_eq!(runs, [Run { player: 1, first: 1, actions: 2, at: 0, len: 4 }]);
-    // Acknowledged: only what is new comes.
-    input(&mut host, 4, 1, &[(1, 2)]);
-    wire::read_runs(&next(&mut guest), &mut values, &mut runs).unwrap();
-    assert_eq!(runs, [Run { player: 0, first: 4, actions: 2, at: 0, len: 2 }]);
-    // Nothing new (a repeat): answered to the sender alone, with what it lacks.
-    input(&mut guest, 3, 1, &[(0, 4)]);
-    input(&mut guest, 3, 1, &[(0, 4)]);
-    wire::read_runs(&next(&mut host), &mut values, &mut runs).unwrap();
-    assert_eq!(runs, [Run { player: 1, first: 3, actions: 2, at: 0, len: 2 }]);
-    assert_eq!(
-        wire::read_runs(&next(&mut guest), &mut values, &mut runs).map(|said| (said.session, said.held)),
-        Some((host.session, 3))
-    );
-    assert!(runs.is_empty());
+    let own = (0, 1, vec![1.0, 1.0, 2.0, 0.0, 3.0, 1.0]);
+    assert_eq!(heard(&mut host), (vec![own, (1, 1, vec![1.0, 1.0, 2.0, 0.0])], 3));
+    // Acknowledged: only what is new comes, and the guest's own.
+    input(&mut host, 4, 1, &[(0, 3), (1, 2)]);
+    assert_eq!(heard(&mut guest), (vec![(0, 4, vec![4.0, 0.0]), (1, 1, vec![1.0, 1.0, 2.0, 0.0])], 2));
+    // Nothing new (a repeat): what was sent and not acknowledged goes again.
+    input(&mut guest, 3, 1, &[(0, 4), (1, 2)]);
+    input(&mut guest, 3, 1, &[(0, 4), (1, 2)]);
+    for _ in 0..2 {
+        assert_eq!(heard(&mut host), (vec![(0, 4, vec![4.0, 0.0]), (1, 3, vec![3.0, 1.0])], 4));
+    }
 
     // The checksums of step 60 differ: the relay names the step and the player.
     let sum = |relayed: &mut Relayed, step: u64, sum: u64| {
         let bytes = net_wire::write(relayed.session, relayed.seat, &Message::Sum { step, sum });
-        relayed.send(relay, &bytes);
+        relayed.send(&bytes);
     };
     sum(&mut host, 30, 5);
     sum(&mut guest, 30, 5);
@@ -197,11 +214,11 @@ fn rooms_are_made_joined_and_listed_and_inputs_and_a_difference_go_through_the_r
     sum(&mut guest, 60, 10);
     assert_eq!(wire::read_differs(&next(&mut host)), Some((60, 1)));
     assert_eq!(wire::read_differs(&next(&mut guest)), Some((60, 1)));
-    let code = host.code;
+    let code = host.room.code;
 
     let bye = net_wire::write(host.session, 0, &Message::Bye { from: 5 });
-    host.send(relay, &bye);
-    guest.send(relay, &bye);
+    host.send(&bye);
+    guest.send(&bye);
     std::thread::sleep(Duration::from_millis(50));
     let relay = running.stop();
     assert_eq!(relay.differs(&code), None, "the room closed with its last player");
@@ -214,30 +231,83 @@ fn rooms_are_made_joined_and_listed_and_inputs_and_a_difference_go_through_the_r
 fn new_inputs_go_on_to_the_one_other_player_and_with_more_the_sender_is_answered() {
     let running = Running::start(settings(&[("TOKENS", "open".into())]));
     let pinned = running.pinned(&[]);
-    let mut host =
-        Relayed::connect(&pinned, "127.0.0.1:0", GAME, 1, 2, Ask::Create { players: 3, listed: false }, WAIT)
-            .unwrap();
-    let join = Ask::Join { code: host.code };
-    let mut second = Relayed::connect(&pinned, "127.0.0.1:0", GAME, 1, 2, join.clone(), WAIT).unwrap();
-    let (mut values, mut runs) = (Vec::new(), Vec::new());
-    // Two seated of three: the host's step goes to the other.
+    let connect = |ask| Relayed::connect(&pinned, "127.0.0.1:0", GAME, 1, 2, ask, WAIT).unwrap();
+    // A game of three begun with two: the host's step goes to the other, and the seat no
+    // one has is no person's.
+    let mut host = connect(create(3, 2, false));
+    let mut second = connect(Ask::Join { code: host.room.code });
     input(&mut host, 1, 1, &[]);
-    wire::read_runs(&next(&mut second), &mut values, &mut runs).unwrap();
-    assert_eq!(runs, [Run { player: 0, first: 1, actions: 2, at: 0, len: 2 }]);
-    // Three seated: the sender is answered, with what it lacks.
-    let mut third = Relayed::connect(&pinned, "127.0.0.1:0", GAME, 1, 2, join, WAIT).unwrap();
+    let (runs, _) = heard(&mut second);
+    assert_eq!(runs[0], (0, 1, vec![1.0, 1.0]));
+    assert_eq!((runs.len(), runs[1].0, crate::net::rollback::away(&runs[1].2)), (2, 2, true));
+    // Begun with three: the sender is answered, with what it lacks.
+    let mut host = connect(create(3, 3, false));
+    let mut second = connect(Ask::Join { code: host.room.code });
+    let mut third = connect(Ask::Join { code: host.room.code });
+    input(&mut host, 1, 1, &[]);
+    next(&mut host);
     input(&mut second, 1, 1, &[(0, 1)]);
-    assert_eq!(
-        wire::read_runs(&next(&mut second), &mut values, &mut runs).map(|said| (said.session, said.held)),
-        Some((host.session, 1))
-    );
-    assert!(runs.is_empty());
+    assert_eq!(heard(&mut second), (vec![(1, 1, vec![1.0, 1.0])], 1));
     input(&mut third, 1, 1, &[]);
-    wire::read_runs(&next(&mut third), &mut values, &mut runs).unwrap();
-    assert_eq!(runs.iter().map(|run| run.player).collect::<Vec<_>>(), [0, 1]);
+    assert_eq!(heard(&mut third).0.iter().map(|run| run.0).collect::<Vec<_>>(), [0, 1, 2]);
     let relay = running.stop();
-    // Three challenges and three rooms, then one datagram for each of three in.
-    assert_eq!(relay.counts.datagrams_out, 3 + 3 + 3);
+    // Five challenges and five answers; who is in, told to every seat when the game begins
+    // (two and three) and to the one before the last who came (one); then one datagram for
+    // each of four in.
+    assert_eq!(relay.counts.datagrams_out, 5 + 5 + (2 + 3) + 1 + 4);
+}
+
+/// The relay says when a game begins: with as many as it begins with there, the same seats
+/// to everyone, and a player who had a seat and was not there then is not one of them.
+#[test]
+fn a_game_begins_with_the_players_who_are_there_and_the_relay_says_who() {
+    let mut relay = Relay::bind(settings(&[("TOKENS", "open".into())])).unwrap();
+    let said = |client: &mut Relayed| {
+        let mut last = None;
+        std::thread::sleep(Duration::from_millis(5));
+        while let Some(bytes) = client.receive() {
+            last = wire::read_room(&bytes).map(|(_, _, room)| (room.there, room.begun)).or(last);
+        }
+        last
+    };
+    let ask = |client: &mut Relayed| {
+        let mut out = Vec::new();
+        wire::ask_room(&mut out, client.session, client.seat);
+        client.send(&out);
+    };
+    let (address, public) = (relay.address().unwrap(), relay.settings.key.public());
+    let stop = Arc::new(AtomicBool::new(false));
+    let stopping = Arc::clone(&stop);
+    let thread = std::thread::spawn(move || relay.run(&stopping));
+    let pinned = Pinned { relay: address, public, token: &[] };
+    let connect = |ask| Relayed::connect(&pinned, "127.0.0.1:0", GAME, 1, 2, ask, WAIT);
+    let mut host = connect(create(4, 2, false)).unwrap();
+    // The host is away for longer than it counts as there: its seat is kept, and the next
+    // player to come waits with it.
+    std::thread::sleep(Duration::from_millis(2_100));
+    let mut guest = connect(Ask::Join { code: host.room.code }).unwrap();
+    assert_eq!((guest.seat, said(&mut guest)), (1, None));
+    assert_eq!((guest.room.there, guest.room.begun), (0b10, false));
+    ask(&mut host);
+    assert_eq!(said(&mut host), Some((0b11, true)), "it is back: two are there");
+    assert_eq!(said(&mut guest), Some((0b11, true)));
+    let late = connect(Ask::Join { code: host.room.code }).unwrap();
+    assert_eq!((late.seat, late.room.begun, late.room.late), (2, true, false), "a seat no one has is free");
+
+    // Any room: the first makes one, the next takes a seat in it, one that came by a code
+    // finds none to be put in.
+    let first = connect(any(4, 3)).unwrap();
+    let second = connect(any(4, 3)).unwrap();
+    assert_eq!((first.seat, second.seat, second.room.code), (0, 1, first.room.code));
+    assert_ne!(first.room.code, host.room.code);
+    // Three are there with the third, and the game begins without a fourth.
+    let mut third = connect(any(4, 3)).unwrap();
+    assert_eq!(said(&mut third), Some((0b111, true)));
+    let fourth = connect(any(4, 3)).unwrap();
+    assert_eq!((fourth.seat, fourth.room.code), (3, first.room.code), "played in, with a seat no one has");
+    assert_ne!(connect(any(4, 3)).unwrap().room.code, first.room.code, "a full one");
+    stop.store(true, Ordering::Relaxed);
+    thread.join().unwrap();
 }
 
 #[test]
@@ -249,21 +319,10 @@ fn the_relay_refuses_in_the_engine_s_words_and_never_answers_a_stranger_with_mor
         Relayed::connect(&running.pinned(&[]), "127.0.0.1:0", game, files, 2, ask, WAIT).err().unwrap()
     };
     assert_eq!(refused(1, Ask::Join { code: *b"ZZZZZZ" }, GAME).code(), "E0584");
-    assert_eq!(
-        refused(1, Ask::Create { players: 2, listed: false }, "com.example.other@1.0").code(),
-        "E0584"
-    );
-    assert_eq!(refused(1, Ask::Create { players: 9, listed: false }, GAME).code(), "E0584");
-    let host = Relayed::connect(
-        &running.pinned(&[]),
-        "127.0.0.1:0",
-        GAME,
-        1,
-        2,
-        Ask::Create { players: 2, listed: false },
-        WAIT,
-    )
-    .unwrap();
+    assert_eq!(refused(1, create(2, 2, false), "com.example.other@1.0").code(), "E0584");
+    assert_eq!(refused(1, create(17, 17, false), GAME).code(), "E0584");
+    let host =
+        Relayed::connect(&running.pinned(&[]), "127.0.0.1:0", GAME, 1, 2, create(2, 2, false), WAIT).unwrap();
     // An open relay says one sentence for a code of no room, of other files, or full: a
     // guesser learns nothing of which codes are in use.
     let said = |error: crate::error::RemoteError, code: &[u8; 6]| {
@@ -272,30 +331,23 @@ fn the_relay_refuses_in_the_engine_s_words_and_never_answers_a_stranger_with_mor
     };
     let nothing = said(refused(1, Ask::Join { code: *b"ZZZZZZ" }, GAME), b"ZZZZZZ");
     assert!(nothing.contains("has a seat for this game and its files"), "{nothing}");
-    assert_eq!(said(refused(2, Ask::Join { code: host.code }, GAME), &host.code), nothing);
+    assert_eq!(said(refused(2, Ask::Join { code: host.room.code }, GAME), &host.room.code), nothing);
     let _guest = Relayed::connect(
         &running.pinned(&[]),
         "127.0.0.1:0",
         GAME,
         1,
         2,
-        Ask::Join { code: host.code },
+        Ask::Join { code: host.room.code },
         WAIT,
     )
     .unwrap();
-    assert_eq!(said(refused(1, Ask::Join { code: host.code }, GAME), &host.code), nothing);
+    assert_eq!(said(refused(1, Ask::Join { code: host.room.code }, GAME), &host.room.code), nothing);
 
     // A relay pinned by another key: its answers do not open, and it is not believed.
     let wrong = Pinned { public: super::secure::RelayKey::new([3; 32]).public(), ..running.pinned(&[]) };
-    let unheard = Relayed::connect(
-        &wrong,
-        "127.0.0.1:0",
-        GAME,
-        1,
-        2,
-        Ask::Create { players: 2, listed: false },
-        Duration::from_millis(600),
-    );
+    let unheard =
+        Relayed::connect(&wrong, "127.0.0.1:0", GAME, 1, 2, create(2, 2, false), Duration::from_millis(600));
     assert_eq!(unheard.err().unwrap().code(), "E0549");
 
     let stranger = UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -331,47 +383,56 @@ fn a_relay_with_tokens_lets_in_only_a_token_of_its_key_for_the_game_and_room_and
     let connect = |token: &[u8], ask: Ask| {
         Relayed::connect(&running.pinned(token), "127.0.0.1:0", GAME, 1, 2, ask, WAIT)
     };
-    let create = Ask::Create { players: 2, listed: false };
+    let create = create(2, 2, false);
     let refusal = |token: &[u8], ask: Ask| connect(token, ask).err().unwrap();
     assert_eq!(refusal(&[], create.clone()).code(), "E0585");
     assert_eq!(refusal(&token(&running.settings, None, -5), create.clone()).code(), "E0585");
     let other_key = Settings { key: super::secure::RelayKey::new([5; 32]), ..running.settings.clone() };
     assert_eq!(refusal(&token(&other_key, None, 30), create.clone()).code(), "E0585");
     assert_eq!(refusal(&token(&running.settings, Some(*b"ABCDEF"), 30), create.clone()).code(), "E0585");
-    let host = connect(&token(&running.settings, None, 30), create).unwrap();
+    let host = connect(&token(&running.settings, None, 30), create.clone()).unwrap();
     let elsewhere = token(&running.settings, Some(*b"ABCDEF"), 30);
-    assert!(refusal(&elsewhere, Ask::Join { code: host.code }).to_string().contains("another room"));
+    assert!(refusal(&elsewhere, Ask::Join { code: host.room.code }).to_string().contains("another room"));
     // A holder of the room's own token is told what is wrong.
-    let join = token(&running.settings, Some(host.code), 30);
+    let join = token(&running.settings, Some(host.room.code), 30);
     let other_files = Relayed::connect(
         &running.pinned(&join),
         "127.0.0.1:0",
         GAME,
         2,
         2,
-        Ask::Join { code: host.code },
+        Ask::Join { code: host.room.code },
         WAIT,
     );
     assert_eq!(other_files.err().unwrap().code(), "E0541");
-    connect(&join, Ask::Join { code: host.code }).unwrap();
-    assert_eq!(refusal(&join, Ask::Join { code: host.code }).code(), "E0546");
+    // One that names no room joins one by its code, as it makes one.
+    connect(&token(&running.settings, None, 30), Ask::Join { code: host.room.code }).unwrap();
+    assert_eq!(refusal(&join, Ask::Join { code: host.room.code }).code(), "E0546");
+
+    // An open relay seats who brings none, and holds a token that is brought to all of it.
+    let running = Running::start(settings(&[
+        ("RATE_ADDRESS", "100,100,100".into()),
+        ("TOKENS", "open".into()),
+        ("GAMES", "*".into()),
+    ]));
+    let connect = |token: &[u8], ask: Ask| {
+        Relayed::connect(&running.pinned(token), "127.0.0.1:0", GAME, 1, 2, ask, WAIT)
+    };
+    let refusal = |token: &[u8]| connect(token, create.clone()).err().unwrap().to_string();
+    connect(&[], create.clone()).unwrap();
+    connect(&token(&running.settings, None, 30), create.clone()).unwrap();
+    assert!(refusal(&token(&running.settings, None, -5)).contains("has expired"));
+    assert!(refusal(&token(&other_key, None, 30)).contains("not one signed with this relay's token key"));
+    let old = refusal(&[&[1_u8][..], &[0; 60]].concat());
+    assert!(old.starts_with("E0585") && old.contains("version 1") && old.contains("--token-key"), "{old}");
 }
 
 #[test]
 fn an_address_is_held_to_its_rate() {
     let running =
         Running::start(settings(&[("RATE_ADDRESS", "100,1,100".into()), ("TOKENS", "open".into())]));
-    let create = || {
-        Relayed::connect(
-            &running.pinned(&[]),
-            "127.0.0.1:0",
-            GAME,
-            1,
-            2,
-            Ask::Create { players: 2, listed: false },
-            WAIT,
-        )
-    };
+    let create =
+        || Relayed::connect(&running.pinned(&[]), "127.0.0.1:0", GAME, 1, 2, create(2, 2, false), WAIT);
     let _first = create().unwrap();
     let second = create().err().unwrap();
     assert_eq!(second.code(), "E0584");
@@ -443,11 +504,10 @@ struct Scripted {
     relayed: Relayed,
     /// Its room among the thread's, and its seat.
     room: usize,
-    /// The newest step it gave, and the newest of its own the relay holds.
+    /// The newest step it gave.
     given: u64,
-    held: u64,
-    /// For each player, the newest step it holds every input up to.
-    has: [u64; 8],
+    /// For each player, itself too, the newest step it holds every ruled input up to.
+    has: [u64; SEATS],
 }
 
 /// `NETSCALE_CLIENTS` scripted clients in rooms of `NETSCALE_PLAYERS`, on
@@ -494,9 +554,14 @@ fn drive() {
                     }
                 };
                 'rooms: for (k, _) in mine.iter().enumerate() {
-                    let ask = Ask::Create { players: players as u8, listed: false };
-                    let create = if settings.tokens { token(&settings, None, 600) } else { Vec::new() };
-                    let pinned = Pinned { relay, public: settings.key.public(), token: &create };
+                    let ask = Ask::Create {
+                        players: players as u8,
+                        begin_with: players as u8,
+                        late_ms: 100,
+                        listed: false,
+                    };
+                    let made = if settings.tokens { token(&settings, None, 600) } else { Vec::new() };
+                    let pinned = Pinned { relay, public: settings.key.public(), token: &made };
                     let host = match Relayed::connect(&pinned, &on(), GAME, 1, 2, ask, WAIT) {
                         Ok(host) => host,
                         Err(error) => {
@@ -504,19 +569,15 @@ fn drive() {
                             break 'rooms;
                         }
                     };
-                    let code = host.code;
-                    scripted.push(Scripted { relayed: host, room: k, given: 0, held: 0, has: [0; 8] });
+                    let code = host.room.code;
+                    scripted.push(Scripted { relayed: host, room: k, given: 0, has: [0; SEATS] });
                     let join = if settings.tokens { token(&settings, Some(code), 600) } else { Vec::new() };
                     let pinned = Pinned { token: &join, ..pinned };
                     for _ in 1..players {
                         match Relayed::connect(&pinned, &on(), GAME, 1, 2, Ask::Join { code }, WAIT) {
-                            Ok(guest) => scripted.push(Scripted {
-                                relayed: guest,
-                                room: k,
-                                given: 0,
-                                held: 0,
-                                has: [0; 8],
-                            }),
+                            Ok(guest) => {
+                                scripted.push(Scripted { relayed: guest, room: k, given: 0, has: [0; SEATS] })
+                            }
                             Err(error) => {
                                 refused.lock().unwrap().get_or_insert(error.to_string());
                                 break 'rooms;
@@ -528,12 +589,11 @@ fn drive() {
                 let start = *start.wait();
                 let steps = seconds * 60;
                 // When each room's seat first sent each step, in µs from the start.
-                let mut sent_at = vec![[[0_u32; super::CAP as usize]; 8]; mine.len()];
+                let mut sent_at = vec![[[0_u32; CAP as usize]; SEATS]; mine.len()];
                 let mut spread = vec![0_u32; 20_001];
                 let (mut delivered, mut datagrams_out, mut datagrams_in) = (0_u64, 0_u64, 0_u64);
                 let (mut values, mut runs, mut out, mut inputs) =
                     (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-                let mut buffer = [0_u8; 2048];
                 let mut acks: Vec<(u8, u64)> = Vec::new();
                 let end = Duration::from_secs(seconds) + Duration::from_secs(2);
                 // Each client's frame begins at a moment of its own in the step, as on many
@@ -554,23 +614,21 @@ fn drive() {
                         frames[k] = frame;
                         // A frame: read what came, then send.
                         let us = start.elapsed().as_micros() as u32;
-                        while let Some((n, _)) = client.relayed.receive(&mut buffer) {
+                        while let Some(bytes) = client.relayed.receive() {
                             datagrams_in += 1;
-                            let Some(wire::Said { held, .. }) =
-                                wire::read_runs(&buffer[..n], &mut values, &mut runs)
-                            else {
+                            if wire::read_runs(&bytes, 2, &mut values, &mut runs).is_none() {
                                 continue;
-                            };
-                            client.held = client.held.max(held);
+                            }
                             for run in &runs {
                                 let p = usize::from(run.player);
-                                for step in
-                                    run.first..run.first + (run.len / usize::from(run.actions.max(1))) as u64
-                                {
+                                for step in run.first..run.first + run.steps as u64 {
                                     if step == client.has[p] + 1 {
                                         client.has[p] = step;
+                                        if run.player == client.relayed.seat {
+                                            continue;
+                                        }
                                         delivered += 1;
-                                        let at = sent_at[client.room][p][(step % super::CAP) as usize];
+                                        let at = sent_at[client.room][p][(step % CAP) as usize];
                                         spread[(us.saturating_sub(at) / 10).min(20_000) as usize] += 1;
                                     }
                                 }
@@ -578,18 +636,14 @@ fn drive() {
                         }
                         let seat = client.relayed.seat;
                         if frame <= steps {
-                            sent_at[client.room][usize::from(seat)][(frame % super::CAP) as usize] = us;
+                            sent_at[client.room][usize::from(seat)][(frame % CAP) as usize] = us;
                             client.given = frame;
                         }
-                        let first = (client.held + 1).max(client.given.saturating_sub(63));
+                        let first = (client.has[usize::from(seat)] + 1).max(client.given.saturating_sub(63));
                         inputs.clear();
                         inputs.extend((first..=client.given).flat_map(|s| [(s % 3) as f32 - 1.0, 0.5]));
                         acks.clear();
-                        acks.extend(
-                            (0..players as u8)
-                                .filter(|p| *p != seat)
-                                .map(|p| (p, client.has[usize::from(p)])),
-                        );
+                        acks.extend((0..players as u8).map(|p| (p, client.has[usize::from(p)])));
                         let input = Input {
                             player: seat,
                             first,
@@ -599,7 +653,7 @@ fn drive() {
                             played: client.given,
                         };
                         net_wire::write_input(&mut out, client.relayed.session, seat, &input);
-                        client.relayed.send(relay, &out);
+                        client.relayed.send(&out);
                         datagrams_out += 1;
                     }
                     std::thread::sleep(Duration::from_millis(1));

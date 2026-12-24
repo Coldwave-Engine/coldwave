@@ -6,7 +6,7 @@ fed the recording, stands at the same checksum `frost run` prints.
 ## First, the game itself
 
 ```sh
-frost check --costs game.toml      # what the download costs, by kind, and what could be smaller
+frost check --costs game.toml      # what the download costs, what a page waits for, what could be smaller
 frost test game.toml               # the recorded run holds
 frost run --headless --steps 600 game.toml  # note its `world checksum`
 ```

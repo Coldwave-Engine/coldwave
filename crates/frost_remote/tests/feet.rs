@@ -87,11 +87,13 @@ fn feet_hold_the_ground_by_the_ground_covered_and_then_by_standing_on_it() {
     }
 }
 
-/// A 2D game's own `Foot` is the game's: the engine's is a 3D game's, and checks nothing of it.
+/// A 2D game's own `Foot`, `Hand`, `Swing` and `Layer` are the game's: the engine's are a 3D
+/// game's, and check nothing of them.
 #[test]
-fn a_2d_game_s_own_foot_is_its_own() {
-    let project = "scene = \"scene.toml\"\n\n[components]\nFoot = { damage = 5 }\n";
-    let scene = "[kick]\nTransform = { x = 10 }\nFoot = { damage = 2 }\n";
+fn a_2d_game_s_own_foot_and_hand_are_its_own() {
+    let project = "scene = \"scene.toml\"\n\n[components]\nFoot = { damage = 5 }\nHand = { cards = 5 }\n\
+        Swing = { damage = 1 }\nLayer = { at = 1 }\n";
+    let scene = "[kick]\nTransform = { x = 10 }\nFoot = { damage = 2 }\nHand = { cards = 3 }\nSwing = {}\nLayer = {}\n";
     let files = vec![
         ("game.toml".to_owned(), project.as_bytes().to_vec()),
         ("scene.toml".to_owned(), scene.as_bytes().to_vec()),

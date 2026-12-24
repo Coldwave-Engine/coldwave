@@ -33,6 +33,7 @@ at = [0, 0.5, 0]              # where its middle is; turn = [x, y, z] degrees, a
 round = 0.03                  # softens edges (box, cylinder, cone, wedge, extrude)
 color = 0x8a5a2b              # a corner colour, or material = "iron"
 bone = "hips"                 # left out: its `in` part's, else the first bone
+fur = 0.5                     # how long a `Fur`'s hair grows on it, 0 none to 1 (left out)
 
 [part.hole]
 cylinder = [0.05, 1]

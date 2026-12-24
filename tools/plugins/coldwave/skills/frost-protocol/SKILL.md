@@ -78,6 +78,7 @@ Use `--port` for port installs/lists and `--out DIR` for another skill folder.
 - `protocol.tuning.set`
 - `protocol.input.set`
 - `protocol.input.capture`
+- `protocol.input.page`
 - `protocol.input.keys`
 - `protocol.input.history`
 - `protocol.stream.read`
@@ -108,6 +109,7 @@ Use `--port` for port installs/lists and `--out DIR` for another skill folder.
 - `protocol.copy.queue`
 - `protocol.copy.flush`
 - `protocol.copy.events`
+- `protocol.copy.stage`
 - `protocol.copy.claim`
 - `protocol.copy.diff`
 - `protocol.copy.park`

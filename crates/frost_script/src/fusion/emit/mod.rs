@@ -51,6 +51,7 @@ mod wide {
     mod musl;
     mod names;
     pub(super) mod shape;
+    mod turns;
     pub(super) mod write;
     pub(super) use arrays::Rows;
     pub(super) use musl::Turns;
@@ -100,8 +101,9 @@ struct Writer<'a> {
     /// In a four-row loop whose end is reached before it: the locals of the addresses it
     /// goes up from (`wide/write.rs`).
     reached: Option<Vec<u32>>,
-    /// In a turn of several vectors: how many rows past the counter this vector's are.
+    /// In a turn of several vectors: the rows this one is past the counter; what it holds apart.
     ahead: u32,
+    apart: Vec<(u32, u32)>,
     /// In the turns of a loop counted down (`wide/down.rs`, machine code's module): the
     /// counter and its twin in 64 bits, which a row's address is summed from.
     walked: Option<(u32, u32)>,
@@ -229,6 +231,7 @@ pub(super) fn written(
                 arrays: Vec::new(),
                 reached: None,
                 ahead: 0,
+                apart: Vec::new(),
                 walked: None,
                 why: None,
                 said: Vec::new(),

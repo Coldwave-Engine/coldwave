@@ -308,18 +308,19 @@ pub(crate) fn diff(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
             problem: "name a copy (copy) or a landing (landing): copy.list and copy.landed name them.".into(),
         });
     };
+    super::stage::settle(session);
     keep::known(session, &name, "copy.diff")?;
     let copy = session.copies.all.iter().find(|copy| copy.name == name).expect("known");
     let Some(base) = keep::whole(&kept, copy) else {
         return Err(refused("E0551", format!("copy.diff of the copy \"{name}\": its base is not known.")));
     };
-    let (changed, _) = base.changed(&copy.folder);
+    let (changed, _) = base.changed(&copy.work());
     let mut found = Vec::new();
     for one in changed {
         let path = one["path"].as_str().unwrap_or_default().to_owned();
         let before = base.file(&path).and_then(|(_, text)| text.map(|text| text.as_bytes().to_vec()));
         let had = base.file(&path).is_some();
-        let after = fs::read(copy.folder.join(&path)).ok();
+        let after = copy.work().read(&path);
         // A file of the base that is not text: only its hash is kept, so its sizes.
         if had && before.is_none() {
             found.push(json!({"path": path, "added": after.as_ref().map(Vec::len), "removed": null, "binary": true, "hunks": []}));

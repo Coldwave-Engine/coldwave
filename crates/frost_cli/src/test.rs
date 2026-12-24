@@ -648,9 +648,9 @@ pub(crate) fn play(
     // way is that failure first, and its work differs with it.
     let mut work_failed = None;
     // One stretch is played twice, from a snapshot: a game that cannot be put back to
-    // one fails here and not in a tool that trusts it can. `--restore` plays them all.
-    let (from, to) = if write { (u64::MAX, 0) } else { crate::restore::stretch(replay) };
-    let mut twice: Option<(u64, Vec<u64>)> = None;
+    // one fails here and not in a tool that trusts it can; a game over a network, also after
+    // other input. `--restore` plays them all.
+    let mut twice = crate::restore::Twice::of(replay, write);
     // Written, the run is the whole recording when it is longer than `replay` says: it was
     // recorded on since (its file is read at the first step).
     let end = |session: &Session| match write {
@@ -658,10 +658,7 @@ pub(crate) fn play(
         false => replay.steps,
     };
     while session.steps() < end(session) {
-        if session.steps() == from && from < to {
-            let (id, _) = session.snapshot().map_err(|error| error.to_string())?;
-            twice = Some((id, Vec::new()));
-        }
+        twice.before(session)?;
         let before = session.script_work();
         let stepped = session.step_recorded();
         worked += session.script_work().saturating_sub(before);
@@ -674,12 +671,7 @@ pub(crate) fn play(
         }
         run.add(session.checksum());
         let (step, started) = (session.steps(), session.scenes_started());
-        if let Some((_, first)) = &mut twice {
-            first.push(session.checksum());
-        }
-        if let Some((id, first)) = twice.take_if(|_| step == to) {
-            crate::restore::again(session, id, from, &first)?;
-        }
+        twice.after(session)?;
         if step.is_multiple_of(RunSum::EVERY) || started != scenes {
             marks.push((step, run.get()));
             work_marks.push((step, worked));
@@ -721,6 +713,7 @@ pub(crate) fn play(
     }
     // A game whose scripts did no work (or that has none) has none to be held to.
     let work = (worked > 0).then_some(work_marks);
+    twice.end(session)?;
     Ok((Replay { steps, checksum: sum, checkpoints: Some(marks), work, engine }, session.checksum()))
 }
 

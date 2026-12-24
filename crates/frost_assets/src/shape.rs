@@ -150,11 +150,12 @@ pub(crate) struct Part {
     pub other: Option<usize>,
 }
 
-/// A colour in a material's slot.
+/// A colour in a material's slot, and how long the hair of a `Fur` grows on it, 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Paint {
     pub slot: usize,
     pub colour: [f64; 3],
+    pub fur: f64,
 }
 
 /// A material of the model: the first is the plain one of parts that name none.

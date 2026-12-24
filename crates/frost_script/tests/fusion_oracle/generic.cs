@@ -371,6 +371,59 @@ public static class Gen
         return Tells(one) * 100 + Tells(new Loud { N = n }) * 10 + Kind<Loud>(one) + Tells<ITold>(one);
     }
 
+    static int Dropped(Dictionary<int, int> d, int key) => d.Remove(key) ? 3 : 1;
+
+    static int Told(Dictionary<int, int> d)
+    {
+        int hash = d.Count;
+        foreach (var (key, value) in d) hash = hash * 31 + key * 7 + value;
+        return hash;
+    }
+
+    // A value given a key right after the key was looked up, where the slot found is still the
+    // key's, and each way it is not: the key or the dictionary is another by then, the look-up
+    // wrote the key, or what is given takes a key out or puts one in.
+    public static int Looked(int seed, int n)
+    {
+        var random = new System.Random(seed);
+        var d = new Dictionary<int, int>();
+        var other = new Dictionary<int, int>();
+        var words = new Dictionary<string, int>();
+        var kept = new Tally();
+        int hash = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int key = random.Next(24), from = key;
+            switch (random.Next(14))
+            {
+                case 0: d.TryGetValue(key, out int had); d[key] = had + 1; break;
+                case 1: if (d.TryGetValue(key, out int here)) d[key] = here + 2; else d[key] = 5; break;
+                case 2: if (!d.ContainsKey(key)) d[key] = i; break;
+                case 3: if (!d.TryGetValue(key, out int none)) { d[key] = none - 1; hash++; } else { d[key] = none * 3; } break;
+                case 4: bool there = d.ContainsKey(key); d[key] = there ? i : -i; break;
+                case 5: if (d.ContainsKey(key)) d[key] += 4; break;
+                case 6: if (d.ContainsKey(key)) d[key]++; break;
+                // The key is another one by then.
+                case 7: d.TryGetValue(key, out int first); key++; d[key] = first; break;
+                case 8: d.TryGetValue(key, out key); d[key] = 8; break;
+                // The dictionary is.
+                case 9: d.TryGetValue(key, out int one); other[key] = one + 9; break;
+                // What is given, or added, takes the key out, or a statement between does.
+                case 10: d.TryGetValue(key, out int gone); d[key] = gone + Dropped(d, key); break;
+                case 11: if (d.ContainsKey(key)) d[key] += Dropped(d, key); break;
+                case 12: d.TryGetValue(key, out int late); d.Remove(key); d[key] = late + 12; break;
+                default: d.Remove(key); d.Remove(key + 5); break;
+            }
+            kept.Count(from, key);
+            string word = "w" + (from % 9);
+            words.TryGetValue(word, out int said);
+            words[word] = said * 3 + i;
+            if (i % 50 == 49) hash = hash * 31 + Told(d) + Told(other) * 3 + Told(kept.Held) * 5;
+        }
+        foreach (var (word, said) in words) hash = hash * 31 + word[1] + said;
+        return hash;
+    }
+
     // A generic made inside another's instance: its fields' own values are written for the types bound there.
     public static int Racks(int n)
     {
@@ -380,6 +433,16 @@ public static class Gen
     }
 }
 
+// A dictionary found from `this`.
+public sealed class Tally
+{
+    public readonly Dictionary<int, int> Held = new Dictionary<int, int>();
+    public void Count(int key, int more)
+    {
+        Held.TryGetValue(key, out int had);
+        Held[key] = had + more;
+    }
+}
 public interface ITold { int Tell(); }
 public class Told : ITold { public int N; public virtual int Tell() => N; }
 public sealed class Loud : Told { public override int Tell() => N * 3; }

@@ -1,0 +1,40 @@
+# Fur: a kitten written as text (art/kitten.shape.toml) with a `Fur` on it, dry on the left
+# and wet on the right, walking on the spot in overcast light. art/make.py makes the sky.
+# The kitten walks by the clips of art/dog.gltf, fitted to its own body as it is cooked.
+#
+#   frost run --headless --steps 100 --shot fur.png fixtures/fur/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["walk.luau"]
+shots = [{ name = "stand", step = 2 }, { name = "walk", step = 100 }]
+replay = { steps = 360, checksum = "51369c2c8a1255e1", engine = "0.5.3 r744" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "96128611b586497d"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 264], [360, 368],
+]
+
+[window]
+size = [640, 360]
+background = 0xcfd6dc
+
+# Linear light, presented through a film's curve; four samples a pixel.
+[render]
+ao = { radius = 0.1, strength = 0.6 }
+msaa = 4
+targets = { radiance = { format = "rgba16f" }, depth = { format = "depth" } }
+passes = [
+    { name = "sky", draw = "sky", into = "radiance" },
+    { name = "world", draw = "meshes", into = "radiance", depth = "depth" },
+    { name = "present", effect = "aces", read = ["radiance"], strength = 1.6 },
+    { name = "ui", draw = "layers" },
+]
+
+[render.sky]
+size = 512

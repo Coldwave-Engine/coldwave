@@ -13,10 +13,18 @@ struct Corner {
     // thing's own `Mesh.u` and `Mesh.v`).
     @location(8) uv2: vec2<f32>,
     // Where the corner was in the frame `taa` kept, as its material's `vertex` placed it
-    // then (`MOTION`); else where it is.
+    // then (`motion.wgsl`); else where it is.
     @location(9) then: vec3<f32>,
-    // Where the drawn thing stands in the world: its placement's own origin.
-    @location(10) @interpolate(flat) origin: vec3<f32>,
+    // Where the drawn thing stands in the world: its placement's own origin; and which way
+    // that turns its corners (`handed`).
+    @location(10) @interpolate(flat) origin: vec4<f32>,
+}
+
+// -1 where the placement whose rows are `a`, `b` and `c` makes a thing its mirror image (an odd
+// number of its scales below 0), else 1. A mirror image's triangles turn the other way, so the
+// card takes its front for its back; and what a `cross` gives of it points the other way too.
+fn handed(a: vec3<f32>, b: vec3<f32>, c: vec3<f32>) -> f32 {
+    return select(1.0, -1.0, dot(a, cross(b, c)) < 0.0);
 }
 
 // A normal turned by the 3 by 3 part of a placement, whose rows are `a`, `b` and `c`. Where the placement scales every way alike (its columns as long as each other
@@ -104,7 +112,7 @@ fn more() -> array<vec4<f32>, 2> {
 }
 
 // How many seconds before the step drawn `clock()` reads: 0, but while `mesh_vertex`
-// places a corner where it was in the frame `taa` kept (`MOTION`).
+// places a corner where it was in the frame `taa` kept (`motion.wgsl`).
 var<private> ago: f32;
 
 // The seconds of the step drawn: the step's own, so a frame put back, a seek and a replay

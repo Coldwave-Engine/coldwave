@@ -217,7 +217,9 @@ impl<'a> Writer<'a> {
                 self.expr(b)?;
                 self.simd(0x4F);
             }
-            (Vector::All, [v]) if fours => {
+            // Of two lanes, a mask alone (`lanes.ir`): its halves are both nothing or both
+            // all ones, so all four are something exactly where both lanes are.
+            (Vector::All, [v]) if fours || of == Scalar::I64x2 => {
                 self.expr(v)?;
                 self.simd(0xA3);
             }

@@ -352,7 +352,8 @@ fn run(path: &Path, born: Vec<Born>, checksum: Checksum, asks: &Receiver<Ask>, a
     let mut held = Vec::with_capacity(born.len());
     for Born { seed } in born {
         match Session::from_source(path, Source::disk(), None, &[], Some(seed)) {
-            Ok(game) => {
+            Ok(mut game) => {
+                game.game.painter.never_drawn();
                 let mut sum = RunSum::new();
                 if checksum.folds(0) {
                     sum.add(game.checksum());

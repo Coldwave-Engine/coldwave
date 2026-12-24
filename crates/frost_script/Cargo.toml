@@ -17,7 +17,7 @@ repository.workspace = true
 #   csharp C# scripts compiled ahead of time into native libraries (`frost export desktop`
 #          of a game in C#), loaded and run with no .NET. `dotnet` has it too.
 [features]
-default = ["luau", "physics3d"]
+default = ["luau", "physics3d", "page"]
 # Gameplay in Luau: the interpreter (Luau's C++, built by mlua-sys) and its binding, which
 # is every module of this crate but those that the C# host shares (`src/rules.rs`, the
 # errors, the prints, the checksum's names, `syntax`, `fault`, `kept`, `guesses`). A
@@ -26,6 +26,9 @@ luau = ["dep:mlua"]
 # `physics.joint` and C#'s `Physics.Joint`: what only a game with 3D physics asks, so a
 # player without it (frost_remote's `physics3d` turns this on) carries none of it.
 physics3d = ["frost_core/physics3d"]
+# `page.say` and what `events("page")` answers (src/page.rs): a game that talks with the web
+# page it runs in, and no other.
+page = ["luau"]
 debug = ["luau"]
 csharp = ["dep:frost_platform"]
 # `csharp` beside a web player: the scripts are in a .NET runtime the page loaded, asked

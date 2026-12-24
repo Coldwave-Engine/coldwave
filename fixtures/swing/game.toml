@@ -1,0 +1,26 @@
+# What hangs, swings: an imp made from text (art/make.py) whose hair, ears, cape and belly
+# are chains of joints, each moved by a `Swing` and nothing else: no clip, no script. It
+# stands, hops, turns about, runs and stops (drive.luau), and the pictures are of it at
+# rest, in the air, just after it lands, running and after it stopped.
+#
+#   frost run --headless --steps 41 --shot swing.png fixtures/swing/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["drive.luau"]
+replay = { steps = 330, checksum = "de246b56cad82909", engine = "0.5.3 r650" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "ba6300c6a49467d3"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 2750], [330, 3490],
+]
+shots = [{ name = "rest", step = 30 }, { name = "air", step = 60 }, { name = "landed", step = 74 }, { name = "run", step = 195 }, { name = "stopped", step = 320 }]
+
+[window]
+size = [960, 540]
+background = 0x9fb4c4

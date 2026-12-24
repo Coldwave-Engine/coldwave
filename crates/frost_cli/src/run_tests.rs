@@ -7,7 +7,7 @@ fn args(line: &str) -> Vec<String> {
 
 #[test]
 fn a_full_command_line_is_read_in_any_order() {
-    let line = "--shot out.png game.toml --steps 360 --shot 90=a=b.png --reload 150=new/demo.luau --frames out --every 30 --to 300 --input run.toml --sounds --wav a.wav --state --record a.jsonl --saves kept --size 640x360 --frame 1060x540 --headless --shot 0=start.png --overlay physics --set tuning.jump=280 --set a.b=-0.5 --beside ref.png";
+    let line = "--shot out.png game.toml --steps 360 --shot 90=a=b.png --reload 150=new/demo.luau --frames out --every 30 --to 300 --input run.toml --sounds --wav a.wav --state --record a.jsonl --saves kept --size 640x360 --frame 1060x540 --player 1 --headless --shot 0=start.png --overlay physics --set tuning.jump=280 --set a.b=-0.5 --beside ref.png";
     let options = parse(&args(line)).unwrap();
     assert_eq!(
         options,
@@ -33,6 +33,7 @@ fn a_full_command_line_is_read_in_any_order() {
             saves: Some("kept".into()),
             size: Some((640, 360)),
             frame: Some((1060, 540)),
+            player: PlayerId(1),
             touch: false,
             safe: Vec::new(),
             splash: None,
@@ -45,6 +46,7 @@ fn a_full_command_line_is_read_in_any_order() {
     // A file name with `=` in it and no step before it is still a file name.
     let odd = parse(&args("--headless --steps 1 --shot a=b.png level.toml")).unwrap();
     assert_eq!(odd.shots, [(None, PathBuf::from("a=b.png"))]);
+    assert_eq!(plain.player, PlayerId(0), "player 0 is shown until another is asked for");
     assert!(!plain.sounds, "sounds are printed only when asked for");
     assert_eq!((plain.record, plain.wav), (None, None));
     let flipped =

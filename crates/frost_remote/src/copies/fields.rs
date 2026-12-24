@@ -42,46 +42,46 @@ pub(crate) struct Clash {
 
 /// The keys at the top of a project file that `frost test --write` writes: a run, which
 /// the merged game's own test writes again.
-const RUN: [&str; 2] = ["replay", "checkpoints"];
+pub(super) const RUN: [&str; 2] = ["replay", "checkpoints"];
 
 /// A key and its value: `span` from the first line above it that is only a comment or
 /// blank to the end of its last line, `value` the value's own text, and for an inline
 /// table its fields.
-struct Entry {
-    key: String,
-    span: Range<usize>,
-    value: Range<usize>,
-    fields: Option<Vec<Field>>,
+pub(super) struct Entry {
+    pub(super) key: String,
+    pub(super) span: Range<usize>,
+    pub(super) value: Range<usize>,
+    pub(super) fields: Option<Vec<Field>>,
 }
 
 /// A field of an inline table: `span` from its key to the end of its value.
-struct Field {
-    key: String,
-    span: Range<usize>,
-    value: Range<usize>,
+pub(super) struct Field {
+    pub(super) key: String,
+    pub(super) span: Range<usize>,
+    pub(super) value: Range<usize>,
 }
 
 /// A table: its header with the comments above it (empty for a thing with no table of
 /// its own), its keys, and for a part, its key (`Tilemap` of `[room.Tilemap]`).
-struct Table {
-    key: String,
-    head: Range<usize>,
-    entries: Vec<Entry>,
+pub(super) struct Table {
+    pub(super) key: String,
+    pub(super) head: Range<usize>,
+    pub(super) entries: Vec<Entry>,
 }
 
 /// A thing: its own table and its parts that are tables, in the file's order.
-struct Thing {
-    name: String,
-    own: Table,
-    parts: Vec<Table>,
+pub(super) struct Thing {
+    pub(super) name: String,
+    pub(super) own: Table,
+    pub(super) parts: Vec<Table>,
 }
 
 /// A file read as things.
-struct Doc<'t> {
-    text: &'t str,
-    top: Vec<Entry>,
-    things: Vec<Thing>,
-    tail: Range<usize>,
+pub(super) struct Doc<'t> {
+    pub(super) text: &'t str,
+    pub(super) top: Vec<Entry>,
+    pub(super) things: Vec<Thing>,
+    pub(super) tail: Range<usize>,
 }
 
 /// `base` with the changes `ours` and `theirs` each made to it, by thing, part and field;
@@ -206,7 +206,7 @@ fn entries_touched(
 }
 
 impl<'t> Doc<'t> {
-    fn read(text: &'t str) -> Option<Doc<'t>> {
+    pub(super) fn read(text: &'t str) -> Option<Doc<'t>> {
         toml::de::DeTable::parse(text).ok()?;
         let b = text.as_bytes();
         let mut doc = Doc { text, top: Vec::new(), things: Vec::new(), tail: 0..0 };
@@ -301,7 +301,7 @@ impl<'t> Doc<'t> {
 
 impl Thing {
     /// Where the thing's text starts and ends.
-    fn span(&self) -> Range<usize> {
+    pub(super) fn span(&self) -> Range<usize> {
         let start = self.own.head.start;
         let ends = self.own.entries.iter().map(|entry| entry.span.end);
         let parts = self.parts.iter().flat_map(|part| {
@@ -320,7 +320,7 @@ fn blanks(b: &[u8], mut at: usize) -> usize {
 }
 
 /// Past the end of the line `at` is on, its line ending with it.
-fn line_end(b: &[u8], at: usize) -> usize {
+pub(super) fn line_end(b: &[u8], at: usize) -> usize {
     b[at..].iter().position(|&c| c == b'\n').map_or(b.len(), |found| at + found + 1)
 }
 
@@ -369,7 +369,7 @@ fn key(text: &str, at: usize) -> Option<(String, usize)> {
 }
 
 /// Past the string that starts at `at` (a quote), one line or many.
-fn string_end(b: &[u8], at: usize) -> Option<usize> {
+pub(super) fn string_end(b: &[u8], at: usize) -> Option<usize> {
     let quote = b[at];
     let basic = quote == b'"';
     if b.get(at + 1) == Some(&quote) && b.get(at + 2) == Some(&quote) {

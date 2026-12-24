@@ -266,7 +266,7 @@ fn keep_if_worst(table: &mut Table, ns: u64) {
         worst.swap_remove(at);
     }
     let lap = |took: Took| Some(took).filter(|took| took.count > 0);
-    let spans =
+    let (spans, _) =
         tree(&table.spans, &table.tree, |row| lap(Took { total: row.lap.total_ns, count: row.lap.count }));
     let counters = table.counters.iter().filter(|counter| counter.lap > 0);
     let counters = counters.map(|counter| CounterStat { name: counter.name.to_owned(), value: counter.lap });
@@ -351,7 +351,7 @@ pub fn step_times(step: u64) -> Option<StepTimes> {
             true => Some(lap).filter(|took| took.count > 0),
             false => kept.as_ref().map(|kept| kept[at]).filter(|took| took.count > 0),
         };
-        let spans = tree(&table.spans, &table.tree, |row| {
+        let (spans, _) = tree(&table.spans, &table.tree, |row| {
             took(Took { total: row.lap.total_ns, count: row.lap.count }, &row.kept)
         });
         let counters = table.counters.iter().filter_map(|counter| {
@@ -376,8 +376,12 @@ pub fn recorded_step(step: u64) -> Option<StepTimes> {
 /// The rows that `took` gives numbers, as a list in which each one's parent is an index
 /// of the list. Rows are made after the row they run inside, so the table's order puts a
 /// parent first. A row whose parent took nothing (it ran across where a step begins) is
-/// at the top.
-fn tree(rows: &[Row], nodes: &[Node], mut took: impl FnMut(&Row) -> Option<Took>) -> Vec<StepSpan> {
+/// at the top. With it, each row's place in the list.
+fn tree(
+    rows: &[Row],
+    nodes: &[Node],
+    mut took: impl FnMut(&Row) -> Option<Took>,
+) -> (Vec<StepSpan>, Vec<Option<usize>>) {
     let mut placed: Vec<Option<usize>> = vec![None; rows.len()];
     let mut spans = Vec::new();
     for (at, (row, node)) in rows.iter().zip(nodes).enumerate() {
@@ -391,7 +395,7 @@ fn tree(rows: &[Row], nodes: &[Node], mut took: impl FnMut(&Row) -> Option<Took>
             at: node.at(),
         });
     }
-    spans
+    (spans, placed)
 }
 
 /// Every span of the steps from `from` to `to` whose record is kept, added together.
@@ -404,12 +408,21 @@ pub struct Totals {
     /// How many steps were added.
     pub steps: u64,
     /// Each place in the tree, with what it took over those steps, as a step's spans.
+    /// Inside a script's callback (`step()`) also each function it called, directly or
+    /// not, named [`FUNCTION`], `at` the line it begins on: `total_ns` is what the function
+    /// took itself, without the functions and the engine calls it made, `count` the
+    /// stretches of it that were measured (`samples.rs`). What is left of the callback is
+    /// its own.
     pub spans: Vec<StepSpan>,
 }
 
+/// The name of a script's function among [`Totals::spans`].
+pub const FUNCTION: &str = "function";
+
 /// Adds up the records of the steps from `from` to `to` that are kept: what a profiler
-/// shows of a stretch of the game, every span in the place it ran. The open step counts
-/// with what it measured so far.
+/// shows of a stretch of the game, every span in the place it ran, and the scripts' functions
+/// apart when the stretch is long enough to tell them. The open step counts with what it
+/// measured so far.
 pub fn step_totals(from: u64, to: u64) -> Totals {
     TABLE.with_borrow(|table| {
         let steps = &table.steps;
@@ -443,7 +456,7 @@ pub fn step_totals(from: u64, to: u64) -> Totals {
                 }
             }
         }
-        let spans = tree(&table.spans, &table.tree, |row| {
+        let (mut spans, placed) = tree(&table.spans, &table.tree, |row| {
             let mut sum = match open {
                 true => Took { total: row.lap.total_ns, count: row.lap.count },
                 false => Took::default(),
@@ -456,6 +469,26 @@ pub fn step_totals(from: u64, to: u64) -> Totals {
             }
             Some(sum).filter(|sum| sum.count > 0)
         });
+        for (row, at) in placed.iter().enumerate() {
+            let Some(at) = *at else { continue };
+            let shares = table.samples.shares(row, &kept, open);
+            let inside: u64 = spans.iter().filter(|span| span.parent == Some(at)).map(|s| s.total_ns).sum();
+            let own = spans[at].total_ns.saturating_sub(inside);
+            for (file, line, count, share) in shares {
+                let place = format!("{file}:{line}");
+                // The callback's own part is what is left of it.
+                if spans[at].at.as_ref() == Some(&place) {
+                    continue;
+                }
+                spans.push(StepSpan {
+                    name: FUNCTION.to_owned(),
+                    count,
+                    total_ns: (own as f64 * share) as u64,
+                    parent: Some(at),
+                    at: Some(place),
+                });
+            }
+        }
         let steps = kept.len() as u64 + u64::from(open);
         Totals { from: first, to: last, steps, spans }
     })

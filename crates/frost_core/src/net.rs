@@ -7,15 +7,17 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NetRequest {
     /// Open a session as its host, on `address` (IP:PORT), or on the project's
-    /// `[net] address` when none is given, or on a free port of this machine.
+    /// `[net] address` when none is given; with neither, in a room of the project's relay
+    /// (`[net] relay`), or on a free port of this machine when it names none.
     Host {
         /// Where to take players in.
         address: Option<String>,
     },
     /// Join the session the host at `address` opened, or at the project's
-    /// `[net] address` when none is given.
+    /// `[net] address` when none is given; through a relay, the room of this code, or any
+    /// room of this game with a free seat.
     Join {
-        /// Where the host is.
+        /// Where the host is (IP:PORT), or a room's code.
         address: Option<String>,
     },
     /// Stop hosting or joining, before the game began; once it has, leave it.
@@ -67,8 +69,17 @@ pub struct NetState {
     pub players: u8,
     /// How many are in, this machine's own included, as far as it knows.
     pub joined: u8,
+    /// How many steps this game's rollback may play past the confirmed one (`[net]
+    /// window`): the same on every machine and in a replay, 0 with no `[net]` table.
+    pub window: u8,
     /// The address to give the others (a host's), or the host's (a joiner's).
     pub address: Option<String>,
+    /// The code of the room this machine has a seat in, through a relay: what the others
+    /// join it by.
+    pub room: Option<String>,
+    /// The code of the room this machine was invited to (the page's address ended in
+    /// `#CODE`), until the game asks to host or join.
+    pub invited: Option<String>,
     /// The same words the window's title says, when there is something to say.
     pub words: Option<String>,
     /// The last request that could not be done: its code and why, in words.

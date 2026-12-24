@@ -158,8 +158,8 @@ fn a_pass_says_its_time_in_the_last_picture_drawn() {
     assert_eq!(ask(&mut glow, "world.checksum", json!({}))["checksum"], checksum);
 }
 
-/// A 3D game whose scene gives a thing a `Sky` draws it first with no `[render]`: one
-/// draw, its own pipeline. `world.set` moves its time like any value, and the picture
+/// A 3D game whose scene gives a thing a `Sky` draws it with no `[render]`, behind the meshes
+/// in their pass: one draw, its own pipeline. `world.set` moves its time like any value, and the picture
 /// changes with it; the checksum covers it; a 3D game with no Sky draws as it did.
 #[test]
 fn a_sky_is_a_pass_of_its_own_and_world_set_moves_its_time() {
@@ -170,6 +170,10 @@ fn a_sky_is_a_pass_of_its_own_and_world_set_moves_its_time() {
         (json!(false), vec!["sky", "meshes", "layers"])
     );
     assert_eq!(graph["passes"][0]["draws"], "sky");
+    assert_eq!(
+        (&graph["passes"][0]["within"], &graph["passes"][1]["clears"]),
+        (&json!("meshes"), &json!(true))
+    );
     assert!(graph["pipelines"].as_array().unwrap().contains(&json!({"draws": "sky", "format": "rgba8"})));
     let room = ask(&mut served("../room/game.toml"), "render.passes", json!({}));
     assert_eq!(names(&room["passes"]), ["world", "ui"], "a graph of its own is as it was");
@@ -188,5 +192,28 @@ fn a_sky_is_a_pass_of_its_own_and_world_set_moves_its_time() {
     let later = ask(&mut sky, "frame.capture", json!({}));
     assert_ne!(shot["result"]["png"], later["png"], "five in the morning and noon are two pictures");
     let drawn = ask(&mut sky, "render.passes", json!({}));
-    assert_eq!(drawn["passes"][0]["draw_calls"], 1, "the sky is one triangle");
+    let calls = [&drawn["passes"][0]["draw_calls"], &drawn["passes"][1]["draw_calls"]];
+    assert_eq!(calls, [0, 8], "the sky is one triangle more in the pass it is within");
+}
+
+/// `ssr` traces in the picture `taa` keeps. A frame that shows a second pass of meshes alone
+/// leaves `taa` out with the first, and that pass is drawn with no reflections to trace.
+#[test]
+fn a_pass_of_meshes_is_drawn_with_ssr_when_the_frame_leaves_taa_out() {
+    let project = "space = \"3d\"\nscene = \"s.toml\"\n[window]\nsize = [64, 64]\n[render]\ntaa = {}\nssr = {}\ntargets = { light = { format = \"rgba16f\" }, depth = { format = \"depth\" }, half = { format = \"rgba16f\" }, half_depth = { format = \"depth\" } }\npasses = [\n    { name = \"scene\", draw = \"meshes\", into = \"light\", depth = \"depth\" },\n    { name = \"part\", draw = \"meshes\", into = \"half\", depth = \"half_depth\" },\n    { name = \"show\", effect = \"aces\", read = [\"half\"] },\n]\n";
+    let scene = "[camera]\nTransform = { z = 4 }\nCamera = {}\n[box]\nTransform = {}\nMesh = { file = \"box\" }\nEmission = { color = 0xffffff, strength = 1 }\n";
+    let files = [("game.toml", project), ("s.toml", scene)]
+        .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()));
+    let session = Session::from_files(std::path::Path::new("game.toml"), files).unwrap();
+    let mut server = Server::new(session, Dialect::Protocol, Trust::Write);
+    let graph = ask(&mut server, "render.passes", json!({}));
+    assert_eq!(names(&graph["passes"]), ["part", "show"]);
+    let shot = call(&mut server, "frame.capture", json!({}));
+    let code = &shot["error"]["data"]["code"];
+    if no_adapter("a_pass_of_meshes_is_drawn_with_ssr_when_the_frame_leaves_taa_out", code) {
+        return;
+    }
+    let shot = &shot["result"];
+    let (width, _, pixels) = common::decode(&unbase64(shot["png"].as_str().unwrap()));
+    assert!(pixels[((32 * width + 32) * 4) as usize] > 128, "the box is drawn");
 }

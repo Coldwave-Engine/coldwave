@@ -1,0 +1,39 @@
+# Stress: the woods (game.toml) with far places. Its pines and oaks each have an
+# `impostor` (art/far.scatter.toml): a tree under 0.03 of the picture's height is a square
+# with the cook's pictures of its model, a block of cells one draw, and casts from a card.
+# What is measured is what that leaves of the woods' cost: the triangles sent, the draws,
+# the processor's draw and the card's time in each pass, beside game.toml's.
+#
+#   frost bench --draw stress/woods/far.toml
+
+space = "3d"
+scene = "far.scene.toml"
+scripts = ["fly.luau"]
+seed = 1
+replay = { steps = 300, checksum = "3c61d51467c3d8b2", engine = "0.5.3 r744" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "8a2f1b9eb4f7b5c2"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1280], [300, 1500],
+]
+shots = [{ name = "far", step = 200 }]
+
+[window]
+size = [1920, 1080]
+background = 0x8fa6c0
+
+[render]
+taa = { strength = 1 }
+cull = true
+# The trees' material moves a point a metre at most, and says so: a tree is then left out
+# of the picture and of each shadow map it is out of. Without `reach` every tree is drawn
+# into all of them (the card's time is then several times this).
+materials = { tree = { vertex = "art/tree.wgsl", reach = 1.0 } }
+
+[lods]
+sizes = [0.06, 0.015]

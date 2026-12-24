@@ -58,33 +58,75 @@ pub fn seams_of(places: &[[f32; 3]], normals: &[[f32; 3]], into: &mut Vec<(u32, 
 /// whose smoothed normal is not their own, in order, with that normal: the one algorithm
 /// of the cook's seams and a script mesh's.
 fn smoothed(corners: &[([u32; 3], [i16; 2])]) -> Vec<(u32, [i16; 2])> {
-    let mut normals = corners.to_vec();
-    normals.sort_unstable();
-    normals.dedup();
-    // Each place with more than one normal, and its smoothed one.
-    let mut smoothed: Vec<([u32; 3], [i16; 2])> = Vec::new();
-    for group in normals.chunk_by(|a, b| a.0 == b.0).filter(|group| group.len() > 1) {
-        let mut sum = [0.0f32; 3];
-        for (_, normal) in group {
-            let n = from_octahedral(*normal);
-            (0..3).for_each(|axis| sum[axis] += n[axis]);
-        }
-        let long = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]).sqrt();
-        // Normals that undo each other (the two faces of a sheet) have no way out together.
-        if long > 1e-3 {
-            smoothed.push((group[0].0, octahedral(sum.map(|value| value / long))));
-        }
+    let (ids, count) = places(corners.len(), |at| corners[at].0);
+    // The corners at each place, one place after another.
+    let mut starts = vec![0u32; count + 1];
+    ids.iter().for_each(|place| starts[*place as usize + 1] += 1);
+    (0..count).for_each(|place| starts[place + 1] += starts[place]);
+    let mut normals = vec![[0i16; 2]; corners.len()];
+    let mut next = starts.clone();
+    for (place, (_, normal)) in ids.iter().zip(corners) {
+        let at = &mut next[*place as usize];
+        normals[*at as usize] = *normal;
+        *at += 1;
     }
-    let mut out = Vec::new();
-    for (at, (place, own)) in corners.iter().enumerate() {
-        if let Ok(found) = smoothed.binary_search_by(|(known, _)| known.cmp(place)) {
-            let normal = smoothed[found].1;
-            if normal != *own {
-                out.push((at as u32, normal));
+    let mut group = Vec::new();
+    let smoothed: Vec<Option<[i16; 2]>> = (0..count)
+        .map(|place| {
+            let here = &normals[starts[place] as usize..starts[place + 1] as usize];
+            if here.iter().all(|normal| *normal == here[0]) {
+                return None;
             }
-        }
-    }
-    out
+            // Each normal once, added in one order whatever order the corners come in.
+            group.clear();
+            group.extend_from_slice(here);
+            group.sort_unstable();
+            group.dedup();
+            let mut sum = [0.0f32; 3];
+            for normal in &group {
+                let n = from_octahedral(*normal);
+                (0..3).for_each(|axis| sum[axis] += n[axis]);
+            }
+            let long = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]).sqrt();
+            // Normals that undo each other (the two faces of a sheet) have no way out together.
+            (long > 1e-3).then(|| octahedral(sum.map(|value| value / long)))
+        })
+        .collect();
+    let own = ids.iter().zip(corners).enumerate();
+    own.filter_map(|(at, (place, (_, own)))| {
+        smoothed[*place as usize].filter(|normal| normal != own).map(|normal| (at as u32, normal))
+    })
+    .collect()
+}
+
+/// Which place each of `count` corners is at, places counted in the order they first come,
+/// and how many there are: those of the same bits are one.
+pub(crate) fn places(count: usize, place: impl Fn(usize) -> [u32; 3]) -> (Vec<u32>, usize) {
+    // A table of (first corner there, its place), found by the place's bits mixed.
+    let size = (count * 2).next_power_of_two();
+    let mut table = vec![(u32::MAX, 0u32); size];
+    let mut found = 0u32;
+    let ids = (0..count)
+        .map(|at| {
+            let here = place(at);
+            let mixed = here.iter().fold(0u64, |sum, word| {
+                (sum ^ u64::from(*word)).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29)
+            });
+            let mut slot = mixed as usize & (size - 1);
+            loop {
+                match table[slot] {
+                    (u32::MAX, _) => {
+                        table[slot] = (at as u32, found);
+                        found += 1;
+                        return found - 1;
+                    }
+                    (first, id) if place(first as usize) == here => return id,
+                    _ => slot = (slot + 1) & (size - 1),
+                }
+            }
+        })
+        .collect();
+    (ids, found as usize)
 }
 
 #[cfg(test)]

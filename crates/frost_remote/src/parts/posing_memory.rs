@@ -53,7 +53,7 @@ fn four_hundred_distinct_poses_share_the_mesh_and_rig() {
         }
         let checksum = game.world.checksum();
         let start = Instant::now();
-        game.painter.pose_joints(&game.world);
+        game.painter.pose_joints(&game.world, false);
         let elapsed = start.elapsed();
         let painter = &mut game.painter;
         assert_eq!(painter.slots.len(), count);

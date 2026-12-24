@@ -143,3 +143,53 @@ fn a_script_that_keeps_what_it_knows_in_a_local_is_found_and_told_where_to_keep_
         "{both:?}"
     );
 }
+
+#[test]
+fn what_a_wrong_guess_left_in_a_local_is_found_and_named() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("frost_test_guess");
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let game = folder.join("game.toml");
+    let alone = "scene = \"s.toml\"\nscripts = [\"go.luau\"]\nreplay = { steps = 600, checksum = \"0000000000000000\" }\n\n[input]\nplayers = 2\nactions = [\"go\", \"way\"]\n\n[input.keys]\nway = { negative = \"A\", positive = \"D\" }\n";
+    fs::write(folder.join("s.toml"), "[dot]\nTransform = { x = 1, y = 0 }\n").unwrap();
+    // How far the dot is at each tick, kept by the tick: played twice on the same input it is
+    // the same, and played first with an action another player did not hold it is not.
+    let cached = |action: &str, restore: &str| {
+        format!(
+            "local cache = {{}}\n{restore}function step(dt)\n  state.tick = (state.tick or 0) + 1\n  state.far = (state.far or 0) + math.abs(input.get(\"{action}\", 1))\n  cache[state.tick] = cache[state.tick] or state.far\n  set(find(\"dot\"), \"Transform\", \"x\", cache[state.tick])\nend\n"
+        )
+    };
+    let tested = |project: &str, script: &str, args: &[&str]| {
+        fs::write(&game, project).unwrap();
+        fs::write(folder.join("go.luau"), script).unwrap();
+        assert!(frost(&["test", "--write", game.to_str().unwrap()]).status.success());
+        let output = frost(&[&["test"], args, &[game.to_str().unwrap()]].concat());
+        (output.status.code(), text(&output.stdout))
+    };
+    let netted = format!("{alone}\n[net]\n");
+    for action in ["go", "way"] {
+        let (code, said) = tested(alone, &cached(action, ""), &["--restore"]);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(
+            said.contains("game.toml: FAILED: put back to step 0 and played again to step 256, first on other input, as over a network when a player's input is guessed wrong, and then on the recording, the game first goes another way at step ")
+                && said.contains(" There dot.Transform.x is ")
+                && said.contains(" and was 0.0. Something kept outside `state` and the world survived the wrong guess")
+                && said.contains("empty it in the script's `on_restore()`"),
+            "{said}"
+        );
+        // Plain `frost test` asks it of a game that can be played over a network alone.
+        let (code, said) = tested(alone, &cached(action, ""), &[]);
+        assert_eq!(code, Some(0), "{said}");
+        let (code, said) = tested(&netted, &cached(action, ""), &[]);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(
+            said.contains("put back to step 256 and played again to step 512, first on other input"),
+            "{said}"
+        );
+        let emptied = cached(action, "function on_restore()\n  cache = {}\nend\n");
+        for args in [&["--restore"][..], &[]] {
+            let (code, said) = tested(&netted, &emptied, args);
+            assert_eq!(code, Some(0), "{said}");
+        }
+    }
+}

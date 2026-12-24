@@ -455,23 +455,45 @@ fn first(game: &Path, files: Vec<(String, Vec<u8>)>, upto: u64) -> Result<Option
         ))));
     }
     let Some((step, (differs, more))) = found else { return Ok(None) };
-    let count = more;
-    let more = match more {
-        0 => String::new(),
-        1 => " (1 more value differs there)".to_owned(),
-        more => format!(" ({more} more values differ there)"),
-    };
     let written = match &differs {
         Differs::Field { id, component, field, .. } => {
             Session::load(game).ok().and_then(|session| writer_of(session, step, id, component, field))
         }
         _ => None,
     };
+    let (count, more) = (more, more_said(more));
     let wrote =
         written.as_ref().map(|writer| format!("; last written by {}", said_of(writer))).unwrap_or_default();
     let mut detail = differs.detail(step, count, written.as_ref());
     detail["until"] = serde_json::json!(until);
     Ok(Some(Found::Step(format!("at step {step} {}{more}{wrote}.", differs.said()), detail)))
+}
+
+fn more_said(more: usize) -> String {
+    match more {
+        0 => String::new(),
+        1 => " (1 more value differs there)".to_owned(),
+        more => format!(" ({more} more values differ there)"),
+    }
+}
+
+/// The game at `game` loaded as `frost test` loads it, on the recording it is tested on.
+pub(crate) fn loaded_again(game: &Path) -> Result<Session, String> {
+    let mut session = crate::recordings::loaded(game).map_err(|error| error.to_string())?;
+    on_recording(&mut session).map_err(|error| error.to_string())?;
+    Ok(session)
+}
+
+/// What first differs in `now`, a game put back and played on, from the same game played
+/// to the same step from its start, whose world has the checksum `sum`: a sentence, or
+/// `None` when that game does not come to `sum`.
+pub(crate) fn from_the_start(now: &mut Session, sum: u64) -> Option<String> {
+    let mut old = loaded_again(now.path()).ok()?;
+    while old.steps() < now.steps() {
+        old.step_recorded().ok()?;
+    }
+    let (differs, more) = (old.checksum() == sum).then(|| differences(&mut old, now))?.ok()?;
+    Some(format!("There {}{}.", differs.said(), more_said(more)))
 }
 
 thread_local! {

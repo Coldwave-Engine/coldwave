@@ -107,7 +107,7 @@ fn keep(world: &mut World, scripts: &[(&str, &str)], numbers: &Value, statics: &
                 let (name, kind) = field.split_once(':').unwrap();
                 let number = f64::from_le_bytes(*raw);
                 (
-                    DataKey::Text(name.to_owned()),
+                    DataKey::Text(name.into()),
                     if kind == "bool" { Data::Bool(number != 0.0) } else { Data::Number(number) },
                 )
             })
@@ -118,11 +118,11 @@ fn keep(world: &mut World, scripts: &[(&str, &str)], numbers: &Value, statics: &
         });
         // What the script's static fields hold, by value, under the key the hosts keep it.
         if let Some(text) = statics.as_str() {
-            table.push((DataKey::Text("static fields".to_owned()), Data::Text(text.to_owned())));
+            table.push((DataKey::Text("static fields".into()), Data::Text(text.to_owned())));
             table.sort_by(|a, b| a.0.order(&b.0));
         }
         if !table.is_empty() {
-            world.set_state(name, Data::Table(table));
+            world.set_state(name, Data::Table(table.into()));
         }
     }
 }

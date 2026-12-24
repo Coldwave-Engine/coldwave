@@ -1,3 +1,92 @@
+# Seeing every agent's work at once: the Stage
+
+Agents who work in copies each have a game of their own. The Stage is one more world,
+which shows the changes of all of them at once, before any lands. Nobody holds it, and
+nobody waits for it: save a file in a copy, and the next command that names the Stage
+finds it there.
+
+Make a game with these two files and run `frost serve game.toml`:
+
+```toml
+# game.toml
+scene = "s.toml"
+```
+
+```toml
+# s.toml
+[ball]
+Transform = { x = 0, y = 0 }
+Rect = { w = 64, h = 64 }
+```
+
+Send each request as one line on standard input, and read its reply before the next:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"copy.make","params":{"name":"x"}}
+{"jsonrpc":"2.0","id":2,"method":"copy.make","params":{"name":"y"}}
+```
+
+In the `s.toml` of the first folder change `w` to 80; in the second's change `h` to 20, and
+`w` to 90. Then ask the Stage for the ball, as you would ask any copy:
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"world.get","params":{"copy":"stage","entity":"ball","component":"Rect"}}
+{"jsonrpc":"2.0","id":4,"method":"copy.stage","params":{}}
+```
+
+The ball has `h` 20 and, both being found by one look, the `w` of the copy whose name comes
+later: 90. Saved one after another with an ask between, the later save's shows. `copy.stage`
+gives the three edits in the order they came, each with its copy, the place (`{file, thing,
+part, field}`, or `{file, function}` in a script), what was done and the new text. `under`
+says that both copies changed `ball.Rect.w` and whose shows.
+
+- Two copies that change different fields, different functions of a script, or different
+  lines of one function are both on the Stage.
+- A change the game does not load with, or fails one of its next steps with, is in `waits`
+  with the reason. Everybody else's changes show. It joins once it is mended.
+- The Stage plays on: a save does not put it back to its first step, and a thing added or
+  taken away comes and goes in the running game. `on_scene` does not run again for it. A
+  change that cannot be made so starts the game again and plays it to the step it stood at.
+- `frame.capture`, `game.step`, `world.query` and every other command that reads or plays
+  the game work on it. One that writes files is refused (`E0615`): send it to a copy.
+- Poll with `copy.stage {"after": N}`, `N` being the last answer's `n`. An `n` below it
+  means the Stage was made again: read from the start.
+
+It lands nothing. When a copy lands or is dropped, its edits leave the Stage; what it
+landed is in the game's files, which the Stage shows too.
+
+To watch it, run `python3 demos/stage/five.py` in a checkout with a built `frost`: five
+scripted hands build one camp at once, and the page it prints shows the Stage with the name
+of the last hand on each thing. With `--open` it scripts nothing and prints five folders to
+work in; `--open GAME --hands a,b` does so for a game of yours, on a copy of it.
+
+## A copy that follows it
+
+Make a copy with `follow`, and what the others change comes into its folder too:
+
+```json
+{"jsonrpc":"2.0","id":5,"method":"copy.make","params":{"name":"z","follow":true}}
+{"jsonrpc":"2.0","id":6,"method":"world.get","params":{"copy":"z","entity":"ball","component":"Rect"}}
+```
+
+The `s.toml` in the folder of `z` has `h = 20` and `w = 90`, and so has its game. Others' saves
+come in before each command sent to `z`, and its game goes on from its step.
+
+- Its folder shows what the Stage shows, in the things `z` made too. When `z` and another change
+  one field, the later one shows in both folders. The one whose change went under is told by
+  `copy.events` (`over`: `place`, `by`, `yours`, `theirs`) and still lands its own.
+- Read a file again before you change it: others may have changed it since your last command.
+  When you save one whole from a text you read earlier, however long ago, their changes stay and
+  come back into the file, and `copy.events` tells you of each place (`kept`). To take one back
+  on purpose, read that event, then save the old text again.
+- A file that breaks off in the middle is told to no one until it is saved whole: `copy.stage`
+  has it under `waits`.
+- A change that waits on the Stage does not come: a script that does not load stops only the
+  copy it was saved in.
+- `copy.list`, `change.test` and `copy.land` hold the changes of `z` alone. When `z` changed
+  a line that another copy made and has not landed, its landing is refused (`E0477`): land
+  the other one first.
+
 # Undoing one agent's landing
 
 `project.undo {"landing": 1}` reverses landing 1 while retaining later independent

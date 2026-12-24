@@ -69,18 +69,23 @@
     audio.muted = on;
     if (audio.out) audio.out.gain.setTargetAtTime(on ? 0 : audio.master, now(), EASE);
   };
+  // The browser's audio, opened as the page loads: opening it holds the page for some 70 ms
+  // (Chrome on macOS), which the first press would have been. It makes no sound, and nothing
+  // is done with it, until that press.
+  var Context = window.AudioContext || window.webkitAudioContext;
+  var soundOut = Context && !options.has("mute") ? new Context() : null;
   function unlock() {
     if (options.has("mute")) { audio.state = "muted"; return; }
     if (audio.context) {
       if (audio.context.state === "suspended") audio.context.resume();
       return;
     }
-    var Context = window.AudioContext || window.webkitAudioContext;
-    if (!Context) { audio.state = "none"; return; }
-    wire(new Context());
+    if (!soundOut) { audio.state = "none"; return; }
+    wire(soundOut);
+    soundOut.resume();
     audio.state = "decoding";
     // A file fetched while the game plays is decoded once the engine took it in ("here").
-    var here = sounds.filter(function (name) { return later.indexOf(name) < 0 || audio.here[name]; });
+    var here = sounds.filter(function (name) { return !waited[name] || audio.here[name]; });
     audio.ready = Promise.all(here.map(decode)).then(function () {
       audio.state = "ready";
       if (!audio.paused) begin();

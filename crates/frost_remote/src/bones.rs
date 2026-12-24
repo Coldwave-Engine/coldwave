@@ -3,14 +3,18 @@
 use frost_assets::rig::{Local, Rig};
 use frost_core::{Entity, Value, World};
 #[cfg(feature = "render")]
-use frost_core::{Mat4, Place};
+use frost_core::{Fitted, Mat4, Place};
 
 #[cfg(feature = "render")]
 #[cfg_attr(not(feature = "3d"), allow(dead_code))]
 #[derive(Debug)]
 /// A model's rig as the world reads its joints: the copy its `Rigged` holds, shared, and
-/// the project's blends, which a pose may name.
-pub(crate) struct Skeleton(pub(crate) std::sync::Arc<Rig>, pub(crate) std::sync::Arc<[frost_core::Blend]>);
+/// the project's blends, which a pose may name. With the poses last read ([`kept`]).
+pub(crate) struct Skeleton(
+    pub(crate) std::sync::Arc<Rig>,
+    pub(crate) std::sync::Arc<[frost_core::Blend]>,
+    pub(crate) kept::Poses,
+);
 
 fn text(world: &World, entity: Entity, part: &str, field: &str) -> String {
     world
@@ -53,7 +57,11 @@ pub(crate) fn over(world: &World, entity: Entity) -> Option<Entity> {
 /// Whether exact posing is needed: overrides and attachments must never use crowd LOD.
 pub(crate) fn exact(world: &World, entity: Entity) -> bool {
     let Some(name) = world.name_of(entity) else { return false };
-    world.component("Bone").is_some_and(|c| naming(world, c, "of", name).next().is_some())
+    let bent = |part: Option<frost_core::ComponentId>| {
+        part.is_some_and(|c| naming(world, c, "of", name).next().is_some())
+    };
+    bent(world.component("Bone"))
+        || bent(frost_core::hand(world))
         || world.component("Parent").is_some_and(|c| {
             world.entities(c).any(|e| world.parent(e) == Some(entity) && !world.parent_joint(e).is_empty())
         })
@@ -61,9 +69,9 @@ pub(crate) fn exact(world: &World, entity: Entity) -> bool {
 
 /// Samples the same nodes every consumer uses: the thing's pose (a clip or a blend of
 /// `blends`, faded from the one before), each `Layer` over it in the order of their
-/// slots, then its `Bone` overrides, then its legs bent to where its `Foot`s were put
-/// (`bones_fit.rs`). A value of a `Pose` in `written` is read in place of its column (a
-/// step's queued write, [`frost_core::Written`]).
+/// slots, then its `Bone` overrides, then its legs bent to where its `Foot`s were put and
+/// its arms to what its `Hand`s hold (`bones_fit.rs`). A value of a `Pose` in `written` is read
+/// in place of its column (a step's queued write, [`frost_core::Written`]).
 #[cfg(feature = "render")]
 pub(crate) fn nodes(
     rig: &Rig,
@@ -72,23 +80,31 @@ pub(crate) fn nodes(
     entity: Entity,
     written: &[frost_core::Written],
 ) -> Result<Vec<[f32; 16]>, String> {
-    posed(rig, blends, world, entity, written, true)
+    let of = kept::Of::the(world, entity);
+    let mut locals = std::sync::Arc::new(laid(rig, blends, world, entity, &of, written)?);
+    fit::fit(rig, world, (entity, &of), written, (Fitted::Hands, None), &mut locals);
+    Ok(rig.place(&locals))
 }
 
 #[cfg(feature = "render")]
 #[path = "bones_fit.rs"]
 mod fit;
-
-/// [`nodes`], with its feet fitted or not.
 #[cfg(feature = "render")]
-fn posed(
+#[cfg_attr(not(feature = "3d"), allow(dead_code))]
+#[path = "bones_kept.rs"]
+pub(crate) mod kept;
+
+/// Each node's own place in the pose of [`nodes`] before the limbs are bent: what is `of`
+/// the thing is what lies over it and turns its joints.
+#[cfg(feature = "render")]
+fn laid(
     rig: &Rig,
     blends: &[frost_core::Blend],
     world: &World,
     entity: Entity,
+    of: &kept::Of,
     written: &[frost_core::Written],
-    fitted: bool,
-) -> Result<Vec<[f32; 16]>, String> {
+) -> Result<Vec<Local>, String> {
     use frost_assets::rig::{add, change, fade, lay};
     let pose = |entity: Entity, field: &str| {
         if written.is_empty() {
@@ -140,14 +156,8 @@ fn posed(
             blend.max(0.0),
         );
     }
-    let owner = world.name_of(entity);
-    if let (Some(part), Some(pose), Some(owner)) =
-        (world.component(frost_core::LAYER), world.component("Pose"), owner)
-    {
-        let mut layers: Vec<Entity> =
-            naming(world, part, "of", owner).filter(|&e| world.has(e, pose)).collect();
-        layers.sort_unstable_by_key(|e| e.index());
-        for e in layers {
+    if let Some(part) = world.component(frost_core::LAYER) {
+        for &e in &of.layers {
             let joint = text(world, e, frost_core::LAYER, "from");
             let mask = match joint.is_empty() {
                 true => vec![true; rig.nodes.len()],
@@ -186,40 +196,62 @@ fn posed(
             }
         }
     }
-    if let (Some(part), Some(owner)) = (world.component("Bone"), owner) {
-        let mut overrides = Vec::new();
-        for e in naming(world, part, "of", owner) {
-            let name = text(world, e, "Bone", "joint");
-            let at = node(rig, &name)?;
-            if overrides.contains(&at) {
-                return Err(format!("E0574: two Bone overrides name {owner}'s joint `{name}`; keep one"));
-            }
-            let r = ["qx", "qy", "qz", "qw"].map(|f| number(world, e, "Bone", f, 0.0));
-            let t = matches!(world.get(e, part, "translation"), Ok(Value::Bool(true)))
-                .then(|| ["x", "y", "z"].map(|f| number(world, e, "Bone", f, 0.0)));
-            if !r.iter().chain(t.as_ref().into_iter().flatten()).all(|n| n.is_finite())
-                || r.iter().all(|n| *n == 0.0)
-            {
-                return Err(format!("E0574: joint `{name}` needs finite numbers and a nonzero quaternion; write qw = 1 for no turn"));
-            }
-            let Local::Parts { t: at_t, r: at_r, .. } = &mut locals[at] else {
-                return Err(format!("E0574: joint `{name}` uses a matrix; export its local translation, rotation and scale to pose it"));
-            };
+    for Turned { at, r, t } in turned(rig, world, entity, &of.bones)? {
+        if let Local::Parts { t: at_t, r: at_r, .. } = &mut locals[at] {
             *at_r = frost_core::quat::unit(r.map(f64::from)).map(|n| n as f32);
             if let Some(translation) = t {
                 *at_t = translation;
             }
-            overrides.push(at);
         }
     }
-    if fitted {
-        fit::fit(rig, world, entity, written, &mut locals);
+    Ok(locals)
+}
+
+/// A node a `Bone` turns, as it is written there, and moves.
+#[cfg(feature = "render")]
+struct Turned {
+    at: usize,
+    r: [f32; 4],
+    t: Option<[f32; 3]>,
+}
+
+/// What the `bones` of `entity` say of the nodes of its `rig`, each once.
+#[cfg(feature = "render")]
+fn turned(rig: &Rig, world: &World, entity: Entity, bones: &[Entity]) -> Result<Vec<Turned>, String> {
+    let mut all: Vec<Turned> = Vec::new();
+    let Some(part) = world.component("Bone").filter(|_| !bones.is_empty()) else { return Ok(all) };
+    const DECLARED: &str = "Bone declared these fields";
+    let numbers = |field| world.column_f32(part, field).expect(DECLARED);
+    let (joints, moved) = (
+        world.column_str(part, "joint").expect(DECLARED),
+        world.column_bool(part, "translation").expect(DECLARED),
+    );
+    let (turns, places) = (["qx", "qy", "qz", "qw"].map(numbers), ["x", "y", "z"].map(numbers));
+    for row in bones.iter().filter_map(|&e| world.row(e, part)) {
+        let name = joints[row].as_str();
+        let at = node(rig, name)?;
+        if all.iter().any(|turned| turned.at == at) {
+            let owner = world.name_of(entity).unwrap_or_default();
+            return Err(format!("E0574: two Bone overrides name {owner}'s joint `{name}`; keep one"));
+        }
+        let r = turns.map(|column| column.at(row));
+        let t = moved.at(row).then(|| places.map(|column| column.at(row)));
+        if !r.iter().chain(t.as_ref().into_iter().flatten()).all(|n| n.is_finite())
+            || r.iter().all(|n| *n == 0.0)
+        {
+            return Err(format!("E0574: joint `{name}` needs finite numbers and a nonzero quaternion; write qw = 1 for no turn"));
+        }
+        // No clip and no layer makes a matrix anything else.
+        if matches!(rig.nodes[at].rest, Local::Matrix(_)) {
+            return Err(format!("E0574: joint `{name}` uses a matrix; export its local translation, rotation and scale to pose it"));
+        }
+        all.push(Turned { at, r, t });
     }
-    Ok(rig.place(&locals))
+    Ok(all)
 }
 
 #[cfg(feature = "render")]
-fn node(rig: &Rig, name: &str) -> Result<usize, String> {
+pub(crate) fn node(rig: &Rig, name: &str) -> Result<usize, String> {
     // Named nodes include sockets (such as the arm fixture's hand), not only weighted joints.
     let mut matches = rig.nodes.iter().enumerate().filter(|(_, n)| n.name == name);
     match (matches.next(), matches.next()) {
@@ -240,15 +272,45 @@ impl frost_core::Skeleton for Skeleton {
         name: &str,
         written: &[frost_core::Written],
     ) -> Result<Place, String> {
-        let at = node(&self.0, name)?;
-        let posed = nodes(&self.0, &self.1, world, entity, written)?;
-        Ok(Mat4(posed[at]).place())
+        self.joint_fitted(world, entity, name, written, Fitted::Hands)
     }
 
-    fn joint_unfitted(&self, world: &World, entity: Entity, name: &str) -> Result<Place, String> {
+    fn joint_fitted(
+        &self,
+        world: &World,
+        entity: Entity,
+        name: &str,
+        written: &[frost_core::Written],
+        fitted: Fitted,
+    ) -> Result<Place, String> {
         let at = node(&self.0, name)?;
-        let posed = posed(&self.0, &self.1, world, entity, &[], false)?;
-        Ok(Mat4(posed[at]).place())
+        let (of, mut posed) = self.2.laid((&self.0, &self.1), world, entity, written)?;
+        fit::fit(&self.0, world, (entity, &of), written, (fitted, Some(at)), &mut posed);
+        Ok(Mat4(self.0.place_one(&posed, at)).place())
+    }
+
+    fn limb(&self, end: &str, mark: &str) -> Result<(), String> {
+        let rig = &self.0;
+        let above = |node: usize| rig.nodes[node].parent;
+        let joint = node(rig, end)?;
+        if above(joint).and_then(above).is_none() {
+            return Err(format!("E0574: joint `{end}` has no two joints above it to bend; name the end of a limb, such as a hand under a forearm under an arm"));
+        }
+        let mut at = if mark.is_empty() { joint } else { node(rig, mark)? };
+        while at != joint {
+            at = above(at).ok_or_else(|| {
+                format!("E0574: Hand.mark `{mark}` is not under the joint `{end}`; name a node the hand carries, or leave it out for the joint itself")
+            })?;
+        }
+        Ok(())
+    }
+
+    fn named(&self, name: &str) -> Result<(), String> {
+        node(&self.0, name).map(|_| ())
+    }
+
+    fn turned(&self, world: &World, entity: Entity) -> Result<(), String> {
+        turned(&self.0, world, entity, &kept::Of::the(world, entity).bones).map(|_| ())
     }
 
     fn travelled(&self, clip: &str, time: f32) -> Option<[f32; 3]> {
@@ -269,12 +331,14 @@ pub(crate) fn check(world: &World) -> Result<(), String> {
     check_layers(world)?;
     check_overrides(world)?;
     check_feet(world)?;
+    check_swings(world)?;
+    check_hands(world)?;
     jointed(world).try_for_each(|entity| check_jointed(world, entity))
 }
 
 /// Each `Layer` is over a thing, from a joint its model has.
 fn check_layers(world: &World) -> Result<(), String> {
-    if let Some(c) = world.component(frost_core::LAYER) {
+    if let Some(c) = frost_core::spatial(world, frost_core::LAYER) {
         for e in world.entities(c) {
             let owner = text(world, e, frost_core::LAYER, "of");
             let entity = world
@@ -282,7 +346,7 @@ fn check_layers(world: &World) -> Result<(), String> {
                 .ok_or_else(|| format!("E0574: Layer.of `{owner}` names no thing; name a skinned thing"))?;
             let joint = text(world, e, frost_core::LAYER, "from");
             if !joint.is_empty() {
-                world.joint_local(entity, &joint)?;
+                world.skeleton_of(entity)?.named(&joint)?;
             }
         }
     }
@@ -297,7 +361,66 @@ fn check_feet(world: &World) -> Result<(), String> {
             let entity = world
                 .named(&owner)
                 .ok_or_else(|| format!("E0574: Foot.of `{owner}` names no thing; name a skinned thing"))?;
-            world.joint_local(entity, &text(world, e, frost_core::FOOT, "joint"))?;
+            world.skeleton_of(entity)?.named(&text(world, e, frost_core::FOOT, "joint"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Each `Hand` is of a thing, at the end of a limb its model has, and holds on to something
+/// that is there; one let go may name what is gone.
+fn check_hands(world: &World) -> Result<(), String> {
+    let Some(c) = frost_core::hand(world) else { return Ok(()) };
+    for e in world.entities(c) {
+        let [of, joint, mark, to, on] =
+            ["of", "joint", "mark", "to", "on"].map(|field| text(world, e, frost_core::HAND, field));
+        let entity = world
+            .named(&of)
+            .ok_or_else(|| format!("E0574: Hand.of `{of}` names no thing; name a skinned thing"))?;
+        world.skeleton_of(entity)?.limb(&joint, &mark)?;
+        let let_go = world.get(e, c, "weight") == Ok(Value::F32(0.0));
+        if (to.is_empty() && on.is_empty()) || let_go {
+            continue;
+        }
+        let thing = world.named(&to).filter(|thing| world.own_place(*thing).is_some()).ok_or_else(|| {
+            format!("E0574: Hand.to `{to}` names no thing with a Transform; name what it holds, leave `to` and `on` out for a point of the world, or write `weight = 0` once it is gone")
+        })?;
+        if !on.is_empty() {
+            world.skeleton_of(thing)?.named(&on)?;
+        }
+    }
+    Ok(())
+}
+
+/// Each `Swing` is of a thing, begins its chains at joints its model has, no joint begun by
+/// two, and holds joints it has by a radius each.
+fn check_swings(world: &World) -> Result<(), String> {
+    let Some(c) = frost_core::spatial(world, frost_core::SWING) else { return Ok(()) };
+    let mut begun: Vec<(Entity, String)> = Vec::new();
+    for e in world.entities(c) {
+        let [of, joints, hold] =
+            ["of", "joints", "hold"].map(|field| text(world, e, frost_core::SWING, field));
+        let entity = match of.is_empty() {
+            true => e,
+            false => world.named(&of).ok_or_else(|| {
+                format!("E0574: Swing.of `{of}` names no thing; name a skinned thing, or leave it out for the thing itself")
+            })?,
+        };
+        if frost_core::swing_joints(&joints).next().is_none() {
+            return Err("E0574: a Swing names no joint; write the joints its chains begin at, as `joints = \"ear.l, ear.r\"`".to_owned());
+        }
+        for joint in frost_core::swing_joints(&joints) {
+            world.skeleton_of(entity)?.named(joint)?;
+            if begun.iter().any(|(known, name)| *known == entity && name == joint) {
+                return Err(format!("E0574: joint `{joint}` begins two chains; name it in one Swing, once"));
+            }
+            begun.push((entity, joint.to_owned()));
+        }
+        for held in frost_core::swing_holds(&hold) {
+            let (joint, _) = held.map_err(|entry| {
+                format!("E0574: Swing.hold `{entry}` is not a joint and its radius in metres; write it as `head 0.2`")
+            })?;
+            world.skeleton_of(entity)?.named(joint)?;
         }
     }
     Ok(())
@@ -305,12 +428,19 @@ fn check_feet(world: &World) -> Result<(), String> {
 
 fn check_overrides(world: &World) -> Result<(), String> {
     if let Some(c) = world.component("Bone") {
+        // Whose `Bone`s were looked at, all of them at the first.
+        let mut turned: Vec<Entity> = Vec::new();
         for e in world.entities(c) {
             let owner = text(world, e, "Bone", "of");
             let entity = world
                 .named(&owner)
                 .ok_or_else(|| format!("E0574: Bone.of `{owner}` names no thing; name a skinned thing"))?;
-            world.joint_local(entity, &text(world, e, "Bone", "joint"))?;
+            let model = world.skeleton_of(entity)?;
+            model.named(&text(world, e, "Bone", "joint"))?;
+            if !turned.contains(&entity) {
+                model.turned(world, entity)?;
+                turned.push(entity);
+            }
         }
     }
     Ok(())
@@ -327,31 +457,46 @@ fn jointed(world: &World) -> impl Iterator<Item = Entity> + '_ {
 
 fn check_jointed(world: &World, entity: Entity) -> Result<(), String> {
     let parent = world.parent(entity).ok_or("E0574: Parent.joint needs Parent.of to name a skinned thing")?;
-    world.joint_local(parent, world.parent_joint(entity)).map(|_| ())
+    world.skeleton_of(parent)?.named(world.parent_joint(entity))
 }
 
 /// [`check`] of a game each step, which does not read every `Parent` to find the few that
 /// name a joint: which do is kept while no `Parent` is written, gained or lost and the
-/// world is the same one. Each of them is checked every time, since whether its joint can
-/// be posed is also up to its model, its pose and the names of things.
+/// world is the same one. Each of them is checked every time, since whether its joint is
+/// there is also up to its model and the names of things. No check poses a model: a fight
+/// of two dozen things that swing posed each a dozen times a step to learn nothing.
 #[derive(Debug, Default)]
 pub(crate) struct Watch {
     /// The world's lineage and its `Parent`s' version when `jointed` was read.
     at: std::cell::Cell<Option<(u64, u64)>>,
     jointed: std::cell::RefCell<Vec<Entity>>,
-    /// The world's lineage, its `Layer`s' and its `Mesh`es' versions when the layers were
-    /// last found good: a layer's joint is looked for again only once one changed.
-    layers: std::cell::Cell<Option<(u64, u64, u64)>>,
+    /// The versions its `Layer`s were last found good at ([`Good`]).
+    layers: std::cell::Cell<Option<Good>>,
+    /// The same of its `Swing`s and its `Hand`s.
+    swings: std::cell::Cell<Option<Good>>,
+    hands: std::cell::Cell<Option<Good>>,
 }
+
+/// The versions of all a joint named by a part is up to: the world's lineage, the part's
+/// values, which model each `Mesh` is and the names of things. Its joints are looked for
+/// again only once one of them changed, not when a thing's colour did.
+type Good = [u64; 4];
 
 impl Watch {
     fn check(&self, world: &World) -> Result<(), String> {
-        if let Some(layer) = world.component(frost_core::LAYER) {
-            let meshes = world.component("Mesh").map_or(0, |mesh| world.component_version(mesh));
-            let now = Some((world.lineage(), world.component_version(layer), meshes));
-            if self.layers.get() != now {
-                check_layers(world)?;
-                self.layers.set(now);
+        let looked: [(_, _, fn(&World) -> _); 3] = [
+            (frost_core::LAYER, &self.layers, check_layers),
+            (frost_core::SWING, &self.swings, check_swings),
+            (frost_core::HAND, &self.hands, check_hands),
+        ];
+        for (part, last, check) in looked {
+            let Some(part) = world.component(part) else { continue };
+            let models = world.component("Mesh").and_then(|mesh| world.version(mesh, "file"));
+            let written = world.component_version(part);
+            let now = Some([world.lineage(), written, models.unwrap_or(0), world.names_version()]);
+            if last.get() != now {
+                check(world)?;
+                last.set(now);
             }
         }
         check_overrides(world)?;
@@ -380,13 +525,15 @@ impl Watch {
 /// They never enter the simulation or decide the sampled numbers.
 #[cfg(feature = "render")]
 pub(crate) fn stamp(world: &World) -> u64 {
-    // A thing with feet is fitted to the ground where it stands: moved, it is fitted again.
-    let feet = frost_core::foot(world).is_some_and(|foot| world.len(foot) > 0);
+    // A thing with feet is fitted to the ground where it stands, one with hands to what they
+    // hold: either moved, it is fitted again.
+    let limbs = [frost_core::foot(world), frost_core::hand(world)];
+    let fitted = limbs.iter().flatten().any(|part| world.len(*part) > 0);
     ["Bone", "Pose", "Parent", frost_core::LAYER]
         .into_iter()
         .filter_map(|n| world.component(n))
-        .chain(frost_core::foot(world))
-        .chain(world.component("Transform").filter(|_| feet))
+        .chain(limbs.into_iter().flatten())
+        .chain(world.component("Transform").filter(|_| fitted))
         .flat_map(|c| world.schema(c).fields().iter().filter_map(move |f| world.version(c, &f.name)))
         .max()
         .unwrap_or(0)

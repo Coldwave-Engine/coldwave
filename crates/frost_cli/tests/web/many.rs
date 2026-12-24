@@ -1,8 +1,7 @@
-//! Many lights on the page: two hundred lamps along a street, far more than
-//! the sixteen strongest a frame's own block lights, so each frame is drawn by the
-//! many-lights twin, each pixel adding the lamps of its cell (`frost_gfx`'s `grid.rs`). The
-//! same lamps reach a pixel on every backend, added in the same order, so the picture is the
-//! native one within the lit bound in both web builds.
+//! Many lights on the page: two hundred lamps along a street, far more than the sixteen
+//! strongest a frame's own block lights, so a pixel adds the lamps of its cell too
+//! (`frost_gfx`'s `grid.rs`). The same lamps reach a pixel on every backend, added in the same
+//! order, so the picture is the native one within the lit bound in both web builds.
 
 use super::*;
 
@@ -14,7 +13,7 @@ use super::*;
 /// (its resolve, `bound.rs`), and its two hundred thin lantern posts put triangle edges on
 /// pixel centres, drawn to one side natively and the other in a browser. A test of the lamps
 /// is of their light on what they reach: the ground.
-fn street(to: &Path) -> PathBuf {
+pub(super) fn street(to: &Path) -> PathBuf {
     fs::create_dir_all(to).unwrap();
     let project = "space = \"3d\"\nscene = \"scene.toml\"\nscripts = [\"walk.luau\"]\nmodels = [\"plane\"]\nseed = 1\n\n[window]\nsize = [960, 540]\nbackground = 0x101820\n";
     let mut scene = String::from(

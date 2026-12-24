@@ -113,6 +113,12 @@ impl<'a> Writer<'a> {
                     }
                     _ => None,
                 };
+                // One row at a time it is a row, too, up to what is not above that count.
+                let kept = part.clone().or_else(|| {
+                    let up = matches!(from, Expr::Const(Scalar::I32, bits) if (*bits as u32 as i32) >= 0);
+                    let still = up && !body.iter().any(|stmt| rebinds(stmt, counter));
+                    still.then(|| self.rows_over(to)).flatten()
+                });
                 // The part its rows are of: that one, or the one its body reads at the counter.
                 let rowed = match &part {
                     Some(part) => Some(part.clone()),
@@ -159,7 +165,7 @@ impl<'a> Writer<'a> {
                 self.jump(0x0D, out);
                 let on = self.open(0x02, EMPTY);
                 self.loops.push(Loop { out, on });
-                if let Some(part) = &part {
+                if let Some(part) = &kept {
                     self.inside.push((counter.clone(), part.clone(), 1));
                 }
                 // And of an array, a list or a span, where the loop's bound is its length.
@@ -167,7 +173,7 @@ impl<'a> Writer<'a> {
                 self.block(body)?;
                 // The body may not have run, and the counter is inside nothing after it.
                 self.sure.only(&before);
-                if part.is_some() {
+                if kept.is_some() {
                     self.inside.pop();
                 }
                 self.loops.pop();
@@ -218,8 +224,7 @@ impl<'a> Writer<'a> {
                 let down = match &strided {
                     Some((counter, part, k, s)) => {
                         let (i, rows) = (self.value(counter)?.0, self.part(part)?.rows);
-                        let (twin, left) = self.strides_opened(i, rows, *k, *s);
-                        Some((i, twin, left, *s))
+                        Some((i, self.strides_opened(i, rows, *k, *s)))
                     }
                     None => None,
                 };
@@ -230,8 +235,8 @@ impl<'a> Writer<'a> {
                     self.inside.push((counter.clone(), part.clone(), *rows));
                 }
                 let walked = self.walked;
-                if let Some((i, twin, ..)) = down {
-                    self.walked = Some((i, twin));
+                if let Some((i, strides)) = &down {
+                    self.walked = Some((*i, strides.twin));
                 }
                 self.block(body)?;
                 self.walked = walked;
@@ -252,10 +257,8 @@ impl<'a> Writer<'a> {
                 // A `continue` comes here past the rest of the body.
                 self.sure.only(&known);
                 self.block(after)?;
-                if let Some((_, twin, left, s)) = down {
-                    self.stepped(twin, left, s);
-                    self.code.extend_from_slice(&[0x0D, 0x00]);
-                    self.close();
+                if let Some((_, strides)) = down {
+                    self.strides_closed(strides);
                 }
                 self.jump(0x0C, top);
                 self.close();

@@ -55,7 +55,8 @@
   function redraw() {
     // A game that wants the pointer and has not got it, with no pause of its own: one press
     // takes it (the press that started the game was too long ago, or the page opened alone).
-    var ask = capturing && !locked() && canLock() && !paused && !ownsPause() && frost.started;
+    // And a game played with others whose page has no keyboard, left or opened behind.
+    var ask = ((capturing && !locked() && canLock()) || (net && !touch && !here())) && !paused && !ownsPause() && frost.started;
     over.className = (locked() ? "locked " : "") + (touch ? "touch " : "") + (driven ? "driven " : "") + (ask ? "ask " : "") + (awake ? "" : "idle");
     if (ctl) ctl.querySelector('[data-do="pause"]').setAttribute("aria-pressed", String(!!paused));
     over.querySelectorAll('[data-do="sound"]').forEach(function (button) {
@@ -138,9 +139,9 @@
     // it was (Esc, or the window left) is looked at a moment later.
     if (!page && capturing && !ownsPause() && !paused) pause("escape");
     setTimeout(function () {
-      var away = !document.hasFocus() || document.hidden;
+      var away = !here();
       if (!page && !away) escaped = performance.now();
-      if (paused === "escape" && away) pause("away");
+      if (paused === "escape" && away) net ? play() : pause("away");
     }, 40);
     letGo();
     captured(0);
@@ -207,17 +208,20 @@
 
   // Away: the window or the tab left. Every key is let go (no key-up comes back from
   // there), the game is told (`events("away")`, as always), and after the person has
-  // played, the page pauses and says so. It never resumes by itself.
+  // played, the page pauses and says so. It never resumes by itself. A game played over a
+  // network goes on without the person, so nothing pauses: "Click to play" stands over it
+  // until the page has the focus again, and the next key is the game's.
+  function here() { return document.hasFocus() && !document.hidden; }
   function letGo() {
     finger = null;
     if (frost.started) Module["ccall"]("player_key", "number", ["string", "number"], ["", 0]);
   }
   function activity() {
-    var here = document.hasFocus() && !document.hidden;
-    if (frost.started) Module["ccall"]("player_active", null, ["number"], [here ? 1 : 0]);
-    if (here) return;
+    if (frost.started) Module["ccall"]("player_active", null, ["number"], [here() ? 1 : 0]);
+    redraw();
+    if (here()) return;
     letGo();
-    if (played && !paused && !developing) pause("away");
+    if (played && !paused && !developing && !net) pause("away");
   }
   window.addEventListener("focus", activity);
   window.addEventListener("blur", activity);

@@ -477,17 +477,18 @@ impl super::Lit {
     /// things' places by their row of `Transform`, `turned` a composed turn and scale.
     pub(super) fn place(
         &mut self,
-        world: &World,
+        eyes: &frost_core::Eyes,
         (xs, ys): (crate::placed::Coords<'_>, crate::placed::Coords<'_>),
         turned: &dyn Fn(Entity) -> Option<(f32, f32, f32)>,
     ) {
+        let world = eyes.world();
         let (transform, rotation) = (self.transform, self.rotation);
         let scale = world.component("Scale");
         let column =
             |c: Option<ComponentId>, field| c.and_then(|c| world.column_f32(c, field)).unwrap_or_default();
         let (angles, wide, tall) = (column(rotation, "angle"), column(scale, "x"), column(scale, "y"));
         let pose = |entity: Entity| {
-            let row = world.row(entity, transform?)?;
+            let row = world.row(entity, transform?).filter(|_| eyes.see(entity))?;
             let own = |c: Option<ComponentId>, column: Rows<'_, f32>, or: f32| {
                 c.and_then(|c| world.row(entity, c)).and_then(|at| column.get(at)).unwrap_or(or)
             };

@@ -1,0 +1,6 @@
+# The field's ground and its crates.
+triangles = 12
+
+[part.box]
+box = [1, 1, 1]
+color = 0xffffff

@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(play.len(), 1);
         assert_eq!(
             play[0].text,
-            "void Sound.Play(string name, double volume = 1, double pitch = 1, double vary = 0, Thing at = default, double? x = null, double? near = null, double? far = null)"
+            "void Sound.Play(string name, double volume = 1, double pitch = 1, double vary = 0, Thing at = default, double? x = null, double? near = null, double? far = null, int player = -1)"
         );
         assert!(play[0].doc.starts_with("Plays a sound the project lists under `sounds`, once."));
         assert!(play[0].defaults.contains(&("volume".to_owned(), "1".to_owned())));
@@ -283,7 +283,9 @@ mod tests {
         // The table is printed whole by one name, and no longer on the C# page.
         let table = crate::reference::read("csharp.calls").unwrap();
         assert_eq!(table.lines().filter(|line| line.starts_with("| `")).count(), rows);
-        assert!(table.contains("| `sound.play` | `Sound.Play` (its `near` and `far` too, by name) |\n"));
+        assert!(
+            table.contains("| `sound.play` | `Sound.Play` (its `near`, `far` and `player` too, by name) |\n")
+        );
         let page = crate::reference::read("csharp").unwrap();
         assert!(!page.contains("| `sound.play` |") && page.contains("`frost reference csharp.calls`"));
     }

@@ -1,0 +1,38 @@
+# Frozen Horizon: the film at the top of the site's front page. A ring of dark stone stands
+# on the ice under an aurora, the moon drifts through it, and the ice mirrors all of it. One
+# shot that never cuts, 24 seconds long, and its end is its beginning.
+#
+#   python3 make.py                  writes the models (numpy; some seconds; the same each time)
+#   python3 film.py OUT              films it and makes the site's three files
+#
+# Every length in the scene is worked out from a pixel of the picture, 1280 by 720:
+# NOTES.md says how, and which numbers were measured from the first film of this place.
+
+title = "Frozen Horizon"
+space = "3d"
+scene = "scene.toml"
+scripts = ["night.luau"]
+seed = 1
+
+[window]
+size = [1280, 720]
+background = 0x000000
+
+[render.materials]
+sky = { fragment = "sky.wgsl", pictures = ["art/aurora.png"] }
+land = { fragment = "land.wgsl" }
+ring = { fragment = "ring.wgsl" }
+stone = { fragment = "stone.wgsl" }
+mark = { fragment = "mark.wgsl" }
+spark = { vertex = "drift.wgsl", fragment = "spark.wgsl" }
+figure = { vertex = "flutter.wgsl", fragment = "figure.wgsl" }
+
+# The colours are worked out as they are seen, so nothing comes after them but `finish`:
+# noise under a level, so that a slow dark sky shows no bands.
+[render]
+effects = { finish = { file = "finish.wgsl" } }
+targets = { scene = { format = "rgba16f" }, depth = { format = "depth" } }
+passes = [
+    { name = "world", draw = "meshes", into = "scene", depth = "depth" },
+    { name = "finish", effect = "finish", read = ["scene"], strength = 1.4 },
+]

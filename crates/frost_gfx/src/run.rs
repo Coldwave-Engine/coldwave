@@ -16,7 +16,7 @@ use crate::graph::{Compiled, Format, PipelineKind, Work};
 #[cfg(test)]
 use crate::graph::{EffectSpec, MaterialSpec};
 use crate::raster::Mode;
-use draws::{draw_meshes, draw_quads, Bound, Drawn};
+use draws::{draw_meshes, draw_quads, draw_specks, Bound, Drawn};
 
 /// Quads the instance buffer holds before it first grows.
 pub(crate) const FIRST_CAPACITY: u64 = 256;
@@ -86,10 +86,9 @@ pub(crate) struct Meshes {
     /// The physical sky the frame's picture holds, while the frame has one.
     pub(crate) sky: Option<std::sync::Arc<crate::SkyData>>,
     pub(crate) held: views::Held,
-    /// Whether the view's buffer holds the tail of the lights past the strongest
-    /// (`grid.rs`): made so when a frame first has them, never before.
-    #[cfg(feature = "3d")]
-    pub(crate) grown: bool,
+    /// Bytes the view's buffer has past its block, for the tail of the lights past the
+    /// strongest (`grid.rs`), from the start: [`views::room`].
+    pub(crate) room: u64,
     /// That tail's bytes, written in each frame that has it.
     #[cfg(feature = "3d")]
     tail: Vec<u8>,
@@ -138,10 +137,6 @@ pub(crate) struct Runner {
     pub(crate) skinned: crate::skin::Skinned,
     /// Every lit pipeline's twin for a physical sky, made when a frame first has one.
     physical: crate::physical::Physical,
-    /// Every lit pipeline's many-lights twin, made when a frame first has more lights than
-    /// the strongest (`many.rs`).
-    #[cfg(feature = "3d")]
-    many: crate::many::Many,
     /// Every lit pipeline's twin that writes no depth, made when a see-through thing is first drawn.
     over: crate::over::Over,
     /// Every lit pipeline's outline twins, made when a thing is first outlined.
@@ -234,6 +229,11 @@ impl Runner {
             hdr: tonemap && kind.format() == Format::Rgba16Float,
             #[cfg(feature = "baked")]
             baked: graph.raster.baked,
+            #[cfg(feature = "3d")]
+            fog_lights: graph.raster.fog_lights,
+            #[cfg(feature = "3d")]
+            many: graph.raster.many_lights && matches!(kind, PipelineKind::Meshes(..)),
+            fills: graph.fills() && matches!(kind, PipelineKind::Distance(..)),
             ..steady::mode(steadied, kind, &graph.materials)
         };
         let pipelines: Vec<u32> = graph
@@ -335,7 +335,8 @@ impl Runner {
         // Only in a program that draws 3D: one without refuses such a graph as the game
         // loads, and has none of what draws it ([`crate::Three`]).
         let meshes = crate::Three::new().filter(|_| viewed).map(|three| {
-            let view = device.buffer(VIEW_BYTES, BufferUse::Uniform);
+            let room = views::room(&graph.raster);
+            let view = device.buffer(VIEW_BYTES + room, BufferUse::Uniform);
             let joints = (device.joints(1), 1);
             #[cfg(feature = "baked")]
             let bakes = graph.raster.baked;
@@ -365,8 +366,7 @@ impl Runner {
                 joints,
                 sky,
                 held: views::Held::default(),
-                #[cfg(feature = "3d")]
-                grown: false,
+                room,
                 #[cfg(feature = "3d")]
                 tail: Vec::new(),
                 #[cfg(feature = "baked")]
@@ -391,8 +391,6 @@ impl Runner {
             skinned,
             masked: false,
             physical: Default::default(),
-            #[cfg(feature = "3d")]
-            many: Default::default(),
             over: Default::default(),
             outlines: Default::default(),
             warm: Default::default(),
@@ -534,25 +532,30 @@ impl Runner {
         if let Some(placed) = &mut self.meshes {
             placed.follow_sky(device, &batch.view, &mut self.scratch);
             let count = batch.meshes.len() as u64;
-            placed.upload_instances(device, batch, &self.graph, &mut self.scratch);
             // The pixels a unit spans at a unit ahead, from the height drawn into.
-            let mut view = batch.view.clone();
+            let mut view = batch.view.over(batch.clear);
             view.pixels = size.1 as f32 * self.scale * view.clip[5].abs() / 2.0;
             // And the pixels to a unit of the frame: 1 in a picture of the frame's size, and
             // for a view that says no height.
             let units = Some(view.frame_pixel[3]).filter(|units| *units > 0.0);
             view.frame_pixel[3] = units.map_or(1.0, |units| size.1 as f32 * self.scale / units);
             if let Some(kept) = self.made.steady.as_mut() {
-                kept.jitter(&mut view);
+                let followed = kept.jitter(&mut view);
+                let solid = batch.meshes.len().saturating_sub(batch.specks as usize);
+                placed.kept.slots.moves.begin(followed, solid, batch.joints);
+            }
+            placed.upload_instances(device, batch, &self.graph, &mut self.scratch);
+            if let Some(before) = view.before.as_mut() {
+                before.moves = placed.kept.slots.moves.first();
             }
             #[cfg(feature = "mirror")]
             placed.mirror_view(device, &self.graph, &mut view);
             // The lights past the strongest, after the view's own block, in a frame that has them.
             #[cfg(feature = "3d")]
-            let many = placed.tail_of(device, &view);
+            let tailed = crate::grid::tail_of(&view, placed.room, &mut placed.tail);
             device.write(placed.view, &view.uniform());
             #[cfg(feature = "3d")]
-            if many {
+            if tailed {
                 device.write_at(placed.view, VIEW_BYTES, &placed.tail);
             }
             placed.write_held(device, batch, &view, &mut self.scratch);
@@ -564,20 +567,14 @@ impl Runner {
         let started = std::time::Instant::now();
         let any = self.meshes.as_ref().map_or_else(Default::default, |placed| placed.kept.survey.any);
         let physical = batch.view.atmosphere.is_some();
-        #[cfg(feature = "3d")]
-        let many = self.meshes.is_some() && !batch.view.more.is_empty();
         // The variants of the lit pipelines it draws with (`run/warm.rs`).
-        self.ready_variants(
-            device,
-            meshes,
-            any,
-            physical,
-            #[cfg(feature = "3d")]
-            many,
-        );
-        let sun = self.shadows(device, batch, meshes, 0);
-        let spot = self.shadows(device, batch, meshes, 1);
-        let atlas = self.atlas(device, batch, meshes);
+        self.ready_variants(device, meshes, batch.meshes, any, physical);
+        let (mut sun, mut spot, mut atlas) = (None, None, None);
+        if rest::lit(&self.graph.steps, batch.resting) {
+            sun = self.shadows(device, batch, meshes, 0);
+            spot = self.shadows(device, batch, meshes, 1);
+            atlas = self.atlas(device, batch, meshes);
+        }
         let mut shadow_cost =
             Some((sun.unwrap_or(0) + spot.unwrap_or(0) + atlas.unwrap_or(0), started.elapsed()));
         let cast = sun.is_some() || spot.is_some() || atlas.is_some();
@@ -601,7 +598,7 @@ impl Runner {
             let backdrop = self.made.pictures.get(at).copied().flatten();
             let bound =
                 Bound { size: step.into.map_or(size, |slot| self.made.sizes[slot]), backdrop, ..frame };
-            if self.unread.get(at) == Some(&true) {
+            if self.unread.get(at) == Some(&true) || step.within.is_some() {
                 self.drawn.push(0);
                 self.took.push(0.0);
                 continue;
@@ -615,7 +612,16 @@ impl Runner {
             // A pass of layers with a run in a mask draws with a stencil (`run/stencil.rs`).
             #[cfg_attr(not(feature = "masks"), allow(unused_mut))]
             let mut stencil = None;
+            macro_rules! bars {
+                () => {{
+                    let (range, bars) = (batch.over as usize..quads.len(), self.bars);
+                    let pipes = (self.pipelines[bars], self.shapes_of[bars]);
+                    draw_quads(&mut self.commands, &mut self.runs, &bound, &self.seen, quads, range, pipes)
+                }};
+            }
+            let resting = rest::rests(&self.graph.steps, at, batch.resting);
             match step.work {
+                _ if resting => {}
                 Work::Layers { from, to } => {
                     let (start, end) = batch.layers_of(from, to);
                     let pipes = (pipeline, self.shapes_of[step.pipeline]);
@@ -693,60 +699,37 @@ impl Runner {
                         physical: physical.then_some(&self.physical),
                         over: &self.over,
                         outlines: Some(&self.outlines),
-                        #[cfg(feature = "3d")]
-                        many: many.then_some(&self.many),
                         cull: self.graph.raster.cull,
-                        masks: true,
+                        distance: false,
                     };
-                    calls += draw_meshes::<D>(
+                    let behind = self.graph.steps.iter().find(|sky| sky.within == Some(at));
+                    let behind =
+                        behind.filter(|_| views::shows_sky(&self.graph.raster, &batch.view)).map(|sky| {
+                            sky::Behind {
+                                pipeline: self.pipelines[sky.pipeline],
+                                view: placed.group,
+                                filled: step.depth.is_some_and(|(_, first)| !first),
+                            }
+                        });
+                    calls += sky::draw_before::<D>(
                         &mut self.commands,
-                        (&draws[..all - specks], placed.kept.opaque()),
+                        behind,
+                        (&draws[..all - specks], placed.kept.opaque(), batch.held),
                         &placed.kept.runs.ranges,
                         &with,
                         group,
                         meshes,
                     );
-                    // The specks last: added over everything else, from where they are in
-                    // the one buffer of this frame's meshes.
                     if let (Some(adding), true) = (self.specks_of[step.pipeline], specks > 0) {
                         self.commands.push(Command::Pipeline(adding));
                         self.commands.push(Command::View(group));
-                        let mut first = all - specks;
-                        while first < all {
-                            let mesh = draws[first].mesh;
-                            let run = draws[first..].iter().take(placed.kept.speck_run());
-                            let count = run.take_while(|draw| draw.mesh == mesh).count();
-                            if (mesh as usize) < meshes.len() {
-                                self.commands.push(Command::Mesh {
-                                    mesh,
-                                    first: first as u32,
-                                    count: count as u32,
-                                    tile: None,
-                                    opaque: false,
-                                    outline: false,
-                                });
-                                calls += 1;
-                            }
-                            first += count;
-                        }
+                        let (from, longest) = (all - specks, placed.kept.speck_run());
+                        calls += draw_specks::<D>(&mut self.commands, draws, from, longest, meshes);
                     }
                     // Over a depth target, the depth is taken back to the farthest first.
                     let lit = Mode { samples: self.graph.raster.samples, ..Mode::default() };
                     let reset = step.depth.map(|_| (&self.graph.pipelines[step.pipeline], lit));
                     calls += placed.hold(device, batch, (cast, reset), (&mut self.commands, &with, meshes));
-                    if step.bars && !multisampled {
-                        let bars = self.pipelines[self.bars];
-                        let range = batch.over as usize..quads.len();
-                        calls += draw_quads(
-                            &mut self.commands,
-                            &mut self.runs,
-                            &bound,
-                            &self.seen,
-                            quads,
-                            range,
-                            (bars, self.shapes_of[self.bars]),
-                        );
-                    }
                 }
                 Work::Distance => {
                     // The meshes the lit pass draws, but the specks: the view alone.
@@ -770,10 +753,8 @@ impl Runner {
                         physical: None,
                         over: &self.over,
                         outlines: None,
-                        #[cfg(feature = "3d")]
-                        many: None,
                         cull: self.graph.raster.cull,
-                        masks: false,
+                        distance: true,
                     };
                     calls += draw_meshes::<D>(
                         &mut self.commands,
@@ -803,33 +784,20 @@ impl Runner {
                         physical: physical.then_some(&self.physical),
                         over: &self.over,
                         outlines: None,
-                        many: None,
                         cull: self.graph.raster.cull,
-                        masks: true,
+                        distance: false,
                     };
                     calls +=
                         placed.mirror(device, (batch, meshes, images.len()), cast, &with, &mut self.commands);
                 }
                 Work::Sky => {
-                    // One triangle over the target, when the world has a sky.
+                    // One triangle over the target, when the world has a sky or lit fog.
                     let placed = self.meshes.as_ref().expect("made for a graph with a sky pass");
-                    if batch.view.sky.is_some() {
+                    if views::shows_sky(&self.graph.raster, &batch.view) {
                         self.commands.push(Command::Pipeline(pipeline));
                         self.commands.push(Command::View(placed.group));
                         self.commands.push(Command::Draw { vertices: 3, first: 0, count: 1 });
                         calls += 1;
-                    }
-                    if step.bars && !multisampled {
-                        let bars = self.pipelines[self.bars];
-                        calls += draw_quads(
-                            &mut self.commands,
-                            &mut self.runs,
-                            &bound,
-                            &self.seen,
-                            quads,
-                            batch.over as usize..quads.len(),
-                            (bars, self.shapes_of[self.bars]),
-                        );
                     }
                 }
                 Work::Outline { from, to, ring, threshold, strength } => {
@@ -854,27 +822,15 @@ impl Runner {
                     let (lists, things) =
                         ((&mut self.commands, &mut self.runs, &bound), (batch, images, meshes));
                     calls += self.rings.draw(device, pass, masked, things, lists);
-                    if step.bars {
-                        let bars = (self.pipelines[self.bars], self.shapes_of[self.bars]);
-                        let range = batch.over as usize..quads.len();
-                        calls += draw_quads(
-                            &mut self.commands,
-                            &mut self.runs,
-                            &bound,
-                            &self.seen,
-                            quads,
-                            range,
-                            bars,
-                        );
-                    }
                 }
-                Work::Effect { threshold, strength, .. } => {
+                Work::Effect { ref name, threshold, strength } => {
                     let (group, buffer) = self.made.effects[at].expect("made with the targets");
                     let group = self.made.steady.as_ref().map_or(group, |kept| kept.group(at, group));
                     // This frame's numbers: the pass's own, or what the batch gives it.
                     let numbers = batch.tuned.iter().find(|(name, _)| *name == step.name);
                     let numbers =
                         numbers.map_or(crate::batch::own(threshold, strength), |(_, numbers)| *numbers);
+                    let numbers = crate::focused::numbers(name, &batch.view, numbers);
                     let (w, h) = self.made.written[at];
                     frost_profile::work("effect_pixels", u64::from(w) * u64::from(h));
                     let steady = self.steady_numbers(at);
@@ -884,19 +840,12 @@ impl Runner {
                     self.commands.push(Command::Effect(group));
                     self.commands.push(Command::Draw { vertices: 3, first: 0, count: 1 });
                     calls += 1;
-                    if step.bars && !multisampled {
-                        let bars = self.pipelines[self.bars];
-                        calls += draw_quads(
-                            &mut self.commands,
-                            &mut self.runs,
-                            &bound,
-                            &self.seen,
-                            quads,
-                            batch.over as usize..quads.len(),
-                            (bars, self.shapes_of[self.bars]),
-                        );
-                    }
                 }
+            }
+            // The last pass into the frame draws the bars over it; one of layers has with its own.
+            let barred = step.bars && (resting || !matches!(step.work, Work::Layers { .. }));
+            if barred && !multisampled {
+                calls += bars!();
             }
             let target = step.into.map_or(Dest::Frame(into), |slot| Dest::Target(self.made.slots[slot]));
             let target = match &self.made.steady {
@@ -919,8 +868,15 @@ impl Runner {
                 }
             }
             let multisample = multisampled.then(|| self.samples(at)).flatten();
-            // An outline that draws nothing has no pass: the frame is as with none.
-            let idle = matches!(step.work, Work::Outline { .. }) && self.commands.is_empty() && !step.clear;
+            // What a resting pass would have drawn is nothing at all, but the frame's background.
+            if resting && step.into.is_some() {
+                clear = [0.0; 4];
+            }
+            // An outline or a resting pass that draws nothing has no pass, but where others need it:
+            // what it clears, and the samples it makes one.
+            let needed = step.clear || step.depth.is_some_and(|(_, first)| first) || multisample.is_some();
+            let idle =
+                (resting || matches!(step.work, Work::Outline { .. })) && self.commands.is_empty() && !needed;
             if !idle {
                 let commands = &self.commands;
                 let clear = step.clear.then_some(clear);
@@ -930,17 +886,9 @@ impl Runner {
                     kept.keep(device, at, (images, meshes, &self.seen.sets[..]));
                 }
             }
-            if step.bars && multisampled {
+            if barred && multisampled {
                 self.commands.clear();
-                calls += draw_quads(
-                    &mut self.commands,
-                    &mut self.runs,
-                    &bound,
-                    &self.seen,
-                    quads,
-                    batch.over as usize..quads.len(),
-                    (self.pipelines[self.bars], self.shapes_of[self.bars]),
-                );
+                calls += bars!();
                 let things = (images, meshes, &self.seen.sets[..]);
                 device.pass("bars", Dest::Frame(into), None, None, &self.commands, things, None);
             }
@@ -970,8 +918,11 @@ mod asked;
 mod draws;
 mod made;
 mod masks;
+pub(crate) mod moves;
+mod rest;
 mod rings;
 mod sent;
+mod sky;
 mod steady;
 #[cfg(feature = "masks")]
 mod stencil;

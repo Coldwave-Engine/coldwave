@@ -41,13 +41,73 @@ pub enum Data {
     Text(String),
     /// Keys with their values, in key order: numbers first, smallest first, then text in
     /// byte order. The order is fixed so that equal tables are equal byte for byte.
-    Table(Vec<(DataKey, Data)>),
+    Table(Entries),
     /// Numbers kept by value, which are the text [`numbers_text`] writes of them wherever
     /// the world is read: hashed, compared, saved and handed out as that text, so that a
     /// world keeping them is, to the byte, the world keeping the text. A host that keeps a
     /// run of numbers every step (what a script's static fields hold) keeps them so, and
     /// the text is written only when something reads it.
     Numbers(Arc<[f64]>),
+}
+
+/// The entries of a [`Data::Table`], shared: a copy of the table is the same memory until
+/// one of the two is written (`DerefMut` makes the writer's own). A step changes few of the
+/// tables a script keeps, so the worlds kept of many steps hold the others once.
+#[derive(Clone, Default)]
+pub struct Entries(Arc<Vec<(DataKey, Data)>>);
+
+impl Entries {
+    /// Whether the two are the same memory, and so equal.
+    pub fn shared_with(&self, other: &Entries) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for Entries {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::ops::Deref for Entries {
+    type Target = Vec<(DataKey, Data)>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Entries {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl From<Vec<(DataKey, Data)>> for Entries {
+    fn from(entries: Vec<(DataKey, Data)>) -> Self {
+        Self(Arc::new(entries))
+    }
+}
+
+impl FromIterator<(DataKey, Data)> for Entries {
+    fn from_iter<I: IntoIterator<Item = (DataKey, Data)>>(entries: I) -> Self {
+        entries.into_iter().collect::<Vec<_>>().into()
+    }
+}
+
+impl PartialEq for Entries {
+    fn eq(&self, other: &Self) -> bool {
+        self.shared_with(other) || *self.0 == *other.0
+    }
+}
+
+impl<'a> IntoIterator for &'a Entries {
+    type Item = &'a (DataKey, Data);
+    type IntoIter = std::slice::Iter<'a, (DataKey, Data)>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
 }
 
 /// The one text a run of numbers is ([`Data::Numbers`]): each number as a whole number
@@ -167,13 +227,69 @@ pub fn text_numbers(text: &str) -> Option<Vec<f64>> {
         .collect()
 }
 
+/// The text of a [`DataKey`], shared by every copy of the key: tables are copied far more
+/// often than their keys are named.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Word(Arc<str>);
+
+impl Word {
+    /// The text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for Word {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::borrow::Borrow<str> for Word {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Word {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.as_str())
+    }
+}
+
+impl std::fmt::Display for Word {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self)
+    }
+}
+
+impl From<&str> for Word {
+    fn from(text: &str) -> Self {
+        Self(text.into())
+    }
+}
+
+impl From<String> for Word {
+    fn from(text: String) -> Self {
+        Self(text.into())
+    }
+}
+
+impl PartialEq<str> for Word {
+    fn eq(&self, other: &str) -> bool {
+        *self.0 == *other
+    }
+}
+
 /// A key of a [`Data::Table`].
 #[derive(Clone, Debug)]
 pub enum DataKey {
     /// A number. Never NaN.
     Number(f64),
     /// UTF-8 text.
-    Text(String),
+    Text(Word),
 }
 
 impl DataKey {
@@ -237,14 +353,14 @@ impl std::fmt::Debug for Data {
 impl Data {
     /// A table with nothing in it.
     pub fn empty() -> Self {
-        Data::Table(Vec::new())
+        Data::Table(Entries::default())
     }
 
     /// A table of `entries`, put in key order ([`DataKey::order`]). Every maker of a table
     /// comes here, so a program carries one sort of them.
     pub fn table(mut entries: Vec<(DataKey, Data)>) -> Self {
         entries.sort_by(|(a, _), (b, _)| a.order(b));
-        Data::Table(entries)
+        Data::Table(entries.into())
     }
 
     /// The text this is, if it is text: a run of numbers is the text written of them.
@@ -384,7 +500,7 @@ mod tests {
         assert_eq!(hashed(&numbers), hashed(&text));
         assert!(numbers == text && text == numbers && numbers == numbers.clone());
         assert_eq!(format!("{numbers:?}"), format!("{text:?}"));
-        let table = |value: Data| Data::Table(vec![(DataKey::Text("static fields".into()), value)]);
+        let table = |value: Data| Data::table(vec![(DataKey::Text("static fields".into()), value)]);
         assert_eq!(hashed(&table(numbers.clone())), hashed(&table(text.clone())));
         let (mut a, mut b) = (0, 0);
         numbers.hash_swapped(&mut a, &[(written.as_str(), "other")]);

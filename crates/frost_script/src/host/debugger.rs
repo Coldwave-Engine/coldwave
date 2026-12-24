@@ -194,6 +194,8 @@ impl ScriptHost {
         // What is compiled from now on has the names of its locals, for the debugger to
         // show. What is loaded already runs on as it is: see `recompile`.
         self.lua.set_compiler(crate::math::compiler(&self.globals).map_err(refused)?.set_debug_level(2));
+        self.context.borrow_mut().compiled.clear();
+        self.context.borrow_mut().bytecode = None;
         Ok(())
     }
 
@@ -209,6 +211,7 @@ impl ScriptHost {
         // Reading the globals only fails when memory runs out, and the next load says so.
         if let Ok(compiler) = crate::math::compiler(&self.globals) {
             self.lua.set_compiler(compiler);
+            self.context.borrow_mut().compiled.clear();
         }
         // What the debugger held is let go of now, so the scripts' memory is theirs
         // alone again: a function of the host's is only freed by a second collection.

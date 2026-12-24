@@ -1,7 +1,7 @@
 //! Above-one radiance, exposure, linear fog/blending, sky, and untouched overlays.
 use super::*;
 
-fn hdr(exposure: f32) -> Graph {
+pub(super) fn hdr(exposure: f32) -> Graph {
     let mut graph = Graph::implicit_sky();
     graph.targets.push(TargetSpec {
         name: "radiance".into(),

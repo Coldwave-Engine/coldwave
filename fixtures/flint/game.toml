@@ -27,7 +27,7 @@ seed = 11
 # The frames the game is judged by, kept in shots/: the title, the first shot (its flash and
 # the hit), a sliding target in the second wave, the walkway in the third, the end.
 shots = [{ name = "title", step = 30 }, { name = "first-shot", step = 84 }, { name = "second-wave", step = 349 }, { name = "walkway", step = 1000 }, { name = "end", step = 1300 }]
-replay = { steps = 1380, checksum = "445bdbc6fcd4a8f7", engine = "0.5.0 r526" }
+replay = { steps = 1380, checksum = "445bdbc6fcd4a8f7", engine = "0.5.3 r744" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = [

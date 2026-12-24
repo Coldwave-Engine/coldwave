@@ -31,7 +31,7 @@ fn effect(at: vec2<f32>, size: vec2<f32>, threshold: f32, strength: f32) -> vec4
     var sum = vec3<f32>(0.0);
     for (var y = 0; y < block.y; y++) {
         for (var x = 0; x < block.x; x++) {
-            let colour = one(corner + vec2<i32>(x, y)).rgb;
+            let colour = one_finite(corner + vec2<i32>(x, y)).rgb;
             sum += max(colour - vec3<f32>(threshold), vec3<f32>(0.0));
         }
     }

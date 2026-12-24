@@ -27,6 +27,7 @@ fn main() {
             println!("cargo:rerun-if-changed=src/browser.c");
             println!("cargo:rerun-if-changed=src/browser_indirect.h");
             println!("cargo:rerun-if-changed=src/browser_cull.h");
+            println!("cargo:rerun-if-changed=src/browser_module.h");
             println!("cargo:rerun-if-changed=src/browser_paint.h");
             println!("cargo:rerun-if-changed=src/browser_sprite.h");
             println!("cargo:rerun-if-changed=src/browser_quads.h");
@@ -49,6 +50,7 @@ fn main() {
                 ("NORMALS2D", "FROST_NORMALS2D"),
                 ("BAKED", "FROST_BAKED"),
                 ("MIRROR", "FROST_MIRROR"),
+                ("JPEG", "FROST_JPEG"),
             ] {
                 if feature(name) {
                     build.define(define, None);

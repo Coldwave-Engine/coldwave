@@ -67,7 +67,7 @@ const ARRIVED: f32 = 0.1;
 
 /// The ground's height and up under `x`, `z`, looked for from `top` down to `bottom`:
 /// the physics' first collider the ray meets (never `owner`'s own), else the grounds'.
-fn ground(
+pub fn ground_under(
     world: &World,
     (x, z): (f32, f32),
     (top, bottom): (f32, f32),
@@ -85,8 +85,13 @@ fn ground(
 /// The engine's `Foot` of a 3D game (its `Transform` turns); in a 2D game a part of that
 /// name is the game's own, which the engine leaves alone.
 pub fn foot(world: &World) -> Option<ComponentId> {
+    spatial(world, FOOT)
+}
+
+/// The part `name` of a 3D game, whose `Transform` turns: in a 2D game it is the game's own.
+pub fn spatial(world: &World, name: &str) -> Option<ComponentId> {
     let three = world.component("Transform").is_some_and(|t| world.schema(t).field_index("qw").is_some());
-    world.component(FOOT).filter(|_| three)
+    world.component(name).filter(|_| three)
 }
 
 /// Puts every `Foot` on the ground for this step, in the order of their slots.
@@ -111,7 +116,7 @@ pub fn feet(world: &mut World, seconds: f32, queries: Option<&dyn Queries>, grou
         let floor = place.at[1] as f32;
         let over = p[1] - floor;
         let (height, normal) =
-            ground(world, (p[0], p[2]), (p[1] + 1.0, p[1] - 2.0 - over.abs()), owner, queries, grounds)
+            ground_under(world, (p[0], p[2]), (p[1] + 1.0, p[1] - 2.0 - over.abs()), owner, queries, grounds)
                 .unwrap_or((floor, [0.0, 1.0, 0.0]));
         // Where the clips put it, on this ground.
         let on = [p[0], height + over, p[2]];
@@ -135,7 +140,7 @@ pub fn feet(world: &mut World, seconds: f32, queries: Option<&dyn Queries>, grou
         let off = across(free, on);
         let stepping = stands && !held && (was || (flag(world, "stepping") && seen)) && off > hold * ARRIVED;
         let stepped = stepping.then(|| {
-            let (under, normal) = ground(
+            let (under, normal) = ground_under(
                 world,
                 (free[0], free[2]),
                 (p[1] + 1.0, p[1] - 2.0 - over.abs()),
@@ -154,7 +159,7 @@ pub fn feet(world: &mut World, seconds: f32, queries: Option<&dyn Queries>, grou
             }
             // Where it stood, at the clips' height over the ground there.
             (true, _) => {
-                let (under, normal) = ground(
+                let (under, normal) = ground_under(
                     world,
                     (put[0], put[2]),
                     (p[1] + 1.0, p[1] - 2.0 - over.abs()),

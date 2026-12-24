@@ -96,9 +96,10 @@ static WGPUTextureView frame_view;
 static WGPUCommandEncoder encoder;
 
 // A picture on the device: its shelf's number (browser_shelf.h; 0 in an empty slot) and its
-// layer on it. Slot 0 is one white pixel, which a quad with no image samples.
+// layer on it, and the level a mesh sees it from. Slot 0 is one white pixel, which a quad with
+// no image samples.
 typedef struct {
-    uint32_t shelf, layer;
+    uint32_t shelf, layer, level;
 } Picture;
 static Picture *pictures;
 static uint32_t picture_count;
@@ -162,44 +163,7 @@ void frost_webgpu_resize(uint32_t width, uint32_t height) {
     wgpuSurfaceConfigure(surface, &config);
 }
 
-// A module made, by its text's length and two hashes of it (FNV-1a from two starts).
-typedef struct {
-    size_t len;
-    uint64_t hash[2];
-    WGPUShaderModule module;
-} Compiled;
-static Compiled *compiled;
-static size_t compiled_count;
-
-// The module of `wgsl`, the caller's to release: the one made for the same text before, or
-// a new one, kept. Many pipelines are one text with other settings (which faces, by
-// coverage, into which format), and the browser parsed it again for each.
-static WGPUShaderModule compile(const char *wgsl, size_t wgsl_len, const char *label) {
-    uint64_t hash[2] = {0xcbf29ce484222325ull, 0x84222325cbf29ce4ull};
-    for (size_t i = 0; i < wgsl_len; i++) {
-        hash[0] = (hash[0] ^ (uint8_t)wgsl[i]) * 0x100000001b3ull;
-        hash[1] = (hash[1] ^ (uint8_t)wgsl[i]) * 0x100000001b3ull;
-    }
-    for (size_t i = 0; i < compiled_count; i++) {
-        if (compiled[i].len == wgsl_len && compiled[i].hash[0] == hash[0] && compiled[i].hash[1] == hash[1]) {
-            wgpuShaderModuleAddRef(compiled[i].module);
-            return compiled[i].module;
-        }
-    }
-    WGPUShaderSourceWGSL source = WGPU_SHADER_SOURCE_WGSL_INIT;
-    source.code = (WGPUStringView){wgsl, wgsl_len};
-    WGPUShaderModuleDescriptor shader_d = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
-    shader_d.nextInChain = &source.chain;
-    shader_d.label = text(label);
-    WGPUShaderModule module = wgpuDeviceCreateShaderModule(device, &shader_d);
-    Compiled *grown = module ? realloc(compiled, (compiled_count + 1) * sizeof(Compiled)) : NULL;
-    if (grown) {
-        compiled = grown;
-        compiled[compiled_count++] = (Compiled){wgsl_len, {hash[0], hash[1]}, module};
-        wgpuShaderModuleAddRef(module);
-    }
-    return module;
-}
+#include "browser_module.h"
 
 // Makes what every effect pipeline shares: the layout of two targets read, a sampler, a
 // uniform block and a third target read (what `taa` kept), and the sampler.
@@ -231,8 +195,17 @@ static void open_effects(void) {
 }
 
 // Opens the page's canvas, compiles the quads' shader and makes the layouts every
-// pipeline shares, and the white pixel. Returns 0, or the number of the step that failed.
-int frost_webgpu_open(uint32_t width, uint32_t height, const char *quads, size_t quads_len) {
+// pipeline shares, and the white pixel. `texts` is that shader and the three kept as
+// `plains`, a zero between them. Returns 0, or the number of the step that failed.
+int frost_webgpu_open(uint32_t width, uint32_t height, const char *texts, size_t texts_len) {
+    const char *quads = texts;
+    size_t quads_len = strnlen(texts, texts_len);
+    const char *zero = texts + quads_len, *end = texts + texts_len;
+    for (int i = 0; i < 3 && zero < end; i++) {
+        plains[i] = strndup(zero + 1, (size_t)(end - zero - 1));
+        if (!plains[i]) break;
+        zero += 1 + strlen(plains[i]);
+    }
     device = emscripten_webgpu_get_device();
     if (!device) return 1;
     queue = wgpuDeviceGetQueue(device);
@@ -415,6 +388,9 @@ uint32_t frost_webgpu_effect(uint32_t first, uint32_t second, uint32_t third, ui
 }
 
 #include "browser_glass.h"
+#if defined(FROST_3D) && defined(FROST_JPEG)
+#include "browser_page.h"
+#endif
 
 // Lets go of a bind group. Its number may be given out again.
 void frost_webgpu_group_free(uint32_t group) {
@@ -509,12 +485,11 @@ uint32_t frost_webgpu_effect_pipeline(const char *wgsl, size_t wgsl_len, int hal
     int sprite = how == 2 || how == 3;
     if (sprite && !sprite_layout(how == 3)) return UINT32_MAX;
     if (how == 4 && !open_meshes()) return UINT32_MAX;
-    WGPUShaderModule module = compile(wgsl, wgsl_len, sprite ? "frost sprite" : "frost effect");
+    uint32_t module = keep(wgsl, wgsl_len, sprite ? "frost sprite" : "frost effect");
     if (!module) return UINT32_MAX;
     Recipe recipe = {.kind = EFFECT, .half = half, .a = how == 1, .pictured = (uint8_t)(how == 4), .module = module};
     if (sprite) recipe = (Recipe){.kind = SPRITE, .half = half, .pictured = (uint8_t)(how == 3), .module = module};
     uint32_t made = ask(recipe);
-    wgpuShaderModuleRelease(module);
     return made;
 }
 
@@ -559,23 +534,30 @@ uint32_t frost_webgpu_shadow_group(uint32_t buffer, uint32_t joints) {
 // With `into` WGPUTextureFormat_Undefined, the sun's shadow pipeline instead: the same
 // corners, `shadow_vertex`, into reversed depth alone. With `ground` a ground's tiles (1 in
 // its layers, 2 in its colour, 4 in its painted layers): corners of a height and a folded normal, `ground_vertex`;
-// with `ground` 5 its grass: a mesh's corners, `grass_vertex` and `grass_fragment`, both faces.
+// with `ground` 5 its grass: a mesh's corners, `grass_vertex` and `grass_fragment`, both faces;
+// with 6 a thing's fur, `fur_vertex` and `fur_fragment` likewise.
 // With `adds` 3, lit as with 0, testing depth without writing it (a see-through thing);
 // with 4 and 5 the same, drawing only the faces turned away and only those turned to the eye.
 // With `adds` 1, specks, testing depth without writing it; with 2, how
 // far ahead each surface is, the four bytes of a number, never blended (10: and each
-// surface's motion as a second, half-float target, motion.wgsl); with 6, depth
-// alone (the prepass); with 7 and 8, an outline's hull before its thing and after it
-// (outline.wgsl); with 9, the depth reset before a view model, and 11 that of a distance pass
-// for `taa` (reset.wgsl).
+// surface's motion as a second, half-float target, motion.wgsl; 12: filling the depth the
+// lit pass then tests, so drawn a little farther); with 6, depth alone (the prepass); with
+// 7 and 8, an outline's hull before its thing and after it (outline.wgsl); with 9, the depth
+// reset before a view model, and 11 that of a distance pass for `taa` (reset.wgsl); with 13,
+// lit as with 0, whole things alone and so never blended.
 // With 16 more, a see-through thing's or a speck's alpha is blended as mesh.rs's MARKED (a
-// pass `taa` steadies: the target's alpha is what nothing see-through covers).
+// pass `taa` steadies: the target's alpha is what nothing see-through covers); and with 2, 10
+// or 12, the distance of whole things alone is written, which asks no material (`Mode::bare`).
 static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int depth, int ground, int adds, uint32_t samples, uint32_t faces, int coverage, int pictured) {
     int marks = adds & 16;
     adds &= 15;
     if (adds == 9 || adds == 11) { reset_pipeline(module, into, samples, adds == 11); return; } // browser_paint.h
     int moving = adds == 10;
-    if (moving) adds = 2;
+    int fills = moving || adds == 12;
+    if (fills) adds = 2;
+    int bare = adds == 2 && (ground || marks); // a ground's, or whole things'
+    int whole = adds == 13;
+    if (whole) adds = 0;
     int shadow = into == WGPUTextureFormat_Undefined;
     // A shadow pipeline with `ground` 3 clears a square of its map to far (kept.rs): no
     // corners, one triangle, `far_vertex`, written whatever the depth there.
@@ -583,8 +565,8 @@ static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int d
     if (far) ground = 0;
     int prepass = adds == 6;
     int outline = adds == 7 || adds == 8; // a hull before its thing and after it (outlines.rs)
-    int grass = ground == 5;
-    if (grass) ground = 0;
+    int grass = ground == 5, fur = ground == 6;
+    if (grass || fur) ground = 0;
     WGPUVertexAttribute tiled[2] = {WGPU_VERTEX_ATTRIBUTE_INIT, WGPU_VERTEX_ATTRIBUTE_INIT};
     tiled[0].format = WGPUVertexFormat_Float32;
     tiled[1].format = WGPUVertexFormat_Snorm16x2;
@@ -648,15 +630,18 @@ static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int d
     if (marks && (adds == 1 || (adds >= 3 && adds <= 5))) {
         blend.alpha = (WGPUBlendComponent){WGPUBlendOperation_Add, WGPUBlendFactor_Zero, WGPUBlendFactor_OneMinusSrcAlpha};
     }
-    if (adds == 2 || coverage) target.blend = NULL;
+    if (adds == 2 || whole || coverage) target.blend = NULL;
     WGPUFragmentState fragment = WGPU_FRAGMENT_STATE_INIT;
     fragment.module = module;
-    fragment.entryPoint = text(moving ? (ground ? "ground_moving_distance_fragment" : "moving_distance_fragment")
-                               : adds == 2 ? (ground ? "ground_distance_fragment" : "distance_fragment")
+    fragment.entryPoint = text(fur && moving ? "fur_moving_distance_fragment"
+                               : fur && adds == 2 ? "fur_distance_fragment"
+                               : moving ? (bare ? "whole_moving_distance_fragment" : "moving_distance_fragment")
+                               : adds == 2 ? (bare ? "whole_distance_fragment" : "distance_fragment")
                                : outline ? "outline_fragment"
                                : ground == 1 ? "ground_fragment"
                                : ground == 4 ? "painted_fragment"
                                : grass ? "grass_fragment"
+                               : fur ? "fur_fragment"
                                : adds == 1 ? "speck_fragment" : "mesh_fragment");
     WGPUColorTargetState targets[2] = {target, WGPU_COLOR_TARGET_STATE_INIT};
     targets[1].format = WGPUTextureFormat_RGBA16Float;
@@ -665,11 +650,12 @@ static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int d
     fragment.targets = targets;
     WGPUDepthStencilState tested = WGPU_DEPTH_STENCIL_STATE_INIT;
     tested.format = WGPUTextureFormat_Depth32Float;
-    // A speck (1) and a see-through thing (3, lit as 0 is) test depth and write none.
-    tested.depthWriteEnabled = (adds == 1 || (adds >= 3 && adds <= 5) || adds == 7) ? WGPUOptionalBool_False : WGPUOptionalBool_True;
+    // A speck (1) and a see-through thing (3, lit as 0 is) test depth and write none; fur does
+    // but where it says how far ahead it is (2), as mesh.rs.
+    tested.depthWriteEnabled = (adds == 1 || (adds >= 3 && adds <= 5 && !fur) || (adds == 2 && fur) || adds == 7) ? WGPUOptionalBool_False : WGPUOptionalBool_True;
     // Reversed: nearer is more. A hull decides itself what hides it (outline.wgsl).
     tested.depthCompare = (outline || far) ? WGPUCompareFunction_Always : WGPUCompareFunction_Greater;
-    tested.depthBias = (prepass || moving) ? -64 : 0; // `taa`'s distance may fill the lit pass's depth (steady.rs)
+    tested.depthBias = (prepass || fills) ? -64 : 0; // a distance pass may fill the lit pass's depth (occlusion.rs)
 
     WGPURenderPipelineDescriptor pipeline_d = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
     pipeline_d.label = text(shadow ? "frost shadow" : "frost mesh");
@@ -685,6 +671,7 @@ static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int d
                                         : shadow ? (ground ? "ground_shadow_vertex" : "shadow_vertex")
                                                : outline ? "outline_vertex"
                                                : grass ? "grass_vertex"
+                                               : fur ? "fur_vertex"
                                                : (ground ? "ground_vertex" : "mesh_vertex"));
     pipeline_d.vertex.bufferCount = far ? 0 : outline ? 3 : 2;
     pipeline_d.vertex.buffers = layouts;
@@ -709,11 +696,10 @@ static void mesh_pipeline(WGPUShaderModule module, WGPUTextureFormat into, int d
 // Returns its number, or UINT32_MAX when the browser refused its module.
 uint32_t frost_webgpu_mesh_pipeline(const char *wgsl, size_t wgsl_len, int half, int depth, int ground, int adds, uint32_t samples, uint32_t faces, int coverage, int pictured) {
     if (!open_meshes()) return UINT32_MAX;
-    WGPUShaderModule module = compile(wgsl, wgsl_len, "frost mesh");
+    uint32_t module = keep(wgsl, wgsl_len, "frost mesh");
     if (!module) return UINT32_MAX;
     uint32_t made = ask((Recipe){.kind = MESH, .half = half, .a = depth, .b = ground, .c = adds, .d = coverage,
                                  .pictured = pictured, .samples = samples, .faces = faces, .module = module});
-    wgpuShaderModuleRelease(module);
     return made;
 }
 
@@ -722,10 +708,9 @@ uint32_t frost_webgpu_mesh_pipeline(const char *wgsl, size_t wgsl_len, int half,
 // browser refused its module.
 uint32_t frost_webgpu_shadow_pipeline(const char *wgsl, size_t wgsl_len, int ground) {
     if (!open_meshes()) return UINT32_MAX;
-    WGPUShaderModule module = compile(wgsl, wgsl_len, "frost shadow");
+    uint32_t module = keep(wgsl, wgsl_len, "frost shadow");
     if (!module) return UINT32_MAX;
     uint32_t made = ask((Recipe){.kind = MESH, .shadow = 1, .a = 1, .b = ground, .samples = 1, .module = module});
-    wgpuShaderModuleRelease(module);
     return made;
 }
 
@@ -774,7 +759,9 @@ enum {
     SET_BACKDROP = 18,
     SET_STENCIL = 19,
     SET_SHELVES = 20,
-    SET_SHELVES_LAST = 21
+    SET_SHELVES_LAST = 21,
+    SET_MIRROR = 22,
+    DRAW_SKY = 23
 };
 
 // Draws one pass into the frame's canvas texture (`into` CANVAS) or into a target,
@@ -885,6 +872,9 @@ void frost_webgpu_pass(uint32_t into, uint32_t beside, uint32_t depth, const dou
             break;
         case DRAW:
             if (!unbuilt) wgpuRenderPassEncoderDraw(pass, c[1], c[3], 0, c[2]);
+            break;
+        case DRAW_SKY:  // from corner c[1]: far or near (sky.wgsl)
+            if (!unbuilt) wgpuRenderPassEncoderDraw(pass, 3, 1, c[1], 0);
             break;
         case SET_MESH_INSTANCES:
             instance_buffer = c[1];

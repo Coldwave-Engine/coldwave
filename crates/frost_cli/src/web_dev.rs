@@ -59,21 +59,27 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use frost_platform::Watcher;
+use frost_remote::web_socket::{accept_key, text_frame};
 use frost_remote::{Changed, Dialect, RemoteError, Server, Session, Trust};
 use serde_json::json;
 
 use crate::export;
 use crate::face::Face;
 use crate::run::RunError;
-use crate::web_socket::{accept_key, text_frame};
 
 /// How often the loop takes what its standard input and the watcher (`frost_platform`'s
 /// `Watcher`, the one `frost dev` and `frost serve` watch with, on a thread of its own) have.
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 
-/// A watch over the session's files, as `frost dev` makes one.
+/// A watch over the session's files, as `frost dev` makes one, and the page's own script.
 fn watcher(session: &Session) -> Watcher {
-    Watcher::start(session.files().iter().cloned(), |_| {})
+    Watcher::start(session.files().iter().cloned().chain(page_script(session)), |_| {})
+}
+
+/// The files of the page's own script (`[web] script`).
+fn page_script(session: &Session) -> Vec<PathBuf> {
+    let files = session.page_script().unwrap_or_default();
+    files.iter().map(|(name, _)| session.folder().join(name)).collect()
 }
 
 /// The open tabs: one stream each, written to when a file changes.
@@ -187,6 +193,12 @@ fn watch(
             // compiled for it and sent with its assembly, which the tab loads as it plays.
             let sharp = path.extension().is_some_and(|kind| kind == "cs") && export::csharp_beside(session);
             let began = Instant::now();
+            // The page's own script runs once a page: the page loads itself again.
+            if page_script(session).contains(&path) {
+                watch = watcher(session);
+                tell(tabs, &json!({"jsonrpc": "2.0", "method": "game.reset"}), &name, began, face);
+                continue;
+            }
             // The tabs first: the script compiled for their .NET alone and sent, then taken
             // in here, which says why when it does not load (and compiled nothing again).
             let script = session.script_file(&path).map(str::to_owned).filter(|_| sharp);
@@ -474,12 +486,15 @@ fn unescaped(path: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// The media type a browser needs for a file: it will not compile WebAssembly served
-/// as anything else.
+/// The media type a browser needs for a file: it will not compile WebAssembly, take a
+/// stylesheet or draw an SVG picture served as anything else.
 fn content_type(file: &Path) -> &'static str {
     match file.extension().and_then(|extension| extension.to_str()) {
         Some("html") => "text/html; charset=utf-8",
-        Some("js") => "text/javascript",
+        Some("css") => "text/css; charset=utf-8",
+        Some("js" | "mjs") => "text/javascript",
+        Some("json") => "application/json",
+        Some("svg") => "image/svg+xml",
         Some("wasm") => "application/wasm",
         Some("webmanifest") => "application/manifest+json",
         _ => "text/plain; charset=utf-8",
@@ -574,6 +589,9 @@ mod tests {
         assert_eq!(content_type(Path::new("gl/frost_player.wasm")), "application/wasm");
         assert_eq!(content_type(Path::new("index.html")), "text/html; charset=utf-8");
         assert_eq!(content_type(Path::new("frost_player.js")), "text/javascript");
+        assert_eq!(content_type(Path::new("letter.css")), "text/css; charset=utf-8");
+        assert_eq!(content_type(Path::new("letter.mjs")), "text/javascript");
+        assert_eq!(content_type(Path::new("art/mark.svg")), "image/svg+xml");
         assert_eq!(content_type(Path::new("game/demo.luau")), "text/plain; charset=utf-8");
     }
 

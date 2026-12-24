@@ -125,10 +125,10 @@ fn write(world: &mut World, kept: Kept) {
             (DataKey::Number(f64::from(*id)), list(flag.chain(path.points.iter().flat_map(wide))))
         })
         .collect();
-    let text = |name: &str| DataKey::Text(name.to_owned());
+    let text = |name: &str| DataKey::Text(name.into());
     world.set_state(
         NAV,
-        Data::Table(vec![
+        Data::table(vec![
             (text("asked"), Data::Table(asked)),
             (text("found"), Data::Table(found)),
             (text("next"), Data::Number(f64::from(kept.next))),

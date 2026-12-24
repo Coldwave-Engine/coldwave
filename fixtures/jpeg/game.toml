@@ -2,10 +2,9 @@
 # with a JPEG file as its base colour. The left one's is inside the model (art/crate.glb,
 # a progressive JPEG: blue and white tiles, a green square in each face's top left
 # corner); the right one's is a file beside its model (art/boards.jpg, named by
-# art/box.gltf, a baseline JPEG: boards of wood, a red square). A tool reads the JPEG
-# when it loads or exports the game; an exported game holds the pictures cooked, and its
-# player reads no JPEG. sign.toml is the same for a sprite. The models and the pictures
-# are made by art/make.py.
+# art/box.gltf, a baseline JPEG: boards of wood, a red square). An exported game
+# ships each as the file it is, and its player has the same reader. sign.toml is the
+# same for a sprite. The models and the pictures are made by art/make.py.
 #
 #   frost run --headless --steps 2 --shot jpeg.png fixtures/jpeg/game.toml
 

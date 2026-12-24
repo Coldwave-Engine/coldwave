@@ -40,7 +40,7 @@ fn numbers(world: &World, script: &str) -> BTreeMap<String, f64> {
     let mut found = BTreeMap::new();
     for (key, value) in fields {
         match (key, value) {
-            (DataKey::Text(key), Data::Number(number)) => drop(found.insert(key.clone(), *number)),
+            (DataKey::Text(key), Data::Number(number)) => drop(found.insert(key.to_string(), *number)),
             (DataKey::Text(key), Data::Table(inside)) => {
                 for (inner, value) in inside {
                     if let (DataKey::Text(inner), Data::Number(number)) = (inner, value) {
@@ -88,9 +88,9 @@ fn a_struct_of_numbers_in_what_a_script_keeps_is_kept_as_a_table_of_its_numbers(
     // In the world it is a table under the field's name, as a Luau script's is, its keys
     // in the order a table has them.
     let Some(Data::Table(fields)) = world.state("checks.cs") else { panic!("nothing kept") };
-    let place = fields.iter().find(|(key, _)| *key == DataKey::Text("Place".to_owned())).unwrap();
-    let three = |name: &str, number: f64| (DataKey::Text(name.to_owned()), Data::Number(number));
-    assert_eq!(place.1, Data::Table(vec![three("x", 104.0), three("y", 2.0), three("z", -1.0)]));
+    let place = fields.iter().find(|(key, _)| *key == DataKey::Text("Place".into())).unwrap();
+    let three = |name: &str, number: f64| (DataKey::Text(name.into()), Data::Number(number));
+    assert_eq!(place.1, Data::table(vec![three("x", 104.0), three("y", 2.0), three("z", -1.0)]));
     let keys: Vec<&DataKey> = fields.iter().map(|(key, _)| key).collect();
     assert!(keys.windows(2).all(|pair| pair[0].order(pair[1]).is_lt()), "{keys:?}");
     let kept = numbers(&world, "checks.cs");

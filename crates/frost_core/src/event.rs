@@ -19,4 +19,6 @@ pub struct Event {
     /// The second entity it concerns, for an event between two: what touched `entity`,
     /// what came into it.
     pub other: Option<Entity>,
+    /// What a player's page said, for the event `page`.
+    pub page: Option<Box<crate::PageWord>>,
 }

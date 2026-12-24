@@ -26,6 +26,10 @@
 //! turn). The emitter spreads such a float from its bits as whole numbers
 //! (`wide/shape.rs`, `held_lanes`), and the local it is kept in is held where it is set.
 
+use std::collections::HashMap;
+
+use super::machine::BEGUN;
+
 /// The macro that holds a value in a floating-point register, empty but on arm64 (and where
 /// the compiler is given one, as the oracle gives the empty one to compare the two C): put in
 /// before wasm2c's `wasm_floor`, which is in the top of the file that every unit includes.
@@ -41,8 +45,6 @@ const HELD: &str = r#"#ifndef FROST_HELD
 
 /// Before this line of wasm2c's C, [`HELD`] is defined.
 const BEFORE: &str = "static double wasm_floor(double x) {";
-/// The first line of every function of the module's own in wasm2c's C.
-const BEGUN: &str = "FUNC_PROLOGUE;";
 
 /// Of two lines `var_jK = BITSull;` and `var_dN = f64_reinterpret_i64(var_jK);` (or a
 /// float's): the type, the float's name `var_dN` and the bits made a float, as C.
@@ -69,17 +71,19 @@ fn made(bits: &str, float: &str) -> Option<(char, String, String)> {
 
 /// The loops of a function's lines: each from its label to its last `goto`.
 fn loops(lines: &[&str]) -> Vec<(usize, usize)> {
-    let mut found = Vec::new();
+    let mut last: HashMap<&str, usize> = HashMap::new();
     for (at, line) in lines.iter().enumerate() {
-        let Some(label) = line.trim().strip_suffix(':').filter(|label| label.starts_with("var_L")) else {
-            continue;
-        };
-        let back = format!("goto {label};");
-        if let Some(end) = (at..lines.len()).rev().find(|end| lines[*end].contains(&back)) {
-            found.push((at, end));
+        let mut rest = *line;
+        while let Some(found) = rest.find("goto ") {
+            rest = &rest[found + 5..];
+            last.extend(rest.find(';').map(|end| (&rest[..end], at)));
         }
     }
-    found
+    let begun = lines.iter().enumerate().filter_map(|(at, line)| {
+        let label = line.trim().strip_suffix(':').filter(|label| label.starts_with("var_L"))?;
+        Some((at, *last.get(label).filter(|end| **end >= at)?))
+    });
+    begun.collect()
 }
 
 /// Of three lines `var_jK = BITSull;`, `var_oN = simde_wasm_i64x2_splat(var_jK);` and
@@ -102,42 +106,42 @@ fn spread(bits: &str, splat: &str, kept: &str) -> Option<String> {
     fits.then(|| local.to_owned())
 }
 
-/// wasm2c's C with each walk's constants held in registers (above), and each float a loop
-/// of four rows spreads over its lanes held in a vector register from where it is spread:
-/// a C compiler sees such a vector as a constant and makes it again at each use in the loop
-/// (on arm64 a `dup` from a whole-number register, which its loop pass leaves in the loop
-/// as it leaves a float's `fmov`), where held it is made once.
-pub(super) fn c(c: &str) -> String {
-    let Some(at) = c.find(BEFORE) else { return c.to_owned() };
-    let c = format!("{}{HELD}{}", &c[..at], &c[at..]);
-    let lines: Vec<&str> = c.split_inclusive('\n').collect();
-    let mut spread_c = String::with_capacity(c.len());
-    for (at, line) in lines.iter().enumerate() {
-        spread_c += line;
-        if let Some(local) = at.checked_sub(2).and_then(|first| spread(lines[first], lines[first + 1], line))
-        {
-            let indent = &line[..line.len() - line.trim_start().len()];
-            spread_c += &format!("{indent}FROST_HELD({local});\n");
-        }
+/// The top of wasm2c's C with [`HELD`] in it.
+pub(super) fn top(c: &str) -> String {
+    match c.find(BEFORE) {
+        Some(at) => format!("{}{HELD}{}", &c[..at], &c[at..]),
+        None => c.to_owned(),
     }
-    let c = spread_c;
+}
+
+/// One function of wasm2c's C with each walk's constants held in registers (above), and
+/// each float a loop of four rows spreads over its lanes held in a vector register from
+/// where it is spread: a C compiler sees such a vector as a constant and makes it again at
+/// each use in the loop (on arm64 a `dup` from a whole-number register, which its loop pass
+/// leaves in the loop as it leaves a float's `fmov`), where held it is made once.
+pub(super) fn function(c: &str) -> String {
     let lines: Vec<&str> = c.split_inclusive('\n').collect();
-    let begun: Vec<usize> = (0..lines.len()).filter(|at| lines[*at].trim() == BEGUN).collect();
-    let mut out = String::with_capacity(c.len());
-    let mut from = 0;
-    for (which, start) in begun.iter().enumerate() {
-        let end = begun.get(which + 1).copied().unwrap_or(lines.len());
-        let end = (*start..end).find(|at| lines[*at].starts_with('}')).unwrap_or(end);
-        let body = &lines[*start..end];
-        let nests = loops(body);
-        let outermost = |at: usize| {
-            nests.iter().filter(|(from, to)| *from <= at && at <= *to).map(|(from, _)| *from).min()
-        };
-        let mut held: Vec<(char, String)> = Vec::new();
-        let mut changed: Vec<(usize, String, usize)> = Vec::new();
-        let mut before: Vec<(usize, usize)> = Vec::new();
-        for at in 1..body.len() {
-            let Some((kind, name, bits)) = made(body[at - 1], body[at]) else { continue };
+    let spread_at = |at: usize| {
+        let first = at.checked_sub(2)?;
+        spread(lines[first], lines[first + 1], lines[at])
+    };
+    let begun = lines.iter().position(|line| line.trim() == BEGUN.trim()).unwrap_or(lines.len());
+    let end = (begun..lines.len()).find(|at| lines[*at].starts_with('}')).unwrap_or(lines.len());
+    let nests = if REINTERPRETED.iter().any(|made| c.contains(made)) {
+        loops(&lines[begun..end])
+    } else {
+        Vec::new()
+    };
+    let outermost = |at: usize| {
+        let around = nests.iter().map(|(from, to)| (begun + from, begun + to));
+        around.filter(|(from, to)| *from <= at && at <= *to).map(|(from, _)| from).min()
+    };
+    let mut held: Vec<(char, String)> = Vec::new();
+    let mut changed: HashMap<usize, (String, usize)> = HashMap::new();
+    let mut before: Vec<(usize, usize)> = Vec::new();
+    if !nests.is_empty() {
+        for at in begun + 1..end {
+            let Some((kind, name, bits)) = made(lines[at - 1], lines[at]) else { continue };
             let Some(outer) = outermost(at) else { continue };
             let index = match held.iter().position(|(k, b)| *k == kind && *b == bits) {
                 Some(index) => index,
@@ -146,39 +150,45 @@ pub(super) fn c(c: &str) -> String {
                     held.len() - 1
                 }
             };
-            changed.push((at, name, index));
+            changed.insert(at, (name, index));
             if !before.contains(&(outer, index)) {
                 before.push((outer, index));
             }
         }
-        if held.is_empty() {
-            continue;
-        }
-        out.extend(lines[from..=*start].iter().copied());
-        for (index, (kind, _)) in held.iter().enumerate() {
-            out += &format!("  {} frost_k{index};\n", if *kind == 'd' { "f64" } else { "f32" });
-        }
-        for (at, line) in body.iter().enumerate().skip(1) {
-            for (_, index) in before.iter().filter(|(outer, _)| *outer == at) {
-                out += &format!("  frost_k{index} = {}; FROST_HELD(frost_k{index});\n", held[*index].1);
-            }
-            match changed.iter().find(|(which, ..)| *which == at) {
-                Some((_, name, index)) => {
-                    let indent = &line[..line.len() - line.trim_start().len()];
-                    out += &format!("{indent}{name} = frost_k{index};\n");
-                }
-                None => out += line,
-            }
-        }
-        from = start + body.len();
     }
-    out.extend(lines[from..].iter().copied());
+    let mut out = String::with_capacity(c.len());
+    for (at, line) in lines.iter().enumerate() {
+        let indent = &line[..line.len() - line.trim_start().len()];
+        for (_, index) in before.iter().filter(|(outer, _)| *outer == at) {
+            out += &format!("  frost_k{index} = {}; FROST_HELD(frost_k{index});\n", held[*index].1);
+        }
+        match changed.get(&at) {
+            Some((name, index)) => out += &format!("{indent}{name} = frost_k{index};\n"),
+            None => out += line,
+        }
+        if at == begun {
+            for (index, (kind, _)) in held.iter().enumerate() {
+                out += &format!("  {} frost_k{index};\n", if *kind == 'd' { "f64" } else { "f32" });
+            }
+        }
+        if let Some(local) = spread_at(at) {
+            out += &format!("{indent}FROST_HELD({local});\n");
+        }
+    }
     out
 }
+
+/// What [`made`] looks for in its second line.
+const REINTERPRETED: [&str; 2] = ["f64_reinterpret_i64(var_j", "f32_reinterpret_i32(var_i"];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rewrites of the top and of one function, of a text with both.
+    fn c(c: &str) -> String {
+        function(&top(c))
+    }
 
     const FUNCTION: &str = r#"static double wasm_floor(double x) {
 }

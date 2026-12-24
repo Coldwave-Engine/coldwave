@@ -28,7 +28,8 @@ const ONSCENE_ROUND9: &str = include_str!("../../../tests/fusion/onscene/kept-ro
 fn kept_as(world: &mut World, script: &str, text: &str) {
     let Some(Data::Table(held)) = world.state(script).cloned() else { panic!("no state") };
     let held = held
-        .into_iter()
+        .iter()
+        .cloned()
         .map(|(key, value)| match &key {
             DataKey::Text(name) if name == "static fields" => (key, Data::Text(text.trim().into())),
             _ => (key, value),

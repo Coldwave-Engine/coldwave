@@ -6,7 +6,7 @@
 //! (`Sounds::asked`) and never go back in: nothing here touches the world or its
 //! checksum, and a session with no window opens no output at all.
 
-use frost_core::{Haptic, SoundRequest};
+use frost_core::{Haptic, PlayerId, SoundRequest};
 
 use crate::session::Session;
 
@@ -94,6 +94,33 @@ impl Heard {
             levels: [1.0; 3],
             #[cfg(feature = "protocol")]
             mono: false,
+        }
+    }
+
+    /// Gives the output and the tape what the player `shown` hears of `request`.
+    fn play(&mut self, request: &SoundRequest, shown: PlayerId) {
+        let heard = request.heard_by(shown);
+        #[cfg(feature = "tape")]
+        if let Some(tape) = self.tape.as_mut().filter(|_| heard) {
+            tape.play(request);
+        }
+        #[cfg(feature = "audio")]
+        if let Some(audio) = self.audio.as_mut().filter(|_| heard) {
+            audio.play(request);
+        }
+        let _ = heard;
+    }
+
+    /// The world is shown to `to` from now on, and was to `from`: the loops only one of the
+    /// two hears stop and start.
+    pub(crate) fn turn(&mut self, from: PlayerId, to: PlayerId) {
+        for (id, name, state) in self.loops.clone() {
+            let request = SoundRequest::Loop { id, name, state };
+            match (request.heard_by(from), request.heard_by(to)) {
+                (true, false) => self.play(&SoundRequest::StopLoop(id), to),
+                (false, true) => self.play(&request, to),
+                _ => {}
+            }
         }
     }
 }
@@ -255,17 +282,8 @@ impl Session {
             name: name.clone(),
             state: *state,
         }));
-        for request in &again {
-            #[cfg(feature = "tape")]
-            if let Some(tape) = &mut self.heard.tape {
-                tape.play(request);
-            }
-            #[cfg(feature = "audio")]
-            if let Some(audio) = &mut self.heard.audio {
-                audio.play(request);
-            }
-            let _ = request;
-        }
+        let shown = self.shown_player();
+        again.iter().for_each(|request| self.heard.play(request, shown));
         let heard = &mut self.heard;
         (heard.log, heard.made, heard.music) = (kept.log.clone(), kept.made, kept.music.clone());
         (heard.levels, heard.mono, heard.haptics) = (kept.levels, kept.mono, kept.haptics);
@@ -299,12 +317,17 @@ impl Session {
     pub(crate) fn open_sound(&mut self) {
         self.heard.wanted = true;
         self.give_sounds();
+        #[cfg(feature = "audio")]
+        let shown = self.shown_player();
         // on_scene ran before the window opened. Persistent effects must reach the
         // new output even when subsequent steps only adjust their handles.
         #[cfg(feature = "audio")]
         if let Some(audio) = &mut self.heard.audio {
             for (id, name, state) in &self.heard.loops {
-                audio.play(&SoundRequest::Loop { id: *id, name: name.clone(), state: *state });
+                let request = SoundRequest::Loop { id: *id, name: name.clone(), state: *state };
+                if request.heard_by(shown) {
+                    audio.play(&request);
+                }
             }
         }
     }
@@ -368,7 +391,9 @@ impl Session {
         let sounds = &self.game.sounds;
         let mut tape =
             frost_audio::Tape::new(sounds.names.iter().map(String::as_str).zip(&sounds.clips), sounds.limit);
-        for (_, request) in &self.heard.log {
+        let shown = self.shown_player();
+        let hears = |request: &&SoundRequest| request.heard_by(shown);
+        for request in self.heard.log.iter().map(|(_, request)| request).filter(hears) {
             if !matches!(
                 request,
                 SoundRequest::Loop { .. }
@@ -380,7 +405,10 @@ impl Session {
             }
         }
         for (id, name, state) in &self.heard.loops {
-            tape.play(&SoundRequest::Loop { id: *id, name: name.clone(), state: *state });
+            let request = SoundRequest::Loop { id: *id, name: name.clone(), state: *state };
+            if hears(&&request) {
+                tape.play(&request);
+            }
         }
         self.heard.tape = Some(tape);
     }
@@ -512,25 +540,20 @@ impl Session {
 
     /// Takes what the game asked for since the last call: writes it down and plays it.
     pub(crate) fn hear(&mut self) {
-        let mut strongest = None;
+        let (mut strongest, shown) = (None, self.shown_player());
         for (step, request) in self.game.sounds.asked.drain(..) {
             #[cfg(feature = "protocol")]
             if self.frames.listening {
                 self.frames.heard(step, &request);
             }
-            #[cfg(feature = "tape")]
-            if let Some(tape) = &mut self.heard.tape {
-                tape.play(&request);
-            }
-            #[cfg(feature = "audio")]
-            if let Some(audio) = &mut self.heard.audio {
-                audio.play(&request);
-            }
+            self.heard.play(&request, shown);
             let music = &mut self.heard.music;
             match &request {
-                SoundRequest::Haptic(kind) => {
+                SoundRequest::Haptic(kind, _) => {
                     self.heard.haptics[*kind as usize] += 1;
-                    strongest = strongest.max(Some(*kind));
+                    if request.heard_by(shown) {
+                        strongest = strongest.max(Some(*kind));
+                    }
                 }
                 SoundRequest::Loop { id, name, state } => {
                     self.heard.loops.retain(|(known, _, _)| known != id);
@@ -608,6 +631,10 @@ pub(crate) fn loop_json(request: &SoundRequest) -> Option<serde_json::Value> {
             // And of a loop with a cut-off.
             if s.cutoff > 0.0 {
                 said["cutoff"] = json!(s.cutoff);
+            }
+            // And of one that is one player's.
+            if let Some(player) = s.player {
+                said["player"] = json!(player.0);
             }
             said
         }

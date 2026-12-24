@@ -85,7 +85,7 @@ fn two_frost_peers_play_duel_through_a_relay_to_one_checksum_at_every_step() {
             .unwrap()
     };
     let (host_sums, guest_sums) = (folder.join("host.txt"), folder.join("guest.txt"));
-    let mut host = peer(&relay(&["token", "--game", "duel@0", "--create"]), &["--host"], &host_sums);
+    let mut host = peer(&relay(&["token", "--game", "duel@0", "--own", "1,7"]), &["--host"], &host_sums);
     let mut first = String::new();
     BufReader::new(host.stdout.as_mut().unwrap()).read_line(&mut first).unwrap();
     let code = first

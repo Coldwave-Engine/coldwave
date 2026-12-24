@@ -34,7 +34,7 @@ fn bound(layer: i32) -> Value {
     }
 }
 
-fn step(step: &Step) -> Value {
+fn step(step: &Step, steps: &[Step]) -> Value {
     let (into, read) = &step.names;
     let mut pass = json!({
         "name": step.name,
@@ -67,7 +67,12 @@ fn step(step: &Step) -> Value {
             pass["strength"] = json!(strength);
         }
         Work::Meshes => pass["draws"] = json!("meshes"),
-        Work::Sky => pass["draws"] = json!("sky"),
+        Work::Sky => {
+            pass["draws"] = json!("sky");
+            if let Some(at) = step.within {
+                pass["within"] = json!(steps[at].name);
+            }
+        }
         Work::Distance => pass["draws"] = json!("distance"),
         Work::Mirror { y, materials } => {
             pass["draws"] = json!("mirror");
@@ -138,7 +143,7 @@ pub(crate) fn render_passes(session: &mut Session, _: &Args) -> Result<Value, Re
                 let material = named.map(|material| material.name.as_str());
                 json!({"draws": "sprites", "format": format(*into), "material": material})
             }
-            PipelineKind::Sky(into) => json!({"draws": "sky", "format": format(*into)}),
+            PipelineKind::Sky(into, _) => json!({"draws": "sky", "format": format(*into)}),
             PipelineKind::Ring(into) => json!({"draws": "outline", "format": format(*into)}),
             PipelineKind::Specks(into, depth) => {
                 json!({"draws": "specks", "format": format(*into), "depth": depth})
@@ -157,7 +162,7 @@ pub(crate) fn render_passes(session: &mut Session, _: &Args) -> Result<Value, Re
         .iter()
         .enumerate()
         .map(|(at, each)| {
-            let mut pass = step(each);
+            let mut pass = step(each, &compiled.steps);
             pass["draw_calls"] = json!(drawn.map(|drawn| drawn[at]));
             pass["cpu_ms"] = json!(took.map(|took| took[at]));
             let gpu = gpu

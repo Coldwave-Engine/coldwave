@@ -166,7 +166,7 @@ impl Env {
     /// A program in one of the folders of `PATH`.
     pub(crate) fn find(&self, program: &str) -> Option<PathBuf> {
         let names: Vec<String> = match self.os {
-            "windows" => vec![format!("{program}.exe"), format!("{program}.cmd"), program.to_owned()],
+            "windows" => [".exe", ".cmd", ".bat", ""].map(|end| format!("{program}{end}")).to_vec(),
             _ => vec![program.to_owned()],
         };
         self.path

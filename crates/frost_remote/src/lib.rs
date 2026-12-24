@@ -557,6 +557,12 @@
 //! what has landed (a copy never takes a landing in by itself); `copy.landed` is the log
 //! of landings and of those held. `E0478`: nothing to land, or a file not written.
 //!
+//! Any hand may name `copy: "stage"` on a command that reads or plays: the Stage, one world of
+//! no hand that shows every copy's changes at once, landed or not, made at the first ask and
+//! kept up with each save. `copy.stage` says who changed what, what waits and why, and where
+//! several copies changed one place. It lands nothing, and is never landed, rebased, queued or
+//! given, nor sent a command that writes files (`E0615`).
+//!
 //! A copy is kept. Idle ten minutes (looked at as each request is taken in), made room
 //! for when a seventeenth would be live, or at `copy.park {copy?}`, it is parked: its game
 //! let go, its folder, its base and one moment kept (under 100 KB beyond its folder), and
@@ -574,7 +580,7 @@
 //!
 //! # Net
 //!
-//! A game of 2 to 8 players is played with other peers by rollback on its inputs
+//! A game of 2 to 8 players (16 through a relay) is played with other peers by rollback on its inputs
 //! (`docs/multiplayer.md`): `net.host` opens a session on a UDP socket (127.0.0.1 unless
 //! another address is given) as peer 0, `net.join {address}` joins it and answers the
 //! player this peer owns once the host has every player, and `net.run {steps, input}`
@@ -709,6 +715,9 @@ mod kept;
 mod keyframes;
 mod later;
 #[cfg(feature = "protocol")]
+mod loading;
+mod looked;
+#[cfg(feature = "protocol")]
 mod mcp;
 #[cfg(feature = "net")]
 mod net;
@@ -726,6 +735,10 @@ mod optimize;
 mod overlay;
 mod owned;
 mod pace;
+#[cfg(feature = "page")]
+mod page;
+#[cfg(feature = "protocol")]
+mod page_script;
 mod parents;
 mod parts;
 #[cfg(feature = "protocol")]
@@ -778,6 +791,7 @@ mod rename;
 mod ring;
 #[cfg(feature = "protocol")]
 mod rpc;
+mod runs;
 mod saves;
 #[cfg(feature = "protocol")]
 mod scale;
@@ -812,13 +826,16 @@ mod tools;
 mod tuning;
 #[cfg(feature = "protocol")]
 mod watching;
+/// The server side of a WebSocket: what `frost dev --web` and a relay speak to a browser.
+#[cfg(feature = "protocol")]
+pub mod web_socket;
 #[cfg(feature = "protocol")]
 mod written;
 
 #[cfg(feature = "protocol")]
 pub use about::About;
 #[cfg(feature = "protocol")]
-pub use add::{add, add_libraries, remove, Added, Removed, Start};
+pub use add::{add, add_libraries, add_page_script, remove, Added, Removed, Start};
 #[cfg(feature = "protocol")]
 pub use catalogue::{call, describe, find, listing, Command, Field, Kind, Trust, CATALOGUE};
 #[cfg(all(feature = "protocol", feature = "render"))]
@@ -842,9 +859,9 @@ pub use mcp::{answer as mcp_answer, Tools as McpTools, REVISION as MCP_REVISION}
 pub use play::{Control, ControlKind, Play};
 pub use progress::{watching, Progress};
 pub use project::{
-    display_asked, outline, pictures_in, pictures_of, profile_report, recorded, recording_replay, test_of,
-    with_replay, ControlsLook, FingerSlot, KeyBinding, Pictures, Profile, ProjectError, Replay, RunSum, Shot,
-    Web,
+    display_asked, named, outline, pictures_in, pictures_of, profile_report, recorded, recording_replay,
+    test_of, with_replay, ControlsLook, FingerSlot, KeyBinding, Pictures, Profile, ProjectError, Replay,
+    RunSum, Shot, Web, WebLoader,
 };
 pub use source::listed;
 #[cfg(all(feature = "protocol", feature = "render"))]
@@ -876,10 +893,12 @@ pub use doctor::{serve_doctor, Doctor};
 pub use frost_core::{NetPhase, NetState};
 #[cfg(all(feature = "protocol", feature = "script"))]
 pub use kept::kept_problems;
+#[cfg(feature = "relayed")]
+pub use net::invite;
 #[cfg(feature = "relay")]
 pub use net::relay::relay;
 #[cfg(feature = "net")]
-pub use net::{Counters, NetHands, NetReport, Rollback, MOST_WINDOW};
+pub use net::{Counters, NetHands, NetMet, NetReport, Rollback, MOST_WINDOW};
 #[cfg(all(feature = "render", feature = "basis"))]
 pub use parts::basis::Picture;
 #[cfg(feature = "render")]

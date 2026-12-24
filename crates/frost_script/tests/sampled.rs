@@ -69,6 +69,60 @@ fn nothing_is_sampled_while_nobody_keeps_a_profile() {
     assert!(frost_profile::samples(0, u64::MAX >> 1).is_empty());
 }
 
+/// Plays `steps` steps of `source` with a profile kept, and what they took together.
+fn totals(source: &str, steps: u64) -> frost_profile::Totals {
+    let mut world = World::new();
+    let mut host = ScriptHost::new();
+    host.load("work.luau", source).unwrap();
+    let map = InputMap::new();
+    for step in 1..=steps {
+        frost_profile::begin_step(step, frost_profile::Run::Played);
+        host.step(&mut world, &InputFrame::new(1, &map), &map, 1.0 / 60.0).unwrap();
+    }
+    frost_profile::begin_step(steps + 1, frost_profile::Run::Played);
+    frost_profile::step_totals(1, steps)
+}
+
+#[test]
+fn a_function_is_told_what_it_took_itself_and_not_what_it_called() {
+    // `step` calls `calls`, which calls `heavy` and `asks`: nearly all the time is in `heavy`,
+    // and none of it is `calls`'s or `step`'s.
+    let source = "local function heavy()\n  local n = 0\n  for i = 1, 30000 do\n    n += i % 7\n  end\n  return n\nend\n\nlocal function asks()\n  for i = 1, 300 do\n    find(\"nobody\")\n  end\nend\n\nlocal function calls()\n  heavy()\n  asks()\nend\n\nfunction step(dt)\n  calls()\nend\n";
+    let took = std::thread::spawn(move || totals(source, 60)).join().unwrap();
+    let span = |name: &str, at: &str| {
+        let found = took.spans.iter().find(|span| span.name == name && span.at.as_deref() == Some(at));
+        found.map_or(0, |span| span.total_ns)
+    };
+    let step = took.spans.iter().position(|span| span.name == "step()").unwrap();
+    let whole = took.spans[step].total_ns;
+    let (heavy, asks) = (span(frost_profile::FUNCTION, "work.luau:1"), span("function", "work.luau:9"));
+    let (calls, find) = (span("function", "work.luau:15"), span("find", "work.luau:11"));
+    println!("step() {whole} ns: heavy {heavy}, asks {asks} and its find {find}, calls {calls}");
+    assert!(heavy * 4 > (whole - find) * 3, "most of what is not the engine's is heavy's: {took:?}");
+    assert!(asks < heavy, "find's time is not asks's own: {took:?}");
+    assert!(calls * 20 < whole, "a caller is not told its callee's time: {took:?}");
+    let inside: u64 = took.spans.iter().filter(|s| s.parent == Some(step)).map(|s| s.total_ns).sum();
+    assert!(inside <= whole, "the parts are no more than the whole: {took:?}");
+    // Too few stretches to tell functions apart, and the callback is told whole.
+    let few = std::thread::spawn(move || totals(source, 1)).join().unwrap();
+    assert!(few.spans.iter().all(|span| span.name != "function"), "{few:?}");
+}
+
+#[test]
+fn the_collector_is_a_span_of_its_own_and_no_function_s_time() {
+    let makes = "function step(dt)\n  for i = 1, 4000 do\n    local t = {i, i + 1, i + 2}\n  end\nend\n";
+    let took = std::thread::spawn(move || totals(makes, 60)).join().unwrap();
+    let step = took.spans.iter().position(|span| span.name == "step()").unwrap();
+    let collect = took.spans.iter().find(|span| span.name == frost_profile::COLLECT).unwrap();
+    assert_eq!(collect.parent, Some(step), "{took:?}");
+    assert!(collect.count > 60, "some steps of the collector in every step of the game: {took:?}");
+    assert!(collect.total_ns > 0 && collect.total_ns < took.spans[step].total_ns, "{took:?}");
+    // A script that makes nothing has none.
+    let counts = "function step(dt)\n  local n = 0\n  for i = 1, 4000 do n += i end\nend\n";
+    let none = std::thread::spawn(move || totals(counts, 60)).join().unwrap();
+    assert!(none.spans.iter().all(|span| span.name != frost_profile::COLLECT), "{none:?}");
+}
+
 /// What sampling costs a script: a step of a tight loop with nobody keeping a profile and
 /// with one kept, best of 15 each. Run in a release build for the number that matters:
 /// `cargo test --release -p frost_script --test sampled -- --nocapture`.

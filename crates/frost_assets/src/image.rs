@@ -60,12 +60,17 @@ impl Layout {
     }
 }
 
+/// Whether `file` starts as a JPEG file does.
+pub fn is_jpeg(file: &[u8]) -> bool {
+    file.starts_with(&[0xff, 0xd8, 0xff])
+}
+
 /// A PNG file's width and height, from its first 33 bytes alone (the signature and the
 /// header chunk, its checksum checked): what can be known of a picture without decoding
 /// it. The error says what is wrong, as [`decode`] would.
 pub fn size(head: &[u8]) -> Result<(u32, u32), String> {
-    if head.starts_with(&[0xff, 0xd8]) {
-        return Err("it is a JPEG picture; this engine reads PNG pictures".to_owned());
+    if is_jpeg(head) {
+        return Err("it is a JPEG picture, and this program was built without their reader (`frost export` gives it to a game that has one)".to_owned());
     }
     let rest = head.strip_prefix(SIGNATURE).ok_or("it is not a PNG file")?;
     let chunk = rest.get(..25).ok_or("the file ends in the middle of its header")?;

@@ -707,7 +707,8 @@ compiler.
 
 ## What is refused
 
-Each of these is an error with its code and a sentence, never ignored:
+Each of these is an error with its code and a sentence. What still goes wrong without one
+is listed after them.
 
 - **Layout today's stacks cannot do**: margins (`m-*`: use the parent's `gap` or
   padding), `flex-wrap`, `shrink`, `basis-*`, `justify-around`, `max-w-*`, `relative`,
@@ -743,6 +744,20 @@ Each of these is an error with its code and a sentence, never ignored:
 - **Long lists.** A list renders at most 32 rows; thousands of rows of any height need a
   scroll view that makes only the rows in sight, which is not in this version.
 
+## What goes wrong without a word
+
+Known, and not mended yet. Look at the picture when you use one of these:
+
+- `justify-end` with a `gap`: the gap also stands beside the free room, so children that
+  fill the row lie one gap too far. Put an empty box of the width you want before them.
+- `transition-all` or a `transition` on a width: it jumps. Opacity and `translate-*` move.
+- A gradient that starts see-through (`from-black/0`) draws nothing. Turn it round, so the
+  see-through colour is the last.
+- A `progress` with `rounded-*`: the track is rounded and the fill is not, and what is
+  written after it is drawn under the fill. Put what lies over it in a box one deeper.
+- A button stays lit by `hover:` after the pointer has left it, because the pointer moves
+  the focus.
+
 ## What this version has
 
 | Part of this page | Built | Held by |
@@ -752,7 +767,7 @@ Each of these is an error with its code and a sentence, never ignored:
 | Focus: `autoFocus`, dialogs give it back, disabled rows focusable, default `ui_*` actions | Yes | `fixtures/ui2`'s run (keyboard and pad actions) |
 | `useState`, `useEffect` with a timeout cleanup, `useField` and its setter, `useEvent` | Yes | `fixtures/ui2`'s run (the banner clears at 120 steps) |
 | `useMemo`, `usePress`, `useAction`, `useTuning`, lists of state with keys, transitions | Compiled | this page's pause and bag examples compile; no recorded run plays them yet |
-| Save a `.tsx` under `frost dev`: the nodes that changed made again, state kept | Yes | measured: 7.5 ms from the save to the step |
+| Save a `.tsx` under `frost dev`: the nodes that changed made again, state kept | Yes | measured from the save to the step, on an M4 Max: 7.5 ms in the smallest project; in a real game, on a busy machine, 45 ms by the median with its two screens alone and 158 ms with its whole 3D world |
 | `frost export`: the compiled screens, never the TSX | Yes | the desktop player replays `fixtures/ui2` to the same world |
 | Engine components in `frost/components`, imports between `ui/` files, Tab | Not yet | |
 

@@ -36,6 +36,13 @@
 #include "RecastAlloc.h"
 #include "DetourAlloc.h"
 
+// Stops the program: Microsoft's compiler has no `__builtin_trap`.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define VR_STOP() abort()
+#else
+#define VR_STOP() __builtin_trap()
+#endif
+
 extern "C" {
 
 // In place of `qsort` for Recast and Detour: an insertion sort, which leaves two things
@@ -45,7 +52,7 @@ void vr_sort(void* base, size_t count, size_t width, int (*compare)(const void*,
     unsigned char* items = (unsigned char*)base;
     unsigned char held[64];
     if (width == 0 || width > sizeof(held)) {
-        __builtin_trap();
+        VR_STOP();
     }
     for (size_t at = 1; at < count; at++) {
         memcpy(held, items + at * width, width);
@@ -59,10 +66,10 @@ void vr_sort(void* base, size_t count, size_t width, int (*compare)(const void*,
 }
 
 // In place of the C library's, which differ between machines: nothing may call them.
-float vr_no_cosf(float) { __builtin_trap(); }
-float vr_no_sinf(float) { __builtin_trap(); }
-float vr_no_acosf(float) { __builtin_trap(); }
-float vr_no_atan2f(float, float) { __builtin_trap(); }
+float vr_no_cosf(float) { VR_STOP(); }
+float vr_no_sinf(float) { VR_STOP(); }
+float vr_no_acosf(float) { VR_STOP(); }
+float vr_no_atan2f(float, float) { VR_STOP(); }
 
 }  // extern "C"
 

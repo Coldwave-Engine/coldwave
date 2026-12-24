@@ -23,7 +23,7 @@ const CROWD: usize = 64;
 
 /// What a table in a script's `state` is here: that one came or went is told, and not what
 /// is in it.
-static TABLE: Data = Data::Table(Vec::new());
+static TABLE: std::sync::LazyLock<Data> = std::sync::LazyLock::new(Data::empty);
 
 /// The values followed: see the top of this file.
 pub(super) struct Changes {
@@ -189,9 +189,9 @@ impl State {
             };
             // A key that was not there a step ago held nothing; at the start all are new.
             let first = if step == 0 { Some(value.clone()) } else { None };
-            let mut followed = held.remove(key).unwrap_or_else(|| Followed::new(first));
+            let mut followed = held.remove(key.as_str()).unwrap_or_else(|| Followed::new(first));
             followed.look(step, Some(value.clone()));
-            self.held.insert(key.clone(), followed);
+            self.held.insert(key.to_string(), followed);
         }
         for (key, mut followed) in held {
             followed.look(step, None);

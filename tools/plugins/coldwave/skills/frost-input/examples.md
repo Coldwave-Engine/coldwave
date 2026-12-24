@@ -27,6 +27,24 @@ jump = ["Space", "PadA"]
 ## Example 4
 
 ```toml
+[eye-1]
+Transform = {}
+Camera = { fov = 60 }
+Follow = { of = "hero-1" }
+For = { player = 1 }
+
+[hud-1]                  # and every node whose `parent` is "hud-1"
+Transform = {}
+Screen = {}
+Node = { w = 100, h = 22 }
+Anchor = { x = 0, y = 1, dx = 10, dy = -10 }
+Rect = { color = 0x2f68ab, layer = 10 }
+For = { player = 1 }
+```
+
+## Example 5
+
+```toml
 # Paths are relative to the folder the project file is in.
 scene = "demo.toml"            # required: the scene to load
 space = "2d"                   # or "3d" for a 3D game (see 3D). Left out: "2d"
@@ -56,14 +74,14 @@ id = "com.example.demo"
 # both is an error (E0106), and an included scene includes nothing itself (E0426).
 ```
 
-## Example 5
+## Example 6
 
 ```toml
 # Optional: the actions that drive the game's menus and controls, each one of the
 # `actions` under `[input]`, and each optional. `x` and `y` are axes that move the
 # focus (and a slider), `accept` uses the node with the focus, `back` goes back out of
-# a menu, and `press` is the pointer's button; the pointer's place is player 0's
-# `[input] pointer`. The game may play with the same actions. `[ui.theme]` gives the colours (0xRRGGBB) a usable node takes: `normal`,
+# a menu, and `press` is the pointer's button; the pointer's place is
+# `[input] pointer`'s. Each player's drive the nodes `For` them, player 0's all others too. The game may play with the same actions. `[ui.theme]` gives the colours (0xRRGGBB) a usable node takes: `normal`,
 # `focus`, `pressed`, `off` and `locked`; one left out is not written. `start` names
 # the node a menu opens on, if it is shown then; left out, the highest. Only a game with this table, or with a `Node` in a scene, has the
 # interface's components. See Interface.
@@ -74,7 +92,7 @@ accept = "jump"
 start = "play"
 ```
 
-## Example 6
+## Example 7
 
 ```toml
 # Optional: the picture. Left out: 960 by 540 and 0x15171c. A window may be any size: the
@@ -101,11 +119,11 @@ filter = "nearest"
 # How a phone holds the game: "landscape", "portrait" or "any" (whichever way it is
 # turned); left out, landscape when the written frame is wider than tall.
 orientation = "landscape"
-# What the frame does on a screen of another shape: "letterbox" (the desktop profile's) keeps the
-# frame's size and shape, with background bars beside it; "fill" takes the screen's shape
-# (on a phone its safe part), keeping the height and growing the width, or keeping the
-# width for a tall frame. `frame.size()` reports that frame; anchored UI follows its
-# edges and cameras see more.
+# What the frame does on a screen of another shape: "letterbox" (the desktop profile's)
+# keeps `size`, with background bars beside it; "fill" takes the screen's shape (a phone's
+# safe part), the height kept and the width grown, or a tall frame's width kept.
+# `frame.size()` reports that frame; anchored UI follows its edges and cameras see more. With a
+# `[net]` table it is `size` on every screen, and "fill" draws the world on round it.
 fit = "letterbox"
 # Where the frame stands on a phone: "inside" (the desktop's) keeps it inside the safe
 # area, clear of the notch, island and home bar, the background colour beside it; "under"
@@ -127,19 +145,24 @@ pixel = false
 splash = true
 ```
 
-## Example 7
+## Example 8
 
 ```toml
 # Optional: how the game is played over a network by rollback (`frost reference input`;
 # the protocol's net.host, net.join and net.run). How many players it has is
-# [input] players, 2 to 8 for a network. Left out: as written here.
+# [input] players, 2 to 8 for a network, 16 through a relay. Left out: as written here.
 [net]
 delay = 2        # how many steps a player's input waits before its step, 0 to 8
 window = 8       # how many steps may be played on predicted input and so played again, 1 to 16
 sync_every = 30  # how many steps apart the peers compare the world's checksum, 1 to 600
+# Over the internet, and in a browser: the relay whose rooms `net.host()` makes and
+# `net.join()` finds (the relay's guide). Needs the project's `id`.
+# relay = "wss://relay.example.com"   # the relay's address; desktop programs reach it by UDP 7777
+# relay_key = "64 hex digits"         # its public key, which `frost relay --public-key` prints
+# late_ms = 100   # how long the relay waits for a player's input once the others' is there, before it counts as what they held last: 20 to 10000
 ```
 
-## Example 8
+## Example 9
 
 ```toml
 # Optional: the keys that drive the actions when the game runs in a window (`frost dev`,
@@ -167,7 +190,9 @@ sync_every = 30  # how many steps apart the peers compare the world's checksum, 
 # is a button (`key`) or an axis (1 while `positive` is down, -1 while `negative`
 # is), for `player` (left out: player 0). A list of them binds the action for several
 # players on the one keyboard, or gives one player several keys for it: any of them
-# presses a button, and an axis is the sum of its bindings, held to -1 to 1.
+# presses a button, and an axis is the sum of its bindings, held to -1 to 1. Over a network
+# a player with nothing bound to them (no key, pointer or finger) has player 0's bindings at
+# their own machine: bind for player 0 alone and everyone online plays with the same keys.
 #
 # An action bound to nothing here gets keys by its name: move_x/x/turn A,D, Left,Right,
 # PadLeftX; move_y/y/walk S,W, Down,Up, PadLeftY; jump Space, PadA; fire/shoot/attack J,

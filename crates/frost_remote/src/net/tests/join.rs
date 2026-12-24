@@ -102,6 +102,16 @@ fn a_fourth_session_joins_three_under_way_and_all_four_hold_one_checksum() {
         assert_eq!(*one, sums[0]);
     }
     assert_eq!(sums[3][..], sums[0][joined.step as usize..until as usize]);
+    // The seat had no person until the joiner's step, on every machine alike.
+    let from = joined.from.unwrap();
+    for session in &sessions {
+        let runs = session.game.history.iter();
+        let fourth = runs.flat_map(|(steps, _, marks)| (0..*steps).map(|_| marks.persons & 8 != 0));
+        assert!(fourth.enumerate().all(|(at, person)| person == (at as u64 + 1 >= from)));
+    }
+    // Each program shows the player it plays, the late one its own too (`For`).
+    let shown: Vec<u8> = sessions.iter().map(|session| session.shown_player().0).collect();
+    assert_eq!(shown, [0, 1, 2, 3]);
 }
 
 /// A seat's token is the operating system's randomness (std's `RandomState`), not the

@@ -222,9 +222,18 @@ pub(super) fn merged_over(
     command: &str,
     over: &Over,
 ) -> Result<Vec<Merged>, RemoteError> {
+    if let Some(why) = copy.follow.as_ref().and_then(|follow| follow.unread.values().next()) {
+        return Err(refused(
+            "E0478",
+            format!(
+                "{command} wrote nothing: in the copy \"{}\", {why}. Save it again as it is meant to be.",
+                copy.name
+            ),
+        ));
+    }
     let home = session.folder().to_owned();
     let unshared = unshared(session);
-    let mut paths: Vec<String> = listed(&copy.folder).into_iter().chain(listed(&home)).collect();
+    let mut paths: Vec<String> = copy.work().paths().into_iter().chain(listed(&home)).collect();
     paths.extend(over.keys().cloned());
     paths.extend(copy.base.paths().map(str::to_owned));
     paths.sort_unstable();
@@ -237,7 +246,7 @@ pub(super) fn merged_over(
             Some(bytes) => bytes.clone(),
             None => fs::read(home.join(&path)).ok(),
         };
-        let ours = fs::read(copy.folder.join(&path)).ok();
+        let ours = copy.work().read(&path);
         // A join file, of this session or another, never goes from one to the other.
         if [&ours, &theirs].into_iter().flatten().any(|bytes| files::joins(bytes)) {
             continue;
@@ -376,6 +385,7 @@ fn by_whom(session: &Session, copy: &Copy, path: &str) -> String {
         })
         .collect();
     match named.is_empty() {
+        true if copy.follow.is_some() => ", or this copy, which follows the Stage, made it on a change of another copy that has not landed (copy.stage says whose): land that one first".to_owned(),
         true => ", in the game's folder (no landing changed it)".to_owned(),
         false => format!(", by {}", named.join(" and ")),
     }
@@ -418,6 +428,7 @@ pub(crate) fn land(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
     let hand = session.hands.current();
     let (owner, free) = (session.hands.owner(), session.hands.mode(hand) == Some("free"));
     super::keep::look(session);
+    super::stage::settle(session);
     super::keep::known(session, &name, "copy.land")?;
     super::together::not_for(session, &name, "copy.land")?;
     let copy = session.copies.all.iter().find(|copy| copy.name == name).expect("named");
@@ -425,7 +436,7 @@ pub(crate) fn land(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
     // Each file the copy changed, with its lines added and taken away: the log's cells.
     let kept = session.copies.kept.clone().unwrap_or_default();
     let counts: Vec<(String, Value, Value)> = super::keep::whole(&kept, copy)
-        .map(|base| base.changed(&copy.folder).0)
+        .map(|base| base.changed(&copy.work()).0)
         .unwrap_or_default()
         .into_iter()
         .map(|file| {
@@ -530,7 +541,19 @@ pub(crate) fn land(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
         let who = entry.who.iter().cloned().chain(lines).collect::<Vec<_>>().join(", ");
         (entry.landing.unwrap_or_default(), format!("landing {} ({who})", entry.landing.unwrap_or_default()))
     });
-    let project = copy.folder.join(session.path().file_name().unwrap_or_default());
+    // The folder of a copy that follows the Stage may show another's change in place of its own.
+    let alone = match &copy.follow {
+        Some(follow) if !both.is_empty() && !follow.over.is_empty() => {
+            let alone = copy.folder.join(".frost/alone");
+            let _ = fs::remove_dir_all(&alone);
+            files::copied(&copy.folder, &alone, &unshared(session))
+                .and_then(|_| super::together::write(&alone, &follow.over))
+                .map_err(|problem| refused("E0478", format!("copy.land wrote nothing: {problem}.")))?;
+            alone
+        }
+        _ => copy.folder.clone(),
+    };
+    let project = alone.join(session.path().file_name().unwrap_or_default());
     let (about, who) = (
         copy.about.clone(),
         copy.hand.and_then(|hand| session.hands.who(hand)).map(|(who, _)| who.to_owned()),
@@ -666,9 +689,10 @@ pub(crate) fn land(session: &mut Session, args: &Args) -> Result<Value, RemoteEr
 pub(super) fn on_own(session: &mut Session, name: &str) {
     let unshared = unshared(session);
     if let Some(copy) = session.copies.all.iter_mut().find(|copy| copy.name == name) {
-        let mut now = files::Base::read(&copy.folder, &unshared);
+        let mut now = files::Base::read(&copy.work(), &unshared);
         (now.step, now.checksum, now.landing) = (copy.base.step, copy.base.checksum, copy.base.landing);
-        copy.base = now;
+        let own = copy.follow.as_ref().map(|follow| follow.over.clone()).unwrap_or_default();
+        copy.put_on(now, own.into_iter());
     }
     super::keep::recorded(session, name);
 }
@@ -767,14 +791,19 @@ pub(crate) fn rebase(session: &mut Session, args: &Args) -> Result<Value, Remote
         });
     };
     super::keep::look(session);
+    super::stage::settle(session);
     super::keep::known(session, &name, "copy.rebase")?;
     super::together::not_for(session, &name, "copy.rebase")?;
     let copy = session.copies.all.iter().find(|copy| copy.name == name).expect("named");
     let all = merged(session, copy, "copy.rebase")?;
     let folder = copy.folder.clone();
     let (mut merged_in, mut untouched) = (Vec::new(), Vec::new());
+    // The folder of one that follows shows more than its own: that comes in as others' does.
+    let follows = copy.follow.is_some();
     for one in &all {
-        if one.result != one.ours {
+        if one.result != one.ours && follows {
+            merged_in.push(one.path.clone());
+        } else if one.result != one.ours {
             let to = folder.join(&one.path);
             let wrote = match &one.result {
                 Some(bytes) => {
@@ -794,9 +823,9 @@ pub(crate) fn rebase(session: &mut Session, args: &Args) -> Result<Value, Remote
     let unshared = unshared(session);
     let landing = session.copies.log.landed;
     let copy = session.copies.named(&name)?;
-    let mut base = files::Base::read(&home, &unshared);
+    let mut base = files::Base::read(&files::Work::of(&home), &unshared);
     (base.step, base.checksum, base.landing) = (copy.base.step, copy.base.checksum, landing);
-    copy.base = base;
+    copy.put_on(base, all.into_iter().map(|one| (one.path, one.result)));
     super::keep::recorded(session, &name);
     super::events::push(session, &name, "rebased", json!({"landing": landing, "merged": merged_in}));
     super::events::seen_now(session, &name);

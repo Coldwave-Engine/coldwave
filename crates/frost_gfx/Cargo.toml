@@ -14,7 +14,7 @@ links = "frost_gfx"
 #   webgpu  The browser's own WebGPU, through Emscripten's webgpu.h. Web only, and only
 #           when `wgpu` is off: a build with both draws with wgpu.
 [features]
-default = ["wgpu", "3d", "pixel", "masks", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror"]
+default = ["wgpu", "3d", "pixel", "masks", "lights2d", "shadows2d", "normals2d", "specks", "baked", "mirror", "fur"]
 #   3d      What draws a 3D game: meshes and their lights, shadows, skins and sky, and
 #           their shaders. Without it only a 2D game's graph is drawn, and the code and
 #           shader text of the rest are not linked: what a player of a 2D game is built
@@ -50,9 +50,15 @@ baked = ["3d"]
 #           binds its target (src/browser_mirror.h), which only a 3D game with
 #           `[render] mirror` ships (`frost export`).
 mirror = ["3d"]
+#   fur     Fur (src/shaders/fur.wgsl): the strands' vertex, fragment and light, which only a
+#           3D game whose texts name `Fur` ships (`frost export`, frost_remote's `furred`).
+fur = ["3d"]
 #   timings `Gfx::backend`, the graphics interface a window's timings name (`frost_render`'s
 #           `timings`). A player that shows none has none of it.
 timings = []
+#   jpeg    A page's 3D game takes a JPEG its browser has read (src/browser_page.h,
+#           src/shaders/halve.wgsl), which only a game with one ships (`frost export`).
+jpeg = []
 wgpu = ["dep:wgpu", "dep:naga"]
 webgpu = ["dep:cc"]
 #   shared  Frames shared with another program on this machine (`frame.show`): IOSurfaces

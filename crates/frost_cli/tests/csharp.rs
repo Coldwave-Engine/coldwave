@@ -22,6 +22,8 @@ mod outline;
 mod pilot;
 #[path = "csharp/reload.rs"]
 mod reload;
+#[path = "csharp/server.rs"]
+mod server;
 #[path = "csharp/sound3d.rs"]
 mod sound3d;
 #[path = "csharp/testing.rs"]

@@ -92,6 +92,18 @@ pub(super) fn push(session: &mut Session, name: &str, what: &str, more: Value) {
     }
 }
 
+/// The same in place of the last such event at the same `place`, whose number is let go: gives
+/// the new one's.
+pub(super) fn push_newest(session: &mut Session, name: &str, what: &str, more: Value) -> u64 {
+    let same =
+        |event: &Value| event["copy"] == name && event["what"] == what && event["place"] == more["place"];
+    let mut all = std::mem::take(&mut session.copies.events.all);
+    all.retain(|event| !same(event));
+    session.copies.events.all = all;
+    push(session, name, what, more);
+    session.copies.events.n
+}
+
 /// Says that copy `name`'s folder is as it is now: nothing in it is new work.
 pub(super) fn seen_now(session: &mut Session, name: &str) {
     let Some(copy) = session.copies.all.iter().find(|copy| copy.name == name) else { return };
@@ -105,13 +117,13 @@ pub(super) fn seen_now(session: &mut Session, name: &str) {
 pub(super) fn touched(session: &Session, copy: &Copy) -> (Vec<String>, Vec<String>, Vec<String>) {
     let kept = session.copies.kept.clone().unwrap_or_default();
     let Some(base) = keep::whole(&kept, copy) else { return Default::default() };
-    let (changed, _) = base.changed(&copy.folder);
+    let (changed, _) = base.changed(&copy.work());
     let (mut paths, mut things, mut fields_of) = (Vec::new(), Vec::new(), Vec::new());
     for file in changed {
         let path = file["path"].as_str().unwrap_or_default().to_owned();
         if path.ends_with(".toml") {
             let was = base.file(&path).and_then(|(_, text)| text).unwrap_or_default();
-            let is = fs::read_to_string(copy.folder.join(&path)).unwrap_or_default();
+            let is = copy.work().read(&path).and_then(|is| String::from_utf8(is).ok()).unwrap_or_default();
             if let Some((one, other)) = fields::touched(was, &is) {
                 things.extend(one.into_iter().filter(|thing| !things.contains(thing)).collect::<Vec<_>>());
                 fields_of
@@ -136,7 +148,8 @@ pub(super) fn scan(session: &mut Session) {
         }
         let at = (start + step) % count;
         let copy = &session.copies.all[at];
-        if !copy.known {
+        // What moves the Stage is said of the copies it shows.
+        if !copy.known || copy.stage.is_some() {
             continue;
         }
         let (name, now) = (copy.name.clone(), signature(&copy.folder));
@@ -156,6 +169,11 @@ pub(super) fn scan(session: &mut Session) {
 /// `copy.events`.
 pub(crate) fn events(session: &mut Session, args: &Args) -> Result<Value, RemoteError> {
     keep::look(session);
+    let readers = super::stage::read_by(session);
+    for name in &readers {
+        // What others changed is given, and what an old text would have taken back is said, now.
+        super::stage::follow(session, name)?;
+    }
     scan(session);
     let after = args.get("after").and_then(Value::as_u64).unwrap_or(0);
     let now =
@@ -177,5 +195,7 @@ pub(crate) fn events(session: &mut Session, args: &Args) -> Result<Value, Remote
         }
         false => None,
     };
-    Ok(json!({"n": events.n, "started": started, "events": found, "next": next}))
+    let said = json!({"n": events.n, "started": started, "events": found, "next": next});
+    super::stage::heard(session, &readers, &said["events"]);
+    Ok(said)
 }

@@ -340,10 +340,10 @@ fn a_shape_cooks_to_the_bytes_it_always_did_on_every_architecture() {
         ("every solid and change", crate::sha256::sha256(all.as_bytes())),
     ];
     let kept = [
-        ("lantern", "sha256:1b8a169782aef3b50094bb1fb072fea25494b964be84067b91c688a2a073fb5e"),
-        ("fox", "sha256:c7fad7cb48f9785a89e704fbc9f9fa7ec04af14d60eec908ed21613f8d242ccb"),
-        ("rover", "sha256:4ff0b165e4c70502c7a89f88c773835502b8a832d44dec3a3a6d8aa91cc31830"),
-        ("every solid and change", "sha256:3b31606acc75a76445c68c01f5c25c59a12a9c5587cf951fe47c769e6628df3d"),
+        ("lantern", "sha256:48f5b474b52b38599628dcda550e09a4dabfd8898af2e1ecb105605470d45996"),
+        ("fox", "sha256:392a78c188339ad67096d8913144e4b892c97835e5dfbe6d584cc323c8ff1b04"),
+        ("rover", "sha256:9c9ecc193101363d960e2677a9d67b04c6be2261b26ca41b5e7abe0f5f5682b9"),
+        ("every solid and change", "sha256:8bd8153f4e8eee7f7ea74f0e58bdb5ed215297dc39616e99fa4dc65e18a385da"),
     ];
     assert_eq!(sums.each_ref().map(|(name, sum)| (*name, sum.as_str())), kept);
 }

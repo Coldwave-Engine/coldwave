@@ -46,8 +46,8 @@ pub fn on_grid(value: f64) -> f64 {
 impl Graph {
     /// This graph with ambient occlusion (`[render] ao`) within `radius` metres, darkened
     /// `strength` times (0 to 1): before its first pass that draws meshes, `ao_seen` draws
-    /// the meshes' distance ahead into `ao_distance` (tested against `ao_depth`), both the
-    /// frame's size; `ao_occlude` works out how open every other pixel of it is each way
+    /// the meshes' distance ahead into `ao_distance` (tested against `ao_depth`, or the meshes'
+    /// own: `Self::shared_depth`), both the frame's size; `ao_occlude` works out how open every other pixel of it is each way
     /// into `ao_rough` and `ao_soften` softens that into `ao`, both half the frame each way
     /// (a quarter of the pixels, and of the cost, which was most of a large frame's);
     /// every pass that draws meshes then reads `ao` and `ao_distance`, and brings the one
@@ -88,6 +88,51 @@ impl Graph {
         ];
         self.passes.splice(first..first, added);
         self
+    }
+
+    /// This graph with the distance pass before its first that draws meshes, whoever put it
+    /// there, drawing into their depth in place of one of its own; None where it cannot.
+    /// [`Graph::compile`] asks, when all else has added its passes. The meshes then test what it
+    /// left and do not clear it, so what it hides is not lit, as behind a depth prepass, and
+    /// drawing them twice costs little more than once. It can where they have one sample and
+    /// both depths one size, nothing else uses its own, and nothing before them uses theirs.
+    pub(crate) fn shared_depth(&self) -> Option<Self> {
+        let first = self.passes.iter().position(|pass| pass.work == Work::Meshes)?;
+        let seen = self.passes[..first].iter().rposition(|pass| pass.work == Work::Distance)?;
+        let (own, theirs) = (self.passes[seen].depth.as_ref()?, self.passes[first].depth.as_ref()?);
+        let size = |name: &String| self.targets.iter().find(|target| target.name == *name).map(|t| t.size);
+        let used = |pass: &PassSpec, name: &String| {
+            pass.into == *name || pass.depth.as_ref() == Some(name) || pass.read.contains(name)
+        };
+        let others = |name: &String, until: usize| {
+            self.passes[..until].iter().enumerate().any(|(at, pass)| at != seen && used(pass, name))
+        };
+        if self.raster.samples != 1
+            || own == theirs
+            || size(own) != size(theirs)
+            || others(own, self.passes.len())
+            || others(theirs, first)
+        {
+            return None;
+        }
+        let mut graph = self.clone();
+        graph.targets.retain(|target| target.name != *own);
+        graph.passes[seen].depth = Some(theirs.clone());
+        Some(graph)
+    }
+}
+
+impl crate::graph::Compiled {
+    /// Whether a `distance` pass fills a depth that the next pass to test it does not clear
+    /// ([`Graph::shared_depth`]): its pipelines then draw a little farther (`Mode::fills`).
+    pub(crate) fn fills(&self) -> bool {
+        let depths = |at: usize| self.steps[at..].iter().filter_map(|step| step.depth);
+        self.steps.iter().enumerate().any(|(at, step)| {
+            step.work == Work::Distance
+                && step.depth.is_some_and(|(slot, _)| {
+                    depths(at + 1).find(|(later, _)| *later == slot).is_some_and(|(_, clears)| !clears)
+                })
+        })
     }
 }
 
@@ -183,10 +228,6 @@ mod tests {
         assert!(kinds.contains(&PipelineKind::Distance(Format::Rgba8, true, crate::stage::GROUND)));
         assert!(kinds.contains(&PipelineKind::Meshes(Format::Rgba8, true, 0, SHADED)));
         assert!(!kinds.contains(&PipelineKind::Meshes(Format::Rgba8, true, 0, Lit::default())));
-        // The distance has a depth target of its own: the lit pass's is cleared by it.
-        let depth = |name: &str| compiled.steps.iter().find(|step| step.name == name).unwrap().depth;
-        assert!(depth("ao_seen").unwrap().1 && depth("meshes").unwrap().1);
-        assert_ne!(depth("ao_seen").unwrap().0, depth("meshes").unwrap().0);
         // With a bloom too, the meshes still read it, into the bloom's scene.
         let both = Graph::implicit_3d().bloomed(0.8, 1.0, false).occluded(0.5, 1.0).compile().unwrap();
         let meshes = both.steps.iter().find(|step| step.name == "meshes").unwrap();
@@ -196,6 +237,52 @@ mod tests {
         other.passes.retain(|pass| pass.name != "ao_soften");
         other.passes[3].read = vec!["ao_rough".to_owned()];
         assert!(other.compile().is_err(), "a meshes pass reads nothing but the softened occlusion");
+    }
+
+    /// What the distance hides is not lit: it clears and fills the meshes' own depth, which
+    /// they test and do not clear, and no other is made. Where they have four samples, or a
+    /// pass before drew into it, or it is of another size, it has a depth of its own.
+    #[test]
+    fn the_distance_fills_the_meshes_own_depth_where_it_can() {
+        let shares = |graph: &Graph| {
+            let compiled = graph.compile().unwrap();
+            let of =
+                |work| compiled.steps.iter().rev().find(|step| step.work == work).unwrap().depth.unwrap();
+            let ((seen, clears), (meshes, again)) = (of(Work::Distance), of(Work::Meshes));
+            assert!(clears && again == (seen != meshes));
+            assert_eq!(compiled.fills(), !again);
+            !again
+        };
+        // Ambient occlusion's, `taa`'s after it or alone, an outline's and an effect's.
+        let plain = Graph::implicit_sky().occluded(0.5, 1.0);
+        for graph in [
+            plain.clone(),
+            plain.clone().steadied(1.0),
+            Graph::implicit_3d().steadied(1.0),
+            Graph::implicit_3d().outlined(),
+            Graph::implicit_sky().bloomed(0.8, 1.0, false).occluded(0.5, 1.0).outlined(),
+        ] {
+            assert!(shares(&graph));
+        }
+        let mut sampled = plain.clone();
+        sampled.raster.samples = 4;
+        assert!(!shares(&sampled));
+        // A distance pass before it, into the meshes' depth.
+        let mut before = plain.clone();
+        before.targets.push(TargetSpec { name: "far".to_owned(), format: Format::Rgba8, size: Size::Frame });
+        let seen = before.passes.iter().position(|pass| pass.work == Work::Distance).unwrap();
+        let own = PassSpec {
+            name: "own".to_owned(),
+            into: "far".to_owned(),
+            depth: Some("depth".to_owned()),
+            ..before.passes[seen].clone()
+        };
+        before.passes.insert(seen, own);
+        assert_eq!(before.shared_depth(), None);
+        // Meshes at half the frame's size, whose distance is the whole frame's.
+        let mut half = plain;
+        half.targets.iter_mut().find(|target| target.name == "depth").unwrap().size = Size::Divided(2);
+        assert_eq!(half.shared_depth(), None);
     }
 
     #[test]

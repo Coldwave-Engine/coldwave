@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>The Stage</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 340px; background: #0b0d12; color: #dfe4ee; }
+  main { position: relative; align-self: center; aspect-ratio: 16 / 9; max-height: 100vh; }
+  main img { width: 100%; height: 100%; display: block; }
+  .name { position: absolute; transform: translate(-50%, -100%); padding-bottom: calc(14px + var(--up, 0px)); white-space: nowrap; transition: opacity .6s; }
+  .name::after { content: ""; position: absolute; left: 50%; bottom: 0; height: calc(12px + var(--up, 0px)); border-left: 1px solid var(--hand); opacity: .6; }
+  .name span { padding: 2px 8px; border-radius: 9px; background: #0b0d12cc; box-shadow: inset 0 0 0 1px var(--hand); font-size: 12px; }
+  .name b, li b { color: var(--hand); font-weight: 600; }
+  /* A name shows for some seconds after a change; with the pointer on the picture all of them do. */
+  .old { opacity: 0; }
+  main:hover .old { opacity: 1; }
+  .fresh span { animation: new 1.4s ease-out; }
+  .fresh b { animation: ink 1.4s ease-out; }
+  @keyframes new { from { background: var(--hand); color: #0b0d12; } }
+  @keyframes ink { from { color: #0b0d12; } }
+  aside { border-left: 1px solid #1d222d; padding: 20px; overflow: hidden; display: flex; flex-direction: column; }
+  h1 { font-size: 18px; margin: 0; }
+  p { margin: 4px 0 16px; color: #8b93a5; }
+  ul { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+  li { padding: 6px 0; border-top: 1px solid #171b24; }
+  li code { display: block; color: #8b93a5; font: 12px ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+<main><img alt="The Stage"><div id="names"></div></main>
+<aside><h1>The Stage</h1><p id="says"></p><ul id="edits"></ul></aside>
+<script>
+  const SHOWN = 4000;
+  const HUES = [18, 205, 48, 140, 285];
+  const make = (tag, hand, hands, ...inside) => {
+    const made = document.createElement(tag);
+    made.style.setProperty("--hand", `hsl(${HUES[hands.indexOf(hand) % HUES.length]} 85% 68%)`);
+    made.append(...inside);
+    return made;
+  };
+  const text = (tag, words) => Object.assign(document.createElement(tag), { textContent: words });
+  const place = ({ file, thing, part, field, function: called }) =>
+    [thing ?? file, part, field, called].filter(Boolean).join(".");
+  // Each name on the picture, with the number of the last edit of its thing and when it came.
+  const names = new Map();
+  const main = document.querySelector("main");
+  let turn = 0;
+  function label({ thing, hand, n, x, y }, hands, opening) {
+    let name = names.get(thing);
+    if (name?.n !== n) {
+      name?.shown.remove();
+      const words = document.createElement("span");
+      words.append(`${thing.replaceAll("_", " ")} `, text("b", hand));
+      name = { n, at: opening ? -Infinity : performance.now(), shown: make("div", hand, hands, words) };
+      name.shown.className = opening ? "name" : "name fresh";
+      names.set(thing, name);
+      document.querySelector("#names").append(name.shown);
+    }
+    name.shown.style.left = `${x * 100}%`;
+    name.shown.style.top = `${y * 100}%`;
+    name.y = y;
+    name.shown.classList.toggle("old", performance.now() - name.at > SHOWN);
+    return thing;
+  }
+  // The nearest first, and each of the others above the names it would cover.
+  function part() {
+    const put = [];
+    const seen = [...names.values()].filter(({ shown }) => main.matches(":hover") || !shown.matches(".old"));
+    for (const { shown } of seen.sort((a, b) => b.y - a.y)) {
+      shown.style.setProperty("--up", "0px");
+      const { left, right, top, height } = shown.firstChild.getBoundingClientRect();
+      let up = 0;
+      const covered = () => put.find((one) => left < one.right + 4 && right > one.left - 4 && Math.abs(top - up - one.top) < height + 3);
+      for (let one = covered(); one; one = covered()) up = top - one.top + height + 3.5;
+      shown.style.setProperty("--up", `${up}px`);
+      put.push({ left, right, top: top - up });
+    }
+  }
+  async function look() {
+    const said = await (await fetch(`/look/${turn}`)).json();
+    const opening = turn === 0;
+    turn = said.turn;
+    const picture = document.querySelector("img");
+    picture.src = `data:image/png;base64,${said.png}`;
+    await picture.decode();
+    const there = new Set(said.names.map((name) => label(name, said.hands, opening)));
+    for (const [thing, { shown }] of names) {
+      if (!there.has(thing)) {
+        shown.remove();
+        names.delete(thing);
+      }
+    }
+    part();
+    const who = said.scripted ? "scripted hands" : "hands";
+    const waits = said.waits.length ? `, ${said.waits.length} waiting` : "";
+    document.querySelector("#says").textContent =
+      `${said.hands.length} ${who} on one live world, step ${said.step}${waits}. A name shows who changed a thing last; point at the picture for all of them.`;
+    document.querySelector("#edits").replaceChildren(...said.edits.toReversed().map(({ copy, at, what, to }) =>
+      make("li", copy, said.hands, text("b", copy ?? "the game"), ` ${what} ${place(at)}`, text("code", to ?? ""))));
+  }
+  (async () => {
+    for (;;) {
+      try { await look(); } catch { await new Promise((again) => setTimeout(again, 500)); }
+    }
+  })();
+</script>
+</html>

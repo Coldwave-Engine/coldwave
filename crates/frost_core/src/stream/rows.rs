@@ -2,9 +2,9 @@
 use crate::{Data, DataKey, Entity, Value, World};
 
 pub(super) fn table(rows: impl IntoIterator<Item = (String, Data)>) -> Data {
-    let mut rows: Vec<_> = rows.into_iter().map(|(k, v)| (DataKey::Text(k), v)).collect();
+    let mut rows: Vec<_> = rows.into_iter().map(|(k, v)| (DataKey::Text(k.into()), v)).collect();
     rows.sort_by(|a, b| a.0.order(&b.0));
-    Data::Table(rows)
+    Data::Table(rows.into())
 }
 
 pub(super) fn entries(data: &Data) -> impl Iterator<Item = (&str, &Data)> {

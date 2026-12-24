@@ -414,9 +414,7 @@ pub(crate) fn between(game: &Path, sides: Sides, said: &mut [Said]) -> Result<He
             if failure.is_some() {
                 break;
             }
-            let taken = new
-                .capture_with(u32::MAX, u32::MAX, shot.overlay)
-                .and_then(|now| old.capture_with(u32::MAX, u32::MAX, shot.overlay).map(|was| (was, now)));
+            let taken = new.capture_shot(shot).and_then(|now| old.capture_shot(shot).map(|was| (was, now)));
             let (was, now) = match taken {
                 Ok(taken) => taken,
                 Err(error) if error.code() == "E0201" => {

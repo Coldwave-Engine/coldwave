@@ -7,9 +7,10 @@ use std::path::Path;
 use std::time::Instant;
 
 use frost_core::{ActionId, PlayerId};
-use frost_platform::{Binding, Bindings, Devices, Key, Motion, Pad, Pointer, Relative, Stick, MOST_FINGERS};
+use frost_platform::{Binding, Bindings, Devices, Key, Motion, Pad, Pointer, Relative, Stick};
 
 use crate::error::RemoteError;
+use crate::parts::Beyond;
 use crate::project::KeyBinding;
 use crate::session::Session;
 
@@ -23,7 +24,7 @@ type Keyboard = (PlayerId, Bindings, Vec<(ActionId, f32)>);
 #[derive(Clone, Debug, PartialEq)]
 pub struct Control {
     /// Where a finger takes it: `[x, y, w, h]` in the units of a finger's place (-1 to 1
-    /// across and up the frame).
+    /// across and up the frame, or the window's safe part where it shows more).
     pub region: [f32; 4],
     /// A button and what it says, or a stick.
     pub kind: ControlKind,
@@ -64,7 +65,7 @@ impl Slot {
     /// Whether the slot is there in `session` now, as its node says.
     fn there_in(&self, session: &Session) -> bool {
         self.while_node.as_ref().is_none_or(|(node, shown)| node_shown(session, node) == *shown)
-            && (!self.while_menu || touch::menu_shown(session))
+            && (!self.while_menu || session.menu_up())
     }
 
     fn holds(&self, (x, y): (f32, f32)) -> bool {
@@ -86,7 +87,7 @@ pub struct Play {
     /// The keys and fingers given since the step the game was at then: a frame may run no
     /// step (the display refreshes faster than the game steps), and what was pressed in it
     /// stays pressed until a step has read it, so a tap that came and went is not lost.
-    /// The session's own count says whether a step ran, whoever asked for it.
+    /// The session's own count says whether a step ran, whoever asked for it ([`Play::unread`]).
     unstepped: (u64, Devices),
     /// The player and the two actions that are told where the pointer is, and where it
     /// last was. As with keys, the actions are written only when the pointer moves.
@@ -104,12 +105,10 @@ pub struct Play {
     stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     /// Whether "Running slow" is written over the picture ([`Play::tell_slow`]).
     tells_slow: bool,
-    /// Steps owed so far while playing with peers: one in ten may go by.
-    #[cfg_attr(not(feature = "net"), allow(dead_code))]
-    turns: u64,
     /// How the pointer moved and the wheel turned since the last step, in the frame's units
-    /// (`play/motion.rs`): the next step's, then none.
+    /// (`play/motion.rs`): the next step's, then none; and how long it has waited for one.
     motion: Motion,
+    waiting: motion::Waiting,
     /// Whether the pointer's player's capture was last written as granted.
     captured: Option<bool>,
     /// A finger has touched the screen since the game started: the made touch controls
@@ -118,6 +117,10 @@ pub struct Play {
     /// The finger the pointer follows in place of the system's, and the step its press is
     /// lifted for as it passes to it or back (`Play::point`, `play/touch.rs`).
     pointing: (Option<u64>, Option<u64>),
+    /// How far the window reaches past the frame ([`Session::beyond`]), as the last input had
+    /// it; the node the pointer is on or pressed first, and where the game was told it is.
+    beyond: Option<Beyond>,
+    grip: (Option<frost_core::Entity>, (f32, f32)),
     /// Each step plays the project's recorded input, not the live input
     /// ([`Play::replay_recording`]).
     recorded: bool,
@@ -213,11 +216,13 @@ impl Play {
             paused: false,
             stop: None,
             tells_slow: false,
-            turns: 0,
             motion: Motion::NONE,
+            waiting: motion::Waiting::new(),
             captured: None,
             touched: false,
             pointing: (None, None),
+            beyond: None,
+            grip: (None, (0.0, 0.0)),
             recorded: false,
             #[cfg(feature = "protocol")]
             bound: loose::bound(session)?,
@@ -246,14 +251,19 @@ impl Play {
     /// the frame is at the frame's nearest edge.
     pub fn input(&mut self, session: &mut Session, devices: Devices, area: (u32, u32)) {
         let _span = frost_profile::span("input");
-        let (at, kept) = self.unstepped;
-        let kept = if at == session.steps() { kept } else { Devices::default() };
+        let kept = self.unread(session);
+        if session.steps() < self.unstepped.0 {
+            // The game began again: it is told anew what the device holds.
+            self.captured = None;
+        }
         let devices = Devices {
             keys: devices.keys.with(kept.keys),
             fingers: devices.fingers.with(kept.fingers),
             ..devices
         };
         self.unstepped = (session.steps(), devices);
+        // The nodes were laid out when the step ran, and would have failed there.
+        self.beyond = session.widen(area).ok().flatten();
         self.arrange(session);
         self.fingers(session, devices, area);
         // The first finger is the pointer with "MouseLeft", unless a made control holds it,
@@ -269,18 +279,12 @@ impl Play {
             Some(pointer) => pointer,
             None => devices.pointer.filter(|_| !on_a_slot),
         };
-        if let (Some((player, [x, y], last)), Some(now)) = (&mut self.pointer, pointer) {
-            let (now, safe) = now.in_safe(area, session.fit_insets());
-            let now = now.in_frame(safe, session.frame_size());
-            if *last != Some(now) {
-                *last = Some(now);
-                session.set_input_device(*player, false);
-                session.set_input(*player, *x, (now.x * 2.0 - 1.0).clamp(-1.0, 1.0));
-                session.set_input(*player, *y, (1.0 - now.y * 2.0).clamp(-1.0, 1.0));
-            }
+        if let Some(now) = pointer {
+            self.aim(session, now, area);
         }
         self.take_motion(session, devices, area);
-        self.looked(session.frame_size());
+        self.looked(session);
+        self.let_motion_go(session, keys, Instant::now());
         let motion = self.motion;
         for (player, bindings, held) in &mut self.players {
             // A player's pad is the one with the player's number.
@@ -317,101 +321,6 @@ impl Play {
         #[cfg(feature = "protocol")]
         self.tell_loose(session, keys);
         self.previous = Devices { keys, ..devices };
-    }
-
-    /// The fingers on the screen into the game's finger slots. A finger's place is in the
-    /// game's frame, as the pointer's is: -1 to 1 across and up, and a finger over the
-    /// bars beside the frame at the frame's nearest edge. A finger that comes down takes
-    /// the first free slot, in the project's order, whose region holds that place, and
-    /// keeps it until it lifts, wherever it goes; a finger in no free slot's region is no
-    /// slot's. A slot's actions are written only when they change, as keys' are.
-    fn fingers(&mut self, session: &mut Session, devices: Devices, area: (u32, u32)) {
-        if self.slots.is_empty() {
-            return;
-        }
-        let frame = session.frame_size();
-        let mut down = [None; MOST_FINGERS];
-        for (place, finger) in down.iter_mut().zip(devices.fingers.iter()) {
-            let (at, safe) = finger.at.in_safe(area, session.fit_insets());
-            let at = at.in_frame(safe, frame);
-            *place =
-                Some((finger.id, ((at.x * 2.0 - 1.0).clamp(-1.0, 1.0), (1.0 - at.y * 2.0).clamp(-1.0, 1.0))));
-        }
-        self.touched |= down.iter().any(Option::is_some);
-        let place_of = |id: u64| down.iter().flatten().find(|(held, _)| *held == id).map(|(_, place)| *place);
-        for slot in &mut self.slots {
-            // A slot that is not there now (its node says so) lets its finger go.
-            slot.there = slot.there_in(session);
-            if slot.holder.is_some_and(|id| place_of(id).is_none()) || !slot.there {
-                slot.holder = None;
-            }
-        }
-        for (id, place) in down.iter().flatten() {
-            if self.slots.iter().any(|slot| slot.holder == Some(*id)) {
-                continue;
-            }
-            // A made slot leaves a finger on a shown interface node to the pointer, and a
-            // written slot one on a shown button, in a game that has a pointer; in one with
-            // none the slot is the only way the finger reaches the game.
-            let any = |made: bool| self.slots.iter().any(|slot| slot.generated == made);
-            let pointed = self.pointer.is_some();
-            let on_a_node = pointed && any(true) && on_node(session, *place, false);
-            let on_button = pointed && any(false) && on_node(session, *place, true);
-            if let Some(slot) = self.slots.iter_mut().find(|slot| {
-                let left = if slot.generated { on_a_node } else { on_button };
-                slot.there && slot.holder.is_none() && slot.holds(*place) && !left
-            }) {
-                session.set_input_device(slot.player, false);
-                slot.holder = Some(*id);
-                slot.origin = Some(*place);
-            }
-        }
-        // A stick's reach is in the frame's heights; a finger's place is 2 across the width
-        // and 2 up the height, so its way is measured in the picture's proportions.
-        let aspect = frame.0 as f32 / frame.1.max(1) as f32;
-        for slot in &mut self.slots {
-            let finger = slot.holder.and_then(place_of);
-            slot.finger = finger;
-            let ([x, y], press) = slot.actions;
-            let now = match (finger, slot.stick, slot.origin) {
-                (Some((across, up)), Some(reach), Some((from_x, from_y))) => {
-                    let way = ((across - from_x) * aspect / 2.0 / reach, (up - from_y) / 2.0 / reach);
-                    let length = (way.0 * way.0 + way.1 * way.1).sqrt();
-                    let fit = if length > 1.0 { 1.0 / length } else { 1.0 };
-                    Some((way.0 * fit, way.1 * fit))
-                }
-                (place, _, _) => place,
-            };
-            // A made stick may have one way only: a paddle's.
-            let ways = [x, y];
-            if let Some((across, up)) = now.filter(|_| x.is_some() || y.is_some()) {
-                if slot.place != Some((across, up)) {
-                    slot.place = Some((across, up));
-                    for (action, value) in ways.iter().zip([across, up]) {
-                        if let Some(action) = action {
-                            session.set_input(slot.player, *action, value);
-                        }
-                    }
-                }
-            }
-            // A stick let go is at rest; a place stays where the finger left it.
-            if let (None, Some(_)) = (now, slot.stick) {
-                if slot.place.take().is_some() {
-                    for action in ways.iter().flatten() {
-                        session.set_input(slot.player, *action, 0.0);
-                    }
-                }
-            }
-            if slot.pressed != now.is_some() {
-                slot.pressed = now.is_some();
-                if let Some(press) = press {
-                    session.set_input(slot.player, press, if slot.pressed { 1.0 } else { 0.0 });
-                }
-            }
-            if now.is_none() {
-                slot.origin = None;
-            }
-        }
     }
 
     /// Runs one fixed step now, on the input last given ([`Play::input`]), whatever the
@@ -458,12 +367,13 @@ impl Session {
     }
 }
 
+mod aim;
 mod clock;
 #[cfg(feature = "protocol")]
 mod loose;
 mod motion;
 mod touch;
-use touch::{node_shown, on_node, Slot};
+use touch::{node_shown, Slot};
 
 #[cfg(test)]
 impl Play {

@@ -6,7 +6,7 @@ use frost_core::{Data, DataKey, World};
 #[test]
 fn a_moment_with_the_engines_state_under_its_old_names_is_read_under_todays() {
     let old = |rest: &str| format!("{}{rest}", ["v", "en_"].concat());
-    let kept = Data::Table(vec![(DataKey::Number(0.0), Data::Number(7.0))]);
+    let kept = Data::table(vec![(DataKey::Number(0.0), Data::Number(7.0))]);
     let mut world = World::new();
     world.set_state(&old("ui"), kept.clone());
     world.set_state(&old("stream"), kept.clone());

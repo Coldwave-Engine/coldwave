@@ -142,12 +142,11 @@ pub(crate) fn composed(wgsl: String, lit: crate::graph::Lit) -> String {
     if !lit.reflects() {
         return wgsl;
     }
-    let mut wgsl = crate::stage::open_sky(wgsl);
-    let at = wgsl.find(crate::stage::SUN).expect("lights.wgsl takes the sun's light");
+    let wgsl = crate::stage::open_sky(wgsl);
     let mirror = [READ, crate::stage::MIRROR_READER].map(|text| if lit.mirror { text } else { "" });
     let ssr = [crate::ssr::READ, crate::stage::SSR_READER].map(|text| if lit.ssr { text } else { "" });
-    wgsl.insert_str(at, &[crate::stage::REFLECTED, mirror[0], ssr[0]].concat());
-    wgsl + mirror[1] + ssr[1]
+    let read = [crate::stage::REFLECTED, mirror[0], ssr[0], crate::stage::SUN].concat();
+    crate::stage::once(&wgsl, crate::stage::SUN, &read) + mirror[1] + ssr[1]
 }
 
 /// A mesh on the `wgpu` backend says whether it is a flat mirror's part.
@@ -184,7 +183,7 @@ mod tests {
     fn where_the_mirror_shows_something_it_stands_in_for_baked_light_s_glossy_part() {
         let mode = crate::raster::Mode { baked: true, ..crate::raster::Mode::default() };
         let read = crate::graph::Lit { mirror: true, ..crate::graph::Lit::default() };
-        let both = crate::stage::specialize(crate::stage::module(&[], 0, false, read), mode);
+        let both = crate::stage::meshes(&[], 0, (false, read), mode);
         let shine = "sum += baked_diffuse + baked_shine * (1.0 - reflection_shown);\n";
         assert_eq!(both.matches(shine).count(), 1);
         assert!(!both.contains("sum += baked_shine;\n"));
@@ -199,7 +198,7 @@ mod tests {
         .expect("and is valid");
         // With no mirror the reflection probes are its reader (`stage::PROBES_READ`): the
         // glossy part is added the same way, and as before where no probe shows anything.
-        let baked = crate::stage::specialize(crate::stage::module(&[], 0, false, Default::default()), mode);
+        let baked = crate::stage::meshes(&[], 0, (false, Default::default()), mode);
         assert_eq!(baked.matches(shine).count(), 1);
         assert!(!baked.contains("sum += baked_shine;\n"));
         assert!(both.contains("sum = view.ambient.rgb * open_sky * base * shade;"));

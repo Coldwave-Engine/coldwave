@@ -4,8 +4,7 @@
 #     push: { branches: [main] }
 #     pull_request:
 # It has never run on a hosted machine. CONTRIBUTING.md ("Linux") says what a Linux run
-# needs; Windows is expected to fail as written (the tests that fake programs as
-# `#!/bin/sh` scripts).
+# needs. Nothing has run on Windows: start `windows.yml` first, which keeps its logs.
 name: ci
 on:
   workflow_dispatch:

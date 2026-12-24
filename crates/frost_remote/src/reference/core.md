@@ -1,6 +1,6 @@
 # Making a game with Coldwave
 
-Read this once; fetch a page or call when needed. No engine source is needed.
+Read once; fetch a page or call when needed. No engine source needed.
 `frost reference PAGE` opens a page below; `frost reference CALL` opens its entry;
 `frost reference --search words` finds entries. `frost reference --types game.toml`
 writes Luau definitions. In an editor use `reference.read {name: "PAGE or CALL"}` or
@@ -9,7 +9,7 @@ writes Luau definitions. In an editor use `reference.read {name: "PAGE or CALL"}
 ## Make, play, check
 
 1. `frost new my-game --template pong` copies a finished game; `blank` starts with a square.
-   Run `frost new --list` to choose. Work inside the game's folder.
+   `frost new --list` names all. Work in the game's folder.
 2. Edit `game.toml`, scenes and scripts. `frost dev game.toml` plays and reloads saves,
    keeping the game running: a script's new code, a scene's new field values. A thing
    added or removed in a scene starts the game again from its files.

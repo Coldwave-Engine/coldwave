@@ -22,11 +22,12 @@ pub(super) fn reference(
     };
     // Each thing's model and place, from its first draw.
     let mut things: HashMap<u32, (&Model, [[f32; 4]; 3])> = HashMap::new();
-    // Each part's colour (a `Tints` entry tints one), by its place among the model's parts
-    // and by its material's name: a part of another level takes the colour of the part
-    // painted with its material, else of the part at its place.
-    let mut colours: HashMap<u32, Vec<frost_gfx::Color>> = HashMap::new();
-    let mut by_material: HashMap<(u32, &str), frost_gfx::Color> = HashMap::new();
+    // Each part's colour (a `Tints` entry tints one) and look (whether it is see-through), by
+    // its place among the model's parts and by its material's name: a part of another level
+    // takes those of the part painted with its material, else of the part at its place.
+    type Own = (frost_gfx::Color, [f32; 4]);
+    let mut colours: HashMap<u32, Vec<Own>> = HashMap::new();
+    let mut by_material: HashMap<(u32, &str), Own> = HashMap::new();
     for (key, slot, draw) in draws.iter() {
         if *key == u32::MAX || draw.tile.is_some() {
             continue;
@@ -36,11 +37,11 @@ pub(super) fn reference(
             let parts = colours.entry(*slot).or_default();
             let at = (draw.mesh - model.ranges[0].0) as usize;
             if parts.len() <= at {
-                parts.resize(at + 1, draw.color);
+                parts.resize(at + 1, (draw.color, draw.look));
             }
-            parts[at] = draw.color;
+            parts[at] = (draw.color, draw.look);
             if let Some(Some(name)) = model.materials.get(at) {
-                by_material.insert((*slot, name.as_str()), draw.color);
+                by_material.insert((*slot, name.as_str()), parts[at]);
             }
         }
     }
@@ -50,19 +51,8 @@ pub(super) fn reference(
         let (model, rows) = things.get(&slot)?;
         let at = |p: [f32; 3]| rows.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
         let middle: [f32; 3] = std::array::from_fn(|a| (model.low[a] + model.high[a]) / 2.0);
-        let (foot, top) =
-            (at([middle[0], model.low[1], middle[2]]), at([middle[0], model.high[1], middle[2]]));
-        let seen = |p: [f32; 3]| {
-            let c = |r: usize| {
-                view.clip[r] * p[0] + view.clip[4 + r] * p[1] + view.clip[8 + r] * p[2] + view.clip[12 + r]
-            };
-            (c(3) > 0.0).then(|| c(1) / c(3))
-        };
-        let size = match (seen(foot), seen(top)) {
-            (Some(a), Some(b)) => (b - a).abs() / 2.0,
-            _ => 1.0,
-        };
         let centre = at(middle);
+        let size = model.share(rows, centre, view);
         let away = (0..3).map(|a| (centre[a] - view.eye[a]).powi(2)).sum::<f32>().sqrt();
         // Its own far cut, else the project's.
         let row = fars.and(world.entity_at(slot)).and_then(|entity| world.row(entity, mesh));
@@ -137,9 +127,9 @@ pub(super) fn reference(
                 let named = table.get(place).and_then(|drawn| drawn.materials.get(at)?.as_deref());
                 let same = named.and_then(|name| by_material.get(&(slot, name)));
                 let part = same.or_else(|| colours.get(&slot).and_then(|parts| parts.get(at)));
-                let color = part.copied().unwrap_or(draw.color);
+                let (color, look) = part.copied().unwrap_or((draw.color, draw.look));
                 let dither = if door >= 1.0 { 0.0 } else { door };
-                out.push((key, slot, MeshDraw { mesh, color, dither, ..draw }));
+                out.push((key, slot, MeshDraw { mesh, color, look, dither, ..draw }));
             }
         }
         let second = chosen.second.unwrap_or((usize::MAX, 0.0));

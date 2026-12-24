@@ -59,7 +59,8 @@ sounds = ["sfx/hit.wav", "music/theme.ogg"]
 # changed. `frost test --write` takes a shot's first picture when none is kept; a kept
 # one that changed it leaves, writing the frame now beside it as `shots/NAME.new.png`,
 # and fails: `frost test --write --accept-shots` or `frost check --shots --write-shots`
-# writes over it, the game maker's yes. With `overlay = "physics"` a shot has every collider, joint and contact
+# writes over it, the game maker's yes. With `player = 1` a shot is what player 1 sees
+# (`For`). With `overlay = "physics"` a shot has every collider, joint and contact
 # drawn over it (as `frame.capture` draws them, and `frost run --overlay physics` at any `--size`): a
 # picture of what collides. In a 3D game, each collider as the lines of its shape.
 shots = [{ name = "title", step = 60 }, { name = "mid-level", step = 1960 }]
@@ -187,8 +188,8 @@ ss ss ss ss
 # Optional: the actions that drive the game's menus and controls, each one of the
 # `actions` under `[input]`, and each optional. `x` and `y` are axes that move the
 # focus (and a slider), `accept` uses the node with the focus, `back` goes back out of
-# a menu, and `press` is the pointer's button; the pointer's place is player 0's
-# `[input] pointer`. The game may play with the same actions. `[ui.theme]` gives the colours (0xRRGGBB) a usable node takes: `normal`,
+# a menu, and `press` is the pointer's button; the pointer's place is
+# `[input] pointer`'s. Each player's drive the nodes `For` them, player 0's all others too. The game may play with the same actions. `[ui.theme]` gives the colours (0xRRGGBB) a usable node takes: `normal`,
 # `focus`, `pressed`, `off` and `locked`; one left out is not written. `start` names
 # the node a menu opens on, if it is shown then; left out, the highest. Only a game with this table, or with a `Node` in a scene, has the
 # interface's components. See Interface.
@@ -318,23 +319,27 @@ states.fall = { clip = "run", speed = 0.5, go = [{ to = "move", when = "Hero.gro
 # Optional: levels of detail and the far cut, the picture's alone (no checksum moves). A
 # model `x.glb` with `x.lod1.glb` and `x.lod2.glb` beside it (either may be left out: the
 # nearest present is drawn) is drawn at level 1 below the first of `sizes` (parts of the
-# picture's height, by its box at rest) and level 2 below the second (left out: 0.25 and
-# 0.08). Nothing pops: within `band` either way of a size (a part of it; left out 0.10;
+# picture's height, by the longest side of its box at rest, however it lies or is looked
+# at) and level 2 below the second (left out: 0.25 and 0.08). Nothing pops: within `band` either way of a size (a part of it; left out 0.10;
 # 0 changes level at once) both levels are drawn, each through a screen door that keeps
 # its share of the pixels; shadows and ambient occlusion draw both whole. Nothing farther than `far` metres from the eye is drawn, nor its shadow, nor what
 # it holds (0, or left out: no cut), each faded out through the door over the last tenth.
 # `shadows` true: each of the sun's shadow maps draws a scatter's models at the level their
-# height as a part of that map's asks for, by `sizes`, in place of the picture's level. A
+# size as a part of that map's asks for, by `sizes`, in place of the picture's level. A
 # tree beside the eye is then its lowest level in a far cascade, whose pixels are metres
 # wide, and a sun's shadows over a forest cost a fraction of their triangles, for more
 # draws on the processor: for a game the card bounds. A shadow's edge is that level's
 # (left out or false: the picture's level in every map).
 # A rigged level must have its model's joints (E0491); `frost check` says (W0462) of a level
-# painted with other materials than its model.
+# painted with other materials than its model, and (W0469) of a file called like a level
+# that is never read (`gun-far.glb`, `gun.lod3.glb`).
+# `impostor`: under what part of the picture's height a model of many triangles is drawn from
+# pictures the cook makes of it (`frost reference ground`, Far pictures; 0: never).
 [lods]
 sizes = [0.25, 0.08]
 far = 120
 band = 0.10
+impostor = 0.05
 
 # Optional: which picture is shown where there are two of one. A model's texture may name a
 # KTX2 picture (KHR_texture_basisu) and a plain one (PNG or JPEG). `use = "ktx2"`, or the
@@ -363,10 +368,12 @@ ktx2 = ["art/hull.glb"]
 # a normal map, metal and roughness, occlusion as linear data), made into the device's own as
 # the game loads: a quarter of the graphics memory. Kept as its pixels: a picture blocks
 # would change past 40 dB, one whose side is no multiple of 4 pixels, and every picture of a
-# model `plain` names (or all with `use = "plain"`). Each is held to it by what it is: a colour
-# at 40 dB, a normal map within 2 degrees on average, other data at 36 dB. "small": the same,
-# but its colour pictures in ETC1S, a fifth of the bytes to download or less and visibly
-# blockier (smudged 4 by 4 squares on flat colour; held at 30 dB). Left out: "plain".
+# model `plain` names (or all with `use = "plain"`); a web or phone export ships a JPEG so
+# kept as the JPEG it is, and any other, or one over 2048 on a side, as a PNG. Each is held
+# to it by what it is: a colour at 40 dB, a normal map within 2 degrees on average, other
+# data at 36 dB. "small": the same, but its colour pictures in ETC1S, a fifth of the bytes
+# to download or less and visibly blockier (smudged 4 by 4 squares on flat colour; held at
+# 30 dB). Left out: "plain".
 # models = "blocks"
 
 # Optional: which compiler an export takes C# to. Left out: .NET (Fusion's speed is still
@@ -407,11 +414,11 @@ filter = "nearest"
 # How a phone holds the game: "landscape", "portrait" or "any" (whichever way it is
 # turned); left out, landscape when the written frame is wider than tall.
 orientation = "landscape"
-# What the frame does on a screen of another shape: "letterbox" (the desktop profile's) keeps the
-# frame's size and shape, with background bars beside it; "fill" takes the screen's shape
-# (on a phone its safe part), keeping the height and growing the width, or keeping the
-# width for a tall frame. `frame.size()` reports that frame; anchored UI follows its
-# edges and cameras see more.
+# What the frame does on a screen of another shape: "letterbox" (the desktop profile's)
+# keeps `size`, with background bars beside it; "fill" takes the screen's shape (a phone's
+# safe part), the height kept and the width grown, or a tall frame's width kept.
+# `frame.size()` reports that frame; anchored UI follows its edges and cameras see more. With a
+# `[net]` table it is `size` on every screen, and "fill" draws the world on round it.
 fit = "letterbox"
 # Where the frame stands on a phone: "inside" (the desktop's) keeps it inside the safe
 # area, clear of the notch, island and home bar, the background colour beside it; "under"
@@ -435,10 +442,11 @@ splash = true
 # Optional: the page a web export shows while the player downloads. The page opened with
 # `?mute` plays no sound at all and the game runs the same.
 [web]
-# "default" is the engine's mark over a thin line of real progress and the size of the
-# download; "none" shows nothing of the engine's at all.
+# "default" is the game's own first picture, soft and small (`still.jpg`, drawn by the
+# export), under the title and over a hairline of real progress; "none" shows nothing; a file
+# like "web/loading.html" is the game's own (`frost reference export`).
 loader = "default"
-# The title stands in place of the mark and names the browser tab.
+# The title over the loader; it names the browser tab too.
 title = "Night Signal"
 # The page's colour, as 0xRRGGBB, also around a frame that does not fill the window (left
 # out: the window's background).
@@ -456,6 +464,11 @@ pause = "page"
 # that opens into pause, restart, sound and fullscreen; "bar", the same along the bottom;
 # "none". F, M, P and Esc are the page's only when the game binds none of them.
 controls = "stack"
+# The page's own script, a JavaScript module run once after the engine's: a shop, a high
+# score kept by your site. `frost.say` and `frost.on` talk with the game's scripts
+# (`page.say`, `events("page")`). What it imports by a path (`./web/hud.js`) comes along; a
+# file that is not in the project is refused (E0616). Left out: none.
+script = "page.js"
 
 # Optional: what `frost export` writes beside the game. A file of the game may have a
 # source note beside it (`art/slime.png.from.toml`, and the service's terms as
@@ -515,11 +528,16 @@ key = "release"
 
 # Optional: how the game is played over a network by rollback (`frost reference input`;
 # the protocol's net.host, net.join and net.run). How many players it has is
-# [input] players, 2 to 8 for a network. Left out: as written here.
+# [input] players, 2 to 8 for a network, 16 through a relay. Left out: as written here.
 [net]
 delay = 2        # how many steps a player's input waits before its step, 0 to 8
 window = 8       # how many steps may be played on predicted input and so played again, 1 to 16
 sync_every = 30  # how many steps apart the peers compare the world's checksum, 1 to 600
+# Over the internet, and in a browser: the relay whose rooms `net.host()` makes and
+# `net.join()` finds (the relay's guide). Needs the project's `id`.
+# relay = "wss://relay.example.com"   # the relay's address; desktop programs reach it by UDP 7777
+# relay_key = "64 hex digits"         # its public key, which `frost relay --public-key` prints
+# late_ms = 100   # how long the relay waits for a player's input once the others' is there, before it counts as what they held last: 20 to 10000
 
 # Optional 3D `sound.play` range for `at`, linear between the two. Per-play `near` and
 # `far` override these defaults.
@@ -582,7 +600,7 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # line (0x14151c). `rim` is the colour round the ink (0xffffff). `widths` is how far the
 # ink and the rim reach out, in points at any zoom ([2.5, 4]). A shape fainter than its
 # `threshold` (0.55) gets none. A `Pass` gives it `strength` alone, 0 to 1: at 0 it draws
-# nothing, and the frame is the one with no outline, byte for byte.
+# nothing.
 # Effects: "copy"; "resample" (copy to another size, smoothly); "bright", above `threshold` (0.6); "blur"; "add", second target
 # added `strength` times (1) to first (float targets keep values above 1); "panini", distance `strength` (0 none),
 # bending a wide 3D view to fill, keeping its middle. A `Pass` sets numbers each frame.
@@ -601,12 +619,12 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # half-float support (E0208 otherwise). frame.at names presentation unread.
 # `materials` (alone or with passes): `vertex`, `fragment` and/or `light` WGSL
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
-# things with a `Material` (see Sprites). One not compiling is refused at load,
-# file/line (E0456). `reach` (metres, with a `vertex`): how far the `vertex` moves a
-# point at most; a mesh it is drawn on is then left out of the picture and of each
-# shadow map it is that far out of, as every other mesh is. Left out, a mesh drawn with
-# a `vertex` is in every one, wherever it is (a `Scatter`'s cells are left out by their
-# models at rest): in a world of thousands, give it.
+# things with a `Material` (see Sprites). One not compiling here or in a browser
+# (`a * b ^ c` needs brackets there) is refused at load (E0456). A name a file declares is its
+# own, even one of the engine's. `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# point at most; a mesh that far out of the picture or a shadow map is then left out of it,
+# as every other mesh is. With none, a mesh drawn with a `vertex` is in every one, wherever
+# it is (a `Scatter`'s cells go by their models at rest): give it in a large world.
 # `bloom = { threshold = 0.85, strength = 1.5 }` (defaults; alone or with materials)
 # softens brightness above threshold (0..1), adding it strength times. Generated
 # passes `bright`, `soften`, `bloom` accept Pass numbers. All 2D blooms; in 3D,
@@ -619,23 +637,26 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # and layers are untouched. It adds passes `ao_seen`, `ao_occlude` (a Pass sets radius
 # and strength) and `ao_soften` before the first meshes pass, with targets `ao`,
 # `ao_distance`, `ao_depth`, `ao_rough` (`ao` and `ao_rough` half the frame each way,
-# brought back to each pixel by its distance). Fixed sample pattern: no shimmer, one
+# brought back to each pixel by its distance). `ao_seen` fills the meshes' own depth, not
+# `ao_depth`, unless `msaa = 4`: what it hides is not lit. Fixed sample pattern: no shimmer, one
 # picture every run. Screen-space: what is hidden or off screen shades nothing; see-through and
 # masked parts shade nothing. frame.at names it unread.
 # `taa = { strength = 1 }` (defaults; 3D, alone or with any of the above, custom passes
 # included): temporal anti-aliasing, which stops small lights and lines thinner than a
 # pixel flickering as the camera moves. Each frame is drawn a part of a pixel aside
-# (eight places), and pass `taa` mixes it into what it kept, found again where the
-# camera moved by each pixel's distance, held to the colours round it, and let go when
-# the camera cuts; `strength` (0..1) is how much of it stays (1: a thirty-second new
+# (eight places), and pass `taa` mixes it into what it kept, found again by each surface's
+# own motion (the camera's, a script's, a pose's, a swing's, fur with its skin), held to the
+# colours round it, and let go when the camera cuts, for a thing that just came and for what
+# one uncovers as it moves on; `strength` (0..1) is how much of it stays (1: a thirty-second new
 # where things stand, up to 0.15 where they move). Adds `taa`
 # after the first meshes pass (target `taa_steady`, which later passes read in its
 # place), `taa_seen` (target `taa_distance`, `taa_depth`) unless `ao` gives the distance,
 # and, for meshes drawn into `frame`, `taa_scene` and the copy `taa_shown`, to the
 # engine's passes or the game's own alike: a game does not place `taa` by hand (its
-# passes cannot draw a `distance`). What a material's
-# `vertex` moves by the clock is followed; a thing a script moves, or a posed mesh, is
-# held to the colours round it.
+# passes cannot draw a `distance`, but read one: see `effects`). What a material's
+# `vertex` moves by the clock is followed too; see-through things, specks and rain have no
+# motion of their own and are kept shorter. Nothing to declare; at most 4,095 posed parts a
+# frame are followed, the rest by the camera alone.
 # `ssr = {}` (3D, beside `taa`): screen-space reflections. Each lit surface smoother than
 # roughness 0.6 follows its reflection through the picture `taa` kept the frame before,
 # tested against that frame's distances, and shows what it hits in place of the sky's
@@ -646,15 +667,15 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # bounced round the still meshes (sun, lamps, sky, ambient, glowing materials), baked at
 # load into probes `spacing` metres apart (box `from`/`to` [x, y, z], else round the meshes)
 # added to the ambient light and the sky's, those times the share a probe sees; `moving`
-# names things left out;
+# names things left out; what stands nearer a lamp than a hundredth of its range, as its
+# bulb does, shades none of its light;
 # `boxes = [{ from, to, spacing }]` (up to 3) are denser grids where the camera goes.
 # `reflections = [{ at, from, to }]` (up to 8) or `"auto"`: reflection probes, each what
 # is seen from `at` in every way, baked with the light, in four levels from sharp to rough,
 # and read box-projected onto its box `from`/`to` (`at` inside it), the smallest box first,
 # fading over its edge; a smooth surface shows them where `ssr` finds nothing (off screen,
 # behind) and in place of the sky's reflection without `ssr`. `"auto"`: one a denser box,
-# then the grid in cells up to 8 m, larger when that is more than the eight in all
-# (a 32 m square: 2 by 3). The same texture and look on every backend.
+# then the grid in cells up to 8 m, larger when that is more than the eight in all.
 # `live = { probes = 64, rays = 128 }`: the light kept up as the game plays, `probes`
 # traced again a step (1..4096; rays 16..1024) with the lights, sun and sky of the frame
 # and the `moving` things where they stand, each half way to what it found, and a
@@ -662,13 +683,13 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # bounced light over a few rounds. On the card where the device has compute (desktop,
 # WebGPU), on the processor in WebGL2; never the checksum. `render.reflections` traces
 # every reflection probe again at once.
-# `visibility = true`: each probe keeps how far it sees every way (mean and mean square
-# over an 8 by 8 octahedral map), and a point weighs the eight probes round it by whether
-# they can see it, so light does not leak through a wall thinner than `spacing` (a 5 cm
-# wall: 0.003 of the lit side's light, 0.89 without). 256 bytes a probe more; off unless asked.
+# `visibility = true`: each probe keeps the face it sees each way (an 8 by 8 octahedral
+# map), and a point weighs the eight probes round it by whether they can see it, so light
+# does not leak through a wall thinner than `spacing`, nor under its foot. 512 bytes a
+# probe more; off unless asked.
 # Kept in the cook cache by everything it read; `frost export` writes `SCENE.baked`.
-# frame.at names its share `baked`, and reflection probes unread. Over 256, 85 and 256
-# probes along x, y and z: E0484.
+# frame.at names its share `baked`, and reflection probes unread. Over 256, 64 and 256
+# probes along x, y and z (with `visibility`, about 50 by 50 along x and z): E0484.
 # `mirror = { y, materials = ["floor"], size = "frame/2" }` (3D, alone or with
 # any of the above): a flat mirror in the plane at height `y`. The parts painted with the
 # models' `materials` (by their files' names) that lie in it (within 2 cm) facing up show
@@ -677,24 +698,31 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # meshes from the eye mirrored in the plane, one sample, no ao, no specks; what is under
 # the plane cut away) before the first meshes pass, targets `mirror` (`size`) and
 # `mirror_depth`. Only the plane facing up. A part drawn with a material with pictures of its
-# own shows none. frame.at names it unread.
+# own shows none. frame.at names it unread. `Pass = { of = "mirrored", on = false }` rests
+# it as a script says.
 # `effects` (up to 8): `name = { file = "x.wgsl", reads = 1 }` (1 or 2). The file's
 # `fn effect(at: vec2<f32>, size: vec2<f32>, threshold: f32, strength: f32) -> vec4<f32>`
 # returns colour at pixel centre `at` in target `size` (pixels), in the target's encoding.
 # Read helpers: one(px), two(px) (whole pixels, same bytes across backends),
 # under_one(at), under_two(at), one_size(), one_soft(uv), two_soft(uv) (between pixels:
-# devices may round a level apart), lens(). Constants: WHOLE_LEVELS (the targets read
+# devices may round a level apart), lens(). `read = ["scene", "distance"]` (3D, `distance`
+# last, not one of your `targets`): ahead_at(under_two(at)) is how many metres ahead the
+# surface at `at` is, a thousand million where there is none: for a mist or a
+# scan. Fade over a stretch of metres, never cut hard at one distance: with `taa` it moves by
+# part of a pixel each frame. See-through things and specks are not in it. `ao`, `taa` or an
+# `Outline` draw it already; without them pass `effect_seen` draws the meshes once
+# more (0.3 ms in a field of reeds at 1920x1080, M4 Max). Constants: WHOLE_LEVELS (the targets read
 # and written are all rgba8), BRIGHT_FLOAT (the one written is float). No clock: animate via Pass numbers;
 # `numbers()` gives its `p0..p7` as two vec4s. `pictures = ["art/lut.png"]` (up to 2):
 # its own pictures, read as picture_0, picture_1 (picture_sampler repeats), as a material's;
-# textureLoad reads whole texels, the same bytes on every backend. Compilation errors name
-# file/line (E0456).
+# textureLoad reads whole texels, the same bytes on every backend. Compilation errors, a
+# browser's too, name file/line (E0456).
 [render]
 # HDR resolves rgba16f before aces, then UI.
 # msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. A smoothed edge's pixel may be one level off in WebGL2 (its own rounding)
 # scale = 0.75   # 0.5 to 1; default 1. A 3D game's scene is drawn at that much of the frame each
 #                # way and brought to it smoothly; a last pass of layers (interface, text) stays at
-#                # the frame's pixels, and a 2D game is drawn as ever. Targets sized by the frame
+#                # the frame's pixels. Targets sized by the frame
 #                # follow; picks stay in the frame's units. A script reads and asks it: `frame.scale`
 #                # A window past 2560 by 1440 pixels (a page, a desktop player's) draws the scene
 #                # with no more, and fewer while the card is behind; `frame.scale` reads what was asked
@@ -745,6 +773,9 @@ players = 2                    # how many players have input, 1 to 16. Left out:
 # To replay binding hints, player = { id = 0, device = "pad" } selects pad labels;
 # a numeric or omitted player selects keyboard labels. The last device stays held.
 # `captured = true` in that table: the device held the player's pointer captured.
+# `person = false` there: nobody played the player, as an online seat no one has
+# (`input.person`); left out, player 0 and each player a key, a finger or the pointer is
+# bound to has a person, and no other.
 # `input.history` returns a played session in exactly this form.
 recording = [
     { steps = 20 },
@@ -767,8 +798,10 @@ safe = [62, 62, 0, 21]
 # "away" and "back": focus or visibility lost and back. "reshaped": a phone turned, with
 # the frame's safe insets from that step on (`safe`, as above). "memory": the system
 # warned that memory is low. "pad_came" and "pad_gone": a gamepad came to a player's seat
-# or went from it (`player`, from 0).
-activity = [{ step = 10, event = "away" }, { step = 20, event = "back" }, { step = 30, event = "reshaped", safe = [0, 62, 0, 21] }, { step = 40, event = "pad_gone", player = 0 }]
+# or went from it (`player`, from 0). "page": the web page of a player said `name` with the
+# value `said` (`events("page")`); "token" with `{ user, owned }` is what a relay says of a
+# player's connect token.
+activity = [{ step = 10, event = "away" }, { step = 20, event = "back" }, { step = 30, event = "reshaped", safe = [0, 62, 0, 21] }, { step = 40, event = "pad_gone", player = 0 }, { step = 50, event = "page", player = 0, name = "colour", said = { hue = 3 } }]
 # Optional: script reloads, each after the steps run before it, with the script's new
 # code; input.history writes these, and a replay swaps the code in before the next step.
 reloads = [{ step = 120, script = "main.luau", source = "function step(dt) end" }]
@@ -802,7 +835,9 @@ reloads = [{ step = 120, script = "main.luau", source = "function step(dt) end" 
 # is a button (`key`) or an axis (1 while `positive` is down, -1 while `negative`
 # is), for `player` (left out: player 0). A list of them binds the action for several
 # players on the one keyboard, or gives one player several keys for it: any of them
-# presses a button, and an axis is the sum of its bindings, held to -1 to 1.
+# presses a button, and an axis is the sum of its bindings, held to -1 to 1. Over a network
+# a player with nothing bound to them (no key, pointer or finger) has player 0's bindings at
+# their own machine: bind for player 0 alone and everyone online plays with the same keys.
 #
 # An action bound to nothing here gets keys by its name: move_x/x/turn A,D, Left,Right,
 # PadLeftX; move_y/y/walk S,W, Down,Up, PadLeftY; jump Space, PadA; fire/shoot/attack J,
@@ -876,13 +911,34 @@ jump = "left"
 A file whose top-level `scene` key is not a table is a project. Any other file is a
 bare scene: it is loaded with no scripts, no input actions and no components of its own.
 
-Every game has parts of the engine's own besides those above: what a thing is under, what turns at a steady rate, and in a 3D game what follows another (a third-person camera), and how its model is posed.
+Every game has parts of the engine's own besides those above: what a thing is under, which player it is shown to, what turns at a steady rate, and in a 3D game what follows another (a third-person camera), and how its model is posed.
 
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `Parent` | | | | Puts the entity under another: in the Things tree, and for its place. A scene stays flat: each thing names what it is under |
 | `Parent` | `of` | text | `""` | The name of the entity it is under. Under one with a `Transform` its own `Transform` is local to that one's; under a group (a named entity with no `Transform`) or nothing, in the world. Despawning that entity despawns this one. The tree shows siblings in the order the scene writes them; scripts walk things in the order they were made, and what is drawn over what is `layer`'s to say, never the tree's. Where it is in the world is drawn, picked, looked from (a `Camera` under a parent), heard (`sound.play` at it) and read by `placed` and world.entities; `get` reads its own fields. Under a parent flipped by a negative scale its turn is mirrored too. A `Collider` with no `Body` is held there too, moved and turned with its parents each step (its size is not scaled). A `Body`, `Mover` or UI `Node` under a thing with a `Transform` is refused, by the scene and at the next step after a script or an edit puts it there |
 | `Parent` | `joint` | text | `""` | Local to this model node of `of`; empty keeps ordinary parenting. E0574 for a missing or ambiguous joint. Uses the current pose, including Bone overrides |
+| `For` | | | | For one player's eyes, in a game for several: drawn only by the program that plays that player, with all that is under it (`Parent`, `Node.parent`) unless that has a `For` of its own. A camera, a HUD, a body, a light. Every machine still holds and steps all of them, so the checksums agree. A program alone shows player 0 |
+| `For` | `player` | whole number | -1 | The one player it is shown to, from 0; -1: everyone |
+| `For` | `except` | whole number | -1 | With no `player`: the one player it is not shown to (the body their camera is in) |
+| `MouseLook` | | | | `MouseLook = { right = "look_x", up = "look_y", around = "hero", height = 1.6 }` on a 3D game's camera, over the net: how your script turns it by its player's look, so the picture turns at once while the input waits for its step. Only the picture: no script or checksum sees it; alone it does nothing. The script turns by this plain sum, no easing |
+| `MouseLook` | `right` | text | `""` | The action that turns it right (E0617 if the game has none such) |
+| `MouseLook` | `up` | text | `""` | The one that turns it up |
+| `MouseLook` | `right_degrees` | number | 0.1 | Degrees for 1 of `right`; less than 0 turns left |
+| `MouseLook` | `up_degrees` | number | 0.1 | Degrees for 1 of `up`; less than 0 turns down |
+| `MouseLook` | `lowest` | number | -89 | The least pitch the script allows, degrees |
+| `MouseLook` | `highest` | number | 89 | The most |
+| `MouseLook` | `around` | text | `""` | The thing it goes round, by name; empty: turns on the spot |
+| `MouseLook` | `height` | number | 0 | Metres above that thing's place it goes round |
+| `MouseLook` | `walls` | whole number | 65535 | Collider layers it stays in front of as it goes round |
+| `MouseLook` | `on` | true or false | true | False while the script does not turn it by the look |
+| `AtOnce` | | | | `AtOnce = { player = 0, action = "fire", sound = "shot.wav" }` on a thing with an `Opacity` your script shows for a few steps as that player fires, over the net: they see it and hear it with the press, while the shot waits for its step, and not again there. Only their picture and their ear: no script or checksum sees it; alone it does nothing |
+| `AtOnce` | `player` | whole number | 0 | Whose press, from 0 |
+| `AtOnce` | `action` | text | `""` | The action whose press shows it (E0617 if the game has none such) |
+| `AtOnce` | `sound` | text | `""` | The sound the script plays with it, of the project's `sounds` (E0617); empty: none |
+| `AtOnce` | `volume` | number | 1 | That sound's volume at the press |
+| `AtOnce` | `steps` | whole number | 3 | How many steps the script shows it, fewer than pass between two shots |
+| `AtOnce` | `ready` | true or false | false | Your script writes it each step: whether a press would fire now |
 | `Bone` | `of` | text | `""` | Skinned thing's name. One override entity per joint; give it Parent.of too to despawn it with that thing |
 | `Bone` | `joint` | text | `""` | Unique model node name, including unweighted sockets; duplicates or matrix-only nodes are refused (E0574) |
 | `Bone` | `qx` | number | 0 | Absolute local quaternion x; finite components, nonzero quaternion, normalised when sampled |
@@ -981,6 +1037,24 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Foot` | `planted` | true or false | false | Written by the engine: whether it is held where it touched down |
 | `Foot` | `seen` | true or false | false | Written by the engine: whether it has been seen a step yet |
 | `Foot` | `stepping` | true or false | false | Written by the engine: whether it is stepping after a body that left it behind |
+| `Hand` | | | | In a 3D game, one hand (a paw, a snout, any end of a limb of two bones) of a skinned thing, on a thing of its own: it holds on to a point of another thing. The arm (the two joints above `joint`) is bent there by two-bone reach after the poses, `Bone`s and feet went on, in the picture, its shadows and coat, and the joints `bone` and a `Parent.joint` read; the elbow stays on the side the pose has it. No order to mind: it is worked out whenever a joint is read, from where the thing it holds is then, so what a script places late, a clip moves or the other hand carries (`Parent.joint`) has the hand on it in the same step. What hangs from another body is read there before that body's own hands. Out of reach the arm is straight and stops. A game that names none has nothing of it |
+| `Hand` | `of` | text | `""` | The name of the skinned thing whose hand it is |
+| `Hand` | `joint` | text | `""` | The hand's joint in its model; the two above it are the arm |
+| `Hand` | `mark` | text | `""` | The node under it that lies on the point, such as one in the palm; empty, the joint itself |
+| `Hand` | `to` | text | `""` | The name of the thing it holds; empty, `x`, `y`, `z` is a point of the world. One that is not there is refused (`E0574`) unless `weight` is 0 |
+| `Hand` | `on` | text | `""` | A joint of that thing's model to hold it by |
+| `Hand` | `x` | number | 0 | Where on it, in its own frame (its scale too), across |
+| `Hand` | `y` | number | 0 | And up |
+| `Hand` | `z` | number | 0 | And in depth |
+| `Hand` | `qx` | number | 0 | How the mark is turned on it, a quaternion: `qw = 1` alone, as the thing is turned; all 0, the wrist stays as the pose holds it to the forearm |
+| `Hand` | `qy` | number | 0 | The same |
+| `Hand` | `qz` | number | 0 | The same |
+| `Hand` | `qw` | number | 0 | The same |
+| `Hand` | `weight` | number | 1 | How far it goes there; set 0 to let go |
+| `Hand` | `ease` | number | 0.15 | Seconds it takes to close from 0 to 1 and to open; 0, at once |
+| `Hand` | `elbow` | number | 0 | Degrees the elbow is swung round the line from the shoulder to the hand |
+| `Hand` | `stretch` | number | 1 | How many times as long both bones may get for a point out of reach: 1.1 is hardly seen |
+| `Hand` | `held` | number | 0 | Written by the engine: how much of `weight` it has closed to |
 | `Acts` | | | | Beside a `Pose`, or a sprite's `Clip` in 2D: plays the states of the project's `[acts]` (E0606 for acts or a state it has not, or a condition on a field that is not). A `Gait` beside it only measures `speed`. In the world: checksummed, kept, replayed |
 | `Acts` | `name` | text | `""` | Which `[acts.NAME]` it plays |
 | `Acts` | `state` | text | `""` | The state it is in, written by the engine; write it to go there at once |
@@ -991,6 +1065,14 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Layer` | `from` | text | `""` | The joint it starts at: that joint and all under it (E0574 if the model has none). Empty: every joint |
 | `Layer` | `weight` | number | 1 | How much of it is laid over |
 | `Layer` | `additive` | true or false | false | Add the clip's change from its first moment (a breath, a recoil), not its pose |
+| `Swing` | | | | In a 3D game, beside a skinned `Mesh`: hair, ears, a tail, a cape, a gown, a sling or a belly hangs from the joints it names and swings by itself. It lags behind the clips' pose, swings past, settles, lifts in a fall and blows in the scene's `Wind`; it never enters what it holds nor the ground under the thing. The picture's alone, shadows and mirrors with it: nothing of the world, a checksum, `bone` or a `Parent.joint` has it, so what must follow a swinging joint belongs in the model. It goes with the game's steps, begins at rest, and is carried along where the thing is put elsewhere, turned more than a quarter or cut to another clip. A chain is a joint and all under it, 3 to 6 for hair or a cape; the named one only turns, and the last swings as if a bone as long as its own hung from it. Several on one thing: each more on a thing of its own, with `of`. Far things are stepped more coarsely and unseen ones not at all |
+| `Swing` | `joints` | text | `""` | Where its chains begin, commas between: `"ear.l, ear.r"` |
+| `Swing` | `stiff` | number | 3 | Swings a second about the clips' pose: 0 hangs free, a cape 0.5, hair 2.5, ears 3, a belly 4 |
+| `Swing` | `damp` | number | 0.3 | How soon it rests: 0 swings on, 0.25 is still after about two swings, 1 never swings past |
+| `Swing` | `heavy` | number | 1 | How much of its weight pulls it down; less than 0 floats up. Hair modelled as a closed helmet: 0.1, `stiff` 1; at 0.5 it hangs straight down out of its shape |
+| `Swing` | `cloth` | true or false | false | The chains hold each other, each the one named next, as a sheet; a ring of them (a gown) closes |
+| `Swing` | `hold` | text | `""` | What nothing of it enters: joints with a radius in the model's metres, each a rod to the joint above, `"head 0.16, chest 0.2"`. The body's own radius and half the cloth's thickness. For a helmet of hair, just less than its joints rest from the middle of the head: smaller, and the cheeks come through |
+| `Swing` | `of` | text | `""` | The name of the thing whose model it swings; empty, its own |
 | `Emitter` | | | | Says how a thing's specks look: a script's `emit(thing, n)` lets n of them go from where the thing is (its `shape`), within `spread` of its up, and a `rate` lets them go by itself. The specks are not things of the world: each is worked out from its burst's `seed`, its number and its age, so a moment put back or played anywhere draws the same ones, and drawing them changes nothing. In 2D a speck is a square or its picture in the batch on `layer`; in 3D the engine's `speck`, a square that faces the camera (painted with its `image`, or the model `model` names, `soft` rounding any), drawn unlit after the meshes, hidden by what stands in front (faded before it by `depth_fade`) and casting no shadow (every 3D game has it), and once one covers what is behind it every speck is drawn farthest first. In both its light is added to what is behind it by `add` and covers the rest: 1 for fire and sparks, 0 for smoke and dust. At most 16384 alive at once (`E0560`) |
 | `Emitter` | `fired` | whole number | 0 | Engine-written total specks emitted, used to number them. Game state, in the checksum |
 | `Emitter` | `seed` | whole number | 0 | Picks speck directions and speeds: equal seeds emit equal patterns |
@@ -1020,6 +1102,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Emitter` | `trail` | number | 0 | Seconds of where it was drawn behind it, a ribbon thinning and fading to its tail (in 3D facing the eye). 0: none |
 | `Emitter` | `depth_fade` | number | 0 | 3D: units before the surface behind a speck over which it fades out, so smoke meets a floor or wall with no hard line. Above 0 the game draws how far ahead each surface is. 0: none |
 | `Emitter` | `glow` | number | 1 | 3D: its light times this; above 1 it glows in an HDR graph's bloom |
+| `Emitter` | `lit` | number | 0 | 3D: how much it shows the light that reaches it in place of its own, 0 to 1: 1 for rain, snow, dust or smoke, bright in a lamp's light and dark out of it. From the sky, the sun and the view's 16 strongest lamps, with no shadows. 4,700 raindrops under six lamps: 0.3 ms of the card or less at 1920x1080 (M4 Max) |
 | `Emitter` | `core` | number | 0 | 3D: how much its effect sheet's hot core (green) whitens it |
 | `Emitter` | `shade` | number | 0 | 3D: how dark its sheet's halo (alpha) lies under it, 0 to 1, so a pale shape reads on pale ground |
 | `Emitter` | `erode` | number | 0 | 3D: how much of it its sheet's dissolve map (blue) has eaten at its start, 0 to 1 |

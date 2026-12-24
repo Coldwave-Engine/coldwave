@@ -24,7 +24,7 @@ const FEWEST: usize = 100;
 const SAME: f64 = 0.94;
 /// And nearer than this, the same way asked twice: under 3 degrees.
 const EXACT: f64 = 0.999;
-/// Two colours nearer than this in every part are one.
+/// Two colours nearer than this in every part are one, and two lengths of hair.
 const TINT: f64 = 0.04;
 /// A place with this share of one paint has that paint alone.
 const PURE: f64 = 0.99;
@@ -35,11 +35,12 @@ fn near(a: [f64; 3], b: [f64; 3]) -> bool {
     (0..3).all(|i| (a[i] - b[i]).abs() < TINT)
 }
 
-/// A side of the surface at a place: the way it faces and its colour.
+/// A side of the surface at a place: the way it faces, its colour and how long hair grows.
 #[derive(Clone, Copy)]
 struct Side {
     normal: V3,
     colour: [f64; 3],
+    fur: f64,
 }
 
 /// What the surface is at one place of the mesh.
@@ -60,17 +61,19 @@ impl Seen {
         let mut alike: Vec<Side> =
             self.beside.iter().filter(|(of, _)| *of == kind).map(|(_, side)| *side).collect();
         // A triangle whose corner was moved here from another paint has the place's own.
-        let mut colour = self.here.colour;
+        let Side { mut colour, mut fur, .. } = self.here;
         if !alike.is_empty() {
             let sum = alike.iter().fold([0.0; 3], |sum, side| add(sum, side.colour));
             let mean = sum.map(|part| part / alike.len() as f64);
             colour = if near(mean, colour) { colour } else { mean };
+            let mean = alike.iter().map(|side| side.fur).sum::<f64>() / alike.len() as f64;
+            fur = if (mean - fur).abs() < TINT { fur } else { mean };
         } else {
             alike = self.beside.iter().map(|(_, side)| *side).collect();
         }
         // The ways the surface faces here on the triangle's own side of any edge, each once:
         // the middle of them, or the field's own way at the place where it is that.
-        let Some(face) = face else { return Side { normal: self.here.normal, colour } };
+        let Some(face) = face else { return Side { normal: self.here.normal, colour, fur } };
         let mut all: Vec<V3> = alike.iter().map(|side| side.normal).collect();
         if all.iter().all(|way| dot(*way, face) < SAME) {
             // Its corner was moved here from that side, and no triangle of it was here before.
@@ -88,7 +91,7 @@ impl Seen {
         let normal = if dot(mean, self.here.normal) > EXACT { self.here.normal } else { mean };
         // Where the field turns within the triangle (a part thinner than a cell), the
         // triangle's own direction.
-        Side { normal: if dot(face, normal) < APART { face } else { normal }, colour }
+        Side { normal: if dot(face, normal) < APART { face } else { normal }, colour, fur }
     }
 }
 
@@ -137,20 +140,26 @@ impl Builder<'_> {
         })
     }
 
+    /// How long hair grows on `owners`, each by its share.
+    fn fur(&self, owners: &[Own]) -> f64 {
+        owners.iter().map(|own| self.shape.paints[own.paint].fur * own.weight).sum()
+    }
+
     /// What the surface is at the place `at` of the mesh.
     fn see(&self, at: u32) -> Seen {
         let place = self.raw.points[at as usize];
-        let here = Side { normal: self.normal(place), colour: self.colour(&self.field.owners(place)) };
+        let owners = self.field.owners(place);
+        let here = Side { normal: self.normal(place), colour: self.colour(&owners), fur: self.fur(&owners) };
         let mut seen = Seen { here, beside: Vec::new(), bones: Vec::new() };
         for triangle in &self.fans[at as usize] {
             let (_, middle) = self.raw.places(self.raw.triangles[*triangle as usize]);
             let (owners, kind) = (self.field.owners(middle), self.kinds[*triangle as usize]);
-            let colour = match kind.paint {
-                Some(paint) => self.shape.paints[paint as usize].colour,
-                None => self.colour(&owners),
+            let (colour, fur) = match kind.paint.map(|paint| self.shape.paints[paint as usize]) {
+                Some(paint) => (paint.colour, paint.fur),
+                None => (self.colour(&owners), self.fur(&owners)),
             };
             let normal = self.normal(std::array::from_fn(|i| (place[i] + middle[i]) / 2.0));
-            seen.beside.push((kind, Side { normal, colour }));
+            seen.beside.push((kind, Side { normal, colour, fur }));
             for own in &owners {
                 let Some(bone) = own.bone else { continue };
                 match seen.bones.iter_mut().find(|(known, _)| *known == bone) {
@@ -185,7 +194,9 @@ impl Builder<'_> {
                 let known = self.written[at].iter().find(|(of, index)| {
                     *of == slot && {
                         let known = part.corners[*index as usize].side;
-                        dot(known.normal, side.normal) > SAME && near(known.colour, side.colour)
+                        dot(known.normal, side.normal) > SAME
+                            && near(known.colour, side.colour)
+                            && (known.fur - side.fur).abs() < TINT
                     }
                 });
                 let index = match known {
@@ -303,7 +314,7 @@ pub(super) fn build(
         let (mut joints, mut weights) = (Vec::new(), Vec::new());
         for corner in &part.corners {
             colours.extend(corner.side.colour.map(|c| c as f32));
-            colours.push(1.0);
+            colours.push(corner.side.fur as f32);
             if skinned {
                 let (j, w) = held(corner.at);
                 joints.extend(j);

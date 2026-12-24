@@ -56,6 +56,7 @@ pub fn cook_listed(
 ) -> Option<Result<Cooked, String>> {
     let importer = Importer::of(path)?;
     let wanted = match importer.name.as_str() {
+        "model" | "shape" if in_far(profile).1 => crate::far::files(source),
         // Its buffers, and what its rig file has the cook read (`rig/file.rs`).
         "model" => match crate::rig::file::files(path, beside) {
             Ok(files) => crate::gltf::buffer_files(source).into_iter().chain(files).collect(),
@@ -90,7 +91,7 @@ pub fn cook_listed(
     let mut named: Vec<(String, String)> =
         read.iter().map(|(uri, bytes)| (format!("file {uri}"), crate::sha256::sha256_known(bytes))).collect();
     // A shape's text gives its mesh no name, so the cooked mesh has the file's.
-    if importer.name == "shape" {
+    if importer.name == "shape" && !in_far(profile).1 {
         named.push(("name".to_owned(), crate::shape::mesh_name(path).to_owned()));
     }
     let key = key_of(&importer, profile, &named, source);
@@ -117,10 +118,14 @@ fn key_of(importer: &Importer, profile: &str, named: &[(String, String)], source
     // picture or an atlas made into blocks, with how faithful they must be and the version
     // of what makes them, and a picture cooked with its levels.
     let (base, blocks) = in_blocks(profile);
+    let (base, far) = in_far(base);
     let (base, plain) = plainly(base);
     let (base, levels) = levelled(base);
     if plain {
         settings.push(("pictures", "plain"));
+    }
+    if far {
+        settings.push(("far", crate::far::MADE));
     }
     if let Some(colour) = levels {
         settings.push(("levels", if colour { "colour" } else { "data" }));
@@ -199,6 +204,20 @@ pub fn in_blocks(profile: &str) -> (&str, Option<crate::Faithful>) {
     }
 }
 
+/// What a profile's name ends in when a model's far pictures are to be cooked of it and not
+/// the model (`far.rs`).
+const FAR: &str = "+far";
+
+/// The profile a model's far pictures are cooked for: one, for they are the same for all.
+pub fn profile_far() -> String {
+    format!("desktop{FAR}")
+}
+
+/// A profile's own name, and whether it asks for far pictures ([`profile_far`]).
+fn in_far(profile: &str) -> (&str, bool) {
+    profile.strip_suffix(FAR).map_or((profile, false), |base| (base, true))
+}
+
 /// What a profile's name ends in when a model is to be cooked with its plain pictures (PNG
 /// or JPEG) where a texture of it names a KTX2 picture too: a game's `[pictures]` asks.
 const PLAIN: &str = "+plain";
@@ -230,6 +249,9 @@ fn make(
         "ground" => crate::ground::cook(source, beside, crate::texture::most_for(profile)),
         "scatter" => crate::scatter::cook(source, beside),
         "aseprite" => crate::aseprite::cook(source, blocks),
+        "model" | "shape" if in_far(profile).1 => {
+            crate::far::bake((path, source), beside).map(|made| made.to_bytes())
+        }
         "model" | "shape" => {
             let (profile, plain) = plainly(profile);
             let (most, packed) = (crate::texture::most_for(profile), crate::texture::packed_for(profile));

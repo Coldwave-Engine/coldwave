@@ -1,5 +1,6 @@
 <!-- Fusion's page: the headline, then what `frost fusion inspect` printed for the benchmark
-     game (benches/fusion; run it again and paste, never write it by hand), what the
+     game (benches/fusion; run it again and paste, never write it by hand), one whole file with
+     its notes (docs/examples/fireflies-cs) and what of C# compiles, what the
      compiler is, the pipeline as a drawing, how it gets fast, the numbers as
      docs/fusion-native.md keeps them with their caveat, how to ask for it, and what it
      does not do yet. Every block names its source; no game is named. -->
@@ -13,7 +14,57 @@
       <li data-src="docs/fusion-native.md#the-inspector docs/fusion-native.md#four-rows-at-a-time"><b>8 of 14</b><span>Of the benchmark's loops over rows go four rows at a time, proved by the compiler with nothing promised by the author. The other six say what is in their way.</span></li>
     </ul>
     <div class="fz-note"><p data-src="docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion CHANGES.md#052 docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net docs/guide/guides/csharp.md#shipping-a-c-game">What is measured, in instructions and not in timed speed: a whole game's step, Vigil's as played, takes 180,400 instructions as Fusion's machine code and 200,100 under .NET ahead of time (21 Dec 2026). On the benchmark's loops, timed on 9 Dec 2026 and not since, it was ahead of both .NET routes on six of nine. A read by a key made at run time costs more than .NET's, 290 instructions against 123.</p></div>
-    <p class="fz-act" data-claim="none"><a class="cw-button" href="#use">How to use it</a><a class="sc-more" href="#numbers">What is measured, and where it is behind</a></p>
+    <p class="fz-act" data-claim="none"><a class="cw-button" href="#use">How to use it</a><a class="sc-more" href="#language">What of C# compiles today</a><a class="sc-more" href="#numbers">What is measured, and where it is behind</a></p>
+  </section>
+
+  <section id="one-file">
+    <h2 data-claim="none">One file, and Fusion compiles all of it.</h2>
+    <p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026">Two thousand fireflies round three lanterns: the whole script of a small game. It uses much of C# on purpose, and the mark <code>[FusionCompile]</code> is all it says to the compiler.</p>
+    <ul class="fz-cells three num" data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026">
+      <li><b>No .NET</b><span>In the exported game. Its C# is a library of 116,408 bytes of machine code, bounds checks included.</span></li>
+      <li><b>The same world</b><span>After 600 recorded steps, to the bit, as when .NET runs the same file, and again after a reset and after jumps in time.</span></li>
+      <li><b>2 of 6 loops</b><span>Go four rows at a time: one by itself, one written by hand. <code>frost fusion inspect</code> says of the others what is in their way.</span></li>
+    </ul>
+    <div class="fz-file code"><div class="code-head"><span>Fireflies.cs</span></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026"><b>One file</b>The whole script of a small game, in the C# you know. <code>Coldwave</code> is the engine's library; every other name is .NET's.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 1-7}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/guide/guides/csharp.md#what-your-script-keeps"><b>State that rewinds</b>The struct marked <code>[State]</code> lives in the world, so a rewind or a save puts it back.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 9-10}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026"><b>Enums, interfaces, tuples</b>An interface whose method gives back two named numbers.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 12-15}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026"><b>Classes, and switch patterns</b>A lantern pulls or pushes by a <code>switch</code> over ranges.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 17-28}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#maths-in-the-module"><b>One sine everywhere</b><code>Maths.Sin</code> is compiled into the game, so it gives the same bits on a Mac, on a phone and in a page.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 30-35}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026"><b>Generics</b><code>INumber&lt;T&gt;</code>: written once, compiled for each type that uses it.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 37-43}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/guide/guides/fusion.md#what-fusion-compiles"><b>Columns</b><code>FlyColumns</code> is the game's own component, lent as columns of numbers: all the X, then all the Y.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 45-51}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-steps-arena-arrays-lists-spans-and-objects"><b>Objects, and nothing to collect</b>A list and four objects made in every step. They live in the step's own memory, which is let go whole when the step ends.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 53-62}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 docs/fusion-native.md#four-rows-at-a-time"><b>Four at a time, unasked</b>Two moves, two bounces and a square root, as anyone would write them. The inspector says: <code>four rows at a time</code>.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 64-73}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026"><b>Dictionaries, lists, lambdas</b>A dictionary keyed by a tuple, <code>foreach</code> that takes its pairs apart, and a sort by a lambda.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 75-89}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026"><b>Exceptions and text</b>An exception of the game's own, caught, and a text with formatted numbers in it, letter for letter what .NET writes.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 91-95}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#vectors-written-by-hand-10-dec-2026"><b>Vectors by hand</b><code>Vector128</code> is .NET's own. Each operation is one instruction, and the lanes are added in the order you wrote.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 97-106}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#coroutines-since-12-dec-2026"><b>Coroutines</b>A walk told in order, waiting on the game's clock. The world keeps where it stopped, so a rewind puts that back too.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 108-117}}</code></pre></div>
+      <div class="fz-piece"><p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026"><b>The engine, from C#</b>Things made while the game plays, their fields set, and chance from the game's own seed.</p><pre><code>{{code:examples/fireflies-cs/Fireflies.cs 119-135}}</code></pre></div>
+    </div>
+    <p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026">What to take from it: you write a class, a dictionary or a coroutine as you would anywhere, and the compiler takes the file whole or names the line it cannot take. Measured with the 0.5.3 download on an Apple M4 Max; no speed is claimed for this file.</p>
+  </section>
+
+  <section id="language">
+    <h2 data-claim="none">What compiles, what does not yet, what is planned.</h2>
+    <p data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026">C# itself was tried on 0.5.3, a feature at a time. A game that uses something Fusion does not compile yet still runs and ships, with .NET and without the mark; <code>frost check</code> names the line.</p>
+    <figure class="fz-can" data-src="docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 docs/fusion-native.md#not-done-in-the-order-it-should-be docs/fusion-native.md#built-and-not-run docs/guide/guides/fusion.md#loops-on-threads docs/guide/guides/fusion.md#writing-vectors-by-hand docs/guide/guides/csharp.md#jobs-async-and-await">
+      <div class="table"><table>
+        <thead><tr><th>Part of C#</th><th>Compiles today</th><th>Not yet</th><th>Planned</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Types</th><td data-l="Compiles today">Classes, abstract classes, interfaces, structs, enums, generics, tuples, nullable values, operators of your own, extension methods</td><td data-l="Not yet">Records, <code>with</code>, primary constructors</td><td data-l="Planned"><i>Not planned yet</i></td></tr>
+          <tr><th scope="row">Flow</th><td data-l="Compiles today">Lambdas that capture, local functions, <code>switch</code> patterns, <code>try</code>, <code>finally</code>, <code>using</code>, exceptions of your own</td><td data-l="Not yet">Property patterns, <code>??=</code>, <code>yield</code> outside a coroutine, <code>+=</code> on a delegate, catching .NET's own exceptions, a tuple in a tuple taken apart in a <code>foreach</code></td><td data-l="Planned"><i>Not planned yet</i></td></tr>
+          <tr><th scope="row">Collections</th><td data-l="Compiles today">Arrays of one and two dimensions, <code>List</code>, <code>Dictionary</code>, <code>HashSet</code>, <code>Span</code>, <code>stackalloc</code>, <code>a[^1]</code>, sorting by a lambda</td><td data-l="Not yet">LINQ, <code>Queue</code>, <code>[1, 2, 3]</code> as a collection, a column passed on as a span</td><td data-l="Planned">LINQ over arrays and lists, as the one loop it means</td></tr>
+          <tr><th scope="row">Text</th><td data-l="Compiles today">The methods of <code>string</code>, <code>$"..."</code> with formats, <code>StringBuilder</code></td><td data-l="Not yet"></td><td data-l="Planned"></td></tr>
+          <tr><th scope="row">Vectors</th><td data-l="Compiles today"><code>Vector128</code> of <code>float</code>, <code>int</code>, <code>uint</code>, <code>Vector4</code></td><td data-l="Not yet"><code>Vector2</code>, <code>Vector3</code>, other lanes and widths</td><td data-l="Planned"><i>Not planned yet</i></td></tr>
+          <tr><th scope="row">Waiting</th><td data-l="Compiles today">Coroutines, and <code>static async Job</code> with <code>await</code>. .NET's <code>Task</code> and <code>Thread</code> are refused on purpose in every script: they would not replay</td><td data-l="Not yet"></td><td data-l="Planned"></td></tr>
+          <tr><th scope="row">Threads</th><td data-l="Compiles today"><code>Parallel.For</code>, on one thread in Fusion</td><td data-l="Not yet"><code>Parallel.ForEach</code></td><td data-l="Planned"><code>Parallel.For</code> on several threads in the machine code</td></tr>
+          <tr><th scope="row">The engine</th><td data-l="Compiles today">Finding, reading, writing, making and removing things, input, sound and music, scenes, data tables, chance</td><td data-l="Not yet">Calls that give a list back, <code>Events.Read</code>, <code>Save</code>, <code>Sound.Loop</code>, multiplayer, the rest of <code>Ui</code> and <code>Physics</code></td><td data-l="Planned">Those calls</td></tr>
+          <tr><th scope="row">Which games</th><td data-l="Compiles today">A game whose every script Fusion compiles whole, when you ask for it</td><td data-l="Not yet">A game of which it compiles only some scripts, on a phone or in a page</td><td data-l="Planned">Fusion unasked for a game it has whole; games of both kinds on phones and in pages</td></tr>
+          <tr><th scope="row">Where it runs</th><td data-l="Compiles today">macOS on Apple silicon and the web, tested; iPhone and Android as an export, played on a simulator and an emulator</td><td data-l="Not yet">Linux is written and has never run; Windows exports with .NET</td><td data-l="Planned">Windows and Linux, then consoles</td></tr>
+        </tbody>
+      </table></div>
+      <figcaption>Planned means written down as work to do, in the engine's own list; it has no date, and nothing here is promised for 1.0 yet. If you need something marked "not planned yet", tell us.</figcaption>
+    </figure>
   </section>
 
   <section id="stages">
@@ -236,7 +287,7 @@
       <figcaption>The step alone on arm64, in milliseconds: Fusion's machine code and nothing of the player, before and after its loops learnt <code>if</code>s, sums and arrays on 9 December. The last four kernels are the same code in both runs; how far they moved, up to a fifth, is how far a busy machine moves a number here.</figcaption>
     </figure>
 
-    <p data-src="docs/fusion-native.md#vigil-against-net-over-its-whole-recording-17-dec-2026">A whole game's step is level: Vigil as played over its whole recording, 207,162 instructions a step against 206,024 for .NET ahead of time.</p>
+    <p data-src="docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion">A whole game's step is a tenth less work: Vigil as played, 180,400 instructions a step against 200,100 for .NET ahead of time (21 December 2026).</p>
 
     <h3 data-claim="none">Where it is behind today</h3>
     <ul class="fz-list">
@@ -271,7 +322,7 @@ fusion = "native"</code></pre></div>
     <h2>What it does not do yet.</h2>
     <ul class="fz-list">
       <li data-src="docs/fusion-native.md#the-default-and-why"><b>It is a preview, not the default.</b> A game in C# ships compiled ahead of time by .NET, also a game Fusion compiles whole, unless it asks for Fusion.</li>
-      <li><b>Some of the engine's calls.</b> Calls that give a list back, <code>Events.Read</code>, <code>Save</code>, multiplayer, the rest of <code>Ui</code> and of <code>Physics</code>, and <code>Sound.Loop</code> are not Fusion's yet. A game that uses one is not whole, and ships .NET.</li>
+      <li><b>Some of C# and some of the engine's calls.</b> <a href="#language">The table above</a> names them. A game that uses one is not whole, and ships .NET.</li>
       <li data-src="docs/fusion-native.md#four-rows-at-a-time"><b>Some loops stay one row at a time.</b> A column or an array of <code>double</code>s, a <code>long</code>, a span, a call that was not folded in, a whole number divided, <code>break</code>, <code>continue</code> and <code>throw</code>. The inspector names which.</li>
       <li data-src="docs/fusion-native.md#built-and-not-run"><b>Where it has run.</b> macOS on Apple silicon is where it is built and tested. The iPhone simulator and an Android emulator have played a game to the desktop's checksums; no phone has been used yet. x86-64 is held under Rosetta, with no Intel or AMD processor used. Linux is written and never ran; Windows exports with .NET; no console has been tried.</li>
       <li data-src="docs/fusion-native.md#which-games"><b>Games of both kinds.</b> A game with some scripts whole and some not is .NET's whole by default.</li>

@@ -1,9 +1,10 @@
 //! Multiplayer by rollback on recorded inputs: see `docs/multiplayer.md`.
 //!
 //! [`Rollback`] is the core, with no network (`rollback.rs`); `peer.rs` plays it with
-//! other peers over UDP (`link.rs`, `wire.rs`), and `parts.rs` says where two worlds
+//! other peers over UDP or a relay (`transport.rs`, `link.rs`, `wire.rs`), and `parts.rs` says where two worlds
 //! differ. The protocol's `net.` commands are `commands.rs`.
 
+mod at_once;
 #[cfg(feature = "protocol")]
 mod blame;
 #[cfg(feature = "protocol")]
@@ -16,7 +17,7 @@ mod menu;
 mod pace;
 mod parts;
 mod peer;
-#[cfg(feature = "relay")]
+#[cfg(feature = "relayed")]
 pub mod relay;
 mod rollback;
 mod transport;
@@ -24,8 +25,12 @@ mod wire;
 
 #[cfg(feature = "protocol")]
 pub(crate) use commands::*;
-pub use live::{NetHands, NetReport};
-pub(crate) use menu::Menu;
+pub use live::{NetHands, NetMet, NetReport};
+#[cfg(all(feature = "relayed", feature = "page"))]
+pub(crate) use menu::bring_token;
+#[cfg(feature = "relayed")]
+pub use menu::invite;
+pub(crate) use menu::{invited, Menu};
 pub use rollback::{Counters, Rollback, MOST_WINDOW};
 
 use crate::error::RemoteError;

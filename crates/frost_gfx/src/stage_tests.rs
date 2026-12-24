@@ -1,6 +1,8 @@
 //! The stages' tests (`stage.rs`).
 use super::*;
+use crate::checked::{check_effect, check_material};
 use crate::graph::Lit;
+use crate::raster::Mode;
 
 #[cfg(feature = "wgpu")]
 #[test]
@@ -84,7 +86,7 @@ fn road() -> MaterialSpec {
 
 #[test]
 fn a_material_s_function_comes_first_then_what_it_left_out_then_the_engine_s() {
-    let wgsl = module(&[road()], 1, false, Lit::default());
+    let wgsl = meshes(&[road()], 1, (false, Lit::default()), Mode::default());
     assert!(wgsl.starts_with(
         "fn vertex(world: vec3<f32>, p: array<vec4<f32>, 2>) -> vec3<f32> {\n    return world + p[0].xyz;"
     ));
@@ -92,14 +94,17 @@ fn a_material_s_function_comes_first_then_what_it_left_out_then_the_engine_s() {
     assert!(wgsl.contains("const MATERIAL: u32 = 0u;"));
     assert!(wgsl.contains("const LIGHT: bool = false;"), "and the engine's own light");
     assert!(
-        module(&[road()], 0, false, Lit::default()).starts_with(NO_VERTEX),
+        meshes(&[road()], 0, (false, Lit::default()), Mode::default()).starts_with(NO_VERTEX),
         "no material: the plain functions"
     );
     let shaded = lit(true, false);
-    assert!(module(&[], 0, false, shaded).contains("const AO: bool = true;"));
+    assert!(meshes(&[], 0, (false, shaded), Mode::default()).contains("const AO: bool = true;"));
     #[cfg(feature = "mirror")]
-    assert!(module(&[], 0, false, lit(false, true)).contains("var mirror_map"));
-    assert!(!module(&[], 0, false, shaded).contains("mirror_map"), "a game with no mirror has none of it");
+    assert!(meshes(&[], 0, (false, lit(false, true)), Mode::default()).contains("var mirror_map"));
+    assert!(
+        !meshes(&[], 0, (false, shaded), Mode::default()).contains("mirror_map"),
+        "a game with no mirror has none of it"
+    );
 }
 
 /// What a lit pass reads: ambient occlusion, and in a program with a flat mirror, one.
@@ -126,7 +131,7 @@ fn material_and_ground_modules_validate_without_a_device() {
             // A mirror read with and without a physical sky.
             let lit = lit(shaded, physical);
             let mode = crate::raster::Mode { coverage, physical, ..crate::raster::Mode::default() };
-            let wgsl = specialize(module(&[road()], number, hdr, lit), mode);
+            let wgsl = meshes(&[road()], number, (hdr, lit), mode);
             assert!(wgsl.contains(&format!("const PHYSICAL: bool = {physical};")));
             let shader = naga::front::wgsl::parse_str(&wgsl).expect("the joined mesh shader parses");
             naga::valid::Validator::new(
@@ -146,7 +151,7 @@ fn material_and_ground_modules_validate_without_a_device() {
 fn a_painted_grounds_module_validates_without_a_device() {
     for (hdr, shaded, physical) in [(false, false, false), (true, true, false), (false, true, true)] {
         let mode = crate::raster::Mode { physical, ..crate::raster::Mode::default() };
-        let wgsl = specialize(module(&[road()], PAINTED, hdr, lit(shaded, false)), mode);
+        let wgsl = meshes(&[road()], PAINTED, (hdr, lit(shaded, false)), mode);
         assert!(wgsl.contains("fn painted_fragment") && wgsl.contains("var picture_0"));
         let shader = naga::front::wgsl::parse_str(&wgsl).expect("the painted ground's shader parses");
         naga::valid::Validator::new(
@@ -168,7 +173,7 @@ fn a_painted_grounds_module_validates_without_a_device() {
 fn a_grass_module_validates_without_a_device() {
     for (hdr, shaded, physical) in [(false, false, false), (true, true, false), (false, true, true)] {
         let mode = crate::raster::Mode { physical, ..crate::raster::Mode::default() };
-        let wgsl = specialize(module(&[road()], GRASS, hdr, lit(shaded, false)), mode);
+        let wgsl = meshes(&[road()], GRASS, (hdr, lit(shaded, false)), mode);
         assert!(wgsl.contains("fn grass_vertex") && wgsl.contains("fn painted_columns"));
         let shader = naga::front::wgsl::parse_str(&wgsl).expect("the grass's shader parses");
         naga::valid::Validator::new(
@@ -183,11 +188,64 @@ fn a_grass_module_validates_without_a_device() {
     assert_eq!(pictured(&kind, &[], &[]), Some((PAINTED_ROW, MATERIAL_GROUP)));
 }
 
+/// Fur's module, in every pass it is drawn in, posed and not: its vertex, its fragment and a
+/// light of its own; and no other module has any of it.
+#[cfg(all(feature = "wgpu", feature = "fur"))]
+#[test]
+fn a_furs_module_validates_without_a_device_and_no_other_has_it() {
+    for (hdr, shaded, physical, skin) in
+        [(false, false, false, false), (true, true, false, true), (false, true, true, true)]
+    {
+        let mode = crate::raster::Mode { physical, skin, over: true, ..crate::raster::Mode::default() };
+        let wgsl = meshes(&[road()], FUR, (hdr, lit(shaded, false)), mode);
+        assert!(wgsl.contains("fn fur_vertex") && wgsl.contains("const LIGHT: bool = true;"));
+        let shader = naga::front::wgsl::parse_str(&wgsl)
+            .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&wgsl)));
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::default(),
+        )
+        .validate(&shader)
+        .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&wgsl)));
+    }
+    // No pixel of a hair asks its neighbours: a card answered that otherwise from one drawing of
+    // a coat to the next, and one world was never one picture.
+    let fur = include_str!("shaders/fur.wgsl");
+    let code = fur.lines().filter_map(|line| line.split("//").next()).collect::<String>();
+    for asked in ["fwidth", "dpdx", "dpdy", "textureSample("] {
+        assert!(!code.contains(asked), "{asked}");
+    }
+    // And in a distance pass for `taa`, which writes its motion too.
+    let mode = crate::raster::Mode { motion: true, skin: true, over: true, ..crate::raster::Mode::default() };
+    let wgsl = meshes(&[road()], FUR, (false, lit(false, false)), mode);
+    for (_, moved) in &super::FUR_MOVED {
+        assert_eq!(wgsl.matches(moved).count(), 1, "{moved}");
+    }
+    assert!(wgsl.contains("fn fur_moving_distance_fragment(") && wgsl.contains("fn fur_distance_fragment("));
+    let shader =
+        naga::front::wgsl::parse_str(&wgsl).unwrap_or_else(|error| panic!("{}", error.emit_to_string(&wgsl)));
+    naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default())
+        .validate(&shader)
+        .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&wgsl)));
+    for other in [0, 1, GROUND, PAINTED, GRASS] {
+        assert!(
+            !meshes(&[road()], other, (true, lit(true, false)), Mode::default()).contains("fur_"),
+            "{other}"
+        );
+    }
+    use crate::graph::{Format, PipelineKind};
+    let kind = PipelineKind::Meshes(Format::Rgba8, true, FUR, lit(false, false));
+    assert_eq!(pictured(&kind, &[], &[]), None, "it binds a mesh's own pictures alone");
+}
+
 #[cfg(feature = "wgpu")]
 #[test]
 fn presentation_and_both_skies_validate_without_a_device() {
     let effects = ["aces", "ao", "ao_blur"].map(|name| effect_module(&[], name, false, false).unwrap());
-    for wgsl in effects.into_iter().chain([sky(false), sky(true)]) {
+    for wgsl in effects
+        .into_iter()
+        .chain([false, true].map(|hdr| sky(crate::raster::Mode { hdr, ..Default::default() })))
+    {
         let shader = naga::front::wgsl::parse_str(&wgsl).expect("shader parses");
         naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
@@ -209,20 +267,39 @@ fn a_refusal_is_told_at_the_line_of_the_project_s_own_file() {
     assert_eq!(refused(&[road()], 1, past), "material `road`: its shader was refused: bad");
 }
 
+// A look that takes its level from the pixels beside it may not follow a branch: naga takes
+// one that does, and Chrome refuses it and draws nothing (AGENTS.md, Pitfalls).
+#[test]
+fn a_sun_s_next_cascade_is_read_only_where_it_fades_in_and_by_its_level() {
+    let shadow = MESH_MODULES.iter().find(|(module, _)| *module == "shadow").unwrap().1;
+    let part = |from: &str, to: &str| {
+        let (from, to) = (shadow.find(from).unwrap(), shadow.find(to).unwrap());
+        &shadow[from..to]
+    };
+    let sunlit = part("fn sunlit(", "fn one_map(");
+    assert_eq!(sunlit.matches("cascade_lit(next").count(), 1);
+    assert!(sunlit.contains("if fade > 0.0 && next != first && held(b) { far = cascade_lit(next, b); }"));
+    let read = part("fn cascade_lit(", "fn spotlit(");
+    assert!(read.contains("textureSampleCompareLevel(shadow_map") && !read.contains("textureSampleCompare("));
+}
+
 #[test]
 fn a_material_or_effect_with_pictures_declares_them_and_its_pipelines_bind_them_and_no_other_does() {
     use crate::graph::{Format, PipelineKind};
     let sea = MaterialSpec { name: "sea".to_owned(), pictures: vec!["foam.png".to_owned()], ..road() };
     let materials = [road(), sea];
     assert!(
-        !module(&materials, 1, false, Lit::default()).contains("@group(3)"),
+        !meshes(&materials, 1, (false, Lit::default()), Mode::default()).contains("@group(3)"),
         "a material with none declares none"
     );
-    let owned = module(&materials, 2, false, Lit::default());
+    let owned = meshes(&materials, 2, (false, Lit::default()), Mode::default());
     for name in ["picture_0", "picture_1", "picture_sampler"] {
         assert!(owned.contains(&format!("var {name}")), "{name}");
     }
-    assert!(!module(&materials, 0, false, Lit::default()).contains("@group(3)"), "nor the plain module");
+    assert!(
+        !meshes(&materials, 0, (false, Lit::default()), Mode::default()).contains("@group(3)"),
+        "nor the plain module"
+    );
     let lit = |material| PipelineKind::Meshes(Format::Rgba8, true, material, crate::graph::Lit::default());
     assert_eq!(pictured(&lit(2), &materials, &[]), Some((1, MATERIAL_GROUP)));
     let distance = PipelineKind::Distance(Format::Rgba8, true, 2);
@@ -259,4 +336,14 @@ fn a_material_or_effect_with_pictures_declares_them_and_its_pipelines_bind_them_
     assert_eq!(kept.of(7), Some((MATERIAL_GROUP, [3, 0])));
     assert_eq!(kept.of(9), Some((EFFECT_GROUP, [5, 0])));
     assert_eq!(kept.of(8), None);
+}
+
+/// Text put in at a line that is not in the shader, or is there twice, fails here, not in a
+/// picture that nobody looks at.
+#[test]
+fn a_line_that_a_shader_has_once_takes_its_text_and_no_other_does() {
+    assert_eq!(once("let a = 1;\nlet b = a;\n", "let b = a;\n", "let b = 2;\n"), "let a = 1;\nlet b = 2;\n");
+    for wgsl in ["let c = a;\n", "let b = a;\nlet b = a;\n"] {
+        assert!(std::panic::catch_unwind(|| once(wgsl, "let b = a;\n", "")).is_err(), "{wgsl}");
+    }
 }

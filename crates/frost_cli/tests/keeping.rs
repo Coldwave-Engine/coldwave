@@ -85,9 +85,16 @@ fn made(test: &str) -> Option<PathBuf> {
 fn fixture(test: &str, name: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("keeping_{test}"));
     let _ = fs::remove_dir_all(&root);
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name);
-    let copied = Command::new("cp").args(["-R", from.to_str().unwrap(), root.to_str().unwrap()]).status();
-    assert!(copied.unwrap().success());
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap().flatten() {
+            match entry.path().is_dir() {
+                true => copy(&entry.path(), &to.join(entry.file_name())),
+                false => drop(fs::copy(entry.path(), to.join(entry.file_name())).unwrap()),
+            }
+        }
+    }
+    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name), &root);
     // What tests left in the fixture's own folder is not the game's.
     let _ = fs::remove_dir_all(root.join(".frost"));
     root.join("game.toml")

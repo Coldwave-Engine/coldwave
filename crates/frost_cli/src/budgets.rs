@@ -213,7 +213,7 @@ fn scripted_sizes((native, web): (Option<PathBuf>, Option<PathBuf>)) -> Result<O
 /// What each kind of browser downloads from an exported folder, with gzip: the largest in
 /// bytes, and each as words.
 fn web_sizes(folder: &Path) -> Result<(u64, String), String> {
-    let downloads = crate::export::measure(folder, true, &[]).map_err(|error| error.to_string())?;
+    let downloads = crate::export::measure(folder, true, (&[], &[])).map_err(|error| error.to_string())?;
     let sizes: Vec<_> = downloads
         .iter()
         .map(|download| format!("{} {:.3} MB", download.build, download.total().1 as f64 / 1e6))

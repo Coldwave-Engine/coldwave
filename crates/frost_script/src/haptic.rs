@@ -9,19 +9,22 @@ use frost_core::{Haptic, SoundRequest};
 use mlua::{Lua, Result, Table, Value as LuaValue};
 
 use crate::api::Context;
+use crate::sound::{ask, only, player_of};
 
 /// Installs the `haptic` table into `globals`.
 pub(crate) fn install(lua: &Lua, globals: &Table, context: &Rc<RefCell<Context>>) -> Result<()> {
     let haptic = lua.create_table()?;
     let ctx = Rc::clone(context);
-    let play = lua.create_function(move |_, kind: LuaValue| {
+    let play = lua.create_function(move |_, (kind, options): (LuaValue, Option<Table>)| {
         // Anything but a kind's name is no kind, and is said back as written.
         let name = kind.to_string().unwrap_or_default();
         let kind = Haptic::named("haptic.play", &name).map_err(mlua::Error::runtime)?;
+        only("haptic.play", &options, &["player"])?;
+        let player = player_of("haptic.play", &ctx.borrow(), &options)?;
         if ctx.borrow().haptics_off.get() {
             return Ok(());
         }
-        crate::sound::ask(&ctx, SoundRequest::Haptic(kind))
+        ask(&ctx, SoundRequest::Haptic(kind, player))
     })?;
     haptic.raw_set("play", play)?;
     let ctx = Rc::clone(context);

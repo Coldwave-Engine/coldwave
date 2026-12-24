@@ -140,6 +140,8 @@ impl Orders {
                     position: f64::from_bits(position),
                     times: (p >> 32) as u32,
                     cutoff: f(pan >> 32),
+                    // What another player hears is not given to a mixer.
+                    player: None,
                 },
             ),
             9 => Order::SetLoop(id, [opt(v), opt(p), opt(pan), opt(position)]),
@@ -166,7 +168,7 @@ impl Order {
             SoundRequest::Crossfade { name, volume, seconds } => {
                 place(name).map(|c| Order::Crossfade(c, *volume, *seconds))
             }
-            SoundRequest::Play { name, volume, pitch, pan } => {
+            SoundRequest::Play { name, volume, pitch, pan, .. } => {
                 place(name).map(|at| Order::Play(at, *volume, *pitch, *pan))
             }
             SoundRequest::Music { name, volume } => place(name).map(|at| Order::Music(at, *volume)),
@@ -177,7 +179,7 @@ impl Order {
             SoundRequest::MusicVolume { volume, seconds } => Some(Order::MusicVolume(*volume, *seconds)),
             SoundRequest::EffectsVolume(volume) => Some(Order::EffectsVolume(*volume)),
             SoundRequest::Mono(on) => Some(Order::Mono(*on)),
-            SoundRequest::Haptic(_) => None,
+            SoundRequest::Haptic(..) => None,
         }
     }
 }
@@ -211,6 +213,7 @@ mod tests {
                     position: 12345.75,
                     times: 3,
                     cutoff: 380.0,
+                    player: None,
                 },
             ),
             Order::SetLoop(1 << 40, [None, Some(2.0), Some(0.0), Some(6000.0)]),

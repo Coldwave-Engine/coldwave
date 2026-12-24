@@ -435,6 +435,7 @@ mod tests {
 
     /// A release's folder with one download in it, packed as `scripts/release` packs,
     /// its players' stamp saying it was built from `source`.
+    #[cfg(unix)]
     fn released(root: &Path, stem: &str, source: &str) -> String {
         let (packed, release) = (root.join("packed"), root.join("release"));
         fs::create_dir_all(packed.join(stem)).unwrap();
@@ -450,6 +451,7 @@ mod tests {
         format!("file://{}", slashed(&release))
     }
 
+    #[cfg(unix)] // There is no download for Windows yet.
     #[test]
     fn a_part_is_fetched_checked_unpacked_and_found() {
         let root = root("fetch");
@@ -473,6 +475,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)] // As above.
     #[test]
     fn a_file_that_is_not_the_one_released_is_refused() {
         let root = root("refused");

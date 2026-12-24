@@ -15,7 +15,7 @@ path = "src/main.rs"
 #   dotnet  C# scripts, for trying out: a script whose name ends in `.cs`, compiled by the
 #           .NET SDK on the machine and run by its runtime inside `frost`.
 [features]
-default = ["devices"]
+default = ["devices", "relay"]
 # The machine's sound device and its gamepads. Without them `frost` still tests, runs
 # headless, exports and serves: a build for a server or a container, which needs no
 # sound card's or udev's headers to compile (`--no-default-features`).
@@ -28,7 +28,7 @@ dotnet = ["csharp", "frost_remote/dotnet", "dep:wasmprinter"]
 # For measuring a party only: `FROST_KEPT_COPIES` sets how many copies a session keeps.
 party-test = ["frost_remote/party-test"]
 # `frost relay`: a relay a person hosts (docs/design/net-relay.md), every packet sealed.
-# No download has it yet: `frost dev` and `frost run --headless` play through a relay with it.
+# In every download. Playing through one needs no feature: every frost can.
 relay = ["frost_remote/relay"]
 
 [dependencies]
@@ -38,7 +38,7 @@ frost_platform = { path = "../frost_platform" }
 frost_anim = { path = "../frost_anim" }
 frost_ui = { path = "../frost_ui" }
 frost_profile = { path = "../frost_profile" }
-frost_remote = { path = "../frost_remote", default-features = false, features = ["protocol", "luau", "render", "physics", "physics3d", "nav3d", "wgpu", "tape", "ogg", "anim", "ui", "fonts", "terrain", "debug", "show", "tsx", "timings"] }
+frost_remote = { path = "../frost_remote", default-features = false, features = ["protocol", "luau", "render", "physics", "physics3d", "nav3d", "wgpu", "tape", "ogg", "anim", "ui", "fonts", "terrain", "debug", "show", "tsx", "timings", "relayed"] }
 frost_assets = { path = "../frost_assets" }
 # What `frost doctor` says of the graphics adapter (its wgpu is frost_remote's, through `wgpu`).
 frost_gfx = { path = "../frost_gfx", default-features = false }

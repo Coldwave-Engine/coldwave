@@ -32,9 +32,16 @@ fn ahead_bits(px: vec2<i32>) -> u32 {
 // before it hardly at all, so a thing's shade does not spread onto what is behind it, nor
 // the open floor's onto the thing. No threshold: the weights follow the distances smoothly.
 fn open(at: vec4<f32>, world: vec3<f32>) -> f32 {
+    return opened(at, world).x;
+}
+
+// `open`, and how near to this surface the nearest of those it was found on is, from 1 (the
+// same) down to 0: what is seen through is not in the distance pass, so what is found at its
+// pixel is another's, and shades it (`mesh_fragment`) only as far as it lies on that one.
+fn opened(at: vec4<f32>, world: vec3<f32>) -> vec2<f32> {
     // A view model's draws read none: open everywhere (`View3::held_uniform`).
     if view.clock.y > 0.5 {
-        return 1.0;
+        return vec2<f32>(1.0);
     }
     let px = vec2<i32>(at.xy);
     let last = vec2<i32>(textureDimensions(occlusion_map)) - 1;
@@ -45,14 +52,16 @@ fn open(at: vec4<f32>, world: vec3<f32>) -> f32 {
     let near = max(own * 0.001, 0.000001);
     var sum = 0.0;
     var counted = 0.0;
+    var nearest = 0.0;
     for (var i = 0; i < 4; i++) {
         // Not a `select` of vectors of whole numbers, which WebGL2's GLSL has not.
         let h = low + (high - low) * vec2<i32>(i & 1, (i >> 1) & 1);
         let weight = near / (near + abs(ahead_at(h * 2) - own));
         sum += textureLoad(occlusion_map, h, 0).r * weight;
         counted += weight;
+        nearest = max(nearest, weight);
     }
-    return sum / counted;
+    return vec2<f32>(sum / counted, nearest);
 }
 
 // How far ahead of the eye `world` is, in metres: its clip space's `w` through a lens with
@@ -89,8 +98,8 @@ fn ahead_bytes(world: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(vec4<u32>(bits, bits >> 8u, bits >> 16u, bits >> 24u) & vec4<u32>(255u)) / 255.0;
 }
 
-// What a `distance` pass draws of a mesh: how far ahead its surface is, where the lit pass
-// draws it whole (not under its mask, and not see-through).
+// What a `distance` pass draws of a mesh that may not hide what is behind it (masked, see-through,
+// fading: `Mode::whole`): how far ahead its surface is, where the lit pass draws it whole.
 @fragment
 fn distance_fragment(corner: Corner) -> @location(0) vec4<f32> {
     return distance_of(corner);
@@ -118,7 +127,7 @@ fn distance_of(corner: Corner) -> vec4<f32> {
     // module when a material that calls `fwidth` or `dpdx` is called under an `if`.
     thing = corner.own;
     uv2 = corner.uv2;
-    origin = corner.origin;
+    origin = corner.origin.xyz;
     let painted = vec4<f32>(linear(corner.color.rgb) * linear(picture.rgb), alpha);
     let covering = fragment(corner.world, normalize(corner.normal), corner.uv, painted, numbers()).a;
     let cover = select(1.0, covering, see) * corner.look.w;
@@ -129,9 +138,10 @@ fn distance_of(corner: Corner) -> vec4<f32> {
     return ahead_bytes(corner.world);
 }
 
-// The same of a ground's tile, which has no mask.
+// The same of what is whole, a mesh's or a ground's: no picture and no material is asked, and no
+// pixel thrown away, so a card that finds what is hidden first (Apple's) runs it for what shows.
 @fragment
-fn ground_distance_fragment(corner: Corner) -> @location(0) vec4<f32> {
+fn whole_distance_fragment(corner: Corner) -> @location(0) vec4<f32> {
     return ahead_bytes(corner.world);
 }
 

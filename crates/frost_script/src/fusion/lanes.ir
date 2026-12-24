@@ -31,7 +31,57 @@
 ; vectors given back would be a type of wasm2c's that its header does not have.)
 (struct musl_turned (S0 f64) (S1 f64) (C0 f64) (C1 f64))
 
+; Two lanes in one straight line, for the numbers a game asks of nearly always: `Medium`'s first
+; round for both, whatever their size, and both polynomials. It is each lane's one-lane answer
+; where that round leaves
+;
+; - `|y0| < 0.785`, a little less than a quarter of pi. Then the nearest multiple of half of pi
+;   is the one the one-lane routine's ranges name: where theirs is another, or where theirs
+;   say "no reduction" and this says one, the number is within one high word of halfway
+;   between two multiples, and `|y0|` is over 0.7853. And a multiple of none (`fn` 0) is
+;   the number itself (`y0` is `x`, `y1` 0), within a quarter of pi;
+; - `|y0| >= |x| / 2^16`. Then the exponents are at most 16 apart, so `Medium` asks no second
+;   round (`Near` never does). With the first, `|x|` is under 51,446, far inside `Medium`;
+;   and neither holds of what is not a number or is infinite.
+;
+; With a multiple of none the sine is `KSin(x, 0.0, 0)`. Where the one-lane routine gives a
+; tiny number itself, and a tiny number's cosine as 1, the polynomials give the same: what they
+; add is less than half of the last bit. Of 0 and -0 the sine keeps the sign by the other form,
+; `KSin(x, 0.0, 1)`. Any other pair is `musl_turns_any`'s.
 (fn musl_turns (params (value x f64x2)) (returns musl_turned)
+  (let 0 shifted f64x2 (bin add f64x2 (bin mul f64x2 (local x) (f64x2 0x3fe45f306dc9c883)) (f64x2 0x4338000000000000)))
+  (let 0 fn f64x2 (bin sub f64x2 (local shifted) (f64x2 0x4338000000000000)))
+  (let 0 r f64x2 (bin sub f64x2 (local x) (bin mul f64x2 (local fn) (f64x2 0x3ff921fb54400000))))
+  (let 0 w f64x2 (bin mul f64x2 (local fn) (f64x2 0x3dd0b4611a626331)))
+  (let 0 y0 f64x2 (bin sub f64x2 (local r) (local w)))
+  (let 0 size f64x2 (abs f64x2 (local y0)))
+  (if 0 (not bool (vec all i64x2 (bin and i64x2 (bin lt f64x2 (local size) (f64x2 0x3fe91eb851eb851f)) (bin ge f64x2 (local size) (bin mul f64x2 (abs f64x2 (local x)) (f64x2 0x3ef0000000000000))))))
+    ((return 0 (call musl_turns_any (local x))))
+    ())
+  (let 0 y1 f64x2 (bin sub f64x2 (bin sub f64x2 (local r) (local y0)) (local w)))
+  (let 0 z f64x2 (bin mul f64x2 (local y0) (local y0)))
+  (let 0 zz f64x2 (bin mul f64x2 (local z) (local z)))
+  (let 0 v f64x2 (bin mul f64x2 (local z) (local y0)))
+  (let 0 sr f64x2 (bin add f64x2 (bin add f64x2 (f64x2 0x3f8111111110f8a6) (bin mul f64x2 (local z) (bin add f64x2 (f64x2 0xbf2a01a019c161d5) (bin mul f64x2 (local z) (f64x2 0x3ec71de357b1fe7d))))) (bin mul f64x2 (bin mul f64x2 (local z) (local zz)) (bin add f64x2 (f64x2 0xbe5ae5e68a2b9ceb) (bin mul f64x2 (local z) (f64x2 0x3de5d93a5acfd57c))))))
+  (let 0 sine f64x2 (bin sub f64x2 (local y0) (bin sub f64x2 (bin sub f64x2 (bin mul f64x2 (local z) (bin sub f64x2 (bin mul f64x2 (f64x2 0x3fe0000000000000) (local y1)) (bin mul f64x2 (local v) (local sr)))) (local y1)) (bin mul f64x2 (local v) (f64x2 0xbfc5555555555549)))))
+  (let 0 cr f64x2 (bin add f64x2 (bin mul f64x2 (local z) (bin add f64x2 (f64x2 0x3fa555555555554c) (bin mul f64x2 (local z) (bin add f64x2 (f64x2 0xbf56c16c16c15177) (bin mul f64x2 (local z) (f64x2 0x3efa01a019cb1590)))))) (bin mul f64x2 (bin mul f64x2 (local zz) (local zz)) (bin add f64x2 (f64x2 0xbe927e4f809c52ad) (bin mul f64x2 (local z) (bin add f64x2 (f64x2 0x3e21ee9ebdb4b1c4) (bin mul f64x2 (local z) (f64x2 0xbda8fae9be8838d4))))))))
+  (let 0 hz f64x2 (bin mul f64x2 (f64x2 0x3fe0000000000000) (local z)))
+  (let 0 less f64x2 (bin sub f64x2 (f64x2 0x3ff0000000000000) (local hz)))
+  (let 0 kc f64x2 (bin add f64x2 (local less) (bin add f64x2 (bin sub f64x2 (bin sub f64x2 (f64x2 0x3ff0000000000000) (local less)) (local hz)) (bin sub f64x2 (bin mul f64x2 (local z) (local cr)) (bin mul f64x2 (local y0) (local y1))))))
+  ; The multiple's last two bits at the top of each lane: the sine is `KCos` where it is odd
+  ; and its sign turns with the second; the cosine the other of the two, a quarter turn on.
+  (let 0 one i64x2 (vec shl i64x2 (bits f64x2 i64x2 (local shifted)) (i32 63)))
+  (let 0 two i64x2 (vec shl i64x2 (bits f64x2 i64x2 (local shifted)) (i32 62)))
+  (let 0 odd i64x2 (vec shr i64x2 (local one) (i32 63)))
+  (let 0 turned i64x2 (bin and i64x2 (local two) (i64x2 -9223372036854775808)))
+  (let 0 near i64x2 (bin and i64x2 (bin eq f64x2 (local fn) (f64x2 0x0000000000000000)) (bin ne f64x2 (local x) (f64x2 0x0000000000000000))))
+  (set 0 (local sine) (vec select f64x2 (local near) (bin add f64x2 (local y0) (bin mul f64x2 (local v) (bin add f64x2 (f64x2 0xbfc5555555555549) (bin mul f64x2 (local z) (local sr))))) (local sine)))
+  (let 0 sin f64x2 (bits i64x2 f64x2 (bin xor i64x2 (bits f64x2 i64x2 (vec select f64x2 (local odd) (local kc) (local sine))) (local turned))))
+  (let 0 cos f64x2 (bits i64x2 f64x2 (bin xor i64x2 (bits f64x2 i64x2 (vec select f64x2 (local odd) (local sine) (local kc))) (bin xor i64x2 (local turned) (local one)))))
+  (return 0 (new musl_turned (S0 (vec get.0 f64x2 (local sin))) (S1 (vec get.1 f64x2 (local sin))) (C0 (vec get.0 f64x2 (local cos))) (C1 (vec get.1 f64x2 (local cos))))))
+
+; Two lanes of any size (above).
+(fn musl_turns_any (params (value x f64x2)) (returns musl_turned)
   ; A lane beyond `Medium` (`Large`, or not a number, or infinite) is 0 for the reduction here.
   (let 0 high i64x2 (bin and i64x2 (vec shr i64x2 (bits f64x2 i64x2 (local x)) (i32 32)) (i64x2 2147483647)))
   (let 0 slow i64x2 (bin ge i64x2 (local high) (i64x2 1094263291)))

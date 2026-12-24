@@ -516,6 +516,16 @@ impl Clip {
     }
 }
 
+impl Local {
+    /// The node's place under the node above it, column-major.
+    fn matrix(&self) -> [f32; 16] {
+        match *self {
+            Local::Matrix(m) => m,
+            Local::Parts { t, r, s } => compose(t, r, s),
+        }
+    }
+}
+
 /// The matrix of a translation, a rotation and a scale, column-major.
 fn compose(t: [f32; 3], r: [f32; 4], s: [f32; 3]) -> [f32; 16] {
     let mut q = r;
@@ -595,38 +605,66 @@ impl Rig {
 
     /// Every node's place in the model from each one's own: placed down from the top.
     pub fn place(&self, locals: &[Local]) -> Vec<[f32; 16]> {
-        let own: Vec<[f32; 16]> = locals
-            .iter()
-            .map(|local| match *local {
-                Local::Matrix(m) => m,
-                Local::Parts { t, r, s } => compose(t, r, s),
-            })
-            .collect();
-        let mut placed: Vec<Option<[f32; 16]>> = vec![None; own.len()];
+        let mut placed = vec![IDENTITY; locals.len()];
+        self.place_moved(locals, &mut placed, vec![true; locals.len()]);
+        placed
+    }
+
+    /// Places `node` and all under it again, once `locals` of it changed: `placed` is then
+    /// what [`Rig::place`] gives, to the bit, for the nodes of a limb and not of the body.
+    pub fn place_again(&self, locals: &[Local], node: usize, placed: &mut [[f32; 16]]) {
+        self.place_moved(locals, placed, self.below(node));
+    }
+
+    /// [`Rig::place_again`] of the nodes from `node` down to `tip` alone, which is under it.
+    pub fn place_down(&self, locals: &[Local], node: usize, tip: usize, placed: &mut [[f32; 16]]) {
+        let up = self.nodes[tip].parent;
+        if let Some(up) = up.filter(|_| tip != node) {
+            self.place_down(locals, node, up, placed);
+        }
+        let above = up.map_or(IDENTITY, |up| placed[up]);
+        placed[tip] = multiply(&above, &locals[tip].matrix());
+    }
+
+    /// Places each node of `moved`, those above it first.
+    fn place_moved(&self, locals: &[Local], placed: &mut [[f32; 16]], mut moved: Vec<bool>) {
         // The chain is kept on the stack: a crowd places every node of every pose each
         // picture, and no list is made for each node.
         let mut chain = [0usize; 66];
-        for at in 0..own.len() {
+        for at in 0..locals.len() {
+            if !moved[at] {
+                continue;
+            }
             // The chain up to the first node already placed, then placed down it; a loop
             // (which `read` cannot be given by children alone) stops at 64.
             let mut long = 1;
             chain[0] = at;
             while let Some(up) = self.nodes[chain[long - 1]].parent {
-                if placed[up].is_some() || long > 64 || chain[..long].contains(&up) {
+                if !moved[up] || long > 64 || chain[..long].contains(&up) {
                     break;
                 }
                 chain[long] = up;
                 long += 1;
             }
             for &node in chain[..long].iter().rev() {
-                if placed[node].is_some() {
-                    continue;
-                }
-                let above = self.nodes[node].parent.and_then(|up| placed[up]).unwrap_or(IDENTITY);
-                placed[node] = Some(multiply(&above, &own[node]));
+                let above = self.nodes[node].parent.map_or(IDENTITY, |up| placed[up]);
+                placed[node] = multiply(&above, &locals[node].matrix());
+                moved[node] = false;
             }
         }
-        placed.into_iter().map(|m| m.unwrap_or(IDENTITY)).collect()
+    }
+
+    /// The place [`Rig::place`] gives node `at`, to the bit, with only the nodes above it
+    /// placed: a script that asks for a hand asks for one of a hundred nodes.
+    pub fn place_one(&self, locals: &[Local], at: usize) -> [f32; 16] {
+        let mut chain = vec![at];
+        while let Some(up) = self.nodes[chain[chain.len() - 1]].parent {
+            if chain.contains(&up) {
+                break;
+            }
+            chain.push(up);
+        }
+        chain.iter().rev().fold(IDENTITY, |above, &node| multiply(&above, &locals[node].matrix()))
     }
 
     /// Every joint of every skin, by node, each once, in the order the skins name them.
@@ -768,6 +806,39 @@ pub fn multiply(a: &[f32; 16], b: &[f32; 16]) -> [f32; 16] {
 mod tests {
     use super::*;
 
+    /// A limb placed again after its joints turned is what the whole body placed again is.
+    #[test]
+    fn a_limb_placed_again_is_the_body_placed_again_to_the_bit() {
+        // An arm listed after its hand, a leg beside it.
+        let parents = [None, Some(3), Some(1), Some(0), Some(0), Some(4)];
+        let nodes = parents.iter().enumerate().map(|(at, parent)| Node {
+            name: at.to_string(),
+            parent: *parent,
+            rest: Local::Parts {
+                t: [0.1, 0.3 + at as f32, -0.2],
+                r: [0.6, 0.0, 0.0, 0.8],
+                s: [1.0, 1.1, 1.0],
+            },
+        });
+        let rig = Rig { nodes: nodes.collect(), ..Default::default() };
+        let mut locals: Vec<Local> = rig.nodes.iter().map(|node| node.rest).collect();
+        let mut placed = rig.place(&locals);
+        for node in [3, 1, 5, 0] {
+            if let Local::Parts { r, .. } = &mut locals[node] {
+                *r = [0.0, 0.28, 0.0, 0.96];
+            }
+            rig.place_again(&locals, node, &mut placed);
+            assert_eq!(placed, rig.place(&locals), "{node}");
+        }
+        for (node, tip) in [(3, 2), (4, 4)] {
+            if let Local::Parts { r, .. } = &mut locals[node] {
+                *r = [0.28, 0.0, 0.0, 0.96];
+            }
+            rig.place_down(&locals, node, tip, &mut placed);
+            assert_eq!(placed[tip], rig.place(&locals)[tip], "{node} to {tip}");
+        }
+    }
+
     /// Two nodes, the second under the first, and a clip that turns the first a quarter
     /// round y over one second and back; the second is a skin's joint.
     const FILE: &str = r#"{"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
@@ -804,7 +875,7 @@ mod tests {
         // version 3 (a rig always, nothing said of it) reads as the same.
         let model = crate::Model { rig: Some(rig.clone()), ..Default::default() };
         let bytes = model.to_bytes();
-        assert_eq!((bytes[4], bytes[20]), (6, 1));
+        assert_eq!((bytes[4], bytes[20]), (7, 1));
         assert_eq!(crate::Model::from_bytes(&bytes).unwrap(), model);
         let mut three = bytes.clone();
         three[4] = 3;

@@ -65,23 +65,21 @@ pub fn screen_ray(
 }
 
 /// Where `thing` is seen on a frame `size` units across and up (the units of an entity
-/// with `Screen`, from the frame's bottom-left corner), through the game's camera: the
-/// lowest slot with a `Camera` and a place. In 2D as the renderer draws it, by the
+/// with `Screen`, from the frame's bottom-left corner), through `camera`, a player's
+/// ([`crate::Eyes::camera`]). In 2D as the renderer draws it, by the
 /// camera's place, its `Shake` and its `zoom` (with none, the world is the frame); in 3D
 /// by [`screen_project`], with how far in front of the camera it is. A thing with `Screen`
 /// is on the frame where it is. None for a thing with no place, or in 3D one on or behind
 /// the camera's plane.
-pub fn seen(world: &World, thing: Entity, size: (f32, f32)) -> Option<[f64; 3]> {
+pub fn seen(world: &World, camera: Option<Entity>, thing: Entity, size: (f32, f32)) -> Option<[f64; 3]> {
     let at = world.place(thing)?.at;
     if world.component("Screen").is_some_and(|screen| world.has(thing, screen)) {
         return Some([at[0], at[1], 0.0]);
     }
     let (w, h) = (f64::from(size.0), f64::from(size.1));
-    let camera = world.component("Camera").and_then(|c| {
-        let placed = world.entities(c).filter(|entity| world.place(*entity).is_some());
-        Some((c, placed.min_by_key(|entity| entity.index())?))
-    });
-    let Some((c, camera)) = camera else { return Some([at[0], at[1], 0.0]) };
+    let Some((c, camera)) = world.component("Camera").zip(camera) else {
+        return Some([at[0], at[1], 0.0]);
+    };
     if world.field(c, "fov").is_some() {
         let [x, y, depth] = screen_project(world, camera, size, at, &[]).ok()?;
         return (depth > 0.0).then_some([(x + 1.0) / 2.0 * w, (1.0 - y) / 2.0 * h, depth]);
@@ -99,8 +97,7 @@ pub fn seen(world: &World, thing: Entity, size: (f32, f32)) -> Option<[f64; 3]> 
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::{Schema, Space};
+    use crate::{Entity, Schema, Space, Value, World};
 
     /// A world in `space` with a `Camera` of `fields`, and a thing at `at`.
     fn world(space: Space, camera: Schema) -> (World, crate::ComponentId, crate::ComponentId) {
@@ -108,6 +105,11 @@ mod tests {
         let transform = world.declare(space.transform()).unwrap();
         let camera = world.declare(camera).unwrap();
         (world, transform, camera)
+    }
+
+    /// Where the game's one camera sees `thing`.
+    fn seen(world: &World, thing: Entity, size: (f32, f32)) -> Option<[f64; 3]> {
+        super::seen(world, world.eyes(crate::PlayerId(0)).camera(), thing, size)
     }
 
     fn put(world: &mut World, transform: crate::ComponentId, at: &[(&str, f32)]) -> Entity {

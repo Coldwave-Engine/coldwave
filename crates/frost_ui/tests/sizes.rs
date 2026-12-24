@@ -143,15 +143,15 @@ fn the_pointer_goes_through_a_node_that_says_so() {
     };
     // A backdrop is a box like any other: a press on it is the interface's.
     bench.step();
-    assert_eq!(press(&mut bench, 10.0, 10.0), (true, 0));
+    assert_eq!(press(&mut bench, 10.0, 10.0), (1, 0));
     // One the pointer goes through leaves the press to the game; the button on it is
     // still a button.
     bench.set(dim, "Node.pointer", Value::Bool(false));
-    assert_eq!(press(&mut bench, 10.0, 10.0), (false, 0));
-    assert_eq!(press(&mut bench, 160.0, 90.0), (true, 1));
+    assert_eq!(press(&mut bench, 10.0, 10.0), (0, 0));
+    assert_eq!(press(&mut bench, 160.0, 90.0), (1, 1));
     // A button the pointer goes through is the keys' alone.
     bench.set(go, "Node.pointer", Value::Bool(false));
-    assert_eq!(press(&mut bench, 160.0, 90.0), (false, 0));
+    assert_eq!(press(&mut bench, 160.0, 90.0), (0, 0));
     assert_eq!(bench.tap(ACCEPT, 1.0), [sent("go", "go", None)]);
 }
 

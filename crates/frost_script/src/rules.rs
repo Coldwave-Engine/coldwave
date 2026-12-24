@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use frost_core::{Entity, NetPhase, NetRequest, NetState, Value, World};
+use frost_core::{Entity, NetPhase, NetRequest, NetState, PlayerId, Value, World};
 
 // Sound: `sound.*` and `Sound.*`.
 
@@ -42,7 +42,8 @@ pub(crate) fn heard(
 }
 
 /// Where a sound is heard from and how loud: a world `x`, or the place of the thing `at`,
-/// against the camera of `world`. Luau's `sound.play` and C#'s `Sound.Play` both ask it,
+/// against the camera the player `ear` looks through (the program's own player: what comes
+/// back goes to the mixer and no further). Luau's `sound.play` and C#'s `Sound.Play` both ask it,
 /// so a sound is put in the same place by either.
 ///
 /// In a 2D game (and for an `x`, or a thing on the `Screen`) it is panned by its x against
@@ -54,6 +55,7 @@ pub(crate) fn heard(
 /// in 64 bits with `frost_core::quat` (libm): the same on every machine and in a browser.
 pub(crate) fn placed_in(
     world: &World,
+    ear: PlayerId,
     width: f32,
     hearing: (f32, f32),
     at: Option<frost_core::Entity>,
@@ -67,7 +69,7 @@ pub(crate) fn placed_in(
                 "`sound.play` was given an entity with no `Transform` for `at`. Give it a `Transform`."
                     .to_owned()
             })?;
-            let Some(ear) = camera(world).and_then(|(eye, _)| world.place(eye)) else {
+            let Some(ear) = world.eyes(ear).camera().and_then(|eye| world.place(eye)) else {
                 return Ok((0.0, 1.0));
             };
             let way = [0, 1, 2].map(|axis| thing.at[axis] - ear.at[axis]);
@@ -89,13 +91,14 @@ pub(crate) fn placed_in(
             return Ok((pan as f32, gain as f32));
         }
     }
-    pan_of(world, width, at, x).map(|pan| (pan, 1.0))
+    pan_of(world, ear, width, at, x).map(|pan| (pan, 1.0))
 }
 
 /// The 2D rule: a world `x`, or the place of the thing `at`, against the camera's x on a
 /// frame `width` wide, -1 at the frame's left edge to 1 at its right.
 fn pan_of(
     world: &World,
+    ear: PlayerId,
     width: f32,
     at: Option<frost_core::Entity>,
     x: Option<f32>,
@@ -114,23 +117,15 @@ fn pan_of(
     };
     // With no camera the world and the frame are the same, as for an entity on the screen.
     let (mut middle, mut zoom) = (width / 2.0, 1.0);
-    if let Some((eye, component)) = camera(world).filter(|_| !on_screen) {
+    if let Some(eye) = world.eyes(ear).camera().filter(|_| !on_screen) {
         middle = read(eye).unwrap_or(middle);
-        zoom = match world.get(eye, component, "zoom") {
-            Ok(Value::F32(zoom)) if zoom > 0.0 => zoom,
+        zoom = match world.component("Camera").map(|camera| world.get(eye, camera, "zoom")) {
+            Some(Ok(Value::F32(zoom))) if zoom > 0.0 => zoom,
             _ => 1.0,
         };
     }
     let half = width / 2.0 / zoom;
     Ok(if half > 0.0 { ((x - middle) / half).clamp(-1.0, 1.0) } else { 0.0 })
-}
-
-/// The camera, by the renderer's rule: the entity in the lowest slot that has a
-/// `Camera` and a `Transform`.
-fn camera(world: &World) -> Option<(frost_core::Entity, frost_core::ComponentId)> {
-    let (camera, transform) = world.component("Camera").zip(world.component("Transform"))?;
-    let seen = world.entities(camera).filter(|entity| world.has(*entity, transform));
-    seen.min_by_key(|entity| entity.index()).map(|entity| (entity, camera))
 }
 
 // `timer`, `play` and `tagged`, and C#'s `Timer`, `Play` and `Tagged`.

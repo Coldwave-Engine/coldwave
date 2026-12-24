@@ -225,6 +225,24 @@ pub(super) const INPUT_CAPTURE: Command = Command {
     run: run::input_capture,
 };
 
+pub(super) const INPUT_PAGE: Command = Command {
+    name: "input.page",
+    summary: "Use to say to the game what the web page around it would (events(\"page\")), before stepping.",
+    about: "Says a name and a value in the stead of a player's web page, as recorded input: the next step reads it as a row { player, name, said } of events(\"page\"). With peers a relay gives it a step, the same on every machine. The name `token` is what a relay says of a player, { user, owned }, and may be said only to a game played alone.",
+    trust: Trust::Write,
+    read_only: false,
+    params: &[
+        field("name", Kind::Text, "What it is about, 1 to 64 letters."),
+        optional("said", Kind::Record, "The value: an object of numbers, strings, true or false, lists and objects; with its name at most 512 bytes as TOML. Left out: an empty one."),
+        optional("player", Kind::Integer, "Whose page, counting from 0; left out, the player shown. With peers, only that one."),
+    ],
+    result: &[
+        field("player", Kind::Integer, "The player."),
+        field("name", Kind::Text, "The name said."),
+    ],
+    run: run::input_page,
+};
+
 pub(super) const INPUT_KEYS: Command = Command {
     name: "input.keys",
     summary: "Use to discover the game's action bindings, pointer actions and supported key or gamepad names.",

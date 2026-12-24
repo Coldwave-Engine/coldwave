@@ -8,6 +8,7 @@ use super::{Atlas, BufferUse, Command, Dest, Device, Runner, Shadows};
 use crate::batch::{Batch, MeshDraw, View3, MESH_INSTANCE_BYTES, SHADOW_SIDE, VIEW_BYTES};
 use crate::error::GfxError;
 use crate::graph::{Format, MaterialSpec};
+use crate::raster::Mode;
 use crate::{ShadowFace, ATLAS_FACES, CASCADES};
 
 impl Runner {
@@ -229,7 +230,7 @@ fn farther(commands: &mut Vec<Command>, far: u32, cast: u32) {
 fn cast_pipelines<D: Device + ?Sized>(device: &mut D, materials: &[MaterialSpec]) -> Option<Vec<u32>> {
     let pipelines: Result<Vec<u32>, GfxError> = (0..=materials.len() as u32)
         .chain([crate::stage::GROUND, crate::stage::FAR])
-        .map(|material| device.shadow_pipeline(materials, material, false))
+        .map(|material| device.shadow_pipeline(materials, material, Mode::default()))
         .collect();
     pipelines.ok()
 }
@@ -262,9 +263,15 @@ fn cast_draws(
             continue;
         }
         let wanted = match (tile, skinned.shadow(material, skin)) {
-            (Some(_), _) => pipelines[pipelines.len() - 1],
-            (None, Some(bent)) => bent,
-            (None, None) => pipelines.get(material as usize).copied().unwrap_or(pipelines[0]),
+            // A scatter's far places, from their cards (`impostor.rs`).
+            _ if draws[first].impostors => skinned.far.cards,
+            (Some(_), _) => pipelines.last().copied(),
+            (None, Some(bent)) => Some(bent),
+            (None, None) => pipelines.get(material as usize).or(pipelines.first()).copied(),
+        };
+        let Some(wanted) = wanted else {
+            first += count;
+            continue;
         };
         if bound != Some(wanted) {
             commands.push(Command::Pipeline(wanted));

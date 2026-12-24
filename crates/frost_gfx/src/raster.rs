@@ -22,6 +22,16 @@ pub struct Raster {
     /// program that draws 3D: a 2D game has no such lights.
     #[cfg(feature = "3d")]
     pub lights: u32,
+    /// Whether a lamp of the game lights the fog ([`crate::PointLight::fog`]): what works out
+    /// a pixel's fog then adds that light (`fog_light.rs`). Only in a program that draws 3D.
+    #[cfg(feature = "3d")]
+    pub fog_lights: bool,
+    /// Whether a frame of the game can be lit by more than the strongest [`crate::LIGHTS`]
+    /// ([`crate::View3::more`]): its lit pipelines then add those a pixel's cell has
+    /// (`shaders/many.wgsl`), and a game that says no draws none past the strongest. Only in
+    /// a program that draws 3D.
+    #[cfg(feature = "3d")]
+    pub many_lights: bool,
     /// Pixel-perfect 2D (`[window] pixel`): the world's quads are drawn as at the frame's
     /// own pixels, each pixel of the target showing what the middle of its frame pixel
     /// shows (`pixel.wgsl`, the `pixel` feature's).
@@ -52,6 +62,10 @@ impl Default for Raster {
             cascades: 0,
             #[cfg(feature = "3d")]
             lights: 0,
+            #[cfg(feature = "3d")]
+            fog_lights: false,
+            #[cfg(feature = "3d")]
+            many_lights: false,
             #[cfg(feature = "pixel")]
             pixel: false,
             #[cfg(feature = "lights2d")]
@@ -75,19 +89,30 @@ pub(crate) struct Mode {
     pub hdr: bool,
     /// Bend corners by their joints (`skin.rs`): a posed mesh's pipeline.
     pub skin: bool,
-    /// Keep only the pixels a screen door keeps (`shaders/screen.wgsl`): a level of detail
-    /// or a far thing fading.
+    /// The twin of a lit pipeline for what fades ([`Self::blends`]): it keeps only the pixels a
+    /// screen door keeps (`shaders/screen.wgsl`: a level of detail or a far thing fading), and
+    /// blends (a thing faded by its opacity, one see-through that writes depth).
     pub dither: bool,
+    /// Draw a scatter's far places (`impostor.rs`): its corners are places, not a model's.
+    pub impostors: bool,
     /// Lit by a physical sky (`PHYSICAL` in the module, `physical.rs`): its terms are not in
     /// the module of a frame without one, so such a frame draws as it did before the sky.
     pub physical: bool,
-    /// Lit by the lights past the strongest too (`MANY` in `stage::specialize`,
-    /// `many.rs`): a frame with no more than the strongest draws with a module that has none
-    /// of it. Only in a program that draws 3D.
+    /// Lit by the lights past the strongest too (`MANY` in `stage::specialize`): the game's,
+    /// every lit pipeline alike ([`Raster::many_lights`]), so none is made when a frame first
+    /// has more. Only in a program that draws 3D.
     #[cfg(feature = "3d")]
     pub many: bool,
+    /// Its fog, or the sky's, has the light lamps give it (`fog_light.rs`): the game's, every
+    /// lit pipeline and the sky's alike ([`Raster::fog_lights`]).
+    #[cfg(feature = "3d")]
+    pub fog_lights: bool,
     /// Test depth and write none (`over.rs`): a see-through thing's pipeline.
     pub over: bool,
+    /// And can draw one piece of it, between two distances ahead (`CUT` in `stage.rs`): every
+    /// see-through twin of a game with fur, so a game with none pays nothing for it.
+    #[cfg(feature = "fur")]
+    pub pieces: bool,
     /// Which side of a see-through thing is drawn, where both are and it is drawn in two
     /// passes (`over.rs`): 1 the faces turned away, 2 the faces turned to the eye; 0 both.
     pub side: u32,
@@ -98,10 +123,16 @@ pub(crate) struct Mode {
     /// where the line is, and its colour only where its own surface is not hidden.
     pub after: bool,
     /// A distance pass's for `taa` (`steady.rs`): it writes each surface's motion as a
-    /// second target too (`MOTION` and `shaders/motion.wgsl`).
+    /// second target too (`shaders/motion.wgsl`).
     pub motion: bool,
+    /// A distance pass's that fills the depth its meshes then test (`Graph::shared_depth`): drawn
+    /// a little farther, so that each surface it leaves passes their strict test.
+    pub fills: bool,
+    /// A distance pass's whose material throws no pixel away itself: it draws whole things alone,
+    /// and its door twin what may show something behind it ([`Self::bare`]).
+    pub whole: bool,
     /// And its material's functions read the clock: each corner is placed again at the kept
-    /// frame's (`MOTION`). One whose don't moves only with the camera, and is placed once.
+    /// frame's (`CLOCKED`), whether its thing moved or not.
     pub clocked: bool,
     /// A meshes pass's whose picture `taa` steadies: its see-through twins (`over`) and its
     /// specks take what they cover from the target's alpha, the mask by which `taa` gives
@@ -116,6 +147,21 @@ pub(crate) struct Mode {
     #[cfg(feature = "baked")]
     pub baked: bool,
 }
+impl Mode {
+    /// Whether a lit pipeline of it blends what it draws over what is behind: one that draws
+    /// whole things alone does not. A card that finds what is hidden before it lights (Apple's)
+    /// cannot under a pipeline that blends, or whose shader can throw a pixel away.
+    #[cfg(any(feature = "wgpu", feature = "3d"))]
+    pub(crate) fn blends(self) -> bool {
+        self.dither || self.over || self.outline
+    }
+
+    /// Whether a distance pipeline of it writes how far ahead each surface is and asks nothing
+    /// else: no picture, no material, no pixel thrown away.
+    pub(crate) fn bare(self) -> bool {
+        self.whole && !self.dither
+    }
+}
 impl Default for Mode {
     fn default() -> Self {
         Self {
@@ -126,14 +172,21 @@ impl Default for Mode {
             hdr: false,
             skin: false,
             dither: false,
+            impostors: false,
             physical: false,
             #[cfg(feature = "3d")]
             many: false,
+            #[cfg(feature = "3d")]
+            fog_lights: false,
             over: false,
+            #[cfg(feature = "fur")]
+            pieces: false,
             side: 0,
             outline: false,
             after: false,
             motion: false,
+            fills: false,
+            whole: false,
             clocked: false,
             marks: false,
             reset: false,
@@ -192,7 +245,7 @@ impl crate::graph::PipelineKind {
             | crate::graph::PipelineKind::Effect(_, format, _)
             | crate::graph::PipelineKind::Shapes(format)
             | crate::graph::PipelineKind::Mixed(format)
-            | crate::graph::PipelineKind::Sky(format)
+            | crate::graph::PipelineKind::Sky(format, _)
             | crate::graph::PipelineKind::Ring(format)
             | crate::graph::PipelineKind::Sprite(format, _) => format,
             #[cfg(feature = "pixel")]

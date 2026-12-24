@@ -2,6 +2,8 @@
 //! never part of the world or its checksum, so a game plays the same with sound off. Tools
 //! may keep output separately beside a snapshot to restore its playback.
 
+use crate::PlayerId;
+
 /// How far a sound played at a thing in a 3D game is heard when neither the project
 /// (`[sound]`) nor the play says: whole within 2 metres of the camera that sees, nothing
 /// past 30, evenly between.
@@ -69,6 +71,8 @@ pub enum SoundRequest {
         /// as recorded. A side keeps its gain until the sound is past the middle and
         /// then falls evenly to nothing: left is min(1, 1 - pan), right min(1, 1 + pan).
         pan: f32,
+        /// The one player who hears it. None: everyone.
+        player: Option<PlayerId>,
     },
     /// Play a sound over and over as the one music track, in place of the track that
     /// plays now, from its start.
@@ -139,8 +143,26 @@ pub enum SoundRequest {
         /// How long the move takes, in seconds. 0 is at once.
         seconds: f32,
     },
-    /// A buzz in the player's hand, which no mixer hears of.
-    Haptic(Haptic),
+    /// A buzz in the hand of the one player named, or of everyone: no mixer hears of it.
+    Haptic(Haptic, Option<PlayerId>),
+}
+
+impl SoundRequest {
+    /// The one player it is for. None: everyone.
+    pub fn player(&self) -> Option<PlayerId> {
+        match self {
+            Self::Play { player, .. } | Self::Haptic(_, player) => *player,
+            Self::Loop { state, .. } => state.player,
+            _ => None,
+        }
+    }
+
+    /// Whether the program that shows the world to `player` plays it, or buzzes: every
+    /// program is asked for every player's. A loop another player hears is not in the mixer,
+    /// which passes over what is asked of it later.
+    pub fn heard_by(&self, player: PlayerId) -> bool {
+        self.player().is_none_or(|whose| whose == player)
+    }
 }
 
 /// Output-only loop state. Keeping it outside the world leaves gameplay checksums alone.
@@ -163,12 +185,14 @@ pub struct LoopState {
     /// Where its low-pass cuts off, in Hz: what is higher is heard less, 12 dB less an
     /// octave. 0: it is heard as recorded, through no filter.
     pub cutoff: f32,
+    /// The one player who hears it. None: everyone.
+    pub player: Option<PlayerId>,
 }
 
 impl LoopState {
     /// A loop at its first sample.
     pub fn new(volume: f32, pitch: f32, pan: f32) -> Self {
-        Self { volume, pitch, pan, position: 0.0, gain: volume, times: 0, cutoff: 0.0 }
+        Self { volume, pitch, pan, position: 0.0, gain: volume, times: 0, cutoff: 0.0, player: None }
     }
 
     /// Advance exactly as the mixer does, including fractional wrap, gain easing and the
