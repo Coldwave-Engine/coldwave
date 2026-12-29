@@ -56,7 +56,7 @@ In Defold:
 msg.post("/score", "picked", { value = 5 })
 ```
 
-In Coldwave, the event is read in the same step by any script:
+In Coldwave, the event is read in the same step by a script that runs after the sender:
 
 ```lua
 send("picked", coin, 5)

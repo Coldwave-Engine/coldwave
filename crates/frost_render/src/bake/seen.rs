@@ -68,7 +68,7 @@ impl Tracer<'_> {
     /// The plane of the face a ray from `at` along `dir` meets first, as a map keeps it: its
     /// normal over how far off it is; 0 where the ray meets nothing.
     fn face(&self, at: [f32; 3], dir: [f32; 3]) -> [f32; 3] {
-        self.cast(at, dir, f32::MAX, false).map_or([0.0; 3], |hit| {
+        self.cast(at, dir, f32::MAX, super::trace::MIDST).map_or([0.0; 3], |hit| {
             let off = dot(hit.normal, dir) * hit.t;
             hit.normal.map(|v| v / off.abs().max(NEAREST).copysign(off))
         })

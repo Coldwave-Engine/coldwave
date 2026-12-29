@@ -152,7 +152,10 @@ fn link(world: &World, joint: ComponentId, entity: Entity, unit: f32) -> Result<
     let (least, most) = (min * reach, max * reach);
     // The axis made one long; none is 2D's: z for a hinge, `angle` for a slider.
     let axis = match ([ax, ay, az], kind) {
-        ([0.0, 0.0, 0.0], 2) => [(angle * degrees).cos(), (angle * degrees).sin(), 0.0],
+        ([0.0, 0.0, 0.0], 2) => {
+            let angle = f64::from(angle * degrees);
+            [frost_core::math::cos(angle) as f32, frost_core::math::sin(angle) as f32, 0.0]
+        }
         ([0.0, 0.0, 0.0], _) => [0.0, 0.0, 1.0],
         (given, _) => {
             let long = given.iter().map(|n| n * n).sum::<f32>().sqrt();

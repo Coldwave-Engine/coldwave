@@ -10,9 +10,11 @@ fn main() {
         }
     }
     println!("cargo:rerun-if-changed=build.rs");
-    // The page's side of the platform's seam, a file whose path is one argument.
-    if let Ok(library) = std::env::var("DEP_FROST_PLATFORM_WEB_JS_LIBRARY") {
-        println!("cargo:rustc-link-arg-bins=--js-library={library}");
+    // The page's side of the platform's seam, and of the graphics': files, each path one argument.
+    for crate_name in ["FROST_PLATFORM", "FROST_GFX"] {
+        if let Ok(library) = std::env::var(format!("DEP_{crate_name}_WEB_JS_LIBRARY")) {
+            println!("cargo:rustc-link-arg-bins=--js-library={library}");
+        }
     }
     for crate_name in ["FROST_PLATFORM", "FROST_GFX", "FROST_PHYSICS"] {
         let arguments = std::env::var(format!("DEP_{crate_name}_WEB_LINK_ARGS")).unwrap_or_default();

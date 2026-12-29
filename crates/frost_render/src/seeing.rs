@@ -44,6 +44,7 @@ impl Renderer {
         let (quads, layers, meshes) = (&self.quads, &self.layers, &self.draws);
         let (tuned, resting, joints) = (&self.tuned(world), &self.resting(world), &self.posing.joints);
         let specks = self.specks;
+        let growing = self.growing();
         let batch = Batch {
             clear,
             camera: fitted,
@@ -61,6 +62,7 @@ impl Renderer {
             resting,
             view,
             joints,
+            cover: growing.as_ref().map(|growing| growing.cover()).unwrap_or_default(),
             atlas_casts: &[],
             instance_ids: &self.casting.ids,
             visibility: &self.casting.visibility,

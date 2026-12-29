@@ -1,0 +1,13 @@
+# The sward: 256 metres each way of grass with a path worn through it, varied over tens of
+# metres from deep green to yellow green.
+heights = "land.png"
+size = [256, 256]
+low = 0
+high = 40
+blend = 0.25
+variation = 0.35
+wide = 8
+layers = [
+    { image = "grass.png", tile = 3 },
+    { image = "earth.png", tile = 4, mask = "track.png" },
+]

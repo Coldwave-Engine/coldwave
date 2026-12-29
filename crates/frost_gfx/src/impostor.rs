@@ -63,10 +63,10 @@ const PIXEL: [(&str, &str); 9] = [
     // model's corners have, not how much of the pixel it covers; its own normal in place of
     // the square's; and where its model's surface is.
     (
-        "let painted = vec4<f32>(linear(corner.color.rgb) * linear(picture.rgb), alpha);",
-        "let painted = vec4<f32>(linear(corner.color.rgb) * linear(picture.rgb), corner.color.a * corner.origin.w);",
+        "let painted = vec4<f32>(linear(color.rgb) * linear(picture.rgb), alpha);",
+        "let painted = vec4<f32>(linear(color.rgb) * linear(picture.rgb), color.a * corner.origin.w);",
     ),
-    ("corner_color = corner.color;", "corner_color = vec4<f32>(encoded(painted.rgb), painted.a);"),
+    ("corner_color = color;", "corner_color = vec4<f32>(encoded(painted.rgb), painted.a);"),
     ("face_normal = flat_normal;", "face_normal = impostor_normal(n, bent);"),
     (
         "let made = fragment(corner.world, n, corner.uv, painted, numbers());",
@@ -201,6 +201,8 @@ pub struct Asked {
     pub ahead: f32,
     /// How far either way of that size both the model and the square are drawn, a part of it.
     pub band: f32,
+    /// Whether the two then share the pixels through the screen door; else both are whole.
+    pub door: bool,
     /// From how far off a place shrinks into the ground, and where it is gone; 0, 0: never.
     pub far: [f32; 2],
 }
@@ -208,7 +210,15 @@ pub struct Asked {
 impl Asked {
     /// What a draw says of it: its `uv` and its `emission`.
     pub fn said(&self) -> ([f32; 2], [f32; 4]) {
-        ([self.ahead, self.far[1]], [self.band, self.far[0], 0.0, 0.0])
+        ([self.ahead, self.far[1]], [self.band, self.far[0], f32::from(u8::from(self.door)), 0.0])
+    }
+
+    /// The door a place's model is drawn through (0: whole), its `size` in the picture a part of the
+    /// one it changes at; None where its square stands for it. The square's side of it is the
+    /// shader's (`impostor_corner`), so the two are never drawn by neither.
+    pub fn model(&self, size: f32) -> Option<f32> {
+        let share = (size - 1.0 + self.band) / (2.0 * self.band);
+        (share > 0.0).then_some(if self.door && share < 1.0 { GRAIN + share } else { 0.0 })
     }
 }
 

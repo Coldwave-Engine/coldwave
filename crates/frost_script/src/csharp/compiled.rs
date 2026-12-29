@@ -1,13 +1,20 @@
 //! A C# script compiled now, with the .NET SDK on the machine, and loaded into the .NET
 //! runtime inside this process: what `frost` does with the `dotnet` feature. See the top of
 //! `csharp.rs`.
+//!
+//! ONCE FOR EACH TEXT. What a compile leaves is kept by everything it was made from
+//! (`kept.rs`, `frost-csharp/scripts/kept/KEY`), and found there with no lock: two versions
+//! of a game, two copies of it and two versions of `frost` lie side by side in one cache, and
+//! each script of each is compiled once. Only who wants the very same compile while it is
+//! made waits for it ([`made`]).
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::sdk::{alone, defined, errors, left_behind, start, work, Started};
+use super::kept::{self, Key};
+use super::sdk::{alone, arguments, defined, errors, left_behind, start, work, Started};
 use super::server::served;
 use super::{slashed, CsharpHost, RUNTIME};
 use crate::ScriptError;
@@ -24,7 +31,7 @@ fn placed(name: &str, library: &str, copied: &Path) -> PathBuf {
 }
 
 /// What a compile is made from, as 16 hex digits: each part, and where one ends.
-fn compile_key(parts: &[&[u8]]) -> String {
+pub(super) fn compile_key(parts: &[&[u8]]) -> String {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     for byte in parts.iter().flat_map(|part| part.iter().copied().chain([0])) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
@@ -32,15 +39,10 @@ fn compile_key(parts: &[&[u8]]) -> String {
     format!("{hash:016x}")
 }
 
-/// The folder the script `name` is copied into to be compiled.
-fn copy_of(name: &str) -> PathBuf {
-    copy_for(name, false)
-}
-
-/// The same, for a page's runtime when `web` (`frost dev --web`): a folder of its own.
-fn copy_for(name: &str, web: bool) -> PathBuf {
-    let scripts = if web { "scripts-web" } else { "scripts" };
-    work().join(scripts).join(name.replace(['/', '\\', ':'], "_")).join("source")
+/// Where scripts are kept (`kept.rs`), and in `making` the folder each key is compiled in,
+/// which leaves the copy its symbols name there where they name no file of a game.
+fn scripts() -> PathBuf {
+    work().join("scripts")
 }
 
 /// The library of `libraries` that `file` is, as the script `name` of the game in `folder`
@@ -52,19 +54,19 @@ pub(super) fn library_of(
     name: &str,
     file: &str,
 ) -> Option<String> {
-    let (copied, file) = (copy_of(name), file.replace('\\', "/"));
-    let real = folder.and_then(|folder| folder.join(name).parent().map(Path::to_owned));
-    let is = |library: &&String| {
-        let at = placed(name, library, &copied);
-        let named = real.as_ref().and_then(|real| Some(real.join(at.strip_prefix(&copied).ok()?)));
-        slashed(&at) == file || named.is_some_and(|named| slashed(&named) == file)
-    };
+    let file = file.replace('\\', "/");
+    // From the script's folder in the game, or from the copy in whichever folder it was made.
+    let real = folder.and_then(|folder| Some(format!("{}/", slashed(folder.join(name).parent()?))));
+    let copies = format!("{}/", slashed(&scripts().join("making")));
+    let copied = || Some(file.strip_prefix(&copies)?.split_once("/source/")?.1);
+    let from = real.as_ref().and_then(|real| file.strip_prefix(real)).or_else(copied)?;
+    let is = |library: &&String| slashed(&placed(name, library, Path::new(""))) == from;
     libraries.iter().map(|(library, _)| library).find(is).cloned()
 }
 
-/// What this process compiled each script with last (its [`Job`], the source left out), and
-/// its game's folder: what [`CsharpHost::compile_saved`] compiles it with when it is saved.
-static GAME: Mutex<Vec<(Job, Option<PathBuf>)>> = Mutex::new(Vec::new());
+/// What this process compiled each script with last (its [`Job`], the source left out): what
+/// [`CsharpHost::compile_saved`] compiles it with when it is saved.
+static GAME: Mutex<Vec<Job>> = Mutex::new(Vec::new());
 /// The scripts compiled as they were saved, before the game asked for them: each one's
 /// name, source and how long its compile took, which the game's compile that finds it made
 /// says as its own.
@@ -81,17 +83,11 @@ impl CsharpHost {
     /// took, when it compiled.
     pub fn compile_saved(name: &str, source: &str) -> Option<Duration> {
         let Some(Ok(started)) = RUNTIME.get() else { return None };
-        let (game, folder) = GAME
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .find(|(job, _)| job.name == name)
-            .cloned()?;
+        let game = GAME.lock().unwrap_or_else(PoisonError::into_inner);
+        let game = game.iter().find(|job| job.name == name).cloned()?;
         super::warm::stop();
         let began = Instant::now();
-        let named = named(folder.as_deref(), name, &copy_of(name));
-        let job = Job { source: source.to_owned(), named, ..game };
-        made(started, &job).ok()?.printed.ok()?;
+        made(started, &Job { source: source.to_owned(), ..game }).ok()?.whole.ok()?;
         let took = began.elapsed();
         let mut saved = SAVED.lock().unwrap_or_else(PoisonError::into_inner);
         saved.retain(|(known, _, _)| known != name);
@@ -102,8 +98,8 @@ impl CsharpHost {
     /// Keeps what the script `name` is compiled with now, for [`CsharpHost::compile_saved`].
     fn compiling_with(&self, name: &str) {
         let mut game = GAME.lock().unwrap_or_else(PoisonError::into_inner);
-        game.retain(|(job, _)| job.name != name);
-        game.push((Job { named: None, ..self.job(name, "") }, self.folder.clone()));
+        game.retain(|job| job.name != name);
+        game.push(self.job(name, ""));
     }
 
     /// Rebuilds loaded scripts for a debugger, keeping world state and future reloads
@@ -137,7 +133,7 @@ impl CsharpHost {
             schema: self.schema.clone(),
             libraries: self.libraries.clone(),
             optimised: self.optimised,
-            named: named(self.folder.as_deref(), name, &copy_of(name)),
+            folder: self.folder.clone(),
             web: false,
         }
     }
@@ -151,14 +147,9 @@ impl CsharpHost {
         super::warm::stop();
         let failed = |message: String| ScriptError::Dotnet { script: name.to_owned(), message };
         let started = RUNTIME.get_or_init(start).as_ref().map_err(|message| failed(message.clone()))?;
-        let job = Job { web: true, optimised: true, named: None, ..self.job(name, source) };
-        let made = made(started, &job).map_err(failed)?;
-        if let Err(printed) = made.printed {
-            return Err(failed(printed));
-        }
-        let assembly = fs::read(&made.assembly)
-            .map_err(|error| failed(format!("`{}` could not be read: {error}", slashed(&made.assembly))))?;
-        Ok((super::stamp(name, source, &self.libraries, &self.schema), assembly))
+        let job = Job { web: true, optimised: true, folder: None, ..self.job(name, source) };
+        let made = made(started, &job).map_err(failed)?.whole.map_err(failed)?;
+        Ok((super::stamp(name, source, &self.libraries, &self.schema), made.code))
     }
 
     /// Compiles each script for a page's .NET beside each compile for this process from now
@@ -169,7 +160,7 @@ impl CsharpHost {
     }
 
     /// Compiles every script of `scripts` that is not compiled already, at once through the
-    /// compiler's server, each into its own folder as [`CsharpHost::compiled`] would: that
+    /// compiler's server, each kept as [`CsharpHost::compiled`] would: that
     /// then finds each compiled, and loads them one by one in the game's order. A game of
     /// many scripts starts in the time of its slowest compile, not of all of them added up
     /// (measured: 24 scripts, 9.6 s one after another). The same arguments make the same
@@ -206,7 +197,7 @@ impl CsharpHost {
         // For `frost dev --web`, the page's compile beside this one, at once: what
         // [`CsharpHost::web_compiled`] then finds made.
         let job = self.job(name, source);
-        let page = Job { web: true, optimised: true, named: None, ..self.job(name, source) };
+        let page = Job { web: true, optimised: true, folder: None, ..self.job(name, source) };
         let compiling = frost_profile::span("compile.dotnet");
         let made = std::thread::scope(|scope| {
             let _beside = self.for_page.then(|| scope.spawn(|| made(started, &page)));
@@ -222,50 +213,11 @@ impl CsharpHost {
             at.map(|at| saved.remove(at)).filter(|(_, was, _)| made.reused && was == source)
         };
         self.compile_took.set(Some(saved.map_or_else(|| began.elapsed(), |(_, _, took)| took)));
-        let Made { file, libraries, assembly, symbols, extra, printed, alone, unit, .. } = made;
-        if let Err(output) = &printed {
-            // Every error the compiler found, the script's own first and then each
-            // library's in the project's order; in a file the engine's own refusals (`CW`,
-            // which say what to write) before the compiler's, which often follow from
-            // one, then by line: the same list every run, where the compiler writes them
-            // in whichever order its threads end.
-            let (own, mut said) = (slashed(&file), errors(output));
-            let library =
-                |file: &Option<String>| libraries.iter().position(|(at, _)| Some(at) == file.as_ref());
-            said.sort_by_key(|said| {
-                let file = match (&said.file, library(&said.file)) {
-                    (Some(file), _) if *file == own => 0,
-                    (_, Some(at)) => 1 + at,
-                    (file, None) => usize::MAX - usize::from(file.is_some()),
-                };
-                (file, !said.message.starts_with("CW"), said.line, said.column)
-            });
-            let unshown = said.len().saturating_sub(crate::error::MOST_ERRORS);
-            let mut each = said.into_iter().take(crate::error::MOST_ERRORS).map(|said| {
-                let (line, column, message) = (said.line, said.column, said.message);
-                // An error in a library is that file's, at its own line.
-                match library(&said.file) {
-                    Some(at) => {
-                        let library = libraries[at].1.clone();
-                        let error = Box::new(crate::LibraryError { library, line, column, message });
-                        ScriptError::CsharpLibrary { script: name.to_owned(), error }
-                    }
-                    None => ScriptError::Csharp { script: name.to_owned(), line, column, message },
-                }
-            });
-            let first = each.next().expect("a compile that failed says at least one thing");
-            let also: Vec<ScriptError> = each.collect();
-            return Err(match also.is_empty() {
-                true => first,
-                false => ScriptError::CsharpSeveral { first: Box::new(first), also, unshown },
-            });
-        }
-        let read = |file: &Path| {
-            fs::read(file)
-                .map_err(|error| missing(&format!("`{}` could not be read: {error}", slashed(file))))
+        let Made { file, libraries, extra, whole, unit, .. } = made;
+        let whole = match whole {
+            Ok(whole) => whole,
+            Err(output) => return Err(refusals(name, &file, &libraries, &output)),
         };
-        let (code, lines) = (read(&assembly)?, read(&symbols)?);
-        drop(alone);
         let refused = |message: String| ScriptError::Csharp {
             script: name.to_owned(),
             line: None,
@@ -278,22 +230,56 @@ impl CsharpHost {
         };
         let number = {
             let _span = frost_profile::span("compile.dotnet.load");
-            started.runtime.load(&code, &lines, unit).map_err(refused)?
+            started.runtime.load(&whole.code, &whole.symbols, unit).map_err(refused)?
         };
         // Kept for what warms the compiler: the next compile of this game is this one's like.
         super::warm::like(&file, extra);
-        let warned = left_behind(name, &slashed(&file), &libraries, &printed.unwrap_or_default());
+        let warned = left_behind(name, &slashed(&file), &libraries, &whole.said);
         Ok((&started.runtime, number, warned))
+    }
+}
+
+/// What the compiler refused the script `name` for, compiled as `file` with `libraries`: every
+/// error it found, the script's own first and then each library's in the project's order; in a
+/// file the engine's own refusals (`CW`, which say what to write) before the compiler's, which
+/// often follow from one, then by line: the same list every run, where the compiler writes them
+/// in whichever order its threads end.
+fn refusals(name: &str, file: &Path, libraries: &[(String, String)], output: &str) -> ScriptError {
+    let (own, mut said) = (slashed(file), errors(output));
+    let library = |file: &Option<String>| libraries.iter().position(|(at, _)| Some(at) == file.as_ref());
+    said.sort_by_key(|said| {
+        let file = match (&said.file, library(&said.file)) {
+            (Some(file), _) if *file == own => 0,
+            (_, Some(at)) => 1 + at,
+            (file, None) => usize::MAX - usize::from(file.is_some()),
+        };
+        (file, !said.message.starts_with("CW"), said.line, said.column)
+    });
+    let unshown = said.len().saturating_sub(crate::error::MOST_ERRORS);
+    let mut each = said.into_iter().take(crate::error::MOST_ERRORS).map(|said| {
+        let (line, column, message) = (said.line, said.column, said.message);
+        // An error in a library is that file's, at its own line.
+        match library(&said.file) {
+            Some(at) => {
+                let library = libraries[at].1.clone();
+                let error = Box::new(crate::LibraryError { library, line, column, message });
+                ScriptError::CsharpLibrary { script: name.to_owned(), error }
+            }
+            None => ScriptError::Csharp { script: name.to_owned(), line, column, message },
+        }
+    });
+    let first = each.next().expect("a compile that failed says at least one thing");
+    let also: Vec<ScriptError> = each.collect();
+    match also.is_empty() {
+        true => first,
+        false => ScriptError::CsharpSeveral { first: Box::new(first), also, unshown },
     }
 }
 
 /// What tells the compiler to name the game's own file in a script's symbols, in
 /// place of the copy in `copied` it compiles: nothing when the game's folder (`folder`)
 /// is not known, or is one the compiler's option cannot spell (a `,` or a `=` in its name).
-/// Only the copy's folder is renamed. What the engine writes into a script, and the
-/// symbols' own file, keep the names of where they really are: a debugger finds the
-/// symbols by the name the compiled script holds for them (measured: with that name
-/// changed too, a breakpoint never bound).
+/// Only the copy's folder is given this name: the symbols' own file has another ([`renamed`]).
 fn named(folder: Option<&Path>, name: &str, copied: &Path) -> Option<String> {
     let real = folder?.join(name);
     let (real, copied) = (slashed(real.parent()?), slashed(copied));
@@ -301,6 +287,13 @@ fn named(folder: Option<&Path>, name: &str, copied: &Path) -> Option<String> {
         return None;
     }
     Some(format!("-pathmap:{copied}/={real}/"))
+}
+
+/// What tells the compiler to write `to` wherever it would name what is under `from`; of two
+/// that a file is under, the longer is taken. A `,` and a `=` are spelled twice.
+fn renamed(from: &Path, to: &Path) -> String {
+    let spelled = |folder: &Path| slashed(folder).replace(',', ",,").replace('=', "==");
+    format!("-pathmap:{}/={}/", spelled(from), spelled(to))
 }
 
 /// What compiling one script takes: see [`CsharpHost::job`].
@@ -311,26 +304,40 @@ struct Job {
     schema: String,
     libraries: Vec<(String, String)>,
     optimised: bool,
-    /// What names the game's own file in the symbols ([`named`]).
-    named: Option<String>,
+    /// The game's folder, for the symbols to name its own files ([`named`]).
+    folder: Option<PathBuf>,
     /// For a page's runtime, not this process's: see [`CsharpHost::web_compiled`].
     web: bool,
 }
 
-/// One script compiled, or refused, in its folder of the cache, which stays locked as long
-/// as this is kept.
+/// What a compile leaves.
+struct Whole {
+    code: Vec<u8>,
+    symbols: Vec<u8>,
+    /// What the compiler printed though it compiled: warnings, or nothing.
+    said: String,
+}
+
+impl Whole {
+    /// The files [`Whole::read`] reads, by their names in the folder compiled in and kept.
+    const FILES: [&str; 3] = ["script.dll", "script.pdb", "script.txt"];
+
+    fn read(folder: &Path) -> Option<Self> {
+        let [code, symbols, said] = Self::FILES.map(|file| fs::read(folder.join(file)).ok());
+        Some(Self { code: code?, symbols: symbols?, said: String::from_utf8(said?).ok()? })
+    }
+}
+
+/// One script compiled, or refused.
 struct Made {
     /// The copy compiled, as the compiler names it.
     file: PathBuf,
     /// Each library, as the compiler names its copy, with its name in the project.
     libraries: Vec<(String, String)>,
-    pub(super) assembly: PathBuf,
-    symbols: PathBuf,
     /// What the compiler is told besides the file and where to write.
     extra: Vec<String>,
-    /// What the compiler printed: an error when the script did not compile.
-    printed: Result<String, String>,
-    alone: fs::File,
+    /// What the compile left, or what the compiler printed of a script that did not compile.
+    whole: Result<Whole, String>,
     /// Found made already, from the same of everything.
     reused: bool,
     /// The engine's library it was compiled against (none for a page's: see [`Job::web`]).
@@ -363,21 +370,26 @@ pub(super) fn unit(started: &Started) -> Result<Unit, String> {
         "-optimize+".to_owned(),
         format!("-analyzer:{}", slashed(&started.generator)),
     ];
+    let nowhere = Path::new("");
     let key = compile_key(&[
-        &fs::read(&started.references).unwrap_or_default(),
+        &kept::known(&started.references),
         slashed(&started.compiler).as_bytes(),
         slashed(&started.generator).as_bytes(),
-        extra.join("\n").as_bytes(),
+        arguments(&started.references, nowhere, nowhere, &extra).join("\n").as_bytes(),
     ]);
     let folder = work().join("units").join(&key);
     let wrote = |error: std::io::Error| format!("`{}` could not be written: {error}", slashed(&folder));
-    fs::create_dir_all(&folder).map_err(wrote)?;
-    let _alone = alone(&folder, "the engine's library for C#")?;
     let (assembly, symbols) = (folder.join("Coldwave.Unit.dll"), folder.join("Coldwave.Unit.pdb"));
     let made = Unit { key, assembly: assembly.clone(), symbols: symbols.clone() };
-    // Written last, whole: its presence says the folder is.
+    // Written last, whole: its presence says the folder is, and nothing in it changes then.
     let stamp = folder.join("stamp.txt");
-    if stamp.is_file() && assembly.is_file() && symbols.is_file() {
+    let whole = || stamp.is_file() && assembly.is_file() && symbols.is_file();
+    if whole() {
+        return Ok(made);
+    }
+    fs::create_dir_all(&folder).map_err(wrote)?;
+    let _alone = alone(&folder, "the engine's library for C#")?;
+    if whole() {
         return Ok(made);
     }
     let source = folder.join("unit.cs");
@@ -411,115 +423,134 @@ impl CsharpHost {
     }
 }
 
-/// Compiles `job` into its script's folder of the cache, or finds it compiled there from
-/// the same of everything. An error is what could not be written.
+/// What the compiler is told to compile a [`Job`] in one folder.
+struct Told {
+    /// The folder the script and its libraries are copied into, to itself, so that it alone can
+    /// be given the name of the game's own ([`named`]).
+    copied: PathBuf,
+    file: PathBuf,
+    /// The script is the game's own writing whatever it says of itself: a first line of
+    /// `// <auto-generated/>` is otherwise believed, and then nothing checks the file.
+    own: PathBuf,
+    schema: PathBuf,
+    /// Which of the files are libraries, for what the engine writes into the script: a
+    /// `Step` of one is not the script's (`Generator.cs`).
+    brought: PathBuf,
+    /// Where each library is copied, and its name in the project.
+    libraries: Vec<(String, String)>,
+    extra: Vec<String>,
+}
+
+impl Told {
+    /// To compile in `folder` what is then kept in `kept`. A debugger finds the symbols by the
+    /// name the compiled script holds for them, so that is the name they have where they are
+    /// kept: with the name they were compiled under, no breakpoint in a script ever bound.
+    fn new(started: &Started, job: &Job, unit: Option<&Unit>, folder: &Path, kept: &Path) -> Self {
+        let name = job.name.as_str();
+        let copied = folder.join("source");
+        let file = copied.join(Path::new(name).file_name().unwrap_or(name.as_ref()));
+        let (own, schema, brought) =
+            (copied.join(".editorconfig"), folder.join("schema.txt"), folder.join("libraries.txt"));
+        let extra = [
+            "-unsafe+".to_owned(),
+            // What the SDK defines for a shipped build of this .NET, so that code under `#if`
+            // plays here as exported (`sdk::defined`), and the engine's own symbol.
+            format!(
+                "-define:{};{}",
+                defined(started.major),
+                match (job.web, unit) {
+                    (true, _) => "FROST_WEB",
+                    (false, Some(_)) => "FROST_JIT;FROST_USES_UNIT",
+                    (false, None) => "FROST_JIT",
+                }
+            ),
+            "-features:InterceptorsNamespaces=Coldwave.Generated".to_owned(),
+            format!("-analyzerconfig:{}", slashed(&own)),
+            // Release for play; Debug for a debugger, whose sequence points must also
+            // distinguish index-out-of-range throws within one function.
+            if job.optimised { "-optimize+" } else { "-optimize-" }.to_owned(),
+            format!("-analyzer:{}", slashed(&started.generator)),
+            format!("-additionalfile:{}", slashed(&schema)),
+        ];
+        // The copy keeps its name where it has none of the game's: it stays where it is.
+        let named = named(job.folder.as_deref(), name, &copied).unwrap_or_else(|| renamed(&copied, &copied));
+        let mut extra: Vec<String> = extra.into_iter().chain([renamed(folder, kept), named]).collect();
+        extra.extend(unit.map(|unit| format!("-r:{}", slashed(&unit.assembly))));
+        // The project's C# libraries, compiled into the script beside it: each where it is
+        // from the script's folder when it is under it, so that its symbols name the game's
+        // own file too, and in a folder of the copy's own otherwise.
+        let placed =
+            |(library, _): &(String, String)| (slashed(&placed(name, library, &copied)), library.clone());
+        let libraries: Vec<(String, String)> = job.libraries.iter().map(placed).collect();
+        // In the order every route compiles them (`ship::compile_order`): the script is the
+        // compiler's source, which it is handed last.
+        let order = super::ship::compile_order(slashed(&file), libraries.iter().map(|(at, _)| at.clone()));
+        extra.extend(order.iter().take(order.len() - 1).cloned());
+        extra.push(format!("-additionalfile:{}", slashed(&brought)));
+        Self { copied, file, own, schema, brought, libraries, extra }
+    }
+
+    /// Writes what the compiler reads in the folder.
+    fn write(&self, job: &Job) -> std::io::Result<()> {
+        fs::create_dir_all(&self.copied)?;
+        fs::write(&self.file, &job.source)?;
+        fs::write(&self.schema, &job.schema)?;
+        fs::write(&self.own, "root = true\n[*.cs]\ngenerated_code = false\n")?;
+        for ((at, _), (_, text)) in self.libraries.iter().zip(&job.libraries) {
+            fs::create_dir_all(Path::new(at).parent().unwrap_or(&self.copied))?;
+            fs::write(at, text)?;
+        }
+        let list: Vec<&str> = self.libraries.iter().map(|(at, _)| at.as_str()).collect();
+        fs::write(&self.brought, list.join("\n"))
+    }
+}
+
+/// Compiles `job`, or finds it compiled: a compile is a function of what it reads, so a game
+/// started again, a script saved unchanged and one saved as it once was do not wait for one.
+/// An error is what could not be written; what does not compile is not kept.
 fn made(started: &Started, job: &Job) -> Result<Made, String> {
-    let name = job.name.as_str();
-    // The copy has a folder to itself, so that it alone can be given the name of the
-    // game's own file: see `named`.
-    let copied = copy_for(name, job.web);
-    let folder = copied.parent().expect("the copy's folder is in the script's").to_owned();
-    let file = copied.join(Path::new(name).file_name().unwrap_or(name.as_ref()));
-    let (assembly, symbols, schema) =
-        (folder.join("script.dll"), folder.join("script.pdb"), folder.join("schema.txt"));
-    let wrote = |error: std::io::Error| format!("`{}` could not be written: {error}", slashed(&folder));
-    fs::create_dir_all(&copied).map_err(wrote)?;
-    // From the source written to the compiled bytes read: another `frost`, or another
-    // world of this one, may be compiling a script of the same name into this folder.
-    let alone = alone(&folder, &format!("`{name}`"))?;
-    // The script is the game's own writing whatever it says of itself: a first line of
-    // `// <auto-generated/>` is otherwise believed, and then nothing checks the file.
-    let own = copied.join(".editorconfig");
-    fs::write(&file, &job.source)
-        .and_then(|()| fs::write(&schema, &job.schema))
-        .and_then(|()| fs::write(&own, "root = true\n[*.cs]\ngenerated_code = false\n"))
-        .map_err(wrote)?;
     // Against the unit, but a page's compile, which has the library in it.
     let unit = if job.web { None } else { Some(unit(started)?) };
-    let extra = [
-        "-unsafe+".to_owned(),
-        // What the SDK defines for a shipped build of this .NET, so that code under `#if`
-        // plays here as exported (`sdk::defined`), and the engine's own symbol.
-        format!(
-            "-define:{};{}",
-            defined(started.major),
-            match (job.web, &unit) {
-                (true, _) => "FROST_WEB",
-                (false, Some(_)) => "FROST_JIT;FROST_USES_UNIT",
-                (false, None) => "FROST_JIT",
-            }
-        ),
-        "-features:InterceptorsNamespaces=Coldwave.Generated".to_owned(),
-        format!("-analyzerconfig:{}", slashed(&own)),
-        // Release for play; Debug for a debugger, whose sequence points must also
-        // distinguish index-out-of-range throws within one function.
-        if job.optimised { "-optimize+" } else { "-optimize-" }.to_owned(),
-        format!("-analyzer:{}", slashed(&started.generator)),
-        format!("-additionalfile:{}", slashed(&schema)),
-    ];
-    let mut extra = extra.into_iter().chain(job.named.clone()).collect::<Vec<_>>();
-    extra.extend(unit.iter().map(|unit| format!("-r:{}", slashed(&unit.assembly))));
-    // The project's C# libraries, compiled into the script beside it: each where it is
-    // from the script's folder when it is under it, so that its symbols name the game's
-    // own file too, and in a folder of the copy's own otherwise.
-    let mut libraries = Vec::new();
-    for (library, text) in &job.libraries {
-        let at = placed(name, library, &copied);
-        if let Some(parent) = at.parent() {
-            fs::create_dir_all(parent).map_err(wrote)?;
-        }
-        fs::write(&at, text).map_err(wrote)?;
-        libraries.push((slashed(&at), library.clone()));
+    let told = |folder: &Path, kept: &Path| Told::new(started, job, unit.as_ref(), folder, kept);
+    // All the compiler reads, and all it is told, as if it were compiled in no folder.
+    let mut key = Key::new();
+    for part in [&job.name, &job.source, &job.schema, &slashed(&started.compiler)] {
+        key.add(part.as_bytes());
     }
-    // In the order every route compiles them (`ship::compile_order`): the script is the
-    // compiler's source, which it is handed last.
-    let order = super::ship::compile_order(slashed(&file), libraries.iter().map(|(at, _)| at.clone()));
-    extra.extend(order.iter().take(order.len() - 1).cloned());
-    // Which of the files are libraries, for what the engine writes into the script: a
-    // `Step` of one is not the script's (`Generator.cs`).
-    let brought = folder.join("libraries.txt");
-    let list: Vec<&str> = libraries.iter().map(|(at, _)| at.as_str()).collect();
-    fs::write(&brought, list.join("\n")).map_err(wrote)?;
-    extra.push(format!("-additionalfile:{}", slashed(&brought)));
-    // A compile is a function of what it reads: the same again is the library already
-    // here, so a game started again, or a script saved unchanged, does not wait for it.
-    // The stamp names the library it vouches for by its bytes too: another program that
-    // compiles a script of this name (a `frost` of another version) writes the library
-    // and leaves the stamp, which then names other bytes.
-    let (stamp, said) = (folder.join("stamp.txt"), assembly.with_extension("txt"));
-    let key = compile_key(&[
-        job.source.as_bytes(),
-        job.schema.as_bytes(),
-        &fs::read(&started.references).unwrap_or_default(),
-        slashed(&started.compiler).as_bytes(),
-        slashed(&started.generator).as_bytes(),
-        extra.join("\n").as_bytes(),
-        unit.as_ref().map_or(&[][..], |unit| unit.key.as_bytes()),
-        job.libraries
-            .iter()
-            .map(|(library, text)| format!("{library}\n{text}\n"))
-            .collect::<String>()
-            .as_bytes(),
-    ]);
-    let made = || -> Option<String> {
-        let files = [&assembly, &symbols, &said].map(|file| fs::read(file).ok());
-        let [Some(code), Some(lines), Some(printed)] = files else { return None };
-        Some(format!("{key} {}", compile_key(&[&code, &lines, &printed])))
-    };
-    let reused = made().is_some_and(|made| fs::read_to_string(&stamp).is_ok_and(|was| was == made));
-    let printed = match reused {
-        true => Ok(fs::read_to_string(&said).unwrap_or_default()),
-        false => {
-            // Gone while the library is written: a compile cut short keeps no stamp.
-            let _ = fs::remove_file(&stamp);
-            let printed = served(started, &assembly, &file, &extra);
-            if let (Ok(_), Some(made)) = (&printed, made()) {
-                fs::write(&stamp, made).map_err(wrote)?;
-            }
-            printed
+    key.add(&kept::known(&started.references));
+    key.add(unit.as_ref().map_or(&[][..], |unit| unit.key.as_bytes()));
+    let nowhere = Path::new("");
+    for said in arguments(&started.references, nowhere, nowhere, &told(nowhere, nowhere).extra) {
+        key.add(said.as_bytes());
+    }
+    for (library, text) in &job.libraries {
+        key.add(library.as_bytes()).add(text.as_bytes());
+    }
+    let (scripts, key) = (scripts(), key.text());
+    let folder = scripts.join("making").join(&key);
+    let told = told(&folder, &kept::place(&scripts, &key));
+    let found = || kept::found(&scripts, &key).and_then(|kept| Whole::read(&kept));
+    let (mut whole, mut reused) = (found().map(Ok), true);
+    if whole.is_none() {
+        let wrote = |error: std::io::Error| format!("`{}` could not be written: {error}", slashed(&folder));
+        fs::create_dir_all(&folder).map_err(wrote)?;
+        // One at a time for the very same compile: the next finds what the first kept.
+        let _alone = alone(&folder, &format!("`{}`", job.name))?;
+        whole = found().map(Ok);
+        if whole.is_none() {
+            reused = false;
+            told.write(job).map_err(wrote)?;
+            let library = folder.join(Whole::FILES[0]);
+            whole = Some(served(started, &library, &told.file, &told.extra).and_then(|_| {
+                kept::store_up_to(kept::SCRIPTS, &scripts, &folder, &key, &library, &Whole::FILES);
+                Whole::read(&folder)
+                    .ok_or_else(|| format!("the compiler left nothing in `{}`", slashed(&folder)))
+            }));
+            Whole::FILES.iter().for_each(|file| drop(fs::remove_file(folder.join(file))));
         }
-    };
-    Ok(Made { file, libraries, assembly, symbols, extra, printed, alone, reused, unit })
+    }
+    let whole = whole.expect("found or compiled");
+    Ok(Made { file: told.file, libraries: told.libraries, extra: told.extra, whole, reused, unit })
 }
 
 #[cfg(test)]
@@ -553,5 +584,49 @@ mod tests {
         drop(host);
         let collected = let_go(units);
         assert!(collected.iter().all(|took| *took >= 0), "the unit was held after its world: {collected:?}");
+    }
+
+    /// What a debugger goes by, asked of the compiled script itself: the file its symbols are
+    /// in, whether it was compiled now or found kept, and in them the game's own file, of each
+    /// of two copies of one game. A debugger's compile is not the one the game plays with.
+    #[test]
+    fn a_script_names_its_symbols_where_they_are_kept_and_they_name_its_own_game() {
+        // The symbols' file as the code names it: after `RSDS`, an id of 16 bytes and an age of 4.
+        let symbols_of = |code: &[u8]| {
+            let at = code.windows(4).position(|four| four == b"RSDS").expect("it names its symbols") + 24;
+            let long = code[at..].iter().position(|byte| *byte == 0).unwrap();
+            std::path::PathBuf::from(String::from_utf8(code[at..at + long].to_vec()).unwrap())
+        };
+        let mut world = frost_core::World::new();
+        let mut host = CsharpHost::new();
+        let text =
+            "using Coldwave;\npublic static class Go { public static void Step(float dt) { int x = 1; } }\n";
+        let loaded = host.load("go.cs", text).and_then(|()| host.settle(&mut world));
+        let Some(Ok(started)) = RUNTIME.get() else {
+            return println!(
+                "SKIPPED a_script_names_its_symbols_where_they_are_kept_and_they_name_its_own_game: no .NET SDK"
+            );
+        };
+        loaded.unwrap();
+        let games = ["one", "other"].map(|game| format!("{game}_copy_{}", std::process::id()));
+        let mut places = std::collections::BTreeSet::new();
+        for game in &games {
+            for optimised in [false, true] {
+                let folder = Some(std::env::temp_dir().join(game));
+                let job = super::Job { folder, optimised, ..host.job("go.cs", text) };
+                for reused in [false, true] {
+                    let made = super::made(started, &job).unwrap();
+                    assert_eq!(made.reused, reused, "{game}, optimised {optimised}");
+                    let Ok(super::Whole { code, symbols, .. }) = made.whole else { panic!("it compiled") };
+                    let place = symbols_of(&code);
+                    assert!(std::fs::read(&place).is_ok_and(|kept| kept == symbols), "{place:?}");
+                    let names =
+                        |game: &String| symbols.windows(game.len()).any(|name| name == game.as_bytes());
+                    assert_eq!(games.each_ref().map(names), games.each_ref().map(|other| other == game));
+                    places.insert(place);
+                }
+            }
+        }
+        assert_eq!(places.len(), 4, "each copy's, for a debugger and for play: {places:?}");
     }
 }

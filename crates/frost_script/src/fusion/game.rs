@@ -7,7 +7,8 @@ use std::collections::HashMap;
 
 pub use super::collect::Collecting;
 use super::read;
-use super::text::{self, casts, last_line};
+use super::rewrite::{asks, casts};
+use super::text;
 use super::tree::{Module, Param, Type};
 use super::{fold, Loop, PRELUDE, RANDOM, TEXT};
 use crate::at_once::at_once;
@@ -115,12 +116,13 @@ fn built(
     // Each script alone, at once with the others: none knows another's names.
     let one = |(at, (file, source)): (usize, &(&str, &str))| -> Result<Read, String> {
         let forms = text::parse(source).map_err(|error| format!("{file}: {error}"))?;
+        let mut module = read::read(&forms).map_err(|error| format!("{file}: {error}"))?;
         // A game's own code never has the bits of a float as a whole number: only the
         // engine's remainder does (`emit/held.rs` says what rests on this).
-        if let Some(line) = forms.iter().find_map(casts) {
+        if let Some(line) = module.functions.iter().find_map(|function| casts(&function.body)) {
             return Err(format!("{file}: line {line}: the trees cast a number's bits, which no game's code may; this is a fault of the engine's"));
         }
-        let mut module = read::read(&forms).map_err(|error| format!("{file}: {error}"))?;
+        let last = super::methods::own_lines(&module).into_values().map(|(_, last)| last).max();
         let held = super::kept::held(&module);
         let mark = (super::kept::mark(&held), super::kept::before(&held));
         fold::named(&mut module, &format!("s{at}."));
@@ -204,13 +206,16 @@ fn built(
         // A stop names the script's own line. The player this was tried in expects a line
         // of some other text and a list to trace it back by, so the list says each line
         // is itself.
-        let lines: Vec<String> = (0..=last_line(&forms)).map(|line| line.to_string()).collect();
+        let lines: Vec<String> = (0..=last.unwrap_or(0)).map(|line| line.to_string()).collect();
         // Trees that do not say what the script may write (older ones) give no such line,
         // and the player then takes every column for written.
         let writes = match module.writes {
             Some(_) => format!("writes {}\n", writes.join(" ")),
             None => String::new(),
         };
+        // A script that reads the world's checksum (call 75) says the word, as its C# would: the
+        // session works the checksum out for a game whose scripts name it (`checksum.rs`).
+        let sums = module.functions.iter().any(|function| asks(&function.body, 75));
         let described = format!(
             "compiled {at}\nwants {}\nkeeps {}\n{writes}uses {}\nstops 0 {}\n{}{}",
             wants.join(" "),
@@ -219,7 +224,7 @@ fn built(
             lines.join(" "),
             if ways[0].is_some() { "scene\n" } else { "" },
             if ways[1].is_some() { "restore\n" } else { "" }
-        );
+        ) + if sums { "checksum\n" } else { "" };
         // Only the step, the `OnScene` and the `OnRestore` are ways in: what else a script
         // has is there if one of them calls it.
         for function in &mut module.functions {

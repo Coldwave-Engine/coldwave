@@ -6,16 +6,18 @@
 //! the first saves after it started took 300 to 1,000 ms and only the sixth or seventh came
 //! down to 110 to 150 ms. So once a game is on the screen ([`CsharpHost::warm_compiler`]),
 //! a thread compiles the game's last compiled script again a few times, into a folder of the
-//! cache that nothing reads, one compile at a time. A save stops it at once ([`stop`]): the
-//! compile under way is ended (its own process, which the server's compile ends with), and
-//! the save has the server to itself. Nothing of it is said unless it fails.
+//! cache that nothing reads, one compile at a time. A save stops it ([`stop`]): the compile
+//! under way is the last, and nothing reads what it makes. It is let end by itself: a client
+//! that leaves in the middle takes the server with it, for everybody who shares it
+//! (`server.rs`), and the save would find none where this was to give it a warm one. For the
+//! same reason it is a process of its own, which outlives this one. Nothing of it is said
+//! unless it fails.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
 
-use super::sdk::{compiling, work};
+use super::sdk::{compile, work};
 use super::{server, slashed, CsharpHost, RUNTIME};
 
 /// How many compiles warm the server: measured, the sixth save was the first at its speed.
@@ -23,7 +25,7 @@ const ROUNDS: usize = 6;
 
 /// The last script compiled now: its copy, and what the compiler was told besides.
 static LIKE: Mutex<Option<(PathBuf, Vec<String>)>> = Mutex::new(None);
-/// Raised by every compile of a script: a warming that sees it changed stops.
+/// Raised by every compile of a script: a warming that sees it changed begins no more.
 static SAVES: AtomicU64 = AtomicU64::new(0);
 /// Whether this process warmed the compiler already, or is warming it.
 static WARMED: AtomicBool = AtomicBool::new(false);
@@ -34,7 +36,7 @@ pub(super) fn like(file: &std::path::Path, extra: Vec<String>) {
     *LIKE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((file.to_owned(), extra));
 }
 
-/// A script is being compiled: warming stops now.
+/// A script is being compiled: warming begins no other compile.
 pub(super) fn stop() {
     SAVES.fetch_add(1, Ordering::SeqCst);
 }
@@ -64,34 +66,23 @@ impl CsharpHost {
             if std::fs::create_dir_all(&folder).is_err() {
                 return;
             }
+            let saved = || SAVES.load(Ordering::SeqCst) != from;
             for _ in 0..ROUNDS {
-                let saved = || SAVES.load(Ordering::SeqCst) != from;
-                let Ok(mut command) = compiling(&dotnet, &compiler, &references, &out, &file, &extra) else {
+                if saved() {
                     return;
-                };
-                let Ok(mut child) = command.spawn() else { return };
-                let status = loop {
-                    if saved() {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        return;
-                    }
-                    match child.try_wait() {
-                        Ok(Some(status)) => break status,
-                        Ok(None) => std::thread::sleep(Duration::from_millis(2)),
-                        Err(_) => return,
-                    }
+                }
+                let Err(printed) = compile(&dotnet, &compiler, &references, &out, &file, &extra) else {
+                    continue;
                 };
                 // A save rewrites the copy as it is read: a compile that failed then is no news.
-                if !status.success() && !saved() {
-                    let printed = std::fs::read_to_string(out.with_extension("txt")).unwrap_or_default();
+                if !saved() {
                     eprintln!(
                         "frost: warming the C# compiler with `{}` failed, so the first saves may be slower: {}",
                         slashed(&file),
                         printed.lines().next().unwrap_or("it said nothing")
                     );
-                    return;
                 }
+                return;
             }
         });
     }

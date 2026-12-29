@@ -131,8 +131,11 @@ fn errors_from_lower_crates_keep_their_code_and_carry_their_file_and_line() {
 
     let world = RemoteError::World(WorldError::DeadEntity);
     assert_eq!((world.code(), world.file(), world.line(), world.rpc_code()), ("E0002", None, None, 1));
-    let script = RemoteError::Script(ScriptError::NotLoaded { script: "a.luau".into() });
-    assert_eq!((script.code(), script.file()), ("E0304", Some(Path::new("a.luau"))));
+    #[cfg(feature = "script")]
+    {
+        let script = RemoteError::Script(ScriptError::NotLoaded { script: "a.luau".into() });
+        assert_eq!((script.code(), script.file()), ("E0304", Some(Path::new("a.luau"))));
+    }
     let key = RemoteError::Key {
         path: "g.toml".into(),
         line: Some(7),

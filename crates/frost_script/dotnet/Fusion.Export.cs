@@ -165,7 +165,8 @@ public static class FusionExport
         }
         Took(2, ref began);
         // Every method of the script and its libraries is tried, marked or not: the script is
-        // Fusion's when all of them compile, and otherwise the first that did not says why.
+        // Fusion's when all the engine may run of them compile, and otherwise the first that
+        // did not says why.
         var walk = new Fusion(auto: true) { Script = trees[0] };
         foreach (SyntaxTree tree in compilation.SyntaxTrees) walk.Walk(compilation.GetSemanticModel(tree));
         Took(3, ref began);
@@ -175,7 +176,7 @@ public static class FusionExport
         // The source files are written `source-N-NAME`: the reason names the game's own file.
         string Said(string at) => System.Text.RegularExpressions.Regex.Replace(at, @"^source-\d+-", "");
         var refused = walk.Refused.Select(r => $"{Said(At(r.Where))}: {r.What}")
-            .Concat(walk.Verdicts.Where(v => !v.Beginning && !v.Compiled).Select(v => $"`{v.Method.ContainingType.Name}.{v.Method.Name}` ({Said(At(v.Where))}) "
+            .Concat(walk.Missing().Select(v => $"`{v.Method.ContainingType.Name}.{v.Method.Name}` ({Said(At(v.Where))}) "
                 + (v.Refusals.Count > 0 ? $"has {Said(At(v.Refusals[0].Where))}: {v.Refusals[0].What}" : $"calls `{v.Through?.ContainingType.Name}.{v.Through?.Name}`, which is not compiled")))
             .ToList();
         if (refused.Count == 0 && walk.Steps == "") refused.Add($"{Said(Path.GetFileName(trees[0].FilePath))} has no `Step` Fusion compiles");

@@ -637,7 +637,8 @@ fn joints(skin: &Skin, corners: impl Iterator<Item = (u32, f32)>) -> Option<Bent
     for (corner, share) in corners {
         let (data, at) = skin.data(corner);
         let (joints, weights) = (data.joints.get(at)?, data.weights.get(at)?);
-        for (joint, weight) in joints.iter().zip(weights) {
+        let more = data.more.get(at).into_iter().flat_map(|(joints, weights)| joints.iter().zip(weights));
+        for (joint, weight) in joints.iter().zip(weights).chain(more) {
             match all.iter_mut().find(|(known, _)| known == joint) {
                 Some((_, sum)) => *sum += weight * share,
                 None => all.push((*joint, weight * share)),

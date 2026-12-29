@@ -25,6 +25,8 @@ pub(super) struct Params {
     /// How many times as much air is between the eye and a thing as its distance holds
     /// (`Sky.air`): a small world's far range in the haze of a large one's.
     pub air: f64,
+    /// The land whose far shade the sky keeps (`Sky.land_shadow`); the renderer finds it.
+    pub land: Option<super::land::Land>,
 }
 
 impl Params {
@@ -86,6 +88,7 @@ impl Params {
             picture: string("picture").to_owned(),
             haze_start: number("haze", 0.0) as f32,
             air: number("air", 1.0).clamp(0.0, 64.0),
+            land: None,
             distance: if number("haze_far", 0.0) > 0.0 {
                 number("haze_far", 0.0).max(1.0) as f32
             } else {

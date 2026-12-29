@@ -235,31 +235,40 @@ impl Ground {
     /// A painted ground's are its cooked weights there, mixed between the four samples
     /// round the point as the device mixes them, before its pictures' heights blend them.
     pub fn weights(&self, x: f32, z: f32, y: f32) -> Vec<f32> {
+        let mut weights = Vec::new();
+        self.weights_into(x, z, y, &mut weights);
+        weights
+    }
+
+    /// [`Self::weights`] put in `weights`, in place of what is there.
+    pub fn weights_into(&self, x: f32, z: f32, y: f32, weights: &mut Vec<f32>) {
+        weights.clear();
         let [dx, dz] = self.spacing();
         let (u, v) = ((x + self.size[0] / 2.0) / dx, (z + self.size[1] / 2.0) / dz);
         let last = (self.side - 1) as f32;
         if let Some(painted) = &self.painted {
             if !(0.0..=last).contains(&u) || !(0.0..=last).contains(&v) {
-                return Vec::new();
+                return;
             }
             let (i, j) = ((u.floor() as u32).min(self.side - 2), (v.floor() as u32).min(self.side - 2));
             let (fu, fv) = (u - i as f32, v - j as f32);
-            let mut mixed = vec![0.0; painted.layers.len()];
+            weights.resize(painted.layers.len(), 0.0);
             for (di, dj, share) in [
                 (0, 0, (1.0 - fu) * (1.0 - fv)),
                 (1, 0, fu * (1.0 - fv)),
                 (0, 1, (1.0 - fu) * fv),
                 (1, 1, fu * fv),
             ] {
-                for (out, weight) in mixed.iter_mut().zip(painted.sample(self.side, i + di, j + dj)) {
+                for (out, weight) in weights.iter_mut().zip(painted.sample(self.side, i + di, j + dj)) {
                     *out += weight * share;
                 }
             }
-            let sum: f32 = mixed.iter().sum();
-            return mixed.into_iter().map(|w| if sum > 0.0 { w / sum } else { 0.0 }).collect();
+            let sum: f32 = weights.iter().sum();
+            weights.iter_mut().for_each(|w| *w = if sum > 0.0 { *w / sum } else { 0.0 });
+            return;
         }
         if self.layers.is_empty() || !(0.0..=last).contains(&u) || !(0.0..=last).contains(&v) {
-            return Vec::new();
+            return;
         }
         let (i, j) = ((u.floor() as u32).min(self.side - 2), (v.floor() as u32).min(self.side - 2));
         let (fu, fv) = (u - i as f32, v - j as f32);
@@ -273,7 +282,7 @@ impl Ground {
         let long = (mixed.iter().map(|c| c * c).sum::<f32>()).sqrt();
         let steep = 1.0 - mixed[1] / long;
         let mut left = 1.0;
-        let mut weights = vec![0.0; self.layers.len()];
+        weights.resize(self.layers.len(), 0.0);
         for (at, layer) in self.layers.iter().enumerate().rev() {
             let cover = match layer.rule {
                 Rule::None => 1.0,
@@ -285,7 +294,57 @@ impl Ground {
             weights[at] = left * cover;
             left *= 1.0 - cover;
         }
-        weights
+    }
+
+    /// The normal at `x`, `z` metres from its middle (one long, up), its corners' mixed
+    /// between the four round it: smooth over the ground, where [`Self::at`]'s is its
+    /// triangle's. Off the ground, that of its nearest edge.
+    pub fn smooth_normal(&self, x: f32, z: f32) -> [f32; 3] {
+        let last = (self.side - 1) as f32;
+        let [dx, dz] = self.spacing();
+        let place = |at: f32, half: f32, spacing: f32| {
+            let at = ((at + half) / spacing).clamp(0.0, last);
+            let first = (at as u32).min(self.side - 2);
+            (first, at - first as f32)
+        };
+        let (i, u) = place(x, self.size[0] / 2.0, dx);
+        let (j, v) = place(z, self.size[1] / 2.0, dz);
+        let mut mixed = [0.0; 3];
+        for (a, b, share) in
+            [(0, 0, (1.0 - u) * (1.0 - v)), (1, 0, u * (1.0 - v)), (0, 1, (1.0 - u) * v), (1, 1, u * v)]
+        {
+            if share > 0.0 {
+                let corner = self.corner_normal(i + a, j + b);
+                mixed.iter_mut().zip(corner).for_each(|(sum, n)| *sum += n * share);
+            }
+        }
+        let long = mixed.iter().map(|c| c * c).sum::<f32>().sqrt();
+        mixed.map(|c| c / long)
+    }
+
+    /// Its colour from afar at `x`, `z` metres from its middle, sRGB from 0 to 1: its layers'
+    /// average colours by their `weights` there ([`Self::weights`]), a painted one's varied
+    /// and tinted as it is drawn. None for a ground with no layers.
+    pub fn tone(&self, weights: &[f32], x: f32, z: f32) -> Option<[f32; 3]> {
+        let average = |at: usize| match &self.painted {
+            Some(painted) => painted.layers.get(at).map(|layer| &layer.colour),
+            None => self.layers.get(at).map(|layer| &layer.picture),
+        };
+        let mut tone = [0.0; 3];
+        for (at, weight) in weights.iter().enumerate().filter(|(_, weight)| **weight > 0.0) {
+            // A picture's last level is one pixel, or a few of one that is not square.
+            let picture = average(at)?;
+            let least = picture.mips.last().unwrap_or(&picture.rgba);
+            for (sum, byte) in tone.iter_mut().zip(least) {
+                *sum += f32::from(*byte) / 255.0 * weight;
+            }
+        }
+        if weights.is_empty() {
+            return None;
+        }
+        let from = |at: f32, size: f32| f64::from(at + size / 2.0);
+        let corner = (from(x, self.size[0]), from(z, self.size[1]));
+        Some(self.painted.as_ref().map_or(tone, |painted| painted.varied(tone, weights, corner)))
     }
 }
 
@@ -419,7 +478,7 @@ fn read(source: &[u8]) -> Result<Said, String> {
                 (Some([from, to]), None) => Rule::Height(from as f32, to as f32),
                 // Degrees from level, kept as how far the normal's y is from 1.
                 (None, Some([from, to])) if (0.0..=90.0).contains(&from) && (0.0..=90.0).contains(&to) => {
-                    let steep = |degrees: f64| (1.0 - degrees.to_radians().cos()) as f32;
+                    let steep = |degrees: f64| (1.0 - frost_core::math::cos(degrees.to_radians())) as f32;
                     Rule::Steep(steep(from), steep(to))
                 }
                 _ => return Err(wrong(

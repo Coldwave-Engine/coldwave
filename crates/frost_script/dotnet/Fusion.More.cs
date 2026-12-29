@@ -64,6 +64,23 @@ public sealed partial class Fusion
         return Function(method);
     }
 
+    // A conversion the script writes (`implicit operator Pair(int n)`): a call of its method.
+    // C# may turn a number into the one the method takes, and what it gives into the one asked
+    // for (`(float)loop` of what turns into a `double`). The engine's own, of a loop of sound
+    // and its number, reads or makes the struct.
+    string? Turned(IConversionOperation turned, IMethodSymbol by)
+    {
+        ITypeSymbol takes = by.Parameters[0].Type, gives = by.ReturnType;
+        if (Nullable(turned.Operand.Type) != Nullable(takes) || turned.Type is not { } wanted || Small(wanted)) return null;
+        string from = Number(turned.Operand.Type) != null ? Converted(turned.Operand, takes) : Expression(turned.Operand);
+        string? made = by.ContainingType is { Name: "SoundLoop", ContainingNamespace.Name: "Coldwave" } loop && Owned.Engines(by)
+            ? Number(gives) == null ? $"(new {Value(loop)} (Id {from}))" : $"(field {from} Id)"
+            : Operator(by) is string function ? $"(call {function} {from})" : null;
+        (string? its, string? to) = (Value(gives), Value(wanted));
+        if (made == null || to == null || its == to) return made != null && its == to ? made : null;
+        return Number(gives) != null && Number(wanted) != null ? $"(conv {its} {to} {made})" : null;
+    }
+
     // Without the mark, a method compiles only if all it calls does: found once all are walked.
     void Settle()
     {
@@ -96,19 +113,37 @@ public sealed partial class Fusion
     {
         bool library(Verdict one) => one.Method.IsStatic && !one.Beginning && one.Method.MethodKind == MethodKind.Ordinary
             && !one.Method.IsGenericMethod && !one.Method.ContainingType.IsGenericType && Owned.Written(one.Where.SourceTree);
-        var by = Verdicts.ToLookup<Verdict, IMethodSymbol>(one => one.Method, SymbolEqualityComparer.Default);
-        var reached = new HashSet<Verdict>(Verdicts.Where(one => !library(one)));
-        var next = new Stack<Verdict>(reached);
-        while (next.Count > 0)
-            foreach (IMethodSymbol called in next.Pop().Calls)
-                foreach (Verdict callee in by[called])
-                    if (reached.Add(callee)) next.Push(callee);
+        var reached = Reaching(one => !library(one));
         foreach (Verdict one in Verdicts.Where(one => !reached.Contains(one)))
         {
             one.Spare = true;
             // And the struct it gives its `out`s back in (`Outs`).
             shapes.Remove("R." + one.Function);
         }
+    }
+
+    // The methods `from` names and all they call, through however many.
+    HashSet<Verdict> Reaching(System.Func<Verdict, bool> from)
+    {
+        var by = Verdicts.ToLookup<Verdict, IMethodSymbol>(one => one.Method, SymbolEqualityComparer.Default);
+        var reached = new HashSet<Verdict>(Verdicts.Where(from));
+        var next = new Stack<Verdict>(reached);
+        while (next.Count > 0)
+            foreach (IMethodSymbol called in next.Pop().Calls)
+                foreach (Verdict callee in by[called])
+                    if (reached.Add(callee)) next.Push(callee);
+        return reached;
+    }
+
+    /// The methods that did not compile and the game may run: what the script's `Step`,
+    /// `OnScene` and `OnRestore`, the three the engine calls, reach. Any other is never run
+    /// (a vector's `GetHashCode` in a game with no dictionary of vectors), under .NET as here,
+    /// and no compiled method names it (`Settle`): it keeps no game from Fusion.
+    public List<Verdict> Missing()
+    {
+        var run = Reaching(one => one.Method.Name is "Step" or "OnScene" or "OnRestore" && one.Method.IsStatic
+            && (Script == null || one.Method.Locations.Any(l => l.SourceTree == Script)));
+        return Verdicts.Where(one => !one.Beginning && !one.Compiled && run.Contains(one)).ToList();
     }
 
     void Unmarked(TypeDeclarationSyntax syntax)
@@ -123,14 +158,14 @@ public sealed partial class Fusion
                 case OperatorDeclarationSyntax written when model.GetDeclaredSymbol(written) is IMethodSymbol operating:
                     Method(In(operating), written, written.OperatorToken.GetLocation(), false);
                     break;
-                case ConstructorDeclarationSyntax made when model.GetDeclaredSymbol(made) is IMethodSymbol { IsStatic: false } constructor:
+                case ConversionOperatorDeclarationSyntax written when model.GetDeclaredSymbol(written) is IMethodSymbol turning:
+                    Method(In(turning), written, written.Type.GetLocation(), false);
+                    break;
+                case ConstructorDeclarationSyntax made when model.GetDeclaredSymbol(made) is IMethodSymbol { IsStatic: false } constructor && !IsBundle(constructor.ContainingType):
                     Method(In(constructor), made, made.Identifier.GetLocation(), false);
                     break;
-                // A property worked out when read: a method by another name.
-                case PropertyDeclarationSyntax property when model.GetDeclaredSymbol(property) is IPropertySymbol { GetMethod: IMethodSymbol getter }:
-                    SyntaxNode? body = (SyntaxNode?)property.ExpressionBody
-                        ?? property.AccessorList?.Accessors.Where(a => a.Keyword.Text == "get").Select(a => (SyntaxNode?)a.Body ?? a.ExpressionBody).FirstOrDefault();
-                    if (body != null) Method(In(getter), body, property.Identifier.GetLocation(), false);
+                case PropertyDeclarationSyntax property when model.GetDeclaredSymbol(property) is IPropertySymbol coded:
+                    Coded(property, coded, false);
                     break;
             }
         }
@@ -216,7 +251,8 @@ public sealed partial class Fusion
     // order written, and handed over in the order the method takes it.
     // `on`, when given, is what a method of an object or a struct's constructor is called
     // on; a struct's constructor then gives the struct it made.
-    string Call(IOperation op, IMethodSymbol method, IOperation? instance, ImmutableArray<IArgumentOperation> arguments, string? on = null)
+    // `put`, when given, is what a property's `set` is handed, worked out already.
+    string Call(IOperation op, IMethodSymbol method, IOperation? instance, ImmutableArray<IArgumentOperation> arguments, string? on = null, string? put = null)
     {
         method = BindMethod(method);
         // A call chosen while the step runs (`Fusion.Virtual.cs`): what it calls, and on what.
@@ -242,6 +278,7 @@ public sealed partial class Fusion
         if (Generic(method)) Instance(method, op);
         if (chosen == null && !Nested(method)) current?.Calls.Add(Generic(method) ? method : method.OriginalDefinition);
         var given = new string[method.Parameters.Length];
+        if (put != null) given[0] = " " + put;
         string self = "";
         // Where a struct whose method changes it is written back after the call.
         string? back = null;
@@ -540,7 +577,7 @@ public sealed partial class Fusion
                 string asked = Temp("nan");
                 text = $"(seq bool ((let {line} {asked} {floating} {Expression(unordered.Arguments[0].Value)})) (bin ne {floating} (local {asked}) (local {asked})))";
                 return true;
-            case ISwitchExpressionOperation chosen when Value(chosen.Type) is string kind && (Number(chosen.Value.Type) ?? (IsText(chosen.Value.Type) ? "str" : Classy(chosen.Value.Type) ? Arena(chosen.Value.Type) : null)) is string of:
+            case ISwitchExpressionOperation chosen when Value(chosen.Type) is string kind && Value(chosen.Value.Type) is string of:
                 string value = Temp("switch");
                 string rest = $"(seq {kind} ((stop {line})) {Zero(chosen.Type!)})";
                 foreach (ISwitchExpressionArmOperation arm in chosen.Arms.Reverse())
@@ -565,13 +602,21 @@ public sealed partial class Fusion
                 return true;
             // `a == b` and `a != b` of two things: the engine's operator, place and uses alike.
             case IBinaryOperation { OperatorKind: BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals, OperatorMethod: { ContainingType: { Name: "Thing", ContainingNamespace: { Name: "Coldwave" } } } } things when Value(things.LeftOperand.Type) is string thing:
-                string a = Temp("thing"), b = Temp("thing");
-                string alike = $"(andalso (bin eq i32 (field (local {a}) Place) (field (local {b}) Place)) (bin eq i32 (field (local {a}) Uses) (field (local {b}) Uses)))";
-                text = $"(seq bool ((let {line} {a} {thing} {Expression(things.LeftOperand)}) (let {line} {b} {thing} {Expression(things.RightOperand)})) {(things.OperatorKind == BinaryOperatorKind.Equals ? alike : $"(not bool {alike})")})";
+                text = Alike(thing, things.LeftOperand, things.RightOperand, things.OperatorKind == BinaryOperatorKind.Equals);
+                return true;
+            // `thing.IsNone`: whether it is no thing, which has place 0.
+            case IPropertyReferenceOperation { Instance: IOperation which, Property: { Name: "IsNone", ContainingType: { Name: "Thing", ContainingNamespace: { Name: "Coldwave" } } } } when Value(which.Type) is string some:
+                string whose = Temp("thing");
+                text = $"(seq bool ((let {line} {whose} {some} {Expression(which)})) (bin eq i32 (field (local {whose}) Place) (i32 0)))";
+                return true;
+            // `a.Equals(b)` of two things: the same question, asked of the one and then the other.
+            case IInvocationOperation { Instance: IOperation me, TargetMethod: { Name: "Equals", ContainingType: { Name: "Thing", ContainingNamespace: { Name: "Coldwave" } } } equal, Arguments: { Length: 1 } you }
+                when SymbolEqualityComparer.Default.Equals(equal.Parameters[0].Type, me.Type) && Value(me.Type) is string thing:
+                text = Alike(thing, me, you[0].Value, true);
                 return true;
             // `Math.Abs` of an `int` or a `long`: .NET throws for the least, which has no
             // positive; every other is exact.
-            case IInvocationOperation { Instance: null, TargetMethod: { Name: "Abs", ContainingType: { Name: "Math", ContainingNamespace: { Name: "System" } } } abs } absolute when absolute.Arguments.Length == 1 && Number(abs.Parameters[0].Type) is "i32" or "i64" && Number(abs.Parameters[0].Type) is string whole:
+            case IInvocationOperation { Instance: null, TargetMethod: { Name: "Abs" } abs } absolute when IsMaths(abs) && absolute.Arguments.Length == 1 && Number(abs.Parameters[0].Type) is "i32" or "i64" && Number(abs.Parameters[0].Type) is string whole:
                 string magnitude = Temp("abs");
                 string least = whole == "i32" ? "(i32 -2147483648)" : "(i64 -9223372036854775808)";
                 text = $"(seq {whole} ((let {line} {magnitude} {whole} {Expression(absolute.Arguments[0].Value)}) (if {line} (bin eq {whole} (local {magnitude}) {least}) ((stop {line})) ())) (if {whole} (bin lt {whole} (local {magnitude}) ({whole} 0)) (neg {whole} (local {magnitude})) (local {magnitude})))";
@@ -608,6 +653,14 @@ public sealed partial class Fusion
         }
     }
 
+    // Whether two things are the same one, or not: each worked out once, place and uses alike.
+    string Alike(string thing, IOperation one, IOperation other, bool same)
+    {
+        string a = Temp("thing"), b = Temp("thing");
+        string alike = $"(andalso (bin eq i32 (field (local {a}) Place) (field (local {b}) Place)) (bin eq i32 (field (local {a}) Uses) (field (local {b}) Uses)))";
+        return $"(seq bool ((let {line} {a} {thing} {Expression(one)}) (let {line} {b} {thing} {Expression(other)})) {(same ? alike : $"(not bool {alike})")})";
+    }
+
     static IOperation Under(IOperation op) => op is IConversionOperation { OperatorMethod: null } conversion && Nullable(conversion.Type) && Nullable(conversion.Operand.Type) ? conversion.Operand : op;
     static bool Absent(IOperation op) => op.ConstantValue is { HasValue: true, Value: null } || (op is IConversionOperation conversion && Absent(conversion.Operand));
     static bool Computed(IPropertySymbol property) => Owned.Declared(property).FirstOrDefault()?.GetSyntax() is PropertyDeclarationSyntax syntax
@@ -619,93 +672,5 @@ public sealed partial class Fusion
         string text = Expression(op);
         string? from = Number(op.Type), to = Number(wanted);
         return from != null && to != null && from != to ? $"(conv {from} {to} {text})" : text;
-    }
-
-    // Whether a number matches a pattern of `switch`: a constant, a comparison, anything.
-    string? Pattern(IPatternOperation pattern, string value, ITypeSymbol of)
-    {
-        string? type = Number(of);
-        // `var k`: anything, named.
-        if (pattern is IDeclarationPatternOperation { MatchesNull: true, DeclaredSymbol: ILocalSymbol any } && Value(of) is string kind)
-            return $"(seq bool ((let {line} {any.Name} {kind} {value})) (bool 1))";
-        // An object against a class or an interface, null, or anything.
-        if (Classy(of) && pattern is not (IDiscardPatternOperation or INegatedPatternOperation or IBinaryPatternOperation))
-        {
-            if (pattern is IConstantPatternOperation { Value: var none } && Absent(none)) return $"(isnull {value})";
-            if (Typed(of, pattern, value, new List<string>()) is string typed) return typed;
-            Refuse(pattern, "this pattern");
-            return null;
-        }
-        // A string against a constant: what it says, or whether it is none.
-        if (IsText(of) && pattern is IConstantPatternOperation { Value: var text })
-            return Absent(text) ? $"(isnull {value})" : $"(call frost.text.same {value} {Expression(text)})";
-        switch (pattern)
-        {
-            case IDiscardPatternOperation:
-                return "(bool 1)";
-            case IConstantPatternOperation constant when type != null && constant.Value.ConstantValue is { HasValue: true, Value: object }:
-                return Same(type, value, constant.Value, of);
-            case IRelationalPatternOperation compared when type != null && type != "bool":
-                string? how = compared.OperatorKind switch
-                {
-                    BinaryOperatorKind.LessThan => "lt",
-                    BinaryOperatorKind.LessThanOrEqual => "le",
-                    BinaryOperatorKind.GreaterThan => "gt",
-                    BinaryOperatorKind.GreaterThanOrEqual => "ge",
-                    _ => null,
-                };
-                return how == null ? null : $"(bin {how} {type} {value} {Converted(compared.Value, of)})";
-            case INegatedPatternOperation not when Pattern(not.Pattern, value, of) is string inner:
-                return $"(not bool {inner})";
-            case IBinaryPatternOperation both when Pattern(both.LeftPattern, value, of) is string left && Pattern(both.RightPattern, value, of) is string right:
-                return both.OperatorKind == BinaryOperatorKind.And ? $"(andalso {left} {right})" : $"(orelse {left} {right})";
-            default:
-                Refuse(pattern, "this pattern");
-                return null;
-        }
-    }
-
-    // `x is { } y`, `x is not { } y`, `x is null` of a nullable; a number against a pattern.
-    string Matches(IOperation op, IOperation value, IPatternOperation pattern)
-    {
-        if (pattern is INegatedPatternOperation not) return $"(not bool {Matches(op, value, not.Pattern)})";
-        if (Named(value, pattern) is string more) return more;
-        // Against a class or an interface: its number tested (`Fusion.Virtual.cs`).
-        if (Classy(value.Type) && pattern is IDeclarationPatternOperation or ITypePatternOperation or IRecursivePatternOperation { PropertySubpatterns: { Length: 0 }, DeconstructionSubpatterns: { Length: 0 } }
-            && !(pattern is IRecursivePatternOperation { MatchedType: var same } && SymbolEqualityComparer.Default.Equals(same, value.Type)) && Typed(value, pattern) is string typed)
-            return typed;
-        if (InArena(value.Type) && Arena(value.Type) is string made)
-        {
-            if (pattern is IConstantPatternOperation { Value: { ConstantValue: { HasValue: true, Value: null } } }) return $"(isnull {Expression(value)})";
-            if (pattern is IRecursivePatternOperation { PropertySubpatterns: { Length: 0 }, DeconstructionSubpatterns: { Length: 0 } } any)
-            {
-                if (any.DeclaredSymbol is not ILocalSymbol named) return $"(not bool (isnull {Expression(value)}))";
-                return $"(seq bool ((let {line} {named.Name} {made} {Expression(value)})) (not bool (isnull (local {named.Name}))))";
-            }
-            return Refuse(op, "this pattern");
-        }
-        if (Nullable(value.Type) && Value(value.Type) is string held)
-        {
-            // `x is T` and `x is T name` of a `T?`: whether it has a value, and the value.
-            ITypeSymbol under = ((INamedTypeSymbol)Bind(value.Type)!).TypeArguments[0];
-            if (pattern is ITypePatternOperation { MatchedType: var wanted } && SymbolEqualityComparer.Default.Equals(Bind(wanted), Bind(under))) return $"(field {Expression(value)} Has)";
-            if (pattern is IDeclarationPatternOperation { MatchesNull: false, MatchedType: var declared, DeclaredSymbol: var bound } && SymbolEqualityComparer.Default.Equals(Bind(declared), Bind(under)))
-            {
-                if (bound is not ILocalSymbol its) return $"(field {Expression(value)} Has)";
-                string some = Temp("maybe");
-                return $"(seq bool ((let {line} {some} {held} {Expression(value)}) (let {line} {its.Name} {Value(its.Type)} (field (local {some}) Value))) (field (local {some}) Has))";
-            }
-            if (pattern is IConstantPatternOperation { Value: { ConstantValue: { HasValue: true, Value: null } } }) return $"(not bool (field {Expression(value)} Has))";
-            if (pattern is IRecursivePatternOperation { PropertySubpatterns: { Length: 0 }, DeconstructionSubpatterns: { Length: 0 } } any)
-            {
-                if (any.DeclaredSymbol is not ILocalSymbol named) return $"(field {Expression(value)} Has)";
-                // The name is the value when there is one, and never read when there is none.
-                string aside = Temp("maybe");
-                return $"(seq bool ((let {line} {aside} {held} {Expression(value)}) (let {line} {named.Name} {Value(named.Type)} (field (local {aside}) Value))) (field (local {aside}) Has))";
-            }
-            return Refuse(op, "this pattern");
-        }
-        if (Number(value.Type) != null && value is ILocalReferenceOperation or IParameterReferenceOperation && Pattern(pattern, Expression(value), value.Type!) is string test) return test;
-        return Refuse(op, "this pattern");
     }
 }

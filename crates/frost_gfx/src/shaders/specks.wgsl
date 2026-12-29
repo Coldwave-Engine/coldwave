@@ -50,9 +50,9 @@ fn speck_fragment(corner: Corner) -> @location(0) vec4<f32> {
         let inside = all(own_uv >= vec2<f32>(0.0)) && all(own_uv <= vec2<f32>(1.0));
         let kept = select(0.0, ground.z, inside) * edge;
         let sheet = select(sampled, made(own_uv), plain);
-        // Hazed as far off as where it lies, not where its square is drawn (`NEARER`).
+        // Hazed as far off as where it lies, not where its square is drawn.
         var lain = corner;
-        lain.world = view.eye.xyz + (corner.world - view.eye.xyz) / NEARER;
+        lain.world = view.eye.xyz + (corner.world - view.eye.xyz) / corner.look.z;
         if corner.look.x >= 0.0 {
             return effect(lain, sheet, kept);
         }
@@ -67,7 +67,7 @@ fn speck_fragment(corner: Corner) -> @location(0) vec4<f32> {
     if corner.look.x >= 0.0 {
         return effect(corner, select(sampled, made(own_uv), plain), edge * met(corner));
     }
-    let here = select(1.0, corner.uv2.x, corner.emission.w > 0.5);
+    let here = select(1.0, saturate(corner.uv2.x), corner.emission.w > 0.5);
     let left = corner.look.w * picture.a * edge * met(corner) * here;
     let cover = corner.color.a;
     let light = linear(corner.color.rgb) * linear(picture.rgb) * shining(corner);
@@ -93,7 +93,7 @@ fn shining(corner: Corner) -> vec3<f32> {
     // Asked of the view: no speck's pipeline has a physical sky's twin.
     if view.atmosphere.x > 0.5 {
         reached += max(view.sh[0].rgb * 0.282095, vec3<f32>(0.0)) + view.moon_color.rgb;
-        day *= cloud_shadow(corner.world);
+        day *= sky_sunlit(corner.world);
     }
     reached += day;
     for (var i = 0u; i < u32(view.ambient.w); i++) {
@@ -156,13 +156,10 @@ fn made(uv: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(shape, hot * hot, middle, clamp(1.6 * middle, 0.0, 1.0));
 }
 
-// How near the eye a lying square is drawn, as a share of the way (`facing.rs`'s
-// `NEARER`): the same pixels as where it lies, before every surface it may lie on.
-const NEARER: f32 = 0.25;
-
 // Where on a square lying on the ground (`Emitter.face = "ground"`) the surface behind this
-// pixel is, as a move of its uv, and how much of it is kept there. The square is drawn
-// `NEARER` of the way from the eye, over the pixels of where it lies, so its uv here is
+// pixel is, as a move of its uv, and how much of it is kept there. The square is drawn a
+// share of the way from the eye (`look.z`, its own: `facing.rs`), over the pixels of where it
+// lies and before every surface it may lie on, so its uv here is
 // where this pixel's ray meets its own flat plane; the surface the ray meets (from the
 // `distance` pass, how far ahead it is) may be above or below that plane, and its uv is
 // moved by the difference across the ground, turned and scaled as the square is
@@ -172,7 +169,7 @@ const NEARER: f32 = 0.25;
 fn lying(corner: Corner) -> vec3<f32> {
     let eye = view.eye.xyz;
     let ray = corner.world - eye;
-    let plane = eye + ray / NEARER;
+    let plane = eye + ray / corner.look.z;
     var surface = plane;
     let bits = ahead_bits(vec2<i32>(corner.position.xy));
     if bits != 0xffffffffu {

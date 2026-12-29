@@ -623,7 +623,7 @@ pub fn listed(folder: &Path) -> Vec<String> {
     names
 }
 
-#[cfg(feature = "protocol")]
+#[cfg(all(feature = "protocol", feature = "tsx"))]
 impl Source {
     /// A text file the game names, as [`Source::read`] reads it, kept with its size and
     /// time in the tools: while those are the same it is that text again, at the cost of
@@ -672,7 +672,7 @@ fn same_path(a: &Path, b: &Path) -> bool {
 /// The texts the tools read from disk, each with the size and time it had: a text read
 /// again while those are the same is this one, with no file opened. Per thread, as a
 /// session is; a text over `MOST` bytes is not kept, nor more than `MANY` texts.
-#[cfg(feature = "protocol")]
+#[cfg(all(feature = "protocol", feature = "tsx"))]
 mod texts {
     use super::Meta;
     use std::collections::HashMap;
@@ -744,6 +744,7 @@ mod tests {
 
     /// A text read again while its size and time are as they were is the text kept from
     /// the read before, with no file opened; one whose size or time moved is read anew.
+    #[cfg(feature = "tsx")]
     #[test]
     fn a_text_unchanged_by_its_size_and_time_is_not_read_again() {
         let root = frost_platform::test_folder().join(format!("frost_remote_kept_{}", std::process::id()));

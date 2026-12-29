@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{server, slashed};
 use crate::dotnet::Runtime;
@@ -17,7 +17,7 @@ const HOST: &str = include_str!("../../dotnet/Host.cs");
 const GENERATOR: &str = include_str!("../../dotnet/Generator.cs");
 /// What is compiled into one library with the generator: what every script is refused, and
 /// Fusion, a file for each job: the walk, what is in it, what is said of what is not, the trees.
-const BESIDE: [(&str, &str); 37] = [
+const BESIDE: [(&str, &str); 39] = [
     ("Owned.cs", include_str!("../../dotnet/Owned.cs")),
     ("Handles.cs", include_str!("../../dotnet/Handles.cs")),
     ("Written.cs", include_str!("../../dotnet/Written.cs")),
@@ -29,6 +29,7 @@ const BESIDE: [(&str, &str); 37] = [
     ("Fusion.Refusals.cs", include_str!("../../dotnet/Fusion.Refusals.cs")),
     ("Fusion.Trees.cs", include_str!("../../dotnet/Fusion.Trees.cs")),
     ("Fusion.More.cs", include_str!("../../dotnet/Fusion.More.cs")),
+    ("Fusion.Patterns.cs", include_str!("../../dotnet/Fusion.Patterns.cs")),
     ("Fusion.Reach.cs", include_str!("../../dotnet/Fusion.Reach.cs")),
     ("Fusion.Heap.cs", include_str!("../../dotnet/Fusion.Heap.cs")),
     ("Fusion.Stack.cs", include_str!("../../dotnet/Fusion.Stack.cs")),
@@ -51,6 +52,7 @@ const BESIDE: [(&str, &str); 37] = [
     ("Fusion.Flow.cs", include_str!("../../dotnet/Fusion.Flow.cs")),
     ("Fusion.Delegate.cs", include_str!("../../dotnet/Fusion.Delegate.cs")),
     ("Fusion.Parallel.cs", include_str!("../../dotnet/Fusion.Parallel.cs")),
+    ("Fusion.Linq.cs", include_str!("../../dotnet/Fusion.Linq.cs")),
     ("Fusion.Data.cs", include_str!("../../dotnet/Fusion.Data.cs")),
     ("Fusion.Chosen.cs", include_str!("../../dotnet/Fusion.Chosen.cs")),
     ("Fusion.Lanes.cs", include_str!("../../dotnet/Fusion.Lanes.cs")),
@@ -58,7 +60,7 @@ const BESIDE: [(&str, &str); 37] = [
 ];
 /// The engine's library for C#, which the generator carries as text and adds to every script:
 /// the maths, and the script API (`Calls` and the classes that ask through it).
-const LIBRARY: [(&str, &str); 38] = [
+const LIBRARY: [(&str, &str); 39] = [
     ("Writes.cs", include_str!("../../dotnet/lib/Writes.cs")),
     ("FieldSite.cs", include_str!("../../dotnet/lib/FieldSite.cs")),
     ("Maths.cs", include_str!("../../dotnet/lib/Maths.cs")),
@@ -68,6 +70,7 @@ const LIBRARY: [(&str, &str); 38] = [
     ("Job.cs", include_str!("../../dotnet/lib/Job.cs")),
     ("Hash.cs", include_str!("../../dotnet/lib/Hash.cs")),
     ("NumberBits.cs", include_str!("../../dotnet/lib/NumberBits.cs")),
+    ("Exact.cs", include_str!("../../dotnet/lib/Exact.cs")),
     ("NumberBytes.cs", include_str!("../../dotnet/lib/NumberBytes.cs")),
     ("Calls.cs", include_str!("../../dotnet/lib/Calls.cs")),
     ("World.cs", include_str!("../../dotnet/lib/World.cs")),
@@ -275,12 +278,36 @@ fn newest(parent: &Path, holds: impl Fn(&Path) -> bool) -> Option<PathBuf> {
         .max_by(|a, b| version(&named(a)).cmp(&version(&named(b))).then_with(|| named(a).cmp(&named(b))))
 }
 
-/// How long a wait for another's compile is said nothing of.
+/// How long a wait for a compile is said nothing of.
 const QUIET: Duration = Duration::from_secs(2);
 
+/// Whether this process has said that it waits for its C# ([`telling`]).
+pub(super) static COMPILING: AtomicBool = AtomicBool::new(false);
+
+/// What `work` gives. When that takes longer than [`QUIET`], what this process is `doing` is
+/// said on standard error, once for each `said`: somebody waits, and is told for what.
+pub(super) fn telling<T>(
+    said: &'static AtomicBool,
+    doing: impl Fn() -> String + Send,
+    work: impl FnOnce() -> T,
+) -> T {
+    let (done, waited) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let long = waited.recv_timeout(QUIET) == Err(RecvTimeoutError::Timeout);
+            if long && !said.swap(true, Ordering::Relaxed) {
+                eprintln!("frost: {}", doing());
+            }
+        });
+        let given = work();
+        drop(done);
+        given
+    })
+}
+
 /// The only one writing in a folder of the cache, until what it returns is dropped: who
-/// else asks waits, in this process or another. A wait of more than [`QUIET`] is said on
-/// standard error, once a process, with `what` it is that another compiles.
+/// else asks waits, in this process or another. A wait is said ([`telling`]), with `what` it
+/// is that another compiles.
 pub(super) fn alone(folder: &Path, what: &str) -> Result<fs::File, String> {
     static SAID: AtomicBool = AtomicBool::new(false);
     let file = folder.join("lock");
@@ -288,24 +315,9 @@ pub(super) fn alone(folder: &Path, what: &str) -> Result<fs::File, String> {
         if lock.try_lock().is_ok() {
             return Ok(lock);
         }
-        let (held, waited) = std::sync::mpsc::channel::<()>();
-        let said = || {
-            eprintln!(
-                "frost: waiting for another `frost` that compiles {what} in the same cache (`{}`)",
-                slashed(&file)
-            );
-        };
-        std::thread::scope(|scope| {
-            scope.spawn(move || {
-                let long = waited.recv_timeout(QUIET) == Err(RecvTimeoutError::Timeout);
-                if long && !SAID.swap(true, Ordering::Relaxed) {
-                    said();
-                }
-            });
-            let locked = lock.lock();
-            drop(held);
-            locked
-        })?;
+        let at = slashed(&file);
+        let doing = || format!("waiting for another `frost` that compiles {what} in the same cache (`{at}`)");
+        telling(&SAID, doing, || lock.lock())?;
         Ok(lock)
     });
     locked.map_err(|error| format!("`{}` could not be locked: {error}", slashed(&file)))
@@ -368,7 +380,6 @@ pub(super) fn start() -> Result<Started, String> {
     }
     let folder = work().join(format!("host-{key:016x}"));
     let wrote = |error: std::io::Error| format!("`{}` could not be written: {error}", slashed(&folder));
-    fs::create_dir_all(&folder).map_err(wrote)?;
     let references = folder.join("references.rsp");
     let (host, generator, config) = (
         folder.join("Coldwave.Host.dll"),
@@ -376,9 +387,18 @@ pub(super) fn start() -> Result<Started, String> {
         folder.join("Coldwave.Host.runtimeconfig.json"),
     );
     let rules = folder.join("Coldwave.Rules.dll");
+    // What the compiler says its version is, asked once for this SDK and kept beside what
+    // it compiled: an editor's own compiler must be no older (`editor.rs`).
+    let told = folder.join("compiler.txt");
     // Two `frost`s that start together find the folder empty together: the second waits
-    // here, and then finds it whole.
-    let alone = alone(&folder, "the engine's own C#")?;
+    // here, and then finds it whole. One already whole is never written again.
+    let whole = config.is_file() && told.is_file();
+    let alone = if whole {
+        None
+    } else {
+        fs::create_dir_all(&folder).map_err(wrote)?;
+        Some(alone(&folder, "the engine's own C#")?)
+    };
     if !config.is_file() {
         let mut list = String::new();
         for file in fs::read_dir(&framework).map_err(wrote)?.filter_map(|entry| Some(entry.ok()?.path())) {
@@ -395,16 +415,12 @@ pub(super) fn start() -> Result<Started, String> {
             fs::write(folder.join(name), text).map_err(wrote)?;
         }
         let roslyn = |name: &str| format!("-r:{}", slashed(&sdk.join("Roslyn/bincore").join(name)));
-        let own = |output: String| format!("the engine's own C# did not compile with this SDK:\n{output}");
-        compile(
-            &dotnet,
-            &compiler,
-            &references,
-            &host,
-            &host_source,
-            &["-unsafe+".to_owned(), "-nullable+".to_owned()],
-        )
-        .map_err(own)?;
+        let own = |out: &Path, source: &Path, extra: &[String]| {
+            let doing = || "compiling the engine's own C#, once on this machine for its .NET SDK".to_owned();
+            telling(&COMPILING, doing, || compile(&dotnet, &compiler, &references, out, source, extra))
+                .map_err(|output| format!("the engine's own C# did not compile with this SDK:\n{output}"))
+        };
+        own(&host, &host_source, &["-unsafe+".to_owned(), "-nullable+".to_owned()])?;
         let mut extra = vec![
             roslyn("Microsoft.CodeAnalysis.dll"),
             roslyn("Microsoft.CodeAnalysis.CSharp.dll"),
@@ -416,20 +432,18 @@ pub(super) fn start() -> Result<Started, String> {
             fs::write(&file, text).map_err(wrote)?;
             extra.push(format!("-resource:{},Coldwave.Lib.{name}", slashed(&file)));
         }
-        compile(&dotnet, &compiler, &references, &generator, &generator_source, &extra).map_err(own)?;
+        own(&generator, &generator_source, &extra)?;
         let rule = [roslyn("Microsoft.CodeAnalysis.dll"), roslyn("Microsoft.CodeAnalysis.CSharp.dll")];
-        compile(&dotnet, &compiler, &references, &rules, &folder.join("Rules.Unreplayable.cs"), &rule)
-            .map_err(own)?;
+        own(&rules, &folder.join("Rules.Unreplayable.cs"), &rule)?;
         // Written last: its presence says the folder is whole.
         fs::write(&config, settings(major, "")).map_err(wrote)?;
     }
-    // What the compiler says its version is, asked once for this SDK and kept beside what
-    // it compiled: an editor's own compiler must be no older (`editor.rs`).
-    let told = folder.join("compiler.txt");
     if !told.is_file() {
         let asked = Command::new(&dotnet).arg(&compiler).arg("-version").env("DOTNET_ROOT", &root).output();
         let said = asked.map_err(|error| format!("`{}` did not run: {error}", slashed(&compiler)))?;
-        fs::write(&told, said.stdout).map_err(wrote)?;
+        // Whole at once: it is read with no lock.
+        let making = frost_platform::beside(&told);
+        fs::write(&making, said.stdout).and_then(|()| fs::rename(&making, &told)).map_err(wrote)?;
     }
     // `5.12.0-1.26529.118 (b6ff9ff4)` is `5.12.0`.
     let said = fs::read_to_string(&told).map_err(wrote)?;
@@ -456,7 +470,8 @@ pub(super) fn start() -> Result<Started, String> {
 /// Compiles one C# file to a library, through the compiler's server where there may be one
 /// (`server.rs`), so that the next compile does not start the compiler again. An error is
 /// what the compiler printed; so is what comes back from one that compiled: nothing, or the
-/// one warning it is let say ([`left_behind`]).
+/// one warning it is let say ([`left_behind`]). One the server keeps waiting for longer than
+/// [`server::MOST`] is ended and made alone.
 pub(super) fn compile(
     dotnet: &Path,
     compiler: &Path,
@@ -465,8 +480,21 @@ pub(super) fn compile(
     source: &Path,
     extra: &[String],
 ) -> Result<String, String> {
-    let mut command = compiling(dotnet, compiler, references, out, source, extra)?;
-    let status = command.status().map_err(|error| format!("`{}`: {error}", slashed(dotnet)))?;
+    let shared = server::shared().is_some();
+    let ran = |error: std::io::Error| format!("`{}`: {error}", slashed(dotnet));
+    let mut client = compiling(dotnet, compiler, references, out, source, extra)?.spawn().map_err(ran)?;
+    let since = Instant::now();
+    let status = loop {
+        match client.try_wait().map_err(ran)? {
+            Some(status) => break status,
+            None if shared && since.elapsed() > server::MOST => {
+                let _ = client.kill().and_then(|()| client.wait());
+                server::gave_up("the C# compiler's server has not answered its client for 180 seconds");
+                return compile(dotnet, compiler, references, out, source, extra);
+            }
+            None => std::thread::sleep(Duration::from_millis(2)),
+        }
+    };
     let printed = fs::read_to_string(out.with_extension("txt")).unwrap_or_default();
     if status.success() {
         return Ok(printed);
@@ -474,8 +502,10 @@ pub(super) fn compile(
     Err(printed)
 }
 
-/// The command [`compile`] runs, what it prints going to `out` with the extension `txt`.
-pub(super) fn compiling(
+/// The command [`compile`] runs, what it prints going to `out` with the extension `txt`. In a
+/// group of its own, so that ending `frost` at a terminal does not end a client in the middle
+/// of a compile, and its server with it (`server.rs`).
+fn compiling(
     dotnet: &Path,
     compiler: &Path,
     references: &Path,
@@ -493,6 +523,8 @@ pub(super) fn compiling(
     let said = out.with_extension("txt");
     let file = || fs::File::create(&said).map_err(|error| format!("`{}`: {error}", slashed(&said)));
     command.stdin(Stdio::null()).stdout(file()?).stderr(file()?);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
     Ok(command)
 }
 

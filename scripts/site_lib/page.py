@@ -53,12 +53,13 @@ def doors(root, clean=False):
 
 
 def wordmark(site):
-    """The product's name in the header: the drawn mark and wordmark when they spell this
-    build's name, else type, split into a plain part and an accent part when asked."""
+    """The product's name in the header: the drawn mark beside the name in type when the
+    drawings are this build's, else type alone, split into a plain part and an accent part
+    when asked."""
     name = site.config["title"]
-    lockup = logo(site, "header")
-    if lockup:
-        return f'<span class="wordmark drawn">{lockup}<span class="vh">{esc(name)}</span></span>'
+    mark = logo(site, "mark")
+    if mark:
+        return f'<span class="wordmark drawn">{mark}<span>{esc(name)}</span></span>'
     split, case = getattr(site, "wordmark", (0, ""))
     kind = f"wordmark {case}".strip()
     if 0 < split < len(name):
@@ -70,11 +71,19 @@ LANG_SWITCH = ('<div class="lang-switch{extra}" role="group" aria-label="Languag
                '<button type="button" data-set-lang="luau">Luau</button><button type="button" data-set-lang="cs">C#</button></div>')
 
 
+def front(site, root, clean=False):
+    """The way to the front page. In a published build it is the site's own address: the same
+    pages are served at the docs' address too, whose root is the docs' home."""
+    if site.base and site.config.get("docs_url"):
+        return site.config["site_url"].rstrip("/") + "/"
+    return root if clean else f"{root}index.html"
+
+
 def top(site, root, clean=False, lang=True):
     """The header every page has, the front page's too (`{{header}}` in its source): the
     name, the doors, Luau or C# where there is code, search, light or dark: Luau or C# before
     search, so search and what follows it stand at the same pixels on every page."""
-    home = root if clean else f"{root}index.html"
+    home = front(site, root, clean)
     return f"""<header class="top"><div class="top-in">
   <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="pages">&#9776;</button>
   <a class="brand" href="{home}" aria-label="{esc(site.config['title'])}, home">{wordmark(site)}</a>
@@ -178,7 +187,7 @@ def footer(site, root, clean=False):
                + f'<a href="{to("license")}">the Coldwave License</a>: free for any game, commercial included.')
     cols = "".join(f'<div><h2>{t}</h2><ul>{"".join(f"<li>{a}</li>" for a in items)}</ul></div>' for t, items in columns if items)
     return f"""<footer class="site-foot">
-  <div class="foot-about"><span class="foot-mark">{wordmark(site)}</span><p data-src="README.md#licence">{licence}</p><p class="fine" data-src="docs/guide/credits.md#sil-open-font-license-11">This site sets no cookies and runs no analytics. The typeface is Instrument Sans, under the SIL Open Font License.</p></div>
+  <div class="foot-about"><span class="foot-mark">{wordmark(site)}</span><p data-src="README.md#licence">{licence}</p><p class="fine" data-src="docs/guide/credits.md#sil-open-font-license-11">This site sets no cookies and runs no analytics. The typefaces are Mona Sans and IBM Plex Mono, under the SIL Open Font License.</p></div>
   <nav class="foot-cols" aria-label="More" data-claim="none">{cols}</nav>
 </footer>
 """
@@ -226,7 +235,8 @@ def page(site, p, nav, prev, nxt):
         prev = nxt = None
         toc_html = toc_fold = ""
     if prev:
-        pager.append(f'<a class="prev" href="{esc(to(prev.url))}"><span>Previous</span>{esc(prev.nav or prev.title)}</a>')
+        before = front(site, root) if prev.url == "index" else to(prev.url)
+        pager.append(f'<a class="prev" href="{esc(before)}"><span>Previous</span>{esc(prev.nav or prev.title)}</a>')
     if nxt:
         pager.append(f'<a class="next" href="{esc(to(nxt.url))}"><span>Next</span>{esc(nxt.nav or nxt.title)}</a>')
     # The page's title stands on the horizon in a band of Frozen Horizon, above the columns, with
@@ -238,21 +248,29 @@ def page(site, p, nav, prev, nxt):
         band = ('<header class="page-band"><div class="band-pic" aria-hidden="true"></div><div class="band-hz" aria-hidden="true"></div>'
                 f'<div class="band-in">{crumbs}{heading.group(1)}</div></header>\n')
         crumbs = ""
-    base = site.config.get("site_url", "").rstrip("/")
-    clean = "" if p.url == "index" else (p.url[:-len("index")] if p.url.endswith("/index") else p.url)
+    # a page lives at the docs' own address when the site has one (docs/site.toml `docs_url`)
+    base = (site.config.get("docs_url") or site.config.get("site_url", "")).rstrip("/")
+    # the docs' home is the root of that address (docs/site/deploy/worker.js)
+    at_root = p.url == "index" or (p.url == "docs/index" and bool(site.config.get("docs_url")))
+    clean = "" if at_root else (p.url[:-len("index")] if p.url.endswith("/index") else p.url)
     image = base + "/" + site.config.get("social_image", "") if base and site.config.get("social_image") else ""
+    alt = site.config.get("social_image_alt", "")
     name = site.config["title"]
     title = f"{name}: {site.config['tagline'].rstrip('.')}" if home else f"{p.title} · {name}"
     kind = " home" if home else ""
     social = "\n".join(x for x in (
         f'<link rel="canonical" href="{esc(base)}/{esc(clean)}">' if base else "",
-        f'<meta property="og:type" content="website">',
+        f'<meta property="og:type" content="{"article" if getattr(p, "date", "") else "website"}">',
+        f'<meta property="article:published_time" content="{esc(p.date)}">' if getattr(p, "date", "") else "",
         f'<meta property="og:site_name" content="{esc(name)}">',
         f'<meta property="og:title" content="{esc(title)}">',
         f'<meta property="og:description" content="{esc(p.description)}">',
         f'<meta property="og:url" content="{esc(base)}/{esc(clean)}">' if base else "",
         f'<meta property="og:image" content="{esc(image)}">' if image else "",
+        '<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">' if image else "",
+        f'<meta property="og:image:alt" content="{esc(alt)}">' if image and alt else "",
         f'<meta name="twitter:image" content="{esc(image)}">' if image else "",
+        f'<meta name="twitter:image:alt" content="{esc(alt)}">' if image and alt else "",
         f'<meta name="twitter:card" content="summary_large_image">',
     ) if x)
     return f"""<!doctype html>
@@ -261,6 +279,8 @@ def page(site, p, nav, prev, nxt):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#08090b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfbfa" media="(prefers-color-scheme: light)">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(p.description)}">
 {social}
@@ -270,16 +290,16 @@ def page(site, p, nav, prev, nxt):
 <link rel="icon" href="{root}brand/icon-16.png" type="image/png" sizes="16x16">
 <link rel="apple-touch-icon" href="{root}brand/apple-touch-icon.png">
 
-<link rel="preload" href="{root}fonts/instrument-sans.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="{root}fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{root}tokens.css">
 <link rel="stylesheet" href="{root}style.css">
 {THEME.format(root=root)}
 </head>
 <body data-root="{root}"{' class="landing"' if home else (' class="wide"' if getattr(p, "layout", "") == "wide" else "")}>
 <a class="skip" href="#content">Skip to the content</a>
-{top(site, root, lang=not (home or getattr(p, "layout", "") == "wide"))}{band}<div class="frame">
+{top(site, root, lang=not (home or getattr(p, "layout", "") == "wide"))}{band if wide else ""}<div class="frame">
 <aside class="nav" id="pages" aria-label="All pages"><nav class="doors-list" aria-label="Sections">{doors(root)}</nav>{"" if home or getattr(p, "layout", "") == "wide" else LANG_SWITCH.format(extra=" nav-lang")}{outside_list(site)}<button class="theme nav-theme" type="button">Light or dark</button><input class="filter" type="search" placeholder="Filter pages" aria-label="Filter pages" autocomplete="off">{"".join(groups)}</aside>
-<main id="content" class="{p.audience}{kind}">
+{"" if wide else band}<main id="content" class="{p.audience}{kind}">
 {'' if home else crumbs}
 {toc_fold}<article>
 {body}{help_list(site) if p.url == "docs/index" else ""}

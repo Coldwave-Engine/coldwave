@@ -154,8 +154,9 @@ globalization:
   C# uses `World.Set(arm, "Pose", "clip", "lift")`/`World.GetString(arm, "Pose", "clip")`,
   or `Pose` spans.
 - C# `Maths` matches Luau `math` bitwise; `Math`/`MathF` `Sin`, `Cos`, `Tan`, `Atan(2)`,
-  `Exp`, `Log`, `Pow` are `Maths` (as delegates `CW110`). Other system maths: `CW104`;
-  `[ThreadStatic]`: `CW106`.
+  `Exp`, `Log`, `Pow` are `Maths` (as delegates `CW110`). Under .NET a call given a column
+  directly (`MathF.Cos(place.X[row])`) is still .NET's own: put the value in a local first.
+  Other system maths: `CW104`; `[ThreadStatic]`: `CW106`.
 
 A `float`/`double` cast straight to `byte`, `sbyte`, `short`, `ushort`, `char`, `nint` or
 `nuint` is refused (`CW101`). Out of range C# leaves the result unspecified, and three
@@ -171,7 +172,8 @@ interpreted and 70000 compiled ahead of time.
 
 A number's bits (`BitConverter`) are one pattern for any not-a-number (`0x7FF8000000000000`,
 `0x7FC00000`, `0x7E00`) and exact otherwise, on every route: the engine points these calls
-at `lib/NumberBits.cs` (CW110 refuses one taken as a delegate).
+at `lib/NumberBits.cs` (CW110 refuses one taken as a delegate). `Math.CopySign` and
+`MathF.CopySign` follow it: a not-a-number has no sign to copy, on every machine.
 
 ## What a call costs
 

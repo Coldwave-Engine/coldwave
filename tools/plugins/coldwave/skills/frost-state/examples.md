@@ -20,6 +20,7 @@ shots = [{ name = "title", step = 60 }, { name = "mid-level", step = 1960 }]
 # between which two the game first went another way. Write
 # neither by hand. With no `checkpoints`, `checksum` is the world's own after the last
 # step, as `frost run` prints it: all an older project says, and all it is held to.
+# `engine`, which it writes too, is the engine that played it.
 # Left out: the game has no recorded run, and `frost test` says so (`no recorded run`,
 # `state: "no_replay"` with `--json`): it has not passed, and nothing failed.
 replay = { steps = 3509, checksum = "89573f90dd5c32f7" }

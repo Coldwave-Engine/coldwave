@@ -174,13 +174,21 @@ Every frame then shows the game time that passed since the frame before, at 60, 
 
 What is drawn between: where a thing is, how it is turned (the short way) and scaled
 (`Transform`; in 2D `Rotation` and `Scale`), the camera's `zoom` and `fov`, a 2D
-`Shake`'s offset, a `Pose`'s times and its fade, a burst of specks' age, and a
-material's `clock()`. Each is written for the drawing alone and put back, to the bit,
-before anything else runs: no step, checksum, recording, script or physics ever reads
-one. Not drawn between, but as it is: a thing that was not there the step before, a
-clock that went back (a clip started again), and a thing that jumped (more than 8
-metres in a step in 3D, 128 units in 2D, or a quarter turn), so a camera cut or a thing
-put somewhere else is not swept across the screen.
+`Shake`'s offset, a `Pose`'s times and its fade, all that bends a body after its clips
+(a `Bone`'s turn and place, a `Hand`, a `Foot`, a `Layer`'s weight, a `Gaze`'s eyes and lids), what a `Swing`
+swings, a `Light`'s energy, range, cone and fog, a burst of specks' age, and a
+material's `clock()`. Between two steps a clip is read at a sixteenth of a step, and
+at a step as it always was; things on one clip at one moment share its pose either
+way. Each is written for the drawing alone and put back, to the bit, before anything
+else runs: no step, checksum, recording, script or physics ever reads one. Not drawn
+between, but as it is: a thing that was not there the step before, a clock that went
+back or was set ahead (a clip started again), a thing that jumped (more than 8 metres
+in a step in 3D, 128 units in 2D, or a quarter turn), and numbers that are about
+something else than the step before (another clip, another joint, another thing it is
+under or holds, a lamp put out or lit), so a camera cut or a thing put somewhere else
+is not swept across the screen. Nor is what no rule tells from a choice: a material's
+`p0` to `p15` and a colour are as the last step has them, so a shader that is told
+where a joint is reads it up to a step ahead of the joint.
 
 A look is not drawn between either. While the game holds a pointer (`input.capture`),
 each thing with a `Camera`, and each thing it is under, is drawn turned as its newest
@@ -476,7 +484,5 @@ page), are not read yet: they would let a step up be judged before it is tried.
 
 - Adapting by the card's own timestamps ([above](#adapting-to-the-card)).
 
-- A `[FusionCompile]` C# class cannot call `Frame.Fps`, `Frame.Scale` or `Frame.Tier` yet: Fusion
-  refuses them by name, and the class runs on .NET or loses the mark.
 - A frame rate told to an iPhone when a script asks another (above; Android is told).
 - A picture taken at another scale than the one in force.

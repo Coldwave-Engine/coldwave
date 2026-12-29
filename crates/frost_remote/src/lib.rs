@@ -727,7 +727,7 @@ mod next;
 mod nil;
 #[cfg(all(feature = "protocol", feature = "dotnet"))]
 pub use inspect::Inspected as FusionInspected;
-#[cfg(feature = "protocol")]
+#[cfg(all(feature = "protocol", feature = "script"))]
 pub use inspect::{next as fusion_next, said as fusion_said};
 #[cfg(feature = "protocol")]
 mod optimize;
@@ -781,11 +781,11 @@ mod query;
 mod record;
 #[cfg(feature = "protocol")]
 pub mod reference;
-#[cfg(all(feature = "protocol", feature = "script"))]
+#[cfg(feature = "protocol")]
 mod refs;
 mod reloaded;
 mod reloads;
-#[cfg(all(feature = "protocol", feature = "script"))]
+#[cfg(feature = "protocol")]
 mod rename;
 #[cfg(feature = "render")]
 mod ring;

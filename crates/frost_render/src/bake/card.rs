@@ -17,7 +17,9 @@ use frost_gfx::Baked;
 use super::bvh::Bvh;
 use super::glow::sequence;
 use super::live::Lighting;
-use super::trace::{facing, probe_shift, Built, Tracer};
+use super::round::{Mode, Step};
+use super::stands::Outdoors;
+use super::trace::{facing, probe_shift, stop, Built, Tracer};
 use super::{short_of, Scene, Surface};
 
 /// A moving thing as the card traces it: its shape (the mesh it is drawn with, whose
@@ -67,7 +69,8 @@ impl Card {
             out.extend(bits(&surface.glow));
             out.push(u32::from(surface.double_sided));
         }
-        let levels = levels(baked);
+        // Grids round the eye find which of their probes are inside a wall as they go.
+        let levels = if baked.eye.is_some() { Vec::new() } else { levels(baked) };
         out[scene::LEVELS] = out.len() as u32;
         out.extend(&levels);
         out[scene::CLOSED] = out.len() as u32;
@@ -85,9 +88,14 @@ impl Card {
             let faces = baked.grids.iter().flat_map(|grid| grid.faces.iter()).flatten().flatten();
             out.extend(faces.map(|v| v.to_bits()));
         }
-        let (nodes, tris) = built.tree.put(&mut out);
+        let (nodes, tris) = built.tree.put(&mut out, &|t| t);
         out[scene::NODES] = nodes;
         out[scene::TRIS] = tris;
+        if let Some(outdoors) = &scene.outdoors {
+            let at = outdoors.put(&mut out);
+            out[scene::OUTDOORS] = out.len() as u32;
+            out.extend(at);
+        }
         Self { scene: Arc::new(out), shapes: HashMap::new() }
     }
 
@@ -98,18 +106,19 @@ impl Card {
             return kept;
         }
         let tree = Bvh::new(triangles());
-        let placed = tree.put(Arc::make_mut(&mut self.scene));
+        let placed = tree.put(Arc::make_mut(&mut self.scene), &|t| t);
         self.shapes.insert(mesh, placed);
         placed
     }
 
     /// The frame's words: `lighting` as `tracer` sees it along its rays, `glows` points a
-    /// probe, `baked`'s grids and the moving `things`.
+    /// probe, `baked`'s grids, each with where the device keeps its first probe among its own
+    /// (`wraps`; none: the first), and the moving `things`.
     pub(super) fn frame(
         &self,
         tracer: &Tracer<'_>,
         lighting: &Lighting,
-        baked: &Baked,
+        (baked, wraps): (&Baked, &[[u32; 3]]),
         things: &[(Instance, (u32, u32))],
     ) -> Vec<u32> {
         let mut out = vec![0u32; frame::START];
@@ -153,6 +162,7 @@ impl Card {
             out[h + 4..h + 7].copy_from_slice(&grid.counts);
             out[h + 7] = first;
             out[h + 8] = deep;
+            out[h + 9..h + 12].copy_from_slice(wraps.get(g).unwrap_or(&[0; 3]));
             first += grid.probes.len() as u32;
             deep += grid.counts[2];
         }
@@ -178,8 +188,33 @@ impl Card {
             out.extend(s.albedo.iter().chain(&s.glow).map(|v| v.to_bits()));
             out.push(u32::from(s.double_sided));
         }
+        if tracer.scene.outdoors.is_some() {
+            out[frame::STOPS_AT] = out.len() as u32;
+            out.extend((0..tracer.directions.len()).map(|r| stop(r).to_bits()));
+        }
+        if let Some(eye) = baked.eye {
+            out[frame::EYE_AT] = out.len() as u32;
+            out.extend(eye.map(f32::to_bits));
+        }
         out
     }
+}
+
+/// The words of a step of light round the eye (`round.rs`): its mode, its grid and its probes,
+/// eight words each: its number, the shift of its points on the glowing surfaces, where it
+/// sees from and how deep in leaves its rays begin to meet them. The grid's picture is laid, and probes borrow, with no ray: no probe is traced.
+pub(super) fn round_step(step: &Step, outdoors: &Outdoors) -> Vec<u32> {
+    let mut out = vec![0u32; STEP_HEAD];
+    let traces = matches!(step.mode, Mode::First | Mode::Again);
+    out[0] = if traces { step.probes.len() as u32 } else { 0 };
+    (out[1], out[2], out[3]) = (step.mode as u32, step.grid as u32, step.probes.len() as u32);
+    for &(number, at) in &step.probes {
+        out.push(number as u32);
+        out.extend(probe_shift(number).map(|v| (v as f32).to_bits()));
+        out.extend(at.map(f32::to_bits));
+        out.push(outdoors.fringe(at).to_bits());
+    }
+    out
 }
 
 /// A step's words: its probes, each by its place in the list of every grid's probes, with
@@ -230,7 +265,7 @@ fn levels(baked: &Baked) -> Vec<u32> {
 }
 
 /// The rows of the world to a thing's own space, of `rows` its own space to the world.
-fn inverse(rows: [[f32; 4]; 3]) -> [[f32; 4]; 3] {
+pub(super) fn inverse(rows: [[f32; 4]; 3]) -> [[f32; 4]; 3] {
     let m = rows.map(|row| row.map(f64::from));
     let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
         - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])

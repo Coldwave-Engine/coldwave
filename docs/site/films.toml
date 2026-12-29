@@ -25,7 +25,7 @@
 # The marsh before sunrise (docs/site/films/marsh, a scene kept for this film): one shot
 # along a causeway before the sun is up, with mist, still water, lanterns and a heron.
 # `python3 docs/site/films/marsh/make.py` writes its models first (numpy, ffmpeg); the loop
-# the front page plays, its phone size and its first picture are docs/site/films/marsh/loop.py's.
+# the Showcase plays, its phone size and its first picture are docs/site/films/marsh/loop.py's.
 [film.marsh]
 game = "docs/site/films/marsh/game.toml"
 cameras = "docs/site/films/marsh/cameras.toml"

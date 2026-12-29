@@ -265,7 +265,7 @@ impl Ledger {
         }
         for ask in asks {
             let Some(entry) = self.entries.get_mut(ask.entry as usize) else { continue };
-            let level = if ask.fine >= 2.0 { ask.fine.log2().floor().min(250.0) as u8 } else { 0 };
+            let level = if ask.fine >= 2.0 { (ask.fine as u32).ilog2() as u8 } else { 0 };
             entry.size_drawn = ask.size.max(0.0);
             entry.asked = level.min(entry.least());
             entry.since = self.turn;

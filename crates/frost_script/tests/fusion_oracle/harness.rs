@@ -19,16 +19,16 @@ mod kinds;
 #[path = "collect.rs"]
 mod collect;
 // What a step throws and catches, and what it lifts out of a method (`flow.cs`, `lift.cs`).
-#[path = "flow.rs"]
 mod flow;
-#[path = "reach.rs"]
+// What a whole action game asked for (`gaps.cs`), and further places (`reach.cs`).
+mod gaps;
 mod reach;
 // A data file's table and its loaders, against .NET (`table.cs`).
-#[path = "table.rs"]
 mod table;
 // What a second outside reading found (`sound2.cs`).
 #[path = "sound2.rs"]
 mod sound2;
+mod taken;
 // The edges of what the optimiser proves, against .NET (`sure.cs`).
 #[path = "sure.rs"]
 mod sure;
@@ -39,8 +39,11 @@ mod loops;
 // A bundle of two parts handed by `ref`, against .NET (`bundle.cs`).
 #[path = "bundle.rs"]
 mod bundle;
+// A number's bits as another number: the engine's own trees may, and a name of a script's is none.
+mod casts;
 // What a loop four rows at a time takes beyond `wide.cs`, and rows it looks up (`lanes.cs`, `looked.cs`).
 mod lanes;
+mod linq;
 mod looked;
 // .NET's own vectors written by hand, against .NET (`simd.cs`).
 #[path = "simd.rs"]
@@ -68,7 +71,6 @@ mod starts;
 #[path = "parallel.rs"]
 mod parallel;
 // A `ref` to a place a method chose or was handed, against .NET (`refs.cs`).
-#[path = "refs.rs"]
 mod refs;
 // A whole game of two scripts through its door in node (`door.mjs`).
 #[path = "door.rs"]
@@ -183,34 +185,6 @@ fn the_remainder_answers_a_not_a_number_for_every_not_a_number_whatever_its_bits
         );
     }
     std::fs::remove_dir_all(out).unwrap();
-}
-
-/// A game's own trees never cast a number's bits: `game` refuses them, so that the cast in
-/// the list of what Fusion writes (`emit/held.rs`) is the remainder's alone.
-#[test]
-fn a_game_s_trees_may_not_cast_a_number_s_bits() {
-    let trees = "(struct Game (N u32))
-        (fn step entry (params (value dt f32) (state g Game)) (returns)
-          (set 7 (kept g N) (bits f32 u32 (local dt))))
-        (step step)";
-    let refused = crate::fusion::game("", &[("main.cs", trees)]).err().expect("refused");
-    assert_eq!(
-        refused,
-        "main.cs: line 3: the trees cast a number's bits, which no game's code may; this is a fault of the engine's"
-    );
-    // Nor make a whole number of an address: only the trees the engine writes to keep the
-    // static fields do (`fusion/kept.rs`), so the escape proof stands for every script.
-    for form in ["(addr (local at))", "(as Pond (i32 8))", "(area 1)"] {
-        let trees = format!(
-            "(class Pond (W i32))
-            (fn step entry (params (value dt f32)) (returns)
-              (let 2 at Pond (newobject Pond))
-              (do 3 {form}))
-            (step step)"
-        );
-        let refused = crate::fusion::game("", &[("main.cs", &trees)]).err().expect("refused");
-        assert!(refused.starts_with("main.cs: line 4: the trees cast a number's bits"), "{form}: {refused}");
-    }
 }
 
 /// What a script's static fields hold is handed out by the module's door and put back

@@ -98,6 +98,14 @@ fn ahead_bytes(world: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(vec4<u32>(bits, bits >> 8u, bits >> 16u, bits >> 24u) & vec4<u32>(255u)) / 255.0;
 }
 
+// Whether the pass fills the depth the lit pass then tests (`Mode::fills`): `stage::specialize`
+// sets it. It then cuts a masked part a little inside its cutoff. The two passes read one alpha
+// to its last bits apart, and a pixel this one kept and the lit pass threw away showed the sky
+// through the leaf, white, for the leaf's depth had already hidden what stands behind it. What
+// this one leaves out along the edge the lit pass draws, testing depth itself. A 64th is over
+// what a card's filter rounds an alpha by: a 256th each way and between two levels.
+const FILLS: bool = false;
+
 // What a `distance` pass draws of a mesh that may not hide what is behind it (masked, see-through,
 // fading: `Mode::whole`): how far ahead its surface is, where the lit pass draws it whole.
 @fragment
@@ -118,7 +126,9 @@ fn distance_of(corner: Corner) -> vec4<f32> {
     let scaled = corner.uv * paint.uv.xy;
     let uv = vec2<f32>(c * scaled.x + s * scaled.y, c * scaled.y - s * scaled.x) + paint.uv.zw;
     let picture = textureSample(base_picture, paint_sampler, uv);
-    let alpha = corner.color.a * picture.a;
+    // Held as the lit pass holds it (`mesh_fragment`).
+    let color = saturate(corner.color);
+    let alpha = color.a * picture.a;
     // A see-through thing's cover is its material's say (`fragment`'s alpha), as the lit
     // pass has it; with no material that is the paint's alpha.
     let how = blended(corner.look);
@@ -128,11 +138,12 @@ fn distance_of(corner: Corner) -> vec4<f32> {
     thing = corner.own;
     uv2 = corner.uv2;
     origin = corner.origin.xyz;
-    let painted = vec4<f32>(linear(corner.color.rgb) * linear(picture.rgb), alpha);
+    let painted = vec4<f32>(linear(color.rgb) * linear(picture.rgb), alpha);
     let covering = fragment(corner.world, normalize(corner.normal), corner.uv, painted, numbers()).a;
     let cover = select(1.0, covering, see) * corner.look.w;
     // Light that is added hides nothing: it leaves no distance.
-    if (paint.glow.w > 0.0 && alpha < paint.glow.w) || cover < 0.999 || (how > 1.5 && how < 2.5) {
+    let least = paint.glow.w + select(0.0, 0.015625, FILLS);
+    if (paint.glow.w > 0.0 && alpha < least) || cover < 0.999 || (how > 1.5 && how < 2.5) {
         discard;
     }
     return ahead_bytes(corner.world);

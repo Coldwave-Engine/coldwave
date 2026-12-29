@@ -24,6 +24,8 @@
 //! backend filters half floats in 3D (Metal, Vulkan, Direct3D 12, WebGPU and WebGL2 alike),
 //! so there is one way.
 
+use std::sync::Arc;
+
 use crate::reflection::{
     level_side, Reflection, LEVEL_AT, REFLECTIONS, REFLECTION_LEVELS, REFLECTION_SIDE, REFLECTION_WIDE,
 };
@@ -37,6 +39,8 @@ const SLABS: usize = 5;
 /// How far along the surface's normal the grid is read, in spacings: off the surface, so a
 /// probe behind a wall counts less than those in front of it.
 pub const NORMAL_OFFSET: f32 = 0.25;
+/// Over how many of its spacings a grid round the eye gives way to the next wider one.
+const ROUND_BAND: f32 = 3.0;
 
 /// `f32` to the nearest half float (ties to even), held to the largest one; nothing for NaN.
 fn half(v: f32) -> u16 {
@@ -110,8 +114,9 @@ pub struct Grid {
     pub spacing: f32,
     /// How many probes along x, y and z, each at least 1.
     pub counts: [u32; 3],
-    /// Every probe, x fastest, then y, then z.
-    pub probes: Vec<Probe>,
+    /// Every probe, x fastest, then y, then z; shared, so that grids which only move (light
+    /// round the eye) are made again for nothing.
+    pub probes: Arc<Vec<Probe>>,
     /// What each probe sees (`[render.baked] visibility`, `visibility.rs`), in the same
     /// order; empty for a bake without it, whose surfaces mix the probes by nearness alone.
     pub faces: Vec<Faces>,
@@ -182,6 +187,12 @@ impl Grid {
         sh
     }
 
+    /// What its probes round `world` say there, mixed by how near each is, as a probe.
+    pub fn at(&self, world: [f32; 3]) -> Probe {
+        let [r, g, b, [s0, s1, s2, s3], [s4, s5, s6, s7]] = self.mixed(world, [0.0; 3]);
+        Probe { sh: [r, g, b], sky: [s0, s1, s2, s3, s4, s5, s6, s7], open: true }
+    }
+
     /// How far outside this grid's box a surface at `world` is, in its own spacings: 0 up to
     /// half a spacing past its outer probes, which is the box it was asked for.
     fn outside(&self, world: [f32; 3]) -> f32 {
@@ -193,9 +204,31 @@ impl Grid {
             })
             .fold(0.0f32, f32::max)
     }
+
+    /// How much this grid counts at `world` over the next wider one, of grids that stand
+    /// round `eye`: whole near it, nothing where the grid may end next as the eye goes on,
+    /// between them over [`ROUND_BAND`] of its spacings. By the way from the eye alone, not
+    /// from the grid's edge, which moves a spacing at a time.
+    fn round(&self, eye: [f32; 3], world: [f32; 3]) -> f32 {
+        (0..3)
+            .map(|k| {
+                let reach = (self.counts[k] / 2) as f32 - 1.0;
+                (reach - (world[k] - eye[k]).abs() / self.spacing) / ROUND_BAND
+            })
+            .fold(1.0f32, f32::min)
+            .clamp(0.0, 1.0)
+    }
 }
 
+/// The light where no probe is, as a grid's texels hold it: none of the scene's, all of the
+/// sky.
+const OPEN: [[f32; 4]; SLABS] = [[0.0; 4], [0.0; 4], [0.0; 4], [1.0; 4], [1.0; 4]];
+
 impl Probe {
+    /// A probe that nothing was found out about yet: no light of the scene's, all of the sky.
+    pub const OPEN: Self =
+        Self { sh: [[0.0; 4]; 3], sky: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0], open: true };
+
     /// Its texels: red, green, blue, then its shares in two.
     fn slabs(&self) -> [[f32; 4]; SLABS] {
         let [r, g, b] = self.sh;
@@ -225,8 +258,12 @@ pub struct Baked {
     /// The reflection probes, the smallest box first: what a glossy surface in a box
     /// reflects there.
     pub reflections: Vec<Reflection>,
+    /// The eye the grids stand round, when they go with it (`frost_render`'s `bake/round.rs`):
+    /// the second the finest, each after it wider, the first the widest. None: each grid is
+    /// the box it was made for.
+    pub eye: Option<[f32; 3]>,
     /// The texels the device reads, made once: shared by the upload and every view group.
-    packed: std::sync::Arc<Vec<u8>>,
+    packed: Arc<Vec<u8>>,
 }
 
 impl Baked {
@@ -259,15 +296,16 @@ impl Baked {
         let grids: Vec<Grid> = grids
             .into_iter()
             .map(|grid| Grid {
-                probes: grid
-                    .probes
-                    .into_iter()
-                    .map(|probe| Probe {
-                        sh: probe.sh.map(|c| c.map(|v| unhalf(half(v)))),
-                        sky: probe.sky.map(|v| unhalf(half(v))),
-                        ..probe
-                    })
-                    .collect(),
+                probes: Arc::new(
+                    grid.probes
+                        .iter()
+                        .map(|probe| Probe {
+                            sh: probe.sh.map(|c| c.map(|v| unhalf(half(v)))),
+                            sky: probe.sky.map(|v| unhalf(half(v))),
+                            ..*probe
+                        })
+                        .collect(),
+                ),
                 faces: grid
                     .faces
                     .into_iter()
@@ -276,7 +314,7 @@ impl Baked {
                 ..grid
             })
             .collect();
-        let mut baked = Self { grids, reflections, packed: Default::default() };
+        let mut baked = Self { grids, reflections, eye: None, packed: Default::default() };
         let [x, y, z] = baked.size();
         if x > BAKED_SIDE[0] || y > SLABS as u32 * BAKED_SIDE[1] || z > BAKED_SIDE[2] {
             return None;
@@ -286,7 +324,7 @@ impl Baked {
         for texel in &texels {
             texel.iter().for_each(|value| packed.extend(value.to_le_bytes()));
         }
-        baked.packed = std::sync::Arc::new(packed);
+        baked.packed = Arc::new(packed);
         Some(baked)
     }
 
@@ -297,12 +335,12 @@ impl Baked {
     pub fn set_probes(&mut self, changed: &[(usize, usize, Probe)]) {
         let [width, height, _] = self.size().map(|n| n as usize);
         let slab = self.slab();
-        let packed = std::sync::Arc::make_mut(&mut self.packed);
+        let packed = Arc::make_mut(&mut self.packed);
         let mut deep = vec![0usize; self.grids.len()];
         (1..self.grids.len()).for_each(|g| deep[g] = deep[g - 1] + self.grids[g - 1].counts[2] as usize);
         for (g, i, probe) in changed {
             let Some(grid) = self.grids.get_mut(*g) else { continue };
-            let Some(kept) = grid.probes.get_mut(*i) else { continue };
+            let Some(kept) = Arc::make_mut(&mut grid.probes).get_mut(*i) else { continue };
             *kept = Probe {
                 sh: probe.sh.map(|c| c.map(|v| unhalf(half(v)))),
                 sky: probe.sky.map(|v| unhalf(half(v))),
@@ -328,7 +366,7 @@ impl Baked {
             level.iter_mut().for_each(|texel| *texel = texel.map(|v| unhalf(half(v))));
         }
         let start = slice.len() * z as usize;
-        std::sync::Arc::make_mut(&mut self.packed)[start..start + slice.len()].copy_from_slice(&slice);
+        Arc::make_mut(&mut self.packed)[start..start + slice.len()].copy_from_slice(&slice);
         self.reflections[at] = reflection;
     }
 
@@ -462,7 +500,8 @@ impl Baked {
     /// grid there is not): its corner and spacing, then the depth it starts at and its counts.
     /// Then the layout: how far up the texture one slab is (a fifth with no reflection
     /// probe), how many reflection probes there are and the depth the probes' faces start
-    /// at (0 without visibility); and three vectors a probe: where it
+    /// at (0 without visibility), and 1 for grids round the eye, whose place is the next
+    /// vector; and three vectors a probe: where it
     /// is and the depth of its slice, its box's low corner and how far in it fades, its
     /// high corner.
     pub fn head(&self) -> [[f32; 4]; HEAD] {
@@ -478,7 +517,12 @@ impl Baked {
         let height = self.size()[1];
         let [width, _, _] = self.size();
         let faces = self.face_slices(width, height).map_or(0.0, |(start, _)| start as f32);
-        head[LAID] = [self.slab() as f32 / height as f32, self.reflections.len() as f32, faces, 0.0];
+        let round = f32::from(u8::from(self.eye.is_some()));
+        head[LAID] = [self.slab() as f32 / height as f32, self.reflections.len() as f32, faces, round];
+        // Grids round the eye have no reflection probe, whose place the eye takes.
+        if let Some([x, y, z]) = self.eye {
+            head[LAID + 1] = [x, y, z, 0.0];
+        }
         for (r, reflection) in self.reflections.iter().enumerate() {
             let [x, y, z] = reflection.at;
             head[LAID + 1 + 3 * r] = [x, y, z, (deep as usize + r) as f32];
@@ -498,8 +542,8 @@ impl Baked {
 
     /// [`Self::bytes`], to be held: the device keeps what its texture has.
     #[cfg(any(feature = "wgpu", feature = "webgpu"))]
-    pub(crate) fn shared(&self) -> std::sync::Arc<Vec<u8>> {
-        std::sync::Arc::clone(&self.packed)
+    pub(crate) fn shared(&self) -> Arc<Vec<u8>> {
+        Arc::clone(&self.packed)
     }
 
     /// The texels as the device takes them now.
@@ -510,7 +554,7 @@ impl Baked {
 
     /// Whether two grids are the same upload.
     pub fn same_texture(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.packed, &other.packed)
+        Arc::ptr_eq(&self.packed, &other.packed)
     }
 
     /// The bytes kept in the cache and shipped beside an exported game: `VBAK`, a version,
@@ -528,7 +572,7 @@ impl Baked {
         for grid in &self.grids {
             grid.origin.iter().chain([&grid.spacing]).for_each(|v| out.extend(v.to_le_bytes()));
             grid.counts.iter().for_each(|c| out.extend(c.to_le_bytes()));
-            for probe in &grid.probes {
+            for probe in grid.probes.iter() {
                 for texel in probe.slabs() {
                     [two(texel[0], texel[1]), two(texel[2], texel[3])]
                         .iter()
@@ -606,7 +650,7 @@ impl Baked {
                 let ways: Vec<[f32; 4]> = body.as_chunks::<2>().0.iter().map(|[a, b]| four(*a, *b)).collect();
                 faces = ways.as_chunks::<SEEN>().0.to_vec();
             }
-            grids.push(Grid { origin, spacing, counts, probes, faces });
+            grids.push(Grid { origin, spacing, counts, probes: Arc::new(probes), faces });
         }
         let count = *words.get(at).ok_or_else(short)?;
         at += 1;
@@ -648,6 +692,12 @@ impl Baked {
     /// [`Baked::light`], and beside it the scene's light the same probes give facing `r`: a
     /// glossy surface's reflected way (`baked.wgsl`'s second).
     pub fn light_toward(&self, world: [f32; 3], n: [f32; 3], r: [f32; 3]) -> ([f32; 3], f32, [f32; 3]) {
+        if let Some(eye) = self.eye {
+            let mix = self.round(eye, world, n);
+            let scene = [0, 1, 2].map(|c| at(mix[c], n).max(0.0));
+            let toward = [0, 1, 2].map(|c| at(mix[c], r).max(0.0));
+            return (scene, cube(mix[3], mix[4], n), toward);
+        }
         let whole = &self.grids[0];
         let found = self.grids[1..]
             .iter()
@@ -668,6 +718,24 @@ impl Baked {
         let scene = [0, 1, 2].map(|c| at(mix[c], n).max(0.0) * inside);
         let toward = [0, 1, 2].map(|c| at(mix[c], r).max(0.0) * inside);
         (scene, 1.0 - (1.0 - seen) * inside, toward)
+    }
+
+    /// What grids round `eye` say for a surface at `world` facing `n`: the finest that counts
+    /// there, mixed into the next wider where it ends, and the widest into the light with no
+    /// bake (`baked.wgsl`'s `baked_round`).
+    fn round(&self, eye: [f32; 3], world: [f32; 3], n: [f32; 3]) -> [[f32; 4]; SLABS] {
+        let wider = |g: usize| if g + 1 < self.grids.len() { g + 1 } else { 0 };
+        let mut g = wider(0);
+        while g != 0 && self.grids[g].round(eye, world) <= 0.0 {
+            g = wider(g);
+        }
+        let w = self.grids[g].round(eye, world);
+        let fine = if w > 0.0 { self.grids[g].mixed(world, n) } else { OPEN };
+        if w >= 1.0 {
+            return fine;
+        }
+        let coarse = if g == 0 { OPEN } else { self.grids[wider(g)].mixed(world, n) };
+        std::array::from_fn(|c| std::array::from_fn(|k| coarse[c][k] + (fine[c][k] - coarse[c][k]) * w))
     }
 
     /// What the reflection probes show a surface at `world` of roughness `rough` reflecting
@@ -691,7 +759,7 @@ mod tests {
                 open: i != 5,
             })
             .collect();
-        Grid { origin, spacing, counts, probes, faces: Vec::new() }
+        Grid { origin, spacing, counts, probes: Arc::new(probes), faces: Vec::new() }
     }
 
     #[test]
@@ -710,7 +778,8 @@ mod tests {
         assert_eq!(baked.head()[3][0], 2.0);
         assert!(!Baked::from_bytes(&baked.to_bytes()).unwrap().grids[0].probes[5].open);
         assert!(Baked::from_bytes(b"VBAK").is_err());
-        let short = Grid { probes: vec![Probe::default(); 7], ..grid([0.0; 3], 1.0, [2, 2, 2], 0.0) };
+        let short =
+            Grid { probes: Arc::new(vec![Probe::default(); 7]), ..grid([0.0; 3], 1.0, [2, 2, 2], 0.0) };
         assert!(Baked::new(vec![short]).is_none());
         assert!(Baked::new(vec![grid([0.0; 3], 1.0, [257, 1, 1], 0.0)]).is_none());
         let deep = vec![grid([0.0; 3], 1.0, [1, 1, 200], 0.0), grid([0.0; 3], 1.0, [1, 1, 100], 0.0)];
@@ -803,8 +872,8 @@ mod tests {
         baked.set_probes(&[(1, 7, probe), (0, 5, probe)]);
         assert!(!baked.grids[0].probes[5].open);
         let mut made = baked.grids.clone();
-        made[1].probes[7] = probe;
-        made[0].probes[5] = Probe { open: false, ..probe };
+        Arc::make_mut(&mut made[1].probes)[7] = probe;
+        Arc::make_mut(&mut made[0].probes)[5] = Probe { open: false, ..probe };
         let fresh = Baked::new(made).unwrap();
         assert_eq!(baked.bytes_now(), fresh.bytes_now());
     }
@@ -830,7 +899,7 @@ mod tests {
             sky: [seen, seen, seen, seen, seen, seen, 0.0, 0.0],
             open: true,
         };
-        Grid { origin, spacing, counts, probes: vec![probe; total], faces: Vec::new() }
+        Grid { origin, spacing, counts, probes: Arc::new(vec![probe; total]), faces: Vec::new() }
     }
 
     #[test]

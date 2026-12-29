@@ -209,15 +209,20 @@ fn every_module_the_engine_makes_is_the_same_module_carried_as_written() {
             impostors: true,
             physical: true,
             many: true,
+            grown: true,
             outline: true,
             after: true,
             motion: true,
+            fills: true,
             baked: true,
             fog_lights: true,
             ..Default::default()
         };
         let (written, carried) = (stage::specialize(written, every), stage::specialize(carried, every));
         assert!(carried.contains("const SKIN: bool = true;") && carried.contains("const MASK: bool = true;"));
+        assert!(
+            carried.contains("const FILLS: bool = true;") && plain.contains("const FILLS: bool = false;")
+        );
         assert_eq!(carried.matches("more_lights(&sum,").count(), 1, "the twin's loop is called once");
         assert_eq!(written.matches("lamps: Lamps,").count(), 1, "and its tail is in the view");
         // The lamps' light stands where a surface's fog is worked out, once.
@@ -237,6 +242,10 @@ fn every_module_the_engine_makes_is_the_same_module_carried_as_written() {
         let (line, moved) = stage::MOVED;
         for text in [&written, &carried] {
             assert_eq!((text.matches(line).count(), text.matches(moved).count()), (0, 1), "{moved}");
+        }
+        // What grows, where a posed corner is placed.
+        for (_, hooked, times) in crate::cover::HOOKS {
+            assert_eq!(carried.matches(hooked).count(), times, "{hooked}");
         }
         assert!(carried.contains("const BAKED: bool = true;") && carried.contains("if baked_ready() {"));
         same("mesh, every variant", &whole(&written), &whole(&carried));

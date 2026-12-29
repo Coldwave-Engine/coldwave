@@ -75,44 +75,46 @@
     "update"
   ],
   "csharp": {
-    "check_ms": 676,
+    "check_ms": 2096,
     "errors": 0,
-    "wall_ms": 685
+    "wall_ms": 2104
   },
   "csharp_web": {
     "webgl2": {
-      "bytes": 8786639,
-      "gzip": 3486716
+      "bytes": 9921893,
+      "gzip": 3959209
     },
     "webgpu": {
-      "bytes": 6788139,
-      "gzip": 2699243
+      "bytes": 7904072,
+      "gzip": 3162621
     }
   },
   "empty_game": {
-    "desktop_bytes": 6690209,
+    "desktop_bytes": 8121891,
     "web": {
       "webgl2": {
-        "bytes": 6146723,
-        "gzip": 2410569
+        "brotli": 2175409,
+        "bytes": 7301461,
+        "gzip": 2888073
       },
       "webgpu": {
-        "bytes": 3836290,
-        "gzip": 1534473
+        "brotli": 1520926,
+        "bytes": 4952891,
+        "gzip": 1996011
       }
     }
   },
   "engine": {
-    "revision": "r757",
-    "said": "frost 0.5.4 r757 (commit 7e762be40b4e, source ab3b224770cf36f6)",
-    "version": "0.5.4"
+    "revision": "r792",
+    "said": "frost 0.5.5 r792 (commit b8ce8ceb89c8, source b6c066e1ef8773f4)",
+    "version": "0.5.5"
   },
   "error_codes": {
     "errors": 72,
-    "warnings": 31
+    "warnings": 35
   },
   "fusion": {
-    "dotnet_bytes": 1668320,
+    "dotnet_bytes": 1685024,
     "dotnet_file": "csharp/scripts.dylib",
     "fusion_bytes": 50168,
     "fusion_file": "csharp/fusion.dylib",
@@ -129,11 +131,11 @@
   },
   "machine": {
     "arch": "arm64",
-    "load_average": 7.8,
+    "load_average": 4.1,
     "system": "Darwin"
   },
   "mcp_tools": 11,
-  "measured": "2026-12-24",
+  "measured": "2026-12-29",
   "perf": {
     "build": "frost 0.5.2 r627, release build",
     "chip": "Apple M4 Max",
@@ -1155,7 +1157,7 @@
     {
       "command": "ven test basics",
       "output": [
-        "basics/game.toml: FAILED: the game goes another way after step 0: the run checksum at step 180 is dd8829109e8ac4f2, and `replay` says 4dc3795c2a4e1351. If the change is meant, `frost test --write` writes the new one. Nothing here keeps the game as it was when `replay` was written (`frost test --write` keeps it in .frost/accepted, and so does a git commit), so whether the game changed since cannot be told, nor where: if you changed it, look at the run and `frost test --write` writes it; `change.test {says, before: {folder}}` names the first step and line that differ from a folder that has the game as it was. The engine changed too: `replay` was written by engine 0.0.1 r280 and this is 0.5.4 r757. `frost changes 280` prints the 477 changes since, each with what it does to a game and what to write to keep the old behaviour.",
+        "basics/game.toml: FAILED: the game goes another way after step 0: the run checksum at step 180 is dd8829109e8ac4f2, and `replay` says 4dc3795c2a4e1351. If the change is meant, `frost test --write` writes the new one. Nothing here keeps the game as it was when `replay` was written (`frost test --write` keeps it in .frost/accepted, and so does a git commit), so whether the game changed since cannot be told, nor where: if you changed it, look at the run and `frost test --write` writes it; `change.test {says, before: {folder}}` names the first step and line that differ from a folder that has the game as it was. The engine changed too: `replay` was written by engine 0.0.1 r280 and this is 0.5.5 r792. `frost changes 280` prints the 512 changes since, each with what it does to a game and what to write to keep the old behaviour.",
         "tested 1 game: 1 failed",
         "next: frost prove basics/game.toml"
       ],
@@ -1184,7 +1186,12 @@
   "templates": [
     {
       "about": "Vigil: a one-screen arcade game with waves of enemies, shooting, a score, lives and music.",
-      "desktop_bytes": 6836018,
+      "bench": {
+        "load_average": 4.13,
+        "step_median_ms": 0.0293,
+        "step_p99_ms": 0.0798
+      },
+      "desktop_bytes": 8317697,
       "name": "arena",
       "test": {
         "checksum": "63b3b2ba4f7947ba",
@@ -1194,18 +1201,25 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6253387,
-          "gzip": 2499529
+          "brotli": 2245949,
+          "bytes": 7547666,
+          "gzip": 2972191
         },
         "webgpu": {
-          "bytes": 3942930,
-          "gzip": 1622912
+          "brotli": 1591466,
+          "bytes": 5199096,
+          "gzip": 2080129
         }
       }
     },
     {
       "about": "Ballast: a physics puzzle in three rooms. Push a crate onto a switch and ride the lift, drop a weight on a seesaw, let a drawbridge off its chain, and get past the darts behind a shield.",
-      "desktop_bytes": 7599033,
+      "bench": {
+        "load_average": 4.02,
+        "step_median_ms": 0.0377,
+        "step_p99_ms": 0.0534
+      },
+      "desktop_bytes": 10407747,
       "name": "ballast",
       "test": {
         "checksum": "f05c66b028d35c28",
@@ -1215,18 +1229,25 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6790109,
-          "gzip": 2736150
+          "brotli": 2818637,
+          "bytes": 9444493,
+          "gzip": 3739369
         },
         "webgpu": {
-          "bytes": 4478915,
-          "gzip": 1861021
+          "brotli": 2168287,
+          "bytes": 7090125,
+          "gzip": 2850353
         }
       }
     },
     {
       "about": "An empty game to start from: one square that moves with the arrow keys, and a project file with every key written out.",
-      "desktop_bytes": 6690209,
+      "bench": {
+        "load_average": 4.04,
+        "step_median_ms": 0.1222,
+        "step_p99_ms": 0.1369
+      },
+      "desktop_bytes": 8121891,
       "name": "blank",
       "test": {
         "checksum": "dc2e67a5bceaa44d",
@@ -1236,18 +1257,25 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6146723,
-          "gzip": 2410569
+          "brotli": 2175409,
+          "bytes": 7301461,
+          "gzip": 2888073
         },
         "webgpu": {
-          "bytes": 3836290,
-          "gzip": 1534473
+          "brotli": 1520926,
+          "bytes": 4952891,
+          "gzip": 1996011
         }
       }
     },
     {
       "about": "Breaker: a brick breaker with three levels as scenes, capsules, a combo and a full recorded game.",
-      "desktop_bytes": 6856255,
+      "bench": {
+        "load_average": 4.13,
+        "step_median_ms": 0.033,
+        "step_p99_ms": 0.129
+      },
+      "desktop_bytes": 8337934,
       "name": "breaker",
       "test": {
         "checksum": "f1a8d6f76dd3f4d0",
@@ -1257,18 +1285,25 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6275913,
-          "gzip": 2521953
+          "brotli": 2265137,
+          "bytes": 7579396,
+          "gzip": 2994543
         },
         "webgpu": {
-          "bytes": 3965456,
-          "gzip": 1645336
+          "brotli": 1610654,
+          "bytes": 5230826,
+          "gzip": 2102481
         }
       }
     },
     {
       "about": "Embers: a third-person arena in 3D. Steer the hero round ramps and pillars with the camera behind, gather eight glowing embers, and keep clear of the two wardens.",
-      "desktop_bytes": 9820234,
+      "bench": {
+        "load_average": 3.79,
+        "step_median_ms": 0.0389,
+        "step_p99_ms": 0.0575
+      },
+      "desktop_bytes": 10192541,
       "name": "embers",
       "test": {
         "checksum": "8837e2296bf76c1f",
@@ -1278,18 +1313,25 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 9074236,
-          "gzip": 3589032
+          "brotli": 2774446,
+          "bytes": 9821732,
+          "gzip": 3679402
         },
         "webgpu": {
-          "bytes": 6733507,
-          "gzip": 2700099
+          "brotli": 2120811,
+          "bytes": 7473729,
+          "gzip": 2787913
         }
       }
     },
     {
       "about": "Flint: a first-person target range in 3D. Look with the mouse, walk a walled yard with a raised walkway, and hit three waves of rising targets with one pistol before the clock runs out.",
-      "desktop_bytes": 9561332,
+      "bench": {
+        "load_average": 3.74,
+        "step_median_ms": 0.0493,
+        "step_p99_ms": 0.072
+      },
+      "desktop_bytes": 9776724,
       "name": "flint",
       "test": {
         "checksum": "445bdbc6fcd4a8f7",
@@ -1299,18 +1341,25 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 8991463,
-          "gzip": 3505587
+          "brotli": 2701115,
+          "bytes": 9405245,
+          "gzip": 3595285
         },
         "webgpu": {
-          "bytes": 6650734,
-          "gzip": 2616654
+          "brotli": 2047480,
+          "bytes": 7057242,
+          "gzip": 2703796
         }
       }
     },
     {
       "about": "Cinder: a side-scrolling platformer with a tilemap level, a camera, enemies, pickups, lives and music.",
-      "desktop_bytes": 6936808,
+      "bench": {
+        "load_average": 3.86,
+        "step_median_ms": 0.0725,
+        "step_p99_ms": 0.1072
+      },
+      "desktop_bytes": 8335623,
       "name": "platformer",
       "test": {
         "checksum": "a1c8d2c55f03d320",
@@ -1320,18 +1369,25 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6369554,
-          "gzip": 2571252
+          "brotli": 2291557,
+          "bytes": 7588043,
+          "gzip": 3020673
         },
         "webgpu": {
-          "bytes": 4058206,
-          "gzip": 1695285
+          "brotli": 1637074,
+          "bytes": 5239473,
+          "gzip": 2128611
         }
       }
     },
     {
       "about": "Two paddles and a ball for two players on one keyboard: the smallest whole game, one script.",
-      "desktop_bytes": 6737504,
+      "bench": {
+        "load_average": 3.9,
+        "step_median_ms": 0.0212,
+        "step_p99_ms": 0.0287
+      },
+      "desktop_bytes": 8136319,
       "name": "pong",
       "test": {
         "checksum": "6647a5b3f2657606",
@@ -1341,18 +1397,25 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6253814,
-          "gzip": 2454863
+          "brotli": 2190007,
+          "bytes": 7349130,
+          "gzip": 2904251
         },
         "webgpu": {
-          "bytes": 3942466,
-          "gzip": 1578896
+          "brotli": 1535524,
+          "bytes": 5000560,
+          "gzip": 2012189
         }
       }
     },
     {
       "about": "The Last Lamplighter: a top-down shooter aimed with the pointer, four waves and a boss in three scenes, with the bot that plays it.",
-      "desktop_bytes": 7000786,
+      "bench": {
+        "load_average": 3.84,
+        "step_median_ms": 0.0403,
+        "step_p99_ms": 0.1099
+      },
+      "desktop_bytes": 8399601,
       "name": "shooter",
       "test": {
         "checksum": "b8e07237badb3262",
@@ -1362,12 +1425,14 @@
       },
       "web": {
         "webgl2": {
-          "bytes": 6314260,
-          "gzip": 2518036
+          "brotli": 2246359,
+          "bytes": 7456537,
+          "gzip": 2967422
         },
         "webgpu": {
-          "bytes": 4002912,
-          "gzip": 1642069
+          "brotli": 1591876,
+          "bytes": 5107967,
+          "gzip": 2075360
         }
       }
     }

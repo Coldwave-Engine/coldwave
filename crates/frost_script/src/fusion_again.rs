@@ -221,6 +221,29 @@ thread_local! {
     /// The persistent heap's first size for the modules loaded on this thread, a test's
     /// ([`first_heap`]).
     static FIRST_HEAP: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    /// How large the room static fields are written down in may be made, a test's
+    /// ([`most_room`]).
+    static MOST_ROOM: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Makes the room a script's static fields are written down in grow to `bytes` at most (none:
+/// as far as memory goes) on this thread from now on: a test's, which sees what a game does
+/// whose static fields hold more than there is memory for.
+pub fn most_room(bytes: Option<usize>) {
+    MOST_ROOM.set(bytes);
+}
+
+/// Whether a room of `bytes` may be made larger.
+pub(crate) fn may_grow(bytes: usize) -> bool {
+    MOST_ROOM.get().is_none_or(|most| bytes < most)
+}
+
+/// How large the room is made to put a run back: its numbers, what it makes of a string on the
+/// way, where each object was made, and the objects still to be filled (four words each,
+/// `fusion/kept/deep.rs`); the run's second number is how many objects there are.
+pub(crate) fn room_for(run: &[f64]) -> usize {
+    let objects = run.get(1).map_or(0, |objects| *objects as usize).min(run.len());
+    (run.len() * 12 + objects * 16 + 4096).next_multiple_of(1 << 16)
 }
 
 /// Makes the persistent heap of every Fusion module loaded on this thread from now on begin

@@ -235,7 +235,9 @@ Follow `CONTRIBUTING.md` and `.github/pull_request_template.md`.
   the `libm` crate (`crates/frost_script/src/math.rs`) and `.cargo/config.toml` builds Luau
   with `-ffp-contract=off`. `fixtures/math` folds thousands of results of each into its
   checksum, pinned natively and held equal in both web builds. What is left is `^` with a
-  power other than a written 2, 3 or 0.5: scripts use `math.pow`. Tested: macOS arm64 and
+  power other than a written 2, 3 or 0.5: scripts use `math.pow`. The engine's own code is held
+  to the same: what works out a world calls `frost_core::math`, never `f32::sin` or `hypot`
+  (`crates/frost_cli/tests/layering.rs`). Tested: macOS arm64 and
   Chrome's WebAssembly. Not tested: Linux, Windows (where Luau compiles `%` under MSVC's
   fast floating point), x64.
 - For the same picture on every backend keep every drawn edge on a whole frame pixel. A

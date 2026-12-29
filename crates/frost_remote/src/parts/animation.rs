@@ -34,14 +34,15 @@ pub(crate) struct Animation {
 /// streamed cell (`named`, let go here), or any script or library, Luau or C#, names
 /// `Emitter` or `Burst`; in a 3D game (`space`), ribbons when one names `Ribbon` and decals
 /// when one names `Decal`, fur when one has the word `Fur`, what swings when one has the word
-/// `Swing`, and hands that hold on when one has the word `Hand`: a 2D game has none of them,
-/// and may have the word in a text of its own or a component of the name. Every way a thing
-/// gets such a part names it so (a scene's key, `spawn` and `set` with the name, C#'s `World.Add` and
-/// `[State]`), and a speck is only ever one of a `Burst` an `Emitter` let go. A name a
-/// script builds as it runs is not seen: the game then has no such part, and the script's
-/// ask is refused as any undeclared component's is, the same in `frost` and in a player. A
-/// program built without specks refuses a game that has any (`E0607`), and one without fur a
-/// game that has it (`E0615`), as one without 3D refuses a 3D game.
+/// `Swing`, hands that hold on when one has the word `Hand`, and heads that look when one has
+/// the word `Gaze`: a 2D game has none of them, and may have the word in a text of its own or a
+/// component of the name. Every way a thing gets such a part names it so (a scene's key,
+/// `spawn` and `set` with the name, C#'s `World.Add` and `[State]`), and a speck is only ever
+/// one of a `Burst` an `Emitter` let go. A name a script builds as it runs is not seen: the
+/// game then has no such part, and the script's ask is refused as any undeclared component's
+/// is, the same in `frost` and in a player. A program built without specks refuses a game that
+/// has any (`E0607`), and one without fur a game that has it (`E0615`), as one without 3D
+/// refuses a 3D game.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Effects {
     pub(crate) specks: bool,
@@ -51,6 +52,7 @@ pub(crate) struct Effects {
     pub(crate) swings: bool,
     pub(crate) looks: bool,
     pub(crate) hands: bool,
+    pub(crate) gazes: bool,
     pub(crate) at_once: bool,
 }
 
@@ -79,6 +81,7 @@ pub(crate) fn effects(
         has.swings |= three && worded(text, frost_core::SWING);
         has.looks |= three && worded(text, frost_core::MOUSE_LOOK);
         has.hands |= three && worded(text, frost_core::HAND);
+        has.gazes |= three && worded(text, frost_core::GAZE);
         has.at_once |= worded(text, frost_core::AT_ONCE);
     };
     read(text);
@@ -116,8 +119,8 @@ impl Animation {
     /// they are the engine's own, not a clip's. `Emitter` and `Burst` only in a game that
     /// has specks ([`effects`]), in the place they always had, so its components keep
     /// their ids; a game with none has two fewer, whose empty stores no checksum read.
-    /// `Ribbon`, `Decal`, `Fur`, `Swing`, `MouseLook` and `Hand` each only in a 3D game that
-    /// names it, and `AtOnce` in any game that does, last of all.
+    /// `Ribbon`, `Decal`, `Fur`, `Swing`, `MouseLook`, `Hand` and `Gaze` each only in a 3D game
+    /// that names it, and `AtOnce` in any game that does, last of all.
     pub(crate) fn new(
         world: &mut World,
         project: &Project,
@@ -167,6 +170,9 @@ impl Animation {
             }
             if effects.hands {
                 world.declare(frost_core::hand_schema()).map_err(declare)?;
+            }
+            if effects.gazes {
+                world.declare(frost_core::gaze_schema()).map_err(declare)?;
             }
         }
         if effects.at_once {
@@ -242,13 +248,15 @@ impl Animation {
         if frost_gfx::Three::new().is_none() {
             return;
         }
+        let exact = crate::bones::Exact::of(world);
         self.early = world
             .component(frost_core::POSE)
+            .filter(|_| !exact.is_empty())
             .into_iter()
             .flat_map(|p| world.entities(p))
             .filter(|e| {
-                crate::bones::exact(world, *e)
-                    || crate::bones::over(world, *e).is_some_and(|o| crate::bones::exact(world, o))
+                exact.has(world, *e)
+                    || crate::bones::over(world, *e).is_some_and(|under| exact.has(world, under))
             })
             .collect();
         frost_core::pose_entities(world, dt, &self.poses, &self.acting.blends, &self.early);
@@ -287,11 +295,15 @@ impl Animation {
             },
         )?;
         #[cfg(feature = "3d")]
+        let exact = crate::bones::Exact::of(world);
+        #[cfg(feature = "3d")]
+        let early: std::collections::HashSet<_> = self.early.iter().collect();
+        #[cfg(feature = "3d")]
         let later: Vec<_> = world
             .component(frost_core::POSE)
             .into_iter()
             .flat_map(|p| world.entities(p))
-            .filter(|e| !self.early.contains(e) && !crate::bones::exact(world, *e))
+            .filter(|e| !early.contains(e) && !exact.has(world, *e))
             .collect();
         #[cfg(feature = "3d")]
         if !later.is_empty() && !self.poses.is_empty() {
@@ -362,5 +374,35 @@ fn timed(clip: &frost_anim::Clip) -> frost_core::PoseEvents {
         // A sprite's clip covers no ground and carries nothing by a root.
         speed: 0.0,
         root: String::new(),
+    }
+}
+
+#[cfg(all(test, feature = "3d", feature = "ui", feature = "luau", feature = "protocol"))]
+mod tests {
+    /// The interface's `Look` is a control's colours: a 3D game may have them and a head that
+    /// looks (`Gaze`), and each is written by its own name.
+    #[test]
+    fn a_control_s_look_and_a_head_s_gaze_are_two_things_in_one_game() {
+        let files = [
+            ("game.toml", "space = '3d'\nscene = 'menu.toml'\nscripts = ['menu.luau']\n"),
+            (
+                "menu.toml",
+                "[play]\nTransform = {}\nScreen = {}\nNode = {}\nAnchor = {}\nLook = { normal = 1 }\n\
+                 [guard]\nTransform = {}\nMesh = { file = 'mia.glb' }\nGaze = { to = 'play' }\n",
+            ),
+            ("menu.luau", "function step() set(find('play'), 'Look', 'normal', 2) end"),
+        ];
+        let mut files = files.map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec())).to_vec();
+        let mia = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/smiles/art/mia.glb");
+        files.push(("mia.glb".to_owned(), std::fs::read(mia).unwrap()));
+        let mut session = crate::Session::from_files(std::path::Path::new("game.toml"), files).unwrap();
+        session.step().unwrap();
+        let world = session.world();
+        let read = |thing: &str, part: &str, field: &str| {
+            world.get(world.named(thing).unwrap(), world.component(part).unwrap(), field).unwrap()
+        };
+        assert_eq!(read("play", "Look", "normal"), frost_core::Value::I32(2));
+        assert_eq!(read("guard", "Gaze", "seen"), frost_core::Value::Bool(true));
+        assert!(session.warnings().iter().all(|said| !said.starts_with("W0474")));
     }
 }

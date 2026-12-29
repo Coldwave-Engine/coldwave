@@ -40,7 +40,7 @@ cannot compile (`CW100`) and why. It can:
 - Read and write the columns its `Step` takes (`TransformColumns`, your own components'
   columns), the entity indices it is lent, and fields it keeps between steps.
 - Use arrays, lists, spans, objects, classes that inherit from others, static fields,
-  exceptions, local functions and delegates, with the same results as .NET.
+  exceptions, local functions and delegates, with the same results as .NET but for [the known faults](#known-faults).
 - Run coroutines (`IEnumerator` with `yield return`, started with `Coroutine.Start`): each
   becomes a state machine whose locals are fields of an object the world keeps, so a
   seek or a restore puts it back where it stopped, as under .NET.
@@ -51,15 +51,15 @@ cannot compile (`CW100`) and why. It can:
 A checked index or an arithmetic failure stops the game with the script's name and its C#
 line, as .NET would.
 
-> **Not yet.** Not Fusion's yet: calls that give a list back, `Events.Read`, `Save`,
-> multiplayer, the rest of `Ui` and `Physics`, `Sound.Loop`, and `OnScene` in a script
-> Fusion compiled. A game that needs those keeps that part in .NET or in a Luau script
-> beside the C#.
+> **Not yet.** Of the engine's calls, Fusion has not yet `Events.Read`, `Net.Host`, `Net.Join`,
+> `Net.State` and `World.GetText`. An exported game that calls one runs on .NET, and the export
+> names the line.
 
-Of C# itself, Fusion does not compile yet: LINQ, records and `with`, primary constructors,
-property patterns, `??=`, collection expressions, `Queue`, `yield` outside a coroutine, `+=` on
-a delegate, and catching .NET's own exceptions. [The compiler's page](../fusion.md) has the
-whole list beside what compiles, and a file that uses much of it.
+Of C# itself, Fusion does not compile yet: LINQ that sorts, groups or joins, record
+classes and `with`, `==` between record structs, primary constructors, setting a property in
+`new P { A = 1 }` of a struct, list patterns, `??=`, `nameof`, collection expressions,
+`Queue`, `yield` outside a coroutine, `+=` on a delegate, and catching .NET's own exceptions.
+[The compiler's page](../fusion.md) has the whole list beside what compiles, and a file that uses much of it.
 
 Luau scripts run first; C# scripts run after them, in the project's order, on every host.
 
@@ -300,6 +300,28 @@ Measured (`tests/csharp/parallel.rs`, `parallel_speed`, run by hand, release bui
 Max at load 59 to 65): 100,000 rows of 400 square roots each under .NET, 740 ms a step on one
 thread, 433 on 2, 248 on 4, 155 on 8, the same checksum on each.
 
+## Queries
+
+A query over an array, a list or a string (`using System.Linq;`) is the one loop it means: no
+enumerator, no delegate, and nothing made but the list or the array that is its answer.
+
+```csharp
+int near = foes.Count(f => f.Hp < 10f);
+float held = crates.Where(c => c.Up).Sum(c => c.Weight);
+foreach (Foe f in foes.Where(f => f.Hp <= 0f)) Fall(f);
+```
+
+`Where` and `Select`, with or without the item's place (`(x, i) => ...`), and at the end
+`Count`, `Any`, `All`, `First`, `FirstOrDefault`, `Sum`, `Min`, `Max`, `Average`, `ToArray`,
+`ToList` or a `foreach`. The answers, and how often and in which order a lambda is asked, are
+.NET's.
+
+- Write the whole query where its answer is. One kept in a name, handed on or given back
+  is refused (`CW100`): .NET would run it again each time it is asked.
+- Each lambda is a value written in the call: no statements, no method's name.
+- A lambda, or the body of a `foreach` over a query, does not change a list of the same
+  items.
+
 ## Exporting
 
 Fusion needs, on the machine you export from:
@@ -334,8 +356,29 @@ after changing a C# source, export again and reload the page.
 
 ## How far it reaches
 
-Caravan, an open world in C# made on the engine, is the measure: Fusion compiles 789 of its
-832 methods.
+Of the 35 recorded C# games the engine is tested with, 34 play as Fusion's machine code, each
+to the checksum .NET recorded, through resets and seeks (counted on 24 December 2026, at r765).
+They are small games, and for a large one Fusion is still a preview: `frost check` says how far
+it takes yours.
+
+## Known faults
+
+Fusion is a preview, and some C# comes out of it wrong. `frost test --exported` plays your
+game's recording in the exported game and names the first step that differs.
+
+- A .NET method's arguments named in another order than its own, as in
+  `text.Substring(length: 3, startIndex: 1)`, can give a wrong result with no error. Write
+  them in the method's own order.
+- Values in braces after `new Vector4` are lost. Give them to the constructor.
+- Four numbers read from a `Slice` shorter than four are read past its end.
+- A `static StringBuilder` in a class marked `[FusionCompile]` ends on another checksum than
+  under .NET.
+- In a coroutine, a field of a `Vector4` local, a local passed both as `out` and as a value,
+  and one a `catch` leaves as it was can come out wrong after a `yield return`.
+
+Under .NET, not Fusion: a maths call given a column directly, such as
+`MathF.Cos(place.X[row])`, uses the operating system's maths, so its last digits can
+differ from one system to another. Put the value in a local first.
 
 ## Measured
 

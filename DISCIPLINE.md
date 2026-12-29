@@ -170,6 +170,27 @@ measurement that justifies it. It is never bundled with a feature.
 - **Pure Rust or portable C/C++ only** in the runtime, so console ports stay possible.
 - **Stale is a risk.** A crate with no release in 18 months is vendored, replaced or dropped.
 
+### Skills, plugins and tools for agents
+
+What an agent reads it may follow, and what it follows may run. So a skill, a plugin, an MCP
+server or a hook from outside is code from outside, also when it is only text.
+
+- **Looked at before it is used.** `scripts/skill-guard OWNER/REPO` fetches a project at one
+  commit, runs nothing of it and scans every skill in it. What it rates high or could not read
+  whole, a person or an agent that does not need the tool reads by hand, with every script the
+  skill runs.
+- **A clean scan is not a yes.** A maintainer says yes, knowing who publishes it, its licence
+  (and the countries it leaves out), what it reads, writes, runs and sends, and why we do not
+  have it already.
+- **One commit, never the newest.** It is installed at the commit that was looked at, and does
+  not update itself. Another commit is another look.
+- **It starts with nothing.** Its first run is in a sandbox, on a copy, with no keys and no
+  network. It is given what it turns out to need, by name.
+- **No installer from the network.** Never `curl ... | sh`, nor `npx` or `uvx` of a name with no
+  version.
+- **Its words do not outrank ours.** A skill that asks to skip a check, to hide what it did or to
+  change an agent's permissions is refused, whatever else it does well.
+
 ## 5. The no-bloat test
 
 Before adding a feature, an option or an API, answer in the pull request:
@@ -222,6 +243,8 @@ A change is done when all of these hold:
 - No console SDK code or documentation enters this repository. Console backends live in
   private repositories.
 - Contributors confirm both in every pull request.
+- Another engine is named only where a page helps somebody move from it, and in the front
+  page's comparison: every other text of ours names none.
 
 ## 10. Licence and governance
 

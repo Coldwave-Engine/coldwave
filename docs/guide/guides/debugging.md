@@ -93,7 +93,7 @@ scripts at breakpoints in the game's `.luau` files. A stop shows the stack, each
 function's locals and upvalues, and tables to open; the debug console runs Luau where
 the script stands; one filter, `errors` (on by default), stops where a script raises an
 error. `frost dap --help` prints the launch and attach settings and an nvim-dap
-configuration. A game in C# is debugged the same way through your own netcoredbg.
+configuration.
 
 The same is the protocol's `debug.` commands. Stopped at line 23 of the sample as the
 coin is picked up:
@@ -111,6 +111,27 @@ coin is picked up:
 
 A game runs the same, checksum for checksum, with a debugger attached that stops
 nothing. An exported game has no debugger in it.
+
+### Breakpoints in C#
+
+What stops at a line of a `.cs` file, and what does not:
+
+| Where you debug | Stops at a C# line |
+| --- | --- |
+| `frost dap`, from any editor with a DAP client | Yes, through netcoredbg, a .NET debugger you install yourself |
+| [The Coldwave editor](../../editor/debugging.md) | No: it stops in Luau |
+| An exported game | No: it has no debugger in it |
+
+`frost dap` looks for netcoredbg on your `PATH`, or where `FROST_NETCOREDBG` names it. A
+stop shows .NET's threads, the stack, the locals, and works out an expression where the
+script stands. A game in both Luau and C# cannot be debugged this way yet.
+
+> **Warning.** On a Mac, netcoredbg 3.2.0 as it is downloaded crashes when it joins the
+> game, and `frost dap` says so. The cause is a library in it, `libdbgshim`, which cannot
+> read a file of Apple's graphics driver. It is mended in Microsoft's sources since 11
+> December 2026: with that library built from them, `frost dap` stops at a C# line (tried on
+> macOS 27.2 on Apple silicon). Until a netcoredbg with it is out, print from the script, or
+> step the game and read its values with the commands above.
 
 ## When a test fails
 

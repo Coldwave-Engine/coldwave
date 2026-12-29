@@ -441,7 +441,7 @@ fn sources(
         } else {
             format!(
                 "lit, facing it at {} degrees",
-                places(f64::from(sun_facing.clamp(-1.0, 1.0).acos().to_degrees()))
+                places(frost_core::math::acos(f64::from(sun_facing.clamp(-1.0, 1.0))).to_degrees())
             )
         }
     };
@@ -450,6 +450,10 @@ fn sources(
             // Over a coverage of 1 the clouds close over the sun itself.
             let left = 1.0 - view.atmosphere.as_ref().map_or(0.0, |data| data.closed);
             let mut why = format!("{}; cloud shadow transmits {}", sun_words(), terms.cloud_shadow);
+            if terms.land_shadow < 1.0 {
+                why +=
+                    &format!("; the land towards it lets {} through", places(f64::from(terms.land_shadow)));
+            }
             if left <= 0.0 {
                 why =
                     "the clouds are closed over it (`cloud_coverage` 2): the light is the sky's alone".into();

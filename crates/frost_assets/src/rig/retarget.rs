@@ -15,7 +15,7 @@
 //! same bits on every machine, and nothing more to do as it plays.
 
 use super::fit::Fit;
-use super::{inverse, normalise, quat_multiply, Channel, Clip, How, Local, Rig};
+use super::{inverse, normalise, quat_multiply, Channel, Clip, How, Local, Rig, WEIGHT};
 
 /// The turn a node's own place has: its rotation, or a matrix's.
 pub(super) fn turn_of(local: &Local) -> [f32; 4] {
@@ -136,12 +136,19 @@ impl Rig {
         source_of: &[Option<usize>],
         fit: Option<&Fit>,
     ) -> Option<Clip> {
-        let bound = |node: usize| source_of.contains(&Some(node));
-        if !clip.channels.iter().any(|channel| bound(channel.node)) {
+        // The shapes of the same name take their weights as they are.
+        let weighed = self.shapes.iter().enumerate().filter_map(|(node, shape)| {
+            let same = |c: &&Channel| c.path == WEIGHT && source.shapes[c.node].name == shape.name;
+            Some(Channel { node, ..clip.channels.iter().find(same)?.clone() })
+        });
+        let weighed: Vec<Channel> = weighed.collect();
+        let bound = |c: &&Channel| c.path != WEIGHT && source_of.contains(&Some(c.node));
+        if !clip.channels.iter().any(|channel| bound(&channel)) && weighed.is_empty() {
             return None;
         }
-        // Every moment any channel has a key at.
-        let mut moments: Vec<f32> = clip.channels.iter().flat_map(|c| c.times.iter().copied()).collect();
+        // Every moment any channel of a joint has a key at.
+        let jointed = clip.channels.iter().filter(|channel| channel.path != WEIGHT);
+        let mut moments: Vec<f32> = jointed.flat_map(|c| c.times.iter().copied()).collect();
         moments.sort_by(f32::total_cmp);
         moments.dedup();
         let (source_rest, own_rest) = (source.locals(None), self.locals(None));
@@ -253,6 +260,7 @@ impl Rig {
         let filled = |values: Vec<Vec<f32>>| values.into_iter().enumerate().filter(|(_, v)| !v.is_empty());
         let mut channels: Vec<Channel> = filled(turned).map(channel(1)).collect();
         channels.extend(filled(placed).map(channel(0)));
+        channels.extend(weighed);
         // What a round of it covers of the ground is as much larger as its legs.
         let pace = clip.pace * fit.map_or(1.0, |fit| fit.pace());
         Some(Clip {

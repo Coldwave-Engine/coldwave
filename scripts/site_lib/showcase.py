@@ -27,7 +27,7 @@ LABEL = {"2d": "2D", "3d": "3D", "interface": "Interface", "luau": "Luau", "csha
 PLAY = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>'
 NEW = "media/showcase/new"
 # The groups, in the page's order: how large their cards are, and which the filters sort.
-GROUPS = {"places": "sc-large sc-first-wide", "text": "sc-large sc-first-wide", "earlier": "sc-large sc-first-wide",
+GROUPS = {"places": "sc-large sc-first-wide", "story": "sc-large sc-first-wide", "text": "sc-large sc-first-wide", "earlier": "sc-large sc-first-wide",
           "draws": "sc-large sc-first-wide", "lead": "sc-lead sc-first-wide", "games": "sc-large", "templates": "sc-small",
           "interface": "sc-three"}
 FILTERED = ("games", "templates", "interface")

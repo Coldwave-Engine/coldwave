@@ -53,16 +53,22 @@
 //!              by its path. Unread embedded pictures are refused during cooking.
 //! rigged u32:  after the pictures, 1 when a rig follows, 2 a rig and then each of its
 //!              clips' pace (f32: the ground a round covers over what it was made to, for
-//!              clips carried over from another model), else 0 (not in 2 and 3: a 3
-//!              always has a rig, a 2 never)
+//!              clips carried over from another model), 2 more (3, 4) when after them come
+//!              its shapes, 4 more (5 to 8) when after those comes the node its rig file
+//!              says is its head (u32), else 0 (not in 2 and 3: a 3 always has a rig, a 2
+//!              never)
 //! a rig:       after the pictures (`rig.rs` writes and reads it):
 //!              nodes u32, each: name (a text), parent i32, kind u32 (0: matrix f32×16;
 //!              1: translation f32×3, rotation f32×4, scale f32×3); one a mesh above:
 //!              node i32, skin i32; skins u32, each: joints u32, each joint's node u32,
 //!              each its inverse bind matrix f32×16; clips u32, each: name (a text),
 //!              seconds f32, loops u32, channels u32, each: node u32, path u32 (0 t,
-//!              1 r, 2 s), how u32 (0 step, 1 linear, 2 cubic), keys u32, the times f32,
-//!              values u32, the values f32
+//!              1 r, 2 s; 3 the weight of a shape, node being the shape), how u32 (0 step,
+//!              1 linear, 2 cubic), keys u32, the times f32, values u32, the values f32
+//! the shapes:  (`moves.rs`) shapes u32, each: name (a text), the joint it is part of u32;
+//!              then for each primitive above: shapes u32, each: which u32, corners u32, a
+//!              step f32, then by column the vertices, how far each moves along x, y and z
+//!              (16-bit, in steps), how its normal changes (in 127ths), zeros to a multiple of 4
 //! ```
 //!
 //! Made, when the file has none: flat normals, as glTF says a renderer should draw a mesh
@@ -71,6 +77,8 @@
 //! A primitive placed by a transform that mirrors has its triangles turned back, so a
 //! front face is counter-clockwise everywhere. The layout is agreed with the 3D renderer;
 //! a change to it raises the version.
+
+pub use crate::moves::{Moved, Moves};
 
 const MAGIC: &[u8; 4] = b"VMSH";
 /// 7 keeps vertices, indices and extras by column (`streams.rs`), and no seams;
@@ -127,7 +135,8 @@ pub struct Primitive {
     /// the corners were welded, which have no area.
     pub left_out: u32,
     /// Further numbers a vertex carries, each a stream of its own after the vertices:
-    /// its glTF name (`COLOR_0`, a skin's `JOINTS_0` and `WEIGHTS_0`, or an application's own starting with `_`), how many
+    /// its glTF name (`COLOR_0`, a skin's `JOINTS_0` and `WEIGHTS_0`, `JOINTS_1` and `WEIGHTS_1` for
+    /// corners of more than four, or an application's own starting with `_`), how many
     /// numbers a vertex, and those numbers, f32, a vertex after another.
     pub extras: Vec<Extra>,
     /// Each vertex whose smoothed normal is not its own, in the vertices' order, with that
@@ -135,6 +144,8 @@ pub struct Primitive {
     /// place, averaged, which an outline's hull is pushed out along (`hull.rs`). A vertex
     /// not here is smoothed as it is.
     pub seams: Vec<(u32, [i16; 2])>,
+    /// How the model's shapes move it, those that do ([`crate::rig::Rig::shapes`]).
+    pub shapes: Vec<Moves>,
 }
 
 /// A stream of further numbers, one group a vertex.
@@ -458,10 +469,22 @@ impl Model {
             out.text(&image.file);
             out.bytes(&image.cooked);
         }
-        // 2: a rig whose clips each say their pace after them (`rig.rs`).
-        out.words(&[self.rig.as_ref().map_or(0, |rig| 1 + u32::from(rig.paced()))]);
+        // 2: a rig whose clips each say their pace after them (`rig.rs`); 2 more: its shapes;
+        // 4 more: its head.
+        let word = |rig: &crate::rig::Rig| {
+            1 + u32::from(rig.paced())
+                + 2 * u32::from(!rig.shapes.is_empty())
+                + 4 * u32::from(rig.head.is_some())
+        };
+        out.words(&[self.rig.as_ref().map_or(0, word)]);
         if let Some(rig) = &self.rig {
             rig.write(&mut out);
+            if !rig.shapes.is_empty() {
+                crate::moves::write(&rig.shapes, &self.meshes, &mut out);
+            }
+            if let Some(head) = rig.head {
+                out.words(&[head as u32]);
+            }
         }
         out.0
     }
@@ -528,6 +551,7 @@ impl Model {
                     indices: Vec::new(),
                     extras: Vec::new(),
                     seams: Vec::new(),
+                    shapes: Vec::new(),
                 };
                 let counts = (vertices, indices, size);
                 match version {
@@ -600,8 +624,21 @@ impl Model {
             3 => 1,
             _ => read.word()?,
         };
-        if rigged == 1 || rigged == 2 {
-            model.rig = Some(crate::rig::Rig::read_cooked(&mut read, model.meshes.len(), rigged == 2)?);
+        if (1..=8).contains(&rigged) {
+            let has = |what: u32| (rigged - 1) & what != 0;
+            let mut rig = crate::rig::Rig::read_cooked(&mut read, model.meshes.len(), has(1))?;
+            if has(2) {
+                rig.shapes = crate::moves::read(&mut read, &mut model.meshes, rig.nodes.len())?;
+            }
+            if has(4) {
+                let head = read.word()? as usize;
+                if head >= rig.nodes.len() {
+                    return Err("its rig says a head it has not".to_owned());
+                }
+                rig.head = Some(head);
+            }
+            rig.weighs()?;
+            model.rig = Some(rig);
         }
         if read.at != bytes.len() {
             return Err("it has bytes after its last picture".to_owned());
@@ -711,6 +748,7 @@ mod tests {
                     extras: vec![Extra { name: "COLOR_0".into(), width: 4, values: vec![1.25; 16] }],
                     // Worked out as it is read: its corners are at four places.
                     seams: Vec::new(),
+                    shapes: Vec::new(),
                 }],
             }],
             materials: vec![Material {

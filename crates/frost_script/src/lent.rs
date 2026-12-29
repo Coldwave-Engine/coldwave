@@ -279,8 +279,13 @@ pub(crate) struct Keeping {
     thing_at: Vec<usize>,
     /// What each field is before any step.
     fresh: Vec<f64>,
-    /// The numbers as they were handed to the step, to tell what it changed.
+    /// The numbers as the world keeps them, which the step was handed: to tell what it
+    /// changed.
     was: Vec<f64>,
+    /// Whether the world has exactly these fields, and the version of its state that `was`
+    /// and `lists` are what it says: while the world is at it there is nothing to read.
+    whole: bool,
+    seen: u64,
     /// For each field, whether it is a list (a `List<>` of numbers or truths), and
     /// of truths. A list's own number is how long it is; what it holds is in `lists`.
     listed: Vec<Option<bool>>,
@@ -295,6 +300,8 @@ pub(crate) struct Keeping {
     /// Whether the script's code may have its static fields otherwise than `statics`
     /// says: a step of it stopped part way.
     stale: bool,
+    /// The version of the world's state that has the static fields as `statics` says.
+    statics_seen: u64,
 }
 
 /// The key of a script's state under which the world keeps what its static fields hold: a
@@ -304,12 +311,15 @@ pub(crate) const STATICS: &str = "static fields";
 /// Whether the hand-over of static fields that was not walked, or not walked by reflection,
 /// is checked against the whole walk every step, stopping on any difference: on in every
 /// build with debug assertions (every test and `frost test` of a checkout), and by
-/// `FROST_FUSION_CHECK_KEPT=1` in a release one. Both routes ask it: Fusion's host, and .NET's
-/// generated code (`dotnet/Fusion.Kept.cs`), which the answer to `StaticsBack` tells.
+/// `FROST_FUSION_CHECK_KEPT=1` in a release one; `0` turns it off in any build, for a test of
+/// what a game as shipped does, which walks nothing until something reads. Both routes ask it:
+/// Fusion's host, and .NET's generated code (`dotnet/Fusion.Kept.cs`), which the answer to
+/// `StaticsBack` tells.
 pub(crate) fn checking_kept() -> bool {
     static CHECK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *CHECK.get_or_init(|| {
-        cfg!(debug_assertions) || std::env::var_os("FROST_FUSION_CHECK_KEPT").is_some_and(|on| on == "1")
+        std::env::var_os("FROST_FUSION_CHECK_KEPT")
+            .map_or(cfg!(debug_assertions), |on| on != "0" && (cfg!(debug_assertions) || on == "1"))
     })
 }
 
@@ -358,10 +368,13 @@ impl Keeping {
             thing_at,
             fresh: fresh.to_vec(),
             was: Vec::new(),
+            whole: false,
+            seen: 0,
             lists: vec![Vec::new(); listed.len()],
             listed,
             statics: None,
             stale: false,
+            statics_seen: 0,
         }
     }
 
@@ -370,14 +383,45 @@ impl Keeping {
     /// The text to put back, or none within when the world keeps none (the fields are
     /// then to be as they are before any step).
     pub(crate) fn statics_wanted(&self, world: &World) -> Option<Option<Data>> {
-        let held = match world.state(&self.name) {
-            Some(Data::Table(held)) => held.iter().find_map(|(key, value)| match key {
-                DataKey::Text(key) if key == STATICS => Some(value),
-                _ => None,
-            }),
-            _ => None,
-        };
+        // The world is where this last wrote it: there is nothing to compare.
+        if !self.stale && self.knows(world) {
+            return None;
+        }
+        let held = self.statics_in(world);
         (self.stale || held != self.statics.as_ref()).then(|| held.cloned())
+    }
+
+    /// What the world keeps of the script's static fields, whatever the script's code has.
+    pub(crate) fn statics_in<'a>(&self, world: &'a World) -> Option<&'a Data> {
+        match world.state(&self.name) {
+            Some(Data::Table(held)) => keyed(held, STATICS).map(|(_, held)| held),
+            _ => None,
+        }
+    }
+
+    /// Whether the world keeps the script's state from the write this knows of.
+    pub(crate) fn knows(&self, world: &World) -> bool {
+        self.statics_seen != 0 && world.state_version(&self.name) == self.statics_seen
+    }
+
+    /// The world's state of now has the static fields as the script's code has them.
+    #[cfg(feature = "fusion")]
+    pub(crate) fn statics_seen_in(&mut self, world: &World) {
+        self.statics_seen = world.state_version(&self.name);
+    }
+
+    /// The world is owed what this has: its state's version from now on.
+    #[cfg(feature = "fusion")]
+    pub(crate) fn seen_at(&mut self, version: u64) {
+        (self.seen, self.statics_seen) = (version, version);
+    }
+
+    /// What [`Keeping::read`] found is what the world is to keep.
+    #[cfg(feature = "fusion")]
+    pub(crate) fn taken_as_read(&mut self) {
+        let (numbers, lists) = (std::mem::take(&mut self.was), std::mem::take(&mut self.lists));
+        self.lists.resize_with(lists.len(), Vec::new);
+        self.take(&numbers, &lists);
     }
 
     /// The script's code now has its static fields as `text` says (none: it has not
@@ -494,6 +538,11 @@ impl Keeping {
     /// world has not from the struct's own start. False when the world keeps exactly
     /// these fields already, so that only a change needs storing.
     pub(crate) fn read(&mut self, world: &World, numbers: &mut [f64]) -> bool {
+        let version = world.state_version(&self.name);
+        if version != 0 && version == self.seen {
+            numbers.copy_from_slice(&self.was);
+            return self.whole;
+        }
         let held = match world.state(&self.name) {
             Some(Data::Table(held)) => held.as_slice(),
             _ => &[],
@@ -558,6 +607,7 @@ impl Keeping {
         }
         self.was.clear();
         self.was.extend_from_slice(numbers);
+        (self.whole, self.seen) = (whole, version);
         whole
     }
 
@@ -578,32 +628,105 @@ impl Keeping {
             })
     }
 
-    /// Keeps the numbers in the world, a key for each field, and each list under its
-    /// field's key as a table with the keys 1 to n, which is what a Luau script's list is.
-    pub(crate) fn store(&self, world: &mut World, numbers: &[f64], lists: &[Vec<f64>]) {
-        // Every not-a-number as the one: see `one_nan32`.
+    /// Keeps the numbers and the lists in the world, with what the static fields hold.
+    pub(crate) fn store(&mut self, world: &mut World, numbers: &[f64], lists: &[Vec<f64>]) {
+        self.take(numbers, lists);
+        let table = self.table(self.statics.clone());
+        self.seen = world.set_state(&self.name, table);
+        self.statics_seen = self.seen;
+    }
+
+    /// Takes the numbers and the lists a step left, as the world is to have them: a truth 0
+    /// or 1, every not-a-number the one (see `one_nan32`).
+    pub(crate) fn take(&mut self, numbers: &[f64], lists: &[Vec<f64>]) {
+        let truth = |number: f64| f64::from(u8::from(number != 0.0));
         let one = |number: f64| if number.is_nan() { f64::NAN } else { number };
-        let rows = self.sorted.iter().map(|&at| {
-            let (name, is_bool) = &self.fields[at];
-            let value = match self.listed[at] {
-                Some(truths) => Data::Table(
-                    lists
-                        .get(at)
-                        .into_iter()
-                        .flatten()
-                        .enumerate()
-                        .map(|(place, number)| {
-                            let value =
-                                if truths { Data::Bool(*number != 0.0) } else { Data::Number(one(*number)) };
-                            (DataKey::Number((place + 1) as f64), value)
-                        })
-                        .collect(),
-                ),
-                None if *is_bool => Data::Bool(numbers[at] != 0.0),
-                None => Data::Number(one(numbers[at])),
+        self.was.resize(self.fields.len(), 0.0);
+        for (at, (_, is_bool)) in self.fields.iter().enumerate() {
+            self.was[at] = match self.listed[at] {
+                Some(truths) => {
+                    let kept = &mut self.lists[at];
+                    kept.clear();
+                    let left = lists.get(at).into_iter().flatten();
+                    kept.extend(left.map(|number| if truths { truth(*number) } else { one(*number) }));
+                    kept.len() as f64
+                }
+                None if *is_bool => truth(numbers[at]),
+                None => one(numbers[at]),
             };
-            (name.as_str(), value)
-        });
+        }
+        self.whole = true;
+    }
+
+    /// What the world keeps of the field at `at`: a list is a table with the keys 1 to n,
+    /// which is what a Luau script's list is.
+    fn value(&self, at: usize) -> Data {
+        match self.listed[at] {
+            Some(truths) => {
+                let value =
+                    |number: f64| if truths { Data::Bool(number != 0.0) } else { Data::Number(number) };
+                let items = self.lists[at].iter().enumerate();
+                Data::Table(
+                    items
+                        .map(|(place, number)| (DataKey::Number((place + 1) as f64), value(*number)))
+                        .collect(),
+                )
+            }
+            None if self.fields[at].1 => Data::Bool(self.was[at] != 0.0),
+            None => Data::Number(self.was[at]),
+        }
+    }
+
+    /// Writes what the world keeps of the script now over `table`, one it kept before: the
+    /// keys are the same from step to step. False when they are not, with the table left as
+    /// nothing is to be read of.
+    #[cfg(feature = "fusion")]
+    fn rewrite(&self, table: &mut [(DataKey, Data)], mut statics: Option<Data>) -> bool {
+        let mut left = self.sorted.iter().map(|&at| (at, self.fields[at].0.as_str()));
+        for (key, value) in table {
+            let DataKey::Text(key) = key else { return false };
+            let key: &str = key;
+            if key == STATICS {
+                let Some(held) = statics.take() else { return false };
+                *value = held;
+                continue;
+            }
+            let (Data::Table(fields), true) =
+                (&mut *value, self.inside.iter().any(|(known, _)| known == key))
+            else {
+                let Some((at, _)) = left.next().filter(|(_, name)| *name == key) else { return false };
+                *value = self.value(at);
+                continue;
+            };
+            for (field, value) in fields.iter_mut() {
+                let DataKey::Text(field) = field else { return false };
+                let field: &str = field;
+                let Some((at, name)) = left.next() else { return false };
+                if name.split_once('.') != Some((key, field)) {
+                    return false;
+                }
+                *value = self.value(at);
+            }
+        }
+        statics.is_none() && left.next().is_none()
+    }
+
+    /// [`Keeping::table`], written over the one the world let go of where there is one: a
+    /// script keeps the same fields from step to step, and only their values are new.
+    #[cfg(feature = "fusion")]
+    pub(crate) fn table_over(&self, last: Option<Data>, statics: Option<Data>) -> Data {
+        if let Some(Data::Table(mut last)) = last {
+            if self.rewrite(&mut last, statics.clone()) {
+                return Data::Table(last);
+            }
+        }
+        self.table(statics)
+    }
+
+    /// What the world keeps of the script: a key for each field ([`Keeping::value`]), and what
+    /// its static fields hold.
+    pub(crate) fn table(&self, statics: Option<Data>) -> Data {
+        let rows = self.sorted.iter().map(|&at| (self.fields[at].0.as_str(), self.value(at)));
         // In the order of their names a struct's fields follow one another (a point sorts
         // before every letter and digit), and its table stands where its own name would.
         let mut table: Vec<(DataKey, Data)> = Vec::new();
@@ -621,14 +744,15 @@ impl Keeping {
                 (None, _) => table.push((DataKey::Text(name.into()), value)),
             }
         }
-        if let Some(held) = &self.statics {
+        if let Some(held) = statics {
             let key = DataKey::Text(STATICS.into());
             let at = table.partition_point(|(other, _)| other.order(&key).is_lt());
-            table.insert(at, (key, held.clone()));
+            table.insert(at, (key, held));
         }
-        world.set_state(&self.name, Data::Table(table.into()));
+        Data::Table(table.into())
     }
 }
+
 /// The world's components as `Generator.cs` reads them: `Transform x:f32 y:f32`, a line each.
 pub(crate) fn schema(world: &World) -> String {
     let mut text = String::new();
@@ -696,5 +820,41 @@ mod one {
             [1.5f64.to_bits(), 0x7ff8_0000_0000_0000, (-0.0f64).to_bits(), 0x7ff8_0000_0000_0000]
         );
         one_nan32(world.column_f32_mut(none, "x").unwrap());
+    }
+}
+
+#[cfg(all(test, feature = "fusion"))]
+mod tests {
+    use super::Keeping;
+    use frost_core::Data;
+
+    /// A table written over the last one is the table made anew, whatever the step left; and
+    /// one of other fields is not written over.
+    #[test]
+    fn a_table_written_over_the_last_is_the_one_made_anew() {
+        let fields = ["Place.y:f32", "Hits:i32", "On:bool", "Place.x:f32", "Seen:list_f64", "zeal:f64"];
+        let fields = fields.map(str::to_owned);
+        let mut keeping = Keeping::new("main.cs", &fields, &[0.0; 6]);
+        let run = |numbers: &[f64]| Some(Data::Numbers(numbers.into()));
+        let mut last = None;
+        for step in 0..4 {
+            let at = f64::from(step);
+            let lists = [vec![], vec![], vec![], vec![], vec![at; step as usize], vec![]];
+            keeping.take(&[at, 2.0 * at, at % 2.0, f64::NAN, 0.0, -at], &lists);
+            let table = keeping.table_over(last.take(), run(&[at, 7.0]));
+            assert!(table == keeping.table(run(&[at, 7.0])), "step {step}");
+            last = Some(table);
+        }
+        // With no static fields now, or other fields, or another order of them.
+        let kept = last.expect("a table");
+        assert!(keeping.table_over(Some(kept.clone()), None) == keeping.table(None));
+        for other in [&fields[..5], &fields[1..], &["Place:f32".to_owned()], &[]] {
+            let mut keeping = Keeping::new("main.cs", other, &vec![0.0; other.len()]);
+            keeping.take(&vec![3.0; other.len()], &[]);
+            for statics in [None, run(&[1.0])] {
+                let over = keeping.table_over(Some(kept.clone()), statics.clone());
+                assert!(over == keeping.table(statics), "{other:?}");
+            }
+        }
     }
 }

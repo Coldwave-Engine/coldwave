@@ -83,6 +83,8 @@ pub(crate) struct Meshes {
     pub(crate) mirror: Option<mirror::Glass>,
     /// The frame's picture of the sky's data and the joints (`skin.rs`), and its rows.
     pub(crate) joints: (u32, u32),
+    /// What each row of cover was written as in it (`cover.rs`).
+    pub(crate) covered: Vec<u32>,
     /// The physical sky the frame's picture holds, while the frame has one.
     pub(crate) sky: Option<std::sync::Arc<crate::SkyData>>,
     pub(crate) held: views::Held,
@@ -234,6 +236,8 @@ impl Runner {
             #[cfg(feature = "3d")]
             many: graph.raster.many_lights && matches!(kind, PipelineKind::Meshes(..)),
             fills: graph.fills() && matches!(kind, PipelineKind::Distance(..)),
+            #[cfg(feature = "3d")]
+            grown: graph.raster.grown,
             ..steady::mode(steadied, kind, &graph.materials)
         };
         let pipelines: Vec<u32> = graph
@@ -364,6 +368,7 @@ impl Runner {
                 #[cfg(feature = "mirror")]
                 mirror: mirror::Glass::of(device, &graph, joints.0),
                 joints,
+                covered: Vec::new(),
                 sky,
                 held: views::Held::default(),
                 room,
@@ -542,6 +547,7 @@ impl Runner {
             if let Some(kept) = self.made.steady.as_mut() {
                 let followed = kept.jitter(&mut view);
                 let solid = batch.meshes.len().saturating_sub(batch.specks as usize);
+                placed.kept.slots.moves.leave(&batch.cover);
                 placed.kept.slots.moves.begin(followed, solid, batch.joints);
             }
             placed.upload_instances(device, batch, &self.graph, &mut self.scratch);
@@ -560,7 +566,7 @@ impl Runner {
             }
             placed.write_held(device, batch, &view, &mut self.scratch);
             frost_profile::count("meshes", count);
-            placed.joints_for(device, batch.joints, &mut self.scratch);
+            placed.joints_for(device, batch.joints, &batch.cover, &mut self.scratch);
         }
         // The sun's shadow map, drawn before any pass when the sun casts shadows: what it
         // costs is counted with the first pass that draws meshes.

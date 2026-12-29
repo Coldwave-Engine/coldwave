@@ -25,6 +25,8 @@ const SITE: u32 = crate::fusion::ENGINE_SITE;
 const STEADY: i32 = crate::fusion::ENGINE_STEADY as i32;
 /// [`crate::fusion::ENGINE_READ`], as a call's number.
 pub(crate) const READ: i32 = crate::fusion::ENGINE_READ as i32;
+/// [`crate::fusion::ENGINE_RUN`], as a call's number.
+pub(crate) const RUN: i32 = crate::fusion::ENGINE_RUN as i32;
 /// How many different sets of names a site keeps, each with what it resolved to.
 const MEMO: usize = 16;
 
@@ -166,6 +168,7 @@ impl Calls {
         self.site = usize::try_from(word >> SITE).unwrap_or(0);
         let op = word & ((1 << SITE) - 1);
         self.steady = op & STEADY != 0;
+        self.pending.running = op == RUN;
         op & !STEADY
     }
 
@@ -236,6 +239,13 @@ impl Calls {
     /// length is below 0 or the units run past the memory.
     pub(crate) fn texts(&mut self, lengths: &[u8], units: &[u8]) -> Option<Given> {
         let site = self.site;
+        // Numbers, not text: kept as they are for the call after (`mesh.rs`).
+        if self.pending.running {
+            let long = i32::from_le_bytes(*lengths.as_chunks::<4>().0.first()?);
+            let units = units.get(..usize::try_from(long).ok()?.checked_mul(2)?)?;
+            self.pending.run.extend(units.as_chunks::<2>().0.iter().map(|two| u16::from_le_bytes(*two)));
+            return Some(Given::Read(Vec::new()));
+        }
         // The same bytes as a call before: the strings kept, nothing allocated. The last
         // call's first, then the one after it (a loop over a list of names), then the rest.
         if let Some(Some(kept)) = self.sites.get_mut(site) {
@@ -288,7 +298,7 @@ impl Calls {
     /// [`Calls::texts`] of units and lengths a caller lent as numbers (the page's
     /// `_frost_cs_call`); a call with no site is read by [`Calls::given`], as ever.
     pub(crate) fn given_at(&mut self, op: i32, units: &[u16], lengths: &[i32]) -> Option<Given> {
-        if self.site == 0 {
+        if self.site == 0 && !self.pending.running {
             return Some(Given::Read(self.given(op, units, lengths)));
         }
         let mut bytes = std::mem::take(&mut self.lent);

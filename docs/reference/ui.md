@@ -295,7 +295,8 @@ explicit line with `...`, shortened further if even the dots cannot fit.
   none, `ui_back` is sent about the node with the focus.
 
 - **Own colours.** `Look = { normal, focus, pressed, off, text, text_focus, text_pressed,
-  text_off, label }` colours a control by state in place of `[ui.theme]` (-1: none).
+  text_off, label }` colours a control by state in place of `[ui.theme]` (-1: none);
+  `ring`, `ring_focus`, `ring_pressed`, `ring_off` are its `Halo.ring_width` in each.
 
 - **Colours.** With a `[ui.theme]`, a usable node takes the colour of its state each
   step: in its `Rect.color`, else its `Sprite.tint`, else its `Text.color`.

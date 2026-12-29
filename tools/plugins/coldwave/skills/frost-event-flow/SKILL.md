@@ -19,3 +19,12 @@ Use when sending or reading gameplay events, handling contacts, sensors or the o
   the lower slot for a contact; a list from `physics.overlap` is in slot order. The same
   game gives the same events in the same order on every machine and in a browser.
 
+| Component | Field | Type | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `AtOnce` | `player` | whole number | 0 | Whose press, from 0 |
+| `AtOnce` | `action` | text | `""` | The action whose press shows it (E0617 if the game has none such) |
+| `AtOnce` | `sound` | text | `""` | The sound the script plays with it, of the project's `sounds` (E0617); empty: none |
+| `AtOnce` | `volume` | number | 1 | That sound's volume at the press |
+| `AtOnce` | `steps` | whole number | 3 | How many steps the script shows it, fewer than pass between two shots |
+| `AtOnce` | `ready` | true or false | false | Your script writes it each step: whether a press would fire now |
+

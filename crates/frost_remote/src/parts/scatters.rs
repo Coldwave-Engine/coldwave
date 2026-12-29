@@ -5,6 +5,7 @@
 //! cooked for it, `NAME.vsct`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use frost_core::World;
 
@@ -27,14 +28,48 @@ impl super::Painter {
             }
             let (read, loaded) = scatter_from(&name, folder, source);
             files.extend(read.into_iter().filter(|file| !files.contains(file)).collect::<Vec<_>>());
-            match loaded {
-                Ok(scatter) => {
-                    self.renderer.set_scatter(&name, &scatter);
-                }
+            match loaded.and_then(|scatter| Ok((self.grows_on(&name, folder, &scatter)?, scatter))) {
+                Ok((ground, scatter)) => self.renderer.set_scatter(&name, &scatter, ground),
                 Err(error) => keep(Err(error))?,
             }
         }
+        #[cfg(feature = "3d")]
+        if self.renderer.grows() {
+            self.drawing.grow();
+        }
         Ok(())
+    }
+
+    /// The ground, with its name, the scatter `name` of `folder` grows its grown kinds on, among those the
+    /// world loads; None for one that grows nothing.
+    fn grows_on(
+        &self,
+        name: &str,
+        folder: &Path,
+        scatter: &frost_assets::Scatter,
+    ) -> Result<Option<(String, Arc<frost_assets::Ground>)>, RemoteError> {
+        if !scatter.kinds.iter().any(|kind| kind.grown.is_some()) {
+            return Ok(None);
+        }
+        // Named from the scatter's folder, as the world's `Ground` names it from the game's.
+        let mut path: Vec<&str> = name.split('/').collect();
+        path.pop();
+        for part in scatter.cover.ground.split('/') {
+            match part {
+                "." => {}
+                ".." if path.last().is_some_and(|last| *last != "..") => drop(path.pop()),
+                part => path.push(part),
+            }
+        }
+        let path = path.join("/");
+        let grounds = self.grounds.0.borrow();
+        let ground = grounds.iter().find(|(known, _)| *known == path).map(|(_, ground)| ground.clone());
+        ground.map(|ground| Some((path.clone(), ground))).ok_or_else(|| RemoteError::Scatter {
+            path: folder.join(name),
+            reason: format!(
+                "it has kinds with `grown = true`, which grow on the ground `{path}` while the game is played, and no thing of the scene has that ground: give one `Ground.file = \"{path}\"`"
+            ),
+        })
     }
 }
 

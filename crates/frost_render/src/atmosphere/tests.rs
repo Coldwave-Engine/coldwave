@@ -458,8 +458,9 @@ fn striped() -> Vec<u8> {
     (0..512).flat_map(|_| (0..1024).flat_map(|x| [stripe(x), stripe(x), stripe(x), 255])).collect()
 }
 
-/// A pictured sky settled at `size` texels a side (0: the default).
-fn pictured(size: u32) -> Arc<frost_gfx::SkyData> {
+/// A sky of `pixels`, 1024 by 512, turned by each of `turns` in degrees and settled there, seen at
+/// `size` texels a side (0: the default).
+fn pictured(pixels: Vec<u8>, size: u32, turns: &[f32]) -> Vec<Arc<frost_gfx::SkyData>> {
     let mut world = World::new();
     let mut renderer = crate::Renderer::in_space(&mut world, false, Space::Three).unwrap();
     renderer.set_sky_size(size);
@@ -467,15 +468,19 @@ fn pictured(size: u32) -> Arc<frost_gfx::SkyData> {
     let e = world.spawn();
     world.insert(e, sky).unwrap();
     world.set(e, sky, "picture", Value::Str("sky.png".into())).unwrap();
-    renderer.set_image("sky.png", 1024, 512, striped()).unwrap();
+    renderer.set_image("sky.png", 1024, 512, pixels).unwrap();
     let camera = Camera::pixels(80.0, 60.0);
-    renderer.settle_sky(&world, camera);
-    renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap()
+    let mut turned = |turn: &f32| {
+        world.set(e, sky, "turn", Value::F32(*turn)).unwrap();
+        renderer.settle_sky(&world, camera);
+        renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap()
+    };
+    turns.iter().map(&mut turned).collect()
 }
 
 #[test]
-fn a_pictured_sky_is_seen_from_a_finer_square_and_lit_from_the_same_64() {
-    let (fine, coarse) = (pictured(0), pictured(64));
+fn a_pictured_sky_is_seen_from_a_finer_square_and_lit_the_same_whatever_its_size() {
+    let [fine, coarse] = [0, 64].map(|size| pictured(striped(), size, &[0.0]).remove(0));
     assert_eq!((fine.picture, fine.size()), (512, [512, 704]), "the default: 512 a side under the atlas");
     assert_eq!((coarse.picture, coarse.size()), (64, [480, 256]));
     // Looking a little above the horizon at the middle of each stripe: the finer square
@@ -492,7 +497,7 @@ fn a_pictured_sky_is_seen_from_a_finer_square_and_lit_from_the_same_64() {
     };
     assert!(held(&fine) >= 124, "the finer square holds the stripes: {} of 128", held(&fine));
     assert!(held(&coarse) < 100, "64 a side does not: {} of 128", held(&coarse));
-    // Its light is worked out from the 64 every sky has: the same whatever is seen.
+    // Its light is worked out from the picture: the same whatever is seen.
     assert_eq!(fine.sh, coarse.sh);
     let up = [0.0, 1.0, 0.0];
     assert_eq!(fine.radiance_low(up), coarse.radiance_low(up));
@@ -504,6 +509,115 @@ fn a_pictured_sky_is_seen_from_a_finer_square_and_lit_from_the_same_64() {
     assert_eq!((bytes(&coarse), bytes(&fine)), (480 * 256 * 16, 512 * 704 * 16));
     // No picture, no square: the atlas every sky had.
     assert_eq!(frost_gfx::SkyData::default().size(), frost_gfx::SKY_SIZE);
+}
+
+/// A pictured sky gives the light of all of its picture. Of a dark one with a moon four degrees wide
+/// that is as much whichever way it is turned, the moon between two texels of the light's square or
+/// on one of them.
+#[test]
+fn a_moon_in_a_pictured_sky_gives_as_much_light_whichever_way_the_sky_is_turned() {
+    use std::f64::consts::PI;
+    let (high, wide) = (35.0_f64.to_radians(), 2.0_f64.to_radians());
+    let (mut pixels, mut mean) = (Vec::new(), 0.0);
+    for (y, x) in (0..512).flat_map(|y| (0..1024).map(move |x| (y, x))) {
+        let (down, round) = ((f64::from(y) + 0.5) * PI / 512.0, (f64::from(x) + 0.5) * PI / 512.0 - PI);
+        let towards = down.sin() * round.cos() * high.cos() + down.cos() * high.sin();
+        let value = if towards > wide.cos() { 255 } else { 8 };
+        pixels.extend([value, value, value, 255]);
+        mean += f64::from(frost_core::linear_of(value)) * down.sin() * PI / (2.0 * 512.0 * 1024.0);
+    }
+    let skies = pictured(pixels, 0, &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+    // The first of its nine terms, times its basis function, is the mean of all round.
+    let all: Vec<f64> = skies.iter().map(|sky| f64::from(sky.sh[0][0]) * 0.282095 / mean).collect();
+    let above: Vec<f64> = skies.iter().map(|sky| f64::from(sky.ambient([0.0, 1.0, 0.0])[0])).collect();
+    // Read off single pixels, 0.89 to 1.07 of it, and 30 in a hundred less on what looks up.
+    assert!(all.iter().all(|part| (part - 1.0).abs() < 0.02), "of its light: {all:?}");
+    let spread = above.iter().fold(0.0, |most: f64, n| most.max((n / above[0] - 1.0).abs()));
+    assert!(spread < 0.02, "on what looks up: {above:?}");
+}
+
+/// The sky that comes is at first the one before, all round and below, whichever of the two has a
+/// picture and so an atlas of another width.
+#[test]
+fn a_pictured_sky_and_one_worked_out_begin_as_the_other_was() {
+    let mut world = World::new();
+    let mut renderer = crate::Renderer::in_space(&mut world, false, Space::Three).unwrap();
+    let id = world.component("Sky").unwrap();
+    let e = world.spawn();
+    world.insert(e, id).unwrap();
+    world.set(e, id, "model", Value::Str("physical".into())).unwrap();
+    // Brightest due east, darkest due west and brighter below, with no seam.
+    let soft = |x: u32, y: u32| [(x.abs_diff(512) / 3) as u8, (y / 3) as u8, 90, 255];
+    let picture = (0..512).flat_map(|y| (0..1024).flat_map(move |x| soft(x, y))).collect();
+    renderer.set_image("sky.png", 1024, 512, picture).unwrap();
+    let camera = Camera::pixels(80.0, 60.0);
+    let mut shown = renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap();
+    for picture in ["sky.png", ""] {
+        world.set(e, id, "picture", Value::Str(picture.into())).unwrap();
+        let next = loop {
+            world.advance_change_tick();
+            let next = renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap();
+            if !next.same_texture(&shown) {
+                break next;
+            }
+        };
+        assert_eq!((next.blend, next.picture > 0), (0.0, !picture.is_empty()));
+        let rays = (0..2000).map(|i| lighting::sphere_direction(i, 2000).map(|v| v as f32));
+        // Past the ground's own glow at the horizon, which is drawn live and in no picture.
+        for ray in rays.filter(|ray| ray[1].abs() > 0.09) {
+            // Seen as its light is: a pictured one's own finer square is not kept.
+            let was = if shown.picture > 0 { shown.radiance_low(ray) } else { shown.air(ray) };
+            assert_eq!(next.air(ray), was, "to {picture:?} along {ray:?}");
+        }
+        shown = next;
+        for _ in 0..30 {
+            world.advance_change_tick();
+            shown = renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap();
+        }
+        assert_eq!(shown.blend, 1.0);
+    }
+}
+
+/// A sky is worked out over some two hundred steps. Where its picture comes, changes or goes in the
+/// middle of that it is ended as it was begun, and the next one has what came.
+#[test]
+fn a_sky_is_worked_out_to_its_end_with_the_picture_it_was_begun_with() {
+    let mut world = World::new();
+    let mut renderer = crate::Renderer::in_space(&mut world, false, Space::Three).unwrap();
+    let id = world.component("Sky").unwrap();
+    let e = world.spawn();
+    world.insert(e, id).unwrap();
+    world.set(e, id, "model", Value::Str("physical".into())).unwrap();
+    // No wind: the clouds, and so their light, are the same at every step.
+    for wind in ["wind_x", "wind_z"] {
+        world.set(e, id, wind, Value::F32(0.0)).unwrap();
+    }
+    renderer.set_image("wide.png", 1024, 512, striped()).unwrap();
+    renderer.set_image("tiny.png", 4, 2, [90, 140, 250, 255, 60, 40, 20, 255].repeat(4)).unwrap();
+    let camera = Camera::pixels(80.0, 60.0);
+    let mut see = |picture: &str, hour: f32, whole: bool| {
+        world.advance_change_tick();
+        world.set(e, id, "picture", Value::Str(picture.into())).unwrap();
+        world.set(e, id, "time", Value::F32(hour)).unwrap();
+        if whole {
+            renderer.settle_sky(&world, camera);
+        }
+        renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap()
+    };
+    for (before, after) in [("", "wide.png"), ("wide.png", "tiny.png"), ("tiny.png", "")] {
+        let ends = [before, after].map(|picture| see(picture, 12.3, true).sh);
+        for steps in [10, 70] {
+            let (mut shown, mut came) = (see(before, 12.0, true), Vec::new());
+            for step in 0..500 {
+                let next = see(if step < steps { before } else { after }, 12.3, false);
+                if !next.same_texture(&shown) {
+                    came.push(next.sh);
+                }
+                shown = next;
+            }
+            assert_eq!(came, ends, "{before:?}, then {after:?} after {steps} steps");
+        }
+    }
 }
 
 /// The soft form of the low clouds against the slab, on the same sky: how much of what is
@@ -546,4 +660,45 @@ fn a_soft_cloud_s_rim_thins_out_where_the_slab_s_is_a_step() {
     // next, the slab's 0.377 (and the slab is in four flat layers besides).
     assert!(soft < 0.25, "the soft form's steepest rim takes four fragments and more: {soft}");
     assert!(slab > soft * 1.5, "the slab's is half as steep again: {slab}, the soft form's {soft}");
+}
+
+/// The sky that is seen is read out of a square of texels with a crease along each of its middle
+/// lines, due east, south, west and north. Held to the sky as it is worked out for each ray, no
+/// upright stripe stands there: 3.8 steps of 255 did while the creases lay between two texels.
+#[test]
+fn no_upright_stripe_stands_in_a_clear_sky_at_a_quarter_turn() {
+    let mut world = World::new();
+    let mut renderer = crate::Renderer::in_space(&mut world, false, Space::Three).unwrap();
+    let id = world.component("Sky").unwrap();
+    let e = world.spawn();
+    world.insert(e, id).unwrap();
+    world.set(e, id, "model", Value::Str("physical".into())).unwrap();
+    let camera = Camera::pixels(80.0, 60.0);
+    for time in [9.0, 12.0, 16.0] {
+        world.set(e, id, "time", Value::F32(time)).unwrap();
+        renderer.settle_sky(&world, camera);
+        let data = renderer.frame_lighting(&world, camera).unwrap().atmosphere.unwrap();
+        let p = Params::read(&world, id, 0, [0.0; 3]).unwrap();
+        let (tables, sun) = (Tables::new(&p), crate::sky::day(p.time, p.turn).towards);
+        let at = [0.0, R + p.altitude / 1000.0, 0.0];
+        for up in [3.0f64, 8.0, 15.0, 30.0, 50.0] {
+            let ray = |turn: f64| {
+                let (up, turn) = (up.to_radians(), turn.to_radians());
+                [turn.sin() * up.cos(), up.sin(), -turn.cos() * up.cos()]
+            };
+            // How many steps of 255 the sky that is seen is over the one worked out.
+            let over = |turn: f64| {
+                let ray = ray(turn);
+                let exact = tables.radiance(at, ray, sun);
+                let step = |light: f64| 255.0 * (1.055 * light.powf(1.0 / 2.4) - 0.055);
+                step(f64::from(data.air(ray.map(|v| v as f32))[1])) - step(exact[1] * p.tint[1])
+            };
+            // Not within ten degrees of the sun: the peak of its glow is narrower than a texel.
+            let clear = |turn: &f64| tables::dot(ray(*turn), sun) < 10f64.to_radians().cos();
+            for turn in [0.0, 90.0, 180.0, 270.0].into_iter().filter(clear) {
+                let stripe = over(turn) - (over(turn - 3.0) + over(turn + 3.0)) / 2.0;
+                assert!(stripe.abs() < 0.6, "at {time}, {up} up and {turn} round: {stripe} steps of 255");
+            }
+        }
+    }
 }

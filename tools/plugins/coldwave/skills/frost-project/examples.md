@@ -133,26 +133,33 @@ triangles = [0, 1, 2]
 # model `x.glb` with `x.lod1.glb` and `x.lod2.glb` beside it (either may be left out: the
 # nearest present is drawn) is drawn at level 1 below the first of `sizes` (parts of the
 # picture's height, by the longest side of its box at rest, however it lies or is looked
-# at) and level 2 below the second (left out: 0.25 and 0.08). Nothing pops: within `band` either way of a size (a part of it; left out 0.10;
-# 0 changes level at once) both levels are drawn, each through a screen door that keeps
-# its share of the pixels; shadows and ambient occlusion draw both whole. Nothing farther than `far` metres from the eye is drawn, nor its shadow, nor what
-# it holds (0, or left out: no cut), each faded out through the door over the last tenth.
+# at) and level 2 below the second (left out: 0.25 and 0.08). Nothing pops and nothing stays
+# half faded: past a size by `band` (a part of it; left out 0.10; 0 changes level at once) a
+# thing goes to the other level in a quarter of a second, the two drawn through one screen
+# door, and back only as far past it the other way; shadows and ambient occlusion draw both
+# whole. A shot or a `frame.capture` has each thing whole, by its size alone. Nothing farther
+# than `far` metres from the eye is drawn, nor its shadow, nor what it holds (0, or left out:
+# no cut): it goes out through the door as well.
 # `shadows` true: each of the sun's shadow maps draws a scatter's models at the level their
 # size as a part of that map's asks for, by `sizes`, in place of the picture's level. A
 # tree beside the eye is then its lowest level in a far cascade, whose pixels are metres
 # wide, and a sun's shadows over a forest cost a fraction of their triangles, for more
 # draws on the processor: for a game the card bounds. A shadow's edge is that level's
-# (left out or false: the picture's level in every map).
+# (left out or false: the picture's level in every map). A `Ground`'s squares are drawn into
+# each map as finely as its pixels ask for, too.
 # A rigged level must have its model's joints (E0491); `frost check` says (W0462) of a level
 # painted with other materials than its model, and (W0469) of a file called like a level
 # that is never read (`gun-far.glb`, `gun.lod3.glb`).
 # `impostor`: under what part of the picture's height a model of many triangles is drawn from
 # pictures the cook makes of it (`frost reference ground`, Far pictures; 0: never).
+# `ground`: how many pixels of the picture a coarser square of a `Ground` may move its
+# surface (left out: 0.5). At 1 a rough land has up to a quarter fewer triangles.
 [lods]
 sizes = [0.25, 0.08]
 far = 120
 band = 0.10
 impostor = 0.05
+ground = 0.5
 ```
 
 ## Example 10

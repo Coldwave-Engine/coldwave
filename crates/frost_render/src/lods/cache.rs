@@ -3,7 +3,8 @@
 //! parts: it is projected again, and its parts are made again only when its level, its
 //! door or its surface changed. Items are worked on in ranges (`frost_gfx::split`), and
 //! what the ranges draw is put together in their order.
-use super::{through, Blended, Drawn, Model, Part, FADE, FAR};
+use super::pace::{self, Shown};
+use super::{asked, doors, through, Blended, Drawn, Model, Part, FAR};
 use frost_core::{Entity, World};
 use frost_gfx::{split, MeshDraw, View3};
 
@@ -28,9 +29,13 @@ pub(crate) struct Cache {
     old: Vec<Item>,
     /// What each range of items draws.
     ranges: Vec<Range>,
-    /// Each item's share left by its own far cut, in a frame where something fades.
-    lefts: Vec<f32>,
+    /// Each item's distance as a part of its own far cut, in a frame where one is about at it.
+    aways: Vec<f32>,
     view: Option<([f32; 16], [f32; 3])>,
+    /// Whether the last frame followed the one before it, and whether anything was on its way from one
+    /// level to another in it.
+    follows: bool,
+    changes: bool,
     frame: u64,
     counts: [u64; 4],
     culled: u64,
@@ -46,7 +51,8 @@ struct Range {
     culled: u64,
     projected: u64,
     rebuilt: u64,
-    fading: bool,
+    cuts: bool,
+    changes: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -61,7 +67,11 @@ struct Item {
     /// Whether its far pictures may stand for it: it is drawn all of one colour, whole, with
     /// no bones, no outline and no material among `near`.
     plain: bool,
-    own: (f32, usize, f32),
+    /// Its size in the picture, and how far from the eye it is as a part of its far cut ([`own`]).
+    own: (f32, f32),
+    /// What it shows in the frames that follow one another, and its size in the last of them.
+    shown: Shown,
+    was: f32,
     chosen: Option<Drawn>,
     output: std::ops::Range<usize>,
     dirty: bool,
@@ -70,9 +80,10 @@ struct Item {
 }
 
 impl Cache {
-    /// Forgets what it kept of the frames before.
+    /// Works everything out again in the next frame, whose things go on from what they show.
     pub(crate) fn forget(&mut self) {
-        *self = Self { near: std::mem::take(&mut self.near), ..Self::default() };
+        let Self { near, items, places, .. } = std::mem::take(self);
+        *self = Self { near, items, places, ..Self::default() };
     }
 
     fn item(&self, slot: u32) -> Option<&Item> {
@@ -92,17 +103,20 @@ impl Cache {
         (mesh, fars, (reusable, stable), [changes, surfaces]): super::Things<'_>,
         table: &[Model],
         (sizes, far, band): ([f32; 2], f32, f32),
-        (view, blended): (&View3, Blended<'_>),
+        (view, turn, blended): super::Frame<'_>,
         (draws, many): (&[Draw], usize),
     ) -> (bool, &'a [Part]) {
         let _span = frost_profile::span("render.lods");
         let camera = (view.clip, view.eye);
         let moved = self.view != Some(camera);
-        if reusable && !moved && self.frame != 0 {
+        let follows = turn.ran.is_some();
+        // What was on its way goes on, and a still is drawn by other levels than the frames round it.
+        let again = moved || self.changes || self.follows != follows;
+        if reusable && !again && self.frame != 0 {
             self.count(0, 0);
             return (false, &self.previous);
         }
-        self.view = Some(camera);
+        (self.view, self.follows) = (Some(camera), follows);
         self.frame += 1;
         if self.models.is_empty() {
             for (at, model) in table.iter().enumerate() {
@@ -127,9 +141,9 @@ impl Cache {
         for range in &mut self.ranges {
             range.parts.clear();
             (range.counts, range.culled, range.projected) = ([0; 4], 0, 0);
-            (range.rebuilt, range.fading) = (0, false);
+            (range.rebuilt, range.cuts, range.changes) = (0, false, false);
         }
-        // Every thing's own level, share and cut. Fixed source ranges keep membership: only
+        // Every thing's own size and distance. Fixed source ranges keep membership: only
         // a dirty thing reads its geometry again, and a camera that moved projects all.
         let (models, near) = (&self.models, &self.near);
         split::each(self.items.chunks_mut(size).zip(&mut self.ranges), |(items, range)| {
@@ -142,6 +156,10 @@ impl Cache {
                         let plain = plain(&draws[item.first..item.end], blended, near);
                         item.fresh |= item.model != model || item.rows != draw.rows || item.cut != cut;
                         item.fresh |= item.plain != plain;
+                        // Another model is whole at once.
+                        if item.model != model {
+                            item.shown = Shown::NEW;
+                        }
                         (item.model, item.rows, item.cut, item.plain) = (model, draw.rows, cut, plain);
                     }
                 }
@@ -149,27 +167,32 @@ impl Cache {
                     item.fresh = false;
                     range.projected += 1;
                     let model = &table[item.model];
-                    let size_far = model.far.filter(|_| item.plain).map_or(0.0, |(.., size)| size);
-                    item.own = own(model, item.rows, (item.cut, size_far), (sizes, band), view);
+                    item.own = own(model, &item.rows, (item.cut, item.far(model)), view);
                 }
-                range.fading |= item.own.0 < 1.0;
+                range.cuts |= item.own.1 >= 1.0 - pace::NEARER;
             }
         });
-        // Only a thing cut or fading cuts what is under it: with none, no parent is asked.
+        // Only a thing that is cut cuts what is under it: with none, no parent is asked.
         // Missing parents must stop contributing to a child's cut, even if they had
         // geometry in the previous picture. A Mesh row removal invalidates all below it.
-        self.lefts.clear();
-        if self.ranges.iter().any(|range| range.fading) {
-            self.lefts.extend(self.items.iter().map(|item| item.own.0));
+        self.aways.clear();
+        if self.ranges.iter().any(|range| range.cuts) {
+            self.aways.extend(self.items.iter().map(|item| item.own.1));
         }
         let surfaces_kept = reusable || (stable && !surfaces.all && !changes.all);
-        let (lefts, places, previous) = (&self.lefts, &self.places, &self.previous);
+        let (aways, places, previous) = (&self.aways, &self.places, &self.previous);
         split::each(self.items.chunks_mut(size).zip(&mut self.ranges), |(items, range)| {
             for item in items {
                 let model = &table[item.model];
-                let chosen = if moved || membership || item.dirty {
-                    let (left, level, band) = item.own;
-                    choose(model, under(world, item.slot, left, (lefts, places)), level, band)
+                let chosen = if again || membership || item.dirty {
+                    let (size, away) = item.own;
+                    let asked = asked(model, size, ((sizes, band), item.far(model)));
+                    let asked = pace::cut(asked, under(world, item.slot, away, (aways, places)));
+                    let was = if follows { std::mem::replace(&mut item.was, size) } else { size };
+                    let cuts = || turn.cuts(model.round(&item.rows), [size, was], band);
+                    let shown = turn.shown(&mut item.shown, asked, cuts);
+                    range.changes |= shown.2 < 1.0;
+                    choose(model, shown)
                 } else {
                     item.chosen
                 };
@@ -196,6 +219,7 @@ impl Cache {
         // Put together in the ranges' order, each item's output where it came to be.
         self.out.clear();
         let (mut counts, mut culled, mut projected, mut rebuilt) = ([0; 4], 0, 0, 0);
+        self.changes = self.ranges.iter().any(|range| range.changes);
         for (at, range) in self.ranges.iter().enumerate() {
             let before = self.out.len();
             if before > 0 {
@@ -252,7 +276,9 @@ impl Cache {
                 rows: draw.rows,
                 cut: cut_of(*slot),
                 plain: false,
-                own: (1.0, 0, -1.0),
+                own: (1.0, 0.0),
+                shown: Shown::NEW,
+                was: 0.0,
                 chosen: None,
                 output: 0..0,
                 dirty: true,
@@ -269,6 +295,13 @@ impl Cache {
                 came = true;
                 continue;
             };
+            // Another model is whole at once.
+            if item.model == old.model {
+                (item.shown, item.was) = (old.shown, old.was);
+            }
+            if self.frame <= 1 {
+                continue;
+            }
             (item.own, item.chosen) = (old.own, old.chosen);
             item.fresh = item.model != old.model || item.rows != old.rows || item.cut != old.cut;
             item.fresh |= item.plain != old.plain;
@@ -292,13 +325,19 @@ impl Cache {
     }
 }
 
-/// The least share left of the thing at `slot`, `left` its own, and of everything drawn that
-/// it is under. `lefts` is empty when every share is whole. Links are resolved by the world
-/// on writes; the walk is bounded just like `World::parents`, for malformed cycles from raw
-/// writes.
-fn under(world: &World, slot: u32, left: f32, (lefts, places): (&[f32], &[u32])) -> f32 {
-    let Some(entity) = world.entity_at(slot).filter(|_| !lefts.is_empty()) else { return left };
-    let mut left = left;
+impl Item {
+    /// Under what part of the picture's height its model's far pictures stand for it; 0: never.
+    fn far(&self, model: &Model) -> f32 {
+        model.far.filter(|_| self.plain).map_or(0.0, |(.., size)| size)
+    }
+}
+
+/// How far the thing at `slot`, or the farthest drawn thing it is under, is from the eye as a part of
+/// its far cut, `away` its own: so what is under a thing goes and comes with it. `aways` is
+/// empty when none is about at its cut. Links are resolved by the world on writes; the walk is
+/// bounded just like `World::parents`, for malformed cycles from raw writes.
+fn under(world: &World, slot: u32, mut away: f32, (aways, places): (&[f32], &[u32])) -> f32 {
+    let Some(entity) = world.entity_at(slot).filter(|_| !aways.is_empty()) else { return away };
     let mut chain = [entity; frost_core::DEEPEST];
     let mut len = 0;
     let mut child = entity;
@@ -309,101 +348,45 @@ fn under(world: &World, slot: u32, left: f32, (lefts, places): (&[f32], &[u32]))
         chain[len] = above;
         len += 1;
         let at = places.get(above.index() as usize).and_then(|at| at.checked_sub(1));
-        if let Some(up) = at.and_then(|at| lefts.get(at as usize)) {
-            left = left.min(*up);
-        }
+        away = at.and_then(|at| aways.get(at as usize)).copied().unwrap_or(0.0).max(away);
         child = above;
     }
-    left
+    away
 }
 
 /// Whether a thing drawn by `records` may be drawn from its model's far pictures: they are of
-/// the model in one colour, whole, as it stands at rest, and have no hull for an outline, nor
+/// the model in one colour and one material, whole, as it stands at rest, and have no hull for an outline, nor
 /// what the materials that are `near` read.
 fn plain(records: &[Draw], blended: Blended<'_>, near: &[bool]) -> bool {
     let first = &records[0].2;
     records.iter().all(|(_, _, draw)| {
         let near = (draw.material as usize).checked_sub(1).and_then(|at| near.get(at)) == Some(&true);
         let own = !near && draw.skin == 0 && draw.outline[0] <= 0.0 && draw.uv == [0.0; 2];
-        own && draw.color == first.color && !through(draw, draw.mesh, blended)
+        own && (draw.material, draw.color) == (first.material, first.color)
+            && !through(draw, draw.mesh, blended)
     })
 }
 
-/// The two levels a thing is drawn at within a band of a size and the finer's share of it, as
-/// [`own`] says them in one number: below 0 for one level, 0 and 1 the level and the next,
-/// 4 to 6 the first of the three and [`FAR`].
-pub(super) fn pair(band: f32) -> Option<(usize, usize, f32)> {
-    let at = (band >= 0.0).then(|| band.floor() as usize)?;
-    let (finer, coarser) = if at < 4 { (at, (at + 1).min(2)) } else { (at - 4, FAR) };
-    Some((finer, coarser, band.fract().max(f32::MIN_POSITIVE)))
-}
-
-/// How much of a thing its far `cut` leaves, the level its size asks for and, within `band`
-/// of a size, the two it is drawn at ([`pair`]). Under `size_far` (0: none) it is
-/// [`FAR`], whatever the project's `sizes`.
-pub(super) fn own(
-    model: &Model,
-    rows: [[f32; 4]; 3],
-    (cut, size_far): (f32, f32),
-    (sizes, band): ([f32; 2], f32),
-    view: &View3,
-) -> (f32, usize, f32) {
-    // Models with no alternate geometry or far cut need no camera calculation.
-    if model.places.iter().all(|p| *p == model.places[0]) && cut <= 0.0 && size_far <= 0.0 {
-        return (1.0, 0, -1.0);
+/// A thing's size in the picture, and how far from the eye its middle is as a part of its far `cut` (0
+/// for one with none). A model with no other level and no far pictures (`far`: 0) is of no size asked
+/// for: with no cut either it needs no camera calculation.
+fn own(model: &Model, rows: &[[f32; 4]; 3], (cut, far): (f32, f32), view: &View3) -> (f32, f32) {
+    if model.places.iter().all(|p| *p == model.places[0]) && cut <= 0.0 && far <= 0.0 {
+        return (1.0, 0.0);
     }
-    let at = |p: [f32; 3]| rows.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3]);
-    let middle: [f32; 3] = std::array::from_fn(|a| (model.low[a] + model.high[a]) / 2.0);
-    let centre = at(middle);
-    let size = model.share(&rows, centre, view);
+    let (centre, _) = model.round(rows);
     let away = (0..3).map(|a| (centre[a] - view.eye[a]).powi(2)).sum::<f32>().sqrt();
-    let left = if cut > 0.0 { ((cut - away) / (cut * FADE)).clamp(0.0, 1.0) } else { 1.0 };
-    let level = sizes.iter().filter(|size_at| size < **size_at).count();
-    let within = |size_at: f32, band: f32| {
-        let (low, high) = (size_at * (1.0 - band), size_at * (1.0 + band));
-        (band > 0.0 && (low..high).contains(&size)).then(|| (size - low) / (high - low))
-    };
-    if size_far > 0.0 {
-        if let Some(share) = within(size_far, crate::far::band(band)) {
-            return (left, level, (level + 4) as f32 + share);
-        }
-        if size < size_far {
-            return (left, FAR, -1.0);
-        }
-    }
-    let share = sizes.iter().enumerate().find_map(|(at, size_at)| Some((at, within(*size_at, band)?)));
-    (left, level, share.map_or(-1.0, |(at, share)| at as f32 + share))
+    (model.share(rows, centre, &view.clip), if cut > 0.0 { away / cut } else { 0.0 })
 }
 
-/// The screen door that lets `share` of a thing through: strewn (`impostor::GRAIN`) for a
-/// model with `far` pictures.
-pub(super) fn door(share: f32, far: bool) -> f32 {
-    if far {
-        frost_gfx::impostor::GRAIN + share
-    } else {
-        share
-    }
-}
-
-pub(super) fn choose(model: &Model, left: f32, level: usize, band: f32) -> Option<Drawn> {
-    let place = |level: usize| match model.far {
-        Some((_, far, _)) if level == FAR => far,
-        _ => model.places[level.min(2)],
+/// The models a thing that shows `shown` is drawn from, each through its door; None past its cut.
+fn choose(model: &Model, shown: (usize, usize, f32)) -> Option<Drawn> {
+    let place = |(level, door): (usize, f32)| match model.far {
+        Some((_, far, _)) if level == FAR => (far, door),
+        _ => (model.places[level.min(2)], door),
     };
-    let far = model.far.is_some();
-    match (left, pair(band)) {
-        (left, _) if left <= 0.0 => None,
-        (left, _) if left < 1.0 => Some(Drawn { first: (place(level), door(left, far)), second: None }),
-        (_, Some((finer, coarser, share))) => {
-            let (a, b) = (place(finer), place(coarser));
-            Some(if a == b {
-                Drawn { first: (a, 0.0), second: None }
-            } else {
-                Drawn { first: (a, door(share, far)), second: Some((b, -door(share, far))) }
-            })
-        }
-        _ => Some(Drawn { first: (place(level), 0.0), second: None }),
-    }
+    let [first, second] = doors(shown, model.far.is_some());
+    Some(Drawn { first: place(first?), second: second.map(place) })
 }
 
 fn expand(

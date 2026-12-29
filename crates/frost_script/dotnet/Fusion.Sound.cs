@@ -33,6 +33,13 @@ public sealed partial class Fusion
         return type.Name.ToLowerInvariant() + "`" + arity.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    // What the trees call a number, a text and a coroutine (`src/fusion/read.rs`, `kind`): a
+    // type of the script's named so is named whole, as one that shares its name is.
+    static readonly HashSet<string> own = new HashSet<string>
+    {
+        "i32", "u32", "i64", "u64", "f32", "f64", "bool", "char", "u8", "str", "f32x4", "i32x4", "u32x4", "f64x2", "i64x2", "coroutine",
+    };
+
     // The classes of the file the engine writes for the static fields (`Fusion.Kept.cs`) are
     // not counted: the trees never have them, and that file is not there yet when its own mark
     // of the fields' names is worked out, so a script's `Part` or `Sink` is named as itself.
@@ -41,11 +48,12 @@ public sealed partial class Fusion
         var count = new Dictionary<string, int>();
         foreach (INamedTypeSymbol type in compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>())
             if (!Owned.WrittenAs(type, "Coldwave.Statics"))
-                count[Alike(type)] = count.TryGetValue(Alike(type), out int had) ? had + 1 : 1;
+                count[Alike(type)] = (count.TryGetValue(Alike(type), out int had) ? had : 0) + (own.Contains(type.Name) ? 2 : 1);
         return new HashSet<string>(count.Where(one => one.Value > 1).Select(one => one.Key));
     }
 
-    // Whether a type of the script shares its name with another type: it is then named whole.
+    // Whether a type of the script shares its name with another type, or has one of the trees'
+    // own: it is then named whole.
     static bool Whole(ITypeSymbol type) => binder != null && type.OriginalDefinition is INamedTypeSymbol named
         && Owned.Games(named)
         && shared.GetValue(binder, Twice).Contains(Alike(named));

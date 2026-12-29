@@ -7,7 +7,7 @@ pub(crate) use std::fs;
 pub(crate) use std::io::{BufRead, BufReader, Read, Write};
 pub(crate) use std::net::{TcpListener, TcpStream};
 pub(crate) use std::path::{Path, PathBuf};
-pub(crate) use std::process::{Child, Command, Stdio};
+pub(crate) use std::process::{Child, Command, ExitStatus, Stdio};
 pub(crate) use std::sync::mpsc::{self, Receiver, Sender};
 pub(crate) use std::time::{Duration, Instant};
 
@@ -58,9 +58,20 @@ pub(crate) fn chrome() -> PathBuf {
         .expect("no Chrome was found; set FROST_CHROME to its path")
 }
 
-/// How long a Chrome asked to close may take before it is killed: one that is well goes in
-/// a tenth of a second.
-const CLOSING: Duration = Duration::from_secs(3);
+/// How long a Chrome that said it will close may take before it is killed. Only a stop for one
+/// that hangs: a quiet machine's goes in a tenth of a second, and at a load of 150 one that
+/// was well took twelve.
+const HANGING: Duration = Duration::from_secs(30);
+
+/// How long one that did not say so is given, and the time a close may take without a word.
+const SOON: Duration = Duration::from_secs(3);
+
+/// How a Chrome went that said it will close and was not killed.
+pub(crate) struct Went {
+    pub(crate) status: ExitStatus,
+    /// Since it was asked.
+    pub(crate) after: Duration,
+}
 
 /// Headless Chrome on one page, with a profile folder of its own. Closed and cleaned up
 /// when dropped; only the process started here is touched. It is asked to close and
@@ -107,20 +118,42 @@ impl Browser {
     }
 
     /// Ends the browser: asks it to close (`Browser.close`, over the DevTools port it
-    /// wrote into its profile), waits [`CLOSING`] for it to go, and kills it only if it
-    /// is still there. Whether it went by itself.
-    pub(crate) fn end(&mut self) -> bool {
-        let _ = ask_to_close(&self.profile);
-        let until = Instant::now() + CLOSING;
-        while Instant::now() < until {
-            if matches!(self.child.try_wait(), Ok(Some(_)) | Err(_)) {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(10));
+    /// wrote into its profile), waits [`HANGING`] for it to go, or [`SOON`] if it did not
+    /// answer, and kills it only if it is still there. The error says what did not happen.
+    pub(crate) fn end(&mut self) -> Result<Went, String> {
+        if let Ok(Some(status)) = self.child.try_wait() {
+            return Err(format!("Chrome was gone before it was asked to close: {status}"));
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        false
+        let asked = Instant::now();
+        let answer = ask_to_close(&self.profile);
+        let until = Instant::now() + if answer.is_ok() { HANGING } else { SOON };
+        let status = loop {
+            match self.child.try_wait() {
+                Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(10)),
+                Ok(status) => break status,
+                Err(error) => return Err(format!("Chrome could not be waited for: {error}")),
+            }
+        };
+        let after = asked.elapsed();
+        if status.is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+        match (answer, status) {
+            (Ok(()), Some(status)) => {
+                if after > SOON {
+                    println!("Chrome took {after:.1?} to close: {status}");
+                }
+                Ok(Went { status, after })
+            }
+            (Ok(()), None) => {
+                Err(format!("Chrome said it will close, was still there after {after:.1?} and was killed"))
+            }
+            (Err(error), Some(status)) => {
+                Err(format!("Chrome did not say it will close ({error}) and went: {status}"))
+            }
+            (Err(error), None) => Err(format!("Chrome did not say it will close ({error}) and was killed")),
+        }
     }
 
     /// The lines the page prints to its console, as they come.
@@ -151,38 +184,52 @@ impl Browser {
 
 impl Drop for Browser {
     fn drop(&mut self) {
-        self.end();
+        let _ = self.end();
         let _ = fs::remove_dir_all(&self.profile);
     }
 }
 
-/// Sends `Browser.close` to the Chrome whose profile folder is `profile`: its
-/// `DevToolsActivePort` file names the port and the browser's own socket. `None` when it
-/// could not be asked (a Chrome that has not written the file yet, or is gone).
-fn ask_to_close(profile: &Path) -> Option<()> {
-    let said = fs::read_to_string(profile.join("DevToolsActivePort")).ok()?;
-    let mut said = said.lines();
-    let (port, path) = (said.next()?.parse::<u16>().ok()?, said.next()?);
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
-    stream.set_read_timeout(Some(CLOSING)).ok()?;
+/// Sends `Browser.close` to the Chrome whose profile folder is `profile` and reads that it
+/// will: its `DevToolsActivePort` file names the port and the browser's own socket. An error
+/// when it could not be asked (it has not written the file yet, or is gone) or did not answer.
+fn ask_to_close(profile: &Path) -> std::io::Result<()> {
+    use std::io::Error;
+    let named = fs::read_to_string(profile.join("DevToolsActivePort"))?;
+    let mut lines = named.lines();
+    let port = lines.next().and_then(|port| port.parse::<u16>().ok());
+    let (Some(port), Some(path)) = (port, lines.next()) else {
+        return Err(Error::other(format!("its port file says {named:?}")));
+    };
+    let mut stream = TcpStream::connect(("127.0.0.1", port))?;
+    stream.set_read_timeout(Some(HANGING))?;
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
          Sec-WebSocket-Key: Y29sZHdhdmUtZXhwb3J0cw==\r\nSec-WebSocket-Version: 13\r\n\r\n"
-    )
-    .ok()?;
+    )?;
     // The answer's head a byte at a time, then one text frame, masked as a client's must
     // be (with zeros, which leave the text as it is).
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {
         let mut byte = [0u8; 1];
-        stream.read_exact(&mut byte).ok()?;
+        stream.read_exact(&mut byte)?;
         head.push(byte[0]);
     }
     let close = br#"{"id":1,"method":"Browser.close"}"#;
     let mut frame = vec![0x81, 0x80 | close.len() as u8, 0, 0, 0, 0];
     frame.extend_from_slice(close);
-    stream.write_all(&frame).ok()
+    stream.write_all(&frame)?;
+    // What it says to that: one text frame, short enough for its second byte to be its length.
+    let mut start = [0u8; 2];
+    stream.read_exact(&mut start)?;
+    let mut said = vec![0u8; usize::from(start[1] & 0x7f)];
+    stream.read_exact(&mut said)?;
+    let said = String::from_utf8_lossy(&said);
+    if said.starts_with(r#"{"id":1,"result""#) {
+        Ok(())
+    } else {
+        Err(Error::other(format!("it said {said:?}")))
+    }
 }
 
 /// What a page posted to `/report`.

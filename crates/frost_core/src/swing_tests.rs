@@ -34,6 +34,7 @@ struct Thing {
     swung: Swung,
     steps: u32,
     ground: Option<(f32, V)>,
+    worn: Vec<Vec<SwingRod>>,
 }
 
 impl Thing {
@@ -58,6 +59,7 @@ impl Thing {
             swung: Swung::default(),
             steps: 0,
             ground: Some((0.0, [0.0, 1.0, 0.0])),
+            worn: Vec::new(),
         };
         thing.swung = Swung::begin(&thing.swings, &thing.by(&[feel]));
         thing
@@ -67,6 +69,7 @@ impl Thing {
         SwingStep {
             place: &self.place,
             nodes: &self.nodes,
+            worn: &self.worn,
             feel,
             wind: (self.wind, self.steps as f32 * SECONDS),
             ground: self.ground,
@@ -359,6 +362,44 @@ fn a_leg_does_not_come_through_between_two_strands() {
         }
     }
     assert!(most < 0.01, "{most} inside the leg");
+}
+
+/// What a strand hangs from keeps it out as its own body does: an arm of another model, raised
+/// into a strand that has come to rest, moves it as far as one of its own model.
+#[test]
+fn a_rod_of_what_it_hangs_from_keeps_it_out_as_its_own_does() {
+    let feel = SwingFeel { stiff: 0.5, damp: 0.4, heavy: 1.0 };
+    let strand = body(1, 4, ([0.0, 1.0, 0.1], [0.0, -0.6, 0.0], [0.0; 3]));
+    let arm = [node(-0.5, 0.6, 0.1), node(0.5, 0.6, 0.1)];
+    let raised = |own: bool| {
+        let hold = if own { vec![(1, 0.05)] } else { Vec::new() };
+        let mut thing = Thing::new(SwingPart { roots: vec![2], cloth: false, hold }, strand.clone(), feel);
+        // It is worn a little way off the middle of its wearer, who is half as large again.
+        thing.place.at = [0.3, 0.0, 0.0];
+        let wearer = Place { scale: [1.5; 3], ..thing.place };
+        for at in 0..400 {
+            // Far behind the strand until that is still; then it swings up into it, and stays.
+            let z = if at < 300 { -1.0 } else { -0.2 + 0.2 * (at as f32 - 299.0).min(20.0) / 20.0 };
+            let mut arm = arm;
+            arm.iter_mut().for_each(|end| end[14] = 0.1 + z);
+            match own {
+                true => thing.nodes[..2].copy_from_slice(&arm),
+                false => {
+                    arm.iter_mut().for_each(|end| (12..15).for_each(|n| end[n] /= 1.5));
+                    let rod = SwingRod::new((&wearer, &arm), (1, 0), 0.05 / 1.5, thing.place.at);
+                    thing.worn = vec![vec![rod]];
+                }
+            }
+            thing.step();
+            assert!(at != 299 || thing.swung.still, "it hangs still before the arm comes");
+        }
+        thing.drawn(1.0).split_off(2)
+    };
+    let (own, worn) = (raised(true), raised(false));
+    assert!(own[3][2] > 0.12, "the arm holds its end off: {own:?}");
+    for (own, worn) in own.iter().zip(&worn) {
+        assert!(long(sub(*own, *worn)) < 1e-3, "{own:?} {worn:?}");
+    }
 }
 
 /// In a long fall a skirt flies up, and hardly past square to where it hangs.

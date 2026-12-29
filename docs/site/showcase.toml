@@ -24,7 +24,8 @@
 #   src      the heading that says it (each card's claim: scripts/site_lib/claims.py)
 #   game     a game the site lists in docs/site.toml `games`: left out when it is not
 #   group    the cards it is shown among: places (places made for this site, the best first,
-#            large, at the top of the page), text (models written as text, large), earlier
+#            large, at the top of the page), story (a film that tells a story, large), text
+#            (models written as text, large), earlier
 #            (the places made before them, large),
 #            draws (films of scenes made for testing renderers, large), lead
 #            (the one claim and what it gives you, large), games (large), templates (small),
@@ -104,6 +105,26 @@ poster = "site/landing/home/assets/can/halt.jpg"
 clip = "site/landing/home/assets/can/halt.mp4"
 phone = "site/landing/home/assets/can/halt.mp4"
 watch = "site/landing/home/assets/can/halt-1080p.mp4"
+
+# ------------------------------------------------------------------ story: a film that tells a story, large
+
+[[item]]
+id = "lastnote"
+group = "story"
+title = "The last note"
+kind = "film"
+sound = true
+tags = ["3d"]
+time = "0:33"
+line = "Santa finds a pinball machine that is an orchestra, and plays Jingle Bells on it, all but its last note."
+look = "Look at: the engine grows every strand of the beard and the wool, and the beard swings after his head."
+alt = "A Santa of felt and wool leans over a pinball machine and laughs, his green mittens on its sides and a steel ball in the air"
+src = "docs/guide/showcase.md#the-last-note"
+credit = "The tune is \"Jingle Bells\" by James Lord Pierpont (1857), in the public domain. Wood, plaster and bark are photographs by Rob Tuytel, Amal Kumar and Charlotte Baglioni (Poly Haven), all CC0. Type: Fraunces (SIL Open Font License)."
+poster = "site/landing/home/assets/can/lastnote.jpg"
+clip = "site/landing/home/assets/can/lastnote.mp4"
+phone = "site/landing/home/assets/can/lastnote-720p.mp4"
+watch = "site/landing/home/assets/can/lastnote-1080p.mp4"
 
 # ------------------------------------------------------------------ text: models written as text, large
 

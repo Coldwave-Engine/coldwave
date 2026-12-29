@@ -22,6 +22,21 @@ fn skinned_cube() -> MeshData {
     cube
 }
 
+/// The same cube, some of whose corners six joints hold: the same moves, shared out among more
+/// of them, so it is the same cube bent.
+fn held_by_six() -> MeshData {
+    let mut cube = skinned_cube();
+    cube.more = vec![Default::default(); cube.positions.len() - 1];
+    for at in 0..cube.more.len() {
+        if cube.weights[at][1] == 0.0 {
+            continue;
+        }
+        (cube.joints[at], cube.weights[at]) = ([0, 1, 1, 1], [0.25, 0.25, 0.125, 0.125]);
+        cube.more[at] = ([1, 1, 0, 0], [0.125, 0.125, 0.0, 0.0]);
+    }
+    cube
+}
+
 /// The same cube bent on the CPU, as posing did it before the device could.
 fn bent_on_the_cpu(cube: &MeshData) -> MeshData {
     let mut out = MeshData { joints: Vec::new(), weights: Vec::new(), ..cube.clone() };
@@ -59,6 +74,7 @@ fn a_mesh_bent_by_its_joints_on_the_device_is_the_picture_and_the_shadow_of_one_
         gfx.mesh(&skinned, &Paint::default()).unwrap(),
         gfx.mesh(&bent_on_the_cpu(&skinned), &Paint::default()).unwrap(),
         gfx.mesh(&cube([180, 180, 180, 255]), &Paint::default()).unwrap(),
+        gfx.mesh(&held_by_six(), &Paint::default()).unwrap(),
     ];
     let target = gfx.target(96, 96).unwrap();
     // A sun straight down, casting the cube's shadow onto a floor under it.
@@ -89,6 +105,7 @@ fn a_mesh_bent_by_its_joints_on_the_device_is_the_picture_and_the_shadow_of_one_
         gfx.read(&target).unwrap()
     };
     let on_the_device = picture(&[MeshDraw { skin: 2, ..placed(0, 0.0, 0.0, -4.0) }, floor]);
+    let by_six = picture(&[MeshDraw { skin: 2, ..placed(3, 0.0, 0.0, -4.0) }, floor]);
     let on_the_cpu = picture(&[placed(1, 0.0, 0.0, -4.0), floor]);
     let unbent = picture(&[placed(0, 0.0, 0.0, -4.0), floor]);
     let differing = |a: &[u8], b: &[u8]| {
@@ -99,6 +116,7 @@ fn a_mesh_bent_by_its_joints_on_the_device_is_the_picture_and_the_shadow_of_one_
             .count()
     };
     assert_eq!(differing(&on_the_device, &on_the_cpu), 0, "bent on the device as on the CPU");
+    assert_eq!(differing(&by_six, &on_the_cpu), 0, "and by more than four joints a corner");
     let bent = differing(&on_the_device, &unbent);
     assert!(bent > 40, "and bent: skin 0 draws the mesh as it is ({bent} pixels differ)");
     let shadowed = |rgba: &[u8]| pixels(rgba).iter().filter(|p| p[0] < 110 && p[0] == p[1]).count();
@@ -180,4 +198,84 @@ fn depth_prepass_keeps_coplanar_first_writers_and_nearly_equal_depths() {
             .any(|c| c.name == "depth_prepass_draws" && c.value > 0));
         assert_eq!(got, expected, "first mesh {first}, second depth {z}");
     }
+}
+
+/// Shapes: a corner is moved by those its body weighs before its joints bend it, in the
+/// picture and in its shadow, and a body that weighs none is drawn to the bit as a mesh with none.
+#[test]
+fn a_mesh_moved_by_its_shapes_on_the_device_is_one_moved_on_the_cpu_first() {
+    let Some(mut gfx) = gfx("a_mesh_moved_by_its_shapes_on_the_device_is_one_moved_on_the_cpu_first") else {
+        return;
+    };
+    gfx.use_graph(&Graph::implicit_3d()).unwrap();
+    let bare = skinned_cube();
+    let count = bare.positions.len() as u32;
+    // The first moves the corners at the front out; the last, one of its own; fourteen
+    // of them, two more than are drawn at once.
+    let mut shapes: Vec<frost_gfx::ShapeMoves> = (0..13)
+        .map(|shape| {
+            let corners = (0..count)
+                .filter(|corner| bare.positions[*corner as usize][2] > 0.0 && corner % 9 >= shape / 2);
+            let corners =
+                corners.map(|corner| (corner, [0.05 * shape as f32, 0.12, 0.02], [0.0, 0.25, -0.125]));
+            frost_gfx::ShapeMoves { shape, corners: corners.collect() }
+        })
+        .collect();
+    shapes.push(frost_gfx::ShapeMoves { shape: 13, corners: vec![(count - 1, [0.0, 0.3, 0.0], [0.0; 3])] });
+    let shaped = MeshData { shapes: shapes.clone(), ..bare.clone() };
+    let weights = [0.01, 0.5, -0.25, 0.75, 0.3, 0.4, -0.5, 0.35, -0.02, 0.1, -0.1, 0.12, -0.12, 1.0];
+    let mut moved = bare.clone();
+    // Those of most weight: all but the first and the ninth.
+    for moves in shapes.iter().filter(|moves| ![0, 8].contains(&moves.shape)) {
+        for (corner, place, normal) in &moves.corners {
+            let (at, weight) = (*corner as usize, weights[moves.shape as usize]);
+            for c in 0..3 {
+                moved.positions[at][c] += weight * place[c];
+                // As the device keeps it: 127ths.
+                moved.normals[at][c] += weight * (normal[c] * 127.0).round() / 127.0;
+            }
+        }
+    }
+    let bent = MeshData { shapes: Vec::new(), ..bent_on_the_cpu(&moved) };
+    let meshes = [&shaped, &bent, &bare, &cube([180, 180, 180, 255])]
+        .map(|data| gfx.mesh(data, &Paint::default()).unwrap());
+    let target = gfx.target(96, 96).unwrap();
+    let clip = [0.25, 0.0, 0.0, 0.0, 0.0, 0.0, 0.1, 0.0, 0.0, -0.25, 0.0, 0.0, 0.0, 0.0, 0.5, 1.0];
+    let view = View3 {
+        clip: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.1, 0.0],
+        ambient: [0.25; 3],
+        sun: [0.0, -1.0, 0.0],
+        sun_color: [0.8; 3],
+        shadow: Some(Shadow { clip, lift: 0.01, bias: 0.0001 }),
+        ..View3::default()
+    };
+    let floor = MeshDraw {
+        rows: [[4.0, 0.0, 0.0, 0.0], [0.0, 0.05, 0.0, -1.2], [0.0, 0.0, 4.0, -4.0]],
+        ..placed(3, 0.0, 0.0, 0.0)
+    };
+    let mut picture = |draw: MeshDraw, weights: &[f32]| {
+        // A body's weights lie before its first joint.
+        let mut joints: Vec<[f32; 4]> = frost_gfx::shape_texels(weights).to_vec();
+        joints.extend(JOINTS.concat());
+        let batch = Batch {
+            meshes: &[draw, floor],
+            view: view.clone(),
+            joints: &joints,
+            ..Batch::new(BACKGROUND, Camera::pixels(96.0, 96.0), &[])
+        };
+        gfx.render(&target, &batch, &[], &meshes);
+        gfx.read(&target).unwrap()
+    };
+    let skin = frost_gfx::SHAPE_JOINTS + 1;
+    let shown = picture(MeshDraw { skin, ..placed(0, 0.0, 0.0, -4.0) }, &weights);
+    let by_hand = picture(placed(1, 0.0, 0.0, -4.0), &[]);
+    let differing = |a: &[u8], b: &[u8]| {
+        let far = |(a, b): (&[u8; 4], &[u8; 4])| a.iter().zip(b).any(|(a, b)| a.abs_diff(*b) > 1);
+        pixels(a).iter().zip(pixels(b)).filter(|(a, b)| far((a, b))).count()
+    };
+    assert!(differing(&shown, &by_hand) <= 2, "{} pixels differ", differing(&shown, &by_hand));
+    let still = picture(MeshDraw { skin, ..placed(0, 0.0, 0.0, -4.0) }, &[0.0; 14]);
+    let plain = picture(MeshDraw { skin, ..placed(2, 0.0, 0.0, -4.0) }, &[]);
+    assert_eq!(still, plain, "none weighed is the mesh as it is, to the bit");
+    assert!(differing(&shown, &still) > 40, "and weighed it moves");
 }

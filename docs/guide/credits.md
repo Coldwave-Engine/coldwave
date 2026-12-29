@@ -42,9 +42,11 @@ No credit is required; these are thanked. Licence: [CC0 1.0](https://creativecom
 | Rocks, plants, props and ground textures | Poly Haven and its authors | [polyhaven.com](https://polyhaven.com) |
 | Rocks, bark, ferns, roots, trunks and ground of Sennarow (the Showcase) | Dario Barresi, Rob Tuytel, Rico Cilliers, Kless Gyzen, Jenelle van Heerden, Charlotte Baglioni, Dimitrios Savva and eye-candy.xyz (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
 | Leaf Set 022 (Sennarow's leaves, and the fallen ones in The marsh before sunrise) | Lennart Demes (ambientCG) | [ambientcg.com](https://ambientcg.com/view?id=LeafSet022) |
-| Brown Planks 05, Fine Grained Wood, Chinese Cedar Bark, Forest Ground 04 and Mossy Rock (the surfaces of The marsh before sunrise, on the home page and the Showcase) | Rob Tuytel, Charlotte Baglioni and Rico Cilliers (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
+| Brown Planks 05, Fine Grained Wood, Chinese Cedar Bark, Forest Ground 04 and Mossy Rock (the surfaces of The marsh before sunrise, on the Showcase) | Rob Tuytel, Charlotte Baglioni and Rico Cilliers (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
 | Mossy Rock and Rock Moss Set 02 (the stone and the rocks of The drowned hall, on the home page and the Showcase) | Rob Tuytel and Kless Gyzen (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
 | Brown Planks 05, Fine Grained Wood, Chinese Cedar Bark and Mossy Rock (the wood, the bark and the iron of The snow halt, on the home page and the Showcase) | Rob Tuytel and Charlotte Baglioni (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
+| Brown Planks 05, Fine Grained Wood, Chinese Cedar Bark and Clay Plaster (the wood, the bark and the walls of The last note, on the home page and the Showcase) | Rob Tuytel, Charlotte Baglioni and Amal Kumar (Poly Haven) | [polyhaven.com](https://polyhaven.com) |
+| Jingle Bells (1857; the tune of The last note, on the home page and the Showcase) | James Lord Pierpont | In the public domain; played here by sounds a script makes |
 | Farm Buildings Pack, Farm Animal Pack, Ultimate Nature Pack, Animated Knight Pack and Modular Weapons Pack (the farm: A day, in the guide to 3D rendering, and the samples Ink, A camp at night and The wood) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com) |
 | Modular Character Outfits - Fantasy and Universal Animation Library (the ranger and the woodsman of the farm) | Quaternius (quaternius.com) | [quaternius.com](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) |
 | Survival Kit 2.0 (the tents, the fire pit and the camp's things in the sample A camp at night) | Kenney (www.kenney.nl) | [kenney.nl](https://kenney.nl/assets/survival-kit) |
@@ -75,11 +77,12 @@ The letters of Caravan's interface, in the guide to interfaces (Barlow Semi Cond
 | Title | Author | Source |
 | --- | --- | --- |
 | Marcellus | Brian J. Bonislawsky, Astigmatic | [github.com](https://github.com/google/fonts/tree/main/ofl/marcellus) |
-| Fraunces (Keepfall's type, and the Showcase's box look: two fixed instances, cut to Latin-1) | The Fraunces Project Authors (Undercase Type) | [github.com](https://github.com/google/fonts/tree/main/ofl/fraunces) |
+| Fraunces (Keepfall's type, the Showcase's box look and the words at the end of The last note: fixed instances, cut to Latin-1) | The Fraunces Project Authors (Undercase Type) | [github.com](https://github.com/google/fonts/tree/main/ofl/fraunces) |
 | IBM Plex Sans (the corner credit of the Showcase's bistro and Zero-Day films) | IBM Corp. | [github.com](https://github.com/google/fonts/tree/main/ofl/ibmplexsans) |
 | Alegreya Sans, Medium and Bold | Juan Pablo del Peral, Huerta Tipografica | [github.com](https://github.com/google/fonts/tree/main/ofl/alegreyasans) |
 
-This site's letters are Instrument Sans, by the Instrument studio, under the same licence:
-[github.com](https://github.com/google/fonts/tree/main/ofl/instrumentsans).
+This site's letters are Mona Sans, by GitHub, and its code is set in IBM Plex Mono, by IBM,
+under the same licence: [github.com](https://github.com/google/fonts/tree/main/ofl/monasans)
+and [github.com](https://github.com/google/fonts/tree/main/ofl/ibmplexmono).
 
 The engine's own templates and Scrap Riot use art made for them.

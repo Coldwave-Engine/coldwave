@@ -8,7 +8,7 @@
 //! the same roles: its front legs are its arms (shoulder, upper arm, lower arm, hand), its
 //! hind legs its legs, and it has a tail.
 
-use super::Rig;
+use super::{pieces, Rig};
 
 /// The limbs, in the order of [`Roles::limbs`].
 pub const LIMBS: [&str; 4] = ["left arm", "right arm", "left leg", "right leg"];
@@ -74,32 +74,6 @@ pub struct Roles {
     /// The joints that share a limb bone's roll along it (twist bones), each with the limb
     /// ([`LIMBS`]) and whether it hangs from the lower bone.
     pub twists: Vec<(usize, usize, bool)>,
-}
-
-/// A name in pieces: lower case, cut where a letter meets a digit, a capital follows a
-/// small letter, or anything else stands between.
-fn pieces(name: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut last: Option<char> = None;
-    for c in name.chars() {
-        let cut = match last {
-            None => true,
-            Some(before) => {
-                !c.is_ascii_alphanumeric()
-                    || !before.is_ascii_alphanumeric()
-                    || (c.is_ascii_digit() != before.is_ascii_digit())
-                    || (c.is_ascii_uppercase() && before.is_ascii_lowercase())
-            }
-        };
-        if c.is_ascii_alphanumeric() {
-            match (cut, out.last_mut()) {
-                (false, Some(piece)) => piece.push(c.to_ascii_lowercase()),
-                _ => out.push(c.to_ascii_lowercase().to_string()),
-            }
-        }
-        last = Some(c);
-    }
-    out
 }
 
 /// What a joint's name says of it.

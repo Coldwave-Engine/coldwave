@@ -96,7 +96,8 @@ libraries, marked `[FusionCompile]` or not) can export to `desktop`, `ios`, `and
 `web` with no .NET in it: Fusion compiles the C# to one module, which the page runs, and
 for the others wasm2c writes it as C and the target's C compiler makes
 `game/csharp/fusion.dylib` (a framework on iOS, `libvenfusion.so` on Android), which the
-player opens. The run is the same as .NET's to the last bit. It is asked for with
+player opens. `frost test --exported` holds the run to .NET's, step for step; the release
+notes name what still differs. It is asked for with
 `[csharp] fusion = "native"` in `game.toml` (or `FROST_FUSION_NATIVE=1` for one export);
 the default stays .NET's until Fusion's speed is measured, and `frost check` says of
 each script whether it is whole and could ship so, or what Fusion did not compile. Asked

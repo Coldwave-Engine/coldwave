@@ -25,6 +25,8 @@ pub(super) fn update(data: &mut SkyData, p: &Params, t: &Tables, eye: [f32; 3], 
     data.weather[5] = [cloudlight[0] as f32, cloudlight[1] as f32, cloudlight[2] as f32, p.night as f32];
     data.weather[6] =
         std::array::from_fn(|c| if c < 3 { (ambient[c] * 0.75 * p.tint[c]) as f32 } else { 0.0 });
+    // Its last: whether the atlas holds the land's far shade (`land.rs`).
+    data.weather[6][3] = f32::from(u8::from(p.land.is_some()));
     data.weather[7] = [sunlight[0] as f32, sunlight[1] as f32, sunlight[2] as f32, phase as f32];
     // The same adapted sky lights clouds, diffuse SH and reflections. Keeping the
     // response in radiance avoids a second exposure applied only to the background.

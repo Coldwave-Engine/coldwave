@@ -98,19 +98,18 @@ impl World {
             }
         }
         // A state with nothing in it is the same as no state, whichever way it came about.
-        let kept = self.states.iter().filter(|(_, (state, _))| !state.is_empty());
-        match renamed.filter(|(from, _)| self.states.contains_key(*from)) {
+        let kept = self.states().filter(|(_, state)| !state.is_empty());
+        match renamed.filter(|(from, _)| self.states.has(from)) {
             None => {
-                for (name, (state, _)) in kept {
+                for (name, state) in kept {
                     data::text(&mut hash, name);
                     state.hash_swapped(&mut hash, texts);
                 }
             }
             // In the order of the names as they would be: a name moves among the others.
             Some((from, to)) => {
-                let mut named: Vec<(&str, &Data)> = kept
-                    .map(|(name, (state, _))| (if name == from { to } else { name.as_str() }, state))
-                    .collect();
+                let mut named: Vec<(&str, &Data)> =
+                    kept.map(|(name, state)| (if name == from { to } else { name }, state)).collect();
                 named.sort_by(|one, other| one.0.cmp(other.0));
                 for (name, state) in named {
                     data::text(&mut hash, name);
@@ -172,7 +171,7 @@ impl World {
                 super::hash_column(&mut hash, self, store, at);
             }
         }
-        for (script, (state, _)) in self.states.iter().filter(|(_, (state, _))| !state.is_empty()) {
+        for (script, state) in self.states().filter(|(_, state)| !state.is_empty()) {
             let Data::Table(entries) = state else {
                 if kept(Part::State { script, key: "" }) {
                     data::text(&mut hash, script);

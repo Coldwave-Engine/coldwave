@@ -426,7 +426,7 @@ fn a_fusion_class_is_held_to_fusion_on_its_own_line() {
     assert_eq!((error.code(), error.line()), ("E0309", Some(22)), "{error}");
     assert_eq!(
         error.to_string(),
-        "E0309 bounce.cs line 22: the script did not compile: CW100: calling `MathF.Sinh` (the system's maths differ from one system to the next; only `Sqrt` and `Abs` of a `float` or a `double` are the same everywhere) is not in Fusion, the part of C# that runs with no .NET under it: `System.MathF.Sinh(dt)`. Fix that line and save it again."
+        "E0309 bounce.cs line 22: the script did not compile: CW100: calling `MathF.Sinh` (the system's own, which differs from one system to the next; what Fusion has of `Math` and `MathF` is the same everywhere: `Sqrt`, `Abs`, `Min`, `Max`, `Clamp`, `Sign`, `CopySign`, `Floor`, `Ceiling`, `Truncate`, `Round`, `FusedMultiplyAdd`, `Sin` and its kin) is not in Fusion, the part of C# that runs with no .NET under it: `System.MathF.Sinh(dt)`. Fix that line and save it again."
     );
     // A list and a dictionary of whole numbers are the step's arena's; a dictionary of float keys is not in Fusion.
     let lists = BOUNCE
@@ -441,12 +441,15 @@ fn a_fusion_class_is_held_to_fusion_on_its_own_line() {
     );
     // A static field is Fusion's (docs/fusion-native.md, "Static fields"); a
     // static property that keeps a value is not.
-    let keeps = BOUNCE.replace("const float Wall = 2f;", "static float Wall { get; set; } = 2f;");
-    let error = host.reload("bounce.cs", &keeps).unwrap_err();
-    assert_eq!((error.code(), error.line()), ("E0309", Some(14)), "{error}");
-    assert!(error.to_string().contains("what it keeps is in the `[State]` struct"), "{error}");
+    for keeps in ["static float Wall { get; set; } = 2f;", "static float Wall { get; } = 2f;"] {
+        let error = host.reload("bounce.cs", &BOUNCE.replace("const float Wall = 2f;", keeps)).unwrap_err();
+        assert_eq!((error.code(), error.line()), ("E0309", Some(14)), "{error}");
+        assert!(error.to_string().contains("what it keeps is in the `[State]` struct"), "{error}");
+    }
     host.step(&mut world, 0.1).unwrap();
     assert_ne!(world.get(thing, transform, "x").unwrap(), before, "the code before still steps");
+    // One with code of its own is a method by another name.
+    host.reload("bounce.cs", &BOUNCE.replace("const float Wall = 2f;", "static float Wall => 2f;")).unwrap();
 
     // In a class that is not marked, what is outside the subset is the author's own
     // business: all but the system's sine and its kin, which no script may call (CW104).
@@ -579,10 +582,17 @@ fn two_worlds_stepped_on_two_threads_are_each_told_their_own_scripts_line() {
 #[test]
 fn a_script_compiled_before_from_the_same_text_is_not_compiled_again() {
     // A name of its own, so that no other test compiles into its folder.
-    let name = "compiled_once.cs";
+    let name = format!("compiled_once_{}.cs", std::process::id());
+    let name = name.as_str();
     let base = std::env::var_os("FROST_CACHE").map_or_else(std::env::temp_dir, std::path::PathBuf::from);
-    let library = base.join("frost-csharp/scripts").join(name).join("script.dll");
-    let made = || std::fs::metadata(&library).and_then(|file| file.modified()).unwrap();
+    let folders = base.join("frost-csharp/scripts");
+    // Each folder this script was compiled in, and when its folder of sources was last written.
+    let made = || {
+        let folders = std::fs::read_dir(folders.join("making")).unwrap().map(|folder| folder.unwrap().path());
+        let of_this = folders.filter(|folder| folder.join("source").join(name).is_file());
+        let when = |folder: std::path::PathBuf| (folder.metadata().unwrap().modified().unwrap(), folder);
+        of_this.map(when).collect::<std::collections::BTreeSet<_>>()
+    };
     let (mut world, transform, thing) = world();
     let mut host = CsharpHost::new();
     host.load(name, RIGHT).unwrap();
@@ -592,21 +602,23 @@ fn a_script_compiled_before_from_the_same_text_is_not_compiled_again() {
     let mut again = CsharpHost::new();
     again.load(name, RIGHT).unwrap();
     again.settle(&mut world).unwrap();
+    assert_eq!(first.len(), 1);
     assert_eq!(made(), first, "the library compiled before is the one loaded");
     again.step(&mut world, 1.0).unwrap();
     assert_eq!(world.get(thing, transform, "x").unwrap(), Value::F32(60.0), "and it runs");
-    // Other text is compiled.
-    std::thread::sleep(std::time::Duration::from_millis(20));
+    // Other text is compiled beside it, and the text it had before is there still.
     again.reload(name, &RIGHT.replace("60f", "30f")).unwrap();
-    assert_ne!(made(), first, "a changed script is compiled");
-    // A library another program wrote over (a `frost` of another version compiling a script
-    // of the same name) is compiled again, though the stamp beside it is the one it left.
-    let mut third = CsharpHost::new();
-    third.load(name, &RIGHT.replace("60f", "30f")).unwrap();
-    std::fs::write(&library, b"not this script").unwrap();
-    let (mut other, ..) = self::world();
-    third.settle(&mut other).unwrap();
-    assert_ne!(std::fs::read(&library).unwrap(), b"not this script", "compiled again");
+    let both = made();
+    assert!(both.len() == 2 && both.is_superset(&first), "a changed script is compiled: {both:?}");
+    again.reload(name, RIGHT).unwrap();
+    again.reload(name, &RIGHT.replace("60f", "30f")).unwrap();
+    assert_eq!(made(), both, "a script saved as it once was is not");
+    // What does not compile is not kept, and is asked of the compiler again.
+    let wrong = RIGHT.replace("60f", "nothing");
+    again.reload(name, &wrong).unwrap_err();
+    let tried = made();
+    again.reload(name, &wrong).unwrap_err();
+    assert!(tried.len() == 3 && made().len() == 3 && made() != tried, "compiled again");
     drop(host);
 }
 

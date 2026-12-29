@@ -80,6 +80,7 @@ impl<'a> Writer<'a> {
                 if element != Type::Scalar(lane) {
                     return Err(format!("four lanes of {lane:?} are read from what is not of {lane:?}"));
                 }
+                let array = &*self.begun_past(array, std::slice::from_ref(index))?;
                 let base = match gone {
                     Gone::Array => self.pointer(array)?,
                     Gone::Span => self.local_of(array)?,

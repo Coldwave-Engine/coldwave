@@ -83,6 +83,14 @@ fn a_clip_a_thing_plays_that_nearly_goes_round_is_named_by_frost_check_with_its_
     assert!(said[0].contains("`[poses] stride = { seconds = 1, loop = true }`"), "{}", said[0]);
     assert_eq!(warned(NEARLY, "[poses]\nstride = { seconds = 1.0, loop = false }\n"), Vec::<String>::new());
     assert_eq!(warned(STRIDE, ""), Vec::<String>::new(), "a clip that goes round");
+    // Nor a face, which goes from the rest to all of it and holds that.
+    let face = NEARLY.replace("\"stride\"", "\"face.shut\"");
+    let project = "space = \"3d\"\nscene = \"scene.toml\"\n";
+    let scene = "[walker]\nMesh = { file = \"face.gltf\" }\nPose = { clip = \"face.shut\" }\n";
+    let files = [("game.toml", project), ("scene.toml", scene), ("face.gltf", face.as_str())];
+    let files = files.map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()));
+    let problems = Session::from_files(Path::new("game.toml"), files).unwrap().problems();
+    assert!(problems.iter().all(|problem| problem.code != "W0461"), "{problems:?}");
 }
 
 #[test]

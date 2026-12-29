@@ -21,6 +21,11 @@
 //! - everywhere else, and for WebGPU everywhere, the lit bound as it was (WebGPU measured
 //!   0 pixels on both).
 //!
+//! A meadow of blades with four samples (`fixtures/sward/game.toml`) has a check of its own in
+//! WebGL2, [`rounded_held`]: nearly every pixel of it is an edge, and at some hundreds the mean
+//! of the samples is the number one sample gives, so the two native pictures do not tell that
+//! they were mixed. It says what a rounding is and a wrong sum is not: one level, and down.
+//!
 //! A lit fixture that exports a `.ktx2` has a bound of its own, [`blocks_held`], in place of
 //! the above: its pictures are made into the device's blocks as the game loads (ASTC, BC7,
 //! ETC2, or RGBA where there are none), a browser's device need not read the kind the native
@@ -75,6 +80,41 @@ pub(crate) fn held(backend: &str, native: &[u8], web: &[u8], single: Option<&[u8
         return Err(format!(
             "the {backend} picture is past the bound for edges four samples made: {edge} of {edges} such pixels differ (at most {}), by up to {edge_by} (at most 1)",
             edges / MIXED_SHARE
+        ));
+    }
+    Ok(())
+}
+
+/// Of 100 channels that WebGL2's resolve rounded otherwise, how many at least are a level down.
+const DOWN_SHARE: usize = 99;
+
+/// Whether `web`, WebGL2's picture of a meadow with four samples a pixel, differs from `native`
+/// by the rounding of its resolve and by nothing else: no channel by more than one level, of
+/// those that differ at least [`DOWN_SHARE`] in 100 a level down (it rounds a half down, the
+/// device's own resolve up), and no more pixels than one in [`MIXED_SHARE`] of those the resolve
+/// is seen to have mixed. `single` is the native picture with one sample. A sum that is wrong
+/// goes up as often as down, or by more than one level, or moves the whole picture.
+///
+/// Measured on an Apple M4 Max in Chrome, `fixtures/sward/game.toml` at its five steps: 8,406
+/// channels a level down and 11 up, none by two, on at most 2.8% of the mixed pixels.
+pub(crate) fn rounded_held(native: &[u8], web: &[u8], single: &[u8]) -> Result<(), String> {
+    let (mut down, mut up, mut most) = (0, 0, 0);
+    for (a, b) in native.iter().zip(web).filter(|(a, b)| a != b) {
+        *(if b < a { &mut down } else { &mut up }) += 1;
+        most = most.max(a.abs_diff(*b));
+    }
+    let apart = |other: &[u8]| {
+        native.as_chunks::<3>().0.iter().zip(other.as_chunks::<3>().0).filter(|(a, b)| a != b).count()
+    };
+    let (pixels, mixed) = (apart(web), apart(single));
+    if native.len() != web.len()
+        || most > 1
+        || down * 100 < (down + up) * DOWN_SHARE
+        || pixels > mixed / MIXED_SHARE
+    {
+        return Err(format!(
+            "the gl picture differs by more than its resolve's rounding: {down} channels are down and {up} up (at least {DOWN_SHARE} in 100 down), by up to {most} (at most 1), on {pixels} pixels (at most {} of the {mixed} mixed)",
+            mixed / MIXED_SHARE
         ));
     }
     Ok(())
@@ -195,6 +235,28 @@ fn an_edge_four_samples_made_may_be_one_level_off_in_webgl2_and_nothing_else_may
         .contains("past the lit bound"));
     // And what differs off the edge is not counted against the edge, nor the other way.
     held("gl", &native, &with(&[(0, 139), (5, 139), (100, 101), (101, 101)]), Some(&single)).unwrap();
+}
+
+#[test]
+fn a_meadow_s_resolve_may_round_down_and_a_wrong_sum_is_told_from_it() {
+    // 800 pixels the resolve mixed: with four samples they are 140 where one gives 255.
+    let edge = |red: u8| (0..800).map(|pixel| (pixel, red)).collect::<Vec<_>>();
+    let (native, single) = (picture(&edge(140)), picture(&edge(255)));
+    let with = |more: &[(usize, u8)]| picture(&[&edge(140)[..], more].concat());
+    let held = |more: &[(usize, u8)]| rounded_held(&native, &with(more), &single);
+    // A level down on a hundred of them, and on a hundred more where one sample gives the same.
+    let down: Vec<(usize, u8)> = (0..100).map(|p| (p, 139)).chain((900..999).map(|p| (p, 99))).collect();
+    held(&[]).unwrap();
+    held(&down).unwrap();
+    held(&[&down[..], &[(2_000, 101)]].concat()).unwrap();
+    // Three of some two hundred up, one by two levels, and the whole picture a level down.
+    let up = held(&[&down[..], &[(2_000, 101), (2_001, 101), (2_002, 101)]].concat()).unwrap_err();
+    assert!(up.contains("199 channels are down and 3 up (at least 99 in 100 down)"), "{up}");
+    let two = held(&[&down[..], &[(2_000, 98)]].concat()).unwrap_err();
+    assert!(two.contains("by up to 2 (at most 1)"), "{two}");
+    let dark: Vec<u8> = native.iter().map(|v| v - 1).collect();
+    let dark = rounded_held(&native, &dark, &single).unwrap_err();
+    assert!(dark.contains("on 40000 pixels (at most 200 of the 800 mixed)"), "{dark}");
 }
 
 #[test]

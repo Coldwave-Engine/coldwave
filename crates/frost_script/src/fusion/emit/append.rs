@@ -38,7 +38,8 @@ impl Writer<'_> {
         if gone == Gone::Span {
             return Err("`list.addall` adds an array's or a list's elements".to_owned());
         }
-        let list = self.pointer(&given[0])?;
+        let grown = &*self.begun_past(&given[0], &given[1..])?;
+        let list = self.pointer(grown)?;
         let from = self.pointer(&given[1])?;
         // How many, and where the first is: an array's own, a list's in its array.
         let (n, first, count) = (self.fresh(I32), self.fresh(I32), self.fresh(I32));

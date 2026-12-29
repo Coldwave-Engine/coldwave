@@ -15,7 +15,13 @@ use std::{
 mod grows;
 mod kept;
 #[cfg(feature = "fusion-native")]
+mod linked;
+#[cfg(feature = "fusion-native")]
+mod names;
+#[cfg(feature = "fusion-native")]
 mod quiet;
+#[cfg(feature = "fusion-native")]
+mod refused;
 mod walk;
 
 fn tool(name: &str) -> bool {
@@ -516,6 +522,8 @@ fn recorded_worlds_match_dotnet_and_the_native_door_to_the_last_bit_at_every_ste
         ("crates/frost_remote/tests/fusion/constants/game.toml", 120, None),
         // `break` leaving a `switch` from inside a statement, constructors handed on, `lock`.
         ("crates/frost_remote/tests/fusion/passes/game.toml", 120, None),
+        // Queries over what a game keeps, as the one loop each means.
+        ("crates/frost_remote/tests/fusion/queries/game.toml", 120, None),
         // Changes written down and handed over later, some refused then and caught.
         ("fixtures/csharp/written/game.toml", 120, None),
         // Sets written down by the module, between a `Find` and a `Get` of the same field
@@ -524,6 +532,9 @@ fn recorded_worlds_match_dotnet_and_the_native_door_to_the_last_bit_at_every_ste
         // Numbers read by the key each `World.Get`'s site resolved, and by the names where
         // the host does not read them so: a truth, a text, a part lent, a thing gone.
         ("crates/frost_remote/tests/fusion/reads/game.toml", 120, None),
+        // A step's parts and values made into one `ref struct` by its constructor, and loops of
+        // sound begun, kept by their number, set and stopped.
+        ("crates/frost_remote/tests/fusion/bundled/game.toml", 120, None),
         // What a script does as a scene starts, eight times: its `OnScene`.
         ("fixtures/csharp/scenes/game.toml", 120, None),
         // Not-a-numbers made every way, their bits read by the engine's rule.
@@ -571,6 +582,7 @@ fn recorded_worlds_match_dotnet_and_the_native_door_to_the_last_bit_at_every_ste
                 "/operators/",
                 "/shown/",
                 "/saves/",
+                "/queries/",
             ]
             .iter()
             .any(|kept| game.contains(kept))

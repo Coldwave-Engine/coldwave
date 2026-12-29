@@ -176,7 +176,7 @@ public sealed partial class Fusion
                         {
                             if (one.Initializer == null || model.GetDeclaredSymbol(one) is not IFieldSymbol symbol || !IsKept(symbol)) continue;
                             if (model.GetOperation(one.Initializer) is not ISymbolInitializerOperation { Value: IOperation value }) continue;
-                            line = written ? 0 : one.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                            line = On(one.GetLocation());
                             string place = Unkept(symbol.Type) is string why ? Refuse(value, $"the static field `{symbol.Name}`, {why}")
                                 : Value(symbol.Type) == null ? Refuse(value, $"the static field `{symbol.Name}`, a {Spoken(symbol.Type)}, which is a type Fusion has not")
                                 : $"(static {StaticName(symbol)})";

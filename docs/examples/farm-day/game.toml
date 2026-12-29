@@ -27,11 +27,11 @@ models = [
     "art/Wheat.glb", "art/Fence.glb", "capsule", "sphere",
 ]
 shots = [{ name = "morning", step = 110 }, { name = "dusk", step = 400 }, { name = "night", step = 470 }]
-replay = { steps = 480, checksum = "8c5280a1ffa7ac0f", engine = "0.0.1 r484" }
+replay = { steps = 480, checksum = "bb8a263414485a09", engine = "0.5.4 r792" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = [
-    [256, "808c4adcb725d642"],
+    [256, "e3a608cc9025ee60"],
 ]
 # The scripts' work on the way, written by `frost test --write`: loop turns and calls
 # up to each step, the same on every machine. A test whose work differs fails at the line.

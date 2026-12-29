@@ -4,13 +4,21 @@ measures from a released binary) and put into pages where they write
 `{{terminal:session}}`.
 
 PATH is dotted; a list of records is entered by a record's `name`
-(`templates.embers.test.steps`). FORMAT is `n` (2,653), `mb` (4.6 MB), `kb` (54 KB), `ms` (0.043 ms), `.2` (0.76),
-`s` (13.9 s), `sentence` (a printed line to the end of its first sentence), `hexN`
-(the Nth checksum in a printed line) or left out (as it is). A list is also entered by
-its index (`story.1.output.0`).
+(`templates.embers.test.steps`). FORMAT is `n` (2,653), `mb` (4.6 MB), `mb2` (4.61 MB), `m1` and
+`m2` (4.6 and 4.61, where the page writes the unit), `kb` (54 KB), `ms` (0.043 ms), `.2` (0.76),
+`s` (13.9 s), `sentence` (a printed line to the end of its first sentence), `line` (a printed
+line up to its first bracket, its "ok" marked), `hexN` (the Nth checksum in a printed line) or
+left out (as it is). A list is also entered by its index (`story.1.output.0`).
+
+What is worked out of facts is written so, and is never typed: `{{share:PATH/OF}}` (5.8%) and
+`{{rest:PATH/OF}}` (94%), a fact as a part of another or of a number; `{{bars:templates}}`,
+every template's download as a chart, the smallest first; `{{commands:new dev}}`, every command
+of `frost`, these first; `{{protocol:game.step world.get}}`, these commands of the protocol and how
+many more there are.
 """
 import html
 import json
+import math
 import re
 import statistics
 
@@ -20,6 +28,10 @@ PLACE = re.compile(r"\{\{facts:([a-z0-9_.\-]+)(?:\|([a-z]+[0-9]*|\.[0-9]))?\}\}"
 TERMINAL = re.compile(r"\{\{terminal:([a-z_]+)\}\}")
 STORY = re.compile(r"\{\{story:([0-9,]+)\}\}")
 INVENTORY = re.compile(r"\{\{protocol:inventory\}\}")
+SHARE = re.compile(r"\{\{(share|rest):([a-z0-9_.\-]+)/([a-z0-9_.\-]+)\}\}")
+BARS = re.compile(r"\{\{bars:templates\}\}")
+COMMANDS = re.compile(r"\{\{commands:([a-z ]+)\}\}")
+NAMED = re.compile(r"\{\{protocol:([a-z_. ]+)\}\}")
 
 
 def load(path):
@@ -84,6 +96,11 @@ def shown(value, form):
         return f"{value / 1_000_000:.1f} MB"
     if form == "mb2":
         return f"{value / 1_000_000:.2f} MB"
+    if form in ("m1", "m2"):
+        return f"{value / 1_000_000:.{form[1]}f}"
+    if form == "line":
+        line = html.escape(str(value).partition(" (")[0])
+        return re.sub(r"(?<=: )(ok|no problems)\b", r'<span class="ok">\1</span>', line)
     if form == "kb":
         return f"{value / 1000:.0f} KB"
     if form == "ms":
@@ -114,10 +131,74 @@ def fill(text, facts, problems, where, used=None):
             used.append((m.group(1), value))
         return value
 
+    def made(make):
+        """What `make` works out of the facts, each fact it reads listed as used."""
+        def of(path, form=None):
+            value = lookup(facts, path)
+            if used is not None and not isinstance(value, list):
+                used.append((path, shown(value, form)))
+            return value
+
+        def put(m):
+            try:
+                return make(of, m)
+            except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
+                problems.append(f"{where}: {m.group(0)[:60]}: {e} is not in docs/site/facts.json")
+                return m.group(0)
+        return put
+
     text = PLACE.sub(one, text)
+    text = SHARE.sub(made(share), text)
+    text = BARS.sub(made(bars), text)
+    text = COMMANDS.sub(made(commands), text)
     text = STORY.sub(lambda m: story(facts.get("story", []), [int(n) for n in m.group(1).split(",")], where, problems), text)
     text = INVENTORY.sub(lambda m: inventory(facts.get("protocol", []), where, problems), text)
+    text = NAMED.sub(made(named), text)
     return TERMINAL.sub(lambda m: terminal(facts.get(m.group(1), []), where, problems), text)
+
+
+def share(of, m):
+    """A fact as a part of another, or of a plain number."""
+    whole = m.group(3)
+    part = 100 * of(m.group(2)) / (float(whole) if re.fullmatch(r"[\d.]+", whole) else of(whole))
+    return f"{part:.1f}%" if m.group(1) == "share" else f"{100 - part:.0f}%"
+
+
+def bars(of, _):
+    """What a browser downloads of each template, with Brotli over gzip, as bars to scale,
+    the smallest first."""
+    rows = []
+    for t in of("templates"):
+        head = t["about"].split(":")[0]
+        web = f"templates.{t['name']}.web.webgpu"
+        rows.append((of(f"{web}.brotli", "mb2"), of(f"{web}.gzip", "mb2"),
+                     head if head.istitle() else t["name"].capitalize(),
+                     ' class="three"' if "3D" in t["about"] else ""))
+    rows.sort()
+    top = math.ceil(max(gzip for _, gzip, _, _ in rows) / 1_000_000)
+    lines = [f'<span class="name">{html.escape(name)}</span><span class="track">'
+             f'<i class="gz" style="--w:{gzip / top / 10_000:.1f}%"></i><i{three} style="--w:{brotli / top / 10_000:.1f}%"></i></span>'
+             f'<span class="val">{shown(brotli, "m2")} <em>{shown(gzip, "m2")}</em></span>'
+             for brotli, gzip, name, three in rows]
+    axis = "".join(f"<span>{n}{' MB' if n == top else ''}</span>" for n in range(top + 1))
+    return (f'<div class="bars" style="--tick:{100 / top:.3f}%">\n' + "\n".join(lines)
+            + f'\n<div class="axis">{axis}</div>\n</div>')
+
+
+def commands(of, m):
+    """Every command of `frost`, the picked ones first."""
+    first, every = m.group(1).split(), of("commands")
+    if gone := [name for name in first if name not in every]:
+        raise KeyError(gone[0])
+    return "".join(f"<li>{name}</li>" for name in first + [name for name in every if name not in first])
+
+
+def named(of, m):
+    """The picked commands of the protocol, and how many more it has."""
+    picked, every = m.group(1).split(), {c["name"] for c in of("protocol")}
+    if gone := [name for name in picked if name not in every]:
+        raise KeyError(gone[0])
+    return f"{' '.join(picked)} <em>and {len(every) - len(picked)} more</em>"
 
 
 def story(steps, picked, where, problems):

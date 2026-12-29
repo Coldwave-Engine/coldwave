@@ -124,34 +124,14 @@ impl CsharpHost {
         let started = RUNTIME.get_or_init(sdk::start).as_ref().map_err(|e| error(e.clone()))?;
         let folder = started.generator.parent().expect("generator folder").join("fusion");
         fs::create_dir_all(&folder).map_err(|e| error(e.to_string()))?;
-        let _lock = sdk::alone(&folder, "what reads a game's C# for Fusion").map_err(error)?;
-        let source = folder.join("Export.cs");
-        let driver = folder.join("Export.dll");
-        let stamp = folder.join("driver.txt");
-        let made_of = format!("{DRIVER}{WALKER_HAS}");
-        if fs::read_to_string(&stamp).ok().as_ref() != Some(&made_of) || !driver.is_file() {
-            fs::write(&source, DRIVER).map_err(|e| error(e.to_string()))?;
-            let compiler = started.compiler.parent().expect("compiler folder");
-            let extra = vec![
-                "-target:exe".to_owned(),
-                format!("-r:{}", slashed(&started.generator)),
-                format!("-r:{}", slashed(&compiler.join("Microsoft.CodeAnalysis.dll"))),
-                format!("-r:{}", slashed(&compiler.join("Microsoft.CodeAnalysis.CSharp.dll"))),
-            ];
-            sdk::compile(&started.dotnet, &started.compiler, &started.references, &driver, &source, &extra)
-                .map_err(error)?;
-            fs::write(driver.with_extension("runtimeconfig.json"), sdk::settings(started.major, WALKER_HAS))
-                .and_then(|()| fs::copy(&started.generator, folder.join("Coldwave.Generator.dll")))
-                .map_err(|e| error(e.to_string()))?;
-            fs::write(&stamp, made_of).map_err(|e| error(e.to_string()))?;
-        }
+        let driver = driver(started, &folder).map_err(error)?;
         // Each script's walk is kept by what a folder of its own would hold (`kept.rs`), with
         // the driver and the generator it is run with. Only one not kept has the folder
         // written, in the batch, and the batch is walked at once by one walker ([`Walker`]),
-        // each script as if in the folder `run`: the same bytes.
+        // each script as if in the folder `run` (a name, no folder): the same bytes. No lock is
+        // taken: what is kept is found whole or not at all, and the batch is this walk's own.
         let run = folder.join("run");
-        let batch = folder.join("batch");
-        let _ = fs::remove_dir_all(&batch);
+        let batch = frost_platform::beside(&folder.join("making/batch"));
         let mut walked: Vec<(&str, Option<Result<String, String>>)> = Vec::new();
         let looking = frost_profile::span("compile.walk.look");
         let (mut pending, mut folders) = (Vec::new(), Vec::new());
@@ -217,7 +197,7 @@ impl CsharpHost {
             walker = Some(Walker::walk(started, &driver, &run, &jobs).map_err(error)?);
             let _span = frost_profile::span("compile.walk.keep");
             for (at, job, key) in &pending {
-                kept::store(&folder, job, key, &job.join("verdict.txt"), KEEP);
+                kept::store_up_to(kept::SCRIPTS, &folder, job, key, &job.join("verdict.txt"), KEEP);
                 walked[*at].1 = Some(read(job, walked[*at].0)?);
             }
             let _ = fs::remove_dir_all(&batch);
@@ -228,6 +208,42 @@ impl CsharpHost {
         }
         Ok((done, walker, folders))
     }
+}
+
+/// The walker's program, compiled once for its text and the engine's own C#, in a folder of
+/// `folder` named by them: what is there is whole and never written again, so finding it
+/// takes no lock.
+fn driver(started: &sdk::Started, folder: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let named = kept::Key::new().add(DRIVER.as_bytes()).add(WALKER_HAS.as_bytes()).text();
+    let folder = folder.join(format!("driver-{named}"));
+    let (source, driver) = (folder.join("Export.cs"), folder.join("Export.dll"));
+    // Written last: its presence says the folder is whole.
+    let settings = driver.with_extension("runtimeconfig.json");
+    let whole = || settings.is_file() && driver.is_file();
+    if whole() {
+        return Ok(driver);
+    }
+    let wrote = |error: std::io::Error| format!("`{}` could not be written: {error}", slashed(&folder));
+    fs::create_dir_all(&folder).map_err(wrote)?;
+    let _alone = sdk::alone(&folder, "what reads a game's C# for Fusion")?;
+    if whole() {
+        return Ok(driver);
+    }
+    fs::write(&source, DRIVER).map_err(wrote)?;
+    let compiler = started.compiler.parent().expect("compiler folder");
+    let extra = [
+        "-target:exe".to_owned(),
+        format!("-r:{}", slashed(&started.generator)),
+        format!("-r:{}", slashed(&compiler.join("Microsoft.CodeAnalysis.dll"))),
+        format!("-r:{}", slashed(&compiler.join("Microsoft.CodeAnalysis.CSharp.dll"))),
+    ];
+    sdk::compile(&started.dotnet, &started.compiler, &started.references, &driver, &source, &extra)?;
+    let making = frost_platform::beside(&settings);
+    fs::copy(&started.generator, folder.join("Coldwave.Generator.dll"))
+        .and_then(|_| fs::write(&making, sdk::settings(started.major, WALKER_HAS)))
+        .and_then(|()| frost_platform::put_whole(&making, &settings))
+        .map_err(wrote)?;
+    Ok(driver)
 }
 
 /// A walk the host made ([`CsharpHost::walking`]) and what it was made from: the scripts
@@ -310,6 +326,7 @@ struct Walker {
     child: std::process::Child,
     asks: std::process::ChildStdin,
     answers: std::io::BufReader<std::process::ChildStdout>,
+    said: fs::File,
 }
 
 static WALKER: std::sync::Mutex<Option<Walker>> = std::sync::Mutex::new(None);
@@ -323,12 +340,15 @@ impl Walker {
         run: &std::path::Path,
         jobs: &[&std::path::Path],
     ) -> Result<u32, String> {
-        use std::io::{BufRead, Write};
+        use std::io::{BufRead, Read, Seek, Write};
         let _span = frost_profile::span("compile.walk.run");
         let mut walker = WALKER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if walker.as_mut().is_none_or(|walker| !matches!(walker.child.try_wait(), Ok(None))) {
-            let said = run.with_file_name("walker.txt");
-            let log = fs::File::create(&said).map_err(|e| e.to_string())?;
+            // Why it ended, for the error to say: a file only this program and its walker have.
+            let named = frost_platform::beside(&driver.with_file_name("walker.txt"));
+            let said = fs::File::options().read(true).write(true).create_new(true).open(&named);
+            let said = said.map_err(|e| e.to_string())?;
+            let log = said.try_clone().map_err(|e| e.to_string())?;
             let mut child = Command::new(&started.dotnet)
                 .arg(driver)
                 .arg(started.compiler.parent().expect("compiler folder"))
@@ -341,9 +361,10 @@ impl Walker {
                 .stderr(log)
                 .spawn()
                 .map_err(|e| format!("`{}`: {e}", slashed(&started.dotnet)))?;
+            let _ = fs::remove_file(&named);
             let asks = child.stdin.take().expect("piped");
             let answers = std::io::BufReader::new(child.stdout.take().expect("piped"));
-            *walker = Some(Walker { child, asks, answers });
+            *walker = Some(Walker { child, asks, answers, said });
         }
         let at = walker.as_mut().expect("started");
         let line: Vec<String> = jobs.iter().map(|job| slashed(job)).collect();
@@ -351,7 +372,8 @@ impl Walker {
         let asked = writeln!(at.asks, "{}", line.join("\t")).and_then(|()| at.asks.flush());
         let answered = asked.and_then(|()| at.answers.read_line(&mut answer));
         if !matches!(answered, Ok(n) if n > 0) || !answer.starts_with("done") {
-            let said = fs::read_to_string(run.with_file_name("walker.txt")).unwrap_or_default();
+            let mut said = String::new();
+            let _ = at.said.rewind().and_then(|()| at.said.read_to_string(&mut said));
             *walker = None;
             return Err(format!("the walker of the scripts ended: {}", said.trim()));
         }

@@ -143,8 +143,8 @@ What it does not do, and what to write:
 
 ## Fusion
 
-`Mathf`, `Clock` and `Sequence` are marked `[FusionCompile]` and are called from a marked
-class. The value types are not Fusion's yet: it has no operator a script declares, no
-property of a struct, and no struct that is not marked, so a marked class that names a
-`Vector3` is `CW100` at its line. A game on the kit runs on the web with .NET beside the
-player, as any C# does.
+A game on the kit, its values and its `ThingView` with it, is one Fusion compiles whole when
+the rest of its C# is, and ships as machine code for the desktop when it asks
+(`[csharp] fusion = "native"`). `Mathf`, `Clock` and `Sequence` are marked `[FusionCompile]` and
+are called from a marked class; the values are not, so a class marked for the web that names a
+`Vector3` is `CW100` at its line.

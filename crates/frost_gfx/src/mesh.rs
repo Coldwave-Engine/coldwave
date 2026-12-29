@@ -167,7 +167,7 @@ impl Gfx {
         self.runner.warm(&mut self.wgpu, needs);
         let skin = crate::skin::corner_texels(data);
         let skin_bytes = skin.as_ref().map_or(0, |(bytes, _)| bytes.len() as u64);
-        let skin = skin.map(|(bytes, rows)| self.wgpu.float_picture(rows, Some(&bytes)));
+        let skin = skin.map(|(bytes, size)| self.wgpu.float_picture(size, Some(&bytes)));
         let skin = skin.map(|texture| texture.create_view(&wgpu::TextureViewDescriptor::default()));
         // A flat mirror's part says so (`Runner::mirrored`).
         #[cfg(feature = "mirror")]

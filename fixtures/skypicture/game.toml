@@ -2,8 +2,8 @@
 # by 1024 here; what is seen of it is kept in a square 512 texels a side (the default of
 # `[render.sky] size`), so the towers on its horizon and its small stars are in the frame.
 # coarse.toml is the same game with `size = 64`, as every pictured sky was drawn before:
-# the towers are a smear. The light the sky gives the ball and the floor is worked out
-# from 64 texels a side in both, so they are lit alike.
+# the towers are a smear. The light the sky gives the ball and the floor is that of the
+# whole picture in both, so they are lit alike.
 #
 #   frost run --headless --steps 1 --shot sky.png fixtures/skypicture/game.toml
 

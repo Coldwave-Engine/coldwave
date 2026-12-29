@@ -22,8 +22,8 @@ pub fn bone_schema() -> Schema {
 pub enum Fitted {
     /// As the clips, blends, layers and `Bone`s place it: what a `Foot`'s step reads.
     Clips,
-    /// With the feet put on the ground too: what a `Hand` reads of another body, so two that
-    /// hold each other end.
+    /// With the head turned to what it looks at and the feet put on the ground too: what a
+    /// `Hand` reads of another body, so two that hold each other end.
     Feet,
     /// With the hands on what they hold: all of it.
     Hands,
@@ -56,6 +56,13 @@ pub trait Skeleton: std::fmt::Debug + Send + Sync {
         Ok(())
     }
 
+    /// Where the eyes of its head are in the model and which way it points, before any `Gaze`
+    /// turns it ([`Fitted::Clips`]); or what is wrong.
+    fn sight(&self, world: &World, entity: Entity) -> Result<crate::Sight, String> {
+        let _ = (world, entity);
+        Err("E0574: this model has no head".to_owned())
+    }
+
     /// Whether the model has the one node `name`, and else what is wrong, as
     /// [`Skeleton::joint`] says it: nothing is posed, so a step can ask of every joint named.
     fn named(&self, name: &str) -> Result<(), String> {
@@ -63,11 +70,11 @@ pub trait Skeleton: std::fmt::Debug + Send + Sync {
         Ok(())
     }
 
-    /// Whether the `Bone`s of `entity` can turn its joints, and else what is wrong, as
-    /// [`Skeleton::joint`] says it: nothing is posed.
-    fn turned(&self, world: &World, entity: Entity) -> Result<(), String> {
+    /// What is wrong with the `Bone`s of `entity` that can turn no joint of it, a line each:
+    /// a pose leaves them out. Nothing is posed.
+    fn turned(&self, world: &World, entity: Entity) -> Vec<String> {
         let _ = (world, entity);
-        Ok(())
+        Vec::new()
     }
 
     /// How far the model's clip `clip` has carried its root over the ground `time` seconds
@@ -100,6 +107,8 @@ pub trait Skeleton: std::fmt::Debug + Send + Sync {
 pub(crate) struct Skeletons {
     of: std::collections::BTreeMap<String, std::sync::Arc<dyn Skeleton>>,
     pub(crate) paced: bool,
+    /// Another whenever a model is loaded, or loaded again.
+    version: u64,
 }
 
 impl World {
@@ -107,6 +116,12 @@ impl World {
     pub fn set_skeleton(&mut self, file: &str, skeleton: std::sync::Arc<dyn Skeleton>) {
         self.skeletons.of.insert(file.to_owned(), skeleton);
         self.skeletons.paced = self.skeletons.of.values().any(|skeleton| skeleton.paced());
+        self.skeletons.version = self.mark();
+    }
+
+    /// The version of the models' skeletons, as [`World::names_version`] is of the names.
+    pub fn skeletons_version(&self) -> u64 {
+        self.skeletons.version
     }
 
     /// The [`Skeleton::pace`] of `clip` in the model `entity` is drawn as: 1 for a thing

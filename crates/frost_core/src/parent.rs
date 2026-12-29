@@ -186,7 +186,8 @@ impl World {
     }
 
     /// [`World::place_with`], each joint it hangs from read by `joint`, and stopped at
-    /// `under` when it is under that: its place in that thing's own frame then, and true.
+    /// `under` when it is under that: its place in that thing's own frame then, and true. What
+    /// hangs from a joint that is not there hangs from the thing itself.
     pub fn place_under(
         &self,
         entity: Entity,
@@ -200,8 +201,9 @@ impl World {
         let mut child = entity;
         for up in chain {
             let name = self.parent_joint(child);
-            if !name.is_empty() {
-                placed = joint(up, name)?.compose(&placed);
+            let held = if name.is_empty() { None } else { joint(up, name) };
+            if let Some(held) = held {
+                placed = held.compose(&placed);
             }
             if Some(up) == under {
                 return Some((placed, true));

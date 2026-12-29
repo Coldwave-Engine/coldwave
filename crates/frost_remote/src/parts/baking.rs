@@ -1,7 +1,8 @@
 //! A game's baked light (`[render.baked]`): baked as the game loads, from the scene it starts
 //! in as its scripts left it, or taken from the cook's cache under the SHA-256 of everything
 //! the bake reads, so an unchanged scene bakes nothing; a player, which has no bake, reads
-//! the grid `frost export` wrote beside the scene (`SCENE.baked`).
+//! the grid `frost export` wrote beside the scene (`SCENE.baked`). A world with a ground or a
+//! scatter and no box written is lit round the eye instead (`outdoors.rs`).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -12,6 +13,7 @@ use frost_core::World;
 
 #[cfg(feature = "protocol")]
 use super::meshes::Due;
+use super::outdoors::Simple;
 use super::Painter;
 use crate::error::RemoteError;
 #[cfg(feature = "protocol")]
@@ -38,7 +40,29 @@ pub(crate) struct Lighting {
     /// Live light (`[render.baked] live`): how fast, and the things that move. A player's;
     /// the tools' is in `baking`.
     #[cfg(not(feature = "protocol"))]
-    pub(crate) live: Option<(frost_render::bake::Pace, Vec<String>)>,
+    pub(crate) live: Option<frost_render::bake::Pace>,
+    /// The things that move. A player's.
+    #[cfg(not(feature = "protocol"))]
+    pub(crate) moving: Vec<String>,
+    /// The scene's models as light meets them, where its light goes round the eye.
+    #[cfg(feature = "protocol")]
+    pub(crate) simple: Option<Simple>,
+}
+
+/// A part's pictures as [`super::painted::paint`] takes them.
+#[cfg(feature = "protocol")]
+pub(super) fn paint_of(part: &frost_render::bake::Part<'_>) -> super::painted::Paint {
+    let look = part.look;
+    ([look.base.clone(), look.glow.clone()], look.uv, look.glow_factor[3])
+}
+
+/// The pictures `painted` names, each once, by name.
+#[cfg(feature = "protocol")]
+pub(super) fn named(painted: &[super::painted::Paint]) -> Vec<&String> {
+    let mut pictures: Vec<&String> = painted.iter().flat_map(|(names, ..)| names).flatten().collect();
+    pictures.sort();
+    pictures.dedup();
+    pictures
 }
 
 impl Painter {
@@ -60,7 +84,11 @@ impl Painter {
             baking: baking.clone(),
             source: source.clone(),
             #[cfg(not(feature = "protocol"))]
-            live: baking.live.map(|pace| (pace_of(pace), baking.moving.clone())),
+            live: baking.live.map(pace_of),
+            #[cfg(not(feature = "protocol"))]
+            moving: baking.moving.clone(),
+            #[cfg(feature = "protocol")]
+            simple: None,
         });
         let baked = self.bake_light(world, scene)?;
         #[cfg(feature = "protocol")]
@@ -88,18 +116,28 @@ impl Painter {
         world: &World,
         scene: &Path,
     ) -> Result<Option<(std::time::Duration, usize)>, RemoteError> {
-        let Some(light) = self.light.take() else { return Ok(None) };
+        #[cfg_attr(not(feature = "protocol"), allow(unused_mut))]
+        let Some(mut light) = self.light.take() else {
+            return Ok(None);
+        };
         let bad = |reason: String| RemoteError::Baked { path: scene.to_owned(), reason };
         #[cfg(not(feature = "protocol"))]
         let done = {
-            let _ = world;
             match light.source.read_shared(&file_of(scene)) {
+                Ok(blob) if Simple::begins(&blob) => match Simple::from_bytes(&blob) {
+                    Some(simple) => {
+                        self.light_round(world, &light.moving, &simple);
+                        Ok(None)
+                    }
+                    None => Err("its file is cut short".to_owned()),
+                },
                 Ok(blob) => frost_gfx::Baked::from_bytes(&blob).map(|baked| {
                     let baked = Arc::new(baked);
                     self.renderer.set_baked(Some(Arc::clone(&baked)));
                     // A player reads no picture for the bake: what moves and what stands
                     // still are their corners' colours to live light.
-                    if let Some((pace, moving)) = &light.live {
+                    if let Some(pace) = &light.live {
+                        let moving = &light.moving;
                         let still = |entity| frost_render::bake::stands_still(world, entity, moving);
                         let camera = self.camera;
                         let scene = self.renderer.bake_scene(
@@ -122,7 +160,20 @@ impl Painter {
             }
         };
         #[cfg(feature = "protocol")]
-        let done = self.bake_now(world, &light.baking, &light.source);
+        let done = if light.baking.boxed() || !self.wide(world) {
+            light.simple = None;
+            self.bake_now(world, &light.baking, &light.source)
+        } else {
+            light.baking.round().map(|pace| {
+                let moving = &light.baking.moving;
+                let models = self.shapes(world, moving, &light.source);
+                let (spacing, bounces) = (light.baking.spacing, light.baking.bounces);
+                let simple = Simple { spacing, pace: pace_of(pace), bounces, models };
+                self.light_round(world, moving, &simple);
+                light.simple = Some(simple);
+                None
+            })
+        };
         self.light = Some(light);
         done.map_err(bad)
     }
@@ -141,7 +192,7 @@ impl Painter {
         // the bake is made, and the key names the pictures by a print of their bytes.
         let painted = std::cell::RefCell::new(Vec::new());
         let surface = |part: &frost_render::bake::Part<'_>| {
-            painted.borrow_mut().push(([part.look.base.clone(), part.look.glow.clone()], part.look.uv));
+            painted.borrow_mut().push(paint_of(part));
             frost_render::bake::plain_surface(part)
         };
         let camera = self.camera;
@@ -163,28 +214,17 @@ impl Painter {
             },
             visibility: baking.visibility,
         };
-        let mut pictures: Vec<&String> = painted.iter().flat_map(|(names, _)| names).flatten().collect();
-        pictures.sort();
-        pictures.dedup();
-        // Read from where each picture is, whether or not it has been handed to the renderer
-        // (the queue of those not yet handed over empties as something is drawn): the same
-        // scene bakes the same, and its key holds each picture's bytes, whatever was drawn first.
-        let kept = &self.pictures;
-        let bytes_of =
-            |name: &str| kept.iter().find(|(named, _)| named == name).and_then(|(_, due)| bytes(due, source));
+        let pictures = named(&painted);
         // The code that reads the pictures is in the key too.
-        let mut text = format!(
-            "frost bake\n{}paint {}\nscene {}\n",
+        let text = format!(
+            "frost bake\n{}paint {}\nscene {}\n{}",
             settings.key_text(),
             frost_assets::sha256::sha256(
                 frost_render::bake::without_tests(include_str!("painted.rs")).as_bytes()
             ),
-            frost_assets::sha256::sha256(&scene_of.key_bytes())
+            frost_assets::sha256::sha256(&scene_of.key_bytes()),
+            self.prints(&pictures, source)
         );
-        for name in &pictures {
-            let print = bytes_of(name).map(|bytes| frost_assets::sha256::fingerprint(&bytes));
-            text += &format!("picture {name} {print:?}\n");
-        }
         let key = frost_assets::Key::of_text(&text);
         let cache = crate::cooking::cache().map(|(cache, _)| cache);
         let cached =
@@ -196,10 +236,7 @@ impl Painter {
             return Ok(None);
         }
         // Now the pictures, each read once, and each triangle's own colour and glow in them.
-        let small: std::collections::HashMap<&String, super::painted::Small> = pictures
-            .iter()
-            .filter_map(|name| Some((*name, super::painted::Small::of(&bytes_of(name)?)?)))
-            .collect();
+        let small = self.small(&pictures, source);
         super::painted::paint(&mut scene_of, &painted, &small);
         let fresh = cached.is_none();
         let baked = match cached {
@@ -225,6 +262,35 @@ impl Painter {
         Ok(fresh.then(|| (started.elapsed(), probes)))
     }
 
+    /// A picture's bytes, read from where it is whether or not it has been handed to the
+    /// renderer (the queue of those not yet handed over empties as something is drawn): the
+    /// same scene bakes the same, and its key holds each picture's bytes, whatever was drawn
+    /// first.
+    #[cfg(feature = "protocol")]
+    fn picture_bytes(&self, name: &str, source: &Source) -> Option<std::borrow::Cow<'_, [u8]>> {
+        self.pictures.iter().find(|(named, _)| named == name).and_then(|(_, due)| bytes(due, source))
+    }
+
+    /// A line a picture of a cache key: its name and a print of its bytes.
+    #[cfg(feature = "protocol")]
+    pub(super) fn prints(&self, pictures: &[&String], source: &Source) -> String {
+        let print = |name: &str| {
+            self.picture_bytes(name, source).map(|bytes| frost_assets::sha256::fingerprint(&bytes))
+        };
+        pictures.iter().map(|name| format!("picture {name} {:?}\n", print(name))).collect()
+    }
+
+    /// The pictures as a bake reads them, each read once.
+    #[cfg(feature = "protocol")]
+    pub(super) fn small<'a>(
+        &self,
+        pictures: &[&'a String],
+        source: &Source,
+    ) -> std::collections::HashMap<&'a String, super::painted::Small> {
+        let small = |name: &str| super::painted::Small::of(&self.picture_bytes(name, source)?);
+        pictures.iter().filter_map(|name| Some((*name, small(name)?))).collect()
+    }
+
     /// Every reflection probe traced again whole in the next frame drawn
     /// (`render.reflections`): how many; None without live light.
     #[cfg(feature = "protocol")]
@@ -232,10 +298,11 @@ impl Painter {
         self.renderer.recapture_reflections()
     }
 
-    /// Whether the game's light is kept live (`[render.baked] live`).
+    /// Whether the game's light is kept as it goes: live (`[render.baked] live`), or round the
+    /// eye.
     #[cfg(feature = "protocol")]
     pub(crate) fn lit_live(&self) -> bool {
-        self.light.as_ref().is_some_and(|light| light.baking.live.is_some())
+        self.light.as_ref().is_some_and(|light| light.baking.live.is_some() || light.simple.is_some())
     }
 
     /// The grid the last picture drawn on `gfx` was lit by where the light is kept live.
@@ -244,10 +311,12 @@ impl Painter {
         self.renderer.live_light(gfx)
     }
 
-    /// The grid the game is lit by, as `frost export` writes it beside the scene.
+    /// The grid the game is lit by, or its models as the light round the eye meets them, as
+    /// `frost export` writes it beside the scene.
     #[cfg(feature = "protocol")]
     pub(crate) fn baked_bytes(&self) -> Option<Vec<u8>> {
-        self.renderer.baked().map(|baked| baked.to_bytes())
+        let simple = self.light.as_ref().and_then(|light| light.simple.as_ref());
+        simple.map(Simple::to_bytes).or_else(|| self.renderer.baked().map(|baked| baked.to_bytes()))
     }
 }
 

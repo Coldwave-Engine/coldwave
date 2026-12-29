@@ -312,13 +312,9 @@ pub static CATALOGUE: &[Command] = &[
     save::SAVE_SET,
     project::PROJECT_ADD,
     project::PROJECT_REMOVE,
-    #[cfg(feature = "script")]
     project::PROJECT_REFS,
-    #[cfg(feature = "script")]
     project::PROJECT_RENAME,
-    #[cfg(feature = "script")]
     project::PROJECT_UNDO,
-    #[cfg(feature = "script")]
     project::PROJECT_REDO,
     view::FRAME_CAPTURE,
     #[cfg(feature = "show")]

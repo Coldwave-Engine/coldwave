@@ -22,11 +22,11 @@ models = [
     "capsule", "sphere",
 ]
 shots = [{ name = "round", step = 150 }, { name = "fire", step = 400 }]
-replay = { steps = 480, checksum = "cdf0fd5a1d262275", engine = "0.0.1 r484" }
+replay = { steps = 480, checksum = "43309152dde29334", engine = "0.5.4 r792" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = [
-    [256, "5c7e36c68eaabb8d"],
+    [256, "ad2338dce1f4de9d"],
 ]
 # The scripts' work on the way, written by `frost test --write`: loop turns and calls
 # up to each step, the same on every machine. A test whose work differs fails at the line.

@@ -6,11 +6,13 @@ pub const SKY_SIZE: [u32; 2] = [480, 192];
 /// The most texels a side of a pictured sky's square ([`SkyData::set_picture`]): the atlas
 /// is the first rows of the frame's floats on the device, whose rows are this wide.
 pub const SKY_PICTURE_MOST: u32 = 1024;
-/// Clear sky radiance, six reflection roughness levels and aerial transmission.
+/// The radiance a sky's light is worked out from, and what is seen of one with no picture (63 texels a
+/// side: an octahedral square has a crease along each of its middle lines, and with a texel on them
+/// no read mixes the two sides of one), six reflection roughness levels and aerial transmission.
 /// Previous sky: (64,0); previous reflections: (128,0); lit environment: (0,64);
 /// noise: (352,64) and (352,128); stars: (416,0).
 pub const SKY_RECTS: [[u32; 4]; 8] = [
-    [0, 0, 64, 64],
+    [0, 0, 63, 63],
     [256, 0, 32, 32],
     [256, 32, 32, 32],
     [256, 64, 32, 32],
@@ -51,7 +53,7 @@ pub struct SkyData {
     /// Blend from the previous environment, indexed by simulation step.
     pub blend: f32,
     /// Side of the pictured sky's own square of texels, under the atlas from row 192: what
-    /// is seen of a `Sky.picture`, finer than the 64 texels its light is worked out from.
+    /// is seen of a `Sky.picture`, finer than the 63 texels its light is worked out from.
     /// 0: there is none. Set by [`SkyData::set_picture`].
     pub picture: u32,
     /// What that square was filled from, for its maker to know it need not fill it again.
@@ -128,6 +130,14 @@ impl SkyData {
     pub fn picture_rect(&self) -> Option<[u32; 4]> {
         (self.picture > 0).then_some([0, SKY_SIZE[1], self.picture, self.picture])
     }
+    /// Where a wide land's far shade is (`frost_render`'s `atmosphere/land.rs`), as it is and as
+    /// it was before the last change, which [`Self::blend`] goes over from: a first texel with
+    /// the land's corner (x, z) and its places a metre along x and z (0: no land), then how high
+    /// the shade stands at [`Self::LAND_SIDE`] places a side, row by row, four to a texel. Read
+    /// while `weather[6][3]` is 1.
+    pub const LANDS: [[u32; 4]; 2] = [[64, 64, 64, 128], [416, 64, 64, 128]];
+    /// Places a side of the land its far shade is worked out at.
+    pub const LAND_SIDE: u32 = 180;
     /// Makes room for a pictured sky's square `side` texels a side (0: none), keeping the
     /// rest of the atlas. A square of another size is emptied. One wider than
     /// [`SKY_PICTURE_MOST`] is refused (a panic): the device could not hold it.
@@ -178,8 +188,7 @@ impl SkyData {
     pub fn seen(&self, dir: [f32; 3], spread: f32) -> [f32; 3] {
         self.radiance_from(self.picture_rect().unwrap_or(SKY_RECTS[0]), dir, spread)
     }
-    /// The same from the 64 texels every sky has, a texel across: what its light is
-    /// worked out from.
+    /// The same from the texels its light is worked out from, one across.
     pub fn radiance_low(&self, dir: [f32; 3]) -> [f32; 3] {
         self.radiance_from(SKY_RECTS[0], dir, std::f32::consts::PI / 64.0)
     }
@@ -191,7 +200,7 @@ impl SkyData {
     }
     fn air_from(&self, rect: [u32; 4], dir: [f32; 3]) -> [f32; 3] {
         let sky = self.sample4(rect, sky_view_uv(dir));
-        let old = self.sample([64, 0, 64, 64], sky_view_uv(dir));
+        let old = self.sample([64, 0, 63, 63], sky_view_uv(dir));
         let base = [0, 1, 2].map(|c| old[c] * (1.0 - self.blend) + sky[c] * self.blend);
         if self.weather[0][3] < 0.5 {
             return base;
@@ -239,8 +248,43 @@ impl SkyData {
             return 1.0;
         }
         let distance = self.weather[1][2] / self.sun[1].max(0.08);
-        let p = [at[0] + self.sun[0] * distance, at[2] + self.sun[2] * distance];
+        let past = |c: usize, wind: f32| at[c] + (self.sun[c] * distance - wind);
+        let p = [past(0, self.weather[3][0]), past(2, self.weather[3][1])];
         1.0 / (1.0 + self.cloud_amount(p, 0) * 1.6)
+    }
+    /// How much of the sun the land between lets through to a place: its far shade, soft over
+    /// half the way between two places of it.
+    pub fn land_shadow(&self, at: [f32; 3]) -> f32 {
+        if self.weather[6][3] < 0.5 {
+            return 1.0;
+        }
+        let now = self.land_lit(Self::LANDS[0], at);
+        if self.blend >= 1.0 {
+            return now;
+        }
+        self.land_lit(Self::LANDS[1], at) * (1.0 - self.blend) + now * self.blend
+    }
+    fn land_lit(&self, [x0, y0, across, _]: [u32; 4], at: [f32; 3]) -> f32 {
+        let wide = self.size()[0];
+        let load = |n: u32| self.texels[((y0 + n / across) * wide + x0 + n % across) as usize];
+        let head = load(0);
+        let p = [(at[0] - head[0]) * head[2], (at[2] - head[1]) * head[3]];
+        let last = (Self::LAND_SIDE - 1) as f32;
+        if head[2] <= 0.0 || p.iter().any(|v| !(0.0..=last).contains(v)) {
+            return 1.0;
+        }
+        let a = p.map(|v| v.floor().min(last - 1.0));
+        let f = [0, 1].map(|c| ((p[c] - a[c]) * 256.0 + 0.5).floor() / 256.0);
+        let first = 4 + a[1] as u32 * Self::LAND_SIDE + a[0] as u32;
+        let place = |n: u32| load((first + n) / 4)[((first + n) % 4) as usize];
+        let row = |n: u32| place(n) * (1.0 - f[0]) + place(n + 1) * f[0];
+        let over = row(0) * (1.0 - f[1]) + row(Self::LAND_SIDE) * f[1];
+        let t = ((over - at[1]) * 2.0 * head[2].max(head[3]) - 0.2).clamp(0.0, 1.0);
+        1.0 - t * t * (3.0 - 2.0 * t)
+    }
+    /// How much of the sun reaches a place past the clouds and the land, both far off.
+    pub fn sunlit(&self, at: [f32; 3]) -> f32 {
+        self.cloud_shadow(at) * self.land_shadow(at)
     }
     /// RGB aerial transmission along the eye-to-surface segment.
     pub fn transmission(&self, off: [f32; 3]) -> [f32; 3] {

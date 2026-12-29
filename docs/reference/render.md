@@ -35,9 +35,8 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 
 - **Meshes a script builds.** `mesh.make(name, parts)` keeps a mesh in the world as
   `name`, which a `Mesh.file` names in place of a model file (any name not ending in
-  `.glb` or `.gltf` that is no shape). Why the world's: what a step builds is game state,
-  so a snapshot, a seek, a rollback and the checksum hold it as they hold `state`, and
-  what is drawn and collided with is made from it, never kept apart. Build it in
+  `.glb` or `.gltf` that is no shape). It is game state: a snapshot, a seek, a rollback and the
+  checksum hold it as they hold `state`. Build it in
   `on_scene` or a step. Drawn white and rough, by its corners'
   colours, `Tint` and `Mesh.material` (its `uv` is the mesh's uvs), lit on both sides;
   normals left out are made from its triangles, smooth where corners are shared.
@@ -58,9 +57,8 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   what stands before it hides it. Poses, instances and a material's `vertex` move it; haze
   and fog fade it. See-through, faded, masked parts and grounds have none. Change it as
   any value: `set(e, "Outline", "width", 0)` hides it. A game whose scenes or scripts name
-  `Outline` also draws how far ahead every surface is (shared with `ao`): eight outlined
-  things and a walker take 0.66 ms of the card's time a frame against 0.44 with no line
-  (960 by 540, M4 Max, release build), 0.1 of it that pass. A game with none pays nothing.
+  `Outline` also draws how far ahead every surface is (shared with `ao`): 0.2 ms of the card's
+  time a frame for eight outlined things and a walker (960 by 540, M4 Max). A game with none pays nothing.
 
 - **The lens.** `Camera = { focus = 3, blur = 0.01 }` in 3D keeps what is `focus` metres ahead
   sharp and spreads what is nearer or farther into discs. `blur` is how wide the disc of
@@ -100,22 +98,19 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   (`fragment`'s, when it has one); all in linear light. A cel look bands the two together,
   so a cast shadow ends as the band on a ball does: `return base * radiance * mix(p[0].x,
   1.0, smoothstep(0.32, 0.38, max(dot(n, towards), 0.0) * reach));`. Cut a band with
-  `smoothstep` a few hundredths wide, never `step`: graphics cards round differently, and
-  a step turns a rounding into a whole band, where a pixel should differ by a level at
-  most. The light that is everywhere (`ambient`, the sky's), a thing's `Emission`, haze,
+  `smoothstep` a few hundredths wide, never `step`, which turns a card's own rounding into a
+  whole band. The light that is everywhere (`ambient`, the sky's), a thing's `Emission`, haze,
   fog and an `Outline` stay the engine's; `roughness` and `metallic` are not this
   function's to read, a Mesh's own `p0..p3` are, as `thing`. What it returns is added as
   it is, below 0 too: a shadow may take away what `fragment` lit. `frame.at` names such a pixel's light function as unread and gives
   no colour it did not work out.
 
 - Two surfaces at one depth (a pillar standing exactly on a floor, along its foot) are a tie
-  that each graphics backend may break its own way: WebGL2 takes depth through GL's -1 to 1
-  and rounds it differently, so a picture can differ there by a pixel. Sink a thing a little
+  that each graphics backend may break its own way, so a picture can differ there by a pixel. Sink a thing a little
   into what it stands on (a hundredth of a unit) to have one picture everywhere.
 
-- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in
-  WebGL2 from the native and WebGPU pictures, which are the same: the browser's GL
-  averages the four samples itself and rounds its own way. Nothing else differs.
+- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in WebGL2,
+  which averages the four samples itself. Nothing else differs.
 
 - On Apple's cards a masked part (`alphaMode` `MASK`) may differ in a few pixels from one
   drawing to the next; with `msaa = 4` it does not.
@@ -149,10 +144,9 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 # bending a wide 3D view to fill, keeping its middle. A `Pass` sets numbers each frame.
 # `bright` into rgba16f keeps radiance above a nonnegative threshold, including 1.
 # Into rgba8 its threshold must be below 1; it normalizes by (1 - threshold).
-# Between rgba8 targets (those read and the one written) bright, blur and add count in
-# whole levels (0..255): whole pixels read, integer sums, fixed weights, one rounding,
-# so the bytes are the same natively, in WebGL2 and in WebGPU on every GPU. `bloom` is
-# such a graph. add's strength is then held to -64..64. With a float target they keep
+# Between rgba8 targets (those read and the one written) bright, blur and add count in whole
+# levels (0..255), so the bytes are the same on every GPU and in a browser. `bloom` is such a
+# graph. add's strength is then held to -64..64. With a float target they keep
 # floats, and add reads between pixels.
 # "aces": exposure `strength` (default 1, nonpositive 0), then ACES fitted curve,
 # then sRGB. Requesting it enables linear mesh/sky output above 1 into rgba16f,
@@ -164,7 +158,8 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
 # things with a `Material` (see Sprites). One not compiling here or in a browser
 # (`a * b ^ c` needs brackets there) is refused at load (E0456). A name a file declares is its
-# own, even one of the engine's. `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# own, even one of the engine's. `on = ["Leaf"]`: the models' own materials whose parts it
+# draws where nothing names it one. `reach` (metres, with a `vertex`): how far the `vertex` moves a
 # point at most; a mesh that far out of the picture or a shadow map is then left out of it,
 # as every other mesh is. With none, a mesh drawn with a `vertex` is in every one, wherever
 # it is (a `Scatter`'s cells go by their models at rest): give it in a large world.
@@ -230,6 +225,9 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 # map), and a point weighs the eight probes round it by whether they can see it, so light
 # does not leak through a wall thinner than `spacing`, nor under its foot. 512 bytes a
 # probe more; off unless asked.
+# Open land (a `Ground` or a `Scatter`, no box written): nothing is baked before play; the light
+# is worked out round the eye in four grids, the finest `spacing` apart, each 4 times the last
+# (`live` says how much a step); `visibility` and `reflections` want a box.
 # Kept in the cook cache by everything it read; `frost export` writes `SCENE.baked`.
 # frame.at names its share `baked`, and reflection probes unread. Over 256, 64 and 256
 # probes along x, y and z (with `visibility`, about 50 by 50 along x and z): E0484.
@@ -262,7 +260,7 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 # browser's too, name file/line (E0456).
 [render]
 # HDR resolves rgba16f before aces, then UI.
-# msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. A smoothed edge's pixel may be one level off in WebGL2 (its own rounding)
+# msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. 
 # scale = 0.75   # 0.5 to 1; default 1. A 3D game's scene is drawn at that much of the frame each
 #                # way and brought to it smoothly; a last pass of layers (interface, text) stays at
 #                # the frame's pixels. Targets sized by the frame
@@ -278,7 +276,7 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 # cull = true     # follow glTF sides. Left out: false
 # samplers = true # follow glTF filters. Left out: false
 # sky = { size = 512 } # texels a side a pictured sky (Sky.picture) is seen at, 64 to 1024 and no
-#                      # more than half its width. Left out: 512. Its light is from 64 a side
+#                      # more than half its width. Left out: 512. Its light is the same
 #                      # whatever this is. The sky's float atlas on the device: 1.5 MB with no
 #                      # picture, 5.8 MB at 512, 19.9 MB at 1024, and twice that again in memory
 #                      # for each sky held.

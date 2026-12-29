@@ -1,131 +1,160 @@
 /* Coldwave's design system, in one file: the docs and the front page are built from it.
 
-   The idea. Coldwave's own cold night: a blue-black ground, frost-white words, the mark's
-   ice blue for links, focus and "you are here", and the horizon: one thin line that runs
-   into the picture. The game's picture carries the colour. Dark first; light is the same
-   system, as careful.
+   The idea. A dark room with the engine's own pictures on the wall. The page is flat
+   near-black, the words white, and nothing glows: no gradient, no shadow for effect, no
+   picture behind a title. Hairlines and space do the dividing. Dark is the first look;
+   light is the same system, as careful.
 
-   Type. One family, Instrument Sans (SIL Open Font License, docs/site/fonts/), for words
-   and headings, at calm sizes; the system's monospace only for code, commands and
-   checksums. Scale: 13, 14, 16, 18.5 (a lede), 22, 28, 38 (a front-page section), 47 (the front page's headline). Tight tracking on headings; tabular figures for every number. Sentence case
-   everywhere; no labels in capitals.
+   Type. One family in two widths, Mona Sans (SIL Open Font License, docs/site/fonts/):
+   wide and heavy for titles (--display, font-stretch 112%), normal for reading. IBM Plex
+   Mono (the same licence) for code and commands and nothing else: no label is set in mono.
+   Sentence case everywhere; no labels in capitals.
 
-   Space. A 4-pixel step: 4, 8, 12, 16, 24, 32, 48, 64. One rhythm for every band of the
-   front page and the docs' wide pages (--band and the three gaps below it): 56 above a
-   band's rule and 56 below it on a desktop, 36 on a phone; inside, 9 from a label to its
-   heading, 15 from the heading to its lede, 30 from the lede to what it introduces; the
-   docs' blocks 8 to 24.
+   Space. A 4-pixel step: 4, 8, 12, 16, 24, 32, 48, 64.
 
-   Shape. Radius 6 for controls, 10 for panels and code, 18 for a film. Panels are one step
-   lighter than the page, with a hairline and a faint inner highlight; no drop shadows
-   except a menu floating over the page, no gradients except the hero's fade.
+   Shape. Radius 8 for controls, 10 for code and pictures, 12 for a film; a control that is
+   a choice is a pill. A box is kept for a thing that is a screen: code, a terminal, a
+   picture. Prose is never boxed.
 
    Motion. Only what answers the reader or shows the engine working: 120 ms for a state,
-   240 ms for something that opens. A film plays muted and loops; with reduced motion it
-   rests on its first frame and nothing moves.
+   240 ms for something that opens. With reduced motion nothing moves.
 
-   Colour roles (each pair meets WCAG AA on its ground):
-     --bg         the page            --bg-2      sunk areas: inputs, table heads, inline code
-     --panel      raised areas         --line      hairlines   --line-2  a hairline on a panel
-     --text       words                --muted     secondary words   --faint  captions, labels
-     --lede       a section's opening line
-     --accent     the mark's ice blue: links, focus, the current page, what changed
+   Colour means something or is absent (each pair meets WCAG AA on its ground):
+     --bg         the page            --bg-2      sunk areas
+     --panel      code and screens     --line      hairlines   --line-2  one that answers the pointer
+     --text       titles and names     --lede      reading text
+     --muted      secondary words      --faint     captions, labels
+     --accent     the ink itself: links are underlined, the current page is marked by a rule
      --ok --bad   what passed, what failed
-     --code-*     code blocks and terminals, dark in both themes: they are screens */
+     --tok-*      code: three quiet hues (text in quotes, numbers, calls); the rest is ink */
 @font-face {
-  font-family: "Instrument Sans";
-  src: url("fonts/instrument-sans.woff") format("woff");
-  font-weight: 400 700;
-  font-stretch: 75% 100%;
+  font-family: "Mona Sans";
+  src: url("fonts/mona-sans.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
   font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+@font-face {
+  font-family: "Mona Sans";
+  src: url("fonts/mona-sans-ext.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/plex-mono-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/plex-mono-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
 :root {
-  --bg: #0a0e13;
-  --bg-2: #0b1118;
-  --panel: #10161d;
-  --line: #232c38;
-  --line-2: #2f3a48;
-  --text: #e5e9f0;
-  --lede: #c3d0da;
-  --muted: #a0b2c0;
-  --faint: #8f9bab;
-  --accent: #88c0d0;
-  --accent-soft: rgba(136, 192, 208, 0.10);
-  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  --ok: #93c7a2;
-  --bad: #e3a08f;
+  --bg: #08090b;
+  --bg-2: #0c0e11;
+  --panel: #0e1013;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-2: rgba(255, 255, 255, 0.22);
+  --text: #f4f5f6;
+  --lede: #d9dde2;
+  --muted: #a8afb7;
+  --faint: #7c848e;
+  --accent: #ffffff;
+  --accent-soft: rgba(255, 255, 255, 0.07);
+  --highlight: 0 0 transparent;
+  --ok: #6fdcae;
+  --bad: #ef9a9a;
   --cta: #ffffff;
-  --cta-ink: #0a0e13;
-  --scrim: rgba(6, 8, 12, 0.88);
+  --cta-ink: #08090b;
+  --scrim: rgba(8, 9, 11, 0.88);
+  /* the names the pages' own rules use */
+  --ink: #ffffff;
+  --on-ink: #08090b;
+  --read: #d9dde2;
+  --wash: rgba(255, 255, 255, 0.07);
 
-  --code-bg: #0b1118;
-  --code-line: #18232f;
-  --code-text: #e5e9f0;
-  --code-label: #a3acb9;
-  --tok-c: #7b8697;
-  --tok-s: #a9c28f;
-  --tok-k: #81a1c1;
-  --tok-n: #b48ead;
-  --tok-f: #88c0d0;
-  --tok-t: #8fbcbb;
-  --tok-p: #b59ac8;
-  --tok-v: #d8dee9;
-  --tok-u: #8a95a5;
+  --code-bg: #0e1013;
+  --code-line: rgba(255, 255, 255, 0.1);
+  --code-text: #d9dde2;
+  --code-label: #7c848e;
+  --tok-c: #7c848e;
+  --tok-s: #a9d8bf;
+  --tok-k: #ffffff;
+  --tok-n: #e6c98f;
+  --tok-f: #a3d3e8;
+  --tok-t: #f4f5f6;
+  --tok-p: #d9dde2;
+  --tok-v: #d9dde2;
+  --tok-u: #a8afb7;
 
-  --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: "Mona Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --display: var(--sans);
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-  --t-xs: 13px; --t-s: 14px; --t-m: 16px; --t-l: 17px; --t-xl: 19px;
-  --t-h3: 19px; --t-h2: 22px; --t-h1: 32px; --t-hero: 40px;
+  --t-xs: 13px; --t-s: 14px; --t-m: 16.5px; --t-l: 17.5px; --t-xl: 19px;
+  --t-h3: 20px; --t-h2: 26px; --t-h1: 34px; --t-hero: 44px;
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
-  --r-control: 6px; --r-panel: 10px; --r-film: 14px;
+  --r-control: 8px; --r-panel: 10px; --r-film: 12px;
   --quick: 120ms; --open: 240ms; --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   --band: clamp(36px, 22px + 2.4vw, 56px);
   --gap-label: 9px; --gap-lede: 15px; --gap-content: 30px;
   --wrap: 1400px;
-  /* the outer gutter of every page, the header's too: 20px on a phone, growing with the window to 80px;
-     wider than the column, the column centres, so every page is one balanced container */
-  --gutter: clamp(20px, 5.56vw, 80px);
+  /* the outer gutter of every page, the header's too */
+  --gutter: clamp(20px, 4vw, 56px);
   /* the one column every page and the header share: the content between two gutters */
   --shell: calc(var(--wrap) + 2 * var(--gutter));
-  --top: 56px;
-  --measure: 70ch;
+  --top: 64px;
+  --nav-w: 264px;
+  --toc-w: 216px;
+  --measure: 46rem;
   color-scheme: dark;
 }
 :root {
-  /* the names the front page and the hand-made parts were written with */
-  --cw-bg: #0a0e13; --cw-bg-2: #0b1118; --cw-panel: #10161d; --cw-line: #232c38; --cw-line-2: #2f3a48;
-  --cw-text: #e5e9f0; --cw-muted: #93a9b9; --cw-faint: #8f9bab; --cw-ice: #d3e5ee; --cw-blue: #88c0d0;
-  --cw-violet: #c4a3bf; --cw-white: #ffffff; --cw-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; --cw-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --cw-wrap: 1400px; --cw-radius: 8px;
+  /* the names the hand-made parts were written with */
+  --cw-bg: var(--bg); --cw-bg-2: var(--bg-2); --cw-panel: var(--panel); --cw-line: var(--line); --cw-line-2: var(--line-2);
+  --cw-text: var(--text); --cw-muted: var(--muted); --cw-faint: var(--faint); --cw-ice: var(--text); --cw-blue: var(--text);
+  --cw-violet: var(--muted); --cw-white: #ffffff; --cw-sans: var(--sans); --cw-mono: var(--mono);
+  --cw-wrap: 1400px; --cw-radius: 10px;
 }
 :root[data-theme="light"] {
-  --bg: #eef2f4;
-  --bg-2: #e5e9f0;
-  --panel: #f5f7fa;
-  --line: #d8dee9;
-  --line-2: #c0c8d4;
-  --text: #0a0e13;
-  --lede: #2e3440;
-  --muted: #4c566a;
-  --faint: #5c667a;
-  --accent: #2e6b85;
-  --accent-soft: rgba(46, 107, 133, 0.08);
-  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --ok: #2b7650;
+  --bg: #fbfbfa;
+  --bg-2: #f4f5f5;
+  --panel: #f1f2f2;
+  --line: rgba(10, 11, 13, 0.1);
+  --line-2: rgba(10, 11, 13, 0.24);
+  --text: #0a0b0d;
+  --lede: #24282d;
+  --muted: #4d545c;
+  --faint: #6b737c;
+  --accent: #0a0b0d;
+  --accent-soft: rgba(10, 11, 13, 0.06);
+  --ok: #1c7550;
   --bad: #a3442f;
-  --cta: #0a0e13;
+  --cta: #0a0b0d;
   --cta-ink: #ffffff;
-  --scrim: rgba(10, 14, 19, 0.72);
+  --scrim: rgba(10, 11, 13, 0.72);
+  --ink: #0a0b0d;
+  --on-ink: #ffffff;
+  --read: #24282d;
+  --wash: rgba(10, 11, 13, 0.06);
+  --code-bg: #f1f2f2;
+  --code-line: rgba(10, 11, 13, 0.1);
+  --code-text: #24282d;
+  --code-label: #6b737c;
+  --tok-c: #6b737c;
+  --tok-s: #1c7550;
+  --tok-k: #0a0b0d;
+  --tok-n: #8a5a05;
+  --tok-f: #17688a;
+  --tok-t: #0a0b0d;
+  --tok-p: #24282d;
+  --tok-v: #24282d;
+  --tok-u: #4d545c;
   color-scheme: light;
 }
 
 /* The pieces the docs, the front page and the hand-made parts share. */
-.cw-eyebrow { font: 500 11px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
-.cw-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-control); font: 500 12.5px/1 var(--mono); color: var(--text); background: transparent; }
-.cw-button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font: 580 15px/1 var(--sans); text-decoration: none; white-space: nowrap; }
+.cw-eyebrow { font: 500 13.5px/1.4 var(--sans); color: var(--faint); }
+.cw-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 999px; font: 500 12.5px/1 var(--sans); color: var(--text); background: transparent; }
+.cw-button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font: 580 15px/1 var(--sans); text-decoration: none; white-space: nowrap; }
 .cw-button:hover { border-color: var(--text); text-decoration: none; }
 .cw-button.primary { background: var(--cta); border-color: var(--cta); color: var(--cta-ink); }
 .cw-button.primary:hover { opacity: 0.88; }
@@ -136,12 +165,12 @@
 .cw-press { position: relative; display: block; overflow: hidden; padding: 0; border: 0; background: #000; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .cw-press > img, .cw-press > video { transition: filter var(--open) var(--ease); }
 .cw-press:hover > img, .cw-press:hover > video, .cw-press:focus-visible > img, .cw-press:focus-visible > video { filter: brightness(1.08); }
-.cw-mark { position: absolute; z-index: 1; right: 16px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px 8px 10px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 999px; background: rgba(7, 9, 12, 0.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 12px/1.4 var(--mono); letter-spacing: 0.02em; color: #f4f7f9; white-space: nowrap; pointer-events: none; }
-.cw-mark svg { flex: none; width: 9px; height: 10px; fill: #a6d1dd; }
+.cw-mark { position: absolute; z-index: 1; right: 16px; bottom: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px 8px 10px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 999px; background: rgba(7, 9, 12, 0.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font: 500 12.5px/1.4 var(--sans); color: #f4f7f9; white-space: nowrap; pointer-events: none; }
+.cw-mark svg { flex: none; width: 9px; height: 10px; fill: #ffffff; }
 .cw-mark i { font-style: normal; opacity: 0.6; }
 /* A film with its own words burned into that corner carries the mark at the top instead. */
 .cw-press.mark-top .cw-mark { top: 14px; bottom: auto; }
-.cw-press:hover .cw-mark, .cw-press:focus-visible .cw-mark { border-color: rgba(166, 209, 221, 0.6); }
+.cw-press:hover .cw-mark, .cw-press:focus-visible .cw-mark { border-color: rgba(255, 255, 255, 0.6); }
 .cw-press:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .cw-press > img, .cw-press > video { transition: none; } }
 
@@ -177,6 +206,20 @@
 .results small { color: var(--muted); font-size: 13px; }
 .results .none { padding: 10px 12px; color: var(--muted); font-size: 14px; }
 .menu, .theme { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: 8px; background: transparent; color: var(--text); font-size: 15px; cursor: pointer; }
+/* The name is the mark beside the word, set in the wide face (scripts/site_lib/page.py). */
+.wordmark.drawn { gap: 11px; font: 640 19px/1 var(--display); font-stretch: 112%; letter-spacing: -0.02em; }
+.wordmark.drawn .logo-mark { display: block; width: 26px; height: 26px; }
+.site-foot .wordmark.drawn .logo-mark { width: 26px; height: 26px; }
+.doors a { font-size: 15px; font-weight: 450; }
+.doors a[aria-current] { color: var(--text); }
+.search input { height: 38px; padding: 0 38px 0 14px; border-radius: 999px; background: transparent; font-size: 14.5px; }
+.search input:focus { outline: 0; border-color: var(--text); }
+.search kbd { top: 11px; right: 13px; padding: 0; border: 0; font-size: 12px; }
+.results { top: 46px; border-radius: 12px; background: var(--bg); box-shadow: none; }
+.results li a.on, .results li a:hover { background: var(--wash); }
+.menu, .theme { border: 0; color: var(--muted); }
+.menu:hover, .theme:hover { color: var(--text); }
+.find-open { border: 0; }
 .menu { display: none; }
 .top-in .search ~ .theme { margin-left: -14px; }
 .top-in a.out { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-left: -14px; border-radius: 8px; color: var(--muted); transition: color var(--quick); }
@@ -231,7 +274,8 @@ body.landing .top-in > .theme { visibility: hidden; }
 .play-stop:hover, .play-stop:focus-visible { color: var(--play-hi); }
 @media (pointer: coarse) { .play-stop { min-height: 44px; } }
 .play-go[disabled] { cursor: default; }
-.play-go[disabled] > video, .play-go[disabled] > img { filter: saturate(0.7) brightness(0.8); }
+.play:not(.ready) .cw-mark { visibility: hidden; } /* no player yet: a picture, not a dead button */
+.play.ready .play-go[disabled] > video, .play.ready .play-go[disabled] > img { filter: saturate(0.7) brightness(0.8); }
 .play-keys { font: 500 11px/1.6 var(--mono); color: var(--play-dim); }
 .play-keys i { opacity: 0.5; padding: 0 2px; }
 .play-keys .by-touch { display: none; }

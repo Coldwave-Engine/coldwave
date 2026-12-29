@@ -58,8 +58,8 @@ launch --console-pty SIM ID --hold N` prints the holding line. Android needs the
 SDK and NDK (`E0535`). A `frost` built from source also needs `rustup target add
 aarch64-apple-ios-sim` and `aarch64-linux-android`. The player prints to
 `adb logcat -s frost_player` and takes `--hold N` from `adb shell setprop
-debug.frost.args.APP_ID "'--hold N'"`. Phones are tested in the simulator and the emulator,
-and played on real phones by hand. `--device --play` signs for your own iPhone and
+debug.frost.args.APP_ID "'--hold N'"`. Phones are tested in the simulator and the emulator;
+no real phone yet. `--device --play` signs for your own iPhone and
 `frost store build` for a store; the upload is yours
 ([platforms and export](../../export.md) says what it takes). A game in C# exports to phones too: its scripts are compiled ahead of
 time into a library in the app.

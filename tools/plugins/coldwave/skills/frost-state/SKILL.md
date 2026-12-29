@@ -64,9 +64,9 @@ so JSON and every language that reads it keep it exactly.
 
 **What is deterministic.** A game is its project, its files, its seed and its input: the
 same ones play to the same world, bit for bit, on every machine, in a browser, and at any
-number of physics threads, which is what a recording, `frost test`'s checksum and a
-network game rely on. That covers the scripts (no clock: `dt` is the fixed step; no files
-or network), `math.random` (the project's `seed`), all of `math`, 2D and 3D physics,
+number of physics threads (C#: see `frost reference csharp`), which is what a recording,
+`frost test`'s checksum and a network game rely on. That covers the scripts (no clock:
+`dt` is the fixed step; no files or network), `math.random` (the project's `seed`), all of `math`, 2D and 3D physics,
 navigation (counted, never timed), tweens, animation and the interface. Not in it, and free
 to differ: what is drawn and heard (no picture or sound is in the checksum), the frame
 rate (`frame.fps`), and the time a step takes. Three things break it: `^` with a power

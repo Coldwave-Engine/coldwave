@@ -279,10 +279,14 @@ fn grass_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locati
     if corner.emission.x > 0.5 {
         varied = painted_tinted(varied, corner.emission.xy, field.rg, 1.0);
     }
-    var base = near_linear(floor(varied * 255.0 + 0.5) / 255.0) * corner.color.rgb;
+    // How far up its blade it is, and its colour, held to what they are at its corners: a pixel
+    // `msaa` smooths may have its middle outside a blade finer than it.
+    let up = saturate(corner.uv.y);
+    let tinted = max(corner.color.rgb, vec3<f32>(0.0));
+    var base = near_linear(floor(varied * 255.0 + 0.5) / 255.0) * tinted;
     let face = select(-corner.normal, corner.normal, front);
     var n = normalize(ground + normalize(face) * 0.4);
-    var shade = mix(0.45, 1.0, corner.uv.y);
+    var shade = mix(0.45, 1.0, up);
     var glow = vec3<f32>(0.0);
     let soft = corner.look.y;
     if soft >= 0.0 {
@@ -291,13 +295,13 @@ fn grass_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locati
         // the sun behind a blade comes through it, yellow-green, most at its tip.
         let far = smoothstep(0.25, 0.85, corner.look.w);
         n = normalize(ground + normalize(face) * 0.4 * (1.0 - soft) * (1.0 - far));
-        shade = mix(mix(1.0 - 0.55 * (1.0 - 0.35 * soft), 1.0, corner.uv.y), 1.0, far);
+        shade = mix(mix(1.0 - 0.55 * (1.0 - 0.35 * soft), 1.0, up), 1.0, far);
         let seen = normalize(view.eye.xyz - corner.world);
         var sun = view.sun_color.rgb;
-        if PHYSICAL && view.atmosphere.x > 0.5 { sun *= cloud_shadow(corner.world); }
+        if PHYSICAL && view.atmosphere.x > 0.5 { sun *= sky_sunlit(corner.world); }
         if view.shadowed.x > 0.5 { sun *= sun_reaches; }
         let back = max(dot(seen, view.sun.xyz), 0.0);
-        glow = base * vec3<f32>(1.1, 1.0, 0.45) * sun * (corner.look.z * (0.08 + 0.7 * back * back) * corner.uv.y * (1.0 - far));
+        glow = base * vec3<f32>(1.1, 1.0, 0.45) * sun * (corner.look.z * (0.08 + 0.7 * back * back) * up * (1.0 - far));
     }
     if corner.look.x > 0.0 {
         // A flower's head: petals cut out of its square while it is some pixels across (a
@@ -323,7 +327,7 @@ fn grass_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locati
         shade = 1.0;
         let seen = normalize(view.eye.xyz - corner.world);
         var sun = view.sun_color.rgb;
-        if PHYSICAL && view.atmosphere.x > 0.5 { sun *= cloud_shadow(corner.world); }
+        if PHYSICAL && view.atmosphere.x > 0.5 { sun *= sky_sunlit(corner.world); }
         if view.shadowed.x > 0.5 { sun *= sun_reaches; }
         let back = max(dot(seen, view.sun.xyz), 0.0);
         glow = base * sun * (max(corner.look.z, 0.3) * (0.15 + 0.6 * back * back));

@@ -29,9 +29,11 @@ mod emitter;
 mod error;
 mod event;
 mod eyes;
+mod fades;
 mod feet;
 mod follow;
 mod fur;
+mod gaze;
 mod hands;
 mod input;
 mod matrix;
@@ -78,9 +80,11 @@ pub use emitter::{
 pub use error::WorldError;
 pub use event::{Event, EventId};
 pub use eyes::{for_schema, Eyes, FOR};
+pub use fades::fades_under;
 pub use feet::{feet, foot, foot_schema, ground_under, spatial, FOOT};
 pub use follow::{follow, follow_schema, follow_schema_2d, FOLLOW};
 pub use fur::{fur_schema, FUR};
+pub use gaze::{gaze, gaze_schema, gazes, lids, Sight, EYES, GAZE};
 pub use hands::{hand, hand_schema, hands, HAND};
 pub use input::{input_keys, ActionId, InputFrame, InputKey, InputMap, Marks, PlayerId};
 pub use matrix::{linear_of, srgb_byte, Mat4};
@@ -116,19 +120,23 @@ pub mod quat {
     pub use crate::space::{angle, fields, look, mul, rotate, slerp, turn, unit, Quat};
 }
 pub use swing::{
-    swing_holds, swing_joints, swing_schema, SwingFeel, SwingPart, SwingStep, Swings, Swung, SWING,
+    swing_holds, swing_joints, swing_schema, SwingFeel, SwingPart, SwingRod, SwingStep, Swings, Swung, SWING,
 };
 pub use time::{FixedTime, Rng};
 pub use tints::{format_tints, parse_tints, TintError, TintKey};
 pub use wind::Wind;
-pub use world::{distrust_versions, ComponentId, Elsewhere, Entity, Handle, Moment, Part, Taken, World};
+pub use world::{
+    distrust_versions, ComponentId, Elsewhere, Entity, Handle, Moment, Owed, Part, Taken, World,
+};
 
 pub use stream::{stream_hold, stream_loaded, stream_row, stream_state, Cell, Stream, StreamStep};
 
-/// Deterministic scalar maths for CPU-generated rendering data, using the same portable
-/// implementation as gameplay and transforms (never the platform C math library).
+/// The maths that gives the same bits on every machine: gameplay, transforms and all else a
+/// world is worked out with. `f64::sin`, `hypot` and their kin are the machine's own C
+/// library, and no two of those agree in the last digit: no crate a world is worked out in
+/// may call one (held by `frost_cli`'s `layering` test).
 pub mod math {
-    pub use libm::{acos, atan2, cos, exp, pow, sin};
+    pub use libm::{acos, atan2, cos, exp, log10, pow, sin};
 
     /// The square root of `x`: the processor's own instruction, which every machine and
     /// WebAssembly round the one correct way, so the bits are the same everywhere. (`libm`'s

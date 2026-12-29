@@ -202,13 +202,18 @@ public sealed partial class Fusion
         IOperation? body = syntax == null ? null : (syntax.SyntaxTree == model.SyntaxTree ? model : Owned.Model(model.Compilation, syntax.SyntaxTree)).GetOperation(syntax);
         bool found = body?.Descendants().Any(op => op switch
         {
-            IAssignmentOperation assignment => Rooted(assignment.Target),
-            IIncrementOrDecrementOperation step => Rooted(step.Target),
+            IAssignmentOperation assignment => Alters(assignment.Target),
+            IIncrementOrDecrementOperation step => Alters(step.Target),
             IInvocationOperation { Instance: IInstanceReferenceOperation } call => Changes(call.TargetMethod),
             _ => false,
         }) ?? false;
         return changes[method] = found;
     }
+
+    // Whether writing `to` changes the struct whose method this is: a place in it, or a
+    // property of such a place whose `set` is code that changes what it is on.
+    bool Alters(IOperation to) => to is IPropertyReferenceOperation { Property: { IsIndexer: false, SetMethod: IMethodSymbol setter } property, Instance: IOperation on } && Ours(setter) && !Automatic(property)
+        ? Rooted(on) && Changes(setter.OriginalDefinition) : Rooted(to);
 
     // Whether a place is `this`, or a field of it, however deep.
     static bool Rooted(IOperation? op)
@@ -272,7 +277,7 @@ public sealed partial class Fusion
                 SemanticModel at = one.Where.SyntaxTree == model.SyntaxTree ? model : Owned.Model(model.Compilation, one.Where.SyntaxTree);
                 if (at.GetOperation(one.Value) is not ISymbolInitializerOperation { Value: IOperation value }) continue;
                 int outer = line;
-                line = written ? 0 : one.Where.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                line = On(one.Where.GetLocation());
                 yield return $"(set {line} (field {self} {one.Name}) {Expression(value)})";
                 line = outer;
             }
@@ -537,6 +542,7 @@ public sealed partial class Fusion
         if (asked is IInvocationOperation { TargetMethod: { Name: "Concat", ContainingType: var linq } } joined
             && linq.ToDisplayString() == "System.Linq.Enumerable" && joined.Arguments.Length == 2)
             return Joined(loop, joined);
+        if (Each(loop, asked)) return true;
         IOperation over = Over(loop.Collection);
         if (EachOf(over.Type) is not ITypeSymbol element || Arena(over.Type) == null || Value(element) is not string) return false;
         if (IsStack(over.Type)) return EachPushed(loop, element, over);

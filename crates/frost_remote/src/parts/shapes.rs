@@ -245,6 +245,7 @@ impl Made {
             left_out: 0,
             extras: Vec::new(),
             seams: Vec::new(),
+            shapes: Vec::new(),
         };
         // Its hard edges (a box's, a drum's rims) smoothed for an outline, as the cook does.
         let mut mesh = Mesh { name: name.to_owned(), primitives: vec![primitive] };

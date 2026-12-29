@@ -107,7 +107,7 @@ impl Kept {
             let was = self.slots[slot];
             let moved = was.is_none_or(|(was, _)| was != held)
                 || slots.dirty.get(slot) != Some(&false)
-                || (draw.skin != 0 && joints)
+                || (draw.skin != 0 && (joints || draw.skin >= crate::GROWN))
                 || (numbers && bends(draw.material))
                 || (turned && draw.impostors && draw.uv[0] > 0.0);
             if moved {

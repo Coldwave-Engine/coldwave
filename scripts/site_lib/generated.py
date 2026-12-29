@@ -227,7 +227,7 @@ def protocol(ven, budget):
             pages.append((f"reference/protocol/{stem}", body, None,
                           holding(f"What each of the protocol's {group} commands takes, answers and does", [name for name, _ in part])))
         index += f"| {group} | {', '.join(listed)} |\n"
-    return [("reference/protocol-commands", index, None, "Every command a program can send to a running game, by group, each linked to what it takes and answers.")] + pages
+    return [("reference/protocol-commands", index, None, "Every command a program can send to a running game, by group.")] + pages
 
 
 def command(text, name):

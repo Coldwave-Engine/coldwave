@@ -1,270 +1,651 @@
 <!doctype html>
-<html lang="en" class="no-live" data-night>
+<html lang="en" data-night>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Coldwave: A game engine for 2D and 3D where every run replays</title>
-<meta name="description" content="Coldwave is a 2D and 3D game engine, source available and free for any game. Write gameplay in Luau or C#, test by replaying recorded runs, and export to the web, the desktop, iPhone and Android.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coldwave: the game engine that runs cold</title>
+<meta name="description" content="Coldwave is a small, fast game engine for 2D and 3D, written in Rust. Write gameplay in Luau or C#, replay every run exactly, work with your coding agent, and export to the web, the desktop, iPhone and Android. Free for any game.">
 <link rel="canonical" href="https://coldwave.sh/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Coldwave">
-<meta property="og:title" content="Coldwave: A game engine for 2D and 3D where every run replays">
-<meta property="og:description" content="Coldwave is a 2D and 3D game engine, source available and free for any game. Write gameplay in Luau or C#, test by replaying recorded runs, and export to the web, the desktop, iPhone and Android.">
+<meta property="og:title" content="Coldwave: the game engine that runs cold">
+<meta property="og:description" content="A small, fast game engine for 2D and 3D, written in Rust. Gameplay in Luau or C#, every run replayed exactly, built for you and your coding agent. Free for any game.">
 <meta property="og:url" content="https://coldwave.sh/">
-<meta property="og:image" content="https://coldwave.sh/brand/og.png">
-<meta name="twitter:image" content="https://coldwave.sh/brand/og.png">
+<meta property="og:image" content="https://coldwave.sh/brand/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Coldwave, the game engine that runs cold: a stag stands in a flooded stone hall the engine drew.">
+<meta name="twitter:image" content="https://coldwave.sh/brand/og.jpg">
+<meta name="twitter:image:alt" content="Coldwave, the game engine that runs cold: a stag stands in a flooded stone hall the engine drew.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#06080c">
+<meta name="theme-color" content="#08090b">
 <meta name="color-scheme" content="dark">
 <link rel="alternate" type="text/markdown" href="/index.md">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/brand/icon-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="/brand/icon-16.png" type="image/png" sizes="16x16">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
-<link rel="preload" href="/home/assets/moon-poster.jpg" as="image" fetchpriority="high">
-<link rel="preload" href="/fonts/instrument-sans.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/tokens.css">
+<link rel="preload" href="/home/assets/can/hall.jpg" as="image" fetchpriority="high">
+<link rel="preload" href="/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/home/style.css">
-<link rel="stylesheet" href="/home/reel.css">
-<script src="/theme.js"></script>
 <script src="/home/app.js" defer></script>
 <script src="/play.js" defer></script>
-<script src="/reel.js" defer></script>
-<script src="/lightbox.js" defer></script>
-
-<script src="/site.js" defer></script>
 </head>
-<body class="landing" data-root="/">
+<body>
 <a class="skip" href="#main">Skip to the page</a>
 
-{{header}}
-<aside class="nav" id="pages" aria-label="All pages"><nav class="doors-list" aria-label="Sections">{{doors}}</nav>{{elsewhere}}<button class="theme nav-theme" type="button">Light or dark</button></aside>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="tile" viewBox="0 0 512 512"><g transform="translate(15.32,15.32) scale(0.9402)"><path d="M256,66 A190,190 0 0 1 444.7,234 L382.1,234 A128,128 0 0 0 256,128 L256,66 Z M256,66 A190,190 0 0 0 67.3,234 L129.9,234 A128,128 0 0 1 256,128 L256,66 Z"/><path d="M444.7,278 A190,190 0 0 1 256,446 L256,446 L256,424 A168,168 0 0 0 422.6,278 Z M67.3,278 A190,190 0 0 0 256,446 L256,446 L256,424 A168,168 0 0 1 89.4,278 Z"/><path d="M22,256 Q256,240 490,256 Q256,272 22,256 Z"/></g></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></symbol>
+  <symbol id="discord" viewBox="0 0 24 24"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></symbol>
+  <symbol id="lg-godot" viewBox="0 0 24 24"><path d="M9.5598.683c-1.096.244-2.1812.5831-3.1983 1.0951.023.8981.081 1.7582.199 2.6323-.395.253-.81.47-1.178.766-.375.288-.7581.564-1.0971.9011-.6781-.448-1.3962-.869-2.1352-1.2411C1.3532 5.6934.608 6.6186 0 7.6546c.458.7411.936 1.4352 1.4521 2.0942h.014v6.3565c.012 0 .023 0 .035.003l3.8963.376c.204.02.364.184.378.3891l.12 1.7201 3.3994.242.234-1.587c.03-.206.207-.358.415-.358h4.1114c.208 0 .385.152.415.358l.234 1.587 3.3993-.242.12-1.72a.4196.4196 0 01.378-.3891l3.8954-.376c.012 0 .023-.003.035-.003v-.5071h.002V9.7498h.014c.516-.659.994-1.3531 1.4521-2.0942-.608-1.036-1.3541-1.9611-2.1512-2.8192-.739.372-1.4571.793-2.1352 1.2411-.339-.337-.721-.613-1.096-.901-.369-.296-.7841-.5131-1.1781-.7661.117-.8741.175-1.7342.199-2.6323-1.0171-.512-2.1012-.851-3.1983-1.095-.438.736-.838 1.533-1.1871 2.3121-.414-.069-.829-.094-1.2461-.099h-.016c-.417.005-.832.03-1.2461.099-.349-.779-.749-1.576-1.1881-2.3121l.001-.001zM6.4765 9.9889c1.2971 0 2.3492 1.0511 2.3492 2.3482s-1.052 2.3482-2.3492 2.3482c-1.296 0-2.3482-1.051-2.3482-2.3482 0-1.297 1.0511-2.3482 2.3482-2.3482zm11.049 0c1.296 0 2.3482 1.0511 2.3482 2.3482s-1.0511 2.3482-2.3482 2.3482-2.3492-1.051-2.3492-2.3482c0-1.297 1.051-2.3482 2.3492-2.3482zm-10.824.9301c-.861 0-1.559.698-1.559 1.5591s.698 1.5582 1.559 1.5582c.8611 0 1.5592-.698 1.5592-1.5582 0-.86-.697-1.559-1.5591-1.559zm10.598 0c-.8611 0-1.5582.698-1.5582 1.5591s.697 1.5582 1.5581 1.5582c.8611 0 1.5592-.698 1.5592-1.5582 0-.86-.697-1.559-1.5592-1.559zm-5.2985.453c.417 0 .757.308.757.6871v2.1622c0 .379-.339.687-.757.687s-.756-.308-.756-.687V12.059c0-.379.339-.687.756-.687zM1.4601 16.9464c.002.377.006.789.006.871 0 3.7014 4.6944 5.4795 10.5269 5.5005h.014c5.8325-.02 10.5259-1.7991 10.5259-5.5004 0-.084.005-.495.007-.871l-3.5023.338-.121 1.729a.421.421 0 01-.389.3901l-4.1814.296a.4203.4203 0 01-.415-.358l-.238-1.6141h-3.3863l-.238 1.6141a.4192.4192 0 01-.4451.357l-4.1513-.296c-.208-.015-.375-.181-.389-.389l-.12-1.7292-3.5044-.337z"/></symbol>
+  <symbol id="lg-unity" viewBox="0 0 24 24"><path d="m12.9288 4.2939 3.7997 2.1929c.1366.077.1415.2905 0 .3675l-4.515 2.6076a.4192.4192 0 0 1-.4246 0L7.274 6.8543c-.139-.0745-.1415-.293 0-.3675l3.7972-2.193V0L1.3758 5.5977V16.793l3.7177-2.1456v-4.3858c-.0025-.1565.1813-.2682.318-.1838l4.5148 2.6076a.4252.4252 0 0 1 .2136.3676v5.2127c.0025.1565-.1813.2682-.3179.1838l-3.7996-2.1929-3.7178 2.1457L12 24l9.6954-5.5977-3.7178-2.1457-3.7996 2.1929c-.1341.082-.3229-.0248-.3179-.1838V13.053c0-.1565.087-.2956.2136-.3676l4.5149-2.6076c.134-.082.3228.0224.3179.1838v4.3858l3.7177 2.1456V5.5977L12.9288 0Z"/></symbol>
+  <symbol id="lg-unreal" viewBox="0 0 24 24"><path d="M12 0a12 12 0 1012 12A12 12 0 0012 0zm0 23.52A11.52 11.52 0 1123.52 12 11.52 11.52 0 0112 23.52zm7.13-9.791c-.206.997-1.126 3.557-4.06 4.942l-1.179-1.325-1.988 2a7.338 7.338 0 01-5.804-2.978 2.859 2.859 0 00.65.123c.326.006.678-.114.678-.66v-5.394a.89.89 0 00-1.116-.89c-.92.212-1.656 2.509-1.656 2.509a7.304 7.304 0 012.528-5.597 7.408 7.408 0 013.73-1.721c-1.006.573-1.57 1.507-1.57 2.29 0 1.262.76 1.109.984.923v7.28a1.157 1.157 0 00.148.256 1.075 1.075 0 00.88.445c.76 0 1.747-.868 1.747-.868V9.172c0-.6-.452-1.324-.905-1.572 0 0 .838-.149 1.484.346a5.537 5.537 0 01.387-.425c1.508-1.48 2.929-1.902 4.112-2.112 0 0-2.151 1.69-2.151 3.96 0 1.687.043 5.801.043 5.801.799.771 1.986-.342 3.059-1.441Z"/></symbol>
+  <symbol id="m-yes" viewBox="0 0 20 20"><path d="m5.6 10.4 2.9 2.9 5.9-6.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="m-no" viewBox="0 0 20 20"><path d="m6.5 6.5 7 7m0-7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="m-part" viewBox="0 0 20 20"><path d="M6 10h8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v11m0 0-4.5-4.5M12 14l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 
-<main class="frame" id="main">
-
-
-<section class="hero" id="top" aria-labelledby="title">
-  <div class="film moon" id="moon" data-film="/home/assets/moon.mp4"><img class="film-poster" src="/home/assets/moon-poster.jpg" width="1280" height="720" alt="" fetchpriority="high"></div>
-  <div class="hz" id="hz" aria-hidden="true"></div>
-  <p class="vh" data-claim="none">The picture: Frozen Horizon, a scene made and drawn by the engine: a stone ring standing on dark ice at night under an aurora, the moon drifting inside the ring, and the whole scene mirrored in the ice below.</p>
-  <div class="hero-over" id="hero-over">
-    <h1 id="title" data-src="docs/guide/concepts/runs.md#the-recorded-run-is-the-test">Every run, <span>replayed exactly.</span></h1>
-  </div>
-  <div class="hero-under">
-    <p class="lede" data-src="README.md#what-it-is docs/guide/concepts/runs.md#one-rule-fixed-steps">A free game engine for 2D and 3D, in Luau or C#, where the same input always plays out the same game: so a recorded play session is your test, and you or your coding agent can see exactly what a change did.</p>
-    <!--source--><div class="paste-line" data-src="facts docs/guide/start/install.md"><span>Install {{facts:engine.version}} on macOS, Apple silicon</span><div class="paste"><span class="paste-gt" aria-hidden="true">›</span><code id="paste-text">curl -fsSL https://coldwave.sh/install | sh</code><button type="button" class="copy" id="copy-btn" data-copy="curl -fsSL https://coldwave.sh/install | sh" aria-label="Copy the install line" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.500 3v6A1.500 1.500 0 0 0 3 10.500h.5"/></svg><span class="copy-say" id="copy-say"></span></button></div></div>
-    <!--/source--><!--no-source--><div class="paste-line"><span>Using a coding agent? Paste this</span><div class="paste"><span class="paste-gt" aria-hidden="true">›</span><code id="paste-text">Read https://coldwave.sh/llms.txt</code><button type="button" class="copy" id="copy-btn" data-copy="Read https://coldwave.sh/llms.txt" aria-label="Copy the line" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.500 3v6A1.500 1.500 0 0 0 3 10.500h.5"/></svg><span class="copy-say" id="copy-say"></span></button></div></div><!--/no-source-->
-    <p class="buttons" data-claim="none"><a class="btn" href="/start/first-game">Make your first game</a><a class="btn ghost" href="#play">Play a game here</a><a class="btn ghost" href="/agents/">With a coding agent</a></p>
-  </div>
-  <!--source--><p class="hero-foot" data-src="README.md#licence docs/guide/index.md#coldwave-every-run-replayed-exactly"><span>Source available under the Coldwave License <i>·</i> free for any game</span><span class="hero-src">Frozen Horizon, drawn by the engine</span></p><!--/source--><!--no-source--><p class="hero-foot" data-src="docs/guide/status.md#where-your-game-runs docs/guide/index.md#coldwave-every-run-replayed-exactly"><span>Source available <i>·</i> free for any game</span><span class="hero-src">Frozen Horizon, drawn by the engine</span></p><!--/no-source-->
-</section>
-
-<section class="sec" id="new" aria-labelledby="new-h">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-src="facts CHANGES.md#053">New in {{facts:engine.version}}</p>
-    <h2 id="new-h" data-src="docs/guide/showcase.md#the-marsh-before-sunrise">Mist, wet wood, lamplight.</h2>
-    <p class="sec-lede" data-src="CHANGES.md#053 docs/reference/3d.md#3d docs/guide/showcase.md#the-marsh-before-sunrise">One place before sunrise. A material now reads where its thing stands and says how wet it is there: no two clumps of reeds have the same colour, and the boards shine only where water lies. A world has its own air, six times as thick here, so the far trees fade into it.</p>
-  </header>
-  <div class="films" data-src="docs/guide/showcase.md#the-marsh-before-sunrise">
-    <figure class="film-cell wide"><button type="button" class="cw-press film-go" data-reel data-href="/home/assets/can/marsh-1080p.mp4" data-phone="/home/assets/can/marsh.mp4" data-poster="/home/assets/can/marsh.jpg" data-sound="none" data-title="The marsh before sunrise" aria-label="Play the film: The marsh before sunrise, lanterns along a wet plank causeway in the mist"><video data-scene muted loop playsinline preload="none" data-poster="/home/assets/can/marsh.jpg" width="1280" height="720" aria-hidden="true"><source src="/home/assets/can/marsh.mp4" type="video/mp4" media="(min-width: 760px)"><source src="/home/assets/can/marsh-phone.mp4" type="video/mp4"></video><span class="cw-mark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>Film <i>&#183;</i> 0:14</span></button><figcaption class="film-say"><b>The marsh before sunrise</b>Drawn frame by frame by the engine, not in real time. A script models every shape, and the surfaces are photographs. <a href="/showcase#marsh">On the showcase</a></figcaption></figure>
-  </div>
-  <ul class="points">
-    <li data-src="docs/reference/playtest.md#the-answer CHANGES.md#053"><b>Can it still be won?</b><span>Ask after a change, you or your agent. A script plays the game from its start, and the engine answers won, lost or stuck: at which step, what stood still, and a picture. <a href="/reference/playtest">Playtest</a></span></li>
-    <li data-src="docs/guide/guides/animation.md#a-whole-library-fitted-as-the-model-is-cooked CHANGES.md#053"><b>One library of movement</b><span>Its clips play on every body of its kind, on two legs or four, fitted to the model's own joints as it is cooked. <a href="/guides/animation#a-whole-library-fitted-as-the-model-is-cooked">A whole library</a></span></li>
-    <li data-src="docs/guide/guides/game-feel.md#one-function-for-a-hit docs/reference/particles.md#particles CHANGES.md#053"><b>A hit you feel</b><span>A trail behind the blade, a mark on the ground, a shake, a held moment, sparks, a sound that climbs, and haptics for a phone. <a href="/guides/game-feel">Game feel</a></span></li>
-  </ul>
-  <p class="so" data-src="CHANGES.md#053">What to take from it: {{facts:engine.version}} gives a place its own air and surfaces, and can say whether a game can still be won. The recordings 0.5.2 made still play to their checksums; the one exception, a foot left behind in a turn, is in <a href="/changelog">the changelog</a>.</p>
-</section>
-
-<section class="sec" id="text" aria-labelledby="text-h">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-claim="none">Models</p>
-    <h2 id="text-h" data-src="docs/reference/shapes.md#a-model-as-text">A model is a text file.</h2>
-    <p class="sec-lede" data-src="docs/guide/showcase.md#made-from-text docs/reference/shapes.md#a-model-as-text">The lantern, the fox and the carrier in this film are three text files, of 114, 469 and 291 lines, written by a coding agent. The engine makes the models from them, the fox's and the carrier's bones included. Change a line, you or your agent, and the game has the new model.</p>
-  </header>
-  <div class="films" data-src="docs/guide/showcase.md#made-from-text">
-    <figure class="film-cell wide"><button type="button" class="cw-press film-go" data-reel data-href="/home/assets/can/fromtext-1080p.mp4" data-poster="/home/assets/can/fromtext.jpg" data-sound="none" data-title="Made from text" aria-label="Play the film: Made from text, the lines of a lantern's, a fox's and a carrier's files, and beside them what the engine makes of each"><video data-scene muted loop playsinline preload="none" data-poster="/home/assets/can/fromtext.jpg" width="1280" height="720" aria-hidden="true"><source src="/home/assets/can/fromtext.mp4" type="video/mp4" media="(min-width: 760px)"><source src="/home/assets/can/fromtext-phone.mp4" type="video/mp4"></video><span class="cw-mark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>Film <i>&#183;</i> 0:30</span></button><figcaption class="film-say"><b>Made from text</b>Drawn frame by frame by the engine, not in real time. The words on the screen are the files' own lines; the fur, the wear and the mist are the film's own materials. <a href="/showcase#fromtext">On the showcase</a></figcaption></figure>
-  </div>
-  <p class="so" data-src="docs/reference/shapes.md#a-model-as-text docs/guide/showcase.md#made-from-text">What to take from it: a model lives in your project as text, to read, compare and change like the rest of the game. The same file gives the same model, byte for byte, on Apple silicon, on x86-64 and in the browser.</p>
-  <p class="more-link" data-src="docs/reference/shapes.md#a-model-as-text"><a href="/reference/shapes">Shapes, in the reference</a></p>
-</section>
-
-<section class="sec" id="web" aria-labelledby="web-h">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-claim="none">In a browser</p>
-    <h2 id="web-h" data-claim="none">A whole game, in this page.</h2>
-    <p class="sec-lede" data-src="docs/guide/start/templates.md#games-to-start-from docs/guide/status.md#where-your-game-runs docs/guide/concepts/runs.md#the-checksum">Cinder, a whole platformer, exported for the web by the engine; its Play button says how much it downloads. In a browser it replays to the same checksums as on the desktop: a checksum is a 16-digit fingerprint of the whole game at one step.</p>
-  </header>
-  <div class="plays">
-  @@play:platformer@@
-  </div>
-  <p class="so" data-src="docs/guide/status.md#where-your-game-runs">What to take from it: the game you export is the game you tested.</p>
-  <p class="more-link" data-src="docs/guide/guides/networking.md">Multiplayer comes from the same rule: players send only their input. Today that is for desktop games in Luau, on one network. <a href="/guides/networking">Multiplayer</a></p>
-</section>
-
-<section class="sec figs-band" aria-label="Four numbers, each with how it was measured">
-  <ul class="figs">
-    <li data-src="facts docs/agents/benchmark.md#results"><b>{{facts:agents.one_prompt.median_s|.0}}&#8201;s</b><span>from one prompt to a game exported for the desktop and the web: the median of {{facts:agents.one_prompt.runs}} runs, {{facts:agents.one_prompt.passed}} passed, by {{facts:agents.one_prompt.harness}} with {{facts:agents.one_prompt.model}}, on {{facts:agents.one_prompt.engine}}, before the first release</span><a class="how" href="/agents/benchmark#results">How it was measured</a></li>
-    <li data-src="facts docs/guide/start/templates.md#games-to-start-from"><b>{{facts:templates.pong.web.webgpu.gzip|mb}}</b><span>Pong, a whole game, downloaded by a browser with WebGPU, with gzip ({{facts:templates.pong.web.webgl2.gzip|mb}} with WebGL2)</span><a class="how" href="/start/templates">How it was measured</a></li>
-    <li data-src="facts docs/guide/performance.md#start-to-the-first-frame"><b>{{facts:perf.starts.platformer.cold_ms}}&#8201;ms</b><span>from the command to the first frame of Cinder, a whole platformer, nothing cooked yet; timed with {{facts:perf.build}}</span><a class="how" href="/performance#start-to-the-first-frame">How it was measured</a></li>
-    <li data-src="facts docs/guide/performance.md#the-numbers docs/guide/performance.md#the-stress-scenes"><b>{{facts:perf.scenes.game.frame_ms|ms}}</b><span>a frame of a whole game, stepped, drawn and waited for, one after the other ({{facts:perf.scenes.game.overlapped_ms|ms}} as a window overlaps them): 2,000 sprites, 300 bodies, 200 scripted units; timed with {{facts:perf.build}}</span><a class="how" href="/performance#the-numbers">How it was measured</a></li>
-  </ul>
-</section>
-
-<section class="sec" id="test" aria-labelledby="test-h">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-claim="none">Test</p>
-    <h2 id="test-h" data-src="docs/guide/concepts/runs.md#the-recorded-run-is-the-test">A play session is your test.</h2>
-    <p class="sec-lede" data-src="docs/guide/concepts/runs.md#the-recorded-run-is-the-test">Every game keeps a recording of someone playing it. After a change, <code>frost test</code> plays the recording again and names the first moment the game went another way.</p>
-  </header>
-  <div class="proof">
-    <figure class="proof-run">
-      <div class="proof-frame cmp" style="--at: 65%">
-        <img class="cmp-after" src="/home/assets/lamplighter-now.webp" width="1280" height="720" loading="lazy" alt="The Last Lamplighter at step 2938 of one recorded run, two runs cut at a line. Left, as recorded: he stands in his lamplight and fires at a great red eye, all five hearts left. Right, with the eye's rings of orbs twice as fast: one has hit him, and the yard flashes red.">
-        <img class="cmp-before" src="/home/assets/lamplighter-was.webp" width="1280" height="720" loading="lazy" alt="">
-        <video class="cmp-after" muted playsinline preload="none" width="1280" height="720" aria-hidden="true"><source src="/home/assets/lamplighter-now.mp4" type="video/mp4"></video>
-        <video class="cmp-before" muted playsinline preload="none" width="1280" height="720" aria-hidden="true"><source src="/home/assets/lamplighter-was.mp4" type="video/mp4"></video>
-        <span class="cmp-word cmp-was" aria-hidden="true">As recorded</span><span class="cmp-word cmp-now" aria-hidden="true">Rings twice as fast</span>
-        <i class="cmp-line" aria-hidden="true"></i>
-        <input class="cmp-range" type="range" min="0" max="100" value="65" step="1" aria-label="The Last Lamplighter at step 2938: the left of the line is the run as recorded, the right the run with the rings twice as fast">
+<header class="top">
+  <div class="wrap">
+    <div class="top-bar top-in">
+      <a class="brand" href="#top" aria-label="Coldwave, the top of the page">
+        <svg class="tile" aria-hidden="true"><use href="#tile"/></svg><b>Coldwave</b>
+      </a>
+      <nav class="doors" id="top-nav" aria-label="On this page">
+        <a href="#made">Showcase</a>
+        <a href="#how">How it works</a>
+        <a href="#versus">Compare</a>
+        <a href="#fusion">Fusion</a>
+        <a href="https://docs.coldwave.sh/">Docs</a>
+      </nav>
+      <div class="side">
+        <a class="icon-link" href="https://discord.gg/9C8JaQRwTC" aria-label="Discord"><svg aria-hidden="true"><use href="#discord"/></svg></a>
+        <a class="icon-link" href="https://github.com/Coldwave-Engine/coldwave" aria-label="GitHub"><svg aria-hidden="true"><use href="#github"/></svg></a>
+        <a class="btn solid small" href="#start">Install</a>
+        <button class="top-menu" type="button" aria-controls="top-nav" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16"/></svg></button>
       </div>
-      <div class="proof-line" aria-hidden="true">
-        <svg class="fork" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path class="fork-a" d="M0 12H1000"/><path class="fork-b" d="M493 12C573 12 613 30 693 32S900 34 1000 34"/><path class="fork-at" d="M900 8V40"/><circle cx="493" cy="12" r="3.5"/></svg>
-        <span class="proof-at proof-first" style="left: 49.3%">step 2881</span><span class="proof-at proof-step" style="left: 90%">step <b>2938</b></span>
-      </div>
-      <figcaption data-src="docs/site/MEDIA.md#the-front-pages-test-22-december-2026">The last fight of The Last Lamplighter, one of the templates, at half speed. One number of its script was changed: the speed of the rings of orbs, 38 to 76. As recorded, he passes between them; with the faster ring, one hits him. Drag the line to compare.</figcaption>
-      <div class="proof-inset">
-        <img src="/home/assets/lamplighter-diff.webp" width="480" height="270" loading="lazy" alt="The engine's picture of what changed at step 2962: the frame in grey, magenta at every orb, at the lamplighter and at his fifth heart.">
-        <p data-src="docs/site/MEDIA.md#the-front-pages-test-22-december-2026">What the engine marks in the game's kept picture, a moment later: the frame in grey, and in magenta what differs. The orbs, the lamplighter, and the heart he lost.</p>
-      </div>
-    </figure>
-    <div class="proof-say">
-      <pre class="proof-term"><code><span class="term-in">$ frost test mygame</span>
-mygame/game.toml: <span class="term-bad">FAILED</span>: at <mark data-n="1">step 2881</mark> <mark data-n="2">e3.21.Transform.x is 232.0 and was 233.0</mark> (57 more values differ there); last written by script <mark data-n="3">main.luau:49</mark> in place, called from main.luau:565 in move_orbs, ...</code></pre>
-      <ol class="proof-facts" data-src="docs/site/MEDIA.md#the-front-pages-test-22-december-2026 docs/guide/concepts/runs.md#one-rule-fixed-steps">
-        <li><span class="proof-k">When</span><b>Step 2881</b><span class="proof-v">48 seconds into the run, at sixty steps a second</span></li>
-        <li><span class="proof-k">What</span><b><code>e3.21.Transform.x</code></b><span class="proof-v">an orb of the first ring: it was at 233, and is at 232</span></li>
-        <li><span class="proof-k">Where</span><b><code>main.luau:49</code></b><span class="proof-v">in <code>place</code>, called from <code>move_orbs</code>: the line that wrote it</span>
-          <pre class="proof-code"><code><i>48</i>local function place(e, x, y)
-<i>49</i><mark>    set(e, "Transform", "x", x)</mark>
-<i>50</i>    set(e, "Transform", "y", y)</code></pre></li>
-      </ol>
     </div>
   </div>
-  <p class="so" data-src="docs/guide/concepts/runs.md#the-recorded-run-is-the-test">What to take from it: a change in how the game plays cannot slip by. The test names the step, the value and the line.</p>
-  <p class="more-link" data-src="docs/guide/start/first-game.md"><a href="/start/first-game">Try it on your own game in ten minutes</a></p>
-</section>
+</header>
 
-<section class="sec" id="change" aria-labelledby="change-h">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-claim="none">An agent's change</p>
-    <h2 id="change-h" data-src="docs/agents/recipes/prove-a-change.md">Ask for a change. Watch it land. See the proof.</h2>
-    <p class="sec-lede" data-src="docs/site/MEDIA.md#the-front-pages-change-22-december-2026 docs/guide/concepts/runs.md#the-recorded-run-is-the-test">A coding agent adds one line to Cinder, the game above. Then the engine plays the recorded run again, with the same presses. Left: the run as recorded. Right: the run with the new line. They are one game until he lights the first lantern.</p>
-  </header>
-  <div class="chg" id="chg">
-    <div class="chg-frame">
-      <video class="chg-a" muted playsinline preload="none" data-poster="/home/assets/cinder-was.jpg" width="1280" height="720" aria-label="Cinder on its recorded run: as recorded at the left, and at the right with one line more in its script. The two are the same game to step 266. At step 267 he lights a lantern, and at the right the moon turns red."><source src="/home/assets/cinder-was.mp4" type="video/mp4"></video>
-      <video class="chg-b" muted playsinline preload="none" data-poster="/home/assets/cinder-was.jpg" width="1280" height="720" aria-hidden="true"><source src="/home/assets/cinder-now.mp4" type="video/mp4"></video>
-      <div class="chg-edge" aria-hidden="true"></div>
-      <p class="chg-ask" data-claim="none"><b>You</b><span class="chg-text" data-text="When he lights a lantern, turn the moon red.">When he lights a lantern, turn the moon red.</span></p>
-    </div>
-    <svg class="fork" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path class="fork-a" d="M0 12H1000"/><path class="fork-b" d="M391 12C471 12 511 30 591 32S800 34 1000 34"/><circle cx="391" cy="12" r="3.5"/></svg>
-    <div class="chg-legend">
-      <p class="chg-tag chg-tag-a" aria-hidden="true" data-claim="none">As recorded</p>
-      <p class="chg-tag chg-tag-b" aria-hidden="true" data-claim="none">With the new line</p>
-      <p class="chg-proof" data-src="docs/site/MEDIA.md#the-front-pages-change-22-december-2026"><i aria-hidden="true"></i>Checked by the engine: identical to step 266, first difference at step 267, the tint of the sky</p>
-    </div>
+<main id="main">
+
+<!-- ============ hero ============ -->
+<section class="hero" id="top" data-src="README.md#what-it-is README.md#licence docs/guide/start/install.md docs/guide/showcase.md">
+  <div class="hero-film" id="hero-film">
+    <video class="on" muted loop playsinline preload="metadata" poster="/home/assets/can/hall.jpg" aria-label="A film drawn by the engine fills the page behind the headline"><source src="/home/assets/can/hall-upright.mp4" type="video/mp4" media="(max-width: 560px) and (orientation: portrait)"><source src="/home/assets/can/hall-1080p.mp4" type="video/mp4"></video>
   </div>
-  <p class="so" data-src="docs/guide/concepts/protocol.md#the-commands-by-what-they-are-for">What to take from it: an agent's change comes back with evidence, not a guess, through the controls you use: pause, step, read a value, take a picture.</p>
-  <p class="more-link" data-src="docs/agents/recipes/prove-a-change.md"><a href="/agents/recipes/prove-a-change">An agent's change, from the request to the proof</a> <span aria-hidden="true">&#183;</span> <a href="/agents/">For agents</a></p>
-</section>
-
-<section class="sec" id="made" aria-labelledby="made-h">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-claim="none">Made with it</p>
-    <h2 id="made-h" data-claim="none">How far its drawing goes.</h2>
-    <p class="sec-lede" data-src="docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page">Places made for Coldwave: water, stone, snow and light. The engine drew every frame of them.</p>
-  </header>
-  <div class="films" data-src="docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page">
-    <figure class="film-cell wide"><button type="button" class="cw-press film-go" data-reel data-href="/home/assets/can/hall-1080p.mp4" data-phone="/home/assets/can/hall.mp4" data-poster="/home/assets/can/hall.jpg" data-sound="none" data-title="The drowned hall" aria-label="Play the film: The drowned hall, a stag in still water before the arch of a fallen stone hall"><video data-scene muted loop playsinline preload="none" data-poster="/home/assets/can/hall.jpg" width="1280" height="720" aria-hidden="true"><source src="/home/assets/can/hall.mp4" type="video/mp4" media="(min-width: 760px)"><source src="/home/assets/can/hall-phone.mp4" type="video/mp4"></video><span class="cw-mark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>Film <i>&#183;</i> 0:16</span></button><figcaption class="film-say"><b>The drowned hall</b>Water that mirrors, moss, ivy and shafts of sun. Drawn frame by frame by the engine, not in real time. A script models the hall, the ivy and the stag; the rocks are scans. <a href="/showcase#hall">On the showcase</a></figcaption></figure>
-    <figure class="film-cell"><button type="button" class="cw-press film-go" data-reel data-href="/home/assets/can/halt-1080p.mp4" data-phone="/home/assets/can/halt.mp4" data-poster="/home/assets/can/halt.jpg" data-sound="none" data-title="The snow halt" aria-label="Play the film: The snow halt, a train that comes out of falling snow at blue hour"><video data-scene muted loop playsinline preload="none" data-poster="/home/assets/can/halt.jpg" width="1280" height="720" aria-hidden="true"><source src="/home/assets/can/halt.mp4" type="video/mp4" media="(min-width: 760px)"><source src="/home/assets/can/halt-phone.mp4" type="video/mp4"></video><span class="cw-mark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>Film <i>&#183;</i> 0:16</span></button><figcaption class="film-say"><b>The snow halt</b>Falling snow, steam and lamplight. Drawn frame by frame by the engine, not in real time. <a href="/showcase#halt">On the showcase</a></figcaption></figure>
-    <figure class="film-cell"><button type="button" class="cw-press film-go" data-reel data-href="/home/assets/can/four-places-1080p.mp4" data-phone="/home/assets/can/four-places.mp4" data-poster="/home/assets/can/four-places.jpg" data-sound="none" data-title="Four places" aria-label="Play the film: Four places made with Coldwave"><video data-scene muted loop playsinline preload="none" data-poster="/home/assets/can/four-places.jpg" width="1280" height="720" aria-hidden="true"><source src="/home/assets/can/four-places-loop.mp4" type="video/mp4" media="(min-width: 760px)"><source src="/home/assets/can/four-places-loop-phone.mp4" type="video/mp4"></video><span class="cw-mark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>Film <i>&#183;</i> 0:54</span></button><figcaption class="film-say"><b>Four places</b>Drawn frame by frame by the engine, not in real time. <a href="/showcase#earlier-places">Each film, whole</a></figcaption></figure>
-    <div class="made-more">
-  <ul class="games-line">
-    <li data-game="caravan" data-src="docs/guide/showcase.md#caravan"><a href="/showcase#caravan">Caravan</a>: an open world in 3D, its gameplay in C#, held to its recorded run.</li>
-    <li data-game="scrap-riot" data-src="docs/guide/showcase.md#scrap-riot"><a href="/showcase#scrap-riot">Scrap Riot</a>: a twin-stick game ported from Unity to Luau, held to its recorded run.</li>
-  </ul>
-  <p class="so" data-src="docs/guide/showcase.md#about-the-earlier-places">What to take from it: the renderer goes far past a small game. These are films, not real time; Cinder, above, runs live.</p>
-  <p class="more-link" data-claim="none"><a href="/showcase">The showcase</a> <span aria-hidden="true">&#183;</span> <a href="/performance">All the numbers</a></p>
+  <div class="wrap">
+    <h1 class="display" data-claim="none">The game engine that runs cold.</h1>
+    <p class="lede">Tiny, fast and exact. Make 2D and 3D games in Luau or C#, with your coding agent at the controls.</p>
+    <div class="hero-cta">
+      <a class="btn solid" href="#start">Install Coldwave</a>
+      <a class="btn" href="#how">See how it works</a>
     </div>
+    <p class="hero-sub" data-src="facts README.md#licence docs/guide/start/install.md">Version {{facts:engine.version}} for macOS on Apple silicon. Free for any game.<!--since 0.5.5--> <a href="https://docs.coldwave.sh/new">What is new</a><!--/since--></p>
+  </div>
+  <div class="places" role="group" aria-label="Choose the place behind the headline">
+    <div class="places-row">
+      <button class="place" type="button" aria-pressed="true" data-film="/home/assets/can/hall-1080p.mp4" data-poster="/home/assets/can/hall.jpg"><img src="/home/assets/can/hall.jpg" alt=""><span>The drowned hall</span></button>
+      <button class="place" type="button" aria-pressed="false" data-film="/home/assets/can/marsh.mp4" data-poster="/home/assets/can/marsh.jpg"><img src="/home/assets/can/marsh.jpg" alt=""><span>A marsh before sunrise</span></button>
+      <button class="place" type="button" aria-pressed="false" data-film="/home/assets/can/halt.mp4" data-poster="/home/assets/can/halt.jpg"><img src="/home/assets/can/halt.jpg" alt=""><span>The snow halt</span></button>
+      <button class="place" type="button" aria-pressed="false" data-film="/home/assets/moon.mp4" data-poster="/home/assets/moon-poster.jpg"><img src="/home/assets/moon-poster.jpg" alt=""><span>Frozen horizon</span></button>
+    </div>
+    <p class="places-label">Four places, drawn frame by frame by the engine</p>
   </div>
 </section>
 
-<section class="sec" aria-labelledby="also">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-claim="none">Also</p>
-    <h2 id="also" data-claim="none">What else you get.</h2>
-  </header>
-  <ul class="points also">
-    <li data-src="README.md#what-it-is"><b>Luau or C#</b><span>Write your gameplay in either language. <a href="/guides/csharp">Gameplay in C#</a></span></li>
-    <li data-src="docs/guide/start/first-game.md#3-change-it-while-it-runs"><b>Changes while it runs</b><span>Save a script and the running game takes the change, with the score kept.</span></li>
-    <li data-src="facts docs/guide/start/templates.md#games-to-start-from"><b>{{facts:empty_game.web.webgpu.gzip|mb}}</b><span>the blank template, one square and a script, for the web with gzip, on WebGPU.</span></li>
-    <li data-src="docs/guide/guides/3d-rendering.md#live-light docs/guide/guides/3d-rendering.md#reflections-on-the-screen"><b>Light that moves</b><span>Baked light that follows a moving lamp or an opening door, and reflections, where your game asks for them. <a href="/guides/3d-rendering#live-light">Live light</a></span></li>
-    <li data-src="docs/guide/guides/3d-rendering.md#ground"><b>Land to cross</b><span>A ground painted in up to 16 layers, 4 km a side at a metre a sample, with scatter, grass, wind and ground fog. <a href="/guides/3d-rendering#ground">Ground</a></span></li>
-    <li data-src="docs/reference/animation.md#animation"><b>Feet that stand</b><span>A walk holds the ground it crosses; in 2D there are skeletons, skins and a hand that reaches. <a href="/reference/animation">Animation, in the reference</a></span></li>
-    <li data-src="facts docs/guide/guides/csharp.md#shipping-a-c-game docs/fusion-native.md#the-default-and-why"><b>C# compiled ahead of time</b><span>A game in C# ships compiled ahead of time by .NET; a small one is {{facts:csharp_web.webgpu.gzip|mb}} for the web with gzip. Fusion, the engine's own C# compiler, is an opt-in preview. <a href="/fusion">Fusion, as measured</a></span></li>
-    <li data-src="docs/editor/index.md"><b>An editor</b><span>The running game in the middle, its things, code and recorded run around it. <a href="/start/editor">The editor</a></span></li>
-    <li data-src="README.md#licence"><b>Free for any game</b><span>Source available, under the Coldwave License. <a href="/license">The licence</a></span></li>
-  </ul>
-</section>
-
-<section class="sec" aria-labelledby="start">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-claim="none">Start</p>
-    <h2 id="start" data-claim="none">From nothing to a running game.</h2>
-    <p class="sec-lede" data-src="docs/guide/start/install.md docs/guide/start/first-game.md">About ten minutes. <code>frost</code> is the one program that makes, plays, tests and exports a game.</p>
-  </header>
-  <ol class="steps panel">
-    <!--source--><li data-src="docs/guide/start/install.md"><span class="step-n" aria-hidden="true"></span><div class="step-what"><h3>Get frost</h3><span>One line, on macOS on Apple silicon; elsewhere, build it from source. <a href="/start/install">Install</a></span></div><div class="step-cmd"><code>curl -fsSL https://coldwave.sh/install | sh</code></div><span class="step-out">frost, in ~/.coldwave and on your PATH</span><button type="button" class="copy-line" data-copy="curl -fsSL https://coldwave.sh/install | sh" aria-label="Copy the command">Copy</button></li><!--/source--><!--no-source--><li data-src="docs/guide/start/install.md#or-build-it-from-source"><span class="step-n" aria-hidden="true"></span><div class="step-what"><h3>Get frost</h3><span>Download it, or build it from source with git, Rust and a C compiler. <a href="/start/install">Install</a></span></div><div class="step-cmd"><code>cargo build --release -p frost_cli</code></div><span class="step-out">target/release/frost</span><button type="button" class="copy-line" data-copy="cargo build --release -p frost_cli" aria-label="Copy the command">Copy</button></li><!--/no-source-->
-    <li data-src="docs/guide/start/templates.md#games-to-start-from"><span class="step-n" aria-hidden="true"></span><div class="step-what"><h3>Start from a finished game</h3><span>A template that plays and passes its test.</span></div><div class="step-cmd"><code>frost new mygame --template embers</code></div><span class="step-out">made mygame from the template `embers`</span><button type="button" class="copy-line" data-copy="frost new mygame --template embers" aria-label="Copy the command">Copy</button></li>
-    <li data-src="docs/guide/start/first-game.md"><span class="step-n" aria-hidden="true"></span><div class="step-what"><h3>Play it, change it</h3><span>Save a change and the running game takes it. <a href="/start/first-game">Your first game</a></span></div><div class="step-cmd"><code>frost dev mygame/game.toml</code></div><span class="step-out">the game, in a window</span><button type="button" class="copy-line" data-copy="frost dev mygame/game.toml" aria-label="Copy the command">Copy</button></li>
-    <li data-src="facts"><span class="step-n" aria-hidden="true"></span><div class="step-what"><h3>Test it</h3><span>It plays its recording again and compares.</span></div><div class="step-cmd"><code>frost test mygame</code></div><span class="step-out">ok: {{facts:templates.embers.test.steps}} steps to run checksum {{facts:templates.embers.test.checksum}}</span><button type="button" class="copy-line" data-copy="frost test mygame" aria-label="Copy the command">Copy</button></li>
-  </ol>
-  <p class="more-link" data-src="docs/guide/start/install.md#working-with-an-ai-agent">With a coding agent, paste <code>Read https://coldwave.sh/llms.txt</code>.</p>
-</section>
-
-<section class="sec" aria-labelledby="where">
-  <header class="sec-head">
-    <p class="cw-eyebrow" data-claim="none">Status</p>
-    <h2 id="where" data-claim="none">Where it runs today.</h2>
-    <p class="sec-lede" data-src="docs/guide/status.md">Before 1.0, and plain about it. <a href="/status">What works today</a> lists what is built, area by area.</p>
-  </header>
-  <div class="where">
-    <ul class="states" data-src="docs/guide/status.md#where-your-game-runs README.md#what-works-today-and-what-does-not">
-      <li class="on"><i aria-hidden="true"></i><b>Tested</b><span>macOS on Apple silicon; the web in Chrome, on WebGPU and WebGL2; Ubuntu 24.04 on arm64, built from source.</span></li>
-      <li class="part"><i aria-hidden="true"></i><b>Works, with limits</b><span>iPhone and Android: tested in the simulator and the emulator; played on real phones by hand, which no test does.</span></li>
-      <li class="off"><i aria-hidden="true"></i><b>Not proven yet</b><span>Windows: nothing has run there yet. Consoles are planned.</span></li>
+<!-- ============ numbers ============ -->
+<section class="sec first" id="numbers" data-src="docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame docs/guide/start/templates.md docs/agents/benchmark.md#results">
+  <div class="wrap">
+    <div class="head-row">
+      <h2 class="display h2">Small numbers.</h2>
+      <p class="note">Measured on an {{facts:perf.chip}}. <a href="https://docs.coldwave.sh/performance#the-numbers">How each was measured</a></p>
+    </div>
+    <ul class="reads">
+      <li><b>{{said:docs/guide/start/templates.md#what-a-browser-downloads|2.0}}<i>MB</i></b><p>A whole game, downloaded by a browser.<span>Pong on WebGPU, as this site sends it; {{facts:templates.pong.web.webgpu.brotli|mb}} at the strongest Brotli</span></p></li>
+      <li><b>{{facts:perf.starts.platformer.cold_ms}}<i>ms</i></b><p>From the command to the first frame.<span>Cinder, a whole platformer, nothing cooked yet</span></p></li>
+      <li><b>{{facts:perf.scenes.game.frame_ms|.2}}<i>ms</i></b><p>One frame of a stress scene.<span>2,000 sprites, 300 physics bodies and 200 scripted units</span></p></li>
+      <li><b>{{facts:agents.one_prompt.median_s|.0}}<i>s</i></b><p>From one prompt to an exported game.<span>For the desktop and the web; the median of {{facts:agents.one_prompt.runs}} agent runs, {{facts:agents.one_prompt.passed}} passed</span></p></li>
     </ul>
-    <div class="who panel">
-      <div data-src="README.md#what-it-is"><h3>For</h3><p>People making 2D and 3D games for the desktop, the web and phones, alone or with a coding agent, who want to know their game still does what it did yesterday.</p></div>
-      <div data-src="docs/guide/status.md#where-your-game-runs"><h3>Not yet for</h3><p>Consoles, or a team that needs Windows tested today.</p></div>
+  </div>
+</section>
+
+<!-- ============ made with it ============ -->
+<section class="sec" id="made" data-src="docs/guide/showcase.md docs/guide/start/templates.md">
+  <div class="wrap">
+    <div class="head-row">
+      <h2 class="display h2">Every pixel came out of the engine.</h2>
+      <div class="arrows">
+        <button class="round" type="button" id="reel-prev" aria-label="Previous"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button class="round" type="button" id="reel-next" aria-label="Next"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+      </div>
     </div>
   </div>
-  <p class="more-link" data-src="docs/agent-harnesses.md#porting-a-game-from-another-engine">Coming from <a href="/from/unity">Unity</a>, <a href="/from/godot">Godot</a>, <a href="/from/defold">Defold</a> or <a href="/from/unreal">Unreal</a>? <code>frost skills --port</code> gives your agent the port skills.</p>
+  <div class="reel" id="reel" tabindex="0" aria-label="Films and games made with Coldwave">
+    <article class="card">
+      <div class="pic"><video class="loop" muted loop playsinline preload="none" poster="/home/assets/can/hall.jpg" aria-label="A ruined stone hall standing in still water, ivy on its great arch, and a stag looking back from the middle of it"><source src="/home/assets/can/hall.mp4" type="video/mp4"></video></div>
+      <div class="txt"><h3>The drowned hall</h3><p><span>Film, 16 seconds.</span> Water that mirrors, moss, ivy and shafts of sun. A script models the hall, the ivy and the stag.</p></div>
+    </article>
+    <article class="card">
+@@play:platformer@@
+    </article>
+    <article class="card">
+      <div class="pic"><video class="loop" muted loop playsinline preload="none" poster="/home/assets/can/marsh.jpg" aria-label="A marsh before sunrise: lanterns burning in the mist along a wet boardwalk, a boat tied beside it, and a heron on its post"><source src="/home/assets/can/marsh.mp4" type="video/mp4"></video></div>
+      <div class="txt"><h3>A marsh before sunrise</h3><p><span>Film.</span> Lanterns in the mist along a wet boardwalk, and a heron on its post.</p></div>
+    </article>
+    <article class="card">
+      <div class="pic"><img src="/home/assets/can/play-ballast.jpg" alt="Ballast: a blue room of lamps and platforms, a crate on wheels and a small figure by a lift" loading="lazy"></div>
+      <div class="txt"><h3>Ballast</h3><p><span>Still, from the game.</span> A physics puzzle in three rooms: a crate, a lift, a seesaw, a drawbridge on a chain.</p></div>
+    </article>
+    <article class="card">
+      <div class="pic"><video class="loop" muted loop playsinline preload="none" poster="/home/assets/can/fromtext.jpg" aria-label="A fox with its skeleton drawn over it stands by a lantern in the mist, beside the lines of the text file that makes it"><source src="/home/assets/can/fromtext.mp4" type="video/mp4"></video></div>
+      <div class="txt"><h3>Made from text</h3><p><span>Film, 30 seconds.</span> The fox, the lantern and the rover are three text files of 469, 114 and 291 lines.</p></div>
+    </article>
+    <article class="card">
+      <div class="pic"><img src="/home/assets/can/play-shooter.jpg" alt="The Last Lamplighter: a top-down fight on dark brick, wave four announced in red" loading="lazy"></div>
+      <div class="txt"><h3>The Last Lamplighter</h3><p><span>Still, from the game.</span> A top-down shooter aimed with the pointer: four waves and a boss.</p></div>
+    </article>
+    <article class="card">
+      <div class="pic"><video class="loop" muted loop playsinline preload="none" poster="/home/assets/can/halt.jpg" aria-label="A small wooden station at night in falling snow, a lamp over the platform and a steam train standing beside it"><source src="/home/assets/can/halt.mp4" type="video/mp4"></video></div>
+      <div class="txt"><h3>The snow halt</h3><p><span>Film, 16 seconds.</span> Falling snow, steam and lamplight, on a station high in the mountains.</p></div>
+    </article>
+    <article class="card">
+      <div class="pic"><video class="loop" muted loop playsinline preload="none" poster="/home/assets/can/lastnote.jpg" aria-label="A woollen Santa leaning over a pinball machine in a warm room"><source src="/home/assets/can/lastnote.mp4" type="video/mp4"></video></div>
+      <div class="txt"><h3>The last note</h3><p><span>Film, 33 seconds.</span> Wool grown strand by strand, a beard that swings, a lens that keeps one distance sharp.</p></div>
+    </article>
+    <article class="card">
+      <div class="pic"><img src="/home/assets/armada.jpg" alt="One figure before an immense gate, dark ships as tall as mountains hanging over a bright horizon beyond it" loading="lazy"></div>
+      <div class="txt"><h3>The armada</h3><p><span>Still.</span> One figure before an immense gate, and ships as tall as mountains.</p></div>
+    </article>
+  </div>
+  <div class="wrap"><p class="note">Films are drawn frame by frame by the engine, not in real time. Cinder runs live, here in the page; Ballast and The Last Lamplighter are played in <a href="https://docs.coldwave.sh/showcase">the whole showcase</a>.</p></div>
 </section>
 
-{{help}}
+<!-- ============ how it works ============ -->
+<section class="sec" id="how" data-src="docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test">
+  <div class="wrap">
+    <h2 class="display h2">Say what you want. Watch it land. See the proof.</h2>
+    <div class="how-tabs" role="tablist" aria-label="Three steps" id="how-tabs">
+      <button role="tab" id="how-1" aria-selected="true" aria-controls="desk-1">Install frost<i></i></button>
+      <button role="tab" id="how-2" aria-selected="false" aria-controls="desk-2" tabindex="-1">Prompt your agent<i></i></button>
+      <button role="tab" id="how-3" aria-selected="false" aria-controls="desk-3" tabindex="-1">Get the proof<i></i></button>
+    </div>
 
-<section class="close" aria-labelledby="close-h">
-  <div class="close-pic" aria-hidden="true"></div>
-  <div class="close-hz" aria-hidden="true"></div>
-  <h2 id="close-h" data-claim="none">Start with a game that already works.</h2>
-  <div class="close-act">
-    <!--source--><p class="paste close-paste" data-src="docs/guide/start/install.md"><code>curl -fsSL https://coldwave.sh/install | sh</code><button type="button" class="copy-line" data-copy="curl -fsSL https://coldwave.sh/install | sh" aria-label="Copy the install line">Copy</button></p><!--/source-->
-    <p class="buttons" data-claim="none"><a class="btn" href="/start/first-game">Make your first game</a><a class="btn ghost" href="/docs/">Read the docs</a></p>
+    <div class="demo">
+      <div class="desk" id="desk-1" role="tabpanel" aria-labelledby="how-1">
+        <div class="pane">
+          <p class="pane-say">One line installs frost, the one program you need. A second makes a finished small game, set up for your agent.</p>
+          <ol class="runs">
+            <li class="step" style="--i:0"><code>curl -fsSL https://coldwave.sh/install | sh</code></li>
+            <li class="step" style="--i:1"><code>frost new mygame --template platformer --agent claude</code></li>
+            <li class="step" style="--i:2"><code>frost dev mygame/game.toml</code></li>
+          </ol>
+          <p class="pane-foot">Six of the nine templates, each a finished game to start from.</p>
+        </div>
+        <div class="stage picks">
+          <figure><img src="/home/assets/can/play-platformer.jpg" alt="Cinder, a platformer" loading="lazy"><figcaption>platformer</figcaption></figure>
+          <figure><img src="/home/assets/can/play-ballast.jpg" alt="Ballast, a physics puzzle" loading="lazy"><figcaption>ballast</figcaption></figure>
+          <figure><img src="/home/assets/can/play-arena.jpg" alt="Vigil, an arcade game" loading="lazy"><figcaption>arena</figcaption></figure>
+          <figure><img src="/home/assets/can/play-shooter.jpg" alt="The Last Lamplighter, a top-down shooter" loading="lazy"><figcaption>shooter</figcaption></figure>
+          <figure><img src="/home/assets/can/play-breaker.jpg" alt="Breaker, a brick breaker" loading="lazy"><figcaption>breaker</figcaption></figure>
+          <figure><img src="/home/assets/can/flint.jpg" alt="Flint, a first-person target range" loading="lazy"><figcaption>flint</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="desk" id="desk-2" role="tabpanel" aria-labelledby="how-2" hidden>
+        <div class="pane">
+          <p class="pane-say">Ask in plain words. Your agent plays the game through the engine's own protocol: it steps it, holds its input and reads its world.</p>
+          <p class="said step" style="--i:0">When he lights a lantern, turn the moon red.</p>
+          <ul class="calls">
+            <li class="step" style="--i:1"><code>game_try</code><span>Plays input and reads what came of it, in one call.</span></li>
+            <li class="step" style="--i:2"><code>change_prove</code><span>Adds one line to the game's script and proves the change.</span></li>
+            <li class="step" style="--i:3"><code>frame_capture</code><span>Takes the picture at the step it changed.</span></li>
+          </ul>
+          <p class="pane-foot">Works with Claude Code, Codex and Cursor.</p>
+        </div>
+        <div class="stage">
+          <video class="how-video" muted loop playsinline preload="none" poster="/home/assets/cinder-was.jpg" aria-label="Cinder, the platformer, being played"><source src="/home/assets/cinder-was.mp4" type="video/mp4"></video>
+        </div>
+      </div>
+
+      <div class="desk" id="desk-3" role="tabpanel" aria-labelledby="how-3" hidden>
+        <div class="pane">
+          <p class="pane-say">The engine plays the recorded run again with the same presses, and names the first step that differs.</p>
+          <p class="verdict step" style="--i:0">Identical to step 266. First difference at step 267: the tint of the sky.</p>
+          <ul class="calls">
+            <li class="step" style="--i:1"><code>frost test</code><span>Replays the recorded run and names the first step that differs.</span></li>
+            <li class="step" style="--i:2"><code>frost playtest</code><span>Plays the game from its start and answers won, lost or stuck.</span></li>
+          </ul>
+          <p class="pane-foot">Left, the run as recorded. Right, the run with the agent's line.</p>
+        </div>
+        <div class="stage pairs">
+          <figure><video class="pair" muted playsinline preload="none" poster="/home/assets/cinder-was.jpg" aria-label="Cinder as recorded: the moon stays pale"><source src="/home/assets/cinder-was.mp4" type="video/mp4"></video><figcaption>As recorded</figcaption></figure>
+          <figure><video class="pair" muted playsinline preload="none" poster="/home/assets/cinder-was.jpg" aria-label="Cinder with the new line: the moon turns red when he lights the first lantern"><source src="/home/assets/cinder-now.mp4" type="video/mp4"></video><figcaption>With the new line</figcaption></figure>
+        </div>
+      </div>
+    </div>
+
+    <div class="split evidence">
+      <p class="big">One plain prompt in an empty folder became a platformer exported for the desktop and the web in <b>{{facts:agents.one_prompt.median_s|.0}} seconds.</b></p>
+      <div>
+        <p class="body">That is the median of {{facts:agents.one_prompt.runs}} runs by {{facts:agents.one_prompt.harness}} with Opus 5.5 on frost {{facts:agents.one_prompt.engine}}. {{facts:agents.one_prompt.passed}} of {{facts:agents.one_prompt.runs}} passed eight checks that play the exported build.</p>
+        <p class="body">On small game changes the same agent took a median of 0.8 minutes with Coldwave and 1.2 with Godot 4.5: the same words, 26 runs each, all passed. Coldwave's runs read more tokens, 312 thousand against 239, and cost 3 cents more.</p>
+        <a class="more" href="https://docs.coldwave.sh/agents/benchmark#results">The benchmark, every run kept</a>
+      </div>
+    </div>
   </div>
 </section>
+
+<!-- ============ versus ============ -->
+<section class="sec" id="versus" data-claim="none">
+  <div class="wrap">
+    <div class="split head-split">
+      <h2 class="display h2">Other engines run hot.</h2>
+      <p class="lede">How Coldwave differs from the engines you may be coming from.</p>
+    </div>
+    <div class="vs-pick" role="group" aria-label="Compare Coldwave with" id="vs-pick">
+      <button type="button" aria-pressed="true" data-col="godot">Godot</button>
+      <button type="button" aria-pressed="false" data-col="unity">Unity</button>
+      <button type="button" aria-pressed="false" data-col="unreal">Unreal</button>
+    </div>
+    <table class="vs" id="vs" data-col="godot">
+      <thead><tr>
+        <th scope="col"><span class="sr">What you get</span></th>
+        <th scope="col" class="us"><svg class="logo" aria-hidden="true"><use href="#tile"/></svg><b>Coldwave</b></th>
+        <th scope="col" class="c-godot"><svg class="logo" aria-hidden="true"><use href="#lg-godot"/></svg><b>Godot</b></th>
+        <th scope="col" class="c-unity"><svg class="logo" aria-hidden="true"><use href="#lg-unity"/></svg><b>Unity</b></th>
+        <th scope="col" class="c-unreal"><svg class="logo" aria-hidden="true"><use href="#lg-unreal"/></svg><b>Unreal Engine</b></th>
+      </tr></thead>
+      <tbody>
+        <tr><th scope="row">Tools for a coding agent</th><td class="us"><span class="v yes"><svg class="m" aria-hidden="true"><use href="#m-yes"/></svg><span>Built in</span></span></td><td class="c-godot"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>Add-ons</span></span></td><td class="c-unity"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>Unity's own CLI</span></span></td><td class="c-unreal"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>Built in, experimental</span></span></td></tr>
+        <tr><th scope="row">Every run replays exactly, as a test</th><td class="us"><span class="v yes"><svg class="m" aria-hidden="true"><use href="#m-yes"/></svg><span>Built in</span></span></td><td class="c-godot"><span class="v no"><svg class="m" aria-hidden="true"><use href="#m-no"/></svg><span>Not built in</span></span></td><td class="c-unity"><span class="v no"><svg class="m" aria-hidden="true"><use href="#m-no"/></svg><span>Not built in</span></span></td><td class="c-unreal"><span class="v no"><svg class="m" aria-hidden="true"><use href="#m-no"/></svg><span>Not built in</span></span></td></tr>
+        <tr><th scope="row">The game is text you can read</th><td class="us"><span class="v yes"><svg class="m" aria-hidden="true"><use href="#m-yes"/></svg><span class="sr">Yes</span></span></td><td class="c-godot"><span class="v yes"><svg class="m" aria-hidden="true"><use href="#m-yes"/></svg><span class="sr">Yes</span></span></td><td class="c-unity"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>Partly</span></span></td><td class="c-unreal"><span class="v no"><svg class="m" aria-hidden="true"><use href="#m-no"/></svg><span class="sr">No</span></span></td></tr>
+        <tr><th scope="row">Made without opening an editor</th><td class="us"><span class="v yes"><svg class="m" aria-hidden="true"><use href="#m-yes"/></svg><span class="sr">Yes</span></span></td><td class="c-godot"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>Editor first</span></span></td><td class="c-unity"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>Editor first</span></span></td><td class="c-unreal"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>Editor first</span></span></td></tr>
+        <tr><th scope="row">Free for a commercial game</th><td class="us"><span class="v yes"><svg class="m" aria-hidden="true"><use href="#m-yes"/></svg><span>0% royalty</span></span></td><td class="c-godot"><span class="v yes"><svg class="m" aria-hidden="true"><use href="#m-yes"/></svg><span>0% royalty</span></span></td><td class="c-unity"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>Paid above $200K</span></span></td><td class="c-unreal"><span class="v some"><svg class="m" aria-hidden="true"><use href="#m-part"/></svg><span>5% past $1M</span></span></td></tr>
+        <tr><th scope="row">The engine is written in</th><td class="us"><span class="v txt">Rust</span></td><td class="c-godot"><span class="v txt">C++</span></td><td class="c-unity"><span class="v txt">C++</span></td><td class="c-unreal"><span class="v txt">C++</span></td></tr>
+        <tr><th scope="row">You write gameplay in</th><td class="us"><span class="v txt">Luau or C#</span></td><td class="c-godot"><span class="v txt">GDScript, C#</span></td><td class="c-unity"><span class="v txt">C#</span></td><td class="c-unreal"><span class="v txt">C++, Blueprints</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note draft" data-src="https://docs.unity.com/en-us/unity-cli/replace-mcp-server-unity-cli@2026-12-29 https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor@2026-12-29">The other engines are as their own documentation and pricing pages describe them; <a href="https://docs.unity.com/en-us/unity-cli/replace-mcp-server-unity-cli">Unity's CLI</a> and <a href="https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor">Unreal's MCP server</a> as read on 29 December 2026. If a cell is wrong or out of date, <a href="https://discord.gg/9C8JaQRwTC">tell us</a>.</p>
+  </div>
+</section>
+
+<!-- ============ why ============ -->
+<section class="sec" id="why" data-src="README.md#what-it-is">
+  <div class="wrap">
+    <h2 class="display h2">Five things it does the light way.</h2>
+
+    <article class="pillar" id="tiny" data-src="docs/guide/start/templates.md docs/guide/performance.md#the-numbers README.md#what-it-is">
+      <div class="says">
+        <p class="kicker">Tiny</p>
+        <h3 class="display">A whole game in {{said:docs/guide/start/templates.md#what-a-browser-downloads|2.0 MB}}.</h3>
+        <p class="lede">An export takes the smallest prebuilt player that has every part your game uses, and leaves the rest out.</p>
+        <ul class="facts">
+          <li><b>{{said:docs/guide/start/templates.md#what-a-browser-downloads|2.0 MB}}</b><span>Pong, as this site sends it to a browser; {{facts:templates.pong.web.webgpu.brotli|mb}} at the strongest Brotli</span></li>
+          <li><b>{{facts:templates.pong.desktop_bytes|mb}}</b><span>Pong, on the desktop</span></li>
+          <li><b>{{facts:templates.embers.web.webgpu.brotli|mb}}</b><span>Embers, a third-person arena in 3D, in a browser, at the strongest Brotli</span></li>
+        </ul>
+      </div>
+      <figure class="shows">
+        <div class="fig-head"><b>Every template, exported for the web</b><span>megabytes, on WebGPU</span></div>
+        {{bars:templates}}
+        <figcaption><span class="lg">At the strongest Brotli</span><span class="lg three">3D</span><span class="lg gz">With gzip</span>Built with frost {{facts:engine.version}}. <a href="https://docs.coldwave.sh/start/templates">The templates</a></figcaption>
+      </figure>
+    </article>
+
+    <article class="pillar" id="fast" data-src="docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame">
+      <div class="says">
+        <p class="kicker">Fast</p>
+        <h3 class="display">{{facts:perf.scenes.game.frame_ms|.2}} ms of a 16.67 ms frame.</h3>
+        <p class="lede">A stress scene stepped, drawn and waited for: 2,000 sprites, 300 physics bodies and 200 scripted units. The rest of the frame is yours.</p>
+        <ul class="facts">
+          <li><b>{{facts:perf.starts.platformer.cold_ms}} ms</b><span>from the command to the first frame of Cinder, cold</span></li>
+          <li><b>{{facts:perf.starts.empty.cold_ms}} ms</b><span>the same, for an empty scene</span></li>
+          <li><b>{{rest:perf.scenes.game.frame_ms/16.67}}</b><span>of a frame at 60 Hz left for your game</span></li>
+        </ul>
+      </div>
+      <figure class="shows">
+        <div class="fig-head"><b>One frame at 60 Hz, to scale</b><span>each cell is a millisecond</span></div>
+        <div class="budget-bar" role="img" aria-label="A bar 16.67 milliseconds long with the first {{facts:perf.scenes.game.frame_ms|.2}} milliseconds filled"><i style="--w:{{share:perf.scenes.game.frame_ms/16.67}}"></i></div>
+        <div class="budget-ends"><span><b>{{facts:perf.scenes.game.frame_ms|.2}} ms</b> used</span><span>16.67 ms</span></div>
+        <div class="fig-head second"><b>A frame, start to finish</b><span>milliseconds, against the same 16.67</span></div>
+        <div class="bars" style="--tick:23.995%">
+          <span class="name">Cinder, 2D</span><span class="track"><i style="--w:{{share:perf.scenes.platformer.frame_ms/16.67}}"></i></span><span class="val">{{facts:perf.scenes.platformer.frame_ms|.2}}</span>
+          <span class="name">The stress scene, 2D</span><span class="track"><i style="--w:{{share:perf.scenes.game.frame_ms/16.67}}"></i></span><span class="val">{{facts:perf.scenes.game.frame_ms|.2}}</span>
+          <span class="name">Embers at 1080p, 3D</span><span class="track"><i class="three" style="--w:{{share:perf.scenes.embers-1080.frame_ms/16.67}}"></i></span><span class="val">{{facts:perf.scenes.embers-1080.frame_ms|.2}}</span>
+          <div class="axis"><span>0</span><span>4</span><span>8</span><span>12</span><span>16 ms</span></div>
+        </div>
+        <figcaption>{{facts:perf.machine}}, {{facts:perf.build}}, at 960 × 540 unless said. <a href="https://docs.coldwave.sh/performance">All the numbers</a></figcaption>
+      </figure>
+    </article>
+
+    <article class="pillar" id="exact" data-src="docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test">
+      <div class="says">
+        <p class="kicker">Exact</p>
+        <h3 class="display">Every run replays, to the checksum.</h3>
+        <p class="lede">The same input plays out the same game, on the desktop and in a browser. So a recorded play session is your test.</p>
+        <ul class="facts">
+          <li><b>60</b><span>fixed steps a second</span></li>
+          <li><b>1</b><span>checksum a step: a 16-digit fingerprint of the whole game</span></li>
+          <li><b>16</b><span>players in a room by rollback, each sending only input</span></li>
+        </ul>
+      </div>
+      <figure class="shows">
+        <div class="compare" id="compare">
+          <img src="/home/assets/lamplighter-was.webp" alt="As recorded: the lamplighter passes between two rings of orbs" loading="lazy">
+          <img class="now" src="/home/assets/lamplighter-now.webp" alt="With the rings twice as fast: an orb hits him and the screen flashes red" loading="lazy">
+          <span class="seam" aria-hidden="true"></span>
+          <span class="side-l">As recorded</span>
+          <span class="side-r">Rings twice as fast</span>
+          <input type="range" id="compare-range" min="0" max="100" value="50" aria-label="Drag to compare the recorded run with the changed one">
+        </div>
+        <div class="term">
+          <p class="l cmd">frost test mygame</p>
+          <p class="l">mygame/game.toml: <span class="bad">FAILED</span>: at <span class="hi">step 2881</span> <span class="hi">e3.21.Transform.x</span> is 232.0 and was 233.0 (57 more values differ there); last written by script <span class="hi">main.luau:49</span> in place, called from main.luau:565 in move_orbs</p>
+        </div>
+        <figcaption>One number of this game's script changed: the speed of the rings of orbs, 38 to 76. As recorded he passes between them; with the faster ring, one hits him. The test names the step, the value and the line.</figcaption>
+      </figure>
+    </article>
+
+    <article class="pillar" id="agents" data-src="docs/guide/concepts/protocol.md docs/agent-harnesses.md docs/agents/index.md">
+      <div class="says">
+        <p class="kicker">Agent-native</p>
+        <h3 class="display">Your agent gets the same controls you do.</h3>
+        <p class="lede">The engine is a server. The editor, the terminal and a coding agent are equal clients of one protocol: step the game, hold its input, read and write its world, swap a script while it runs, capture a frame.</p>
+        <ul class="facts">
+          <li><b>{{facts:protocol_commands}}</b><span>protocol commands</span></li>
+          <li><b>{{facts:mcp_tools}}</b><span>tools an agent is listed first; it asks for more when a task needs them</span></li>
+          <li><b>2,600</b><span>tokens for the core of the reference, which lives offline in frost</span></li>
+        </ul>
+        <a class="more" href="https://docs.coldwave.sh/agents/">For agents, start here</a>
+      </div>
+      <figure class="shows">
+        <div class="server">
+          <div class="clients">
+            <div class="client"><b>The editor</b><span>the running game, in a window</span></div>
+            <div class="client"><b>The terminal</b><span>frost dev, test, prove</span></div>
+            <div class="client on"><b>Your agent</b><span>frost mcp game.toml</span></div>
+          </div>
+          <div class="wires" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="protocol">
+            <p class="protocol-head" data-src="facts"><b>One protocol</b><span>{{facts:protocol_commands}} commands</span></p>
+            <p class="names" data-src="facts">{{protocol:game.step game.seek input.set world.get world.set world.spawn script.reload frame.capture frame.at blame.value blame.pixel change.prove game.playtest debug.breakpoints profile.flame net.host world.checksum game.snapshot}}</p>
+          </div>
+          <div class="wire-one" aria-hidden="true"></div>
+          <div class="game-box"><b>Your running game</b><span>60 steps a second, one checksum a step</span></div>
+        </div>
+      </figure>
+    </article>
+
+    <article class="pillar wide" id="fusion" data-src="docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector">
+      <div class="says">
+        <p class="kicker">Fusion, an opt-in preview</p>
+        <h3 class="display">Your C#, with no .NET in the game.</h3>
+        <p class="lede">Fusion is Coldwave's own C# compiler. It compiles the C# you already write to machine code for desktops and phones and to one WebAssembly module for the web. The games we tested end on the same checksums as under .NET. Some C# still comes out wrong: <a href="https://docs.coldwave.sh/guides/fusion#known-faults">the known faults</a>.</p>
+      </div>
+      <ul class="facts">
+        <li><b>{{said:docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026|3,972,433/905,458}}×</b><span>fewer instructions a step than .NET ahead of time, adding two arrays into a third</span></li>
+        <li><b>{{said:docs/fusion-native.md#the-inspector|13 of 18}}</b><span>benchmark loops go four rows at a time: 11 by the compiler itself, 2 written so by hand</span></li>
+        <li><b>1</b><span>line in <code>game.toml</code> asks for it: <code>fusion = "native"</code></span></li>
+      </ul>
+      <figure class="shows">
+        <div class="fig-head"><b>A small game's C# library on the desktop, to scale</b><span>bytes</span></div>
+        <div class="scale-bar" role="img" aria-label="A bar for {{facts:fusion.dotnet_bytes|n}} bytes with the first {{facts:fusion.fusion_bytes|n}} filled"><i style="--w:{{share:fusion.fusion_bytes/fusion.dotnet_bytes}}"></i></div>
+        <div class="budget-ends" data-src="facts"><span><b>{{facts:fusion.fusion_bytes|n}}</b> as Fusion's machine code</span><span>{{facts:fusion.dotnet_bytes|n}} with .NET's runtime inside</span></div>
+
+        <p class="keys"><span class="lg kx">the line for X</span><span class="lg ky">the line for Y</span><span class="lg kt">the loop</span></p>
+        <div class="stages">
+          <div class="stage-col">
+            <p class="stage-name">integrate.cs, as you write it</p>
+<pre><span class="rem">// Every row moved by its own speed.</span>
+using Coldwave;
+
+[FusionCompile]
+public static class Integrate
+{
+  public static void Step(
+      float dt, BodyColumns body)
+  {
+    <span class="t">for (int i = 0; i &lt; body.Rows; i++)</span>
+    {
+      <span class="x">body.X[i] += body.Vx[i] * dt;</span>
+      <span class="y">body.Y[i] += body.Vy[i] * dt;</span>
+    }
+  }
+}</pre>
+          </div>
+          <div class="stage-col">
+            <p class="stage-name">arm64, what a Mac or a phone runs</p>
+            <div class="asm">
+              <span>ubfiz</span><span>x15, x9, 2, 32</span><span></span>
+              <span class="x">ldr</span><span class="x">q2, [x11, x15]</span><span>X, four rows</span>
+              <span class="x">ldr</span><span class="x">q3, [x14, x15]</span><span>Vx, four rows</span>
+              <span class="x">fmul.4s</span><span class="x">v3, v0, v3</span><span>times dt</span>
+              <span class="x">fadd.4s</span><span class="x">v2, v2, v3</span><span></span>
+              <span class="x">str</span><span class="x">q2, [x8, w13, uxtw]</span><span>back to X</span>
+              <span class="y">ldr</span><span class="y">q2, [x16, x15]</span><span>Y</span>
+              <span class="y">ldr</span><span class="y">q3, [x17, x15]</span><span>Vy</span>
+              <span class="y">fmul.4s</span><span class="y">v3, v1, v3</span><span>times dt</span>
+              <span class="y">fadd.4s</span><span class="y">v2, v2, v3</span><span></span>
+              <span class="y">str</span><span class="y">q2, [x8, w12, uxtw]</span><span>back to Y</span>
+              <span class="t">add</span><span class="t">w9, w9, 0x4</span><span>i += 4</span>
+              <span>add</span><span>w12, w12, 0x10</span><span></span>
+              <span>add</span><span>w13, w13, 0x10</span><span></span>
+              <span class="t">cmp</span><span class="t">w9, w10</span><span>i &lt; rows</span>
+              <span class="t">b.lt</span><span class="t">0xb60</span><span>again</span>
+            </div>
+          </div>
+        </div>
+        <figcaption>A line of C# becomes one multiply and one add for four rows at once, with no call into a runtime and no collector in between. Where Fusion is behind: a read by a key made at run time costs {{said:docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion|290}} instructions against .NET's {{said:docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion|123}}. A game that uses something it does not compile yet still ships with .NET. <a href="https://docs.coldwave.sh/fusion">Fusion, as measured</a></figcaption>
+      </figure>
+    </article>
+  </div>
+</section>
+
+<!-- ============ what is in it ============ -->
+<section class="sec" id="build" data-src="docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md">
+  <div class="wrap">
+    <div class="split head-split">
+      <h2 class="display h2">Small, and all there.</h2>
+      <p class="lede">2D and 3D, physics, light, animation, interface, sound and multiplayer, in Luau or C#.</p>
+    </div>
+    <div class="bento">
+      <article class="tile code w7">
+        <div class="code-head"><h3>Write it in Luau or C#</h3>
+          <div class="seg" role="tablist" aria-label="Language">
+            <button role="tab" id="lang-luau" aria-selected="true" aria-controls="pane-luau">Luau</button>
+            <button role="tab" id="lang-cs" aria-selected="false" aria-controls="pane-cs" tabindex="-1">C#</button>
+          </div>
+        </div>
+<pre class="code-pane" id="pane-luau" role="tabpanel" aria-labelledby="lang-luau" data-lang="luau">local SPEED = 90
+
+function step(dt)
+    local hero = find("hero")
+    set(hero, "Transform", "x",
+        get(hero, "Transform", "x")
+            + input.get("move_x") * SPEED * dt)
+
+    -- (spinning every Spinner is left out here)
+
+    local coin = find("coin")
+    if coin and math.abs(get(coin, "Transform", "x")
+            - get(hero, "Transform", "x")) &lt; 10 then
+        send("picked", coin, get(coin, "Coin", "value"))
+        despawn(coin)
+    end
+end</pre>
+<pre class="code-pane" id="pane-cs" role="tabpanel" aria-labelledby="lang-cs" data-lang="cs" hidden>using System;
+using Coldwave;
+
+public static class Main
+{
+    const double SPEED = 90;
+
+    public static void Step(float dt, SpinnerColumns spinner)
+    {
+        Thing hero = World.Find("hero");
+        World.Set(hero, "Transform", "x",
+            World.Get(hero, "Transform", "x")
+                + Input.Get("move_x") * SPEED * dt);
+
+        // (spinning every Spinner is left out here)
+
+        Thing coin = World.Find("coin");
+        if (!coin.Is(Thing.None)
+            &amp;&amp; Math.Abs(World.Get(coin, "Transform", "x")
+                - World.Get(hero, "Transform", "x")) &lt; 10)
+        {
+            World.Send("picked", coin,
+                World.Get(coin, "Coin", "value"));
+            World.Despawn(coin);
+        }
+    }
+}</pre>
+        <p class="code-foot">The same calls in both. Save a script and the running game takes the change, with the score kept. From the basics example, with its middle left out.</p>
+      </article>
+      <article class="tile w5 tall">
+        <div class="pic"><img src="/home/assets/can/flint.jpg" alt="Flint: a pistol in first person, in a walled yard with red and white targets" loading="lazy"></div>
+        <h3>3D, on Jolt</h3><p>Models, materials, shadows, a sky, baked light that follows a moving lamp, and ground 4 km a side.</p>
+      </article>
+      <article class="tile">
+        <div class="pic"><img src="/home/assets/can/play-arena.jpg" alt="Vigil: wave three of five, a lit figure in the dark among moths and sparks" loading="lazy"></div>
+        <h3>2D, on Box2D</h3><p>Sprites, tilemaps, lights by layer, skeletons and skins.</p>
+      </article>
+      <article class="tile">
+        <div class="pic"><img src="/home/assets/can/fromtext.jpg" alt="A fox with its bones drawn over it, beside the lines of fox.shape.toml" loading="lazy"></div>
+        <h3>Models as text</h3><p>The same file gives the same model, byte for byte, on every machine we tested: arm64, x86-64 and in a browser.</p>
+      </article>
+      <article class="tile">
+        <div class="pic"><img src="/home/assets/can/play-pong.jpg" alt="Pong: two paddles and a ball, one to nil" loading="lazy"></div>
+        <h3>Multiplayer by rollback</h3><p>A link is a room for up to sixteen, on a relay you run. Bots play the empty seats.</p>
+      </article>
+      <article class="tile w8">
+        <div class="pic wide"><img src="/home/assets/scene-3d.jpg" alt="The Coldwave editor: a 3D scene in the middle, the list of its things on the left and their fields on the right" loading="lazy"></div>
+        <h3>An editor, when you want one</h3><p>The running game in the middle, with its things, code and recorded run around it. It is one more client of the same protocol. No download yet: you build it from source.</p>
+      </article>
+      <article class="tile words">
+        <h3>Find out why</h3><p>A script debugger, a profiler with a flame graph, and blame: which line last wrote this value, and what drew this pixel.</p>
+        <h3>Ship it</h3><p>To the web on WebGPU or WebGL2, to macOS, to an iPhone and to Android. One command each.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ free ============ -->
+<section class="sec" id="licence" data-src="README.md#licence">
+  <div class="wrap">
+    <div class="split head-split">
+      <h2 class="display h2">Keep what you earn.</h2>
+      <p class="lede">Make games with Coldwave and sell them. The source is available: change the engine and share it. You may not sell it as a game engine. <a href="https://docs.coldwave.sh/license">The licence, in plain words</a></p>
+    </div>
+    <ul class="zeros">
+      <li><b>$0</b><p><strong>to use</strong>for any game, commercial included</p></li>
+      <li><b>0%</b><p><strong>of your sales</strong>no fee and no revenue share</p></li>
+      <li><b>0</b><p><strong>accounts</strong>nothing to sign up for</p></li>
+      <li><b>0</b><p><strong>telemetry</strong>the engine reports nothing</p></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ under the hood ============ -->
+<section class="sec" id="stack" data-src="README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs">
+  <div class="wrap">
+    <div class="split head-split">
+      <h2 class="display h2">Few parts, each chosen.</h2>
+      <p class="lede">And one program, <code>frost</code>, that makes, plays, checks, tests, profiles and exports a game.</p>
+    </div>
+    <div class="hood">
+      <dl class="parts">
+        <div class="part"><dt>Core</dt><dd>Rust</dd></div>
+        <div class="part"><dt>Gameplay</dt><dd>Luau or C#<span>live reload in both</span></dd></div>
+        <div class="part"><dt>C# compiler</dt><dd>.NET ahead of time<span>or Fusion, in preview</span></dd></div>
+        <div class="part"><dt>Physics</dt><dd>Box2D and Jolt<span>2D and 3D</span></dd></div>
+        <div class="part"><dt>Drawing</dt><dd>WebGPU<span>WebGL2 where a browser has none</span></dd></div>
+        <div class="part"><dt>Time</dt><dd>60 fixed steps a second<span>one checksum each</span></dd></div>
+        <div class="part"><dt>Network</dt><dd>Rollback<span>players send only input</span></dd></div>
+        <div class="part"><dt>A game</dt><dd>Text<span>a project file, TOML scenes, scripts</span></dd></div>
+      </dl>
+      <div class="wall">
+        <p class="fig-head" data-src="facts"><b>frost, all {{facts:command_count}} commands</b><span>the six of a first hour are lit</span></p>
+        <ul class="cmds" id="cmds" data-src="facts">{{commands:new dev check test prove playtest export mcp}}</ul>
+        <div class="term">
+          <p class="l cmd">{{facts:session.0.command}}</p>
+          <p class="l">{{facts:session.0.output.0|line}}</p>
+          <p class="l cmd">{{facts:session.1.command}}</p>
+          <p class="l">{{facts:session.1.output.0|line}}</p>
+          <p class="l cmd">{{facts:session.2.command}}</p>
+          <p class="l">{{facts:session.2.output.0|line}}</p>
+          <p class="l">{{facts:session.2.output.1|line}}</p>
+          <p class="l">{{facts:session.2.output.2|line}}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="today">
+      <div>
+        <h3>Works today, in {{facts:engine.version}}</h3>
+        <ul>
+          <li>2D and 3D games in Luau or C#, on macOS on Apple silicon, where everything is built and tested.</li>
+          <li>Export to the web, the desktop, an iPhone and Android. Played in the iPhone simulator and an Android emulator; no real phone yet.</li>
+          <li>Physics, navigation, interface, sound, animation, a profiler, a script debugger, and multiplayer by rollback.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Not yet</h3>
+        <ul>
+          <li>The download is for macOS on Apple silicon only, and is not signed.</li>
+          <li>Linux builds from source, and its tests passed on an earlier version; a window, sound and a real GPU are untried.</li>
+          <li>Windows is early: built from source and run by hand, as an experiment, with no C# yet. Consoles are planned.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note"><a href="https://docs.coldwave.sh/status">What works today</a> is the full list, area by area, kept true with each change.</p>
+  </div>
+</section>
+
+<!-- ============ start ============ -->
+<section class="start" id="start" data-src="docs/guide/start/install.md README.md#your-first-game-in-five-minutes">
+  <video class="start-film loop" muted loop playsinline preload="none" poster="/home/assets/can/lastnote.jpg" aria-hidden="true"><source src="/home/assets/can/lastnote.mp4" type="video/mp4"></video>
+  <div class="wrap">
+    <h2 class="display">A running game in ten minutes.</h2>
+    <p class="lede">Paste one line. Then change a number in a script and watch the game take it while it runs.</p>
+    <div class="install">
+      <div class="install-tabs" role="tablist" aria-label="Who installs" id="cmd-tabs">
+        <button role="tab" id="tab-you" aria-selected="true" aria-controls="cmdline" data-cmd="curl -fsSL https://coldwave.sh/install | sh">Terminal</button>
+        <button role="tab" id="tab-agent" aria-selected="false" aria-controls="cmdline" data-cmd="Read https://coldwave.sh/llms.txt" tabindex="-1">Coding agent</button>
+      </div>
+      <div class="cmdline" id="cmdline" role="tabpanel" aria-labelledby="tab-you">
+        <code id="cmd-text">curl -fsSL https://coldwave.sh/install | sh</code>
+        <button class="copy" type="button" data-copy="#cmd-text" aria-label="Copy"><svg class="to-copy" viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9.5" height="9.5" rx="2.6"/><path d="M13 4.6A2.6 2.6 0 0 0 10.6 3H6a3 3 0 0 0-3 3v4.6A2.6 2.6 0 0 0 4.6 13"/></svg><svg class="copied" viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 10.6 3.6 3.6 7.4-8"/></svg></button>
+      </div>
+      <p class="fine" id="cmd-note">macOS on Apple silicon, or <a href="https://docs.coldwave.sh/start/install">build it from source</a>.</p>
+    </div>
+    <div class="start-links">
+      <a class="first" href="https://docs.coldwave.sh/start/first-game">Make your first game</a>
+      <a href="https://discord.gg/9C8JaQRwTC"><svg aria-hidden="true"><use href="#discord"/></svg>Discord</a>
+      <a href="https://github.com/Coldwave-Engine/coldwave"><svg aria-hidden="true"><use href="#github"/></svg>Source</a>
+    </div>
+  </div>
+</section>
+
 </main>
-{{footer}}
+
+<footer class="foot" data-src="README.md#what-it-is">
+  <div class="wrap">
+    <div>
+      <a class="brand" href="#top" aria-label="Coldwave"><svg class="tile" aria-hidden="true"><use href="#tile"/></svg><b>Coldwave</b></a>
+      <p>A small, fast game engine for 2D and 3D. Rust, Luau and C#, one protocol for people and agents.</p>
+    </div>
+    <nav aria-label="The site">
+      <a href="https://docs.coldwave.sh/">Docs</a><a href="https://docs.coldwave.sh/agents/">For agents</a><a href="https://docs.coldwave.sh/showcase">Showcase</a>
+      <a href="https://docs.coldwave.sh/reference/">Reference</a><a href="https://docs.coldwave.sh/fusion">Fusion</a><a href="https://docs.coldwave.sh/changelog">Changelog</a>
+      <a href="https://docs.coldwave.sh/performance">Performance</a><a href="https://docs.coldwave.sh/status">Status</a><a href="https://docs.coldwave.sh/license">Licence</a>
+    </nav>
+  </div>
+</footer>
+
 </body>
 </html>

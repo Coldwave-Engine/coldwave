@@ -1,0 +1,20 @@
+# The sward with one sample a pixel, for holding the browsers' pictures to the native one: in
+# dense grass every pixel is an edge, and WebGL2 rounds the mean of four samples its own way.
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["walk.luau"]
+
+[window]
+size = [640, 360]
+background = 0x9ab4d0
+
+# A tuft is small: its levels change some 7 and 16 metres off.
+[lods]
+sizes = [0.06, 0.025]
+band = 0.2
+
+# The trees' leaves let the sun through and their bark does not: the material is on the part of
+# the models whose own is called foliage (`frost reference render`, Materials).
+[render.materials]
+foliage = { light = "foliage.wgsl", on = ["foliage"] }

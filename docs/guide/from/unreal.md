@@ -76,8 +76,8 @@ rewritten, not converted. Unreal ports are mostly a rebuild: levels come across 
   ([3D rendering](../guides/3d-rendering.md)). Levels of detail are there: put
   `x.lod1.glb` and `x.lod2.glb` beside a model `x.glb`, and the engine draws the smaller
   one when the model is small on screen (`[lods]` in [the project file](../../reference/project.md)).
-- **The tick is fixed.** Every step is 1/60 s of game time, so the same input always plays
-  the same game.
+- **The tick is fixed.** Every step is 1/60 s of game time, so the same input plays the
+  same game.
 
 ## Next
 

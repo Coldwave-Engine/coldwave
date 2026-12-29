@@ -19,8 +19,14 @@ impl<'a> Writer<'a> {
                 if *line != 0 {
                     self.at(*line);
                 }
-                self.expr(value)?;
-                let first = self.park(of)?;
+                let place = if let Type::Struct(_) = of { self.place(value)? } else { None };
+                let first = match place {
+                    Some(place) => self.take(name, &place)?,
+                    None => {
+                        self.expr(value)?;
+                        self.park(of)?
+                    }
+                };
                 self.values.insert(name.clone(), (first, of.clone()));
                 self.named(name, of, Some(value))?;
             }

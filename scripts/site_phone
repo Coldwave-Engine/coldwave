@@ -14,7 +14,12 @@
 //   --menu                                  open and close the pages menu by tap and by keyboard
 //                                           on index.html, the first other page, showcase.html
 //                                           and fusion.html, and fail
-//                                           when it does not
+//                                           when it does not; and press each place of the front
+//                                           page, slowly and fast: its film is the one in front;
+//                                           and press the front page's Play: nothing of a game
+//                                           is asked for before, and Esc and the close lead back;
+//                                           and hold its player's script back, and fail it: no
+//                                           Play is shown that nothing answers
 //
 // It needs node 22 or later (its own WebSocket) and Chrome (CHROME names another), and
 // nothing else: it serves DIR on 127.0.0.1 itself, starts Chrome headless with a profile
@@ -44,8 +49,12 @@ const chrome = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/
 if (!chrome || typeof WebSocket === "undefined") { console.error("scripts/site_phone: needs Chrome (CHROME) and node 22 or later"); process.exit(2); }
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff": "font/woff", ".wasm": "application/wasm", ".md": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8" };
-const server = createServer((request, response) => {
+const asked = [];
+let held = null;   // while it is a promise, play.js waits for it; the promise's "no" is a script that never comes
+const server = createServer(async (request, response) => {
   let path = decodeURIComponent(new URL(request.url, "http://x").pathname);
+  asked.push(path);
+  if (path === "/play.js" && held && !(await held)) { response.writeHead(503).end(); return; }
   let file = join(root, path);
   if (!file.startsWith(root)) { response.writeHead(403).end(); return; }
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
@@ -180,6 +189,75 @@ if (menu) {
     })()`);
     if (said) { failed++; console.log(`${page}: ${said}`); }
   }
+  // The places behind the headline: whichever is pressed comes to the front, with a film to play.
+  if (list.includes("index.html")) {
+    await t.open("index.html", 390);
+    const HERO = `
+      const places = [...document.querySelectorAll(".place")], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const film = document.querySelector("#hero-film"), front = () => [...film.querySelectorAll("video.on")];
+      // A picked film fades in over the old one once it has a picture, within 2.5 s on a slow line: until
+      // then the old place stays, there is never none, and in the end the pressed one stands alone.
+      const settled = async (how) => {
+        let said = "";
+        for (let waited = 0; waited < 4000; waited += 30) {
+          const pressed = places.filter((b) => b.getAttribute("aria-pressed") === "true"), on = front();
+          const name = pressed.map((b) => b.textContent.trim()).join(" and ");
+          if (pressed.length !== 1 || !on.length) return how + ": " + pressed.length + " places are pressed and " + on.length + " films in front";
+          said = on.length !== 1 ? on.length + " films stay in front"
+            : !on[0].poster.endsWith(pressed[0].dataset.poster) || !on[0].src.endsWith(pressed[0].dataset.film) ? name + " is pressed and " + on[0].src.split("/").pop() + " is in front"
+            : film.querySelectorAll("video").length !== 1 ? "a film is left under the one in front" : "";
+          if (!said) return "";
+          await wait(30);
+        }
+        return how + ": " + said;
+      };`;
+    // The first film is the one for a phone held upright (no film is served here, so none is seen to play).
+    let said = await t.run(`(async () => {${HERO}
+      const first = [...front()[0].querySelectorAll("source")].find((s) => !s.media || matchMedia(s.media).matches);
+      return first.src.endsWith("-upright.mp4") ? "" : "the first film is " + first.src.split("/").pop() + ", not the one for a phone";
+    })()`);
+    for (const pressed of [[1], [2], [3], [0], [1, 2, 3, 2, 1]]) {
+      if (said !== "") break;
+      said = await t.run(`(async () => {${HERO}
+      for (const i of ${JSON.stringify(pressed)}) places[i].click();
+      return settled("${pressed.length > 1 ? "five fast presses" : "a press"}");
+    })()`);
+    }
+    if (said !== "") { failed++; console.log(`index.html: ${said || "its places gave no answer"}`); }
+    // The game played in the page: a picture until its Play, the window's until Esc or the close.
+    await t.open("index.html", 390);
+    const early = asked.filter((path) => path.startsWith("/play/"));
+    const played = early.length ? `asks for ${early[0]} before any Play` : await t.run(`(() => {
+      const card = document.querySelector("figure.play[data-game]"), go = card && card.querySelector(".play-go");
+      if (!go) return "no game to play";
+      if (!card.classList.contains("ready")) return "its Play has no player";
+      if (go.disabled) return "";   // a browser that can play none says so on the button
+      for (const [how, back] of [["Esc", () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))], ["the close", () => card.querySelector(".play-close").click()]]) {
+        go.click();
+        const box = card.querySelector(".play-box").getBoundingClientRect();
+        if (document.querySelectorAll("iframe").length !== 1 || Math.round(box.width) !== innerWidth) return "Play does not give the game the window";
+        back();
+        if (document.querySelector("iframe") || card.classList.contains("large")) return how + " does not end the game";
+        if (document.activeElement !== go) return how + " does not give the focus back to Play";
+      }
+      return "";
+    })()`);
+    if (played !== "") { failed++; console.log(`index.html: ${played || "its Play gave no answer"}`); }
+    // No dead button: while play.js is on its way, and when it never comes, nothing says Play.
+    const dead = `(() => { const go = document.querySelector("figure.play .play-go"); return !go.disabled || getComputedStyle(go.querySelector(".play-mark")).visibility !== "hidden"; })()`;
+    for (const comes of [true, false]) {
+      let answer;
+      held = new Promise((r) => (answer = r));
+      t.send("Page.navigate", { url: `${origin}/index.html?${comes ? "late" : "never"}` });
+      for (const until = Date.now() + 5000; Date.now() < until && !(await t.run("location.search.length > 1 && !!document.querySelector('figure.play .play-go') && document.readyState !== 'loading'"));) await new Promise((r) => setTimeout(r, 25));
+      const before = await t.run(dead);
+      answer(comes); held = null;
+      await new Promise((r) => setTimeout(r, 600));
+      const after = await t.run(dead);
+      if (before !== false) { failed++; console.log("index.html: Play is shown before its player has arrived"); }
+      if (after !== comes) { failed++; console.log(`index.html: ${comes ? "Play is not shown once its player has arrived" : "Play is shown and its player never came"}`); }
+    }
+  }
 }
 // The pages, a few tabs at once.
 const queue = list.flatMap((page) => widths.map((width) => [page, width]));
@@ -206,5 +284,5 @@ if (taps) {
   for (const [k, where] of small) console.log(`tap target under 44: ${k} (${where.length} pages, ${where[0]})`);
   for (const [k, where] of text) console.log(`text under 16: ${k} (${where.length} pages, ${where[0]})`);
 }
-console.log(failed ? `scripts/site_phone: ${failed} problems` : `scripts/site_phone: ${list.length} pages at ${widths.join(", ")} wide: none scrolls sideways${menu ? "; the menu opens and closes by tap and by keyboard" : ""}`);
+console.log(failed ? `scripts/site_phone: ${failed} problems` : `scripts/site_phone: ${list.length} pages at ${widths.join(", ")} wide: none scrolls sideways${menu ? "; the menu opens and closes by tap and by keyboard, each place of the front page shows its film, its game plays and leads back, and no Play is shown without its player" : ""}`);
 stop(failed ? 1 : 0);

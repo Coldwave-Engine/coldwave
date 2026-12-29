@@ -1,13 +1,50 @@
 //! What the host does differently on each route: natively the memory the library is lent
 //! (`fusion_room.rs`), on a page the player's own memory, with the statics area, its room and
 //! the step's arena taken from it (`fusion_host.rs` is the rest).
-use super::FusionHost;
 #[cfg(not(feature = "fusion-native"))]
 use super::{error, stopped};
+use super::{Module, Since};
 use crate::ScriptError;
 use frost_core::World;
 
-impl FusionHost {
+impl Module {
+    /// What of the static fields of the script at `at` the step that just ended changed; a
+    /// page, whose step writes them where they are, does not look.
+    #[cfg(feature = "fusion-native")]
+    pub(super) fn left(&self, at: usize) -> Since {
+        self.room.left(&self.scripts[at].counters)
+    }
+
+    #[cfg(not(feature = "fusion-native"))]
+    pub(super) fn left(&self, _: usize) -> Since {
+        Since::Changed
+    }
+
+    /// Puts the static fields and the persistent heap back as they were before the last step.
+    #[cfg(feature = "fusion-native")]
+    pub(super) fn undo(&mut self) {
+        self.room.undo();
+    }
+
+    #[cfg(not(feature = "fusion-native"))]
+    pub(super) fn undo(&mut self) {
+        let first = self.lent_bytes.0 / 8;
+        if let Some(all) = self.arena.as_mut() {
+            all[first..first + self.before.len()].copy_from_slice(&self.before);
+        }
+    }
+
+    /// The number of the library's counter at `at` in the statics area.
+    #[cfg(feature = "fusion-native")]
+    pub(super) fn counter(&self, at: usize) -> Option<i32> {
+        self.room.counter(at)
+    }
+
+    #[cfg(not(feature = "fusion-native"))]
+    pub(super) fn counter(&self, _: usize) -> Option<i32> {
+        None
+    }
+
     /// Takes the arena and the statics area from the player's own memory, as many bytes
     /// as each says, all zeros, and the area's room apart.
     #[cfg(not(feature = "fusion-native"))]
@@ -158,7 +195,8 @@ impl FusionHost {
             (self.door)(&mut loan);
             let answer = loan[7] as i32;
             let more = self.lent_bytes.2 * 2;
-            if answer >= 0 || answer.unsigned_abs() & crate::fusion::ARENA_FULL == 0 || more > 1 << 31 {
+            let full = answer < 0 && answer.unsigned_abs() & crate::fusion::ARENA_FULL != 0;
+            if !full || more > 1 << 31 || !crate::fusion_again::may_grow(self.lent_bytes.2) {
                 break loan;
             }
             self.roomed(more);
@@ -167,9 +205,7 @@ impl FusionHost {
         let (at, many) = (loan[1], loan[2]);
         let all = self.room.as_ref().filter(|_| loan[7] as i32 == 0 && at >= start && at % 8 == 0);
         let held = all.and_then(|all| all.get((at - start) / 8..(at - start) / 8 + many));
-        let held = held.ok_or_else(|| {
-            "Fusion could not hand out what the script's static fields hold: they hold more than the step's arena has room to write down".to_owned()
-        })?;
+        let held = held.ok_or_else(|| super::unwritten(loan[7] as i32))?;
         into.clear();
         into.extend(held.iter().map(|bits| f64::from_bits(*bits)));
         Ok(())
@@ -194,7 +230,7 @@ impl FusionHost {
     #[cfg(not(feature = "fusion-native"))]
     pub(super) fn put_back(&mut self, entry: usize, numbers: &[f64]) -> Result<i32, String> {
         // At the top of the area's room, large enough for them and what is made below them.
-        let wanted = (numbers.len() * 12 + 4096).next_multiple_of(1 << 16);
+        let wanted = crate::fusion_again::room_for(numbers);
         if wanted > self.lent_bytes.2 {
             self.roomed(wanted);
         }
@@ -225,7 +261,7 @@ impl FusionHost {
     }
 }
 
-/// [`FusionHost::lent_at`], of its fields.
+/// [`Module::lent_at`], of its fields.
 #[cfg(not(feature = "fusion-native"))]
 pub(super) fn lent_at(
     lent: &mut Option<Box<[u64]>>,

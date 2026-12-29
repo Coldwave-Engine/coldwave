@@ -1,0 +1,30 @@
+[floor]
+Transform = { x = 0, y = -0.5, z = 0 }
+Collider = { w = 20, h = 1, d = 20 }
+
+[crate]
+Transform = { x = 0, y = 2, z = 0 }
+Collider = { w = 1, h = 1, d = 1 }
+Body = {}
+
+[ball]
+Transform = { x = 3, y = 1, z = 1 }
+Collider = { shape = "sphere", w = 0.5, h = 0.5, d = 0.5 }
+Body = {}
+
+[post]
+Transform = { x = -4, y = 2, z = 2 }
+Collider = { w = 0.4, h = 4, d = 0.4 }
+
+[door]
+Transform = { x = -3, y = 1.5, z = 2 }
+Collider = { w = 1.4, h = 2, d = 0.1 }
+Body = {}
+Joint = { kind = "revolute", to = "post", axis_y = 1, x = -0.8 }
+
+[wall]
+Transform = { x = 5, y = 1, z = -2 }
+Collider = { w = 1, h = 2, d = 12 }
+
+[tally]
+Tally = {}

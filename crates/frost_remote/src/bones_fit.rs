@@ -1,7 +1,8 @@
 //! The limbs bent to where the feet and hands go: the last stage of a pose, after its clips,
 //! blends, layers and `Bone`s, the same for the picture, its shadows and every joint the world
-//! reads. The legs go to where the step put the feet (`frost_core::feet`, the `Foot` things
-//! that name the posed thing), then the arms to what they hold (`Hand`, `bones_hands.rs`).
+//! reads. First the head turns to what it looks at (`Gaze`, `bones_gaze.rs`); the legs go to
+//! where the step put the feet (`frost_core::feet`, the `Foot` things that name the posed
+//! thing), then the arms to what they hold (`Hand`, `bones_hands.rs`).
 //!
 //! First the body is lowered so every leg can reach its foot (by the most any of its feet's
 //! `drop` allows), at the joint above every leg. Then each leg in turn, the two joints
@@ -17,8 +18,11 @@ use frost_assets::rig::{Local, Rig};
 use frost_core::reach::{two_bone, way};
 use frost_core::{Entity, Fitted, Value, World, Written};
 
+#[path = "bones_gaze.rs"]
+mod gaze;
 #[path = "bones_hands.rs"]
 mod hands;
+pub(super) use gaze::sight;
 
 type V = [f64; 3];
 type Q = [f64; 4];
@@ -239,6 +243,7 @@ pub(super) fn fit(
     if fitted == Fitted::Clips {
         return;
     }
+    gaze::look(rig, world, &of.gazes, locals);
     let legs = legs(rig, world, &of.feet);
     let mut hands = Vec::new();
     if fitted == Fitted::Hands {
@@ -280,7 +285,7 @@ fn walk(rig: &Rig, place: &frost_core::Place, legs: &[Leg], locals: &mut [Local]
             let full = long(sub(hip, knee)) + long(sub(knee, clipped));
             let reach = long(sub(hip, clipped)).max(0.95 * full);
             let to = add(clipped, sub(leg.to, clipped), leg.weight);
-            let wide = (hip[0] - to[0]).hypot(hip[2] - to[2]).min(reach);
+            let wide = long([hip[0] - to[0], 0.0, hip[2] - to[2]]).min(reach);
             (hip[1] - to[1]) - (reach * reach - wide * wide).sqrt()
         })
         .fold(0.0f64, f64::max);

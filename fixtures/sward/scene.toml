@@ -1,0 +1,16 @@
+# The sward: land, what grows on it round the eye, a low sun and a wind.
+
+[camera]
+Transform = { x = 6, y = 8, z = 70 }
+Camera = { fov = 60, near = 0.1, far = 0 }
+
+[sky]
+Sky = { look = "clear", time = 15.5, turn = 40, clouds = "soft", cloud_coverage = 0.3, air = 4, shadows = true, reach = 160, cascades = 3 }
+
+[air]
+Wind = { turn = 60, strength = 4, gusts = 0.6 }
+
+[land]
+Transform = {}
+Ground = { file = "art/land.ground.toml" }
+Scatter = { file = "art/sward.scatter.toml" }

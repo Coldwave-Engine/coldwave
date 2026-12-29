@@ -36,6 +36,9 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
     uv2 = corner.uv2;
     origin = corner.origin.xyz;
     pixel = corner.position.xy;
+    // At an edge `msaa` smooths, a pixel's middle may lie outside the triangle, and what its
+    // corners say is carried on past them there: a colour is held to what a colour may be.
+    let color = saturate(corner.color);
     let uv = paint_uv(corner.uv);
     // Every picture sampled first, where the flow is the same for every pixel: a sample
     // under a branch that differs between pixels is not allowed.
@@ -47,7 +50,7 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
     // The sun's map too (a pixel of nothing when no shadows are cast, and not used).
     let sun_reaches = sunlit(corner.world + normalize(corner.normal) * view.shadowed.y, corner.world, normalize(corner.normal));
     let spot_reaches = spotlit(corner.world, normalize(corner.normal));
-    let alpha = corner.color.a * picture.a;
+    let alpha = color.a * picture.a;
     let coverage_width = max(fwidth(alpha), 0.0001);
     if MASK && !COVERAGE && paint.glow.w > 0.0 && alpha < paint.glow.w {
         discard;
@@ -61,7 +64,7 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
     let bent_texel = normal_texel * 2.0 - 1.0;
     let bent = vec3<f32>(bent_texel.xy * paint.surface.z, bent_texel.z);
     let n = select(normalize(t * bent.x + b * bent.y + flat_normal * bent.z), flat_normal, corner.tangent.w == 0.0);
-    let painted = vec4<f32>(linear(corner.color.rgb) * linear(picture.rgb), alpha);
+    let painted = vec4<f32>(linear(color.rgb) * linear(picture.rgb), alpha);
     // The engine's unlit paint (a glow factor's alpha below 0): its colour alone, a speck,
     // premultiplied as the pass blends: its alpha how much it covers what is behind it (0
     // adds its light), and all of it faded by its opacity.
@@ -75,7 +78,7 @@ fn mesh_fragment(corner: Corner, @builtin(front_facing) front: bool) -> @locatio
     lit_metal = select(clamp(orm.b * paint.surface.x, 0.0, 1.0), min(corner.look.y, 1.0), corner.look.y >= 0.0);
     lit_normal = n;
     face_normal = flat_normal;
-    corner_color = corner.color;
+    corner_color = color;
     // The material's say: the surface's colour before it is lit, and (its alpha) how much of
     // a see-through thing covers what is behind it; and, where it writes them, what the light
     // reads of the surface. With no material all are the paint's.

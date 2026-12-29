@@ -289,9 +289,9 @@ so JSON and every language that reads it keep it exactly.
 
 **What is deterministic.** A game is its project, its files, its seed and its input: the
 same ones play to the same world, bit for bit, on every machine, in a browser, and at any
-number of physics threads, which is what a recording, `frost test`'s checksum and a
-network game rely on. That covers the scripts (no clock: `dt` is the fixed step; no files
-or network), `math.random` (the project's `seed`), all of `math`, 2D and 3D physics,
+number of physics threads (C#: see `frost reference csharp`), which is what a recording,
+`frost test`'s checksum and a network game rely on. That covers the scripts (no clock:
+`dt` is the fixed step; no files or network), `math.random` (the project's `seed`), all of `math`, 2D and 3D physics,
 navigation (counted, never timed), tweens, animation and the interface. Not in it, and free
 to differ: what is drawn and heard (no picture or sound is in the checksum), the frame
 rate (`frame.fps`), and the time a step takes. Three things break it: `^` with a power
@@ -512,12 +512,10 @@ column stops with an error naming the right one and a line that works.
 
 ### 3D
 
-The `screen` calls use y down, while `[input] pointer` actions use y up.
-Negate the pointer y when calling `screen.ray`, or negate the y returned by
-`screen.project` when comparing it with pointer input.
+The `screen` calls use y down, while `[input] pointer` actions use y up: negate y between the
+two.
 
-A game is 3D when its project file says `space = "3d"` (left out, or `"2d"`: 2D, as
-always). Then its one `Transform` has ten fields: where (`x` right, `y` up, `z` towards
+A game is 3D when its project file says `space = "3d"` (left out: 2D). Then its one `Transform` has ten fields: where (`x` right, `y` up, `z` towards
 the viewer, in metres), how it is turned (a quaternion `qx`, `qy`, `qz`, `qw`, no turn
 `0, 0, 0, 1`) and how it is scaled (`sx`, `sy`, `sz`, 1). Axes are right-handed, y up,
 as glTF's: a model faces +z, a camera and a light look along their own -z. A Transform
@@ -542,8 +540,8 @@ origin they lose their fine part (at 8 km a step is about a millimetre).
 | `mesh.make(name, parts)` | In a 3D game, builds the mesh `name`, or makes it again: `parts` is `{ points = { x, y, z, ... }, triangles = { 1, 2, 3, ... } }` (corners counted from 1), with `normals`, `uvs` and `colors` (`0xRRGGBB`), one a corner, if wanted. A `Mesh` whose `file` is `name` draws it. No points: removed. See Meshes a script builds |
 | `mesh.rewrite(name, points, normals?)` | New places for the corners of the mesh `name`, as many as it has, and their normals (left out: made from its triangles); its triangles, uvs and colours stay. A rope or a ribbon rewritten every step |
 
-The `quat` functions work out each number from the same 64-bit arithmetic on every
-machine and in a browser, and `place` rounds to the field's 32 bits as `set` does.
+The `quat` functions give the same numbers on every machine and in a browser; `place` rounds to
+32 bits as `set` does.
 
 With a `[physics]` table a 3D game has Jolt's physics, the same everywhere. `Body` gains
 `vz` and `spin_x`, `spin_y`, `spin_z` (degrees a second); `Collider.shape` is `"box"`,
@@ -961,7 +959,10 @@ arrangement no key has draws the nearest key's, and `frost check` names it (W120
 are picked once and kept; a write to `rows` picks again only the lines round it. How-to:
 the Terrains guide.
 
-**Lights in 2D.** `Light` and `Occluder`: the Lights in 2D guide.
+**Lights in 2D.** `Light = { kind, color, energy, range, inner, outer, shadows, height, from, to }`
+lights the layers `from` to `to`, both included (left out: every one). A light with
+`shadows = true` is stopped by a thing with `Occluder = { shape }`: `"collider"` its collider,
+`"alpha"` its picture, `"auto"` (left out) the first of the two it has. The Lights in 2D guide.
 
 ### Text
 
@@ -1057,11 +1058,11 @@ when a scene entity has `Sky`.
   light backs like fronts. Under a `Sky`, metal reflects only its zenith,
   horizon and ground, in the metal's colour, blurred by roughness: no sun or surroundings,
   no reflection without Sky. Unread, each said by `frost check` (W0460) with what it
-  looks like: a third uv set, second colours, morph targets, lines, other extensions.
+  looks like: a third uv set, second colours, lines, other extensions.
   `frost run --shot F.png --beside REF.png` writes the frame beside a reference picture.
   `Mesh.far` is the draw distance from the eye in metres (0: the project's `[lods] far`):
   a brazier's fire can outlive nearby crates. The thing, its shadow and what it holds
-  fade over the last tenth, then disappear; the world is unchanged.
+  fade out there in a quarter of a second; the world is unchanged.
   Override the model's look by setting `Mesh.roughness` and `Mesh.metallic` (0 to 1;
   below 0, the default, uses the model's) and `Mesh.blend` (`"blend"`, `"add"`,
   `"premultiplied"`, `"opaque"` or `""`: see See-through meshes, page `render`), like any value. `Mesh.u` and `Mesh.v`
@@ -1099,9 +1100,8 @@ when a scene entity has `Sky`.
   | `"add"` | added, as a 2D thing's `Blend` adds: its light times its alpha, and what is behind it stays whole (a beam, a flame). It fades into haze, casts no shadow and leaves no ambient occlusion |
 - **Meshes a script builds.** `mesh.make(name, parts)` keeps a mesh in the world as
   `name`, which a `Mesh.file` names in place of a model file (any name not ending in
-  `.glb` or `.gltf` that is no shape). Why the world's: what a step builds is game state,
-  so a snapshot, a seek, a rollback and the checksum hold it as they hold `state`, and
-  what is drawn and collided with is made from it, never kept apart. Build it in
+  `.glb` or `.gltf` that is no shape). It is game state: a snapshot, a seek, a rollback and the
+  checksum hold it as they hold `state`. Build it in
   `on_scene` or a step. Drawn white and rough, by its corners'
   colours, `Tint` and `Mesh.material` (its `uv` is the mesh's uvs), lit on both sides;
   normals left out are made from its triangles, smooth where corners are shared.
@@ -1134,9 +1134,8 @@ when a scene entity has `Sky`.
   what stands before it hides it. Poses, instances and a material's `vertex` move it; haze
   and fog fade it. See-through, faded, masked parts and grounds have none. Change it as
   any value: `set(e, "Outline", "width", 0)` hides it. A game whose scenes or scripts name
-  `Outline` also draws how far ahead every surface is (shared with `ao`): eight outlined
-  things and a walker take 0.66 ms of the card's time a frame against 0.44 with no line
-  (960 by 540, M4 Max, release build), 0.1 of it that pass. A game with none pays nothing.
+  `Outline` also draws how far ahead every surface is (shared with `ao`): 0.2 ms of the card's
+  time a frame for eight outlined things and a walker (960 by 540, M4 Max). A game with none pays nothing.
 - **The lens.** `Camera = { focus = 3, blur = 0.01 }` in 3D keeps what is `focus` metres ahead
   sharp and spreads what is nearer or farther into discs. `blur` is how wide the disc of
   something very far is, as a share of the picture's height, so a picture of any size looks
@@ -1168,7 +1167,7 @@ when a scene entity has `Sky`.
   a street lamp, a beam under a spot. 1 is what fog that thick sends on; 2 or 3 suits a thin
   mist. It ends at the surface seen and at no other wall: keep an indoor lamp's `range` to its
   room. No cookie is in it. `frame.at` says each lamp's share (`fog_light`), `W0467` a lamp
-  with no fog. At 1920x1080 on an M4 Max 40 such spots in view take 0.5 ms, 40 points 0.9.
+  with no fog. 40 such spots in view take 0.5 ms, 40 points 0.9 (1920x1080, M4 Max).
   A sun with `shadows = true` first draws a 2048² map of the ball `range` units round
   the point `range` ahead of the Camera, soft over one map pixel at shadow edges.
   `cascades = 2` to `4` (default 1: the one map) splits the same `2 × range` ahead (no further than the Camera's `far`)
@@ -1217,9 +1216,8 @@ when a scene entity has `Sky`.
   A nonempty `look` or `picture` opts in too; with all three empty the sky is the plain one.
   Presets are `clear` (default), `desert`,
   `alpine`, `overcast`, `storm`; e.g. `Sky = { look = "alpine", time = 9 }`.
-  The atmosphere (Rayleigh, Mie, ozone, multiple scattering), twilight, sun, phased moon,
-  stars and two cloud sheets are worked out by portable CPU maths. Sky light is nine
-  spherical harmonics; reflections have six roughness levels. `frame.at` names sky light,
+  The atmosphere, twilight, sun, phased moon, stars and two cloud sheets are worked out by
+  portable CPU maths. `frame.at` names sky light,
   moonlight, cloud transmission and aerial perspective. Low cumulus is a 600-metre slab
   for ground views (not for flying through); cirrus a thin sheet; the ground is shaded by
   the cloud above it. Wind and twinkle follow the saved step. The sun stays HDR for bloom.
@@ -1236,6 +1234,7 @@ when a scene entity has `Sky`.
   | `cloud_density` | Low-sheet optical thickness, 0..4; `cloud_density = 1.4`. How dark an overcast day is: `0.5` pale (`overcast`), `1.5` heavy (`storm`). |
   | `cloud_height` | Low sheet above world y=0, metres, 100..20000; `cloud_height = 1800` (default). |
   | `clouds` | Form of the low sheet; `clouds = "soft"`: rims that thin out, bodies lit by the sun with depth, seen from the side too. Default `""`: the slab. |
+  | `land_shadow` | `true`: the world's grounds shade the land and all that stands on it past `reach`, softly, as a mountain does its valley at evening; `Sky = { look = "clear", time = 17, shadows = true, land_shadow = true }`. All of them together, each unturned one. Default `false`. |
   | `cirrus_coverage` | High-sheet coverage, 0..1; `cirrus_coverage = 0.3`. |
   | `cirrus_density` | High-sheet optical thickness, 0..4; `cirrus_density = 0.3` (default). |
   | `cirrus_height` | High sheet above world y=0, metres, 100..20000; `cirrus_height = 8000` (default). |
@@ -1244,15 +1243,14 @@ when a scene entity has `Sky`.
   | `seed` | Integer stellar/noise seed; `seed = 1` (default). |
   | `moon_phase` | Orbit fraction, 0 new, .25/.75 quarter, .5 full; `moon_phase = 0.5` (default). |
   | `night_light` | How bright the night is: moonlight and the night sky's glow, and the light they give things, 0..4; `night_light = 0.3` lets lamps carry a night scene. Default 1. |
-  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. SH/reflections derive from it; procedural clouds/stars are suppressed. The sun still shines at its `time`: `cloud_coverage = 2` closes it, for a painted overcast. Size: `[render.sky]`. |
+  | `air` | How many times the air before a thing; `air = 8`: a 4 km world's far range fades into the sky's own colour, warmer toward the sun, as a 32 km view does. Default 1. |
+  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. The sky's light and reflections come from it; clouds and stars are not drawn. The sun still shines at its `time`: `cloud_coverage = 2` closes it, for a painted overcast. Size: `[render.sky]`. |
 
   `turbidity`, `albedo`, both coverages and `cloud_density` default to -1 (preset);
   nonnegative overrides clamp to the ranges above. Clear defaults: 2, .2, .35, .25, 1
   respectively. Shadows follow the sun (moonlight casts none). RGB aerial transmission
   replaces flat haze before sRGB encoding. `haze_far`: sampled distance (default 100000 metres); `haze`:
-  un-fogged distance before it. `air = 8` puts eight times the air before a
-  thing (default 1): a 4 km world's far range fades into the sky's own colour, warmer toward
-  the sun, as a 32 km view does.
+  un-fogged distance before it.
   Sun moves over 0.3 degrees, 20-metre altitude-band crossings or atmosphere edits rebuild
   in slices (`sky.slice`), one a step, fading over 30 steps. Captures settle exactly.
 
@@ -1272,7 +1270,9 @@ when a scene entity has `Sky`.
   tile, which `render.passes` counts; the sun's shadow pass draws those the sun sees), with
   every corner, every second or every fourth: the fewest that move its surface less than
   half a pixel from where the eye sees it (a coarser tile hangs a skirt a metre down its
-  edges, so no crack shows beside a finer one). A ground of more than 1024 samples a side
+  edges, so no crack shows beside a finer one; `[lods] ground` says how many pixels). In a
+  world of 64 tiles or more those wholly behind its hills are left out of the picture, and
+  still cast their shadows. A ground of more than 1024 samples a side
   (4 km of land a metre a sample is one file of 4081) is kept in wider squares too, 2 by 2
   tiles, 4 by 4 and so on, each one draw of 16 by 16 cells chosen by the same half pixel,
   so land far off costs a few draws; `ground.at` and the physics read every sample
@@ -1334,24 +1334,51 @@ when a scene entity has `Sky`.
   that text file beside the scatter, a line a place in the thing's frame, numbers with
   spaces between: `x y z`, then its turn `x y z w` (none: upright), then its size, one
   number or along `x y z` (none: 1); `#` starts a comment. Such a kind has no `density` or
-  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`, `impostor`), any order of lines draws, and a
+  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`, `impostor`, `depth`), any order of lines draws, and a
   scatter whose kinds all have `places` needs no `ground`. `material = "leaves"` draws a kind
   with that material of `[render.materials]`, as `Mesh.material` draws a thing, and
   `p = [a, b, c, d]` are its own four numbers (`thing`). Each kind is drawn out to `far = [start, end]`
-  metres from the eye, fading through the screen door over the band (none: always), into
-  shadows unless `cast = false`; one instanced run a mesh, culled against the view on the
+  metres from the eye, thinning out place by place over the band (none: always), into
+  shadows unless `cast = false`, a see-through model's parts writing no depth unless the kind
+  says `depth = "write"` (as `Mesh.depth`: water, for `taa` to steady); one instanced run a mesh, culled against the view on the
   device. A kind's model with levels beside it (`Pine.lod1.glb`, `Pine.lod2.glb`) is drawn
   at the level each place's size in the picture asks for, by `[lods] sizes` and `band` as a
-  thing with a `Mesh` is: two levels through the door within a band, nothing pops.
+  thing with a `Mesh` is: from one to the next in a quarter of a second, so nothing pops.
   A place too small in the picture for its model is its far picture (Far pictures, below);
   `impostor = 0.03` says under what part of the picture's height for this kind, whatever its
   model's triangles, and `impostor = 0` has none. A kind drawn so shrinks into the ground
-  over its `far` band and fades through no door; with no `far` it goes on to the horizon.
+  over its `far` band in place of that; with no `far` it goes on to the horizon.
   Places
   are gone through a `cell` at a time: a cell out of the picture, past its kind's `far` and
   in no shadow's view costs one test, so a land of 135,000 places costs what the picture
   holds (a flat mirror shows the places the picture or a shadow holds). `E0590`: a scatter
   the cook cannot place.
+- Ground cover, too dense to keep a place of, is a scatter's kinds with `grown = true`: `{ model =
+  "turf.glb", grown = true, density = 620, far = [18, 30], by = "sown.png", thin = 0.4, blend = 0.5,
+  sway = 0.6 }`. The graphics card grows such a kind round the eye as it goes, by the same keys
+  (`density`, `layers`, `least`, `slope`, `height`, `drift`, `scale`, `tall`, `turn`, `tilt`, `sink`,
+  `tint`, `sway`, `material`, `p`, levels beside its model), casting no shadow unless `cast = true`,
+  out to `far` (`[30, 40]`; it must end). `near = [22, 40]` fades it in from there, so a clump of
+  wide blades takes over where a fine tuft ends: overlap one's `near` with the other's `far`. `by`
+  is a grey picture over the whole ground, its first row at -z: as thick as it is white, none
+  outside `band = [least, most]` (0 to 1); a placed kind takes `by` too. `thin` (0.6) is how tall
+  it is where it stands thinnest, `blend` (0 to 1) how much of the ground's own colour and slope it
+  takes, more with distance: 0 for a flower, 0.8 for far grass that must not end in a line. The
+  file's `budget = 1000000` is the most triangles its kinds are together all round the eye where
+  they are thickest (a view holds about a third): past it all thin alike, the rest wider
+  (`cover_kept_percent` of `frost bench --draw` says how many are left). A phone sees 0.6 as far, a
+  quarter of the budget. Up to 15 kinds. A model of 10 to 60 triangles is right, with levels of
+  fewer beside it (`turf.lod1.glb`): a tuft is small, so write `[lods] sizes = [0.06, 0.025]`, and
+  smooth its blades (`taa` or `msaa = 4`). The scene has the `Ground` the scatter names. Nothing is
+  placed at load and none is a thing.
+  Past where they end a painted ground of up to 12 layers is of its cover's own colour, as thick as
+  `by` and the rules say and in grains, so a drift of poppies is red on a far hill: a kind with a
+  `near` stands there for the others and adds none.
+  A picture of density from another tool has no scale of its own: it covers the ground's `size`
+  whatever its pixels, so give `size` the metres it was painted over (its units a hundredth where they
+  are centimetres; one of a larger land is cut to the ground's part) and turn it so its first row is
+  at -z. One plant a square metre is `density = 100`; a density given for 1,000 by 1,000 centimetres
+  is the same number here.
 - **Far pictures** need no art and no key: the cook draws a model from 64 sides into two
   pictures (`NAME.vfar`), and where it is under 0.05 of the picture's height it is drawn as
   one square with them, lit by the sun, the sky and the lamps as the model is, in its fog, in
@@ -1360,7 +1387,8 @@ when a scene entity has `Sky`.
   with 8 things or more of it, or that has over 512 and, at its last level, a million in all
   its places. `[lods] impostor = 0.05` sets the size for every model (0: none has any), a
   scatter's kind its own, whatever its model's triangles. The model and its picture change
-  places within `[lods] band` of that size, pixel by strewn pixel, so nothing pops. Far places
+  places pixel by strewn pixel, so nothing pops: a thing's in a quarter of a second, a scatter's
+  within `[lods] band` of that size while the eye moves, and whole once it rests. Far places
   of a scatter are drawn a block at a time and cost the processor nothing a place. A far one
   does not sway and casts no shadow from a lamp. A thing is itself however far where its parts
   are tinted apart, see-through or outlined. A model no pictures can be made of is `W0471` and
@@ -1460,6 +1488,11 @@ when a scene entity has `Sky`.
   material draws it. At most 8. `E0437`: an undeclared material, or two things giving
   one its numbers. `W0470`: one asks for what WebGL2 has not (`countOneBits`, `textureGather`, `ldexp`); what a
   browser refuses is drawn plain, or left out if an effect, and named on the page's console.
+- **A material on a part.** `leaves = { light = "leaves.wgsl", on = ["Leaf"] }` draws every
+  part whose own material has that name in its model's file (`frost cook MODEL.glb` lists
+  them), of a `Mesh` or a `Scatter`, wherever that names no `material`: the stone stays stone.
+  One material a name; `W0472`: no model has it. A model whose parts differ so
+  has no far pictures unless its kind asks.
 - **A material's own pictures.** `pictures = ["art/water.png"]` (at most 2) gives it
   `picture_0`, `picture_1` and a repeating `picture_sampler`; read them at the top of
   `fragment` or `light`. `uv2`: a model's `TEXCOORD_1`, else its first uvs.
@@ -1489,20 +1522,17 @@ when a scene entity has `Sky`.
   (`fragment`'s, when it has one); all in linear light. A cel look bands the two together,
   so a cast shadow ends as the band on a ball does: `return base * radiance * mix(p[0].x,
   1.0, smoothstep(0.32, 0.38, max(dot(n, towards), 0.0) * reach));`. Cut a band with
-  `smoothstep` a few hundredths wide, never `step`: graphics cards round differently, and
-  a step turns a rounding into a whole band, where a pixel should differ by a level at
-  most. The light that is everywhere (`ambient`, the sky's), a thing's `Emission`, haze,
+  `smoothstep` a few hundredths wide, never `step`, which turns a card's own rounding into a
+  whole band. The light that is everywhere (`ambient`, the sky's), a thing's `Emission`, haze,
   fog and an `Outline` stay the engine's; `roughness` and `metallic` are not this
   function's to read, a Mesh's own `p0..p3` are, as `thing`. What it returns is added as
   it is, below 0 too: a shadow may take away what `fragment` lit. `frame.at` names such a pixel's light function as unread and gives
   no colour it did not work out.
 - Two surfaces at one depth (a pillar standing exactly on a floor, along its foot) are a tie
-  that each graphics backend may break its own way: WebGL2 takes depth through GL's -1 to 1
-  and rounds it differently, so a picture can differ there by a pixel. Sink a thing a little
+  that each graphics backend may break its own way, so a picture can differ there by a pixel. Sink a thing a little
   into what it stands on (a hundredth of a unit) to have one picture everywhere.
-- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in
-  WebGL2 from the native and WebGPU pictures, which are the same: the browser's GL
-  averages the four samples itself and rounds its own way. Nothing else differs.
+- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in WebGL2,
+  which averages the four samples itself. Nothing else differs.
 - On Apple's cards a masked part (`alphaMode` `MASK`) may differ in a few pixels from one
   drawing to the next; with `msaa = 4` it does not.
 - **Masked leaves.** A masked material's picture is averaged into its smaller levels, so
@@ -1582,6 +1612,18 @@ the scripts, so what a script decides in a step is on the frame drawn after it.
   frame, or a `Skin`'s `of`). A text and a whole number hold each key until the next, with
   no line between, so keys of `Sprite.layer` (or `Order.at`) change the draw order at their
   times.
+- **Faces.** A 3D face is a clip, `face.NAME`: `Pose = { clip = "face.smile" }`, or on a thing of
+  its own with `Layer = { of = "hero", additive = true, weight = 0.7 }` over the body's clip and
+  over other faces, faded by `Pose.fade`. A model with shapes (morph targets; the 12 that weigh most
+  are drawn) has one for each (`face.jawOpen`), those its VRM file says, and where they are named as
+  face capture names them (`mouthSmileLeft`): smile happy angry sad relaxed surprised aa ih ou ee oh
+  blink blinkLeft blinkRight lookUp lookDown lookLeft lookRight. A rig file (`art/hero.rig.toml`)
+  says or changes any, with joints too, from rest, along the model's axes: `[faces.smile]`,
+  `shapes = { mouthSmileLeft = 1 }`, `bones.jaw = { turn = { x = 4 } }` (degrees),
+  `bones.brow_l = { move = { y = 0.004 } }` (metres). `W0473` for a clip or a face the model has not,
+  `W0475` for a scene's faces that together weigh more than 12. Two nodes whose shapes have one name
+  and one weight at rest share them: they move as one. A head and eyes that look, and blink, are
+  `Gaze`.
 - **States.** `Acts = { name = "hero" }` beside the `Clip` lets the project's
   `[acts.hero]` choose the clip instead of a script: each state plays the clip of its name
   (or its `clip`), and goes to another when a transition's conditions hold, a field
@@ -2087,7 +2129,8 @@ explicit line with `...`, shortened further if even the dots cannot fit.
   give a menu `back = "closed"` and every control in it goes back the same way. With
   none, `ui_back` is sent about the node with the focus.
 - **Own colours.** `Look = { normal, focus, pressed, off, text, text_focus, text_pressed,
-  text_off, label }` colours a control by state in place of `[ui.theme]` (-1: none).
+  text_off, label }` colours a control by state in place of `[ui.theme]` (-1: none);
+  `ring`, `ring_focus`, `ring_pressed`, `ring_off` are its `Halo.ring_width` in each.
 
 - **Colours.** With a `[ui.theme]`, a usable node takes the colour of its state each
   step: in its `Rect.color`, else its `Sprite.tint`, else its `Text.color`.
@@ -2187,6 +2230,7 @@ shots = [{ name = "title", step = 60 }, { name = "mid-level", step = 1960 }]
 # between which two the game first went another way. Write
 # neither by hand. With no `checkpoints`, `checksum` is the world's own after the last
 # step, as `frost run` prints it: all an older project says, and all it is held to.
+# `engine`, which it writes too, is the engine that played it.
 # Left out: the game has no recorded run, and `frost test` says so (`no recorded run`,
 # `state: "no_replay"` with `--json`): it has not passed, and nothing failed.
 replay = { steps = 3509, checksum = "89573f90dd5c32f7" }
@@ -2411,6 +2455,7 @@ lunge = { seconds = 0.9, loop = false, root = "Hips" }
 # `speed` times that ratio, so longer legs take longer strides and feet do not slide.
 # `frost cook FILE.glb` prints the roles of both. E0609 for a rig file that is wrong; W0464
 # (`frost check`) for roles the library moves and the model has no joint for.
+# A face is a clip too, `face.NAME`: `frost reference skeletons`.
 
 # Optional: a thing's acts, which `Acts.name` names: each state a clip or blend (`clip`, the
 # state's name when left out; "" nothing, for a layer) at `speed`, entered from its start,
@@ -2435,26 +2480,33 @@ states.fall = { clip = "run", speed = 0.5, go = [{ to = "move", when = "Hero.gro
 # model `x.glb` with `x.lod1.glb` and `x.lod2.glb` beside it (either may be left out: the
 # nearest present is drawn) is drawn at level 1 below the first of `sizes` (parts of the
 # picture's height, by the longest side of its box at rest, however it lies or is looked
-# at) and level 2 below the second (left out: 0.25 and 0.08). Nothing pops: within `band` either way of a size (a part of it; left out 0.10;
-# 0 changes level at once) both levels are drawn, each through a screen door that keeps
-# its share of the pixels; shadows and ambient occlusion draw both whole. Nothing farther than `far` metres from the eye is drawn, nor its shadow, nor what
-# it holds (0, or left out: no cut), each faded out through the door over the last tenth.
+# at) and level 2 below the second (left out: 0.25 and 0.08). Nothing pops and nothing stays
+# half faded: past a size by `band` (a part of it; left out 0.10; 0 changes level at once) a
+# thing goes to the other level in a quarter of a second, the two drawn through one screen
+# door, and back only as far past it the other way; shadows and ambient occlusion draw both
+# whole. A shot or a `frame.capture` has each thing whole, by its size alone. Nothing farther
+# than `far` metres from the eye is drawn, nor its shadow, nor what it holds (0, or left out:
+# no cut): it goes out through the door as well.
 # `shadows` true: each of the sun's shadow maps draws a scatter's models at the level their
 # size as a part of that map's asks for, by `sizes`, in place of the picture's level. A
 # tree beside the eye is then its lowest level in a far cascade, whose pixels are metres
 # wide, and a sun's shadows over a forest cost a fraction of their triangles, for more
 # draws on the processor: for a game the card bounds. A shadow's edge is that level's
-# (left out or false: the picture's level in every map).
+# (left out or false: the picture's level in every map). A `Ground`'s squares are drawn into
+# each map as finely as its pixels ask for, too.
 # A rigged level must have its model's joints (E0491); `frost check` says (W0462) of a level
 # painted with other materials than its model, and (W0469) of a file called like a level
 # that is never read (`gun-far.glb`, `gun.lod3.glb`).
 # `impostor`: under what part of the picture's height a model of many triangles is drawn from
 # pictures the cook makes of it (`frost reference ground`, Far pictures; 0: never).
+# `ground`: how many pixels of the picture a coarser square of a `Ground` may move its
+# surface (left out: 0.5). At 1 a rough land has up to a quarter fewer triangles.
 [lods]
 sizes = [0.25, 0.08]
 far = 120
 band = 0.10
 impostor = 0.05
+ground = 0.5
 
 # Optional: which picture is shown where there are two of one. A model's texture may name a
 # KTX2 picture (KHR_texture_basisu) and a plain one (PNG or JPEG). `use = "ktx2"`, or the
@@ -2512,8 +2564,7 @@ web = "interpreted"
 # Optional: the most pictures drawn a second, 1 to 240; left out, or 0, as many as the
 # display shows. Steps stay 60 a second; no run with no window and no checksum changes.
 # A script reads and asks it with `frame.fps`. A phone shows a game at most 60 a second
-# unless this asks for more: Android is told the rate, and an iPhone export lets a
-# ProMotion screen give up to 120.
+# unless this asks for more, up to 120.
 fps = 30
 # Optional: false shows a picture as soon as it is drawn, with no wait for the display
 # (the cap, if any, then paces them). Left out: true. A browser tab always waits.
@@ -2526,8 +2577,8 @@ background = 0x15171c
 # How every picture is sampled when a sprite shows it at another size than its own:
 # "nearest" keeps pixels sharp, for pixel art; "linear" blends them. Left out: "nearest".
 filter = "nearest"
-# How a phone holds the game: "landscape", "portrait" or "any" (whichever way it is
-# turned); left out, landscape when the written frame is wider than tall.
+# How a phone holds the game: "landscape", "portrait" or "any"; left out, landscape when
+# the written frame is wider than tall.
 orientation = "landscape"
 # What the frame does on a screen of another shape: "letterbox" (the desktop profile's)
 # keeps `size`, with background bars beside it; "fill" takes the screen's shape (a phone's
@@ -2550,8 +2601,7 @@ safe = "inside"
 pixel = false
 # Whether an exported game starts with "Made with Coldwave": the engine's mark for 1.5
 # seconds, which a tap or a key skips, fading into the game's first frame. The game is
-# not stepped under it, so nothing of a run or its checksum changes; `frost dev` and
-# `frost run` never show it. Left out: true.
+# not stepped under it, so no checksum changes; `frost dev` and `frost run` never show it. Left out: true.
 splash = true
 
 # Optional: the page a web export shows while the player downloads. The page opened with
@@ -2641,18 +2691,22 @@ icon = "art/AppIcon.icon"
 keystore = "../keys/release.keystore"
 key = "release"
 
-# Optional: how the game is played over a network by rollback (`frost reference input`;
-# the protocol's net.host, net.join and net.run). How many players it has is
+# Optional: how the game is played over a network by rollback (the
+# protocol's net.host, net.join and net.run). How many players it has is
 # [input] players, 2 to 8 for a network, 16 through a relay. Left out: as written here.
 [net]
 delay = 2        # how many steps a player's input waits before its step, 0 to 8
 window = 8       # how many steps may be played on predicted input and so played again, 1 to 16
 sync_every = 30  # how many steps apart the peers compare the world's checksum, 1 to 600
+wait_ms = 10000  # how long a silent player is waited for, 1000 to 60000
+# start = "court.toml"          # the first scene
+# address = "192.168.1.7:7170"  # with no relay: the host's
+# begin_with = 2                # players in when it begins. Left out: all
 # Over the internet, and in a browser: the relay whose rooms `net.host()` makes and
-# `net.join()` finds (the relay's guide). Needs the project's `id`.
-# relay = "wss://relay.example.com"   # the relay's address; desktop programs reach it by UDP 7777
+# `net.join()` finds. Needs the project's `id`.
+# relay = "wss://relay.example.com"   # its address; a desktop reaches it by UDP 7777
 # relay_key = "64 hex digits"         # its public key, which `frost relay --public-key` prints
-# late_ms = 100   # how long the relay waits for a player's input once the others' is there, before it counts as what they held last: 20 to 10000
+# late_ms = 100   # how long the relay waits for a player's input once the others' is there, then takes what they held last: 20 to 10000
 
 # Optional 3D `sound.play` range for `at`, linear between the two. Per-play `near` and
 # `far` override these defaults.
@@ -2721,10 +2775,9 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # bending a wide 3D view to fill, keeping its middle. A `Pass` sets numbers each frame.
 # `bright` into rgba16f keeps radiance above a nonnegative threshold, including 1.
 # Into rgba8 its threshold must be below 1; it normalizes by (1 - threshold).
-# Between rgba8 targets (those read and the one written) bright, blur and add count in
-# whole levels (0..255): whole pixels read, integer sums, fixed weights, one rounding,
-# so the bytes are the same natively, in WebGL2 and in WebGPU on every GPU. `bloom` is
-# such a graph. add's strength is then held to -64..64. With a float target they keep
+# Between rgba8 targets (those read and the one written) bright, blur and add count in whole
+# levels (0..255), so the bytes are the same on every GPU and in a browser. `bloom` is such a
+# graph. add's strength is then held to -64..64. With a float target they keep
 # floats, and add reads between pixels.
 # "aces": exposure `strength` (default 1, nonpositive 0), then ACES fitted curve,
 # then sRGB. Requesting it enables linear mesh/sky output above 1 into rgba16f,
@@ -2736,7 +2789,8 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
 # things with a `Material` (see Sprites). One not compiling here or in a browser
 # (`a * b ^ c` needs brackets there) is refused at load (E0456). A name a file declares is its
-# own, even one of the engine's. `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# own, even one of the engine's. `on = ["Leaf"]`: the models' own materials whose parts it
+# draws where nothing names it one. `reach` (metres, with a `vertex`): how far the `vertex` moves a
 # point at most; a mesh that far out of the picture or a shadow map is then left out of it,
 # as every other mesh is. With none, a mesh drawn with a `vertex` is in every one, wherever
 # it is (a `Scatter`'s cells go by their models at rest): give it in a large world.
@@ -2802,6 +2856,9 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # map), and a point weighs the eight probes round it by whether they can see it, so light
 # does not leak through a wall thinner than `spacing`, nor under its foot. 512 bytes a
 # probe more; off unless asked.
+# Open land (a `Ground` or a `Scatter`, no box written): nothing is baked before play; the light
+# is worked out round the eye in four grids, the finest `spacing` apart, each 4 times the last
+# (`live` says how much a step); `visibility` and `reflections` want a box.
 # Kept in the cook cache by everything it read; `frost export` writes `SCENE.baked`.
 # frame.at names its share `baked`, and reflection probes unread. Over 256, 64 and 256
 # probes along x, y and z (with `visibility`, about 50 by 50 along x and z): E0484.
@@ -2834,7 +2891,7 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # browser's too, name file/line (E0456).
 [render]
 # HDR resolves rgba16f before aces, then UI.
-# msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. A smoothed edge's pixel may be one level off in WebGL2 (its own rounding)
+# msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. 
 # scale = 0.75   # 0.5 to 1; default 1. A 3D game's scene is drawn at that much of the frame each
 #                # way and brought to it smoothly; a last pass of layers (interface, text) stays at
 #                # the frame's pixels. Targets sized by the frame
@@ -2850,7 +2907,7 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # cull = true     # follow glTF sides. Left out: false
 # samplers = true # follow glTF filters. Left out: false
 # sky = { size = 512 } # texels a side a pictured sky (Sky.picture) is seen at, 64 to 1024 and no
-#                      # more than half its width. Left out: 512. Its light is from 64 a side
+#                      # more than half its width. Left out: 512. Its light is the same
 #                      # whatever this is. The sky's float atlas on the device: 1.5 MB with no
 #                      # picture, 5.8 MB at 512, 19.9 MB at 1024, and twice that again in memory
 #                      # for each sky held.
@@ -2933,13 +2990,13 @@ reloads = [{ step = 120, script = "main.luau", source = "function step(dt) end" 
 # "AltRight", "CapsLock", "BracketLeft", "BracketRight", "Semicolon", "Quote", "Comma",
 # "Period", "Slash", "Backslash", "Minus", "Equal", "Backquote", "Numpad0" to "Numpad9",
 # "NumpadAdd", "NumpadSubtract", "NumpadMultiply", "NumpadDivide", "NumpadDecimal",
-# "NumpadEnter" (a key's place, whatever the layout prints on it, named as a browser's
-# KeyboardEvent.code; F1 to F12 still do what the browser does, and a key the system or
-# the browser keeps, as F5, Ctrl+W, Cmd+Q or Alt+F4, may never reach the game), and the
+# "NumpadEnter" (a key's place, whatever the layout prints on it, as a browser's
+# KeyboardEvent.code; one the system or the browser keeps, as F5, Ctrl+W, Cmd+Q or
+# Alt+F4, may never reach the game), and the
 # pointer's buttons "MouseLeft", "MouseRight", "MouseMiddle" (a finger
 # on a touch screen is "MouseLeft"). "Back" is Android's Back, its button or a swipe in
-# from the screen's edge: a game that binds it is handed it and stays, one that does not
-# is left, as by any app's Back. A gamepad is written the same way: its buttons
+# from the screen's edge: a game that binds it stays, one that does not is left,
+# as by any app's Back. A gamepad is written the same way: its buttons
 # are "PadA", "PadB", "PadX", "PadY" (A at the bottom), "PadL1", "PadR1", "PadL2",
 # "PadR2", "PadSelect", "PadStart", "PadL3", "PadR3" (the sticks pressed), "PadUp",
 # "PadDown", "PadLeft", "PadRight", and a stick is an axis by its name alone:
@@ -2948,8 +3005,8 @@ reloads = [{ step = 120, script = "main.luau", source = "function step(dt) end" 
 # "MouseDeltaY" (the frame's pixels), each an axis by its name alone, not held. A player's
 # pad is the one with the player's number. A key name alone is a button for player 0: 1 while the key is down. A table
 # is a button (`key`) or an axis (1 while `positive` is down, -1 while `negative`
-# is), for `player` (left out: player 0). A list of them binds the action for several
-# players on the one keyboard, or gives one player several keys for it: any of them
+# is), for `player` (left out: player 0). A list of them binds it for several players
+# on one keyboard, or gives one player several keys: any of them
 # presses a button, and an axis is the sum of its bindings, held to -1 to 1. Over a network
 # a player with nothing bound to them (no key, pointer or finger) has player 0's bindings at
 # their own machine: bind for player 0 alone and everyone online plays with the same keys.
@@ -3031,7 +3088,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `Parent` | `of` | text | `""` | The name of the entity it is under. Under one with a `Transform` its own `Transform` is local to that one's; under a group (a named entity with no `Transform`) or nothing, in the world. Despawning that entity despawns this one. The tree shows siblings in the order the scene writes them; scripts walk things in the order they were made, and what is drawn over what is `layer`'s to say, never the tree's. Where it is in the world is drawn, picked, looked from (a `Camera` under a parent), heard (`sound.play` at it) and read by `placed` and world.entities; `get` reads its own fields. Under a parent flipped by a negative scale its turn is mirrored too. A `Collider` with no `Body` is held there too, moved and turned with its parents each step (its size is not scaled). A `Body`, `Mover` or UI `Node` under a thing with a `Transform` is refused, by the scene and at the next step after a script or an edit puts it there |
-| `Parent` | `joint` | text | `""` | Local to this model node of `of`; empty keeps ordinary parenting. E0574 for a missing or ambiguous joint. Uses the current pose, including Bone overrides |
+| `Parent` | `joint` | text | `""` | Local to this model node of `of`; empty keeps ordinary parenting. E0574 for a missing or ambiguous joint as a project loads; later it hangs from `of` itself (`W0474`). Uses the current pose, including Bone overrides |
 | `For` | `player` | whole number | -1 | The one player it is shown to, from 0; -1: everyone |
 | `For` | `except` | whole number | -1 | With no `player`: the one player it is not shown to (the body their camera is in) |
 | `MouseLook` | `right` | text | `""` | The action that turns it right (E0617 if the game has none such) |
@@ -3051,7 +3108,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `AtOnce` | `steps` | whole number | 3 | How many steps the script shows it, fewer than pass between two shots |
 | `AtOnce` | `ready` | true or false | false | Your script writes it each step: whether a press would fire now |
 | `Bone` | `of` | text | `""` | Skinned thing's name. One override entity per joint; give it Parent.of too to despawn it with that thing |
-| `Bone` | `joint` | text | `""` | Unique model node name, including unweighted sockets; duplicates or matrix-only nodes are refused (E0574) |
+| `Bone` | `joint` | text | `""` | Unique model node name, including unweighted sockets; duplicates or matrix-only nodes are refused (E0574) as a project loads. While a game runs, a part that names a thing or joint not there never stops it: it is left out until it is, and `game.info` warns (`W0474`) |
 | `Bone` | `qx` | number | 0 | Absolute local quaternion x; finite components, nonzero quaternion, normalised when sampled |
 | `Bone` | `qy` | number | 0 | Quaternion y |
 | `Bone` | `qz` | number | 0 | Quaternion z |
@@ -3070,7 +3127,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Follow` | `up` | number | 3 | How far above the thing's place it is |
 | `Follow` | `aim` | number | 1 | How far above the thing's place the point it looks at is: its shoulders, not its feet |
 | `Follow` | `speed` | number | 5 | How much of the way to its place it closes in a second: 5 is a fifth of a second's lag. 0: at once |
-| `Follow` | `walls` | whole number | 65535 | The collider layers it is kept in front of: where a solid collider on one stands between the point it looks at and its place, it is put 0.2 in front of it at once, not eased (a ray, past the thing it follows; sensors are not seen). 0: none |
+| `Follow` | `walls` | whole number | 65535 | The collider layers it is kept in front of: a solid one between the point it looks at and its place puts it 0.2 in front at once, not eased (a ray; sensors and the thing it follows are not seen). 0: none |
 | `Follow` | `x` | number | 0 | 2D: right of the thing |
 | `Follow` | `y` | number | 0 | 2D: above the thing |
 | `Follow` | `speed_y` | number | -1 | 2D: `speed` up and down, so a jump need not drag the frame: below 0 as `speed` |
@@ -3104,6 +3161,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Pose` | `from_time` | number | 0 | Written by the engine: that clip's time, going on under the fade |
 | `Pose` | `blend` | number | 1 | Written by the engine: how far the fade has gone, 1 done |
 | `Pose` | `was` | text | `""` | Written by the engine: the clip it played last step, which a change is seen against |
+| `Pose` | `under` | text | `""` | Written by the engine: what a fade that another cut short still shows, under the clip `from`: a line a clip, the oldest first, of how much the next covers it, its time past `from_time`, and its name. Empty where a fade is let end |
 | `Pose` | `then` | number | 0 | Written by the engine: the time it ended the last step at, which a fade starts from |
 | `Pose` | `x` | number | 0 | Where in the blend its `clip` names it is: what the blend's `by` names, copied each step, or a script's |
 | `Pose` | `y` | number | 0 | And the second number, for a blend by two |
@@ -3144,7 +3202,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Hand` | `of` | text | `""` | The name of the skinned thing whose hand it is |
 | `Hand` | `joint` | text | `""` | The hand's joint in its model; the two above it are the arm |
 | `Hand` | `mark` | text | `""` | The node under it that lies on the point, such as one in the palm; empty, the joint itself |
-| `Hand` | `to` | text | `""` | The name of the thing it holds; empty, `x`, `y`, `z` is a point of the world. One that is not there is refused (`E0574`) unless `weight` is 0 |
+| `Hand` | `to` | text | `""` | The name of the thing it holds; empty, `x`, `y`, `z` is a point of the world. One that is not there is refused (`E0574`) as a project loads, unless `weight` is 0, and let go while the game runs (`W0474`) |
 | `Hand` | `on` | text | `""` | A joint of that thing's model to hold it by |
 | `Hand` | `x` | number | 0 | Where on it, in its own frame (its scale too), across |
 | `Hand` | `y` | number | 0 | And up |
@@ -3158,6 +3216,29 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Hand` | `elbow` | number | 0 | Degrees the elbow is swung round the line from the shoulder to the hand |
 | `Hand` | `stretch` | number | 1 | How many times as long both bones may get for a point out of reach: 1.1 is hardly seen |
 | `Hand` | `held` | number | 0 | Written by the engine: how much of `weight` it has closed to |
+| `Gaze` | `of` | text | `""` | The skinned thing whose head it is; empty, the thing itself |
+| `Gaze` | `to` | text | `""` | The thing it looks at. One that is not there is refused (`E0574`) as a project loads, unless `weight` is 0, and let go while the game runs (`W0474`); empty, `x`, `y`, `z` is a point of the world, or with all three 0 it looks ahead |
+| `Gaze` | `on` | text | `""` | A joint of that thing to look at. `E0574` for one it has not |
+| `Gaze` | `x` | number | 0 | Where on it, in its own frame, across |
+| `Gaze` | `y` | number | 0 | And up |
+| `Gaze` | `z` | number | 0 | And in depth |
+| `Gaze` | `most` | number | 65 | Degrees it turns to a side at most, and three fifths of it up and down; 0, it only blinks |
+| `Gaze` | `turn` | number | 0.6 | The head's share of the way; the eyes do the rest. 0, the eyes alone |
+| `Gaze` | `ease` | number | 0.4 | About how many seconds the head takes |
+| `Gaze` | `weight` | number | 1 | How much of the turning is done; 0 leaves the pose as it is, and begins no blink |
+| `Gaze` | `blink` | number | 4 | About how many seconds from one blink to the next; 0, none. When, and where the eyes wander, is each thing's own chance, the same in a replay: `World.Random` and `math.random` roll what they roll without it |
+| `Gaze` | `yaw` | number | 0 | Written by the engine: where the eyes point from the head's pose, in degrees to its left |
+| `Gaze` | `pitch` | number | 0 | Written by the engine: and up |
+| `Gaze` | `head_yaw` | number | 0 | Written by the engine: how much of it the head has done |
+| `Gaze` | `head_pitch` | number | 0 | Written by the engine: and up |
+| `Gaze` | `yaw_speed` | number | 0 | Written by the engine: how fast the head goes |
+| `Gaze` | `pitch_speed` | number | 0 | Written by the engine: and up |
+| `Gaze` | `off_yaw` | number | 0 | Written by the engine: how far the eyes wander from it |
+| `Gaze` | `off_pitch` | number | 0 | Written by the engine: and up |
+| `Gaze` | `off_for` | number | 0 | Written by the engine: for how many seconds yet |
+| `Gaze` | `blinked` | number | 0 | Written by the engine: seconds since the last blink began, less than 0 until the next |
+| `Gaze` | `seen` | true or false | false | Written by the engine: whether it has looked a step yet |
+| `Gaze` | `aimed` | true or false | false | Written by the engine: whether it looked at a point of the world last step, so that one that goes through 0, 0, 0 is not lost |
 | `Acts` | `name` | text | `""` | Which `[acts.NAME]` it plays |
 | `Acts` | `state` | text | `""` | The state it is in, written by the engine; write it to go there at once |
 | `Acts` | `was` | text | `""` | Written by the engine: the state it was in last step |
@@ -3171,7 +3252,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Swing` | `damp` | number | 0.3 | How soon it rests: 0 swings on, 0.25 is still after about two swings, 1 never swings past |
 | `Swing` | `heavy` | number | 1 | How much of its weight pulls it down; less than 0 floats up. Hair modelled as a closed helmet: 0.1, `stiff` 1; at 0.5 it hangs straight down out of its shape |
 | `Swing` | `cloth` | true or false | false | The chains hold each other, each the one named next, as a sheet; a ring of them (a gown) closes |
-| `Swing` | `hold` | text | `""` | What nothing of it enters: joints with a radius in the model's metres, each a rod to the joint above, `"head 0.16, chest 0.2"`. The body's own radius and half the cloth's thickness. For a helmet of hair, just less than its joints rest from the middle of the head: smaller, and the cheeks come through |
+| `Swing` | `hold` | text | `""` | What nothing of it enters: joints with a radius in the model's metres, each a rod to the joint above, `"head 0.16, chest 0.2"`. A joint its model has not is one of the thing it hangs from (`Parent`), or of what that one does: hair that is a model of its own keeps out of its wearer's shoulders, and hung from nothing, out of nothing of theirs (`frost check` warns, `W0474`). One neither has is `E0574` as a project loads, and left out while a game runs. The body's own radius and half the cloth's thickness. For a helmet of hair, just less than its joints rest from the middle of the head: smaller, and the cheeks come through |
 | `Swing` | `of` | text | `""` | The name of the thing whose model it swings; empty, its own |
 | `Emitter` | `fired` | whole number | 0 | Engine-written total specks emitted, used to number them. Game state, in the checksum |
 | `Emitter` | `seed` | whole number | 0 | Picks speck directions and speeds: equal seeds emit equal patterns |

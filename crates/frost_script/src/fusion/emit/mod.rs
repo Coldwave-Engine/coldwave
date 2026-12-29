@@ -34,30 +34,13 @@ mod statics;
 mod stmt;
 mod stops;
 mod sure;
+mod taken;
 mod twins;
 mod vector;
 mod written;
 #[cfg(test)]
 pub use sure::CHECKS;
-mod wide {
-    mod aligned;
-    mod arrays;
-    mod body;
-    pub(super) mod chunks;
-    pub(super) mod codes;
-    mod counted;
-    mod down;
-    pub(super) mod looked;
-    mod musl;
-    mod names;
-    pub(super) mod shape;
-    mod turns;
-    pub(super) mod write;
-    pub(super) use arrays::Rows;
-    pub(super) use musl::Turns;
-    pub(super) use names::{columned, held, indexed, rowed};
-    pub(super) use shape::{Frame, Lane, Step, Truth};
-}
+mod wide;
 pub use again::{emit, laid};
 use layout::{field, kind, leaves, object_size, shift, stride, structure};
 pub use made::{Emitted, Options};
@@ -168,6 +151,8 @@ struct Writer<'a> {
     counted: bool,
     /// How many `while` bodies the code being written is in (`binary.rs`'s `held_bits`).
     walking: u32,
+    /// The places used of each name the method gives a struct (`taken.rs`).
+    taken: taken::Taken,
 }
 
 pub(super) fn written(
@@ -270,6 +255,7 @@ pub(super) fn written(
                 data: std::mem::take(&mut data).owned(&function.name, options),
                 counted: counted.contains(&function.name),
                 walking: 0,
+                taken: taken::Taken::of(function),
             };
             let mut takes = Vec::new();
             for param in &function.params {

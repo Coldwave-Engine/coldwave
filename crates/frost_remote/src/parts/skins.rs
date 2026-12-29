@@ -1,5 +1,6 @@
 //! What a rigged model is bent by on the device (`frost_gfx`'s `skin.wgsl`): its joints, one
-//! list for the whole model, and each corner's four of them with how much each moves it.
+//! list for the whole model, and each corner's four of them (eight where a corner of its
+//! mesh has more) with how much each moves it.
 //!
 //! A model's list ([`Plan`]) starts with one that moves nothing (a corner nothing moves:
 //! one of a mesh no node places, or a skinned mesh's corner the file gives no joints),
@@ -9,9 +10,28 @@
 //! their joints, so a bought character's thirteen meshes on one skin are its skin's joints
 //! once. A pose is the list worked out once (a matrix product a joint), three texels a
 //! joint of the frame's joints.
+//!
+//! A model with shapes has their weights in the places of two joints before the list
+//! (`frost_gfx`'s `shapes.rs`), written with the pose: the list is the same with none, so a
+//! level of detail with no shapes is bent by the joints of a model with some.
 
 use frost_assets::mesh::Primitive;
-use frost_assets::rig::{inverse, multiply, Rig};
+use frost_assets::rig::{inverse, multiply, Posed, Rig};
+use frost_render::MeshData;
+
+/// Four joints a corner and their weights, a corner after another.
+pub(super) type Four<'a> = (&'a [f32], &'a [f32]);
+
+/// The joints of a primitive's corners as the cook kept them: four each, and four more where a
+/// corner has them (`frost_assets`'s `held.rs`).
+pub(super) fn fours(primitive: &Primitive) -> [Option<Four<'_>>; 2] {
+    let of = |name: &str| {
+        let extra = primitive.extras.iter().find(|extra| extra.name == name && extra.width == 4);
+        extra.map(|extra| extra.values.as_slice())
+    };
+    [["JOINTS_0", "WEIGHTS_0"], ["JOINTS_1", "WEIGHTS_1"]]
+        .map(|[joints, weights]| of(joints).zip(of(weights)))
+}
 
 /// How the corners of one mesh of a model are moved: not at all, by one joint of the list
 /// (a mesh its node moves), or by their own of a skin's, from its first in the list.
@@ -38,12 +58,15 @@ pub(crate) struct Plan {
     meshes: Vec<Moves>,
     /// How many joints the list has, the one that moves nothing first.
     pub(crate) joints: u32,
+    /// How many joints' places before the list its shapes' weights take.
+    pub(crate) before: u32,
 }
 
 impl Plan {
     /// The list of `rig`, its nodes at rest placed as `rest` has them.
     pub(crate) fn of(rig: &Rig, rest: &[[f32; 16]]) -> Self {
         let mut runs: Vec<Run> = Vec::new();
+        let before = if rig.shapes.is_empty() { 0 } else { frost_gfx::SHAPE_JOINTS };
         let mut joints = 1;
         let mut meshes = Vec::with_capacity(rig.drawn.len());
         for (at, drawn) in rig.drawn.iter().enumerate() {
@@ -72,45 +95,49 @@ impl Plan {
                 None => Moves::Rigid(first),
             });
         }
-        Self { runs, meshes, joints }
+        Self { runs, meshes, joints, before }
     }
 
     /// Adds the joints and weights of `primitive`'s corners, of the model's mesh `mesh`, to
-    /// `joints` and `weights`: a joint with no weight, or one its skin has not, is left out.
-    pub(crate) fn corners(
-        &self,
-        mesh: u32,
-        primitive: &Primitive,
-        joints: &mut Vec<[u32; 4]>,
-        weights: &mut Vec<[f32; 4]>,
-    ) {
+    /// `data`'s: a joint with no weight, or one its skin has not, is left out.
+    pub(crate) fn corners(&self, mesh: u32, primitive: &Primitive, data: &mut MeshData) {
         let corners = primitive.vertices.len() / frost_assets::mesh::VERTEX;
-        let extra = |name: &str| primitive.extras.iter().find(|extra| extra.name == name && extra.width == 4);
         let moves = self.meshes.get(mesh as usize).copied().unwrap_or(Moves::Still);
-        for at in 0..corners {
-            let (which, much) = match (moves, extra("JOINTS_0"), extra("WEIGHTS_0")) {
-                (Moves::Rigid(joint), ..) => ([joint, 0, 0, 0], [1.0, 0.0, 0.0, 0.0]),
-                (Moves::Skinned { first, count }, Some(skin), Some(by)) => {
-                    let mut which = [0; 4];
-                    let mut much = [0.0; 4];
-                    for k in 0..4 {
-                        let (joint, weight) = (skin.values[at * 4 + k] as u32, by.values[at * 4 + k]);
-                        if weight != 0.0 && joint < count {
-                            (which[k], much[k]) = (first + joint, weight);
-                        }
-                    }
-                    (which, much)
+        let [four, more] = fours(primitive);
+        let held = |first: u32, count: u32, (joints, weights): Four<'_>, at: usize| {
+            let (mut which, mut much) = ([0; 4], [0.0; 4]);
+            for k in 0..4 {
+                let (joint, weight) = (joints[at * 4 + k] as u32, weights[at * 4 + k]);
+                if weight != 0.0 && joint < count {
+                    (which[k], much[k]) = (first + joint, weight);
                 }
+            }
+            (which, much)
+        };
+        let before = data.joints.len();
+        for at in 0..corners {
+            let (which, much) = match (moves, four) {
+                (Moves::Rigid(joint), _) => ([joint, 0, 0, 0], [1.0, 0.0, 0.0, 0.0]),
+                (Moves::Skinned { first, count }, Some(four)) => held(first, count, four, at),
                 _ => ([0; 4], [1.0, 0.0, 0.0, 0.0]),
             };
-            joints.push(which);
-            weights.push(much);
+            data.joints.push(which);
+            data.weights.push(much);
+        }
+        if let (Moves::Skinned { first, count }, Some(more)) = (moves, more) {
+            data.more.resize(before, Default::default());
+            data.more.extend((0..corners).map(|at| held(first, count, more, at)));
         }
     }
 
     /// Writes the list posed as `posed` places the nodes into `out` from texel `3 * first`:
-    /// three texels a joint, the rows of its matrix.
-    pub(crate) fn pose(&self, rig: &Rig, posed: &[[f32; 16]], out: &mut [[f32; 4]], first: usize) {
+    /// three texels a joint, the rows of its matrix; and before it how it weighs the shapes.
+    pub(crate) fn pose(&self, rig: &Rig, posed: &Posed, out: &mut [[f32; 4]], first: usize) {
+        if self.before > 0 {
+            let weights = frost_gfx::shape_texels(&posed.shapes);
+            out[(first - self.before as usize) * 3..][..weights.len()].copy_from_slice(&weights);
+        }
+        let posed = &posed.nodes;
         let mut put = |joint: u32, m: &[f32; 16]| {
             let at = (first + joint as usize) * 3;
             for (row, texel) in out[at..at + 3].iter_mut().enumerate() {
@@ -153,7 +180,7 @@ mod tests {
         assert!(plan.joints <= 1 + skin + rigid as u32, "{} joints", plan.joints);
         // At rest every joint of the list is where the mesh already is: none moves.
         let mut out = vec![[0.0; 4]; plan.joints as usize * 3];
-        plan.pose(&model, &rest, &mut out, 0);
+        plan.pose(&model, &Posed { nodes: rest, shapes: Vec::new() }, &mut out, 0);
         for joint in out.chunks(3) {
             for (row, texel) in joint.iter().enumerate() {
                 for (column, value) in texel.iter().enumerate() {

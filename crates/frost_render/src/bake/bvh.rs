@@ -1,10 +1,10 @@
-//! A bounding volume hierarchy over a scene's triangles, for the bake's rays: built by the
+//! A bounding volume hierarchy over a scene's triangles, or the boxes of what stands in it, for the bake's rays: built by the
 //! surface area of eight bins along the widest axis of the triangles' middles, the same
 //! tree on every machine (plain `f32` sums and compares, no fused multiply, ties to the
 //! lower index), and walked nearest child first.
 
 /// One node: its box, and either two children (`count` 0, at `first` and `first + 1`) or
-/// `count` triangles from `first` in the tree's order.
+/// `count` things from `first` in the tree's order.
 #[derive(Clone, Copy, Debug)]
 struct Node {
     low: [f32; 3],
@@ -24,17 +24,23 @@ pub(crate) struct Met {
     pub front: bool,
 }
 
-/// The tree, and the triangles in its order.
-pub(crate) struct Bvh {
+/// A tree over boxes, by their places in the list it was made of: a scene's triangles
+/// ([`Bvh`]) or the things that stand in it, each with a tree of its own (`stands.rs`).
+pub(super) struct Tree {
     nodes: Vec<Node>,
     order: Vec<u32>,
+}
+
+/// The tree over triangles, and their corners by their places.
+pub(crate) struct Bvh {
+    tree: Tree,
     corners: Vec<[[f32; 3]; 3]>,
 }
 
 const LEAF: usize = 4;
 const BINS: usize = 8;
 
-fn grow(low: &mut [f32; 3], high: &mut [f32; 3], p: [f32; 3]) {
+pub(super) fn grow(low: &mut [f32; 3], high: &mut [f32; 3], p: [f32; 3]) {
     for k in 0..3 {
         low[k] = low[k].min(p[k]);
         high[k] = high[k].max(p[k]);
@@ -46,19 +52,19 @@ fn area(low: [f32; 3], high: [f32; 3]) -> f32 {
     d[0] * d[1] + d[1] * d[2] + d[2] * d[0]
 }
 
-impl Bvh {
-    /// The tree over `corners`, three a triangle.
-    pub(crate) fn new(corners: Vec<[[f32; 3]; 3]>) -> Self {
-        let middles: Vec<[f32; 3]> =
-            corners.iter().map(|t| [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0)).collect();
-        let mut tree = Self { nodes: Vec::new(), order: (0..corners.len() as u32).collect(), corners };
+impl Tree {
+    /// The tree over the boxes `count` things have (`box_of`), split by their `middles`.
+    pub(super) fn new(middles: &[[f32; 3]], box_of: &dyn Fn(u32) -> ([f32; 3], [f32; 3])) -> Self {
+        let mut tree = Self { nodes: Vec::new(), order: (0..middles.len() as u32).collect() };
         tree.nodes.push(Node { low: [0.0; 3], high: [0.0; 3], first: 0, count: 0 });
         let mut work = vec![(0usize, 0usize, tree.order.len())];
         while let Some((node, from, to)) = work.pop() {
             let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
             let (mut mlow, mut mhigh) = ([f32::MAX; 3], [f32::MIN; 3]);
             for &t in &tree.order[from..to] {
-                tree.corners[t as usize].iter().for_each(|&p| grow(&mut low, &mut high, p));
+                let around = box_of(t);
+                grow(&mut low, &mut high, around.0);
+                grow(&mut low, &mut high, around.1);
                 grow(&mut mlow, &mut mhigh, middles[t as usize]);
             }
             tree.nodes[node] = Node { low, high, first: from as u32, count: (to - from) as u32 };
@@ -77,7 +83,9 @@ impl Bvh {
             let mut boxes = [([f32::MAX; 3], [f32::MIN; 3], 0usize); BINS];
             for &t in &tree.order[from..to] {
                 let b = &mut boxes[bin(t)];
-                tree.corners[t as usize].iter().for_each(|&p| grow(&mut b.0, &mut b.1, p));
+                let around = box_of(t);
+                grow(&mut b.0, &mut b.1, around.0);
+                grow(&mut b.0, &mut b.1, around.1);
                 b.2 += 1;
             }
             // The split with the least cost: each side's area times its count.
@@ -122,22 +130,113 @@ impl Bvh {
         tree
     }
 
-    /// The tree as the card walks it (`frost_gfx`'s `relight.wgsl`, `walk`), appended to
-    /// `out`: its nodes, eight words each (low corner, high corner, first child or
-    /// triangle, how many triangles), then its triangles in its order, ten words each (three
-    /// corners, the triangle's place in the list it was made from). Where each starts.
-    pub(crate) fn put(&self, out: &mut Vec<u32>) -> (u32, u32) {
+    /// Its nodes as the card walks them, eight words each (low corner, high corner, first
+    /// child or place in the order, how many), appended to `out`: where they start, or 0 for
+    /// a tree of nothing, which the card does not walk (its one node would be its own child).
+    pub(super) fn put_nodes(&self, out: &mut Vec<u32>) -> u32 {
+        if self.order.is_empty() {
+            return 0;
+        }
         let nodes = out.len() as u32;
         for node in &self.nodes {
             out.extend(node.low.iter().chain(&node.high).map(|v| v.to_bits()));
             out.extend([node.first, node.count]);
         }
-        let tris = out.len() as u32;
-        for &t in &self.order {
-            out.extend(self.corners[t as usize].iter().flatten().map(|v| v.to_bits()));
-            out.push(t);
+        nodes
+    }
+
+    /// Its things in its order.
+    pub(super) fn order(&self) -> &[u32] {
+        &self.order
+    }
+
+    /// The first thing found whose box, `box_of` it, meets the box from `low` to `high` and
+    /// that `counts`.
+    pub(super) fn touched(
+        &self,
+        (low, high): ([f32; 3], [f32; 3]),
+        box_of: &dyn Fn(u32) -> ([f32; 3], [f32; 3]),
+        counts: &dyn Fn(u32) -> bool,
+    ) -> Option<u32> {
+        let meets = |l: [f32; 3], h: [f32; 3]| (0..3).all(|k| l[k] <= high[k] && h[k] >= low[k]);
+        let mut work = vec![0u32];
+        while let Some(at) = work.pop().filter(|_| !self.order.is_empty()) {
+            let node = &self.nodes[at as usize];
+            if !meets(node.low, node.high) {
+                continue;
+            }
+            if node.count == 0 {
+                work.extend([node.first, node.first + 1]);
+                continue;
+            }
+            let things = &self.order[node.first as usize..(node.first + node.count) as usize];
+            let found = things.iter().find(|&&t| {
+                let (l, h) = box_of(t);
+                meets(l, h) && counts(t)
+            });
+            if found.is_some() {
+                return found.copied();
+            }
         }
-        (nodes, tris)
+        None
+    }
+
+    /// Goes through the things whose boxes the ray from `at` along `dir` enters before
+    /// `most`, the nearest box first: `meet` is given each and how far the ray still goes,
+    /// and says how far it goes from then on (None: as before). With `any` it ends at the
+    /// first met.
+    pub(super) fn walk(
+        &self,
+        at: [f32; 3],
+        dir: [f32; 3],
+        mut most: f32,
+        any: bool,
+        meet: &mut impl FnMut(u32, f32) -> Option<f32>,
+    ) {
+        if self.order.is_empty() {
+            return;
+        }
+        let inverse = dir.map(|d| if d == 0.0 { f32::MAX } else { 1.0 / d });
+        let mut stack = [0u32; 64];
+        let mut depth = 1;
+        while depth > 0 {
+            depth -= 1;
+            let node = &self.nodes[stack[depth] as usize];
+            if Self::enters(node, at, inverse, most).is_none() {
+                continue;
+            }
+            if node.count > 0 {
+                for &t in &self.order[node.first as usize..(node.first + node.count) as usize] {
+                    if let Some(nearer) = meet(t, most) {
+                        most = nearer;
+                        if any {
+                            return;
+                        }
+                    }
+                }
+                continue;
+            }
+            let (l, r) = (node.first, node.first + 1);
+            let near = |i: u32| Self::enters(&self.nodes[i as usize], at, inverse, most);
+            // The farther first onto the stack, so the nearer is walked first.
+            let (first, second) = match (near(l), near(r)) {
+                (Some(a), Some(b)) if b < a => (r, Some(l)),
+                (Some(_), Some(_)) => (l, Some(r)),
+                (Some(_), None) => (l, None),
+                (None, Some(_)) => (r, None),
+                (None, None) => continue,
+            };
+            if let Some(second) = second {
+                if depth < stack.len() {
+                    stack[depth] = second;
+                    depth += 1;
+                }
+            }
+            if depth < stack.len() {
+                stack[depth] = first;
+                depth += 1;
+            }
+        }
     }
 
     /// Where the ray from `at` along `dir` enters the node's box, if it does before `most`.
@@ -150,6 +249,39 @@ impl Bvh {
             far = far.min(a.max(b));
         }
         (near <= far).then_some(near)
+    }
+}
+
+impl Bvh {
+    /// The tree over `corners`, three a triangle.
+    pub(crate) fn new(corners: Vec<[[f32; 3]; 3]>) -> Self {
+        let middles: Vec<[f32; 3]> =
+            corners.iter().map(|t| [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0)).collect();
+        let box_of = |t: u32| {
+            let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
+            corners[t as usize].iter().for_each(|&p| grow(&mut low, &mut high, p));
+            (low, high)
+        };
+        Self { tree: Tree::new(&middles, &box_of), corners }
+    }
+
+    /// A triangle's corners.
+    pub(super) fn corners(&self, triangle: u32) -> [[f32; 3]; 3] {
+        self.corners[triangle as usize]
+    }
+
+    /// The tree as the card walks it (`frost_gfx`'s `relight.wgsl`, `walk`), appended to
+    /// `out`: its nodes ([`Tree::put_nodes`]), then its triangles in its order, ten words
+    /// each (three corners, and what `mark` makes of the triangle's place in the list it was
+    /// made from). Where each starts.
+    pub(crate) fn put(&self, out: &mut Vec<u32>, mark: &dyn Fn(u32) -> u32) -> (u32, u32) {
+        let nodes = self.tree.put_nodes(out);
+        let tris = out.len() as u32;
+        for &t in self.tree.order() {
+            out.extend(self.corners[t as usize].iter().flatten().map(|v| v.to_bits()));
+            out.push(mark(t));
+        }
+        (nodes, tris)
     }
 
     /// Möller and Trumbore's test: how far along the ray it meets triangle `t`, and from
@@ -181,56 +313,15 @@ impl Bvh {
     /// The first triangle the ray from `at` along `dir` (one long) meets before `most`;
     /// with `any`, the first found, which is enough for a shadow.
     pub(crate) fn cast(&self, at: [f32; 3], dir: [f32; 3], most: f32, any: bool) -> Option<Met> {
-        if self.order.is_empty() {
-            return None;
-        }
-        let inverse = dir.map(|d| if d == 0.0 { f32::MAX } else { 1.0 / d });
         let mut best: Option<Met> = None;
-        let mut most = most;
-        let mut stack = [0u32; 64];
-        let mut depth = 1;
-        while depth > 0 {
-            depth -= 1;
-            let node = &self.nodes[stack[depth] as usize];
-            if Self::enters(node, at, inverse, most).is_none() {
-                continue;
-            }
-            if node.count > 0 {
-                for &t in &self.order[node.first as usize..(node.first + node.count) as usize] {
-                    if let Some((along, front)) = self.meets(t, at, dir) {
-                        let nearer = along < most || (along == most && best.is_some_and(|b| t < b.triangle));
-                        if nearer {
-                            most = along;
-                            best = Some(Met { t: along, triangle: t, front });
-                            if any {
-                                return best;
-                            }
-                        }
-                    }
-                }
-                continue;
-            }
-            let (l, r) = (node.first, node.first + 1);
-            let near = |i: u32| Self::enters(&self.nodes[i as usize], at, inverse, most);
-            // The farther first onto the stack, so the nearer is walked first.
-            let (first, second) = match (near(l), near(r)) {
-                (Some(a), Some(b)) if b < a => (r, Some(l)),
-                (Some(_), Some(_)) => (l, Some(r)),
-                (Some(_), None) => (l, None),
-                (None, Some(_)) => (r, None),
-                (None, None) => continue,
-            };
-            if let Some(second) = second {
-                if depth < stack.len() {
-                    stack[depth] = second;
-                    depth += 1;
-                }
-            }
-            if depth < stack.len() {
-                stack[depth] = first;
-                depth += 1;
-            }
-        }
+        self.tree.walk(at, dir, most, any, &mut |t, most| {
+            let (along, front) = self.meets(t, at, dir)?;
+            let nearer = along < most || (along == most && best.is_some_and(|b| t < b.triangle));
+            nearer.then(|| {
+                best = Some(Met { t: along, triangle: t, front });
+                along
+            })
+        });
         best
     }
 }

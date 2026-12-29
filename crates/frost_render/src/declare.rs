@@ -271,6 +271,7 @@ impl Renderer {
             specks: 0,
             materials: Vec::new(),
             moves: Vec::new(),
+            worn: Default::default(),
             own_names: Vec::new(),
             sprites: Default::default(),
             skins: crate::skin2d::Skins::new(skin),

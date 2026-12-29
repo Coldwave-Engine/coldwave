@@ -32,8 +32,8 @@ fn joints(session: &Session, name: &str) -> Vec<(String, [f32; 3])> {
 fn joints_as(session: &Session, name: &str, swung: bool) -> Vec<(String, [f32; 3])> {
     let (world, painter) = (&session.game.world, &session.game.painter);
     let entity = world.named(name).unwrap();
-    let rig = painter.rigged[0].rig.as_deref().unwrap();
-    let mut nodes = crate::bones::nodes(rig, &painter.blends, world, entity, &[]).unwrap();
+    let rig = crate::parts::posing::rig_of(&painter.rigged, world, entity).unwrap();
+    let mut nodes = crate::bones::nodes(rig, &painter.blends, world, entity, &[]).nodes;
     painter.swinging.lay(painter.swinging.shown(entity.index()).filter(|_| swung), &mut nodes);
     let place = Mat4::of(&world.place(entity).unwrap()).0;
     let at = |node: &[f32; 16]| {
@@ -168,6 +168,111 @@ fn what_hangs_on_a_joint_feels_how_that_joint_goes() {
     assert!(nodded.iter().all(|nodded| *nodded > 0.1), "two steps into the nod: {nodded:?}");
 }
 
+/// The imp with its cape cut off and made a model of its own, worn at its chest and held off
+/// as `hold` says, its scene changed by `change`; the imp's own joints and blend are as they were.
+fn caped(hold: &str, change: impl Fn(String) -> String) -> Result<Session, crate::RemoteError> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/swing");
+    let text = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    let whole = text("art/imp.shape.toml");
+    let mut parts = whole.split("\n[").map(str::to_owned);
+    let head = parts.next().unwrap();
+    let (cape, body): (Vec<String>, Vec<String>) = parts.partition(|part| part.contains("\"cape."));
+    // Its middle is the joint it is worn at.
+    let down = |line: &str| match line.strip_prefix("at = [") {
+        Some(at) => {
+            let at: Vec<f32> =
+                at.trim_end_matches(']').split(',').map(|n| n.trim().parse().unwrap()).collect();
+            format!("at = [{}, {}, {}]", at[0], at[1] - 0.46, at[2])
+        }
+        None => line.to_owned(),
+    };
+    let cape = cape.iter().map(|part| {
+        let lines = part.lines().filter(|line| *line != "parent = \"chest\"").map(down);
+        lines.collect::<Vec<_>>().join("\n")
+    });
+    let model = |parts: Vec<String>| [vec![head.clone()], parts].concat().join("\n[").into_bytes();
+    let scene = text("scene.toml").replace("of = \"imp\", joints = \"cape", "joints = \"cape");
+    let worn = "[cape]\nTransform = {}\nMesh = { file = \"art/cape.shape.toml\" }\nParent = { of = \"imp\", joint = \"chest\" }";
+    let scene = scene.replace("[cape]", worn).replace("hold = \"chest 0.19\"", &format!("hold = \"{hold}\""));
+    let files = [
+        ("game.toml", text("game.toml").into_bytes()),
+        ("scene.toml", change(scene).into_bytes()),
+        ("drive.luau", text("drive.luau").into_bytes()),
+        ("art/imp.shape.toml", model(body)),
+        ("art/cape.shape.toml", model(cape.collect())),
+    ];
+    Session::from_files(Path::new("game.toml"), files.map(|(name, bytes)| (name.to_owned(), bytes)))
+}
+
+/// A cape that is a model of its own keeps out of the body it is worn on through the hops, the
+/// turn and the run, and hangs as the one that is part of that body does (in still air: a
+/// flutter's waves begin at the model's own middle).
+#[test]
+fn a_cape_of_its_own_model_keeps_out_of_the_body_it_is_worn_on() {
+    let still = |text: String| text.replace("strength = 0.8", "strength = 0");
+    let (mut one, mut two) = (imp(|_, text| still(text)).unwrap(), caped("chest 0.19", still).unwrap());
+    let mut blown = caped("chest 0.19", |text| text).unwrap();
+    let mut through = caped("", still).unwrap();
+    // The deepest a joint of the cape but where it is sewn on comes into the body.
+    let deepest = |session: &Session, cape: &str| {
+        let [low, high] = ["hips", "chest"].map(|name| joint(session, "imp", name));
+        let all = joints(session, cape).into_iter();
+        let cape = all.filter(|(name, _)| name.starts_with("cape.") && name.matches('.').count() > 1);
+        cape.map(|(_, p)| {
+            let part = ((p[1] - low[1]) / (high[1] - low[1])).clamp(0.0, 1.0);
+            let near = std::array::from_fn(|axis| low[axis] + (high[axis] - low[axis]) * part);
+            0.19 - long(from(p, near))
+        })
+        .fold(f32::MIN, f32::max)
+    };
+    let (mut apart, mut deep) = (0.0f32, 0.0f32);
+    for at in 0..330 {
+        for session in [&mut one, &mut two, &mut blown, &mut through] {
+            step(session, 1);
+        }
+        let in_it = deepest(&two, "cape").max(deepest(&blown, "cape"));
+        assert!(in_it < 0.002, "step {at}: {in_it} m in the body");
+        deep = deep.max(deepest(&through, "cape"));
+        // As it hangs, is lifted off, and hangs again; between, a sheet thrown about makes much of
+        // the last bit of a number.
+        if !(30..329).contains(&at) {
+            for tip in ["cape.1.5", "cape.5.5", "cape.9.5"] {
+                apart = apart.max(long(from(joint(&one, "imp", tip), joint(&two, "cape", tip))));
+            }
+        }
+    }
+    assert!(deep > 0.02, "with nothing held it goes through: {deep}");
+    assert!(apart < 0.001, "its tips are {apart} m from those of the cape that is part of the body");
+    let said = caped("chest 0.19, haed 0.1", |text| text).map(|_| ()).unwrap_err().to_string();
+    assert!(
+        said.contains("joint `haed` is missing") && said.contains("nothing it hangs from has it"),
+        "{said}"
+    );
+}
+
+/// Hair taken off a head, a cape hung on a peg: it goes on with nothing to keep out of.
+#[test]
+fn a_cape_taken_off_goes_on_with_no_body_to_keep_out_of() {
+    let mut session = caped("chest 0.19", |text| text).unwrap();
+    step(&mut session, 10);
+    let world = &mut session.game.world;
+    let (cape, parent) = (world.named("cape").unwrap(), world.component("Parent").unwrap());
+    // On a peg that has no chest, which is told; then on the ground, where nothing is wrong.
+    for (field, text) in [("of", "floor"), ("joint", "")] {
+        world.set(cape, parent, field, Value::Str(text.to_owned())).unwrap();
+    }
+    step(&mut session, 60);
+    let told = |session: &Session| -> Vec<String> {
+        session.warnings().into_iter().filter(|said| said.starts_with("W0474 ")).collect()
+    };
+    let hung = told(&session);
+    assert!(hung.len() == 1 && hung[0].contains("nothing it hangs from has it"), "{hung:?}");
+    assert!(session.game.world.remove(cape, parent));
+    step(&mut session, 60);
+    assert_eq!(told(&session), [] as [String; 0]);
+    assert!(joint(&session, "cape", "cape.5.5").iter().all(|n| n.is_finite()));
+}
+
 /// The net puts a thing right by a few centimetres and plays it back to where it was: what
 /// swings goes with it, and swings on as it did.
 #[test]
@@ -271,7 +376,7 @@ fn a_fade_a_script_asks_for_is_drawn_from_its_first_step() {
             let imp = world.named("imp").unwrap();
             let rig = painter.rigged[0].rig.as_deref().unwrap();
             let head = rig.nodes.iter().position(|node| node.name == "head").unwrap();
-            let nodes = crate::bones::nodes(rig, &painter.blends, world, imp, &[]).unwrap();
+            let nodes = crate::bones::nodes(rig, &painter.blends, world, imp, &[]).nodes;
             let hat = Mat4::of(&world.place(world.named("hat").unwrap()).unwrap()).0;
             [nodes[head], hat].map(|m| [m[12], m[13], m[14]])
         })
@@ -390,11 +495,17 @@ fn a_swing_that_names_what_is_not_there_is_told_with_its_fix() {
         ("of = \"imp\"", "of = \"imb\"", "Swing.of `imb` names no thing"),
         ("of = \"imp\"", "of = \"floor\"", "a loaded skinned Mesh; give the thing one"),
         ("head 0.15", "head", "Swing.hold `head` is not a joint and its radius"),
-        ("head 0.15", "haed 0.15", "joint `haed` is missing"),
     ] {
         let error = said(from, to);
         assert!(error.contains("E0574") && error.contains(tells), "{error}");
     }
+    // What hangs from nothing may name a joint of the body it is worn on at times: `frost check`
+    // warns of it.
+    let loose = imp(|_, text| text.replacen("head 0.15", "haed 0.15", 1)).unwrap();
+    let told: Vec<_> = loose.problems().into_iter().filter(|problem| problem.code == "W0474").collect();
+    assert!(told.len() == 1 && !told[0].error, "{told:?}");
+    assert!(told[0].message.starts_with("W0474 Swing.hold: joint `haed` is missing"), "{told:?}");
+    assert!(played().problems().iter().all(|problem| problem.code != "W0474"));
 }
 
 /// A hat a script puts on a head has no parent: its wearer's collider, inside which or on

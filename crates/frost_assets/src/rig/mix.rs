@@ -3,7 +3,10 @@
 //! works on nodes' own places ([`Local`]) before they are placed down the hierarchy, with
 //! `+ - * /` and square roots only, so every machine gets the same bits.
 
-use super::{nlerp, normalise, quat_multiply, Clip, Local, Rig};
+use super::{nlerp, normalise, quat_multiply, Clip, Local, Rig, WEIGHT};
+
+/// A place nothing has changed: no move, no turn, a size of 1; for a shape, no weight.
+pub(super) const STILL: Local = Local::Parts { t: [0.0; 3], r: [0.0, 0.0, 0.0, 1.0], s: [1.0; 3] };
 
 /// Fades `before` into `locals`, `u` of the way from it (0: `before`, 1: `locals`): each
 /// node's translation and scale mixed, its turn nlerped. A node either has as a matrix is
@@ -61,6 +64,22 @@ pub fn add(base: &mut [Local], changed: &[Local], mask: &[bool], weight: f32) {
     }
 }
 
+impl Clip {
+    /// The shapes it weighs at the moment it weighs most of them, by their places in
+    /// [`Rig::shapes`]: a hundredth of one is none.
+    pub fn fullest(&self) -> Vec<usize> {
+        let weights: Vec<_> = self.channels.iter().filter(|channel| channel.path == WEIGHT).collect();
+        let weighed = |time: f32| -> Vec<usize> {
+            let shown = weights.iter().filter(|channel| channel.at(time)[0].abs() > 0.01);
+            shown.map(|channel| channel.node).collect()
+        };
+        // The keys of the one that has most: a clip's are at the same moments, as a face's are.
+        let times = weights.iter().map(|channel| channel.times.as_slice()).max_by_key(|times| times.len());
+        let all = times.unwrap_or_default().iter().map(|time| weighed(*time));
+        all.max_by_key(Vec::len).unwrap_or_default()
+    }
+}
+
 impl Rig {
     /// Each node's own place with the clips of `parts` mixed, each a clip, the moment of
     /// it and its weight (the weights summing to 1): one after another, each faded into
@@ -87,14 +106,38 @@ impl Rig {
     /// [`change`] makes of a pose that is its reference). A matrix stays as written.
     pub fn unchanged(&self) -> Vec<Local> {
         let still = |local: &Local| match local {
-            Local::Parts { .. } => Local::Parts { t: [0.0; 3], r: [0.0, 0.0, 0.0, 1.0], s: [1.0; 3] },
+            Local::Parts { .. } => STILL,
             matrix => *matrix,
         };
-        self.nodes.iter().map(|node| still(&node.rest)).collect()
+        let shapes = self.shapes.iter().map(|_| STILL);
+        self.nodes.iter().map(|node| still(&node.rest)).chain(shapes).collect()
     }
 
-    /// Which nodes are `node` or under it, by index: what a layer from that joint takes.
+    /// Which nodes are `node` or under it, by index, and after them which shapes are part of
+    /// one: what a layer from that joint takes.
     pub fn below(&self, node: usize) -> Vec<bool> {
+        let mut under = self.nodes_below(node);
+        under.extend(self.shapes.iter().map(|shape| under[shape.node]).collect::<Vec<_>>());
+        under
+    }
+
+    /// Has `base` do what `clip` ends in, `weight` of the way there from what it does: only
+    /// what the clip moves, and never past it, however much of it `base` does already (an eye
+    /// a smile narrows is shut by a blink, no more).
+    pub fn toward(&self, base: &mut [Local], clip: &Clip, weight: f32) {
+        for channel in &clip.channels {
+            let Local::Parts { t, r, s } = &mut base[self.place_of(channel)] else { continue };
+            let end = channel.at(clip.seconds);
+            match channel.path {
+                1 => *r = nlerp(&r[..], &end, weight),
+                2 => *s = std::array::from_fn(|c| s[c] + (end[c] - s[c]) * weight),
+                _ => *t = std::array::from_fn(|c| t[c] + (end[c] - t[c]) * weight),
+            }
+        }
+    }
+
+    /// Which nodes are `node` or under it.
+    pub(super) fn nodes_below(&self, node: usize) -> Vec<bool> {
         let mut under = vec![false; self.nodes.len()];
         for (at, flag) in under.iter_mut().enumerate() {
             let mut up = Some(at);

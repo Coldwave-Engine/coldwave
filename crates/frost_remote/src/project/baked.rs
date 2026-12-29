@@ -63,6 +63,36 @@ impl Default for Baking {
     }
 }
 
+/// What light round the eye traces a step when the project says nothing: probes, and rays each.
+#[cfg(feature = "protocol")]
+const ROUND: (u32, u32) = (128, 64);
+
+#[cfg(feature = "protocol")]
+impl Baking {
+    /// Whether it says where its probes are, and so stands still.
+    pub(crate) fn boxed(&self) -> bool {
+        self.bounds.is_some() || !self.boxes.is_empty()
+    }
+
+    /// The probes a step and rays each of light round the eye, or why it cannot be as written.
+    pub(crate) fn round(&self) -> Result<(u32, u32), String> {
+        let only = |key: &str| {
+            format!(
+                "`{key}` is for a grid that stands still, and the light of a world with a ground or a \
+                 scatter goes with the eye: write the box it is wanted in, `from` and `to`, or leave \
+                 `{key}` out"
+            )
+        };
+        if self.visibility {
+            return Err(only("visibility"));
+        }
+        if self.reflections != Reflecting::None {
+            return Err(only("reflections"));
+        }
+        Ok(self.live.unwrap_or(ROUND))
+    }
+}
+
 impl Reader<'_> {
     /// The `[render]` table's `baked`, if it has one: only a 3D game's may.
     pub(super) fn baked_of(

@@ -166,6 +166,7 @@ pub(super) const LODS: &[Key] = &[
     key!("band", Number),
     key!("shadows", Flag),
     key!("impostor", Number),
+    key!("ground", Number),
 ];
 pub(super) const FONT: &[Key] = &[
     key!("files", TEXTS),
@@ -275,6 +276,7 @@ pub(super) const MATERIAL: &[Key] = &[
     key!("vertex", Text),
     key!("fragment", Text),
     key!("light", Text),
+    key!("on", TEXTS),
     key!("pictures", TEXTS),
     key!("reach", Number),
 ];

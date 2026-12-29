@@ -56,6 +56,9 @@ impl<'a> Writer<'a> {
         numbers: &[(u32, Expr)],
         texts: &[Expr],
     ) -> Result<(), String> {
+        if op == crate::fusion::ENGINE_RUN {
+            return self.run(texts);
+        }
         // Every number is worked out first, in the order written: one of them may itself
         // ask the engine, and would write over the buffer.
         let mut held = Vec::new();
@@ -206,6 +209,38 @@ impl<'a> Writer<'a> {
         if set.is_some() || read || steady.is_some() {
             self.close();
         }
+        self.asks = true;
+        Ok(())
+    }
+
+    /// Hands the engine a list of 32-bit numbers where it is, as the one text of the call
+    /// ([`crate::fusion::ENGINE_RUN`]): two units a number, however long the list.
+    fn run(&mut self, texts: &[Expr]) -> Result<(), String> {
+        let bad = || "an `engine` call hands over one array of `float`, `int` or `uint`".to_owned();
+        let [list] = texts else { return Err(bad()) };
+        match self.kind_of(list)? {
+            Some(Type::Array(of)) if matches!(*of, Type::Scalar(Scalar::F32 | Scalar::I32 | Scalar::U32)) => {
+            }
+            _ => return Err(bad()),
+        }
+        let list = self.pointer(list)?;
+        self.whole(LENGTHS);
+        self.get(list);
+        self.memory(true, Scalar::I32, 0);
+        self.whole(1);
+        self.op(0x74);
+        self.memory(false, Scalar::I32, 0);
+        for word in [crate::fusion::ENGINE_RUN as i32, NUMBERS] {
+            self.whole(word);
+        }
+        self.get(list);
+        self.whole(super::heap::ELEMENTS as i32);
+        self.op(0x6A);
+        for word in [LENGTHS, 1, 0, 0, 0] {
+            self.whole(word);
+        }
+        self.with(0x10, 0);
+        self.op(0x1A);
         self.asks = true;
         Ok(())
     }

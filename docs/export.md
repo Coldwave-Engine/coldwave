@@ -1165,6 +1165,15 @@ and at the end. It fails with the step and the first value that differs when a w
 not the one `frost` has there. A C# script's static field left by the game before is the
 usual one: csharp.md, "Static fields".
 
+A game in C# is played from the library the export made, the one a player opens: .NET's,
+compiled ahead of time, or Fusion's machine code when the export takes it there
+(`[csharp] fusion = "native"`, or `FROST_FUSION_NATIVE=1`). The line of a game that ran as
+Fusion's names each such script:
+
+```text
+game.toml: ok: exported for the desktop, main.cs as Fusion's machine code, 600 steps to run checksum b011ea60e7cc60e1; the same again after a reset, and at steps 300, 0 and 600 after seeks
+```
+
 > **Limit.** It plays the exported files and the scripts compiled ahead of time, in
 > `frost`; the player program itself and a phone are not played by it.
 

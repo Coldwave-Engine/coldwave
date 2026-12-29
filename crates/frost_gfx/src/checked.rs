@@ -109,6 +109,7 @@ pub(crate) fn forms(material: &MaterialSpec) -> [(Lit, Mode); 2] {
         outline: true,
         after: true,
         motion: true,
+        fills: true,
         clocked: true,
         #[cfg(feature = "baked")]
         baked: true,

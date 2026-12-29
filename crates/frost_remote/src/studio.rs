@@ -238,6 +238,7 @@ fn flat_picture(
 mod draw {
     use super::*;
     use frost_assets::rig::{self, Rig};
+    use frost_core::math::{atan2, cos, sin};
     use frost_core::{Entity, Space, World};
     use frost_gfx::{Gfx, Target};
     use std::path::Path;
@@ -349,11 +350,12 @@ mod draw {
             };
             let head = |name: &str| crate::parts::picture_head(source, &near.join(name));
             let model = crate::cooking::cooked_model(file, &read[0], &beside).map_err(unreadable)?;
-            // A shape's rig is the one the cook made of it; a glTF file's is read whole, so a
-            // model with neither skin nor clip still shows its nodes.
-            let rig = match frost_assets::is_shape(path) {
-                true => model.rig.clone().unwrap_or_default(),
-                false => rig::read(&read[0], &beside).map_err(unreadable)?,
+            // The rig is the one the cook made, with the clips and the faces its rig file gives
+            // it; a glTF file with neither skin nor clip still shows its nodes.
+            let rig = match &model.rig {
+                Some(rig) => rig.clone(),
+                None if frost_assets::is_shape(path) => rig::Rig::default(),
+                None => rig::read(&read[0], &beside).map_err(unreadable)?,
             };
             self.painter.keep_model(NAME, file, &model, &head)?;
             // A picture of the model is of the whole of it, however small it is drawn.
@@ -370,9 +372,9 @@ mod draw {
 
     /// Moves the held model to `time` seconds into `clip` (its rest with none).
     fn pose(painter: &mut Painter, held: &Held, clip: Option<&rig::Clip>, time: f32) -> Vec<[f32; 16]> {
-        let posed = held.rig.pose(clip, time);
-        painter.pose_model(NAME, &held.model, &moves(&held.rig, &held.rest, &posed));
-        posed
+        let posed = held.rig.posed_mixed(clip.map(|clip| (clip, time)), None, 1.0);
+        painter.pose_model(NAME, &held.model, &moves(&held.rig, &held.rest, &posed.nodes), &posed.shapes);
+        posed.nodes
     }
 
     /// The box around `corners`: zero for none.
@@ -475,8 +477,8 @@ mod draw {
                 (0..3).map(|axis| f64::from(max[axis] - min[axis]).powi(2)).sum::<f64>().sqrt() / 2.0;
             let aspect = f64::from(width) / f64::from(height);
             let half_tall = (f64::from(FOV) / 2.0).to_radians();
-            let half_wide = (half_tall.tan() * aspect).atan();
-            let fitted = radius.max(1e-3) / half_tall.min(half_wide).sin() * 1.05;
+            let half_wide = atan2(sin(half_tall) * aspect, cos(half_tall));
+            let fitted = radius.max(1e-3) / sin(half_tall.min(half_wide)) * 1.05;
             let distance = asked.distance.unwrap_or(fitted);
             let turn = frost_core::quat::turn(asked_yaw, -asked_pitch, 0.0);
             let back = frost_core::quat::rotate(turn, [0.0, 0.0, distance]);

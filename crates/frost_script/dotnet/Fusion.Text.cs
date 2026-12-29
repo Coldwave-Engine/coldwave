@@ -65,12 +65,46 @@ public sealed partial class Fusion
         if (whole && format is "G" or "g" or "D" or "d" or "") return AsText(op);
         if (whole && digits.Success && number is "i32" or "i64")
             return number == "i32" ? $"(call frost.text.ofintdigits {value} (i32 {Places(digits.Groups[1], 1)}))" : $"(call frost.text.oflongdigits {value} (i32 {Places(digits.Groups[1], 1)}))";
+        // One with no sign is written in full and padded.
+        if (whole && digits.Success) return $"(call frost.text.shaped {AsText(op)} (i32 {Places(digits.Groups[1], 1)}) (i32 0) (bool 0))";
         if (whole && hex.Success)
         {
             string bits = number is "i64" or "u64" ? value : $"(conv {number} u64 {(number == "i32" ? $"(conv i32 u32 {value})" : value)})";
             return $"(call frost.text.hex {bits} (i32 {(number is "i64" or "u64" ? 64 : 32)}) (i32 {Places(hex.Groups[2], 1)}) (bool {(hex.Groups[1].Value == "X" ? 1 : 0)}))";
         }
-        return Refuse(op, $"the format `{format}` (Fusion writes `F<n>`, `0.00`, `0.##`, `G` and `R` of a float, `D<n>` and `x<n>` of a whole number)");
+        return Shaped(op, number, value, format, Custom) ?? Refuse(op, $"the format `{format}` (Fusion writes `F<n>`, `N<n>` and what `0`, `#`, `.` and `,` lay out of any number, `G` and `R` of a float, `D<n>` and `x<n>` of a whole number)");
+    }
+
+    // `N<n>`, `F<n>` of a whole number, and a format of `0`, `#`, one point and commas between
+    // the digits before it (`000`, `#,##0`, `0.0#`, `.00`): the number written in full to as
+    // many places as the format has, then laid out by the engine's text (`Shaped`). None for
+    // another: a comma at the end of the digits divides by a thousand.
+    string? Shaped(IOperation op, string? number, string value, string format, System.Func<int, string> custom)
+    {
+        bool whole = number is "i32" or "u32" or "i64" or "u64";
+        if (!whole && number is not ("f32" or "f64")) return null;
+        Match named = Regex.Match(format, "^([NnFf])([0-9]?[0-9]?)$"), laid = Regex.Match(format, @"^((?:[0#]+,+)*[0#]+)?(?:\.([0#]*))?$");
+        if (!named.Success && (!laid.Success || !format.Contains('0') && !format.Contains('#'))) return null;
+        string before = laid.Groups[1].Value.Replace(",", ""), after = laid.Groups[2].Value;
+        int first = before.IndexOf('0');
+        int places = !named.Success ? after.Length : named.Groups[2].Value.Length == 0 ? 2 : int.Parse(named.Groups[2].Value, CultureInfo.InvariantCulture);
+        int least = named.Success ? 1 : first < 0 ? 0 : before.Length - first, keep = named.Success ? places : after.LastIndexOf('0') + 1;
+        bool grouped = named.Success ? named.Groups[1].Value is "N" or "n" : laid.Groups[1].Value.Contains(',');
+        string full = whole ? AsText(op) : !named.Success ? custom(places)
+            : $"(call frost.text.fixed {(number == "f32" ? $"(conv f32 f64 {value})" : value)} (i32 {places}) (bool 0))";
+        return $"(call frost.text.shaped {full} (i32 {least}) (i32 {keep}) (bool {(grouped ? 1 : 0)}))";
+    }
+
+    // A piece `{x}`, `{x:FORMAT}` or `{x,WIDTH}` of a `$"..."`: with a width, padded before
+    // when it is above zero and after when it is below, as .NET pads it.
+    string Hole(IInterpolationOperation hole)
+    {
+        string text = AsText(hole.Expression, hole.FormatString?.ConstantValue.Value as string);
+        if (hole.Alignment == null) return text;
+        if (hole.Alignment.ConstantValue is not { HasValue: true, Value: int width } || width == int.MinValue) return Refuse(hole, "this part of `$\"...\"` (its width is not a constant)");
+        // A string that is none is written as nothing, and padded.
+        if (IsText(hole.Expression.Type)) text = $"(call frost.text.concat {text} {Text("")})";
+        return $"(call frost.text.pad {text} (i32 {System.Math.Abs(width)}) (char 32) (bool {(width > 0 ? 1 : 0)}))";
     }
 
     // Expressions of strings; none for anything else.
@@ -96,8 +130,8 @@ public sealed partial class Fusion
                     string piece = part switch
                     {
                         IInterpolatedStringTextOperation { Text: { ConstantValue: { HasValue: true, Value: string written } } } => Text(written),
-                        IInterpolationOperation { Alignment: null } hole => AsText(hole.Expression, hole.FormatString?.ConstantValue.Value as string),
-                        _ => Refuse(part, "this part of `$\"...\"` (an alignment)"),
+                        IInterpolationOperation hole => Hole(hole),
+                        _ => Refuse(part, "this part of `$\"...\"`"),
                     };
                     all = all == null ? piece : $"(call frost.text.concat {all} {piece})";
                 }

@@ -45,6 +45,9 @@ pub(crate) struct Drawing {
     /// Whether a frame can have more lamps than the strongest ([`Graph::many_lit`]).
     #[cfg(feature = "3d")]
     pub(crate) many_lit: bool,
+    /// Whether a scatter of it grows kinds round the eye ([`Graph::grown`]).
+    #[cfg(feature = "3d")]
+    pub(crate) grown: bool,
     /// Whether its camera's lens can blur ([`Graph::lensed`]).
     #[cfg(feature = "3d")]
     pub(crate) lens: bool,
@@ -106,6 +109,8 @@ impl Drawing {
             #[cfg(feature = "3d")]
             many_lit: false,
             #[cfg(feature = "3d")]
+            grown: false,
+            #[cfg(feature = "3d")]
             lens: false,
             glass: None,
             #[cfg(feature = "lights2d")]
@@ -126,6 +131,10 @@ impl Drawing {
         #[cfg(feature = "3d")]
         if self.many_lit {
             drawing.light_many();
+        }
+        #[cfg(feature = "3d")]
+        if self.grown {
+            drawing.grow();
         }
         #[cfg(feature = "3d")]
         if self.lens {
@@ -210,6 +219,14 @@ impl Drawing {
         let most = self.graph.raster.lights as usize;
         if !std::mem::replace(&mut self.many_lit, true) && (most == 0 || most > frost_gfx::LIGHTS) {
             self.remake(Graph::many_lit);
+        }
+    }
+    /// Draws what a scatter grows round the eye from the next picture on ([`Graph::grown`]): as
+    /// the game loads with such a scatter, else a scene that brings one.
+    #[cfg(feature = "3d")]
+    pub(crate) fn grow(&mut self) {
+        if !std::mem::replace(&mut self.grown, true) {
+            self.remake(Graph::grown);
         }
     }
     /// Draws the camera's lens from the next picture on ([`Graph::lensed`]): as the game loads
@@ -443,16 +460,20 @@ impl super::Painter {
         let _ = (time, back);
     }
 
-    /// Live light starts again from its bake in the next picture, traced for the world as
-    /// it is then until it has settled: a still's light (`Session::still`). And it is drawn
+    /// The next picture is a still (`Session::still`): of the world alone (`Renderer::still`), and
     /// from the settled set of the game's pictures (`arriving.rs`).
     pub(crate) fn still(&mut self) {
         #[cfg(feature = "render")]
         {
             self.arriving.still = true;
+            self.renderer.still();
         }
-        #[cfg(all(feature = "render", feature = "baked"))]
-        self.renderer.light_anew();
+    }
+
+    /// The next picture is the last one drawn again (`Gfx::draw_again`).
+    pub(crate) fn again(&mut self) {
+        #[cfg(feature = "render")]
+        self.renderer.again();
     }
 
     /// Draws the scene of a window `width` by `height` pixels with at most `budget` of

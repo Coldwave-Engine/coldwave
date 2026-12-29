@@ -3,8 +3,10 @@
 //! shows one, two or three steps a frame. A picture of the world as it last stepped moves
 //! by uneven jumps, which is seen as judder. So a live picture is drawn of the world a
 //! part of a step behind it: each number that moves smoothly (where a thing is, how it is
-//! turned and scaled, the lens, a pose's and a burst of specks' time) between the value
-//! it had the step before ([`Moment`]) and the one it has now.
+//! turned and scaled, the lens, a pose's and a burst of specks' time, a joint a `Bone`
+//! turns, where a `Hand` or a `Foot` is put, a `Layer`'s weight, where a `Gaze` points and
+//! its lids, a lamp) between the value it had the step before ([`Moment`]) and the one it
+//! has now.
 //!
 //! Only the picture is: [`World::drawn_between`] writes the numbers in between, lends
 //! the world to the drawing, and puts every one back as it was, to the bit. Each write
@@ -15,9 +17,11 @@
 //! last wrote, and leaves them as they are.
 //!
 //! What did not move smoothly is drawn as it is: a thing that was not there the step
-//! before, a clock that went back (a clip started again), and a thing that jumped (more
-//! than [`JUMP_3D`] metres or [`JUMP_2D`] units, or turned more than a quarter turn, in
-//! one step): a camera cut or a thing put somewhere else is not swept across the screen.
+//! before, a clock that went back (a clip started again) or far ahead, a thing that jumped
+//! (more than [`JUMP_3D`] metres or [`JUMP_2D`] units, or turned more than a quarter turn,
+//! in one step), a lamp lit or put out, and numbers that are about something else than they
+//! were ([`Moves::about`]: another clip, another joint, under another thing): a camera cut
+//! or a thing put somewhere else is not swept across the screen.
 //!
 //! And while the game holds a pointer ([`World::capture`]), a camera is a look the mouse
 //! turns: drawn turned between two steps it would show the mouse's motion up to a step
@@ -26,7 +30,11 @@
 //! turned as its newest step left it, and only its place is drawn between. A recorded
 //! run's pictures are the steps themselves, so none of them changes.
 
+use std::sync::Arc;
+
+use super::store::Store;
 use super::{next_version, ComponentId, World, NO_ROW};
+use crate::column::Column;
 use crate::quat;
 use crate::rows::{Rows, RowsMut};
 use crate::schema::FieldType;
@@ -42,22 +50,34 @@ enum Way {
     Place,
     /// An angle in degrees, the short way round.
     Angle,
-    /// A clock, which only goes forward: one that went back was set, and is drawn as it is.
+    /// A clock, which only goes forward: one that went back, or on by more than
+    /// [`JUMP_CLOCK`], was set, and is drawn as it is.
     Clock,
+    /// A lamp's, along a line: one lit or put out is so at once.
+    Lamp,
     /// How far a pose's fade has gone. One that went back began in this step, from nothing.
     Fade,
     /// The clock of the clip under a fade: as the fade begins, the pose's own `Then`.
     Under,
     /// Where a pose's clock was, drawn as it is.
     Then,
-    /// One part of a quaternion: the four together, the short way, by `quat::slerp`.
+    /// One part of a quaternion: the four together, the short way, by `quat::slerp`. Four
+    /// zeros are no turn (a `Hand` left as its pose has it), and none is drawn between.
     Turn,
 }
 
-/// The numbers that move smoothly, by component.
-const MOVING: [(&str, &[(&str, Way)]); 7] = [
-    (
-        "Transform",
+/// The numbers of one component that move smoothly.
+struct Moves {
+    component: &'static str,
+    /// What says what they are numbers of, by component and field: where one of these
+    /// changed, or came or went, they are of something else and drawn as they are.
+    about: &'static [(&'static str, &'static str)],
+    fields: &'static [(&'static str, Way)],
+}
+
+/// Where a thing is and how it is turned, then the fields given.
+macro_rules! placed {
+    ($($more:expr),*) => {
         &[
             ("x", Way::Place),
             ("y", Way::Place),
@@ -66,18 +86,30 @@ const MOVING: [(&str, &[(&str, Way)]); 7] = [
             ("qy", Way::Turn),
             ("qz", Way::Turn),
             ("qw", Way::Turn),
-            ("sx", Way::Line),
-            ("sy", Way::Line),
-            ("sz", Way::Line),
-        ],
-    ),
-    ("Rotation", &[("angle", Way::Angle)]),
-    ("Scale", &[("x", Way::Line), ("y", Way::Line)]),
-    ("Camera", &[("zoom", Way::Line), ("fov", Way::Line), ("focus", Way::Line), ("blur", Way::Line)]),
-    ("Shake", &[("x", Way::Line), ("y", Way::Line)]),
-    (
-        crate::POSE,
-        &[
+            $($more),*
+        ]
+    };
+}
+
+/// The numbers that move smoothly, by component.
+const MOVING: [Moves; 13] = [
+    Moves {
+        component: "Transform",
+        about: &[(crate::PARENT, "of"), (crate::PARENT, "joint")],
+        fields: placed![("sx", Way::Line), ("sy", Way::Line), ("sz", Way::Line)],
+    },
+    Moves { component: "Rotation", about: &[], fields: &[("angle", Way::Angle)] },
+    Moves { component: "Scale", about: &[], fields: &[("x", Way::Line), ("y", Way::Line)] },
+    Moves {
+        component: "Camera",
+        about: &[],
+        fields: &[("zoom", Way::Line), ("fov", Way::Line), ("focus", Way::Line), ("blur", Way::Line)],
+    },
+    Moves { component: "Shake", about: &[], fields: &[("x", Way::Line), ("y", Way::Line)] },
+    Moves {
+        component: crate::POSE,
+        about: &[(crate::POSE, "clip")],
+        fields: &[
             ("time", Way::Clock),
             ("from_time", Way::Under),
             ("blend", Way::Fade),
@@ -85,8 +117,81 @@ const MOVING: [(&str, &[(&str, Way)]); 7] = [
             ("x", Way::Line),
             ("y", Way::Line),
         ],
-    ),
-    (crate::BURST, &[("time", Way::Clock)]),
+    },
+    Moves { component: crate::BURST, about: &[], fields: &[("time", Way::Clock)] },
+    // A joint's place is in its model's own measure, so no distance is a jump of it.
+    Moves {
+        component: "Bone",
+        about: &[("Bone", "of"), ("Bone", "joint"), ("Bone", "translation")],
+        fields: &[
+            ("qx", Way::Turn),
+            ("qy", Way::Turn),
+            ("qz", Way::Turn),
+            ("qw", Way::Turn),
+            ("x", Way::Line),
+            ("y", Way::Line),
+            ("z", Way::Line),
+        ],
+    },
+    Moves {
+        component: crate::HAND,
+        about: &[
+            (crate::HAND, "of"),
+            (crate::HAND, "joint"),
+            (crate::HAND, "mark"),
+            (crate::HAND, "to"),
+            (crate::HAND, "on"),
+        ],
+        fields: placed![
+            ("held", Way::Line),
+            ("weight", Way::Line),
+            ("elbow", Way::Line),
+            ("stretch", Way::Line)
+        ],
+    },
+    // Not `seen` yet, it was nowhere.
+    Moves {
+        component: crate::FOOT,
+        about: &[(crate::FOOT, "of"), (crate::FOOT, "joint"), (crate::FOOT, "seen")],
+        fields: &[
+            ("x", Way::Place),
+            ("y", Way::Place),
+            ("z", Way::Place),
+            ("nx", Way::Line),
+            ("ny", Way::Line),
+            ("nz", Way::Line),
+            ("weight", Way::Line),
+        ],
+    },
+    Moves {
+        component: crate::LAYER,
+        about: &[(crate::LAYER, "of"), (crate::LAYER, "from"), (crate::LAYER, "additive")],
+        fields: &[("weight", Way::Line)],
+    },
+    // A blink that is over goes back to wait for the next, as a clip started again.
+    Moves {
+        component: crate::GAZE,
+        about: &[(crate::GAZE, "of"), (crate::GAZE, "seen")],
+        fields: &[
+            ("yaw", Way::Line),
+            ("pitch", Way::Line),
+            ("head_yaw", Way::Line),
+            ("head_pitch", Way::Line),
+            ("weight", Way::Line),
+            ("blinked", Way::Clock),
+        ],
+    },
+    Moves {
+        component: "Light",
+        about: &[("Light", "kind")],
+        fields: &[
+            ("energy", Way::Lamp),
+            ("range", Way::Lamp),
+            ("inner", Way::Line),
+            ("outer", Way::Line),
+            ("fog", Way::Line),
+        ],
+    },
 ];
 
 /// Farther than this in one step, in metres, a 3D thing jumped (480 metres a second).
@@ -95,6 +200,9 @@ pub const JUMP_3D: f32 = 8.0;
 pub const JUMP_2D: f32 = 128.0;
 /// Turned more than this in one step, in degrees, a thing jumped.
 const JUMP_TURN: f64 = 90.0;
+/// Farther ahead than this in one step, in seconds, a clock was set (sixty times as fast as
+/// a clip plays).
+const JUMP_CLOCK: f32 = 1.0;
 
 /// The numbers that move smoothly, as they were at one step ([`World::moment`]).
 #[derive(Clone, Debug, Default)]
@@ -127,18 +235,99 @@ struct Part {
     /// Each field's column, how it moves, and its values by row; a field the component
     /// has not (a 2D `Transform` has no `z`) is left out.
     fields: Vec<(usize, Way, Vec<f32>)>,
+    /// What its numbers were about.
+    about: Vec<About>,
+}
+
+/// A column that says what numbers are about, as it was: read again only once written.
+#[derive(Clone, Debug, Default)]
+struct About {
+    at: Option<(ComponentId, usize)>,
+    /// The column's version, and that of the set of its rows.
+    version: u64,
+    row_of: Vec<u32>,
+    /// Its values by row: text in the world's own memory, else true or false.
+    texts: Arc<Vec<String>>,
+    flags: Vec<u8>,
+}
+
+impl About {
+    fn version(store: &Store, column: usize) -> u64 {
+        store.versions[column].max(store.shape)
+    }
+
+    /// Keeps what `field` of `component` says now.
+    fn keep(&mut self, world: &World, (component, field): (&str, &str)) {
+        let at = world.moving(component).and_then(|component| {
+            Some((component, world.stores[component.0 as usize].schema.field_index(field)?))
+        });
+        let Some((component, column)) = at else {
+            self.at = None;
+            return;
+        };
+        let store = &world.stores[component.0 as usize];
+        let now = Self::version(store, column);
+        if self.at == at && self.version == now {
+            return;
+        }
+        (self.at, self.version) = (at, now);
+        self.row_of.clone_from(&store.row_of);
+        self.flags.clear();
+        self.texts = match &store.columns[column] {
+            Column::Str(texts) => texts.clone(),
+            Column::Numbers { .. } => {
+                let flags = store.numbers(&world.arena, column, FieldType::Bool);
+                self.flags.extend_from_slice(flags.unwrap_or_default());
+                Arc::default()
+            }
+        };
+    }
+
+    /// Whether it says something else of the thing in `slot` now than it did.
+    fn changed(&self, world: &World, slot: usize) -> bool {
+        let Some((component, column)) = self.at else { return false };
+        let Some(store) = world.stores.get(component.0 as usize) else { return false };
+        if self.version == Self::version(store, column) {
+            return false;
+        }
+        let was = self.row_of.get(slot).filter(|row| **row != NO_ROW).map(|row| *row as usize);
+        match (was, store.row(slot as u32)) {
+            (None, None) => false,
+            (Some(was), Some(now)) => match &store.columns[column] {
+                Column::Str(texts) => self.texts.get(was) != texts.get(now),
+                Column::Numbers { .. } => {
+                    let flags = store.numbers(&world.arena, column, FieldType::Bool);
+                    self.flags.get(was) != flags.and_then(|flags| flags.get(now))
+                }
+            },
+            _ => true,
+        }
+    }
 }
 
 impl World {
+    /// The component `name` whose numbers the drawing reads: what bends a body is a 3D
+    /// game's, and in a 2D one a part of that name is the game's own.
+    fn moving(&self, name: &str) -> Option<ComponentId> {
+        match ["Bone", crate::HAND, crate::FOOT, crate::LAYER, crate::GAZE].contains(&name) {
+            true => crate::spatial(self, name),
+            false => self.component(name),
+        }
+    }
+
     /// Keeps the numbers that move smoothly as they are now, in `into` (whose room is
     /// used again): what [`World::drawn_between`] draws from. Reads, and writes nothing.
     pub fn moment(&self, into: &mut Moment) {
         into.lineage = self.lineage.0;
         into.generations.clone_from(&self.generations);
         into.parts.resize_with(MOVING.len(), Part::default);
-        for ((name, fields), part) in MOVING.iter().zip(&mut into.parts) {
-            part.component = self.component(name).filter(|c| !self.is_empty(*c));
+        for (Moves { component, about, fields }, part) in MOVING.iter().zip(&mut into.parts) {
+            part.component = self.moving(component).filter(|c| !self.is_empty(*c));
             let Some(component) = part.component else { continue };
+            part.about.resize_with(about.len(), About::default);
+            for (said, of) in part.about.iter_mut().zip(*about) {
+                said.keep(self, *of);
+            }
             let store = &self.stores[component.0 as usize];
             part.row_of.clone_from(&store.row_of);
             part.fields.resize_with(fields.len(), Default::default);
@@ -242,8 +431,7 @@ impl World {
         steady: &[u32],
         (written, back): (&mut Vec<Drawn>, &mut Vec<Back>),
     ) {
-        let version = next_version();
-        let store = &mut self.stores[component.0 as usize];
+        let store = &self.stores[component.0 as usize];
         let fields = &part.fields;
         let arena = &self.arena;
         let column = |at: usize| {
@@ -287,26 +475,35 @@ impl World {
                     turns += 1;
                 }
             }
-            let turned = turns == 4 && turn_angle(turn_was, turn_now) > JUMP_TURN;
+            let turns = turns == 4 && turn_was != [0.0; 4] && turn_now != [0.0; 4];
+            let turned = turns && turn_angle(turn_was, turn_now) > JUMP_TURN;
             if moved.sqrt() > jump || turned {
                 continue;
             }
             let still = steady.contains(&(slot as u32));
-            let blended = (turns == 4 && turn_was != turn_now && !still)
+            let blended = (turns && turn_was != turn_now && !still)
                 .then(|| quat::slerp(turn_was, turn_now, f64::from(t)));
-            let began = fade.is_some_and(|at| old(at).is_some_and(|old| now(at) < old));
+            // Of something else now: drawn as they are, but a fade that begins with it.
+            let anew = part.about.iter().any(|said| said.changed(self, slot));
+            let began =
+                fade.is_some_and(|at| old(at).is_some_and(|old| now(at) < old || (anew && now(at) < 1.0)));
             let mut turn_at = 0;
             for (at, (_, way, _)) in fields.iter().enumerate() {
                 let was = match way {
                     Way::Fade if began => Some(0.0),
                     Way::Under if began => then.and_then(old),
+                    _ if anew => None,
                     _ => old(at),
                 };
                 let (Some(old), now) = (was, now(at)) else { continue };
                 let drawn = match way {
                     Way::Line | Way::Place => old + (now - old) * t,
+                    Way::Lamp if old != 0.0 && now != 0.0 => old + (now - old) * t,
+                    // A fade that is done is of no clip any more: there is none to draw it from.
+                    Way::Fade if now >= 1.0 => now,
+                    Way::Clock | Way::Under if now - old > JUMP_CLOCK => now,
                     Way::Clock | Way::Fade | Way::Under if now >= old => old + (now - old) * t,
-                    Way::Clock | Way::Fade | Way::Under | Way::Then => now,
+                    Way::Clock | Way::Fade | Way::Under | Way::Then | Way::Lamp => now,
                     Way::Angle if still => now,
                     Way::Angle => {
                         let turn = (now - old + 180.0).rem_euclid(360.0) - 180.0;
@@ -327,6 +524,8 @@ impl World {
                 }
             }
         }
+        let version = next_version();
+        let store = &mut self.stores[component.0 as usize];
         for &(column, row, drawn, now) in written.iter() {
             if let Some(values) = store.numbers_mut(&mut self.arena, column, FieldType::F32) {
                 RowsMut::<f32>::new(values).set(row, drawn);
@@ -525,5 +724,149 @@ mod tests {
         assert!((drawn(&mut world, &mut before).1 - 15.0).abs() < 1e-3, "player 0's pointer is held");
         world.capture(crate::input::PlayerId(1), true);
         assert!((drawn(&mut world, &mut before).1 - 30.0).abs() < 1e-3, "and player 1's");
+    }
+
+    /// What bends a body moves between two steps as the body does: a joint a `Bone` turns, a
+    /// `Hand`'s point and hold, a `Layer`'s weight, a `Foot`; and a lamp.
+    #[test]
+    fn what_bends_a_body_is_drawn_between_and_put_back() {
+        let (mut world, ..) = world();
+        let limbs = [crate::hand_schema(), crate::foot_schema(), crate::gaze_schema()];
+        let [hand, foot, gaze] = limbs.map(|schema| world.declare(schema).unwrap());
+        let all = [crate::bone_schema(), crate::layer_schema()];
+        let [bone, layer] = all.map(|schema| world.declare(schema).unwrap());
+        let light = world.declare(Schema::new("Light").field("energy", Value::F32(1.0))).unwrap();
+        let thing = world.spawn();
+        for part in [bone, hand, layer, foot, gaze, light] {
+            world.insert(thing, part).unwrap();
+        }
+        for part in [foot, gaze] {
+            world.set(thing, part, "seen", Value::Bool(true)).unwrap();
+        }
+        let numbers = [
+            (hand, "x"),
+            (hand, "held"),
+            (hand, "elbow"),
+            (layer, "weight"),
+            (foot, "y"),
+            (light, "energy"),
+            (gaze, "yaw"),
+            (gaze, "head_pitch"),
+            (gaze, "blinked"),
+        ];
+        let read = |world: &World| numbers.map(|(part, field)| get(world, thing, part, field));
+        for (part, field) in numbers {
+            set(&mut world, thing, part, field, 0.5);
+        }
+        let mut before = Moment::default();
+        world.moment(&mut before);
+        for (part, field) in numbers {
+            set(&mut world, thing, part, field, 1.0);
+        }
+        let q = quat::turn(0.0, 40.0, 0.0);
+        for (field, n) in ["qx", "qy", "qz", "qw"].iter().zip(q) {
+            set(&mut world, thing, bone, field, n as f32);
+        }
+        let sum = world.checksum();
+        let (drawn, turned, wrist) = world.drawn_between(&mut before, 0.5, |world| {
+            let turn = |part| ["qx", "qy", "qz", "qw"].map(|field| f64::from(get(world, thing, part, field)));
+            (read(world), turn_angle([0.0, 0.0, 0.0, 1.0], turn(bone)), turn(hand))
+        });
+        assert_eq!(drawn, [0.75; 9]);
+        assert!((turned - 20.0).abs() < 1e-3, "{turned}");
+        assert_eq!(wrist, [0.0; 4], "a wrist left as the pose has it still is");
+        assert_eq!((world.checksum(), read(&world)), (sum, [1.0; 9]), "every bit put back");
+        // Lids that opened wait for the next blink: they do not go through it backwards.
+        world.moment(&mut before);
+        set(&mut world, thing, gaze, "blinked", -3.0);
+        assert_eq!(world.drawn_between(&mut before, 0.5, |world| read(world)[8]), -3.0);
+        // A wrist first turned in this step is turned at once.
+        world.moment(&mut before);
+        set(&mut world, thing, hand, "qw", 1.0);
+        set(&mut world, thing, hand, "x", 2.0);
+        let drawn =
+            world.drawn_between(&mut before, 0.5, |world| [get(world, thing, hand, "qw"), read(world)[0]]);
+        assert_eq!(drawn, [1.0, 1.5]);
+    }
+
+    /// Numbers that are about something else than the step before are never drawn half way:
+    /// another joint, another clip, another thing it is under, a foot first put down, a lamp lit.
+    #[test]
+    fn what_is_about_something_else_now_is_a_cut() {
+        let (mut world, transform, pose) = world();
+        let all = [crate::bone_schema(), crate::hand_schema(), crate::foot_schema(), crate::parent_schema()];
+        let [bone, hand, foot, parent] = all.map(|schema| world.declare(schema).unwrap());
+        let light = world.declare(Schema::new("Light").field("energy", Value::F32(0.0))).unwrap();
+        let [thing, still] = [(); 2].map(|()| {
+            let thing = world.spawn();
+            for part in [transform, pose, bone, hand, foot, light] {
+                world.insert(thing, part).unwrap();
+            }
+            world.set(thing, foot, "seen", Value::Bool(true)).unwrap();
+            thing
+        });
+        world.set(thing, foot, "seen", Value::Bool(false)).unwrap();
+        let numbers =
+            [(transform, "x"), (pose, "time"), (bone, "x"), (hand, "x"), (foot, "x"), (light, "energy")];
+        let read = |world: &World, thing| numbers.map(|(part, field)| get(world, thing, part, field));
+        set(&mut world, still, light, "energy", 0.5);
+        let mut before = Moment::default();
+        world.moment(&mut before);
+        for (thing, (part, field)) in [thing, still].iter().flat_map(|thing| numbers.map(|of| (*thing, of))) {
+            set(&mut world, thing, part, field, 0.8);
+        }
+        world.insert(thing, parent).unwrap();
+        world.set(thing, foot, "seen", Value::Bool(true)).unwrap();
+        for (part, field) in [(pose, "clip"), (bone, "joint"), (hand, "to")] {
+            world.set(thing, part, field, Value::Str("other".into())).unwrap();
+        }
+        let mut drawn = |world: &mut World| {
+            world.drawn_between(&mut before, 0.5, |world| [thing, still].map(|thing| read(world, thing)))
+        };
+        let [cut, went] = drawn(&mut world);
+        assert_eq!(cut, [0.8; 6]);
+        assert_eq!(went, [0.4, 0.4, 0.4, 0.4, 0.4, 0.65], "one beside it that is about what it was");
+        // Taken from under it again, or the rest of the world moved on, it is a cut once.
+        world.moment(&mut before);
+        set(&mut world, thing, transform, "x", 1.0);
+        let x = |world: &mut World, before: &mut Moment| {
+            world.drawn_between(before, 0.5, |world| get(world, thing, transform, "x"))
+        };
+        assert_eq!(x(&mut world, &mut before), 0.9);
+        world.remove(thing, parent);
+        assert_eq!(x(&mut world, &mut before), 1.0);
+    }
+
+    /// A fade that is over is of no clip any more, so its last step is drawn whole and never
+    /// with a part of the model at rest; and a clip changed within a fade begins its own.
+    #[test]
+    fn a_fade_ends_whole_and_one_cut_short_begins_from_the_clip_it_cut() {
+        let (mut world, _, pose) = world();
+        let thing = world.spawn();
+        world.insert(thing, pose).unwrap();
+        let clip = |world: &mut World, name: &str, fade: f32| {
+            world.set(thing, pose, "clip", Value::Str(name.into())).unwrap();
+            set(world, thing, pose, "time", 0.0);
+            set(world, thing, pose, "fade", fade);
+        };
+        let step = |world: &mut World| crate::pose_entities(world, 0.25, &[], &[], &[thing]);
+        let mut before = Moment::default();
+        let blend = |world: &mut World, before: &mut Moment| {
+            world.drawn_between(before, 0.5, |world| get(world, thing, pose, "blend"))
+        };
+        clip(&mut world, "walk", 0.0);
+        step(&mut world);
+        clip(&mut world, "run", 2.0);
+        step(&mut world);
+        world.moment(&mut before);
+        // An eighth into the fade another clip comes with a fade so short that it is past that.
+        clip(&mut world, "jump", 0.5);
+        step(&mut world);
+        assert_eq!(get(&world, thing, pose, "blend"), 0.5);
+        assert_eq!(blend(&mut world, &mut before), 0.25, "from nothing, not from the eighth");
+        world.moment(&mut before);
+        step(&mut world);
+        assert_eq!(world.get(thing, pose, "from").unwrap(), Value::Str(String::new()));
+        assert_eq!(blend(&mut world, &mut before), 1.0);
     }
 }

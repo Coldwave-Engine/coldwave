@@ -17,6 +17,10 @@ use std::process::{Command, Output};
 #[path = "fusion_native/inspector.rs"]
 mod inspector;
 
+// Which games are Fusion's, and every question a step asks of the engine asked both ways.
+#[path = "fusion_native/asks.rs"]
+mod asks;
+
 /// One export at a time: every one writes its C in the same folder of the cache.
 static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -334,6 +338,15 @@ const WHOLE: &[(&str, &str, &str, u32)] = &[
     ("fixtures/csharp/parallel/game.toml", "parallel", "main.cs", 120),
     // A screen (UI 2) beside the script, run by the engine: the player has no Luau.
     ("fixtures/csharp/screens/game.toml", "screens", "main.cs", 120),
+    // Since 24 Dec 2026: boxes, balls and capsules cast and overlapped; a car's wheels; the
+    // 3D template, whose things are asked whether they are the same; code written on the kit,
+    // whose properties are written by code of their own; meshes a script builds.
+    ("fixtures/csharp/asked/game.toml", "asked", "asked.cs", 300),
+    ("fixtures/csharp/quarry/game.toml", "quarry", "Quarry.cs", 480),
+    ("fixtures/csharp/wheels/game.toml", "wheels", "drive.cs", 600),
+    ("fixtures/csharp/embers/game.toml", "embers", "main.cs", 2653),
+    ("fixtures/csharp/kit/game.toml", "kit", "flight.cs", 600),
+    ("fixtures/csharp/track/game.toml", "track", "Track.cs", 600),
 ];
 
 /// Whether the engine's answers to a game's calls are not on its tape: a tape replayed
@@ -727,54 +740,28 @@ fn a_game_fusion_compiles_whole_is_dotnet_s_when_its_project_says_so_and_check_s
     assert!(out.join("game").join(&dotnet_library).is_file(), "{said}");
 }
 
-/// Every C# project of the engine's (`fixtures/csharp`, `demos`): `frost check` says of each
-/// script which way an export takes it and why. Those Fusion compiles whole are exactly
-/// [`WHOLE`], each exported as machine code above to the checksum .NET records; every other
-/// is .NET's, as before, with the first method Fusion did not compile named.
+/// `frost test --exported` takes Fusion's library as the one that ships: the game is played
+/// from it, reset and sought, each world `frost`'s, and the line names what ran so. `again`
+/// is the game whose static field an earlier game would leave behind, `churn` has two
+/// scripts whose static fields hold objects. The gate's `exported` stage plays every game.
 #[test]
-fn every_game_in_csharp_is_fusion_s_when_whole_and_dotnet_s_otherwise() {
-    let mut projects: Vec<PathBuf> = Vec::new();
-    for folder in ["fixtures/csharp", "demos"] {
-        for entry in fs::read_dir(root().join(folder)).unwrap() {
-            let game = entry.unwrap().path();
-            for project in fs::read_dir(&game).into_iter().flatten() {
-                let project = project.unwrap().path();
-                let text = fs::read_to_string(&project).unwrap_or_default();
-                if project.extension().is_some_and(|kind| kind == "toml")
-                    && text.lines().any(|line| line.starts_with("scripts = ") && line.contains(".cs\""))
-                {
-                    projects.push(project);
-                }
-            }
-        }
+fn an_exported_game_is_held_through_resets_and_seeks_as_machine_code() {
+    let _one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !machine() {
+        return;
     }
-    projects.sort();
-    let mut whole = Vec::new();
-    for project in &projects {
-        let checked = frost(&["check", project.to_str().unwrap()], &[]);
-        let said = text(&checked.stdout);
-        let lines: Vec<&str> = said
-            .lines()
-            .filter(|line| {
-                [".cs: Fusion's: ", ".cs: .NET's: ", ".cs: whole: "].iter().any(|way| line.contains(way))
-            })
-            .collect();
-        assert!(!lines.is_empty(), "{}: no script's way: {said}", project.display());
-        let from = project.strip_prefix(root()).unwrap().to_string_lossy().replace('\\', "/");
-        if lines.iter().all(|line| line.contains("Fusion compiles all of it") && !line.contains("other C#")) {
-            whole.push(from);
-        } else {
-            assert!(
-                lines.iter().any(|line| line.contains(": .NET's: Fusion does not compile all of it: ")
-                    && line.contains(" methods compile; `")),
-                "{from}: {said}"
-            );
-        }
+    let games = ["again", "churn"].map(|name| root().join(format!("fixtures/csharp/{name}/game.toml")));
+    let mut args = vec!["test", "--exported"];
+    args.extend(games.iter().map(|game| game.to_str().unwrap()));
+    let tested = frost(&args, &[("FROST_FUSION_NATIVE", "1")]);
+    let said = text(&tested.stdout) + &text(&tested.stderr);
+    assert!(tested.status.success(), "{said}");
+    for line in [
+        "main.cs as Fusion's machine code, 70 steps to run checksum 2776acfda723efdb; the same again after a reset, and at steps 35, 0 and 70 after seeks\n",
+        "churn.cs, tide.cs as Fusion's machine code, 1200 steps to run checksum ",
+    ] {
+        assert!(said.contains(&format!("ok: exported for the desktop, {line}")), "{said}");
     }
-    let mut held: Vec<String> = WHOLE.iter().map(|(game, ..)| game.to_string()).collect();
-    held.sort();
-    whole.sort();
-    assert_eq!(whole, held, "the games Fusion compiles whole, against those exported above");
 }
 
 /// The game `FROST_CSHARP_GAME` names (a port kept outside the engine; `FROST_CSHARP_STEPS`,

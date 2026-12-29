@@ -113,7 +113,7 @@ A load is not a game: play it and look at its shots.
 - `joints`: Use when connecting bodies with joints, building wheels, vehicles, ropes, hinges or 3D constraints. Calls: physics.joint, physics.wheels.
 - `animation`: Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events. Calls: bone, tween.
 - `hair`: Use when giving an animal fur, or hair, ears, a tail or a cape that swings.
-- `skeletons`: Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins, two-bone reach (IK), or a 3D `Hand` that holds.
+- `skeletons`: Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins, two-bone reach (IK), or a 3D hand, gaze or face.
 - `particles`: Use when emitting particles such as sparks, smoke, fire or trails, from a preset or a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground. Calls: emit.
 - `sound`: Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics). Calls: haptic.on, haptic.play, music.pause, music.play, music.resume, music.stop, music.volume, sound.effects, sound.loop, sound.mono, sound.play, sound.volume.
 - `input`: Use when binding keyboard, mouse, touch or gamepad, reading actions or for multiplayer. Calls: input.capture, input.captured, input.get, input.held, input.just_pressed, input.just_released, input.keys, input.person, net.cancel, net.host, net.join, net.player, net.state, net.window.

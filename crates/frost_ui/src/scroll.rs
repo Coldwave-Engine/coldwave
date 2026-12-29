@@ -76,7 +76,8 @@ pub(crate) fn kept(node: &Placed, [left, bottom, right, top]: [f32; 4]) -> [f32;
     let (w, h) = match node.turn == 0.0 {
         true => (node.w * node.grow.0.abs() / 2.0, node.h * node.grow.1.abs() / 2.0),
         false => {
-            let reach = (node.w * node.grow.0).hypot(node.h * node.grow.1) / 2.0;
+            let (w, h) = (node.w * node.grow.0, node.h * node.grow.1);
+            let reach = (w * w + h * h).sqrt() / 2.0;
             (reach, reach)
         }
     };

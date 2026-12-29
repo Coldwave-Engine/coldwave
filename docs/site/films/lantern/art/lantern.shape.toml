@@ -1,0 +1,22 @@
+detail = 0.004
+triangles = 2400
+
+[material]
+iron = { color = 0x4a5560, metal = 0.6, rough = 0.45 }
+flame = { color = 0xffa040, glow = 2 }
+
+[part]
+foot = { cylinder = [0.13, 0.03], at = [0, 0.015, 0], round = 0.01, material = "iron" }
+house = { box = [0.18, 0.24, 0.18], at = [0, 0.14, 0], round = 0.01, color = 0xa8452c }
+candle = { cylinder = [0.025, 0.07], at = [0, 0.06, 0], color = 0xe8dcc0 }
+flame = { sphere = [0.014, 0.03, 0.014], at = [0, 0.125, 0], material = "flame" }
+roof = { cone = [0.15, 0.04, 0.07], at = [0, 0.285, 0], round = 0.004, material = "iron" }
+cap = { sphere = 0.04, at = [0, 0.335, 0], material = "iron", blend = 0.03 }
+ring = { torus = [0.05, 0.008], at = [0, 0.415, 0], turn = [90, 0, 0], material = "iron" }
+
+[part.window]
+box = [0.12, 0.17, 0.3]
+at = [0, 0.145, 0]
+op = "cut"
+in = "house"
+repeat = { count = 4, around = "y" }

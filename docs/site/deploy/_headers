@@ -26,3 +26,5 @@
   Cache-Control: public, max-age=14400, stale-while-revalidate=604800
 /*.woff
   Cache-Control: public, max-age=14400, stale-while-revalidate=604800
+/*.woff2
+  Cache-Control: public, max-age=14400, stale-while-revalidate=604800

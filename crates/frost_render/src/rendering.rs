@@ -34,6 +34,7 @@ impl Renderer {
         let (quads, layers, meshes) = (&self.quads, &self.layers, &self.draws);
         let (tuned, resting, joints) = (&self.tuned(world), &self.resting(world), &self.posing.joints);
         let specks = self.specks;
+        let growing = self.growing();
         let batch = Batch {
             clear,
             camera: fitted,
@@ -51,6 +52,7 @@ impl Renderer {
             resting,
             view,
             joints,
+            cover: growing.as_ref().map(|growing| growing.cover()).unwrap_or_default(),
             atlas_casts: &[],
             instance_ids: &self.casting.ids,
             visibility: &self.casting.visibility,
@@ -103,6 +105,20 @@ impl Renderer {
         Some(self.solid(world, camera, fitted).clip)
     }
 
+    /// The next picture drawn is a still (`Gfx::still`): the world's alone, whatever was drawn before
+    /// it. Each thing is whole at the level its size asks for (`lods/pace.rs`), and live light
+    /// starts again from its bake and settles for the world as it is.
+    pub fn still(&mut self) {
+        self.lods.pace.still();
+        #[cfg(feature = "baked")]
+        self.light_anew();
+    }
+
+    /// The next picture drawn is the last one again, as it was (`Gfx::draw_again`).
+    pub fn again(&mut self) {
+        self.lods.pace.again();
+    }
+
     /// [`Renderer::solid`] on `gfx`, with live light's steps traced on the card when it
     /// traces them (`bake/scene.rs`), before the frame that draws with them.
     pub(crate) fn solid_on(
@@ -114,6 +130,7 @@ impl Renderer {
     ) -> frost_gfx::View3 {
         #[cfg(feature = "baked")]
         self.relights_on_card(gfx.relights());
+        self.lods.pace.draws();
         let view = self.solid(world, frame, fitted);
         self.want(&view, false);
         #[cfg(feature = "baked")]

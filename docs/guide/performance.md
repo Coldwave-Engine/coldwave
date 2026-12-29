@@ -6,7 +6,7 @@ made with it.
 A **frame** is a step and its picture, waited for on the graphics card, the processor's
 work and the card's one after the other (`frost bench`'s `frame`); a window overlaps the
 two, so its frame is nearer the larger of them (`frame.overlapped`: {{facts:perf.scenes.game.overlapped_ms|ms}}
-for the whole game below, against {{facts:perf.scenes.game.frame_ms|ms}}); a **step** is the
+for the stress scene below, against {{facts:perf.scenes.game.frame_ms|ms}}); a **step** is the
 simulation alone (scripts, physics, animation and interface). A frame under 16.7 ms holds
 60 frames a second. `frost bench --draw` measures your own game the same way: it plays the
 recorded input, draws every step off-screen and prints the median frame after 30 steps of
@@ -24,7 +24,7 @@ average as each run started.
 | Office | {{facts:perf.scenes.office.frame_ms|ms}} | {{facts:perf.scenes.office-1080.frame_ms|ms}} | {{facts:perf.scenes.office.step_ms|ms}} | {{facts:perf.scenes.office.load}}, {{facts:perf.scenes.office-1080.load}} |
 | Figures | {{facts:perf.scenes.figures.frame_ms|ms}} | - | {{facts:perf.scenes.figures.step_ms|ms}} | {{facts:perf.scenes.figures.load}} |
 | Bodies | {{facts:perf.scenes.bodies.frame_ms|ms}} | - | {{facts:perf.scenes.bodies.step_ms|ms}} | {{facts:perf.scenes.bodies.load}} |
-| A whole game | {{facts:perf.scenes.game.frame_ms|ms}} | - | {{facts:perf.scenes.game.step_ms|ms}} | {{facts:perf.scenes.game.load}} |
+| The stress scene, 2D | {{facts:perf.scenes.game.frame_ms|ms}} | - | {{facts:perf.scenes.game.step_ms|ms}} | {{facts:perf.scenes.game.load}} |
 | Sprites | {{facts:perf.scenes.sprites.frame_ms|ms}} | - | {{facts:perf.scenes.sprites.step_ms|ms}} | {{facts:perf.scenes.sprites.load}} |
 | Tilemap | {{facts:perf.scenes.tilemap.frame_ms|ms}} | - | {{facts:perf.scenes.tilemap.step_ms|ms}} | {{facts:perf.scenes.tilemap.load}} |
 | Interface | {{facts:perf.scenes.interface.frame_ms|ms}} | - | {{facts:perf.scenes.interface.step_ms|ms}} | {{facts:perf.scenes.interface.load}} |
@@ -69,7 +69,7 @@ the physics, most of all while the piles settle.
 
 @@demo:stress-game@@
 
-**A whole game**: 2,000 sprites, 300 bodies, 200 units a script drives, 100 interface
+**The stress scene in 2D**: 2,000 sprites, 300 bodies, 200 units a script drives, 100 interface
 nodes and a 256 by 64 tilemap under a panning camera: a whole step when no one system is
 pushed to its limit.
 
@@ -84,7 +84,7 @@ pushed to its limit.
 ## The films on the front page
 
 The front page shows five films, which the engine drew frame by frame, not in real time:
-[the marsh before sunrise](showcase.md#the-marsh-before-sunrise), [three models made from
+[the last note](showcase.md#the-last-note), [three models made from
 text](showcase.md#made-from-text), [the drowned hall](showcase.md#the-drowned-hall), [the snow
 halt](showcase.md#the-snow-halt), and a cut from the showcase's four [earlier
 places](showcase.md#earlier-places). The samples made for

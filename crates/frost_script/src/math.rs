@@ -15,7 +15,7 @@
 //! scripts have `math.pow`.
 
 use mlua::chunk::Compiler;
-use mlua::{Lua, Result, Table, Value};
+use mlua::{Lua, Result, Table, Value, Vector};
 
 /// The functions of `math` this file replaces, as the compiler is told of them.
 pub(crate) const REPLACED: [&str; 14] = [
@@ -45,6 +45,18 @@ fn log(x: f64, base: Option<f64>) -> f64 {
         Some(2.0) => libm::log2(x),
         Some(10.0) => libm::log10(x),
         Some(base) => libm::log(x) / libm::log(base),
+    }
+}
+
+/// The angle from `a` to `b` in radians: with an `axis`, below 0 where they turn against it.
+fn between(a: Vector, b: Vector, axis: Option<Vector>) -> f64 {
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let [a, b] = [a, b].map(|v| [v.x(), v.y(), v.z()]);
+    let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let angle = libm::atan2(f64::from(dot(cross, cross).sqrt()), f64::from(dot(a, b)));
+    match axis {
+        Some(axis) if dot(cross, [axis.x(), axis.y(), axis.z()]) < 0.0 => -angle,
+        _ => angle,
     }
 }
 
@@ -103,6 +115,10 @@ pub(crate) fn install(lua: &Lua, globals: &Table) -> Result<()> {
     math.raw_set("atan2", lua.create_function(|_, (y, x): (f64, f64)| Ok(libm::atan2(y, x)))?)?;
     math.raw_set("pow", lua.create_function(|_, (x, y): (f64, f64)| Ok(libm::pow(x, y)))?)?;
     math.raw_set("log", lua.create_function(|_, (x, base): (f64, Option<f64>)| Ok(log(x, base)))?)?;
+    // Luau's `vector.angle`, which asks the C library for its arc tangent too.
+    let vector: Table = globals.raw_get("vector")?;
+    let angle = |_: &Lua, (a, b, axis): (Vector, Vector, Option<Vector>)| Ok(between(a, b, axis));
+    vector.raw_set("angle", lua.create_function(angle)?)?;
     math.raw_set("roundeven", lua.create_function(|_, x: f64| Ok(x.round_ties_even()))?)?;
     Ok(())
 }

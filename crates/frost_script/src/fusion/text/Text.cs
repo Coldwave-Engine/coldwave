@@ -902,4 +902,35 @@ public static class FusionText
     public static void AppendInt(System.Text.StringBuilder to, int value) => AppendWhole(to, value < 0 ? (ulong)(-(long)value) : (ulong)value, value < 0);
     public static void AppendLong(System.Text.StringBuilder to, long value) => AppendWhole(to, value < 0 ? (ulong)(-(value + 1)) + 1 : (ulong)value, value < 0);
     public static void AppendUInt(System.Text.StringBuilder to, uint value) => AppendWhole(to, value, false);
+
+    // A number written in full (`-1234.50`; a whole number has no point) laid out as a format
+    // of `0`, `#` and `,` lays it out: at least `least` digits before the point (none for a
+    // zero there when that is 0), the zeros it ends in left out down to `keep` places and
+    // written up to them, and a comma between the thousands. Nothing at all, no sign either,
+    // when no digit is; what is not a number, or is infinite, is the word it is.
+    public static string Shaped(string text, int least, int keep, bool grouped)
+    {
+        int from = text[0] == '-' ? 1 : 0;
+        if (text[from] > '9') return text;
+        int point = from;
+        while (point < text.Length && text[point] != '.') point++;
+        int end = text.Length;
+        while (end > point + 1 + keep && text[end - 1] == '0') end--;
+        int places = end > point + 1 ? end - point - 1 : 0;
+        int whole = point - from;
+        if (least == 0 && whole == 1 && text[from] == '0') whole = 0;
+        int before = whole > least ? whole : least, after = places > keep ? places : keep;
+        if (before + after == 0) return "";
+        char[] all = new char[from + before + (grouped ? before / 3 : 0) + 1 + after];
+        int at = 0;
+        if (from == 1) all[at++] = '-';
+        for (int left = before; left > 0; left--)
+        {
+            all[at++] = left > whole ? '0' : text[point - left];
+            if (grouped && left > 1 && left % 3 == 1) all[at++] = ',';
+        }
+        if (after > 0) all[at++] = '.';
+        for (int d = 0; d < after; d++) all[at++] = d < places ? text[point + 1 + d] : '0';
+        return new string(all, 0, at);
+    }
 }

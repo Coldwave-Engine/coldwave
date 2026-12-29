@@ -35,6 +35,8 @@ pub(crate) struct Moves {
     live: bool,
     /// How many of the frame's draws may be followed: all but its specks.
     solid: usize,
+    /// The texels of the joints' picture the frame's cover has.
+    covered: usize,
     /// The slots written since the kept frame with what each held in it; none: no part.
     was: Vec<(usize, Option<MeshDraw>)>,
     /// By slot, its place in `was` plus one.
@@ -64,6 +66,11 @@ fn placed_alike(a: &[Texel; 3], b: &[Texel; 3]) -> bool {
 }
 
 impl Moves {
+    /// Leaves `cover` its rows of the joints' picture.
+    pub(crate) fn leave(&mut self, cover: &crate::Cover<'_>) {
+        self.covered = crate::cover::rows(cover) as usize * crate::COVER_ROW;
+    }
+
     /// Begins a frame of `solid` draws that are no specks and `joints` texels of joints:
     /// `kept`, `taa` kept the frame last drawn, which is then the one before; `live`, it holds
     /// a picture to follow things in.
@@ -74,7 +81,7 @@ impl Moves {
         }
         self.held[1].clear();
         // A frame whose joints leave no room for the last one's is followed by the cameras.
-        self.live = live && joints.len() + self.before.len() + RECORD <= 3 * MOST_JOINTS;
+        self.live = live && joints.len() + self.before.len() + RECORD + self.covered <= 3 * MOST_JOINTS;
         self.solid = solid;
         if kept || !self.live {
             for (slot, _) in self.was.drain(..) {
@@ -139,7 +146,8 @@ impl Moves {
             self.of.clear();
             self.of.resize(self.now.len() / 3, 0);
             for &slot in &order[..self.solid.min(order.len())] {
-                if draws[slot].skin != 0 {
+                // What grows stands where it did, so it is followed by the cameras.
+                if draws[slot].skin != 0 && draws[slot].skin < crate::GROWN {
                     let word = self.posed(slot, &draws[slot]);
                     self.say(slot, word << SKIN_BITS);
                 }
@@ -192,7 +200,7 @@ impl Moves {
     /// `skin` less one on (0: none), which is `now`; 0 where the picture has no room for it.
     fn make(&mut self, rows: &[Texel; 3], skin: u32, now: &MeshDraw) -> u32 {
         let joints = self.now.len() + self.before.len();
-        if joints + self.records.len() + RECORD > 3 * MOST_JOINTS {
+        if joints + self.records.len() + RECORD + self.covered > 3 * MOST_JOINTS {
             return 0;
         }
         let first = if skin == 0 { 0 } else { self.now.len() as u32 / 3 + skin };

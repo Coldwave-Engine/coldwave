@@ -3,14 +3,19 @@
 //! player's memory and the columns are lent where they are. On a desktop or a phone
 //! (the `fusion-native` feature) the module is machine code in a library of the game's,
 //! and its memory is the world's own, the columns where they are (`fusion_room.rs`).
-#[cfg(not(feature = "fusion-native"))]
-use crate::lent::Lent;
 use crate::{
     csharp::calls::Calls,
-    lent::{schema, written, Keeping, Lending, Written},
+    lent::{schema, written, Keeping, Lending, Lent, Written},
     ScriptError,
 };
 use frost_core::{Data, World};
+use std::sync::Arc;
+
+mod owed;
+mod routes;
+pub use owed::FusionHost;
+pub(crate) use owed::Since;
+use owed::{anew, LeftBy, Owing};
 
 #[cfg(not(feature = "fusion-native"))]
 type Door = fn(&mut [usize; 13]);
@@ -49,10 +54,19 @@ struct Script {
     /// handed out.
     counters: Vec<usize>,
     counted: Vec<usize>,
+    /// What of its static fields changed since their run was last read (`Keeping::handed`),
+    /// and whether anything did that the world is not owed yet (an `OnRestore` wrote them).
+    since: Since,
+    unsaid: bool,
+    /// What last changed them: what the world is owed of them is from there.
+    by: LeftBy,
+    /// The last table written down for the world, once the world has let go of it: the next
+    /// is written over it.
+    last: Option<Data>,
 }
 
-/// The profile's count of the steps whose static fields were handed over without a walk
-/// (`FusionHost::hand_over`).
+/// The profile's count of the steps that left a script's static fields as they were last read,
+/// but for the library's counters: read now, they are not walked (`Module::statics`).
 pub const QUIET: &str = "fusion.quiet";
 
 /// The profile's counts of the times a statics area was made larger, and of the steps that
@@ -70,14 +84,10 @@ pub(crate) enum Way {
     Restore,
 }
 
-/// Fusion scripts loaded from the descriptions an export writes in place of the game's C#.
-/// On a page the door is the page's (`web/fusion.js`); in a player on a desktop or a phone
-/// it is the game's own library (`fusion_room.rs`). The door is synchronous: it retains
-/// no address it is lent.
-pub struct FusionHost {
+/// The game's module and its scripts: what [`FusionHost`] steps, and what each state the world
+/// is owed is read out of (`fusion_host/owed.rs`).
+struct Module {
     scripts: Vec<Script>,
-    #[cfg(not(feature = "fusion-native"))]
-    lent: Lent,
     #[cfg(not(feature = "fusion-native"))]
     door: Door,
     /// The step's arena, in the player's own memory, when a script's module takes from it:
@@ -108,6 +118,12 @@ pub struct FusionHost {
     count: usize,
     /// Whether the last attempt at a step found the script's kept numbers whole in the world.
     whole: bool,
+    /// The version of the world's states ([`World::states_version`]) at which every script's
+    /// is what the module has.
+    seen: u64,
+    /// Why a state could not be written down when something read it: said when the next step
+    /// ends, which plays as it would have had nothing read ([`FusionHost::run`]).
+    failed: Option<ScriptError>,
     /// Where the module's run of a script's static fields is read into, kept from one
     /// hand-out to the next so that none takes memory anew.
     run: Vec<f64>,
@@ -195,6 +211,17 @@ fn stopped(name: &str, result: i32) -> ScriptError {
     stopped
 }
 
+/// Why the static fields could not be written down, when the door answered `answer` to that.
+/// Memory alone bounds how many objects there are and how deep they hold one another: the room
+/// is made larger until they fit, up to the 4 GiB its addresses reach (2 GiB in a page).
+pub(crate) fn unwritten(answer: i32) -> String {
+    // The door's own two answers are lower than any stop's.
+    match (-0x7FFF_0000..0).contains(&answer) && answer.unsigned_abs() & crate::fusion::ARENA_FULL != 0 {
+        true => "they hold more than there is memory to write down; let go of what the game no longer needs".to_owned(),
+        false => format!("the module stopped as they were read (the door answered {answer}); this is a fault of the engine's"),
+    }
+}
+
 /// Whether a stop is the engine's refusal that nothing caught, with nothing said of its
 /// own (a script may throw an `EngineError` with its words).
 fn refusal(result: i32) -> bool {
@@ -211,15 +238,11 @@ fn says(result: i32) -> bool {
         && result.unsigned_abs() & crate::fusion::SAID != 0
 }
 
-impl FusionHost {
-    /// A host whose door runs in the page, with the loan exclusively borrowed for the
-    /// call. Its six loan words match the emitter; word 6 is the operation (0 count,
-    /// 1 fresh, 2 step), and word 7 the answer (0 success, or a negative source line).
+impl Module {
     #[cfg(not(feature = "fusion-native"))]
-    pub fn new(door: Door) -> Self {
+    fn new(door: Door) -> Self {
         Self {
             scripts: Vec::new(),
-            lent: Lent::default(),
             door,
             arena: None,
             lent_bytes: (0, 0, 0),
@@ -230,29 +253,29 @@ impl FusionHost {
             begun: false,
             count: 0,
             whole: false,
+            seen: 0,
+            failed: None,
             run: Vec::new(),
             before: Vec::new(),
         }
     }
 
-    /// A host whose door is the game's own library, compiled by `frost export` from the
-    /// same module (`csharp/fusion.dylib` beside the game, or the app's own on a phone).
-    /// It is opened at the first call, so a game with no Fusion script needs none.
     #[cfg(feature = "fusion-native")]
-    pub fn native() -> Self {
+    fn native() -> Self {
         Self {
             scripts: Vec::new(),
             room: crate::fusion_room::Room::default(),
             begun: false,
             count: 0,
             whole: false,
+            seen: 0,
+            failed: None,
             run: Vec::new(),
         }
     }
 
-    /// Says where the game's own files are: its library is looked for from there.
     #[cfg(feature = "fusion-native")]
-    pub fn at(&mut self, folder: &std::path::Path) {
+    fn at(&mut self, folder: &std::path::Path) {
         self.room.at(folder);
     }
 
@@ -270,13 +293,8 @@ impl FusionHost {
         self.room.count()
     }
 
-    /// The scripts loaded, by name: each runs as Fusion compiled it.
-    pub fn names(&self) -> Vec<&str> {
-        self.scripts.iter().map(|script| script.name.as_str()).collect()
-    }
-
     /// Loads an export's description, refusing source code with the web-route advice.
-    pub fn load(&mut self, name: &str, text: &str) -> Result<(), ScriptError> {
+    fn load(&mut self, name: &str, text: &str) -> Result<(), ScriptError> {
         let refused = || {
             let how = if cfg!(feature = "fusion-native") { "`frost export`" } else { "`frost export web`" };
             error(name, &format!("this player needs a Fusion description: mark every C# Step class [FusionCompile] and export again with {how}"))
@@ -345,6 +363,10 @@ impl FusionHost {
             restore: text.lines().any(|line| line == "restore"),
             counters: text.lines().filter_map(|line| line.strip_prefix("counter ")?.parse().ok()).collect(),
             counted: Vec::new(),
+            since: Since::default(),
+            unsaid: false,
+            by: LeftBy::default(),
+            last: None,
         });
         Ok(())
     }
@@ -382,7 +404,7 @@ impl FusionHost {
     }
 
     /// Validates descriptions against the actual world and initializes kept state.
-    pub fn settle(&mut self, world: &mut World) -> Result<(), ScriptError> {
+    fn settle(&mut self, world: &mut World, owing: &mut [Arc<Owing>]) -> Result<(), ScriptError> {
         if self.scripts.iter().all(|s| s.ready) {
             return Ok(());
         }
@@ -397,7 +419,7 @@ impl FusionHost {
             }
             // What its static fields hold before any step, for the world to keep.
             let handed = match self.scripts[at].saves && self.scripts[at].entry < count {
-                true => Some(self.handed_out(at)?),
+                true => Some(self.statics(at)?),
                 false => None,
             };
             let script = &mut self.scripts[at];
@@ -468,58 +490,70 @@ impl FusionHost {
             // game going on under new code) has them put back before the first step.
             let held = script.keeping.statics_wanted(world).is_some();
             script.keeping.statics_are(handed);
+            script.ready = true;
             if !script.keeping.is_empty() || (script.saves && !held) {
                 script.keeping.read(world, &mut script.numbers);
                 if !held {
-                    script.keeping.store(world, &script.numbers, &[]);
+                    script.keeping.taken_as_read();
+                    self.owe(at, world, owing);
                 }
             }
-            script.ready = true;
         }
         Ok(())
     }
 
-    /// Runs every loaded script, in the order loaded, with nothing to answer what one
-    /// asks of the engine but the world: what a game with only Fusion's scripts and no
-    /// host of C# around them is stepped with (a test's). A game's own are stepped by
-    /// the C# host, in the project's order (`FusionHost::step_one`).
-    pub fn step(&mut self, world: &mut World, seconds: f32) -> Result<(), ScriptError> {
-        self.settle(world)?;
-        let mut calls = Calls { seconds, ..Calls::default() };
-        for at in 0..self.scripts.len() {
-            self.run(at, world, &mut calls, Way::Step(seconds), 0)?;
+    /// Whether the script at `at` has this way in: every one has a step.
+    fn has(&self, at: usize, way: Way) -> bool {
+        match way {
+            Way::Step(_) => true,
+            Way::Scene => self.scripts[at].scene,
+            Way::Restore => self.scripts[at].restore,
         }
-        Ok(())
     }
 
-    /// One step of the script at `at`, or its `OnScene` or `OnRestore` (nothing, for a script
-    /// with none).
-    /// State is read from the world every time, so restores and scene changes carry no
-    /// hidden state. What the script asks of the engine `calls` answers, and what it asked
-    /// to change is done when it returns, whether it finished or stopped, as after a script
-    /// .NET runs (`csharp::done`); a write is told with `version`, the script's place among
-    /// the C# host's codes.
-    pub(crate) fn run(
+    /// The world is owed what the script at `at` keeps, as the module has it now.
+    fn owe(&mut self, at: usize, world: &mut World, owing: &mut [Arc<Owing>]) {
+        let script = &mut self.scripts[at];
+        let alone = world.states_version() == self.seen;
+        let version = world.owe_state(&script.name, || {
+            let (owed, last) = anew(&mut owing[at]);
+            script.last = last.or(script.last.take());
+            owed
+        });
+        script.keeping.seen_at(version);
+        script.unsaid = false;
+        // Nothing but this wrote a state since the last look: every other is as it was.
+        if alone {
+            self.seen = version;
+        }
+    }
+
+    /// What the world keeps of the script at `at`, written down now because something reads
+    /// it. When the module cannot hand its static fields out, the words of why, which
+    /// name the step it is owed from; the next step stops with them.
+    fn written(&mut self, at: usize) -> Data {
+        let statics = match self.scripts[at].saves.then(|| self.statics(at)).transpose() {
+            Ok(statics) => statics,
+            Err(error) => {
+                let why = error.to_string();
+                self.failed = Some(error);
+                return Data::Text(why);
+            }
+        };
+        let script = &mut self.scripts[at];
+        script.keeping.table_over(script.last.take(), statics)
+    }
+
+    /// One way in of the script at `at`, run ([`FusionHost::run`]).
+    fn run(
         &mut self,
         at: usize,
         world: &mut World,
         calls: &mut Calls,
-        way: Way,
-        version: u32,
+        (way, version): (Way, u32),
+        (owing, lent): (&mut [Arc<Owing>], &mut Lent),
     ) -> Result<(), ScriptError> {
-        self.settle(world)?;
-        match way {
-            Way::Scene if !self.scripts[at].scene => return Ok(()),
-            Way::Restore if !self.scripts[at].restore => return Ok(()),
-            _ => {}
-        }
-        // `OnRestore` runs before what the world keeps of the static fields is put back (at
-        // the next step), and hands nothing out: what it writes of those is undone, and of the
-        // module's own kept, as under .NET.
         let restoring = matches!(way, Way::Restore);
-        if !restoring {
-            self.statics_back(world)?;
-        }
         let count = self.count;
         // A step of a module whose persistent heap a step may fill runs again, once the
         // heap is large enough, when it stopped for want of room (`fusion_again.rs`): what
@@ -528,7 +562,7 @@ impl FusionHost {
         let began = again.then(|| crate::fusion_again::Began::of(calls));
         let printing = again.then(crate::fusion_again::Printing::hold);
         let result = loop {
-            let result = self.attempt(at, world, calls, way, count);
+            let result = self.attempt(at, world, calls, (way, count), lent);
             let Some(asked) = self.asked(world, at) else { break result };
             if let (Some(began), Some(printing)) = (&began, &printing) {
                 began.again(calls);
@@ -566,16 +600,41 @@ impl FusionHost {
             }
             return Err(stopped);
         }
+        // A change of the step's refused only now stops it as one refused on the way does: its
+        // static fields are as they were before it, which is what the world keeps or is owed
+        // of them, as under .NET (`csharp/statics.rs`, `after`).
+        let made = match made {
+            Ok(made) => made,
+            Err(refused) => {
+                self.undo();
+                return Err(refused);
+            }
+        };
+        let left = if self.scripts[at].saves { self.left(at) } else { Since::Same };
         let whole = self.whole;
         let script = &mut self.scripts[at];
-        script.keeping.arrived(&mut script.numbers, &made?);
-        if !script.keeping.is_empty() && (!whole || script.keeping.changed(&script.numbers, &calls.kept)) {
-            script.keeping.store(world, &script.numbers, &calls.kept);
+        script.since = script.since.max(left);
+        if script.saves && script.since != Since::Changed {
+            frost_profile::count(QUIET, 1);
         }
-        // What its static fields hold now, by value, kept with the world.
-        if self.scripts[at].saves && !restoring {
-            let _span = frost_profile::span("fusion.saves");
-            self.hand_over(at, world, &calls.kept)?;
+        if left != Since::Same {
+            (script.unsaid, script.by) = (true, LeftBy::of(way, world));
+        }
+        script.keeping.arrived(&mut script.numbers, &made);
+        if !restoring {
+            let mut owes = script.unsaid;
+            if !script.keeping.is_empty() && (!whole || script.keeping.changed(&script.numbers, &calls.kept))
+            {
+                script.keeping.take(&script.numbers, &calls.kept);
+                owes = true;
+            }
+            if owes || (script.saves && !script.keeping.knows(world)) {
+                self.owe(at, world, owing);
+            }
+            // The checking mode walks them now, and holds what is read later to it.
+            if self.scripts[at].saves && crate::lent::checking_kept() {
+                self.statics(at)?;
+            }
         }
         // A collection that left more than half of the heap in use: the area is made twice
         // as large before the next step.
@@ -595,8 +654,8 @@ impl FusionHost {
         at: usize,
         world: &mut World,
         calls: &mut Calls,
-        way: Way,
-        count: usize,
+        (way, count): (Way, usize),
+        lent: &mut Lent,
     ) -> Result<i32, String> {
         // Only a module whose static fields are kept can be put back in a larger area.
         #[cfg(not(feature = "fusion-native"))]
@@ -625,7 +684,7 @@ impl FusionHost {
             if self.heap {
                 self.columns.keep(world, given);
             }
-            self.lent.fill(world, given.0);
+            lent.fill(world, given.0);
             let [start, end, room, room_end] =
                 routes::lent_at(&mut self.arena, &mut self.room, self.lent_bytes);
             let arena = self.lent_bytes.0;
@@ -646,11 +705,11 @@ impl FusionHost {
             }
             let mut loan = [
                 number,
-                self.lent.columns() as usize,
-                self.lent.counts() as usize,
+                lent.columns() as usize,
+                lent.counts() as usize,
                 script.numbers.as_mut_ptr() as usize,
                 seconds.to_bits() as usize,
-                self.lent.slots() as usize,
+                lent.slots() as usize,
                 2,
                 usize::MAX,
                 start,
@@ -665,7 +724,7 @@ impl FusionHost {
             // player's `frost_cs_call`, which a player with `csweb` has: it answers for
             // the step said to be running (`dotnet.rs`). Any other player's page refuses.
             #[cfg(feature = "csweb")]
-            crate::dotnet::fused(world, calls, &self.lent, || door(&mut loan));
+            crate::dotnet::fused(world, calls, lent, || door(&mut loan));
             #[cfg(not(feature = "csweb"))]
             door(&mut loan);
             // A stop on a full heap the area can be made large enough for: nothing it wrote
@@ -686,76 +745,60 @@ impl FusionHost {
                 Some(_) => answer,
                 None => calls.end_pending_here(world, answer),
             };
-            self.lent.give_back(world, given.0, given.1);
+            lent.give_back(world, given.0, given.1);
             // A step that stopped leaves the static fields as they were.
-            if let (true, Some(all)) = (result != 0, self.arena.as_mut()) {
-                all[first..first + used].copy_from_slice(&self.before);
+            if result != 0 {
+                self.undo();
             }
             Ok(result)
         };
+        #[cfg(feature = "fusion-native")]
+        let _ = lent;
         #[cfg(feature = "fusion-native")]
         let result = self.room.step(world, number, given, (&mut script.numbers, calls), seconds);
         result
     }
 
-    /// Keeps in the world what the static fields of the script at `at` hold after a step.
-    /// A step that left the statics area and the persistent heap as they were, byte for
-    /// byte, but for the library's counters, is not walked: the last run is kept, with the
-    /// counters' numbers written in (the run is a function of those bytes, so this is the run
-    /// the walk gives). The checking mode walks it all the same and stops on any difference.
-    fn hand_over(&mut self, at: usize, world: &mut World, lists: &[Vec<f64>]) -> Result<(), ScriptError> {
-        let script = &self.scripts[at];
-        let quiet = self.quiet(&script.counters).and_then(|values| {
-            let Some(Data::Numbers(last)) = script.keeping.statics_kept(world) else { return None };
-            let places = (script.counted.len() == values.len()).then_some(&script.counted)?;
-            if places.iter().zip(&values).all(|(at, value)| last.get(*at) == Some(&f64::from(*value))) {
-                return Some(None);
+    /// What the static fields of the script at `at` hold now, as the world keeps it. While
+    /// the statics area and the persistent heap are as they were when the run was last read,
+    /// byte for byte, but for the library's counters, nothing is walked: it is the last run,
+    /// with the counters' numbers written in (the run is a function of those bytes, so this is
+    /// the run the walk gives). The checking mode walks it all the same and stops on any
+    /// difference.
+    fn statics(&mut self, at: usize) -> Result<Data, ScriptError> {
+        let _span = frost_profile::span("fusion.saves");
+        let quiet = self.unwalked(at);
+        let held = match quiet {
+            Some(held) if !crate::lent::checking_kept() => held,
+            quiet => {
+                let held = self.handed_out(at)?;
+                if quiet.is_some_and(|quiet| quiet != held) {
+                    return Err(error(&self.scripts[at].name, "FROST_FUSION_CHECK_KEPT: the static fields written down without a walk are not what the walk gives; this is a fault of the engine's"));
+                }
+                held
             }
-            let mut run = last.to_vec();
-            for (at, value) in places.iter().zip(&values) {
-                *run.get_mut(*at)? = f64::from(*value);
-            }
-            Some(Some(Data::Numbers(run.into())))
-        });
-        let check = crate::lent::checking_kept();
-        if quiet.is_some() {
-            frost_profile::count(QUIET, 1);
-        }
-        if let (Some(quiet), false) = (&quiet, check) {
-            if let Some(held) = quiet.clone() {
-                let script = &mut self.scripts[at];
-                script.keeping.statics_changed(world, &script.numbers, lists, held);
-            }
-            return Ok(());
-        }
-        let held = self.handed_out(at)?;
+        };
         let script = &mut self.scripts[at];
-        if let Some(quiet) = quiet {
-            let kept = quiet.as_ref().or(script.keeping.statics_kept(world));
-            if kept != Some(&held) {
-                return Err(error(&script.name, "FROST_FUSION_CHECK_KEPT: the static fields' hand-over that was not walked is not what the walk gives; this is a fault of the engine's"));
-            }
-        }
-        // `handed_out` gives the run last handed out itself when this one reads the same:
-        // any other was compared with it there, and differs.
-        match (script.keeping.handed(), &held) {
-            (Some(Data::Numbers(last)), Data::Numbers(now)) if !std::sync::Arc::ptr_eq(last, now) => {
-                script.keeping.statics_changed(world, &script.numbers, lists, held);
-            }
-            _ => script.keeping.keep_statics(world, &script.numbers, lists, held),
-        }
-        Ok(())
+        script.keeping.statics_are(Some(held.clone()));
+        script.since = Since::Same;
+        Ok(held)
     }
 
-    /// What [`Room::quiet`] says of the step that just ended; a page walks every step.
-    #[cfg(feature = "fusion-native")]
-    fn quiet(&self, counters: &[usize]) -> Option<Vec<i32>> {
-        self.room.quiet(counters)
-    }
-
-    #[cfg(not(feature = "fusion-native"))]
-    fn quiet(&self, _: &[usize]) -> Option<Vec<i32>> {
-        None
+    /// The last run read, as the static fields hold it now, when no walk is needed to know.
+    fn unwalked(&self, at: usize) -> Option<Data> {
+        let script = &self.scripts[at];
+        let Some(Data::Numbers(last)) = script.keeping.handed() else { return None };
+        match script.since {
+            Since::Same => Some(Data::Numbers(last.clone())),
+            Since::Counted if script.counted.len() == script.counters.len() => {
+                let mut run = last.to_vec();
+                for (place, counter) in script.counted.iter().zip(&script.counters) {
+                    *run.get_mut(*place)? = f64::from(self.counter(*counter)?);
+                }
+                Some(Data::Numbers(run.into()))
+            }
+            _ => None,
+        }
     }
 
     /// What the static fields of the script at `at` hold, as the world keeps it: the
@@ -765,7 +808,10 @@ impl FusionHost {
         let (entry, mut run) = (self.scripts[at].entry, std::mem::take(&mut self.run));
         let saved = self.save(entry, &mut run);
         let script = &mut self.scripts[at];
-        let held = saved.map_err(|message| error(&script.name, &message)).map(|()| {
+        let refused = |why: String| {
+            error(&script.name, &format!("Fusion could not write down what the script's static fields hold, {}, for the world to keep (a checksum, a snapshot, a save): {why}", script.by))
+        };
+        let held = saved.map_err(refused).map(|()| {
             // After the run, where each counter's number is in it (`fusion/kept.rs`).
             let first = run.len().saturating_sub(script.counters.len());
             script.counted = run[first..].iter().map(|at| *at as usize).collect();
@@ -778,15 +824,38 @@ impl FusionHost {
         held
     }
 
+    /// The scripts whose state the world keeps from another write than the module knows; none
+    /// at all, without a look at each, while nothing wrote any.
+    fn others(&self, world: &World) -> Option<Vec<usize>> {
+        if world.states_version() == self.seen {
+            return None;
+        }
+        Some((0..self.scripts.len()).filter(|at| !self.scripts[*at].keeping.knows(world)).collect())
+    }
+
     /// Puts the static fields back when the world keeps others than the module has: the
     /// game was put back to another moment (a snapshot, a seek, a rollback). Every
     /// script's are made again from what the world keeps, by value; a script the world
     /// keeps none for has its own as they are before any step.
     fn statics_back(&mut self, world: &World) -> Result<(), ScriptError> {
+        self.statics_from(world)?;
+        for script in self.scripts.iter_mut().filter(|script| script.saves) {
+            script.keeping.statics_seen_in(world);
+        }
+        self.seen = world.states_version();
+        Ok(())
+    }
+
+    fn statics_from(&mut self, world: &World) -> Result<(), ScriptError> {
         let wanted: Vec<_> = self
             .scripts
             .iter()
-            .map(|script| if script.saves { script.keeping.statics_wanted(world) } else { None })
+            .map(|script| match (script.saves && !script.keeping.knows(world), script.since) {
+                (false, _) => None,
+                (true, Since::Same) => script.keeping.statics_wanted(world),
+                // The run last read is not what the fields hold: no compare with it says.
+                (true, _) => Some(script.keeping.statics_in(world).cloned()),
+            })
             .collect();
         if wanted.iter().all(Option::is_none) {
             return Ok(());
@@ -799,7 +868,7 @@ impl FusionHost {
             helds.push(match (self.scripts[at].saves, wanted) {
                 (false, _) => None,
                 (true, Some(held)) => held,
-                (true, None) => Some(self.handed_out(at)?),
+                (true, None) => Some(self.statics(at)?),
             });
         }
         let saving = |at: usize| self.scripts[at].saves;
@@ -848,14 +917,12 @@ impl FusionHost {
                     return Err(stopped);
                 }
             }
-            let held = self.handed_out(at)?;
-            self.scripts[at].keeping.statics_are(Some(held));
+            (self.scripts[at].since, self.scripts[at].by) = (Since::Changed, LeftBy::of(Way::Restore, world));
+            self.statics(at)?;
         }
         Ok(())
     }
 }
-
-mod routes;
 
 #[cfg(all(test, not(feature = "fusion-native")))]
 mod tests {

@@ -185,3 +185,93 @@ fn no_skill_names_a_call_the_engine_lacks() {
     }
     assert!(files > PAGES.len(), "{files} skill files read");
 }
+
+/// Every component the engine has, in a 2D game and in a 3D one, with its fields: a second scene
+/// writes those only a game that names them has.
+#[cfg(all(feature = "protocol", feature = "3d"))]
+fn components() -> std::collections::BTreeMap<String, Vec<String>> {
+    let both = ["Light", "Look", "Node", "Emitter", "Burst", "AtOnce", "Backdrop"];
+    let flat = ["Occluder"];
+    let solid = ["Ribbon", "Decal", "Fur", "Swing", "MouseLook", "Hand", "Gaze", "Vehicle"];
+    let game = |space: &str, own: &[&str]| {
+        let parts = both.iter().chain(own).map(|part| format!("{part} = {{}}\n"));
+        let named = format!("[one]\n{}", parts.collect::<String>());
+        let project =
+            format!("space = \"{space}\"\nscene = \"scene.toml\"\nscenes = [\"named.toml\"]\n[physics]\n");
+        let files = [
+            ("game.toml".to_owned(), &*project),
+            ("scene.toml".to_owned(), ""),
+            ("named.toml".to_owned(), &*named),
+        ];
+        let session = crate::Session::from_files(std::path::Path::new("game.toml"), files).unwrap();
+        let named = |field: &frost_core::Field| field.name.clone();
+        let all = session.components();
+        all.map(|c| (c.name().to_owned(), c.fields().iter().map(named).collect::<Vec<_>>()))
+            .collect::<Vec<_>>()
+    };
+    // One of a name in both (`Light`) has the fields of each.
+    let mut found = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for (name, fields) in game("2d", &flat).into_iter().chain(game("3d", &solid)) {
+        let had = found.entry(name).or_default();
+        let new: Vec<_> = fields.into_iter().filter(|field| !had.contains(field)).collect();
+        had.extend(new);
+    }
+    found
+}
+
+/// What an agent asks for first is a name it has read: a component, its field, a key of the
+/// project file, an effect. Each has an answer, and the answer writes the name.
+#[cfg(all(feature = "protocol", feature = "3d"))]
+#[test]
+fn every_component_field_key_and_effect_is_read_by_its_name() {
+    let mut names: Vec<String> = Vec::new();
+    for (component, fields) in components() {
+        names.extend(fields.iter().map(|field| format!("{component}.{field}")));
+        names.push(component);
+    }
+    assert!(names.len() > 400, "{}", names.len());
+    for name in [
+        "Occluder.shape",
+        "Light.from",
+        "Look.text_focus",
+        "Fur.wet",
+        "Gaze.to",
+        "Hand.mark",
+        "Swing.hold",
+        "Ribbon",
+        "Decal",
+        "Emitter",
+        "Burst",
+        "MouseLook",
+        "AtOnce",
+    ] {
+        assert!(names.iter().any(|known| known == name), "{name} is declared here, so it is asked for");
+    }
+    // `made_from` an export writes into what it ships: no author does.
+    for key in crate::project::keys::ROOT.iter().filter(|key| key.name != "made_from") {
+        names.push(key.name.to_owned());
+        if let crate::project::keys::Kind::Table(keys) = &key.kind {
+            names.extend(keys.iter().map(|key| key.name.to_owned()));
+        }
+    }
+    // The three no graph of a game's names: the engine places them itself.
+    let own = ["ao_blur", "glass_down", "glass_up"];
+    let effects = frost_gfx::graph::EFFECTS.iter().map(|(name, _)| *name);
+    names.extend(effects.filter(|name| !own.contains(name)).map(str::to_owned));
+
+    let answered = |name: &str| {
+        let last = name.rsplit('.').next().unwrap_or(name);
+        // `p3` is said as one of `p0..p7`.
+        let one_of = format!("{}0..", last.trim_end_matches(|c: char| c.is_ascii_digit()));
+        read(name).is_some_and(|text| {
+            let said = text.split_once("Page: ").map_or(&*text, |(_, said)| said);
+            said.contains(last) || said.contains(&one_of)
+        })
+    };
+    let silent: Vec<_> = names.iter().filter(|name| !answered(name)).collect();
+    assert!(silent.is_empty(), "the reference has no answer for {silent:?}");
+    assert!(read("Fur").unwrap().contains("grows\n  hair on its model"));
+    assert!(read("Fur.wet").unwrap().starts_with("# Fur.wet\n\nPage: hair\n\n- `Fur = {"));
+    let ao = read("ao").unwrap();
+    assert!(ao.starts_with("# ao\n\nPage: render\n\n```toml\n# `ao = {") && !ao.contains("`taa = {"), "{ao}");
+}

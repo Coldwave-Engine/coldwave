@@ -18,7 +18,7 @@ fn lit(world: vec3<f32>, n: vec3<f32>, base: vec3<f32>, shade: f32, rough: f32, 
         sum += sky_ambient(n) * base * shade * (1.0-metal);
     }
     var sun = view.sun_color.rgb;
-    if PHYSICAL && view.atmosphere.x > 0.5 { sun *= cloud_shadow(world); }
+    if PHYSICAL && view.atmosphere.x > 0.5 { sun *= sky_sunlit(world); }
     if LIGHT {
         let reach = select(1.0, sun_reaches, view.shadowed.x > 0.5);
         sum += light(n, seen, -view.sun.xyz, sun, reach, base, numbers());

@@ -12,10 +12,10 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 | --- | --- |
 | macOS on Apple silicon | Fully tested: this is where the engine is built and checked |
 | The web (Chrome) | Tested: WebGPU and WebGL2 builds, playing a recorded run to the same checksums as the desktop |
-| iPhone | Played on real iPhones by hand, which no test does; tested in the simulator; `--device --play` signs and plays on your own iPhone; builds the `.ipa` for the App Store ([details](#iphone)) |
-| Android | Played on real phones by hand, which no test does; tested in the emulator; builds what Google Play takes ([details](#android)) |
-| Linux | Tested on Ubuntu 24.04 on arm64 with no graphics card; no download, built from source ([details](#linux)) |
-| Windows, x64 | Unproven: nothing has run there yet. Reports are welcome |
+| iPhone | Tested in the simulator; no real iPhone yet; `--device --play` signs the app and starts it on your own iPhone; builds the `.ipa` for the App Store ([details](#iphone)) |
+| Android | Tested in the emulator; no real phone yet; builds what Google Play takes ([details](#android)) |
+| Linux | Tests passed on an earlier version, on Ubuntu 24.04 on arm64 with no graphics card; no download, built from source ([details](#linux)) |
+| Windows, x64 | Early: built from source and run by hand as an experiment; no download, and no C# yet ([details](#windows-and-consoles)) |
 | Consoles | Planned: a port needs an agreement with each platform holder first |
 
 ### The download and the licence
@@ -30,8 +30,8 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 ### iPhone
 
 - `frost export ios` makes an app for the simulator. It is tested there.
-- With `--device --play` it signs the app with your own development identity and plays it
-  on your iPhone. The maintainers play games so; no test runs that.
+- With `--device --play` it signs the app with your own development identity and starts it
+  on your iPhone. We have not played a game on a real iPhone yet.
 - `frost store build ios` writes the `.ipa` for the App Store, signed with your
   distribution identity.
 - `frost store check ios --ipa` reads it back item by item.
@@ -43,7 +43,7 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 ### Android
 
 - `frost export android` makes an apk for arm64, signed with a debug key. It is tested in
-  the emulator, and played on real phones by hand.
+  the emulator. We have not played a game on a real phone yet.
 - `frost store build android` writes what Google Play takes: the `.aab` and an apk signed
   with your release key.
 - Haptics (`haptic.play`) are shown in the emulator (Android 14): all six kinds are asked
@@ -71,7 +71,9 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 
 ### Windows and consoles
 
-- **Windows, x64:** nothing has run there yet.
+- **Windows, x64:** early. It is [built from source](start/install.md#or-build-it-from-source)
+  and has been run by hand, as an experiment. No test suite is known to pass there, a build
+  with C# does not link yet, and there is no download. Reports are welcome.
 - **Consoles:** planned. A port needs an agreement with each platform holder first. The
   engine is built for it: no JIT, portable C and C++ only.
 
@@ -143,13 +145,16 @@ Being built now, and not in `frost` yet:
   a phone. Box-projected [reflection
   probes](guides/3d-rendering.md#reflection-probes) give metal and smooth floors what the
   screen does not show; one flat floor can mirror what stands on it.
+- Light baked round the eye in open land sees one ground, the largest, of a world laid in
+  several.
 - No water. A scatter (`Scatter`) places rocks, bushes and trees over a ground at
   cook, and grass (`Grass`) grows on a painted ground near the camera, both moved by one
   `Wind`; grass casts no shadow, a swaying place leans rather than bends, and a scatter's
-  places are never colliders. Text in the built-in font has no outline or soft shadow:
-  a font style kept as distance fields has both.
-- Of glTF, these are not read: a third UV set and colour sets, morph targets, lines and
-  points, eight joints a corner, material extensions but emissive strength, lights and
+  places are never colliders. With `taa`, ground cover a scatter grows round the eye
+  (`grown = true`) can smear a little in the wind. Text in the built-in font has no outline
+  or soft shadow: a font style kept as distance fields has both.
+- Of glTF, these are not read: a third UV set and colour sets, lines and
+  points, material extensions but emissive strength, lights and
   cameras. `frost check` says each (`W0460`), with what the game will look like for it.
 - A KTX2 picture is read; the engine does not write one for a model's pictures itself.
 - The graphics card's time per pass is read where the device has timers: not on WebGL2

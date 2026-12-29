@@ -329,6 +329,8 @@ pub struct Batch<'a> {
     /// numbers of four a joint, the rows of the 3 by 4 matrix that takes a corner of the
     /// mesh to where the joint has it. At most [`crate::MOST_JOINTS`]: more are refused.
     pub joints: &'a [[f32; 4]],
+    /// What the frame's grown draws are placed by ([`crate::Cover`]). Empty: none.
+    pub cover: crate::Cover<'a>,
     /// Which faces of the shadow atlas each of `meshes` casts into, one bit a face (bit 0
     /// the first of [`View3::faces`]): a mesh is drawn into a face only where its bounds
     /// meet that face's view. Empty: every mesh into every face.
@@ -380,6 +382,11 @@ pub struct MeshData {
     pub joints: Vec<[u32; 4]>,
     /// See `joints`.
     pub weights: Vec<[f32; 4]>,
+    /// Four joints more and their weights, for a mesh with a corner more than four move: by
+    /// corner, those past its end having none. Empty for every other mesh.
+    pub more: Vec<([u32; 4], [f32; 4])>,
+    /// How the shapes of a posed body move its corners, before its joints do (`shapes.rs`).
+    pub shapes: Vec<crate::ShapeMoves>,
     /// Each corner whose smoothed normal is not its own, and that normal (one long): what
     /// an outline's hull is pushed out along (`outlines.rs`). Every other corner is pushed
     /// out along its own normal.
@@ -639,6 +646,7 @@ impl<'a> Batch<'a> {
             resting: &[],
             view: View3::default(),
             joints: &[],
+            cover: crate::Cover::default(),
             atlas_casts: &[],
             instance_ids: &[],
             visibility: &[],

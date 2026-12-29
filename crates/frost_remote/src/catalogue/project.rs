@@ -47,7 +47,6 @@ pub(super) const PROJECT_REMOVE: Command = Command {
     run: crate::add::project_remove,
 };
 
-#[cfg(feature = "script")]
 pub(super) const PROJECT_REFS: Command = Command {
     name: "project.refs",
     summary: "Use before moving or deleting an asset, scene or script to locate references to its path in game files.",
@@ -64,7 +63,6 @@ pub(super) const PROJECT_REFS: Command = Command {
     run: crate::refs::project_refs,
 };
 
-#[cfg(feature = "script")]
 pub(super) const PROJECT_RENAME: Command = Command {
     name: "project.rename",
     summary: "Use to rename or move a game file and update its references together. Writes files and reloads trusted project code.",
@@ -92,7 +90,6 @@ pub(super) const PROJECT_RENAME: Command = Command {
     run: crate::rename::project_rename,
 };
 
-#[cfg(feature = "script")]
 pub(super) const PROJECT_UNDO: Command = Command {
     name: "project.undo",
     summary: "Use to undo the last journalled file change from this session. Restores files and reloads trusted project code; refuses conflicting outside edits.",
@@ -116,7 +113,6 @@ pub(super) const PROJECT_UNDO: Command = Command {
     run: crate::rename::project_undo,
 };
 
-#[cfg(feature = "script")]
 pub(super) const PROJECT_REDO: Command = Command {
     name: "project.redo",
     summary: "Use to reapply the last undone file change if no new change intervened. Writes files and reloads trusted project code.",

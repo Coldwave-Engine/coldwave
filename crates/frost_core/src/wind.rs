@@ -4,7 +4,7 @@
 //! or cloth may later swing by agree.
 //! Drawing data: nothing here is the world's.
 
-use crate::math::{cos, sin};
+use crate::math::{cos, sin, sqrt};
 
 /// How long one roll of gusts is along the wind, and a second roll's, across it too
 /// (metres); and how much faster than the wind the second moves.
@@ -38,7 +38,8 @@ impl Wind {
 
     /// How fast it blows on the whole, metres a second.
     pub fn strength(&self) -> f32 {
-        self.x.hypot(self.z)
+        let (x, z) = (f64::from(self.x), f64::from(self.z));
+        sqrt(x * x + z * z) as f32
     }
 
     /// Its velocity over x and z at `at` (the world's x and z) at `t` seconds: its mean
@@ -103,6 +104,19 @@ mod tests {
         assert!((x + 4.0).abs() < 1e-6 && z.abs() < 1e-6, "turned a quarter, it blows toward -x");
         let [x, _] = steady.carried([10.0, -3.0], 7.0, 2.5);
         assert!((x + 10.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_gusty_wind_is_the_same_bits_on_every_machine() {
+        let mut fold = 5381u32;
+        for i in 0..4096u32 {
+            let wind = Wind::of(i as f32 * 0.37, i as f32 * 0.013, 1.0);
+            let blown = wind.at([i as f32 * 0.7, 3.0], i as f32 * 0.05);
+            for part in [wind.strength(), blown[0], blown[1]] {
+                fold = fold.wrapping_mul(33) ^ part.to_bits();
+            }
+        }
+        assert_eq!(fold, 1_277_576_326);
     }
 
     #[test]

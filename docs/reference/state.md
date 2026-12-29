@@ -59,9 +59,9 @@ so JSON and every language that reads it keep it exactly.
 
 **What is deterministic.** A game is its project, its files, its seed and its input: the
 same ones play to the same world, bit for bit, on every machine, in a browser, and at any
-number of physics threads, which is what a recording, `frost test`'s checksum and a
-network game rely on. That covers the scripts (no clock: `dt` is the fixed step; no files
-or network), `math.random` (the project's `seed`), all of `math`, 2D and 3D physics,
+number of physics threads (C#: see `frost reference csharp`), which is what a recording,
+`frost test`'s checksum and a network game rely on. That covers the scripts (no clock:
+`dt` is the fixed step; no files or network), `math.random` (the project's `seed`), all of `math`, 2D and 3D physics,
 navigation (counted, never timed), tweens, animation and the interface. Not in it, and free
 to differ: what is drawn and heard (no picture or sound is in the checksum), the frame
 rate (`frame.fps`), and the time a step takes. Three things break it: `^` with a power
@@ -105,6 +105,7 @@ shots = [{ name = "title", step = 60 }, { name = "mid-level", step = 1960 }]
 # between which two the game first went another way. Write
 # neither by hand. With no `checkpoints`, `checksum` is the world's own after the last
 # step, as `frost run` prints it: all an older project says, and all it is held to.
+# `engine`, which it writes too, is the engine that played it.
 # Left out: the game has no recorded run, and `frost test` says so (`no recorded run`,
 # `state: "no_replay"` with `--json`): it has not passed, and nothing failed.
 replay = { steps = 3509, checksum = "89573f90dd5c32f7" }

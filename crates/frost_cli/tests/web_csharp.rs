@@ -196,16 +196,28 @@ fn a_game_marked_for_fusion_exports_with_no_dotnet_and_the_switch_decides_for_an
     let page = fs::read_to_string(folder.join("marked/index.html")).unwrap();
     assert!(!page.contains("dotnet"), "the page of a game marked for Fusion names .NET");
 
-    // Fusion only: a game not whole is refused before a player is built (no step it calls).
+    // Fusion only: a game not whole is refused before a player is built, with the line that is
+    // not (a type looked up by its name asks for .NET itself, so it stays refused).
     fs::create_dir_all(folder.join("plain")).unwrap();
     fs::write(folder.join("plain/game.toml"), "scene = \"s.toml\"\nscripts = [\"go.cs\"]\n").unwrap();
     fs::write(folder.join("plain/s.toml"), "").unwrap();
-    let plain = "using Coldwave;\npublic static class Go { public static void Step(float dt) { } }\n";
-    fs::write(folder.join("plain/go.cs"), plain).unwrap();
+    let plain = |step: &str| {
+        let code = format!(
+            "using Coldwave;\npublic static class Go {{ public static void Step(float dt) {{ {step} }} }}\n"
+        );
+        fs::write(folder.join("plain/go.cs"), code).unwrap();
+    };
+    plain("var found = System.Type.GetType(\"Go\");");
     let (exported, said) = export("plain", "refused", Some("0"));
     assert!(!exported, "{said}");
-    assert!(said.contains("go.cs has no `Step` Fusion compiles"), "{said}");
+    assert!(said.contains("go.cs line 2: a local of type `System.Type` is not in Fusion"), "{said}");
     assert!(!folder.join("refused/index.html").exists());
+    // And one with no mark that is whole is a module, also when its step is lent nothing.
+    plain("");
+    let (exported, said) = export("plain", "whole", Some("0"));
+    assert!(exported, "{said}");
+    assert!(folder.join("whole/game/compiled.wasm").is_file(), "{said}");
+    assert!(!folder.join("whole/dotnet").exists(), "a game exported as Fusion only was given .NET");
 
     // The runtime for every game: the marked one too.
     let (exported, said) = export("csharp/fusion", "beside", Some("1"));

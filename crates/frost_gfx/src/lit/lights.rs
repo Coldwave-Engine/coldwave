@@ -57,10 +57,11 @@ pub fn light_with_spot(
             light[c] * (1.0 - point.metal) * (1.0 - shine[c]) * base[c] * point.shade + glossy
         });
     }
-    terms.cloud_shadow = 1.0;
+    (terms.cloud_shadow, terms.land_shadow) = (1.0, 1.0);
     if let Some(data) = &view.atmosphere {
-        terms.cloud_shadow = data.cloud_shadow(point.at);
-        sun = sun.map(|v| v * terms.cloud_shadow);
+        (terms.cloud_shadow, terms.land_shadow) = (data.cloud_shadow(point.at), data.land_shadow(point.at));
+        let through = data.sunlit(point.at);
+        sun = sun.map(|v| v * through);
         let ambient = data.ambient(n);
         terms.sky_light =
             [0, 1, 2].map(|c| ambient[c] * open_sky * base[c] * point.shade * (1.0 - point.metal));

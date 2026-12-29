@@ -21,7 +21,7 @@ fn small(difference: u32, bits: u32) -> u32 {
 }
 
 /// Writes one column of `count` numbers of `bytes` (2 or 4) bytes each.
-fn put(out: &mut Writer, count: usize, bytes: usize, value: impl Fn(usize) -> u32) {
+pub(crate) fn put(out: &mut Writer, count: usize, bytes: usize, value: impl Fn(usize) -> u32) {
     let from = out.0.len();
     out.0.resize(from + count * bytes, 0);
     let planes = &mut out.0[from..];
@@ -37,7 +37,7 @@ fn put(out: &mut Writer, count: usize, bytes: usize, value: impl Fn(usize) -> u3
 }
 
 /// Reads one column back, handing `each` a vertex and its number (`bytes` bytes of it).
-fn get(
+pub(crate) fn get(
     read: &mut Reader<'_>,
     count: usize,
     bytes: usize,
@@ -234,6 +234,7 @@ mod tests {
             left_out: 0,
             extras: Vec::new(),
             seams: Vec::new(),
+            shapes: Vec::new(),
         };
         let height = |x: usize, z: usize| ((x * 7 + z * 13) % 11) as f32 * 0.031 - 0.1;
         for z in 0..side {

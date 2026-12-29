@@ -19,7 +19,8 @@
 //! which gives the world's checksum at every step and must come to the run checksum the
 //! project records. It is exported for the desktop, with its recording, into `exported/`
 //! of the cache: the game's part of the export, which is its files as an export writes
-//! them and its C# compiled ahead of time (`export::desktop_game`). No player is built,
+//! them and its C# made into a library, by the compiler an export of it takes
+//! (`FROST_FUSION_NATIVE`; `export::desktop_game`). No player is built,
 //! since none is started: the player program is held by its own tests, and here a build
 //! of one for each game's parts would be most of the time. The exported game is played
 //! by a [`Route`] through the same five moves ([`held`]): from its start to the end, started again and played to the end, put
@@ -29,9 +30,9 @@
 //! by the compare a failing `frost test` uses ([`crate::differs`]).
 //!
 //! The routes: [`Desktop`] loads the exported folder in this program, which takes a C#
-//! game's library compiled ahead of time where a `frost` with C# finds one beside the game
-//! (and fails the game when it did not), so the code is loaded once and every start after
-//! the first finds what the game before left. `web` adds the exported page in headless
+//! game's library as the export made it, .NET's compiled ahead of time or Fusion's machine
+//! code (and fails the game when it took neither), so the code is loaded once and every
+//! start after the first finds what the game before left. `web` adds the exported page in headless
 //! Chrome, in both of its players ([`web`]). A phone is one more [`Route`]: the five moves
 //! and what they are held to are not the desktop's.
 
@@ -41,7 +42,7 @@ use frost_platform::slashed;
 use frost_remote::{RunSum, Session};
 use serde_json::{json, Value};
 
-use crate::differs::{ask, every_difference, Differs};
+use crate::differs::{every_difference, Differs};
 use crate::run::RunError;
 
 mod chrome;
@@ -240,12 +241,12 @@ fn wanted(game: &Path, session: &mut Session, replay: &frost_remote::Replay) -> 
     Ok(want)
 }
 
-/// The C# scripts of an exported game that this program compiled now, with no library
-/// compiled ahead of time taken for them: then what was played is not what ships.
-fn compiled_now(shipped: &mut Session) -> Vec<String> {
-    let info = ask(shipped, "game.info", json!({})).unwrap_or_default();
-    let scripts = info["csharp"]["scripts"].as_object().cloned().unwrap_or_default();
-    scripts.into_iter().filter(|(_, how)| how != "ahead").map(|(name, _)| name).collect()
+/// The C# scripts of an exported game that this program compiled now, taken from neither
+/// library an export makes, .NET's nor Fusion's: then what was played is not what ships.
+fn compiled_now(shipped: &Session) -> Vec<String> {
+    let made = [shipped.ahead(), shipped.fused()].concat();
+    let csharp = shipped.scripts().iter().filter(|script| script.ends_with(".cs"));
+    csharp.filter(|script| !made.contains(&script.as_str())).cloned().collect()
 }
 
 /// What differs first between the game under `frost` and the exported one, both standing
@@ -342,10 +343,10 @@ fn one(game: &Path, browsers: bool) -> Checked {
             ))
         }
     };
-    let now = compiled_now(&mut desktop.session);
+    let now = compiled_now(&desktop.session);
     if !now.is_empty() {
         return failed(format!(
-            "exported for the desktop, {} compiled now and not taken from the library the export compiled ahead of time, so what was played is not what ships ({})",
+            "exported for the desktop, {} compiled now and not taken from the library the export made, so what was played is not what ships ({})",
             now.join(", ") + if now.len() == 1 { " was" } else { " were" },
             slashed(&shipped)
         ));
@@ -371,8 +372,13 @@ fn one(game: &Path, browsers: bool) -> Checked {
     }
     let last = replay.steps;
     let kind = if replay.checkpoints.is_some() { "run" } else { "world" };
+    let fused = desktop.session.fused();
+    let fused = match fused.is_empty() {
+        true => String::new(),
+        false => format!("{} as Fusion's machine code, ", fused.join(", ")),
+    };
     let mut said = format!(
-        "exported for the desktop, {last} steps to {kind} checksum {:016x}; the same again after a reset, and at steps {}, 0 and {last} after seeks",
+        "exported for the desktop, {fused}{last} steps to {kind} checksum {:016x}; the same again after a reset, and at steps {}, 0 and {last} after seeks",
         replay.checksum,
         last / 2
     );

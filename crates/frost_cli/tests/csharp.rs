@@ -273,41 +273,21 @@ fn what_was_accepted_names_the_dotnet_it_ran_on_and_a_failing_replay_says_when_t
     );
 }
 
-/// The process group of a `frost` this file started under another environment, stopped when
-/// the test is done with it, failed or not. The C# compiler's server that a `frost` starts
-/// is shared by every program of this person's and outlives the `frost` by ten idle
-/// minutes, in the environment it was started in; it stays in the group of whoever
-/// started it (measured), so stopping the group stops it and nothing that was there before.
+/// `frost` under a German environment, which writes a half as `0,5`, with a compiler's server
+/// of this run's own name.
 #[cfg(unix)]
-struct Group(u32);
-
-#[cfg(unix)]
-impl Drop for Group {
-    fn drop(&mut self) {
-        // `kill -- -N` is the group N. Nobody left in it is no error worth a word.
-        let _ = Command::new("kill").args(["--", &format!("-{}", self.0)]).output();
-    }
-}
-
-/// `frost` under a German environment, which writes a half as `0,5`, in a group of its own
-/// and with a compiler's server of this run's own name.
-#[cfg(unix)]
-fn german(args: &[&str]) -> (std::process::Child, Group) {
-    use std::os::unix::process::CommandExt;
+fn german(server: &server::Server, args: &[&str]) -> std::process::Child {
     let cache = Path::new(env!("CARGO_TARGET_TMPDIR")).join("frost_csharp_cache");
-    let child = Command::new(env!("CARGO_BIN_EXE_frost"))
+    Command::new(env!("CARGO_BIN_EXE_frost"))
         .args(args)
         .env("FROST_CACHE", cache)
-        .env("FROST_CSHARP_SERVER", format!("frost-test-german-{}", std::process::id()))
+        .env("FROST_CSHARP_SERVER", &server.0)
         .envs([("LC_ALL", "de_DE.UTF-8"), ("LANG", "de_DE.UTF-8"), ("LC_NUMERIC", "de_DE.UTF-8")])
-        .process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("the frost binary runs");
-    let group = Group(child.id());
-    (child, group)
+        .expect("the frost binary runs")
 }
 
 #[cfg(unix)]
@@ -333,8 +313,8 @@ fn under_a_german_environment_luau_reads_numbers_as_before_and_the_compiler_answ
     // no other program finds and which answers no other (measured on .NET 11 and 10: a
     // compile under a plain environment that names a German server is answered in German,
     // one with another name in English). That is also why the second half below can fail
-    // every time: no server started in English by someone else answers it. And each `frost`
-    // here is in a group of its own that is stopped after it, the server with it.
+    // every time: no server started in English by someone else answers it. And it is ended
+    // with the test.
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("frost_test_locale_csharp");
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();
@@ -346,7 +326,8 @@ fn under_a_german_environment_luau_reads_numbers_as_before_and_the_compiler_answ
     let go = "using Coldwave;\n\npublic static class Go\n{\n    public static void Step(float dt, TransformColumns transform)\n    {\n        transform.Y[0] = float.Parse(\"0.25\");\n    }\n}\n";
     fs::write(folder.join("go.cs"), go).unwrap();
 
-    let (mut child, _served) = german(&["serve", game.to_str().unwrap()]);
+    let server = server::Server::new("german");
+    let mut child = german(&server, &["serve", game.to_str().unwrap()]);
     // The game is loaded again from its files after .NET has started: the Luau compiler
     // reads the script's `0.5` and the engine the scene's.
     let asked = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"game.step\",\"params\":{\"steps\":2}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"game.reset\"}\n{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"game.step\",\"params\":{\"steps\":2}}\n{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"script.state\"}\n{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"world.get\",\"params\":{\"entity\":\"dot\",\"component\":\"Transform\"}}\n";
@@ -367,7 +348,7 @@ fn under_a_german_environment_luau_reads_numbers_as_before_and_the_compiler_answ
     // And the C# compiler answers that `frost` in English, as it does every other: its server
     // here was started in German, and left to itself says `; erwartet`.
     fs::write(folder.join("go.cs"), go.replace("float.Parse(\"0.25\");", "float.Parse(\"0.25\")")).unwrap();
-    let (child, _ran) = german(&["run", "--headless", "--steps", "1", game.to_str().unwrap()]);
+    let child = german(&server, &["run", "--headless", "--steps", "1", game.to_str().unwrap()]);
     let output = child.wait_with_output().unwrap();
     let said = format!("{}{}", text(&output.stdout), text(&output.stderr));
     assert!(said.contains("E0309 go.cs line 7: the script did not compile: CS1002: ; expected."), "{said}");
@@ -585,12 +566,13 @@ fn an_unmarked_csharp_script_is_refused_with_the_fusion_web_route_and_the_old_ma
     let game = folder.join("game.toml");
     fs::write(&game, "scene = \"s.toml\"\nscripts = [\"go.cs\"]\n").unwrap();
     fs::write(folder.join("s.toml"), "[dot]\nTransform = { x = 1, y = 0 }\n").unwrap();
-    let step = |mark: &str| {
+    let step = |mark: &str, body: &str| {
         format!(
-            "using Coldwave;\n{mark}\npublic static class Go {{ public static void Step(float dt) {{ }} }}\n"
+            "using Coldwave;\n{mark}\npublic static class Go {{ public static void Step(float dt) {{ {body} }} }}\n"
         )
     };
-    fs::write(folder.join("go.cs"), step("")).unwrap();
+    // A type looked up by its name asks for .NET itself, so Fusion refuses it for good.
+    fs::write(folder.join("go.cs"), step("", "var found = System.Type.GetType(\"Go\");")).unwrap();
     let out = folder.join("web");
     let output = Command::new(env!("CARGO_BIN_EXE_frost"))
         .args(["export", "web"])
@@ -603,12 +585,11 @@ fn an_unmarked_csharp_script_is_refused_with_the_fusion_web_route_and_the_old_ma
         .unwrap();
     let said = text(&output.stderr);
     assert!(!output.status.success(), "{said}");
-    // Every method of it compiles, and none is a step the engine calls.
-    assert!(said.contains("go.cs has no `Step` Fusion compiles"), "{said}");
+    assert!(said.contains("go.cs line 3: a local of type `System.Type` is not in Fusion"), "{said}");
     assert!(!out.exists(), "nothing was written");
     // `[Fifth]`, the old name, still loads, and `frost check` says so on its line; the new name is not warned of.
     for (mark, warned) in [("[Fifth]", true), ("[FusionCompile]", false)] {
-        fs::write(folder.join("go.cs"), step(mark)).unwrap();
+        fs::write(folder.join("go.cs"), step(mark, "")).unwrap();
         let output = frost(&["check", game.to_str().unwrap()]);
         let said = text(&output.stdout);
         let line = "go.cs:2: warning: W0314 go.cs: line 2: `[Fifth]` is now `[FusionCompile]`; the old name works until the next release";

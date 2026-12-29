@@ -81,7 +81,7 @@ A model can be a text file too. It names the parts, joins and paints them, and g
 | **Multiplayer** | Rollback for 2 to 8 players, or up to 16 through a relay. You write no network code. Luau only for now |
 | **C#** | Desktop, web and phones. [Fusion](https://coldwave.sh/fusion) compiles scripts to machine code, so a game can ship without .NET |
 | **Tools** | Live reload, a script debugger and a profiler |
-| **Size** | The `pong` template is 1.92 MB for the web (gzip, WebGPU) and 7.9 MB for the desktop |
+| **Size** | The `pong` template is 2.01 MB for the web (gzip, WebGPU) and 8.1 MB for the desktop |
 
 <table>
 <tr>
@@ -96,15 +96,15 @@ A model can be a text file too. It names the parts, joins and paints them, and g
 
 ## What works today, and what does not
 
-Coldwave is young. The current version is 0.5.4, and this is where it stands:
+Coldwave is young. The current version is 0.5.5, and this is where it stands:
 
 | Platform | Status | Good to know |
 | --- | --- | --- |
 | **macOS**, Apple silicon | Fully tested | The only download so far. It is not signed yet |
 | **Web** | Tested in Chrome | WebGPU and WebGL2, with the same result as the desktop |
-| **iPhone** | Played on real phones | Signed with your own Apple identity |
-| **Android** | Played on real phones | Builds for arm64 |
-| **Linux** | Early | Build from source. Tests pass on Ubuntu 24.04, arm64. A game window, sound and a real graphics card are untried |
+| **iPhone** | Played in the simulator | No real phone yet. Signed with your own Apple identity |
+| **Android** | Played in an emulator | No real phone yet. Builds for arm64 |
+| **Linux** | Early | Build from source. Tests passed on an earlier version, on Ubuntu 24.04, arm64. A game window, sound and a real graphics card are untried |
 | **Windows** | Early | Build from source. It has been run by hand, with no C# yet |
 | **Consoles** | Planned | Needs an agreement with each platform holder |
 

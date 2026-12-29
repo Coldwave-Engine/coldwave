@@ -34,7 +34,8 @@ const STEADY: f32 = 0.5;
 const BIG: f32 = 0x1.fffffep+127f;
 // Floats a probe in `grid`: red, green, blue `[a, bx, by, bz]`, then its eight shares.
 const PROBE: u32 = 20u;
-// Floats a probe of the step in `traced`: twelve harmonics, six shares of sky, its backs.
+// Floats a probe of the step in `traced`: twelve harmonics, six shares of sky, and three for
+// each ray that met a back less, round the eye, one for each that met nothing.
 const GATHERED: u32 = 20u;
 const THREADS: u32 = 64u;
 
@@ -50,6 +51,7 @@ const S_LEVELS: u32 = 7u;
 const S_CLOSED: u32 = 8u;
 const S_LEVEL_AT: u32 = 9u;
 const S_FACES: u32 = 14u;
+const S_OUTDOORS: u32 = 15u;
 // The frame's head (`relight::frame`).
 const F_AMBIENT: u32 = 0u;
 const F_SUN: u32 = 3u;
@@ -67,6 +69,8 @@ const F_LIGHTS_AT: u32 = 49u;
 const F_RAYS_AT: u32 = 50u;
 const F_GLOWS_AT: u32 = 51u;
 const F_INSTANCES_AT: u32 = 52u;
+const F_STOPS_AT: u32 = 53u;
+const F_EYE_AT: u32 = 54u;
 const F_HEADS: u32 = 56u;
 const HEAD: u32 = 12u;
 const LIGHT: u32 = 14u;
@@ -152,7 +156,8 @@ fn walk(nodes: u32, tris: u32, at: vec3<f32>, dir: vec3<f32>, most_in: f32, earl
     );
     var stack: array<u32, 64>;
     stack[0] = 0u;
-    var depth = 1u;
+    // A tree of nothing starts at 0.
+    var depth = select(0u, 1u, nodes != 0u);
     while depth > 0u {
         depth -= 1u;
         let node = nodes + 8u * stack[depth];
@@ -219,11 +224,13 @@ struct Hit {
     glow: vec3<f32>,
     both: bool,
     triangle: u32,
+    // Among leaves, which are lit from every side.
+    leaves: bool,
 }
 
 fn surface_hit(met: Met, normal: vec3<f32>, surface: u32, triangle: u32) -> Hit {
     let s = surface;
-    return Hit(true, met.t, met.front, normal, sv(s), sv(s + 3u), scene[s + 6u] != 0u, triangle);
+    return Hit(true, met.t, met.front, normal, sv(s), sv(s + 3u), scene[s + 6u] != 0u, triangle, false);
 }
 
 // An instance's affine rows (twelve words from `at`) applied to a point, or (`w` 0) a way.
@@ -235,10 +242,11 @@ fn rows(at: u32, p: vec3<f32>, w: f32) -> vec3<f32> {
     return vec3<f32>(dot(x, p4), dot(y, p4), dot(z, p4));
 }
 
-// What a ray from `at` along `dir` meets first within `most`, still or moving; with
-// `first`, the first found. A moving thing is its shape's tree, the ray taken into its own space.
+// What a ray from `at` along `dir` meets first within `most` but the ground and its leaves
+// (`seek`); with `early`, the first found. A moving thing is its shape's tree, the ray
+// taken into its own space.
 fn meet(at: vec3<f32>, dir: vec3<f32>, most: f32, early: bool) -> Hit {
-    var hit = Hit(false, 0.0, false, vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), false, NONE);
+    var hit = Hit(false, 0.0, false, vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), false, NONE, false);
     let still = walk(scene[S_NODES], scene[S_TRIS], at, dir, most, early);
     var reach = most;
     if still.found {
@@ -263,30 +271,35 @@ fn meet(at: vec3<f32>, dir: vec3<f32>, most: f32, early: bool) -> Hit {
             // Its front in the world too: a thing scaled by a negative turns its winding.
             let front = dot(dir, n) < 0.0;
             let s = base + 26u;
-            hit = Hit(true, met.t, front, normal, fv(s), fv(s + 3u), frame[s + 6u] != 0u, NONE);
+            hit = Hit(true, met.t, front, normal, fv(s), fv(s + 3u), frame[s + 6u] != 0u, NONE, false);
             if early {
                 return hit;
             }
             reach = met.t;
         }
     }
+    let outdoors = scene[S_OUTDOORS];
+    if outdoors != 0u && scene[outdoors + 3u] != 0u {
+        let stood = stand(at, dir, reach, early);
+        if stood.found {
+            return stood;
+        }
+    }
     return hit;
 }
 
-fn clear(at: vec3<f32>, dir: vec3<f32>, most: f32) -> bool {
-    return !meet(at, dir, most, true).found;
-}
-
 // The light of the sun and the lights that reaches a surface at `at` facing `n`, each only
-// where nothing stands between, but for what is as near a lamp as its bulb.
-fn direct(at: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
-    let source = at + n * LIFT;
+// where nothing stands between, but for what is as near a lamp as its bulb. Among `leaves`
+// half of it, whichever way it comes.
+fn direct(at: vec3<f32>, n: vec3<f32>, leaves: bool) -> vec3<f32> {
+    let lift = select(LIFT, LAND_LIFT, scene[S_OUTDOORS] != 0u);
+    let source = select(at + n * lift, at, leaves);
     var sum = vec3<f32>(0.0);
     let towards = -fv(F_SUN);
     let color = fv(F_SUN_COLOR);
-    let facing = dot(n, towards);
-    if facing > 0.0 && any(color != vec3<f32>(0.0)) && clear(source, towards, BIG) {
-        sum += color * facing;
+    let facing = select(dot(n, towards), 0.5, leaves);
+    if facing > 0.0 && any(color != vec3<f32>(0.0)) {
+        sum += color * (facing * clear(source, towards, BIG));
     }
     let lights = frame[F_LIGHTS];
     for (var i = 0u; i < lights; i++) {
@@ -298,7 +311,7 @@ fn direct(at: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             continue;
         }
         let from_lamp = to / distance;
-        let lit = dot(n, from_lamp);
+        let lit = select(dot(n, from_lamp), 0.5, leaves);
         if lit <= 0.0 {
             continue;
         }
@@ -308,10 +321,10 @@ fn direct(at: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             let t = clamp((x - ff(l + 12u)) / (ff(l + 11u) - ff(l + 12u)), 0.0, 1.0);
             strength *= t * t * (3.0 - 2.0 * t);
         }
-        if strength <= 0.0 || !clear(source, from_lamp, distance - ff(l + 13u)) {
+        if strength <= 0.0 {
             continue;
         }
-        sum += fv(l + 4u) * strength;
+        sum += fv(l + 4u) * (strength * clear(source, from_lamp, distance - ff(l + 13u)));
     }
     return sum;
 }
@@ -371,6 +384,15 @@ fn probe_texels(p: u32) -> Mix {
         vec4<f32>(grid[at + 12u], grid[at + 13u], grid[at + 14u], grid[at + 15u]),
         vec4<f32>(grid[at + 16u], grid[at + 17u], grid[at + 18u], grid[at + 19u]),
     );
+}
+
+// The number of the probe of grid `g` at `cell`: its first, then its own `counts` wrapped round
+// where the device keeps the one at its corner.
+fn number(g: u32, cell: vec3<u32>, c: vec3<u32>) -> u32 {
+    let h = head(g);
+    var at = cell + vec3<u32>(frame[h + 9u], frame[h + 10u], frame[h + 11u]);
+    at -= select(vec3<u32>(0u), c, at >= c);
+    return frame[h + 7u] + at.x + c.x * (at.y + c.y * at.z);
 }
 
 // Where the way `d` lies on an octahedral map, 0 to 1 each way (`reflection::fold`).
@@ -463,7 +485,7 @@ fn mixed(g: u32, world: vec3<f32>, n: vec3<f32>) -> Mix {
         let cell = min(base + o, c - 1u);
         let near = select(1.0 - f, f, o == vec3<u32>(1u));
         var w = near.x * near.y * near.z;
-        let i = frame[h + 7u] + cell.x + c.x * (cell.y + c.y * cell.z);
+        let i = number(g, cell, c);
         if seen {
             w *= weight(i, fv(h) + vec3<f32>(cell) * spacing, world, n, read);
             total += w;
@@ -494,9 +516,22 @@ fn at_n(c: vec4<f32>, n: vec3<f32>) -> f32 {
     return c.x + c.y * n.x + c.z * n.y + c.w * n.z;
 }
 
+// The share of the sky a surface facing `n` sees by a mix of probes.
+fn sky_seen(m: Mix, n: vec3<f32>) -> f32 {
+    let x = select(m.sky.y, m.sky.x, n.x >= 0.0);
+    let y = select(m.sky.w, m.sky.z, n.y >= 0.0);
+    let z = select(m.more.y, m.more.x, n.z >= 0.0);
+    return clamp(n.x * n.x * x + n.y * n.y * y + n.z * n.z * z, 0.0, 1.0);
+}
+
 // What the grids say for a surface at `world` facing `n`: the scene's light (rgb) and the
 // share of the sky it sees (w).
 fn grid_light(world: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
+    if frame[F_EYE_AT] != 0u {
+        let m = round_eye(world, n);
+        let light = max(vec3<f32>(at_n(m.r, n), at_n(m.g, n), at_n(m.b, n)), vec3<f32>(0.0));
+        return vec4<f32>(light, sky_seen(m, n));
+    }
     var w = 0.0;
     var box = 0u;
     let grids = frame[F_GRIDS];
@@ -522,10 +557,7 @@ fn grid_light(world: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
     } else {
         m = mixed(0u, world, n);
     }
-    let x = select(m.sky.y, m.sky.x, n.x >= 0.0);
-    let y = select(m.sky.w, m.sky.z, n.y >= 0.0);
-    let z = select(m.more.y, m.more.x, n.z >= 0.0);
-    let seen = clamp(n.x * n.x * x + n.y * n.y * y + n.z * n.z * z, 0.0, 1.0);
+    let seen = sky_seen(m, n);
     let h = head(0u);
     let spacing = ff(h + 3u);
     let far = fv(h) + vec3<f32>(counts(0u) - 1u) * spacing;
@@ -541,8 +573,9 @@ fn given_back(at: vec3<f32>, dir: vec3<f32>, hit: Hit) -> vec3<f32> {
     let point = at + dir * hit.t;
     let n = select(hit.normal, -hit.normal, dot(hit.normal, dir) > 0.0);
     let before = grid_light(point, n);
-    let reaching = direct(point, n) + before.xyz + everywhere(n) * before.w;
-    return min(hit.albedo, vec3<f32>(ALBEDO)) * reaching;
+    let reaching = direct(point, n, hit.leaves) + before.xyz + everywhere(n) * before.w;
+    // Leaves take in the light of both their sides, so they give back half as much at most.
+    return min(hit.albedo, vec3<f32>(select(ALBEDO, ALBEDO / 2.0, hit.leaves))) * reaching;
 }
 
 // The light tree (glow.rs): a node is sixteen words, its middle, the square of half its
@@ -668,8 +701,11 @@ fn cell_of(p: u32) -> Cell {
         }
     }
     let c = counts(g);
-    let i = p - frame[head(g) + 7u];
-    return Cell(g, vec3<u32>(i % c.x, i / c.x % c.y, i / (c.x * c.y)));
+    let h = head(g);
+    let i = p - frame[h + 7u];
+    var at = vec3<u32>(i % c.x, i / c.x % c.y, i / (c.x * c.y)) + c - vec3<u32>(frame[h + 9u], frame[h + 10u], frame[h + 11u]);
+    at -= select(vec3<u32>(0u), c, at >= c);
+    return Cell(g, at);
 }
 
 fn place(cell: Cell) -> vec3<f32> {
@@ -686,8 +722,17 @@ var<workgroup> sums: array<f32, 1216>;
 @compute @workgroup_size(64)
 fn trace(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
     let k = group.x;
-    let entry = 4u + 4u * k;
-    let at = place(cell_of(taken[entry]));
+    // A step of light round the eye has eight words a probe, with where it sees from.
+    let nested = taken[1] != 0u;
+    let entry = 4u + select(4u, 8u, nested) * k;
+    var at: vec3<f32>;
+    var fringe = 0.0;
+    if nested {
+        at = vec3<f32>(bitcast<f32>(taken[entry + 4u]), bitcast<f32>(taken[entry + 5u]), bitcast<f32>(taken[entry + 6u]));
+        fringe = bitcast<f32>(taken[entry + 7u]);
+    } else {
+        at = place(cell_of(taken[entry]));
+    }
     let shift = vec3<f32>(bitcast<f32>(taken[entry + 1u]), bitcast<f32>(taken[entry + 2u]), bitcast<f32>(taken[entry + 3u]));
     var sh = array<f32, 12>();
     var sky = array<f32, 6>();
@@ -701,9 +746,16 @@ fn trace(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_inde
     for (var r = lid; r < rays; r += THREADS) {
         let ray = frame[F_RAYS_AT] + 6u * r;
         let dir = fv(ray);
-        let hit = meet(at, dir, BIG, false);
+        var stop = SHADE;
+        if frame[F_STOPS_AT] != 0u {
+            stop = ff(frame[F_STOPS_AT] + r) + fringe;
+        }
+        let hit = seek(at, dir, stop);
         var light = vec3<f32>(0.0);
         if !hit.found {
+            if nested {
+                backs -= 1.0;
+            }
             let b = bright(fv(ray + 3u));
             sky[0] += b * max(dir.x, 0.0);
             sky[1] += b * max(-dir.x, 0.0);
@@ -712,8 +764,11 @@ fn trace(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_inde
             sky[4] += b * max(dir.z, 0.0);
             sky[5] += b * max(-dir.z, 0.0);
         } else if !hit.front && !hit.both {
-            backs += 1.0;
+            backs += 3.0;
         } else {
+            if nested && !hit.front {
+                backs += 3.0;
+            }
             // Its glow weighed against the points drawn on the glowing surfaces; a moving
             // surface's is never drawn, so its rays bring all of it.
             var mixed_in = 0.0;
@@ -751,17 +806,33 @@ fn trace(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_inde
             let record = info(triangle);
             let surface = scene[S_SURFACES] + 7u * scene[record + 3u];
             let cosine = showing(sv(record), -towards, scene[surface + 6u] != 0u);
-            if cosine <= 0.0 || !clear(at, towards, distance - LIFT * 2.0) {
+            if cosine <= 0.0 {
+                continue;
+            }
+            let through = clear(at, towards, distance - LIFT * 2.0);
+            if through <= 0.0 {
                 continue;
             }
             let likely = density(at, triangle) * distance * distance / cosine;
-            let glow = sv(surface + 3u) / (drawn * likely + sent * RAY);
+            let glow = sv(surface + 3u) * through / (drawn * likely + sent * RAY);
             let basis = vec4<f32>(Y0, Y1 * towards.y, Y1 * towards.z, Y1 * towards.x);
             for (var c = 0u; c < 3u; c++) {
                 for (var b = 0u; b < 4u; b++) {
                     sh[4u * c + b] += glow[c] * basis[b];
                 }
             }
+        }
+    }
+    if fringe > 0.0 {
+        // What lights a leaf: the light on its back beside that on its front.
+        for (var c = 0u; c < 3u; c++) {
+            sh[4u * c] *= 2.0;
+            for (var b = 1u; b < 4u; b++) {
+                sh[4u * c + b] = 0.0;
+            }
+            let both = sky[2u * c] + sky[2u * c + 1u];
+            sky[2u * c] = both;
+            sky[2u * c + 1u] = both;
         }
     }
     let mine = 19u * lid;
@@ -792,14 +863,19 @@ fn to_half(v: f32) -> f32 {
     return quantizeToF16(clamp(select(v, 0.0, v != v), -65504.0, 65504.0));
 }
 
-// Puts probe `p`'s twenty numbers, made half floats, in the grid and its five texels in
-// the texture where the lit pass reads them.
+// Puts probe `p`'s twenty numbers, made half floats, in the grid and its texels.
 fn keep(p: u32, values: array<f32, 20>) {
     var v = values;
     for (var j = 0u; j < PROBE; j++) {
         v[j] = to_half(v[j]);
         grid[PROBE * p + j] = v[j];
     }
+    picture(p, v);
+}
+
+// Puts probe `p`'s five texels in the texture where the lit pass reads them.
+fn picture(p: u32, values: array<f32, 20>) {
+    var v = values;
     let cell = cell_of(p);
     let deep = frame[head(cell.g) + 8u];
     let slab = frame[F_SLAB];
@@ -814,31 +890,45 @@ fn keep(p: u32, values: array<f32, 20>) {
 // workgroup, so a round reads the one before it whole.
 @compute @workgroup_size(256)
 fn settle(@builtin(local_invocation_index) lid: u32) {
+    if taken[1] != 0u {
+        settle_round(lid);
+    } else {
+        settle_still(lid);
+    }
+}
+
+// What probe `p` moves to, `steady` of the way from what it has to what the step's `k`th
+// gathered.
+fn moved(p: u32, k: u32, steady: f32) -> array<f32, 20> {
+    let t = GATHERED * k;
+    var v: array<f32, 20>;
+    // Irradiance over pi: the constant band times Y0, the linear ones Y1 * 2/3, the
+    // basis (named y, z, x) read x, y, z.
+    for (var c = 0u; c < 3u; c++) {
+        let s = t + 4u * c;
+        let fresh = vec4<f32>(traced[s] * Y0, traced[s + 3u] * Y1 * 2.0 / 3.0, traced[s + 1u] * Y1 * 2.0 / 3.0, traced[s + 2u] * Y1 * 2.0 / 3.0);
+        for (var b = 0u; b < 4u; b++) {
+            let old = grid[PROBE * p + 4u * c + b];
+            v[4u * c + b] = old + (fresh[b] - old) * steady;
+        }
+    }
+    for (var j = 0u; j < 8u; j++) {
+        var share = 0.0;
+        if j < 6u {
+            let whole = ff(F_WHOLE + j);
+            share = select(1.0, clamp(traced[t + 12u + j] / whole, 0.0, 1.0), whole > 0.0);
+        }
+        let old = grid[PROBE * p + 12u + j];
+        v[12u + j] = old + (share - old) * steady;
+    }
+    return v;
+}
+
+fn settle_still(lid: u32) {
     let count = taken[0];
     for (var k = lid; k < count; k += 256u) {
         let p = taken[4u + 4u * k];
-        let t = GATHERED * k;
-        var v: array<f32, 20>;
-        // Irradiance over pi: the constant band times Y0, the linear ones Y1 * 2/3, the
-        // basis (named y, z, x) read x, y, z.
-        for (var c = 0u; c < 3u; c++) {
-            let s = t + 4u * c;
-            let fresh = vec4<f32>(traced[s] * Y0, traced[s + 3u] * Y1 * 2.0 / 3.0, traced[s + 1u] * Y1 * 2.0 / 3.0, traced[s + 2u] * Y1 * 2.0 / 3.0);
-            for (var b = 0u; b < 4u; b++) {
-                let old = grid[PROBE * p + 4u * c + b];
-                v[4u * c + b] = old + (fresh[b] - old) * STEADY;
-            }
-        }
-        for (var j = 0u; j < 8u; j++) {
-            var share = 0.0;
-            if j < 6u {
-                let whole = ff(F_WHOLE + j);
-                share = select(1.0, clamp(traced[t + 12u + j] / whole, 0.0, 1.0), whole > 0.0);
-            }
-            let old = grid[PROBE * p + 12u + j];
-            v[12u + j] = old + (share - old) * STEADY;
-        }
-        keep(p, v);
+        keep(p, moved(p, k, STEADY));
     }
     storageBarrier();
     workgroupBarrier();

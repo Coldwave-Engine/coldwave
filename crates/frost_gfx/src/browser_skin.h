@@ -11,12 +11,12 @@
 static WGPUTexture no_skin;
 static WGPUTextureView no_skin_view;
 
-// A picture of `rows` rows of 32-bit float texels, filled with `bytes` (whole rows) when
+// A picture of `rows` rows of `wide` 32-bit float texels, filled with `bytes` (whole rows) when
 // it is not NULL.
-static WGPUTexture float_picture(uint32_t rows, const void *bytes) {
+static WGPUTexture float_picture(uint32_t wide, uint32_t rows, const void *bytes) {
     WGPUTextureDescriptor d = WGPU_TEXTURE_DESCRIPTOR_INIT;
     d.label = text("frost skin");
-    d.size = (WGPUExtent3D){SKIN_ROW, rows, 1};
+    d.size = (WGPUExtent3D){wide, rows, 1};
     d.format = WGPUTextureFormat_RGBA32Float;
     d.usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst;
     WGPUTexture texture = wgpuDeviceCreateTexture(device, &d);
@@ -24,10 +24,10 @@ static WGPUTexture float_picture(uint32_t rows, const void *bytes) {
         WGPUTexelCopyTextureInfo to = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
         to.texture = texture;
         WGPUTexelCopyBufferLayout layout = WGPU_TEXEL_COPY_BUFFER_LAYOUT_INIT;
-        layout.bytesPerRow = SKIN_ROW * 16;
+        layout.bytesPerRow = wide * 16;
         layout.rowsPerImage = rows;
-        WGPUExtent3D size = {SKIN_ROW, rows, 1};
-        wgpuQueueWriteTexture(queue, &to, bytes, (size_t)SKIN_ROW * 16 * rows, &layout, &size);
+        WGPUExtent3D size = {wide, rows, 1};
+        wgpuQueueWriteTexture(queue, &to, bytes, (size_t)wide * 16 * rows, &layout, &size);
     }
     return texture;
 }
@@ -35,7 +35,7 @@ static WGPUTexture float_picture(uint32_t rows, const void *bytes) {
 // Makes the frame's joints picture of `rows` rows, kept as a target. Returns its number.
 uint32_t frost_webgpu_joints(uint32_t rows) {
     Target target;
-    target.texture = float_picture(rows, NULL);
+    target.texture = float_picture(SKIN_ROW, rows, NULL);
     target.view = wgpuTextureCreateView(target.texture, NULL);
     return put((void **)&targets, &target_count, &target, sizeof target);
 }

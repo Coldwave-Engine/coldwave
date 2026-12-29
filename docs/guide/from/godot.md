@@ -56,7 +56,7 @@ func _on_body_entered(body):
     picked.emit(5)
 ```
 
-In Coldwave, one script sends an event and any other reads it in the same step:
+In Coldwave, one script sends an event, and a script that runs after it reads it in the same step:
 
 ```lua
 send("picked", coin, 5)
@@ -92,8 +92,8 @@ rewritten, not converted. A game that builds its world in code converts almost n
 
 - **Behaviour comes from components.** A thing can sit under a parent, but there is no node
   type to inherit from.
-- **There is one fixed step.** Every step is 1/60 s of game time, so the same input always
-  plays the same game.
+- **There is one fixed step.** Every step is 1/60 s of game time, so the same input plays
+  the same game.
 - **State lives in components or `state`.** A plain `local` is a cache that a reload or a
   replay does not keep.
 

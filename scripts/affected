@@ -36,7 +36,7 @@ THE RULES. Every changed file is one kind, by its path (`kind_of`), first match:
 
   gate     Cargo.toml, Cargo.lock, the toolchain, .cargo, .config, .githooks, the
            gate's own programs (scripts/verify, scripts/affected, scripts/test-list,
-           scripts/gate_aids.py),
+           scripts/gate_aids.py, scripts/gate_features.py),
            budgets.toml, deny.toml, rustfmt.toml, git's own files: EVERYTHING runs.
   test     crates/P/tests/...: the test binary that owns it (tests/B.rs and tests/B/),
            or every integration test of P for a file they share; and whoever names it.
@@ -78,7 +78,9 @@ one crate's code writes into another's folder, and `CRATES_WALKERS` to the code 
 walks `crates/`. And the readers' rules are held to ground truth found another way: a
 plain search of every line of the crates' code for every tracked path outside them (a
 game by its folder), and of each package's tests for the files beside them; whoever
-holds such a line must be among what the rules select for that path.
+holds such a line must be among what the rules select for that path. And every test a
+feature turns on is held to a command of the gate that builds with the feature
+(`scripts/gate_features.py`).
 
 THE RECORD (`covered`, `record`). A run that passes writes one line: the tree hash of
 what it checked, its key (the machine, the environment and the tools, as test results
@@ -134,7 +136,7 @@ GATE_FILES = {
 GATE_FOLDERS = (".cargo/", ".config/", ".githooks/")
 # The gate's own programs: what runs, and how what runs is chosen. A change to one of them
 # runs everything; every other file in scripts/ is a `file`, reached by whoever names it.
-GATE_SCRIPTS = ("scripts/verify", "scripts/affected", "scripts/test-list", "scripts/gate_aids.py")
+GATE_SCRIPTS = ("scripts/verify", "scripts/affected", "scripts/test-list", "scripts/gate_aids.py", "scripts/gate_features.py")
 AREAS = ("fixtures", "demos", "stress")
 FILE_FOLDERS = ("docs/", "tools/", "benches/", ".github/", "scripts/")
 # Folders whose names, written alone in quotes, are a path to them. `scripts` and
@@ -202,7 +204,11 @@ CSHARP_PACKAGES = ("frost_script", "frost_remote", "frost_cli")
 CSHARP_TESTS = (
     "csharp", "csharp_library", "csharp_kit", "csharp_names", "csharp_api", "csharp_one_nan", "csharp_aot", "dap",
     "fusion", "fusion_native", "fusion_many", "web_csharp", "test", "restore",
+    "csharp_handles", "csharp_interface", "csharp_wide", "csharp_writes", "haptic", "loops", "stream",
+    "bones", "csharp_mode", "kept_load", "script_checksum", "party",
 )
+# The crates the gate's `apart` stage builds alone, each with other features.
+APART = ("frost_remote", "frost_player", "frost_cli")
 # The test binaries of the gate's `texts` stage, which `scripts/verify land` runs too: the
 # tests that run no game and read what ships. `check` holds the stage's filter to these.
 TEXTS = (
@@ -211,7 +217,7 @@ TEXTS = (
 )
 # What `scripts/verify land` must run (where the machine has the tools) and never runs.
 LAND_RUNS = ("fmt", "lengths", "layers", "banned", "selection", "clippy", "docs", "reference", "limits", "texts", "headless", "player")
-LAND_NEVER = ("port", "agentbench", "tests", "doctests", "same-tests", "csharp", "exported", "games", "perf", "perf-times", "csharp-dap", "web", "budgets", "site")
+LAND_NEVER = ("port", "agentbench", "tests", "doctests", "same-tests", "csharp", "apart", "exported", "games", "perf", "perf-times", "csharp-dap", "web", "budgets", "site")
 # What `scripts/verify preflight` must run, and what of `land` it leaves to the push: a check of
 # `land`'s each, so the push does not run again what the preflight passed.
 PREFLIGHT_RUNS = ("fmt", "lengths", "layers", "banned", "public", "clippy", "docs", "limits", "headless", "player")
@@ -585,6 +591,8 @@ def reach(changed, moved, graph, texts=None):
     stage("targets", stages["player"] or ("it reads " + chosen.stages["targets"] if "targets" in chosen.stages else ""))
     stage("headless", "frost_cli is built from a changed crate" if "frost_cli" in packages else "")
     stage("doctests", "a crate's code changed" if packages & graph.libs else "")
+    stage("apart", "%s is built from a changed crate" % first(APART) if first(APART)
+          else "its test diff changed" if ("frost_cli", "diff") in chosen.bins or "frost_cli" in chosen.shared else "")
     stage("docs", "a crate's code changed" if chosen.crates else "")
     stage(
         "csharp",
@@ -791,6 +799,9 @@ def check():
             said = {name for names in STAGE_READS.values() for name in names}
             if not any(token == name or token.startswith(name + "/") or name.startswith(token + "/") for name in said):
                 bad.append("scripts/verify names %s, which no stage of STAGE_READS reads" % token)
+    import gate_features
+
+    bad.extend(gate_features.prove(graph, resolved, verify, texts.code))
     in_csharp = set(re.findall(r"--test ([a-z0-9_]+)", verify.split("\ncsharp_build() {", 1)[-1].split("\n}", 1)[0]))
     if in_csharp != set(CSHARP_TESTS):
         bad.append("the csharp stage's tests differ from CSHARP_TESTS: %s" % sorted(in_csharp ^ set(CSHARP_TESTS)))

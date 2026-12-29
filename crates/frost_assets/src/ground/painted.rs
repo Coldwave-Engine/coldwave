@@ -146,6 +146,25 @@ impl Painted {
         self.weights[at..at + n].iter().map(|w| f32::from(*w) / 255.0)
     }
 
+    /// `colour` (sRGB, 0 to 1) varied and tinted as `painted_fragment` draws it where its
+    /// layers weigh `weights`, `x` and `z` metres from the ground's corner.
+    pub(super) fn varied(&self, colour: [f32; 3], weights: &[f32], (x, z): (f64, f64)) -> [f32; 3] {
+        let (broad, fine) = variation(x, z);
+        let (broad, fine) = (broad as f32, fine as f32);
+        let v = self.variation * ((broad - 0.5) * 0.9 + (fine - 0.5) * 0.35);
+        let varied = [1.0, 0.85, 0.6].map(|share| 1.0 + v * share);
+        let [first, second, layers] = self.tints;
+        let share: f32 =
+            weights.iter().enumerate().filter(|(at, _)| layers >> at & 1 == 1).map(|(_, w)| w).sum();
+        let t = ((broad + (fine - 0.5) * 0.3 - 0.36) / 0.28).clamp(0.0, 1.0);
+        let t = t * t * (3.0 - 2.0 * t);
+        std::array::from_fn(|channel| {
+            let part = |tint: u32| (tint >> (16 - 8 * channel) & 255) as f32 / 100.0;
+            let tint = part(first) + (part(second) - part(first)) * t;
+            (colour[channel] * varied[channel] * (1.0 + (tint - 1.0) * share)).clamp(0.0, 1.0)
+        })
+    }
+
     /// The weights as the device reads them: four layers a picture, a picture `side` by
     /// `side` with every level, as many as the layers need.
     pub fn pictures(&self, side: u32) -> Vec<Texture> {
@@ -454,8 +473,7 @@ pub fn field(ground: &super::Ground) -> (Texture, [f32; 2]) {
     for z in 0..side {
         for x in 0..side {
             let (wx, wz) = (f64::from(x as f32 * dx), f64::from(z as f32 * dz));
-            let broad = noise(wx / 61.0, wz / 61.0, 1) * 0.6 + noise(wx / 23.0, wz / 23.0, 2) * 0.4;
-            let fine = noise(wx / 9.0, wz / 9.0, 3);
+            let (broad, fine) = variation(wx, wz);
             let h = f64::from((ground.sample(x, z) - low) / (high - low));
             let h = (h * 65535.0).round().clamp(0.0, 65535.0) as u16;
             rgba.extend([
@@ -469,6 +487,12 @@ pub fn field(ground: &super::Ground) -> (Texture, [f32; 2]) {
     let texture = Texture { width: side, height: side, rgba, colour: false, mips: Vec::new() };
     let mips = by_channel(side, side, &texture.rgba, false);
     (Texture { mips, ..texture }, [low, high])
+}
+
+/// A painted ground's two sizes of variation, 0 to 1, `x` and `z` metres from its corner.
+fn variation(x: f64, z: f64) -> (f64, f64) {
+    let broad = noise(x / 61.0, z / 61.0, 1) * 0.6 + noise(x / 23.0, z / 23.0, 2) * 0.4;
+    (broad, noise(x / 9.0, z / 9.0, 3))
 }
 
 /// Smooth value noise from 0 to 1 at `x`, `z` (in cells), of the lattice `seed` gives.

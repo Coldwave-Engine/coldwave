@@ -95,7 +95,7 @@ pub(super) fn expr(r: &mut dyn Rewrite, e: &Expr) -> Expr {
             texts.iter().map(|text| expr(r, text)).collect(),
         ),
         Expr::Addr(of) => Expr::Addr(inner(r, of)),
-        Expr::As(kind, of) => Expr::As(kind.clone(), inner(r, of)),
+        Expr::As(kind, of) => Expr::As(r.kind(kind), inner(r, of)),
         Expr::Math(which, given) => Expr::Math(*which, given.iter().map(|one| expr(r, one)).collect()),
         Expr::Vector(op, of, given) => Expr::Vector(*op, *of, given.iter().map(|one| expr(r, one)).collect()),
     };
@@ -146,6 +146,30 @@ fn stmt(r: &mut dyn Rewrite, s: &Stmt) -> Stmt {
             Stmt::Each(*line, r.name(name), r.kind(of), over, block(r, body))
         }
     }
+}
+
+/// Whether these statements ask the engine the call `asked` (`dotnet/lib/Calls.cs`'s number).
+pub(super) fn asks(body: &[Stmt], asked: u32) -> bool {
+    let mut found = false;
+    each(body, &mut |expr| {
+        found |= matches!(expr, Expr::Engine(op, ..) if op & !super::tree::ENGINE_BACK == asked);
+    });
+    found
+}
+
+/// The line of the first statement that has a number's bits as another number, or an address
+/// as a whole number: what only the engine's own trees may (`emit/held.rs`, `kept.rs`). Asked
+/// of the trees as they were read, where a name of the script's is a name: in their text a
+/// parameter `bits` begins its list just as the operation does.
+pub(super) fn casts(body: &[Stmt]) -> Option<u32> {
+    body.iter().find_map(|stmt| {
+        let mut found = false;
+        each(std::slice::from_ref(stmt), &mut |expr| {
+            found |= matches!(expr, Expr::Bits(..) | Expr::Addr(_) | Expr::As(..) | Expr::Area(_));
+        });
+        let (line, blocks) = stmt.parts();
+        found.then(|| blocks.into_iter().find_map(casts).unwrap_or(line))
+    })
 }
 
 /// Every expression of these statements, each after what is inside it: the order [`block`]

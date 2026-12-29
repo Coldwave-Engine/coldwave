@@ -102,8 +102,7 @@ start = "play"
 # Optional: the most pictures drawn a second, 1 to 240; left out, or 0, as many as the
 # display shows. Steps stay 60 a second; no run with no window and no checksum changes.
 # A script reads and asks it with `frame.fps`. A phone shows a game at most 60 a second
-# unless this asks for more: Android is told the rate, and an iPhone export lets a
-# ProMotion screen give up to 120.
+# unless this asks for more, up to 120.
 fps = 30
 # Optional: false shows a picture as soon as it is drawn, with no wait for the display
 # (the cap, if any, then paces them). Left out: true. A browser tab always waits.
@@ -116,8 +115,8 @@ background = 0x15171c
 # How every picture is sampled when a sprite shows it at another size than its own:
 # "nearest" keeps pixels sharp, for pixel art; "linear" blends them. Left out: "nearest".
 filter = "nearest"
-# How a phone holds the game: "landscape", "portrait" or "any" (whichever way it is
-# turned); left out, landscape when the written frame is wider than tall.
+# How a phone holds the game: "landscape", "portrait" or "any"; left out, landscape when
+# the written frame is wider than tall.
 orientation = "landscape"
 # What the frame does on a screen of another shape: "letterbox" (the desktop profile's)
 # keeps `size`, with background bars beside it; "fill" takes the screen's shape (a phone's
@@ -140,26 +139,29 @@ safe = "inside"
 pixel = false
 # Whether an exported game starts with "Made with Coldwave": the engine's mark for 1.5
 # seconds, which a tap or a key skips, fading into the game's first frame. The game is
-# not stepped under it, so nothing of a run or its checksum changes; `frost dev` and
-# `frost run` never show it. Left out: true.
+# not stepped under it, so no checksum changes; `frost dev` and `frost run` never show it. Left out: true.
 splash = true
 ```
 
 ## Example 8
 
 ```toml
-# Optional: how the game is played over a network by rollback (`frost reference input`;
-# the protocol's net.host, net.join and net.run). How many players it has is
+# Optional: how the game is played over a network by rollback (the
+# protocol's net.host, net.join and net.run). How many players it has is
 # [input] players, 2 to 8 for a network, 16 through a relay. Left out: as written here.
 [net]
 delay = 2        # how many steps a player's input waits before its step, 0 to 8
 window = 8       # how many steps may be played on predicted input and so played again, 1 to 16
 sync_every = 30  # how many steps apart the peers compare the world's checksum, 1 to 600
+wait_ms = 10000  # how long a silent player is waited for, 1000 to 60000
+# start = "court.toml"          # the first scene
+# address = "192.168.1.7:7170"  # with no relay: the host's
+# begin_with = 2                # players in when it begins. Left out: all
 # Over the internet, and in a browser: the relay whose rooms `net.host()` makes and
-# `net.join()` finds (the relay's guide). Needs the project's `id`.
-# relay = "wss://relay.example.com"   # the relay's address; desktop programs reach it by UDP 7777
+# `net.join()` finds. Needs the project's `id`.
+# relay = "wss://relay.example.com"   # its address; a desktop reaches it by UDP 7777
 # relay_key = "64 hex digits"         # its public key, which `frost relay --public-key` prints
-# late_ms = 100   # how long the relay waits for a player's input once the others' is there, before it counts as what they held last: 20 to 10000
+# late_ms = 100   # how long the relay waits for a player's input once the others' is there, then takes what they held last: 20 to 10000
 ```
 
 ## Example 9
@@ -173,13 +175,13 @@ sync_every = 30  # how many steps apart the peers compare the world's checksum, 
 # "AltRight", "CapsLock", "BracketLeft", "BracketRight", "Semicolon", "Quote", "Comma",
 # "Period", "Slash", "Backslash", "Minus", "Equal", "Backquote", "Numpad0" to "Numpad9",
 # "NumpadAdd", "NumpadSubtract", "NumpadMultiply", "NumpadDivide", "NumpadDecimal",
-# "NumpadEnter" (a key's place, whatever the layout prints on it, named as a browser's
-# KeyboardEvent.code; F1 to F12 still do what the browser does, and a key the system or
-# the browser keeps, as F5, Ctrl+W, Cmd+Q or Alt+F4, may never reach the game), and the
+# "NumpadEnter" (a key's place, whatever the layout prints on it, as a browser's
+# KeyboardEvent.code; one the system or the browser keeps, as F5, Ctrl+W, Cmd+Q or
+# Alt+F4, may never reach the game), and the
 # pointer's buttons "MouseLeft", "MouseRight", "MouseMiddle" (a finger
 # on a touch screen is "MouseLeft"). "Back" is Android's Back, its button or a swipe in
-# from the screen's edge: a game that binds it is handed it and stays, one that does not
-# is left, as by any app's Back. A gamepad is written the same way: its buttons
+# from the screen's edge: a game that binds it stays, one that does not is left,
+# as by any app's Back. A gamepad is written the same way: its buttons
 # are "PadA", "PadB", "PadX", "PadY" (A at the bottom), "PadL1", "PadR1", "PadL2",
 # "PadR2", "PadSelect", "PadStart", "PadL3", "PadR3" (the sticks pressed), "PadUp",
 # "PadDown", "PadLeft", "PadRight", and a stick is an axis by its name alone:
@@ -188,8 +190,8 @@ sync_every = 30  # how many steps apart the peers compare the world's checksum, 
 # "MouseDeltaY" (the frame's pixels), each an axis by its name alone, not held. A player's
 # pad is the one with the player's number. A key name alone is a button for player 0: 1 while the key is down. A table
 # is a button (`key`) or an axis (1 while `positive` is down, -1 while `negative`
-# is), for `player` (left out: player 0). A list of them binds the action for several
-# players on the one keyboard, or gives one player several keys for it: any of them
+# is), for `player` (left out: player 0). A list of them binds it for several players
+# on one keyboard, or gives one player several keys: any of them
 # presses a button, and an axis is the sum of its bindings, held to -1 to 1. Over a network
 # a player with nothing bound to them (no key, pointer or finger) has player 0's bindings at
 # their own machine: bind for player 0 alone and everyone online plays with the same keys.

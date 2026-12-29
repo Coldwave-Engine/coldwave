@@ -54,23 +54,30 @@ pub(super) fn named(
         .collect()
 }
 
+impl Stmt {
+    /// The script's line it is on, and the blocks of statements in it.
+    pub(super) fn parts(&self) -> (u32, Vec<&[Stmt]>) {
+        match self {
+            Self::Let(line, ..) | Self::Set(line, ..) | Self::Do(line, _) | Self::Return(line, _) => {
+                (*line, vec![])
+            }
+            Self::Break(line) | Self::Continue(line) | Self::Stop(line) => (*line, vec![]),
+            Self::If(line, _, yes, no) => (*line, vec![yes, no]),
+            Self::While(line, _, body) | Self::For(line, _, _, _, body) | Self::Each(line, _, _, _, body) => {
+                (*line, vec![body])
+            }
+            Self::Loop(line, before, _, after, body) => (*line, vec![before, after, body]),
+        }
+    }
+}
+
 /// The first and last line of each function's own statements, before any method is folded
 /// into another: a method of the engine's library folded in is on its own file's lines,
 /// which are not the script's (0 for a function of none).
 pub(super) fn own_lines(module: &Module) -> HashMap<String, (u32, u32)> {
     fn each(body: &[Stmt], lines: &mut (u32, u32)) {
         for stmt in body {
-            let (line, inner): (u32, Vec<&[Stmt]>) = match stmt {
-                Stmt::Let(line, ..) | Stmt::Set(line, ..) | Stmt::Do(line, _) | Stmt::Return(line, _) => {
-                    (*line, vec![])
-                }
-                Stmt::Break(line) | Stmt::Continue(line) | Stmt::Stop(line) => (*line, vec![]),
-                Stmt::If(line, _, yes, no) => (*line, vec![yes, no]),
-                Stmt::While(line, _, body)
-                | Stmt::For(line, _, _, _, body)
-                | Stmt::Each(line, _, _, _, body) => (*line, vec![body]),
-                Stmt::Loop(line, before, _, after, body) => (*line, vec![before, after, body]),
-            };
+            let (line, inner) = stmt.parts();
             if line != 0 {
                 *lines = (if lines.0 == 0 { line } else { lines.0.min(line) }, lines.1.max(line));
             }

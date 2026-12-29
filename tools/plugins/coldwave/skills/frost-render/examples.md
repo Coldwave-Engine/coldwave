@@ -20,10 +20,9 @@
 # bending a wide 3D view to fill, keeping its middle. A `Pass` sets numbers each frame.
 # `bright` into rgba16f keeps radiance above a nonnegative threshold, including 1.
 # Into rgba8 its threshold must be below 1; it normalizes by (1 - threshold).
-# Between rgba8 targets (those read and the one written) bright, blur and add count in
-# whole levels (0..255): whole pixels read, integer sums, fixed weights, one rounding,
-# so the bytes are the same natively, in WebGL2 and in WebGPU on every GPU. `bloom` is
-# such a graph. add's strength is then held to -64..64. With a float target they keep
+# Between rgba8 targets (those read and the one written) bright, blur and add count in whole
+# levels (0..255), so the bytes are the same on every GPU and in a browser. `bloom` is such a
+# graph. add's strength is then held to -64..64. With a float target they keep
 # floats, and add reads between pixels.
 # "aces": exposure `strength` (default 1, nonpositive 0), then ACES fitted curve,
 # then sRGB. Requesting it enables linear mesh/sky output above 1 into rgba16f,
@@ -35,7 +34,8 @@
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
 # things with a `Material` (see Sprites). One not compiling here or in a browser
 # (`a * b ^ c` needs brackets there) is refused at load (E0456). A name a file declares is its
-# own, even one of the engine's. `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# own, even one of the engine's. `on = ["Leaf"]`: the models' own materials whose parts it
+# draws where nothing names it one. `reach` (metres, with a `vertex`): how far the `vertex` moves a
 # point at most; a mesh that far out of the picture or a shadow map is then left out of it,
 # as every other mesh is. With none, a mesh drawn with a `vertex` is in every one, wherever
 # it is (a `Scatter`'s cells go by their models at rest): give it in a large world.
@@ -101,6 +101,9 @@
 # map), and a point weighs the eight probes round it by whether they can see it, so light
 # does not leak through a wall thinner than `spacing`, nor under its foot. 512 bytes a
 # probe more; off unless asked.
+# Open land (a `Ground` or a `Scatter`, no box written): nothing is baked before play; the light
+# is worked out round the eye in four grids, the finest `spacing` apart, each 4 times the last
+# (`live` says how much a step); `visibility` and `reflections` want a box.
 # Kept in the cook cache by everything it read; `frost export` writes `SCENE.baked`.
 # frame.at names its share `baked`, and reflection probes unread. Over 256, 64 and 256
 # probes along x, y and z (with `visibility`, about 50 by 50 along x and z): E0484.
@@ -133,7 +136,7 @@
 # browser's too, name file/line (E0456).
 [render]
 # HDR resolves rgba16f before aces, then UI.
-# msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. A smoothed edge's pixel may be one level off in WebGL2 (its own rounding)
+# msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. 
 # scale = 0.75   # 0.5 to 1; default 1. A 3D game's scene is drawn at that much of the frame each
 #                # way and brought to it smoothly; a last pass of layers (interface, text) stays at
 #                # the frame's pixels. Targets sized by the frame
@@ -149,7 +152,7 @@
 # cull = true     # follow glTF sides. Left out: false
 # samplers = true # follow glTF filters. Left out: false
 # sky = { size = 512 } # texels a side a pictured sky (Sky.picture) is seen at, 64 to 1024 and no
-#                      # more than half its width. Left out: 512. Its light is from 64 a side
+#                      # more than half its width. Left out: 512. Its light is the same
 #                      # whatever this is. The sky's float atlas on the device: 1.5 MB with no
 #                      # picture, 5.8 MB at 512, 19.9 MB at 1024, and twice that again in memory
 #                      # for each sky held.

@@ -73,3 +73,24 @@ fn math_roundeven_takes_halves_to_the_even_whole_number() {
     // math.round is left as Luau has it: halves away from zero.
     assert_eq!(text, "0 2 2 -2 -0 2 0 4503599627370497 7 -8 3");
 }
+
+#[test]
+fn vector_angle_gives_the_bits_math_atan2_gives_which_every_machine_does() {
+    let text = written(
+        r#"
+        local off = 0
+        for i = 1, 4096 do
+            local a = vector.create(i * 0.37 % 5 - 2, i * 0.11 % 3 - 1, i * 0.73 % 7 - 3)
+            local b = vector.create(i * 0.19 % 4 - 2, i * 0.59 % 5 - 2, i * 0.23 % 3 - 1)
+            local angle = math.atan2(vector.magnitude(vector.cross(a, b)), vector.dot(a, b))
+            if vector.angle(a, b) ~= angle then off += 1 end
+        end
+        table.insert(out, off)
+        local x, y, up = vector.create(1, 0, 0), vector.create(0, 1, 0), vector.create(0, 0, 1)
+        for _, angle in { vector.angle(x, y), vector.angle(x, y, up), vector.angle(y, x, up) } do
+            table.insert(out, string.format("%.4f", angle))
+        end
+        "#,
+    );
+    assert_eq!(text, "0 1.5708 1.5708 -1.5708");
+}

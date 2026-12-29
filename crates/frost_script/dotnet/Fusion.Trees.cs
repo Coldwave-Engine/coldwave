@@ -62,6 +62,11 @@ public sealed partial class Fusion
         && method.Parameters[0] is { RefKind: RefKind.None, Type.SpecialType: SpecialType.System_String }
         && (method.Parameters.Length == 1 || (method.Parameters[1].RefKind == RefKind.Ref && IsState(method.Parameters[1].Type)));
 
+    /// The script's `Step(float dt)` that is lent nothing and keeps nothing: the engine's all
+    /// the same, in the script's own file (elsewhere it is a method like any other).
+    bool Bare(IMethodSymbol method) => Script != null && method is { Name: "Step", IsStatic: true, Parameters.Length: 1 } && method.Parameters[0] is { RefKind: RefKind.None, Type.SpecialType: SpecialType.System_Single }
+        && method.Locations.Any(l => l.SourceTree == Script);
+
     /// The script's `public static void OnRestore()`, which the engine calls after the game was
     /// put back to another moment, before the script next steps (`Generator.cs` holds it so).
     bool Restore(IMethodSymbol method) => method is { Name: "OnRestore", IsStatic: true, DeclaredAccessibility: Accessibility.Public, ReturnsVoid: true, Parameters.Length: 0 }

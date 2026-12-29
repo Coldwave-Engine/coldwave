@@ -44,6 +44,11 @@ const NEXT: &str = "coroutine.next";
 const RESUME: &str = "resume.at";
 const GIVEN: &str = "resume.given";
 const THIS: &str = "this";
+/// Where a coroutine stands, a field of its object, and the object while it is made. A name
+/// of the engine's has a dot in it, which none of the script's own parameters and locals has:
+/// they are the fields and the locals beside these.
+const STATE: &str = "resume.state";
+const MADE: &str = "resume.made";
 
 /// What the walk says of a coroutine.
 struct Declared {
@@ -305,7 +310,7 @@ impl Lowering<'_> {
                         stop.push(Stmt::Set(*line, field(slot), zero(of, self.structs)?));
                     }
                 }
-                stop.push(Stmt::Set(*line, field("state"), i32(k as i32)));
+                stop.push(Stmt::Set(*line, field(STATE), i32(k as i32)));
                 stop.push(Stmt::Return(*line, Some(local(GIVEN))));
                 let goes = vec![Stmt::Set(*line, local(RESUME), i32(0))];
                 Stmt::If(*line, fresh(), stop, vec![Stmt::If(*line, eq(local(RESUME), i32(k as i32)), goes, Vec::new())])
@@ -386,24 +391,24 @@ fn lowered(module: &mut Module, declared: &[Declared]) -> Result<(), String> {
         }
         let mut fields = vec![
             ("class.id".to_owned(), Type::Scalar(Scalar::I32)),
-            ("state".to_owned(), Type::Scalar(Scalar::I32)),
+            (STATE.to_owned(), Type::Scalar(Scalar::I32)),
         ];
         fields.extend(order.iter().cloned());
         module.structs.push(Struct { name: class.clone(), fields, object: true });
         module.kinds.push((class.clone(), one.id));
         // The coroutine made, not started.
         let set = |name: &str, value: Expr| {
-            Stmt::Set(0, Expr::Field(Box::new(local("made")), name.to_owned()), value)
+            Stmt::Set(0, Expr::Field(Box::new(local(MADE)), name.to_owned()), value)
         };
         let mut start = vec![
-            Stmt::Let(0, "made".to_owned(), Type::Struct(class.clone()), Expr::NewObject(class.clone())),
+            Stmt::Let(0, MADE.to_owned(), Type::Struct(class.clone()), Expr::NewObject(class.clone())),
             set("class.id", i32(one.id as i32)),
-            set("state", i32(0)),
+            set(STATE, i32(0)),
         ];
         for name in &one.params {
             start.push(set(name, local(name)));
         }
-        start.push(Stmt::Return(0, Some(local("made"))));
+        start.push(Stmt::Return(0, Some(local(MADE))));
         module.functions.push(Function {
             name: function.name.clone(),
             entry: false,
@@ -425,9 +430,9 @@ fn lowered(module: &mut Module, declared: &[Declared]) -> Result<(), String> {
         for (name, of) in &lowering.others {
             next.push(Stmt::Let(0, name.clone(), of.clone(), zero(of, &module.structs)?));
         }
-        next.push(Stmt::Let(0, RESUME.to_owned(), Type::Scalar(Scalar::I32), field("state")));
+        next.push(Stmt::Let(0, RESUME.to_owned(), Type::Scalar(Scalar::I32), field(STATE)));
         next.push(Stmt::Let(0, GIVEN.to_owned(), Type::Scalar(Scalar::F32), f32(0.0)));
-        next.push(Stmt::Set(0, field("state"), i32(-1)));
+        next.push(Stmt::Set(0, field(STATE), i32(-1)));
         next.extend(body);
         next.push(Stmt::Return(0, Some(f32(0.0))));
         let runs = format!("{class}.next");

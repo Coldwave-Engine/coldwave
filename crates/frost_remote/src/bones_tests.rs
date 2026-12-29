@@ -59,9 +59,39 @@ impl Scene {
 
     /// What the watch says, held to what a look at all says.
     fn says(&self) -> Result<(), String> {
-        let said = self.watch.check(&self.world);
-        assert_eq!(said, check(&self.world));
-        said
+        self.watch.look(&self.world);
+        let fresh = Watch::default();
+        fresh.look(&self.world);
+        assert_eq!(self.watch.wrong(), fresh.wrong());
+        self.watch.wrong().into_iter().next().map_or(Ok(()), Err)
+    }
+}
+
+/// A thing's pose is exact while something goes by its joints: its own `Gaze`, a `Bone`, a `Hand` or a
+/// `Gaze` of it, a thing that hangs from one. What is only parented to it is no reason.
+#[test]
+fn a_pose_is_exact_while_something_goes_by_its_joints() {
+    let mut scene = Scene::new();
+    let parts = [frost_core::bone_schema(), frost_core::hand_schema(), frost_core::gaze_schema()];
+    scene.world.declare(frost_core::Space::Three.transform()).unwrap();
+    let [bone, hand, gaze] = parts.map(|part| scene.world.declare(part).unwrap());
+    let (man, thing) = (scene.world.named("man").unwrap(), scene.things[5]);
+    let exact = |world: &World| -> Vec<Entity> {
+        let exact = Exact::of(world);
+        let all: Vec<_> = world.living().filter(|e| exact.has(world, *e)).collect();
+        assert_eq!(exact.is_empty(), all.is_empty());
+        all
+    };
+    assert_eq!(exact(&scene.world), []);
+    scene.joint(5, "hand");
+    assert_eq!(exact(&scene.world), [man]);
+    scene.joint(5, "");
+    for (part, whose) in [(bone, vec![man]), (hand, vec![man]), (gaze, vec![man, thing])] {
+        scene.world.insert(thing, part).unwrap();
+        scene.world.set(thing, part, "of", Value::Str("man".into())).unwrap();
+        assert_eq!(exact(&scene.world), whose);
+        assert!(scene.world.remove(thing, part));
+        assert_eq!(exact(&scene.world), []);
     }
 }
 
@@ -149,9 +179,11 @@ fn a_game_loaded_again_starts_with_a_watch_that_has_read_nothing() {
     let files = files.map(|(name, text)| (name.to_owned(), text.to_owned()));
     let mut session = crate::Session::from_files(std::path::Path::new("game.toml"), files).unwrap();
     session.step().unwrap();
-    assert!(session.game.bones.at.get().is_some());
+    let looked = |session: &crate::Session| session.game.bones.0[6].borrow().at.is_some();
+    assert_eq!(CHECKS[6].0, "Parent");
+    assert!(looked(&session));
     session.reset().unwrap();
-    assert!(session.game.bones.at.get().is_none());
+    assert!(!looked(&session));
 }
 
 /// A joint read with a step's queued `Pose` writes laid over the world answers what the
@@ -197,6 +229,168 @@ fn a_joint_read_over_queued_pose_writes_is_the_joint_once_they_are_written() {
     assert!(posed > 400 && moved > 100, "{posed} posed, {moved} moved");
 }
 
+/// A clip set in the middle of a fade: the arm is where it was as the new fade begins, for what
+/// the one cut short showed is under it, and a layer laid over it is so too.
+#[cfg(feature = "render")]
+#[test]
+fn a_fade_begun_in_the_middle_of_another_begins_where_the_arm_was() {
+    let arm = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/arm/art/arm.gltf");
+    let scene = "[arm]\nTransform = {}\nMesh = { file = 'arm.gltf' }\nPose = {}\n\
+        [over]\nLayer = { of = 'arm' }\nPose = {}\n";
+    let files = vec![
+        ("game.toml".to_owned(), b"space = '3d'\nscene = 'scene.toml'\n".to_vec()),
+        ("scene.toml".to_owned(), scene.as_bytes().to_vec()),
+        ("arm.gltf".to_owned(), std::fs::read(arm).unwrap()),
+    ];
+    let mut session = crate::Session::from_files(std::path::Path::new("game.toml"), files).unwrap();
+    session.step().unwrap();
+    let world = session.world();
+    let pose = world.component("Pose").unwrap();
+    for thing in ["arm", "over"] {
+        let thing = world.named(thing).unwrap();
+        // Its clip and time, the one it fades from and its time, how far, and what is under.
+        let hand = |(clip, time): (&str, f32), (from, then): (&str, f32), blend: f32, under: &str| {
+            let mut world = world.clone();
+            for (field, text) in [("clip", clip), ("from", from), ("under", under)] {
+                world.set(thing, pose, field, Value::Str(text.to_owned())).unwrap();
+            }
+            for (field, number) in [("time", time), ("from_time", then), ("blend", blend)] {
+                world.set(thing, pose, field, Value::F32(number)).unwrap();
+            }
+            world.joint_local(world.named("arm").unwrap(), "hand").unwrap().at
+        };
+        let away =
+            |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum::<f64>().sqrt();
+        let shown = hand(("lift", 0.25), ("wave", 0.75), 0.5, "");
+        let begun = hand(("wave", 0.0), ("lift", 0.25), 0.0, "0.5 0.5 wave");
+        assert!(away(shown, begun) < 1e-5, "{shown:?} {begun:?}");
+        let alone = hand(("wave", 0.0), ("lift", 0.25), 0.0, "");
+        assert!(away(shown, alone) > 0.05, "from the lift alone it would jump: {shown:?} {alone:?}");
+    }
+}
+
+/// What goes wrong with a `Bone` or a `Hand` while a game runs stops no player's game: that one
+/// is left out, the arm is as without it, and it is told once. `frost check` takes none of it.
+#[cfg(all(feature = "render", feature = "luau"))]
+#[test]
+fn what_goes_wrong_while_a_game_runs_is_left_out_and_told_once() {
+    let arm = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/arm/art/arm.gltf");
+    let arm = std::fs::read(arm).unwrap();
+    let things = [
+        ("arm", "Transform = {}\nMesh = { file = 'arm.gltf' }"),
+        ("tray", "Transform = { x = 0.6, y = 1.2 }"),
+        ("elbow", "Bone = { of = 'arm', joint = 'elbow', qz = 0.6, qw = 0.8 }"),
+        ("other", "Bone = { of = 'arm', joint = 'shoulder', qz = 0.6, qw = 0.8 }"),
+        ("grip", "Hand = { of = 'arm', joint = 'hand', to = 'tray', ease = 0 }"),
+    ];
+    // Four steps of the game without the things `out`, whose second does `wrong`.
+    let played = |out: &[&str], wrong: &str| {
+        let kept = things.iter().filter(|(name, _)| !out.contains(name));
+        let scene: String = kept.map(|(name, text)| format!("[{name}]\n{text}\n")).collect();
+        let script = format!(
+            "function step()\n state.n = (state.n or 0) + 1\n if state.n == 2 then {wrong} end\nend\n-- Hand\n"
+        );
+        let project = "space = '3d'\nscene = 'scene.toml'\nscripts = ['wrong.luau']\n";
+        let files = vec![
+            ("game.toml".to_owned(), project.as_bytes().to_vec()),
+            ("scene.toml".to_owned(), scene.into_bytes()),
+            ("wrong.luau".to_owned(), script.into_bytes()),
+            ("arm.gltf".to_owned(), arm.clone()),
+        ];
+        let mut session = crate::Session::from_files(std::path::Path::new("game.toml"), files).unwrap();
+        (0..4).for_each(|_| session.step().unwrap());
+        session
+    };
+    let posed = |session: &crate::Session| {
+        let world = session.world();
+        let arm = world.named("arm").unwrap();
+        ["elbow", "hand"].map(|joint| world.joint_local(arm, joint).unwrap())
+    };
+    for (thing, field, value, tells) in [
+        ("elbow", "of", "amr", "Bone.of `amr` names no thing"),
+        ("elbow", "joint", "elbwo", "joint `elbwo` is missing"),
+        ("other", "joint", "elbow", "two Bone overrides name arm's joint `elbow`"),
+        ("grip", "of", "amr", "Hand.of `amr` names no thing"),
+        ("grip", "joint", "shoulder", "has no two joints above it"),
+        ("grip", "mark", "elbow", "is not under the joint `hand`"),
+        ("grip", "to", "gone", "Hand.to `gone` names no thing with a Transform"),
+        ("grip", "on", "handle", "a loaded skinned Mesh"),
+    ] {
+        // Without the hand while a joint is looked at, which puts the arm elsewhere.
+        let (part, out) = if thing == "grip" { ("Hand", None) } else { ("Bone", Some("grip")) };
+        let out: Vec<&str> = out.into_iter().collect();
+        let session = played(&out, &format!("set(find('{thing}'), '{part}', '{field}', '{value}')"));
+        let told: Vec<String> =
+            session.warnings().into_iter().filter(|said| said.starts_with("W0474 ")).collect();
+        assert!(told.len() == 1 && told[0].contains(tells), "{thing}.{field}: {told:?}");
+        assert_ne!(posed(&session), posed(&played(&out, "")), "{thing}.{field}");
+        let without = [out.as_slice(), &[thing]].concat();
+        assert_eq!(posed(&session), posed(&played(&without, "")), "{thing}.{field}");
+        let checked = session.problems();
+        let refused = checked.iter().find(|problem| problem.error).unwrap();
+        assert!(refused.code == "E0574" && refused.message.contains(tells), "{checked:?}");
+    }
+}
+
+/// The same holds for all that names a joint: the person leaves the scene while what was over
+/// him stays, or his model is swapped for one without the joint, and each is told for as long
+/// as it is so. Nothing stops the game.
+#[cfg(all(feature = "render", feature = "luau"))]
+#[test]
+fn a_person_who_leaves_and_a_model_without_the_joint_stop_no_game() {
+    let arm = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/arm/art/arm.gltf");
+    let arm = std::fs::read_to_string(arm).unwrap();
+    let other = arm.replace("\"hand\"", "\"fist\"");
+    assert_ne!(arm, other);
+    const PERSON: &str = "Transform = {}, Mesh = { file = 'arm.gltf' }";
+    for (thing, gone) in [
+        ("Layer = { of = 'arm', from = 'hand' }\nPose = { clip = 'wave' }", "Layer.of `arm` names no thing"),
+        ("Bone = { of = 'arm', joint = 'hand', qw = 1 }", "Bone.of `arm` names no thing"),
+        ("Foot = { of = 'arm', joint = 'hand' }", "Foot.of `arm` names no thing"),
+        ("Swing = { of = 'arm', joints = 'hand' }", "Swing.of `arm` names no thing"),
+        ("Hand = { of = 'arm', joint = 'hand', to = 'tray' }", "Hand.of `arm` names no thing"),
+        // What is under a person goes with him.
+        ("Transform = {}\nParent = { of = 'arm', joint = 'hand' }", ""),
+    ] {
+        let scene = format!(
+            "[arm]\nTransform = {{}}\nMesh = {{ file = 'arm.gltf' }}\n[tray]\nTransform = {{ y = 1 }}\n[it]\n{thing}\n"
+        );
+        // A step each: his model without the joint, the one with it, he leaves, he is back.
+        let script = format!(
+            "function step()\n state.n = (state.n or 0) + 1\n\
+             if state.n == 2 then set(find('arm'), 'Mesh', 'file', 'other.gltf') end\n\
+             if state.n == 4 then set(find('arm'), 'Mesh', 'file', 'arm.gltf') end\n\
+             if state.n == 6 then despawn(find('arm')) end\n\
+             if state.n == 8 then spawn({{ name = 'arm', {PERSON} }}) end\nend\n"
+        );
+        let project =
+            "space = '3d'\nscene = 'scene.toml'\nscripts = ['wrong.luau']\nmodels = ['other.gltf']\n";
+        let files = vec![
+            ("game.toml".to_owned(), project.to_owned()),
+            ("scene.toml".to_owned(), scene),
+            ("wrong.luau".to_owned(), script),
+            ("arm.gltf".to_owned(), arm.clone()),
+            ("other.gltf".to_owned(), other.clone()),
+        ];
+        let mut session = crate::Session::from_files(std::path::Path::new("game.toml"), files).unwrap();
+        for step in 1..=9 {
+            session.step().unwrap_or_else(|error| panic!("{thing}, step {step}: {error}"));
+            let told: Vec<String> =
+                session.warnings().into_iter().filter(|said| said.starts_with("W0474 ")).collect();
+            let tells = match step {
+                2 | 3 => "joint `hand` is missing",
+                6 | 7 => gone,
+                _ => "",
+            };
+            let right = if tells.is_empty() { told.is_empty() } else { told.len() == 1 };
+            assert!(right && told.iter().all(|said| said.contains(tells)), "{thing}, step {step}: {told:?}");
+            // What hangs from a joint that is not there hangs from the thing.
+            let place = session.world().named("it").and_then(|it| session.world().place(it));
+            assert!(!thing.contains("Parent") || step > 5 || place.is_some());
+        }
+    }
+}
+
 /// A model that counts how often it is asked for a joint.
 #[derive(Debug, Default)]
 struct Counted(std::sync::atomic::AtomicUsize, std::sync::atomic::AtomicUsize);
@@ -240,14 +434,19 @@ fn a_colour_written_does_not_look_for_the_joints_that_swing_again() {
     let watch = Watch::default();
     for tint in 0..100 {
         world.set(man, mesh, "tint", Value::I32(tint)).unwrap();
-        watch.check(&world).unwrap();
+        watch.look(&world);
     }
+    let first = |world: &World| {
+        watch.look(world);
+        watch.wrong().into_iter().next()
+    };
+    assert_eq!(first(&world), None);
     let [posed, asked] = [&model.0, &model.1].map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
     assert_eq!((posed, asked), (0, 3));
     world.set(tail, swing, "joints", Value::Str("tail".into())).unwrap();
-    assert_eq!(watch.check(&world).unwrap_err(), "E0574: no joint `tail`");
+    assert_eq!(first(&world).as_deref(), Some("E0574: no joint `tail`"));
     world.set(tail, swing, "joints", Value::Str("ear.l".into())).unwrap();
-    watch.check(&world).unwrap();
+    assert_eq!(first(&world), None);
     world.name(man, "woman").unwrap();
-    assert!(watch.check(&world).unwrap_err().contains("names no thing"));
+    assert!(first(&world).unwrap().contains("names no thing"));
 }

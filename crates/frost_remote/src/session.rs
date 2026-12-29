@@ -125,7 +125,7 @@ pub struct Session {
     #[cfg(all(feature = "protocol", feature = "render"))]
     pub(crate) cooked: crate::cooking::Cooked,
     /// The changes made to the project's files, to undo: see `rename.rs`.
-    #[cfg(all(feature = "protocol", feature = "script"))]
+    #[cfg(feature = "protocol")]
     pub(crate) renames: crate::rename::Journal,
     /// What `assets.picture` draws one model with, apart from the game: made on its first ask.
     #[cfg(all(feature = "protocol", feature = "render"))]
@@ -266,7 +266,7 @@ impl Session {
             controls: (Vec::new(), 1.0, false),
             #[cfg(feature = "protocol")]
             shot: Default::default(),
-            #[cfg(all(feature = "protocol", feature = "script"))]
+            #[cfg(feature = "protocol")]
             renames: Default::default(),
             #[cfg(all(feature = "protocol", feature = "render"))]
             studio: None,
@@ -391,7 +391,7 @@ impl Session {
             controls: (Vec::new(), 1.0, false),
             #[cfg(feature = "protocol")]
             shot: Default::default(),
-            #[cfg(all(feature = "protocol", feature = "script"))]
+            #[cfg(feature = "protocol")]
             renames: Default::default(),
             #[cfg(all(feature = "protocol", feature = "render"))]
             studio: None,
@@ -511,11 +511,13 @@ impl Session {
     }
 
     /// What is probably a mistake in the game though it loaded: one line each, starting
-    /// with a stable code. Today: a script with no `step` function (`W0308`), and a
-    /// joint the physics removed because what it joined was despawned (`W1112`).
+    /// with a stable code. Today: a script with no `step` function (`W0308`), a joint the
+    /// physics removed because what it joined was despawned (`W1112`), and what is left out
+    /// because the thing or the joint it names is not there (`W0474`).
     pub fn warnings(&self) -> Vec<String> {
         let mut warnings = self.game.scripts.warnings();
         warnings.extend(self.game.physics.warnings());
+        warnings.extend(self.game.bones.warnings());
         #[cfg(feature = "protocol")]
         warnings.extend(self.keyframes_warning());
         warnings

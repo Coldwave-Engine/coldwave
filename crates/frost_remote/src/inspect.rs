@@ -65,6 +65,7 @@ impl Session {
     }
 }
 
+#[cfg(feature = "script")]
 /// A loop's verdict in the inspector's words: how it goes four rows at a time, or "one row
 /// at a time: " and the first thing in the way.
 pub fn said(one: &frost_script::fusion::Loop) -> String {
@@ -79,6 +80,7 @@ pub fn said(one: &frost_script::fusion::Loop) -> String {
     }
 }
 
+#[cfg(feature = "script")]
 /// The change that takes a reason out of a loop's way, read back from the reason's words
 /// (`frost_script::fusion::Why`, the one list of reasons and their changes).
 pub fn next(why: &str) -> Option<&'static str> {

@@ -71,6 +71,8 @@ mod included;
 #[cfg(test)]
 mod keys_tests;
 pub(crate) mod load;
+#[cfg(all(feature = "render", feature = "baked"))]
+mod outdoors;
 #[cfg(all(feature = "render", feature = "protocol"))]
 mod painted;
 pub(crate) mod pictured;
@@ -81,6 +83,8 @@ mod swap;
 pub(crate) use load::LOADED;
 #[cfg(feature = "render")]
 mod arriving;
+#[cfg(all(feature = "render", feature = "protocol"))]
+mod clipped;
 #[cfg(feature = "render")]
 mod far;
 #[cfg(feature = "render")]
@@ -235,9 +239,11 @@ impl Painter {
             let graph = project.render.as_ref();
             let effects = graph.map_or(&[][..], |graph| &graph.effects);
             renderer.set_materials(graph.map_or(&[][..], |graph| &graph.materials), effects);
-            renderer.set_lods(project.lods.0, project.lods.1, project.lods.2);
-            renderer.set_shadow_levels(project.lods.3);
-            renderer.set_far_size(project.lods.4);
+            let lods = &project.lods;
+            renderer.set_lods(lods.sizes, lods.far, lods.band);
+            renderer.set_shadow_levels(lods.shadows);
+            renderer.set_far_size(lods.impostor);
+            renderer.set_ground_pixels(lods.ground);
             for skin in &project.skins {
                 let points = skin.points.iter();
                 let points =

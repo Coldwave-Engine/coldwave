@@ -1,8 +1,9 @@
-//! Levels of detail and the far cut (`fixtures/lods`): the level a thing is drawn at is
-//! the picture's alone and nothing of it pops or is remembered: a band crossed either way is
-//! the same picture, `frame.at` names the level a pixel shows, shadows and the distance pass
-//! (ambient occlusion) draw a thing in a band whole, and a far thing and what it holds are
-//! cut from the picture while the world reads every joint as before.
+//! Levels of detail and the far cut (`fixtures/lods`), the picture's alone: a picture read back has
+//! each thing whole at the level its size asks for, whatever was drawn before it, and `frame.at`
+//! names the level a pixel shows; in pictures that follow one another a thing goes from level to
+//! level in sixteen steps and is then whole, shadows and the distance pass (ambient occlusion)
+//! drawing it whole all the while; and a far thing and what it holds are cut from the picture
+//! while the world reads every joint as before.
 
 mod common;
 
@@ -46,36 +47,41 @@ fn pixels(answer: &Value) -> Vec<u8> {
     common::decode(&common::unbase64(answer["result"]["png"].as_str().unwrap())).2
 }
 
+/// The pixels of `picture` from `left` to `right` that show a lamp's level 0, which is yellow, and
+/// those that show its level 1, purple.
+fn lamp(picture: &[u8], left: u32, right: u32) -> [Vec<(u32, u32)>; 2] {
+    let mut seen = [Vec::new(), Vec::new()];
+    for (x, y) in (140..200).flat_map(|y| (left..right).map(move |x| (x, y))) {
+        let c = &picture[(y * 640 + x) as usize * 4..][..3];
+        if c[0] > 190 && c[1] > 180 && c[2] < 150 {
+            seen[0].push((x, y));
+        } else if c[2] > c[1].saturating_add(30) {
+            seen[1].push((x, y));
+        }
+    }
+    seen
+}
+
 #[test]
-fn a_band_crossed_either_way_is_the_same_picture_and_frame_at_names_the_level_at_a_pixel() {
+fn a_picture_read_back_has_each_thing_at_one_level_which_frame_at_names() {
     let mut server =
         Server::new(Session::load(&lods().join("game.toml")).unwrap(), Dialect::Protocol, Trust::Read);
     let first = ask(&mut server, "frame.capture", json!({}));
     if common::no_adapter("lods", &first["error"]["data"]["code"]) {
         return;
     }
-    // The nearest lamp is in its first band: both levels drawn, yellow and purple pixels.
-    let lod_at = |server: &mut Server, x: u32, y: u32| {
+    let lod_at = |server: &mut Server, (x, y): (u32, u32)| {
         let at = ask(server, "frame.at", json!({"x": x, "y": y}));
         (at["result"]["drawn"]["lod"].as_u64(), at["result"]["drawn"]["name"].clone())
     };
+    // The nearest lamp is within the band of its first size and a little larger than it (0.32 of
+    // the picture for 0.3), the next is smaller: each is one level's, every pixel of it.
     let picture = pixels(&first);
-    let colour = |x: usize, y: usize| &picture[(y * 640 + x) * 4..(y * 640 + x) * 4 + 3];
-    let (mut yellow, mut purple) = (None, None);
-    for y in 140..200 {
-        for x in 400..432 {
-            let c = colour(x, y);
-            if c[2] > c[1] + 30 && purple.is_none() {
-                purple = Some((x as u32, y as u32));
-            }
-            if c[0] > 190 && c[1] > 180 && c[2] < 150 && yellow.is_none() {
-                yellow = Some((x as u32, y as u32));
-            }
-        }
-    }
-    let (Some(yellow), Some(purple)) = (yellow, purple) else { panic!("both levels drawn in the band") };
-    assert_eq!(lod_at(&mut server, yellow.0, yellow.1), (Some(0), json!("lamp0")));
-    assert_eq!(lod_at(&mut server, purple.0, purple.1), (Some(1), json!("lamp0")));
+    let (near, next) = (lamp(&picture, 386, 432), lamp(&picture, 364, 382));
+    assert!(near[0].len() > 500 && near[1].is_empty(), "{near:?}");
+    assert!(next[0].is_empty() && next[1].len() > 200, "{next:?}");
+    assert_eq!(lod_at(&mut server, near[0][300]), (Some(0), json!("lamp0")));
+    assert_eq!(lod_at(&mut server, next[1][100]), (Some(1), json!("lamp1")));
     // Down the road (step 60) and back to the same place (step 300): the same picture.
     ask(&mut server, "game.step", json!({"steps": 60}));
     let going = pixels(&ask(&mut server, "frame.capture", json!({})));
@@ -84,8 +90,41 @@ fn a_band_crossed_either_way_is_the_same_picture_and_frame_at_names_the_level_at
     assert_eq!(going, back, "a level depends on this picture alone");
 }
 
+/// The eye walks off and stands. Once the nearest lamp is a tenth smaller than its first size it goes
+/// to its level 1 in sixteen pictures, more of it in each, both levels through one screen door;
+/// then it is whole, nothing in the picture is half way however long the eye stands, and it is the
+/// picture read back alone.
 #[test]
-fn shadows_and_the_distance_pass_draw_a_thing_in_a_band_whole_as_the_camera_moves() {
+fn a_level_changes_in_sixteen_steps_and_a_still_eye_s_picture_has_nothing_half_faded() {
+    let mut files = files(&|text| text, &[]);
+    let walk = "local n = 0\nfunction step()\n n += 1\n set(find(\"camera\"), \"Transform\", \"z\", 6 + math.min(n, 25) * 0.1)\nend\n";
+    files.iter_mut().find(|(name, _)| name == "road.luau").unwrap().1 = walk.as_bytes().to_vec();
+    let mut session = Session::from_files(Path::new("game.toml"), files).unwrap();
+    if let Err(error) = session.pixels() {
+        assert!(common::no_adapter("lods", &json!(error.code())), "{error}");
+        return;
+    }
+    session.frames_follow(true);
+    let pictures: Vec<Vec<u8>> = (0..60)
+        .map(|_| {
+            session.step().unwrap();
+            session.pixels().unwrap().2
+        })
+        .collect();
+    // 3 metres tall, 10 metres off at first: 0.27 of the picture at 11.9, in the twentieth step.
+    let shown: Vec<[usize; 2]> =
+        pictures.iter().map(|picture| lamp(picture, 386, 432).map(|seen| seen.len())).collect();
+    let half: Vec<usize> = (1..=60).filter(|step| shown[step - 1].iter().all(|seen| *seen > 0)).collect();
+    assert_eq!(half, (20..35).collect::<Vec<_>>(), "{shown:?}");
+    assert!((20..34).all(|step| shown[step - 1][1] < shown[step][1]), "more of it in each: {shown:?}");
+    assert!(shown[..19].iter().all(|seen| seen[1] == 0) && shown[34..].iter().all(|seen| seen[0] == 0));
+    assert!(pictures[34..].iter().all(|picture| *picture == pictures[59]), "nothing changes any more");
+    session.frames_follow(false);
+    assert!(session.pixels().unwrap().2 == pictures[59], "read back alone");
+}
+
+#[test]
+fn shadows_and_the_distance_pass_draw_a_thing_that_changes_whole() {
     // With ambient occlusion: its distance pass, and the sun's shadow map, against the same
     // road whose models have no levels (each finer level holds the coarser inside it).
     let ao = |text: String| text.replace("\n[lods]\n", "\n[render]\nao = {}\n\n[lods]\n");
@@ -113,11 +152,18 @@ fn shadows_and_the_distance_pass_draw_a_thing_in_a_band_whole_as_the_camera_move
     if common::no_adapter("lods", &probe["error"]["data"]["code"]) {
         return;
     }
-    // A strip of the eye walking: every few steps, the distance target the same, and every
-    // pixel the two pictures differ at a pixel of a post or a lamp (its screen door).
-    for _ in 0..4 {
+    // A strip of the eye walking, in pictures that follow one another, as posts and lamps go from one
+    // level to a finer: the distance target the same, and every pixel the two pictures differ
+    // at a pixel of a post or a lamp (its screen door).
+    for server in [&mut levelled, &mut plain] {
+        ask(server, "game.step", json!({"steps": 40}));
+        server.session().frames_follow(true);
+        ask(server, "frame.capture", json!({}));
+    }
+    let mut changing = Vec::new();
+    for _ in 0..5 {
         for server in [&mut levelled, &mut plain] {
-            ask(server, "game.step", json!({"steps": 7}));
+            ask(server, "game.step", json!({"steps": 10}));
         }
         let target =
             |server: &mut Server| pixels(&ask(server, "frame.capture", json!({"target": "ao_distance"})));
@@ -131,6 +177,8 @@ fn shadows_and_the_distance_pass_draw_a_thing_in_a_band_whole_as_the_camera_move
             .map(|at| ((at % 640) as u32, (at / 640) as u32))
             .collect();
         assert!(!differing.is_empty(), "the levels are drawn");
+        // While the game stands a change goes on, a step a picture.
+        changing.push(a != pixels(&ask(&mut levelled, "frame.capture", json!({}))));
         for (x, y) in differing.iter().step_by(differing.len().div_ceil(40)) {
             let at = ask(&mut levelled, "frame.at", json!({"x": x, "y": y}));
             let name = at["result"]["drawn"]["name"].as_str().unwrap_or("").to_owned();
@@ -140,6 +188,7 @@ fn shadows_and_the_distance_pass_draw_a_thing_in_a_band_whole_as_the_camera_move
             );
         }
     }
+    assert_eq!(changing, [false, true, false, true, true], "a post, then another, then a lamp");
 }
 
 #[test]
@@ -248,6 +297,45 @@ fn a_rigged_level_not_bent_by_its_model_s_joints_is_refused() {
     let said = game(read("arm/art/arm.gltf")).err().expect("refused").to_string();
     assert!(said.starts_with("E0491"), "{said}");
     assert!(said.contains("figure.lod1.gltf is a level of detail of figure.gltf"), "{said}");
+}
+
+/// A person far off has no face: a level with no shape keys (what a simplifier leaves) is one
+/// of a model with them; one whose keys are others is drawn with none, and `frost check` says so.
+#[test]
+fn a_level_of_a_model_with_shapes_may_have_none_or_others() {
+    let mia = std::fs::read(lods().join("../smiles/art/mia.glb")).unwrap();
+    // The file with one word of its text for another as long: no byte of it moves.
+    let but = |from: &str, to: &str| {
+        let (from, to, mut file) = (from.as_bytes(), to.as_bytes(), mia.clone());
+        assert_eq!(from.len(), to.len());
+        let mut found = 0;
+        for at in 0..file.len() - from.len() {
+            if file[at..].starts_with(from) {
+                file[at..at + to.len()].copy_from_slice(to);
+                found += 1;
+            }
+        }
+        assert!(found > 0);
+        file
+    };
+    let game = |level: Vec<u8>| {
+        let files = vec![
+            ("game.toml".to_owned(), b"space = \"3d\"\nscene = \"scene.toml\"\n".to_vec()),
+            ("scene.toml".to_owned(), b"[mia]\nMesh = { file = \"mia.glb\" }\nGaze = {}\n".to_vec()),
+            ("mia.glb".to_owned(), mia.clone()),
+            ("mia.lod1.glb".to_owned(), level),
+        ];
+        Session::from_files(Path::new("game.toml"), files)
+    };
+    let said = |level: Vec<u8>| -> Vec<String> {
+        let game = game(level).unwrap_or_else(|error| panic!("{error}"));
+        game.problems().into_iter().filter(|p| p.code == "W0460").map(|p| p.message).collect()
+    };
+    assert_eq!(said(mia.clone()), [""; 0], "her own again");
+    assert_eq!(said(but("\"targets\"", "\"targetz\"")), [""; 0]);
+    let other = said(but("jawOpen", "jawShut"));
+    assert_eq!(other.len(), 1, "{other:?}");
+    assert!(other[0].starts_with("W0460 mia.lod1.glb: its shape keys are not those of mia.glb"), "{other:?}");
 }
 
 #[test]

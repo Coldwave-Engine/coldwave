@@ -297,7 +297,7 @@ fn under_baked_light_the_same_every_way_a_white_surface_gives_that_light_back() 
         origin: [-2.0; 3],
         spacing: 1.0,
         counts: [5; 3],
-        probes: vec![probe; 125],
+        probes: std::sync::Arc::new(vec![probe; 125]),
         faces: Vec::new(),
     };
     let baked = frost_gfx::Baked::new(vec![grid]).map(std::sync::Arc::new);

@@ -1,8 +1,8 @@
 # Every model of art/, a row of eight at a time in name order, under the light that is
 # everywhere and a low sun: what the engine draws of each thing a glTF export carries
 # (art/make.py says what each is). The pane `one_sided` is seen from its back, which the
-# renderer draws (it draws both faces); `lines` and `morph` are drawn without what
-# `frost check` says they lose.
+# renderer draws (it draws both faces); `lines` is drawn without what `frost check` says it
+# loses; `morph` is drawn as wide as its target's weight at rest makes it.
 
 [camera]
 Transform = { x = 0, y = -0.3, z = 11 }

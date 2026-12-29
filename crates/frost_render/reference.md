@@ -387,7 +387,10 @@ arrangement no key has draws the nearest key's, and `frost check` names it (W120
 are picked once and kept; a write to `rows` picks again only the lines round it. How-to:
 the Terrains guide.
 
-**Lights in 2D.** `Light` and `Occluder`: the Lights in 2D guide.
+**Lights in 2D.** `Light = { kind, color, energy, range, inner, outer, shadows, height, from, to }`
+lights the layers `from` to `to`, both included (left out: every one). A light with
+`shadows = true` is stopped by a thing with `Occluder = { shape }`: `"collider"` its collider,
+`"alpha"` its picture, `"auto"` (left out) the first of the two it has. The Lights in 2D guide.
 
 # Text
 
@@ -483,11 +486,11 @@ when a scene entity has `Sky`.
   light backs like fronts. Under a `Sky`, metal reflects only its zenith,
   horizon and ground, in the metal's colour, blurred by roughness: no sun or surroundings,
   no reflection without Sky. Unread, each said by `frost check` (W0460) with what it
-  looks like: a third uv set, second colours, morph targets, lines, other extensions.
+  looks like: a third uv set, second colours, lines, other extensions.
   `frost run --shot F.png --beside REF.png` writes the frame beside a reference picture.
   `Mesh.far` is the draw distance from the eye in metres (0: the project's `[lods] far`):
   a brazier's fire can outlive nearby crates. The thing, its shadow and what it holds
-  fade over the last tenth, then disappear; the world is unchanged.
+  fade out there in a quarter of a second; the world is unchanged.
   Override the model's look by setting `Mesh.roughness` and `Mesh.metallic` (0 to 1;
   below 0, the default, uses the model's) and `Mesh.blend` (`"blend"`, `"add"`,
   `"premultiplied"`, `"opaque"` or `""`: see See-through meshes, page `render`), like any value. `Mesh.u` and `Mesh.v`
@@ -525,9 +528,8 @@ when a scene entity has `Sky`.
   | `"add"` | added, as a 2D thing's `Blend` adds: its light times its alpha, and what is behind it stays whole (a beam, a flame). It fades into haze, casts no shadow and leaves no ambient occlusion |
 - **Meshes a script builds.** `mesh.make(name, parts)` keeps a mesh in the world as
   `name`, which a `Mesh.file` names in place of a model file (any name not ending in
-  `.glb` or `.gltf` that is no shape). Why the world's: what a step builds is game state,
-  so a snapshot, a seek, a rollback and the checksum hold it as they hold `state`, and
-  what is drawn and collided with is made from it, never kept apart. Build it in
+  `.glb` or `.gltf` that is no shape). It is game state: a snapshot, a seek, a rollback and the
+  checksum hold it as they hold `state`. Build it in
   `on_scene` or a step. Drawn white and rough, by its corners'
   colours, `Tint` and `Mesh.material` (its `uv` is the mesh's uvs), lit on both sides;
   normals left out are made from its triangles, smooth where corners are shared.
@@ -560,9 +562,8 @@ when a scene entity has `Sky`.
   what stands before it hides it. Poses, instances and a material's `vertex` move it; haze
   and fog fade it. See-through, faded, masked parts and grounds have none. Change it as
   any value: `set(e, "Outline", "width", 0)` hides it. A game whose scenes or scripts name
-  `Outline` also draws how far ahead every surface is (shared with `ao`): eight outlined
-  things and a walker take 0.66 ms of the card's time a frame against 0.44 with no line
-  (960 by 540, M4 Max, release build), 0.1 of it that pass. A game with none pays nothing.
+  `Outline` also draws how far ahead every surface is (shared with `ao`): 0.2 ms of the card's
+  time a frame for eight outlined things and a walker (960 by 540, M4 Max). A game with none pays nothing.
 - **The lens.** `Camera = { focus = 3, blur = 0.01 }` in 3D keeps what is `focus` metres ahead
   sharp and spreads what is nearer or farther into discs. `blur` is how wide the disc of
   something very far is, as a share of the picture's height, so a picture of any size looks
@@ -594,7 +595,7 @@ when a scene entity has `Sky`.
   a street lamp, a beam under a spot. 1 is what fog that thick sends on; 2 or 3 suits a thin
   mist. It ends at the surface seen and at no other wall: keep an indoor lamp's `range` to its
   room. No cookie is in it. `frame.at` says each lamp's share (`fog_light`), `W0467` a lamp
-  with no fog. At 1920x1080 on an M4 Max 40 such spots in view take 0.5 ms, 40 points 0.9.
+  with no fog. 40 such spots in view take 0.5 ms, 40 points 0.9 (1920x1080, M4 Max).
   A sun with `shadows = true` first draws a 2048² map of the ball `range` units round
   the point `range` ahead of the Camera, soft over one map pixel at shadow edges.
   `cascades = 2` to `4` (default 1: the one map) splits the same `2 × range` ahead (no further than the Camera's `far`)
@@ -643,9 +644,8 @@ when a scene entity has `Sky`.
   A nonempty `look` or `picture` opts in too; with all three empty the sky is the plain one.
   Presets are `clear` (default), `desert`,
   `alpine`, `overcast`, `storm`; e.g. `Sky = { look = "alpine", time = 9 }`.
-  The atmosphere (Rayleigh, Mie, ozone, multiple scattering), twilight, sun, phased moon,
-  stars and two cloud sheets are worked out by portable CPU maths. Sky light is nine
-  spherical harmonics; reflections have six roughness levels. `frame.at` names sky light,
+  The atmosphere, twilight, sun, phased moon, stars and two cloud sheets are worked out by
+  portable CPU maths. `frame.at` names sky light,
   moonlight, cloud transmission and aerial perspective. Low cumulus is a 600-metre slab
   for ground views (not for flying through); cirrus a thin sheet; the ground is shaded by
   the cloud above it. Wind and twinkle follow the saved step. The sun stays HDR for bloom.
@@ -662,6 +662,7 @@ when a scene entity has `Sky`.
   | `cloud_density` | Low-sheet optical thickness, 0..4; `cloud_density = 1.4`. How dark an overcast day is: `0.5` pale (`overcast`), `1.5` heavy (`storm`). |
   | `cloud_height` | Low sheet above world y=0, metres, 100..20000; `cloud_height = 1800` (default). |
   | `clouds` | Form of the low sheet; `clouds = "soft"`: rims that thin out, bodies lit by the sun with depth, seen from the side too. Default `""`: the slab. |
+  | `land_shadow` | `true`: the world's grounds shade the land and all that stands on it past `reach`, softly, as a mountain does its valley at evening; `Sky = { look = "clear", time = 17, shadows = true, land_shadow = true }`. All of them together, each unturned one. Default `false`. |
   | `cirrus_coverage` | High-sheet coverage, 0..1; `cirrus_coverage = 0.3`. |
   | `cirrus_density` | High-sheet optical thickness, 0..4; `cirrus_density = 0.3` (default). |
   | `cirrus_height` | High sheet above world y=0, metres, 100..20000; `cirrus_height = 8000` (default). |
@@ -670,15 +671,14 @@ when a scene entity has `Sky`.
   | `seed` | Integer stellar/noise seed; `seed = 1` (default). |
   | `moon_phase` | Orbit fraction, 0 new, .25/.75 quarter, .5 full; `moon_phase = 0.5` (default). |
   | `night_light` | How bright the night is: moonlight and the night sky's glow, and the light they give things, 0..4; `night_light = 0.3` lets lamps carry a night scene. Default 1. |
-  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. SH/reflections derive from it; procedural clouds/stars are suppressed. The sun still shines at its `time`: `cloud_coverage = 2` closes it, for a painted overcast. Size: `[render.sky]`. |
+  | `air` | How many times the air before a thing; `air = 8`: a 4 km world's far range fades into the sky's own colour, warmer toward the sun, as a 32 km view does. Default 1. |
+  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. The sky's light and reflections come from it; clouds and stars are not drawn. The sun still shines at its `time`: `cloud_coverage = 2` closes it, for a painted overcast. Size: `[render.sky]`. |
 
   `turbidity`, `albedo`, both coverages and `cloud_density` default to -1 (preset);
   nonnegative overrides clamp to the ranges above. Clear defaults: 2, .2, .35, .25, 1
   respectively. Shadows follow the sun (moonlight casts none). RGB aerial transmission
   replaces flat haze before sRGB encoding. `haze_far`: sampled distance (default 100000 metres); `haze`:
-  un-fogged distance before it. `air = 8` puts eight times the air before a
-  thing (default 1): a 4 km world's far range fades into the sky's own colour, warmer toward
-  the sun, as a 32 km view does.
+  un-fogged distance before it.
   Sun moves over 0.3 degrees, 20-metre altitude-band crossings or atmosphere edits rebuild
   in slices (`sky.slice`), one a step, fading over 30 steps. Captures settle exactly.
 
@@ -698,7 +698,9 @@ when a scene entity has `Sky`.
   tile, which `render.passes` counts; the sun's shadow pass draws those the sun sees), with
   every corner, every second or every fourth: the fewest that move its surface less than
   half a pixel from where the eye sees it (a coarser tile hangs a skirt a metre down its
-  edges, so no crack shows beside a finer one). A ground of more than 1024 samples a side
+  edges, so no crack shows beside a finer one; `[lods] ground` says how many pixels). In a
+  world of 64 tiles or more those wholly behind its hills are left out of the picture, and
+  still cast their shadows. A ground of more than 1024 samples a side
   (4 km of land a metre a sample is one file of 4081) is kept in wider squares too, 2 by 2
   tiles, 4 by 4 and so on, each one draw of 16 by 16 cells chosen by the same half pixel,
   so land far off costs a few draws; `ground.at` and the physics read every sample
@@ -760,24 +762,51 @@ when a scene entity has `Sky`.
   that text file beside the scatter, a line a place in the thing's frame, numbers with
   spaces between: `x y z`, then its turn `x y z w` (none: upright), then its size, one
   number or along `x y z` (none: 1); `#` starts a comment. Such a kind has no `density` or
-  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`, `impostor`), any order of lines draws, and a
+  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`, `impostor`, `depth`), any order of lines draws, and a
   scatter whose kinds all have `places` needs no `ground`. `material = "leaves"` draws a kind
   with that material of `[render.materials]`, as `Mesh.material` draws a thing, and
   `p = [a, b, c, d]` are its own four numbers (`thing`). Each kind is drawn out to `far = [start, end]`
-  metres from the eye, fading through the screen door over the band (none: always), into
-  shadows unless `cast = false`; one instanced run a mesh, culled against the view on the
+  metres from the eye, thinning out place by place over the band (none: always), into
+  shadows unless `cast = false`, a see-through model's parts writing no depth unless the kind
+  says `depth = "write"` (as `Mesh.depth`: water, for `taa` to steady); one instanced run a mesh, culled against the view on the
   device. A kind's model with levels beside it (`Pine.lod1.glb`, `Pine.lod2.glb`) is drawn
   at the level each place's size in the picture asks for, by `[lods] sizes` and `band` as a
-  thing with a `Mesh` is: two levels through the door within a band, nothing pops.
+  thing with a `Mesh` is: from one to the next in a quarter of a second, so nothing pops.
   A place too small in the picture for its model is its far picture (Far pictures, below);
   `impostor = 0.03` says under what part of the picture's height for this kind, whatever its
   model's triangles, and `impostor = 0` has none. A kind drawn so shrinks into the ground
-  over its `far` band and fades through no door; with no `far` it goes on to the horizon.
+  over its `far` band in place of that; with no `far` it goes on to the horizon.
   Places
   are gone through a `cell` at a time: a cell out of the picture, past its kind's `far` and
   in no shadow's view costs one test, so a land of 135,000 places costs what the picture
   holds (a flat mirror shows the places the picture or a shadow holds). `E0590`: a scatter
   the cook cannot place.
+- Ground cover, too dense to keep a place of, is a scatter's kinds with `grown = true`: `{ model =
+  "turf.glb", grown = true, density = 620, far = [18, 30], by = "sown.png", thin = 0.4, blend = 0.5,
+  sway = 0.6 }`. The graphics card grows such a kind round the eye as it goes, by the same keys
+  (`density`, `layers`, `least`, `slope`, `height`, `drift`, `scale`, `tall`, `turn`, `tilt`, `sink`,
+  `tint`, `sway`, `material`, `p`, levels beside its model), casting no shadow unless `cast = true`,
+  out to `far` (`[30, 40]`; it must end). `near = [22, 40]` fades it in from there, so a clump of
+  wide blades takes over where a fine tuft ends: overlap one's `near` with the other's `far`. `by`
+  is a grey picture over the whole ground, its first row at -z: as thick as it is white, none
+  outside `band = [least, most]` (0 to 1); a placed kind takes `by` too. `thin` (0.6) is how tall
+  it is where it stands thinnest, `blend` (0 to 1) how much of the ground's own colour and slope it
+  takes, more with distance: 0 for a flower, 0.8 for far grass that must not end in a line. The
+  file's `budget = 1000000` is the most triangles its kinds are together all round the eye where
+  they are thickest (a view holds about a third): past it all thin alike, the rest wider
+  (`cover_kept_percent` of `frost bench --draw` says how many are left). A phone sees 0.6 as far, a
+  quarter of the budget. Up to 15 kinds. A model of 10 to 60 triangles is right, with levels of
+  fewer beside it (`turf.lod1.glb`): a tuft is small, so write `[lods] sizes = [0.06, 0.025]`, and
+  smooth its blades (`taa` or `msaa = 4`). The scene has the `Ground` the scatter names. Nothing is
+  placed at load and none is a thing.
+  Past where they end a painted ground of up to 12 layers is of its cover's own colour, as thick as
+  `by` and the rules say and in grains, so a drift of poppies is red on a far hill: a kind with a
+  `near` stands there for the others and adds none.
+  A picture of density from another tool has no scale of its own: it covers the ground's `size`
+  whatever its pixels, so give `size` the metres it was painted over (its units a hundredth where they
+  are centimetres; one of a larger land is cut to the ground's part) and turn it so its first row is
+  at -z. One plant a square metre is `density = 100`; a density given for 1,000 by 1,000 centimetres
+  is the same number here.
 - **Far pictures** need no art and no key: the cook draws a model from 64 sides into two
   pictures (`NAME.vfar`), and where it is under 0.05 of the picture's height it is drawn as
   one square with them, lit by the sun, the sky and the lamps as the model is, in its fog, in
@@ -786,7 +815,8 @@ when a scene entity has `Sky`.
   with 8 things or more of it, or that has over 512 and, at its last level, a million in all
   its places. `[lods] impostor = 0.05` sets the size for every model (0: none has any), a
   scatter's kind its own, whatever its model's triangles. The model and its picture change
-  places within `[lods] band` of that size, pixel by strewn pixel, so nothing pops. Far places
+  places pixel by strewn pixel, so nothing pops: a thing's in a quarter of a second, a scatter's
+  within `[lods] band` of that size while the eye moves, and whole once it rests. Far places
   of a scatter are drawn a block at a time and cost the processor nothing a place. A far one
   does not sway and casts no shadow from a lamp. A thing is itself however far where its parts
   are tinted apart, see-through or outlined. A model no pictures can be made of is `W0471` and
@@ -886,6 +916,11 @@ when a scene entity has `Sky`.
   material draws it. At most 8. `E0437`: an undeclared material, or two things giving
   one its numbers. `W0470`: one asks for what WebGL2 has not (`countOneBits`, `textureGather`, `ldexp`); what a
   browser refuses is drawn plain, or left out if an effect, and named on the page's console.
+- **A material on a part.** `leaves = { light = "leaves.wgsl", on = ["Leaf"] }` draws every
+  part whose own material has that name in its model's file (`frost cook MODEL.glb` lists
+  them), of a `Mesh` or a `Scatter`, wherever that names no `material`: the stone stays stone.
+  One material a name; `W0472`: no model has it. A model whose parts differ so
+  has no far pictures unless its kind asks.
 - **A material's own pictures.** `pictures = ["art/water.png"]` (at most 2) gives it
   `picture_0`, `picture_1` and a repeating `picture_sampler`; read them at the top of
   `fragment` or `light`. `uv2`: a model's `TEXCOORD_1`, else its first uvs.
@@ -915,20 +950,17 @@ when a scene entity has `Sky`.
   (`fragment`'s, when it has one); all in linear light. A cel look bands the two together,
   so a cast shadow ends as the band on a ball does: `return base * radiance * mix(p[0].x,
   1.0, smoothstep(0.32, 0.38, max(dot(n, towards), 0.0) * reach));`. Cut a band with
-  `smoothstep` a few hundredths wide, never `step`: graphics cards round differently, and
-  a step turns a rounding into a whole band, where a pixel should differ by a level at
-  most. The light that is everywhere (`ambient`, the sky's), a thing's `Emission`, haze,
+  `smoothstep` a few hundredths wide, never `step`, which turns a card's own rounding into a
+  whole band. The light that is everywhere (`ambient`, the sky's), a thing's `Emission`, haze,
   fog and an `Outline` stay the engine's; `roughness` and `metallic` are not this
   function's to read, a Mesh's own `p0..p3` are, as `thing`. What it returns is added as
   it is, below 0 too: a shadow may take away what `fragment` lit. `frame.at` names such a pixel's light function as unread and gives
   no colour it did not work out.
 - Two surfaces at one depth (a pillar standing exactly on a floor, along its foot) are a tie
-  that each graphics backend may break its own way: WebGL2 takes depth through GL's -1 to 1
-  and rounds it differently, so a picture can differ there by a pixel. Sink a thing a little
+  that each graphics backend may break its own way, so a picture can differ there by a pixel. Sink a thing a little
   into what it stands on (a hundredth of a unit) to have one picture everywhere.
-- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in
-  WebGL2 from the native and WebGPU pictures, which are the same: the browser's GL
-  averages the four samples itself and rounds its own way. Nothing else differs.
+- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in WebGL2,
+  which averages the four samples itself. Nothing else differs.
 - On Apple's cards a masked part (`alphaMode` `MASK`) may differ in a few pixels from one
   drawing to the next; with `msaa = 4` it does not.
 - **Masked leaves.** A masked material's picture is averaged into its smaller levels, so

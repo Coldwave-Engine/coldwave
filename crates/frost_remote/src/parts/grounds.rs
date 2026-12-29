@@ -6,13 +6,18 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use frost_core::World;
 
 /// The grounds a game loaded, by name, as cooked: shared by the painter, the scripts'
-/// `ground.at` and the protocol's, which answer through it alike.
+/// `ground.at`, the protocol's, which answer through it alike, and the renderer, where a
+/// scatter grows on one.
 #[derive(Debug, Default, Clone)]
-pub(crate) struct Kept(pub(crate) Rc<RefCell<Vec<(String, frost_assets::Ground)>>>);
+pub(crate) struct Kept(pub(crate) Rc<RefCell<Vec<Named>>>);
+
+/// A ground and its name.
+type Named = (String, Arc<frost_assets::Ground>);
 
 impl frost_core::Grounds for Kept {
     fn at(&self, world: &World, x: f64, z: f64) -> Option<frost_core::GroundAt> {
@@ -67,7 +72,7 @@ impl super::Painter {
                 Ok(ground) => {
                     #[cfg(feature = "render")]
                     keep(self.draw_ground(&name, &ground))?;
-                    self.grounds.0.borrow_mut().push((name, ground));
+                    self.grounds.0.borrow_mut().push((name, Arc::new(ground)));
                 }
                 Err(error) => keep(Err(error))?,
             }

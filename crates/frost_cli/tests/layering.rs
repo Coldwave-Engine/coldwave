@@ -228,6 +228,72 @@ fn code_that_differs_by_operating_system_is_in_the_platform_crate() {
     );
 }
 
+/// The crates a world is worked out in, or what bends and hangs from it: with one input
+/// they give one world on every machine and in a page.
+const WORLDLY: [&str; 8] = [
+    "frost_core",
+    "frost_assets",
+    "frost_scene",
+    "frost_script",
+    "frost_physics",
+    "frost_ui",
+    "frost_anim",
+    "frost_remote",
+];
+
+/// What `f32` and `f64` ask of the machine's own C library, which rounds the last digit as it
+/// likes. Not here: `sqrt`, `floor`, `mul_add` and `%`, which every machine rounds the one
+/// right way, and `powi`, which multiplies.
+const MACHINES_OWN: [&str; 25] = [
+    "hypot", "sin", "cos", "tan", "sin_cos", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh",
+    "asinh", "acosh", "atanh", "exp", "exp2", "exp_m1", "ln", "ln_1p", "log", "log2", "log10", "powf",
+    "cbrt",
+];
+
+/// The lines of `text` before its tests that call one of [`MACHINES_OWN`]: `x.sin()` or
+/// `f64::sin`. Not Luau's `math.sin` in a script's text, which is `libm`'s, nor a log's `log(Log::`.
+fn asks_the_machine(text: &str) -> Vec<(usize, &str)> {
+    let calls = |line: &str| {
+        MACHINES_OWN.iter().any(|name| {
+            let method = format!(".{name}(");
+            let on_a_number = |(at, _): (usize, &str)| {
+                !line[..at].ends_with("math") && !line[at + method.len()..].starts_with("Log::")
+            };
+            let named = |of: &str| {
+                let path = format!("{of}::{name}");
+                line.match_indices(&path).any(|(at, _)| {
+                    !line[at + path.len()..].starts_with(|next: char| next.is_alphanumeric() || next == '_')
+                })
+            };
+            line.match_indices(&method).any(on_a_number) || named("f32") || named("f64")
+        })
+    };
+    let code = text.split("\nmod tests {").next().unwrap_or_default();
+    let lines = code.lines().enumerate().map(|(at, line)| (at + 1, line.trim()));
+    lines.filter(|(_, line)| !line.starts_with("//") && calls(line)).collect()
+}
+
+#[test]
+fn a_world_is_worked_out_with_no_maths_of_the_machine_s_own() {
+    let found = "let a = x.hypot(y);\n// x.sin()\nlet b = v.map(f64::exp);\nf(math.sin(1))\nx.cosine()\n\
+        #[cfg(test)]\nmod tests {\nx.sin()";
+    assert_eq!(asks_the_machine(found), [(1, "let a = x.hypot(y);"), (3, "let b = v.map(f64::exp);")]);
+
+    let worldly = |name: &str| {
+        WORLDLY.iter().any(|of| name.starts_with(&format!("{of}/src/"))) && !name.ends_with("tests.rs")
+    };
+    let mut asking = Vec::new();
+    for (name, text) in all_sources().iter().filter(|(name, _)| worldly(name) && !name.contains("/tests/")) {
+        asking.extend(asks_the_machine(text).iter().map(|(at, line)| format!("{name}:{at}: {line}")));
+    }
+    assert!(
+        asking.is_empty(),
+        "a machine's own maths rounds the last digit its own way, so a world differs natively and in \
+         a page. Use `frost_core::math`, or a square root of a sum for `hypot`:\n{}",
+        asking.join("\n")
+    );
+}
+
 #[test]
 fn a_path_is_turned_into_text_in_one_place() {
     // A path printed with `display` has the system's separator: a message, a protocol

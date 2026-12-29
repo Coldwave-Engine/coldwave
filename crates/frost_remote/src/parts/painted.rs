@@ -15,6 +15,8 @@ pub(super) struct Small {
     width: u32,
     height: u32,
     texels: Vec<[f32; 3]>,
+    /// Each texel's alpha.
+    alphas: Vec<f32>,
 }
 
 impl Small {
@@ -26,7 +28,8 @@ impl Small {
         let linear = |p: &[u8; 4]| [0, 1, 2].map(|c| frost_core::linear_of(p[c]));
         if let Some((width, height, rgba)) = frost_assets::Texture::level_within(bytes, SIDE) {
             let texels = rgba.as_chunks::<4>().0.iter().map(linear).collect();
-            return Some(Self { width, height, texels });
+            let alphas = rgba.as_chunks::<4>().0.iter().map(|p| f32::from(p[3]) / 255.0).collect();
+            return Some(Self { width, height, texels, alphas });
         }
         #[cfg(feature = "basis")]
         if let Some((file, skip)) = frost_assets::Texture::ktx2_in(bytes) {
@@ -48,23 +51,26 @@ impl Small {
         let (width, height) = (w.div_ceil(step), h.div_ceil(step));
         let pixels: Vec<[f32; 3]> = rgba.as_chunks::<4>().0.iter().map(linear).collect();
         let mut texels = vec![[0.0f32; 3]; (width * height) as usize];
+        let mut alphas = vec![0.0f32; texels.len()];
         let mut counts = vec![0u32; texels.len()];
         for y in 0..h {
             for x in 0..w {
                 let at = ((y / step) * width + x / step) as usize;
                 let pixel = pixels[(y * w + x) as usize];
                 (0..3).for_each(|c| texels[at][c] += pixel[c]);
+                alphas[at] += f32::from(rgba[((y * w + x) * 4 + 3) as usize]) / 255.0;
                 counts[at] += 1;
             }
         }
         texels.iter_mut().zip(&counts).for_each(|(t, n)| *t = t.map(|v| v / (*n).max(1) as f32));
-        Self { width, height, texels }
+        alphas.iter_mut().zip(&counts).for_each(|(a, n)| *a /= (*n).max(1) as f32);
+        Self { width, height, texels, alphas }
     }
 
     /// The texel `uv` falls in, the picture repeating.
-    fn at(&self, [u, v]: [f32; 2]) -> [f32; 3] {
+    fn at(&self, [u, v]: [f32; 2]) -> usize {
         let wrap = |t: f32, n: u32| ((t - t.floor()) * n as f32).floor().clamp(0.0, (n - 1) as f32) as u32;
-        self.texels[(wrap(v, self.height) * self.width + wrap(u, self.width)) as usize]
+        (wrap(v, self.height) * self.width + wrap(u, self.width)) as usize
     }
 }
 
@@ -96,17 +102,20 @@ const POINTS: [[f32; 3]; 16] = {
     out
 };
 
-/// A part's pictures, base and glow, by name, and the texture transform they are read through
-/// (offset x and y, turn in radians, scale x and y).
-pub(super) type Paint = ([Option<String>; 2], [f32; 5]);
+/// A part's pictures, base and glow, by name, the texture transform they are read through
+/// (offset x and y, turn in radians, scale x and y), and the alpha under which nothing of it
+/// is drawn.
+pub(super) type Paint = ([Option<String>; 2], [f32; 5], f32);
 
 /// Gives each triangle of `scene` whose surface has pictures a surface of its own: the
-/// surface's colour and glow times the mean of its pictures' at [`POINTS`] over it.
-pub(super) fn paint(scene: &mut Scene, paints: &[Paint], small: &HashMap<&String, Small>) {
+/// surface's colour and glow times the mean of its pictures' at [`POINTS`] over it. Gives back
+/// the share of each triangle that is drawn: 1, but for one its picture cuts out.
+pub(super) fn paint(scene: &mut Scene, paints: &[Paint], small: &HashMap<&String, Small>) -> Vec<f32> {
     let surfaces = scene.surfaces.clone();
+    let mut drawn = vec![1.0; scene.triangles.len()];
     for (t, uvs) in scene.uvs.iter().enumerate() {
         let id = scene.surface_of[t] as usize;
-        let ([base, glow], look) = &paints[id];
+        let ([base, glow], look, cut) = &paints[id];
         if base.is_none() && glow.is_none() {
             continue;
         }
@@ -124,12 +133,16 @@ pub(super) fn paint(scene: &mut Scene, paints: &[Paint], small: &HashMap<&String
             let Some(picture) = name.as_ref().and_then(|name| small.get(name)) else { return [1.0; 3] };
             let mut sum = [0.0f32; 3];
             for point in points {
-                let texel = picture.at(point);
+                let texel = picture.texels[picture.at(point)];
                 (0..3).for_each(|k| sum[k] += texel[k] / POINTS.len() as f32);
             }
             sum
         };
         let (b, g) = (read(base), read(glow));
+        if let Some(picture) = base.as_ref().and_then(|name| small.get(name)).filter(|_| *cut > 0.0) {
+            let kept = points.iter().filter(|point| picture.alphas[picture.at(**point)] >= *cut).count();
+            drawn[t] = kept as f32 / POINTS.len() as f32;
+        }
         let was = surfaces[id];
         scene.surfaces.push(Surface {
             albedo: [0, 1, 2].map(|k| was.albedo[k] * b[k]),
@@ -138,4 +151,5 @@ pub(super) fn paint(scene: &mut Scene, paints: &[Paint], small: &HashMap<&String
         });
         scene.surface_of[t] = scene.surfaces.len() as u32 - 1;
     }
+    drawn
 }

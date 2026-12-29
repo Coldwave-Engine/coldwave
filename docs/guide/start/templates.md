@@ -28,3 +28,13 @@ change altered how it plays. Each exports to iPhone and Android with one command
 cliff brought down by a trebuchet, every wall, tower and roof a body of the physics
 ([docs/examples/keepfall](../../examples/keepfall/README.md)). Its models and sounds are free
 ones ([credits](../credits.md)).
+
+## What a browser downloads
+
+How a host compresses decides the size. Pong, on WebGPU, whole (page, player and game):
+
+| How it is sent | Size |
+| --- | --- |
+| As this site sends it, with the host's own Brotli (frost 0.5.5) | 2.0 MB |
+| With gzip | {{facts:templates.pong.web.webgpu.gzip|mb}} |
+| At the strongest Brotli, made ahead of time | {{facts:templates.pong.web.webgpu.brotli|mb}} |

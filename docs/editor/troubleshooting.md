@@ -45,8 +45,9 @@ A folder that came from elsewhere asks once before its scripts run; see
 In both cases the game's files stay open to read and change. See
 [Gameplay in C#](../guide/guides/csharp.md).
 
-A breakpoint in a `.cs` file that is refused means netcoredbg is not installed; the game
-runs on without it. See [Debugging](debugging.md#what-works-for-luau-and-for-c).
+A breakpoint in a `.cs` file does not stop the game: the editor stops in Luau scripts alone
+today. See
+[Debugging](debugging.md#what-works-for-luau-and-for-c).
 
 ## A script stops the game
 

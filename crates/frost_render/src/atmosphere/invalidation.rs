@@ -82,6 +82,7 @@ impl Params {
             && self.picture == other.picture
             && self.seed == other.seed
             && self.soft == other.soft
+            && self.land.is_some() == other.land.is_some()
             && self.closed() == other.closed()
             && self.under() == other.under()
     }

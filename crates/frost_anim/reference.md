@@ -61,6 +61,18 @@ the scripts, so what a script decides in a step is on the frame drawn after it.
   frame, or a `Skin`'s `of`). A text and a whole number hold each key until the next, with
   no line between, so keys of `Sprite.layer` (or `Order.at`) change the draw order at their
   times.
+- **Faces.** A 3D face is a clip, `face.NAME`: `Pose = { clip = "face.smile" }`, or on a thing of
+  its own with `Layer = { of = "hero", additive = true, weight = 0.7 }` over the body's clip and
+  over other faces, faded by `Pose.fade`. A model with shapes (morph targets; the 12 that weigh most
+  are drawn) has one for each (`face.jawOpen`), those its VRM file says, and where they are named as
+  face capture names them (`mouthSmileLeft`): smile happy angry sad relaxed surprised aa ih ou ee oh
+  blink blinkLeft blinkRight lookUp lookDown lookLeft lookRight. A rig file (`art/hero.rig.toml`)
+  says or changes any, with joints too, from rest, along the model's axes: `[faces.smile]`,
+  `shapes = { mouthSmileLeft = 1 }`, `bones.jaw = { turn = { x = 4 } }` (degrees),
+  `bones.brow_l = { move = { y = 0.004 } }` (metres). `W0473` for a clip or a face the model has not,
+  `W0475` for a scene's faces that together weigh more than 12. Two nodes whose shapes have one name
+  and one weight at rest share them: they move as one. A head and eyes that look, and blink, are
+  `Gaze`.
 - **States.** `Acts = { name = "hero" }` beside the `Clip` lets the project's
   `[acts.hero]` choose the clip instead of a script: each state plays the clip of its name
   (or its `clip`), and goes to another when a transition's conditions hold, a field

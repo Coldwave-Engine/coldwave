@@ -41,7 +41,8 @@ they read some pages three or four times. These rules came from what made them s
    sentences.
 4. **Purpose before mechanism.** Say what a feature lets the reader do, then how it works.
 5. **Say where, exactly.** Not "on every machine": "on every platform Coldwave tests
-   ([see Status](docs/guide/status.md))". Never claim a real phone or Windows.
+   ([see Status](docs/guide/status.md))". Never claim what no test runs, a real phone or
+   Windows, without saying who ran it and that no test does.
 6. **A number needs a measure.** Say what it measures or drop it. Sizes and counts come
    from `docs/site/facts.json` placeholders, never typed into prose.
 7. **Captions say what to look at.** A picture's caption names what the reader should
@@ -116,9 +117,9 @@ doc says what was decided and why, not where it was discussed.
 
 ## Windows
 
-**Nothing has run on Windows.** The workspace was checked and linted from a Mac for
-`x86_64-pc-windows-gnu`, never built with Microsoft's compiler; what is below was found by
-reading. It needs, on an x64 PC:
+**Windows is early.** The engine has been run there by hand, as an experiment; the test suite
+is not known to pass there. What is below was found by reading and by checking and linting the
+workspace from a Mac for `x86_64-pc-windows-gnu`. It needs, on an x64 PC:
 
 - Visual Studio 2022 17.9 or later, or its Build Tools, with "Desktop development with C++"
   (the compiler and a Windows SDK);

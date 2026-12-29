@@ -4,9 +4,9 @@
 //! cook's order ([`Rig::drawn`]), so a cooked mesh can be moved from its rest to a pose.
 //!
 //! A clip is a glTF animation of nodes' translation, rotation and scale (step, linear or
-//! cubic), its length the last key of any of its channels. Morph weights are not read
-//! (said in [`Rig::left_out`]). The cook keeps a model's rig in it (`mesh.rs`), so a
-//! player, which reads no glTF, poses a game's `Mesh` by its `Pose` with the same code.
+//! cubic) and of its meshes' shapes, its length the last key of any of its channels. The cook
+//! keeps a model's rig in it (`mesh.rs`), so a player, which reads no glTF, poses a game's
+//! `Mesh` by its `Pose` with the same code.
 //!
 //! Every pose is worked out with `+ - * /` and square roots alone, which IEEE 754 makes the
 //! same bits on every machine and in a browser: a turn between two keys is the two
@@ -14,16 +14,14 @@
 //! sine and an arc cosine the C libraries round their own ways). Keys a quarter turn
 //! apart or nearer differ from the arc by under a degree midway.
 
-#[cfg(feature = "cook")]
-use serde_json::Value;
-
-#[cfg(feature = "cook")]
-use crate::gltf::{self, list};
+use frost_core::math::{acos, atan2, cos, sin};
 
 /// The files beside a glTF its buffers need, by their URIs.
 #[cfg(feature = "cook")]
 pub use crate::gltf::buffer_files;
 
+#[cfg(feature = "cook")]
+pub(crate) mod faces;
 #[cfg(feature = "cook")]
 pub mod file;
 #[cfg(feature = "cook")]
@@ -35,6 +33,12 @@ mod fit;
 #[path = "rig/unfit.rs"]
 mod fit;
 mod mix;
+#[cfg(feature = "cook")]
+mod read;
+#[cfg(feature = "cook")]
+pub(crate) use read::lost;
+#[cfg(feature = "cook")]
+pub use read::read;
 mod retarget;
 #[cfg(feature = "cook")]
 pub mod roles;
@@ -42,8 +46,12 @@ pub mod roles;
 /// How the name of a model's rig file ends: `hero.rig.toml` beside `hero.glb`.
 pub const RIG_FILE: &str = ".rig.toml";
 mod travel;
+mod words;
 pub use mix::{add, change, fade, lay};
 pub use travel::Travel;
+pub use words::is_eye;
+#[cfg(feature = "cook")]
+use words::pieces;
 
 /// A model's nodes and what moves them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -56,6 +64,11 @@ pub struct Rig {
     pub skins: Vec<Skin>,
     /// The file's animations, by index.
     pub clips: Vec<Clip>,
+    /// Its shapes (a glTF's morph targets), by name: a name on several meshes is one, where they
+    /// weigh the same at rest.
+    pub shapes: Vec<Shape>,
+    /// The node its rig file says is its head (`head = "JOINT"`): none said, it is found by name.
+    pub head: Option<usize>,
     /// What was in the file and is not read here, one sentence each.
     pub left_out: Vec<String>,
 }
@@ -70,6 +83,27 @@ pub struct Node {
     pub parent: Option<usize>,
     /// How it is placed under that node at rest.
     pub rest: Local,
+}
+
+/// A shape of a model: something its corners can be moved into, as much as its weight says (a
+/// smile, a closed lid). Its weight is mixed, faded and added with the nodes' places: in a
+/// pose's list of [`Local`]s the shapes follow the nodes, each one's weight the first number
+/// of its place ([`Rig::weights`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shape {
+    /// Its name.
+    pub name: String,
+    /// The joint it is part of: a layer from that joint, or from one above it, takes it.
+    pub node: usize,
+}
+
+/// A model posed: where each node is in it, and how much of each shape it has.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Posed {
+    /// Each node's place in the model, column-major.
+    pub nodes: Vec<[f32; 16]>,
+    /// Each shape's weight, by its place in [`Rig::shapes`].
+    pub shapes: Vec<f32>,
 }
 
 /// How a node is placed under its parent: a matrix as written (which no clip moves), or
@@ -125,8 +159,9 @@ pub struct Clip {
 /// One part of one node a clip moves, with its keys.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Channel {
+    /// The node, or for a weight the shape.
     pub(crate) node: usize,
-    /// 0 translation, 1 rotation, 2 scale.
+    /// 0 translation, 1 rotation, 2 scale, 3 a shape's weight ([`WEIGHT`]).
     pub(crate) path: u8,
     pub(crate) how: How,
     pub(crate) times: Vec<f32>,
@@ -147,11 +182,16 @@ pub const LOOP_SLACK: [f32; 3] = [0.001, 2.0, 0.001];
 pub struct Miss {
     /// The node it moves.
     pub node: usize,
-    /// 0 its place (metres), 1 its turn (degrees), 2 its size.
+    /// 0 its place (metres), 1 its turn (degrees), 2 its size, 3 a shape's weight (`node` is
+    /// the shape).
     pub path: u8,
     /// How far its last key is from its first.
     pub off: f32,
 }
+
+/// The path of a channel that moves no node but a shape: `node` is its place among them, and
+/// each key one number.
+pub(crate) const WEIGHT: u8 = 3;
 
 /// How a channel goes from one key to the next.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -163,168 +203,12 @@ pub(crate) enum How {
 
 const IDENTITY: [f32; 16] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
-/// Reads the rig of a `.glb` file, or a `.gltf` file's text, whose buffers beside it
-/// `beside` reads. A file the cook reads with no nodes, skins or animations is a rig
-/// with nothing in it.
-#[cfg(feature = "cook")]
-pub fn read(file: &[u8], beside: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<Rig, String> {
-    let (root, buffers) = gltf::open(file, beside)?;
-    let mut rig = Rig::default();
-    let nodes = list(&root, "nodes");
-    for (at, node) in nodes.iter().enumerate() {
-        let name = node["name"].as_str().map_or_else(|| format!("node {at}"), str::to_owned);
-        let numbers = |key: &str, default: &[f32]| -> Vec<f32> {
-            match node[key].as_array() {
-                Some(list) if list.len() == default.len() => {
-                    list.iter().map(|value| value.as_f64().unwrap_or(0.0) as f32).collect()
-                }
-                _ => default.to_vec(),
-            }
-        };
-        let rest = if node.get("matrix").is_some() {
-            Local::Matrix(gltf::local(node))
-        } else {
-            let (t, r, s) = (
-                numbers("translation", &[0.0; 3]),
-                numbers("rotation", &[0.0, 0.0, 0.0, 1.0]),
-                numbers("scale", &[1.0; 3]),
-            );
-            Local::Parts { t: [t[0], t[1], t[2]], r: [r[0], r[1], r[2], r[3]], s: [s[0], s[1], s[2]] }
-        };
-        rig.nodes.push(Node { name, parent: None, rest });
-    }
-    for (at, node) in nodes.iter().enumerate() {
-        for child in list(node, "children").iter().filter_map(Value::as_u64) {
-            let child = rig
-                .nodes
-                .get_mut(child as usize)
-                .ok_or_else(|| format!("node {at} has child {child}, which the file does not have"))?;
-            child.parent = Some(at);
-        }
-    }
-    rig.drawn = drawn(&root, &rig.nodes)?;
-    for skin in list(&root, "skins") {
-        let joints: Vec<usize> =
-            list(skin, "joints").iter().filter_map(Value::as_u64).map(|at| at as usize).collect();
-        if let Some(missing) = joints.iter().find(|at| **at >= rig.nodes.len()) {
-            return Err(format!("a skin names joint {missing}, which is no node of the file"));
-        }
-        let inverse = match skin["inverseBindMatrices"].as_u64() {
-            Some(at) => {
-                let flat = gltf::floats(&root, &buffers, at as usize, 16)?;
-                flat.as_chunks::<16>().0.to_vec()
-            }
-            None => vec![IDENTITY; joints.len()],
-        };
-        if inverse.len() < joints.len() {
-            return Err(format!(
-                "a skin has {} joints and {} inverse bind matrices",
-                joints.len(),
-                inverse.len()
-            ));
-        }
-        rig.skins.push(Skin { joints, inverse });
-    }
-    if let Some(drawn) = rig.drawn.iter().find(|drawn| drawn.skin.is_some_and(|skin| skin >= rig.skins.len()))
-    {
-        return Err(format!("a node names skin {}, which the file does not have", drawn.skin.unwrap_or(0)));
-    }
-    for (at, animation) in list(&root, "animations").iter().enumerate() {
-        let name = animation["name"].as_str().map_or_else(|| format!("clip {at}"), str::to_owned);
-        let samplers = list(animation, "samplers");
-        let mut channels = Vec::new();
-        for channel in list(animation, "channels") {
-            let target = &channel["target"];
-            let path = match target["path"].as_str() {
-                Some("translation") => 0,
-                Some("rotation") => 1,
-                Some("scale") => 2,
-                other => {
-                    let what = format!("{name}: its channels of {}", other.unwrap_or("nothing"));
-                    if !rig.left_out.contains(&what) {
-                        rig.left_out.push(what);
-                    }
-                    continue;
-                }
-            };
-            let Some(node) = target["node"].as_u64().map(|at| at as usize) else { continue };
-            if node >= rig.nodes.len() {
-                return Err(format!("{name}: a channel moves node {node}, which the file does not have"));
-            }
-            let sampler = channel["sampler"]
-                .as_u64()
-                .and_then(|at| samplers.get(at as usize))
-                .ok_or_else(|| format!("{name}: a channel names a sampler it does not have"))?;
-            let how = match sampler["interpolation"].as_str().unwrap_or("LINEAR") {
-                "STEP" => How::Step,
-                "CUBICSPLINE" => How::Cubic,
-                _ => How::Linear,
-            };
-            let width = if path == 1 { 4 } else { 3 };
-            let input =
-                sampler["input"].as_u64().ok_or_else(|| format!("{name}: a sampler with no input"))?;
-            let output =
-                sampler["output"].as_u64().ok_or_else(|| format!("{name}: a sampler with no output"))?;
-            let times = gltf::floats(&root, &buffers, input as usize, 1)?;
-            let values = gltf::floats(&root, &buffers, output as usize, width)?;
-            let per = if how == How::Cubic { 3 } else { 1 };
-            if times.is_empty() || values.len() != times.len() * width * per {
-                return Err(format!("{name}: a sampler's keys and values do not match"));
-            }
-            if !times.iter().all(|t| t.is_finite()) || times.windows(2).any(|pair| pair[1] < pair[0]) {
-                return Err(format!("{name}: a sampler's times do not go up"));
-            }
-            channels.push(Channel { node, path, how, times, values });
-        }
-        let seconds =
-            channels.iter().filter_map(|channel| channel.times.last()).fold(0.0f32, |a, b| a.max(*b));
-        let loops = !channels.is_empty() && channels.iter().all(Channel::ends_where_it_began);
-        let mut clip = Clip { name, seconds, loops, channels, travel: None, pace: 1.0 };
-        if loops {
-            clip.go_round();
-        }
-        rig.clips.push(clip);
-    }
-    Ok(rig)
-}
-
-/// Each node of the default scene that draws a mesh, with its skin, in the order the
-/// cook places them (`gltf::placed`'s walk); with no nodes, every mesh as it is.
-#[cfg(feature = "cook")]
-fn drawn(root: &Value, nodes: &[Node]) -> Result<Vec<Drawn>, String> {
-    let written = list(root, "nodes");
-    if written.is_empty() {
-        return Ok(list(root, "meshes").iter().map(|_| Drawn { node: None, skin: None }).collect());
-    }
-    let scene = root["scene"].as_u64().unwrap_or(0) as usize;
-    let tops: Vec<usize> = match list(root, "scenes").get(scene) {
-        Some(scene) => list(scene, "nodes").iter().filter_map(Value::as_u64).map(|at| at as usize).collect(),
-        None => (0..nodes.len()).filter(|at| nodes[*at].parent.is_none()).collect(),
-    };
-    let mut out = Vec::new();
-    let mut stack: Vec<(usize, usize)> = tops.into_iter().rev().map(|at| (at, 0)).collect();
-    while let Some((at, depth)) = stack.pop() {
-        if depth > 64 {
-            return Err("its nodes are nested more than 64 deep, or in a loop".to_owned());
-        }
-        let node =
-            written.get(at).ok_or_else(|| format!("its scene names node {at}, which it does not have"))?;
-        if node["mesh"].as_u64().is_some() {
-            out.push(Drawn { node: Some(at), skin: node["skin"].as_u64().map(|at| at as usize) });
-        }
-        for child in list(node, "children").iter().rev().filter_map(Value::as_u64) {
-            stack.push((child as usize, depth + 1));
-        }
-    }
-    Ok(out)
-}
-
 impl Channel {
     fn width(&self) -> usize {
-        if self.path == 1 {
-            4
-        } else {
-            3
+        match self.path {
+            1 => 4,
+            WEIGHT => 1,
+            _ => 3,
         }
     }
 
@@ -346,7 +230,7 @@ impl Channel {
                 let long = |q: &[f32]| q.iter().map(|c| f64::from(*c).powi(2)).sum::<f64>().sqrt();
                 let dot: f64 = first.iter().zip(last).map(|(a, b)| f64::from(*a) * f64::from(*b)).sum();
                 let cos = (dot.abs() / (long(first) * long(last)).max(f64::MIN_POSITIVE)).min(1.0);
-                (2.0 * cos.acos()).to_degrees() as f32
+                (2.0 * acos(cos)).to_degrees() as f32
             }
             _ => first.iter().zip(last).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max),
         }
@@ -390,11 +274,13 @@ impl Channel {
         if along <= 0.0 {
             return;
         }
-        let angle = 2.0 * along.atan2(miss[3]);
+        // The same bits on every machine: a player bends a borrowed clip as its game loads.
+        let half = atan2(f64::from(along), f64::from(miss[3]));
         let axis = [miss[0] / along, miss[1] / along, miss[2] / along];
         for key in 0..keys {
             let u = (self.times[key] - self.times[0]) / span;
-            let (sin, cos) = (angle * u / 2.0).sin_cos();
+            let turn = half * f64::from(u);
+            let (sin, cos) = (sin(turn) as f32, cos(turn) as f32);
             let part = [axis[0] * sin, axis[1] * sin, axis[2] * sin, cos];
             let from = at(key);
             let turned = quat_multiply(&part, &self.values[from..from + 4]);
@@ -489,20 +375,30 @@ impl Clip {
     /// is not its first is bent so that it is, the miss spread over the channel from none at
     /// its first key to all of it at its last (a place and a size by adding a part of the
     /// difference, a turn by turning a part of the way about the one axis between them). A
-    /// channel that already ends where it began, to the bit, is left as it was.
+    /// channel that already ends where it began, to the bit, is left as it was, and so is a
+    /// shape's that ends far from there: bent, a lid shut as a run ends would open past open.
     pub fn go_round(&mut self) {
         self.loops = true;
         for channel in &mut self.channels {
-            channel.close();
+            if channel.path != WEIGHT || channel.off() <= 0.1 {
+                channel.close();
+            }
         }
     }
 
-    /// The channel whose last key misses its first the most for its slack, when any misses
-    /// by more ([`LOOP_SLACK`]): why the clip was cooked as one that holds its end.
+    /// The channels that say whether it goes round: its joints', and those of its shapes in a
+    /// clip that moves nothing else. A blink a run is cut in is no end of the run.
+    fn telling(&self) -> impl Iterator<Item = &Channel> {
+        let joints = self.channels.iter().any(|channel| channel.path != WEIGHT);
+        self.channels.iter().filter(move |channel| !joints || channel.path != WEIGHT)
+    }
+
+    /// The channel whose last key misses its first the most for its slack, when any that says
+    /// whether it goes round misses by more ([`LOOP_SLACK`]): why the clip was cooked as one
+    /// that holds its end.
     pub fn miss(&self) -> Option<Miss> {
         let slack = |channel: &Channel| LOOP_SLACK[usize::from(channel.path.min(2))];
-        let worst =
-            self.channels.iter().max_by(|a, b| (a.off() / slack(a)).total_cmp(&(b.off() / slack(b))))?;
+        let worst = self.telling().max_by(|a, b| (a.off() / slack(a)).total_cmp(&(b.off() / slack(b))))?;
         (worst.off() > slack(worst)).then(|| Miss { node: worst.node, path: worst.path, off: worst.off() })
     }
 
@@ -553,15 +449,45 @@ impl Rig {
         self.pose_mixed(clip.map(|clip| (clip, time)), None, 1.0)
     }
 
-    /// Each node's own place at `time` seconds into `clip` (its rest with none).
+    /// Where among a pose's places what `channel` moves is: the shapes come after the nodes.
+    fn place_of(&self, channel: &Channel) -> usize {
+        channel.node + if channel.path == WEIGHT { self.nodes.len() } else { 0 }
+    }
+
+    /// Refuses a clip that weighs a shape the model has not.
+    pub(crate) fn weighs(&self) -> Result<(), String> {
+        let past = |c: &Channel| c.path == WEIGHT && c.node >= self.shapes.len();
+        match self.clips.iter().flat_map(|clip| &clip.channels).any(past) {
+            true => Err("its rig weighs a shape it has not".to_owned()),
+            false => Ok(()),
+        }
+    }
+
+    /// Each shape's weight in the pose `locals`.
+    pub fn weights(&self, locals: &[Local]) -> Vec<f32> {
+        let weight = |local: &Local| match local {
+            Local::Parts { t, .. } => t[0],
+            Local::Matrix(_) => 0.0,
+        };
+        locals[self.nodes.len()..].iter().map(weight).collect()
+    }
+
+    /// The model posed as `locals` has it.
+    pub fn posed(&self, locals: &[Local]) -> Posed {
+        Posed { nodes: self.place(locals), shapes: self.weights(locals) }
+    }
+
+    /// Each node's own place at `time` seconds into `clip` (its rest with none), and each
+    /// shape's weight after them.
     fn locals(&self, clip: Option<(&Clip, f32)>) -> Vec<Local> {
-        let mut locals: Vec<Local> = self.nodes.iter().map(|node| node.rest).collect();
+        let shapes = self.shapes.iter().map(|_| mix::STILL);
+        let mut locals: Vec<Local> = self.nodes.iter().map(|node| node.rest).chain(shapes).collect();
         if let Some((clip, time)) = clip {
             for channel in &clip.channels {
-                if let Some(Local::Parts { t, r, s }) = locals.get_mut(channel.node) {
+                if let Some(Local::Parts { t, r, s }) = locals.get_mut(self.place_of(channel)) {
                     let value = channel.at(time);
                     match channel.path {
-                        0 => t.copy_from_slice(&value[..3]),
+                        0 | WEIGHT => t.copy_from_slice(&value[..3]),
                         1 => *r = value,
                         _ => s.copy_from_slice(&value[..3]),
                     }
@@ -584,6 +510,19 @@ impl Rig {
         self.pose_with(now, from, blend, |_, _| {})
     }
 
+    /// [`Rig::pose_mixed`] with the shapes' weights, mixed the same way.
+    pub fn posed_mixed(&self, now: Option<(&Clip, f32)>, from: Option<(&Clip, f32)>, blend: f32) -> Posed {
+        self.posed(&self.locals_faded(now, from, blend))
+    }
+
+    fn locals_faded(&self, now: Option<(&Clip, f32)>, from: Option<(&Clip, f32)>, blend: f32) -> Vec<Local> {
+        let mut locals = self.locals(now);
+        if blend < 1.0 {
+            fade(&mut locals, &self.locals(from), blend.max(0.0));
+        }
+        locals
+    }
+
     /// Samples a clip and fade, then lets the caller override local nodes before the
     /// hierarchy and skin are evaluated. The callback visits nodes in file order.
     pub fn pose_with(
@@ -593,11 +532,8 @@ impl Rig {
         blend: f32,
         mut edit: impl FnMut(usize, &mut Local),
     ) -> Vec<[f32; 16]> {
-        let mut locals = self.locals(now);
-        if blend < 1.0 {
-            fade(&mut locals, &self.locals(from), blend.max(0.0));
-        }
-        for (at, local) in locals.iter_mut().enumerate() {
+        let mut locals = self.locals_faded(now, from, blend);
+        for (at, local) in locals.iter_mut().enumerate().take(self.nodes.len()) {
             edit(at, local);
         }
         self.place(&locals)
@@ -605,15 +541,15 @@ impl Rig {
 
     /// Every node's place in the model from each one's own: placed down from the top.
     pub fn place(&self, locals: &[Local]) -> Vec<[f32; 16]> {
-        let mut placed = vec![IDENTITY; locals.len()];
-        self.place_moved(locals, &mut placed, vec![true; locals.len()]);
+        let mut placed = vec![IDENTITY; self.nodes.len()];
+        self.place_moved(locals, &mut placed, vec![true; self.nodes.len()]);
         placed
     }
 
     /// Places `node` and all under it again, once `locals` of it changed: `placed` is then
     /// what [`Rig::place`] gives, to the bit, for the nodes of a limb and not of the body.
     pub fn place_again(&self, locals: &[Local], node: usize, placed: &mut [[f32; 16]]) {
-        self.place_moved(locals, placed, self.below(node));
+        self.place_moved(locals, placed, self.nodes_below(node));
     }
 
     /// [`Rig::place_again`] of the nodes from `node` down to `tip` alone, which is under it.
@@ -631,7 +567,7 @@ impl Rig {
         // The chain is kept on the stack: a crowd places every node of every pose each
         // picture, and no list is made for each node.
         let mut chain = [0usize; 66];
-        for at in 0..locals.len() {
+        for at in 0..self.nodes.len() {
             if !moved[at] {
                 continue;
             }

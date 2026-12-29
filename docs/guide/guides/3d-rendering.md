@@ -51,6 +51,7 @@ Its project file:
 | Write | Draws |
 | --- | --- |
 | `Mesh = { file = "art/hero.glb" }` | A glTF model (`.glb` or `.gltf`), cooked once into the engine's own format and kept in a cache |
+| `Mesh = { file = "art/lantern.shape.toml" }` | A [model written as text](models-as-text.md): named solids, joined, cut and painted |
 | `Mesh = { file = "box" }` | One of the engine's shapes with no file: `box`, `sphere`, `plane`, `capsule`, `cylinder`, each a metre across, so the thing's scale sizes it |
 
 A model only a script names goes in the project's `models`.
@@ -218,6 +219,21 @@ light and reflections from that same sky, on every backend:
 Sky = { model = "physical", look = "desert", time = 17.75 }
 ```
 
+### The shade of a mountain
+
+`shadows = true` holds `reach` metres round the eye. Past that a valley is lit however high the
+mountain between it and the sun, until you write `land_shadow`:
+
+```toml
+Sky = { look = "clear", time = 17, shadows = true, reach = 60, land_shadow = true }
+```
+
+- Every `Ground` of the world counts, all of them as one land, so tiles shade each other. One that
+  is turned is left out.
+- The land is read at 180 places a side: a ridge shades, a wall or a ledge does not. What stands
+  a place or two from a slope is left to the shadow map and to which way the slope faces.
+- The shade moves with the sun and goes over softly.
+
 ### An overcast day
 
 `look = "overcast"` is a low grey sky with no sun in it, `look = "storm"` a heavier one:
@@ -356,6 +372,25 @@ before. `[render] ao` still darkens it. Past the grid's box the light is as with
 along x or z, or 64 up y, is refused (`E0484`), and with `visibility` one of more than about
 50 by 50 along x and z: give a larger `spacing` or a smaller box.
 `fixtures/bounce` is a room lit this way, and `flat.toml` beside it the same room without.
+
+### Open land
+
+In a world with a `Ground` or a `Scatter`, write no box:
+
+```toml
+[render]
+baked = { spacing = 1.5, moving = ["hero"] }
+```
+
+Nothing is baked before play then. The light is worked out round the eye as it goes, in four
+grids one within the other, each four times as wide as the last: `spacing` is the finest's, and
+the widest reaches a kilometre and a half from the eye at 1.5. A red roof tints the grass by it,
+a wood is dark inside with green light under its leaves, and a house keeps its own dark. Trees
+count as leaves over the ground, other models as a few triangles; what is under 0.75 m gives light
+back as the ground does. The first seconds after a load it is still finding out. Of a world laid
+in several grounds it sees the largest alone.
+`visibility` and `reflections` want a box, and with one the light stands still.
+`live = { probes = 128, rays = 64 }` is how much is traced a step.
 
 ### Reflection probes
 

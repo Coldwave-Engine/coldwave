@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::arena::Arena;
 use crate::blame::{Change, Tracker, Writer};
 use crate::column::Column;
-use crate::data::{self, Data};
+use crate::data;
 use crate::error::WorldError;
 use crate::event::{Event, EventId};
 use crate::rows::{Rows, RowsMut};
@@ -26,12 +26,14 @@ mod memory;
 mod meshes;
 mod parents;
 mod places;
+mod states;
 mod store;
 mod writes;
 pub use between::Moment;
 pub use checksum::Part;
 pub use elsewhere::Elsewhere;
 pub use lent::Taken;
+pub use states::Owed;
 use store::Store;
 
 const NO_ROW: u32 = u32::MAX;
@@ -150,9 +152,8 @@ pub struct World {
     /// Where in `events` those that outlive the next clear start, once something said so.
     keep_from: Option<usize>,
     event_names: Vec<String>,
-    /// What each script keeps between steps, by the script's name, with the version of
-    /// its last write: [`World::state_version`].
-    states: BTreeMap<String, (Data, u64)>,
+    /// What each script keeps between steps, by the script's name (`states.rs`).
+    states: states::States,
     /// The meshes scripts built, by name (`built.rs`), and the version of the last write
     /// of any: [`World::meshes_written`].
     meshes: BTreeMap<String, crate::built::Kept>,
@@ -197,7 +198,7 @@ impl World {
             kept: 0,
             keep_from: None,
             event_names: Vec::new(),
-            states: BTreeMap::new(),
+            states: Default::default(),
             meshes: BTreeMap::new(),
             meshes_written: 0,
             names: Arc::default(),
@@ -751,54 +752,6 @@ impl World {
             .map(|(&index, _)| Entity { index, generation: self.generations[index as usize] })
     }
 
-    /// What is kept under `name` between steps: a script's `state`. `None` when nothing
-    /// was ever kept under that name.
-    pub fn state(&self, name: &str) -> Option<&Data> {
-        self.states.get(name).map(|(data, _)| data)
-    }
-
-    /// Keeps `data` under `name`, replacing what was there. It is part of every snapshot
-    /// and of the checksum from now on. Returns the write's version, which
-    /// [`World::state_version`] answers until the next write under `name`.
-    pub fn set_state(&mut self, name: &str, data: Data) -> u64 {
-        let version = next_version();
-        match self.states.get_mut(name) {
-            Some(kept) => *kept = (data, version),
-            None => {
-                self.states.insert(name.to_owned(), (data, version));
-            }
-        }
-        version
-    }
-
-    /// What is kept under `name`, to change in place: a write as [`World::set_state`] is,
-    /// with a version of its own, for a keeper that changes one value of a large table
-    /// (the screens' step clock) without making the table again.
-    pub fn state_mut(&mut self, name: &str) -> Option<(&mut Data, u64)> {
-        let version = next_version();
-        self.states.get_mut(name).map(|kept| {
-            kept.1 = version;
-            (&mut kept.0, version)
-        })
-    }
-
-    /// The version of the last write under `name` ([`World::set_state`]), 0 when nothing
-    /// was kept under it. A copy of the world keeps the versions of its states, and every
-    /// write anywhere has a version no other write has, so one equal to a version kept
-    /// earlier means the same write, and so the same data. Nothing observable depends on
-    /// it (see the versions at the top of this file).
-    pub fn state_version(&self, name: &str) -> u64 {
-        if distrusted() {
-            return next_version();
-        }
-        self.states.get(name).map_or(0, |(_, version)| *version)
-    }
-
-    /// Every kept state with its name, in name order.
-    pub fn states(&self) -> impl Iterator<Item = (&str, &Data)> {
-        self.states.iter().map(|(name, (data, _))| (name.as_str(), data))
-    }
-
     /// The simulation's random source. Gameplay draws every random number from here, so
     /// a snapshot restores the sequence along with everything else.
     pub fn rng(&mut self) -> &mut Rng {
@@ -850,7 +803,7 @@ impl World {
             .iter()
             .map(|store| store.bytes() + (store.rows.len() + store.row_of.len() + store.changed.len()) * 4)
             .sum();
-        let states: usize = self.states.iter().map(|(name, (state, _))| name.len() + state.bytes()).sum();
+        let states: usize = self.states().map(|(name, state)| name.len() + state.bytes()).sum();
         let meshes: usize = self.meshes.iter().map(|(name, kept)| name.len() + kept.mesh.bytes()).sum();
         let names: usize = self.names.keys().map(|name| 2 * (name.len() + size_of::<String>())).sum();
         stores

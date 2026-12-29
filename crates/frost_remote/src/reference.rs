@@ -7,6 +7,7 @@ mod entries;
 mod forms;
 mod pages;
 mod port;
+mod said;
 mod search;
 mod skills;
 #[cfg(test)]
@@ -113,7 +114,8 @@ fn page_for(name: &str, entries: &[Entry]) -> Option<String> {
     Some(out)
 }
 
-/// A page, a script call's entry (`calls.rs`), a component field, or `protocol.COMMAND`.
+/// A page, a script call's entry (`calls.rs`), a component or its field, a key of the project
+/// file, an effect, or `protocol.COMMAND`.
 /// `None` means no exact name: use [`search`] to discover it.
 pub fn read(name: &str) -> Option<String> {
     if name == "core" {
@@ -142,7 +144,11 @@ pub fn read(name: &str) -> Option<String> {
         let field = |n: &String| n.strip_prefix(name).is_some_and(|rest| rest.starts_with('.'));
         found = entries.iter().filter(|e| e.names.iter().any(field)).collect();
     }
-    let first = found.first()?;
+    // A burst's look is its emitter's, said once there.
+    if let (true, Some(look)) = (found.is_empty(), name.strip_prefix("Burst.")) {
+        return read(&format!("Emitter.{look}"));
+    }
+    let Some(first) = found.first() else { return said::said(name, &entries) };
     let mut out = format!("# {name}\n\nPage: {}\n\n", first.page);
     out += &render(found.into_iter());
     Some(out)

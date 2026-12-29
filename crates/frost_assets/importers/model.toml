@@ -44,5 +44,12 @@ name = "model"
 # 17: vertices, indices and extras are kept by column, a shared place once, a tangent as it
 #    differs from the one worked out, and no seams (VMSH 7, streams.rs): the same model.
 #    A picture inside that no material shows is left out.
-version = 17
+# 18: a primitive keeps its morph targets as the corners each moves (moves.rs), and the rig
+#    their names and the clips of their weights; a model with a rig has a clip for each of
+#    its faces (rig/faces.rs). A model with neither cooks to the bytes it did.
+# 19: a face counts from what its shapes weigh at rest, two targets of one name in a mesh are
+#    one, a mesh two nodes weigh otherwise is a mesh each with shapes of its own, a target with
+#    no normals turns those it stands on, a clip goes round by its joints, and the head a rig
+#    file says is kept.
+version = 19
 extensions = ["glb", "gltf"]

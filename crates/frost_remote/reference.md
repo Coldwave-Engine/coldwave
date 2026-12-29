@@ -72,6 +72,7 @@ shots = [{ name = "title", step = 60 }, { name = "mid-level", step = 1960 }]
 # between which two the game first went another way. Write
 # neither by hand. With no `checkpoints`, `checksum` is the world's own after the last
 # step, as `frost run` prints it: all an older project says, and all it is held to.
+# `engine`, which it writes too, is the engine that played it.
 # Left out: the game has no recorded run, and `frost test` says so (`no recorded run`,
 # `state: "no_replay"` with `--json`): it has not passed, and nothing failed.
 replay = { steps = 3509, checksum = "89573f90dd5c32f7" }
@@ -296,6 +297,7 @@ lunge = { seconds = 0.9, loop = false, root = "Hips" }
 # `speed` times that ratio, so longer legs take longer strides and feet do not slide.
 # `frost cook FILE.glb` prints the roles of both. E0609 for a rig file that is wrong; W0464
 # (`frost check`) for roles the library moves and the model has no joint for.
+# A face is a clip too, `face.NAME`: `frost reference skeletons`.
 
 # Optional: a thing's acts, which `Acts.name` names: each state a clip or blend (`clip`, the
 # state's name when left out; "" nothing, for a layer) at `speed`, entered from its start,
@@ -320,26 +322,33 @@ states.fall = { clip = "run", speed = 0.5, go = [{ to = "move", when = "Hero.gro
 # model `x.glb` with `x.lod1.glb` and `x.lod2.glb` beside it (either may be left out: the
 # nearest present is drawn) is drawn at level 1 below the first of `sizes` (parts of the
 # picture's height, by the longest side of its box at rest, however it lies or is looked
-# at) and level 2 below the second (left out: 0.25 and 0.08). Nothing pops: within `band` either way of a size (a part of it; left out 0.10;
-# 0 changes level at once) both levels are drawn, each through a screen door that keeps
-# its share of the pixels; shadows and ambient occlusion draw both whole. Nothing farther than `far` metres from the eye is drawn, nor its shadow, nor what
-# it holds (0, or left out: no cut), each faded out through the door over the last tenth.
+# at) and level 2 below the second (left out: 0.25 and 0.08). Nothing pops and nothing stays
+# half faded: past a size by `band` (a part of it; left out 0.10; 0 changes level at once) a
+# thing goes to the other level in a quarter of a second, the two drawn through one screen
+# door, and back only as far past it the other way; shadows and ambient occlusion draw both
+# whole. A shot or a `frame.capture` has each thing whole, by its size alone. Nothing farther
+# than `far` metres from the eye is drawn, nor its shadow, nor what it holds (0, or left out:
+# no cut): it goes out through the door as well.
 # `shadows` true: each of the sun's shadow maps draws a scatter's models at the level their
 # size as a part of that map's asks for, by `sizes`, in place of the picture's level. A
 # tree beside the eye is then its lowest level in a far cascade, whose pixels are metres
 # wide, and a sun's shadows over a forest cost a fraction of their triangles, for more
 # draws on the processor: for a game the card bounds. A shadow's edge is that level's
-# (left out or false: the picture's level in every map).
+# (left out or false: the picture's level in every map). A `Ground`'s squares are drawn into
+# each map as finely as its pixels ask for, too.
 # A rigged level must have its model's joints (E0491); `frost check` says (W0462) of a level
 # painted with other materials than its model, and (W0469) of a file called like a level
 # that is never read (`gun-far.glb`, `gun.lod3.glb`).
 # `impostor`: under what part of the picture's height a model of many triangles is drawn from
 # pictures the cook makes of it (`frost reference ground`, Far pictures; 0: never).
+# `ground`: how many pixels of the picture a coarser square of a `Ground` may move its
+# surface (left out: 0.5). At 1 a rough land has up to a quarter fewer triangles.
 [lods]
 sizes = [0.25, 0.08]
 far = 120
 band = 0.10
 impostor = 0.05
+ground = 0.5
 
 # Optional: which picture is shown where there are two of one. A model's texture may name a
 # KTX2 picture (KHR_texture_basisu) and a plain one (PNG or JPEG). `use = "ktx2"`, or the
@@ -397,8 +406,7 @@ web = "interpreted"
 # Optional: the most pictures drawn a second, 1 to 240; left out, or 0, as many as the
 # display shows. Steps stay 60 a second; no run with no window and no checksum changes.
 # A script reads and asks it with `frame.fps`. A phone shows a game at most 60 a second
-# unless this asks for more: Android is told the rate, and an iPhone export lets a
-# ProMotion screen give up to 120.
+# unless this asks for more, up to 120.
 fps = 30
 # Optional: false shows a picture as soon as it is drawn, with no wait for the display
 # (the cap, if any, then paces them). Left out: true. A browser tab always waits.
@@ -411,8 +419,8 @@ background = 0x15171c
 # How every picture is sampled when a sprite shows it at another size than its own:
 # "nearest" keeps pixels sharp, for pixel art; "linear" blends them. Left out: "nearest".
 filter = "nearest"
-# How a phone holds the game: "landscape", "portrait" or "any" (whichever way it is
-# turned); left out, landscape when the written frame is wider than tall.
+# How a phone holds the game: "landscape", "portrait" or "any"; left out, landscape when
+# the written frame is wider than tall.
 orientation = "landscape"
 # What the frame does on a screen of another shape: "letterbox" (the desktop profile's)
 # keeps `size`, with background bars beside it; "fill" takes the screen's shape (a phone's
@@ -435,8 +443,7 @@ safe = "inside"
 pixel = false
 # Whether an exported game starts with "Made with Coldwave": the engine's mark for 1.5
 # seconds, which a tap or a key skips, fading into the game's first frame. The game is
-# not stepped under it, so nothing of a run or its checksum changes; `frost dev` and
-# `frost run` never show it. Left out: true.
+# not stepped under it, so no checksum changes; `frost dev` and `frost run` never show it. Left out: true.
 splash = true
 
 # Optional: the page a web export shows while the player downloads. The page opened with
@@ -526,18 +533,22 @@ icon = "art/AppIcon.icon"
 keystore = "../keys/release.keystore"
 key = "release"
 
-# Optional: how the game is played over a network by rollback (`frost reference input`;
-# the protocol's net.host, net.join and net.run). How many players it has is
+# Optional: how the game is played over a network by rollback (the
+# protocol's net.host, net.join and net.run). How many players it has is
 # [input] players, 2 to 8 for a network, 16 through a relay. Left out: as written here.
 [net]
 delay = 2        # how many steps a player's input waits before its step, 0 to 8
 window = 8       # how many steps may be played on predicted input and so played again, 1 to 16
 sync_every = 30  # how many steps apart the peers compare the world's checksum, 1 to 600
+wait_ms = 10000  # how long a silent player is waited for, 1000 to 60000
+# start = "court.toml"          # the first scene
+# address = "192.168.1.7:7170"  # with no relay: the host's
+# begin_with = 2                # players in when it begins. Left out: all
 # Over the internet, and in a browser: the relay whose rooms `net.host()` makes and
-# `net.join()` finds (the relay's guide). Needs the project's `id`.
-# relay = "wss://relay.example.com"   # the relay's address; desktop programs reach it by UDP 7777
+# `net.join()` finds. Needs the project's `id`.
+# relay = "wss://relay.example.com"   # its address; a desktop reaches it by UDP 7777
 # relay_key = "64 hex digits"         # its public key, which `frost relay --public-key` prints
-# late_ms = 100   # how long the relay waits for a player's input once the others' is there, before it counts as what they held last: 20 to 10000
+# late_ms = 100   # how long the relay waits for a player's input once the others' is there, then takes what they held last: 20 to 10000
 
 # Optional 3D `sound.play` range for `at`, linear between the two. Per-play `near` and
 # `far` override these defaults.
@@ -606,10 +617,9 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # bending a wide 3D view to fill, keeping its middle. A `Pass` sets numbers each frame.
 # `bright` into rgba16f keeps radiance above a nonnegative threshold, including 1.
 # Into rgba8 its threshold must be below 1; it normalizes by (1 - threshold).
-# Between rgba8 targets (those read and the one written) bright, blur and add count in
-# whole levels (0..255): whole pixels read, integer sums, fixed weights, one rounding,
-# so the bytes are the same natively, in WebGL2 and in WebGPU on every GPU. `bloom` is
-# such a graph. add's strength is then held to -64..64. With a float target they keep
+# Between rgba8 targets (those read and the one written) bright, blur and add count in whole
+# levels (0..255), so the bytes are the same on every GPU and in a browser. `bloom` is such a
+# graph. add's strength is then held to -64..64. With a float target they keep
 # floats, and add reads between pixels.
 # "aces": exposure `strength` (default 1, nonpositive 0), then ACES fitted curve,
 # then sRGB. Requesting it enables linear mesh/sky output above 1 into rgba16f,
@@ -621,7 +631,8 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # files for Mesh (see Meshes); in a graph with no meshes, a `fragment` alone for the
 # things with a `Material` (see Sprites). One not compiling here or in a browser
 # (`a * b ^ c` needs brackets there) is refused at load (E0456). A name a file declares is its
-# own, even one of the engine's. `reach` (metres, with a `vertex`): how far the `vertex` moves a
+# own, even one of the engine's. `on = ["Leaf"]`: the models' own materials whose parts it
+# draws where nothing names it one. `reach` (metres, with a `vertex`): how far the `vertex` moves a
 # point at most; a mesh that far out of the picture or a shadow map is then left out of it,
 # as every other mesh is. With none, a mesh drawn with a `vertex` is in every one, wherever
 # it is (a `Scatter`'s cells go by their models at rest): give it in a large world.
@@ -687,6 +698,9 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # map), and a point weighs the eight probes round it by whether they can see it, so light
 # does not leak through a wall thinner than `spacing`, nor under its foot. 512 bytes a
 # probe more; off unless asked.
+# Open land (a `Ground` or a `Scatter`, no box written): nothing is baked before play; the light
+# is worked out round the eye in four grids, the finest `spacing` apart, each 4 times the last
+# (`live` says how much a step); `visibility` and `reflections` want a box.
 # Kept in the cook cache by everything it read; `frost export` writes `SCENE.baked`.
 # frame.at names its share `baked`, and reflection probes unread. Over 256, 64 and 256
 # probes along x, y and z (with `visibility`, about 50 by 50 along x and z): E0484.
@@ -719,7 +733,7 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # browser's too, name file/line (E0456).
 [render]
 # HDR resolves rgba16f before aces, then UI.
-# msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. A smoothed edge's pixel may be one level off in WebGL2 (its own rounding)
+# msaa = 4        # default 1; sky/meshes first, resolve before effects/UI. 
 # scale = 0.75   # 0.5 to 1; default 1. A 3D game's scene is drawn at that much of the frame each
 #                # way and brought to it smoothly; a last pass of layers (interface, text) stays at
 #                # the frame's pixels. Targets sized by the frame
@@ -735,7 +749,7 @@ budget = 4096  # how many cells the searches of one step look at, and one search
 # cull = true     # follow glTF sides. Left out: false
 # samplers = true # follow glTF filters. Left out: false
 # sky = { size = 512 } # texels a side a pictured sky (Sky.picture) is seen at, 64 to 1024 and no
-#                      # more than half its width. Left out: 512. Its light is from 64 a side
+#                      # more than half its width. Left out: 512. Its light is the same
 #                      # whatever this is. The sky's float atlas on the device: 1.5 MB with no
 #                      # picture, 5.8 MB at 512, 19.9 MB at 1024, and twice that again in memory
 #                      # for each sky held.
@@ -818,13 +832,13 @@ reloads = [{ step = 120, script = "main.luau", source = "function step(dt) end" 
 # "AltRight", "CapsLock", "BracketLeft", "BracketRight", "Semicolon", "Quote", "Comma",
 # "Period", "Slash", "Backslash", "Minus", "Equal", "Backquote", "Numpad0" to "Numpad9",
 # "NumpadAdd", "NumpadSubtract", "NumpadMultiply", "NumpadDivide", "NumpadDecimal",
-# "NumpadEnter" (a key's place, whatever the layout prints on it, named as a browser's
-# KeyboardEvent.code; F1 to F12 still do what the browser does, and a key the system or
-# the browser keeps, as F5, Ctrl+W, Cmd+Q or Alt+F4, may never reach the game), and the
+# "NumpadEnter" (a key's place, whatever the layout prints on it, as a browser's
+# KeyboardEvent.code; one the system or the browser keeps, as F5, Ctrl+W, Cmd+Q or
+# Alt+F4, may never reach the game), and the
 # pointer's buttons "MouseLeft", "MouseRight", "MouseMiddle" (a finger
 # on a touch screen is "MouseLeft"). "Back" is Android's Back, its button or a swipe in
-# from the screen's edge: a game that binds it is handed it and stays, one that does not
-# is left, as by any app's Back. A gamepad is written the same way: its buttons
+# from the screen's edge: a game that binds it stays, one that does not is left,
+# as by any app's Back. A gamepad is written the same way: its buttons
 # are "PadA", "PadB", "PadX", "PadY" (A at the bottom), "PadL1", "PadR1", "PadL2",
 # "PadR2", "PadSelect", "PadStart", "PadL3", "PadR3" (the sticks pressed), "PadUp",
 # "PadDown", "PadLeft", "PadRight", and a stick is an axis by its name alone:
@@ -833,8 +847,8 @@ reloads = [{ step = 120, script = "main.luau", source = "function step(dt) end" 
 # "MouseDeltaY" (the frame's pixels), each an axis by its name alone, not held. A player's
 # pad is the one with the player's number. A key name alone is a button for player 0: 1 while the key is down. A table
 # is a button (`key`) or an axis (1 while `positive` is down, -1 while `negative`
-# is), for `player` (left out: player 0). A list of them binds the action for several
-# players on the one keyboard, or gives one player several keys for it: any of them
+# is), for `player` (left out: player 0). A list of them binds it for several players
+# on one keyboard, or gives one player several keys: any of them
 # presses a button, and an axis is the sum of its bindings, held to -1 to 1. Over a network
 # a player with nothing bound to them (no key, pointer or finger) has player 0's bindings at
 # their own machine: bind for player 0 alone and everyone online plays with the same keys.
@@ -917,7 +931,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | --- | --- | --- | --- | --- |
 | `Parent` | | | | Puts the entity under another: in the Things tree, and for its place. A scene stays flat: each thing names what it is under |
 | `Parent` | `of` | text | `""` | The name of the entity it is under. Under one with a `Transform` its own `Transform` is local to that one's; under a group (a named entity with no `Transform`) or nothing, in the world. Despawning that entity despawns this one. The tree shows siblings in the order the scene writes them; scripts walk things in the order they were made, and what is drawn over what is `layer`'s to say, never the tree's. Where it is in the world is drawn, picked, looked from (a `Camera` under a parent), heard (`sound.play` at it) and read by `placed` and world.entities; `get` reads its own fields. Under a parent flipped by a negative scale its turn is mirrored too. A `Collider` with no `Body` is held there too, moved and turned with its parents each step (its size is not scaled). A `Body`, `Mover` or UI `Node` under a thing with a `Transform` is refused, by the scene and at the next step after a script or an edit puts it there |
-| `Parent` | `joint` | text | `""` | Local to this model node of `of`; empty keeps ordinary parenting. E0574 for a missing or ambiguous joint. Uses the current pose, including Bone overrides |
+| `Parent` | `joint` | text | `""` | Local to this model node of `of`; empty keeps ordinary parenting. E0574 for a missing or ambiguous joint as a project loads; later it hangs from `of` itself (`W0474`). Uses the current pose, including Bone overrides |
 | `For` | | | | For one player's eyes, in a game for several: drawn only by the program that plays that player, with all that is under it (`Parent`, `Node.parent`) unless that has a `For` of its own. A camera, a HUD, a body, a light. Every machine still holds and steps all of them, so the checksums agree. A program alone shows player 0 |
 | `For` | `player` | whole number | -1 | The one player it is shown to, from 0; -1: everyone |
 | `For` | `except` | whole number | -1 | With no `player`: the one player it is not shown to (the body their camera is in) |
@@ -940,7 +954,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `AtOnce` | `steps` | whole number | 3 | How many steps the script shows it, fewer than pass between two shots |
 | `AtOnce` | `ready` | true or false | false | Your script writes it each step: whether a press would fire now |
 | `Bone` | `of` | text | `""` | Skinned thing's name. One override entity per joint; give it Parent.of too to despawn it with that thing |
-| `Bone` | `joint` | text | `""` | Unique model node name, including unweighted sockets; duplicates or matrix-only nodes are refused (E0574) |
+| `Bone` | `joint` | text | `""` | Unique model node name, including unweighted sockets; duplicates or matrix-only nodes are refused (E0574) as a project loads. While a game runs, a part that names a thing or joint not there never stops it: it is left out until it is, and `game.info` warns (`W0474`) |
 | `Bone` | `qx` | number | 0 | Absolute local quaternion x; finite components, nonzero quaternion, normalised when sampled |
 | `Bone` | `qy` | number | 0 | Quaternion y |
 | `Bone` | `qz` | number | 0 | Quaternion z |
@@ -962,7 +976,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Follow` | `up` | number | 3 | How far above the thing's place it is |
 | `Follow` | `aim` | number | 1 | How far above the thing's place the point it looks at is: its shoulders, not its feet |
 | `Follow` | `speed` | number | 5 | How much of the way to its place it closes in a second: 5 is a fifth of a second's lag. 0: at once |
-| `Follow` | `walls` | whole number | 65535 | The collider layers it is kept in front of: where a solid collider on one stands between the point it looks at and its place, it is put 0.2 in front of it at once, not eased (a ray, past the thing it follows; sensors are not seen). 0: none |
+| `Follow` | `walls` | whole number | 65535 | The collider layers it is kept in front of: a solid one between the point it looks at and its place puts it 0.2 in front at once, not eased (a ray; sensors and the thing it follows are not seen). 0: none |
 | `Follow` | `x` | number | 0 | 2D: right of the thing |
 | `Follow` | `y` | number | 0 | 2D: above the thing |
 | `Follow` | `speed_y` | number | -1 | 2D: `speed` up and down, so a jump need not drag the frame: below 0 as `speed` |
@@ -989,7 +1003,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Shake` | `time` | number | 0 | Engine-written seconds shaken, 0 if still |
 | `Shake` | `x` | number | 0 | Engine-written: how far the picture is moved right |
 | `Shake` | `y` | number | 0 | Engine-written: how far the picture is moved up |
-| `Pose` | | | | In a 3D game, plays a clip of the model its `Mesh` names (a glTF animation: its nodes moved, its skin bent), a step at a time after the scripts. Drawn posed and shadowed like any mesh; picking (`frame.at`), its box and its collider are the model at rest. Its joints are worked out on the CPU with `+ - * /` and square roots, the same bits on every machine and in a browser, once for every thing that shows the same clip at the same step (every 4 steps for a thing drawn under 64 pixels tall; a thing holding another at a joint at its own moment exactly), and only for a thing the picture or a shadow map sees; the graphics device bends the model by them, four joints a corner, so every thing on one model is one draw a part: none of that is in the world. A clip's events are the project's `[poses]`. |
+| `Pose` | | | | In a 3D game, plays a clip of the model its `Mesh` names (a glTF animation: its nodes moved, its skin bent), a step at a time after the scripts. Drawn posed and shadowed like any mesh; picking (`frame.at`), its box and its collider are the model at rest. Its joints are worked out on the CPU with `+ - * /` and square roots, the same bits on every machine and in a browser, once for every thing that shows the same clip at the same step (every 4 steps for a thing drawn under 64 pixels tall; a thing holding another at a joint at its own moment exactly), and only for a thing the picture or a shadow map sees; the graphics device bends the model by them, up to eight joints a corner, so every thing on one model is one draw a part: none of that is in the world. A clip's events are the project's `[poses]`. |
 | `Pose` | `clip` | text | `""` | The clip, by its name in the model (`assets.picture` lists them). Set it to play another: `set(thing, "Pose", "clip", "run")`, read it to know which plays. Empty, or a name the model has not, is the rest |
 | `Pose` | `time` | number | 0 | Seconds into the clip. Set it to 0 to start again; left, a new clip goes on from the same moment. A clip that ends where it began goes round (each joint within a millimetre, two degrees and a thousandth of its size; `[poses]` `loop` says otherwise), any other holds its end, in the picture and in the joints `bone` reads and a `Parent.joint` hangs from alike |
 | `Pose` | `speed` | number | 1 | How fast its time passes: 0 holds it. Less than 0 is 0 |
@@ -998,6 +1012,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Pose` | `from_time` | number | 0 | Written by the engine: that clip's time, going on under the fade |
 | `Pose` | `blend` | number | 1 | Written by the engine: how far the fade has gone, 1 done |
 | `Pose` | `was` | text | `""` | Written by the engine: the clip it played last step, which a change is seen against |
+| `Pose` | `under` | text | `""` | Written by the engine: what a fade that another cut short still shows, under the clip `from`: a line a clip, the oldest first, of how much the next covers it, its time past `from_time`, and its name. Empty where a fade is let end |
 | `Pose` | `then` | number | 0 | Written by the engine: the time it ended the last step at, which a fade starts from |
 | `Pose` | `x` | number | 0 | Where in the blend its `clip` names it is: what the blend's `by` names, copied each step, or a script's |
 | `Pose` | `y` | number | 0 | And the second number, for a blend by two |
@@ -1041,7 +1056,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Hand` | `of` | text | `""` | The name of the skinned thing whose hand it is |
 | `Hand` | `joint` | text | `""` | The hand's joint in its model; the two above it are the arm |
 | `Hand` | `mark` | text | `""` | The node under it that lies on the point, such as one in the palm; empty, the joint itself |
-| `Hand` | `to` | text | `""` | The name of the thing it holds; empty, `x`, `y`, `z` is a point of the world. One that is not there is refused (`E0574`) unless `weight` is 0 |
+| `Hand` | `to` | text | `""` | The name of the thing it holds; empty, `x`, `y`, `z` is a point of the world. One that is not there is refused (`E0574`) as a project loads, unless `weight` is 0, and let go while the game runs (`W0474`) |
 | `Hand` | `on` | text | `""` | A joint of that thing's model to hold it by |
 | `Hand` | `x` | number | 0 | Where on it, in its own frame (its scale too), across |
 | `Hand` | `y` | number | 0 | And up |
@@ -1055,6 +1070,30 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Hand` | `elbow` | number | 0 | Degrees the elbow is swung round the line from the shoulder to the hand |
 | `Hand` | `stretch` | number | 1 | How many times as long both bones may get for a point out of reach: 1.1 is hardly seen |
 | `Hand` | `held` | number | 0 | Written by the engine: how much of `weight` it has closed to |
+| `Gaze` | | | | In a 3D game, a head and eyes that look, on a skinned thing or on a thing of its own that names one: `Gaze = {}` already lives (the eyes wander, and it blinks, each thing in its own time, the same in a replay; `World.Random` and `math.random` roll the same with it and without), `Gaze = { to = "player" }` looks at that thing's eyes, or at the thing. The eyes go first, the head after them; both stop where a neck does, and what is behind is let go. Turned after the poses and `Bone`s, before the feet and hands, in the picture, its shadows and every joint read. A model with a head and no eye joints looks by its faces `lookLeft`, `lookRight`, `lookUp`, `lookDown`, one with neither by its head alone; it blinks by its face `blink` (`[faces.blink]`, see `[poses]`). The rest pose faces +z. The head is the joint the model's rig file says (`head = "JOINT"`), else the first whose name ends in `head`; a neck above it and the eyes under it are found by their names. `E0574` for a model with no head, and for two `Gaze`s of one; while a game runs that one is left out and told once (`W0474`) |
+| `Gaze` | `of` | text | `""` | The skinned thing whose head it is; empty, the thing itself |
+| `Gaze` | `to` | text | `""` | The thing it looks at. One that is not there is refused (`E0574`) as a project loads, unless `weight` is 0, and let go while the game runs (`W0474`); empty, `x`, `y`, `z` is a point of the world, or with all three 0 it looks ahead |
+| `Gaze` | `on` | text | `""` | A joint of that thing to look at. `E0574` for one it has not |
+| `Gaze` | `x` | number | 0 | Where on it, in its own frame, across |
+| `Gaze` | `y` | number | 0 | And up |
+| `Gaze` | `z` | number | 0 | And in depth |
+| `Gaze` | `most` | number | 65 | Degrees it turns to a side at most, and three fifths of it up and down; 0, it only blinks |
+| `Gaze` | `turn` | number | 0.6 | The head's share of the way; the eyes do the rest. 0, the eyes alone |
+| `Gaze` | `ease` | number | 0.4 | About how many seconds the head takes |
+| `Gaze` | `weight` | number | 1 | How much of the turning is done; 0 leaves the pose as it is, and begins no blink |
+| `Gaze` | `blink` | number | 4 | About how many seconds from one blink to the next; 0, none. When, and where the eyes wander, is each thing's own chance, the same in a replay: `World.Random` and `math.random` roll what they roll without it |
+| `Gaze` | `yaw` | number | 0 | Written by the engine: where the eyes point from the head's pose, in degrees to its left |
+| `Gaze` | `pitch` | number | 0 | Written by the engine: and up |
+| `Gaze` | `head_yaw` | number | 0 | Written by the engine: how much of it the head has done |
+| `Gaze` | `head_pitch` | number | 0 | Written by the engine: and up |
+| `Gaze` | `yaw_speed` | number | 0 | Written by the engine: how fast the head goes |
+| `Gaze` | `pitch_speed` | number | 0 | Written by the engine: and up |
+| `Gaze` | `off_yaw` | number | 0 | Written by the engine: how far the eyes wander from it |
+| `Gaze` | `off_pitch` | number | 0 | Written by the engine: and up |
+| `Gaze` | `off_for` | number | 0 | Written by the engine: for how many seconds yet |
+| `Gaze` | `blinked` | number | 0 | Written by the engine: seconds since the last blink began, less than 0 until the next |
+| `Gaze` | `seen` | true or false | false | Written by the engine: whether it has looked a step yet |
+| `Gaze` | `aimed` | true or false | false | Written by the engine: whether it looked at a point of the world last step, so that one that goes through 0, 0, 0 is not lost |
 | `Acts` | | | | Beside a `Pose`, or a sprite's `Clip` in 2D: plays the states of the project's `[acts]` (E0606 for acts or a state it has not, or a condition on a field that is not). A `Gait` beside it only measures `speed`. In the world: checksummed, kept, replayed |
 | `Acts` | `name` | text | `""` | Which `[acts.NAME]` it plays |
 | `Acts` | `state` | text | `""` | The state it is in, written by the engine; write it to go there at once |
@@ -1071,7 +1110,7 @@ Every game has parts of the engine's own besides those above: what a thing is un
 | `Swing` | `damp` | number | 0.3 | How soon it rests: 0 swings on, 0.25 is still after about two swings, 1 never swings past |
 | `Swing` | `heavy` | number | 1 | How much of its weight pulls it down; less than 0 floats up. Hair modelled as a closed helmet: 0.1, `stiff` 1; at 0.5 it hangs straight down out of its shape |
 | `Swing` | `cloth` | true or false | false | The chains hold each other, each the one named next, as a sheet; a ring of them (a gown) closes |
-| `Swing` | `hold` | text | `""` | What nothing of it enters: joints with a radius in the model's metres, each a rod to the joint above, `"head 0.16, chest 0.2"`. The body's own radius and half the cloth's thickness. For a helmet of hair, just less than its joints rest from the middle of the head: smaller, and the cheeks come through |
+| `Swing` | `hold` | text | `""` | What nothing of it enters: joints with a radius in the model's metres, each a rod to the joint above, `"head 0.16, chest 0.2"`. A joint its model has not is one of the thing it hangs from (`Parent`), or of what that one does: hair that is a model of its own keeps out of its wearer's shoulders, and hung from nothing, out of nothing of theirs (`frost check` warns, `W0474`). One neither has is `E0574` as a project loads, and left out while a game runs. The body's own radius and half the cloth's thickness. For a helmet of hair, just less than its joints rest from the middle of the head: smaller, and the cheeks come through |
 | `Swing` | `of` | text | `""` | The name of the thing whose model it swings; empty, its own |
 | `Emitter` | | | | Says how a thing's specks look: a script's `emit(thing, n)` lets n of them go from where the thing is (its `shape`), within `spread` of its up, and a `rate` lets them go by itself. The specks are not things of the world: each is worked out from its burst's `seed`, its number and its age, so a moment put back or played anywhere draws the same ones, and drawing them changes nothing. In 2D a speck is a square or its picture in the batch on `layer`; in 3D the engine's `speck`, a square that faces the camera (painted with its `image`, or the model `model` names, `soft` rounding any), drawn unlit after the meshes, hidden by what stands in front (faded before it by `depth_fade`) and casting no shadow (every 3D game has it), and once one covers what is behind it every speck is drawn farthest first. In both its light is added to what is behind it by `add` and covers the rest: 1 for fire and sparks, 0 for smoke and dust. At most 16384 alive at once (`E0560`) |
 | `Emitter` | `fired` | whole number | 0 | Engine-written total specks emitted, used to number them. Game state, in the checksum |

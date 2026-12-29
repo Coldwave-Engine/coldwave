@@ -6,32 +6,14 @@ use super::*;
 use crate::Session;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// How many jobs are running now, and the most that ever ran at once. Process-wide: only
-/// the tests below make pictures in this test binary's threads.
-static RUNNING: AtomicUsize = AtomicUsize::new(0);
-static MOST: AtomicUsize = AtomicUsize::new(0);
-
-/// Held by each test here while it makes pictures, so the counts above are one test's.
+/// Held by each test here while it makes pictures.
 static ONE: Mutex<()> = Mutex::new(());
 
-/// Held for one job in a test build. Each sleeps 20 ms as it starts, so that jobs meant to
-/// run together are seen to overlap however fast the machine decodes; a build that is not
-/// a test has no such wait.
-pub(super) struct Running;
-
-impl Running {
-    pub(super) fn now() -> Self {
-        let running = RUNNING.fetch_add(1, Ordering::SeqCst) + 1;
-        MOST.fetch_max(running, Ordering::SeqCst);
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        Running
-    }
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        RUNNING.fetch_sub(1, Ordering::SeqCst);
-    }
+/// What a job of a test build does first: it sleeps 20 ms, so that jobs meant to run together
+/// are seen to overlap however fast the machine decodes. A build that is not a test has no
+/// such wait.
+pub(super) fn slowly() {
+    std::thread::sleep(std::time::Duration::from_millis(20));
 }
 
 fn picture(seed: u8, colour: bool, packed: bool) -> (Texture, frost_assets::Shared) {
@@ -50,6 +32,9 @@ fn pictures_are_made_together_to_the_same_bytes_in_any_order_and_no_job_outlives
     let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     frost_platform::workers::grow(3);
     let made = [picture(3, true, false), picture(5, false, true), picture(7, true, true)];
+    // How many of these jobs run now, and the most that ever did at once. The test's own: other
+    // tests of this program make pictures meanwhile.
+    let running: Arc<[AtomicUsize; 2]> = Arc::default();
     for order in [[0usize, 1, 2], [2, 0, 1], [1, 2, 0]] {
         let jobs: Vec<(workers::Handed, Slot)> = order
             .iter()
@@ -58,7 +43,13 @@ fn pictures_are_made_together_to_the_same_bytes_in_any_order_and_no_job_outlives
                     What::Whole(Held::Inside(made[*at].1.clone(), Default::default()), Texels::Rgba8, 0);
                 let slot: Slot = Arc::default();
                 let to = slot.clone();
-                let work = move || *to.lock().unwrap() = Some(make(&what, 0..u8::MAX));
+                let running = running.clone();
+                let work = move || {
+                    let now = running[0].fetch_add(1, Ordering::SeqCst) + 1;
+                    running[1].fetch_max(now, Ordering::SeqCst);
+                    *to.lock().unwrap() = Some(make(&what, 0..u8::MAX));
+                    running[0].fetch_sub(1, Ordering::SeqCst);
+                };
                 (workers::behind(Box::new(work)), slot)
             })
             .collect();
@@ -68,9 +59,9 @@ fn pictures_are_made_together_to_the_same_bytes_in_any_order_and_no_job_outlives
             assert_eq!(got.levels, levels_of(&made[*at].0), "order {order:?}");
             assert_eq!((got.size, got.texels), ((16, 8), Texels::Rgba8));
         }
-        assert_eq!(RUNNING.load(Ordering::SeqCst), 0, "every job has ended when it was waited for");
+        assert_eq!(running[0].load(Ordering::SeqCst), 0, "every job has ended when it was waited for");
     }
-    assert!(MOST.load(Ordering::SeqCst) >= 2, "they ran at once");
+    assert!(running[1].load(Ordering::SeqCst) >= 2, "they ran at once");
 }
 
 #[test]

@@ -52,10 +52,8 @@ pub(crate) struct Project {
     pub(crate) poses: Vec<frost_core::PoseEvents>,
     /// The blends of `[poses]` and the acts of `[acts]`.
     pub(crate) acting: Acting,
-    /// Below what parts of the picture's height a model's levels 1 and 2 are drawn, the far
-    /// cut in metres (0 none), the band either way of a size, and whether a shadow map
-    /// draws a scatter's models by their size in it (`[lods]`).
-    pub(crate) lods: ([f32; 2], f32, f32, bool, f32),
+    /// How finely things are drawn by their size in the picture, and from how far (`[lods]`).
+    pub(crate) lods: Lods,
     /// Which picture is used where there are two of one (`[pictures]`).
     pub(crate) pictures: Pictures,
     /// The animation clips, in name order.
@@ -253,7 +251,7 @@ impl Default for Project {
             clips: Vec::new(),
             poses: Vec::new(),
             acting: Acting::default(),
-            lods: ([0.25, 0.08], 0.0, 0.10, false, 0.05),
+            lods: Lods::default(),
             pictures: Pictures { nearest: true, ..Pictures::default() },
             #[cfg(not(feature = "anim"))]
             unread_clips: false,
@@ -900,6 +898,7 @@ mod input;
 pub mod keys;
 pub(crate) mod layers;
 mod lods;
+pub(crate) use lods::Lods;
 mod net;
 mod physics;
 mod pictures;

@@ -24,8 +24,9 @@
 //                  longest side of its box, as it stands
 // and of the draw, of places that choose themselves (`impostor::Asked`): `shift` how far ahead
 // one of a metre is as large as the kind's size, and the kind's far end (0: none); `emission`
-// the band about that size where the model is drawn too, and from where on it ends. A draw
-// whose `shift` is 0 is one place the processor chose, through the door its `emission` says.
+// the band about that size where the model is drawn too, from where on it ends, and 1 where
+// the two share the band's pixels through the door, 0 where both are whole. A draw whose
+// `shift` is 0 is one place the processor chose, through the door its `emission` says.
 
 // What a corner of a far place comes to.
 struct Impostor {
@@ -111,7 +112,7 @@ fn impostor_corner(
         }
         if size > 1.0 - asked.x {
             // Within a band of its size both are drawn, the model through the door's other part.
-            out.door = -2.0 - (size - 1.0 + asked.x) / (2.0 * asked.x);
+            out.door = -asked.z * (2.0 + (size - 1.0 + asked.x) / (2.0 * asked.x));
         }
         if shift.y > 0.0 {
             left = clamp((shift.y - distance(origin, view.eye.xyz)) / max(shift.y - asked.y, 1e-6), 0.0, 1.0);

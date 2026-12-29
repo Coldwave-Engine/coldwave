@@ -1,12 +1,13 @@
 //! Skinning on the device (`shaders/skin.wgsl`): what a posed thing is bent by, kept as two
 //! pictures of 32-bit floats read whole by the vertex stage, which every backend has (WebGL2
 //! has no storage buffers). A skinned mesh's corners' joints and weights are its own
-//! picture, made with it, two texels a corner; the frame's joints are one picture the
+//! picture, made with it, two texels a corner (and two beside them in one twice as wide, for a
+//! mesh whose corners have up to eight); the frame's joints are one picture the
 //! frame graph keeps ([`crate::run`]), three texels a joint, written each frame from
 //! [`crate::Batch::joints`] and made taller (by powers of two) when they outgrow it.
 //! Both are rows of [`ROW`] texels. The frame's picture holds the physical sky's atlas in
-//! its first rows ([`sky_rows`]), which the fragment stage reads, and the joints under it:
-//! one picture of the engine's own floats, so a lit pipeline binds one where it bound two
+//! its first rows ([`sky_rows`]), which the fragment stage reads, the joints under it, and
+//! in its last rows what grows round the eye (`cover.rs`): one picture of the engine's own floats, so a lit pipeline binds one where it bound two
 //! (`slots.rs`).
 
 use crate::batch::MeshData;
@@ -39,29 +40,32 @@ pub const MOST_JOINTS: usize = (JOINT_ROWS * ROW / 3) as usize;
 pub(crate) const SKIN_BITS: u32 = 19;
 const _: () = assert!(MOST_JOINTS < (1 << SKIN_BITS));
 
-/// A skinned mesh's corners as its picture has them, in whole rows, and how many rows:
-/// each corner's four joints (as floats, which hold them whole), then its four weights.
+/// A skinned mesh's corners as its picture has them, in whole rows, and how wide and tall it
+/// is: each corner's four joints (as floats, which hold them whole), then its four weights;
+/// after them what its shapes do (`shapes.rs`). Where a corner has more joints the picture is
+/// twice as wide and its right half has them, at the same place: its width says so.
 /// None for a mesh no joint moves, or one with too many corners to be bent (more than the
 /// picture's rows hold).
-pub(crate) fn corner_texels(data: &MeshData) -> Option<(Vec<u8>, u32)> {
-    if data.joints.is_empty() {
+pub(crate) fn corner_texels(data: &MeshData) -> Option<(Vec<u8>, [u32; 2])> {
+    let corners = data.positions.len();
+    if data.joints.is_empty() || (corners as u32 * 2).div_ceil(ROW) > MOST_ROWS {
         return None;
     }
-    let texels = data.positions.len() as u32 * 2;
-    let rows = texels.div_ceil(ROW).max(1);
-    if rows > MOST_ROWS {
-        return None;
+    let texels = |fours: &mut dyn Iterator<Item = ([u32; 4], [f32; 4])>| -> Vec<u8> {
+        let floats =
+            fours.flat_map(|(joints, weights)| joints.map(|joint| joint as f32).into_iter().chain(weights));
+        floats.flat_map(f32::to_le_bytes).collect()
+    };
+    let mut out = texels(&mut data.joints.iter().copied().zip(data.weights.iter().copied()));
+    let rows = crate::shapes::add(&mut out, corners, &data.shapes);
+    if data.more.is_empty() {
+        return Some((out, [ROW, rows]));
     }
-    let mut out = Vec::with_capacity((rows * ROW) as usize * TEXEL);
-    for at in 0..data.positions.len() {
-        let joints = data.joints.get(at).copied().unwrap_or([0; 4]);
-        let weights = data.weights.get(at).copied().unwrap_or([0.0; 4]);
-        for value in joints.map(|joint| joint as f32).into_iter().chain(weights) {
-            out.extend_from_slice(&value.to_le_bytes());
-        }
-    }
-    out.resize((rows * ROW) as usize * TEXEL, 0);
-    Some((out, rows))
+    let mut right = texels(&mut data.more.iter().copied());
+    right.resize(out.len(), 0);
+    let row = ROW as usize * TEXEL;
+    let halves = out.chunks_exact(row).zip(right.chunks_exact(row));
+    Some((halves.flat_map(|(left, right)| [left, right].concat()).collect(), [2 * ROW, rows]))
 }
 
 /// The rows the frame's picture needs for `joints` texels under the sky's: a power of two
@@ -130,14 +134,18 @@ impl crate::run::Meshes {
         &mut self,
         device: &mut D,
         joints: &[[f32; 4]],
+        cover: &crate::Cover<'_>,
         scratch: &mut Vec<u8>,
     ) {
         let posed = joints.len().div_ceil(3);
-        assert!(posed <= MOST_JOINTS, "a frame poses {posed} joints, and {MOST_JOINTS} at most");
+        // The cover's rows are the last of those the joints may have (`cover.rs`).
+        let grown = crate::cover::rows(cover);
+        let most = MOST_JOINTS - (grown * ROW).div_ceil(3) as usize;
+        assert!(posed <= most, "a frame poses {posed} joints, and {most} at most");
         let sky = sky_rows(self.sky.as_deref());
         let under = self.under();
         let texels = joints.len() + under[0].len() + under[1].len();
-        let rows = sky + joint_rows(texels);
+        let rows = sky + joint_rows(texels).min(JOINT_ROWS - grown) + grown;
         if rows > self.joints.1 {
             self.floats_of(device, rows, scratch);
         }
@@ -146,6 +154,7 @@ impl crate::run::Meshes {
             joint_bytes([joints, before, records], scratch);
             device.write_joints(self.joints.0, sky, scratch);
         }
+        crate::cover::write(device, self.joints, cover, &mut self.covered, scratch);
     }
 
     /// Writes the sky the frame has into the first rows of its picture, only the rows that
@@ -188,6 +197,7 @@ impl crate::run::Meshes {
     ) {
         device.free_target(self.joints.0);
         self.joints = (device.joints(rows), rows);
+        self.covered.clear();
         if let Some(sky) = self.sky.clone() {
             sky_bytes(&sky, (0, sky.size()[1] as usize), scratch);
             device.write_joints(self.joints.0, 0, scratch);
@@ -361,9 +371,14 @@ impl Skinned {
                 }
             }
         }
-        let skin = crate::raster::Mode { skin: true, ..Default::default() };
+        let bent = crate::raster::Mode {
+            skin: true,
+            #[cfg(feature = "3d")]
+            grown: self.made.iter().any(|(_, _, mode)| mode.grown),
+            ..Default::default()
+        };
         let shadows =
-            (0..=materials.len() as u32).map(|material| device.shadow_pipeline(materials, material, skin));
+            (0..=materials.len() as u32).map(|material| device.shadow_pipeline(materials, material, bent));
         self.shadow = shadows.collect::<Result<_, _>>().unwrap_or_default();
     }
 
@@ -420,10 +435,10 @@ mod device {
     use crate::gfx::Wgpu;
 
     impl Wgpu {
-        /// A picture of `rows` rows of 32-bit float texels the shaders read whole, filled
-        /// with `bytes` (whole rows) when they are given.
-        pub(crate) fn float_picture(&self, rows: u32, bytes: Option<&[u8]>) -> wgpu::Texture {
-            let size = wgpu::Extent3d { width: ROW, height: rows, depth_or_array_layers: 1 };
+        /// A picture of 32-bit float texels the shaders read whole, as wide and tall as said,
+        /// filled with `bytes` (whole rows) when they are given.
+        pub(crate) fn float_picture(&self, [width, height]: [u32; 2], bytes: Option<&[u8]>) -> wgpu::Texture {
+            let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
             let texture = self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("frost skin"),
                 size,
@@ -442,7 +457,7 @@ mod device {
 
         /// Writes `bytes`, whole rows, into a float picture from row `first`.
         pub(crate) fn write_rows(&self, texture: &wgpu::Texture, first: u32, bytes: &[u8]) {
-            let row = ROW * TEXEL as u32;
+            let (width, row) = (texture.width(), texture.width() * TEXEL as u32);
             let rows = (bytes.len() as u32 / row).min(texture.height().saturating_sub(first));
             if rows == 0 {
                 return;
@@ -460,13 +475,13 @@ mod device {
                     bytes_per_row: Some(row),
                     rows_per_image: Some(rows),
                 },
-                wgpu::Extent3d { width: ROW, height: rows, depth_or_array_layers: 1 },
+                wgpu::Extent3d { width, height: rows, depth_or_array_layers: 1 },
             );
         }
 
         /// The frame graph's joints picture of `rows` rows, kept among the targets.
         pub(crate) fn joints_picture(&mut self, rows: u32) -> u32 {
-            let texture = self.float_picture(rows, None);
+            let texture = self.float_picture([ROW, rows], None);
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             crate::gfx::Held::Target.add(crate::gfx::texture_bytes(&texture));
             crate::gfx::put(&mut self.targets, (texture, view))
@@ -530,12 +545,20 @@ mod tests {
             weights: vec![[0.25, 0.25, 0.25, 0.25], [1.0, 0.0, 0.0, 0.0], [0.5, 0.5, 0.0, 0.0]],
             ..MeshData::default()
         };
-        let (bytes, rows) = corner_texels(&data).expect("skinned");
-        assert_eq!((rows, bytes.len()), (1, ROW as usize * TEXEL));
+        let (bytes, size) = corner_texels(&data).expect("skinned");
+        assert_eq!((size, bytes.len()), ([ROW, 1], ROW as usize * TEXEL));
         let float = |at: usize| f32::from_le_bytes(bytes[at * 4..at * 4 + 4].try_into().unwrap());
         assert_eq!((0..8).map(float).collect::<Vec<_>>(), [0.0, 1.0, 2.0, 3.0, 0.25, 0.25, 0.25, 0.25]);
         assert_eq!((16..24).map(float).collect::<Vec<_>>(), [65.0, 64.0, 0.0, 1.0, 0.5, 0.5, 0.0, 0.0]);
         assert_eq!(corner_texels(&MeshData { positions: vec![[0.0; 3]], ..MeshData::default() }), None);
+        // One corner with six has them right of its four; the others' are as they were.
+        let more = vec![([0; 4], [0.0; 4]), ([7, 8, 0, 0], [0.1, 0.05, 0.0, 0.0])];
+        let (wide, size) = corner_texels(&MeshData { more, ..data }).expect("skinned");
+        let half = ROW as usize * TEXEL;
+        assert_eq!((size, &wide[..half]), ([2 * ROW, 1], &bytes[..]));
+        let float = |at: usize| f32::from_le_bytes(wide[half + at * 4..][..4].try_into().unwrap());
+        assert_eq!((8..16).map(float).collect::<Vec<_>>(), [7.0, 8.0, 0.0, 0.0, 0.1, 0.05, 0.0, 0.0]);
+        assert!((0..8).chain(16..24).all(|at| float(at) == 0.0));
     }
 
     #[test]

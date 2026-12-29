@@ -114,6 +114,7 @@ pub mod bloom;
 mod browser;
 #[cfg(feature = "wgpu")]
 mod checked;
+mod cover;
 mod error;
 #[cfg(feature = "wgpu")]
 mod gfx;
@@ -133,6 +134,7 @@ mod paint;
 #[cfg(feature = "wgpu")]
 pub mod probe;
 mod run;
+mod shapes;
 #[cfg(feature = "shared")]
 mod shared;
 mod shelf;
@@ -163,6 +165,7 @@ pub use batch::{
 };
 #[cfg(not(feature = "wgpu"))]
 pub use browser::{Gfx, Image, Mesh, Pouring, Reading, Surface, Target};
+pub use cover::{Cover, Growth, COVER_ROW, COVER_ROWS, GROWN, GROWTH, PAGE};
 pub use error::GfxError;
 #[cfg(feature = "wgpu")]
 pub use gfx::{Gfx, Image, Pouring, Reading, Target};
@@ -173,6 +176,9 @@ pub use iosurface::pixels as shared_pixels;
 pub use mesh::Mesh;
 pub use paint::Paint;
 pub use run::{slots::MANY, Warm};
+pub use shapes::{
+    shape_texels, shapes_fit, shapes_shown, ShapeMoves, AT_ONCE as SHAPES_AT_ONCE, SHAPE_JOINTS,
+};
 #[cfg(feature = "shared")]
 pub use shared::{Shared, Shown};
 pub use shelf::Pixels;

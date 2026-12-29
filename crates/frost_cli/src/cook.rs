@@ -193,7 +193,7 @@ fn one(file: &std::path::Path, cache: &Cache, profile: &str) -> Result<bool, Run
         }
         Err(reason) => return Err(RunError::Cook { path: file.to_owned(), reason }),
     };
-    for loss in frost_assets::model_omissions(&source) {
+    for loss in frost_assets::model_omissions(&source, &beside) {
         println!("  W0460 {name}: {loss}");
     }
     // Its rig file: whose clips it took, and which of its joints is what.
@@ -349,7 +349,7 @@ fn cook_all(session: &Session, cache: &Cache, profile: &str) -> Result<Vec<Done>
             }
         };
         let omissions = if cooked.as_ref().is_some_and(|c| c.importer == "model") {
-            frost_assets::model_omissions(&source)
+            frost_assets::model_omissions(&source, &beside)
         } else {
             Vec::new()
         };

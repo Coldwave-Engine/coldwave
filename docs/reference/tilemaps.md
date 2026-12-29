@@ -89,5 +89,8 @@ arrangement no key has draws the nearest key's, and `frost check` names it (W120
 are picked once and kept; a write to `rows` picks again only the lines round it. How-to:
 the Terrains guide.
 
-**Lights in 2D.** `Light` and `Occluder`: the Lights in 2D guide.
+**Lights in 2D.** `Light = { kind, color, energy, range, inner, outer, shadows, height, from, to }`
+lights the layers `from` to `to`, both included (left out: every one). A light with
+`shadows = true` is stopped by a thing with `Occluder = { shape }`: `"collider"` its collider,
+`"alpha"` its picture, `"auto"` (left out) the first of the two it has. The Lights in 2D guide.
 

@@ -8,8 +8,9 @@ Start with [the small core and index](reference/core.md); fetch details with
 
 ## 1. Get `frost`
 
-There is no installer yet: `frost` is built from the engine's source with Rust. These
-commands clone the source and build it:
+On a Mac with Apple silicon the download is the quick way
+([install](guide/start/install.md)). Elsewhere, or to have the newest, build `frost` from the
+engine's source with Rust. These commands clone the source and build it:
 
 ```sh
 git clone https://github.com/Coldwave-Engine/coldwave

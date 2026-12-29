@@ -9,6 +9,11 @@
 // - a bundle made with `new Tick { T = transform, Dt = dt }` is the parts it was made of,
 //   by name, and a local for each number. A method that puts a part into a bundle takes
 //   every column of that part;
+// - one made with a constructor of its own, `new Tick(transform, dt)`, is the same: the
+//   constructor is written out where it is called, what it is given worked out first and
+//   kept, `this` being the local; each part it gives a field is that field's by name;
+// - what else a bundle holds (a struct of the script's, a `Thing`, a text, an array) goes
+//   on as a value, as a number does;
 // - handing a bundle on hands on the parts it holds and the numbers' values;
 // - a local given a part of a bundle the method was handed (`var a = f.Actor;`) is another
 //   name for that part, when it is only read through: its columns, its rows, its own
@@ -28,14 +33,32 @@ using Microsoft.CodeAnalysis.Operations;
 
 public sealed partial class Fusion
 {
-    const string NotMade = "a bundle that was not made in this method with `new` and braces naming each part it is used for, out of the parts the method was lent (Fusion takes a bundle for the parts it was made of, by name)";
+    const string NotMade = "a bundle that was not made in this method with `new`, by braces or a constructor that name each part it is used for, out of the parts the method was lent (Fusion takes a bundle for the parts it was made of, by name)";
     const string HandedNumber = "writing a number of a bundle the method was handed (a bundle's numbers are handed on as values, so it would write its own copy, where C# writes the caller's)";
+    const string Constructs = "this in a bundle's constructor (it gives each part it is given a field of its own, by name and always, works out the values, and declares nothing of its own)";
 
-    // A `ref struct` of the script's whose every field is a part's columns or a number.
+    // A `ref struct` of the script's whose every field is a part's columns or a plain value.
     static bool IsBundle(ITypeSymbol? type) => type is INamedTypeSymbol { TypeKind: TypeKind.Struct, IsRefLikeType: true, IsGenericType: false } named
         && !IsColumns(type) && Owned.Sourced(named)
         && Owned.GamesOrDotnets(named)
-        && Fields(type).Any() && Fields(type).All(f => IsColumns(f.Type) || Number(f.Type) != null);
+        && Fields(type).Any() && Fields(type).All(f => IsColumns(f.Type) || f.RefKind == RefKind.None && f.Type is { IsRefLikeType: false, TypeKind: not TypeKind.Pointer });
+
+    // A field of a bundle, or a property with one of its own: of which bundle, and the field's name.
+    static bool BundleField(IOperation? op, out IOperation holder, out string name)
+    {
+        (holder, name) = op switch
+        {
+            IFieldReferenceOperation { Instance: IOperation on, Field: { IsStatic: false } field } => (on, field.Name),
+            IPropertyReferenceOperation { Instance: IOperation on, Property: { IsIndexer: false } property } when IsBundle(on.Type) && Automatic(property) => (on, property.Name),
+            _ => (op!, ""),
+        };
+        return name != "" && IsBundle(holder.Type);
+    }
+
+    // The bundle being made by a constructor written out where it is called (`Constructed`).
+    ILocalSymbol? making;
+    // The local a bundle is made in, when it is one of this method's.
+    ILocalSymbol? Making(IOperation? bundle) => bundle is ILocalReferenceOperation local ? local.Local : bundle is IInstanceReferenceOperation ? making : null;
 
     const string NotAlias = "a local of columns that is not only another name for a part of a bundle the method was handed (one given `f.Part` where it is declared, and then only read through: its columns, its rows, its own methods, or handed on as columns)";
 
@@ -46,7 +69,7 @@ public sealed partial class Fusion
     // is that part wherever it is named. Nothing is written for it.
     bool Alias(ILocalSymbol local, IOperation? start)
     {
-        if (start is not IFieldReferenceOperation { Instance: IParameterReferenceOperation } || Part(start) is not string part) return false;
+        if (!BundleField(start, out IOperation of, out _) || of is not (IParameterReferenceOperation or IInstanceReferenceOperation or ILocalReferenceOperation) || Part(start) is not string part) return false;
         if (writing == null || BodyOf(writing) is not IOperation body) return false;
         foreach (ILocalReferenceOperation named in body.Descendants().OfType<ILocalReferenceOperation>().Where(named => SymbolEqualityComparer.Default.Equals(named.Local, local)))
         {
@@ -78,15 +101,23 @@ public sealed partial class Fusion
     // Every column of a part, in the struct's order.
     static IEnumerable<IFieldSymbol> ColumnsOf(ITypeSymbol part) => part.GetMembers().OfType<IFieldSymbol>().Where(f => f.Name != "Rows");
 
+    // The type of a value a bundle holds, as the trees name it.
+    string Held(IFieldSymbol field)
+    {
+        if (Value(field.Type) is string kind) return kind;
+        Refuse(field.Locations.FirstOrDefault() ?? Location.None, $"`{FieldName(field)}` of the bundle `{field.ContainingType.Name}`, a {Spoken(field.Type)}, is not in Fusion, the part of C# that runs with no .NET under it");
+        return "()";
+    }
+
     // What a method takes for a bundle called `name`: its parts and its numbers, in the fields' order.
     void Bundled(string name, ITypeSymbol bundle, List<string> parameters, List<string> takes)
     {
         foreach (IFieldSymbol field in Fields(bundle))
         {
-            string held = name + "." + field.Name;
+            string held = name + "." + FieldName(field);
             if (!IsColumns(field.Type))
             {
-                parameters.Add($"(value {held} {Number(field.Type)})");
+                parameters.Add($"(value {held} {Held(field)})");
                 takes.Add("value");
                 continue;
             }
@@ -110,8 +141,8 @@ public sealed partial class Fusion
         if (op == null || !IsBundle(op.Type)) return null;
         return op switch
         {
-            IParameterReferenceOperation { Parameter: { RefKind: not RefKind.Out } handed } => standing.TryGetValue(handed, out string? stands) ? stands : handed.Name,
-            IInstanceReferenceOperation => "this",
+            IParameterReferenceOperation { Parameter: { RefKind: not RefKind.Out } handed } => Stands(handed),
+            IInstanceReferenceOperation => making?.Name ?? "this",
             ILocalReferenceOperation local => made.ContainsKey(local.Local) ? local.Local.Name : Refuse(op, NotMade),
             _ => null,
         };
@@ -123,46 +154,117 @@ public sealed partial class Fusion
     string? Part(IOperation? op)
     {
         if (op == null || !IsColumns(op.Type)) return null;
-        if (op is IParameterReferenceOperation plain) return standing.TryGetValue(plain.Parameter, out string? stands) ? stands : plain.Parameter.Name;
+        if (op is IParameterReferenceOperation plain) return Stands(plain.Parameter);
         if (op is ILocalReferenceOperation alias && aliases.TryGetValue(alias.Local, out string? named)) return named;
-        if (op is not IFieldReferenceOperation { Instance: IOperation holder, Field: var field } || Bundle(holder) is not string bundle) return null;
-        if (holder is not ILocalReferenceOperation local) return bundle + "." + field.Name;
-        return made.TryGetValue(local.Local, out var parts) && parts.TryGetValue(field.Name, out string? part) ? part : Refuse(op, NotMade);
+        if (!BundleField(op, out IOperation holder, out string field) || Bundle(holder) is not string bundle) return null;
+        if (Making(holder) is not ILocalSymbol local) return bundle + "." + field;
+        return made.TryGetValue(local, out var parts) && parts.TryGetValue(field, out string? part) ? part : Refuse(op, NotMade);
     }
 
-    // `var f = new Tick { T = transform, Dt = dt };`: the parts by name, a local for each number.
+    // `var f = new Tick { T = transform, Dt = dt };`: the parts by name, a local for each value.
     void Make(IOperation where, ILocalSymbol local, IOperation? start)
     {
-        if (start is not IObjectCreationOperation { Arguments: { Length: 0 } } creation || !(creation.Constructor?.IsImplicitlyDeclared ?? true))
+        if (start is not IObjectCreationOperation { Constructor: { } constructor } creation || !constructor.IsImplicitlyDeclared && creation.Initializer != null)
         {
             Refuse(where, NotMade);
             return;
         }
+        if (!constructor.IsImplicitlyDeclared)
+        {
+            Constructed(local, creation, constructor);
+            return;
+        }
         var parts = new Dictionary<string, string>();
-        var numbers = new HashSet<string>();
+        var given = new HashSet<string>();
         foreach (IOperation each in creation.Initializer?.Initializers ?? ImmutableArray<IOperation>.Empty)
         {
-            if (each is not ISimpleAssignmentOperation { Target: IFieldReferenceOperation { Instance: IInstanceReferenceOperation, Field: var field } } assignment)
+            if (each is not ISimpleAssignmentOperation assignment || !BundleField(assignment.Target, out IOperation on, out string field) || on is not IInstanceReferenceOperation)
             {
                 Refuse(each, NotMade);
                 return;
             }
-            if (!IsColumns(field.Type))
+            if (!IsColumns(assignment.Target.Type))
             {
-                Line($"(let {line} {local.Name}.{field.Name} {Number(field.Type)} {Expression(assignment.Value)})");
-                numbers.Add(field.Name);
+                Line($"(let {line} {local.Name}.{field} {Value(assignment.Target.Type) ?? Refuse(each, $"a {Spoken(assignment.Target.Type)} in a bundle")} {Expression(assignment.Value)})");
+                given.Add(field);
             }
-            else if (Part(assignment.Value) is string part) parts[field.Name] = part;
+            else if (Part(assignment.Value) is string part) parts[field] = part;
             else
             {
                 Refuse(each, NotMade);
                 return;
             }
         }
-        // A number the braces leave out is zero, as C# leaves it.
-        foreach (IFieldSymbol field in Fields(local.Type).Where(f => !IsColumns(f.Type) && !numbers.Contains(f.Name)))
-            Line($"(let {line} {local.Name}.{field.Name} {Number(field.Type)} {Zero(field.Type)})");
+        // A value the braces leave out is zero, as C# leaves it.
+        Zeros(local, given);
         made[local] = parts;
+    }
+
+    void Zeros(ILocalSymbol local, HashSet<string> given)
+    {
+        foreach (IFieldSymbol field in Fields(local.Type).Where(f => !IsColumns(f.Type) && !given.Contains(FieldName(f))))
+            Line($"(let {line} {local.Name}.{FieldName(field)} {Held(field)} {Zero(field.Type)})");
+    }
+
+    // `var f = new Tick(transform, dt);`: what the constructor is given is worked out first and
+    // kept, a part by its name; its fields begin as zeros, and then its statements are written
+    // here, `this` being the local. A field of columns is given a part once and always (not
+    // under an `if`), so which part it is is known.
+    void Constructed(ILocalSymbol local, IObjectCreationOperation creation, IMethodSymbol constructor)
+    {
+        if (BodyOf(constructor) is not IConstructorBodyOperation { Initializer: null, Locals.Length: 0 } body
+            || Fields(local.Type).Any(f => Owned.Declared(f.AssociatedSymbol ?? f).Any(at => at.GetSyntax() is VariableDeclaratorSyntax { Initializer: not null } or PropertyDeclarationSyntax { Initializer: not null })))
+        {
+            Refuse(creation, Constructs);
+            return;
+        }
+        var parts = new Dictionary<string, string>();
+        foreach (IArgumentOperation argument in creation.Arguments)
+        {
+            IParameterSymbol to = argument.Parameter!;
+            if (IsColumns(to.Type) && to.RefKind is RefKind.None or RefKind.In && Part(argument.Value) is string part) standing[to] = part;
+            else if (!to.IsParams && to.RefKind is RefKind.None or RefKind.In && Value(to.Type) is string kind)
+            {
+                string kept = Temp("given");
+                Line($"(let {line} {kept} {kind} {Expression(argument.Value)})");
+                standing[to] = kept;
+            }
+            else
+            {
+                Refuse(argument, NotMade);
+                return;
+            }
+        }
+        Zeros(local, new HashSet<string>());
+        made[local] = parts;
+        (var outer, making) = ((making, model, written, line), local);
+        // The constructor's own lines where the call's file is the constructor's; the call's elsewhere.
+        SyntaxTree file = Owned.Declared(constructor)[0].SyntaxTree;
+        bool elsewhere = file != model.SyntaxTree;
+        if (elsewhere) At(file);
+        written |= elsewhere;
+        foreach (IOperation statement in (body.BlockBody ?? body.ExpressionBody)!.Operations) Filled(statement, parts);
+        (making, model, written, line) = outer;
+        foreach (IArgumentOperation argument in creation.Arguments) standing.Remove(argument.Parameter!);
+    }
+
+    // One statement of such a constructor.
+    void Filled(IOperation statement, Dictionary<string, string> parts)
+    {
+        if (statement is IExpressionStatementOperation { Operation: ISimpleAssignmentOperation { IsRef: false } set } && IsColumns(set.Target.Type))
+        {
+            if (!BundleField(set.Target, out IOperation on, out string field) || on is not IInstanceReferenceOperation || parts.ContainsKey(field)) Refuse(statement, Constructs);
+            else parts[field] = Part(set.Value) ?? Refuse(set.Value, NotMade);
+            return;
+        }
+        if (statement.DescendantsAndSelf().Any(op => op is IVariableDeclaratorOperation or IDeclarationExpressionOperation or IDeclarationPatternOperation or IReturnOperation
+            || op is IAssignmentOperation { Target: var target } && IsColumns(target.Type)))
+        {
+            Refuse(statement, Constructs);
+            return;
+        }
+        if (written) Write(statement);
+        else Statement(statement);
     }
 
     // What a bundle hands on: each part it holds and each number's value, in the fields' order.
@@ -174,11 +276,11 @@ public sealed partial class Fusion
         {
             if (!IsColumns(field.Type))
             {
-                given.Append($" (local {name}.{field.Name})");
+                given.Append($" (local {name}.{FieldName(field)})");
                 continue;
             }
-            string part = name + "." + field.Name;
-            if (bundle is ILocalReferenceOperation local && !(made.TryGetValue(local.Local, out var parts) && parts.TryGetValue(field.Name, out part!))) part = Refuse(bundle, NotMade);
+            string part = name + "." + FieldName(field);
+            if (Making(bundle) is ILocalSymbol local && !(made.TryGetValue(local, out var parts) && parts.TryGetValue(FieldName(field), out part!))) part = Refuse(bundle!, NotMade);
             given.Append($" (cols {part})");
         }
         return given.ToString();
@@ -188,10 +290,11 @@ public sealed partial class Fusion
     // what the bundle is handed to may touch any of them.
     void Bundles(IOperation op, Dictionary<(int Parameter, IFieldSymbol Field), bool> own)
     {
-        if (op is not IObjectCreationOperation { Initializer: { } braces } creation || !IsBundle(creation.Type)) return;
-        foreach (IOperation each in braces.Initializers)
+        if (op is not IObjectCreationOperation creation || !IsBundle(creation.Type)) return;
+        var values = (creation.Initializer?.Initializers ?? ImmutableArray<IOperation>.Empty).OfType<ISimpleAssignmentOperation>().Select(set => set.Value).Concat(creation.Arguments.Select(a => a.Value));
+        foreach (IOperation each in values)
         {
-            if (each is not ISimpleAssignmentOperation { Value: IParameterReferenceOperation lent } || !IsColumns(lent.Type)) continue;
+            if (each is not IParameterReferenceOperation lent || !IsColumns(lent.Type)) continue;
             foreach (IFieldSymbol column in ColumnsOf(lent.Type!))
             {
                 var key = (lent.Parameter.Ordinal, column);

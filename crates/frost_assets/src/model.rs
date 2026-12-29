@@ -55,9 +55,11 @@ pub(crate) fn cook_as(
             }
         }
     }
-    // Its nodes, skins and clips, kept when it has a skin or a clip: what a `Pose` plays.
-    crate::rig::file::fit(path, &mut rig, beside)?;
-    let rigged = (!rig.skins.is_empty() || !rig.clips.is_empty()) && rig.drawn.len() == gltf.placed.len();
+    // Its nodes, skins, clips and shapes, kept when it has any but the first: what a `Pose`
+    // plays.
+    crate::rig::file::fit(path, &mut rig, (&gltf.faces, &gltf.rest), beside)?;
+    let moves = !rig.skins.is_empty() || !rig.clips.is_empty() || !rig.shapes.is_empty();
+    let rigged = moves && rig.drawn.len() == gltf.placed.len();
     let mut model = model(&gltf, (most, packed), blocks)?;
     if rigged {
         model.rig = Some(rig);
@@ -74,11 +76,15 @@ pub(crate) fn read(
     plain: bool,
     beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<(Gltf, crate::rig::Rig), String> {
-    let (mut gltf, rig) = if crate::is_shape(path) {
+    let (mut gltf, mut rig) = if crate::is_shape(path) {
         crate::shape::read(path, source)?
     } else {
         (gltf::read_as(source, beside, plain)?, crate::rig::read(source, beside)?)
     };
+    if !rig.shapes.is_empty() && rig.drawn.len() == gltf.placed.len() {
+        let joints = crate::targets::joints(&gltf.meshes, &gltf.placed, &rig, rig.shapes.len());
+        rig.shapes.iter_mut().zip(joints).for_each(|(shape, joint)| shape.node = joint);
+    }
     if !rig.skins.is_empty() && rig.drawn.len() == gltf.placed.len() {
         let rest = rig.pose(None, 0.0);
         for (at, placed) in gltf.placed.iter_mut().enumerate() {
@@ -358,6 +364,15 @@ fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
         let corners = (0..flat.0.len() as u32).collect();
         (flat.0, flat.1, uvs.map(|_| flat.2), None, corners, origin)
     };
+    let flat = !has(source.normals.len());
+    let whole = crate::targets::Whole {
+        positions: &positions,
+        normals: &normals,
+        triangles: &triangles,
+        origin: &origin,
+        flat,
+    };
+    let changes = crate::targets::changes(source, &whole, (&columns, &normal_matrix));
     let tangents =
         source_tangents.or_else(|| uvs.as_ref().map(|uvs| tangents(&positions, &normals, uvs, &triangles)));
 
@@ -378,10 +393,11 @@ fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
         for (_, width, values) in &source.extras {
             key.extend(values[from * width..(from + 1) * width].iter().flat_map(|value| value.to_le_bytes()));
         }
+        changes.iter().for_each(|change| change.key(at, &mut key));
         let next = slots.len() as u32;
         let slot = *slots.entry(key).or_insert(next);
         if slot == next {
-            found.push((bytes, from));
+            found.push((bytes, at));
         }
         welded.push(slot);
     }
@@ -389,6 +405,7 @@ fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
     // is a vertex only such triangles had. The rest keep the order they first come in.
     let mut renumbered = vec![u32::MAX; found.len()];
     let mut vertices: Vec<u8> = Vec::new();
+    let mut kept: Vec<usize> = Vec::new();
     let mut extras: Vec<Extra> = source
         .extras
         .iter()
@@ -415,8 +432,10 @@ fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
         let slot = *slot as usize;
         if renumbered[slot] == u32::MAX {
             renumbered[slot] = (vertices.len() / VERTEX) as u32;
-            let (bytes, from) = &found[slot];
+            let (bytes, at) = &found[slot];
+            let from = origin[*at];
             vertices.extend(bytes);
+            kept.push(*at);
             for (extra, (_, width, values)) in extras.iter_mut().zip(&source.extras) {
                 extra.values.extend(&values[from * width..(from + 1) * width]);
             }
@@ -462,6 +481,7 @@ fn primitive(source: &gltf::Primitive, matrix: &[f32; 16]) -> Primitive {
         indices,
         extras,
         seams: Vec::new(),
+        shapes: changes.iter().filter_map(|change| change.moves(&kept)).collect(),
     }
 }
 

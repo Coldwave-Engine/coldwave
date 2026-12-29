@@ -38,8 +38,11 @@
 
 use std::collections::HashMap;
 
+use super::rings::{numbered, Rings};
 use super::tree::{Module, Scalar, Type};
 use super::{fold, read, text};
+
+mod deep;
 
 /// The static fields the engine's library has added since a world could be kept, by the
 /// change that added them, oldest first. A run kept before a change (its mark is that of the
@@ -101,10 +104,28 @@ struct Made<'a> {
     backs: HashMap<String, String>,
     notes: HashMap<String, String>,
     count: usize,
+    /// The types whose objects can hold one another as deep as a game likes, which are walked
+    /// with what is still to be walked in a list, not by calls (`kept/deep.rs`).
+    rings: Rings,
+    deep: deep::Deep,
 }
 
 const NEXT: &str = "(call {P}#next (local in) (local at))";
 const ONE: &str = "(set 0 (index (local seen) (i32 0)) (bin add i32 (index (local seen) (i32 0)) (i32 1)))";
+/// An entry of the dictionary in `x`, its slot `i`.
+const KEY: &str = "(field (index (field (local x) entries) (local i)) Key)";
+const VALUE: &str = "(field (index (field (local x) entries) (local i)) Value)";
+/// How many slots the dictionary or the set in `x` has used and its last freed one, handed out.
+const SLOTS: &str = "(let 0 used i32 (field (local x) used))
+(do 0 (list.add (local out) (conv i32 f64 (local used))))
+(do 0 (list.add (local out) (conv i32 f64 (bin add i32 (field (local x) freeList) (i32 1)))))
+";
+/// What the numbers' object `id` was made as, noted.
+const KNOWN: &str = "(set 0 (index (local made) (local id)) (addr (local x)))\n";
+/// The number of the class of the object in `x`, handed out.
+const KIND: &str = "(let 0 kind i32 (field (local x) class.id))
+(do 0 (list.add (local out) (conv i32 f64 (local kind))))
+";
 
 impl Made<'_> {
     fn fields(&self, name: &str) -> Result<&[(String, Type)], String> {
@@ -125,7 +146,7 @@ impl Made<'_> {
 
     /// Whether an object keeps the number of its class in its first field.
     fn numbered(&self, name: &str) -> bool {
-        self.fields(name).is_ok_and(|fields| fields.first().is_some_and(|(field, _)| field == "class.id"))
+        numbered(self.module, name)
     }
 
     /// Whether a struct is a nullable, as the walk shapes one: whether it has a value, and it.
@@ -217,9 +238,10 @@ impl Made<'_> {
         }
     }
 
-    /// Where an object's number is kept while the fields are handed out.
-    fn place() -> &'static str {
-        "(bin shru i32 (bin sub i32 (addr (local x)) (area 0)) (i32 3))"
+    /// The statement that says, in `at`, where the number of what `x` is is kept while the
+    /// fields are handed out: the one spot that works it out, whatever its type.
+    fn place(&self, _of: &Type) -> &'static str {
+        "(let 0 at i32 (bin shru i32 (bin sub i32 (addr (local x)) (area 0)) (i32 3)))"
     }
 
     /// The statements that hand out a value of a type.
@@ -256,19 +278,43 @@ impl Made<'_> {
                 let key = word(of);
                 let name = match self.keeps.get(&key) {
                     Some(name) => name.clone(),
+                    None if self.deep(of) => self.keeps_deep(of)?,
                     None => {
                         let name = self.fresh('k');
                         self.keeps.insert(key.clone(), name.clone());
                         let body = self.keeper(of)?;
+                        let given = self.given(deep::Way::Keep);
                         self.text.push_str(&format!(
-                            "(fn {name} (params (value out f64[+]) (value seen i32[]) (value x {key})) (returns)\n{body})\n"
+                            "(fn {name} (params {given} (value x {key})) (returns)\n{body})\n"
                         ));
                         name
                     }
                 };
-                format!("(do 0 (call {name} (local out) (local seen) {value}))\n")
+                format!("(do 0 (call {name} {} {value}))\n", self.handed(deep::Way::Keep))
             }
         })
+    }
+
+    /// The statements that begin the function that hands out an array, a list or an object
+    /// in `x`: its number, and the end of it when it is none or was met before.
+    fn met(&self, of: &Type) -> String {
+        let mut body =
+            "(if 0 (isnull (local x)) ((do 0 (list.add (local out) (f64 0))) (return 0)) ())\n".to_owned();
+        if matches!(of, Type::Array(_)) {
+            body += "(if 0 (bin eq i32 (length (local x)) (i32 0)) ((do 0 (list.add (local out) (f64 1))) (return 0)) ())\n";
+        }
+        // Its number: a new one when it was never met; below zero while what it holds is
+        // still to be handed out.
+        body += &format!(
+            "{}
+(let 0 id i32 (index (local seen) (local at)))
+(if 0 (bin eq i32 (local id) (i32 0)) ({ONE} (set 0 (local id) (bin sub i32 (i32 0) (index (local seen) (i32 0))))) ())
+(if 0 (bin gt i32 (local id) (i32 0)) ((do 0 (list.add (local out) (conv i32 f64 (bin add i32 (local id) (i32 1))))) (return 0)) ())
+(set 0 (index (local seen) (local at)) (bin sub i32 (i32 0) (local id)))
+(do 0 (list.add (local out) (conv i32 f64 (bin sub i32 (i32 1) (local id)))))\n",
+            self.place(of)
+        );
+        body
     }
 
     /// The statements of the function that hands out a struct, an array, a list or an
@@ -288,22 +334,7 @@ impl Made<'_> {
             }
             return Ok(body);
         }
-        let mut body =
-            "(if 0 (isnull (local x)) ((do 0 (list.add (local out) (f64 0))) (return 0)) ())\n".to_owned();
-        if matches!(of, Type::Array(_)) {
-            body += "(if 0 (bin eq i32 (length (local x)) (i32 0)) ((do 0 (list.add (local out) (f64 1))) (return 0)) ())\n";
-        }
-        // Its number: a new one when it was never met; below zero while what it holds is
-        // still to be handed out.
-        body += &format!(
-            "(let 0 at i32 {})
-(let 0 id i32 (index (local seen) (local at)))
-(if 0 (bin eq i32 (local id) (i32 0)) ({ONE} (set 0 (local id) (bin sub i32 (i32 0) (index (local seen) (i32 0))))) ())
-(if 0 (bin gt i32 (local id) (i32 0)) ((do 0 (list.add (local out) (conv i32 f64 (bin add i32 (local id) (i32 1))))) (return 0)) ())
-(set 0 (index (local seen) (local at)) (bin sub i32 (i32 0) (local id)))
-(do 0 (list.add (local out) (conv i32 f64 (bin sub i32 (i32 1) (local id)))))\n",
-            Self::place()
-        );
+        let mut body = self.met(of);
         match of {
             Type::Array(element) | Type::List(element) => {
                 body += "(do 0 (list.add (local out) (conv i32 f64 (length (local x)))))\n";
@@ -319,13 +350,10 @@ impl Made<'_> {
                 // Slot by slot, as .NET's own goes over one: a slot that holds a key, or
                 // one a removed key left, which says the slot freed before it.
                 let (key, value) = self.pair(name)?;
-                let key = self.keep(&key, "(field (index (field (local x) entries) (local i)) Key)")?;
-                let value = self.keep(&value, "(field (index (field (local x) entries) (local i)) Value)")?;
+                let key = self.keep(&key, KEY)?;
+                let value = self.keep(&value, VALUE)?;
                 body += &format!(
-                    "(let 0 used i32 (field (local x) used))
-(do 0 (list.add (local out) (conv i32 f64 (local used))))
-(do 0 (list.add (local out) (conv i32 f64 (bin add i32 (field (local x) freeList) (i32 1)))))
-(for 0 i (i32 0) (local used)
+                    "{SLOTS}(for 0 i (i32 0) (local used)
   (let 0 free i32 (field (index (field (local x) entries) (local i)) Next))
   (if 0 (bin lt i32 (local free) (i32 -1))
    ((do 0 (list.add (local out) (f64 0))) (do 0 (list.add (local out) (conv i32 f64 (bin sub i32 (i32 -2) (local free))))))
@@ -338,10 +366,7 @@ impl Made<'_> {
                 let item = self.item(name)?;
                 let item = self.keep(&item, "(index (field (local x) items) (local i))")?;
                 body += &format!(
-                    "(let 0 used i32 (field (local x) used))
-(do 0 (list.add (local out) (conv i32 f64 (local used))))
-(do 0 (list.add (local out) (conv i32 f64 (bin add i32 (field (local x) freeList) (i32 1)))))
-(for 0 i (i32 0) (local used)
+                    "{SLOTS}(for 0 i (i32 0) (local used)
   (let 0 free i32 (index (field (local x) nexts) (local i)))
   (if 0 (bin lt i32 (local free) (i32 -1))
    ((do 0 (list.add (local out) (f64 0))) (do 0 (list.add (local out) (conv i32 f64 (bin sub i32 (i32 -2) (local free))))))
@@ -352,7 +377,7 @@ impl Made<'_> {
             }
             Type::Object(name) if self.numbered(name) => {
                 // Which class it is, then that class's own fields.
-                body += "(let 0 kind i32 (field (local x) class.id))\n(do 0 (list.add (local out) (conv i32 f64 (local kind))))\n";
+                body += KIND;
                 for (class, number) in self.kinds.clone() {
                     let mut fields = String::new();
                     for (field, kind) in self.fields(&class)?.to_vec().into_iter().skip(1) {
@@ -407,12 +432,12 @@ impl Made<'_> {
                 self.text.push_str(&format!(
                     "(fn {name} (params (value out f64[+]) (value seen i32[]) (value x {key})) (returns)
 (if 0 (isnull (local x)) ((do 0 (list.add (local out) (f64 0))) (return 0)) ())
-{empty}(let 0 at i32 {})
+{empty}{}
 (if 0 (bin eq i32 (index (local seen) (local at)) (i32 0)) ({ONE} (set 0 (index (local seen) (local at)) (bin sub i32 (i32 0) (index (local seen) (i32 0))))) ())
 (let 0 id i32 (index (local seen) (local at)))
 (do 0 (list.add (local out) (conv i32 f64 (bin add i32 (if i32 (bin lt i32 (local id) (i32 0)) (bin sub i32 (i32 0) (local id)) (local id)) (i32 1)))))
 )\n",
-                    Self::place()
+                    self.place(of)
                 ));
                 name
             }
@@ -455,19 +480,63 @@ impl Made<'_> {
                 let key = word(of);
                 let name = match self.backs.get(&key) {
                     Some(name) => name.clone(),
+                    None if self.deep(of) => self.backs_deep(of)?,
                     None => {
                         let name = self.fresh('b');
                         self.backs.insert(key.clone(), name.clone());
                         let body = self.maker(of)?;
-                        self.text.push_str(&format!(
-                            "(fn {name} (params (value in f64[:]) (value at i32[]) (value made i32[])) (returns {key})\n{body})\n"
-                        ));
+                        let given = self.given(deep::Way::Back);
+                        self.text
+                            .push_str(&format!("(fn {name} (params {given}) (returns {key})\n{body})\n"));
                         name
                     }
                 };
-                format!("(call {name} (local in) (local at) (local made))")
+                format!("(call {name} {})", self.handed(deep::Way::Back))
             }
         })
+    }
+
+    /// The statements that make the dictionary `name` again as `x`, with room for its slots.
+    fn slots(&self, name: &str) -> String {
+        let (next, start) = (self.next(), Self::method(name, "initialize"));
+        format!(
+            "(let 0 x {name} (lasting (newobject {name})))\n{KNOWN}(let 0 used i32 (conv f64 i32 {next}))
+(let 0 last i32 (bin sub i32 (conv f64 i32 {next}) (i32 1)))
+(if 0 (bin gt i32 (local used) (i32 0)) ((do 0 (call {start} (local x) (local used)))) ())
+(set 0 (field (local x) used) (local used))
+(set 0 (field (local x) freeList) (local last))
+"
+        )
+    }
+
+    /// The statement that makes a dictionary's slot `i` again: its key in the slot it had, its
+    /// bucket found again by this module's own hash; a freed one saying the one freed before
+    /// it. With its value, of this type, when it is not given one after.
+    fn slot(&mut self, name: &str, value: Option<&Type>) -> Result<String, String> {
+        let (key_of, _) = self.pair(name)?;
+        let (key_back, next) = (self.back(&key_of)?, self.next());
+        let (hash, bucket) = (Self::method(name, "hash"), Self::method(name, "bucket"));
+        let (made, given) = match value {
+            Some(of) => (
+                format!("\n    (let 0 value {} {})", word(of), self.back(of)?),
+                format!("\n    (set 0 {VALUE} (local value))"),
+            ),
+            None => (String::new(), String::new()),
+        };
+        Ok(format!(
+            "  (if 0 (bin eq f64 {next} (f64 0))
+   ((set 0 (field (index (field (local x) entries) (local i)) Next) (bin sub i32 (i32 -2) (conv f64 i32 {next})))
+    (set 0 (field (local x) freeCount) (bin add i32 (field (local x) freeCount) (i32 1))))
+   ((let 0 key {} {key_back}){made}
+    (let 0 hash i32 (call {hash} (local x) (local key)))
+    (let 0 bucket i32 (call {bucket} (local x) (local hash)))
+    (set 0 (field (index (field (local x) entries) (local i)) Hash) (local hash))
+    (set 0 (field (index (field (local x) entries) (local i)) Next) (bin sub i32 (index (field (local x) buckets) (local bucket)) (i32 1)))
+    (set 0 {KEY} (local key)){given}
+    (set 0 (index (field (local x) buckets) (local bucket)) (bin add i32 (local i) (i32 1)))))
+",
+            word(&key_of),
+        ))
     }
 
     /// The statements that give each field of `one` its value again.
@@ -477,6 +546,25 @@ impl Made<'_> {
             body += &format!("(set 0 (field (local one) {field}) {})\n", self.back(kind)?);
         }
         Ok(body)
+    }
+
+    /// The statements that begin the function that makes an array, a list or an object again:
+    /// its number (`id`), and the end of it when it is none or was made before.
+    fn known(&self, of: &Type) -> String {
+        let (next, key) = (self.next(), word(of));
+        let mut body = format!(
+            "(let 0 r i32 (conv f64 i32 {next}))\n(if 0 (bin eq i32 (local r) (i32 0)) ((return 0 (null {key}))) ())\n"
+        );
+        if let Type::Array(element) = of {
+            body += &format!(
+                "(if 0 (bin eq i32 (local r) (i32 1)) ((return 0 (lasting (newarray {} (i32 0))))) ())\n",
+                word(element)
+            );
+        }
+        body += &format!(
+            "(let 0 id i32 (bin sub i32 (local r) (i32 1)))\n(if 0 (bin ne i32 (index (local made) (local id)) (i32 0)) ((return 0 (as {key} (index (local made) (local id))))) ())\n"
+        );
+        body
     }
 
     /// The statements of the function that makes a struct, an array, a list or an object again.
@@ -499,19 +587,8 @@ impl Made<'_> {
             }
             return Ok(format!("{body}(return 0 (new {name}{given}))\n"));
         }
-        let mut body = format!(
-            "(let 0 r i32 (conv f64 i32 {next}))\n(if 0 (bin eq i32 (local r) (i32 0)) ((return 0 (null {key}))) ())\n"
-        );
-        if let Type::Array(element) = of {
-            body += &format!(
-                "(if 0 (bin eq i32 (local r) (i32 1)) ((return 0 (lasting (newarray {} (i32 0))))) ())\n",
-                word(element)
-            );
-        }
-        body += &format!(
-            "(let 0 id i32 (bin sub i32 (local r) (i32 1)))\n(if 0 (bin ne i32 (index (local made) (local id)) (i32 0)) ((return 0 (as {key} (index (local made) (local id))))) ())\n"
-        );
-        let known = "(set 0 (index (local made) (local id)) (addr (local x)))\n";
+        let mut body = self.known(of);
+        let known = KNOWN;
         match of {
             Type::Array(element) => {
                 let each = self.back(element)?;
@@ -528,38 +605,9 @@ impl Made<'_> {
                 );
             }
             Type::Object(name) if Self::dictionary(name) => {
-                // Each key in the slot it had, its bucket found again by this module's own
-                // hash; each freed slot saying the one freed before it.
-                let (key_of, value_of) = self.pair(name)?;
-                let (key_back, value_back) = (self.back(&key_of)?, self.back(&value_of)?);
-                let (start, hash, bucket) = (
-                    Self::method(name, "initialize"),
-                    Self::method(name, "hash"),
-                    Self::method(name, "bucket"),
-                );
-                body += &format!(
-                    "(let 0 x {name} (lasting (newobject {name})))\n{known}(let 0 used i32 (conv f64 i32 {next}))
-(let 0 last i32 (bin sub i32 (conv f64 i32 {next}) (i32 1)))
-(if 0 (bin gt i32 (local used) (i32 0)) ((do 0 (call {start} (local x) (local used)))) ())
-(set 0 (field (local x) used) (local used))
-(set 0 (field (local x) freeList) (local last))
-(for 0 i (i32 0) (local used)
-  (if 0 (bin eq f64 {next} (f64 0))
-   ((set 0 (field (index (field (local x) entries) (local i)) Next) (bin sub i32 (i32 -2) (conv f64 i32 {next})))
-    (set 0 (field (local x) freeCount) (bin add i32 (field (local x) freeCount) (i32 1))))
-   ((let 0 key {} {key_back})
-    (let 0 value {} {value_back})
-    (let 0 hash i32 (call {hash} (local x) (local key)))
-    (let 0 bucket i32 (call {bucket} (local x) (local hash)))
-    (set 0 (field (index (field (local x) entries) (local i)) Hash) (local hash))
-    (set 0 (field (index (field (local x) entries) (local i)) Next) (bin sub i32 (index (field (local x) buckets) (local bucket)) (i32 1)))
-    (set 0 (field (index (field (local x) entries) (local i)) Key) (local key))
-    (set 0 (field (index (field (local x) entries) (local i)) Value) (local value))
-    (set 0 (index (field (local x) buckets) (local bucket)) (bin add i32 (local i) (i32 1)))))
-)\n",
-                    word(&key_of),
-                    word(&value_of),
-                );
+                let (_, value) = self.pair(name)?;
+                let (started, slot) = (self.slots(name), self.slot(name, Some(&value))?);
+                body += &format!("{started}(for 0 i (i32 0) (local used)\n{slot})\n");
             }
             Type::Object(name) if Self::set(name) => {
                 // Each item in the slot it had, its bucket found again by the set's own hash.
@@ -625,6 +673,7 @@ pub fn add(
     if statics.is_empty() {
         return Ok(None);
     }
+    let rings = Rings::of(module, statics.iter().map(|(_, of)| of), &|_| kinds.clone());
     let mut made = Made {
         module,
         kinds,
@@ -634,6 +683,8 @@ pub fn add(
         backs: HashMap::new(),
         notes: HashMap::new(),
         count: 0,
+        rings,
+        deep: deep::Deep::default(),
     };
     let mut roots = Vec::new();
     // How many roots each field has: a run kept before a field was has none of its roots.
@@ -732,7 +783,7 @@ pub fn add(
 (fn {keeper} (params) (returns f64[+])
 (let 0 out f64[+] (newlist f64 (i32 64)))
 (let 0 seen i32[] (newarray i32 {size}))
-(do 0 (list.add (local out) (f64 {mark})))
+{todo_keep}(do 0 (list.add (local out) (f64 {mark})))
 (do 0 (list.add (local out) (f64 0)))
 {keep}(set 0 (index (local out) (i32 1)) (conv i32 f64 (index (local seen) (i32 0))))
 (return 0 (local out))
@@ -741,11 +792,13 @@ pub fn add(
 (let 0 at i32[] (newarray i32 (i32 1)))
 (let 0 made i32[] (newarray i32 (bin add i32 (conv f64 i32 (index (local in) (i32 1))) (i32 2))))
 (set 0 (index (local at) (i32 0)) (i32 {first}))
-{back})
+{todo_back}{back})
 ",
         made.text,
         next = made.next(),
         first = roots.len() + 2,
+        todo_keep = made.begun(deep::Way::Keep),
+        todo_back = made.begun(deep::Way::Back),
     );
     let mut more = text::parse(&text).and_then(|forms| read::read(&forms)).map_err(|error| {
         format!(

@@ -12,7 +12,7 @@ pub(super) const PAGES: &[(&str, &str)] = &[
     ("joints", "Use when connecting bodies with joints, building wheels, vehicles, ropes, hinges or 3D constraints."),
     ("animation", "Use when animating sprites or models, playing clips and poses, tweening fields or handling animation events."),
     ("hair", "Use when giving an animal fur, or hair, ears, a tail or a cape that swings."),
-    ("skeletons", "Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins, two-bone reach (IK), or a 3D `Hand` that holds."),
+    ("skeletons", "Use when building a 2D skeleton, its bones moved by clips of keys, slots, skins, two-bone reach (IK), or a 3D hand, gaze or face."),
     ("particles", "Use when emitting particles such as sparks, smoke, fire or trails, from a preset or a script, leaving a ribbon behind a blade or a bolt, or laying a mark on the ground."),
     ("sound", "Use when playing a sound on hit, adding music, setting volume, fading or positioning audio, or buzzing a phone (haptics)."),
     ("input", "Use when binding keyboard, mouse, touch or gamepad, reading actions or for multiplayer."),
@@ -46,14 +46,14 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
         "input" => return "input",
         "sound" | "music" | "haptic" => return "sound",
         "save" | "state" | "world" | "keeps_things" | "on_restore" => return "state",
-        "events" | "send" | "page" => return "event-flow",
+        "events" | "send" | "page" | "AtOnce" => return "event-flow",
         "tween" | "bone" => return "animation",
-        "screen" | "AtOnce" => return "3d",
+        "screen" => return "3d",
         "Parent" if first == "Parent.joint" => return "animation",
         "quat" | "place" | "Follow" => return "3d",
         "ground" => return "ground",
         "Shake" => return "drawing",
-        "Reach" | "Skin" | "Hand" => return "skeletons",
+        "Reach" | "Skin" | "Hand" | "Gaze" => return "skeletons",
         "Tilemap" => return "tilemaps",
         "frame" if first == "frame.fps" || first == "frame.scale" || first == "frame.tier" => {
             return "render"
@@ -112,6 +112,7 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
                     || text.starts_with("- **Far pictures")
                     || text.starts_with("- `Grass")
                     || text.starts_with("- `Flowers")
+                    || text.starts_with("- Ground cover")
                     || text.starts_with("- `Blades")
                     || text.starts_with("- `Wind") =>
             {
@@ -137,7 +138,8 @@ pub(super) fn owner(section: &str, title: &str, names: &[String], text: &str) ->
         "animation"
             if text.starts_with("- **Bones")
                 || text.starts_with("- **Reach")
-                || text.starts_with("- **Slots") =>
+                || text.starts_with("- **Slots")
+                || text.starts_with("- **Faces") =>
         {
             "skeletons"
         }

@@ -59,7 +59,7 @@ fn decode<'a>(
 /// What a job does, on a worker's thread: the levels `range` of `what`.
 pub(super) fn make(what: &What, range: std::ops::Range<u8>) -> Result<Made, String> {
     #[cfg(test)]
-    let _running = super::tests::Running::now();
+    super::tests::slowly();
     match what {
         What::Whole(held, wanted, cutoff) => whole(held, *wanted, *cutoff, range.is_empty()),
         What::Run(Held::Inside(cooked, _), texels, _, first) => {

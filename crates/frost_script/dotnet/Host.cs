@@ -9,11 +9,14 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace Coldwave.Hosting;
 
@@ -421,13 +424,16 @@ public static unsafe class Host
                     writer.Write(value.ToCharArray());
                 }
             }
-            stream.Write(BitConverter.GetBytes(checked((int)body.Length)));
-            body.WriteTo(stream);
-            stream.Flush();
-            var length = new byte[4];
-            stream.ReadExactly(length);
-            var answer = new byte[BitConverter.ToUInt32(length)];
-            stream.ReadExactly(answer);
+            var sent = new byte[4 + body.Length];
+            BitConverter.TryWriteBytes(sent, checked((int)body.Length));
+            body.ToArray().CopyTo(sent, 4);
+            var answering = CompileServer.Answer(stream, sent);
+            if (CompileServer.Stands(answering, stream) is string stands)
+            {
+                failure = stands;
+                return -1;
+            }
+            byte[] answer = answering.GetAwaiter().GetResult();
             using var reader = new BinaryReader(new MemoryStream(answer), Encoding.Unicode);
             // 1 is a compile that was done; every other answer is the client's to take.
             int kind = reader.ReadInt32();
@@ -483,5 +489,116 @@ public static unsafe class Host
         int count = Math.Min(bytes.Length, room);
         bytes.AsSpan(0, count).CopyTo(new Span<byte>(to, count));
         return bytes.Length;
+    }
+}
+
+/// The compiler's server at the other end of a pipe: what it answers, and whether it works.
+/// Beside [`Host`] and not in it, for nothing waits in `unsafe` code.
+static class CompileServer
+{
+    /// The server's answer to `request`, without the length before it.
+    public static async Task<byte[]> Answer(Stream stream, byte[] request)
+    {
+        await stream.WriteAsync(request).ConfigureAwait(false);
+        var length = new byte[4];
+        await stream.ReadExactlyAsync(length).ConfigureAwait(false);
+        var answer = new byte[BitConverter.ToUInt32(length)];
+        await stream.ReadExactlyAsync(answer).ConfigureAwait(false);
+        return answer;
+    }
+
+    /// Waits for `answering` as long as the server at the other end of `stream` works: why no
+    /// longer, or null once it is there. A server that ends closes the connection, which is an
+    /// answer. One that lives and never answers (stopped, or stuck) does not, and its client
+    /// waited for ever. What tells it from one that is slow is what the system gave it, not a
+    /// clock: a compile takes hundreds of milliseconds of the processor in each second, on a
+    /// machine with a hundred programs waiting too, and one that waits for its memory to be read
+    /// back takes a fault for each page; one that stands still takes neither. So one given less
+    /// than `Idle` and `Pages` in `Quiet` seconds is ended here, for nobody it serves would
+    /// have an answer, and the next compile starts another. One that works and has not answered
+    /// in `Most` seconds is left to those it does answer. `csharp/server.rs` tells the two by
+    /// how they begin.
+    public static string? Stands(Task answering, NamedPipeClientStream stream)
+    {
+        const int Most = 180, Pages = 50;
+        // A test of it sets less, and waits as long as it must.
+        int quiet = int.TryParse(Environment.GetEnvironmentVariable("FROST_CSHARP_QUIET"), out int set) && set > 0 ? set : 10;
+        TimeSpan Idle = TimeSpan.FromMilliseconds(20);
+        Process? server = null;
+        (TimeSpan Time, long Faults)? before = null;
+        try
+        {
+            for (int second = 0; ; second++)
+            {
+                // Most answers come within the first second, and nothing is asked of the system
+                // then. A task that failed is an answer: what it threw is the caller's to say.
+                if (Task.WaitAny([answering], 1000) == 0) return null;
+                if (second == 0) server = Server(stream);
+                if (second == Most) return $"{Named}{server?.Id}) has not answered for {Most} seconds";
+                if (server == null || second % quiet != 0) continue;
+                var now = Given(server);
+                if (before is var (time, faults) && now.Time - time < Idle && now.Faults - faults < Pages)
+                {
+                    string ended = "and was ended";
+                    try { server.Kill(); }
+                    catch (Exception e) { ended = $"and could not be ended ({e.Message})"; }
+                    return $"{Named}{server.Id}) did nothing for {quiet} seconds {ended}";
+                }
+                before = now;
+            }
+        }
+        finally
+        {
+            server?.Dispose();
+        }
+    }
+
+    /// How a failure of a server that runs begins.
+    const string Named = "the C# compiler's server (process ";
+
+    /// The processor time a process has had, and how many of its pages were not there when it
+    /// wanted them.
+    static (TimeSpan Time, long Faults) Given(Process process)
+    {
+        process.Refresh();
+        long faults;
+        if (OperatingSystem.IsMacOS())
+        {
+            // `struct proc_taskinfo`: six numbers of 8 bytes, then its policy and its faults.
+            var told = new int[24];
+            faults = proc_pidinfo(process.Id, 4, 0, told, 96) == 96 ? told[13] : 0;
+        }
+        else
+        {
+            // After the program's name, which may hold anything: its state, seven numbers, the
+            // faults that read nothing, its children's, and those that read a disk.
+            string stat = File.ReadAllText($"/proc/{process.Id}/stat");
+            string[] told = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
+            faults = long.Parse(told[7]) + long.Parse(told[9]);
+        }
+        return (process.TotalProcessorTime, faults);
+    }
+
+    [DllImport("libSystem")]
+    static extern int proc_pidinfo(int pid, int flavor, ulong arg, int[] buffer, int size);
+
+    /// The compiler's server at the other end of a pipe, as the system says who that is
+    /// (`LOCAL_PEERPID` on macOS, the first number of Linux's `SO_PEERCRED`): null when it does
+    /// not say, or it is another program.
+    static Process? Server(NamedPipeClientStream stream)
+    {
+        try
+        {
+            using var socket = new Socket(new SafeSocketHandle(stream.SafePipeHandle.DangerousGetHandle(), ownsHandle: false));
+            Span<byte> said = stackalloc byte[12];
+            socket.GetRawSocketOption(OperatingSystem.IsMacOS() ? 0 : 1, OperatingSystem.IsMacOS() ? 2 : 17, said);
+            var process = Process.GetProcessById(BitConverter.ToInt32(said));
+            if (process.ProcessName is "VBCSCompiler" or "dotnet") return process;
+            process.Dispose();
+        }
+        catch (Exception)
+        {
+        }
+        return null;
     }
 }

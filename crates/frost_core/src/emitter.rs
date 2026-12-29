@@ -27,6 +27,7 @@ mod presets;
 mod tests;
 
 use crate::quat::{self, Quat};
+use crate::time::hashed;
 use crate::{Entity, Schema, Value, World};
 
 /// The component that says what a thing's specks look like.
@@ -405,15 +406,6 @@ pub fn burst_sheet(world: &World, burst: Entity) -> Option<(f32, [f32; 4])> {
     let read = |field: &str| number(world, burst, part, field);
     let (time, life) = (read("time"), read("life").max(1e-6));
     Some((time as f32, sheet_of(read("cells_across"), read("cells_down"), (time / life).clamp(0.0, 1.0))))
-}
-
-/// A number from 0 to 1 from a seed and a speck's number, the same everywhere.
-fn hashed(seed: u64, n: u64, salt: u64) -> f64 {
-    let mut z = seed ^ n.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    z ^= z >> 31;
-    (z >> 11) as f64 / (1u64 << 53) as f64
 }
 
 /// Every speck alive in `world`, burst by burst in the order of their slots: what the

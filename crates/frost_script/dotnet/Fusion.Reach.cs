@@ -1,8 +1,9 @@
 // Fusion: what the open world asked for next (docs/fusion-native.md, "Reach"): the
 // engine's calls that give text back, and a handful of things C# writes that had no tree:
 // a number written with the invariant culture named, one `char`'s case, whether a float is
-// an infinity, a tuple taken as a tuple of wider numbers, an object's copy of itself, and
-// patterns that name what they matched. Each gives what .NET gives, held by `reach.cs`.
+// an infinity, a tuple taken as a tuple of wider numbers, an object's copy of itself, a place
+// counted from the end and a part of a text or an array. Each gives what .NET gives, held by
+// `reach.cs` and `gaps.cs`.
 // See `Fusion.Walk.cs`.
 using System.Collections.Generic;
 using System.Linq;
@@ -61,6 +62,42 @@ public sealed partial class Fusion
     // A type as a refusal names it.
     static string Spoken(ITypeSymbol? type) => Unshown(type) ?? $"`{type?.ToDisplayString()}`";
 
+    // What is read by a place counted from the end, `xs[^n]` of an array, a list, a text or a
+    // span (what it is in once, its length less `n`, and that element, checked as any index
+    // is: `^0` is one past the end, as under .NET), and a part of one, `text[a..]`, `xs[1..^1]`:
+    // a text or an array of its own, or the span's own elements. A part not there stops the
+    // step on its line. None for any other index.
+    string? Counted(IOperation read, IOperation of, IOperation at)
+    {
+        IRangeOperation? range = at as IRangeOperation;
+        if (range == null && at is not IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat } || Value(of.Type) is not string whole || Value(read.Type) is not string gives) return null;
+        string ends = Temp("ends");
+        var lets = new List<string> { $"(let {line} {ends} {whole} {Expression(of)})" };
+        string length = $"(length (local {ends}))";
+        string? Place(IOperation? end, string open) => end switch
+        {
+            null => open,
+            IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat, Operand: IOperation back } when Number(back.Type) == "i32" => $"(bin sub i32 {length} {Expression(back)})",
+            IConversionOperation { Operand: IOperation number } when Number(number.Type) == "i32" => Expression(number),
+            _ when Number(end.Type) == "i32" => Expression(end),
+            _ => null,
+        };
+        if (range == null) return Place(at, "") is string index ? $"(seq {gives} ({lets[0]}) (index (local {ends}) {index}))" : null;
+        string? from = Place(range.LeftOperand, "(i32 0)"), to = Place(range.RightOperand, length);
+        if (from == null || to == null) return null;
+        string first = Temp("from"), count = Temp("count");
+        lets.Add($"(let {line} {first} i32 {from})");
+        lets.Add($"(let {line} {count} i32 (bin sub i32 {to} (local {first})))");
+        if (IsText(of.Type)) return $"(seq {gives} ({string.Join(" ", lets)}) (call frost.text.part (local {ends}) (local {first}) (local {count})))";
+        if (Collection(of.Type) == "Span") return $"(seq {gives} ({string.Join(" ", lets)}) (slice (local {ends}) (local {first}) (local {count})))";
+        if (of.Type is not IArrayTypeSymbol { Rank: 1 } array) return null;
+        lets.Add(StopIf($"(orelse (bin lt i32 (local {first}) (i32 0)) (orelse (bin lt i32 (local {count}) (i32 0)) (bin gt i32 (local {first}) (bin sub i32 {length} (local {count})))))"));
+        string part = Temp("part");
+        lets.Add($"(let {line} {part} {gives} (newarray {Value(array.ElementType)} (local {count})))");
+        lets.Add($"(do {line} (array.copy (local {ends}) (local {first}) (local {part}) (i32 0) (local {count})))");
+        return $"(seq {gives} ({string.Join(" ", lets)}) (local {part}))";
+    }
+
     // Expressions this slice added; none for anything else. Asked before the library's and
     // the text's own, which refuse what they do not know of their kind.
     string? Reached(IOperation op)
@@ -75,13 +112,10 @@ public sealed partial class Fusion
             case IInvocationOperation { TargetMethod: { Name: "ToString" }, Instance: IOperation number, Arguments: { Length: 1 } given }
                 when Number(number.Type) != null && number.Type is not INamedTypeSymbol { TypeKind: TypeKind.Enum } && Invariant(given[0].Value):
                 return AsText(number);
-            // `a[^n]` of an array, read: the array once, its length less `n`, and that element,
-            // checked as any index is (`^0` is one past the end, as under .NET).
-            case IArrayElementReferenceOperation { Indices: { Length: 1 } at } element
-                when at[0] is IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat, Operand: IOperation back } && Number(back.Type) == "i32"
-                    && Value(element.ArrayReference.Type) is string array && Value(element.Type) is string item:
-                string ends = Temp("ends");
-                return $"(seq {item} ((let {line} {ends} {array} {Expression(element.ArrayReference)})) (index (local {ends}) (bin sub i32 (length (local {ends})) {Expression(back)})))";
+            case IArrayElementReferenceOperation { Indices: { Length: 1 } at } element when Counted(element, element.ArrayReference, at[0]) is string counted:
+                return counted;
+            case IImplicitIndexerReferenceOperation element when Counted(element, element.Instance, element.Argument) is string counted:
+                return counted;
             // One `char`'s case under the invariant culture: the string of it changed, which
             // changes each code unit alone by .NET's own tables (`Text.cs`, `Cased`).
             case IInvocationOperation { Instance: null, TargetMethod: { Name: "ToUpperInvariant" or "ToLowerInvariant", ContainingType: { SpecialType: SpecialType.System_Char } } cased, Arguments: { Length: 1 } given }:
@@ -125,60 +159,5 @@ public sealed partial class Fusion
             default:
                 return null;
         }
-    }
-
-    // Patterns this slice added, of a value that is not an object of a line of classes:
-    // none when the pattern is another.
-    string? Named(IOperation value, IPatternOperation pattern)
-    {
-        ITypeSymbol? of = Bind(value.Type);
-        // `x is int n` and `x is var n` of what is that type already: always so, and named.
-        if (pattern is IDeclarationPatternOperation { DeclaredSymbol: var bound } declared && Value(of) is string kind && !Classy(of)
-            && (declared.MatchesNull || (!Nullable(of) && !InArena(of) && SymbolEqualityComparer.Default.Equals(Bind(declared.MatchedType), of))))
-            return $"(seq bool ((let {line} {(bound as ILocalSymbol)?.Name ?? Temp("matched")} {kind} {Expression(value)})) (bool 1))";
-        // `pair is (double x, double z)` of a tuple, or of one that may be none: whether
-        // there is one, and each item named or tested, in order.
-        if (pattern is IRecursivePatternOperation { PropertySubpatterns: { Length: 0 }, DeconstructionSubpatterns: { Length: > 0 } items, DeclaredSymbol: null } apart && Value(of) is string whole)
-        {
-            ITypeSymbol? tuple = Nullable(of) ? Bind(((INamedTypeSymbol)of!).TypeArguments[0]) : of;
-            if (tuple is not INamedTypeSymbol { IsTupleType: true } parts || parts.TupleElements.Length != items.Length || apart.DeconstructSymbol != null) return null;
-            string held = Temp("apart");
-            string inner = Nullable(of) ? $"(field (local {held}) Value)" : $"(local {held})";
-            var tests = new List<string>();
-            if (Nullable(of)) tests.Add($"(field (local {held}) Has)");
-            for (int at = 0; at < items.Length; at++)
-            {
-                string item = $"(field {inner} Item{at + 1})";
-                ITypeSymbol type = parts.TupleElements[at].Type;
-                switch (items[at])
-                {
-                    case IDiscardPatternOperation:
-                        break;
-                    case IDeclarationPatternOperation { DeclaredSymbol: var named } one when Value(type) is string its && !Classy(type)
-                        && (one.MatchesNull || (!Nullable(type) && !InArena(type) && SymbolEqualityComparer.Default.Equals(Bind(one.MatchedType), Bind(type)))):
-                        if (named is ILocalSymbol local) tests.Add($"(seq bool ((let {line} {local.Name} {its} {item})) (bool 1))");
-                        break;
-                    case IConstantPatternOperation or IRelationalPatternOperation or INegatedPatternOperation or IBinaryPatternOperation when Number(type) != null && Pattern(items[at], item, type) is string test:
-                        tests.Add(test);
-                        break;
-                    default:
-                        return null;
-                }
-            }
-            string all = tests.Count == 0 ? "(bool 1)" : tests.AsEnumerable().Reverse().Aggregate((rest, first) => $"(andalso {first} {rest})");
-            return $"(seq bool ((let {line} {held} {whole} {Expression(value)})) {all})";
-        }
-        // `xs is { Length: > 0 } some` of an array or a string, `{ Count: ... }` of a list:
-        // whether there is one, and its length against the pattern.
-        if (pattern is IRecursivePatternOperation { DeconstructionSubpatterns: { Length: 0 }, PropertySubpatterns: { Length: 1 } properties } long_
-            && properties[0] is { Member: IPropertyReferenceOperation { Property: { Name: var measure } }, Pattern: var counted }
-            && (measure == "Length" && (of is IArrayTypeSymbol || IsText(of)) || measure == "Count" && Collection(of) == "List") && Arena(of) is string arena
-            && counted is IConstantPatternOperation or IRelationalPatternOperation or INegatedPatternOperation or IBinaryPatternOperation)
-        {
-            string name = (long_.DeclaredSymbol as ILocalSymbol)?.Name ?? Temp("matched");
-            if (Pattern(counted, $"(length (local {name}))", model.Compilation.GetSpecialType(SpecialType.System_Int32)) is not string test) return null;
-            return $"(seq bool ((let {line} {name} {arena} {Expression(value)})) (andalso (not bool (isnull (local {name}))) {test}))";
-        }
-        return null;
     }
 }

@@ -71,11 +71,11 @@ fn specks_follow_every_mesh_including_faded_and_blended_parts() {
         &|_| None,
         &|mesh| mesh == 2,
         &|entity| world.place(entity),
-        (&[], &[]),
+        Materials::default(),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
-        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
         &nothing_shown!(),
     );
     assert_eq!(draws.iter().map(|draw| draw.mesh).collect::<Vec<_>>(), [0, 2, 1, 3, 3]);
@@ -162,11 +162,11 @@ fn a_speck_is_its_emitter_s_model_or_picture_shows_its_cell_and_carries_its_soft
         &|_| None,
         &|_| false,
         &|entity| world.place(entity),
-        (&[], &[]),
+        Materials::default(),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
-        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
         &crate::specks::Shown { known, painted: &painted, ribbons: &[], clock: 0.0 },
     );
     let drawn: Vec<_> = draws.iter().map(|draw| (draw.mesh, draw.own, draw.uv)).collect();
@@ -241,11 +241,11 @@ fn a_speck_carries_its_material_and_how_it_lies_in_its_draw_and_the_effect_sheet
         &|_| None,
         &|_| false,
         &|entity| world.place(entity),
-        (&[], &[]),
+        Materials::default(),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
-        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
         &crate::specks::Shown { known, painted: &[], ribbons: &[], clock: 0.0 },
     );
     // One lying on the ground is drawn first, under the rest, and carries how it lies: its
@@ -311,11 +311,11 @@ fn bright_effect_sheet_specks_are_drawn_farthest_first() {
         &|_| None,
         &|_| false,
         &|entity| world.place(entity),
-        (&[], &[]),
+        Materials::default(),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
-        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
         &crate::specks::Shown { known, painted: &[], ribbons: &[], clock: 0.0 },
     );
     let glows: Vec<f32> = draws.iter().map(|draw| draw.emission[0]).collect();
@@ -411,11 +411,11 @@ fn torch_winner_is_lowest_eligible_slot_among_the_lit_lamps() {
             &|_| None,
             &|_| false,
             &|e| world.place(e),
-            (&[], &[]),
+            Materials::default(),
             &crate::tinted::Tinted::default(),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             None,
-            (&[], ([0.25, 0.08], 0.0, 0.1)),
+            (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
             &nothing_shown!(),
         )
     };
@@ -458,11 +458,11 @@ fn a_frame_lights_the_strongest_then_more_up_to_the_game_s_cap() {
             &|_| None,
             &|_| false,
             &|e| world.place(e),
-            (&[], &[]),
+            Materials::default(),
             &crate::tinted::Tinted::default(),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             None,
-            (&[], ([0.25, 0.08], 0.0, 0.1)),
+            (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
             &nothing_shown!(),
         )
     };
@@ -498,11 +498,11 @@ fn torch_keeps_ground_chunks_outside_the_camera_as_casters() {
         impostors: false,
     };
     let mut draws = Vec::new();
-    ground.draws(base, &view, 360.0, &mut draws);
+    ground.draws(base, (&view, None), 360.0, crate::grounds::Rule::default(), &mut draws);
     assert!(draws.is_empty());
     let torch = Place { at: [0.0, 4.0, 2.0], turn: frost_core::quat::turn(0.0, -60.0, 0.0), scale: [1.0; 3] };
     view.spot_shadow = Some(SpotShadow { light: 0, shadow: spot_shadow(&torch, 32.0, 20.0).unwrap() });
-    ground.draws(base, &view, 360.0, &mut draws);
+    ground.draws(base, (&view, None), 360.0, crate::grounds::Rule::default(), &mut draws);
     assert!(!draws.is_empty(), "offscreen ground can block the torch");
     assert!(draws.iter().all(|draw| draw.tile.is_some_and(|tile| tile.casts && !tile.seen)));
 }
@@ -595,11 +595,11 @@ fn drawn(things: &[(&str, &[(&str, Value)])]) -> Vec<MeshDraw> {
         &|_| None,
         &|mesh| mesh == 1,
         &|entity| world.place(entity),
-        (&[], &[]),
+        Materials::default(),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
-        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
         &nothing_shown!(),
     );
     // In entity order, whatever order they are drawn in.
@@ -692,11 +692,11 @@ fn an_outline_is_the_thing_s_own_or_the_nearest_thing_s_it_is_under() {
         &|_| None,
         &|_| false,
         &|entity| world.place(entity),
-        (&[], &[]),
+        Materials::default(),
         &crate::tinted::Tinted::default(),
         (&mut placed, &mut Vec::new(), &mut draws),
         None,
-        (&[], ([0.25, 0.08], 0.0, 0.1)),
+        (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
         &nothing_shown!(),
     );
     let mut by_slot: Vec<_> = placed.into_iter().map(|(_, slot)| slot).zip(draws).collect();
@@ -835,11 +835,11 @@ fn the_wind_carries_specks_where_they_are_drawn_and_nothing_else() {
             &|_| None,
             &|_| false,
             &|entity| world.place(entity),
-            (&[], &[]),
+            Materials::default(),
             &crate::tinted::Tinted::default(),
             (&mut placed, &mut Vec::new(), &mut draws),
             None,
-            (&[], ([0.25, 0.08], 0.0, 0.1)),
+            (&[], ([0.25, 0.08], 0.0, 0.1), &mut Default::default()),
             &crate::specks::Shown { clock: 3.0, ..nothing_shown!() },
         );
         draws.iter().map(|draw| [draw.rows[0][3], draw.rows[1][3], draw.rows[2][3]]).collect::<Vec<_>>()

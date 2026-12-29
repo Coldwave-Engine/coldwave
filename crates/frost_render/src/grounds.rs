@@ -16,7 +16,10 @@
 //! the coarsest level whose surface is nowhere further from the finest's than half a pixel
 //! of the picture, seen from the eye at its nearest; a coarser one has a skirt, a strip
 //! hanging from each edge (a metre; a wide square's by twice its own most distance more),
-//! which hides a crack its neighbour drawn finer might leave.
+//! which hides a crack its neighbour drawn finer might leave. How many pixels, a project may
+//! say (`[lods] ground`); with `[lods] shadows` the sun's maps draw a square as finely as
+//! their own texels ask, not as the picture does; and what stands behind the hills is left
+//! out of the picture (`hills.rs`).
 //!
 //! What is drawn is decided on the CPU in `f64`, from the view the picture is drawn with: it
 //! moves no world value and no checksum.
@@ -28,6 +31,7 @@ use crate::meshes::{GroundLayer, Look};
 
 pub(crate) mod flowers;
 pub(crate) mod grass;
+mod hills;
 mod seen;
 
 /// Cells a side of a tile.
@@ -46,6 +50,21 @@ const TILES_ALONE: usize = 1023;
 
 /// How far a coarser tile's skirt hangs below its edges, in metres.
 const SKIRT: f32 = 1.0;
+
+/// How finely a project asks for its grounds to be drawn (`[lods] ground` and `shadows`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rule {
+    /// How many pixels of the picture a coarser square's surface may be off the finest's.
+    pub(crate) pixels: f64,
+    /// Whether the sun's maps draw a square by their own texels, not as the picture does.
+    pub(crate) by_map: bool,
+}
+
+impl Default for Rule {
+    fn default() -> Self {
+        Self { pixels: 0.5, by_map: false }
+    }
+}
 
 /// One level of squares wider than a tile: `span` cells a side each, `across` of them a side.
 #[derive(Debug)]
@@ -74,6 +93,8 @@ pub(crate) struct Tiled {
     /// The levels of squares wider than a tile, narrowest first; none for a ground one tile
     /// holds.
     wide: Vec<Wide>,
+    /// The lowest height of each block of it, for what its hills hide.
+    low: hills::Low,
     /// In its picture layers, each tiled every so many metres; None: in its colour.
     pub(crate) layers: Option<[f32; 4]>,
     /// In its painted layers: its draws' own four numbers (`PaintedGround::numbers`) and its
@@ -84,12 +105,15 @@ pub(crate) struct Tiled {
     pub(crate) grid: [f32; 4],
     /// Its last column (and row).
     last: u32,
+    /// Its heights, no finer than its far shade needs (`atmosphere/land.rs`).
+    pub(crate) shape: std::sync::Arc<crate::atmosphere::land::Heights>,
     /// Its lowest and highest heights, in metres: a painted ground's field's (its grass
     /// reads its heights between them, `grass.rs`).
     pub(crate) heights: [f32; 2],
     /// A painted ground's tints as its draws say them: its two (`Painted::tints`, each as
-    /// a number, never 0), and the layers they colour, a bit each; zeros: none.
-    pub(crate) tints: [f32; 3],
+    /// a number, never 0), and the layers they colour, a bit each; zeros: none. Then from where
+    /// to where it comes to show what is grown on it (`scatter/grown/afar.rs`), 0: nowhere.
+    pub(crate) tints: [f32; 4],
 }
 
 impl Tiled {
@@ -221,14 +245,26 @@ impl Tiled {
             boxes,
             errors,
             wide,
+            low: hills::Low::of(last, dx.max(dz), h),
             layers: None,
             painted: None,
             grid,
             last: last as u32,
+            shape: std::sync::Arc::new(crate::atmosphere::land::Heights::of(last, size, h)),
             heights: [0.0; 2],
-            tints: [0.0; 3],
+            tints: [0.0; 4],
         };
         (tiled, around)
+    }
+
+    /// Its height at a column and a row of its samples, as the device has it.
+    fn height(&self, column: usize, row: usize) -> f32 {
+        let tile = |at: usize| (at / TILE).min(self.across - 1);
+        let (i, j) = (tile(column), tile(row));
+        let corner = (row - j * TILE) * (TILE + 1) + column - i * TILE;
+        let at = ((j * self.across + i) * (TILE + 1) * (TILE + 1) + corner) * 8;
+        let bytes = self.levels[0].packed.get(at..at + 4).and_then(|bytes| bytes.try_into().ok());
+        bytes.map_or(0.0, f32::from_le_bytes)
     }
 }
 
@@ -390,10 +426,11 @@ impl crate::Renderer {
         tiled.painted = Some((numbers, atlases));
         if painted.tints != frost_assets::ground::painted::NO_TINTS {
             let [low, high, which] = painted.tints;
-            tiled.tints = [low.max(1) as f32, high.max(1) as f32, which as f32];
+            tiled.tints = [low.max(1) as f32, high.max(1) as f32, which as f32, 0.0];
         }
         self.set_model(name, vec![(around, look)]);
         self.grounds.push((name.to_owned(), tiled));
+        self.grow_anew();
         Ok(())
     }
 
@@ -465,19 +502,19 @@ impl crate::Renderer {
 }
 
 /// The world's `Ground` parts' draws, each by the tiles of its ground in view, at the level
-/// a picture `tall` pixels from top to bottom needs: grounds the renderer keeps by name
-/// (`tiled`), on the device as the model `mesh_of` finds.
+/// a picture `tall` pixels from top to bottom needs, by the project's `rule`: grounds the
+/// renderer keeps by name (`tiled`), on the device as the model `mesh_of` finds.
 pub(crate) fn ground_draws(
     world: &World,
     ground: frost_core::ComponentId,
     (mesh_of, tiled): crate::meshes::Found<'_>,
     place_of: &dyn Fn(frost_core::Entity) -> Option<frost_core::Place>,
-    (view, tall): (&View3, f64),
+    (view, tall, rule): (&View3, f64, Rule),
     draws: &mut Vec<(u32, u32, MeshDraw)>,
 ) {
     let grounds = world.column_str(ground, "file").expect(crate::meshes::DECLARED);
     let colors = world.column_i32(ground, "color").expect(crate::meshes::DECLARED);
-    let mut tiles = Vec::new();
+    let mut lie = Vec::new();
     for (entity, (file, color)) in world.entities(ground).zip(grounds.iter().zip(colors)) {
         let (Some(place), Some((mesh, _)), Some(tiled)) = (place_of(entity), mesh_of(file), tiled(file))
         else {
@@ -485,6 +522,14 @@ pub(crate) fn ground_draws(
         };
         let m = Mat4::of(&place);
         let rows = [0, 1, 2].map(|r| [m.0[r], m.0[4 + r], m.0[8 + r], m.0[12 + r]]);
+        lie.push((entity, tiled, mesh, color, rows));
+    }
+    let lying: Vec<_> = lie.iter().filter_map(|(_, tiled, .., rows)| hills::Lying::of(tiled, rows)).collect();
+    // A coarser square may stand as far under the finest's as the rule lets it: twice that.
+    let pixels = tall * seen::lens(&view.clip.map(f64::from))[1] / 2.0;
+    let hills = (pixels > 0.0).then(|| hills::Hills::of(&lying, view, 2.0 * rule.pixels / pixels)).flatten();
+    let mut tiles = Vec::new();
+    for (entity, tiled, mesh, color, rows) in lie {
         // In its painted layers; else in its picture layers, each tiled every `own[i]`
         // metres, when it has them.
         let (material, own) = match (&tiled.painted, tiled.layers) {
@@ -501,7 +546,7 @@ pub(crate) fn ground_draws(
             own,
             look: MeshDraw::MODEL_S,
             // A painted ground's tints (`painted.wgsl` reads them; no other ground has any).
-            emission: [tiled.tints[0], tiled.tints[1], tiled.tints[2], 0.0],
+            emission: tiled.tints,
             tile: None,
             skin: 0,
             dither: 0.0,
@@ -511,7 +556,7 @@ pub(crate) fn ground_draws(
             impostors: false,
         };
         tiles.clear();
-        tiled.draws(base, view, tall, &mut tiles);
+        tiled.draws(base, (view, hills.as_ref()), tall, rule, &mut tiles);
         draws.extend(tiles.iter().map(|draw| (material << 24 | mesh, entity.index(), *draw)));
     }
 }

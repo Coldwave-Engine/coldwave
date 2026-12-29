@@ -4,12 +4,14 @@
 useDefault = true
 
 [[allowlists]]
-description = "A WebSocket handshake's nonce (any 16 bytes, sent in the clear), the FNV-1a offset basis, a test's made-up session token, the relay tests' made-up key, and the relay's doc line naming its ciphers"
+description = "A WebSocket handshake's nonce (any 16 bytes, sent in the clear), the FNV-1a offset basis, a test's made-up session token, the relay tests' made-up key, the public key of a relay that is nobody's in four fixtures, a doc's test key counted down by sevens, and the relay's doc line naming its ciphers"
 regexTarget = "line"
 regexes = [
     '''Sec-WebSocket-Key: [A-Za-z0-9+/]{22}==''',
     '''0xcbf2_9ce4_8422_2325''',
     '''token: 0x1234_5678_9abc''',
     '''let key = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0";''',
+    '''relay_key = "d29a82645cce993b4460e914f7083194b9929a0576f2532a8d1c3a320a788a6a"''',
+    '''key: `fff8f1eae3dcd5cec7c0b9b2aba49d968f88817a736c655e575049423b342d26`''',
     '''X25519 \(`x25519-dalek`\) for the key exchange''',
 ]

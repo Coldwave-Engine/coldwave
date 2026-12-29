@@ -1,0 +1,13 @@
+space = "3d"
+scene = "scene.toml"
+scripts = ["asks.cs"]
+replay = { steps = 240, checksum = "0000000000000000" }
+
+[components]
+Tally = { sum = 0.0 }
+
+[physics]
+
+[navigation]
+radius = 0.4
+budget = 2000

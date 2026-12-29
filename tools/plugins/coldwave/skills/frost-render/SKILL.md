@@ -40,9 +40,8 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
 
 - **Meshes a script builds.** `mesh.make(name, parts)` keeps a mesh in the world as
   `name`, which a `Mesh.file` names in place of a model file (any name not ending in
-  `.glb` or `.gltf` that is no shape). Why the world's: what a step builds is game state,
-  so a snapshot, a seek, a rollback and the checksum hold it as they hold `state`, and
-  what is drawn and collided with is made from it, never kept apart. Build it in
+  `.glb` or `.gltf` that is no shape). It is game state: a snapshot, a seek, a rollback and the
+  checksum hold it as they hold `state`. Build it in
   `on_scene` or a step. Drawn white and rough, by its corners'
   colours, `Tint` and `Mesh.material` (its `uv` is the mesh's uvs), lit on both sides;
   normals left out are made from its triangles, smooth where corners are shared.
@@ -63,9 +62,8 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   what stands before it hides it. Poses, instances and a material's `vertex` move it; haze
   and fog fade it. See-through, faded, masked parts and grounds have none. Change it as
   any value: `set(e, "Outline", "width", 0)` hides it. A game whose scenes or scripts name
-  `Outline` also draws how far ahead every surface is (shared with `ao`): eight outlined
-  things and a walker take 0.66 ms of the card's time a frame against 0.44 with no line
-  (960 by 540, M4 Max, release build), 0.1 of it that pass. A game with none pays nothing.
+  `Outline` also draws how far ahead every surface is (shared with `ao`): 0.2 ms of the card's
+  time a frame for eight outlined things and a walker (960 by 540, M4 Max). A game with none pays nothing.
 
 - **The lens.** `Camera = { focus = 3, blur = 0.01 }` in 3D keeps what is `focus` metres ahead
   sharp and spreads what is nearer or farther into discs. `blur` is how wide the disc of
@@ -105,22 +103,19 @@ Use when configuring bloom, materials, outlines, see-through meshes, frame graph
   (`fragment`'s, when it has one); all in linear light. A cel look bands the two together,
   so a cast shadow ends as the band on a ball does: `return base * radiance * mix(p[0].x,
   1.0, smoothstep(0.32, 0.38, max(dot(n, towards), 0.0) * reach));`. Cut a band with
-  `smoothstep` a few hundredths wide, never `step`: graphics cards round differently, and
-  a step turns a rounding into a whole band, where a pixel should differ by a level at
-  most. The light that is everywhere (`ambient`, the sky's), a thing's `Emission`, haze,
+  `smoothstep` a few hundredths wide, never `step`, which turns a card's own rounding into a
+  whole band. The light that is everywhere (`ambient`, the sky's), a thing's `Emission`, haze,
   fog and an `Outline` stay the engine's; `roughness` and `metallic` are not this
   function's to read, a Mesh's own `p0..p3` are, as `thing`. What it returns is added as
   it is, below 0 too: a shadow may take away what `fragment` lit. `frame.at` names such a pixel's light function as unread and gives
   no colour it did not work out.
 
 - Two surfaces at one depth (a pillar standing exactly on a floor, along its foot) are a tie
-  that each graphics backend may break its own way: WebGL2 takes depth through GL's -1 to 1
-  and rounds it differently, so a picture can differ there by a pixel. Sink a thing a little
+  that each graphics backend may break its own way, so a picture can differ there by a pixel. Sink a thing a little
   into what it stands on (a hundredth of a unit) to have one picture everywhere.
 
-- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in
-  WebGL2 from the native and WebGPU pictures, which are the same: the browser's GL
-  averages the four samples itself and rounds its own way. Nothing else differs.
+- With `[render] msaa = 4`, a pixel on a smoothed edge may be one level (of 255) off in WebGL2,
+  which averages the four samples itself. Nothing else differs.
 
 - On Apple's cards a masked part (`alphaMode` `MASK`) may differ in a few pixels from one
   drawing to the next; with `msaa = 4` it does not.

@@ -14,7 +14,8 @@ use std::sync::Arc;
 use crate::{Baked, Probe};
 
 /// The shader every backend with compute runs, as a program carries it.
-pub const SHADER: &str = crate::shipped::shipped!(include_str!("relight.wgsl"));
+pub const SHADER: &str =
+    crate::shipped::shipped!(concat!(include_str!("relight.wgsl"), include_str!("relight_land.wgsl")));
 
 /// Words of the scene's head: where each part starts (`S_` in the shader).
 pub mod scene {
@@ -42,6 +43,10 @@ pub mod scene {
     /// Where every probe's faces start ([`crate::Faces`], four floats a way, in the
     /// order of the probes), 0 for a bake without visibility.
     pub const FACES: usize = 14;
+    /// Where the four words about the ground and what stands on it are (`relight_land.wgsl`):
+    /// where the ground starts (0 for none), the tree of what stands, its places, how many.
+    /// 0 in a scene with neither.
+    pub const OUTDOORS: usize = 15;
     /// Words of the head.
     pub const HEAD: usize = 16;
     /// Words of a still triangle's record.
@@ -83,7 +88,12 @@ pub mod frame {
     pub const GLOWS_AT: usize = 51;
     /// Where the moving things start, [`INSTANCE`] words each.
     pub const INSTANCES_AT: usize = 52;
-    /// Each grid's head, [`HEAD`] words: corner, spacing, counts, first probe, depth.
+    /// Where each ray's depth in leaves starts, a word a ray; 0 in a scene with no ground.
+    pub const STOPS_AT: usize = 53;
+    /// Where the eye is that the grids stand round, three words; 0 for grids that stand still.
+    pub const EYE_AT: usize = 54;
+    /// Each grid's head, [`HEAD`] words: corner, spacing, counts, first probe, depth, and how
+    /// far along each way the probe at its corner is kept among its own.
     pub const HEADS: usize = 56;
     /// Words of a grid's head.
     pub const HEAD: usize = 12;
@@ -98,7 +108,9 @@ pub mod frame {
 }
 
 /// Words of a step: how many probes, then four words each (the probe, the shift of its
-/// points on the glowing surfaces).
+/// points on the glowing surfaces). A step of light round the eye says in its head what is done
+/// with its probes, of which grid, and how many there are, and has eight words a probe: where
+/// it sees from too (`frost_render`'s `bake/round.rs`).
 pub const STEP_HEAD: usize = 4;
 /// Floats a probe in the grid the device keeps.
 pub const PROBE: usize = 20;
@@ -127,7 +139,7 @@ impl Relit {
     /// The grid as the device starts it: every grid's probes, twenty floats each.
     pub fn first_grid(&self) -> Vec<f32> {
         let mut out = Vec::with_capacity(self.first.probes() * PROBE);
-        for probe in self.first.grids.iter().flat_map(|grid| &grid.probes) {
+        for probe in self.first.grids.iter().flat_map(|grid| grid.probes.iter()) {
             probe.sh.iter().for_each(|c| out.extend(c));
             out.extend(probe.sky);
         }

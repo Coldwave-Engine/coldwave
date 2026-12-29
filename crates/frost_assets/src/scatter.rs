@@ -22,7 +22,7 @@
 //! turned about up by `turn` (degrees, a range), sized by `scale` and made taller by
 //! `tall` (ranges), leaned toward the ground's normal by `tilt` (0 upright, 1 square to the
 //! slope) and sunk `sink` metres times its size. It is drawn out to `far = [start, end]`
-//! metres from the eye, fading through the screen door over the band (none: always), casts
+//! metres from the eye, thinning out place by place over the band (none: always), casts
 //! a shadow when `cast`, its colours are multiplied by `tint`, and the wind sways it by
 //! `sway` (0, none: a rock; 1, a flower's; `frost_core::Wind`). `material = "leaves"` draws
 //! it with that material of the game's `[render.materials]`, as `Mesh.material` draws a thing,
@@ -36,6 +36,10 @@
 //! It has no density and no rules, and a scatter whose kinds all have their places needs no
 //! `ground`.
 //!
+//! A kind with `by = "cover.png"` stands as thick as that grey picture over the ground says,
+//! and one with `grown = true` has no places at all: the device grows it round the eye
+//! (`scatter/grown.rs`).
+//!
 //! The same file gives the same bytes on every machine: every number is made from whole
 //! numbers by a seeded hash of the cell, the kind and the place's count, by + - * / and
 //! square roots alone (the angles too, [`sin_cos`]).
@@ -48,11 +52,22 @@
 //! sways or has a material or numbers, each kind's `sway` f32 (a table that sways nothing is
 //! the bytes it always was). Then, only when a kind has a material or numbers, each kind's
 //! material's name (length u32, then UTF-8; none: empty) and its four numbers f32. Then, only
-//! when a kind says an `impostor` (the two parts before it are then written whatever they
-//! say), each kind's f32, below 0 where it says none.
+//! when a kind says an `impostor` or is grown (the two parts before it are then written
+//! whatever they say), a word of what follows, in this order: 1, each kind's `impostor` f32,
+//! below 0 where it says none; 4, whether each kind says `depth = "write"`, u32; 2, what
+//! `scatter/grown.rs` says, to the end. A word with any other bit is refused.
 
 const MAGIC: &[u8; 4] = b"VSCT";
 const VERSION: u32 = 1;
+
+/// What follows in a table that says more of its kinds: a bit each, in this order.
+const IMPOSTORS: u32 = 1;
+const GROWN: u32 = 2;
+const DEPTHS: u32 = 4;
+
+pub mod grown;
+
+pub use grown::{Cover, Grown};
 
 /// A ground's scatter, as cooked.
 #[derive(Clone, Debug, PartialEq)]
@@ -61,6 +76,8 @@ pub struct Scatter {
     pub cell: f32,
     /// Its kinds, in the file's order.
     pub kinds: Vec<Kind>,
+    /// What its grown kinds share.
+    pub cover: Cover,
 }
 
 /// One kind of a scatter and its places.
@@ -83,11 +100,15 @@ pub struct Kind {
     /// The part of the picture's height under which a place is drawn from its model's far
     /// pictures (`far.rs`); 0: never; None: as the renderer finds best.
     pub impostor: Option<f32>,
+    /// Whether its see-through parts write depth, as a whole thing does (`depth = "write"`).
+    pub writes_depth: bool,
     /// How many places were dropped: off the ground, off its slope, off its heights, off its
     /// layers or its drifts.
     pub dropped: [u32; 4],
-    /// The places kept, in cell order.
+    /// The places kept, in cell order; none of a grown kind.
     pub placed: Vec<Placed>,
+    /// Its rules when it is grown round the eye.
+    pub grown: Option<Grown>,
 }
 
 /// One placement, in the ground's frame.
@@ -102,15 +123,16 @@ pub struct Placed {
 }
 
 /// The keys of a `.scatter.toml`.
-pub const KEYS: [&str; 4] = ["ground", "seed", "cell", "kinds"];
+pub const KEYS: [&str; 5] = ["ground", "seed", "cell", "kinds", "budget"];
 /// The keys of one of its `kinds`.
-pub const KIND_KEYS: [&str; 20] = [
+pub const KIND_KEYS: [&str; 29] = [
     "model", "density", "slope", "height", "layers", "least", "sink", "tilt", "scale", "tall", "turn", "far",
-    "cast", "tint", "sway", "places", "material", "p", "drift", "impostor",
+    "cast", "tint", "sway", "places", "material", "p", "drift", "impostor", "by", "band", "grown", "near",
+    "thin", "blend", "sizes", "rows", "depth",
 ];
 /// The keys of a kind placed by its `places` file: where and how each stands is the file's.
-pub const PLACED_KEYS: [&str; 9] =
-    ["model", "places", "far", "cast", "tint", "sway", "material", "p", "impostor"];
+pub const PLACED_KEYS: [&str; 10] =
+    ["model", "places", "far", "cast", "tint", "sway", "material", "p", "impostor", "depth"];
 
 /// The fewest and most metres a cell.
 pub const CELLS: (f32, f32) = (1.0, 256.0);
@@ -148,7 +170,11 @@ impl Scatter {
             }
         }
         let far = self.kinds.iter().any(|kind| kind.impostor.is_some());
-        let own = far || self.kinds.iter().any(|kind| !kind.material.is_empty() || kind.p != [0.0; 4]);
+        let grows = self.kinds.iter().any(|kind| kind.grown.is_some());
+        let depths = self.kinds.iter().any(|kind| kind.writes_depth);
+        let bit = |says: bool, bit: u32| if says { bit } else { 0 };
+        let more = bit(far, IMPOSTORS) | bit(depths, DEPTHS) | bit(grows, GROWN);
+        let own = more != 0 || self.kinds.iter().any(|kind| !kind.material.is_empty() || kind.p != [0.0; 4]);
         if own || self.kinds.iter().any(|kind| kind.sway != 0.0) {
             self.kinds.iter().for_each(|kind| out.extend_from_slice(&kind.sway.to_le_bytes()));
         }
@@ -157,8 +183,17 @@ impl Scatter {
             out.extend_from_slice(kind.material.as_bytes());
             kind.p.iter().for_each(|n| out.extend_from_slice(&n.to_le_bytes()));
         }
+        if more != 0 {
+            out.extend_from_slice(&more.to_le_bytes());
+        }
         for kind in self.kinds.iter().filter(|_| far) {
             out.extend_from_slice(&kind.impostor.unwrap_or(-1.0).to_le_bytes());
+        }
+        for kind in self.kinds.iter().filter(|_| depths) {
+            out.extend_from_slice(&u32::from(kind.writes_depth).to_le_bytes());
+        }
+        if grows {
+            grown::write(&self.cover, &self.kinds, &mut out);
         }
         out
     }
@@ -203,8 +238,21 @@ impl Scatter {
                 .collect();
             at += count * 40;
             let (material, p) = (String::new(), [0.0; 4]);
-            let impostor = None;
-            kinds.push(Kind { model, far, cast, tint, sway: 0.0, material, p, impostor, dropped, placed });
+            let (sway, impostor, writes_depth, grown) = (0.0, None, false, None);
+            kinds.push(Kind {
+                model,
+                far,
+                cast,
+                tint,
+                sway,
+                material,
+                p,
+                impostor,
+                writes_depth,
+                dropped,
+                placed,
+                grown,
+            });
         }
         if at + 4 * kinds.len() <= rest.len() && at != rest.len() {
             for kind in &mut kinds {
@@ -223,17 +271,36 @@ impl Scatter {
                 at += 16;
             }
         }
-        // Each kind's impostor, in a table that has any.
+        // What else it says, in a table that says more.
+        let mut cover = Cover::default();
+        let mut more = 0;
         if at != rest.len() {
+            more = word(at)?;
+            at += 4;
+        }
+        if more & !(IMPOSTORS | DEPTHS | GROWN) != 0 {
+            return Err(bad());
+        }
+        if more & IMPOSTORS != 0 {
             for kind in &mut kinds {
                 kind.impostor = Some(float(at)?).filter(|size| *size >= 0.0);
                 at += 4;
             }
         }
+        if more & DEPTHS != 0 {
+            for kind in &mut kinds {
+                kind.writes_depth = word(at)? != 0;
+                at += 4;
+            }
+        }
+        if more & GROWN != 0 {
+            cover = grown::read(&rest[at..], &mut kinds).ok_or_else(bad)?;
+            at = rest.len();
+        }
         if at != rest.len() {
             return Err(bad());
         }
-        Ok(Self { cell, kinds })
+        Ok(Self { cell, kinds, cover })
     }
 }
 
@@ -254,6 +321,11 @@ struct Said {
     least: f64,
     /// Metres across one of its drifts; 0: it stands everywhere its rules let it.
     drift: f64,
+    /// The grey picture that says how thick it stands, and the band of it that counts.
+    by: Option<String>,
+    band: [f64; 2],
+    /// Grown round the eye: what only such a kind says.
+    grown: Option<grown::Said>,
     sink: f64,
     tilt: f64,
     scale: [f64; 2],
@@ -266,6 +338,7 @@ struct Said {
     material: String,
     p: [f32; 4],
     impostor: Option<f32>,
+    writes_depth: bool,
 }
 
 /// What a `.scatter.toml` says: its ground, seed, cell and kinds.
@@ -276,6 +349,8 @@ struct File {
     seed: u64,
     cell: f64,
     kinds: Vec<Said>,
+    /// The most triangles its grown kinds are at once.
+    budget: f64,
 }
 
 /// The ground a `.scatter.toml` names, then the pictures that ground names, each by its
@@ -292,17 +367,28 @@ pub(crate) fn files(
         files.extend(pictures.iter().map(|name| near(&ground, name)));
         files.insert(0, ground);
     }
-    files.extend(file.kinds.into_iter().filter_map(|kind| kind.places));
+    files.extend(named(file.kinds.iter().map(|kind| (&kind.places, &kind.by))));
     Ok(files)
 }
 
-/// The files of places a `.scatter.toml`'s kinds name, each by its path from the scatter's
-/// folder; none for a file that is not one.
+/// The files kinds name, each once.
+#[cfg(feature = "cook")]
+fn named<'a>(kinds: impl Iterator<Item = (&'a Option<String>, &'a Option<String>)>) -> Vec<String> {
+    let mut files: Vec<String> = Vec::new();
+    for name in kinds.flat_map(|(places, by)| places.iter().chain(by)) {
+        if !files.contains(name) {
+            files.push(name.clone());
+        }
+    }
+    files
+}
+
+/// The files a `.scatter.toml`'s kinds are cooked from (their `places`, their `by` pictures),
+/// each by its path from the scatter's folder; none for a file that is not one.
 #[cfg(feature = "cook")]
 pub fn places_of(source: &[u8]) -> Vec<String> {
-    read(source)
-        .map(|file| file.kinds.into_iter().filter_map(|kind| kind.places).collect())
-        .unwrap_or_default()
+    let read = read(source);
+    read.map(|file| named(file.kinds.iter().map(|kind| (&kind.places, &kind.by)))).unwrap_or_default()
 }
 
 /// `name`, a path from the folder of the file `from`, as a path from `from`'s own folder.
@@ -349,6 +435,8 @@ fn read(source: &[u8]) -> Result<File, String> {
     let cell = cell.filter(|cell| (f64::from(CELLS.0)..=f64::from(CELLS.1)).contains(cell));
     let cell =
         cell.ok_or_else(|| format!("its `cell` is not a number of metres from {} to {}", CELLS.0, CELLS.1))?;
+    let budget = get("budget").map_or(Some(f64::from(grown::BUDGET)), number).filter(|n| *n >= 1.0);
+    let budget = budget.ok_or("its `budget` is not a number of triangles, 1 or more")?;
     let Some(DeValue::Array(list)) = get("kinds") else {
         return Err("it has no `kinds = [{ model = \"NAME.glb\", density = 1 }, ...]`".to_owned());
     };
@@ -432,11 +520,50 @@ fn read(source: &[u8]) -> Result<File, String> {
         let tall = pair("tall", [1.0, 1.0], &above, "sizes above 0")?;
         let turn = pair("turn", [0.0, 360.0], &any, "degrees")?;
         let far = pair("far", [0.0, 0.0], &|n| n >= 0.0, "metres 0 or more")?;
-        let cast = match field("cast") {
-            None => true,
-            Some(DeValue::Boolean(on)) => *on,
-            Some(_) => return Err(wrong("has a `cast` that is not true or false")),
+        let flag = |key: &str, none: bool| match field(key) {
+            None => Ok(none),
+            Some(DeValue::Boolean(on)) => Ok(*on),
+            Some(_) => Err(wrong(&format!("has a `{key}` that is not true or false"))),
         };
+        let grown = flag("grown", false)?;
+        // Cover is dense and low: it casts only where the file says so.
+        let cast = flag("cast", !grown)?;
+        let by = match field("by") {
+            None => None,
+            Some(DeValue::String(name)) => Some(name.to_string()),
+            Some(_) => return Err(wrong("has a `by` that is not a picture's name, \"NAME.png\"")),
+        };
+        let band = pair("band", [0.0, 1.0], &share, "shares of its picture from 0 to 1")?;
+        if by.is_none() && field("band").is_some() {
+            return Err(wrong("has a `band` and no `by = \"NAME.png\"`, the picture it is a band of"));
+        }
+        let sizes = match field("sizes") {
+            None => [0.0; 2],
+            Some(DeValue::Array(two)) if two.len() == 2 => {
+                let two = [0, 1].map(|at| number(two[at].get_ref()).unwrap_or(-1.0));
+                let falls = two[0] <= 1.0 && two[0] >= two[1] && two[1] >= 0.0 && two[0] > 0.0;
+                falls.then_some(two).ok_or_else(|| wrong(grown::NO_SIZES))?
+            }
+            Some(_) => return Err(wrong(grown::NO_SIZES)),
+        };
+        let growth = grown::Said {
+            near: pair("near", [0.0, 0.0], &|n| n >= 0.0, "metres 0 or more")?,
+            thin: one("thin", 0.6, &share, "a share from 0 to 1")?,
+            blend: one("blend", 0.0, &share, "a share from 0 to 1")?,
+            sizes,
+            rows: one("rows", 0.0, &|n| n == 0.0 || (0.05..=100.0).contains(&n), "metres from 0.05 to 100")?,
+        };
+        if let Some(key) = grown::KEYS.iter().find(|key| !grown && field(key).is_some()) {
+            return Err(wrong(&format!("has `{key}`, which only a kind with `grown = true` has")));
+        }
+        let far = if grown && field("far").is_none() { [30.0, 40.0] } else { far };
+        if grown && field("impostor").is_some() {
+            return Err(wrong("has an `impostor`, and a kind with `grown = true` has none: levels beside its model (`.lod1.glb`) are what it is far off"));
+        }
+        if grown && far[1] <= 0.0 {
+            return Err(wrong("is grown with no `far = [start, end]`: how far from the eye it grows"));
+        }
+        let grown = grown.then_some(growth);
         let tint = match field("tint") {
             None => 0xff_ffff,
             Some(DeValue::Integer(x)) => u32::from_str_radix(&x.as_str().replace('_', ""), x.radix())
@@ -464,6 +591,11 @@ fn read(source: &[u8]) -> Result<File, String> {
         let impostor = field("impostor")
             .map(|_| one("impostor", 0.0, &part, "a part of the picture's height from 0 to 1"));
         let impostor = impostor.transpose()?.map(|size| size as f32);
+        let writes_depth = match field("depth") {
+            None => false,
+            Some(DeValue::String(how)) if how.as_ref() == "write" => true,
+            Some(_) => return Err(wrong("has a `depth` that is not \"write\"")),
+        };
         let model = model.to_string();
         // A kind with its places draws none by density.
         let density = if places.is_some() { 0.0 } else { density };
@@ -476,6 +608,9 @@ fn read(source: &[u8]) -> Result<File, String> {
             layers,
             least,
             drift,
+            by,
+            band,
+            grown,
             sink,
             tilt,
             scale,
@@ -488,9 +623,13 @@ fn read(source: &[u8]) -> Result<File, String> {
             material,
             p,
             impostor,
+            writes_depth,
         });
     }
-    Ok(File { ground, seed, cell, kinds })
+    if kinds.iter().filter(|kind| kind.grown.is_some()).count() > grown::MOST {
+        return Err(format!("it grows more than {} kinds", grown::MOST));
+    }
+    Ok(File { ground, seed, cell, kinds, budget })
 }
 
 /// A `.scatter.toml` cooked: its ground cooked from the files `beside` reads, then every
@@ -503,12 +642,12 @@ pub(crate) fn cook(
     let file = read(source)?;
     let mut scatter =
         match file.ground.as_ref().filter(|_| file.kinds.iter().any(|kind| kind.places.is_none())) {
-            Some(named) => {
-                let text = beside(named)?;
+            Some(ground_name) => {
+                let text = beside(ground_name)?;
                 let names = crate::ground::layer_images(&text)?;
-                let ground_beside = |name: &str| beside(&near(named, name));
+                let ground_beside = |name: &str| beside(&near(ground_name, name));
                 let cooked = crate::ground::cook(&text, &ground_beside, 4)
-                    .map_err(|reason| format!("its ground, {named}: {reason}"))?;
+                    .map_err(|reason| format!("its ground, {ground_name}: {reason}"))?;
                 let ground = crate::Ground::from_bytes(&cooked)?;
                 let mut layers = Vec::new();
                 for said in &file.kinds {
@@ -522,9 +661,19 @@ pub(crate) fn cook(
                         )
                     })?);
                 }
-                place(&ground, &file, &layers)
+                let mut pictures = Vec::new();
+                for name in named(file.kinds.iter().map(|said| (&None, &said.by))) {
+                    let picture = grown::picture(&beside(&name)?)
+                        .map_err(|reason| format!("its picture, {name}: {reason}"))?;
+                    pictures.push((name, picture));
+                }
+                let mut scatter = place(&ground, &file, &layers, &pictures);
+                if file.kinds.iter().any(|said| said.grown.is_some()) {
+                    grown::keep(&mut scatter, (&file, ground_name), &layers, pictures);
+                }
+                scatter
             }
-            None => Scatter { cell: file.cell as f32, kinds: bare(&file) },
+            None => Scatter { cell: file.cell as f32, kinds: bare(&file), cover: Cover::default() },
         };
     for (kind, said) in scatter.kinds.iter_mut().zip(&file.kinds) {
         if let Some(name) = &said.places {
@@ -550,16 +699,23 @@ fn bare(file: &File) -> Vec<Kind> {
         material: said.material.clone(),
         p: said.p,
         impostor: said.impostor,
+        writes_depth: said.writes_depth,
         dropped: [0; 4],
         placed: Vec::new(),
+        grown: None,
     };
     file.kinds.iter().map(kind).collect()
 }
 
 /// Every kind of `file` placed over `ground`, each kind's `layers` by their places among
-/// the ground's.
+/// the ground's, with the `pictures` kinds stand by; a grown kind has no place.
 #[cfg(feature = "cook")]
-fn place(ground: &crate::Ground, file: &File, layers: &[Vec<usize>]) -> Scatter {
+fn place(
+    ground: &crate::Ground,
+    file: &File,
+    layers: &[Vec<usize>],
+    pictures: &[(String, grown::Picture)],
+) -> Scatter {
     let cell = file.cell;
     let (across, along) = (f64::from(ground.size[0]), f64::from(ground.size[1]));
     let (columns, rows) = ((across / cell).ceil() as u64, (along / cell).ceil() as u64);
@@ -570,12 +726,17 @@ fn place(ground: &crate::Ground, file: &File, layers: &[Vec<usize>]) -> Scatter 
         .iter()
         .map(|said| [sin_cos(said.slope[1].to_radians()).1, sin_cos(said.slope[0].to_radians()).1])
         .collect();
+    let by: Vec<Option<&grown::Picture>> = file
+        .kinds
+        .iter()
+        .map(|said| pictures.iter().find(|(name, _)| said.by.as_ref() == Some(name)).map(|(_, p)| p))
+        .collect();
     // Past `MOST` places nothing more is placed: the cook refuses it (one over says so),
     // with no more room taken than that.
     let mut total = 0usize;
     for row in 0..rows {
         for column in 0..columns {
-            for (k, said) in file.kinds.iter().enumerate() {
+            for (k, said) in file.kinds.iter().enumerate().filter(|(_, said)| said.grown.is_none()) {
                 let mut draws = Draws::of(file.seed, k as u64, column, row);
                 let wanted = said.density * cell * cell / 100.0;
                 let count = wanted.floor() as u64 + u64::from(draws.next() < wanted.fract());
@@ -623,6 +784,14 @@ fn place(ground: &crate::Ground, file: &File, layers: &[Vec<usize>]) -> Scatter 
                             continue;
                         }
                     }
+                    // As thick as its picture says there.
+                    if let Some(picture) = by[k] {
+                        let value = picture.at(x / across + 0.5, z / along + 0.5);
+                        if grown::by_picture(value, said.band) <= keep {
+                            kind.dropped[3] += 1;
+                            continue;
+                        }
+                    }
                     let size = said.scale[0] + (said.scale[1] - said.scale[0]) * size;
                     let tall = said.tall[0] + (said.tall[1] - said.tall[0]) * tall;
                     let yaw = (said.turn[0] + (said.turn[1] - said.turn[0]) * turn).to_radians();
@@ -647,13 +816,13 @@ fn place(ground: &crate::Ground, file: &File, layers: &[Vec<usize>]) -> Scatter 
                     });
                     total += 1;
                     if total > MOST {
-                        return Scatter { cell: cell as f32, kinds };
+                        return Scatter { cell: cell as f32, kinds, cover: Cover::default() };
                     }
                 }
             }
         }
     }
-    Scatter { cell: cell as f32, kinds }
+    Scatter { cell: cell as f32, kinds, cover: Cover::default() }
 }
 
 /// The turn `a` then `b` (x, y, z, w): b first, then a.

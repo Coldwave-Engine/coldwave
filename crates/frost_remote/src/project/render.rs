@@ -209,7 +209,21 @@ impl Reader<'_> {
                         return Err(bad(format!("{path}.reach"), problem, item));
                     }
                 }
-                let material = MaterialSpec { name, vertex, fragment, light, pictures, reach };
+                let mut on = Vec::new();
+                if let Some(item) = find(material, "on") {
+                    let path = format!("{path}.on");
+                    on = self.strings(&path, item)?;
+                    let taken = |part: &String| graph.materials.iter().find(|other| other.on.contains(part));
+                    if let Some((part, other)) = on.iter().find_map(|part| Some((part, taken(part)?))) {
+                        let problem = format!("names \"{part}\", and so does `render.materials.{}`: a part is drawn with one material.", other.name);
+                        return Err(bad(path, problem, item));
+                    }
+                    if on.is_empty() || on.iter().any(String::is_empty) {
+                        let problem = "names no material of a model: it lists the names the models' files give theirs, as `on = [\"Leaves\"]`, whose parts are drawn with this one.".to_owned();
+                        return Err(bad(path, problem, item));
+                    }
+                }
+                let material = MaterialSpec { name, on, vertex, fragment, light, pictures, reach };
                 if material.stages().into_iter().all(Option::is_none) {
                     let problem = "has no `vertex`, `fragment` or `light`: a material names the WGSL file of at least one of its functions.".to_owned();
                     return Err(bad(path, problem, item));

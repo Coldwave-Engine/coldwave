@@ -1,6 +1,7 @@
 //! A step checks what it wrote, not the whole world again: a game that goes wrong after
 //! clean steps is told so all the same, after a restore and a reload too, and of two
-//! things wrong it is told the one it always was.
+//! things wrong it is told the one it always was. A model that was not loaded stops it; a
+//! joint that is not there is left out, and the game warns (`W0474`).
 use std::path::Path;
 
 use frost_remote::Session;
@@ -53,45 +54,71 @@ fn third(game: &mut Session) -> String {
 #[test]
 fn of_two_things_wrong_the_first_told_is_the_one_it_always_was() {
     // The texts are what the engine said when it looked at everything each step: the first
-    // thing held, not the first written, and a joint before a model.
+    // thing held, not the first written.
     let models = format!("set(find(\"two\"), \"Mesh\", \"file\", \"later.glb\")\n{MODEL}");
     let said = third(&mut game(&models));
     assert!(
         said.starts_with("E0438: the Mesh of entity e2.0 names the model \"first.glb\", which was not loaded with the game. Loaded: arm.gltf."),
         "{said}"
     );
-    let both = format!(
-        "set(find(\"two\"), \"Mesh\", \"file\", \"later.glb\")\nset(find(\"two\"), \"Parent\", \"joint\", \"tail\")\n{JOINT}"
+    let mut both = game(&format!("set(find(\"two\"), \"Parent\", \"joint\", \"tail\")\n{JOINT}"));
+    (0..5).for_each(|_| both.step().unwrap());
+    let said = left_out(&both);
+    assert!(
+        said.len() == 2 && said[0].starts_with("W0474 joint `wing` is missing or ambiguous;"),
+        "{said:?}"
     );
-    let said = third(&mut game(&both));
-    assert!(said.starts_with("E0574: the running game: joint `wing` is missing or ambiguous;"), "{said}");
+    assert!(said[1].starts_with("W0474 joint `tail` is missing or ambiguous;"), "{said:?}");
+}
+
+/// What the game says it leaves out.
+fn left_out(game: &Session) -> Vec<String> {
+    game.warnings().into_iter().filter(|said| said.starts_with("W0474 ")).collect()
 }
 
 #[test]
-fn a_game_restored_fails_again_where_it_failed() {
-    for wrong in [MODEL, JOINT] {
-        let mut game = game(wrong);
+fn a_joint_that_is_not_there_is_told_until_the_world_is_put_back_and_again_after() {
+    // It hangs from the arm itself then, which stands at 3: the script stops the game if not.
+    let then = "end\nif state.n == 4 then\nassert((placed(find(\"one\"))) == 3)";
+    let mut game = game(&format!("{JOINT}\n{then}"));
+    game.step().unwrap();
+    let kept = game.snapshot().unwrap().0;
+    for _ in 0..2 {
         game.step().unwrap();
-        let kept = game.snapshot().unwrap().0;
+        assert_eq!(left_out(&game), [] as [String; 0]);
         game.step().unwrap();
-        let said = game.step().unwrap_err().to_string();
+        assert_eq!(left_out(&game).len(), 1);
+        game.step().unwrap();
         game.restore(kept).unwrap();
-        game.step().unwrap();
-        assert_eq!(game.step().unwrap_err().to_string(), said);
-        // Put back to before it, the game is well again.
-        game.restore(kept).unwrap();
-        game.step().unwrap();
     }
 }
 
 #[test]
+fn a_game_restored_fails_again_where_it_failed() {
+    let mut game = game(MODEL);
+    game.step().unwrap();
+    let kept = game.snapshot().unwrap().0;
+    game.step().unwrap();
+    let said = game.step().unwrap_err().to_string();
+    game.restore(kept).unwrap();
+    game.step().unwrap();
+    assert_eq!(game.step().unwrap_err().to_string(), said);
+    // Put back to before it, the game is well again.
+    game.restore(kept).unwrap();
+    game.step().unwrap();
+}
+
+#[test]
 fn a_script_reloaded_into_a_wrong_one_is_told() {
-    for (wrong, code) in [(MODEL, "E0438"), (JOINT, "E0574")] {
+    for wrong in [MODEL, JOINT] {
         let mut game = game("");
         game.step().unwrap();
         game.step().unwrap();
         game.reload("wrong.luau", &format!("function step(dt)\n{wrong}\nend\n")).unwrap();
-        assert_eq!(game.step().unwrap_err().code(), code);
+        match game.step() {
+            Err(error) => assert_eq!((wrong, error.code()), (MODEL, "E0438")),
+            Ok(()) => assert_eq!((wrong, left_out(&game).len()), (JOINT, 1)),
+        }
     }
 }
 

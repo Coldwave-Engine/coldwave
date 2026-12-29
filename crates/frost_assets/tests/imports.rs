@@ -18,7 +18,7 @@ fn cooked(name: &str) -> (Model, Vec<String>) {
     let bytes = std::fs::read(art().join(format!("{name}.gltf"))).unwrap();
     let beside = |file: &str| std::fs::read(art().join(file)).map_err(|error| error.to_string());
     let blob = cook_uncached("model.gltf", &bytes, "desktop", &beside).unwrap().unwrap();
-    (Model::from_bytes(&blob).unwrap(), model_omissions(&bytes))
+    (Model::from_bytes(&blob).unwrap(), model_omissions(&bytes, &beside))
 }
 
 /// The box round every part of a model, as the cook placed it.
@@ -126,10 +126,24 @@ fn a_skin_under_a_scaled_armature_keeps_its_size_bones_and_clip() {
 }
 
 #[test]
+fn a_shape_is_kept_as_the_corners_it_moves_from_the_weight_it_has_at_rest() {
+    let (model, _) = cooked("morph");
+    let rig = model.rig.as_ref().expect("a rig, for its shapes");
+    assert_eq!(rig.shapes.len(), 1);
+    let clip = rig.clips.iter().find(|clip| !clip.name.starts_with("face.")).expect("the file's clip");
+    let weight = |time| rig.posed_mixed(Some((clip, time)), None, 1.0).shapes[0];
+    // At rest it is at 1, which the corners have; a clip that takes it off goes to -1.
+    assert_eq!(rig.posed_mixed(None, None, 1.0).shapes, [0.0]);
+    assert_eq!([weight(0.0), weight(0.5), weight(clip.seconds)], [0.0, -0.5, -1.0]);
+    assert!(!model.meshes[0].primitives[0].shapes[0].corners.is_empty());
+    // Drawn at rest as wide as the weight at rest makes it: half again.
+    assert!(near(bounds(&model).1, [0.6, 0.4, 0.4]), "{:?}", bounds(&model));
+}
+
+#[test]
 fn what_is_not_carried_over_is_said_and_what_is_is_not() {
     for (name, said) in [
         ("colour_two", "the attribute COLOR_1 is not read"),
-        ("morph", "its morph targets (shape keys) are not read"),
         ("lines", "lines (mode 1) is not read"),
         ("second_uv", "the occlusionTexture reads TEXCOORD_1"),
         ("ext_texture_transform", "the normalTexture's own KHR_texture_transform"),
@@ -153,6 +167,7 @@ fn what_is_not_carried_over_is_said_and_what_is_is_not() {
         "held",
         "centimetres",
         "ext_emissive_strength",
+        "morph",
     ] {
         assert_eq!(cooked(name).1, Vec::<String>::new(), "{name} is read whole");
     }

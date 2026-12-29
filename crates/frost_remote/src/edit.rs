@@ -36,13 +36,18 @@ fn values<'a>(
 /// Makes a change to the world and holds it to what a scene is held to (a picture, a
 /// clip, a text style, a shape the physics can make, a layout); a change that is refused
 /// leaves the world as it was to the bit, a slot it would have used too. A refusal says
-/// too whether the world was refused without the change: then the change is not why.
+/// too whether the world was refused without the change: then the change is not why. A joint or
+/// a thing of a model that is missing already is no reason to refuse it.
 fn settled<T>(
     session: &mut Session,
     change: impl FnOnce(&mut World) -> Result<T, RemoteError>,
 ) -> Result<T, (RemoteError, bool)> {
+    session.game.bones.look(&session.game.world);
     let before = session.world().clone();
-    let done = change(session.world_mut()).and_then(|done| session.game.settle().map(|()| done));
+    let done = change(session.world_mut()).and_then(|done| {
+        session.game.bones.changed(&session.game.world, std::path::Path::new("the running game"))?;
+        session.game.settle().map(|()| done)
+    });
     done.map_err(|error| {
         *session.world_mut() = before;
         // The subsystems forget the change.
@@ -158,12 +163,8 @@ pub(crate) fn world_move(session: &mut Session, args: &Args) -> Result<Value, Re
             let mut child = entity;
             for up in world.parents(entity).0 {
                 let joint = world.parent_joint(child);
-                if !joint.is_empty() {
-                    let socket = world.joint_local(up, joint).map_err(|reason| RemoteError::Material {
-                        code: "E0574",
-                        path: "world.move".into(),
-                        reason,
-                    })?;
+                // One that is not there is not in the way (`World::place_under`).
+                if let Some(Ok(socket)) = (!joint.is_empty()).then(|| world.joint_local(up, joint)) {
                     above = socket.compose(&above);
                 }
                 if let Some(own) = world.own_place(up) {

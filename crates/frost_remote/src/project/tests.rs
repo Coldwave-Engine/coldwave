@@ -239,13 +239,14 @@ fn a_file_with_no_scene_path_is_a_bare_scene() {
 
 #[test]
 fn every_error_has_a_code_a_line_and_a_suggestion() {
-    let cases: [(&str, &str); 39] = [
+    let cases: [(&str, &str); 40] = [
             ("scene = \"a\"\nscripts = [", "E0402 line 2: the file is not valid TOML: "),
             ("scene = 3", "E0403 line 1: `scene` must be a string in quotes, but the file has integer."),
             ("scene = \"a\"\nscripts = \"b\"", "E0403 line 2: `scripts` must be a list of strings, but the file has string."),
             ("scene = \"a\"\nscripts = [\"b\",\n 4]", "E0403 line 3: `scripts[1]` must be a string in quotes"),
             ("scene = \"a\"\nscript = []", "E0404 line 2: `script` is not known here. Did you mean \"scripts\"? What can be written here: scene, space, profile, test_of, id, made_from, scripts, scenes, fatal, shots, replay, checkpoints, work, playtest, libraries, data, title, seed, images, models, sounds, components, clips, poses, acts, skins, rigs, lods, pictures, fonts, terrains, ui, window, web, export, ios, android, csharp, net, sound, physics, navigation, input, tuning, layers, render, tiers, stream."),
             ("scene = \"a\"\n[lods]\nsizes = [0.1, 0.2]", "E0408 line 3: `lods.sizes` is two parts of the picture's height, the first larger, both above 0 and at most 1: below the first a model's level 1 is drawn, below the second its level 2, as `sizes = [0.25, 0.08]`."),
+            ("scene = \"a\"\n[lods]\nground = 0", "E0408 line 3: `lods.ground` is how many pixels of the picture a coarser square of a ground may move its surface, above 0 and at most 16, as `ground = 1`."),
             ("scene = \"a\"\n[fonts]\nbody = 3", "E0403 line 3: `fonts.body` must be a table, but the file has integer."),
             ("scene = \"a\"\n[fonts]\nbody = { size = 16 }", "E0408 line 3: `fonts.body` needs `files`: one to eight font files (.ttf or .otf), as `files = [\"fonts/Inter.ttf\"]`. Each character is drawn from the first that has it."),
             ("scene = \"a\"\n[fonts]\nbody = { files = [\"a.ttf\"] }", "E0408 line 3: `fonts.body` has no `size`: the height of the font's em in pixels, as `size = 24`."),
@@ -288,6 +289,7 @@ fn every_error_has_a_code_a_line_and_a_suggestion() {
 
 /// The format's reference is an example that must itself be a project file: every key
 /// it shows is one the reader takes, where the reader takes it.
+#[cfg(feature = "anim")]
 #[test]
 fn the_reference_s_example_is_a_project_file_the_reader_takes() {
     let text = crate::REFERENCE.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();

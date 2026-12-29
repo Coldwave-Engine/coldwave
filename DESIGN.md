@@ -20,7 +20,7 @@ brand accent.
 | White | #ffffff | One colour on dark, small sizes |
 | Ink | #0a0e13 | One colour on light; dark ground |
 | Night | #06080c | Page ground |
-| Tile | #0b1118 | Favicon and app tile |
+| Tile | #08090b | Favicon and app tile, the mark on it in white |
 | Slate | #18232f | Panels, top of the tile gradient |
 | Steel | #6f879a | Rules, secondary marks |
 | Mist | #93a9b9 | Tagline, secondary text |

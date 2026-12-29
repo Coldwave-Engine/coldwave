@@ -47,7 +47,8 @@ refuses to start a downloaded copy until its download mark is taken off
 macOS on Apple silicon is fully tested. Linux is tested on Ubuntu 24.04 on arm64 with no
 graphics card: the tests pass there and an exported desktop player runs, but a real GPU, a
 window and sound from a device are not tested yet ([what works today](../status.md#linux)).
-Windows is not tested yet: nothing has run there. Reports are welcome.
+Windows is early: the engine has been run there by hand, as an experiment, and a game in C#
+does not build there yet. Reports are welcome.
 
 ## The web
 
@@ -119,7 +120,7 @@ emulator started with no window. `--fetch` fetches, once, the Java libraries the
 built with. The apk is signed with a debug
 key, which your own phone takes and no store does. It needs the Android SDK with
 platform 36 and the NDK. `frost devices --pair` connects a phone over Wi-Fi, from
-Android 11. The apk is tested in the emulator, and played on real phones by hand.
+Android 11. The apk is tested in the emulator; no real phone yet.
 
 A `frost` built from source builds the phone players the first time, and `frost doctor`
 says what that needs.

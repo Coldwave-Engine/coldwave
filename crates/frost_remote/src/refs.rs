@@ -101,6 +101,7 @@ pub(crate) fn names(folder: &Path, spelled: &str, file: &str) -> bool {
 }
 
 /// The byte of `text` at `line` and the UTF-16 `column`, both from 1.
+#[cfg(feature = "script")]
 fn byte_at(text: &str, line: u32, column: u32) -> Option<usize> {
     let mut start = 0;
     for _ in 1..line {
@@ -169,50 +170,57 @@ pub(crate) fn refs(session: &Session, file: &str) -> Vec<Ref> {
         let path = slashed(toml.strip_prefix(&folder).unwrap_or(toml));
         in_toml(&folder, &path, &text, file, &mut found);
     }
+    #[cfg(feature = "script")]
     for script in session.files().iter().filter(|file| file.extension().is_some_and(|end| end == "luau")) {
         let Ok(text) = session.source.read(script) else { continue };
-        let path = slashed(script.strip_prefix(&folder).unwrap_or(script));
-        // The calls that take a file, then every other plain string that is its name.
-        let mut written = frost_script::syntax::files_named(&text);
-        for other in frost_script::syntax::texts(&text) {
-            if !written.iter().any(|one| (one.line, one.column) == (other.line, other.column)) {
-                written.push(other);
-            }
-        }
-        written.sort_by_key(|one| (one.line, one.column));
-        for named in written {
-            let (is, followed) = match &named.name {
-                Some(name) => (names(&folder, name, file), true),
-                None => (could_name(named.how, file), false),
-            };
-            if is {
-                let spelled = named.name.clone().unwrap_or_default();
-                // Its text is the name itself between two quotes of one kind, or it is
-                // written some other way (an escape, a long bracket) and is not written over.
-                let span = byte_at(&text, named.line, named.column).filter(|_| followed).and_then(|at| {
-                    let (end, quote) = (at + spelled.len(), text[..at].chars().next_back()?);
-                    let plain = matches!(quote, '"' | '\'')
-                        && text.get(at..end) == Some(spelled.as_str())
-                        && text[end..].starts_with(quote);
-                    plain.then_some(at..end)
-                });
-                found.push(Ref {
-                    path: path.clone(),
-                    line: named.line,
-                    column: named.column,
-                    text: line_text(&text, named.line),
-                    followed,
-                    spelled,
-                    span,
-                });
-            }
-        }
+        in_script(&folder, slashed(script.strip_prefix(&folder).unwrap_or(script)), &text, file, &mut found);
     }
     found
 }
 
+/// Where a Luau script names `file`: the calls that take a file, then every other plain string
+/// that is its name.
+#[cfg(feature = "script")]
+fn in_script(folder: &Path, path: String, text: &str, file: &str, found: &mut Vec<Ref>) {
+    let mut written = frost_script::syntax::files_named(text);
+    for other in frost_script::syntax::texts(text) {
+        if !written.iter().any(|one| (one.line, one.column) == (other.line, other.column)) {
+            written.push(other);
+        }
+    }
+    written.sort_by_key(|one| (one.line, one.column));
+    for named in written {
+        let (is, followed) = match &named.name {
+            Some(name) => (names(folder, name, file), true),
+            None => (could_name(named.how, file), false),
+        };
+        if is {
+            let spelled = named.name.clone().unwrap_or_default();
+            // Its text is the name itself between two quotes of one kind, or it is
+            // written some other way (an escape, a long bracket) and is not written over.
+            let span = byte_at(text, named.line, named.column).filter(|_| followed).and_then(|at| {
+                let (end, quote) = (at + spelled.len(), text[..at].chars().next_back()?);
+                let plain = matches!(quote, '"' | '\'')
+                    && text.get(at..end) == Some(spelled.as_str())
+                    && text[end..].starts_with(quote);
+                plain.then_some(at..end)
+            });
+            found.push(Ref {
+                path: path.clone(),
+                line: named.line,
+                column: named.column,
+                text: line_text(text, named.line),
+                followed,
+                spelled,
+                span,
+            });
+        }
+    }
+}
+
 /// Whether a call to `how` whose argument is made as the script runs could name `file`:
 /// a library is Luau, a scene and a file of values TOML, a sound a sound.
+#[cfg(feature = "script")]
 fn could_name(how: &str, file: &str) -> bool {
     let end = Path::new(file).extension().and_then(|end| end.to_str()).unwrap_or_default();
     match how {

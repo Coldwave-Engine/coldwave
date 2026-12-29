@@ -55,9 +55,11 @@ Fusion compiled main.cs, sway.cs to machine code in csharp/fusion.dylib: 53,680 
 ```
 
 **Whole** means whole: Fusion tries every method of the script and of the libraries it is
-compiled with, marked `[FusionCompile]` or not, and each one compiles. One method it does
-not compile, for any reason, leaves the game to .NET, as it always was, and the export
-says which and why:
+compiled with, marked `[FusionCompile]` or not, and each one the game may run compiles: all
+that `Step`, `OnScene` and `OnRestore` reach, through however many calls (since 24 Dec 2026; a
+library's method nothing calls, a vector's `GetHashCode` say, is run by neither and holds no
+game back). One such method it does not compile, for any reason, leaves the game to .NET, as
+it always was, and the export says which and why:
 
 ```text
 .NET compiles this game's C#: Fusion does not compile all of it (judge.cs: 3 of 4 methods compile; `Judge.Step` (judge.cs line 12) has judge.cs line 14: a `string` made at run time ... is not in Fusion, ...)
@@ -346,6 +348,14 @@ every link. How long each part takes is on record in every program: the spans `c
 `compile.emit`, `compile.c` and `compile.dotnet`, each with its parts under it, and the counter
 `compile.units`.
 
+A long script's edit compiles the changed method's C alone ("Units of C"): Vigil's one script is
+1.4 MB of C, 0.95 s of one core, its largest method half of that. The code is as fast: a step of
+Vigil is 154.5 thousand instructions cut and 154.3 whole, where two runs of one library differ by
+2 %; and the benchmark game's one script that a trial cut counted no more in any of its fourteen
+rows (a tape of it, 0.06 to 2.9 % fewer), every byte the same. Scripts under that size stay
+whole: cut too, the first compile of the 50 took a fifth more of every core, for a tenth of a
+second an edit.
+
 At 1,000 scripts (the same `frost`, loads 29 to 57): the first export completes through
 Fusion in 997 s of wall and 487 s of CPU, at a peak of 5.5 GB (the walk 714 s, the emit 47 s,
 wasm2c 23 s, 1,007 units 102 s; the module 19.4 MB, its C 274 MB). Nothing changed: 48 s,
@@ -525,11 +535,11 @@ A step Fusion compiles may make things, on the web and natively alike:
 | `new T[n]`, `new T[] { ... }`, `a[i]`, `a.Length`, `Array.Copy`, `Array.Clear` | `T[]` | one dimension; T a number, a struct, a class, or another of these |
 | `List<T>`: `new`, `{ ... }`, `Add`, `Clear`, `RemoveAt`, `Count`, `l[i]` | `T[+]` | grows twice as long (four the first time), as .NET's does; its other methods are "The library" below |
 | `Span<T>`, `ReadOnlySpan<T>`: `stackalloc`, an array as a span, `AsSpan`, `Slice`, `s[i]`, `Length` | `T[:]` | an address and a length; not a column's span |
-| `foreach` over any of the three, and over two of them joined (`a.Concat(b)`) | `(each ...)`, and two of one body | a list changed while it is gone over stops the step, as .NET throws; of `Concat`, both are worked out and either being none stops the step before anything is gone over, then all of `a`, then all of `b` as it is when `a` ends (`small.cs`, `Joined`); a `break` out of it, and a function inside its body, are refused (`refuse/concat-break.cs`, `concat-function.cs`) |
+| `foreach` over any of the three, and over two of them joined (`a.Concat(b)`) | `(each ...)`, and two of one body | a list changed while it is gone over stops the step, as .NET throws; a body that gives the name another list or span goes on over the first (`Writer::begun`); of `Concat`, both are worked out and either being none stops the step before anything is gone over, then all of `a`, then all of `b` as it is when `a` ends (`small.cs`, `Joined`); a `break` out of it, and a function inside its body, are refused (`refuse/concat-break.cs`, `concat-function.cs`) |
 | a class marked `[FusionCompile]`: fields, automatic properties, constructors, methods | `(class ...)` | not a record; abstract, virtual and override, and classes above it, as "Classes above classes" below says; one with type parameters is the plain kind (nothing virtual, no class above it, none of the script's interfaces) |
 | a struct whose method changes it (`[FusionCompile]` may mark a struct) | the method gives back the struct's new value, which the caller writes back where it is | a constructor of a struct likewise |
 | `ref var c = ref a[i];`, `ref` to an object's field, `ref float x = ref body.X[i];` | `T&` | into the arena, or to a row of a part's column (the index is checked as a row where the `ref` is taken); a `ref` to a local is refused |
-| a `ref struct` of parts' columns and numbers (a bundle): `new Tick { T = transform, Dt = dt }`, `ref Tick f`, its own methods | one `(columns f.T ...)` for each part, one `(value f.Dt ...)` for each number | below, "Bundles" |
+| a `ref struct` of parts' columns and values (a bundle): `new Tick { T = transform, Dt = dt }`, `new Tick(transform, dt)`, `ref Tick f`, its own methods | one `(columns f.T ...)` for each part, one `(value f.Dt ...)` for each value | below, "Bundles" |
 | `x == null`, `x is null`, `x is { } y`, `x?.M()` | `(isnull ...)` | null is no address, checked on every use |
 | `new Random(seed)`: `Next()`, `Next(n)`, `Next(a, b)`, `NextDouble()` | `frost.Random` | .NET's seeded algorithm, the same numbers to the bit |
 | `Dictionary<K, V>` of `int`, `long`, `string` or `Thing` keys, or a tuple of those; `HashSet<T>` of `int`, `long` or `string` | `(class FusedDictionary<K,V> ...)`, `(class FusedSet<T> ...)`, `(class FusedStrings ...)` | the engine's own classes in Fusion's C#, in .NET's order (below, and "The library") |
@@ -548,7 +558,10 @@ shortest digits that read back the same number, Steele and White's algorithm as 
 and Dybvig give it, in whole numbers of any size; then .NET's layout, scientific past 17
 digits for a double, 9 for a float, or below 0.0001), `F<n>` (the exact value cut at the
 last place, a tie to the even digit), `0.00` and its kin (fifteen significant digits,
-then cut again, a five up), `D<n>`, `x<n>`, `X<n>`, `G`, `R`, booleans and `char`s. It is
+then cut again, a five up), `D<n>`, `x<n>`, `X<n>`, `G`, `R`, booleans and `char`s. A
+format of `0`, `#`, one point and commas between the digits (`000`, `#,##0`, `0.0#`), and
+`N<n>`, lay that text out for any number, a whole one too (`Shaped`), and a hole may say how
+wide it is (`{score,8:N0}`). It is
 the engine's own C# (`src/fusion/text/Text.cs`), which the walk compiles to
 `src/fusion/text/text.ir` (held byte for byte by
 `the_engine_s_text_is_its_csharp_as_the_walk_compiles_it`) and every module carries until
@@ -573,8 +586,22 @@ bundle hands on what it holds; a bundle's own methods take it the same way; `f.T
 goes to a method that takes a part. Refused, each with its reason: a method that writes a
 number of a bundle it was handed (the number went on as a value, so it would write its
 own copy where C# writes the caller's; `refuse/bundle-number.cs`), a bundle not made with
-`new` and braces in the method that uses it, or made without a part it is then used for
-(`refuse/bundle-unmade.cs`). A `static
+`new` in the method that uses it, or made without a part it is then used for
+(`refuse/bundle-unmade.cs`).
+
+Beside its parts a bundle may hold any value Fusion has (since 23 Dec 2026): a struct of the
+script's, a `Thing`, a text, an array or an object, public or not, a field or an automatic
+property; each is handed on as a number is. And it may be made with a constructor of its own,
+`new World(piece, at, eye)`: the constructor is written out where it is called. What it is
+given is worked out first, in order, each into a local; its fields begin as zeros; then its
+statements follow, `this` being the bundle's local and a parameter of columns the part it was
+given. Refused: a constructor that declares a name of its own, returns early, hands on to
+another (`: this(...)`) or gives a part to a field under an `if` or twice, for which part a
+field is must be known (`refuse/bundle-constructor.cs`, `bundle-constructor-part.cs`), and a
+field with a value where it is declared. `crates/frost_remote/tests/fusion/bundled` is such a
+game, held to .NET byte for byte over 120 steps.
+
+ A `static
 readonly` number given a constant where it is declared is that constant, in a class with
 no static constructor of its own. `a_bundle_handed_by_ref_leaves_what_dotnet_leaves_after_every_step`
 holds `tests/fusion_oracle/bundle.cs` to .NET: every column and what is kept after each of
@@ -1055,8 +1082,14 @@ written out, anything else as `x` and its bits.
   as it was, 3, and a script's description says `saves`. Only these trees make a whole
   number of an address (`addr`, `as`, `area`), to know an object met before; a script's
   own trees with one are refused (`game.rs`), so the escape proof stands. A module with
-  static fields now always has the step's arena: the run is written there.
-- **.NET** (`dotnet/Fusion.Kept.cs`, `src/csharp/statics.rs`): the generator writes a class
+  static fields now always has the step's arena: the run is written there. Objects of types
+  that can hold one another round and round (`rings.rs`: a class with a field of its own
+  type, or that a list, a struct or another class leads back to) are walked with what is
+  still to be walked in a list, by no function that calls itself (`kept/deep.rs`, since
+  26 Dec 2026): how deep they go is bound by memory alone, a list of thousands of nodes as
+  good as any other (measured: 300,000).
+- **.NET** (its walk still calls itself, and .NET ends the program between 20,000 and 50,000
+  deep; `dotnet/Fusion.Kept.cs`, `src/csharp/statics.rs`): the generator writes a class
   into the script, `Coldwave.KeptStatics`, from the same fields in the same order. It runs
   every class's static constructor before the first step, in the order the script declares
   them (`RuntimeHelpers.RunClassConstructor`; it is needed: a class first used at step 30
@@ -1254,7 +1287,8 @@ step's arena with a word for each eight bytes of the heap as far as it is used (
 what was at that address is now), then goes over the static fields in the trees' order
 and copies what each holds into the arena after the table, each thing first and then
 what its fields and elements hold, in their order, every address in a copy already the
-one it will have. Only when every copy is made does it give the static fields their new
+one it will have. (Objects of types that can hold one another round and round are copied in
+another order, by no function that calls itself: `collect/deep.rs`.) Only when every copy is made does it give the static fields their new
 addresses, and a few instructions of the emitter's (`statics.rs`) copy the copies down
 over the heap's start and set the heap's next free address after them; nothing can stop
 it from there on. Until then the heap and the static fields are as they were: a
@@ -1720,9 +1754,8 @@ by the walk: 1,416 of its 1,704 methods (the walk now counts its 38 operators), 
 one module of about 2.07 MB that node takes. With the operators walked, four methods of the
 kit's `ThingView` showed a fault the operators had hidden: `position = position + t` wrote a
 property with a `set` of its own as if it were a place, which the walk let by and the emitter
-refused. Writing such a property is now refused where it is written (no game of the
-must-refuse corpus can reach it: a marked class has no property with a `set`; the kart racer's
-count holds it).
+refused. Writing such a property was refused where it is written from then until 24 Dec 2026,
+when its `set` became a method like its `get` ("A property written by its own code", below).
 
 ### A `break` inside a section, a constructor that hands on, and `lock` (since 11 Dec 2026)
 
@@ -1826,7 +1859,8 @@ the text into the array in safe code, each address held to the buffer (`fusion_r
 `answered`); on the web the page's glue hands the place straight to the player's function
 for C#, which already writes there. The emitter's side is `emit/engine.rs` (the place and
 the room in the call, the answer's length kept); a module with no such call is the bytes
-it was. Lists the engine gives (`World.Tagged`) are not done: the open world asks for none.
+it was. Lists the engine gives (`World.Tagged`) came on 24 Dec 2026 ("Every question the games
+ask", below).
 
 **A data file's table** waited on a decision here (tables baked into the game
 at export, or loaders compiled). It was decided on 6 Dec 2026, and the loaders are
@@ -1839,7 +1873,8 @@ compiled: "Data tables", below.
   the only one the engine's .NET has; any other culture named is refused
   (`refuse/text-provider.cs`). **`0.#` and its kin**: as `0.0` writes it, then without the
   zeros it ends in and without the point when nothing follows it (`-0.04` is `-0`, as
-  under .NET); `0.0#` is refused (`refuse/text-format-optional.cs`).
+  under .NET); `0.0#`, `000` and `#,##0` are laid out too ("Text"), and a comma after the last
+  digit, which divides by a thousand, is refused (`refuse/text-format-optional.cs`).
 - **A `float` written with `0.00` was another text than .NET's, and is .NET's now.** .NET
   cuts a `float` at seven significant digits before it cuts at the last place, and a
   `double` at fifteen; Fusion cut both at fifteen (`2.675f` as `0.00`: `2.68` under .NET,
@@ -1858,8 +1893,14 @@ compiled: "Data tables", below.
 - **Patterns that name what they matched**: `Find(name) is int at`, `x is var y` and a
   `var k` arm of a `switch`; `pair is (double x, double z)` of a tuple or of one that may
   be none, with items named, tested or left; `keys is { Length: > 0 } some` of an array or
-  a string and `{ Count: ... }` of a list (none does not match). A pattern of any other
-  property is refused (`refuse/pattern-property.cs`).
+  a string and `{ Count: ... }` of a list (none does not match).
+- **Patterns of any value** (since 23 Dec 2026, `dotnet/Fusion.Patterns.cs`): a name beside a
+  test (`Row(me) is >= 0 and int c`), fields and properties to any depth (`{ Weight: > 3 and
+  var w, Within: null }`, `{ Within.Weight: 6 }`), a tuple's items, what may be none, `and`,
+  `or`, `not`, in `is`, in the arms of a `switch` and in a statement's sections, of a number, a
+  text, an object, a struct, a tuple or a nullable. What is tested is worked out once and kept,
+  and each part tests what is kept, in the order written. `gaps.cs` holds them to .NET. A
+  pattern of what stands where in a list (`[1, ..]`) is refused (`refuse/pattern-list.cs`).
 - **`text += more`**, of a name, an element or a field, the place found once.
 - **A `params` array**: the array itself, or the one C# makes of what is written, its
   items worked out in their turn. A `params` span is refused (`refuse/params-span.cs`).
@@ -1872,10 +1913,11 @@ compiled: "Data tables", below.
   such a place is now worked out inside the expression where C# works it out
   (`Fusion.Heap.cs`, `Holding`); no held tree moved. A compound assignment used as a
   value, `(bag[i] += dt) >= 4`, is compiled the same way.
-- **An element of an array counted from the end, read** (`xs[^1]`): the array once, its
-  length less the number, and that element, checked as any index is. Written, it is
-  refused (`refuse/index-end-write.cs`); of a string, a list or a span it is not Fusion's
-  yet.
+- **An element counted from the end, and a part, read** (`xs[^1]`, `text[(at + 1)..]`,
+  `xs[1..^1]`, since 23 Dec 2026 of a list, a text and a span too): the array once, its
+  length less the number, and that element, checked as any index is; a part is a text or an array of its own, or the span's own
+  elements, and one that is not there stops the step on its line. Written, a place counted
+  from the end is refused (`refuse/index-end-write.cs`, `index-from-end.cs`).
 
 **What it does not do, and why.** `foreach` over a sequence and LINQ as one loop was not
 built: counted first, the open world has one LINQ call
@@ -2156,8 +2198,8 @@ another than .NET's**, and .NET's with nothing named was never another than its 
 each with each, one text a step, every number folded into what the step keeps, so the
 world's checksum after each of its 48 steps holds each very number, not only its sign.
 Its recorded run is `frost run`'s, and it is played to that run exported for the desktop
-compiled ahead of time (`csharp_aot.rs`, and `frost test --exported` in the gate), as
-Fusion's machine code (`fusion_native.rs`), and in a page as Fusion's module, as .NET
+compiled ahead of time (`csharp_aot.rs`) and as Fusion's machine code
+(`fusion_native.rs`), both by `frost test --exported` in the gate too, and in a page as Fusion's module, as .NET
 interpreted and as .NET compiled ahead of time (`web_csharp.rs`).
 
 **What holds it.** `text_with_no_rule_named_is_compared_by_code_units_as_dotnet_compares_it`:
@@ -2664,6 +2706,17 @@ class of the engine's library), and no longer a call out of the module to the en
   answer are folded into a number a block, 360 numbers in all, which the `libm` crate in
   the test, the C# under .NET and Fusion's module in node (every pass, none, each left
   out) must each give; `Math.` and `MathF.` are among them, so the pointing is held too.
+- **What every machine agrees on** (since 23 Dec 2026). The rest of `Math` and `MathF`
+  whose answer is defined to the last bit is .NET's own on its routes and the engine's C# in
+  Fusion (`dotnet/lib/Exact.cs`, in the trees only of a script that calls some): `BitIncrement`,
+  `BitDecrement`, `MaxMagnitude`, `MinMagnitude`, `ILogB`, `ScaleB`, `IEEERemainder`,
+  `FusedMultiplyAdd` (one rounding: of `double`s the product in 128 bits), and `Round` by a
+  `MidpointRounding` written in the code and to up to nineteen places, rounding all the
+  number's digits as .NET 11 does. `CopySign` and `SinCos` are the engine's on every route, the
+  first because a not-a-number's sign is the processor's; and the same names stand on `float`,
+  `double` and the whole numbers' types (`float.Min`, `int.Max`). `gaps.cs` holds each to .NET
+  on 10,240 numbers, half of them edges. Still refused: the estimates (`ReciprocalEstimate`),
+  which are the processor's.
 - **The library is in the trees where it is reached** (`Fusion.More.cs`, `Spared`): a
   static method of the engine's library that no method of the script's calls, through
   however many of the library's own, is left out of the trees. So a script that asks no
@@ -2995,7 +3048,8 @@ bytes but for the library's two counters of passes (`COUNTERS` in `fusion/kept.r
 the export writes as `counter` lines of the description and whose places in the run the
 keeper gives after it), the run is a function of those bytes, so the walk would give the last
 run with the counters' new numbers: that is kept, and nothing is walked
-(`fusion_host.rs`, `hand_over`; counted as `fusion.quiet`). A world put back, new code or a
+(`fusion_host.rs`, `Module::statics`; such steps are counted as
+`fusion.quiet`; since 24 Dec 2026 the run is written when the fields are read, next paragraph). A world put back, new code or a
 step that stopped makes the world's run another than the one last handed out, and that step
 is walked. For a pass to write nothing the library writes a list only where it changes (a
 list written in place still counts a change, which is not kept but is a byte): `Coroutine`'s
@@ -3008,7 +3062,47 @@ a step that throws, lists made anew and collected, a snapshot put back, a seek, 
 loaded again, every byte against .NET; most steps quiet) and `kept.rs`'s test that only the
 two counters are left out.
 
-Measured (release, steps 100 to 300, interleaved medians of three, instructions a step):
+**What a script keeps is owed to the world, and written down when something reads it (since
+24 Dec 2026).** Until then every step that changed a static field walked all of them, though
+in a shipped game nothing reads the result. Now the step only marks the script's state as
+changed (`World::owe_state`, `frost_core`'s `world/states.rs`), and the first read of it (a
+checksum, a copy of the world, a save, a seek, the protocol) walks the module and keeps what
+it gives until the next change (`fusion_host/owed.rs`). No reader can tell an owed state from a
+written one: each goes through `World::state` or `World::states`. What is read is what the last
+step that ended left:
+
+- a step that stops, and one that ended and then had a change it asked for refused, leave the
+  static fields as they were before it. The refused one is put back page by page from what it
+  wrote over (`fusion_room.rs`, `Over`); in a browser the whole area is, from the copy made
+  before every step;
+- before the module takes another world's static fields, and before an `OnRestore`, what is still
+  owed to anyone is written down, so a world set aside keeps its own;
+- a copy of a world holds data, never a debt.
+
+Static fields that cannot be written down (more numbers than there is memory for, 4 GiB of it, or
+2 GiB in a page) are met at the read, which no reader can be refused at: the
+state then reads as the words of why, and the next step, having played, stops with them. They
+name the step the fields are from. A snapshot taken of such a world is not refused yet: it holds
+those words in the place of the script's state. The checking mode still walks them at the end of every step
+and holds what is read later to that, so there it is the step itself that stops;
+`FROST_FUSION_CHECK_KEPT=0` turns that off in a build with debug assertions, for the tests of what a
+shipped game does. .NET's route writes them down each step, as before.
+
+Held by `session/fusion/refused.rs` (`tests/fusion/refused`: a refused change every fifth and
+seventh step, first read at each of eight steps, put back to a refused step;
+`tests/fusion/chained`: fields that cannot be written down), `linked.rs` (objects that hold one
+another thousands deep), `quiet.rs` (a world set aside while
+the module plays another) and `world/states.rs`.
+
+Measured (release, machine code, instructions a step, before and after):
+
+| | nothing asks | a checksum every step |
+| --- | ---: | ---: |
+| `benches/fusion`'s `arrays` (57,000 numbers kept) | 880,000, 462,000 | 24.63 million, 24.64 million |
+| `fixtures/csharp/vigil` | 172,000, 161,000 | 184,000, 189,000 |
+
+The step that changed nothing, measured 15 Dec 2026 (release, steps 100 to 300, interleaved
+medians of three, instructions a step):
 
 | 10,000 items | .NET as played | Fusion as played, before | after | Fusion with the checksum, before | after |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -3098,6 +3192,63 @@ again").
 stops on .NET's lines, four of them with the words of .NET's sort; `lift.ir` held byte for
 byte to the walk.
 
+## Queries
+
+A query of `System.Linq` is the one loop it means (since 24 Dec 2026, `dotnet/Fusion.Linq.cs`):
+no enumerator and no delegate. All of it is the walk's; the emitter sees a counted loop.
+`foes.Where(f => f.Hp < 10f).Sum(f => f.Hp)` is written where its answer is wanted, as
+
+```
+source held in a name, .NET's stop where it is none
+answer = 0
+for each row: item = source[row]; if (item.Hp < 10) { answer += item.Hp }
+```
+
+The body of each lambda stands in the loop, its parameter the item's own name, so what it
+reads of the method around it is read there and nothing is boxed. What is taken:
+`Where` and `Select`, with or without the item's place, over an array, a list or a
+string, also as `from x in xs where ... select ...`; and at the end `Count`, `Any`, `All`,
+`First`, `FirstOrDefault`, `Sum`, `Min`, `Max`, `Average`, `ToArray`, `ToList` or a `foreach`.
+
+**Held to .NET's own answers**, which are not always the obvious ones: a `float` is summed as
+a `double`; a sum of whole numbers stops where it passes the largest; the least of floats
+is the first NaN there is and nothing is asked after it, and the greatest passes NaNs by; with
+only `Select`s before it, `Any` asks none of their lambdas and `Count` asks each. How often
+each lambda is asked, and in which order, is part of what is compared, and a lambda that
+stops names its own line.
+
+**Refused, with what to write instead** (`NoQuery`): a query kept in a name, handed on or given
+back (.NET runs it anew each time it is asked, over what the list holds then); a lambda with
+statements, or a method's name for one; one that changes a list of the same items; and every
+operator that is no single loop (`OrderBy`, `GroupBy`, `Join`, `Distinct`, `MinBy`, `Take` and
+the rest). The nine replacements the refusals name are held to .NET as the queries are.
+
+Held by the oracle's `linq.cs` (10,916 calls, 41 of them stops, with every pass and with none), 20
+files of the must-refuse corpus, and `frost_remote`'s `tests/fusion/queries`, a whole game that
+asks a changing list in every step, as machine code, every byte against .NET.
+
+Measured 24 Dec 2026: machine instructions an item (the least of nine counts of 20 calls over
+8,192 items, wasm2c and Apple's clang with the export's flags), the query and the loop a
+person writes for the same answer:
+
+| | query | by hand |
+| --- | ---: | ---: |
+| `Count` of floats below a number | 2.80 | 2.80 |
+| `Where` and `Sum` of floats | 6.35 | 6.35 |
+| `Sum`, `Average` of floats | 4.30 | 4.30 |
+| `Sum` of `int`, stopped where it is too large | 11.05 | 11.05 |
+| `Max` of `int`; `Any` | 10.05 | 10.05 |
+| `foreach` over a list's `Where` | 11.05 | 11.05 |
+| `Where`, `Select`, `ToList` | 20.02 | 31.52 |
+| `Min` of floats (by hand with no thought of a NaN; with `Math.Min` 17.05) | 11.05 | 10.05 |
+| `Select`, `ToArray` | 3.00 | 3.00 |
+| `Count` of a struct of 2 numbers by one of them | 10.05 | 10.05 |
+| `Count` of a struct of 12 numbers by one of them | 10.05 | 10.05 |
+
+The last three were 4.06, 13.05 and 43.05 until a copied struct came to be the numbers of it that
+are used, and a value named for one use that use's own ("The optimiser"). A hand-written loop that
+names the item first (`foreach (Foe foe in foes)`) cost the same as the query, and has come down with it.
+
 ## Calls into the engine
 
 A `[FusionCompile]` class may ask the engine what any C# script asks it (docs/csharp.md,
@@ -3108,7 +3259,7 @@ A `[FusionCompile]` class may ask the engine what any C# script asks it (docs/cs
 | `World` | `Find`, `Has`, `Get`, `GetBool`, `GetString`, `Set` (a number, a truth, a text), `Spawn`, `Despawn`, `Send`, `Random`, `Emit`, `Tween`, `Timer`, `Play`, `Place`, `Placed`, `Bone`, `Print` |
 | `Input` | `Get`, `Held`, `JustPressed`, `JustReleased`, `Capture`, `Captured`, `Keys` |
 | `Events`, `Ui` | `Events.Count`, `At`; `Ui.Focus` |
-| `Sound`, `Music` | `Sound.Play`, `Volume`, `Effects`; `Music.Play`, `Stop`, `Pause`, `Resume`, `Volume` |
+| `Sound`, `Music` | `Sound.Play`, `Loop` and what it gives (`Set`, `Stop`, `Id`, kept as its number), `Volume`, `Effects`; `Music.Play`, `Stop`, `Pause`, `Resume`, `Volume` |
 | `Scene`, `Frame`, `Screen`, `Tuning`, `Physics` | `Scene.Load`, `Loaded`, `Hold`, `Name`; `Frame.Size`, `Safe`, `Background`; `Screen.Project`, `Ray`; `Tuning.Get`; `Physics.Linecast` (2D and 3D), `Pause` |
 | `Data` | `Data.Get`, and what its `Table` answers ("Data tables") |
 | `Quat`, `Ground` | `Quat.Turn`, `Look`, `Mul`, `Slerp`, `Rotate`; `Ground.At` |
@@ -3309,10 +3460,39 @@ each place the list can end, in an `if` on each made component's length, from th
 such place to the first, after every text was worked out in its turn: the engine is
 handed what .NET's library hands it (`more.cs`, `Parts`).
 
-**Refused**, each with its reason: a call that gives a list back, or text beyond the four that do ("Reach"
-below: `World.Tagged`, `Events.Read`, `Save`: `refuse/engine-gives-text.cs`,
-`engine-events-read.cs`), `Sound.Loop`, the rest of
-`Physics` and `Ui`, and `Net`, which are not Fusion's yet, and a `break` that leaves a
+**Every question the games ask** (since 24 Dec 2026). Six of the engine's recorded games stayed on
+.NET, and what kept each was read off by code and line: `Physics.Cast`, `Overlap` and their balls and
+capsules (`asked`, `quarry`), `Physics.Wheels` (`wheels`, `track`), `Mesh.Make` and `Mesh.Rewrite`
+(`track`), `Thing.Equals` (`embers`), and methods nobody ran, `Thing.IsNone` and properties written by
+code of their own (`kit`). All six are whole now and play to the checksums .NET recorded, with
+resets and seeks. Beside those the walk writes `Physics.Linecast`, `Raycast`, `Ground`, `Mass`, `Joint`,
+`Impulse`, `Force` and `Paused`, `World.Tagged` and `Checksum`, `Ui.Measure`, `Frame.Fps`, `Scale` and
+`Tier`, `Nav.Request`, `Path` and `Cancel`, and `Net.Player` and `Cancel`.
+
+- **A list** the engine gives is an array in the step's arena: how many, then each thing asked for by
+  its place, as .NET's library asks (`Listed`). A path's points come a few a call (`Path`).
+- **A list handed to the engine** (a mesh's corners) may be longer than any call's buffer. It goes over
+  where it is: a call that is none of .NET's (`fusion::ENGINE_RUN`) names the array as one text of its
+  numbers' bits, the host keeps them in the order given, and `Mesh.Make` then takes them, as the one
+  record .NET's library writes down (`csharp/calls/mesh.rs`), refused where .NET refuses it.
+- **A `Step(float dt)` that is lent nothing** and keeps nothing is the script's step all the same (`Bare`):
+  it asks for all it needs. Such a script had every method compiled and no step.
+- **A property written by its own code**: `view.position = place;` calls its `set`, a method of the
+  value. C# finds what the property is on, works the value out, and only then calls, reading a struct as
+  it is by then; `+=` reads the property before the value (`CodedSet`). A `set` that changes its struct
+  gives the struct back, as a method that does so. Refused still: one chosen while the step runs, one
+  written as a value (`a.P = b.P = c`), and `++`.
+- **`new Vec3(1, 4, -1)`** of a `record struct` that is what it is given and nothing more, the script's
+  own too (`Recorded`).
+- **The world's checksum** is worked out only for a game whose scripts name it. A script exported as
+  machine code is its description, so that says `checksum` when a method asks for it.
+
+`every_question_a_step_asks_is_answered_in_machine_code_as_under_dotnet` plays two games (2D and 3D)
+that ask all of these, and counts that each answered something.
+
+**Refused**, each with its reason: the calls that are not Fusion's yet (`Net.Host`, `Net.Join`,
+`Net.State`, `World.GetText`, and names calls had before they were renamed: `refuse/engine-not-yet.cs`;
+`Events.Read`: `engine-events-read.cs`), and a `break` that leaves a
 `switch` from inside one of a section's statements (`refuse/switch-break.cs`).
 
 `a_step_s_calls_of_the_engine_are_its_library_s_number_for_number` holds
@@ -4030,6 +4210,13 @@ NetWasm's `Analysis/Allocations/NonEscapingAllocationReplacer.cs` and
 `Analysis/AddressTakenValues/StructLocalScalarReplacer.cs`; folding has already put the
 constructor and the small methods in the method, so the pass reads no other.
 
+**A struct copied into a name is the numbers of it that are used** (`src/fusion/emit/taken.rs`,
+with `scalars`, since 24 Dec 2026). `Foe foe = foes[i]`, the name of a `foreach` and the item of
+a query are copies of the element, and each number copied is a load held to the memory's end,
+which the C compiler cannot leave out. Now only what the method's trees use of the name is
+loaded: the fields named after it, and all of it where the name stands alone. The element is
+still found, so an index outside, none and a changed list stop as before.
+
 **`once`: a static field read once a loop** (`src/fusion/once.rs`). A counted loop that
 reads an array or a list a static field holds, whose bound and body cannot write the
 field (no `s = ...` there or in a method folded in, no call that stayed a call, none of
@@ -4041,7 +4228,12 @@ other, so `checks` proves the index of `for (i = 0; i < marks.Length; i++) marks
 NetWasm's `Analysis/LoopInvariantFields/` (any field a loop never writes, read once);
 here a static field alone, which nothing but a call or a `ref` can reach by another name.
 
-**How it is held.** The whole Fusion oracle, `--test fusion_native` and `frost_remote`'s
+**A value a loop over arrays names for one use is that use's** (`src/fusion/emit/wide/alone.rs`, with
+`wide`, since 24 Dec 2026): `float x = xs[i]; ys[i] = x * 2;` is written as `ys[i] = xs[i] * 2`, which
+a turn does four vectors of where the name had made it two.
+
+**How it is held.** `taken.cs` holds the last two rules to .NET: 333 calls, 60 of them stops, with
+every pass and with none. The whole Fusion oracle, `--test fusion_native` and `frost_remote`'s
 `session::fusion` pass with every pass, with none and with each left out. `sure.cs` is a
 method per edge of a proof (an index one past the end on the last turn, a list made
 shorter by another name or a call, a bound or an array written in the loop, none met on
@@ -4050,12 +4242,14 @@ folded method and by one that stays a call), compared with .NET call by call, st
 their lines included, under every pass and with each left out (`sure.rs`). `loops.rs`
 writes random loops over arrays, lists, objects that may be none and small objects made
 and dropped (`program(seed)` is the same text everywhere) and holds each, on eight pairs
-of inputs, to .NET the same way, and each pass to the module with none, bit for bit; the
-gate runs 200 seeds, and
+of inputs, to .NET the same way, and each pass to the module with none, bit for bit, and
+machine code to node. Its bodies give the names its loops go over another value, and its
+operands the name they belong to (`xs[(xs = other)[0]]`); each such shape is also there
+alone (`RENAMED`). The gate runs 300 seeds, and
 `FROST_ORACLE_FIRST=400 FROST_ORACLE_SEEDS=400 cargo test -p frost_script --features dotnet --test fusion random_loops`
-runs more (400 at a time: the walk of one file of thousands is slow). 3,200 seeds were run
-for the three passes with no difference. Two of them (354 and 1064) grow a list in a loop
-that never ends: .NET throws `OutOfMemoryException` after minutes, Fusion's step stops
+runs more (400 at a time: the walk of one file of thousands is slow). 3,200 seeds of the
+generator as it then was were run for the three passes with no difference. Two of them grew a
+list in a loop that never ended: .NET throws `OutOfMemoryException` after minutes, Fusion's step stops
 when its arena is full, and where each runs out is how much room it has (and `scalars`
 takes less of the arena, so it runs out later), so such a stop is held to .NET's and to the
 module with no pass as out of room, on whatever line. A module none of the passes touch is the same bytes as before (`modules.txt` and
@@ -4148,6 +4342,9 @@ so one function more moves many):
 
 - a function whose every method is one script's (Fusion's map, `Game::owners`,
   `fusion/methods.rs`) is in that script's unit and is named by the script and the method;
+- a script of 512 KB of C or more is several units (since 23 Dec 2026): each function of 48 KB
+  or more is one, with the smaller ones only it calls; one two of them call is copied into
+  both, as the shared ones are, and what is called from outside the script is in its own;
 - a function of several scripts (twins written once) or of none (`#collect`, the routines of
   two lanes) is in one of eight shared units by its name, and is named by its content (its
   code with every callee left out, and the same of each callee);
@@ -4943,13 +5140,14 @@ a line for each loop over a part's rows or over an array:
 
 ```text
 $ frost fusion inspect benches/fusion/game.toml
-Fusion compiles integrate.cs, bounds.cs, branchy.cs, nested.cs, table.cs, text.cs, maths.cs, fill.cs, arrays.cs: a module of 39,969 bytes; 8 of 14 loops over rows go four rows at a time.
+Fusion compiles integrate.cs, bounds.cs, branchy.cs, nested.cs, table.cs, text.cs, maths.cs, fill.cs, arrays.cs, vectors.cs, sums.cs: a module of 49,404 bytes; 13 of 18 loops over rows go four rows at a time.
   arrays.cs:14    arrays_step     four rows at a time
-  branchy.cs:10   branchy_step    four rows at a time
+  branchy.cs:10   branchy_step    four rows at a time, on threads in chunks of 4,096 rows
   fill.cs:14      fill_step       four rows at a time
-  maths.cs:11     swung_step      one row at a time: it reads a number's bits, as a sine, an exponential and a power do to take a way of their own by their number's size, which four rows at once cannot
+  maths.cs:11     swung_step      four rows at a time
   nested.cs:10    nested_step     one row at a time: a loop inside it
   nested.cs:14    nested_step     four rows at a time
+  sums.cs:14      sums_step       written by hand with vectors, four rows at a time
   text.cs:14      lines_step      one row at a time: it calls a method that gives back or changes more than a number of the row
   ...
 ```
@@ -6035,8 +6233,8 @@ Before deciding, it was cut into its parts with spans inside `fusion.copy`, whic
 bench` and the profiler show: `fusion.in` (the columns copied in), `fusion.out` (copied
 back, with the one not-a-number in the same loop) and `fusion.marks` within it (the
 world's marks of change), `fusion.statics` (the static fields kept in case the step
-stops) and `fusion.saves` (the static fields handed out for the world to keep, each step
-of a script that has them).
+stops) and `fusion.saves` (the static fields handed out for the world to keep, then each step
+of a script that has them, and since 24 Dec 2026 only when something reads them).
 
 **Before** (ROUGH, load 43 before and 30 after, `scripts/fusion-bench --only fusion`,
 medians of three; ms a step; the share is of the whole span):
@@ -6292,7 +6490,8 @@ must say nothing was built, and must play to its recorded checksum.
   tests above). No x86_64 player was built: the pinned Rust toolchain here has no
   `x86_64-apple-darwin` target installed.
 - **Linux, Windows**: Linux's path is written (`cc -shared`) and never ran. Windows has
-  no `dlopen` and falls back to .NET with the line.
+  no `dlopen`, by which Fusion and the .NET host both open their library, so a build with C#
+  does not link there yet.
 
 ## The language, feature by feature (22 Dec 2026)
 
@@ -6325,6 +6524,17 @@ numbers) and whose project asks for `fusion = "native"`; `frost check` then says
 | `+=` on a delegate | in a local and in a static field |
 | `Queue<int>`, `Vector2` | `q.Enqueue(2)`, `new Vector2(1, 2) + new Vector2(3, 4)` |
 | `Events.Read`, `Save` | `foreach (var e in Events.Read("x"))`, `Save.Keys()` |
+
+**Tried again on 26 Dec 2026**, the same way, with a build of 0.5.4 r791 with C#. Compile now:
+`l.Where(a => a > 1).Sum()` and a `foreach` over a `Where` and `Select`, `p is { A: 3 }`, a
+`record struct` made and read, `Stack<int>`. Refused still, each on its own line: `OrderBy`,
+`GroupBy`, a `record` class, `==` between two record structs (its `op_Equality` is not
+compiled, so the script is .NET's), `with`, a primary constructor of a class or a struct,
+`new P { A = 4 }` of a struct whose `A` is `{ get; init; }`, `a is [1, 2]`, `??=`, `nameof`,
+`List<int> l = [1, 2, 3];`, `yield` outside a coroutine, `catch (DivideByZeroException)`, `+=`
+on a delegate, `Queue<int>`, `Vector2` and `Vector3`, a tuple in a tuple taken apart by a
+`foreach`, `Events.Read`, `Net.State`. The site's table is held to the oracle's `kinds.txt` and
+must-refuse corpus (`fusion` in `scripts/site_lib/claims.py`); a build fails when one changes sides.
 
 Found while the example below was written: a tuple inside a tuple taken apart by a `foreach`
 (`foreach (var ((x, y), n) in crowd)`) and a part's column handed on as a span
@@ -6363,7 +6573,7 @@ Not measured: its speed, and nobody has judged its picture.
    them (the spike: 60 million calls from 46 ms to 31 ms), are not done. What each call
    costs the host is counted ("What each call costs the host, counted, and made cheaper",
    21 Dec 2026): a call that crosses is 900 to 1,300 instructions there; the step's changes
-   handed over and done after it are as much again as all its calls, on both routes. Not Fusion's yet: calls that give a list back, `Events.Read`, `Save`, `Net`, the rest of `Ui` and of `Physics`, and `Sound.Loop`. A tape
+   handed over and done after it are as much again as all its calls, on both routes. Not Fusion's yet: `Events.Read`, `Net.Host`, `Net.Join`, `Net.State` and `World.GetText`. A tape
    (`FROST_FUSION_TAPE`) does not keep the engine's answers, so the replay through another
    processor's library is no proof of a step that asks: the x86_64 gate holds only steps
    that ask nothing.

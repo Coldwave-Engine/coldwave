@@ -74,6 +74,7 @@ use std::path::{Path, PathBuf};
 use frost_core::{FieldType, World};
 
 use crate::csharp::calls::Calls;
+use crate::fusion_host::Since;
 use crate::fusion_native::Door;
 use crate::lent::{odd32, odd64, one_nan32, one_nan64, Lending, Written};
 
@@ -128,8 +129,11 @@ pub(crate) struct Room {
     columns: crate::fusion_again::Columns,
     asked: Option<u64>,
     /// Which bytes of the statics area the last step changed, when it ran to its end and
-    /// changed few ([`Room::quiet`]); none for a step that stopped or changed many.
+    /// changed few ([`Room::left`]); none for a step that stopped or changed many.
     changed: Option<Vec<usize>>,
+    /// What of the statics area the last step that ended wrote over, until it is known that
+    /// nothing the step asked for is refused ([`Room::undo`]).
+    over: Over,
     /// What a world's head is marked with while its statics area is this room's own, byte
     /// for byte, as far as it is used: the step then copies nothing in. Another number
     /// whenever the room's own changes outside a step.
@@ -143,6 +147,28 @@ pub(crate) struct Room {
 /// How many changed bytes of the statics area a step is still quiet with: more than any
 /// module's counters are.
 const QUIET: usize = 256;
+
+/// How much of the statics area is compared, and kept to be put back, in one piece.
+const PAGE: usize = 4096;
+
+/// Whether two pieces of one length are the same bytes. Every byte of a block is looked at,
+/// with no way out in between, which the compiler makes wide instructions of: half as many
+/// as the system's own compare.
+fn same(one: &[u8], other: &[u8]) -> bool {
+    one.chunks(512).zip(other.chunks(512)).all(|(one, other)| {
+        one.iter().zip(other).fold(0, |differs, (one, other)| differs | (one ^ other)) == 0
+    })
+}
+
+/// The pages of the statics area a step wrote over, as they were before it (one piece, the
+/// whole area, for a step that took from the heap): where each is in the room's own buffer and
+/// how much of it was used, and their bytes one after another, in buffers used again from step
+/// to step.
+#[derive(Default)]
+struct Over {
+    pages: Vec<(usize, usize)>,
+    bytes: Vec<u8>,
+}
 
 /// A number no room has marked a head with before.
 fn mark() -> u64 {
@@ -271,7 +297,8 @@ impl Room {
             let words = [(count + 1 + entry) as u32, 0, 0, size as u32, 0, 0, 2];
             let answer = self.call(door, words, size)?;
             let full = answer < 0 && answer.unsigned_abs() & crate::fusion::ARENA_FULL != 0;
-            if !full || self.loan() + self.room > u32::MAX as usize {
+            let more = self.loan() + self.room <= u32::MAX as usize;
+            if !full || !more || !crate::fusion_again::may_grow(self.room) {
                 break answer;
             }
             self.room *= 2;
@@ -280,9 +307,7 @@ impl Room {
         let read = |at: usize| u32::from_le_bytes(self.memory[at..at + 4].try_into().expect("four bytes"));
         let (at, many) = (read(loan + 4) as usize, read(loan + 8) as usize);
         let held = self.memory.get(at..at + many * 8).filter(|_| answer == 0 && at >= OWN);
-        let held = held.ok_or_else(|| {
-            format!("Fusion could not hand out what the script's static fields hold (the door answered {answer}): they hold more than the step's arena has room to write down")
-        })?;
+        let held = held.ok_or_else(|| crate::fusion_host::unwritten(answer))?;
         into.clear();
         into.extend(held.as_chunks::<8>().0.iter().map(|bytes| f64::from_le_bytes(*bytes)));
         Ok(())
@@ -314,7 +339,7 @@ impl Room {
         let size = self.numbers();
         self.reserve(size);
         // At the room's top; the module makes a list of the objects below them.
-        self.room = self.room.max((numbers.len() * 12 + 4096).next_multiple_of(1 << 16));
+        self.room = self.room.max(crate::fusion_again::room_for(numbers));
         let size = self.numbers();
         self.reserve(size);
         let at = (self.loan() - numbers.len() * 8) & !7;
@@ -610,8 +635,8 @@ impl Room {
         let gathered = calls.gather(&mut world.memory_mut()[ring..counts]);
         let ended = calls.end_pending(world, *answer.as_ref().unwrap_or(&0), gathered);
         let answer = answer.map(|_| ended)?;
-        // A step that ended keeps what it left in the statics area; one that stopped
-        // leaves the static fields as they were.
+        // A step that ended keeps what it left in the statics area, until a change it asked
+        // for is refused ([`Room::undo`]); one that stopped leaves the static fields as they were.
         if answer == 0 {
             let _span = frost_profile::span("fusion.statics");
             self.keep_area(world.memory(), area);
@@ -624,55 +649,75 @@ impl Room {
     }
 
     /// Takes the statics area a step that ended left in `memory`, of which `before` bytes
-    /// were used before it, and writes down which bytes it changed when they are few.
+    /// were used before it, and keeps what it wrote over first. And writes down which bytes it
+    /// changed when they are few.
     fn keep_area(&mut self, memory: &[u8], before: usize) {
         let (start, used) = (self.kept(), self.used(memory));
-        let (now, own) = (&memory[start..start + used], &mut self.memory[start..start + used]);
-        // A heap that was taken from is no quiet step's: the area as it is, and no more.
+        self.over.pages.clear();
+        self.over.bytes.clear();
+        // A step that took from the heap is no quiet one. The area is kept and taken whole, for
+        // two copies of a page cost less than looking for what differs in it.
         if used != before {
-            return own.copy_from_slice(now);
+            self.over.pages.push((start, before));
+            self.over.bytes.extend_from_slice(&self.memory[start..start + before]);
+            self.memory[start..start + used].copy_from_slice(&memory[start..start + used]);
+            self.changed = None;
+            return;
         }
-        // Most of an area is as it was: whole pages are compared first, then their words.
-        // One that changed in more places than a quiet step's is taken whole from there.
-        let mut changed = Vec::new();
-        for (page, (now, own)) in now.chunks(4096).zip(own.chunks(4096)).enumerate() {
-            if now == own {
+        let mut changed = Some(Vec::new());
+        // Most of an area is as it was: whole pages are compared first, then, while the step
+        // may be a quiet one, their words.
+        for at in (start..start + used).step_by(PAGE) {
+            let page = at..(at + PAGE).min(start + used);
+            let (now, own) = (&memory[page.clone()], &mut self.memory[page]);
+            if same(now, own) {
                 continue;
             }
-            let words = now.chunks(8).zip(own.chunks(8)).enumerate().filter(|(_, (now, own))| now != own);
-            for (word, (now, own)) in words {
-                let differs = now.iter().zip(own).enumerate().filter(|(_, (now, own))| now != own);
-                changed.extend(differs.map(|(byte, _)| page * 4096 + word * 8 + byte));
+            self.over.pages.push((at, own.len()));
+            self.over.bytes.extend_from_slice(own);
+            if let Some(few) = &mut changed {
+                let words = now.chunks(8).zip(own.chunks(8)).enumerate().filter(|(_, (now, own))| now != own);
+                for (word, (now, own)) in words {
+                    let differs = now.iter().zip(own).enumerate().filter(|(_, (now, own))| now != own);
+                    few.extend(differs.map(|(byte, _)| at - start + word * 8 + byte));
+                }
             }
-            if changed.len() > QUIET {
-                break;
-            }
+            changed = changed.filter(|few: &Vec<usize>| few.len() <= QUIET);
+            own.copy_from_slice(now);
         }
-        match changed.len() > QUIET {
-            true => own.copy_from_slice(now),
-            false => changed.iter().for_each(|byte| own[*byte] = now[*byte]),
+        self.changed = changed;
+    }
+
+    /// Puts the statics area back as it was before the step that just ended, a change of
+    /// which was refused once it was over: the next step begins from there.
+    pub(crate) fn undo(&mut self) {
+        let mut bytes = self.over.bytes.as_slice();
+        for (at, many) in self.over.pages.drain(..) {
+            let (was, rest) = bytes.split_at(many);
+            self.memory[at..at + many].copy_from_slice(was);
+            bytes = rest;
         }
-        self.changed = (changed.len() <= QUIET).then_some(changed);
+        (self.changed, self.mark) = (None, mark());
     }
 }
 
 impl Room {
-    /// Whether the step that just ended left the statics area and the persistent heap as
-    /// they were before it, byte for byte, but for the words at `counters` (offsets in the
-    /// area, rising): then what its static fields hold is as it was but for those, whose
-    /// values it gives. None for a step that stopped, or that changed anything else.
-    pub(crate) fn quiet(&self, counters: &[usize]) -> Option<Vec<i32>> {
-        let changed = self.changed.as_ref()?;
+    /// What the step that just ended changed of the statics area and the persistent heap,
+    /// byte for byte: nothing, only the words at `counters` (offsets in the area, rising), or
+    /// anything else, as a step that stopped is taken to have.
+    pub(crate) fn left(&self, counters: &[usize]) -> Since {
         let counted = |byte: &usize| counters.iter().any(|at| (*at..*at + 4).contains(byte));
-        if !changed.iter().all(counted) || !counters.is_sorted_by(|a, b| a + 4 <= *b) {
-            return None;
+        match &self.changed {
+            Some(changed) if changed.is_empty() => Since::Same,
+            Some(changed) if changed.iter().all(counted) => Since::Counted,
+            _ => Since::Changed,
         }
-        let area = &self.memory[self.kept()..];
-        counters
-            .iter()
-            .map(|at| Some(i32::from_le_bytes(*area.get(*at..)?.first_chunk()?)))
-            .collect::<Option<Vec<i32>>>()
-            .filter(|_| counters.last().is_none_or(|last| last + 4 <= self.used(&self.memory)))
+    }
+
+    /// The number of the counter at `at` in the statics area.
+    pub(crate) fn counter(&self, at: usize) -> Option<i32> {
+        let bytes = self.memory.get(self.kept() + at..)?.first_chunk()?;
+        (at + 4 <= self.used(&self.memory)).then(|| i32::from_le_bytes(*bytes))
     }
 
     /// What the stop that ended the last call says, when it says something (a `throw` with

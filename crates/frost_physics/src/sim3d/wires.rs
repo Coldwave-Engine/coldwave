@@ -33,8 +33,8 @@ fn arc(
     let at = |piece: usize| {
         let angle = (turn.0 + piece as f32 / RING as f32) * std::f32::consts::TAU;
         let mut point = middle;
-        point[axes.0] += radius * angle.cos();
-        point[axes.1] += radius * angle.sin();
+        point[axes.0] += radius * frost_core::math::cos(f64::from(angle)) as f32;
+        point[axes.1] += radius * frost_core::math::sin(f64::from(angle)) as f32;
         point
     };
     lines.extend((0..pieces).map(|piece| [at(piece), at(piece + 1)]));

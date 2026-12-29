@@ -8,6 +8,12 @@ Places made for this site, one shot each. All are films, drawn by the engine fra
 
 @@showcase:places@@
 
+## A film with a story
+
+A puppet film for Christmas, with music. It is drawn by the engine frame by frame, not a game at full speed. [How it was made](#the-last-note).
+
+@@showcase:story@@
+
 ## A model is a text file
 
 A film of three models, each written as text. [How they were made](#made-from-text).
@@ -146,7 +152,7 @@ engine drew within that sixtieth of a second.
 - Still water and wet boards mirror what is in the picture ([reflections on the screen](guides/3d-rendering.md#reflections-on-the-screen)).
 - The reeds, the sedge and the trees are a [scatter](guides/3d-rendering.md#ground) of 1,076 plants, every leaf a bent sheet and not a picture of one, thinner in detail as they stand farther off. One wind moves the reeds and the sedge.
 - Every surface is a [material of the scene's own](guides/3d-rendering.md#your-own-materials): the film of water, the stains and the moss on the boards, the ripples, and a tint for each reed that comes from where it stands.
-- The light round each lantern is such a material too, a soft square that faces the camera. The engine's fog does not take a lamp's light by itself.
+- The light round each lantern is such a material too, a soft square that faces the camera. The film was made before the engine's fog took a lamp's light; since 0.5.3 it does ([lamps in fog](guides/3d-rendering.md#lamps-in-fog)).
 :::
 
 A script models every shape, the heron included (`docs/site/films/marsh/make.py`). The
@@ -183,6 +189,23 @@ game running. A picture took about two seconds on an Apple M4 Max, and is the av
 
 A script models all of it (`docs/site/films/halt/make.py`). Wood, bark and iron are photographs
 of real ones, all CC0 ([credits](credits.md)).
+:::
+
+::: details
+### The last note
+A film of 33 seconds with sound, made for Christmas and drawn by `frost film`: a film, not a game
+running. It moves as puppet films do, in twelve poses a second.
+
+::: did What the engine did here
+- The wool of the coat and the hat, and the beard, are [`Fur`](../reference/hair.md): the engine grows the strands on each model.
+- The beard, the end of the hat and the hem of the coat swing after the body by themselves (`Swing`, on the same page).
+- Each mitten is held on the thing it touches (`Hand`, in [skeletons](../reference/skeletons.md)), and the arm follows it.
+- The camera has a [lens](../reference/render.md): `focus` stays on what a shot is about, his face, the plunger or the ball, and `blur` softens the rest.
+:::
+
+Scripts made the models, and every sound is worked out by a script, with no recording. The tune is
+Jingle Bells, by James Lord Pierpont (1857). The wood, the plaster and the bark are photographs,
+all CC0 ([credits](credits.md)). The scene is not in the download.
 :::
 
 ::: details

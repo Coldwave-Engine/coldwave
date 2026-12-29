@@ -77,6 +77,23 @@ class Site:
         self.core_budget = budgets["script_reference_core_tokens"]
         self.pages = []
         self.problems = []
+        # Figures and Markdown twins are made before the games are exported.
+        for demo in self.config.get("demo", []):
+            if "page" in demo and "say" not in demo:
+                result = self.demo_page(demo, "--preview")
+                try:
+                    fields = json.loads(result) if result else {}
+                    if not isinstance(fields, dict):
+                        raise ValueError()
+                    for key in ("say", "keys", "poster", "touch"):
+                        if key in fields and isinstance(fields[key], str):
+                            demo.setdefault(key, fields[key])
+                except (ValueError, TypeError):
+                    self.problems.append(f"{demo['page']} --preview: expected a JSON object")
+                for key in ("say", "keys", "poster"):
+                    if not demo.get(key):
+                        self.problems.append(f"{demo['page']} --preview: missing {key}")
+                        demo[key] = ""
         self.media = {}
         self.lives = set()
         self.facts_used = []  # (fact, value as shown), for docs/site/CLAIMS.md
@@ -104,6 +121,8 @@ class Site:
             for entry in section["pages"]:
                 if entry.get("planned"):
                     self.planned.append((section["title"], entry["url"], entry.get("src")))
+                    continue
+                if not self.reached(entry.get("since", "0")):
                     continue
                 common = dict(section=section["title"], audience=section["audience"],
                               soon=section.get("soon", False))
@@ -532,12 +551,22 @@ class Site:
         """`<!--source-->...<!--/source-->` kept only in a build with the source public
         (`--public-source`), `<!--no-source-->...<!--/no-source-->` only without it, and
         `{{repository}}` the engine's repository (docs/site.toml `[links] github`), and
-        `{{editor_repository}}` the editor's (`[links] editor`)."""
+        `{{editor_repository}}` the editor's (`[links] editor`).
+        `<!--since 0.6-->...<!--/since-->` is kept from that version of the engine on, and
+        `<!--before 0.6-->...<!--/before-->` until it: what is new in a version waits for it."""
+        for word, kept in (("since", True), ("before", False)):
+            text = re.sub(rf"<!--{word} ([\d.]+)-->\n?(.*?)<!--/{word}-->\n?",
+                          lambda m: m.group(2) if self.reached(m.group(1)) == kept else "", text, flags=re.S)
         gone = "no-source" if self.public_source else "source"
         text = re.sub(r"<!--" + gone + r"-->.*?<!--/" + gone + r"-->\n?", "", text, flags=re.S)
         text = re.sub(r"<!--/?(?:no-)?source-->\n?", "", text)
         text = text.replace("{{editor_repository}}", self.config["links"]["editor"]["url"])
         return text.replace("{{repository}}", self.config["links"]["github"]["url"])
+
+    def reached(self, version):
+        """Whether the engine the site's facts were measured from is `version` or later."""
+        parts = lambda v: [int(n) for n in v.split(".")]
+        return parts(self.facts["engine"]["version"]) >= parts(version)
 
     def landing(self):
         """The front page as published: every block's source checked (listed in
@@ -552,6 +581,8 @@ class Site:
             body = re.sub(r"@@play:([a-z0-9-]+)@@", lambda m: self.play_figure(m.group(1), "/", where), body)
             problems, found = claims.check(self.root, body)
             self.claims += found
+            problems += claims.sizes(body)
+            body = claims.quoted(self.root, body, problems)
             self.problems += [f"{where}: {x}" for x in problems]
             body = factsheet.fill(body, self.facts, self.problems, where, self.facts_used)
             self.publish_files(body, where, "/")
@@ -627,7 +658,7 @@ class Site:
         body = body.replace("{{games:summary}}", self.games_summary())
         problems, found = claims.check(self.root, body)
         self.claims += found
-        self.problems += [f"{p.hand}: {x}" for x in problems]
+        self.problems += [f"{p.hand}: {x}" for x in problems + claims.fusion(self.root, body)]
         body = self.pieces(body, p.hand)
         body = factsheet.fill(body, self.facts, self.problems, p.hand, self.facts_used)
         body = re.sub(r"\{\{logo:([a-z0-9-]+)\}\}", lambda m: template.logo(self, m.group(1)), body)
@@ -897,50 +928,71 @@ class Site:
     def demo_pages(self):
         return [f"{d['path']}/index.html" for d in self.config.get("demo", [])]
 
+    def demo_page(self, demo, argument):
+        script = demo["page"]
+        ran = subprocess.run([sys.executable, "-I", str(self.root / script), str(argument)],
+                             capture_output=True, text=True)
+        if ran.returncode:
+            self.problems.append(f"the demo {demo['name']}: {script} failed:\n{ran.stdout}{ran.stderr}")
+            return None
+        return ran.stdout
+
     def export_demo(self, out):
-        """The pages' playable games: each a template made with `ven new`, exported for the web
-        into the site, so the page can play it in place. What the export says each kind of
-        browser downloads is kept for the page (`played`)."""
-        import subprocess
+        """Export each project, making a temporary copy first for a template.
+        Keep both download sizes for its figures. The page script, when given,
+        owns the preview and runs after the site's CSP and corner changes."""
         import tempfile
         self.played = {}
         for demo in self.config.get("demo", []):
+            folder = out / demo["path"]
+            if ("game" in demo) == ("template" in demo):
+                self.problems.append(f"docs/site.toml: demo {demo['name']}: choose one of game and template")
+                continue
             with tempfile.TemporaryDirectory() as temp:
-                game = Path(temp) / demo["name"]
-                made = subprocess.run([self.ven, "new", str(game), "--template", demo["template"]],
-                                      capture_output=True, text=True)
-                exported = made.returncode == 0 and subprocess.run(
-                    [self.ven, "export", "web", "--verbose", str(game / "game.toml"), "--out", str(out / demo["path"])],
-                    capture_output=True, text=True)
-                if not exported or exported.returncode != 0:
-                    said = (exported.stdout + exported.stderr) if exported else (made.stdout + made.stderr)
-                    self.problems.append(f"the demo {demo['name']} did not export for the web:\n{said}")
+                if "game" in demo:
+                    game = self.root / demo["game"]
+                else:
+                    game = Path(temp) / demo["name"] / "game.toml"
+                    made = subprocess.run([self.ven, "new", str(game.parent), "--template", demo["template"]],
+                                          capture_output=True, text=True)
+                    if made.returncode:
+                        self.problems.append(f"the demo {demo['name']} could not be made:\n{made.stdout}{made.stderr}")
+                        continue
+                exported = subprocess.run([self.ven, "export", "web", "--verbose", str(game), "--out", str(folder)],
+                                          capture_output=True, text=True)
+                if exported.returncode:
+                    self.problems.append(f"the demo {demo['name']} did not export for the web:\n{exported.stdout}{exported.stderr}")
                     continue
-            # What the site hands every visitor holds no folder of the machine that built it
-            # and not its user's name (scripts/nameless.py).
-            found, _ = nameless.named([out / demo["path"]], self.root)
-            self.problems.extend(f"the demo {demo['name']}'s export: {line}" for line in found)
             said = exported.stdout + exported.stderr
             sizes = dict(re.findall(r"a browser (with WebGPU|without it \(WebGL2\)) downloads [\d,]+ bytes, ([\d,]+) with gzip", said))
             self.played[demo["name"]] = {("gpu" if k == "with WebGPU" else "gl"): int(v.replace(",", "")) for k, v in sizes.items()}
             # The site's policy runs no script written in a page (docs/site/deploy/_headers:
             # script-src 'self'), so the export's own script moves beside its page as page.js.
-            page = out / demo["path"] / "index.html"
+            page = folder / "index.html"
             text = page.read_text()
             scripts = re.findall(r"<script>(.*?)</script>", text, re.S)
             if len(scripts) != 1:
                 self.problems.append(f"the demo {demo['name']}'s page has {len(scripts)} scripts written in it, where page.js takes one")
                 continue
-            # The demos are the engine's own: their corner shows the engine's mark, the one a
-            # page whose loader shows it has (crates/frost_platform/src/page.rs), where a page
-            # with a title of its own shows three dots; the loader keeps the game's title.
-            script, marked = self.marked(scripts[0])
-            if not marked:
-                self.problems.append(f"the demo {demo['name']}'s page has no three dots in its corner for the engine's mark")
-                continue
+            # Games with their own page keep their own controls. The other
+            # demos wear the engine's mark in the corner.
+            script = scripts[0]
+            if "page" not in demo:
+                script, marked = self.marked(script)
+                if not marked:
+                    self.problems.append(f"the demo {demo['name']}'s page has no three dots in its corner for the engine's mark")
+                    continue
             (page.parent / "page.js").write_text(script)
             text = text.replace(f"<script>{scripts[0]}</script>", '<script src="page.js"></script>')
-            page.write_text(self.introduced(text, demo["path"], f"{demo['title']}: {demo['say']}", "home/" + demo["poster"]))
+            if "page" in demo:
+                page.write_text(text)
+                if self.demo_page(demo, folder) is None:
+                    continue
+            else:
+                page.write_text(self.introduced(text, demo["path"], f"{demo['title']}: {demo['say']}", "home/" + demo["poster"]))
+            # Check the final files, including anything the game's page added.
+            found, _ = nameless.named([folder], self.root)
+            self.problems.extend(f"the demo {demo['name']}'s export: {line}" for line in found)
 
     def introduced(self, text, path, about, picture):
         """A game's own page (an export, which has only a title) with what a search engine and
@@ -974,42 +1026,38 @@ class Site:
         """A game played in the page, `@@play:NAME@@` on the front page and in a Markdown page:
         one markup everywhere, from docs/site.toml's `demo` entry, which play.js plays. `root`
         is the way from the page to the site's top ("/" on the front page). Nothing of the
-        game is fetched before its Play: its picture is a poster (on the front page a film,
-        its poster fetched as it comes near, site.js), and its download's size is said
+        game is fetched before its Play: its picture is a poster, and its download's size is said
         (`{{play:NAME.gpu}}`). Its control is in the picture's middle; on a `small` card it is
-        a label in the corner, as a film's is, so the game's picture shows."""
+        a label in the corner, as a film's is, so the game's picture shows. On the front page
+        a game takes the whole window (`data-whole`), and Esc leads back to the page. The
+        button is disabled and its mark unseen until play.js is there to answer it."""
         esc = template.esc
         d = next((d for d in self.config.get("demo", []) if d["name"] == name), None)
         if d is None:
             self.problems.append(f"{where}: @@play:{name}@@ names no game of docs/site.toml's `demo`")
             return ""
         home = self.root / "docs/site/landing/home"
-        for media in [d["poster"]] + [f["src"] for f in d.get("films", [])]:
-            if not (home / media).is_file():
-                self.problems.append(f"docs/site.toml: demo {name}: docs/site/landing/home/{media} is missing")
-        at = lambda path: f"{root}home/{path}"
+        if not (home / d["poster"]).is_file():
+            self.problems.append(f"docs/site.toml: demo {name}: docs/site/landing/home/{d['poster']} is missing")
+        whole = root == "/"
         title, size = esc(d["title"]), f"{{{{play:{name}.gpu}}}}"
         mark = (f'<span class="cw-mark{"" if small else " play-mark"}"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>'
                 f'<span class="play-word">Play{"" if small else " in your browser"} <i>&#183;</i> <span class="play-size">{size}</span></span></span>')
-        # A film plays on the front page's card; a docs page shows its still alone, so the page
-        # weighs no more than its picture until a Play.
-        if d.get("films") and root == "/":
-            sources = "".join(
-                f'<source src="{at(f["src"])}"' + (f" type='{f['type']}'" if f.get("type") else ' type="video/mp4"')
-                + (' media="(min-width: 760px)"' if f.get("wide") else "") + ">" for f in d["films"])
-            picture = (f'<video data-scene muted loop playsinline preload="none" data-poster="{at(d["poster"])}" '
-                       f'width="1280" height="720" aria-hidden="true">{sources}</video>')
-        else:
-            picture = f'<img src="{at(d["poster"])}" alt="" width="1280" height="720" loading="lazy">'
-        keys = f'<span class="by-keys">{esc(d["keys"])}</span>'
+        if whole:
+            mark = (f'<span class="btn solid play-mark"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.2 1.2v7.6L8.8 5z"/></svg>'
+                    f'<span class="play-word">Play it here, <span class="play-size">{size}</span></span></span>')
+        picture = f'<img src="{root}home/{d["poster"]}" alt="" width="1280" height="720" loading="lazy">'
+        said = d["keys"].replace("Esc pauses", "Esc leads back") if whole else d["keys"]
+        keys = f'<span class="by-keys">{esc(said)}</span>'
         keys += f'<span class="by-touch">{esc(d["touch"])}</span>' if d.get("touch") else ""
         classes = "play" + (" mark-low" if d.get("low") else "")
         options = f' data-needs="{esc(d["needs"])}"' if d.get("needs") else ""
+        options += " data-whole" if whole else ""
         return (f'<figure class="{classes}" id="{d.get("id", "play-" + name)}" data-name="{title}"{options} '
                 f'data-src="{esc(d.get("src", ""))}" data-game="{root}{d["path"]}/index.html" data-gpu="{size}" '
                 f'data-gl="{{{{play:{name}.gl}}}}">\n'
                 f'  <div class="play-box">\n'
-                f'    <button type="button" class="cw-press play-go" aria-label="Play {title} in your browser, a {size} download">'
+                f'    <button type="button" class="cw-press play-go" disabled aria-label="{title}, a picture until its player has arrived">'
                 f'{picture}{mark}</button>\n'
                 f'    <i class="play-line" aria-hidden="true"></i>\n'
                 f'  </div>\n'
@@ -1100,6 +1148,7 @@ class Site:
         config = (self.root / "docs/site/deploy/wrangler.jsonc").read_text()
         config = config.replace('"directory": "."', f'"directory": "./{out.name}"')
         (out.parent / "wrangler.jsonc").write_text(config)
+        shutil.copyfile(self.root / "docs/site/deploy/worker.js", out.parent / "worker.js")
         self.not_found(out, nav)
         index = [search_entry(p) for p in self.pages]
         data = json.dumps(index, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
@@ -1133,7 +1182,7 @@ class Site:
 
     def feed(self):
         """feed.xml: the dated pages (the blog's posts), newest first, as RSS 2.0."""
-        base = self.config.get("site_url", "").rstrip("/")
+        base = (self.config.get("docs_url") or self.config.get("site_url", "")).rstrip("/")
         name = self.config["title"]
         items = "".join(
             f"<item><title>{html.escape(p.title)}</title><link>{base}/{p.url}</link>"
@@ -1231,6 +1280,7 @@ def unsourced(body):
     """Hand-made HTML without what only the build reads: where each block's words come
     from (`data-src`, `data-claim`: checked, and listed in CLAIMS.md) and its comments. The
     published page does not carry the repository's file names."""
+    body = re.sub(r'<span data-fusion="[^"]*">(.*?)</span>', r"\1", body, flags=re.S)
     body = re.sub(r'\s(?:data-src|data-claim)="[^"]*"', "", body)
     return re.sub(r"<!--.*?-->", "", body, flags=re.S)
 

@@ -1,0 +1,33 @@
+[camera]
+Transform = { y = 0.262, z = 1.05 }
+Camera = { fov = 24 }
+
+[air]
+Light = { kind = "ambient", color = 0x9fb2d0, energy = 0.42 }
+
+[sun]
+Transform = { turn = { y = 42, x = -32 } }
+Light = { kind = "sun", color = 0xffe6cc, energy = 2.6, shadows = true, range = 3 }
+
+[rim]
+Transform = { x = -0.7, y = 0.7, z = -0.7 }
+Light = { kind = "point", color = 0x7fb0ff, energy = 2.2, range = 3 }
+
+# One line, and she lives: she blinks and her eyes wander with nothing to look at.
+[mia]
+Transform = {}
+Mesh = { file = "art/mia.glb" }
+Gaze = { to = "lantern" }
+
+# Her feeling, and over it what her mouth says.
+[feeling]
+Pose = { fade = 0.25 }
+Layer = { of = "mia", additive = true }
+
+[says]
+Pose = { fade = 0.25 }
+Layer = { of = "mia", additive = true, weight = 0.8 }
+
+[lantern]
+Transform = { y = 0.27, z = 0.8, sx = 0.02, sy = 0.02, sz = 0.02 }
+Mesh = { file = "sphere", tint = 0xffd890 }

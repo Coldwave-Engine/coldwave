@@ -14,12 +14,10 @@ Use when building a 3D scene, placing meshes, adding a point light or sun, setti
 
 ### 3D
 
-The `screen` calls use y down, while `[input] pointer` actions use y up.
-Negate the pointer y when calling `screen.ray`, or negate the y returned by
-`screen.project` when comparing it with pointer input.
+The `screen` calls use y down, while `[input] pointer` actions use y up: negate y between the
+two.
 
-A game is 3D when its project file says `space = "3d"` (left out, or `"2d"`: 2D, as
-always). Then its one `Transform` has ten fields: where (`x` right, `y` up, `z` towards
+A game is 3D when its project file says `space = "3d"` (left out: 2D). Then its one `Transform` has ten fields: where (`x` right, `y` up, `z` towards
 the viewer, in metres), how it is turned (a quaternion `qx`, `qy`, `qz`, `qw`, no turn
 `0, 0, 0, 1`) and how it is scaled (`sx`, `sy`, `sz`, 1). Axes are right-handed, y up,
 as glTF's: a model faces +z, a camera and a light look along their own -z. A Transform
@@ -38,8 +36,8 @@ origin they lose their fine part (at 8 km a step is about a millimetre).
 | `quat.slerp(ax, ay, az, aw, bx, by, bz, bw, t)` | The turn `t` of the way from `a` to `b`, the short way, at an even speed |
 | `quat.rotate(qx, qy, qz, qw, x, y, z)` | The vector `x, y, z` turned: three numbers |
 
-The `quat` functions work out each number from the same 64-bit arithmetic on every
-machine and in a browser, and `place` rounds to the field's 32 bits as `set` does.
+The `quat` functions give the same numbers on every machine and in a browser; `place` rounds to
+32 bits as `set` does.
 
 ### Meshes
 
@@ -65,11 +63,11 @@ when a scene entity has `Sky`.
   light backs like fronts. Under a `Sky`, metal reflects only its zenith,
   horizon and ground, in the metal's colour, blurred by roughness: no sun or surroundings,
   no reflection without Sky. Unread, each said by `frost check` (W0460) with what it
-  looks like: a third uv set, second colours, morph targets, lines, other extensions.
+  looks like: a third uv set, second colours, lines, other extensions.
   `frost run --shot F.png --beside REF.png` writes the frame beside a reference picture.
   `Mesh.far` is the draw distance from the eye in metres (0: the project's `[lods] far`):
   a brazier's fire can outlive nearby crates. The thing, its shadow and what it holds
-  fade over the last tenth, then disappear; the world is unchanged.
+  fade out there in a quarter of a second; the world is unchanged.
   Override the model's look by setting `Mesh.roughness` and `Mesh.metallic` (0 to 1;
   below 0, the default, uses the model's) and `Mesh.blend` (`"blend"`, `"add"`,
   `"premultiplied"`, `"opaque"` or `""`: see See-through meshes, page `render`), like any value. `Mesh.u` and `Mesh.v`
@@ -121,7 +119,7 @@ when a scene entity has `Sky`.
   a street lamp, a beam under a spot. 1 is what fog that thick sends on; 2 or 3 suits a thin
   mist. It ends at the surface seen and at no other wall: keep an indoor lamp's `range` to its
   room. No cookie is in it. `frame.at` says each lamp's share (`fog_light`), `W0467` a lamp
-  with no fog. At 1920x1080 on an M4 Max 40 such spots in view take 0.5 ms, 40 points 0.9.
+  with no fog. 40 such spots in view take 0.5 ms, 40 points 0.9 (1920x1080, M4 Max).
   A sun with `shadows = true` first draws a 2048² map of the ball `range` units round
   the point `range` ahead of the Camera, soft over one map pixel at shadow edges.
   `cascades = 2` to `4` (default 1: the one map) splits the same `2 × range` ahead (no further than the Camera's `far`)
@@ -171,9 +169,8 @@ when a scene entity has `Sky`.
   A nonempty `look` or `picture` opts in too; with all three empty the sky is the plain one.
   Presets are `clear` (default), `desert`,
   `alpine`, `overcast`, `storm`; e.g. `Sky = { look = "alpine", time = 9 }`.
-  The atmosphere (Rayleigh, Mie, ozone, multiple scattering), twilight, sun, phased moon,
-  stars and two cloud sheets are worked out by portable CPU maths. Sky light is nine
-  spherical harmonics; reflections have six roughness levels. `frame.at` names sky light,
+  The atmosphere, twilight, sun, phased moon, stars and two cloud sheets are worked out by
+  portable CPU maths. `frame.at` names sky light,
   moonlight, cloud transmission and aerial perspective. Low cumulus is a 600-metre slab
   for ground views (not for flying through); cirrus a thin sheet; the ground is shaded by
   the cloud above it. Wind and twinkle follow the saved step. The sun stays HDR for bloom.
@@ -190,6 +187,7 @@ More fields (each with `model = "physical"` or a `look`):
   | `cloud_density` | Low-sheet optical thickness, 0..4; `cloud_density = 1.4`. How dark an overcast day is: `0.5` pale (`overcast`), `1.5` heavy (`storm`). |
   | `cloud_height` | Low sheet above world y=0, metres, 100..20000; `cloud_height = 1800` (default). |
   | `clouds` | Form of the low sheet; `clouds = "soft"`: rims that thin out, bodies lit by the sun with depth, seen from the side too. Default `""`: the slab. |
+  | `land_shadow` | `true`: the world's grounds shade the land and all that stands on it past `reach`, softly, as a mountain does its valley at evening; `Sky = { look = "clear", time = 17, shadows = true, land_shadow = true }`. All of them together, each unturned one. Default `false`. |
   | `cirrus_coverage` | High-sheet coverage, 0..1; `cirrus_coverage = 0.3`. |
   | `cirrus_density` | High-sheet optical thickness, 0..4; `cirrus_density = 0.3` (default). |
   | `cirrus_height` | High sheet above world y=0, metres, 100..20000; `cirrus_height = 8000` (default). |
@@ -198,15 +196,14 @@ More fields (each with `model = "physical"` or a `look`):
   | `seed` | Integer stellar/noise seed; `seed = 1` (default). |
   | `moon_phase` | Orbit fraction, 0 new, .25/.75 quarter, .5 full; `moon_phase = 0.5` (default). |
   | `night_light` | How bright the night is: moonlight and the night sky's glow, and the light they give things, 0..4; `night_light = 0.3` lets lamps carry a night scene. Default 1. |
-  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. SH/reflections derive from it; procedural clouds/stars are suppressed. The sun still shines at its `time`: `cloud_coverage = 2` closes it, for a painted overcast. Size: `[render.sky]`. |
+  | `air` | How many times the air before a thing; `air = 8`: a 4 km world's far range fades into the sky's own colour, warmer toward the sun, as a 32 km view does. Default 1. |
+  | `picture` | Equirectangular LDR PNG, +x at its middle, y up; `picture = "art/sky.png"`. `turn` rotates it. The sky's light and reflections come from it; clouds and stars are not drawn. The sun still shines at its `time`: `cloud_coverage = 2` closes it, for a painted overcast. Size: `[render.sky]`. |
 
 `turbidity`, `albedo`, both coverages and `cloud_density` default to -1 (preset);
   nonnegative overrides clamp to the ranges above. Clear defaults: 2, .2, .35, .25, 1
   respectively. Shadows follow the sun (moonlight casts none). RGB aerial transmission
   replaces flat haze before sRGB encoding. `haze_far`: sampled distance (default 100000 metres); `haze`:
-  un-fogged distance before it. `air = 8` puts eight times the air before a
-  thing (default 1): a 4 km world's far range fades into the sky's own colour, warmer toward
-  the sun, as a 32 km view does.
+  un-fogged distance before it.
   Sun moves over 0.3 degrees, 20-metre altitude-band crossings or atmosphere edits rebuild
   in slices (`sky.slice`), one a step, fading over 30 steps. Captures settle exactly.
 
@@ -221,6 +218,12 @@ More fields (each with `model = "physical"` or a `look`):
 - The 2D layers are drawn over the meshes as in a 2D game: seen from the Camera's `x`
   and `y` with its `zoom`; a `Screen` thing stays where the frame puts it. `zoom` never
   touches the meshes: move the Camera or change `fov`.
+
+- **A material on a part.** `leaves = { light = "leaves.wgsl", on = ["Leaf"] }` draws every
+  part whose own material has that name in its model's file (`frost cook MODEL.glb` lists
+  them), of a `Mesh` or a `Scatter`, wherever that names no `material`: the stone stays stone.
+  One material a name; `W0472`: no model has it. A model whose parts differ so
+  has no far pictures unless its kind asks.
 
 - **A material's own pictures.** `pictures = ["art/water.png"]` (at most 2) gives it
   `picture_0`, `picture_1` and a repeating `picture_sampler`; read them at the top of
@@ -247,18 +250,12 @@ More fields (each with `model = "physical"` or a `look`):
 
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `AtOnce` | `player` | whole number | 0 | Whose press, from 0 |
-| `AtOnce` | `action` | text | `""` | The action whose press shows it (E0617 if the game has none such) |
-| `AtOnce` | `sound` | text | `""` | The sound the script plays with it, of the project's `sounds` (E0617); empty: none |
-| `AtOnce` | `volume` | number | 1 | That sound's volume at the press |
-| `AtOnce` | `steps` | whole number | 3 | How many steps the script shows it, fewer than pass between two shots |
-| `AtOnce` | `ready` | true or false | false | Your script writes it each step: whether a press would fire now |
 | `Follow` | `of` | text | `""` | The name of the thing it follows. Empty, or a name no thing has: it stays where it is |
 | `Follow` | `back` | number | 6 | How far behind the thing it is, in metres |
 | `Follow` | `up` | number | 3 | How far above the thing's place it is |
 | `Follow` | `aim` | number | 1 | How far above the thing's place the point it looks at is: its shoulders, not its feet |
 | `Follow` | `speed` | number | 5 | How much of the way to its place it closes in a second: 5 is a fifth of a second's lag. 0: at once |
-| `Follow` | `walls` | whole number | 65535 | The collider layers it is kept in front of: where a solid collider on one stands between the point it looks at and its place, it is put 0.2 in front of it at once, not eased (a ray, past the thing it follows; sensors are not seen). 0: none |
+| `Follow` | `walls` | whole number | 65535 | The collider layers it is kept in front of: a solid one between the point it looks at and its place puts it 0.2 in front at once, not eased (a ray; sensors and the thing it follows are not seen). 0: none |
 | `Follow` | `x` | number | 0 | 2D: right of the thing |
 | `Follow` | `y` | number | 0 | 2D: above the thing |
 | `Follow` | `speed_y` | number | -1 | 2D: `speed` up and down, so a jump need not drag the frame: below 0 as `speed` |

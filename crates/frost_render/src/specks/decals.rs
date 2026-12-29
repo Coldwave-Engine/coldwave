@@ -65,12 +65,12 @@ pub(crate) fn square(
 }
 
 /// The decals of `world` as draws, each handed to `push` with its thing's slot, in the
-/// order of the slots: seen from `seen`.
+/// order of the slots: seen from `seen` through a lens whose near plane is `near` ahead.
 pub(crate) fn draws(
     eyes: &Eyes,
     shown: &Shown,
     mesh_of: &dyn Fn(&str) -> Option<(u32, u32)>,
-    seen: &Place,
+    (seen, near): (&Place, f64),
     mut push: impl FnMut(u32, MeshDraw),
 ) {
     let world = eyes.world();
@@ -82,12 +82,7 @@ pub(crate) fn draws(
     let repeats = world.column_i32(part, "repeat").unwrap_or_default();
     let words = |field: &str| world.column_str(part, field).unwrap_or(&[]);
     let (images, frames) = (words("image"), words("frame"));
-    // The lens's near plane.
-    let near = world
-        .component("Camera")
-        .zip(eyes.camera())
-        .and_then(|(camera, eye)| world.column_f32(camera, "near")?.get(world.row(eye, camera)?));
-    let near = f64::from(near.unwrap_or(0.1)).max(1e-3);
+    let near = near.max(1e-3);
     let Some((plain, _)) = mesh_of("speck") else { return };
     let mut order: Vec<_> =
         world.entities(part).enumerate().map(|(row, thing)| (thing.index(), row, thing)).collect();

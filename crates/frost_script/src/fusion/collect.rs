@@ -29,8 +29,10 @@
 //!
 //! The caller (`emit/statics.rs`, a few instructions) copies them down over the heap's
 //! start and sets the heap's next free address after them. Until then the heap and the
-//! static fields are as they were: a collection that stops (a chain of objects deeper than
-//! a step may call to) has changed nothing.
+//! static fields are as they were: a collection that stops has changed nothing.
+//!
+//! Objects of types that can hold one another round and round are copied in another order,
+//! by no function that calls itself, so none is too deep to collect (`collect/deep.rs`).
 //!
 //! What a move could show, and why it does not. No script's tree makes a number of an
 //! address or compares two objects for being the same one (`game.rs`, the walk); a
@@ -46,8 +48,11 @@
 use std::collections::HashMap;
 
 use super::kept::{word, Kinds};
+use super::rings::{numbered, Rings};
 use super::tree::{Module, Type};
 use super::{fold, read, text};
+
+mod deep;
 
 /// What the collector is called in a module, and so what `emit` looks for.
 pub const COLLECT: &str = "#collect";
@@ -60,6 +65,9 @@ struct Made<'a> {
     text: String,
     /// The function written so far that moves a type.
     moves: HashMap<String, String>,
+    /// The types whose objects can hold one another as deep as a game likes (`collect/deep.rs`).
+    rings: Rings,
+    deep: deep::Deep,
 }
 
 /// A list as its three words (`emit/heap.rs`): the collector's own way to the second.
@@ -108,17 +116,30 @@ impl Made<'_> {
         let key = word(of);
         let name = match self.moves.get(&key) {
             Some(name) => name.clone(),
+            None if self.deep(of) => self.moves_deep(of)?,
             None => {
                 let name = format!("#g{}", self.moves.len());
                 self.moves.insert(key.clone(), name.clone());
                 let body = self.mover(of)?;
                 self.text.push_str(&format!(
-                    "(fn {name} (params (value fwd i32[]) (value x {key})) (returns {key})\n{body})\n"
+                    "(fn {name} (params (value fwd i32[]){} (value x {key})) (returns {key})\n{body})\n",
+                    if self.rings.any() { " (value wait i32[])" } else { "" }
                 ));
                 name
             }
         };
-        Ok(format!("(call {name} (local fwd) {value})"))
+        let wait = if self.rings.any() { " (local wait)" } else { "" };
+        Ok(format!("(call {name} (local fwd){wait} {value})"))
+    }
+
+    /// The statements that begin the function that moves what is at `x`: the end of it when
+    /// that is none, or was moved before.
+    fn known(key: &str) -> String {
+        format!(
+            "(if 0 (isnull (local x)) ((return 0 (null {key}))) ())
+(let 0 at i32 {PLACE})
+(if 0 (bin ne i32 (index (local fwd) (local at)) (i32 0)) ((return 0 (as {key} (index (local fwd) (local at))))) ())\n"
+        )
     }
 
     /// The statements that give each field of `one` what the same field of `from` holds, moved.
@@ -144,11 +165,7 @@ impl Made<'_> {
             }
             return Ok(format!("{body}(return 0 (new {name}{given}))\n"));
         }
-        let mut body = format!("(if 0 (isnull (local x)) ((return 0 (null {key}))) ())\n");
-        body += &format!(
-            "(let 0 at i32 {PLACE})
-(if 0 (bin ne i32 (index (local fwd) (local at)) (i32 0)) ((return 0 (as {key} (index (local fwd) (local at))))) ())\n"
-        );
+        let mut body = Self::known(&key);
         match of {
             Type::Str => {
                 body += &format!(
@@ -215,24 +232,28 @@ impl Made<'_> {
 
     /// Whether an object keeps the number of its class in its first field.
     fn numbered(&self, name: &str) -> bool {
-        self.fields(name).is_ok_and(|fields| fields.first().is_some_and(|(field, _)| field == "class.id"))
+        numbered(self.module, name)
     }
 
     /// The numbered classes of the script a class is of.
     fn kinds_of(&self, name: &str) -> Kinds {
-        self.kinds
-            .iter()
-            .filter(|(mark, _)| name.starts_with(mark.as_str()))
-            .flat_map(|(_, kinds)| kinds.iter().cloned())
-            .collect()
+        kinds_of(self.kinds, name)
     }
+}
+
+/// The numbered classes of the script the class `name` is of.
+fn kinds_of(kinds: &[(String, Kinds)], name: &str) -> Kinds {
+    let own = kinds.iter().filter(|(mark, _)| name.starts_with(mark.as_str()));
+    own.flat_map(|(_, kinds)| kinds.iter().cloned()).collect()
 }
 
 /// The collector of a module whose static fields hold addresses, added to the module;
 /// nothing for a module with no such field, which has no persistent heap.
 pub fn add(module: &mut Module, kinds: &[(String, Kinds)]) -> Result<bool, String> {
     let statics = module.statics.clone();
-    let mut made = Made { module, kinds, text: String::new(), moves: HashMap::new() };
+    let rings = Rings::of(module, statics.iter().map(|(_, of)| of), &|name| kinds_of(kinds, name));
+    let (text, moves, deep) = (String::new(), HashMap::new(), deep::Deep::default());
+    let mut made = Made { module, kinds, text, moves, rings, deep };
     if !statics.iter().any(|(_, of)| made.holds(of)) {
         return Ok(false);
     }
@@ -247,11 +268,15 @@ pub fn add(module: &mut Module, kinds: &[(String, Kinds)]) -> Result<bool, Strin
         found += &format!("(let 0 r{at} {} {value})\n", word(of));
         given += &format!("(set 0 (static {name}) (local r{at}))\n");
     }
+    let wait = match made.rings.any() {
+        true => format!("(let 0 wait i32[] (newarray i32 (i32 {})))\n", made.deep.waits),
+        false => String::new(),
+    };
     // The table has a word for each eight bytes from the area's start to the heap's next
     // free address, and an even count of them, so that the copies start right after it.
     let text = format!(
         "(class {LIST} (count i32) (items i32) (version i32))\n{}(fn {COLLECT} (params (value from i32)) (returns i32)
-(let 0 size i32 (bin add i32 (bin or i32 (bin add i32 (bin shru i32 (bin sub i32 (area 1) (area 0)) (i32 3)) (i32 2)) (i32 1)) (i32 1)))
+{wait}(let 0 size i32 (bin add i32 (bin or i32 (bin add i32 (bin shru i32 (bin sub i32 (area 1) (area 0)) (i32 3)) (i32 2)) (i32 1)) (i32 1)))
 (let 0 fwd i32[] (newarray i32 (local size)))
 (let 0 start i32 (bin add i32 (addr (local fwd)) (bin add i32 (i32 8) (bin shl i32 (local size) (i32 2)))))
 (set 0 (index (local fwd) (i32 0)) (bin sub i32 (local from) (local start)))

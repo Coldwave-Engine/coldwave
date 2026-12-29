@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 /// How many kinds of operation `kinds.txt` lists as open: findings, each compiled with no
 /// fixture method that has it or refused with no file of the corpus. It only goes down.
-const KINDS_OPEN: usize = 26;
+const KINDS_OPEN: usize = 23;
 
 /// The audit of kinds (`kinds.txt`): every kind of operation the C# compiler has
 /// is listed once, as compiled with a method of an oracle fixture that has it, as refused
@@ -23,10 +23,12 @@ pub(super) fn audit(walked: &impl Walked, out: &Path, refused: &[String]) {
         "coroutines.cs",
         "jobs.cs",
         "flow.cs",
+        "gaps.cs",
         "generic.cs",
         "heap.cs",
         "lib.cs",
         "lift.cs",
+        "linq.cs",
         "more.cs",
         "reach.cs",
         "rules.cs",

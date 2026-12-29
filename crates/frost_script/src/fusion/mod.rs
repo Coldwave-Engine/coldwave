@@ -17,6 +17,7 @@ pub(super) mod passes;
 pub(super) mod read;
 pub(super) mod resume;
 mod rewrite;
+mod rings;
 pub(super) mod scalars;
 pub(super) mod text;
 pub(super) mod tree;
@@ -38,6 +39,11 @@ pub const ENGINE_SITE: u32 = 16;
 /// module was lent with its ring (`emit/engine.rs`, `csharp/calls/sites.rs`): no call of
 /// .NET's library has it (theirs are numbered below `calls::COUNT`).
 pub const ENGINE_READ: u32 = 0x7F00;
+/// The call that hands the engine a list of 32-bit numbers, as one text of their bits, two
+/// units a number, for the call after it to take (`Mesh.Make`: `csharp/calls/mesh.rs`). Its
+/// text is the array itself, wherever it is in the module's memory, so a list as long as a
+/// mesh needs no room in the call's buffer. No call of .NET's library has it.
+pub const ENGINE_RUN: u32 = 0x7F01;
 /// Beside a call's own number, marks a `World.Find` of a name written in the code, or an
 /// `Input.Get` or `Input.Held` of an action written in the code, asked by a module that has
 /// a ring: its answer holds for the whole step, and the host lends it with the ring from the

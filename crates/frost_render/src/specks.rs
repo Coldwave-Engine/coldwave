@@ -286,13 +286,13 @@ pub(crate) fn speck_draws(
     eyes: &Eyes,
     shown: &Shown,
     mesh_of: &dyn Fn(&str) -> Option<(u32, u32)>,
-    seen: &Place,
+    (seen, near): (&Place, f64),
     (specks, draws): (&mut frost_core::Specks, &mut Vec<Drawn>),
 ) {
     let world = eyes.world();
     specks.fill(world, true);
     ribbons::draws(shown.ribbons, mesh_of, |ribbon, draw| draws.push((u32::MAX, ribbon.index(), draw)));
-    decals::draws(eyes, shown, mesh_of, seen, |decal, draw| draws.push((u32::MAX, decal, draw)));
+    decals::draws(eyes, shown, mesh_of, (seen, near), |decal, draw| draws.push((u32::MAX, decal, draw)));
     let Some(burst) = world.component(frost_core::BURST) else { return };
     let words = |field: &str| world.column_str(burst, field).unwrap_or(&[]);
     let [models, images, frames, clips] = ["model", "image", "frame", "clip"].map(words);
@@ -383,17 +383,19 @@ pub(crate) fn speck_draws(
             }
         }
         // A square lying on the ground carries how it lies where its depth fade and its
-        // roughness's twin would be, and says so by two more on its own third number. It is
-        // placed where the wind carried it, its path with it.
+        // metal would be, how near the eye it is drawn where how it is blended would, and says
+        // so by two more on its own third number. It is placed where the wind carried it, its
+        // path with it.
         let carried_one = frost_core::Speck { at: blow(one.at), from: blow(one.from), ..*one };
         let facing::Placed { rows, lying } =
-            facing::place(&carried_one, (seen.at, seen.turn), shift.is_some());
+            facing::place(&carried_one, (seen.at, seen.turn, near), shift.is_some());
         let erode = one.erode.or(effects.then_some(0.0)).unwrap_or(-1.0);
         for mesh in first..first + count {
             let mut drawn =
                 MeshDraw { mesh, ..draw(rows, one.opacity, one.soft.clamp(0.0, 1.0), plain, uv, erode) };
-            if let Some([along, across]) = lying {
-                (drawn.own[2], drawn.own[3], drawn.look[1]) = (drawn.own[2] + 2.0, across, along);
+            if let Some([along, across, share]) = lying {
+                (drawn.own[2], drawn.own[3]) = (drawn.own[2] + 2.0, across);
+                (drawn.look[1], drawn.look[2]) = (along, share);
             }
             draws.push((u32::MAX, one.burst.index(), drawn));
         }

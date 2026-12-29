@@ -432,6 +432,16 @@ impl Swings {
         }
     }
 
+    /// What each part holds: its own model's joints, and those of what it hangs from.
+    fn held(&self, step: &SwingStep<'_>) -> Vec<Vec<SwingRod>> {
+        let own = |&(at, up, radius): &(usize, usize, f32)| {
+            SwingRod::new((step.place, step.nodes), (at, up), radius, step.place.at)
+        };
+        let worn = |part: usize| step.worn.get(part).into_iter().flatten().copied();
+        let parts = self.holds.iter().enumerate();
+        parts.map(|(part, holds)| holds.iter().map(own).chain(worn(part)).collect()).collect()
+    }
+
     /// Where the clip has each bead, from where the thing is.
     fn targets(&self, step: &SwingStep<'_>) -> Vec<V> {
         let place = shape(step.place).0;
@@ -450,6 +460,8 @@ pub struct SwingStep<'a> {
     pub place: &'a Place,
     /// Its model's nodes, as its clips have them now.
     pub nodes: &'a [[f32; 16]],
+    /// What each of its parts holds of the bodies it hangs from, beside its own joints.
+    pub worn: &'a [Vec<SwingRod>],
     /// How each of its parts swings.
     pub feel: &'a [SwingFeel],
     /// The scene's wind, and the seconds the game has played.
@@ -476,38 +488,58 @@ pub struct Swung {
     /// Each bead's turn over its clip's, in the model, at the last step but one and the last.
     was: Vec<Turn>,
     now: Vec<Turn>,
-    /// What it swung by at the last step, and whether nothing of it moved then.
+    /// What it swung by at the last step, what each part held, and whether nothing of it
+    /// moved then.
     by: (Vec<SwingFeel>, Option<(f32, V)>),
+    holds: Vec<Vec<SwingRod>>,
     still: bool,
     /// Begun, and not stepped yet.
     fresh: bool,
 }
 
 /// What the beads are kept within, worked out once a step.
-struct Bounds {
+struct Bounds<'a> {
     /// Each bead's bone's length, the most of the cosine between it and the way back up the
     /// bone above (how sharply a chain folds), and for a chain's first the way back up it.
     bones: Vec<(f32, f32, V)>,
     /// Each pair's distance.
     apart: Vec<f32>,
     /// What each part holds.
-    holds: Vec<Vec<Rod>>,
+    holds: &'a [Vec<SwingRod>],
     ground: Option<(f32, V)>,
 }
 
 /// A capsule nothing enters: an end, the way to the other and what makes that one long twice
-/// over, the radius.
-struct Rod {
+/// over, the radius. It is from where what swings is, in the world's axes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SwingRod {
     end: V,
     along: V,
     over: f32,
     radius: f32,
 }
 
-impl Rod {
-    fn new(end: V, other: V, radius: f32) -> Self {
+impl SwingRod {
+    /// The rod from a node of the body at `place` to another, `radius` thick in its model's
+    /// metres, as what swings at `from` meets it. `nodes` are the body's as it is posed.
+    pub fn new(
+        (place, nodes): (&Place, &[[f32; 16]]),
+        (end, other): (usize, usize),
+        radius: f32,
+        from: [f64; 3],
+    ) -> Self {
+        let (turned, size) = shape(place);
+        let away: V = std::array::from_fn(|axis| (place.at[axis] - from[axis]) as f32);
+        let [end, other] = [end, other].map(|node| add(linear(&turned, spot(&nodes[node])), away));
         let along = sub(other, end);
-        Self { end, along, over: 1.0 / dot(along, along).max(1e-12), radius }
+        Self { end, along, over: 1.0 / dot(along, along).max(1e-12), radius: radius * size }
+    }
+
+    /// Whether it is where `other` is, to what is [`STILL`].
+    fn stays(&self, other: &Self) -> bool {
+        let ends = |rod: &Self| [rod.end, add(rod.end, rod.along)];
+        let moved = ends(self).into_iter().zip(ends(other)).map(|(a, b)| long(sub(a, b)));
+        self.radius == other.radius && moved.fold(0.0, f32::max) < STILL
     }
 
     /// The nearest place on its axis to `on`.
@@ -547,10 +579,12 @@ impl Swung {
             was: Vec::new(),
             now: vec![NO_TURN; count],
             by: (Vec::new(), None),
+            holds: swings.held(step),
             still: false,
             fresh: true,
         };
-        let bounds = new.bounds(swings, step);
+        let holds = std::mem::take(&mut new.holds);
+        let bounds = new.bounds(swings, step, &holds);
         // Hung as gravity alone would have it, then half a second with as much damping as
         // stops it soonest and no wind, which comes up by itself.
         let size = shape(step.place).1;
@@ -569,6 +603,7 @@ impl Swung {
         for _ in 0..30 {
             new.small(swings, &calm, &bounds, &from, (1.0, 1.0 / 60.0));
         }
+        new.holds = holds;
         new.speed.fill([0.0; 3]);
         new.turns(swings, step.place);
         new.was.clone_from(&new.now);
@@ -624,7 +659,11 @@ impl Swung {
         }
         self.was.clone_from(&self.now);
         let same = |a: &[V], b: &[V]| a.iter().zip(b).all(|(a, b)| long(sub(*a, *b)) < STILL);
-        let held = same(&from, &self.clip);
+        let holds = swings.held(step);
+        let stays = |(a, b): (&Vec<SwingRod>, &Vec<SwingRod>)| {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.stays(b))
+        };
+        let held = same(&from, &self.clip) && holds.iter().zip(&self.holds).all(stays);
         let calm = step.wind.0.strength() == 0.0;
         if self.still && held && calm && step.feel == self.by.0 && step.ground == self.by.1 {
             return false;
@@ -632,19 +671,19 @@ impl Swung {
         self.by.0.clear();
         self.by.0.extend_from_slice(step.feel);
         self.by.1 = step.ground;
-        let bounds = self.bounds(swings, step);
+        let bounds = self.bounds(swings, step, &holds);
         let before = self.at.clone();
         let count = if step.far { 1 } else { FINE };
         for part in 1..=count {
             self.small(swings, step, &bounds, &from, (part as f32 / count as f32, seconds / count as f32));
         }
+        self.holds = holds;
         self.still = held && same(&before, &self.at);
         self.turns(swings, step.place);
         true
     }
 
-    fn bounds(&self, swings: &Swings, step: &SwingStep<'_>) -> Bounds {
-        let (place, size) = shape(step.place);
+    fn bounds<'a>(&self, swings: &Swings, step: &SwingStep<'_>, holds: &'a [Vec<SwingRod>]) -> Bounds<'a> {
         let way = |a: usize, b: usize| sub(self.clip[b], self.clip[a]);
         let bone = |(at, bead): (usize, &Bead)| {
             let up = bead.up.unwrap_or(at);
@@ -656,14 +695,10 @@ impl Swung {
                 None => (long(bone), LIFTS, times(way, -1.0)),
             }
         };
-        let hold = |&(at, up, radius): &(usize, usize, f32)| {
-            let [end, other] = [at, up].map(|node| linear(&place, spot(&step.nodes[node])));
-            Rod::new(end, other, radius * size)
-        };
         Bounds {
             bones: swings.beads.iter().enumerate().map(bone).collect(),
             apart: swings.pairs.iter().map(|(a, b)| long(way(*a, *b))).collect(),
-            holds: swings.holds.iter().map(|holds| holds.iter().map(hold).collect()).collect(),
+            holds,
             ground: step.ground.map(|(height, up)| ((f64::from(height) - step.place.at[1]) as f32, up)),
         }
     }
@@ -753,7 +788,7 @@ impl Swung {
     }
 }
 
-impl Bounds {
+impl Bounds<'_> {
     /// Puts the beads `at` within them: a cloth's drawn together, then every bead from the
     /// root down on its bone's length, out of what is held and over the ground. `clip` is where
     /// the clip has them, `before` where they were.
@@ -762,10 +797,10 @@ impl Bounds {
         // What is farther than its bone, or its neighbour, is not come to in one small step.
         let rods = |bead: usize| self.holds[swings.beads[bead].part].as_slice();
         let near: Vec<u64> =
-            (0..at.len()).map(|bead| Rod::near(rods(bead), at[bead], self.bones[bead].0)).collect();
+            (0..at.len()).map(|bead| SwingRod::near(rods(bead), at[bead], self.bones[bead].0)).collect();
         let middle = |a: V, b: V| times(add(a, b), 0.5);
         let across = swings.pairs.iter().zip(&self.apart);
-        let across = across.map(|(&(a, b), &apart)| Rod::near(rods(b), middle(at[a], at[b]), apart));
+        let across = across.map(|(&(a, b), &apart)| SwingRod::near(rods(b), middle(at[a], at[b]), apart));
         let between: Vec<u64> = across.collect();
         for _ in 0..rounds {
             for ((&(a, b), &apart), &near) in swings.pairs.iter().zip(&self.apart).zip(&between) {
@@ -779,7 +814,7 @@ impl Bounds {
                 };
                 let (mut one, mut other) = shift([[0.0; 3]; 2]);
                 // What is held is kept out between two chains too: a leg is thinner than that.
-                for rod in Rod::of(rods(b), near) {
+                for rod in SwingRod::of(rods(b), near) {
                     let on = middle(one, other);
                     let out = sub(on, rod.nearest(on));
                     let far = long(out).max(1e-6);
@@ -826,7 +861,7 @@ impl Bounds {
             let before = way;
             let back = swings.beads[up].up.map_or(back, |above| unit(sub(at[above], from), [0.0; 3]));
             way = off(way, back, folds, was);
-            for rod in Rod::of(&self.holds[swings.beads[kid].part], near) {
+            for rod in SwingRod::of(&self.holds[swings.beads[kid].part], near) {
                 let middle = sub(rod.nearest(add(from, times(way, bone))), from);
                 let far = long(middle).max(1e-6);
                 let most = (far * far + bone * bone - rod.radius * rod.radius) / (2.0 * far * bone);

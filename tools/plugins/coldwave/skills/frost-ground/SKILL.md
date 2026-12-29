@@ -22,7 +22,9 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   tile, which `render.passes` counts; the sun's shadow pass draws those the sun sees), with
   every corner, every second or every fourth: the fewest that move its surface less than
   half a pixel from where the eye sees it (a coarser tile hangs a skirt a metre down its
-  edges, so no crack shows beside a finer one). A ground of more than 1024 samples a side
+  edges, so no crack shows beside a finer one; `[lods] ground` says how many pixels). In a
+  world of 64 tiles or more those wholly behind its hills are left out of the picture, and
+  still cast their shadows. A ground of more than 1024 samples a side
   (4 km of land a metre a sample is one file of 4081) is kept in wider squares too, 2 by 2
   tiles, 4 by 4 and so on, each one draw of 16 by 16 cells chosen by the same half pixel,
   so land far off costs a few draws; `ground.at` and the physics read every sample
@@ -85,24 +87,52 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   that text file beside the scatter, a line a place in the thing's frame, numbers with
   spaces between: `x y z`, then its turn `x y z w` (none: upright), then its size, one
   number or along `x y z` (none: 1); `#` starts a comment. Such a kind has no `density` or
-  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`, `impostor`), any order of lines draws, and a
+  rules (only `far`, `cast`, `tint`, `sway`, `material`, `p`, `impostor`, `depth`), any order of lines draws, and a
   scatter whose kinds all have `places` needs no `ground`. `material = "leaves"` draws a kind
   with that material of `[render.materials]`, as `Mesh.material` draws a thing, and
   `p = [a, b, c, d]` are its own four numbers (`thing`). Each kind is drawn out to `far = [start, end]`
-  metres from the eye, fading through the screen door over the band (none: always), into
-  shadows unless `cast = false`; one instanced run a mesh, culled against the view on the
+  metres from the eye, thinning out place by place over the band (none: always), into
+  shadows unless `cast = false`, a see-through model's parts writing no depth unless the kind
+  says `depth = "write"` (as `Mesh.depth`: water, for `taa` to steady); one instanced run a mesh, culled against the view on the
   device. A kind's model with levels beside it (`Pine.lod1.glb`, `Pine.lod2.glb`) is drawn
   at the level each place's size in the picture asks for, by `[lods] sizes` and `band` as a
-  thing with a `Mesh` is: two levels through the door within a band, nothing pops.
+  thing with a `Mesh` is: from one to the next in a quarter of a second, so nothing pops.
   A place too small in the picture for its model is its far picture (Far pictures, below);
   `impostor = 0.03` says under what part of the picture's height for this kind, whatever its
   model's triangles, and `impostor = 0` has none. A kind drawn so shrinks into the ground
-  over its `far` band and fades through no door; with no `far` it goes on to the horizon.
+  over its `far` band in place of that; with no `far` it goes on to the horizon.
   Places
   are gone through a `cell` at a time: a cell out of the picture, past its kind's `far` and
   in no shadow's view costs one test, so a land of 135,000 places costs what the picture
   holds (a flat mirror shows the places the picture or a shadow holds). `E0590`: a scatter
   the cook cannot place.
+
+- Ground cover, too dense to keep a place of, is a scatter's kinds with `grown = true`: `{ model =
+  "turf.glb", grown = true, density = 620, far = [18, 30], by = "sown.png", thin = 0.4, blend = 0.5,
+  sway = 0.6 }`. The graphics card grows such a kind round the eye as it goes, by the same keys
+  (`density`, `layers`, `least`, `slope`, `height`, `drift`, `scale`, `tall`, `turn`, `tilt`, `sink`,
+  `tint`, `sway`, `material`, `p`, levels beside its model), casting no shadow unless `cast = true`,
+  out to `far` (`[30, 40]`; it must end). `near = [22, 40]` fades it in from there, so a clump of
+  wide blades takes over where a fine tuft ends: overlap one's `near` with the other's `far`. `by`
+  is a grey picture over the whole ground, its first row at -z: as thick as it is white, none
+  outside `band = [least, most]` (0 to 1); a placed kind takes `by` too. `thin` (0.6) is how tall
+  it is where it stands thinnest, `blend` (0 to 1) how much of the ground's own colour and slope it
+  takes, more with distance: 0 for a flower, 0.8 for far grass that must not end in a line. The
+  file's `budget = 1000000` is the most triangles its kinds are together all round the eye where
+  they are thickest (a view holds about a third): past it all thin alike, the rest wider
+  (`cover_kept_percent` of `frost bench --draw` says how many are left). A phone sees 0.6 as far, a
+  quarter of the budget. Up to 15 kinds. A model of 10 to 60 triangles is right, with levels of
+  fewer beside it (`turf.lod1.glb`): a tuft is small, so write `[lods] sizes = [0.06, 0.025]`, and
+  smooth its blades (`taa` or `msaa = 4`). The scene has the `Ground` the scatter names. Nothing is
+  placed at load and none is a thing.
+  Past where they end a painted ground of up to 12 layers is of its cover's own colour, as thick as
+  `by` and the rules say and in grains, so a drift of poppies is red on a far hill: a kind with a
+  `near` stands there for the others and adds none.
+  A picture of density from another tool has no scale of its own: it covers the ground's `size`
+  whatever its pixels, so give `size` the metres it was painted over (its units a hundredth where they
+  are centimetres; one of a larger land is cut to the ground's part) and turn it so its first row is
+  at -z. One plant a square metre is `density = 100`; a density given for 1,000 by 1,000 centimetres
+  is the same number here.
 
 - **Far pictures** need no art and no key: the cook draws a model from 64 sides into two
   pictures (`NAME.vfar`), and where it is under 0.05 of the picture's height it is drawn as
@@ -112,7 +142,8 @@ Use when shaping 3D land, a height-field ground and its painted layers, asking i
   with 8 things or more of it, or that has over 512 and, at its last level, a million in all
   its places. `[lods] impostor = 0.05` sets the size for every model (0: none has any), a
   scatter's kind its own, whatever its model's triangles. The model and its picture change
-  places within `[lods] band` of that size, pixel by strewn pixel, so nothing pops. Far places
+  places pixel by strewn pixel, so nothing pops: a thing's in a quarter of a second, a scatter's
+  within `[lods] band` of that size while the eye moves, and whole once it rests. Far places
   of a scatter are drawn a block at a time and cost the processor nothing a place. A far one
   does not sway and casts no shadow from a lamp. A thing is itself however far where its parts
   are tinted apart, see-through or outlined. A model no pictures can be made of is `W0471` and

@@ -17,13 +17,19 @@ impl SkyData {
     fn noise(&self, p: [f32; 2], layer: u32) -> f32 {
         self.sample([352, 64 + layer * 64, 64, 64], p.map(|x| x - x.floor()))[0]
     }
-    /// Density at a place on a cloud sheet; also used for light taps and ground shadows.
+    // The eye's place among the clouds. The wind that moves them is taken off it here, before a
+    // ray is added: a compiler may sum three numbers in any order, and no two choose the same one.
+    fn cloud_eye(&self) -> [f32; 2] {
+        [self.weather[4][0] - self.weather[3][0], self.weather[4][2] - self.weather[3][1]]
+    }
+    /// Density at a place on a cloud sheet, less the wind; also used for light taps and ground
+    /// shadows.
     pub fn cloud_amount(&self, at: [f32; 2], layer: u32) -> f32 {
         let w = self.weather[1 + layer as usize];
         if w[0] <= 0.0 {
             return 0.0;
         }
-        let mut p = [(at[0] - self.weather[3][0]) / 4800.0, (at[1] - self.weather[3][1]) / 4800.0];
+        let mut p = at.map(|x| x / 4800.0);
         if layer == 1 {
             p = [p[0] * 0.3 + p[1] * 0.08, p[1] * 1.2];
         }
@@ -45,7 +51,7 @@ impl SkyData {
     }
     // Where the low sheet's noise is read for a place: in tiles, and bent as the sheet is.
     fn cloud_place(&self, at: [f32; 2]) -> [f32; 2] {
-        let p = [(at[0] - self.weather[3][0]) / 4800.0, (at[1] - self.weather[3][1]) / 4800.0];
+        let p = at.map(|x| x / 4800.0);
         let warp = [
             self.noise([p[0] * 0.7 + 0.13, p[1] * 0.7 + 0.61], 0),
             self.noise([p[0] * 0.7 + 0.73, p[1] * 0.7 + 0.29], 0),
@@ -118,13 +124,13 @@ impl SkyData {
         let step = (length * across).max(100.0);
         let thick = self.weather[1][1] * SOFT_THICK;
         let middle = near + length * (SOFT_STEPS / 2) as f32;
-        let at = [self.weather[4][0] + dir[0] * middle, self.weather[4][2] + dir[2] * middle];
+        let eye = self.cloud_eye();
+        let at = [eye[0] + dir[0] * middle, eye[1] + dir[2] * middle];
         let p = self.cloud_place(at);
         // A fragment's reach along the sheet: nothing finer than it is drawn, which would
         // only glitter.
         let reach = (middle * spread / dir[1].max(0.02)).max(1.0);
-        let wisp =
-            self.noise([(at[0] - self.weather[3][0]) / 600.0, (at[1] - self.weather[3][1]) / 600.0], 0);
+        let wisp = self.noise(at.map(|x| x / 600.0), 0);
         let fine = self.cloud_excess(p, step, reach)
             - (0.5 + (wisp - 0.5) * (75.0 / reach - 1.0).clamp(0.0, 1.0)) * SOFT_WISP;
         let stride = [dir[0] * length / 4800.0, dir[2] * length / 4800.0];
@@ -181,13 +187,7 @@ impl SkyData {
         let body = column / self.weather[1][1].max(0.0001);
         let top = 0.25 + body * 0.75;
         let shape = smooth(0.0, 0.12, height) * (1.0 - smooth(top * 0.55, top, height));
-        let erosion = self.noise(
-            [
-                (p[0] - self.weather[3][0]) / 600.0 + height * 0.7,
-                (p[1] - self.weather[3][1]) / 600.0 - height * 0.9,
-            ],
-            0,
-        );
+        let erosion = self.noise([p[0] / 600.0 + height * 0.7, p[1] / 600.0 - height * 0.9], 0);
         (body * shape - erosion * 0.22 * (1.0 - body * 0.5)).max(0.0) * self.weather[1][1]
     }
     // Positive, monotone approximation to exp(-tau), shared verbatim with WGSL.
@@ -218,7 +218,8 @@ impl SkyData {
         // Analytic slab: integrate one column with four height midpoints and the
         // slant path length. Two light midpoints each: at most 12 densities. Keeping
         // the footprint fixed avoids four separated copies of small distant clouds.
-        let p = [self.weather[4][0] + dir[0] * distance, self.weather[4][2] + dir[2] * distance];
+        let eye = self.cloud_eye();
+        let p = [eye[0] + dir[0] * distance, eye[1] + dir[2] * distance];
         for i in 0..4 {
             let height = (i as f32 + 0.5) * 0.25;
             let density = self.volume_density(p, height);
@@ -251,7 +252,7 @@ impl SkyData {
         }
         for layer in [1, 0] {
             let w = self.weather[1 + layer as usize];
-            if w[0] <= 0.0 {
+            if w[0] <= 0.0 || w[1] <= 0.0 {
                 continue;
             }
             let h = (w[2] - self.weather[4][1]).max(1.0);
@@ -265,7 +266,8 @@ impl SkyData {
                 };
                 continue;
             }
-            let p = [self.weather[4][0] + dir[0] * distance, self.weather[4][2] + dir[2] * distance];
+            let eye = self.cloud_eye();
+            let p = [eye[0] + dir[0] * distance, eye[1] + dir[2] * distance];
             let amount = self.cloud_amount(p, layer);
             let fade = smooth(0.08, 0.45, dir[1]);
             let alpha = (1.0 - 1.0 / (1.0 + amount * 5.0)) * fade * 0.25;

@@ -165,3 +165,35 @@ fn hairs_are_said_to_be_where_they_are_drawn() {
         assert!(looked > 10 && shown * 10 >= looked * 9, "{name}: {shown} of {looked} hairs are there");
     }
 }
+
+/// Hair made thinner (`Fur.thick` under 1) is less hair and still hair: one finer than a pixel
+/// used to cover too little of one to be drawn, so a coat asked a little thinner was bald.
+#[test]
+fn hair_made_thinner_covers_as_much_less_and_never_nothing() {
+    let mut gfx = match Gfx::headless() {
+        Ok(gfx) => gfx,
+        Err(error @ GfxError::NoAdapter { .. }) => {
+            eprintln!("SKIPPED hair_made_thinner_covers_as_much_less_and_never_nothing: {error}");
+            return;
+        }
+        Err(error) => panic!("{error}"),
+    };
+    gfx.use_graph(&Graph::implicit_3d()).unwrap();
+    // Near and from farther off, where a hair is finer than a pixel.
+    for away in [-4.0, -8.0] {
+        let place = ("Transform", "z", Value::F32(away));
+        let bare = picture(&mut gfx, &mut scene(std::slice::from_ref(&place), false));
+        let mut hair = |thick: f32| {
+            let of = [place.clone(), ("Fur", "thick", Value::F32(thick))];
+            let coat = picture(&mut gfx, &mut scene(&of, true));
+            let apart =
+                |(a, b): (&[u8; 4], &[u8; 4])| (0..3).map(|k| f32::from(a[k].abs_diff(b[k]))).sum::<f32>();
+            coat.iter().zip(&bare).map(apart).sum::<f32>()
+        };
+        let [whole, half, quarter] = [1.0, 0.5, 0.25].map(&mut hair);
+        let [half, quarter] = [half / whole, quarter / whole];
+        println!("{away}: {whole} of hair; at 0.5 {half:.2} of it, at 0.25 {quarter:.2}");
+        assert!((0.35..0.8).contains(&half), "{away}: half as thick is {half:.2} as much hair");
+        assert!((0.15..0.5).contains(&quarter), "{away}: a quarter as thick is {quarter:.2} as much hair");
+    }
+}

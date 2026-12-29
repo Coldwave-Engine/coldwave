@@ -1,0 +1,27 @@
+[floor]
+Transform = { x = 0, y = -20 }
+Collider = { w = 800, h = 20 }
+
+[hero]
+Transform = { x = -50, y = 2 }
+Collider = { shape = "capsule", w = 12, h = 24 }
+Mover = {}
+Tags = { list = "team" }
+
+[crate]
+Transform = { x = 20, y = 40 }
+Collider = { w = 16, h = 16 }
+Body = {}
+Tags = { list = "team" }
+
+[ball]
+Transform = { x = 60, y = 80 }
+Collider = { w = 10, h = 10 }
+Body = {}
+
+[wall]
+Transform = { x = 160, y = 40 }
+Collider = { w = 16, h = 100 }
+
+[tally]
+Tally = {}

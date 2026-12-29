@@ -1,5 +1,6 @@
 //! What `dotnet` made of a folder the engine wrote, kept under a key of everything it was
-//! made from, so that the same projects are not compiled twice: a game's scripts compiled
+//! made from, so that the same projects are not compiled twice: each script a game plays with
+//! (`compiled.rs`, which makes the key of the same things itself), a game's scripts compiled
 //! ahead of time for a desktop or a phone (`ship.rs`) and for a browser (`web.rs`),
 //! Fusion's trees of a script (`fusion.rs`) and the machine code its module is compiled to
 //! (`machine.rs`). One mechanism for every route.
@@ -24,7 +25,7 @@
 //! WHAT IS KEPT. Only a run that made `made`: one that failed runs again every time, so
 //! that its errors are those of now. Only the files the route reads after it (`keep`), in
 //! the route's own folder of the cache: every result used in the last [`WINDOW`], by any
-//! program, and past that the [`MOST`] used last; a second writer that made the same key at
+//! program, and past that the [`MOST`] used last ([`SCRIPTS`] where each is one script's); a second writer that made the same key at
 //! once, another process or another thread, keeps the first's. A result is taken away
 //! whole (renamed away, then removed), so a reader finds all of it or none, and a reader
 //! that finds none makes it again: slower, never wrong and never an error.
@@ -39,6 +40,10 @@ use std::time::SystemTime;
 /// How many results a route keeps: more than a gate compiles (about thirty games ahead of
 /// time, 5 MB each).
 const MOST: usize = 128;
+
+/// How many a route keeps whose results are one script's each: a dozen versions of the largest
+/// world there is, whose 154 scripts are half a megabyte each compiled for play. A gigabyte.
+pub(super) const SCRIPTS: usize = 2000;
 
 /// A key of 128 bits, eight bytes at a time as FNV-1a takes one: each word put in and
 /// multiplied, then turned, so that what is high in a word reaches what is low in the key.
@@ -78,7 +83,7 @@ impl Key {
 
 /// The bytes of a file no run writes (a tool, what it reads), as 128 bits: read once for the
 /// program while the file has the length and the time it had.
-fn known(file: &Path) -> [u8; 16] {
+pub(super) fn known(file: &Path) -> [u8; 16] {
     type Known = HashMap<PathBuf, (u64, Option<SystemTime>, [u8; 16])>;
     static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
     let meta = fs::metadata(file).ok();
@@ -142,9 +147,14 @@ pub(super) fn key<'a>(
     key.text()
 }
 
+/// The folder of `cache` a result is kept in under `key`, whether one is there or not.
+pub(super) fn place(cache: &Path, key: &str) -> PathBuf {
+    cache.join("kept").join(key)
+}
+
 /// The folder a result is kept in under `key`, whole and used now; none when none is.
 pub(super) fn found(cache: &Path, key: &str) -> Option<PathBuf> {
-    let kept = cache.join("kept").join(key);
+    let kept = place(cache, key);
     // Whole: every file `used` names is still there. A cleaner that deletes files and leaves
     // their folders takes parts of a result; what is left of it goes, and the steps run again.
     let whole = fs::read_to_string(kept.join("used"))
@@ -202,7 +212,7 @@ pub(super) fn run(
         }
     }
     store(cache, folder, &key, made, keep);
-    Ok(cache.join("kept").join(key))
+    Ok(place(cache, &key))
 }
 
 /// What [`run`] does before it runs anything: the files of `keep` put back into `folder`
@@ -238,6 +248,11 @@ pub(super) fn kept_or_key(
 
 /// Keeps the files of `keep` in `folder` under `key` ([`kept_or_key`]), when the steps made `made`.
 pub(super) fn store(cache: &Path, folder: &Path, key: &str, made: &Path, keep: &[&str]) {
+    store_up_to(MOST, cache, folder, key, made, keep);
+}
+
+/// [`store`] in a route that keeps `most`.
+pub(super) fn store_up_to(most: usize, cache: &Path, folder: &Path, key: &str, made: &Path, keep: &[&str]) {
     if !made.exists() {
         return;
     }
@@ -261,7 +276,9 @@ pub(super) fn store(cache: &Path, folder: &Path, key: &str, made: &Path, keep: &
     // Looked at once in every [`EVERY`] results kept, since each look reads every result's time.
     static KEPT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     if KEPT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(EVERY) {
-        prune(&at, MOST);
+        prune(&at, most);
+        clear(&at);
+        clear(&cache.join("making"));
     }
 }
 
@@ -298,6 +315,22 @@ pub(super) fn prune(at: &Path, most: usize) {
             break;
         }
         let _ = frost_platform::take_away(folder);
+    }
+}
+
+/// Takes away what was begun in `at` over a day ago and is no result: what a program that was
+/// ended had half copied or half removed ([`frost_platform::beside`]), and in a route's
+/// `making`, where nothing is one, the folders its results were made in, but one somebody has
+/// the lock of (`sdk::alone`).
+fn clear(at: &Path) {
+    let day = std::time::Duration::from_secs(24 * 3600);
+    for left in fs::read_dir(at).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        let when = fs::metadata(&left).and_then(|meta| meta.modified()).ok();
+        let old = when.and_then(|when| when.elapsed().ok()).is_some_and(|old| old > day);
+        let held = || fs::File::open(left.join("lock")).is_ok_and(|lock| lock.try_lock().is_err());
+        if old && !left.join("used").is_file() && !held() {
+            let _ = frost_platform::take_away(&left);
+        }
     }
 }
 
@@ -412,6 +445,32 @@ mod tests {
     fn kept_count(cache: &Path) -> usize {
         let kept = fs::read_dir(cache.join("kept")).unwrap();
         kept.filter(|entry| entry.as_ref().unwrap().path().join("used").is_file()).count()
+    }
+
+    #[test]
+    fn what_was_begun_a_day_ago_goes_and_a_result_and_what_is_being_made_stay() {
+        let cache = frost_platform::test_folder().join(format!("frost-kept-clear-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&cache);
+        let begun = |name: &str, file: &str, hours: u64| {
+            let folder = cache.join(name);
+            fs::create_dir_all(&folder).unwrap();
+            let file = fs::File::create(folder.join(file)).unwrap();
+            let when = SystemTime::now() - std::time::Duration::from_secs(hours * 3600);
+            fs::File::open(&folder).unwrap().set_modified(when).unwrap();
+            file
+        };
+        begun("result", "used", 25);
+        begun(".half.1.2.making", "made", 25);
+        begun(".new.1.3.making", "made", 23);
+        begun("left", "lock", 25);
+        let held = begun("held", "lock", 25);
+        held.lock().unwrap();
+        clear(&cache);
+        let mut stay: Vec<_> =
+            fs::read_dir(&cache).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        stay.sort();
+        assert_eq!(stay, [".new.1.3.making", "held", "result"]);
+        fs::remove_dir_all(&cache).unwrap();
     }
 
     /// The other program of [`what_another_program_uses_is_never_taken_away_by_this_one`]:

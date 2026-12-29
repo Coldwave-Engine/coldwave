@@ -1,5 +1,5 @@
 use super::*;
-use crate::lods::{Model, FAR};
+use crate::lods::Model;
 
 /// A model `side` metres wide from `low` to `high`, and what its far places are made of.
 fn shape(low: f32, high: f32) -> (Model, Shape) {
@@ -37,7 +37,7 @@ fn found(data: &MeshData, ahead: f32, view: &View3) -> f32 {
 /// The processor leaves a place out as a model by the matrix it stands by, the device draws
 /// it as a square by what its corners say. Whatever way it leans and however far off it is,
 /// a kind whose size is just between what the two find has it drawn by one of them at least,
-/// with no band asked for.
+/// once the eye rests and the band has closed.
 #[test]
 fn a_place_at_the_size_it_changes_at_is_never_drawn_by_neither() {
     let (model, shape) = shape(-0.4, 9.6);
@@ -50,16 +50,27 @@ fn a_place_at_the_size_it_changes_at_is_never_drawn_by_neither() {
         let rows = stood(n(1), n(2) * 6.3, 0.5 + n(3) * 2.0, at);
         let mut data = MeshData::default();
         impostor::square(&shape.kind, &rows, &mut data);
-        let here = model.share(&rows, middle(&data), &view);
+        let here = model.share(&rows, middle(&data), &view.clip);
         let there = found(&data, ahead(1.0, &view), &view);
         assert!((here - there).abs() < here * band / 10.0, "{rows:?}: {here} here, {there} there");
         for size in [here, there, (here + there) / 2.0, here * (1.0 - band), here * (1.0 + band)] {
-            let levels = crate::lods::levels_of(&model, rows, (([0.0; 2], 0.0), size), &view);
-            let model_drawn = levels.iter().flatten().any(|(level, _)| *level != FAR);
-            let square = found(&data, ahead(size, &view), &view) < 1.0 + band;
-            assert!(model_drawn || square, "{rows:?}, {size}");
+            let asked = impostor::Asked { ahead: ahead(size, &view), band, door: false, far: [0.0; 2] };
+            let square = found(&data, asked.ahead, &view) < 1.0 + band;
+            assert!(square || asked.model(here / size) == Some(0.0), "{rows:?}, {size}");
         }
     }
+}
+
+/// While the eye moves a place in the band is both, its model through the door's other part; once it
+/// rests both are whole in what is left of the band, and out of it a place is ever one of them.
+#[test]
+fn a_place_shares_the_door_with_its_square_only_while_the_eye_moves() {
+    let asked = |band: f32, door: bool| impostor::Asked { ahead: 1.0, band, door, far: [0.0; 2] };
+    let (moves, rests) = (asked(crate::far::band(0.25), true), asked(crate::far::band(0.0), false));
+    let half = Some(impostor::GRAIN + 0.5);
+    assert_eq!([0.5, 0.75, 1.0, 1.25].map(|size| moves.model(size)), [None, None, half, Some(0.0)]);
+    assert_eq!([0.75, 0.99, 1.0, 1.01].map(|size| rests.model(size)), [None, None, Some(0.0), Some(0.0)]);
+    assert_eq!((moves.said().1[2], rests.said().1[2]), (1.0, 0.0), "the device is told");
 }
 
 #[test]
@@ -82,7 +93,7 @@ fn a_ball_is_all_past_only_when_no_place_in_it_could_be_nearer() {
                 ];
                 let at: [f32; 3] = std::array::from_fn(|a| middle[a] + way[a] * reach);
                 let rows = stood(0.0, 0.0, 2.0, at);
-                most = most.max(model.share(&rows, [at[0], at[1] + 10.0, at[2]], &view));
+                most = most.max(model.share(&rows, [at[0], at[1] + 10.0, at[2]], &view.clip));
             }
             assert!(!all || most < under, "{middle:?} {reach} {under}: {most}");
         }

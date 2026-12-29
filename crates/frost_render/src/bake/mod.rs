@@ -19,16 +19,22 @@
 mod bvh;
 mod card;
 mod glow;
+mod land;
 mod live;
 mod reflect;
+mod round;
 mod scene;
 mod seen;
+mod stands;
 mod trace;
 
 pub use card::Instance;
+pub use land::Land;
 pub use live::{Lighting, Live, Moved, Pace};
+pub use round::{Round, Seen};
 pub(crate) use scene::Light;
 pub use scene::{plain_surface, stands_still, Part};
+pub use stands::{Outdoors, Placed, Shape};
 pub use trace::bake;
 
 /// The code a bake is made by, its tests left out (`code`): in its cache key, so a bake made
@@ -88,6 +94,9 @@ pub struct Scene {
     pub lights: Vec<frost_gfx::PointLight>,
     /// A physical or pictured sky, whose light a ray that leaves the scene brings too.
     pub sky: Option<std::sync::Arc<frost_gfx::SkyData>>,
+    /// The ground and what its scatters place on it, beside the still meshes; None in a world
+    /// with neither.
+    pub outdoors: Option<std::sync::Arc<Outdoors>>,
 }
 
 /// How far short of `lamp` a ray towards it stops: where the lamp's drawn shadow begins, so
@@ -201,6 +210,13 @@ impl Scene {
         }
         if let Some(sky) = &self.sky {
             sky.texels.iter().for_each(|texel| put(texel));
+        }
+        // What bakes a ground or a scatter is in the key only of a scene with one.
+        if let Some(outdoors) = &self.outdoors {
+            outdoors.words().iter().for_each(|word| put(&[f32::from_bits(*word)]));
+            out.extend(
+                [include_str!("land.rs"), include_str!("stands.rs")].map(without_tests).concat().bytes(),
+            );
         }
         out
     }

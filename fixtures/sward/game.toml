@@ -1,0 +1,40 @@
+# The sward fixture: ground cover grown round the eye (`grown = true` in a scatter): turf,
+# grasses, flowers in drifts and, far off, clumps and swathes, by a density picture, faded one
+# into the next, their colour taken from the ground's. A walk through it at a person's height.
+# Everything in art/ is made by its make.py.
+#
+#   frost run --headless --steps 90 --shot sward.png fixtures/sward/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["walk.luau"]
+shots = [{ name = "near", step = 90 }, { name = "path", step = 330 }, { name = "far", step = 570 }]
+replay = { steps = 600, checksum = "a5affd31d797de24", engine = "0.5.4 r791" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "2a2d985c4bc5b44f"], [512, "57aa3987b432c1b0"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 1792], [512, 3584], [600, 4200],
+]
+
+[window]
+size = [640, 360]
+background = 0x9ab4d0
+
+# A blade is thinner than a pixel a few metres off: four samples smooth it.
+[render]
+msaa = 4
+
+# A tuft is small: its levels change some 7 and 16 metres off.
+[lods]
+sizes = [0.06, 0.025]
+band = 0.2
+
+# The trees' leaves let the sun through and their bark does not: the material is on the part of
+# the models whose own is called foliage (`frost reference render`, Materials).
+[render.materials]
+foliage = { light = "foliage.wgsl", on = ["foliage"] }

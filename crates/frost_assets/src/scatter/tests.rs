@@ -267,3 +267,61 @@ fn a_kind_s_impostor_is_a_part_of_the_picture_or_none_and_a_table_that_says_none
         Ok(vec!["p.places".to_owned()])
     );
 }
+
+#[test]
+fn a_kind_may_say_its_see_through_parts_write_depth_and_a_table_that_does_not_is_the_bytes_it_was() {
+    let cooked = |more: &str| {
+        let file =
+            format!("cell = 16\nkinds = [{{ model = \"river.gltf\", places = \"p.places\"{more} }}]\n");
+        cook(file.as_bytes(), &|_| Ok(b"0 0 0\n".to_vec()))
+    };
+    for how in ["true", "\"\"", "\"read\"", "1"] {
+        let wrong = cooked(&format!(", depth = {how}")).unwrap_err();
+        assert!(wrong.contains("`depth`"), "{how}: {wrong}");
+    }
+    let (plain, bytes) = (cooked("").unwrap(), cooked(", depth = \"write\"").unwrap());
+    let scatter = Scatter::from_bytes(&bytes).unwrap();
+    assert!(bytes.starts_with(&plain) && scatter.to_bytes() == bytes && scatter.kinds[0].writes_depth);
+    assert!(!Scatter::from_bytes(&plain).unwrap().kinds[0].writes_depth);
+    assert!(Scatter::from_bytes(&bytes[..bytes.len() - 4]).is_err());
+}
+
+#[test]
+fn a_table_names_what_it_says_more_of_so_far_pictures_and_cover_are_never_taken_for_one_another() {
+    let table = |kinds: &str| {
+        let file = format!("ground = \"hills.ground.toml\"\nkinds = [{kinds}]\n");
+        cook(file.as_bytes(), &beside).unwrap()
+    };
+    let grown = |table: &Scatter| table.kinds.iter().map(|kind| kind.grown.is_some()).collect::<Vec<_>>();
+    let sizes = |table: &Scatter| table.kinds.iter().map(|kind| kind.impostor).collect::<Vec<_>>();
+    let far = "{ model = \"pine.gltf\", density = 0.5, impostor = 0.04 }";
+    let turf = "{ model = \"turf.gltf\", density = 90, grown = true, far = [20, 30] }";
+    for (kinds, grows, far, word) in [
+        (far.to_owned(), vec![false], vec![Some(0.04)], IMPOSTORS),
+        (turf.to_owned(), vec![true], vec![None], GROWN),
+        (format!("{far}, {turf}"), vec![false, true], vec![Some(0.04), None], IMPOSTORS | GROWN),
+        (format!("{turf}, {far}"), vec![true, false], vec![None, Some(0.04)], IMPOSTORS | GROWN),
+    ] {
+        let bytes = table(&kinds);
+        let read = Scatter::from_bytes(&bytes).unwrap();
+        assert_eq!((grown(&read), sizes(&read)), (grows, far), "{kinds}");
+        assert_eq!(read.to_bytes(), bytes, "{kinds}");
+        // The word is where the table that says no more ends.
+        let mut plain = read.clone();
+        for kind in &mut plain.kinds {
+            (kind.impostor, kind.grown) = (None, None);
+            // Its material and numbers are written, as before the word.
+            kind.p[3] = 1.0;
+        }
+        let at = plain.to_bytes().len();
+        assert_eq!(bytes[at..at + 4], word.to_le_bytes(), "{kinds}");
+        // One it does not know is refused, and so is a table that ends before what it names.
+        let mut other = bytes.clone();
+        other[at] |= 8;
+        assert!(Scatter::from_bytes(&other).unwrap_err().contains("VSCT"), "{kinds}");
+        assert!(Scatter::from_bytes(&bytes[..bytes.len() - 4]).is_err(), "{kinds}");
+        other = bytes;
+        other.extend([0; 4]);
+        assert!(Scatter::from_bytes(&other).is_err(), "{kinds}: and more after it");
+    }
+}

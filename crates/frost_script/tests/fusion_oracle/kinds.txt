@@ -65,7 +65,7 @@ FlowAnonymousFunction never only in a control-flow graph
 FlowCapture never only in a control-flow graph
 FlowCaptureReference never only in a control-flow graph
 FunctionPointerInvocation open refused, and no file of the corpus has it: `delegate*`: its type is refused
-ImplicitIndexerReference refused refuse/index-from-end.cs
+ImplicitIndexerReference compiled gaps.cs Gaps.Ends
 Increment compiled all.cs All.Ints
 InlineArrayAccess open refused, and no file of the corpus has it: an `[InlineArray]` struct's element
 InstanceReference compiled all.cs All.Make
@@ -84,7 +84,7 @@ IsNull never only in a control-flow graph
 IsPattern compiled calls.cs Asks.Step
 IsType compiled generic.cs Gen.Kind
 Labeled refused refuse/goto.cs
-ListPattern open refused, and no file of the corpus has it: `a is [1, ..]`
+ListPattern refused refuse/pattern-list.cs
 Literal compiled all.cs All.Ints
 LocalFunction compiled lift.cs Lift.Mixed
 LocalReference compiled all.cs All.Ints
@@ -107,7 +107,7 @@ PropertyInitializer open compiled: an automatic property's own value; the audit 
 PropertyReference compiled all.cs All.Ints
 PropertySubpattern compiled reach.cs Reach.OnPad
 RaiseEvent never Visual Basic only
-Range open refused, and no file of the corpus has it: `a[1..2]`
+Range compiled gaps.cs Gaps.Ends
 ReDim never Visual Basic only
 ReDimClause never Visual Basic only
 RecursivePattern compiled calls.cs Asks.Step
@@ -124,7 +124,7 @@ SwitchCase compiled calls.cs Asks.Kind
 SwitchExpression compiled rules.cs Plan.Stride
 SwitchExpressionArm compiled rules.cs Plan.Stride
 Throw compiled more.cs More.Thrown
-TranslatedQuery open refused, and no file of the corpus has it: `from x in xs select x`
+TranslatedQuery compiled linq.cs Linq.Gone
 Try compiled flow.cs Flow.Caught
 Tuple compiled calls.cs Asks.Step
 TupleBinaryOperator compiled heap.cs Heap.Pairs

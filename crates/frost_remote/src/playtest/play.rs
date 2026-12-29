@@ -7,7 +7,9 @@
 
 use std::path::Path;
 
-use serde_json::{json, Value};
+#[cfg(feature = "luau")]
+use serde_json::json;
+use serde_json::Value;
 
 use super::changed::Changes;
 use super::verdict::{Outcome, Rules};
@@ -79,10 +81,11 @@ impl Player {
             Unfit::Mistake(error) => error,
         });
         #[cfg(not(feature = "luau"))]
-        Err(refused(
-            *line,
-            format!("the pilot \"{name}\" is a Luau script, and this engine was built without Luau."),
-        ))
+        {
+            let _ = source;
+            let built = "is a Luau script, and this engine was built without Luau.";
+            Err(refused(*line, format!("the pilot \"{name}\" {built}")))
+        }
     }
 
     /// The pilot in the file `name`, beside the project file at `path`.

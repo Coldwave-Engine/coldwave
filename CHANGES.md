@@ -6,6 +6,192 @@ there is a way. Newest first. A change here usually moves a recorded game's chec
 play the game, see that it is still right, and write the new checksum in the project
 file (`frost test` prints it).
 
+## 0.5.5
+
+What is new since 0.5.4, in short:
+
+- A `Scatter` grows ground cover round the player: write `grown = true`, paint where it should
+  stand, and one kind fades into the next. Nobody places a plant.
+- Faces and eyes: a model's shapes are drawn (glTF morph targets), a face is a clip
+  (`Pose = { clip = "face.smile" }`), from a VRM file too, and `Gaze` gives a character eyes
+  that look and blink.
+- Movement has no jumps: a clip set in the middle of a fade goes on from what was shown, a body
+  is drawn between two steps, and a model changes its level of detail in a quarter of a second.
+- A joint or a thing that goes missing while a game plays no longer stops it.
+- More C# becomes machine code under Fusion: queries (`Where`, `Select`), property patterns, and
+  every question a step asks the engine but five.
+- A material can be on one part of a model: a tree's leaves without its bark. A `Ground` costs
+  fewer triangles, and `Sky.land_shadow` lays a valley in its mountain's shade.
+- `frost reference NAME` answers for every component, field, project key and effect.
+- Fixed: a `foreach` under Fusion went on over the new list when its body gave the list's name
+  another, and a C# game could wait for ever for the compiler's server.
+
+By hand, when you come from 0.5.4:
+
+- A 3D game with a component of its own called `Gaze`: rename it. The name is the
+  engine's now, and `frost check` names the line (`E0528`).
+- Kept pictures: look at those that differ and accept them again. They can where a picture has a
+  `Ground`, a physical sky or a `Sky.picture`, things between two levels of detail, cut-out
+  leaves, an edge that `msaa` smooths over a bright material, `Fur.thick` under 1, or a model
+  with more than four joints to a corner. No checksum moves by any of these.
+- A recorded run: play it, see that it is right and write it again with `frost test --write`, if a
+  clip was set while another was still fading, a 3D slider joint runs along a turned axis, Luau
+  asks `vector.angle`, or C# gives `CopySign` a not-a-number. Tried on six recorded games that
+  0.5.4 plays, three in Luau and three in C#: five come to the same checksum, and the sixth
+  sets a clip in the middle of a fade.
+- A joint that is missing while the game plays is the warning `W0474` now, no longer the error
+  `E0574`: read the warnings where you waited for the stop.
+
+Entries:
+
+- **A shipped C# game's static fields may hold objects that hold one another as deep as they like.** A
+  list of thousands of nodes, each holding the next, a ring or a deep tree was refused under Fusion past
+  500; `frost run`, on .NET, played it. Memory is Fusion's only limit now: 4 GiB for what is written down,
+  2 GiB in a page. Nothing to change, and what was kept before is kept the same. Still open: when they
+  hold more than there is memory for, a snapshot taken then is not refused, and holds the error's words in
+  the place of the script's state; the next step stops with those words. And .NET itself still ends the
+  program ("Stack overflow") for a chain somewhere between 20,000 and 50,000 deep.
+- **Two versions of a C# game no longer compile each other's scripts away.** What a script compiles to is
+  kept for each text it has, so two branches, two copies and two versions of `frost` that share a cache
+  each find theirs, nobody waits while another game compiles, and a reset compiles nothing again. A
+  compile that takes more than two seconds is said, once, and so is a compiler's server that ends as soon as
+  it starts: every script was slow then, and nothing said why. After the update each script is compiled once
+  more.
+- **A C# game no longer waits for ever for the compiler's server.** Everybody on a machine shares one. A game
+  whose server ends in the middle of a compile has the next one compile it, and one that stands still (no
+  processor time and no memory read back for ten seconds) is ended, named in one line and followed by a new
+  one. Ending `frost` with Ctrl-C, and saving a script just after the game began, no longer end the server for
+  the others: both did, whenever they came in the middle of a compile.
+- **Any name a C# script gives is a name under Fusion.** A step's columns called `area` kept a whole
+  game on .NET ("the trees cast a number's bits"), and so did `bits`, `addr` and `as` in some places. A
+  coroutine whose own parameter or local was called `state` went wrong with nothing said, and a type
+  called `str` or `i32` was refused.
+- **Nothing stays half faded between two levels of detail.** Within `[lods] band` of a size both levels
+  were drawn through a screen door for as long as the eye stood there, so edges were dotted. A thing is
+  whole at one level now, goes to the other in a quarter of a second once its size is past the size by the
+  band, and back only as far past it the other way. At `Mesh.far` and `[lods] far` it goes out in as short a
+  time, not over the last tenth before; a scatter's kind thins out place by place over its `far`. A shot
+  and a `frame.capture` have each thing whole at the level its size asks for: no checksum moves, and a
+  picture kept of things in a band differs.
+- **A model's shapes are drawn: glTF morph targets, by name.** Its clips that weigh them play, and they
+  are in the shadows, the depth and the motion (not yet in a coat of `Fur`). The 12 that weigh most are
+  drawn at once, and one that takes another's place does so with no jump. A far level may have none. A model whose
+  targets had a weight at rest is now drawn with it, each node with its own (`W0460` said it was not).
+  Shapes, their clips and second joints that do not read, more than 1,024 shapes, more than the device
+  has room for, and a far level's that are not its model's are left out with `W0460`: the model loads.
+- **A face is a clip: `Pose = { clip = "face.smile" }`.** Known by its shapes' names, by a VRM file's
+  expressions or by the model's rig file (`[faces.smile]`, with joints too, so a model with no
+  shapes has faces), layered and faded as every clip is (`frost reference poses`, `fixtures/smiles`).
+  `frost check` says a clip or a face a model has not, and the nearest it has (`W0473`), and faces a
+  scene lays together that weigh more than the 12 (`W0475`).
+- **A head and eyes that look, and blink: `Gaze = { to = "player" }` in 3D.** `Gaze = {}` alone already
+  lives. `Gaze` is the engine's now in a 3D game whose texts have the word: a game's own `Gaze` must be
+  renamed (`E0528`). No other game changes.
+- **A clip set in the middle of a fade begins from what was shown.** It began from the clip alone that
+  the old fade was going to, so the body jumped. `Pose.under` holds what the cut fade still shows, for
+  as long as the new one runs. A checksum moves only in a game that cuts a fade short: taken while the
+  new fade runs, or where a script, a `Parent.joint` or a clip's root read the body meanwhile.
+- **A body is drawn between two steps as smoothly as the place it stands at.** At 120 or 144 pictures a
+  second and in a film, clips, faces, eyes, `Bone`, `Hand`, `Foot`, `Layer` and a `Light`'s numbers moved
+  at the step's rate while the thing itself went on between; they go on between now, and a clip that
+  starts, a lamp put out or a thing hung on another is still a cut. No checksum moves, and no picture of a step.
+- **A model's corner keeps its eight strongest joints.** A glTF with `JOINTS_1` lost all but the first
+  four, and its corners were drawn toward the model's middle; weights that do not sum to one are made to.
+  A model with four a corner is as it was; one with more looks right, and takes 32 bytes more a corner.
+- **A joint or a thing that goes missing while a game plays no longer stops it.** A `Bone`, `Layer`,
+  `Foot`, `Hand`, `Gaze`, `Swing` or `Parent.joint` that names what is not there is left out until it is
+  there (a thing held at a joint hangs from the other thing itself), and the game's warnings say it for as
+  long as it is so (`W0474`: `game.info`, and `frost run` and `frost test` at their end). It stopped with
+  `E0574`, which a project that loads with such a fault, `frost check`, a script that asks where such a
+  joint is (`bone(thing, "joint")`) and a client that makes a thing or a part so (`world.spawn`,
+  `world.insert`, `world.set`) are still told. A `Mesh.file` that names no model still stops it (`E0438`).
+- **`Swing.hold` finds the joints of who wears it.** Hair or a cape that is a model of its own, hung with
+  `Parent`, may name a joint of the body: `hold = "head 0.1, chest 0.2"` keeps it out of the shoulders.
+  A joint neither it nor what it hangs from has is `E0574`, as before; hung from nothing, `frost check`
+  warns (`W0474`).
+- **`frost reference NAME` answers for every component, field, project key and effect**: `Fur`,
+  `Fur.wet`, `Sky.air`, `ao`, `relay`. It said `E0501` for what stands in prose and in no table.
+- **A game plays the same natively and in a page where a `Wind` has gusts, a 3D slider joint runs along
+  a turned axis, or Luau asks `vector.angle`.** Each asked the machine's own C library, whose last digit
+  differs from a browser's. A checksum moves by the last digit where a game used one of the last two.
+- **`Fur.thick` under 1 gives less hair, not none.** A hair finer than a pixel was not drawn at all, so
+  0.5 was nearly bald; now 0.25 covers about a quarter of what 1 does. At 1 and above every picture is
+  as it was.
+- **At an edge `msaa` smooths, a material is told of no colour above 1 or below 0.** `color` and
+  `corner_color` were carried on past the triangle there, so one pixel could flare through `bloom`; a
+  `clamp` a material had for it can go. Grass blades and ribbons are held the same way. No checksum moves.
+- **A speck lying on the ground (`Emitter.face = "ground"`) is whole however near the camera is.** Within
+  four times the camera's `near` it was cut away. No checksum moves.
+- **A `Ground` costs fewer triangles.** The tiles behind its hills are left out of the picture, and their
+  shadows stay. A camera that looked along x drew nearly every tile in full, one that looked down some of
+  them too coarse: each is now within half a pixel, whichever way the camera looks, so a kept picture of a
+  rough ground can move by less than that. `[lods] ground = 1` lets it be a whole pixel, and with
+  `[lods] shadows = true` the sun's maps draw it by their own pixels. No checksum moves.
+- **A kept picture with cut-out leaves can move at their edges.** Of a model with a masked material, in a
+  graph with `ao`, `taa` or `ssr`: look at the picture and accept it again.
+- **No pale stripe stands in a physical sky.** Due east, south, west and north an upright stripe two
+  degrees wide was up to four steps of 255 brighter than the sky beside it. A kept picture with
+  `model = "physical"` or a `look` can move by as much. No checksum moves.
+- **A sky's picture gives the light of all of it.** The light of a `Sky.picture` was read off single pixels
+  of it, so a dark sky with a moon gave up to a fifth more light, or a tenth less, as it was `turn`ed by a
+  degree. Now each part of the light is the mean of the pixels it stands for. A kept picture lit by one
+  can move by a few steps of 255, a mirror in it by more: look at it and accept it again. No checksum moves.
+- **`Sky.land_shadow` is new.** With `true` a world's grounds shade the land past the sun's shadow map: a
+  valley lies in its mountain's shade at evening. Off, as it is left, every picture is as it was.
+- **`[render] baked` lights open land.** A game with a `Ground` or a `Scatter` and no box written
+  (`from`, `to`, `boxes`) was refused with `E0484`; its bounced light is now worked out round the eye
+  as the game goes, on the ground, on what is strewn and on what moves. Of a world laid in several
+  grounds it sees the largest alone. With a box written it is as it was. No checksum moves.
+- **A scatter grows ground cover round the eye.** A kind with `grown = true` has no places: the
+  graphics card grows it near the eye from the ground's layers and a grey picture (`by`, `band`), as
+  dense as a meadow is, one kind fading into the next (`near`, `far`), shorter where it thins
+  (`thin`), its colour taken from the ground under it (`blend`), within a file's `budget` of
+  triangles; past the last of it the ground itself shows its colour, flowers and all. A placed kind
+  takes `by` and `band` too. New; a scatter without them is as it was (`frost reference ground`).
+- **A material can be on a part of a model.** `[render.materials] leaves = { light = "leaves.wgsl",
+  on = ["Leaf"] }` draws each part whose own material is called that in the model's file, of a `Mesh`
+  or a `Scatter`, wherever that names no `material`: a tree's leaves without its bark, with no model
+  cut in two. New; a game that writes no `on` is as it was (`frost reference render`, Materials).
+- **What lies far off hides what is behind it in WebGL2 too.** A page rounded a far corner's depth, so
+  past some kilometres (how many hung on the lens's `near`) the ground showed through what lay on it.
+  Nothing to write. In a browser without `EXT_clip_control` it is as it was.
+- **A `foreach` in Fusion goes on over what it began with** when its body gives the list's or the span's
+  name another one (`foreach (int x in xs) { xs = other; }`), as C#'s does. It went on over the new one,
+  so a game could count wrong with nothing said, or stop at "a list changed". The same of a list, an
+  array or a text whose own index or argument gives its name another (`xs[(xs = other)[0]]`,
+  `xs.Add((xs = other).Count)`). Under .NET, which `frost run` uses, it was always right.
+- **Queries in C# (`System.Linq`) compile under Fusion.** `Where` and `Select` over an array, a list
+  or a string, with `Count`, `Any`, `All`, `First`, `FirstOrDefault`, `Sum`, `Min`, `Max`, `Average`,
+  `ToArray`, `ToList` or a `foreach` at the end, are one loop: no enumerator and no delegate. A
+  query kept in a name or handed on is still refused (docs/guide/guides/fusion.md, "Queries").
+- **`foreach (Foe foe in foes)` and `Foe foe = foes[i]` load only the numbers the method uses** under
+  Fusion. Counting structs of 12 numbers by one of them took 43 instructions an item and takes 10.
+- **More of a C# game compiles with Fusion.** `MathF.CopySign`, `Round` by a rule or to places,
+  `FusedMultiplyAdd` and the rest of `Math` whose answer every machine agrees on; patterns of any
+  value (`Row(me) is >= 0 and int c`, `{ Weight: > 3 and var w }`, a tuple's items) in `is` and
+  `switch`; a `ref struct` of a step's parts made with its own constructor, with structs, things and
+  texts beside the parts; `Sound.Loop` and what it gives; numbers laid out by `000`, `#,##0` and `N0`,
+  and a hole as wide as it says (`{score,8:N0}`); parts and ends of texts, lists and arrays
+  (`name[(dot + 1)..]`, `xs[^1]`). One of these used to keep a whole game on .NET. A text cut past its
+  end stops the step on the game's own line, where Fusion named a line of the engine's.
+- **`Math.CopySign` of a not-a-number is one answer on every machine** (it has no sign). It was the
+  processor's own under .NET. A C# game that copied such a sign may move a recorded checksum.
+- **A C# game's static fields are written out for the world only when something asks.** Under Fusion
+  they were written out after every step that changed one. Now a checksum, a snapshot, a save, a seek
+  or the protocol has them written when it reads them, and a game nobody asks never pays for it.
+  Nothing to change, and no checksum moves. Static fields that cannot be written out (more of them than
+  there is memory for) no longer stop the step that made them so: the next step after something
+  asked stops, and its error names the step that left them.
+- **Fusion compiles every question a step asks the engine but five.** Rays, casts and overlaps, a mass,
+  a joint, a car's wheels, pushes, the ground, tags, paths, a text's size, the frame's rate, scale and
+  tier, the world's checksum, and meshes a script builds; a `Step(float dt)` that is lent nothing;
+  properties with a `set` of their own (`view.position += step`); `new Vec3(x, y, z)` and record structs
+  of a script's own. A method the game never runs no longer keeps it on .NET. Still .NET's:
+  `Events.Read`, `Net.Host`, `Net.Join`, `Net.State` and `World.GetText`.
+- **`frost test --exported` holds a game that ships as Fusion's machine code.** It plays the export's own
+  library, again after a reset and after seeks, against the game `frost` plays, and its line names the
+  scripts that ran so. It used to refuse such a game as "compiled now".
+
 ## 0.5.4
 
 What is new since 0.5.3, in short:

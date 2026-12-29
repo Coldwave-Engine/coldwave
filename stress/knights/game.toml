@@ -12,7 +12,7 @@ space = "3d"
 scene = "scene.toml"
 scripts = ["knights.luau"]
 models = ["../../fixtures/act/art/KnightCharacter.glb"]
-replay = { steps = 120, checksum = "ae3d5c20a2807509", engine = "0.0.1 r506" }
+replay = { steps = 120, checksum = "eab4507efdb85c57", engine = "0.5.4 r788" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = []

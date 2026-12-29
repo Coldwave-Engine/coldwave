@@ -17,7 +17,7 @@ device's own filtering): 4096 by 2048 is 32 MB (a third more with its mip levels
 is within three times of a pixel at that view. It needs one more texture and sampler in
 the view's bind group on both backends (the native one and the browser's), a CPU twin of
 the lookup for `frame.at`, and the seam at the picture's edge handled in the shader (the
-filter must not mix across it). The sky's light stays as it is, worked out from 64 a side.
+filter must not mix across it). The sky's light stays as it is, that of the whole picture.
 `[render.sky] size` would then cap that texture's width, and the square in the atlas goes.
 
 ## Four samples a pixel the same in WebGL2 as natively, so Embers has msaa again

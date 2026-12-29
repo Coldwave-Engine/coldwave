@@ -283,9 +283,9 @@ so JSON and every language that reads it keep it exactly.
 
 **What is deterministic.** A game is its project, its files, its seed and its input: the
 same ones play to the same world, bit for bit, on every machine, in a browser, and at any
-number of physics threads, which is what a recording, `frost test`'s checksum and a
-network game rely on. That covers the scripts (no clock: `dt` is the fixed step; no files
-or network), `math.random` (the project's `seed`), all of `math`, 2D and 3D physics,
+number of physics threads (C#: see `frost reference csharp`), which is what a recording,
+`frost test`'s checksum and a network game rely on. That covers the scripts (no clock:
+`dt` is the fixed step; no files or network), `math.random` (the project's `seed`), all of `math`, 2D and 3D physics,
 navigation (counted, never timed), tweens, animation and the interface. Not in it, and free
 to differ: what is drawn and heard (no picture or sound is in the checksum), the frame
 rate (`frame.fps`), and the time a step takes. Three things break it: `^` with a power
@@ -506,12 +506,10 @@ column stops with an error naming the right one and a line that works.
 
 # 3D
 
-The `screen` calls use y down, while `[input] pointer` actions use y up.
-Negate the pointer y when calling `screen.ray`, or negate the y returned by
-`screen.project` when comparing it with pointer input.
+The `screen` calls use y down, while `[input] pointer` actions use y up: negate y between the
+two.
 
-A game is 3D when its project file says `space = "3d"` (left out, or `"2d"`: 2D, as
-always). Then its one `Transform` has ten fields: where (`x` right, `y` up, `z` towards
+A game is 3D when its project file says `space = "3d"` (left out: 2D). Then its one `Transform` has ten fields: where (`x` right, `y` up, `z` towards
 the viewer, in metres), how it is turned (a quaternion `qx`, `qy`, `qz`, `qw`, no turn
 `0, 0, 0, 1`) and how it is scaled (`sx`, `sy`, `sz`, 1). Axes are right-handed, y up,
 as glTF's: a model faces +z, a camera and a light look along their own -z. A Transform
@@ -536,8 +534,8 @@ origin they lose their fine part (at 8 km a step is about a millimetre).
 | `mesh.make(name, parts)` | In a 3D game, builds the mesh `name`, or makes it again: `parts` is `{ points = { x, y, z, ... }, triangles = { 1, 2, 3, ... } }` (corners counted from 1), with `normals`, `uvs` and `colors` (`0xRRGGBB`), one a corner, if wanted. A `Mesh` whose `file` is `name` draws it. No points: removed. See Meshes a script builds |
 | `mesh.rewrite(name, points, normals?)` | New places for the corners of the mesh `name`, as many as it has, and their normals (left out: made from its triangles); its triangles, uvs and colours stay. A rope or a ribbon rewritten every step |
 
-The `quat` functions work out each number from the same 64-bit arithmetic on every
-machine and in a browser, and `place` rounds to the field's 32 bits as `set` does.
+The `quat` functions give the same numbers on every machine and in a browser; `place` rounds to
+32 bits as `set` does.
 
 With a `[physics]` table a 3D game has Jolt's physics, the same everywhere. `Body` gains
 `vz` and `spin_x`, `spin_y`, `spin_z` (degrees a second); `Collider.shape` is `"box"`,

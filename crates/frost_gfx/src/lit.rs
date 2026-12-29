@@ -57,6 +57,8 @@ pub struct Terms {
     pub moon: [f32; 3],
     /// Fraction of sunlight transmitted by the projected cloud sheet.
     pub cloud_shadow: f32,
+    /// Fraction of it that comes past the land between, far off (`Sky.land_shadow`).
+    pub land_shadow: f32,
     /// The sun, as much of it as reaches the point.
     pub sun: [f32; 3],
     /// Each of the view's point and spot lights: its strongest in their order (those past
@@ -77,6 +79,7 @@ impl Default for Terms {
             sky_light: [0.0; 3],
             moon: [0.0; 3],
             cloud_shadow: 0.0,
+            land_shadow: 0.0,
             sun: [0.0; 3],
             lights: [[0.0; 3]; MOST_LIGHTS],
             sky: [0.0; 3],

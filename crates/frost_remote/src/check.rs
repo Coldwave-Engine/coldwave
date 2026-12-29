@@ -40,6 +40,20 @@ pub struct Problem {
     pub message: String,
 }
 
+impl RemoteError {
+    /// Whether the interface or the physics refused a scene: a name in it is then theirs to say.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn of_a_subsystem(&self) -> bool {
+        match self {
+            #[cfg(feature = "ui")]
+            RemoteError::Ui(_) => true,
+            #[cfg(any(feature = "physics", feature = "physics3d"))]
+            RemoteError::Physics(_) => true,
+            _ => false,
+        }
+    }
+}
+
 impl Problem {
     /// The file as the project names it: its path from `folder`, the project file's
     /// folder, with `/` between its parts on every system. The protocol reports this.
@@ -142,7 +156,9 @@ pub const CHECK_STEPS: u64 = crate::Session::STEPS_PER_SECOND as u64;
 fn played(game: &mut Game, folder: &Path) -> Option<Problem> {
     for step in 1..=CHECK_STEPS {
         // A step of a game thrown away: no profile keeps it.
-        if let Err(error) = game.step(true, frost_profile::Run::Aside) {
+        let done = game.step(true, frost_profile::Run::Aside);
+        // What a player's game would only leave out is told here as what is wrong.
+        if let Err(error) = done.and_then(|()| game.bones.whole(Path::new("the running game"))) {
             let mut problem = Problem::of(&error, folder);
             problem.message = format!(
                 "{} (found by `frost check`, which plays the game's first second: it failed in step {step}.)",
@@ -184,6 +200,18 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
             problem.message.replacen(". Check the path", &format!(", named at {at}. Check the path"), 1);
     }
     let Some(mut game) = game else { return (problems, vec![path.to_owned()]) };
+    // A clip or a face a thing plays that its model has not.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    for message in game.painter.unknown_clips(&game.world) {
+        let file = Some(path.to_owned());
+        problems.push(Problem { error: false, code: "W0473".to_owned(), file, line: None, message });
+    }
+    // Faces that weigh more shapes together than are drawn.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    for message in game.painter.crowded_faces(&game.world) {
+        let file = Some(path.to_owned());
+        problems.push(Problem { error: false, code: "W0475".to_owned(), file, line: None, message });
+    }
     // A clip a thing plays that holds its end though it nearly ends where it began.
     #[cfg(all(feature = "protocol", feature = "render"))]
     for message in game.painter.nearly_round(&game.world, game.animation.poses()) {
@@ -213,9 +241,10 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
             message,
         });
     }
-    // A model with no far pictures, or whose material does not draw them right.
+    // A model with no far pictures, or whose material does not draw them right, and a
+    // material on a part no model has.
     #[cfg(all(feature = "protocol", feature = "render"))]
-    for message in game.painter.far_warnings() {
+    for message in game.painter.far_warnings().into_iter().chain(game.painter.worn_warnings()) {
         let (code, file) = (message.split(' ').next().unwrap_or_default().to_owned(), Some(path.to_owned()));
         problems.push(Problem { error: false, code, file, line: None, message });
     }
@@ -280,7 +309,11 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
             continue;
         }
         let Ok(bytes) = source.read_bytes(file) else { continue };
-        for loss in frost_assets::model_omissions(&bytes) {
+        let near = file.parent().unwrap_or(Path::new(""));
+        let beside = |other: &str| {
+            source.read_bytes(&near.join(other)).map(|b| b.into_owned()).map_err(|e| e.to_string())
+        };
+        for loss in frost_assets::model_omissions(&bytes, &beside) {
             problems.push(Problem {
                 error: false,
                 code: "W0460".to_owned(),
@@ -289,6 +322,12 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
                 message: format!("W0460 {}: {loss}.", frost_platform::slashed(file)),
             });
         }
+    }
+    // Shapes the device has no room for, or a level of detail's that are not its model's.
+    #[cfg(all(feature = "protocol", feature = "render"))]
+    for (name, why) in game.painter.shapes_left() {
+        let (file, message) = (Some(folder.join(name)), format!("W0460 {name}: {why}."));
+        problems.push(Problem { error: false, code: "W0460".to_owned(), file, line: None, message });
     }
     // A model whose rig file gives it clips that move joints it has none for.
     #[cfg(all(feature = "protocol", feature = "render"))]
@@ -372,6 +411,11 @@ fn check(path: &Path, source: &Source) -> (Vec<Problem>, Vec<PathBuf>) {
             line: None,
             message,
         });
+    }
+    // A joint something that hangs from nothing holds, and only what wears it later may have.
+    for message in crate::bones::loose(&game.world) {
+        let file = Some(path.to_owned());
+        problems.push(Problem { error: false, code: "W0474".to_owned(), file, line: None, message });
     }
     // What the physics found in the scene as loaded (a joint that holds nothing), and
     // says of the project's table on this machine (`threads`): each once.

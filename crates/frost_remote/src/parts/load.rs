@@ -951,6 +951,7 @@ impl Game {
             // picture is from there (as `Game::load_scene` does for a later scene).
             let frame = [f64::from(game.size.0), f64::from(game.size.1)];
             frost_core::hands(&mut game.world, 0.0);
+            frost_core::gazes(&mut game.world, game.time.steps(), 0.0);
             frost_core::follow(&mut game.world, 0.0, game.physics.queries().as_deref(), frame);
         }
         // More lamps than the strongest that no text of its own says: one scene's many includes.
@@ -965,8 +966,7 @@ impl Game {
         // A name the interface or the physics refused the scene for is their error to
         // say, once: the warnings of that scene wait until they take it.
         #[cfg(feature = "protocol")]
-        if !found.iter().flatten().any(|error| matches!(error, RemoteError::Ui(_) | RemoteError::Physics(_)))
-        {
+        if !found.iter().flatten().any(RemoteError::of_a_subsystem) {
             let at = game.strays.iter().take_while(|(file, _)| *file == scene_path).count();
             game.strays.splice(at..at, unnamed);
         }

@@ -339,6 +339,7 @@ pub(super) fn build(
             indices: part.indices.clone(),
             material: Some(gltf.materials.len() - 1),
             levels: part.levels.clone(),
+            targets: Vec::new(),
         });
     }
     gltf.meshes.push(mesh);
@@ -389,7 +390,7 @@ pub(super) fn rig(shape: &Shape, name: &str) -> Rig {
 }
 
 /// A scene's `turn` (degrees about y, then its own x, then its own z) as a quaternion, x y z w.
-fn quaternion([x, y, z]: V3) -> [f32; 4] {
+pub(crate) fn quaternion([x, y, z]: V3) -> [f32; 4] {
     let about = |axis: usize, degrees: f64| {
         let (s, c) = super::sin_cos(degrees / 2.0);
         let mut q = [0.0, 0.0, 0.0, c];

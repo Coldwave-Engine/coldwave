@@ -252,7 +252,9 @@ fn what_a_hand_names_wrong_is_said_with_what_to_write() {
     scene.body("ann", [0.0; 3], 0.0);
     scene.thing("tray", [0.0; 3], 0.0);
     let hand = scene.hand("ann", "l", "tray", &[("held", 1.0)]);
-    let check = |scene: &Scene| super::super::super::check(&scene.0);
+    let check = |scene: &Scene| {
+        super::super::super::checked(&scene.0, "game.toml".as_ref()).map_err(|refused| refused.to_string())
+    };
     check(&scene).unwrap();
     for (field, wrong, right, said) in [
         ("of", "andy", "ann", "Hand.of `andy` names no thing"),
@@ -264,7 +266,7 @@ fn what_a_hand_names_wrong_is_said_with_what_to_write() {
     ] {
         scene.set(hand, "Hand", &[(field, Value::Str(wrong.into()))]);
         let found = check(&scene).unwrap_err();
-        assert!(found.starts_with("E0574") && found.contains(said), "{field}: {found}");
+        assert!(found.contains("E0574") && found.contains(said), "{field}: {found}");
         scene.set(hand, "Hand", &[(field, Value::Str(right.into()))]);
         check(&scene).unwrap();
     }
@@ -272,4 +274,50 @@ fn what_a_hand_names_wrong_is_said_with_what_to_write() {
     scene.set(hand, "Hand", &[("to", Value::Str("gone".into())), ("weight", Value::F32(0.0))]);
     check(&scene).unwrap();
     assert!(scene.at("ann", "palm_l")[2] > 0.5, "and is as the pose has it");
+}
+
+/// In a game that runs, a hand that is wrong is let go and told once, until it is put right; a
+/// client's change is refused for what it makes wrong and not for what was.
+#[test]
+fn a_hand_that_goes_wrong_while_a_game_runs_is_let_go() {
+    let mut scene = Scene::new();
+    scene.body("ann", [0.0; 3], 0.0);
+    scene.thing("tray", [0.1, 1.2, 0.4], 0.0);
+    let free = scene.at("ann", "palm_l");
+    let hand = scene.hand("ann", "l", "tray", &[]);
+    let (watch, path) = (super::super::super::Watch::default(), std::path::Path::new("game.toml"));
+    watch.look(&scene.0);
+    assert!(watch.warnings().is_empty());
+    scene.set(hand, "Hand", &[("to", Value::Str("gone".into()))]);
+    for _ in 0..3 {
+        watch.look(&scene.0);
+        scene.put("ann", [0.0; 3], 0.0);
+    }
+    let told = watch.warnings();
+    assert!(told.len() == 1 && told[0].starts_with("W0474 Hand.to `gone`"), "{told:?}");
+    assert_eq!(scene.at("ann", "palm_l"), free);
+    // A joint of nothing is no point of the world.
+    scene.set(hand, "Hand", &[("to", Value::Str(String::new())), ("on", Value::Str("lid".into()))]);
+    assert_eq!(scene.at("ann", "palm_l"), free);
+    scene.set(hand, "Hand", &[("to", Value::Str("gone".into())), ("on", Value::Str(String::new()))]);
+    // What was wrong before a client's change is none of it, whatever else it moves; what the
+    // change makes wrong is, beside it or in its place.
+    watch.look(&scene.0);
+    scene.put("tray", [0.1, 1.0, 0.4], 0.0);
+    let other = scene.hand("ann", "r", "tray", &[]);
+    watch.changed(&scene.0, path).unwrap();
+    scene.set(other, "Hand", &[("to", Value::Str("gone".into()))]);
+    let refused = watch.changed(&scene.0, path).unwrap_err().to_string();
+    assert!(refused.contains("Hand.to `gone` names no thing"), "one more of the same: {refused}");
+    scene.0.despawn(other);
+    scene.set(hand, "Hand", &[("joint", Value::Str("arm_l".into()))]);
+    let refused = watch.changed(&scene.0, path).unwrap_err().to_string();
+    assert!(refused.contains("no two joints above it"), "{refused}");
+    assert_eq!(watch.warnings().len(), 1);
+    // Put right, it holds, and nothing is told any more.
+    scene.set(hand, "Hand", &[("joint", Value::Str("hand_l".into())), ("to", Value::Str("tray".into()))]);
+    watch.changed(&scene.0, path).unwrap();
+    watch.look(&scene.0);
+    assert!(watch.warnings().is_empty());
+    assert!(near(scene.at("ann", "palm_l"), [0.1, 1.0, 0.4]));
 }

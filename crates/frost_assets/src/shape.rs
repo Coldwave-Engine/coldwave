@@ -51,6 +51,7 @@ mod thin;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use build::quaternion;
 pub use text::{BONE_KEYS, KEYS, MATERIAL_KEYS, PART_KEYS, SOCKET_KEYS, SOLIDS};
 
 use crate::gltf::Gltf;

@@ -14,6 +14,9 @@
 //! hangs from: a pose changed at once is no blow. A game put back (a snapshot, a seek) has them
 //! as they hung then; one taken to a moment nothing was kept of, at rest in the first picture.
 //!
+//! A joint a `hold` names and the model has not is one of the body it hangs from, or of what
+//! that one does: hair that is a model of its own keeps out of the shoulders it falls on.
+//!
 //! In a window a thing drawn small is stepped more coarsely, and one hardly seen, or not at
 //! all for [`QUIET`] pictures, not until it is seen again; it holds how it hung meanwhile.
 
@@ -21,7 +24,9 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use frost_assets::rig::Rig;
-use frost_core::{Entity, Grounds, Queries, SwingFeel, SwingPart, SwingStep, Swings, Swung, World, SWING};
+use frost_core::{
+    Entity, Grounds, Place, Queries, SwingFeel, SwingPart, SwingRod, SwingStep, Swings, Swung, World, SWING,
+};
 
 /// Steps back no more than this are the net playing some again.
 const AGAIN: u64 = 60;
@@ -39,6 +44,8 @@ struct Body {
     /// What they were planned from: the model, and each `Swing`'s joints, holds and cloth.
     file: String,
     said: Vec<(String, String, bool)>,
+    /// What each holds that its model has not: a joint of what it hangs from, and its radius.
+    worn: Vec<Vec<(String, f32)>>,
     swings: Swings,
     swung: Swung,
     /// Which turns these are, of all there were in the game.
@@ -90,21 +97,70 @@ fn swinging(world: &World) -> Vec<(Entity, Vec<usize>)> {
     all
 }
 
-/// The plan of a thing's `Swing`s in its model. A joint the model has not is said by the
-/// joints' own check (`bones.rs`) and left out here.
-fn planned(rig: &Rig, said: &[(String, String, bool)]) -> Swings {
+/// The joints a `hold` names, each with its radius; one that is no joint is said by the check.
+fn holds(hold: &str) -> impl Iterator<Item = (&str, f32)> {
+    frost_core::swing_holds(hold).filter_map(Result::ok)
+}
+
+/// The plan of a thing's `Swing`s in its model, and what each holds that is not a joint of it.
+/// A joint found nowhere is said by the joints' own check (`bones.rs`) and left out here.
+fn planned(rig: &Rig, said: &[(String, String, bool)]) -> (Swings, Vec<Vec<(String, f32)>>) {
     let node = |name: &str| crate::bones::node(rig, name).ok();
     let part = |(joints, hold, cloth): &(String, String, bool)| SwingPart {
         roots: frost_core::swing_joints(joints).filter_map(node).collect(),
         cloth: *cloth,
-        hold: frost_core::swing_holds(hold)
-            .filter_map(|held| held.ok().and_then(|(name, radius)| Some((node(name)?, radius))))
-            .collect(),
+        hold: holds(hold).filter_map(|(name, radius)| Some((node(name)?, radius))).collect(),
     };
     let parts: Vec<SwingPart> = said.iter().map(part).collect();
     let ups: Vec<Option<usize>> = rig.nodes.iter().map(|node| node.parent).collect();
     let bends = |node: usize| rig.skins.iter().any(|skin| skin.joints.contains(&node));
-    Swings::plan(&parts, &ups, &rig.pose(None, 0.0), bends)
+    let worn = said.iter().map(|(_, hold, _)| {
+        let others = holds(hold).filter(|(name, _)| node(name).is_none());
+        others.map(|(name, radius)| (name.to_owned(), radius)).collect()
+    });
+    (Swings::plan(&parts, &ups, &rig.pose(None, 0.0), bends), worn.collect())
+}
+
+/// A body something hangs from, where it stands and how it is posed.
+type Wearer<'a> = (Entity, &'a Rig, Place, Vec<[f32; 16]>);
+
+impl crate::parts::Painter {
+    /// The rods of `names`, joints each part of the thing at `place` holds and its model has
+    /// not: each of the first body on the way up from `entity` whose model has it. `wearers`
+    /// are those posed since the step's start, once for all that hangs from them.
+    fn worn<'a>(
+        rigged: &'a [super::Rigged],
+        (world, blends): (&World, &[frost_core::Blend]),
+        (entity, place): (Entity, &Place),
+        names: &[Vec<(String, f32)>],
+        wearers: &mut Vec<Wearer<'a>>,
+    ) -> Vec<Vec<SwingRod>> {
+        let mut rods = vec![Vec::new(); names.len()];
+        let holds = names.iter().zip(0..).flat_map(|(held, part)| held.iter().map(move |held| (part, held)));
+        let mut left: Vec<(usize, &(String, f32))> = holds.collect();
+        let ups = if left.is_empty() { Vec::new() } else { world.parents(entity).0 };
+        for wearer in ups {
+            if left.is_empty() {
+                break;
+            }
+            if !wearers.iter().any(|(known, ..)| *known == wearer) {
+                let Some(rig) = super::rig_of(rigged, world, wearer) else { continue };
+                let Some(stands) = world.place(wearer) else { continue };
+                let posed = crate::bones::nodes(rig, blends, world, wearer, &[]);
+                wearers.push((wearer, rig, stands, posed.nodes));
+            }
+            let Some((_, rig, stands, nodes)) = wearers.iter().find(|(known, ..)| *known == wearer) else {
+                continue;
+            };
+            left.retain(|(part, (name, radius))| {
+                let Ok(node) = crate::bones::node(rig, name) else { return true };
+                let ends = (node, rig.nodes[node].parent.unwrap_or(node));
+                rods[*part].push(SwingRod::new((stands, nodes), ends, *radius, place.at));
+                false
+            });
+        }
+        rods
+    }
 }
 
 /// The ground under `stands`, for what hangs from it. What walks (a `Mover`) is none: a hat a
@@ -137,7 +193,7 @@ fn clips(world: &World, entity: Entity) -> u64 {
     let mut names = DefaultHasher::new();
     let Some(pose) = world.component("Pose") else { return 0 };
     let Some(clips) = world.column_str(pose, "clip") else { return 0 };
-    for thing in std::iter::successors(Some(entity), |held| world.parent(*held)) {
+    for thing in std::iter::once(entity).chain(world.parents(entity).0) {
         world.row(thing, pose).map(|row| &clips[row]).hash(&mut names);
     }
     names.finish()
@@ -243,6 +299,7 @@ impl crate::parts::Painter {
         let files = world.column_str(mesh, "file").expect(DECLARED);
         // The wind player 0 sees: one hang for every eye.
         let wind = frost_render::wind(&world.eyes(frost_core::PlayerId(0)));
+        let mut wearers = Vec::new();
         for (entity, rows) in all {
             let (Some(at), Some(place)) = (world.row(entity, mesh), world.place(entity)) else { continue };
             let file = files[at].as_str();
@@ -262,20 +319,29 @@ impl crate::parts::Painter {
                 bodies.remove(&entity.index());
                 continue;
             };
-            let Ok(nodes) = crate::bones::nodes(rig, &self.blends, world, entity, &[]) else { continue };
+            let posed = crate::bones::nodes(rig, &self.blends, world, entity, &[]);
             let feel =
                 |row: &usize| SwingFeel { stiff: stiff.at(*row), damp: damp.at(*row), heavy: heavy.at(*row) };
             let feel: Vec<SwingFeel> = rows.iter().map(feel).collect();
             // What hangs from another thing has the ground that thing stands on.
-            let stands = std::iter::successors(Some(entity), |held| world.parent(*held)).last();
+            let stands = world.parents(entity).0.last().copied().unwrap_or(entity);
             let far = same && bodies[&entity.index()].far;
-            let ground = stands
-                .filter(|_| !far)
-                .and_then(|stands| ground(world, stands, queries, Some(&self.grounds)));
+            let ground = if far { None } else { ground(world, stands, queries, Some(&self.grounds)) };
             let clips = clips(world, entity);
+            let new = (!same).then(|| {
+                let said =
+                    rows.iter().map(|row| (joints[*row].clone(), holds[*row].clone(), cloths.at(*row)));
+                let said: Vec<(String, String, bool)> = said.collect();
+                let (swings, worn) = planned(rig, &said);
+                (said, swings, worn)
+            });
+            let names = new.as_ref().map_or_else(|| &bodies[&entity.index()].worn, |(.., worn)| worn);
+            let seen = (world, &*self.blends);
+            let worn = Self::worn(&self.rigged, seen, (entity, &place), names, &mut wearers);
             let by = SwingStep {
                 place: &place,
-                nodes: &nodes,
+                nodes: &posed.nodes,
+                worn: &worn,
                 feel: &feel,
                 wind: (wind, step as f32 * seconds),
                 ground,
@@ -284,15 +350,12 @@ impl crate::parts::Painter {
                 cut: same && bodies[&entity.index()].clips != clips,
             };
             *turned += 1;
-            if !same {
-                let said =
-                    rows.iter().map(|row| (joints[*row].clone(), holds[*row].clone(), cloths.at(*row)));
-                let said: Vec<(String, String, bool)> = said.collect();
-                let swings = planned(rig, &said);
+            if let Some((said, swings, worn)) = new {
                 let body = Body {
                     entity,
                     file: file.to_owned(),
                     said,
+                    worn,
                     swung: Swung::begin(&swings, &by),
                     swings,
                     turns: *turned,
@@ -334,6 +397,11 @@ impl crate::parts::Painter {
 }
 
 impl Swinging {
+    /// Whether the next picture is of a moment between two steps.
+    pub(super) fn between(&self) -> bool {
+        self.clock.1 != 0.0
+    }
+
     /// The things that swing.
     pub(super) fn entities(&self) -> impl Iterator<Item = Entity> + '_ {
         self.bodies.values().map(|body| body.entity)

@@ -1,9 +1,8 @@
 # The copse fixture's far places: a scatter's kinds with an `impostor`. A pine smaller in
 # the picture than its kind's size is drawn as a square with the pictures the cook made of
 # its model (its colours, its normals and its leaf paint from every side), lit by the sun
-# and the sky as the model is, and casts its shadow from a card; nearer it is its model,
-# and within the band of that size both, through the screen door. The eye goes over the
-# pines, so they cross from one to the other all the way.
+# and the sky as the model is, and casts its shadow from a card; nearer it is its model.
+# The eye goes over the pines, so they cross from one to the other all the way.
 #
 #   frost run --headless --steps 90 --shot far.png fixtures/copse/far.toml
 

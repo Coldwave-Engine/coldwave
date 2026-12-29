@@ -117,9 +117,10 @@ impl Rig {
                 };
                 let times = (0..keys).map(|_| read.float()).collect::<Result<Vec<f32>, String>>()?;
                 let values = (0..read.word()?).map(|_| read.float()).collect::<Result<Vec<f32>, String>>()?;
-                let width = if path == 1 { 4 } else { 3 };
+                let weighs = path == u32::from(super::WEIGHT);
+                let width = if weighs { 1 } else { 3 + usize::from(path == 1) };
                 let per = if how == How::Cubic { 3 } else { 1 };
-                if node >= count || path > 2 || keys == 0 || values.len() != keys * width * per {
+                if (node >= count && !weighs) || path > 3 || keys == 0 || values.len() != keys * width * per {
                     return Err(bad("has a channel whose keys and values do not match"));
                 }
                 clip.channels.push(Channel { node, path: path as u8, how, times, values });

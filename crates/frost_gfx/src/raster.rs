@@ -32,6 +32,11 @@ pub struct Raster {
     /// a program that draws 3D.
     #[cfg(feature = "3d")]
     pub many_lights: bool,
+    /// Whether the game grows cover round the eye ([`crate::Cover`]): the skinned variants
+    /// of its lit pipelines then place it (`grown.wgsl`). Only in a program that
+    /// draws 3D.
+    #[cfg(feature = "3d")]
+    pub grown: bool,
     /// Pixel-perfect 2D (`[window] pixel`): the world's quads are drawn as at the frame's
     /// own pixels, each pixel of the target showing what the middle of its frame pixel
     /// shows (`pixel.wgsl`, the `pixel` feature's).
@@ -66,6 +71,8 @@ impl Default for Raster {
             fog_lights: false,
             #[cfg(feature = "3d")]
             many_lights: false,
+            #[cfg(feature = "3d")]
+            grown: false,
             #[cfg(feature = "pixel")]
             pixel: false,
             #[cfg(feature = "lights2d")]
@@ -107,6 +114,10 @@ pub(crate) struct Mode {
     /// lit pipeline and the sky's alike ([`Raster::fog_lights`]).
     #[cfg(feature = "3d")]
     pub fog_lights: bool,
+    /// Its skinned variant places what grows too ([`Raster::grown`]): the game's, every
+    /// pipeline of meshes alike.
+    #[cfg(feature = "3d")]
+    pub grown: bool,
     /// Test depth and write none (`over.rs`): a see-through thing's pipeline.
     pub over: bool,
     /// And can draw one piece of it, between two distances ahead (`CUT` in `stage.rs`): every
@@ -126,7 +137,8 @@ pub(crate) struct Mode {
     /// second target too (`shaders/motion.wgsl`).
     pub motion: bool,
     /// A distance pass's that fills the depth its meshes then test (`Graph::shared_depth`): drawn
-    /// a little farther, so that each surface it leaves passes their strict test.
+    /// a little farther, so that each surface it leaves passes their strict test, and a masked
+    /// part cut a little inside its cutoff (`FILLS` in `occlusion.wgsl`).
     pub fills: bool,
     /// A distance pass's whose material throws no pixel away itself: it draws whole things alone,
     /// and its door twin what may show something behind it ([`Self::bare`]).
@@ -178,6 +190,8 @@ impl Default for Mode {
             many: false,
             #[cfg(feature = "3d")]
             fog_lights: false,
+            #[cfg(feature = "3d")]
+            grown: false,
             over: false,
             #[cfg(feature = "fur")]
             pieces: false,

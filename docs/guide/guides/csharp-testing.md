@@ -41,7 +41,7 @@ orbit, and another stops a mote and holds it still:
   session, so your C# runs exactly as under `frost run`. The file is found from the tests'
   folder upward. `using` ends it.
 - `Step(n)` plays n steps of a sixtieth of a second. There is no clock: the same steps
-  with the same input come to the same world on every run and every machine.
+  with the same input come to the same world.
 - The calls read like a script's: `Find`, `With`, `Has`, `Get`, `GetBool`, `GetText`,
   `Set`, `Spawn`, `Despawn`. `Hold("fire")` presses an input action until it is held again
   (`Hold("fire", 0)` lets go). `Kept("Score")` reads a field of the script's `[State]`

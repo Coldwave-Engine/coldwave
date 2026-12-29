@@ -275,27 +275,19 @@ pub(crate) fn project_add(
     let (kind, name, start) = (args.text("kind"), args.text("name"), start_of(args)?);
     // One change of the session's journal, the new file and the project file together,
     // so that one project.undo takes both back.
-    #[cfg(feature = "script")]
-    {
-        let plan = plan(&session.path, kind, name, start)?;
-        let project = shown(&session.path);
-        let files = vec![
-            crate::rename::Written { path: plan.file.clone(), before: None, after: Some(plan.body) },
-            crate::rename::Written {
-                path: project.clone(),
-                before: Some(plan.text.into_bytes()),
-                after: Some(plan.edited.into_bytes()),
-            },
-        ];
-        let change = crate::rename::landed(session, plan.from, plan.file.clone(), files)
-            .map_err(|problem| RemoteError::Add { problem: format!("{problem}.") })?;
-        Ok(serde_json::json!({"file": plan.file, "project": project, "change": change}))
-    }
-    #[cfg(not(feature = "script"))]
-    {
-        let added = add(&session.path, kind, name, start)?;
-        Ok(serde_json::json!({"file": added.file, "project": added.project, "change": null}))
-    }
+    let plan = plan(&session.path, kind, name, start)?;
+    let project = shown(&session.path);
+    let files = vec![
+        crate::rename::Written { path: plan.file.clone(), before: None, after: Some(plan.body) },
+        crate::rename::Written {
+            path: project.clone(),
+            before: Some(plan.text.into_bytes()),
+            after: Some(plan.edited.into_bytes()),
+        },
+    ];
+    let change = crate::rename::landed(session, plan.from, plan.file.clone(), files)
+        .map_err(|problem| RemoteError::Add { problem: format!("{problem}.") })?;
+    Ok(serde_json::json!({"file": plan.file, "project": project, "change": change}))
 }
 
 /// What was taken back: the file deleted and the project file that no longer names it.
@@ -397,13 +389,11 @@ pub(crate) fn project_remove(
         });
     }
     // Any file, by its path: refused while anything but the project file's lists names it.
-    #[cfg(feature = "script")]
     if args.get("file").is_some() {
         return crate::refs::remove_file(session, args);
     }
     let removed = remove(&session.path, args.text("kind"), args.text("name"))?;
     // The add it took back is no longer a change to undo.
-    #[cfg(feature = "script")]
     session.renames.forget_added(&removed.file);
     let key = if args.text("kind") == "scene" { "scenes" } else { "scripts" };
     let written = fs::read(&session.path).unwrap_or_default();

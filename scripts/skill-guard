@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Looks at skills an agent would follow before any agent does: every folder with a SKILL.md
+in a project on GitHub or on this disk, through NVIDIA's SkillSpector (Apache-2.0). It runs
+nothing of what it looks at.
+
+    scripts/skill-guard --setup                    install the scanner, once (from PyPI)
+    scripts/skill-guard OWNER/REPO[@COMMIT] ...    fetch it at one commit and scan it
+    scripts/skill-guard FOLDER ...                 scan what is on this disk
+    scripts/skill-guard --all OWNER/REPO           name every finding, not only the high ones
+
+Ends with 1 when a person has to read something first: a finding rated HIGH or CRITICAL, or
+a skill that could not be read whole. A clean scan is not a yes: DISCIPLINE.md, "Skills,
+plugins and tools for agents", says what else is asked.
+
+The scan is the static one. No model is asked, the scanner is given none of this shell's
+variables (keys are among them), and it has a home folder of its own. It sends the names
+and versions of a skill's declared dependencies to OSV.dev, and nothing else."""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+SCANNER = "2.13.8"
+# Nothing published after this day is installed with it: time for a bad release to be found.
+UNTIL = "2026-12-11"
+HOME = Path.home() / ".cache/coldwave/skill-guard"
+SPECTOR = HOME / "env/bin/skillspector"
+RANK = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+
+
+def setup():
+    env = HOME / "env"
+    subprocess.run(["uv", "venv", "-q", "--allow-existing", "--python", "3.13", env], check=True)
+    subprocess.run(
+        ["uv", "pip", "install", "-q", "--only-binary", ":all:", "--exclude-newer", UNTIL, f"skillspector=={SCANNER}"],
+        check=True,
+        env={**os.environ, "VIRTUAL_ENV": str(env)},
+    )
+
+
+def fetch(name):
+    """The project's files at one commit, in a folder of that commit's name."""
+    repo, _, commit = name.partition("@")
+    url = f"https://github.com/{repo}"
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        said = subprocess.run(["git", "ls-remote", url, commit or "HEAD"], capture_output=True, text=True, check=True)
+        if not said.stdout:
+            sys.exit(f"skill-guard: {repo} has no `{commit}`: name a branch, a tag or all 40 digits of a commit")
+        commit = said.stdout.split()[0]
+    into = HOME / "src" / repo.replace("/", "__") / commit
+    if not into.exists():
+        into.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=into.parent) as part, tempfile.TemporaryFile() as file:
+            with urllib.request.urlopen(f"https://codeload.github.com/{repo}/tar.gz/{commit}") as answer:
+                while piece := answer.read(1 << 20):
+                    file.write(piece)
+            file.seek(0)
+            # "data" refuses a path or a link that leaves the folder, and devices.
+            with tarfile.open(fileobj=file) as archive:
+                archive.extractall(part, filter="data")
+            next(Path(part).iterdir()).rename(into)
+    return into, f"{repo}@{commit}"
+
+
+def scan(folder):
+    with tempfile.TemporaryDirectory(dir=HOME) as home:
+        report = Path(home) / "report.json"
+        try:
+            ran = subprocess.run(
+                [SPECTOR, "scan", folder, "--no-llm", "--format", "json", "--output", report],
+                env={"HOME": home, "PATH": "/usr/bin:/bin", "TERM": "dumb"},
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+        except subprocess.TimeoutExpired:
+            return None, "no answer in 10 minutes"
+        if not report.exists():
+            return None, (ran.stderr or ran.stdout).strip()[-300:]
+        return json.loads(report.read_text()), ""
+
+
+def look(name, every):
+    """Scans one project and prints what it found. True when a person has to read first."""
+    folder, title = (Path(name).resolve(), name) if Path(name).is_dir() else fetch(name)
+    skills = sorted(path.parent for path in folder.rglob("SKILL.md"))
+    print(f"\n{title}: {len(skills)} skills")
+    if not skills:
+        print("  NOT SCANNED: no SKILL.md in it. Read it by hand.")
+        return True
+    # A skill inside another is scanned with it.
+    skills = [one for one in skills if not any(other in one.parents for other in skills)]
+    with ThreadPoolExecutor(4) as pool:
+        reports = list(pool.map(scan, skills))
+    read, counts, said = False, Counter(), []
+    for skill, (report, why) in zip(skills, reports):
+        where = str(skill.relative_to(folder))
+        if report is None:
+            read = True
+            said.append(f"  NOT SCANNED {where}: {why}")
+            continue
+        whole = report["analysis_completeness"]
+        if not whole["is_complete"]:
+            read = True
+            # What the scanner could not make out; a path that is not in the skill is no reason.
+            why = {f"{one['path']}: {one['reason_code']}" for one in whole["ledger_exceptions"] if one["reason_code"] != "reference_missing"}
+            said.append(f"  NOT READ WHOLE {where} ({whole['coverage_percent']:.0f}%): {', '.join(sorted(why)) or 'files it names are not in it'}")
+        for one in sorted(report["issues"], key=lambda one: RANK.index(one["severity"])):
+            counts[one["severity"]] += 1
+            high = one["severity"] in RANK[:2]
+            read |= high
+            if high or every:
+                at = one["location"]
+                said.append(f"  {one['severity']:8} {where}/{at['file']}:{at['start_line']} {one['id']} {' '.join(one['finding'].split())[:160]}")
+    print("  " + (", ".join(f"{counts[rank]} {rank}" for rank in RANK if counts[rank]) or "nothing found"))
+    print("\n".join(said) if said else "  nothing rated high", flush=True)
+    return read
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("projects", nargs="*", metavar="OWNER/REPO[@COMMIT] or FOLDER")
+    parser.add_argument("--setup", action="store_true")
+    parser.add_argument("--all", action="store_true")
+    args = parser.parse_args()
+    if args.setup:
+        setup()
+    if not SPECTOR.exists():
+        sys.exit("skill-guard: the scanner is not on this machine: run `scripts/skill-guard --setup` once (it fetches it from PyPI, about 170 MB)")
+    # Every project is looked at, also after one that asks for a person.
+    sys.exit(1 if any([look(name, args.all) for name in args.projects]) else 0)

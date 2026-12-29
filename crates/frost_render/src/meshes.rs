@@ -19,11 +19,15 @@ pub(crate) struct Components {
     pub(crate) sky: ComponentId,
     fog: ComponentId,
     pub(crate) ground: ComponentId,
+    /// How finely grounds are drawn (`[lods] ground` and `shadows`).
+    pub(crate) fine: std::cell::Cell<crate::grounds::Rule>,
     /// `Scatter`, and the scatters kept by file (`scatter.rs`).
     pub(crate) scatter: ComponentId,
     pub(crate) strewn: Vec<(String, crate::scatter::Strewn)>,
     /// Which of the sun's maps each of a scatter's draws is in (`[lods] shadows`).
     pub(crate) mapped: std::cell::RefCell<crate::scatter::Mapped>,
+    /// What scatters grow round the eye (`scatter/grown.rs`).
+    pub(crate) growing: std::cell::RefCell<crate::scatter::grown::Growing>,
     /// `Grass`, and the grass models made (`grounds/grass.rs`).
     pub(crate) grass: crate::grounds::grass::Grown,
     /// The coats made for the models a `Fur` is on (`fur.rs`).
@@ -59,59 +63,9 @@ use crate::sprites::NUMBERS;
 
 pub(crate) const DECLARED: &str = "meshes::Components declared this field with this type";
 
-/// How a model's part is painted: its pictures, by the names they were given with
-/// [`crate::Renderer::set_model_picture`], and the numbers they are read by.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Look {
-    /// The base colour picture.
-    pub base: Option<String>,
-    /// The normal picture.
-    pub normal: Option<String>,
-    /// Roughness (green) and metal (blue).
-    pub surface: Option<String>,
-    /// Occlusion (red): the surface picture again when a model packs the three in one.
-    pub occlusion: Option<String>,
-    /// The glow picture.
-    pub glow: Option<String>,
-    /// Metal, roughness, the normal picture's strength, and the occlusion's.
-    pub factors: [f32; 4],
-    /// The glow's colour in linear light, and the alpha under which nothing is drawn.
-    pub glow_factor: [f32; 4],
-    /// The texture transform every picture is read through: offset x and y, rotation in
-    /// radians, scale x and y.
-    pub uv: [f32; 5],
-    /// Its back faces are lit as its front ones.
-    pub double_sided: bool,
-    /// Base, normal, surface, glow and occlusion sampling, in that order.
-    pub samplers: [frost_gfx::Sampler; 5],
-    /// See-through by its alpha: drawn after every part that is not, the farthest first.
-    pub blend: bool,
-    /// The model's material it is painted with: its place among the file's materials and
-    /// its name, which `Tints.list` names it by. None for a part with none.
-    pub material: Option<(u32, String)>,
-}
-
-impl Default for Look {
-    fn default() -> Self {
-        Self {
-            base: None,
-            normal: None,
-            surface: None,
-            occlusion: None,
-            glow: None,
-            factors: [0.0, 1.0, 1.0, 0.0],
-            glow_factor: [0.0; 4],
-            uv: [0.0, 0.0, 0.0, 1.0, 1.0],
-            double_sided: false,
-            samplers: [frost_gfx::Sampler::default(); 5],
-            blend: false,
-            material: None,
-        }
-    }
-}
-
 use lens::flat_lens;
 pub use lens::Eye;
+pub use look::Look;
 
 /// One picture layer of a ground, as [`crate::Renderer::set_ground`] takes it.
 #[derive(Clone, Debug, PartialEq)]
@@ -246,6 +200,8 @@ impl Components {
             view_model,
             kept: Default::default(),
             mapped: Default::default(),
+            fine: Default::default(),
+            growing: Default::default(),
             inherited: Default::default(),
             shadows: frost_gfx::CASCADES as i32,
             #[cfg(feature = "3d")]
@@ -296,7 +252,7 @@ impl Components {
     /// one high and `tall` pixels high (0: none, and a ground's tiles are in full). `mesh_of`
     /// is a model's first part among the meshes on the device and how many it has; a model
     /// not handed over is not drawn. `place_of` is where a thing is (the renderer's one
-    /// reading of a place, `placed.rs`). `materials` are the graph's, in its order, with how
+    /// reading of a place, `placed.rs`). `materials` are the graph's ([`Materials`]), with how
     /// far each may move a point: a Mesh's material is its place there plus one, and each
     /// material's numbers are the lowest slot's that names it. `eye`, when there is one, is
     /// looked from in place of the camera, with the camera's lens where it names none. A
@@ -314,11 +270,11 @@ impl Components {
         picture_of: &dyn Fn(&str) -> Option<u32>,
         see_through: crate::lods::Blended<'_>,
         place_of: &(dyn Fn(Entity) -> Option<Place> + Sync),
-        (materials, moves): (&[String], &[f32]),
+        materials: Materials<'_>,
         tinted: &crate::tinted::Tinted,
         out: order::Out<'_>,
         levels: Option<crate::lods::Levels<'_>>,
-        models: (&[crate::lods::Model], ([f32; 2], f32, f32)),
+        models: (&[crate::lods::Model], ([f32; 2], f32, f32), &mut crate::lods::pace::Pace),
         #[cfg(feature = "specks")] shown: &crate::specks::Shown<'_>,
     ) -> View3 {
         let geometry = frost_profile::span("render.geometry");
@@ -326,9 +282,7 @@ impl Components {
         let kept = &mut *self.kept.borrow_mut();
         let mut draws = std::mem::take(&mut kept.made);
         draws.clear();
-        kept.begin(eyes, self.mesh, materials, posed);
-        let number_of =
-            |name: &str| materials.iter().position(|known| known == name).map_or(0, |at| at as u32 + 1);
+        kept.begin(eyes, self.mesh, materials.names, posed);
         let files = world.column_str(self.mesh, "file").expect(DECLARED);
         let tints = world.column_i32(self.mesh, "tint").expect(DECLARED);
         let named = world.column_str(self.mesh, "material").expect(DECLARED);
@@ -431,7 +385,7 @@ impl Components {
             }
             let Some(mesh) = mesh_of(file) else { continue };
             let color = colour_of(entity, tint);
-            let material = number_of(name);
+            let named = materials.number(name);
             let own = owns.map(|column| column.at(row));
             let uv = shifts.map(|column| column.at(row));
             let blend = match blends[row].as_str() {
@@ -452,6 +406,7 @@ impl Components {
             let (first, count) = mesh;
             let tints = world.row(entity, self.tints).and_then(|at| tinted.of(file, &texts[at]));
             for mesh in first..first + count {
+                let material = materials.of(named, mesh);
                 // A part whose material `Tints.list` names is multiplied by its colour too.
                 let by =
                     tints.and_then(|tints| tints.get((mesh - first) as usize)).copied().unwrap_or(0xff_ffff);
@@ -483,11 +438,18 @@ impl Components {
         }
         kept.finish(&mut draws);
         drop(geometry);
-        let (view, place) = self.view(eyes, eye, aspect, picture_of, place_of, materials);
+        let (mut view, place, near) = self.view(eyes, eye, aspect, picture_of, place_of, materials.names);
+        // As the eye stands: a film's pictures are each moved aside by a part of a pixel.
+        let turn = models.2.turn(view.clip, clock);
+        if let Some(eye) = eye.filter(|eye| eye.shift != [0.0; 2]) {
+            frost_gfx::steady::moved(&mut view.clip, eye.shift);
+        }
         let extras = frost_profile::span("render.extras");
         // The specks of the bursts emitters let go, after every mesh (`specks.rs`).
         #[cfg(feature = "specks")]
-        crate::specks::speck_draws(eyes, shown, mesh_of, &place, (&mut kept.specks, &mut draws));
+        crate::specks::speck_draws(eyes, shown, mesh_of, (&place, near), (&mut kept.specks, &mut draws));
+        #[cfg(not(feature = "specks"))]
+        let _ = near;
         // A Ground is drawn as the tiles of its heights in view, in its colour, with no
         // material, or in its picture layers.
         crate::grounds::ground_draws(
@@ -495,20 +457,31 @@ impl Components {
             self.ground,
             (mesh_of, tiled),
             place_of,
-            (&view, tall),
+            (&view, tall, self.fine.get()),
             &mut draws,
         );
         // A scatter's places last of all, each with its own number (`scatter.rs`).
         let mut many = draws.len();
         kept.many.clear();
-        let found = (self.scatter, &self.strewn[..]);
+        let found = (self.scatter, &self.strewn[..], see_through);
         crate::scatter::scatter_draws(
             eyes,
             found,
             mesh_of,
             place_of,
-            (&view, clock, models.0, (models.1 .0, models.1 .2), (materials, moves)),
+            (&view, clock, models.0, (models.1 .0, models.1 .2), materials),
+            (&turn, &mut models.2.places),
             (&mut draws, &mut kept.many, &mut self.mapped.borrow_mut()),
+        );
+        // And what it grows round the eye, a patch a draw (`scatter/grown.rs`).
+        crate::scatter::grown::cover_draws(
+            eyes,
+            (self.scatter, &self.strewn, &mut self.growing.borrow_mut()),
+            mesh_of,
+            place_of,
+            (&view, clock, models.0, (models.1 .0, models.1 .2), materials),
+            (&mut draws, &mut kept.many, &mut self.mapped.borrow_mut()),
+            posed.joints.len(),
         );
         // And grass near the eye, a patch a draw, numbered beside them (`grounds/grass.rs`).
         let found = (mesh_of, tiled);
@@ -557,7 +530,7 @@ impl Components {
                 world,
                 (self.mesh, self.far_of(world), (reusable, stable), [&kept.changes, &kept.appearance]),
                 (table, rule, cache),
-                (&view, see_through),
+                (&view, &turn, see_through),
                 (source, many),
             );
             changed |= lods_changed;
@@ -658,6 +631,7 @@ impl crate::Renderer {
         self.handed.clear();
         self.wants.forget();
         self.held.rewritten.clear();
+        self.worn.forget();
     }
 
     /// The meshes not on `gfx` yet go there, after the speck models `world` wants painted
@@ -677,6 +651,9 @@ impl crate::Renderer {
         #[cfg(not(feature = "specks"))]
         let _ = world;
         self.grow_grass(world);
+        if self.grow_cover()? {
+            self.upload(gfx)?;
+        }
         #[cfg(feature = "fur")]
         self.grow_fur(world);
         let parts = self.meshes.iter().map(|(_, parts)| parts.len()).sum::<usize>();
@@ -777,7 +754,7 @@ impl crate::Renderer {
         let place_of = |entity| crate::placed::shown(places, &eyes, entity);
         let aspect =
             (camera.right - camera.left).abs() / (camera.top - camera.bottom).abs().max(f32::MIN_POSITIVE);
-        let (mut view, _) = solid.view(
+        let (mut view, ..) = solid.view(
             &eyes,
             self.looking.as_ref().map(|(eye, _)| eye),
             aspect,
@@ -809,6 +786,7 @@ impl crate::Renderer {
             self.tinted.keep(world, (mesh, tints), &self.meshes);
         }
         let _span = frost_profile::span("render.solid");
+        self.wear();
         if self.lods.table.is_none() {
             self.lods.table = Some(self.level_table());
         }
@@ -841,6 +819,7 @@ impl crate::Renderer {
         let use_levels = self.has_lods() || solid.far_of(world).is_some();
         let rule = self.lods.rule();
         solid.mapped.borrow_mut().on = self.lods.shadows;
+        solid.fine.set(crate::grounds::Rule { pixels: self.lods.ground, by_map: self.lods.shadows });
         let table = self.lods.table.as_deref();
         let levels = table.filter(|_| use_levels).map(|table| (table, rule, &mut self.lods.cache));
         let mut view = solid.build(
@@ -852,11 +831,11 @@ impl crate::Renderer {
             &|name| self.named.get(name).copied(),
             &see_through,
             &place_of,
-            (&self.materials, &self.moves),
+            Materials { names: &self.materials, moves: &self.moves, worn: self.worn.meshes() },
             &self.tinted,
             (&mut self.placed, &mut self.casting.ids, &mut self.draws),
             levels,
-            (table.unwrap_or_default(), rule),
+            (table.unwrap_or_default(), rule, &mut self.lods.pace),
             // What the specks show: their pictures' models were made as the meshes went up.
             #[cfg(feature = "specks")]
             &crate::specks::Shown {
@@ -967,6 +946,7 @@ impl crate::Renderer {
 mod checks;
 mod kept;
 mod materials;
+pub(crate) use materials::{Materials, Worn};
 pub(crate) mod order;
 #[cfg(test)]
 mod tests;
@@ -975,3 +955,4 @@ mod view;
 #[cfg(test)]
 mod cache_tests;
 mod lens;
+mod look;

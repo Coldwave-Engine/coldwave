@@ -98,35 +98,3 @@ pub fn parse(text: &str) -> Result<Vec<S<'_>>, String> {
     }
     Ok(stack.pop().unwrap().0)
 }
-
-/// The greatest line any statement of these trees names.
-pub(super) fn last_line(forms: &[S]) -> u32 {
-    let mut last = 0;
-    for form in forms {
-        if let S::List(items, _) = form {
-            if let [S::Word(head, _), S::Word(line, _), ..] = &items[..] {
-                if matches!(
-                    *head,
-                    "let" | "set" | "do" | "if" | "while" | "for" | "loop" | "return" | "break" | "continue"
-                ) {
-                    last = last.max(line.parse().unwrap_or(0));
-                }
-            }
-            last = last.max(last_line(items));
-        }
-    }
-    last
-}
-
-/// The line of the first cast of a number's bits in a form, if it has one.
-pub(super) fn casts(form: &S) -> Option<u32> {
-    match form {
-        S::List(items, line) => match &items[..] {
-            // Nor an address as a whole number: only the trees that keep the static
-            // fields do (`kept.rs`), and those are the engine's own.
-            [S::Word(head, _), ..] if matches!(*head, "bits" | "addr" | "as" | "area") => Some(*line),
-            _ => items.iter().find_map(casts),
-        },
-        S::Word(..) => None,
-    }
-}

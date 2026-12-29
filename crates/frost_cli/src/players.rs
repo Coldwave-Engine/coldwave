@@ -631,7 +631,11 @@ mod tests {
         let waiting = std::fs::File::create(base.join("players/locks/gpu-00aa")).unwrap();
         assert!(waiting.try_lock().is_err(), "the turn is taken");
         drop(turn);
-        assert!(waiting.try_lock().is_ok());
+        // The next one waits for it, as an export does, and has it soon. Not at once: a program
+        // that another test is starting holds a copy of every open file until it runs.
+        let (has, had) = std::sync::mpsc::channel();
+        std::thread::spawn(move || has.send(waiting.lock().is_ok()));
+        assert_eq!(had.recv_timeout(std::time::Duration::from_secs(30)), Ok(true), "the turn is let go");
         std::fs::remove_dir_all(&base).unwrap();
     }
 

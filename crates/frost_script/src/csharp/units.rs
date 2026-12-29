@@ -10,6 +10,9 @@
 //! - a function every method of which is one script's (`methods.rs`, `owners`) is in that
 //!   script's unit, `s` and a hash of the script's file, and is named by the script and its
 //!   method;
+//! - a script of much C is several units: each large function is one of its own, with the
+//!   smaller ones only it calls, so that a line changed in one method compiles that one
+//!   again ([`apart`]);
 //! - a function of several scripts (twins folded, `fusion/emit/twins.rs`), or of none of
 //!   them (`#collect`, the routines of two lanes), is in one of [`SHARED`] units by its
 //!   name, and is named by its content: its code with every callee left out, and the same
@@ -20,7 +23,7 @@
 //!
 //! So a function's name, and the unit it is in, follow from what it is and whose it is,
 //! not from its place in the module: a line changed in one script changes that script's
-//! unit and nothing else, and only it is compiled again. Every unit includes `split.h`, the
+//! unit (of a long one, that method's) and nothing else, and only it is compiled again. Every unit includes `split.h`, the
 //! top of wasm2c's file (its macros and helpers, the instance's types), and declares the
 //! functions it defines and calls in the order of their names.
 //!
@@ -44,6 +47,16 @@ const SHARED: u64 = 8;
 /// (the engine's maths routines are): one in a unit of its own cost a kernel that calls it
 /// 24% more instructions a step, inlined no longer.
 const SMALL: usize = 16_384;
+
+/// A script of this many bytes of C or more is more than one unit ([`apart`]): the C
+/// compiler takes some 0.35 s for it. Cut in two, a smaller one's edit gains 0.1 s and the
+/// game's first compile pays a fifth more of every core.
+const LONG: usize = 524_288;
+
+/// A function of such a script of this many bytes of C or more is a unit of its own: at this
+/// size the C compiler folds none into its caller, not even where it has one, so that
+/// nothing is made otherwise for being apart.
+const LARGE: usize = 49_152;
 
 /// How many objects the cache keeps, the used last: a game of a thousand scripts has about
 /// as many units, and two such games fit.
@@ -109,6 +122,67 @@ fn renamed(text: &str, names: &HashMap<u32, String>) -> String {
 /// Letters, digits and `_` of a method's name, for a C name.
 fn plain(method: &str) -> String {
     method.chars().map(|letter| if letter.is_ascii_alphanumeric() { letter } else { '_' }).collect()
+}
+
+/// Gives each [`LARGE`] function of a [`LONG`] script a unit of its own, with every smaller one of the
+/// script's that only it calls, however far round (the C compiler folds those into it). What
+/// is left, called from two of them or from `outside` the script, stays the script's unit; a
+/// script all of whose functions are with one large one is not cut. Answers which of those
+/// left only the script itself calls.
+fn apart(
+    unit_of: &mut HashMap<u32, String>,
+    names: &HashMap<u32, String>,
+    callees: &HashMap<u32, Vec<u32>>,
+    outside: &[u32],
+    size: impl Fn(u32) -> usize,
+) -> HashSet<u32> {
+    let mut long: HashMap<String, usize> = HashMap::new();
+    for (index, unit) in unit_of.iter().filter(|(_, unit)| unit.starts_with('s')) {
+        *long.entry(unit.clone()).or_default() += size(*index);
+    }
+    let mut own: Vec<u32> = unit_of.keys().copied().collect();
+    own.retain(|index| long.get(&unit_of[index]).is_some_and(|size| *size >= LONG));
+    own.sort_unstable();
+    let owned: HashSet<u32> = own.iter().copied().collect();
+    // Which large function's unit each is in, or none for the script's own.
+    let mut placed: HashMap<u32, Option<u32>> = HashMap::new();
+    let mut callers: HashMap<u32, Vec<u32>> = HashMap::new();
+    placed.extend(outside.iter().map(|index| (*index, None)));
+    for (caller, called) in callees {
+        match owned.contains(caller) {
+            false => placed.extend(called.iter().map(|index| (*index, None))),
+            true => called.iter().for_each(|index| callers.entry(*index).or_default().push(*caller)),
+        }
+    }
+    placed.extend(own.iter().filter(|index| size(**index) >= LARGE).map(|index| (*index, Some(*index))));
+    let settled: HashSet<u32> = placed.keys().copied().collect();
+    let rest: Vec<u32> = own.iter().copied().filter(|index| !settled.contains(index)).collect();
+    // From no answer to a large function's to the script's own, never back: it ends.
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for index in &rest {
+            let of = callers.get(index).into_iter().flatten().filter(|caller| *caller != index);
+            let of = of.filter_map(|caller| placed.get(caller)).copied();
+            let of = of.reduce(|one, other| if one == other { one } else { None });
+            if let Some(of) = of.filter(|of| placed.get(index) != Some(of)) {
+                placed.insert(*index, of);
+                changed = true;
+            }
+        }
+    }
+    let mut places: HashMap<String, HashSet<Option<u32>>> = HashMap::new();
+    for index in &own {
+        places.entry(unit_of[index].clone()).or_default().insert(placed.get(index).copied().flatten());
+    }
+    own.retain(|index| places[&unit_of[index]].len() > 1);
+    for index in &own {
+        if let Some(Some(root)) = placed.get(index) {
+            unit_of.insert(*index, names[root].trim_start_matches("game_").to_owned());
+        }
+    }
+    own.retain(|index| placed.get(index) == Some(&None) && !settled.contains(index));
+    own.into_iter().collect()
 }
 
 /// Cuts wasm2c's C of a module into units by `owners` (`methods.rs`).
@@ -226,15 +300,19 @@ pub(super) fn split(c: &str, owners: &str) -> Result<Split, String> {
         names.insert(index, format!("game_{name}"));
         unit_of.insert(index, unit);
     }
-    // A function of several scripts or of none (`rt`'s too: the allocators) of under
+    let rest_calls: Vec<u32> = mentions(&rest).into_iter().map(|(_, _, index)| index).collect();
+    let between = apart(&mut unit_of, &names, &callees, &rest_calls, |index| defined[&index].len());
+    // A function of several scripts or of none (`rt`'s too: the allocators), or of several
+    // units of one script, of under
     // [`SMALL`] bytes of C is copied into each unit that calls it, as `static`, so the C compiler inlines it as it did in one file.
-    let small = |index: &u32| !unit_of[index].starts_with('s') && defined[index].len() < SMALL;
+    let small = |index: &u32| {
+        (!unit_of[index].starts_with('s') || between.contains(index)) && defined[index].len() < SMALL
+    };
     let mut defines: BTreeMap<String, Vec<u32>> = BTreeMap::new();
     for (index, unit) in unit_of.iter().filter(|(index, _)| !small(index)) {
         defines.entry(unit.clone()).or_default().push(*index);
     }
     defines.entry("rt".to_owned()).or_default();
-    let rest_calls: Vec<u32> = mentions(&rest).into_iter().map(|(_, _, index)| index).collect();
     let calls_of = |index: &u32| callees.get(index).map(Vec::as_slice).unwrap_or_default();
     let mut members: BTreeMap<String, Vec<u32>> = BTreeMap::new();
     for (unit, own) in &defines {
@@ -640,6 +718,41 @@ mod tests {
         assert_eq!(once.len(), outside.len(), "{outside:?}");
         // f7 is called by nothing: a small function no unit reaches is in none.
         assert!(defined.len() >= 5, "{defined:?}");
+    }
+
+    /// A script of much C: each large function a unit, with what only it calls; what two of
+    /// them call in both, `static`; what is called from outside in the script's own.
+    #[test]
+    fn a_change_to_one_method_of_a_long_script_changes_that_method_s_unit_alone() {
+        let owners = "2\ta.cs\tcctor\n3\ta.cs\tstep\n4\ta.cs\tdraw\n5\ta.cs\tenter\n6\ta.cs\tsort\n7\ta.cs\tboth\n8\ta.cs\tdeep\n";
+        let much = "var_p0 += 1u;\n  ".repeat(20_000);
+        let of = |draw: &str| {
+            let step = format!("{much}w2c_game_f6(instance, 1); return w2c_game_f7(instance, 2);");
+            let draw = format!("{much}{draw} return w2c_game_f7(instance, w2c_game_f5(instance, 3));");
+            let functions = [
+                (2, "return 1;"),
+                (3, step.as_str()),
+                (4, draw.as_str()),
+                (5, much.as_str()),
+                (6, "return w2c_game_f8(instance, w2c_game_f6(instance, 4));"),
+                (7, "return var_p0 + 2;"),
+                (8, "return var_p0 + 3;"),
+            ];
+            split(&c(&functions), owners).unwrap().units
+        };
+        let one = of("");
+        let names: Vec<&str> =
+            one.keys().map(|name| name.split_once('_').map_or("own", |(_, of)| of)).collect();
+        assert_eq!(names, ["own", "own", "draw", "enter", "step"], "{:?}", one.keys());
+        let has = |unit: &str, what: &str| {
+            let (_, text) = one.iter().find(|(name, _)| name.ends_with(unit)).unwrap();
+            text.lines().any(|line| line.ends_with("u32 var_p0) {") && line.contains(what))
+        };
+        assert!(has("_step", "_sort(") && has("_step", "_deep(") && !has("_draw", "_sort("));
+        assert!(has("_step", "_both(") && has("_draw", "_both(") && !has("_enter", "_both("));
+        let two = of("var_p0 += 7u;");
+        let changed: Vec<&String> = one.keys().filter(|name| one.get(*name) != two.get(*name)).collect();
+        assert!(matches!(&changed[..], [name] if name.ends_with("_draw")), "{changed:?}");
     }
 
     /// A module with no function of its own, the door's alone (a mixed game none of whose

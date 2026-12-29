@@ -27,7 +27,7 @@ about why** puts that answer into the message you are writing.
 **How you know it worked.** The value has its own lane, drawn over the whole recorded run.
 The game on screen was not touched. A press on the lane asks **Why?** at that step.
 
-## Stop a script at a line
+## Stop a Luau script at a line
 
 1. Open the script in **Code** and click in the gutter beside a line (or `⌘F8`,
    `Ctrl+F8`).
@@ -67,15 +67,17 @@ up to that step still plays.
 
 | | Luau | C# |
 | --- | --- | --- |
-| Extra install | None | netcoredbg on your computer |
-| Breakpoints | Yes | Yes |
-| Where it stopped, the call path | Yes | Yes |
-| Values, opened in place | Yes | Yes |
-| An expression at the stop | Yes | Yes |
-| Next line, into, out, go on | Yes | Yes |
+| **Why?** on a value, down to the line that wrote it | Yes | Yes |
+| **Watch** a value over the run | Yes | Yes |
+| A script's error, at its line | Yes | Yes |
+| Breakpoints, the call path, the values at a stop | Yes | Not yet |
 
-> **Note.** Breakpoints in C# are new. Without netcoredbg installed, a breakpoint in a
-> `.cs` file is refused and the game runs on. An exported game has no debugger in it.
+A breakpoint in a script's `.cs` file does not stop the game, and the editor does not say so:
+the game plays on. Pause it and step it to see what the line changes. Outside the editor,
+`frost dap` can stop there, with a limit on a Mac:
+[breakpoints in C#](../guide/guides/debugging.md#breakpoints-in-c).
+
+An exported game has no debugger in it.
 
 ## Where the time went
 

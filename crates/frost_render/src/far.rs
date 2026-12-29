@@ -14,7 +14,7 @@
 //!
 //! What nobody asked for changes no picture for the worse: a model that glows or is see-through
 //! in part, or one drawn with a material that moves its corners or reads what a square has not
-//! (`impostor::lost`), is drawn as itself however far, unless its kind says `impostor`
+//! (`impostor::lost`), or its parts with several, is drawn as itself however far, unless its kind says `impostor`
 //! ([`Renderer::far_size`], which every place that draws one asks).
 //!
 //! The host asks which ([`Renderer::far_wanted`]), cooks or reads them, and hands them over
@@ -38,14 +38,14 @@ const SEVERAL: usize = 8;
 const SOME: usize = 512;
 /// As many triangles in all of a model's places, at its last level, are worth pictures of it.
 const LOAD: usize = 1_000_000;
-/// How far either way of the size a model and its square are both drawn at least, as a part
-/// of it. The device works a place's size out by its own arithmetic, so without a band a
-/// place at the size could be drawn as neither.
-const BAND: f32 = 0.01;
+/// How far either way of the size a scatter's place and its square are both drawn at least, as a
+/// part of it. The device works a place's size out by its own arithmetic, so without a band
+/// a place at the size could be drawn as neither.
+const LEAST: f32 = 0.002;
 
-/// The band about the size, where two levels of detail are both drawn within `levels`.
-pub(crate) fn band(levels: f32) -> f32 {
-    levels.max(BAND)
+/// The band about the size, for one asked to be this wide.
+pub(crate) fn band(asked: f32) -> f32 {
+    asked.max(LEAST)
 }
 
 /// The far pictures the renderer has.
@@ -93,10 +93,20 @@ impl Renderer {
     /// none), is drawn from its far pictures, where it has any; 0: never. What its scatter's
     /// kind `said`, or the project's size where they show it as it is.
     pub(crate) fn far_size(&self, model: &str, material: &str, said: Option<f32>) -> f32 {
-        let number = self.materials.iter().position(|known| known == material);
-        let near = number.and_then(|at| self.lods.cache.near.get(at)) == Some(&true);
-        let own = if near || self.far_loses(model).is_some() { 0.0 } else { self.lods.fars.size };
-        said.unwrap_or(own)
+        let shown = self.whole(model, material).is_some_and(|name| {
+            let number = self.materials.iter().position(|known| known == name);
+            number.and_then(|at| self.lods.cache.near.get(at)) != Some(&true)
+        });
+        said.unwrap_or(if shown { self.far_of(model) } else { 0.0 })
+    }
+
+    /// The project's size for `model`, whatever it is drawn with, where its pictures show it.
+    pub(crate) fn far_of(&self, model: &str) -> f32 {
+        if self.far_loses(model).is_some() {
+            0.0
+        } else {
+            self.lods.fars.size
+        }
     }
 
     /// What far pictures of `model` would not show of it.
@@ -180,11 +190,14 @@ impl Renderer {
     }
 
     /// Each scatter's kind that asks for its model's far pictures itself and has them: its
-    /// scatter's file, its model and its material, by name (empty: none).
-    pub fn far_asked(&self) -> impl Iterator<Item = [&str; 3]> {
-        self.strewn().flat_map(|(file, strewn)| {
+    /// scatter's file, its model and the material they are drawn with, by name (empty: none;
+    /// None: its parts have several, so none is).
+    pub fn far_asked(&self) -> impl Iterator<Item = (&str, &str, Option<&str>)> {
+        self.strewn().flat_map(move |(file, strewn)| {
             let asked = strewn.kinds.iter().filter(|kind| kind.flat.is_some() && kind.impostor.is_some());
-            asked.map(move |kind| [file.as_str(), &kind.model, &kind.material])
+            asked.map(move |kind| {
+                (file.as_str(), kind.model.as_str(), self.whole(&kind.model, &kind.material))
+            })
         })
     }
 

@@ -8,13 +8,20 @@ use frost_core::{math, quat, Face, Mat4, Place, Speck};
 /// pixels as where it lies (a square moved toward the eye along the rays through it covers
 /// the same ones), but before every surface it may lie on, so none hides a part of it.
 /// `speck_fragment` finds the surface behind each pixel and reads the square there.
-pub(crate) const NEARER: f64 = 0.25;
+///
+/// A quarter, and more for one so near that a quarter of its way would be before the lens's
+/// near plane (`near`), which cuts what is. `corners` are how far ahead its own are, `above`
+/// how far the eye is off its plane: what a lens sees of a plane is hardly nearer than half that.
+fn share(corners: impl Iterator<Item = f64>, above: f64, near: f64) -> f64 {
+    let first = corners.fold(f64::MAX, f64::min).max(above.abs() / 2.0);
+    (1.05 * near / first.max(1e-9)).clamp(0.25, 0.95)
+}
 
 /// What a speck's square is drawn with: the rows of its placement, and for a lying square
-/// how its picture is laid on the ground (`lying`'s two numbers).
+/// how its picture is laid on the ground (`lying`'s two numbers) and its [`share`] of the way.
 pub(crate) struct Placed {
     pub(crate) rows: [[f32; 4]; 3],
-    pub(crate) lying: Option<[f32; 2]>,
+    pub(crate) lying: Option<[f32; 3]>,
 }
 
 /// The rows of a placement.
@@ -36,9 +43,10 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 /// `one`'s square (one across, facing its +z, u along its x) placed for its face, seen from
-/// an eye at `eye` turned `turn`. `square` is whether it is a square the fragment may lay
-/// on the ground; a game's model lying is only turned flat.
-pub(crate) fn place(one: &Speck, (eye, turn): ([f64; 3], quat::Quat), square: bool) -> Placed {
+/// an eye at `eye` turned `turn`, whose lens's near plane is `near` ahead. `square` is
+/// whether it is a square the fragment may lay on the ground; a game's model lying is only
+/// turned flat.
+pub(crate) fn place(one: &Speck, (eye, turn, near): ([f64; 3], quat::Quat, f64), square: bool) -> Placed {
     let size = f64::from(one.size);
     let at = one.at.map(f64::from);
     let facing_eye = |spin: f64| {
@@ -66,7 +74,7 @@ pub(crate) fn place(one: &Speck, (eye, turn): ([f64; 3], quat::Quat), square: bo
             Placed { rows: columns(x, y, ahead.map(|n| -n * size), middle), lying: None }
         }
         // Flat, its u along its turn about up from +x and its v down the picture along +z
-        // turned so; a square is drawn nearer the eye by `NEARER` and laid on the surface
+        // turned so; a square is drawn nearer the eye by its `share` and laid on the surface
         // under each of its pixels by the fragment, which reads where it lies from `lying`.
         Face::Ground => {
             // A speck's turn is in radians already (`frost_core::Speck::turn`).
@@ -76,11 +84,16 @@ pub(crate) fn place(one: &Speck, (eye, turn): ([f64; 3], quat::Quat), square: bo
             if !square {
                 return Placed { rows: columns(x, y, z, at), lying: None };
             }
-            let near = |v: [f64; 3]| v.map(|n| n * NEARER);
-            let nearer = [0, 1, 2].map(|i| eye[i] + (at[i] - eye[i]) * NEARER);
+            let ahead = quat::rotate(turn, [0.0, 0.0, -1.0]);
+            let corners = [(-0.5, -0.5), (-0.5, 0.5), (0.5, -0.5), (0.5, 0.5)].map(|(u, v)| {
+                [0, 1, 2].map(|i| (at[i] + x[i] * u + y[i] * v - eye[i]) * ahead[i]).iter().sum::<f64>()
+            });
+            let share = share(corners.into_iter(), eye[1] - at[1], near);
+            let less = |v: [f64; 3]| v.map(|n| n * share);
+            let nearer = [0, 1, 2].map(|i| eye[i] + (at[i] - eye[i]) * share);
             Placed {
-                rows: columns(near(x), near(y), near(z), nearer),
-                lying: Some([(c / size) as f32, (s / size) as f32]),
+                rows: columns(less(x), less(y), less(z), nearer),
+                lying: Some([(c / size) as f32, (s / size) as f32, share as f32]),
             }
         }
     }
@@ -115,7 +128,7 @@ mod tests {
         }
     }
 
-    const LOOKING: ([f64; 3], quat::Quat) = ([0.0, 0.0, 10.0], [0.0, 0.0, 0.0, 1.0]);
+    const LOOKING: ([f64; 3], quat::Quat, f64) = ([0.0, 0.0, 10.0], [0.0, 0.0, 0.0, 1.0], 0.1);
 
     #[test]
     fn a_speck_facing_its_velocity_runs_from_its_tail_to_its_head_as_wide_as_it_is() {
@@ -138,12 +151,35 @@ mod tests {
         // A quarter of the way from the eye, a quarter the size: the same rays.
         assert_eq!([x[3], y[3], z[3]], [0.0, -0.5, 7.5]);
         assert_eq!([x[0], y[2], z[1]], [0.125, 0.125, -0.125], "flat, its normal up");
-        assert_eq!(placed.lying, Some([2.0, 0.0]), "not turned, a half across: u along x");
+        assert_eq!(placed.lying, Some([2.0, 0.0, 0.25]), "not turned, a half across: u along x");
         let model = place(&one, LOOKING, false);
         assert_eq!(([model.rows[1][2], model.rows[1][3]], model.lying), ([0.5, -2.0], None));
         // Its turn is in radians: a quarter turn lays its u along -z.
         let turned = Speck { turn: std::f32::consts::FRAC_PI_2, ..one };
         let lying = place(&turned, LOOKING, true).lying.unwrap();
         assert!(lying[0].abs() < 1e-6 && (lying[1] - 2.0).abs() < 1e-6, "{lying:?}");
+    }
+
+    #[test]
+    fn a_lying_square_near_the_eye_is_drawn_no_nearer_than_the_lens_sees() {
+        let down = [-std::f64::consts::FRAC_1_SQRT_2, 0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2];
+        // How far ahead of an eye that looks straight down from `above` its middle is drawn.
+        let drawn = |above: f64, near: f64| {
+            let one = speck(Face::Ground, [0.0; 3], [0.0; 3]);
+            let placed = place(&one, ([0.0, above, 0.0], down, near), true);
+            let share = f64::from(placed.lying.unwrap()[2]);
+            let ahead = above - f64::from(placed.rows[1][3]);
+            assert!((ahead - above * share).abs() < 1e-6, "as near as it says: {ahead} {share}");
+            ahead
+        };
+        for above in [0.12, 0.2, 0.4, 1.0, 5.0] {
+            assert!((0.1..above).contains(&drawn(above, 0.1)), "seen, and before the ground: {above}");
+        }
+        assert!((drawn(5.0, 0.1) - 1.25).abs() < 1e-6, "a quarter of the way where that is seen");
+        assert!(drawn(5.0, 2.0) > 2.0, "by its own lens");
+        // One the eye stands on, looking level: what it sees of it is far enough off for a quarter.
+        let wide = Speck { size: 8.0, ..speck(Face::Ground, [0.0; 3], [0.0; 3]) };
+        let placed = place(&wide, ([0.0, 1.7, 0.0], [0.0, 0.0, 0.0, 1.0], 0.1), true);
+        assert_eq!(placed.lying.unwrap()[2], 0.25);
     }
 }

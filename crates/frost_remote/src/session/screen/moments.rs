@@ -18,7 +18,7 @@ impl Session {
         size: (u32, u32),
         shift: [f32; 2],
     ) -> Result<Vec<u8>, RemoteError> {
-        self.game.bones.checked(&self.game.world, &self.path)?;
+        self.game.bones.look(&self.game.world);
         self.device()?;
         let shot = match *shot {
             Shot::View([left, bottom, right, top]) => {
@@ -97,6 +97,7 @@ impl Session {
                         break;
                     }
                     gfx.draw_again();
+                    painter.again();
                     frost_profile::drawing_again();
                 }
                 Ok(())

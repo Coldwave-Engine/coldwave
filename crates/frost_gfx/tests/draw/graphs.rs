@@ -405,7 +405,7 @@ fn a_panini_pass_of_no_distance_is_the_picture_and_one_of_some_keeps_its_middle(
     assert_ne!(bent, plain, "the rest is bent");
 }
 
-fn material(vertex: &str, fragment: Option<&str>) -> MaterialSpec {
+pub(super) fn material(vertex: &str, fragment: Option<&str>) -> MaterialSpec {
     let stage = |file: &str, wgsl: &str| Stage { file: file.to_owned(), wgsl: wgsl.to_owned() };
     MaterialSpec {
         name: "shift".to_owned(),

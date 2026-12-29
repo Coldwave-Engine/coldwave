@@ -319,7 +319,7 @@ impl Session {
         if !self.game.pace.due(now) {
             return Ok(false);
         }
-        self.game.bones.checked(&self.game.world, &self.path)?;
+        self.game.bones.look(&self.game.world);
         // The model pictures waiting for a draw; what that cooked (a model's pictures are
         // cooked at the first draw) is added to game.info's `cooked`, and said when slow.
         #[cfg(feature = "render")]
@@ -594,6 +594,7 @@ impl Session {
                 true => gfx.draw_again(),
                 false => gfx.still(),
             }
+            self.game.painter.again();
             // The picture counts once in its frame (`profile.frame`), as in its step's record.
             frost_profile::drawing_again();
             self.draw()?;
@@ -611,10 +612,11 @@ impl Session {
 
     /// The next picture drawn is a still: the world's picture alone. What a frame keeps
     /// for the next is not the world's: `taa`'s picture and the place it stands aside,
-    /// which screen-space reflections are traced in, move with the frames drawn, and live
-    /// light with the light of each. A still keeps nothing of the frames before
-    /// (`Gfx::still`) and starts live light from its bake again, traced for the world as
-    /// it is until it has settled (`Renderer::light_anew`). Nor is what a view ring had time
+    /// which screen-space reflections are traced in, move with the frames drawn, live light
+    /// with the light of each, and a change of level with the steps between them. A still
+    /// keeps nothing of the frames before (`Gfx::still`), has each thing whole at one level, and
+    /// starts live light from its bake again, traced for the world as it is until it has
+    /// settled (`frost_render::Renderer::still`). Nor is what a view ring had time
     /// to load: a still waits for the levels its own view asks for. What a picture read back is,
     /// and what a player shows of a step it holds. Nothing without a graphics device yet,
     /// whose first frame keeps nothing.
@@ -657,7 +659,7 @@ impl Session {
     }
 
     fn drawn(&mut self, exact: bool) -> Result<(), RemoteError> {
-        self.game.bones.checked(&self.game.world, &self.path)?;
+        self.game.bones.look(&self.game.world);
         self.device()?;
         let screen = self.screen.as_mut().expect("opened just above");
         // The frame's own size, or an eye's picture's while one of another size is asked.

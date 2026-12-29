@@ -108,8 +108,9 @@ or `OnScene` returns, in the order you asked, before the next script runs. In pr
   machine. Time is `dt`; chance is `World.Random`. A `Random` with a seed is yours to
   use.
 - **Maths that is the same everywhere.** Use `Maths` for sine and its kin, `pow` and
-  `log`: it gives the same bits on every machine. `System.Math.Sin` and its kin are
-  refused (`CW104`).
+  `log`: it gives the same bits on every machine we tested: arm64, x86-64 and in a
+  browser. `Math.Sin`, `MathF.Pow` and their kin become the same routines, with [one
+  exception under .NET](fusion.md#known-faults): give them a local, not a column.
 - **`%` keeps the sign in C#.** `-30 % 360` is 330 in Luau and -30 in C#. For an angle
   kept from 0 to 360, write `a - Math.Floor(a / 360) * 360`.
 - **Luau scripts run first**, then C# scripts, each in the project's order. A game can
@@ -154,6 +155,10 @@ as Fusion's machine code on macOS on Apple silicon: that is where their tests ru
 ([see Status](../status.md)). What the world could not keep that way is refused where it is written
 (`CW108`), with what to write instead: a `yield` inside `foreach`, `try` or `using`, a
 `yield return` of anything but `null` or a `Wait`, a coroutine that is not `static`.
+
+> **Known fault.** A `const` local used after a `yield return` stops the script from loading
+> (`E0302`): use a field. With `fusion = "native"` some locals come out wrong after a `yield
+> return` ([which ones](fusion.md#known-faults)).
 
 ## Jobs: `async` and `await`
 
@@ -229,10 +234,9 @@ reads like the `async` code you know, and waiting for another job is `await othe
   column.
 - `World.Print` lines carry the file and line of the call, as Luau's `print` does.
 - `frost check` writes a project you can start a C# language server on.
-- `frost dap` debugs a C# game from your editor with your own netcoredbg (on your `PATH`,
-  or named by `FROST_NETCOREDBG`): breakpoints go in your `.cs` files, and a stop shows
-  .NET's threads, stack, locals and expressions. A game in both Luau and C# cannot be
-  debugged this way yet.
+- `frost dap` stops at lines of your `.cs` files through your own netcoredbg. On a Mac the
+  netcoredbg you can download today crashes as it joins the game: [what works, and what does
+  not](debugging.md#breakpoints-in-c).
 
 ## Testing it
 

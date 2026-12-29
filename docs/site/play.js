@@ -13,6 +13,8 @@
    game's Play ends this one, so one plays at a time. A browser with neither WebGPU nor
    WebGL2 is told so on the control, which does nothing. The size said is what that browser
    downloads, with gzip: the WebGPU build where there is WebGPU, else the WebGL2 one.
+   The page's Play is disabled and says nothing until this script has made it one (`ready`), so
+   where the script has not arrived, or never does, the figure is a picture and no dead button.
    A figure with data-needs="pointer" cannot be played by touch alone, and a touch screen is told so on
    its control, which does nothing there.
    Larger, beside Stop while it plays, raises the game over the dimmed page (the lightbox's
@@ -21,7 +23,9 @@
    moved in the document loads again: the box it is in is drawn fixed instead, so the game
    goes on as it was. Focus goes into the game; the close, Esc (in the game too, where the
    game's page also pauses, as on any Esc), Back or a press on the backdrop bring it back to
-   the card, with focus on Larger. */
+   the card, with focus on Larger.
+   A figure with data-whole (the front page's) is large from its Play on, and the same ways
+   back end its game: the card is a picture again, with focus on its Play. */
 [].forEach.call(document.querySelectorAll('figure.play[data-game]'), function (fig) {
   var name = fig.getAttribute('data-name') || 'The game';
   // The page gives the Play control and the box the game is played in; everything else is
@@ -41,6 +45,7 @@
   }
   var line = part('play-line', 'i'), keys = part('play-keys'), size = part('play-size'), word = part('play-word');
   // Larger, its fullscreen word and the close, after the page's words and before its Stop.
+  var whole = fig.hasAttribute('data-whole');
   var full = part('play-full', 'span', 'Fullscreen: the mark at the game\'s top right', words);
   var large = part('play-large', 'button', 'Larger <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7 1.5h3.5V5M5 10.5H1.5V7M10.5 1.5L7 5M1.5 10.5L5 7"/></svg>', words);
   var stop = part('play-stop', 'button', 'Stop', words);
@@ -52,6 +57,7 @@
   close.setAttribute('aria-label', 'Back to the page (Esc)');
   var gpu = !!navigator.gpu, gl = 'WebGL2RenderingContext' in window;
   var touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
+  fig.classList.add('ready');
   size.textContent = gpu ? fig.getAttribute('data-gpu') : fig.getAttribute('data-gl');
   // A screen with no hover and a coarse pointer is told the game's own touch controls (its
   // figure's by-touch line).
@@ -68,6 +74,7 @@
     go.setAttribute('aria-label', name + ' cannot play in this browser: it has neither WebGPU nor WebGL2');
     return;
   }
+  go.disabled = false;
   go.setAttribute('aria-label', 'Play ' + name + ' in your browser, a ' + (gpu ? fig.getAttribute('data-gpu') : fig.getAttribute('data-gl')) + ' download');
   var frame = null, timer = 0, shown = 0, said = word.innerHTML;
   function progress(p) { line.style.width = (Math.max(0, Math.min(1, p)) * 100).toFixed(1) + '%'; }
@@ -85,7 +92,7 @@
       fig.classList.add('playing');
       keys.hidden = false;
       stop.hidden = false;
-      large.hidden = false;
+      large.hidden = whole;
       // Esc in the game, while it is large, brings it back to the card too.
       try { w.addEventListener('keydown', function (e) { if (e.key === 'Escape') shrink(); }, true); } catch (e) {}
       into(w, d);
@@ -114,6 +121,7 @@
     frame.setAttribute('allow', 'autoplay; fullscreen; gamepad');
     frame.src = fig.getAttribute('data-game');
     box.insertBefore(frame, line);
+    if (whole) enlarge();
     watch();
   }
   // Focus into the game: its frame, its window and its canvas.
@@ -134,6 +142,8 @@
     close.hidden = false;
     full.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
     if (!pushed) { history.pushState({ gameLarge: true }, ''); pushed = true; }
+    // Until the game has started, Esc is heard by the page: focus waits on the close.
+    if (!fig.classList.contains('playing')) { close.focus(); return; }
     try { into(w, w.document); } catch (e) { frame.focus(); }
   }
   function shrink(quiet) {
@@ -144,6 +154,7 @@
     full.hidden = true;
     large.hidden = !frame;
     if (pushed) { pushed = false; if (history.state && history.state.gameLarge) history.back(); }
+    if (whole && !quiet) { end(); return; }
     if (!quiet && frame) large.focus({ preventScroll: true });
   }
   large.addEventListener('click', enlarge);

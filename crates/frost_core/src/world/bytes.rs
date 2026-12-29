@@ -113,7 +113,7 @@ impl World {
         w.put(&self.keep_from);
         w.put(&self.event_names);
         let states: std::collections::BTreeMap<String, Data> =
-            self.states.iter().map(|(name, (state, _))| (name.clone(), state.clone())).collect();
+            self.states().map(|(name, state)| (name.to_owned(), state.clone())).collect();
         w.put(&states);
         w.put(&*self.names);
         w.put(&*self.name_of);
@@ -208,10 +208,10 @@ impl World {
         }
         world.event_names = named;
         let states: std::collections::BTreeMap<String, Data> = r.take()?;
-        world.states = states
-            .into_iter()
-            .map(|(name, state)| (current_state_name(name), (state, next_version())))
-            .collect();
+        world.states = Default::default();
+        for (name, state) in states {
+            world.set_state(&current_state_name(name), state);
+        }
         world.names = Arc::new(r.take()?);
         world.name_of = Arc::new(r.take()?);
         world.rng = r.take()?;

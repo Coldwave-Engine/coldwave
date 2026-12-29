@@ -42,7 +42,11 @@ fn encoded() -> &'static [f32] {
         (0..STEPS)
             .map(|step| {
                 let v = step as f64 / (STEPS - 1) as f64;
-                let s = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+                let s = if v <= 0.003_130_8 {
+                    v * 12.92
+                } else {
+                    1.055 * frost_core::math::pow(v, 1.0 / 2.4) - 0.055
+                };
                 (s * 255.0) as f32
             })
             .collect()

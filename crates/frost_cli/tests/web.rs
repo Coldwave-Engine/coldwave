@@ -48,6 +48,8 @@ mod effects;
 mod engine;
 #[path = "web/exported.rs"]
 mod exported;
+#[path = "web/far.rs"]
+mod far;
 #[path = "web/finer.rs"]
 mod finer;
 #[path = "web/first.rs"]
@@ -64,6 +66,8 @@ mod glass;
 mod haptics;
 #[path = "web/heap.rs"]
 mod heap;
+#[path = "web/held.rs"]
+mod held;
 #[path = "web/later.rs"]
 mod later;
 #[path = "web/lights2d.rs"]
@@ -121,6 +125,8 @@ mod steady;
 mod still;
 #[path = "web/stopped.rs"]
 mod stopped;
+#[path = "web/sward.rs"]
+mod sward;
 #[path = "web/swing.rs"]
 mod swing;
 #[path = "web/terrain.rs"]
@@ -912,6 +918,8 @@ fn pictures_held(
         if lit {
             let within = if blocks {
                 bound::blocks_held(backend, native, &web)
+            } else if backend == "gl" && name == "sward/game.toml" {
+                bound::rounded_held(native, &web, single.as_deref().unwrap())
             } else {
                 bound::held(backend, native, &web, single.as_deref())
             };

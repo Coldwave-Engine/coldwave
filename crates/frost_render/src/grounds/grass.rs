@@ -55,7 +55,6 @@ impl Grown {
     }
 
     /// Whether what grows is drawn as a phone's.
-    #[cfg(feature = "fur")]
     pub(crate) fn phone(&self) -> bool {
         self.phone
     }
@@ -308,7 +307,7 @@ pub(crate) fn grass_draws(
         let style = solid.grass.more.style(world, entity);
         let first = mask(&layers[row]).trailing_zeros();
         let [low_tint, high_tint] = match tiled.tints {
-            [low, high, which] if (which as u32 >> first) & 1 == 1 => [low, high],
+            [low, high, which, _] if (which as u32 >> first) & 1 == 1 => [low, high],
             _ => [0.0; 2],
         };
         for j in cells(local[2], half_z, across[1]) {

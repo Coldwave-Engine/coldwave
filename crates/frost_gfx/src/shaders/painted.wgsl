@@ -12,7 +12,10 @@
 // last with 32 times how many times as wide the layers are read from afar (`wide`; 0: never).
 // Its emission is its tints (`Painted::tints`): what its colour is multiplied by twice over,
 // red, green and blue in hundredths, a byte each of one number, and the layers they
-// colour, a bit each; 0: none.
+// colour, a bit each; 0: none. Its fourth is where the ground shows what is grown on it, the
+// metres from the eye it begins at and 4096 times those it is all there from (0: never): the
+// glow picture is then the cover's colour and how much of the ground it hides, not weights
+// (`frost_render`'s `scatter/grown/afar.rs`).
 
 // What a tint kept as one number multiplies red, green and blue by: a byte each, hundredths.
 fn painted_colour(packed: f32) -> vec3<f32> {
@@ -27,6 +30,38 @@ fn painted_tinted(colour: vec3<f32>, tints: vec2<f32>, field: vec2<f32>, share: 
     let mixed = field.x + (field.y - 0.5) * 0.3;
     let tone = mix(painted_colour(tints.x), painted_colour(tints.y), smoothstep(0.36, 0.64, mixed));
     return min(colour * mix(vec3<f32>(1.0), tone, share), vec3<f32>(1.0));
+}
+
+// A number from 0 to 1 at every whole place, smooth between.
+fn painted_noise(at: vec2<f32>) -> f32 {
+    let i = vec2<i32>(floor(at));
+    let f = at - floor(at);
+    var n = vec4<f32>(0.0);
+    for (var k = 0; k < 4; k++) {
+        let p = bitcast<vec2<u32>>(i + vec2<i32>(k & 1, k >> 1u));
+        var h = (p.x * 0x8da6b343u) ^ (p.y * 0xd8163841u);
+        h = (h ^ (h >> 16u)) * 0x7feb352du;
+        h = (h ^ (h >> 15u)) * 0x846ca68bu;
+        n[k] = f32((h ^ (h >> 16u)) & 1023u) / 1023.0;
+    }
+    let s = f * f * (3.0 - 2.0 * f);
+    return mix(mix(n.x, n.y, s.x), mix(n.z, n.w, s.x), s.y);
+}
+
+// The grain of cover seen far off, about 0: tufts of 0.4 metres, or as much wider, by
+// doubling, as one is at least twice what a pixel spans there (`wide` metres); none of it where
+// even the widest are less.
+fn painted_grain(at: vec2<f32>, wide: f32) -> f32 {
+    var cell = 0.4;
+    for (var i = 0; i < 5; i++) {
+        if cell < 2.0 * wide {
+            cell *= 2.0;
+        }
+    }
+    let t = clamp(cell / max(2.0 * wide, 0.0001) - 1.0, 0.0, 1.0);
+    let fine = mix(painted_noise(at / (2.0 * cell)), painted_noise(at / cell), t);
+    let broad = painted_noise(at / (5.0 * cell) + 17.5);
+    return (fine * 0.65 + broad * 0.35 - 0.5) * min(1.0, cell / max(2.0 * wide, 0.0001));
 }
 
 // Layer `k`'s tile in metres (x) and whether it is read from three sides (y).
@@ -251,6 +286,22 @@ fn painted_fragment(corner: Corner) -> @location(0) vec4<f32> {
             tinted += share[j] * f32((which >> best[j]) & 1u);
         }
         colour = painted_tinted(colour, corner.emission.xy, field.rg, tinted);
+    }
+    // What is grown on it, from where that thins out: the cover's colour, in grains that hide
+    // more and less of it and are lighter and darker.
+    if corner.emission.w > 0.5 {
+        let reach = u32(corner.emission.w + 0.5);
+        let first = f32(reach % 4096u);
+        let come = clamp((distance - first) / max(f32(reach / 4096u) - first, 1.0), 0.0, 1.0);
+        if come > 0.0 {
+            let size = f32(textureDimensions(glow_picture, 0).x);
+            let level = painted_level(size, samples.x * paint.grid.x, distance);
+            let there = textureSampleLevel(glow_picture, paint_sampler, weighed, level);
+            let facing = clamp(dot(geometric, view.eye.xyz - corner.world) / max(distance, 0.0001), 0.05, 1.0);
+            let grain = painted_grain(at, distance / (max(view.eye.w, 0.0001) * facing)) * come;
+            colour = mix(colour, there.rgb, clamp(there.a * (1.0 + 1.2 * grain), 0.0, 1.0) * come);
+            colour = clamp(colour * (1.0 + 0.7 * there.a * grain), vec3<f32>(0.0), vec3<f32>(1.0));
+        }
     }
     // The lean laid over the surface: what is along it, kept square to it.
     let n = normalize(geometric + lean - geometric * dot(lean, geometric));

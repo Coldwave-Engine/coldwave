@@ -31,7 +31,14 @@ wordmark = "0,light"
 brand_drawn = "Coldwave"
 # The address the site is published at, for canonical links and link previews.
 site_url = "https://coldwave.sh"
-social_image = "brand/og.png"
+# The docs' own address: the same site with the docs' home at its root (docs/site/deploy/worker.js).
+# A page's canonical address is under it; the front page, the installer and llms.txt (whose
+# links keep the shorter address, inside its token budget) stay at `site_url`, where every page
+# still answers too.
+docs_url = "https://docs.coldwave.sh"
+social_image = "brand/og.jpg"
+# What the picture shows, for a reader who cannot see it. It is 1200 by 630.
+social_image_alt = "Coldwave, the game engine that runs cold: a stag stands in a flooded stone hall the engine drew."
 # The games the site shows, beyond the templates: a page part, a tab or a section marked
 # for a game not listed here is left out of the build.
 games = ["caravan", "scrap-riot"]
@@ -43,21 +50,23 @@ reel = "two"
 
 tagline = "A game engine for 2D and 3D where every run replays."
 # The games played in a page, the front page's (`@@play:NAME@@` in its index.html) and the
-# docs' (the same line in a page's Markdown): each one a template made with
+# docs' (the same line in a page's Markdown). A game is a project file (`game`) or a template made with
 # `ven new NAME --template TEMPLATE`, then `ven export web` into the site at `path`, which a
 # figure's Play loads in place (play.js); what each kind of browser downloads, as the export says it, fills `{{play:NAME.gpu}}` and
 # `{{play:NAME.gl}}`. One component everywhere (`Site::play_figure`): `title` and `say` its
 # caption, `keys` and `touch` its controls (left out: none by touch), `poster` its picture
-# and `films` the films that play on it (under docs/site/landing/home/, published at /home/),
+# (under docs/site/landing/home/, published at /home/),
 # `needs = "pointer"` for one a touch screen cannot play, `low` for a control held off the
 # picture's middle, `src` its claim's sources, `id` its anchor. Esc is the game's page's, as in
 # any export: it pauses (docs/web-page.md, "Around the game"); the figure's Stop ends the game. The `ven` the site is built with must be built from this
 # checkout, with the Emscripten SDK on PATH and the wasm32-unknown-emscripten target, since
 # the export builds the web players from it.
+# A demo's optional `page` runs on the exported folder last and supplies its own preview.
+# Without a caption, its --preview prints the figure's say, keys, touch and poster as JSON.
 demo = [
   { name = "flint", template = "flint", path = "play/flint", title = "Flint", needs = "pointer", low = true, say = "The first-person template, exported for the web by the engine and played in this page: three waves of targets, one pistol, ninety seconds.", keys = "Click START, and the mouse looks · WASD or the arrows walk · Space jumps · click fires · R reloads · Esc pauses · a gamepad works too", poster = "assets/can/flint.jpg", src = "docs/guide/start/templates.md#games-to-start-from docs/guide/walk/first-person.md fixtures/flint/game.toml" },
   { name = "pong", template = "pong", path = "play/pong", title = "Pong", say = "Two paddles and a ball for two players on one keyboard: the smallest whole game, one script.", keys = "W and S move the left paddle · ↑ ↓ the right one · Esc pauses", touch = "Touch controls appear when a finger touches", poster = "assets/can/play-pong.jpg", src = "docs/guide/start/templates.md#games-to-start-from fixtures/pong/game.toml" },
-  { name = "platformer", template = "platformer", path = "play/platformer", id = "play", title = "Cinder", say = "Carry the last ember through the ruins and light the beacon: a side-scroller with enemies, lives and music, and a template to start your own game from.", keys = "← → or A D run · Space, ↑ or W jumps · Esc pauses", touch = "Touch controls appear when a finger touches", poster = "assets/can/play-platformer.jpg", films = [{ src = "assets/can/play-platformer-1080p.mp4", wide = true }, { src = "assets/can/play-platformer.mp4" }], src = "docs/guide/start/templates.md#games-to-start-from fixtures/platformer/game.toml" },
+  { name = "platformer", template = "platformer", path = "play/platformer", id = "play", title = "Cinder", say = "Carry the last ember through the ruins and light the beacon: a side-scroller with enemies, lives and music, and a template to start your own game from.", keys = "← → or A D run · Space, ↑ or W jumps · Esc pauses", touch = "Touch controls appear when a finger touches", poster = "assets/can/play-platformer.jpg", src = "docs/guide/start/templates.md#games-to-start-from fixtures/platformer/game.toml" },
   { name = "arena", template = "arena", path = "play/arena", title = "Vigil", say = "One screen, waves of enemies, shooting, a score and lives.", keys = "Arrows or WASD move · Space shines · Esc pauses", touch = "Touch controls appear when a finger touches", poster = "assets/can/play-arena.jpg", src = "docs/guide/start/templates.md#games-to-start-from fixtures/arena/game.toml" },
   { name = "breaker", template = "breaker", path = "play/breaker", title = "Breaker", say = "A brick breaker with three levels, capsules and a combo.", keys = "A D or ← → move · Space or Enter launches · Esc pauses", touch = "Touch controls appear when a finger touches", poster = "assets/can/play-breaker.jpg", src = "docs/guide/start/templates.md#games-to-start-from fixtures/breaker/game.toml" },
   { name = "shooter", template = "shooter", path = "play/shooter", title = "The Last Lamplighter", say = "A top-down shooter aimed with the pointer, four waves and a boss.", keys = "WASD or arrows move · the mouse aims and clicks fire · Space starts · Esc pauses", touch = "Touch controls appear when a finger touches", poster = "assets/can/play-shooter.jpg", src = "docs/guide/start/templates.md#games-to-start-from fixtures/shooter/game.toml" },
@@ -66,8 +75,9 @@ demo = [
 ]
 
 # Links to GitHub are refused in the output, except these: credit links to asset authors, and
-# the source of Caravan, a game the Showcase tells of.
-allowed_links = ["KayKit-Game-Assets/", "google/fonts/", "Coldwave-Engine/caravan"]
+# the source of Caravan, a game the Showcase tells of, and the tools "Models as text" is set
+# beside, whose own pages are its sources.
+allowed_links = ["KayKit-Game-Assets/", "google/fonts/", "Coldwave-Engine/caravan", "bndrwe/bob", "wrong-nebula/sculta", "blender/blender", "KhronosGroup/glTF-Blender-IO"]
 
 # These two lists stand above every table: under one, a table would take them as its own.
 # Words the site must never say again, each false once (the build fails on any): there is
@@ -124,7 +134,7 @@ editor = { name = "The editor's source", url = "https://github.com/Coldwave-Engi
 # COLDWAVE_VERSION: each stays fetchable from its release in the engine's repository
 # (scripts/site_lib/install.py). When a release goes out, the one before it is added here.
 [releases]
-earlier = ["0.5.2-r627", "0.5.1-r577", "0.5.0-r575"]
+earlier = ["0.5.4-r757", "0.5.3-r649", "0.5.2-r627", "0.5.1-r577", "0.5.0-r575"]
 
 [aliases]
 # The whole reference in one file is too long for a page: link its index instead.
@@ -162,7 +172,7 @@ audience = "people"
 pages = [
   { src = "guide/docs.md", url = "docs/index", nav = "Docs home", description = "Install, a first game, concepts, guides, other engines, agents and the reference." },
   { src = "guide/start/install.md", url = "start/install", nav = "Install", description = "Install frost, the one program you need, and check it on a new game." },
-  { src = "guide/start/first-game.md", url = "start/first-game", nav = "Your first game", description = "Make a game in ten minutes, change it while it runs, and see the engine say what the change did." },
+  { src = "guide/start/first-game.md", url = "start/first-game", nav = "Your first game", description = "Make a game in ten minutes, change it while it runs, and see what the change did." },
   { src = "guide/start/templates.md", url = "start/templates", nav = "Games to start from", description = "Every template, a finished small game each, and its download size." },
   { src = "guide/start/editor.md", url = "start/editor", nav = "Get started with the editor", description = "The editor in ten minutes: play a game, rewind it, change it by hand and judge an agent's change." },
 ]
@@ -174,7 +184,7 @@ pictures = true
 audience = "people"
 pages = [
   { src = "guide/walk/2d.md", url = "walk/2d", nav = "A 2D game, start to web", description = "Build Lanterns, a small 2D game, from an empty folder to a web page with a recorded test run." },
-  { src = "guide/walk/3d.md", url = "walk/3d", nav = "A 3D scene with physics", description = "Build Tumble: a lit room, a tower of crates and a ball that knocks it down the same way every time." },
+  { src = "guide/walk/3d.md", url = "walk/3d", nav = "A 3D scene with physics", description = "Build Tumble: a lit room, a tower of crates and a ball that knocks it down." },
   { src = "guide/walk/first-person.md", url = "walk/first-person", nav = "A first-person game", description = "Make Flint, the first-person template, play it, and change the pistol, a wave and the cover." },
 ]
 
@@ -196,7 +206,7 @@ llms = "compact"
 intro = "The few ideas everything else is built on: how a game is made, steps and recorded runs, the ECS and the protocol."
 audience = "people"
 pages = [
-  { src = "guide/concepts/things.md", url = "concepts/things", nav = "How a game is made", description = "A game is things, the components that say what each is, scenes that hold them and scripts that move them." },
+  { src = "guide/concepts/things.md", url = "concepts/things", nav = "How a game is made", description = "Things, the components that say what each is, scenes that hold them and scripts that move them." },
   { src = "guide/concepts/runs.md", url = "concepts/runs", nav = "Steps and recorded runs" },
   { src = "guide/concepts/ecs.md", url = "concepts/ecs", description = "For when your game grows: when a change you made shows up, how long an event lasts, and the habits that keep a game fast and replayable." },
   { src = "guide/concepts/protocol.md", url = "concepts/protocol" },
@@ -207,28 +217,29 @@ title = "Guides"
 intro = "Area by area: 2D, 3D, animation, physics and collisions, input, interface, sound, saving, multiplayer, export, debugging and profiling."
 audience = "people"
 pages = [
-  { src = "guide/guides/2d.md", url = "guides/2d", description = "Rectangles, sprites, text, tilemaps and shapes, ordered by layer and seen through a camera." },
-  { src = "guide/guides/terrains.md", url = "guides/terrains", nav = "Terrains", description = "Write a map by what each cell is, grass, sand or water; the engine picks each tile from its neighbours." },
-  { src = "guide/guides/lights2d.md", url = "guides/lights2d", nav = "Lights in 2D", description = "Light a 2D world by layer: a dim night, lamps and a sweeping cone, the same picture on every GPU." },
-  { src = "guide/guides/3d-rendering.md", url = "guides/3d-rendering", description = "Models, materials, lights and shadows, the sky, open land, baked and live light, reflections, bloom, smooth edges and effects in 3D." },
-  { src = "guide/guides/animation.md", url = "guides/animation", description = "Clips of a sheet's frames, tweens, specks from an emitter, and in 3D a model's own clips and a character's states." },
-  { src = "guide/guides/physics-start.md", url = "guides/physics", nav = "Physics", description = "Bodies that fall and push, levels, a character that runs and jumps, sensors, and asking what is where, in 2D and 3D." },
+  { src = "guide/guides/2d.md", url = "guides/2d", description = "Rectangles, sprites, text, tilemaps and shapes, by layer and through a camera." },
+  { src = "guide/guides/terrains.md", url = "guides/terrains", nav = "Terrains", description = "Write a map by what each cell is; the engine picks each tile from its neighbours." },
+  { src = "guide/guides/lights2d.md", url = "guides/lights2d", nav = "Lights in 2D", description = "Light a 2D world by layer: a dim night, lamps and a sweeping cone." },
+  { src = "guide/guides/3d-rendering.md", url = "guides/3d-rendering", description = "Models, materials, light, the sky, land and effects in 3D." },
+  { src = "guide/guides/models-as-text.md", url = "guides/models-as-text", description = "Write a 3D model as a short text file, and see each step from it to the screen." },
+  { src = "guide/guides/animation.md", url = "guides/animation", description = "Sprite clips, tweens, emitters, and in 3D a model's clips and a character's states." },
+  { src = "guide/guides/physics-start.md", url = "guides/physics", nav = "Physics", description = "Bodies, levels, a character that runs and jumps, and asking what is where, in 2D and 3D." },
   { src = "guide/guides/joints.md", url = "guides/joints", nav = "Joints a controller drives", description = "Drive a 3D hinge or slider to a target and read it back." },
-  { src = "guide/guides/collisions.md", url = "guides/collisions", nav = "Collisions and sensors", description = "When two things touch, what enters a sensor, and the order the events arrive in." },
-  { src = "guide/guides/input.md", url = "guides/input", description = "Bind keys, gamepads, the mouse and touch once; your scripts never ask which one the player uses." },
+  { src = "guide/guides/collisions.md", url = "guides/collisions", nav = "Collisions and sensors", description = "When two things touch, what enters a sensor, and in what order." },
+  { src = "guide/guides/input.md", url = "guides/input", description = "Bind keys, gamepads, the mouse and touch once, for every script." },
   { src = "guide/guides/ui.md", url = "guides/ui" },
-  { src = "guide/guides/ui2.md", url = "guides/ui2", nav = "Interface in TSX", description = "Menus and HUDs as Preact TSX components with Tailwind classes, run by the engine with no script machine." },
-  { src = "guide/guides/audio.md", url = "guides/audio", description = "Play sound effects and music from scripts, and check what a game plays without speakers." },
+  { src = "guide/guides/ui2.md", url = "guides/ui2", nav = "Interface in TSX", description = "Menus and HUDs as Preact TSX components with Tailwind classes." },
+  { src = "guide/guides/audio.md", url = "guides/audio", description = "Sound effects and music from scripts, checked without speakers." },
   { src = "guide/guides/game-feel.md", url = "guides/game-feel", description = "Make a hit felt: a shake, a squash, sparks, a buzz." },
-  { src = "guide/guides/saving.md", url = "guides/saving", nav = "Saving a game", description = "Keep a best score, levels or settings between runs in save slots, and test them." },
+  { src = "guide/guides/saving.md", url = "guides/saving", nav = "Saving a game", description = "Keep scores, levels or settings in save slots, and test them." },
   { src = "guide/guides/streaming.md", url = "guides/streaming" },
-  { src = "guide/guides/networking.md", url = "guides/networking", nav = "Multiplayer", description = "Play for 2 to 8 players on one network, kept the same by rollback: host and join from the command line or your own menu." },
+  { src = "guide/guides/networking.md", url = "guides/networking", nav = "Multiplayer", description = "2 to 8 players on one network, kept the same by rollback." },
   { src = "guide/guides/luau.md", url = "guides/luau", language = "luau", description = "Your game's rules in Luau: a small, fast language, sandboxed, with no JIT." },
   { src = "guide/guides/csharp.md", url = "guides/csharp", nav = "Gameplay in C#", description = "Scripts in C#: the same calls as Luau, live reload, and a desktop export that needs no .NET." },
-  { src = "guide/guides/csharp-testing.md", url = "guides/csharp-testing", nav = "Testing your C#", description = "xUnit tests for a game in C#: load it headless, step it, assert, and hold Fusion to .NET bit for bit." },
-  { src = "guide/guides/fusion.md", url = "guides/fusion", description = "Ship C# gameplay with no .NET runtime: mark a class [FusionCompile] and the engine's own compiler compiles it." },
-  { src = "guide/guides/ship.md", url = "guides/ship", nav = "Ship your game", description = "Export to a desktop, the web, an iPhone and an Android phone, and build what the stores take." },
-  { src = "guide/guides/debugging.md", url = "guides/debugging", description = "Every run replays to the bit, so a bug seen once is seen again: the same step and values, as often as you need." },
+  { src = "guide/guides/csharp-testing.md", url = "guides/csharp-testing", nav = "Testing your C#", description = "xUnit tests for a game in C#: load it headless, step it, assert." },
+  { src = "guide/guides/fusion.md", url = "guides/fusion", description = "Ship C# gameplay with no .NET runtime: mark a class [FusionCompile]." },
+  { src = "guide/guides/ship.md", url = "guides/ship", nav = "Ship your game", description = "Export to a desktop, the web, iPhone and Android, and build what the stores take." },
+  { src = "guide/guides/debugging.md", url = "guides/debugging", description = "Every run replays, so a bug seen once is seen again, at the same step." },
   { src = "guide/guides/profiling.md", url = "guides/profiling", description = "Find where a step's time goes, and show your change made the game faster." },
 ]
 
@@ -274,6 +285,7 @@ title = "Showcase and status"
 llms = "compact"
 audience = "people"
 pages = [
+  { src = "guide/new.md", url = "new", nav = "What is new in 0.5.5", since = "0.5.5", description = "What you gain." },
   { src = "guide/showcase.md", url = "showcase", layout = "wide", description = "Games that run live in your browser, and films and pictures the engine drew, each marked as what it is." },
   { src = "guide/performance.md", url = "performance" },
   { src = "guide/fusion.md", url = "fusion", nav = "Fusion, the C# compiler", layout = "wide", description = "Fusion, Coldwave's own C# compiler: your game's C# as machine code on desktops and phones and one module on the web, what was measured, and where it is behind." },
@@ -299,8 +311,8 @@ intro = "How an agent reads the docs, connects to a game and proves each change.
 audience = "agents"
 pages = [
   { src = "agents/index.md", url = "agents/index", nav = "Start here", description = "For an AI agent making or changing a game, and the person setting it up." },
-  { src = "agents/ecs.md", url = "agents/ecs", nav = "The ECS", description = "The rules of Coldwave's world for agents, in one page: things, components, when writes land, events, order, and the mistakes the engine names." },
-  { src = "agent-harnesses.md", url = "agents/harnesses", nav = "Claude Code, Codex and Cursor", description = "Set up Claude Code, Codex or Cursor for your game: the skills, AGENTS.md and MCP server every new game has." },
+  { src = "agents/ecs.md", url = "agents/ecs", nav = "The ECS", description = "The world's rules for agents in one page: when writes land, events, order, and the mistakes the engine names." },
+  { src = "agent-harnesses.md", url = "agents/harnesses", nav = "Claude Code, Codex and Cursor", description = "Set up Claude Code, Codex or Cursor: the skills, AGENTS.md and the MCP server." },
   { src = "agents/recipes/third-person.md", url = "agents/recipes/third-person" },
   { src = "agents/recipes/streaming.md", url = "agents/recipes/streaming" },
   { src = "agents/recipes/profile-a-frame.md", url = "agents/recipes/profile-a-frame" },
@@ -309,7 +321,7 @@ pages = [
   { src = "agents/recipes/prove-a-change.md", url = "agents/recipes/prove-a-change", nav = "Recipe: prove a change", description = "Prove a behaviour change when the recorded run no longer holds." },
   { src = "agents/recipes/export.md", url = "agents/recipes/export" },
   { src = "agents/recipes/csharp-or-luau.md", url = "agents/recipes/csharp-or-luau" },
-  { src = "agents/benchmark.md", url = "agents/benchmark", nav = "The agent benchmark", description = "The same agent and model on the same game tasks with Coldwave and with Godot: every run, its method, its cost, and what the numbers support." },
+  { src = "agents/benchmark.md", url = "agents/benchmark", nav = "The agent benchmark", description = "The same agent and model on the same game tasks with Coldwave and with Godot: runs, method and cost." },
 ]
 
 [[section]]

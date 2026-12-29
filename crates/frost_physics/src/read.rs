@@ -389,7 +389,7 @@ fn dent(numbers: &[f32]) -> Option<usize> {
         if way == 0.0 {
             way = cross;
         }
-        turned += cross.atan2(ax * bx + ay * by);
+        turned += frost_core::math::atan2(f64::from(cross), f64::from(ax * bx + ay * by)) as f32;
     }
     // Once round is a full turn; a star's outline turns two or more.
     (turned.abs() > 1.5 * std::f32::consts::TAU).then_some(count - 1)

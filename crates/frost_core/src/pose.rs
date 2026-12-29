@@ -3,7 +3,7 @@
 //! clip `walk` from its start; `speed` 2 twice as fast, 0 held. A script plays another by
 //! setting `clip` (and `time` to 0 to start it from its beginning; left as it is, it goes
 //! on from the same moment, as a 2D `Clip` does); with `fade` more than 0 the pose it was
-//! in is mixed into the new one over that many seconds.
+//! in is mixed into the new one over that many seconds, in the middle of a fade too (`fades.rs`).
 //!
 //! Everything a pose is lies in the world, so the checksum covers it, a snapshot keeps it
 //! and a recording plays it back: the clip, its time, and while a fade runs the clip faded
@@ -153,9 +153,12 @@ pub fn pose_schema() -> Schema {
         .field("y", Value::F32(0.0))
         // Written by the engine for a blend by the ground: the metres a round covers.
         .field("stride", Value::F32(0.0))
+        // Written by the engine: what a fade cut short leaves under this one (`fades.rs`).
+        .field("under", Value::Str(String::new()))
         .added("x")
         .added("y")
         .added("stride")
+        .added("under")
 }
 
 /// The name of `Layer`: a pose laid over another thing's joints.
@@ -195,20 +198,32 @@ fn beginning(
     clip: &str,
     fade: f32,
 ) -> Vec<(&'static str, Value)> {
-    let was = match world.get(entity, pose, "was") {
-        Ok(Value::Str(was)) => was,
+    let text = |field| match world.get(entity, pose, field) {
+        Ok(Value::Str(text)) => text,
         _ => String::new(),
     };
-    let layer = world.component(LAYER).is_some_and(|layer| world.has(entity, layer));
-    let then = match world.get(entity, pose, "then") {
-        Ok(Value::F32(then)) => then,
-        _ => 0.0,
+    let number = |field, or| match world.get(entity, pose, field) {
+        Ok(Value::F32(n)) => n,
+        _ => or,
     };
-    let fades = (layer || (!was.is_empty() && !clip.is_empty())) && fade > 0.0;
-    match fades {
-        true => vec![("from", Value::Str(was)), ("from_time", Value::F32(then)), ("blend", Value::F32(0.0))],
-        false => vec![("from", Value::Str(String::new())), ("blend", Value::F32(1.0))],
+    let was = text("was");
+    let layer = world.component(LAYER).is_some_and(|layer| world.has(entity, layer));
+    if !(layer || (!was.is_empty() && !clip.is_empty())) || fade <= 0.0 {
+        let none = || Value::Str(String::new());
+        return vec![("from", none()), ("blend", Value::F32(1.0)), ("under", none())];
     }
+    // In the middle of a fade it is from what that one shows, not from its clip alone.
+    let (then, blend, from) = (number("then", 0.0), number("blend", 1.0), text("from"));
+    let under = match blend < 1.0 && (layer || !from.is_empty()) {
+        true => crate::fades::cut(&text("under"), (blend, number("from_time", then) - then, &from)),
+        false => String::new(),
+    };
+    vec![
+        ("from", Value::Str(was)),
+        ("from_time", Value::F32(then)),
+        ("blend", Value::F32(0.0)),
+        ("under", Value::Str(under)),
+    ]
 }
 
 /// Those of `early`, posed before the scripts, that a script has since set to another
@@ -331,10 +346,11 @@ pub fn pose_entities(
         }
         // A blend's point: the fields its `by` names, of the thing (a layer's: of the
         // thing it is over), as they are now.
-        let from = text(world, entity, "from");
+        let (from, under) = (text(world, entity, "from"), text(world, entity, "under"));
         let blended = |name: &str| blends.iter().find(|blend| blend.name == name);
+        let playing = [clip.as_str(), from.as_str()];
         if let Some(by) =
-            blended(&clip).or_else(|| blended(&from)).map(|blend| &blend.by).filter(|by| !by.is_empty())
+            first_blend(playing, &under, blended).map(|blend| &blend.by).filter(|by| !by.is_empty())
         {
             for ((component, field), axis) in by.iter().zip(["x", "y"]) {
                 let value = crate::blend::number(world, entity, component, field).unwrap_or(0.0);
@@ -344,7 +360,7 @@ pub fn pose_entities(
             // is the speed those legs go at each gait, as much more.
             let ground =
                 |name: &str| blended(name).filter(|blend| blend.phase_by.as_ref() == blend.by.first());
-            if let Some(blend) = ground(&clip).or_else(|| ground(&from)).filter(|_| fitted) {
+            if let Some(blend) = first_blend(playing, &under, ground).filter(|_| fitted) {
                 let x = number(world, entity, "x") / own_pace(world, entity, &blend.name, blends);
                 set(world, "x", Value::F32(x));
             }
@@ -357,30 +373,29 @@ pub fn pose_entities(
             let (component, field) = blended(name)?.phase_by.as_ref()?;
             crate::blend::number(world, entity, component, field)
         };
-        let paces = match paced_any {
-            true => (paced(&clip).unwrap_or(0.0), paced(&from).unwrap_or(0.0)),
-            false => (0.0, 0.0),
-        };
         // Clips fitted to longer legs cover as much more ground a round.
-        let longer = match fitted {
-            true => own_pace(world, entity, &clip, blends),
+        let longer = |name: &str| match fitted {
+            true => own_pace(world, entity, name, blends),
             false => 1.0,
         };
-        let paces = match fitted {
-            true => (paces.0 / longer, paces.1 / own_pace(world, entity, &from, blends)),
-            false => paces,
+        let goes = |name: &str| match blended(name) {
+            Some(blend) => {
+                let pace = paced(name).unwrap_or(0.0) / longer(name);
+                seconds * speed * blend.rounds(&blend.weights(point.0, point.1), events, pace)
+            }
+            None => seconds * speed,
         };
-        let rate = |name: &str, pace: f32| match blended(name) {
-            Some(blend) => blend.rounds(&blend.weights(point.0, point.1), events, pace),
-            None => 1.0,
-        };
+        // How far the time of the clip, of the one it fades from and of all under that go on.
+        let (gone, from_gone) = (goes(&clip), goes(&from));
+        let under_after = crate::fades::go_on(&under, |name| goes(name) - from_gone);
         // What ground a round of a blend by the ground covers, for scripts to read.
         if let Some(blend) = blended(&clip).filter(|blend| paced_any && blend.phase_by.is_some()) {
             let stride = blend.stride(&blend.weights(point.0, point.1), events);
-            set(world, "stride", Value::F32(if fitted { stride * longer } else { stride }));
+            let longer = longer(&clip);
+            set(world, "stride", Value::F32(stride * longer));
         }
         let before = number(world, entity, "time");
-        let time = before + seconds * speed * rate(&clip, paces.0);
+        let time = before + gone;
         set(world, "time", Value::F32(time));
         // A blend sends the events of its heaviest clip, at their moments of it.
         let (sending, length) = match blended(&clip) {
@@ -403,9 +418,9 @@ pub fn pose_entities(
         if rooted {
             let share = number(world, entity, "blend").clamp(0.0, 1.0);
             let from_before = number(world, entity, "from_time");
-            let from_after = from_before + seconds * speed * rate(&from, paces.1);
             let now = carried(world, entity, &clip, (before, time), events, blends, point);
-            let then = carried(world, entity, &from, (from_before, from_after), events, blends, point);
+            let faded = (from.as_str(), (from_before, from_before + from_gone));
+            let then = carried_under(world, entity, faded, (&under, &under_after), events, blends, point);
             // A clip that carried, left with no fade for one that does not, carries no more:
             // a mover asks for nothing rather than the last step's way.
             let stopped =
@@ -421,18 +436,38 @@ pub fn pose_entities(
         let fading = !from.is_empty()
             || (layer.is_some_and(|layer| world.has(entity, layer)) && number(world, entity, "blend") < 1.0);
         if fading {
-            let from_time = number(world, entity, "from_time") + seconds * speed * rate(&from, paces.1);
+            let from_time = number(world, entity, "from_time") + from_gone;
             let blend = number(world, entity, "blend") + seconds / fade.max(f32::MIN_POSITIVE);
             set(world, "from_time", Value::F32(from_time));
             match blend >= 1.0 {
                 true => {
                     set(world, "from", Value::Str(String::new()));
+                    set(world, "under", Value::Str(String::new()));
                     set(world, "blend", Value::F32(1.0));
                 }
-                false => set(world, "blend", Value::F32(blend)),
+                false => {
+                    set(world, "blend", Value::F32(blend));
+                    if under_after != under {
+                        set(world, "under", Value::Str(under_after));
+                    }
+                }
             }
+        } else if !under.is_empty() {
+            // A script ended the fade by hand.
+            set(world, "under", Value::Str(String::new()));
         }
     }
+}
+
+/// The blend a pose's point is of: the clip it plays or the one it fades from, or else the
+/// newest `under` those ([`crate::fades`]) that is one, as `blend` finds it by its name.
+fn first_blend<'a>(
+    playing: [&str; 2],
+    under: &str,
+    blend: impl Fn(&str) -> Option<&'a Blend>,
+) -> Option<&'a Blend> {
+    let below = || crate::fades::fades_under(under).filter_map(|(.., name)| blend(name)).last();
+    playing.into_iter().find_map(&blend).or_else(below)
 }
 
 /// How far the clip or blend `name` carried the thing's root, in its model, as its time
@@ -462,6 +497,35 @@ fn carried(
             let total = sum.get_or_insert([0.0f32; 3]);
             (0..3).for_each(|c| total[c] += way[c] * weight);
         }
+    }
+    sum
+}
+
+/// [`carried`] of the clip `from` a fade is from, whose time went from `before` to `after`,
+/// with what was `under` it and is `later` (`fades.rs`), mixed as the pose mixes them.
+fn carried_under(
+    world: &World,
+    entity: Entity,
+    (from, (before, after)): (&str, (f32, f32)),
+    (under, later): (&str, &str),
+    events: &[PoseEvents],
+    blends: &[Blend],
+    point: (f32, f32),
+) -> Option<[f32; 3]> {
+    let way = |clip: &str, times| carried(world, entity, clip, times, events, blends, point);
+    if under.is_empty() {
+        return way(from, (before, after));
+    }
+    let (mut sum, mut covered) = (None, 1.0);
+    let then = crate::fades::fades_under(later).map(|(_, past, _)| past).chain([0.0]);
+    let all = crate::fades::fades_under(under).chain([(1.0, 0.0, from)]).zip(then);
+    for ((covers, past, clip), later) in all {
+        let new = way(clip, (before + past, after + later));
+        if new.is_some() || sum.is_some() {
+            let (new, old): ([f32; 3], [f32; 3]) = (new.unwrap_or_default(), sum.unwrap_or_default());
+            sum = Some(std::array::from_fn(|c| new[c] * covered + old[c] * (1.0 - covered)));
+        }
+        covered = covers;
     }
     sum
 }
@@ -810,6 +874,42 @@ mod tests {
         super::pose(&mut world, 1.0 / 60.0, &[lunge.clone(), idle], &[]);
         let Value::F32(vx) = world.get(thing, mover, "vx").unwrap() else { panic!() };
         assert_eq!(vx, 0.0, "the lunge's way is not kept");
+    }
+
+    /// A lunge faded out of goes on carrying by what is left of it, though another clip cuts
+    /// that fade short.
+    #[test]
+    fn a_fade_cut_short_carries_its_thing_on_by_what_it_still_shows() {
+        let mut world = World::new();
+        let transform = world.declare(crate::Space::Three.transform()).unwrap();
+        let pose = world.declare(pose_schema()).unwrap();
+        let mesh = world.declare(Schema::new("Mesh").field("file", Value::Str("knight.glb".into()))).unwrap();
+        world.set_skeleton("knight.glb", std::sync::Arc::new(Lunging));
+        let thing = world.spawn();
+        for component in [transform, pose, mesh] {
+            world.insert(thing, component).unwrap();
+        }
+        world.set(thing, pose, "fade", Value::F32(0.5)).unwrap();
+        let lunge = PoseEvents {
+            clip: "lunge".into(),
+            seconds: 1.0,
+            looped: false,
+            root: "hips".into(),
+            ..Default::default()
+        };
+        // How far each step carries it, of the 2 metres a second the lunge does.
+        let (mut z, mut ways) = (0.0, Vec::new());
+        for step in 0..60 {
+            let clip = ["lunge", "idle", "wave"][usize::from(step >= 10) + usize::from(step >= 20)];
+            world.set(thing, pose, "clip", Value::Str(clip.into())).unwrap();
+            super::pose(&mut world, 1.0 / 60.0, std::slice::from_ref(&lunge), &[]);
+            let Value::F32(now) = world.get(thing, transform, "z").unwrap() else { panic!() };
+            ways.push((now - z) * 30.0);
+            z = now;
+        }
+        assert!((ways[9] - 1.0).abs() < 1e-3 && (0.6..0.72).contains(&ways[20]), "{ways:?}");
+        assert!(ways.windows(2).all(|pair| (pair[0] - pair[1]).abs() < 0.05), "no jump: {ways:?}");
+        assert_eq!(ways[59], 0.0, "and in the end it stands");
     }
 
     #[test]

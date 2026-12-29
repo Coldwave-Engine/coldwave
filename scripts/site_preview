@@ -223,6 +223,9 @@ def main():
         raise SystemExit(crawl(a.site))
     Handler.site = a.site
     Handler.meta = a.meta
+    # A page asks for dozens of files at once; past the five that wait by default the rest are
+    # refused, and a page without one of its scripts looks like a fault of the site.
+    http.server.ThreadingHTTPServer.request_queue_size = 128
     http.server.ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
 
 

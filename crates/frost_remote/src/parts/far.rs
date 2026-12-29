@@ -94,6 +94,15 @@ impl super::Painter {
         self.renderer.far_models().map(|name| (folder.join(name), cooked_name(name))).collect()
     }
 
+    /// `W0472` for each name a material's `on` gives that no model loaded has a material of.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn worn_warnings(&self) -> Vec<String> {
+        let said = |(part, material): (&str, &str)| {
+            format!("W0472 `render.materials.{material}.on` names \"{part}\", and no model of the game's first second has a material of that name, so nothing is drawn with it for that. It is the name the material has in the model's file, letter for letter: `frost cook MODEL.glb` lists them.")
+        };
+        self.renderer.worn_by_none().into_iter().map(said).collect()
+    }
+
     /// `W0471` for each model no far pictures could be made of, and `W0466` for each kind of a
     /// scatter that asks for them where they cannot show all its model does: with a material
     /// that reads what a square has not (`impostor::lost`), or of a model that glows. With
@@ -102,14 +111,15 @@ impl super::Painter {
     pub(crate) fn far_warnings(&self) -> Vec<String> {
         // The models of each scatter's file and what they lose.
         let mut lost: std::collections::BTreeMap<(&str, String), Vec<&str>> = Default::default();
-        for [file, model, named] in self.renderer.far_asked() {
-            let material = self.graph().materials.iter().find(|material| material.name == named);
+        for (file, model, named) in self.renderer.far_asked() {
+            let material = self.graph().materials.iter().find(|material| Some(&*material.name) == named);
             let read = material.and_then(frost_gfx::impostor::lost).map(|(file, what)| {
-                format!("material `{named}` reads {what} ({file}), which a far place has not as its model has. It is one square there: a uv is the square's, `base_picture` is white, an alpha is the mean of the model's, and `color` and `corner_color` are the model's own colour with its pictures in it, so what multiplies them comes out right")
+                format!("material `{}` reads {what} ({file}), which a far place has not as its model has. It is one square there: a uv is the square's, `base_picture` is white, an alpha is the mean of the model's, and `color` and `corner_color` are the model's own colour with its pictures in it, so what multiplies them comes out right", named.unwrap_or_default())
             });
             let own = self.renderer.far_loses(model);
             let own = own.map(|loses| format!("model {loses}, which its far pictures do not show"));
-            for what in read.into_iter().chain(own) {
+            let parts = named.is_none().then(|| "parts are drawn with materials of their own (`on`), and its far pictures, of the whole model, with none of them".to_owned());
+            for what in read.into_iter().chain(own).chain(parts) {
                 let models = lost.entry((file, what)).or_default();
                 if !models.contains(&model) {
                     models.push(model);

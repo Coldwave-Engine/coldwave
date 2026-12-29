@@ -27,6 +27,8 @@ jpeg = ["png", "dep:zune-jpeg"]
 cook = ["png", "pack", "basis", "jpeg", "dep:toml", "dep:serde_json"]
 
 [dependencies]
+# Sines and their kin, the same bits on every machine (`frost_core::math`).
+frost_core = { path = "../frost_core" }
 # Inflate for the PNG reader in src/image.rs, deflate for its writer (a cooked picture, and a
 # shipped player's own picture). No std, no SIMD feature.
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"], optional = true }

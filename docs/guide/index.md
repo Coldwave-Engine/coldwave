@@ -1,4 +1,4 @@
-# Coldwave: every run, replayed exactly
+# Coldwave: the game engine that runs cold
 
 A free game engine for 2D and 3D, with gameplay in Luau or C#. Give a game the same input
 and it plays out the same way, every time, on every platform Coldwave tests ([see Status](status.md)). So a recorded
@@ -32,10 +32,11 @@ Four numbers, each with how it was measured:
   {{facts:agents.one_prompt.passed}} passed, by {{facts:agents.one_prompt.harness}} with
   {{facts:agents.one_prompt.model}}, on a build from before the first release
   ({{facts:agents.one_prompt.engine}}) ([the benchmark](../agents/benchmark.md#results)).
-- {{facts:templates.pong.web.webgpu.gzip|mb}}: Pong, a whole game, downloaded by a browser
-  with WebGPU, with gzip ([the templates](start/templates.md)).
+- 2.0 MB: Pong, a whole game, as this site sends it to a browser with WebGPU;
+  {{facts:templates.pong.web.webgpu.brotli|mb}} at the strongest Brotli
+  ([how each was measured](start/templates.md#what-a-browser-downloads)).
 - {{facts:perf.starts.platformer.cold_ms}} ms from the command to the first frame of Cinder,
-  a whole platformer, and {{facts:perf.scenes.game.frame_ms|ms}} a frame of a whole game of
+  a whole platformer, and {{facts:perf.scenes.game.frame_ms|ms}} a frame of a stress scene of
   2,000 sprites, 300 bodies, 200 scripted units, 100 interface nodes and a tilemap: both
   timed with {{facts:perf.build}}
   ([performance](performance.md#the-numbers)).
@@ -126,13 +127,12 @@ and art and rewrites the code in Luau or C#, proving each piece against a record
 | Where | Today |
 | --- | --- |
 | Web | `frost export web` writes a folder for any static host. Tested in Chrome, WebGPU and WebGL2 |
-| Desktop | Tested on macOS on Apple silicon. On Linux, the whole test suite has passed on Ubuntu 24.04 on arm64, built from source. On Windows, nothing has run there yet |
-| iPhone | Tested in the simulator; played on real iPhones by hand, which no test does; `frost store build ios` signs a build for the App Store with your distribution identity |
-| Android | An arm64 apk signed with a debug key, tested in the emulator; played on real phones by hand, which no test does |
+| Desktop | Tested on macOS on Apple silicon. On Linux, the test suite passed on an earlier version, on Ubuntu 24.04 on arm64, built from source. On Windows it is early: built from source and run by hand, with no C# yet |
+| iPhone | Tested in the simulator; no real iPhone yet; `frost store build ios` signs a build for the App Store with your distribution identity |
+| Android | An arm64 apk signed with a debug key, tested in the emulator; no real phone yet |
 
 The download is for macOS on Apple silicon; elsewhere, build from the source.
 [What works today](status.md) lists plainly what does not work, and
-[the changelog](../../CHANGES.md) what changed lately: new in {{facts:engine.version}} are open
-land in 3D (a painted ground, scatter, grass and wind), light that follows a lamp as it
-moves, feet that stand on the ground, skeletons in 2D, `frost film` and
-[more](../../CHANGES.md).
+[the changelog](../../CHANGES.md) what is new in each version, {{facts:engine.version}} first.
+<!--since 0.5.5-->[What is new in 0.5.5](new.md) shows the best of it.
+<!--/since-->

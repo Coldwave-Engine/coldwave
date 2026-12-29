@@ -1,0 +1,9 @@
+scene = "scene.toml"
+scripts = ["bundled.cs"]
+sounds = ["hum.wav"]
+seed = 23
+[input]
+players = 2
+[components]
+Mote = { seen = 0.0, hum = 0.0 }
+Look = { angle = 0.0, size = 1.0 }

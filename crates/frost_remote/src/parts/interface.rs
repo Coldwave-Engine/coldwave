@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-#[cfg(feature = "ui")]
+#[cfg(any(feature = "ui", feature = "protocol"))]
 use frost_core::PlayerId;
 use frost_core::{InputFrame, InputMap, World};
 

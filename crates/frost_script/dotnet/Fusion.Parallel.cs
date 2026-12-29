@@ -22,21 +22,26 @@ public sealed partial class Fusion
 
     // A lambda that is the body of a `Parallel` loop, by where it is written: it is written in
     // place, so it is no function of its own, and what it names is the method's around it.
-    static bool InPlace(IMethodSymbol? function) =>
-        function is { MethodKind: MethodKind.AnonymousFunction } && Owned.Declared(function).FirstOrDefault()?.GetSyntax() is AnonymousFunctionExpressionSyntax lambda
+    bool InPlace(IMethodSymbol? function) =>
+        function is { MethodKind: MethodKind.AnonymousFunction } && (queried.Contains(function) || Owned.Declared(function).FirstOrDefault()?.GetSyntax() is AnonymousFunctionExpressionSyntax lambda
         && lambda.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } }
         && call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "For" or "ForEach" } named
-        && named.Expression.ToString() is "Parallel" or "Coldwave.Parallel" or "global::Coldwave.Parallel";
+        && named.Expression.ToString() is "Parallel" or "Coldwave.Parallel" or "global::Coldwave.Parallel");
 
     // The function a name or an operation is in, a `Parallel` loop's body being the method around it.
-    static IMethodSymbol? Around(IMethodSymbol? function)
+    IMethodSymbol? Around(IMethodSymbol? function)
     {
         while (InPlace(function)) function = function!.ContainingSymbol as IMethodSymbol;
         return function;
     }
 
-    // The second parameter of each `Parallel` loop's body being written: the part or bundle it stands for.
+    // The parameters of a lambda whose body is written in place, each by the name of what it stands for: the
+    // part or bundle a `Parallel` loop hands on, or a query's item (`Fusion.Linq.cs`).
     readonly Dictionary<IParameterSymbol, string> standing = new Dictionary<IParameterSymbol, string>(SymbolEqualityComparer.Default);
+
+    // What a name is called in the trees.
+    string Stands(ISymbol name) => name is IParameterSymbol parameter && standing.TryGetValue(parameter, out string? there) ? there : name.Name;
+
     // The body of the `Parallel` loop being written, and how many loops it is inside.
     IMethodSymbol? parallel;
     int parallelLoops;

@@ -89,6 +89,7 @@ lunge = { seconds = 0.9, loop = false, root = "Hips" }
 # `speed` times that ratio, so longer legs take longer strides and feet do not slide.
 # `frost cook FILE.glb` prints the roles of both. E0609 for a rig file that is wrong; W0464
 # (`frost check`) for roles the library moves and the model has no joint for.
+# A face is a clip too, `face.NAME`: `frost reference skeletons`.
 ```
 
 ## Example 4

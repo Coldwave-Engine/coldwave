@@ -8,9 +8,12 @@
 //! view is one draw however many places it has, and the device works out, corner by corner,
 //! which of them are small enough to be drawn so: the others come to nothing there and are
 //! drawn as their models by the cells (`scatter_draws`), which leave out, by the same rule,
-//! every place the block draws. Within the band of that size both are drawn, each through its
-//! part of the screen door, as two levels of a model are. A cell whose every place is
-//! certainly far is not gone through.
+//! every place the block draws. A cell whose every place is certainly far is not gone through.
+//!
+//! The device keeps nothing of a place, so one goes over by its size alone: while the eye moves
+//! both are drawn within a band of that size, each through its part of the screen door, and the
+//! band closes as soon as the eye rests (`Turn::open` in `lods/pace.rs`). So a picture that stands
+//! still, and one read back, has each place whole.
 //!
 //! Toward its kind's `far` end a place shrinks into the ground, as its model does there: a
 //! wood never thins out through a pattern of dots. A kind with no `far` goes on to the

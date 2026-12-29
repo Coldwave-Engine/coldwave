@@ -8,6 +8,11 @@
 //! hands = true                 # also put the hands where the clip's are
 //! hips = "pelvis"              # a role: the joint's name, or "" for none
 //! spine = ["spine_01", "spine_02"]
+//!
+//! [faces.smile]                # what a smile is on this model: the clip `face.smile`
+//! shapes = { mouthSmileLeft = 1, mouthSmileRight = 1 }   # how much of each shape
+//! bones.jaw = { turn = { x = 4 } }       # from rest, in degrees about the model's axes
+//! bones.brow_l = { move = { y = 0.004 } }  # from rest, in metres along them
 //! ```
 //!
 //! Every path is from the folder of the file that says it. A role left out is guessed
@@ -18,6 +23,7 @@
 
 use toml::de::{DeTable, DeValue};
 
+use super::faces::{self, Bone, Face};
 use super::roles::{Family, Roles, FINGERS};
 use super::Rig;
 
@@ -26,7 +32,7 @@ use crate::RIG_REFUSED as REFUSED;
 use super::RIG_FILE as END;
 
 /// The keys of a rig file that are not roles.
-pub const KEYS: [&str; 4] = ["clips", "rig", "family", "hands"];
+pub const KEYS: [&str; 5] = ["clips", "rig", "family", "hands", "faces"];
 
 /// The roles a rig file can say, by their keys.
 pub fn roles() -> Vec<String> {
@@ -61,6 +67,78 @@ struct Said {
     hands: Option<bool>,
     /// Each role said, with its joints' names (none: the role has no joint).
     roles: Vec<(String, Vec<String>)>,
+    /// What each face it says is.
+    faces: Vec<Face>,
+}
+
+/// What is wrong with a `faces` that is not one.
+const FACES: &str = "has a `faces` that is not a table of faces: write `[faces.smile]`, and under it `shapes = { NAME = 1 }` or `bones.JOINT = { turn = { x = 4 } }`";
+
+/// The entries of a table, or None for what is none.
+fn entries<'a, 'i>(
+    value: &'a toml::Spanned<DeValue<'i>>,
+) -> Option<impl Iterator<Item = (&'a str, &'a toml::Spanned<DeValue<'i>>)>> {
+    let table = value.get_ref().as_table()?;
+    Some(table.iter().map(|(key, value)| (key.get_ref().as_ref(), value)))
+}
+
+fn number(value: &DeValue<'_>) -> Option<f32> {
+    let text = match value {
+        DeValue::Integer(x) => x.as_str(),
+        DeValue::Float(x) => x.as_str(),
+        _ => return None,
+    };
+    text.replace('_', "").parse().ok().filter(|x: &f32| x.is_finite())
+}
+
+/// What `[faces.NAME]` says of the face `name`.
+fn face_said(name: &str, value: &toml::Spanned<DeValue<'_>>) -> Result<Face, String> {
+    let mut face = Face { name: name.to_owned(), ..Face::default() };
+    for (key, value) in entries(value).ok_or(FACES)? {
+        let table = entries(value)
+            .ok_or_else(|| format!("has a `faces.{name}.{key}` that is not a table: {{ NAME = ... }}"))?;
+        match key {
+            "shapes" => {
+                for (shape, weight) in table {
+                    let weight = number(weight.get_ref()).ok_or_else(|| {
+                        format!(
+                            "has a `faces.{name}.shapes.{shape}` that is not a number: 1 is all of the shape"
+                        )
+                    })?;
+                    face.shapes.push((shape.to_owned(), weight));
+                }
+            }
+            "bones" => {
+                for (joint, value) in table {
+                    face.bones.push(bone_said(&format!("faces.{name}.bones.{joint}"), joint, value)?);
+                }
+            }
+            other => {
+                return Err(format!("has `faces.{name}.{other}`, which a face does not: shapes or bones"))
+            }
+        }
+    }
+    Ok(face)
+}
+
+/// What a face does to `joint`, said at `path`.
+fn bone_said(path: &str, joint: &str, value: &toml::Spanned<DeValue<'_>>) -> Result<Bone, String> {
+    let how = || {
+        format!("has a `{path}` that is not `{{ turn = {{ x = 4 }} }}` (degrees) or `{{ move = {{ y = 0.004 }} }}` (metres), of x, y and z")
+    };
+    let mut bone = Bone { joint: joint.to_owned(), ..Bone::default() };
+    for (key, value) in entries(value).ok_or_else(how)? {
+        let numbers = match key {
+            "turn" => &mut bone.turn,
+            "move" => &mut bone.step,
+            _ => return Err(how()),
+        };
+        for (axis, value) in entries(value).ok_or_else(how)? {
+            let axis = ["x", "y", "z"].iter().position(|known| *known == axis).ok_or_else(how)?;
+            numbers[axis] = number(value.get_ref()).ok_or_else(how)?;
+        }
+    }
+    Ok(bone)
 }
 
 impl Said {
@@ -97,6 +175,11 @@ impl Said {
                     DeValue::Boolean(hands) => said.hands = Some(*hands),
                     _ => return Err(wrong("has a `hands` that is not true or false".to_owned())),
                 },
+                "faces" => {
+                    for (name, face) in entries(value).ok_or_else(|| wrong(FACES.to_owned()))? {
+                        said.faces.push(face_said(name, face).map_err(wrong)?);
+                    }
+                }
                 role if known.iter().any(|known| known == role) => {
                     let one = !["spine", "neck", "tail"].contains(&role)
                         && !FINGERS.iter().any(|finger| role.ends_with(finger));
@@ -136,6 +219,11 @@ impl Said {
         for (role, joints) in shared.roles {
             if !self.roles.iter().any(|(own, _)| *own == role) {
                 self.roles.push((role, joints));
+            }
+        }
+        for face in shared.faces {
+            if !self.faces.iter().any(|own| own.name == face.name) {
+                self.faces.push(face);
             }
         }
         self
@@ -308,13 +396,22 @@ pub fn fitted(
     Ok(asked(model, &rig, beside)?.map(|(fitted, _)| fitted))
 }
 
-/// Gives the model `model`, whose rig is `rig`, the clips its rig file asks for, each
-/// fitted to its skeleton ([`Rig::fit`]).
+/// Gives the model `model`, whose rig is `rig`, its faces (its rig file's, then those the
+/// model says itself, `given`, each from what the shapes weigh at `rest`: `faces.rs`), its head
+/// and the clips its rig file asks for, each fitted to its skeleton ([`Rig::fit`]).
 pub(crate) fn fit(
     model: &str,
     rig: &mut Rig,
+    (given, rest): (&[Face], &[f32]),
     beside: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
+    let plan = plan(model, beside)?;
+    let said = plan.as_ref().map_or(("", &[][..]), |plan| (plan.name.as_str(), &plan.own.faces[..]));
+    faces::give(rig, (given, rest), said)?;
+    // Kept for what turns a head (`Gaze`); every other role is the cook's alone.
+    let head = plan.as_ref().and_then(|plan| plan.own.roles.iter().find(|(role, _)| role == "head"));
+    let head = head.and_then(|(_, joints)| joints.first());
+    rig.head = head.and_then(|joint| rig.nodes.iter().position(|node| node.name == *joint));
     let Some((asked, (roles, theirs, their_roles, hands))) = asked(model, rig, beside)? else {
         return Ok(());
     };
@@ -371,7 +468,7 @@ mod tests {
     fn a_rig_file_that_is_wrong_is_refused_by_name_with_what_it_may_say() {
         let refused = |text: &str| Said::read("a.rig.toml", text.as_bytes()).unwrap_err();
         assert!(refused("clip = \"x.glb\"").starts_with(
-            "the rig file a.rig.toml has `clip`, which a rig file does not: clips, rig, family, hands, or a role (root, hips, head, spine, "
+            "the rig file a.rig.toml has `clip`, which a rig file does not: clips, rig, family, hands, faces, or a role (root, hips, head, spine, "
         ));
         assert_eq!(
             refused("family = \"bird\""),
@@ -435,6 +532,28 @@ mod tests {
         // And every channel is one of its own joints'.
         let joint = |at: usize| tall.nodes[at].name.as_str();
         assert!(tall.clips[1].channels.iter().any(|channel| joint(channel.node) == "mixamorig:LeftUpLeg"));
+    }
+
+    #[test]
+    fn the_head_a_rig_file_says_is_kept_in_the_cooked_model() {
+        let art = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/rigs/art");
+        let source = std::fs::read(art.join("mover.gltf")).unwrap();
+        let cook = |said: Option<String>| {
+            let beside = |other: &str| match (other, &said) {
+                ("mover.rig.toml", Some(said)) => Ok(said.clone().into_bytes()),
+                _ => Err("no such file".to_owned()),
+            };
+            crate::model::cook_as(("mover.gltf", &source), (0, false, false), None, &beside)
+        };
+        let rig = |bytes: Vec<u8>| crate::Model::from_bytes(&bytes).unwrap().rig.unwrap();
+        let plain = cook(None).unwrap();
+        let bare = rig(plain.clone());
+        assert_eq!(bare.head, None);
+        let last = bare.nodes.len() - 1;
+        let said = cook(Some(format!("head = \"{}\"", bare.nodes[last].name))).unwrap();
+        assert_eq!(said.len(), plain.len() + 4, "one word more, and only where it is said");
+        assert_eq!(rig(said), Rig { head: Some(last), ..bare });
+        assert!(cook(Some("head = \"Haed\"".to_owned())).unwrap_err().contains("no joint of that name"));
     }
 
     #[test]

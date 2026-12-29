@@ -40,6 +40,8 @@ pub mod far;
 #[cfg(feature = "cook")]
 mod gltf;
 pub mod ground;
+#[cfg(feature = "cook")]
+mod held;
 pub mod hull;
 #[cfg(feature = "cook")]
 mod importer;
@@ -60,6 +62,7 @@ mod omissions;
 pub mod pack;
 #[cfg(feature = "cook")]
 pub use omissions::model_omissions;
+mod moves;
 pub mod pattern;
 #[cfg(feature = "png")]
 pub mod picture;
@@ -69,6 +72,8 @@ pub mod scatter;
 pub mod shape;
 mod streams;
 mod tangents;
+#[cfg(feature = "cook")]
+mod targets;
 mod texture;
 
 pub use atlas::Atlas;

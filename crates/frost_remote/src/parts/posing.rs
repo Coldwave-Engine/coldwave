@@ -5,10 +5,10 @@
 //!
 //! What keeps hundreds of them cheap:
 //! - a pose is worked out once for every thing that shows it: the same model, the same
-//!   clip at the same moment (to a [`MOMENT`] of a second), the same fade. A thing that
-//!   holds another at a joint (`Parent.joint`) is posed at its own moment exactly, as the
-//!   world places what it holds, and shares that pose with every thing at the same moment;
-//!   only a thing with a `Bone` of its own has a pose of its own;
+//!   clip at the same moment (to a step, or to a [`PARTS`]th of one in a picture between two
+//!   steps), the same fade. A thing that holds another at a joint (`Parent.joint`) is posed at
+//!   its own moment exactly, as the world places what it holds, and shares that pose with
+//!   every thing at the same moment; only a thing with a `Bone` of its own has a pose of its own;
 //! - a pose is a slot of a pool kept from picture to picture, its joints a run of the
 //!   frame's, worked out again only when the pose it shows changed. Every thing on one
 //!   model is one instanced draw a part, whatever pose it shows;
@@ -34,14 +34,19 @@ use super::skins::Plan;
 mod swing;
 pub(crate) use swing::Swinging;
 
-/// The part of a second a pose's moments are counted in: the fixed step, a sixtieth, the
-/// finest moment a game shows. Things on one clip in one step share a pose; nothing is
-/// lost to it. Only the picture is rounded: `Pose.time` in the world is as it was.
-const MOMENT: f32 = 60.0;
+/// The fixed steps of a second, which a pose's moments are counted by. Things on one clip in
+/// one step share a pose; nothing is lost to it. Only the picture is rounded: `Pose.time` in
+/// the world is as it was.
+const STEPS: f32 = 60.0;
+
+/// The parts of a step a pose's moments are counted in by a picture between two steps (a
+/// display faster than the game, a moment of a film's shutter), so a body moves as evenly as
+/// the place it stands at. A picture of a step counts whole ones.
+const PARTS: i32 = 16;
 
 /// A thing drawn shorter than this many pixels in the picture is far off: its pose is
 /// counted in [`FAR_STEPS`] steps (fifteen moments a second), so far crowds share more
-/// poses and work fewer out again. Every nearer thing keeps every step.
+/// poses and work fewer out again. Every nearer thing keeps every moment.
 const FAR_PIXELS: f32 = 64.0;
 
 /// See [`FAR_PIXELS`].
@@ -61,15 +66,24 @@ pub(crate) struct Rigged {
     #[cfg(feature = "protocol")]
     rest: Vec<[f32; 16]>,
     /// Its list of joints, which the device bends its meshes by.
-    plan: Plan,
+    pub(super) plan: Plan,
     /// The box round the model at rest, half as large again: what is tested against the view.
     reach: ([f32; 3], [f32; 3]),
+    /// Why it is drawn with none of its shapes, where it is ([`super::Painter::leave_shapes`]).
+    shapeless: Option<String>,
+}
+
+/// The rig of the model a thing's `Mesh` names, where it has one.
+pub(super) fn rig_of<'a>(rigged: &'a [Rigged], world: &World, entity: frost_core::Entity) -> Option<&'a Rig> {
+    let mesh = world.component("Mesh")?;
+    let file = &world.column_str(mesh, "file")?[world.row(entity, mesh)?];
+    rigged.iter().find(|model| model.name == *file)?.rig.as_deref()
 }
 
 /// One pose: the clip (its place among the model's; -1 for none or one it has not, the
 /// rest) and its moment, the clip faded from and its, and the fade's own bits. A moment is
-/// counted in steps, or is the time's own bits for a thing posed `exact`ly; `own` is the
-/// thing and the world's stamp for one posed by a `Bone` of its own.
+/// counted in [`PARTS`] of a step, or is the time's own bits for a thing posed `exact`ly; `own`
+/// is the thing and the world's stamp for one posed by a `Bone` of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Key {
     clip: i32,
@@ -92,17 +106,17 @@ impl Key {
         (blends, swinging): (&[frost_core::Blend], &Swinging),
         world: &World,
         entity: frost_core::Entity,
-    ) -> Vec<[f32; 16]> {
-        let mut nodes = match self.exact {
-            true => crate::bones::nodes(rig, blends, world, entity, &[]).expect("validated joint pose"),
-            false => rig.pose_mixed(
+    ) -> frost_assets::rig::Posed {
+        let mut posed = match self.exact {
+            true => crate::bones::nodes(rig, blends, world, entity, &[]),
+            false => rig.posed_mixed(
                 clip_at(rig, self.clip, self.at),
                 clip_at(rig, self.from, self.from_at),
                 f32::from_bits(self.blend),
             ),
         };
-        swinging.lay(self.swung, &mut nodes);
-        nodes
+        swinging.lay(self.swung, &mut posed.nodes);
+        posed
     }
 }
 
@@ -178,7 +192,29 @@ impl super::Painter {
             rig,
             plan,
             reach,
+            shapeless: None,
         });
+    }
+
+    /// Has the model kept as `name` drawn with none of its shapes, for the reason `why`: a face
+    /// half of which moves is torn.
+    pub(super) fn leave_shapes(&mut self, name: &str, why: String) {
+        let rigged = self.rigged.iter_mut().find(|rigged| rigged.name == name && rigged.shapeless.is_none());
+        let (Some(rigged), Some(parts)) = (rigged, self.renderer.model(name)) else { return };
+        rigged.shapeless = Some(why);
+        #[cfg(feature = "protocol")]
+        for primitive in rigged.model.meshes.iter_mut().flat_map(|mesh| &mut mesh.primitives) {
+            primitive.shapes.clear();
+        }
+        let mut parts = parts.clone();
+        parts.iter_mut().for_each(|(data, _)| data.shapes.clear());
+        self.renderer.set_model(name, parts);
+    }
+
+    /// The models drawn with none of the shapes their files have, and why.
+    #[cfg(feature = "protocol")]
+    pub(crate) fn shapes_left(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.rigged.iter().filter_map(|rigged| Some((rigged.name.as_str(), rigged.shapeless.as_deref()?)))
     }
 
     /// Keeps the rig of the model `name`, when it has one, as the game `before` kept it.
@@ -354,7 +390,9 @@ impl super::Painter {
             let Some(rigged) = self.rigged.iter().find(|rigged| rigged.name == files[at]) else { continue };
             let Some(rig) = rigged.rig.as_deref() else { continue };
             let Some(clip) = rig.clips.iter().find(|clip| clip.name == clips[row]) else { continue };
-            if clip.loops || poses.iter().any(|said| said.clip == clip.name) {
+            // A face goes from the rest to all of it, and holds that.
+            let face = clip.name.starts_with("face.");
+            if clip.loops || face || poses.iter().any(|said| said.clip == clip.name) {
                 continue;
             }
             let Some(miss) = clip.miss() else { continue };
@@ -362,14 +400,16 @@ impl super::Painter {
             if miss.off > slack * 10.0 {
                 continue;
             }
-            let joint = rig.nodes.get(miss.node).map_or("?", |node| node.name.as_str());
-            let (what, unit) = match miss.path {
-                0 => ("place", " m"),
-                1 => ("turn", " degrees"),
-                _ => ("size", ""),
+            let joint = || rig.nodes.get(miss.node).map_or("?", |node| node.name.as_str());
+            let shape = || rig.shapes.get(miss.node).map_or("?", |shape| shape.name.as_str());
+            let (kind, of, what, unit) = match miss.path {
+                0 => ("joint", joint(), "place", " m"),
+                1 => ("joint", joint(), "turn", " degrees"),
+                2 => ("joint", joint(), "size", ""),
+                _ => ("shape", shape(), "weight", ""),
             };
             let message = format!(
-                "W0461 {}: clip {} holds its end: joint {joint}'s {what} ends {:.4}{unit} from where it began, past the {slack}{unit} a clip may miss by and still go round. To have it go round, write `[poses] {} = {{ seconds = {}, loop = true }}` in the project file.",
+                "W0461 {}: clip {} holds its end: {kind} {of}'s {what} ends {:.4}{unit} from where it began, past the {slack}{unit} a clip may miss by and still go round. To have it go round, write `[poses] {} = {{ seconds = {}, loop = true }}` in the project file.",
                 rigged.name, clip.name, miss.off, clip.name, clip.seconds
             );
             if !out.contains(&message) {
@@ -377,25 +417,6 @@ impl super::Painter {
             }
         }
         out
-    }
-
-    /// Whether the model kept as `level` is bent by the joints of the one kept as `model`
-    /// (a level of detail of it): the same skins, joint by joint by name, and the same list
-    /// of joints on the device ([`Plan`]). One with no rig matches a model with none.
-    pub(crate) fn same_joints(&self, model: &str, level: &str) -> Result<(), String> {
-        let rigged = |name: &str| self.rigged.iter().find(|rigged| rigged.name == name);
-        let joints = |rigged: &Rigged| -> Vec<Vec<String>> {
-            let Some(rig) = rigged.rig.as_deref() else { return Vec::new() };
-            let named = |at: &usize| rig.nodes.get(*at).map_or(String::new(), |node| node.name.clone());
-            rig.skins.iter().map(|skin| skin.joints.iter().map(named).collect()).collect()
-        };
-        match (rigged(model), rigged(level)) {
-            (None, None) => Ok(()),
-            (Some(a), Some(b)) if joints(a) == joints(b) && a.plan.joints == b.plan.joints => Ok(()),
-            _ => Err(format!(
-                "{level} is a level of detail of {model}, and is not bent by the same joints: give it {model}'s skin, joint for joint, or none if {model} has none"
-            )),
-        }
     }
 
     /// Poses every thing whose `Mesh` names a model with a rig and that has a `Pose` (or
@@ -477,7 +498,7 @@ impl super::Painter {
     /// makes only those of pipelines made since.
     pub(crate) fn warm_variants(&mut self, gfx: &mut frost_gfx::Gfx) {
         let models = frost_gfx::Warm {
-            posed: !self.rigged.is_empty(),
+            posed: !self.rigged.is_empty() || self.renderer.grows(),
             doors: self.renderer.has_doors(),
             impostors: self.renderer.far_models().next().is_some(),
             painted: self.renderer.has_painted_ground(),
@@ -541,11 +562,12 @@ impl super::Painter {
         let mut wanted: Vec<(u32, usize, Key)> = Vec::new();
         let mut drawn: Vec<(u32, usize)> = Vec::new();
         let mut looked: Vec<(frost_core::Entity, f32)> = Vec::new();
+        let near = if self.swinging.between() { PARTS } else { 1 };
         for (entity, at) in posed {
             let row = world.row(entity, pose);
             let rigged = &self.rigged[at];
             let mut exact = exact.binary_search(&entity.index()).is_ok();
-            let mut every = 1;
+            let (mut parts, mut every) = (near, 1);
             let swung = self.swinging.shown(entity.index());
             let looks = live && swung.is_some();
             let place = world.place(entity).filter(|_| !exact || looks);
@@ -553,7 +575,7 @@ impl super::Painter {
                 let placed = Mat4::of(&place).0;
                 let pixels = drawn_height(&view.clip, &placed, rigged.reach) * self.camera.top.abs();
                 if pixels < FAR_PIXELS {
-                    every = FAR_STEPS;
+                    (parts, every) = (1, FAR_STEPS);
                 }
                 // The sun's map (or each of its cascades), the spot's and every face of the
                 // shadow atlas.
@@ -563,7 +585,7 @@ impl super::Painter {
                     .chain(view.spot_shadow.map(|spot| spot.shadow))
                     .chain(atlas)
                     .any(|shadow| seen(&shadow.clip, &placed, rigged.reach));
-                // Past the far cut (`[lods] far`) nothing of it is drawn, nor its shadow.
+                // Past its far cut nothing of it is drawn, nor its shadow.
                 let (low, high) = rigged.reach;
                 let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) / 2.0);
                 let at: [f32; 3] = std::array::from_fn(|r| {
@@ -573,8 +595,7 @@ impl super::Painter {
                         + placed[12 + r]
                 });
                 let away = (0..3).map(|a| (at[a] - view.eye[a]).powi(2)).sum::<f32>().sqrt();
-                let far = self.renderer.far_cut(world, entity);
-                let cut = far > 0.0 && away >= far;
+                let cut = self.renderer.is_cut(world, entity, away);
                 let unseen = (!seen(&view.clip, &placed, rigged.reach) && !shadowed) || cut;
                 if looks {
                     looked.push((entity, if unseen { 0.0 } else { pixels }));
@@ -590,11 +611,11 @@ impl super::Painter {
             let clip_of =
                 |name: &str| rig.clips.iter().position(|clip| clip.name == name).map_or(-1, |at| at as i32);
             let moment = |clip: i32, time: f32| -> u32 {
-                let steps = usize::try_from(clip)
+                let count = usize::try_from(clip)
                     .ok()
                     .and_then(|clip| rig.clips.get(clip))
-                    .map_or(0, |clip| (clip.moment(time) * MOMENT).round() as i32);
-                ((steps + every / 2) / every * every) as u32
+                    .map_or(0, |clip| (clip.moment(time) * STEPS * parts as f32).round() as i32);
+                ((count + every / 2) / every * every * (PARTS / parts)) as u32
             };
             let (mut clip, mut time) =
                 (row.map_or(-1, |r| clip_of(&clips[r])), row.map_or(0.0, |r| times.at(r)));
@@ -682,8 +703,9 @@ impl super::Painter {
                 None => {
                     let name = format!("{}#pose {}", self.rigged[*at].name, self.slots.len());
                     let joints = self.renderer.joints_mut();
-                    let first = (joints.len() / 3) as u32;
-                    joints.resize(joints.len() + self.rigged[*at].plan.joints as usize * 3, [0.0; 4]);
+                    let plan = &self.rigged[*at].plan;
+                    let first = (joints.len() / 3) as u32 + plan.before;
+                    joints.resize((first + plan.joints) as usize * 3, [0.0; 4]);
                     self.slots.push(Slot {
                         model: *at,
                         key: None,
@@ -702,10 +724,10 @@ impl super::Painter {
         for (slot, at, key, entity) in fresh {
             let rigged = &self.rigged[at];
             let Some(rig) = rigged.rig.as_deref() else { continue };
-            let nodes = key.nodes(rig, (&self.blends, &self.swinging), world, entity);
+            let posed = key.nodes(rig, (&self.blends, &self.swinging), world, entity);
             let first = self.slots[slot].first as usize;
-            rigged.plan.pose(rig, &nodes, self.renderer.joints_mut(), first);
-            frost_profile::count("posed_bytes", u64::from(rigged.plan.joints) * 48);
+            rigged.plan.pose(rig, &posed, self.renderer.joints_mut(), first);
+            frost_profile::count("posed_bytes", u64::from(rigged.plan.before + rigged.plan.joints) * 48);
             frost_profile::count("posed", 1);
             self.slots[slot].key = Some(key);
         }
@@ -738,8 +760,9 @@ impl super::Painter {
             }
             let rigged = &self.rigged[slot.model];
             let Some(rig) = rigged.rig.as_deref() else { continue };
-            let nodes = key.nodes(rig, (&self.blends, &self.swinging), world, entity);
-            let shapes = parts_moved(&rigged.model, &moves(rig, &rigged.rest, &nodes)).into_iter();
+            let posed = key.nodes(rig, (&self.blends, &self.swinging), world, entity);
+            let moved = moves(rig, &rigged.rest, &posed.nodes);
+            let shapes = parts_moved(&rigged.model, &moved, &posed.shapes).into_iter();
             let Some(kept) = self.renderer.model(&rigged.name) else { continue };
             let parts = shapes.zip(kept).map(|((data, _, _), (_, look))| (data, look.clone())).collect();
             let name = slot.name.clone();
@@ -757,23 +780,29 @@ mod kept_tests;
 mod memory_tests;
 
 /// The things posed at their own moment exactly, by slot, in order: every thing that holds
-/// another at a joint, every thing a `Bone`, a `Layer`, a `Foot` or a `Hand` names, and every
-/// thing whose pose plays or fades from a blend; and all but the first of those alone.
+/// another at a joint, every thing a `Bone`, a `Layer`, a `Foot`, a `Hand` or a `Gaze` names,
+/// and every thing whose pose plays or fades from a blend, or from a fade it cut short; and all
+/// but the first of those alone.
 fn exactly(world: &World, blends: &[frost_core::Blend]) -> (Vec<u32>, Vec<u32>) {
     let mut owned = Vec::new();
-    for part in ["Bone", frost_core::LAYER, frost_core::FOOT, frost_core::HAND] {
+    for part in ["Bone", frost_core::LAYER, frost_core::FOOT, frost_core::HAND, frost_core::GAZE] {
         if let Some(part) = world.component(part) {
             let names = world.column_str(part, "of").unwrap_or(&[]);
             owned.extend(names.iter().filter_map(|name| world.named(name)).map(|entity| entity.index()));
         }
     }
-    if let (Some(pose), false) = (world.component(frost_core::POSE), blends.is_empty()) {
+    if let Some(gaze) = frost_core::gaze(world) {
+        owned.extend(world.entities(gaze).map(|entity| entity.index()));
+    }
+    if let Some(pose) = world.component(frost_core::POSE) {
         let blended = |name: &String| blends.iter().any(|blend| blend.name == *name);
-        let (clips, froms) =
-            (world.column_str(pose, "clip").unwrap_or(&[]), world.column_str(pose, "from").unwrap_or(&[]));
-        for entity in world.entities(pose) {
+        let [clips, froms, unders] =
+            ["clip", "from", "under"].map(|field| world.column_str(pose, field).unwrap_or(&[]));
+        // Most games have none of either.
+        let some = !blends.is_empty() || unders.iter().any(|under| !under.is_empty());
+        for entity in world.entities(pose).filter(|_| some) {
             let row = world.row(entity, pose).expect("a thing with a Pose has its row");
-            if blended(&clips[row]) || blended(&froms[row]) {
+            if blended(&clips[row]) || blended(&froms[row]) || !unders[row].is_empty() {
                 owned.push(entity.index());
             }
         }
@@ -833,7 +862,7 @@ impl super::Painter {
             };
             let placed = Mat4::of(&place).0;
             let Some(entity) = world.entity_at(*index) else { continue };
-            let nodes = key.nodes(rig, (&self.blends, &self.swinging), world, entity);
+            let nodes = key.nodes(rig, (&self.blends, &self.swinging), world, entity).nodes;
             let bones = rig.bones();
             let at = |bone: usize| {
                 let m = frost_assets::rig::multiply(&placed, &nodes[bone]);
@@ -863,10 +892,10 @@ impl super::Painter {
     }
 }
 
-/// The clip `clip` (its place) of `rig` at `moment` steps; None for none (the rest).
+/// The clip `clip` (its place) of `rig` at `moment` parts of a step; None for none (the rest).
 fn clip_at(rig: &Rig, clip: i32, moment: u32) -> Option<(&frost_assets::rig::Clip, f32)> {
     let clip = rig.clips.get(usize::try_from(clip).ok()?)?;
-    Some((clip, moment as i32 as f32 / MOMENT))
+    Some((clip, moment as i32 as f32 / (STEPS * PARTS as f32)))
 }
 
 /// How tall the box `reach` placed by `placed` is drawn by `view`, as a part of the

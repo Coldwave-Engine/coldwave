@@ -103,6 +103,8 @@ public sealed partial class Fusion
     void Look(IMethodSymbol method, IOperation root)
     {
         if (Nested(method)) return;
+        queried.Clear();
+        Queried(root);
         inside = null;
         boxedNow = null;
         var functions = root.Descendants().Select(op => op switch { ILocalFunctionOperation local => local.Symbol, IAnonymousFunctionOperation lambda => lambda.Symbol, _ => null })
@@ -168,7 +170,7 @@ public sealed partial class Fusion
         {
             object? scope = name switch
             {
-                IParameterSymbol { RefKind: RefKind.None } parameter => parameter.ContainingSymbol,
+                IParameterSymbol { RefKind: RefKind.None } parameter when !InPlace(parameter.ContainingSymbol as IMethodSymbol) => parameter.ContainingSymbol,
                 ILocalSymbol local => root.Descendants().OfType<IVariableDeclaratorOperation>().FirstOrDefault(d => SymbolEqualityComparer.Default.Equals(d.Symbol, local))
                     is { Parent: { Parent: IVariableDeclarationGroupOperation { Parent: IBlockOperation or IForLoopOperation } group } } ? group.Parent : null,
                 _ => null,
@@ -210,7 +212,7 @@ public sealed partial class Fusion
         // Made on the line the block or the function begins on: that line is the stop's if the arena is full.
         int outer = line;
         Location? begins = scope is IOperation block ? block.Syntax.GetLocation() : (scope as ISymbol)?.Locations.FirstOrDefault();
-        if (begins != null) line = written ? 0 : begins.GetLineSpan().StartLinePosition.Line + 1;
+        if (begins != null) line = On(begins);
         try { Open(scope); }
         finally { line = outer; }
     }
@@ -248,7 +250,7 @@ public sealed partial class Fusion
         foreach (ISymbol name in uses.Where(name => !inside.Boxed.ContainsKey(name)))
         {
             ITypeSymbol type = name is ILocalSymbol local ? local.Type : ((IParameterSymbol)name).Type;
-            all.Add((name.Name, Value(type) ?? RefuseAt(function.Locations[0], $"a function inside a method that uses `{name.Name}`, a `{type.ToDisplayString()}` of the method around it (it is handed what it uses, and this is not a value Fusion hands on)")));
+            all.Add((Stands(name), Value(type) ?? RefuseAt(function.Locations[0], $"a function inside a method that uses `{name.Name}`, a `{type.ToDisplayString()}` of the method around it (it is handed what it uses, and this is not a value Fusion hands on)")));
         }
         return all;
     }

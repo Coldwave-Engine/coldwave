@@ -60,6 +60,9 @@ public sealed partial class Fusion
         && Owned.EnginesOrDotnets(method);
     static bool IsColumns(ITypeSymbol? type) => type != null && type.Name.EndsWith("Columns") && type.ContainingNamespace?.Name == "Coldwave";
 
+    // A static method of `Math`, `MathF` or of a number's own type, which has the same ones (`float.Min`).
+    static bool IsMaths(IMethodSymbol method) => method is { IsStatic: true, ContainingType: { Name: "Math" or "MathF" or "Single" or "Double" or "Int32" or "UInt32" or "Int64" or "UInt64", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } };
+
     // `System.MathF.Sqrt` and `Abs`, and `System.Math`'s of a `double`: every machine
     // computes them to the last bit.
     // So are the whole number below, above, towards zero and nearest (a tie to the even,
@@ -68,7 +71,7 @@ public sealed partial class Fusion
     // the instruction does.
     static string? Exact(IMethodSymbol method)
     {
-        if (method.ContainingNamespace?.Name != "System" || method.ContainingType.Name is not ("Math" or "MathF") || method.Parameters.Length == 0) return null;
+        if (!IsMaths(method) || method.Parameters.Length == 0) return null;
         string? type = Number(method.Parameters[0].Type);
         if (method.Parameters.Any(p => Number(p.Type) != type || p.Type.SpecialType == SpecialType.System_Byte)) return null;
         if (method.Parameters.Length == 2 && type is "f32" or "f64" or "i32" or "u32")

@@ -62,6 +62,7 @@ extern "C" {
         factors: *const f32,
         samplers: *const u32,
         skin: *const c_void,
+        skin_wide: u32,
         skin_rows: u32,
     ) -> u32;
     fn frost_webgpu_cull_open(
@@ -506,7 +507,7 @@ const PAINT_BYTES: u64 = 80;
 fn paint_group(
     paint: &crate::Paint<'_>,
     file_samplers: bool,
-    skin: Option<&(Vec<u8>, u32)>,
+    skin: Option<&(Vec<u8>, [u32; 2])>,
 ) -> Result<u32, GfxError> {
     let picture = |image: Option<&Image>| image.map_or(0, |image| image.picture);
     let pictures = [
@@ -519,10 +520,12 @@ fn paint_group(
     let factors = paint.numbers();
     let samplers = paint.samplers.map(crate::Sampler::numbers);
     let sampling = if file_samplers { samplers.as_ptr().cast() } else { std::ptr::null() };
-    let (corners, rows) = skin.map_or((std::ptr::null(), 0), |(bytes, rows)| (bytes.as_ptr().cast(), *rows));
-    // SAFETY: five numbers and twenty, the samplers when given, and `rows` whole rows of
-    // `skin` (or a null pointer and no rows), which the C side reads during the call.
-    let painted = unsafe { frost_webgpu_paint(pictures.as_ptr(), factors.as_ptr(), sampling, corners, rows) };
+    let (corners, [wide, rows]) =
+        skin.map_or((std::ptr::null(), [0; 2]), |(bytes, size)| (bytes.as_ptr().cast(), *size));
+    // SAFETY: five numbers and twenty, the samplers when given, and `rows` rows of `wide` texels
+    // of `skin` (or a null pointer and no rows), which the C side reads during the call.
+    let painted =
+        unsafe { frost_webgpu_paint(pictures.as_ptr(), factors.as_ptr(), sampling, corners, wide, rows) };
     if painted == u32::MAX {
         return Err(GfxError::Surface { reason: "the browser refused a mesh's paint".to_owned() });
     }

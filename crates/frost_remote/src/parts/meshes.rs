@@ -166,14 +166,27 @@ pub(crate) fn moves<'a>(
 }
 
 /// [`parts`], each mesh of the model (by its place in it) moved as `moved` says: as the
-/// cook placed it where it says None.
+/// cook placed it where it says None; its corners first moved by its shapes, each by its
+/// weight of `weights`.
 #[cfg(feature = "protocol")]
 pub(crate) fn parts_moved(
     model: &Model,
     moved: &dyn Fn(u32) -> Option<Moved>,
+    weights: &[f32],
 ) -> Vec<(MeshData, Option<u32>, Vec<Run>)> {
     let moves: Vec<Option<Moved>> = (0..model.meshes.len() as u32).map(moved).collect();
+    // Those the device draws, so what a tool says stands is what is seen.
+    let shown = frost_gfx::shapes_shown(weights);
     let mut moving = |mesh: u32, primitive: &Primitive, data: &mut MeshData, first: usize| {
+        for moves in &primitive.shapes {
+            let weight = shown.iter().find(|(shape, _)| *shape == moves.shape as usize);
+            let Some((_, weight)) = weight.copied() else { continue };
+            for (corner, place, normal) in moves.each() {
+                let at = first + corner as usize;
+                data.positions[at] = std::array::from_fn(|c| data.positions[at][c] + place[c] * weight);
+                data.normals[at] = std::array::from_fn(|c| data.normals[at][c] + normal[c] * weight);
+            }
+        }
         if let Some(moved) = &moves[mesh as usize] {
             move_corners(primitive, moved, data, first);
         }
@@ -218,7 +231,8 @@ fn parts_with(
         // Its seams: the corners an outline pushes out along another normal than their own.
         data.seams.extend(primitive.seams.iter().map(|(at, normal)| (first + at, from_octahedral(*normal))));
         if let Some(plan) = plan {
-            plan.corners(mesh, primitive, &mut data.joints, &mut data.weights);
+            plan.corners(mesh, primitive, data);
+            shapes(primitive, first, &mut data.shapes);
         }
         moved(mesh, primitive, data, first as usize);
         let whole = primitive.levels.first().map_or(0..primitive.indices.len(), |level| {
@@ -227,6 +241,18 @@ fn parts_with(
         data.indices.extend(primitive.indices[whole].iter().map(|index| first + index));
     }
     parts
+}
+
+/// Adds what the shapes of a model do to `primitive`'s corners, the first of them `first` of
+/// its part's: each shape once a part, its corners in order as the primitives are.
+fn shapes(primitive: &Primitive, first: u32, into: &mut Vec<frost_gfx::ShapeMoves>) {
+    for moves in &primitive.shapes {
+        let at = into.iter().position(|known| known.shape == moves.shape).unwrap_or_else(|| {
+            into.push(frost_gfx::ShapeMoves { shape: moves.shape, corners: Vec::new() });
+            into.len() - 1
+        });
+        into[at].corners.extend(moves.each().map(|(corner, place, normal)| (first + corner, place, normal)));
+    }
 }
 
 /// A model's corners and its triangles, three corners each: what [`super::Painter::model_shape`]
@@ -249,6 +275,7 @@ impl super::Painter {
         let mut named: Vec<Option<Option<String>>> = vec![None; model.images.len()];
         let mut kept = Vec::new();
         let mut called = Vec::new();
+        let mut fit = true;
         let plan = model.rig.as_ref().map(|rig| super::skins::Plan::of(rig, &rig.pose(None, 0.0)));
         let parts = match &plan {
             Some(plan) => parts_skinned(model, plan),
@@ -278,6 +305,7 @@ impl super::Painter {
                 named[at as usize] = Some(got.clone());
                 Ok(got)
             };
+            fit &= frost_gfx::shapes_fit(data.positions.len(), &data.shapes);
             let base = picture(0)?;
             let surface = picture(1)?;
             let normal = picture(2)?;
@@ -332,6 +360,10 @@ impl super::Painter {
         self.renderer.set_model(name, kept);
         // A model with a rig is kept whole beside, with its rest, for a `Pose` to move.
         self.keep_rig(name, model, plan);
+        if !fit {
+            let why = "its shapes (morph targets) move more corners than the device has room for, so none is drawn: export only those the game shows, or a mesh of fewer triangles";
+            self.leave_shapes(name, why.to_owned());
+        }
         self.named.retain(|(known, _)| known != name);
         self.named.push((name.to_owned(), called));
         // A model cooked with its coarser levels in it (a shape) is kept once more for each,
@@ -360,11 +392,12 @@ impl super::Painter {
         name: &str,
         model: &Model,
         moved: &dyn Fn(u32) -> Option<Moved>,
+        weights: &[f32],
     ) -> bool {
         let Some(kept) = self.renderer.model(name) else { return false };
         let looks: Vec<frost_render::Look> = kept.iter().map(|(_, look)| look.clone()).collect();
         let parts: frost_render::Parts =
-            parts_moved(model, moved).into_iter().map(|(data, _, _)| data).zip(looks).collect();
+            parts_moved(model, moved, weights).into_iter().map(|(data, _, _)| data).zip(looks).collect();
         self.renderer.set_model(name, parts);
         true
     }
@@ -649,27 +682,27 @@ pub(crate) enum Due {
 #[cfg(feature = "protocol")]
 fn move_corners(primitive: &Primitive, moved: &Moved, data: &mut MeshData, first: usize) {
     use frost_assets::rig::multiply;
-    let extra = |name: &str| primitive.extras.iter().find(|extra| extra.name == name && extra.width == 4);
     let joined: Vec<[f32; 16]> = match moved {
         Moved::Skinned { undo, joints } => joints.iter().map(|joint| multiply(joint, undo)).collect(),
         Moved::Rigid(_) => Vec::new(),
     };
-    let (joints, weights) = (extra("JOINTS_0"), extra("WEIGHTS_0"));
+    let fours = super::skins::fours(primitive);
     for at in 0..data.positions.len() - first {
-        let m = match (moved, joints, weights) {
-            (Moved::Rigid(m), ..) => *m,
-            (Moved::Skinned { .. }, Some(joints), Some(weights)) => {
+        let m = match (moved, fours[0]) {
+            (Moved::Rigid(m), _) => *m,
+            (Moved::Skinned { .. }, Some(_)) => {
                 let mut sum = [0.0f32; 16];
-                for k in 0..4 {
-                    let (joint, weight) = (joints.values[at * 4 + k] as usize, weights.values[at * 4 + k]);
-                    if let Some(matrix) = joined.get(joint).filter(|_| weight != 0.0) {
-                        sum.iter_mut().zip(matrix).for_each(|(sum, m)| *sum += weight * m);
+                for (joints, weights) in fours.into_iter().flatten() {
+                    for (joint, weight) in joints[at * 4..at * 4 + 4].iter().zip(&weights[at * 4..]) {
+                        if let Some(matrix) = joined.get(*joint as usize).filter(|_| *weight != 0.0) {
+                            sum.iter_mut().zip(matrix).for_each(|(sum, m)| *sum += weight * m);
+                        }
                     }
                 }
                 sum
             }
             // A skinned mesh's corner the file gives no joints: where the cook put it.
-            (Moved::Skinned { .. }, ..) => continue,
+            (Moved::Skinned { .. }, None) => continue,
         };
         let place = |p: [f32; 3], w: f32| -> [f32; 3] {
             std::array::from_fn(|row| m[row] * p[0] + m[4 + row] * p[1] + m[8 + row] * p[2] + m[12 + row] * w)

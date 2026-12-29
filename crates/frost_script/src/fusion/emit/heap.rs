@@ -10,10 +10,12 @@
 //! a span     no memory of its own: the address of its first element and its length
 //! ```
 use super::places::Gone;
+use super::stmt::{inside, rebinds};
 use super::sure::{count, Check};
 use super::*;
 use crate::fusion::tree::Builtin;
 use crate::fusion::{ARENA_BASE, ARENA_FULL, ARENA_SIZE};
+use std::borrow::Cow;
 
 /// Where an array's elements start after its length: room for any element's alignment.
 pub(super) const ELEMENTS: u32 = 8;
@@ -155,6 +157,35 @@ impl<'a> Writer<'a> {
         self.park(&kind)
     }
 
+    /// `of` as it is now, for as long as it is used: C# works out what an index, an `Add` or
+    /// a `foreach` is of once, before what comes after it. Where that is a local which what
+    /// comes after writes (`xs = other` in the loop over `xs`), a copy under a name of its
+    /// own, which nothing writes, so that what is known of the one is never said of the other.
+    pub(super) fn begun<'e>(
+        &mut self,
+        of: &'e Expr,
+        written: impl Fn(&str) -> bool,
+    ) -> Result<Cow<'e, Expr>, String> {
+        let Expr::Local(name) = of else { return Ok(Cow::Borrowed(of)) };
+        if !written(name) {
+            return Ok(Cow::Borrowed(of));
+        }
+        let kind = self.kind_of(of)?.ok_or("this has no value")?;
+        self.expr(of)?;
+        let first = self.park(&kind)?;
+        let copy = format!("{name}~{first}");
+        self.values.insert(copy.clone(), (first, kind));
+        Ok(Cow::Owned(Expr::Local(copy)))
+    }
+
+    /// [`Writer::begun`] for an array's or a list's address, past the operands after it. A
+    /// span's own indexer and `Slice` are asked of the local itself, by reference: they see
+    /// what an operand wrote into it, in C# too.
+    pub(super) fn begun_past<'e>(&mut self, of: &'e Expr, after: &[Expr]) -> Result<Cow<'e, Expr>, String> {
+        let span = self.element(of)?.0 == Gone::Span;
+        self.begun(of, |name| !span && after.iter().any(|value| inside(value, name)))
+    }
+
     /// Whether an address is never none: a class's own `this` (a call stops on none before
     /// it), and what was just made.
     pub(super) fn never_none(of: &Expr) -> bool {
@@ -201,6 +232,7 @@ impl<'a> Writer<'a> {
         let stride = stride(self.module, &element)?;
         // An index its loop keeps inside is not compared with the length again, nor the
         // array with none (`sure.rs`).
+        let of = &*self.begun_past(of, std::slice::from_ref(at))?;
         let sure = self.known_inside(of, at);
         count(if sure { Check::IndexProved } else { Check::Index });
         let base = self.local_of(of)?;
@@ -255,6 +287,7 @@ impl<'a> Writer<'a> {
     pub(super) fn set_listed(&mut self, of: &Expr, at: &Expr, value: &Expr) -> Result<(), String> {
         let element = self.element(of)?.1;
         let stride = stride(self.module, &element)?;
+        let of = &*self.begun(of, |name| inside(at, name) || inside(value, name))?;
         let list = self.local_of(of)?;
         let index = self.fresh(I32);
         self.expr(at)?;
@@ -564,10 +597,11 @@ impl<'a> Writer<'a> {
             Builtin::ListAdd => {
                 let element = self.element(&given[0])?.1;
                 let stride = stride(self.module, &element)?;
-                let list = self.local_of(&given[0])?;
+                let of = &*self.begun_past(&given[0], &given[1..])?;
+                let list = self.local_of(of)?;
                 self.expr(&given[1])?;
                 let value = self.park(&element)?;
-                self.some(list, &given[0]);
+                self.some(list, of);
                 self.changed(list);
                 let count = self.whole_local(|w| w.load32(list, COUNT));
                 let items = self.whole_local(|w| w.load32(list, ITEMS));
@@ -605,11 +639,12 @@ impl<'a> Writer<'a> {
             }
             Builtin::ListRemoveAt => {
                 let stride = stride(self.module, &self.element(&given[0])?.1)?;
-                let list = self.local_of(&given[0])?;
+                let of = &*self.begun_past(&given[0], &given[1..])?;
+                let list = self.local_of(of)?;
                 let index = self.fresh(I32);
                 self.expr(&given[1])?;
                 self.set(index);
-                self.some(list, &given[0]);
+                self.some(list, of);
                 self.get(index);
                 self.load32(list, COUNT);
                 self.op(0x4F);
@@ -644,19 +679,21 @@ impl<'a> Writer<'a> {
             }
             Builtin::ArrayCopy => {
                 let stride = stride(self.module, &self.element(&given[0])?.1)?;
-                let from = self.local_of(&given[0])?;
+                let source = &*self.begun_past(&given[0], &given[1..])?;
+                let from = self.local_of(source)?;
                 let at = self.fresh(I32);
                 self.expr(&given[1])?;
                 self.set(at);
-                let to = self.local_of(&given[2])?;
+                let target = &*self.begun_past(&given[2], &given[3..])?;
+                let to = self.local_of(target)?;
                 let into = self.fresh(I32);
                 self.expr(&given[3])?;
                 self.set(into);
                 let count = self.fresh(I32);
                 self.expr(&given[4])?;
                 self.set(count);
-                self.some(from, &given[0]);
-                self.some(to, &given[2]);
+                self.some(from, source);
+                self.some(to, target);
                 self.not_below_zero(&[at, into, count]);
                 self.inside(at, count, |w| w.load32(from, COUNT));
                 self.inside(into, count, |w| w.load32(to, COUNT));
@@ -675,14 +712,15 @@ impl<'a> Writer<'a> {
                 // Of a list of `char` too (a `StringBuilder`'s `ToString()`): its elements,
                 // as many as it has, from its array.
                 let listed = self.element(&given[0])?.0 == Gone::List;
-                let mut chars = self.local_of(&given[0])?;
+                let of = &*self.begun_past(&given[0], &given[1..])?;
+                let mut chars = self.local_of(of)?;
                 let at = self.fresh(I32);
                 self.expr(&given[1])?;
                 self.set(at);
                 let count = self.fresh(I32);
                 self.expr(&given[2])?;
                 self.set(count);
-                self.some(chars, &given[0]);
+                self.some(chars, of);
                 self.not_below_zero(&[at, count]);
                 self.inside(at, count, |w| w.load32(chars, COUNT));
                 if listed {
@@ -706,14 +744,15 @@ impl<'a> Writer<'a> {
             }
             Builtin::ArrayClear => {
                 let stride = stride(self.module, &self.element(&given[0])?.1)?;
-                let array = self.local_of(&given[0])?;
+                let of = &*self.begun_past(&given[0], &given[1..])?;
+                let array = self.local_of(of)?;
                 let at = self.fresh(I32);
                 self.expr(&given[1])?;
                 self.set(at);
                 let count = self.fresh(I32);
                 self.expr(&given[2])?;
                 self.set(count);
-                self.some(array, &given[0]);
+                self.some(array, of);
                 self.not_below_zero(&[at, count]);
                 self.inside(at, count, |w| w.load32(array, COUNT));
                 self.get(array);
@@ -800,6 +839,8 @@ impl<'a> Writer<'a> {
             return Err(format!("a `foreach` of {of:?} over elements of {element:?}"));
         }
         let stride = stride(self.module, &element)?;
+        // C#'s goes on over what it began with, whatever the body does to its name.
+        let over = &*self.begun(over, |name| body.iter().any(|stmt| rebinds(stmt, name)))?;
         let base = self.local_of(over)?;
         let (first, length, version) = match gone {
             Gone::Span => (base, base + 1, 0),
@@ -845,8 +886,7 @@ impl<'a> Writer<'a> {
         }
         self.scaled(index, stride);
         self.set(address);
-        self.read(&Place::Memory(address, 0, element.clone(), None))?;
-        let value = self.park(&element)?;
+        let value = self.take(name, &Place::Memory(address, 0, element.clone(), None))?;
         self.named(name, &element, None)?;
         self.values.insert(name.to_owned(), (value, element));
         self.get(index);

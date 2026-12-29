@@ -1,0 +1,26 @@
+# The smiles fixture: Mia, a model with shapes (morph targets), looks after a lantern that goes
+# round her, blinks when she likes, and shows the faces talk.luau asks of her: names (`smile`,
+# `surprised`, `aa`), several at once, one fading into the next. Nothing here says what a smile
+# is on her: the engine knows it by the names of her shapes (art/make.py makes the model).
+#
+#   frost run --headless --steps 130 --shot smile.png fixtures/smiles/game.toml
+
+space = "3d"
+scene = "scene.toml"
+scripts = ["talk.luau"]
+shots = [{ name = "smile", step = 68 }, { name = "surprised", step = 150 }, { name = "angry", step = 240 }, { name = "sad", step = 330 }, { name = "happy", step = 415 }]
+replay = { steps = 450, checksum = "53f1a67ba0598513", engine = "0.5.4 r792" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = [
+    [256, "3dc73309d1f8ceb6"],
+]
+# The scripts' work on the way, written by `frost test --write`: loop turns and calls
+# up to each step, the same on every machine. A test whose work differs fails at the line.
+work = [
+    [256, 2340], [450, 4094],
+]
+
+[window]
+size = [800, 800]
+background = 0x1d2430

@@ -88,7 +88,7 @@ pub fn moved(was: &[u8], made: &[u8]) -> Moved {
     }
     let db = match sum {
         0 => f64::INFINITY,
-        _ => 10.0 * (255.0f64 * 255.0 / (sum as f64 / count.max(1) as f64)).log10(),
+        _ => 10.0 * frost_core::math::log10(255.0f64 * 255.0 / (sum as f64 / count.max(1) as f64)),
     };
     Moved { db, worst }
 }
@@ -157,7 +157,7 @@ pub fn rgb_db(was: &[u8], made: &[u8]) -> f64 {
     }
     match sum {
         0 => f64::INFINITY,
-        _ => 10.0 * (255.0f64 * 255.0 / (sum as f64 / count.max(1) as f64)).log10(),
+        _ => 10.0 * frost_core::math::log10(255.0f64 * 255.0 / (sum as f64 / count.max(1) as f64)),
     }
 }
 
@@ -171,7 +171,7 @@ pub fn mean_degrees(was: &[u8], made: &[u8]) -> f64 {
         let dot: f64 = (0..3).map(|at| a[at] * b[at]).sum();
         let lengths =
             (0..3).map(|at| a[at] * a[at]).sum::<f64>() * (0..3).map(|at| b[at] * b[at]).sum::<f64>();
-        sum += (dot / lengths.sqrt().max(1e-12)).clamp(-1.0, 1.0).acos().to_degrees();
+        sum += frost_core::math::acos((dot / lengths.sqrt().max(1e-12)).clamp(-1.0, 1.0)).to_degrees();
         count += 1;
     }
     sum / count.max(1) as f64

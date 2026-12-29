@@ -1,6 +1,7 @@
 //! World-space bounds of the frame's draws, for the device to test each view against;
-//! unknown or shader-displaced ones are always retained.
-use frost_gfx::{split, MeshDraw};
+//! unknown or shader-displaced ones are always retained. And the same test here, for what need
+//! not become draws at all: a scatter's cells, a thing whose level changes out of the picture.
+use frost_gfx::{split, MeshDraw, View3};
 
 /// Fewer draws than this a part are not worth a thread to bound.
 const LEAST: usize = 16_384;
@@ -111,6 +112,73 @@ fn pack([x, y, z, radius]: [f64; 4]) -> [f32; 4] {
         [centre[0], centre[1], centre[2], radius]
     } else {
         [0.0, 0.0, 0.0, -1.0]
+    }
+}
+
+/// The six planes of what a matrix sees (depth reversed), each made one long: a ball is out
+/// of it when its middle is farther than its reach behind any (`frost_gfx`'s culling's own
+/// planes and test, here for what is drawn or not before its records are written).
+pub(crate) fn planes(clip: &[f32; 16]) -> [[f32; 4]; 6] {
+    let row = |r: usize| std::array::from_fn::<_, 4, _>(|c| f64::from(clip[c * 4 + r]));
+    let (x, y, z, w) = (row(0), row(1), row(2), row(3));
+    let planes: [[f64; 4]; 6] = [
+        std::array::from_fn(|c| w[c] + x[c]),
+        std::array::from_fn(|c| w[c] - x[c]),
+        std::array::from_fn(|c| w[c] + y[c]),
+        std::array::from_fn(|c| w[c] - y[c]),
+        std::array::from_fn(|c| w[c] - z[c]),
+        z,
+    ];
+    planes.map(|p| {
+        let long = p[..3].iter().map(|x| x * x).sum::<f64>().sqrt();
+        // A plane with no direction holds everything.
+        if long > 0.0 && long.is_finite() {
+            p.map(|v| (v / long) as f32)
+        } else {
+            [0.0; 4]
+        }
+    })
+}
+
+/// Whether the ball round `middle` may be in what `planes` hold: never false for one that is
+/// (a little is given for rounding).
+pub(crate) fn held(planes: &[[f32; 4]; 6], middle: [f32; 3], reach: f32) -> bool {
+    let give = reach + 1e-4 * (middle[0].abs() + middle[1].abs() + middle[2].abs() + reach + 1.0);
+    planes.iter().all(|p| p[0] * middle[0] + p[1] * middle[1] + p[2] * middle[2] + p[3] >= -give)
+}
+
+/// The bits of the sun's maps among a draw's passes ([`frost_gfx::Batch::visibility`]): its
+/// one map or nearest cascade, then each cascade past it.
+pub(crate) const SUN: [u32; frost_gfx::CASCADES] = [1 << 17, 1 << 19, 1 << 20, 1 << 21];
+
+/// What a picture sees and what its shadows are cast from: the view's planes, each shadow
+/// map's (the sun's or its cascades', the spot's), and whether lamps cast too (the atlas's
+/// faces, which are not gone through: a kind that casts is then drawn wherever it is).
+pub(crate) struct Sight {
+    pub(crate) seen: [[f32; 4]; 6],
+    pub(crate) cast: Vec<[[f32; 4]; 6]>,
+    /// How many of `cast` are the sun's: the first ones.
+    sun: usize,
+    lamps: bool,
+}
+
+impl Sight {
+    pub(crate) fn of(view: &View3) -> Self {
+        let mut cast: Vec<_> = view.sun_maps().map(|shadow| planes(&shadow.clip)).collect();
+        let sun = cast.len();
+        cast.extend(view.spot_shadow.map(|spot| planes(&spot.shadow.clip)));
+        Self { seen: planes(&view.clip), cast, sun, lamps: view.faces.iter().any(Option::is_some) }
+    }
+
+    /// Whether a ball is in one of the sun's maps' views.
+    pub(crate) fn casts(&self, middle: [f32; 3], reach: f32) -> bool {
+        self.cast[..self.sun].iter().any(|planes| held(planes, middle, reach))
+    }
+
+    /// Whether a ball is in the picture, or, casting, in a shadow's view.
+    pub(crate) fn holds(&self, middle: [f32; 3], reach: f32, casts: bool) -> bool {
+        held(&self.seen, middle, reach)
+            || (casts && (self.lamps || self.cast.iter().any(|planes| held(planes, middle, reach))))
     }
 }
 

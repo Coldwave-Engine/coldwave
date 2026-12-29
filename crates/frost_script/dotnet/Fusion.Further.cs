@@ -62,6 +62,85 @@ public sealed partial class Fusion
         _ => null,
     };
 
+    // `new Pair(a, b)` of a `record struct Pair(double A, double B)`, the script's or the
+    // engine's (`Vec3`): its fields are what it is given, in order. None for a record whose
+    // own members give a field a value of their own.
+    string? Recorded(IObjectCreationOperation made)
+    {
+        if (made.Constructor is not { IsImplicitlyDeclared: false } constructor || !IsValue(made.Type) || Value(made.Type) is not string kind
+            || Owned.Declared(constructor).FirstOrDefault()?.GetSyntax() is not RecordDeclarationSyntax) return null;
+        var fields = Fields(made.Type!).ToList();
+        if (fields.Count != constructor.Parameters.Length || fields.Any(field => field.AssociatedSymbol is not IPropertySymbol property
+            || Owned.Declared(property).FirstOrDefault()?.GetSyntax() is not ParameterSyntax || constructor.Parameters.All(p => p.Name != property.Name))) return null;
+        // Named in another order than the record's, each is worked out where it is written.
+        var first = new List<string>();
+        bool aside = !Ordered(made.Arguments);
+        var given = made.Arguments.ToDictionary(argument => argument.Parameter!.Name, argument => aside ? Kept(argument.Value, first) : Expression(argument.Value));
+        string whole = $"(new {kind}{string.Concat(constructor.Parameters.Select(p => $" ({p.Name} {given[p.Name]})"))})";
+        return aside ? $"(seq {kind} ({string.Join(" ", first)}) {whole})" : whole;
+    }
+
+    // A property with code of its own: what reads it is a method by another name, and so is
+    // what writes it, which takes the value.
+    void Coded(PropertyDeclarationSyntax property, IPropertySymbol symbol, bool marked)
+    {
+        if (symbol.GetMethod is IMethodSymbol getter && Code("get") is SyntaxNode got) Method(In(getter), got, property.Identifier.GetLocation(), marked);
+        if (symbol.SetMethod is IMethodSymbol { IsInitOnly: false } setter && Code("set") is SyntaxNode put) Method(In(setter), put, property.Identifier.GetLocation(), marked);
+        SyntaxNode? Code(string named) => named == "get" && property.ExpressionBody is SyntaxNode whole ? whole
+            : property.AccessorList?.Accessors.Where(a => a.Keyword.Text == named).Select(a => (SyntaxNode?)a.Body ?? a.ExpressionBody).FirstOrDefault();
+    }
+
+    // `view.position = place;` where the property has code of its own to write it: a call of
+    // that code. C# finds what the property is on, works the value out and only then calls
+    // it, reading a struct as it is by then; `+=` reads the property before the value.
+    bool CodedSet(IOperation op)
+    {
+        if (op is not IAssignmentOperation { Target: IPropertyReferenceOperation { Property: { IsIndexer: false, SetMethod: IMethodSymbol { IsInitOnly: false } setter } property } target } assignment
+            || op is ISimpleAssignmentOperation { IsRef: true } || !Ours(setter) || Automatic(property) || Overridable(property) || IsColumns(property.ContainingType)
+            || target.Instance is IOperation bundle && IsBundle(bundle.Type) || Value(property.Type) is not string kind) return false;
+        bool simple = assignment is ISimpleAssignmentOperation, alters = Changes(setter), idle = simple && Idle(assignment.Value);
+        var first = new List<string>();
+        string? on = null;
+        if (target.Instance is IOperation instance && instance is not IInstanceReferenceOperation)
+        {
+            // Finding it works nothing out, and nothing the value does can move it.
+            bool still = idle && Idle(instance) || instance is IFieldReferenceOperation { Field.IsStatic: true } || QuietPlace(instance);
+            if (IsObject(instance.Type)) on = $"(nonnull {(idle ? Expression(instance) : Kept(instance, first))})";
+            else if (alters)
+            {
+                if (!still) return false;
+            }
+            else if (still) on = null;
+            else if (InArenaPlace(instance))
+            {
+                string where = Temp("on");
+                first.Add($"(let {line} {where} {Value(instance.Type)}& (ref {Expression(instance)}))");
+                on = $"(local {where})";
+            }
+            else return false;
+        }
+        string put;
+        if (simple) put = idle ? Expression(assignment.Value) : Kept(assignment.Value, first);
+        else
+        {
+            if (property.GetMethod is not IMethodSymbol getter || !Ours(getter) || !Computed(property) || Changes(getter)) return false;
+            string got = Temp("got"), had = $"(local {got})";
+            first.Add($"(let {line} {got} {kind} {Call(target, getter, target.Instance, ImmutableArray<IArgumentOperation>.Empty, on)})");
+            if (Combined(assignment, had) is not string combined) return false;
+            put = $"(local {Temp("put")})";
+            first.Add($"(let {line} {put.Substring(7, put.Length - 8)} {kind} {combined})");
+        }
+        foreach (string one in first) Line(one);
+        Line($"(do {line} {Call(op, setter, target.Instance, ImmutableArray<IArgumentOperation>.Empty, on, put)})");
+        return true;
+    }
+
+    // What `had += value` and its kin come to; none where C# converts on the way, or checks.
+    string? Combined(IAssignmentOperation assignment, string had) => assignment is not ICompoundAssignmentOperation { IsChecked: false } both || !both.InConversion.IsIdentity || !both.OutConversion.IsIdentity ? null
+        : both.OperatorMethod is IMethodSymbol by ? both is { IsLifted: false } && Operator(by) is string function ? $"(call {function} {had} {Expression(both.Value)})" : null
+        : both.OperatorKind == BinaryOperatorKind.Add && IsText(both.Type) ? $"(call frost.text.concat {had} {AsText(both.Value)})"
+        : Number(both.Type) != null ? Binary(both, both.OperatorKind, both.Target.Type, had, Expression(both.Value)) : null;
+
     // Whether it calls, makes and writes nothing but what `a = b = c` itself writes.
     static bool Calm(IOperation op) => Idle(op) || (op is ISimpleAssignmentOperation { IsRef: false } inner && Idle(inner.Target) && Calm(inner.Value));
 

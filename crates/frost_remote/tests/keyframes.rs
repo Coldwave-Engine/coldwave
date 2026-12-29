@@ -96,9 +96,9 @@ fn sweep(game: &Path, end: u64, targets: &[u64]) -> usize {
     used
 }
 
-/// The steps of a game's recording, to at most `most`.
+/// The steps of a game's recording, to at most `most`; one with none is played 700, at rest.
 fn length(game: &Path, most: u64) -> u64 {
-    Session::load(game).unwrap().replay().map_or(0, |replay| replay.steps).min(most)
+    Session::load(game).unwrap().replay().map_or(700, |replay| replay.steps).min(most)
 }
 
 #[test]

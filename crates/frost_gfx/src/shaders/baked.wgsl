@@ -159,6 +159,53 @@ fn baked_inside(g: u32, world: vec3<f32>) -> f32 {
     return clamp(min(edge.x, min(edge.y, edge.z)), 0.0, 1.0);
 }
 
+// The scene's light of a grid's mix for a surface facing `n`.
+fn baked_scene(grid: BakedGrid, n: vec3<f32>) -> vec3<f32> {
+    return max(vec3<f32>(baked_at(grid.r, n), baked_at(grid.g, n), baked_at(grid.b, n)), vec3<f32>(0.0));
+}
+
+// How much grid `g` of those round the eye counts at `world` over the next wider one, by the
+// way from the eye alone. Twin: `Grid::round`.
+fn baked_share(g: u32, world: vec3<f32>) -> f32 {
+    let reach = floor(view.baked[2u * g + 1u].yzw * 0.5) - 1.0;
+    let left = (reach - abs(world - view.baked[9].xyz) / view.baked[2u * g].w) / 3.0;
+    return clamp(min(left.x, min(left.y, left.z)), 0.0, 1.0);
+}
+
+// What grids that go with the eye say (`view.baked[8].w`): the finest that counts at `world`
+// mixed into the next wider where it ends, and the widest into the light with no bake: at
+// most two grids are read. Twin: `Baked::round`.
+fn baked_round(world: vec3<f32>, n: vec3<f32>) -> BakedGrid {
+    var g = 0u;
+    var wider = 4u;
+    var w = 0.0;
+    for (var k = 1u; k < 4u; k++) {
+        if view.baked[2u * k].w > 0.0 {
+            let share = baked_share(k, world);
+            if g == 0u && share > 0.0 {
+                g = k;
+                w = share;
+                wider = 0u;
+            } else if g != 0u && wider == 0u {
+                wider = k;
+            }
+        }
+    }
+    if g == 0u {
+        w = baked_share(0u, world);
+    }
+    let open = vec4<f32>(1.0);
+    var fine = BakedGrid(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), open, open);
+    var coarse = fine;
+    if w > 0.0 {
+        fine = baked_grid(g, world, n);
+    }
+    if w < 1.0 && wider < 4u {
+        coarse = baked_grid(wider, world, n);
+    }
+    return baked_mix(coarse, fine, w);
+}
+
 // What the grids say for a surface at `world` facing `n`: the light the scene gives it (rgb)
 // and the share of the light that is everywhere and the sky's it sees (w, 0 to 1). The first
 // denser box it is inside answers, mixed into the whole grid over the box's outer spacing of
@@ -167,6 +214,10 @@ fn baked_inside(g: u32, world: vec3<f32>) -> f32 {
 // And beside it (the second), the scene's light the same probes give facing `r` (rgb; w 0):
 // a glossy surface's reflected way, read from the same texels. Twin: `Baked::light_toward`.
 fn baked_light(world: vec3<f32>, n: vec3<f32>, r: vec3<f32>) -> array<vec4<f32>, 2> {
+    if view.baked[8].w > 0.0 {
+        let round = baked_round(world, n);
+        return array<vec4<f32>, 2>(vec4<f32>(baked_scene(round, n), baked_cube(round.sky, round.more, n)), vec4<f32>(baked_scene(round, r), 0.0));
+    }
     var w = 0.0;
     var box = 0u;
     for (var g = 1u; g < 4u; g++) {

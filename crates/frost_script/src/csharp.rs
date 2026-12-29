@@ -104,8 +104,8 @@
 //! (measured: a build after ours found ours and started no second), so stopping it would
 //! stop it under them, and the next save within ten minutes would wait seconds for a new
 //! one. It leaves after ten idle minutes; `dotnet build-server shutdown` ends it sooner.
-//! A test that must own its server names one: with `FROST_CSHARP_SERVER` set to a name
-//! (letters, digits, `-` and `_`), `frost` asks for the server of that name, which no other
+//! A test that must own its server names one: with `FROST_CSHARP_SERVER` set to any name,
+//! `frost` asks for the server of that name, which no other
 //! program finds and which answers no other: a test's tool, not a game's setting.
 
 use std::path::{Path, PathBuf};

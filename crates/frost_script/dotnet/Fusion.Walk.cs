@@ -100,6 +100,8 @@ public sealed partial class Fusion
         if (IsCoroutines(type) && !HasCoroutines(model.Compilation)) return;
         // And its jobs only into a script that has one (`lib/Job.cs`).
         if ((IsAwaits(type) || IsJob(type)) && !HasJobs(model.Compilation)) return;
+        // And the maths no module has an instruction for only into one that calls some (`lib/Exact.cs`).
+        if (IsExact(type) && !HasExact(type)) return;
         // A generic class is written once for each list of types it is used with (`Fusion.Generic.cs`).
         if (type.IsGenericType && within == null)
         {
@@ -131,6 +133,9 @@ public sealed partial class Fusion
                 case OperatorDeclarationSyntax written when model.GetDeclaredSymbol(written) is IMethodSymbol operating:
                     Method(In(operating), written, written.OperatorToken.GetLocation(), true);
                     break;
+                case ConversionOperatorDeclarationSyntax written when model.GetDeclaredSymbol(written) is IMethodSymbol turning:
+                    Method(In(turning), written, written.Type.GetLocation(), true);
+                    break;
                 // A constant is folded into the code that reads it.
                 case FieldDeclarationSyntax field when field.Modifiers.Any(m => m.Text == "const"):
                     break;
@@ -150,10 +155,11 @@ public sealed partial class Fusion
                     break;
                 case PropertyDeclarationSyntax property when !type.IsStatic && model.GetDeclaredSymbol(property) is IPropertySymbol { IsStatic: false } automatic && Automatic(automatic):
                     break;
-                case PropertyDeclarationSyntax property when model.GetDeclaredSymbol(property) is IPropertySymbol { GetMethod: IMethodSymbol getter, SetMethod: null }:
-                    SyntaxNode? got = (SyntaxNode?)property.ExpressionBody
-                        ?? property.AccessorList?.Accessors.Where(a => a.Keyword.Text == "get").Select(a => (SyntaxNode?)a.Body ?? a.ExpressionBody).FirstOrDefault();
-                    if (got != null) Method(In(getter), got, property.Identifier.GetLocation(), true);
+                case PropertyDeclarationSyntax property when model.GetDeclaredSymbol(property) is IPropertySymbol { GetMethod: not null } coded && !Automatic(coded):
+                    Coded(property, coded, true);
+                    break;
+                // A bundle's is written out where the bundle is made (`Fusion.Bundle.cs`).
+                case ConstructorDeclarationSyntax when IsBundle(type):
                     break;
                 case ConstructorDeclarationSyntax made when !type.IsStatic && model.GetDeclaredSymbol(made) is IMethodSymbol { IsStatic: false } constructor:
                     Method(In(constructor), made, made.Identifier.GetLocation(), true);
@@ -164,6 +170,9 @@ public sealed partial class Fusion
             }
         }
     }
+
+    // The line a stop there names: none in the engine's own C#, where it is the caller's.
+    int On(Location where) => written || engine ? 0 : where.GetLineSpan().StartLinePosition.Line + 1;
 
     void Method(IMethodSymbol method, SyntaxNode syntax, Location where, bool marked)
     {
@@ -317,13 +326,14 @@ public sealed partial class Fusion
         if (giving != null && Addressed(method)) Refuse(where, $"a method that gives back a `ref` and gives back through `out` or `ref` too, or changes its struct, is not in Fusion, the part of C# that runs with no .NET under it: `{method.Name}`");
         if (giving != null) returns = " " + Outs(method);
         // What the engine calls: it is public, gives nothing back (the engine calls a `Step`)
-        // and takes columns or what the script keeps, or it is the script's `OnScene`. One
+        // and takes columns or what the script keeps, or it is the script's `OnScene`, or its
+        // `Step(float dt)`, which asks the engine for all it needs. One
         // that gives something back is called by the script alone, as any method is, and so
         // is one that takes what the step makes (an object, an array): the engine, calling
         // from outside the step, has none to give it (`NightIo.Keep(Night n, ref Game g)`).
         bool entry = putting == null && method.DeclaredAccessibility == Accessibility.Public && method.ReturnsVoid
-            && (scene != null || method.Parameters.Any(p => IsColumns(p.Type) || (p.RefKind == RefKind.Ref && IsState(p.Type))))
-            && !method.Parameters.Any(p => Holds(p.Type) && !SymbolEqualityComparer.Default.Equals(p, scene));
+            && (scene != null || Bare(method) || method.Parameters.Any(p => IsColumns(p.Type) || (p.RefKind == RefKind.Ref && IsState(p.Type))))
+            && !method.Parameters.Any(p => (Holds(p.Type) || IsBundle(p.Type) && Fields(p.Type).Any(f => Holds(f.Type))) && !SymbolEqualityComparer.Default.Equals(p, scene));
         if (entry) Entries.Add((method, Function(method), takes));
         // The script's step, when it has coroutines: the entry runs it, then resumes them (`lib/Coroutine.cs`).
         // And its jobs, after its coroutines (`lib/Job.cs`).
@@ -340,7 +350,7 @@ public sealed partial class Fusion
         if (scene != null)
         {
             var asked = new List<string>();
-            line = written ? 0 : where.GetLineSpan().StartLinePosition.Line + 1;
+            line = On(where);
             Answered(asked, $"{Ops.SceneName} 0 () ()", scene.Name);
             foreach (string one in asked) Line(one);
         }
@@ -348,13 +358,13 @@ public sealed partial class Fusion
         // A constructor first gives the fields their own values, where they are declared.
         if (method.MethodKind == MethodKind.Constructor && own)
         {
-            line = written ? 0 : handed!.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            line = On(handed!.Syntax.GetLocation());
             Line($"(do {line} {Call(handed!, handed!.TargetMethod, null, handed.Arguments, "(local this)")})");
         }
         else if (method.MethodKind == MethodKind.Constructor && !chained)
         {
             foreach (string set in Initializers(method.ContainingType, "(local this)")) Line(set);
-            line = written ? 0 : (handed?.Syntax ?? syntax).GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            line = On((handed?.Syntax ?? syntax).GetLocation());
             foreach (string above in Above(method, handed)) Line(above);
         }
         Statement(block);
@@ -381,7 +391,7 @@ public sealed partial class Fusion
         // What is written for a statement is that statement's, and after one inside it
         // (a loop's closing lines, say) its own again.
         int outer = line;
-        if (op is not (null or IBlockOperation)) line = written ? 0 : op.Syntax.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+        if (op is not (null or IBlockOperation)) line = On(op.Syntax.GetLocation());
         Write(op);
         line = outer;
     }
@@ -552,7 +562,7 @@ public sealed partial class Fusion
 
     void Effect(IOperation op)
     {
-        if (KeyedSet(op) || BoundSet(op) || ChosenSet(op)) return;
+        if (KeyedSet(op) || BoundSet(op) || ChosenSet(op) || CodedSet(op)) return;
         switch (op)
         {
             // An element of an array or a list, or an object's field, given what could change
@@ -654,10 +664,10 @@ public sealed partial class Fusion
     string Place(IOperation op, bool twice)
     {
         if (ChosenPlace(op, twice) is string refused) return refused;
-        if (op is not (ILocalReferenceOperation or IPropertyReferenceOperation or IFieldReferenceOperation or IParameterReferenceOperation or IArrayElementReferenceOperation or IInstanceReferenceOperation)) return Refuse(op, "writing to this");
         // An element counted from the end is read (`Fusion.Reach.cs`), not written.
-        if (op is IArrayElementReferenceOperation { Indices: { Length: 1 } ends } && ends[0] is IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat })
+        if (op is IImplicitIndexerReferenceOperation || op is IArrayElementReferenceOperation { Indices: { Length: 1 } ends } && ends[0] is IUnaryOperation { OperatorKind: UnaryOperatorKind.Hat })
             return Refuse(op, "writing to an element counted from the end (`a[^1]` is read, and written as `a[a.Length - 1]`)");
+        if (op is not (ILocalReferenceOperation or IPropertyReferenceOperation or IFieldReferenceOperation or IParameterReferenceOperation or IArrayElementReferenceOperation or IInstanceReferenceOperation)) return Refuse(op, "writing to this");
         // A virtual property: its setter is chosen while the step runs. One with no setter is
         // written only where its class makes an object, to its own field, as C# does.
         if (op is IPropertyReferenceOperation { Property: var virtually, Instance: IOperation holder } && Overridable(virtually))
@@ -668,8 +678,13 @@ public sealed partial class Fusion
         for (IOperation? root = op; root != null; root = (root as IMemberReferenceOperation)?.Instance)
             if (root is IInstanceReferenceOperation && IsValue(root.Type) && !(giving != null && Changes(giving))) return Refuse(op, "a struct's method that changes the struct");
         if (op is IInstanceReferenceOperation && !IsValue(op.Type)) return Refuse(op, "writing to this");
-        if (op is IFieldReferenceOperation { Instance: IOperation bundle } number && IsBundle(bundle.Type) && Number(number.Type) != null
-            && bundle is IInstanceReferenceOperation or IParameterReferenceOperation { Parameter: { RefKind: RefKind.Ref } }) return Refuse(op, HandedNumber);
+        for (IOperation? root = op; root != null; root = (root as IMemberReferenceOperation)?.Instance)
+        {
+            // What an object, a list or an array in a bundle holds is the caller's too.
+            if (root != op && InArena(root.Type)) break;
+            if (BundleField(root, out IOperation bundle, out _) && !IsColumns(root.Type)
+                && (bundle is IInstanceReferenceOperation && making == null || bundle is IParameterReferenceOperation { Parameter: { RefKind: RefKind.Ref } })) return Refuse(op, HandedNumber);
+        }
         if (op is IArrayElementReferenceOperation { Indices.Length: 2 } grid && IsGrid(grid.ArrayReference.Type)) return GridPlace(grid, twice);
         // A property with code of its own to write it: its `set` is a method, not a place.
         if (op is IPropertyReferenceOperation { Property: { IsIndexer: false } written } && Owned.Sourced(written) && !Automatic(written) && !IsColumns(written.ContainingType))
@@ -690,7 +705,7 @@ public sealed partial class Fusion
     string Expression(IOperation op)
     {
         if (op.ConstantValue.HasValue && Number(op.Type) is string constant) return Literal(op.ConstantValue.Value!, constant);
-        if ((Threw(op) ?? KeptDelegate(op) ?? NoneDelegate(op) ?? Boxed(op) ?? Reached(op) ?? Library(op) ?? Bound(op) ?? Texts(op) ?? Keyed(op) ?? Tables(op) ?? Sorted(op) ?? Lanes(op) ?? Grids(op)) is string special) return special;
+        if ((Threw(op) ?? Linq(op) ?? KeptDelegate(op) ?? NoneDelegate(op) ?? Boxed(op) ?? Reached(op) ?? Library(op) ?? Bound(op) ?? Texts(op) ?? Keyed(op) ?? Tables(op) ?? Sorted(op) ?? Lanes(op) ?? Grids(op)) is string special) return special;
         if (op is IFieldReferenceOperation { Field: var settled0 } && Fixed(settled0) == null && Static(op) is string kept) return kept;
         switch (op)
         {
@@ -699,8 +714,8 @@ public sealed partial class Fusion
             // A bundle is no value: it is its parts and its numbers, each by name.
             case ILocalReferenceOperation { Local: { RefKind: RefKind.None } } bundle when IsBundle(bundle.Type):
                 return Refuse(op, NotMade);
-            case IFieldReferenceOperation { Instance: IOperation holder, Field: var number } when Number(number.Type) != null && Bundle(holder) is string bundle:
-                return $"(local {bundle}.{number.Name})";
+            case IFieldReferenceOperation or IPropertyReferenceOperation when BundleField(op, out IOperation holder, out string number) && !IsColumns(op.Type) && Value(op.Type) != null && Bundle(holder) is string bundle:
+                return $"(local {bundle}.{number})";
             case IFieldReferenceOperation { Field: var settled } when Fixed(settled) is string folded:
                 return folded;
             case ILocalReferenceOperation local when chosen.TryGetValue(local.Local, out var how):
@@ -708,7 +723,7 @@ public sealed partial class Fusion
             case ILocalReferenceOperation local:
                 return $"(local {local.Local.Name})";
             case IParameterReferenceOperation parameter when Value(parameter.Type) != null && (parameter.Parameter.RefKind is RefKind.None or RefKind.Out or RefKind.In || Handed(parameter.Parameter)):
-                return $"(local {parameter.Parameter.Name})";
+                return $"(local {Stands(parameter.Parameter)})";
             // One of .NET's methods the engine has its own of: the engine's, as on every route
             // (`Handles.cs`, `Redirects`); not in the engine's own files, whose method calls .NET's.
             case IInvocationOperation call when !written && Bindings.Redirected(call.TargetMethod) is string to
@@ -751,6 +766,9 @@ public sealed partial class Fusion
                 }
                 string whole = $"(new {Spelled(made.Type!)}{string.Concat(Fields(made.Type).Select(f => $" ({f.Name} {(set.TryGetValue(f.Name, out string? value) ? value : Zero(f.Type))})"))})";
                 return aside ? $"(seq {Spelled(made.Type!)} ({string.Join(" ", first)}) {whole})" : whole;
+            // `new Vec3(1, 4, -1)` of a record struct that is what it is given and nothing more.
+            case IObjectCreationOperation { Initializer: null } given when Recorded(given) is string recorded:
+                return recorded;
             case IDefaultValueOperation zero when Value(zero.Type) != null:
                 return Zero(zero.Type!);
             // `Pair q = default;`: the bare word takes its type from where it is put.
@@ -766,6 +784,8 @@ public sealed partial class Fusion
             case IBinaryOperation { IsChecked: true }:
             case IUnaryOperation { IsChecked: true }:
                 return Refuse(op, Checked);
+            case IConversionOperation { OperatorMethod: IMethodSymbol by } turned when Turned(turned, by) is string changed:
+                return changed;
             case IConversionOperation small when small.OperatorMethod == null && Small(small.Type) && Number(small.Operand.Type) is "f32" or "f64" or "i64" or "u64":
                 // .NET stops at 255 where an `int` cut to a `byte` wraps: only the second is here.
                 return Refuse(op, "a float or a `long` turned straight into a `byte` (write `(byte)(int)` of it)");

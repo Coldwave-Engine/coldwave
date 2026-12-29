@@ -4,6 +4,7 @@ mod cache_tests;
 mod clouds;
 mod deck;
 mod invalidation;
+pub(crate) mod land;
 mod lighting;
 mod night;
 mod params;
@@ -70,7 +71,7 @@ impl Cache {
 impl crate::Renderer {
     /// How many texels a side a pictured sky (`Sky.picture`) is seen at: `[render.sky] size`,
     /// held between 64 and 1024 and no finer than the picture; 0 is the default, 512. The
-    /// sky's light is worked out from 64 a side whatever this is.
+    /// sky's light is the picture's own whatever this is.
     pub fn set_sky_size(&mut self, size: u32) {
         if self.atmosphere.picture_size != size {
             self.atmosphere.picture_size = size;
@@ -84,6 +85,7 @@ impl crate::Renderer {
             for (field, allowed) in [
                 ("model", &["", "physical"][..]),
                 ("look", &["", "clear", "desert", "alpine", "overcast", "storm"][..]),
+                ("clouds", &["", "soft"][..]),
             ] {
                 let value = &world.column_str(solid.sky, field).expect("Sky schema")[row];
                 if !allowed.contains(&value.as_str()) {
@@ -105,11 +107,36 @@ impl crate::Renderer {
         let _ = self.frame_lighting(world, camera);
         self.atmosphere.settle = false;
     }
+    /// The world's land, where its grounds stand: every one that is not turned. The last frame's
+    /// again while none has come, gone or moved.
+    fn land(&self, world: &World) -> Option<land::Land> {
+        let solid = self.solid.as_ref()?;
+        let (places, eyes) = (self.places.as_ref(), world.eyes(self.player));
+        let pieces = || {
+            let files = world.column_str(solid.ground, "file").into_iter().flatten();
+            world.entities(solid.ground).zip(files).filter_map(|(entity, file)| {
+                let (_, tiled) = self.grounds.iter().find(|(name, _)| name == file)?;
+                let m = frost_core::Mat4::of(&crate::placed::shown(places, &eyes, entity)?).0.map(f64::from);
+                let turned = [1, 2, 4, 6, 8, 9].iter().any(|at| m[*at].abs() > 1e-4);
+                let (middle, scale) = ([m[12], m[13], m[14]], [m[0], m[5], m[10]]);
+                let stands = !turned && scale.iter().all(|by| *by > 0.0);
+                stands.then(|| land::Piece { heights: Arc::clone(&tiled.shape), middle, scale })
+            })
+        };
+        let before = self.atmosphere.key.as_ref().and_then(|(p, ..)| p.land.as_ref());
+        match before.filter(|land| land.is_of(pieces())) {
+            Some(land) => Some(land.clone()),
+            None => land::Land::of(pieces().collect()),
+        }
+    }
     pub(crate) fn physical_sky(&mut self, world: &World, view: &mut View3) {
         let Some(solid) = self.solid.as_ref() else { return };
         let id = solid.sky;
         let Some(row) = solid.sky_row(&world.eyes(self.player)) else { return };
-        let Some(p) = Params::read(world, id, row, view.eye) else { return };
+        let Some(mut p) = Params::read(world, id, row, view.eye) else { return };
+        if world.column_bool(id, "land_shadow").is_some_and(|on| on.at(row)) {
+            p.land = self.land(world);
+        }
         // The physical sky's whole cost a frame, its slices (`sky.slice`) within it: a line
         // of its own in `profile.summary`.
         let _span = frost_profile::span("sky");
@@ -122,11 +149,6 @@ impl crate::Renderer {
         // A sky's light is read from a picture's pixels: one in blocks has none to read.
         #[cfg(feature = "basis")]
         self.out_of_blocks(&p.picture);
-        let picture = self
-            .named
-            .get(&p.picture)
-            .and_then(|i| self.pictures.get(*i as usize))
-            .filter(|picture| picture.texels == frost_gfx::Texels::Rgba8 && !picture.pixels.is_empty());
         let cache = &mut self.atmosphere;
         // Discontinuous author edits/rewinds settle once. Continuous simulation never
         // takes this path, however far the background integrator is behind the sun.
@@ -148,6 +170,14 @@ impl crate::Renderer {
         if cache.key.as_ref() != Some(&key) || settle {
             let changed = cache.built.as_ref().is_none_or(|old| old.changed(&p));
             let mut light_changed = cache.key.as_ref().is_none_or(|(old, _, _)| !old.same_light(&p));
+            // A ground that came, went or moved leaves the sky as it is but for the land's shade.
+            let still = cache.built.as_ref().filter(|old| !changed && !settle && old.p.land != p.land);
+            if let Some(old) = still.filter(|_| cache.pending.is_none()) {
+                let shown = cache.data.as_deref().expect("a built sky").clone();
+                let tables = cache.tables.clone().expect("a built sky's tables");
+                let moved = Params { land: p.land.clone(), ..old.p.clone() };
+                cache.pending = Some(rebuild::Build::shaded(moved, view.eye, step, tables, shown));
+            }
             if cache.pending.is_none() && (changed || settle) {
                 let free = cache.arena.iter().position(|d| Arc::strong_count(&d.texels) == 1);
                 let data = free.map_or_else(SkyData::default, |i| cache.arena.swap_remove(i));
@@ -158,6 +188,11 @@ impl crate::Renderer {
             if cache.pending.is_some() && (settle || cache.last_slice != Some(step)) {
                 let _span = frost_profile::span("sky.slice");
                 let job = cache.pending.as_mut().unwrap();
+                // The picture it was begun with to its end, whatever the sky is given meanwhile.
+                let picture =
+                    self.named.get(&job.p.picture).and_then(|i| self.pictures.get(*i as usize)).filter(
+                        |picture| picture.texels == frost_gfx::Texels::Rgba8 && !picture.pixels.is_empty(),
+                    );
                 let done = if settle {
                     job.whole = true;
                     while !job.slice(picture) {}

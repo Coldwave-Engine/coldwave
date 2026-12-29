@@ -172,7 +172,7 @@ public sealed partial class Fusion
                 return Listed(call, list);
             case IInvocationOperation { Instance: null, TargetMethod: { IsStatic: true, ContainingType.SpecialType: SpecialType.System_Array } } call:
                 return Arrayed(call);
-            case IInvocationOperation { Instance: null, TargetMethod: { IsStatic: true, ContainingType: { Name: "Math" or "MathF", ContainingNamespace.Name: "System" } } } call:
+            case IInvocationOperation { Instance: null, TargetMethod: var maths } call when IsMaths(maths):
                 return Mathed(call);
             default:
                 return Sets(op);
@@ -364,6 +364,7 @@ public sealed partial class Fusion
     string? Mathed(IInvocationOperation call)
     {
         IMethodSymbol method = call.TargetMethod;
+        if (Exactly(call) is string exact) return exact;
         string? type = method.Parameters.Length == 0 ? null : Number(method.Parameters[0].Type);
         if (type is null or "bool" or "char" || method.Parameters.Any(p => Number(p.Type) != type || p.Type.TypeKind == TypeKind.Enum) || Taken(call) is not { } given) return null;
         bool ours = (method.Name, given.Count) switch
@@ -390,6 +391,43 @@ public sealed partial class Fusion
             default:
                 return $"(seq {type} ({lets}) (if {type} (bin {(method.Name == "Min" ? "le" : "ge")} {type} {At(0)} {At(1)}) {At(0)} {At(1)}))";
         }
+    }
+
+    static bool IsExact(ITypeSymbol type) => type is { Name: "Exact", ContainingNamespace: { Name: "Coldwave", ContainingNamespace.IsGlobalNamespace: true } };
+
+    // Whether a file of the game's calls what the engine's `Exact` is for (a `Round` of one
+    // number is an instruction).
+    bool HasExact(INamedTypeSymbol exact)
+    {
+        var names = new HashSet<string>(exact.GetMembers().Where(m => m.DeclaredAccessibility == Accessibility.Public).Select(m => m.Name));
+        return model.Compilation.SyntaxTrees.Where(tree => tree != model.SyntaxTree).Any(tree => tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().Any(call =>
+            call.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: var name } && names.Contains(name) && (name != "Round" || call.ArgumentList.Arguments.Count > 1)));
+    }
+
+    // What is the same number on every machine and has no instruction: the engine's C#
+    // (`lib/Exact.cs`), found by its name and what it takes. A rounding is told its rule,
+    // which is written in the code, and stops the step for less than no places, as .NET does,
+    // and for more than nineteen.
+    string? Exactly(IInvocationOperation call)
+    {
+        IMethodSymbol method = call.TargetMethod;
+        if (Number(call.Type) is not string gives || Taken(call) is not { } given || Lib("Exact") is not INamedTypeSymbol exact) return null;
+        if (method.Name == "Round" && given.Count > 1 && gives is "f32" or "f64")
+        {
+            int rule = given.FindIndex(g => g.Type?.Name == "MidpointRounding");
+            if (rule >= 0 && given[rule].ConstantValue is not { HasValue: true, Value: >= 0 and <= 4 }) return Refuse(call, "rounding by a rule that is not written in the code (`MidpointRounding.AwayFromZero`)");
+            string how = $"(i32 {(rule < 0 ? 0 : given[rule].ConstantValue.Value)})";
+            string function = Fn(exact, "Round", m => m.Parameters.Length == given.Count + (rule < 0 ? 1 : 0) && Number(m.Parameters[0].Type) == gives);
+            if (rule != 1 && given[1].ConstantValue is { HasValue: true, Value: > 19 }) return Refuse(call, "rounding to more than nineteen places");
+            if (given.Count == 2 && rule == 1) return $"(call {function} {Expression(given[0])} {how})";
+            var lets = new List<string>();
+            string x = Hold(lets, given[0]), places = Hold(lets, given[1]);
+            lets.Add(StopIf($"(bin gt u32 (conv i32 u32 {places}) (u32 19))"));
+            return $"(seq {gives} ({string.Join(" ", lets)}) (call {function} {x} {places} {how}))";
+        }
+        bool same(IMethodSymbol m) => m.DeclaredAccessibility == Accessibility.Public && m.Parameters.Select(p => p.Type).SequenceEqual(method.Parameters.Select(p => p.Type), SymbolEqualityComparer.Default);
+        if (!exact.GetMembers(method.Name).OfType<IMethodSymbol>().Any(same)) return null;
+        return $"(call {Fn(exact, method.Name, same)}{string.Concat(given.Select(g => " " + Expression(g)))})";
     }
 
     // What a string does that is the same whatever the culture, beyond what `Fusion.Text.cs`

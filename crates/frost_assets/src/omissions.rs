@@ -3,8 +3,8 @@
 //! holds that the engine does not carry over, each said with where it is and what the game
 //! will look like for it (`frost check` and `frost cook` say each as `W0460`). What the
 //! cook reads is never said: the core factors (a 0 is drawn as 0), the base colour's
-//! picture transform, `KHR_materials_emissive_strength`, `COLOR_0`, one skin of four
-//! joints a corner, and every node's transform.
+//! picture transform, `KHR_materials_emissive_strength`, `COLOR_0`, morph targets, one skin of
+//! eight joints a corner, and every node's transform.
 use crate::gltf::{glb, list, GLB_MAGIC};
 use serde_json::Value;
 
@@ -33,9 +33,10 @@ fn extension_loss(extension: &str) -> &'static str {
 }
 
 /// Features a glTF file contains that the renderer does not read, one sentence each: where,
-/// what, and what the game will look like for it. No external file is opened; malformed
-/// JSON is left to the importer to diagnose.
-pub fn model_omissions(file: &[u8]) -> Vec<String> {
+/// what, and what the game will look like for it. `beside` reads the buffers beside it, asked
+/// for only where it has shapes or corners more than four joints hold; malformed JSON is left
+/// to the importer to diagnose.
+pub fn model_omissions(file: &[u8], beside: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Vec<String> {
     let json = if file.starts_with(GLB_MAGIC) {
         let Ok((json, _)) = glb(file) else { return Vec::new() };
         json
@@ -43,7 +44,7 @@ pub fn model_omissions(file: &[u8]) -> Vec<String> {
         file.to_vec()
     };
     let Ok(root) = serde_json::from_slice::<Value>(&json) else { return Vec::new() };
-    let mut out = Vec::new();
+    let mut out = unread(&root, file, beside);
     for (at, material) in list(&root, "materials").iter().enumerate() {
         let name = material["name"].as_str().map_or_else(|| format!("{at}"), str::to_owned);
         let name = format!("material \"{name}\"");
@@ -77,7 +78,6 @@ pub fn model_omissions(file: &[u8]) -> Vec<String> {
     for (at, mesh) in list(&root, "meshes").iter().enumerate() {
         let name = mesh["name"].as_str().map_or_else(|| format!("{at}"), str::to_owned);
         let name = format!("mesh \"{name}\"");
-        let mut morphs = false;
         for (part, primitive) in list(mesh, "primitives").iter().enumerate() {
             let mode = primitive["mode"].as_u64().unwrap_or(4);
             if mode != 4 {
@@ -101,7 +101,7 @@ pub fn model_omissions(file: &[u8]) -> Vec<String> {
             for (attribute, _) in primitive["attributes"].as_object().into_iter().flatten() {
                 let loss = match attribute.as_str() {
                     "POSITION" | "NORMAL" | "TANGENT" | "TEXCOORD_0" | "TEXCOORD_1" | "COLOR_0"
-                    | "JOINTS_0" | "WEIGHTS_0" => continue,
+                    | "JOINTS_0" | "WEIGHTS_0" | "JOINTS_1" | "WEIGHTS_1" => continue,
                     custom if custom.starts_with('_') => continue,
                     uv if uv.starts_with("TEXCOORD_") => {
                         "only TEXCOORD_0 and TEXCOORD_1 are: a picture laid on by it is laid on by TEXCOORD_0"
@@ -110,18 +110,12 @@ pub fn model_omissions(file: &[u8]) -> Vec<String> {
                         "only COLOR_0 is: the paint in this set is not shown"
                     }
                     bones if bones.starts_with("JOINTS_") || bones.starts_with("WEIGHTS_") => {
-                        "only four joints a corner are: a corner pulled by more bends by its first four"
+                        "only eight joints a corner are: a corner pulled by more bends by its eight strongest"
                     }
                     _ => "the engine has no use for it",
                 };
                 out.push(format!("{name} part {part}: the attribute {attribute} is not read: {loss}"));
             }
-            morphs |= primitive.get("targets").is_some();
-        }
-        if morphs {
-            out.push(format!(
-                "{name}: its morph targets (shape keys) are not read: it is drawn at rest, its default weights and any clip of them not applied"
-            ));
         }
     }
     for (at, node) in list(&root, "nodes").iter().enumerate() {
@@ -130,6 +124,21 @@ pub fn model_omissions(file: &[u8]) -> Vec<String> {
             out.push(format!(
                 "node \"{name}\": EXT_mesh_gpu_instancing is not read: its mesh is drawn once at the node, not at each of its instances"
             ));
+        }
+    }
+    let said = &root["extensions"]["VRMC_vrm"]["expressions"];
+    for (name, face) in
+        ["preset", "custom"].iter().flat_map(|kind| said[kind].as_object().into_iter().flatten())
+    {
+        let over = ["overrideBlink", "overrideLookAt", "overrideMouth"];
+        let over = over.into_iter().find(|key| face[key].as_str().is_some_and(|how| how != "none"));
+        if face["isBinary"].as_bool() == Some(true) {
+            out.push(format!(
+                "expression \"{name}\": isBinary is not read: it goes on by degrees, not at once"
+            ));
+        }
+        if let Some(over) = over {
+            out.push(format!("expression \"{name}\": {over} is not read: it is added to the others, which it stops elsewhere"));
         }
     }
     let shown = root["scene"].as_u64().unwrap_or(0) as usize;
@@ -150,9 +159,37 @@ pub fn model_omissions(file: &[u8]) -> Vec<String> {
     out
 }
 
+/// What of a file's shapes and of its second joints does not read: the model is drawn without.
+fn unread(root: &Value, file: &[u8], beside: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Vec<String> {
+    let primitives = |mesh| list(mesh, "primitives").iter().enumerate();
+    let more = |part: &Value| part["targets"].is_array() || !part["attributes"]["JOINTS_1"].is_null();
+    if !list(root, "meshes").iter().any(|mesh| primitives(mesh).any(|(_, part)| more(part))) {
+        return Vec::new();
+    }
+    let Ok((root, buffers)) = crate::gltf::open(file, beside) else { return Vec::new() };
+    let names = crate::targets::names(&root);
+    let mut out: Vec<String> = names.lost().into_iter().collect();
+    for (at, mesh) in list(&root, "meshes").iter().enumerate() {
+        let name = mesh["name"].as_str().map_or_else(|| format!("{at}"), str::to_owned);
+        for (at, part) in primitives(mesh).filter(|(_, part)| more(part)) {
+            let attributes = &part["attributes"];
+            let corners = attributes["POSITION"].as_u64().map(|at| &root["accessors"][at as usize]["count"]);
+            let corners = corners.and_then(Value::as_u64).unwrap_or(0) as usize;
+            let mut lost = crate::targets::read(&root, &buffers, part, corners).1;
+            lost.extend(crate::held::held(&root, &buffers, attributes, corners).ok().and_then(|held| held.1));
+            out.extend(lost.into_iter().map(|lost| format!("mesh \"{name}\" part {at}: {lost}")));
+        }
+    }
+    out.extend(crate::rig::lost(&root, &buffers, &names));
+    out
+}
+
 #[cfg(test)]
 mod tests {
-    use super::*;
+    fn model_omissions(file: &[u8]) -> Vec<String> {
+        super::model_omissions(file, &|_| Err("no files beside".to_owned()))
+    }
+
     #[test]
     fn losses_name_the_material_slot_uv_camera_and_light() {
         let source = br#"{"materials":[{"name":"velvet","extensions":{
@@ -185,19 +222,22 @@ mod tests {
         let source = br#"{"scene":0,"scenes":[{"nodes":[0]},{"name":"spare"}],
             "nodes":[{"name":"crowd","mesh":0,"extensions":{"EXT_mesh_gpu_instancing":{}}}],
             "meshes":[{"name":"face","primitives":[
-                {"attributes":{"POSITION":0,"COLOR_0":1,"COLOR_1":2,"JOINTS_1":3,"_SEED":4},"targets":[{"POSITION":5}]},
+                {"attributes":{"POSITION":0,"COLOR_0":1,"COLOR_1":2,"JOINTS_1":3,"JOINTS_2":3,"_SEED":4},"targets":[{"POSITION":5}]},
                 {"attributes":{"POSITION":0},"mode":1}]}]}"#;
         let out = model_omissions(source);
         for said in [
             "mesh \"face\" part 0: the attribute COLOR_1",
-            "mesh \"face\" part 0: the attribute JOINTS_1",
-            "mesh \"face\": its morph targets",
+            "mesh \"face\" part 0: the attribute JOINTS_2",
             "mesh \"face\" part 1: lines (mode 1)",
             "node \"crowd\": EXT_mesh_gpu_instancing",
             "scene 1 (spare) is not drawn",
         ] {
             assert!(out.iter().any(|line| line.starts_with(said)), "{said}: {out:?}");
         }
-        assert_eq!(out.len(), 6, "COLOR_0 and an application's own attribute are read: {out:?}");
+        assert_eq!(
+            out.len(),
+            5,
+            "COLOR_0, eight joints, morph targets and an application's own attribute are read: {out:?}"
+        );
     }
 }

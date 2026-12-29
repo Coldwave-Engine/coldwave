@@ -39,14 +39,14 @@ models = [
     "art/folk/character-knight.glb", "art/folk/character-soldier.glb",
 ]
 seed = 7
-replay = { steps = 2588, checksum = "3f1eb0947db48a8a", engine = "0.5.3 r744" }
+replay = { steps = 2588, checksum = "9083fc56aded5eed", engine = "0.5.4 r792" }
 # The run's checksum on the way there, written by `frost test --write`: a test that
 # fails says between which two of these steps the game first went another way.
 checkpoints = [
-    [256, "ad27fa397b2c38ff"], [512, "810a588b616628d7"], [768, "2323c17c33c3ae22"],
-    [1024, "9346e943ed26a447"], [1223, "38098a87e96dffe3"], [1280, "53e78a079edf55ae"],
-    [1536, "c05ee98c987f36b6"], [1792, "f6b32691080b8960"], [2048, "57dd28a982e51358"],
-    [2304, "3909b7fe069dac4f"], [2560, "0d9b7f47a842fe91"],
+    [256, "ad27fa397b2c38ff"], [512, "810a588b616628d7"], [768, "f35ad5242ca3a995"],
+    [1024, "08a4468949ff3b10"], [1223, "f4eb4dcfc4468228"], [1280, "1f2ce6132312261d"],
+    [1536, "a29130a8065c3799"], [1792, "d784ef0a8165f220"], [2048, "d1b200058e2d4423"],
+    [2304, "4e3326d03d5b38a4"], [2560, "6819a6cb9a7e8c66"],
 ]
 # The scripts' work on the way, written by `frost test --write`: loop turns and calls
 # up to each step, the same on every machine. A test whose work differs fails at the line.

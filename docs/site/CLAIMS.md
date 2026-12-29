@@ -1,127 +1,185 @@
 # The landing page's claims, and where each comes from
 
-Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.4 r757, 2026-12-24. Do not edit: change the page or its sources, and build.
+Written by `scripts/site` from `docs/site/landing/index.html` (the front page) and `docs/site/parts/`, against facts measured from Coldwave 0.5.5 r792, 2026-12-29. Do not edit: change the page or its sources, and build.
 
-- 235 text blocks. 52 state no fact (headings, labels, calls to act); the other 183 are claims: 181 sourced to a document and 12 with numbers measured into `docs/site/facts.json` (a block can be both).
+- 293 text blocks. 17 state no fact (headings, labels, calls to act); the other 276 are claims: 270 sourced to a document and 43 with numbers measured into `docs/site/facts.json` (a block can be both).
 
 | Claim | Source |
 | --- | --- |
-| The picture: Frozen Horizon, a scene made and drawn by the engine: a stone ring standing on dark ice at night under an aurora, the moon d... | none |
-| Every run, replayed exactly. | docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
-| A free game engine for 2D and 3D, in Luau or C#, where the same input always plays out the same game: so a recorded play session is your ... | README.md#what-it-is docs/guide/concepts/runs.md#one-rule-fixed-steps |
-| Make your first gamePlay a game hereWith a coding agent | none |
-| Source available under the Coldwave License · free for any gameFrozen Horizon, drawn by the engine | README.md#licence docs/guide/index.md#coldwave-every-run-replayed-exactly |
-| New in {{facts:engine.version}} | facts CHANGES.md#053 + facts |
-| Mist, wet wood, lamplight. | docs/guide/showcase.md#the-marsh-before-sunrise |
-| One place before sunrise. A material now reads where its thing stands and says how wet it is there: no two clumps of reeds have the same ... | CHANGES.md#053 docs/reference/3d.md#3d docs/guide/showcase.md#the-marsh-before-sunrise |
-| The marsh before sunriseDrawn frame by frame by the engine, not in real time. A script models every shape, and the surfaces are photograp... | docs/guide/showcase.md#the-marsh-before-sunrise |
-| Can it still be won?Ask after a change, you or your agent. A script plays the game from its start, and the engine answers won, lost or st... | docs/reference/playtest.md#the-answer CHANGES.md#053 |
-| One library of movementIts clips play on every body of its kind, on two legs or four, fitted to the model's own joints as it is cooked. A... | docs/guide/guides/animation.md#a-whole-library-fitted-as-the-model-is-cooked CHANGES.md#053 |
-| A hit you feelA trail behind the blade, a mark on the ground, a shake, a held moment, sparks, a sound that climbs, and haptics for a phon... | docs/guide/guides/game-feel.md#one-function-for-a-hit docs/reference/particles.md#particles CHANGES.md#053 |
-| What to take from it: {{facts:engine.version}} gives a place its own air and surfaces, and can say whether a game can still be won. The r... | CHANGES.md#053 + facts |
-| Models | none |
-| A model is a text file. | docs/reference/shapes.md#a-model-as-text |
-| The lantern, the fox and the carrier in this film are three text files, of 114, 469 and 291 lines, written by a coding agent. The engine ... | docs/guide/showcase.md#made-from-text docs/reference/shapes.md#a-model-as-text |
-| Made from textDrawn frame by frame by the engine, not in real time. The words on the screen are the files' own lines; the fur, the wear a... | docs/guide/showcase.md#made-from-text |
-| What to take from it: a model lives in your project as text, to read, compare and change like the rest of the game. The same file gives t... | docs/reference/shapes.md#a-model-as-text docs/guide/showcase.md#made-from-text |
-| Shapes, in the reference | docs/reference/shapes.md#a-model-as-text |
-| In a browser | none |
-| A whole game, in this page. | none |
-| Cinder, a whole platformer, exported for the web by the engine; its Play button says how much it downloads. In a browser it replays to th... | docs/guide/start/templates.md#games-to-start-from docs/guide/status.md#where-your-game-runs docs/guide/concepts/runs.md#the-checksum |
+| The game engine that runs cold. | none |
+| Tiny, fast and exact. Make 2D and 3D games in Luau or C#, with your coding agent at the controls. | README.md#what-it-is README.md#licence docs/guide/start/install.md docs/guide/showcase.md |
+| Version {{facts:engine.version}} for macOS on Apple silicon. Free for any game. What is new | facts README.md#licence docs/guide/start/install.md + facts |
+| Four places, drawn frame by frame by the engine | README.md#what-it-is README.md#licence docs/guide/start/install.md docs/guide/showcase.md |
+| Small numbers. | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame docs/guide/start/templates.md docs/agents/benchmark.md#results |
+| Measured on an {{facts:perf.chip}}. How each was measured | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame docs/guide/start/templates.md docs/agents/benchmark.md#results + facts |
+| {{said:docs/guide/start/templates.md#what-a-browser-downloads\|2.0}}MBA whole game, downloaded by a browser.Pong on WebGPU, as this site ... | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame docs/guide/start/templates.md docs/agents/benchmark.md#results + facts |
+| {{facts:perf.starts.platformer.cold_ms}}msFrom the command to the first frame.Cinder, a whole platformer, nothing cooked yet | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame docs/guide/start/templates.md docs/agents/benchmark.md#results + facts |
+| {{facts:perf.scenes.game.frame_ms\|.2}}msOne frame of a stress scene.2,000 sprites, 300 physics bodies and 200 scripted units | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame docs/guide/start/templates.md docs/agents/benchmark.md#results + facts |
+| {{facts:agents.one_prompt.median_s\|.0}}sFrom one prompt to an exported game.For the desktop and the web; the median of {{facts:agents.on... | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame docs/guide/start/templates.md docs/agents/benchmark.md#results + facts |
+| Every pixel came out of the engine. | docs/guide/showcase.md docs/guide/start/templates.md |
+| The drowned hall | docs/guide/showcase.md docs/guide/start/templates.md |
+| Film, 16 seconds. Water that mirrors, moss, ivy and shafts of sun. A script models the hall, the ivy and the stag. | docs/guide/showcase.md docs/guide/start/templates.md |
 | CinderCarry the last ember through the ruins and light the beacon: a side-scroller with enemies, lives and music, and a template to start... | docs/guide/start/templates.md#games-to-start-from fixtures/platformer/game.toml |
-| What to take from it: the game you export is the game you tested. | docs/guide/status.md#where-your-game-runs |
-| Multiplayer comes from the same rule: players send only their input. Today that is for desktop games in Luau, on one network. Multiplayer | docs/guide/guides/networking.md |
-| {{facts:agents.one_prompt.median_s\|.0}} sfrom one prompt to a game exported for the desktop and the web: the median of {{facts:agents.on... | facts docs/agents/benchmark.md#results + facts |
-| {{facts:templates.pong.web.webgpu.gzip\|mb}}Pong, a whole game, downloaded by a browser with WebGPU, with gzip ({{facts:templates.pong.we... | facts docs/guide/start/templates.md#games-to-start-from + facts |
-| {{facts:perf.starts.platformer.cold_ms}} msfrom the command to the first frame of Cinder, a whole platformer, nothing cooked yet; timed w... | facts docs/guide/performance.md#start-to-the-first-frame + facts |
-| {{facts:perf.scenes.game.frame_ms\|ms}}a frame of a whole game, stepped, drawn and waited for, one after the other ({{facts:perf.scenes.g... | facts docs/guide/performance.md#the-numbers docs/guide/performance.md#the-stress-scenes + facts |
-| Test | none |
-| A play session is your test. | docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
-| Every game keeps a recording of someone playing it. After a change, frost test plays the recording again and names the first moment the g... | docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
-| The last fight of The Last Lamplighter, one of the templates, at half speed. One number of its script was changed: the speed of the rings... | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 |
-| What the engine marks in the game's kept picture, a moment later: the frame in grey, and in magenta what differs. The orbs, the lamplight... | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 |
-| WhenStep 288148 seconds into the run, at sixty steps a second | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 docs/guide/concepts/runs.md#one-rule-fixed-steps |
-| Whate3.21.Transform.xan orb of the first ring: it was at 233, and is at 232 | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 docs/guide/concepts/runs.md#one-rule-fixed-steps |
-| Wheremain.luau:49in place, called from move_orbs: the line that wrote it 48local function place(e, x, y) 49 set(e, "Transform", "x", x) 5... | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 docs/guide/concepts/runs.md#one-rule-fixed-steps |
-| What to take from it: a change in how the game plays cannot slip by. The test names the step, the value and the line. | docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
-| Try it on your own game in ten minutes | docs/guide/start/first-game.md |
-| An agent's change | none |
-| Ask for a change. Watch it land. See the proof. | docs/agents/recipes/prove-a-change.md |
-| A coding agent adds one line to Cinder, the game above. Then the engine plays the recorded run again, with the same presses. Left: the ru... | docs/site/MEDIA.md#the-front-pages-change-22-december-2026 docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
-| YouWhen he lights a lantern, turn the moon red. | none |
-| As recorded | none |
-| With the new line | none |
-| Checked by the engine: identical to step 266, first difference at step 267, the tint of the sky | docs/site/MEDIA.md#the-front-pages-change-22-december-2026 |
-| What to take from it: an agent's change comes back with evidence, not a guess, through the controls you use: pause, step, read a value, t... | docs/guide/concepts/protocol.md#the-commands-by-what-they-are-for |
-| An agent's change, from the request to the proof · For agents | docs/agents/recipes/prove-a-change.md |
-| Made with it | none |
-| How far its drawing goes. | none |
-| Places made for Coldwave: water, stone, snow and light. The engine drew every frame of them. | docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page |
-| The drowned hallWater that mirrors, moss, ivy and shafts of sun. Drawn frame by frame by the engine, not in real time. A script models th... | docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page |
-| The snow haltFalling snow, steam and lamplight. Drawn frame by frame by the engine, not in real time. On the showcase | docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page |
-| Four placesDrawn frame by frame by the engine, not in real time. Each film, whole | docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt docs/guide/performance.md#the-films-on-the-front-page |
-| Caravan: an open world in 3D, its gameplay in C#, held to its recorded run. | docs/guide/showcase.md#caravan |
-| Scrap Riot: a twin-stick game ported from Unity to Luau, held to its recorded run. | docs/guide/showcase.md#scrap-riot |
-| What to take from it: the renderer goes far past a small game. These are films, not real time; Cinder, above, runs live. | docs/guide/showcase.md#about-the-earlier-places |
-| The showcase · All the numbers | none |
-| Also | none |
-| What else you get. | none |
-| Luau or C#Write your gameplay in either language. Gameplay in C# | README.md#what-it-is |
-| Changes while it runsSave a script and the running game takes the change, with the score kept. | docs/guide/start/first-game.md#3-change-it-while-it-runs |
-| {{facts:empty_game.web.webgpu.gzip\|mb}}the blank template, one square and a script, for the web with gzip, on WebGPU. | facts docs/guide/start/templates.md#games-to-start-from + facts |
-| Light that movesBaked light that follows a moving lamp or an opening door, and reflections, where your game asks for them. Live light | docs/guide/guides/3d-rendering.md#live-light docs/guide/guides/3d-rendering.md#reflections-on-the-screen |
-| Land to crossA ground painted in up to 16 layers, 4 km a side at a metre a sample, with scatter, grass, wind and ground fog. Ground | docs/guide/guides/3d-rendering.md#ground |
-| Feet that standA walk holds the ground it crosses; in 2D there are skeletons, skins and a hand that reaches. Animation, in the reference | docs/reference/animation.md#animation |
-| C# compiled ahead of timeA game in C# ships compiled ahead of time by .NET; a small one is {{facts:csharp_web.webgpu.gzip\|mb}} for the w... | facts docs/guide/guides/csharp.md#shipping-a-c-game docs/fusion-native.md#the-default-and-why + facts |
-| An editorThe running game in the middle, its things, code and recorded run around it. The editor | docs/editor/index.md |
-| Free for any gameSource available, under the Coldwave License. The licence | README.md#licence |
-| Start | none |
-| From nothing to a running game. | none |
-| About ten minutes. frost is the one program that makes, plays, tests and exports a game. | docs/guide/start/install.md docs/guide/start/first-game.md |
-| Get frostOne line, on macOS on Apple silicon; elsewhere, build it from source. Installcurl -fsSL https://coldwave.sh/install \| shfrost, ... | docs/guide/start/install.md |
-| Start from a finished gameA template that plays and passes its test.frost new mygame --template embersmade mygame from the template `embe... | docs/guide/start/templates.md#games-to-start-from |
-| Play it, change itSave a change and the running game takes it. Your first gamefrost dev mygame/game.tomlthe game, in a windowCopy | docs/guide/start/first-game.md |
-| Test itIt plays its recording again and compares.frost test mygameok: {{facts:templates.embers.test.steps}} steps to run checksum {{facts... | measured: facts.json |
-| With a coding agent, paste Read https://coldwave.sh/llms.txt. | docs/guide/start/install.md#working-with-an-ai-agent |
-| Status | none |
-| Where it runs today. | none |
-| Before 1.0, and plain about it. What works today lists what is built, area by area. | docs/guide/status.md |
-| TestedmacOS on Apple silicon; the web in Chrome, on WebGPU and WebGL2; Ubuntu 24.04 on arm64, built from source. | docs/guide/status.md#where-your-game-runs README.md#what-works-today-and-what-does-not |
-| Works, with limitsiPhone and Android: tested in the simulator and the emulator; played on real phones by hand, which no test does. | docs/guide/status.md#where-your-game-runs README.md#what-works-today-and-what-does-not |
-| Not proven yetWindows: nothing has run there yet. Consoles are planned. | docs/guide/status.md#where-your-game-runs README.md#what-works-today-and-what-does-not |
-| For | README.md#what-it-is |
-| People making 2D and 3D games for the desktop, the web and phones, alone or with a coding agent, who want to know their game still does w... | README.md#what-it-is |
-| Not yet for | docs/guide/status.md#where-your-game-runs |
-| Consoles, or a team that needs Windows tested today. | docs/guide/status.md#where-your-game-runs |
-| Coming from Unity, Godot, Defold or Unreal? frost skills --port gives your agent the port skills. | docs/agent-harnesses.md#porting-a-game-from-another-engine |
-| Community | none |
-| Ask, report, contribute. | none |
-| Ask a question, or show what you made, on Discord. | none |
-| Report a bug in the issues, with steps that reproduce it from a fresh start. | CONTRIBUTING.md#issues |
-| To contribute, read how to contribute: one problem per pull request, with how you verified it. | CONTRIBUTING.md#pull-requests |
-| Start with a game that already works. | none |
-| curl -fsSL https://coldwave.sh/install \| shCopy | docs/guide/start/install.md |
-| Make your first gameRead the docs | none |
-| Source available under the Coldwave License: free for any game, commercial included. | README.md#licence |
-| This site sets no cookies and runs no analytics. The typeface is Instrument Sans, under the SIL Open Font License. | docs/guide/credits.md#sil-open-font-license-11 |
-| Product | none |
-| Docs | none |
-| Showcase | none |
-| Fusion | none |
-| What works today | none |
-| Community | none |
-| Discord | none |
-| GitHub | none |
-| Contribute | none |
-| Project | none |
-| Changelog | none |
-| Licence | none |
-| Credits | none |
-| For AI agents | none |
+| A marsh before sunrise | docs/guide/showcase.md docs/guide/start/templates.md |
+| Film. Lanterns in the mist along a wet boardwalk, and a heron on its post. | docs/guide/showcase.md docs/guide/start/templates.md |
+| Ballast | docs/guide/showcase.md docs/guide/start/templates.md |
+| Still, from the game. A physics puzzle in three rooms: a crate, a lift, a seesaw, a drawbridge on a chain. | docs/guide/showcase.md docs/guide/start/templates.md |
+| Made from text | docs/guide/showcase.md docs/guide/start/templates.md |
+| Film, 30 seconds. The fox, the lantern and the rover are three text files of 469, 114 and 291 lines. | docs/guide/showcase.md docs/guide/start/templates.md |
+| The Last Lamplighter | docs/guide/showcase.md docs/guide/start/templates.md |
+| Still, from the game. A top-down shooter aimed with the pointer: four waves and a boss. | docs/guide/showcase.md docs/guide/start/templates.md |
+| The snow halt | docs/guide/showcase.md docs/guide/start/templates.md |
+| Film, 16 seconds. Falling snow, steam and lamplight, on a station high in the mountains. | docs/guide/showcase.md docs/guide/start/templates.md |
+| The last note | docs/guide/showcase.md docs/guide/start/templates.md |
+| Film, 33 seconds. Wool grown strand by strand, a beard that swings, a lens that keeps one distance sharp. | docs/guide/showcase.md docs/guide/start/templates.md |
+| The armada | docs/guide/showcase.md docs/guide/start/templates.md |
+| Still. One figure before an immense gate, and ships as tall as mountains. | docs/guide/showcase.md docs/guide/start/templates.md |
+| Films are drawn frame by frame by the engine, not in real time. Cinder runs live, here in the page; Ballast and The Last Lamplighter are ... | docs/guide/showcase.md docs/guide/start/templates.md |
+| Say what you want. Watch it land. See the proof. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| One line installs frost, the one program you need. A second makes a finished small game, set up for your agent. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| curl -fsSL https://coldwave.sh/install \| sh | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| frost new mygame --template platformer --agent claude | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| frost dev mygame/game.toml | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| Six of the nine templates, each a finished game to start from. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| platformer | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| ballast | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| arena | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| shooter | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| breaker | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| flint | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| Ask in plain words. Your agent plays the game through the engine's own protocol: it steps it, holds its input and reads its world. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| When he lights a lantern, turn the moon red. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| game_tryPlays input and reads what came of it, in one call. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| change_proveAdds one line to the game's script and proves the change. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| frame_captureTakes the picture at the step it changed. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| Works with Claude Code, Codex and Cursor. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| The engine plays the recorded run again with the same presses, and names the first step that differs. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| Identical to step 266. First difference at step 267: the tint of the sky. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| frost testReplays the recorded run and names the first step that differs. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| frost playtestPlays the game from its start and answers won, lost or stuck. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| Left, the run as recorded. Right, the run with the agent's line. | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| As recorded | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| With the new line | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| One plain prompt in an empty folder became a platformer exported for the desktop and the web in {{facts:agents.one_prompt.median_s\|.0}} ... | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test + facts |
+| That is the median of {{facts:agents.one_prompt.runs}} runs by {{facts:agents.one_prompt.harness}} with Opus 5.5 on frost {{facts:agents.... | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test + facts |
+| On small game changes the same agent took a median of 0.8 minutes with Coldwave and 1.2 with Godot 4.5: the same words, 26 runs each, all... | docs/agent-harnesses.md docs/agents/benchmark.md#results docs/guide/index.md#ask-for-a-change-watch-it-land-see-the-proof docs/guide/concepts/runs.md#the-recorded-run-is-the-test |
+| Other engines run hot. | none |
+| How Coldwave differs from the engines you may be coming from. | none |
+| The other engines are as their own documentation and pricing pages describe them; Unity's CLI and Unreal's MCP server as read on 29 Decem... | https://docs.unity.com/en-us/unity-cli/replace-mcp-server-unity-cli@2026-12-29 https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor@2026-12-29 |
+| Five things it does the light way. | README.md#what-it-is |
+| Tiny | docs/guide/start/templates.md docs/guide/performance.md#the-numbers README.md#what-it-is |
+| A whole game in {{said:docs/guide/start/templates.md#what-a-browser-downloads\|2.0 MB}}. | docs/guide/start/templates.md docs/guide/performance.md#the-numbers README.md#what-it-is |
+| An export takes the smallest prebuilt player that has every part your game uses, and leaves the rest out. | docs/guide/start/templates.md docs/guide/performance.md#the-numbers README.md#what-it-is |
+| {{said:docs/guide/start/templates.md#what-a-browser-downloads\|2.0 MB}}Pong, as this site sends it to a browser; {{facts:templates.pong.w... | docs/guide/start/templates.md docs/guide/performance.md#the-numbers README.md#what-it-is + facts |
+| {{facts:templates.pong.desktop_bytes\|mb}}Pong, on the desktop | docs/guide/start/templates.md docs/guide/performance.md#the-numbers README.md#what-it-is + facts |
+| {{facts:templates.embers.web.webgpu.brotli\|mb}}Embers, a third-person arena in 3D, in a browser, at the strongest Brotli | docs/guide/start/templates.md docs/guide/performance.md#the-numbers README.md#what-it-is + facts |
+| At the strongest Brotli3DWith gzipBuilt with frost {{facts:engine.version}}. The templates | docs/guide/start/templates.md docs/guide/performance.md#the-numbers README.md#what-it-is + facts |
+| Fast | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame |
+| {{facts:perf.scenes.game.frame_ms\|.2}} ms of a 16.67 ms frame. | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame + facts |
+| A stress scene stepped, drawn and waited for: 2,000 sprites, 300 physics bodies and 200 scripted units. The rest of the frame is yours. | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame |
+| {{facts:perf.starts.platformer.cold_ms}} msfrom the command to the first frame of Cinder, cold | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame + facts |
+| {{facts:perf.starts.empty.cold_ms}} msthe same, for an empty scene | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame + facts |
+| {{rest:perf.scenes.game.frame_ms/16.67}}of a frame at 60 Hz left for your game | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame + facts |
+| {{facts:perf.machine}}, {{facts:perf.build}}, at 960 × 540 unless said. All the numbers | docs/guide/performance.md#the-numbers docs/guide/performance.md#start-to-the-first-frame + facts |
+| Exact | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| Every run replays, to the checksum. | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| The same input plays out the same game, on the desktop and in a browser. So a recorded play session is your test. | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| 60fixed steps a second | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| 1checksum a step: a 16-digit fingerprint of the whole game | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| 16players in a room by rollback, each sending only input | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| frost test mygame | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| mygame/game.toml: FAILED: at step 2881 e3.21.Transform.x is 232.0 and was 233.0 (57 more values differ there); last written by script mai... | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| One number of this game's script changed: the speed of the rings of orbs, 38 to 76. As recorded he passes between them; with the faster r... | docs/guide/concepts/runs.md#the-recorded-run-is-the-test docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/guides/networking.md docs/guide/index.md#a-play-session-is-your-test |
+| Agent-native | docs/guide/concepts/protocol.md docs/agent-harnesses.md docs/agents/index.md |
+| Your agent gets the same controls you do. | docs/guide/concepts/protocol.md docs/agent-harnesses.md docs/agents/index.md |
+| The engine is a server. The editor, the terminal and a coding agent are equal clients of one protocol: step the game, hold its input, rea... | docs/guide/concepts/protocol.md docs/agent-harnesses.md docs/agents/index.md |
+| {{facts:protocol_commands}}protocol commands | docs/guide/concepts/protocol.md docs/agent-harnesses.md docs/agents/index.md + facts |
+| {{facts:mcp_tools}}tools an agent is listed first; it asks for more when a task needs them | docs/guide/concepts/protocol.md docs/agent-harnesses.md docs/agents/index.md + facts |
+| 2,600tokens for the core of the reference, which lives offline in frost | docs/guide/concepts/protocol.md docs/agent-harnesses.md docs/agents/index.md |
+| One protocol{{facts:protocol_commands}} commands | measured: facts.json |
+| {{protocol:game.step game.seek input.set world.get world.set world.spawn script.reload frame.capture frame.at blame.value blame.pixel cha... | measured: facts.json |
+| Fusion, an opt-in preview | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| Your C#, with no .NET in the game. | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| Fusion is Coldwave's own C# compiler. It compiles the C# you already write to machine code for desktops and phones and to one WebAssembly... | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| {{said:docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026\|3,972,433/905,458}}×fewer instructions a step than .N... | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| {{said:docs/fusion-native.md#the-inspector\|13 of 18}}benchmark loops go four rows at a time: 11 by the compiler itself, 2 written so by ... | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| 1line in game.toml asks for it: fusion = "native" | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| {{facts:fusion.fusion_bytes\|n}} as Fusion's machine code{{facts:fusion.dotnet_bytes\|n}} with .NET's runtime inside | measured: facts.json |
+| the line for Xthe line for Ythe loop | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| integrate.cs, as you write it | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| arm64, what a Mac or a phone runs | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| A line of C# becomes one multiply and one add for four rows at once, with no call into a runtime and no collector in between. Where Fusio... | docs/fusion-native.md#the-inspector docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/guide/guides/fusion.md#measured docs/guide/guides/fusion.md#what-fusion-does-without-asking docs/guide/guides/fusion.md#known-faults docs/fusion-native.md#the-inspector |
+| Small, and all there. | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| 2D and 3D, physics, light, animation, interface, sound and multiplayer, in Luau or C#. | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| Write it in Luau or C# | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| The same calls in both. Save a script and the running game takes the change, with the score kept. From the basics example, with its middl... | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| 3D, on Jolt | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| Models, materials, shadows, a sky, baked light that follows a moving lamp, and ground 4 km a side. | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| 2D, on Box2D | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| Sprites, tilemaps, lights by layer, skeletons and skins. | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| Models as text | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| The same file gives the same model, byte for byte, on every machine we tested: arm64, x86-64 and in a browser. | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| Multiplayer by rollback | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| A link is a room for up to sixteen, on a relay you run. Bots play the empty seats. | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| An editor, when you want one | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| The running game in the middle, with its things, code and recorded run around it. It is one more client of the same protocol. No download... | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| Find out why | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| A script debugger, a profiler with a flame graph, and blame: which line last wrote this value, and what drew this pixel. | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| Ship it | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| To the web on WebGPU or WebGL2, to macOS, to an iPhone and to Android. One command each. | docs/guide/index.md#what-it-can-do docs/guide/start/editor.md docs/guide/guides/3d-rendering.md docs/guide/guides/networking.md docs/guide/guides/debugging.md |
+| Keep what you earn. | README.md#licence |
+| Make games with Coldwave and sell them. The source is available: change the engine and share it. You may not sell it as a game engine. Th... | README.md#licence |
+| $0to usefor any game, commercial included | README.md#licence |
+| 0%of your salesno fee and no revenue share | README.md#licence |
+| 0accountsnothing to sign up for | README.md#licence |
+| 0telemetrythe engine reports nothing | README.md#licence |
+| Few parts, each chosen. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| And one program, frost, that makes, plays, checks, tests, profiles and exports a game. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Core | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Rust | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Gameplay | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Luau or C#live reload in both | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| C# compiler | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| .NET ahead of timeor Fusion, in preview | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Physics | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Box2D and Jolt2D and 3D | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Drawing | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| WebGPUWebGL2 where a browser has none | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Time | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| 60 fixed steps a secondone checksum each | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Network | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Rollbackplayers send only input | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| A game | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Texta project file, TOML scenes, scripts | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| frost, all {{facts:command_count}} commandsthe six of a first hour are lit | measured: facts.json |
+| {{commands:new dev check test prove playtest export mcp}} | measured: facts.json |
+| {{facts:session.0.command}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| {{facts:session.0.output.0\|line}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| {{facts:session.1.command}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| {{facts:session.1.output.0\|line}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| {{facts:session.2.command}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| {{facts:session.2.output.0\|line}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| {{facts:session.2.output.1\|line}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| {{facts:session.2.output.2\|line}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| Works today, in {{facts:engine.version}} | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs + facts |
+| 2D and 3D games in Luau or C#, on macOS on Apple silicon, where everything is built and tested. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Export to the web, the desktop, an iPhone and Android. Played in the iPhone simulator and an Android emulator; no real phone yet. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Physics, navigation, interface, sound, animation, a profiler, a script debugger, and multiplayer by rollback. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Not yet | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| The download is for macOS on Apple silicon only, and is not signed. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Linux builds from source, and its tests passed on an earlier version; a window, sound and a real GPU are untried. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| Windows is early: built from source and run by hand, as an experiment, with no C# yet. Consoles are planned. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| What works today is the full list, area by area, kept true with each change. | README.md#what-it-is README.md#what-works-today-and-what-does-not docs/guide/concepts/runs.md#one-rule-fixed-steps docs/guide/status.md#where-your-game-runs |
+| A running game in ten minutes. | docs/guide/start/install.md README.md#your-first-game-in-five-minutes |
+| Paste one line. Then change a number in a script and watch the game take it while it runs. | docs/guide/start/install.md README.md#your-first-game-in-five-minutes |
+| macOS on Apple silicon, or build it from source. | docs/guide/start/install.md README.md#your-first-game-in-five-minutes |
+| A small, fast game engine for 2D and 3D. Rust, Luau and C#, one protocol for people and agents. | README.md#what-it-is |
 | In this group: 3 films. | docs/guide/showcase.md#the-marsh-before-sunrise docs/guide/showcase.md#the-drowned-hall docs/guide/showcase.md#the-snow-halt |
 | Film · 0:14The marsh before sunriseA place out of doors: mist that lies in layers, still water and wet boards that mirror the lamps, and ... | docs/guide/showcase.md#the-marsh-before-sunrise |
 | Film · 0:16The drowned hallStill water that mirrors a fallen hall, sun in shafts through its windows, and a stag that walks out to a sea ... | docs/guide/showcase.md#the-drowned-hall |
 | Film · 0:16The snow haltDeep snow at blue hour, warm windows, and a train that comes out of the falling snow with its lamp lit.3D | docs/guide/showcase.md#the-snow-halt |
+| In this group: 1 film. | docs/guide/showcase.md#the-last-note |
+| Film · 0:33The last noteSanta finds a pinball machine that is an orchestra, and plays Jingle Bells on it, all but its last note.Look at: ... | docs/guide/showcase.md#the-last-note |
 | In this group: 1 film. | docs/guide/showcase.md#made-from-text |
 | Film · 0:30Made from textThree text files. The engine makes game models of them: a lantern, a fox and a carrier, the last two with bones.... | docs/guide/showcase.md#made-from-text |
 | In this group: 4 films. | docs/guide/showcase.md#earlier-places |
@@ -135,28 +193,28 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Film · 0:40Zero-DayAbout six million triangles lit only by glowing panels, the light baked once before play, over a floor that mirrors th... | docs/guide/showcase.md#large-scenes |
 | In this group: 1 plays live in this page, 1 film, 1 picture. | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 docs/guide/start/templates.md#games-to-start-from docs/site/MEDIA.md#the-front-pages-change-22-december-2026 |
 | $ frost test mygame mygame/game.toml: FAILED: at step 2881 e3.21.Transform.x is 232.0 and was 233.0 (57 more values differ there); last w... | docs/site/MEDIA.md#the-front-pages-test-22-december-2026 |
-| Play in your browser · {{play:platformer.gpu}} CinderCarry the last ember through the ruins and light the beacon: a side-scroller with en... | docs/guide/start/templates.md#games-to-start-from |
+| Play in your browser · {{play:platformer.gpu}} CinderCarry the last ember through the ruins and light the beacon: a side-scroller with en... | docs/guide/start/templates.md#games-to-start-from + facts |
 | As recordedWith the new linePlay both · 0:06Cinder, after one lineA coding agent adds one line to the game's script, and the recorded run... | docs/site/MEDIA.md#the-front-pages-change-22-december-2026 |
 | Nothing here matches all of that. Clear the filters | none |
 | In this group: 2 films. | docs/guide/showcase.md#scrap-riot |
 | Film · 0:23Scrap RiotA whole game first made in Unity and ported, its gameplay rewritten in Luau: a factory brawler where a robot you sho... | docs/guide/showcase.md#scrap-riot |
 | Film · 0:05Scrap Riot, the Head PressScrap Riot's last fight, at the end of the fourth floor.2DLuau | docs/guide/showcase.md#scrap-riot |
 | In this group: 6 play live in this page, 1 plays live on another page. | docs/guide/start/templates.md#games-to-start-from docs/guide/guides/csharp.md#running-in-this-page |
-| Play · {{play:shooter.gpu}} The Last LamplighterA top-down shooter aimed with the pointer, four waves and a boss.WASD or arrows move · th... | docs/guide/start/templates.md#games-to-start-from |
-| Play · {{play:ballast.gpu}} BallastA physics puzzle in three rooms: a crate on a switch, a lift, a seesaw, a drawbridge on a chain.← → or... | docs/guide/start/templates.md#games-to-start-from |
-| Play · {{play:arena.gpu}} VigilOne screen, waves of enemies, shooting, a score and lives.Arrows or WASD move · Space shines · Esc pausesT... | docs/guide/start/templates.md#games-to-start-from |
-| Play · {{play:breaker.gpu}} BreakerA brick breaker with three levels, capsules and a combo.A D or ← → move · Space or Enter launches · Es... | docs/guide/start/templates.md#games-to-start-from |
-| Play · {{play:pong.gpu}} PongTwo paddles and a ball for two players on one keyboard: the smallest whole game, one script.W and S move the... | docs/guide/start/templates.md#games-to-start-from |
-| Play · {{play:blank.gpu}} BlankOne square that moves: a project file with every key written out, to start from nothing.Arrows or WASD mov... | docs/guide/start/templates.md#games-to-start-from |
+| Play · {{play:shooter.gpu}} The Last LamplighterA top-down shooter aimed with the pointer, four waves and a boss.WASD or arrows move · th... | docs/guide/start/templates.md#games-to-start-from + facts |
+| Play · {{play:ballast.gpu}} BallastA physics puzzle in three rooms: a crate on a switch, a lift, a seesaw, a drawbridge on a chain.← → or... | docs/guide/start/templates.md#games-to-start-from + facts |
+| Play · {{play:arena.gpu}} VigilOne screen, waves of enemies, shooting, a score and lives.Arrows or WASD move · Space shines · Esc pausesT... | docs/guide/start/templates.md#games-to-start-from + facts |
+| Play · {{play:breaker.gpu}} BreakerA brick breaker with three levels, capsules and a combo.A D or ← → move · Space or Enter launches · Es... | docs/guide/start/templates.md#games-to-start-from + facts |
+| Play · {{play:pong.gpu}} PongTwo paddles and a ball for two players on one keyboard: the smallest whole game, one script.W and S move the... | docs/guide/start/templates.md#games-to-start-from + facts |
+| Play · {{play:blank.gpu}} BlankOne square that moves: a project file with every key written out, to start from nothing.Arrows or WASD mov... | docs/guide/start/templates.md#games-to-start-from + facts |
 | Live · on the C# pageA galaxy in C#C# in the browser: six thousand motes moved by C# that Fusion, the engine's own compiler, turned into ... | docs/guide/guides/csharp.md#running-in-this-page |
 | In this group: 2 pictures. | docs/guide/showcase.md#the-box-look |
 | BeforeAfterShopSettingsTitleHUDThe box lookRounded corners, borders, soft shadows and gradients for any panel or button. Drag the line to... | docs/guide/showcase.md#the-box-look |
 | PictureThe box look, an inventoryA health bar, a settings panel and an inventory of item cards, each box with its own corners, border, gl... | docs/guide/showcase.md#the-box-look |
-| Coldwave's own C# compiler, an opt-in preview | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record |
-| Fusion compiles the C# you already write to machine code for desktops and phones and to one WebAssembly module for the web: the same resu... | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record |
+| Coldwave's own C# compiler, an opt-in preview | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record docs/guide/guides/fusion.md#known-faults |
+| Fusion compiles the C# you already write to machine code for desktops and phones and to one WebAssembly module for the web, with no .NET ... | docs/fusion-native.md#fusion-native-a-games-c-as-machine-code-with-no-net docs/fusion-native.md#the-same-result-everywhere docs/fusion-native.md#decision-record docs/guide/guides/fusion.md#known-faults |
 | {{facts:fusion.fusion_bytes\|n}} bytesThe engine's small test game's own library on a desktop. With .NET's runtime inside, the same game'... | measured: facts.json |
 | 4.4 times fewerInstructions a step than .NET ahead of time, adding two arrays into a third as a game plays it: 905,458 against 3,972,433.... | docs/fusion-native.md#where-arrays-and-fill-go-outside-the-step-17-dec-2026 |
-| 8 of 14Of the benchmark's loops over rows go four rows at a time, proved by the compiler with nothing promised by the author. The other s... | docs/fusion-native.md#the-inspector docs/fusion-native.md#four-rows-at-a-time |
+| 13 of 18Of the benchmark's loops over rows go four rows at a time: 11 by the compiler itself, with nothing promised by the author, and 2 ... | docs/fusion-native.md#the-inspector docs/fusion-native.md#four-rows-at-a-time |
 | What is measured, in instructions and not in timed speed: a whole game's step, Vigil's as played, takes 180,400 instructions as Fusion's ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion CHANGES.md#052 docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net docs/guide/guides/csharp.md#shipping-a-c-game |
 | How to use itWhat of C# compiles todayWhat is measured, and where it is behind | none |
 | One file, and Fusion compiles all of it. | none |
@@ -180,7 +238,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | The engine, from C#Things made while the game plays, their fields set, and chance from the game's own seed. | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
 | What to take from it: you write a class, a dictionary or a coroutine as you would anywhere, and the compiler takes the file whole or name... | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
 | What compiles, what does not yet, what is planned. | none |
-| C# itself was tried on 0.5.3, a feature at a time. A game that uses something Fusion does not compile yet still runs and ships, with .NET... | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
+| The C# in this list is held to the compiler's own tests: when something under "Not yet" starts to compile, this page is not built until t... | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 |
 | Planned means written down as work to do, in the engine's own list; it has no date, and nothing here is promised for 1.0 yet. If you need... | docs/fusion-native.md#the-language-feature-by-feature-22-dec-2026 docs/fusion-native.md#not-done-in-the-order-it-should-be docs/fusion-native.md#built-and-not-run docs/guide/guides/fusion.md#loops-on-threads docs/guide/guides/fusion.md#writing-vectors-by-hand docs/guide/guides/csharp.md#jobs-async-and-await |
 | One loop, from your C# to the processor. | none |
 | One small loop from the benchmark set, at three stages of the same build. Each colour is one piece of the C#, followed across: the loop's... | docs/fusion-native.md#one-loop-at-each-stage |
@@ -211,7 +269,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | Performance you can read, not guess. frost fusion inspect game.toml names the scripts Fusion compiles, the module's size, and each loop o... | docs/fusion-native.md#the-inspector |
 | The output is the same for the same game, so two runs diff clean, and --json gives the same facts to a tool. There is no switch for fast ... | docs/fusion-native.md#the-inspector |
 | Not built yet: every method with its verdict, the stages side by side from your C# to the machine code, what the optimiser proved at each... | docs/fusion-native.md#the-inspector |
-| What frost fusion inspect printed for the engine's nine benchmark kernels. Every loop over rows goes four rows at a time, or says the fir... | docs/fusion-native.md#the-inspector benches/fusion/README.md#fusion-against-net |
+| What frost fusion inspect printed for the engine's eleven benchmark kernels. Every loop over rows goes four rows at a time, or says the f... | docs/fusion-native.md#the-inspector benches/fusion/README.md#fusion-against-net |
 | Numbers, honestly. | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net |
 | These numbers are rough. They were measured on 9 December 2026 on an Apple M4 Max, on a busy machine; treat them as rough. Five rounds of... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net |
 | Milliseconds a step through the engine, the lowest of a row in bold: one script's whole span, with what the player does for it (lending i... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 benches/fusion/README.md#fusion-against-net |
@@ -222,7 +280,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | A call of the engine. A single read of a number, World.Get by its site's key, costs 290 instructions against 123 for .NET ahead of time. | docs/reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion docs/fusion-native.md#calls-into-the-engine |
 | A dictionary. 0.339 ms against 0.269 for .NET ahead of time (and ahead of .NET's JIT at 0.550). Since this table, Fusion's dictionary kee... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#why-the-table-kernel-is-behind-9-dec-2026-read-from-its-machine-code |
 | Text. 0.085 ms against .NET's JIT at 0.075. Fusion's own code for it is now 0.007 ms of that: the rest is the player's fixed work around ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#the-same-object |
-| Maths. Level: 0.237 ms against .NET's JIT at 0.221, inside the spread, and ahead of .NET ahead of time at 0.353. A loop that asks a sine ... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#maths-in-the-module |
+| Maths. Level: 0.237 ms against .NET's JIT at 0.221, inside the spread, and ahead of .NET ahead of time at 0.353. Since this table, a loop... | docs/fusion-native.md#after-musls-maths-and-stringbuilder-9-dec-2026-513ac281 docs/fusion-native.md#maths-in-the-module |
 | The size of a large game's code. For one 3D game written in C#, Fusion's desktop library is 3.25 MB (3,254,136 bytes; 1.19 MB with gzip) ... | docs/fusion-native.md#the-open-worlds-library-after-the-size-cuts-10-dec-2026 docs/fusion-native.md#checks-proved-away-never-dropped-10-dec-2026 docs/fusion-native.md#why + facts |
 | Not measured yet. A whole game's start to its first frame and its median step, .NET in a browser, a phone, and allocations. And we have m... | docs/fusion-native.md#the-open-world-fusion-against-net-9-dec-2026 docs/fusion-native.md#the-benchmark-set-before-and-after-the-loops-of-9-dec-2026 |
 | How to use it. | docs/fusion-native.md#what-an-author-types-and-sees |
@@ -231,7 +289,7 @@ Written by `scripts/site` from `docs/site/landing/index.html` (the front page) a
 | In the second, one script reads events with a foreach, which Fusion does not compile yet. The line names the method, the line and the rea... | docs/fusion-native.md#what-an-author-types-and-sees |
 | Whole means wholeFusion tries every method of the script and of the libraries it is compiled with, marked [FusionCompile] or not, and eac... | docs/fusion-native.md#what-an-author-types-and-sees |
 | A game that is not whole ships .NETOne method Fusion does not compile, for any reason, leaves the game to .NET, as it always was. The exp... | docs/fusion-native.md#what-an-author-types-and-sees |
-| A machine that cannot make the codeWith no C compiler on the exporting machine, or on Windows, the export prints one line with the reason... | docs/fusion-native.md#when-it-falls-back-to-net-and-how-you-know |
+| A machine that cannot make the codeWith no C compiler on the exporting machine, the export prints one line with the reason and compiles t... | docs/fusion-native.md#when-it-falls-back-to-net-and-how-you-know |
 | Ask for .NETfusion = "dotnet" exports the game with .NET on every target. An exported game says which it is: frost run prints a line a sc... | docs/fusion-native.md#what-an-author-types-and-sees |
 | Exporting C# needs frost with C# and the .NET SDK, version 10 or later, on the machine you export from; Fusion's machine code also needs ... | docs/guide/guides/fusion.md#exporting docs/fusion-native.md#when-it-falls-back-to-net-and-how-you-know |
 | What it does not do yet. | docs/fusion-native.md#not-done-in-the-order-it-should-be |
@@ -258,17 +316,22 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `caravan.cs_files` | 167 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
 | `caravan.run_checksum` | 765740dff6e9adc2 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
 | `caravan.run_steps` | 1,704 | Caravan's repository, read only: its models, pictures and C# files, and the `replay` of its project file |
-| `csharp_web.webgl2.gzip` | 3.5 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
-| `csharp_web.webgpu.gzip` | 2.7 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
-| `empty_game.desktop_bytes` | 6.7 MB | the blank template exported with `frost export web` and `desktop` |
-| `empty_game.web.webgl2.gzip` | 2.4 MB | the blank template exported with `frost export web` and `desktop` |
-| `empty_game.web.webgpu.gzip` | 1.5 MB | the blank template exported with `frost export web` and `desktop` |
-| `engine.revision` | r757 | `frost --version` |
-| `engine.version` | 0.5.4 | `frost --version` |
-| `fusion.dotnet_bytes` | 1,668,320 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
+| `command_count` | 38 | `frost help`, which names every command that `frost` runs |
+| `csharp_web.webgl2.gzip` | 4.0 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
+| `csharp_web.webgpu.gzip` | 3.2 MB | `frost export web fixtures/csharp/again/game.toml` with C#, the gate's own measure |
+| `empty_game.desktop_bytes` | 8.1 MB | the blank template exported with `frost export web` and `desktop` |
+| `empty_game.web.webgl2.gzip` | 2.9 MB | the blank template exported with `frost export web` and `desktop` |
+| `empty_game.web.webgpu.gzip` | 2.0 MB | the blank template exported with `frost export web` and `desktop` |
+| `engine.revision` | r792 | `frost --version` |
+| `engine.version` | 0.5.5 | `frost --version` |
+| `fusion.dotnet_bytes` | 1,685,024 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
+| `fusion.dotnet_bytes` | 1685024 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
 | `fusion.fusion_bytes` | 50,168 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
-| `measured` | 2026-12-24 | the day `scripts/site_facts` ran |
+| `fusion.fusion_bytes` | 50168 | `frost export desktop fixtures/csharp/fusion/game.toml --files loose` by `frost` with C#, with `FROST_FUSION_NATIVE=1` (Fusion's machine code, `csharp/fusion.dylib`) and `=0` (.NET ahead of time, `csharp/scripts.dylib`): the game's own library in bytes, Darwin arm64; the player is the same on both routes |
+| `mcp_tools` | 11 | `frost mcp`'s `tools/list` |
+| `measured` | 2026-12-29 | the day `scripts/site_facts` ran |
 | `perf.build` | frost 0.5.2 r627, release build | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
+| `perf.chip` | Apple M4 Max | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
 | `perf.machine` | Apple M4 Max, 14 cores, 36 GB | `scripts/perf` with a release build of `frost`, read by `scripts/site_facts --perf`: the machine, chip and build it measured on |
 | `perf.scenes.bodies.frame_ms` | 2.94 ms | `frost bench --draw --json stress/bodies/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 to 7.83 |
 | `perf.scenes.bodies.load` | 7.56 to 7.83 | `frost bench --draw --json stress/bodies/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 to 7.83 |
@@ -282,7 +345,9 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `perf.scenes.crowd.frame_ms` | 0.929 ms | `frost bench --draw --json fixtures/crowd/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 |
 | `perf.scenes.crowd.load` | 6.27 | `frost bench --draw --json fixtures/crowd/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 |
 | `perf.scenes.crowd.step_ms` | 0.00733 ms | `frost bench --draw --json fixtures/crowd/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 |
+| `perf.scenes.embers-1080.frame_ms` | 2.7 | `frost bench --draw --json fixtures/embers/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 5.84 to 6.01 |
 | `perf.scenes.embers-1080.frame_ms` | 2.7 ms | `frost bench --draw --json fixtures/embers/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 5.84 to 6.01 |
+| `perf.scenes.embers-1080.frame_ms` | 2.70 | `frost bench --draw --json fixtures/embers/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 5.84 to 6.01 |
 | `perf.scenes.embers-1080.load` | 5.84 to 6.01 | `frost bench --draw --json fixtures/embers/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 5.84 to 6.01 |
 | `perf.scenes.embers.frame_ms` | 1.38 ms | `frost bench --draw --json fixtures/embers/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.97 to 7.34 |
 | `perf.scenes.embers.load` | 6.97 to 7.34 | `frost bench --draw --json fixtures/embers/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.97 to 7.34 |
@@ -290,6 +355,7 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `perf.scenes.figures.frame_ms` | 0.933 ms | `frost bench --draw --json stress/figures/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 |
 | `perf.scenes.figures.load` | 7.56 | `frost bench --draw --json stress/figures/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 |
 | `perf.scenes.figures.step_ms` | 0.0458 ms | `frost bench --draw --json stress/figures/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 |
+| `perf.scenes.game.frame_ms` | 0.97 | `frost bench --draw --json stress/game/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.83 |
 | `perf.scenes.game.frame_ms` | 0.97 ms | `frost bench --draw --json stress/game/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.83 |
 | `perf.scenes.game.load` | 7.83 | `frost bench --draw --json stress/game/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.83 |
 | `perf.scenes.game.overlapped_ms` | 0.684 ms | `frost bench --draw --json stress/game/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.83 |
@@ -307,7 +373,9 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `perf.scenes.office.frame_ms` | 0.879 ms | `frost bench --draw --json stress/office/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 |
 | `perf.scenes.office.load` | 7.56 | `frost bench --draw --json stress/office/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 |
 | `perf.scenes.office.step_ms` | 0.0917 ms | `frost bench --draw --json stress/office/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 7.56 |
+| `perf.scenes.platformer.frame_ms` | 0.586 | `frost bench --draw --json fixtures/platformer/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 to 6.73 |
 | `perf.scenes.platformer.frame_ms` | 0.586 ms | `frost bench --draw --json fixtures/platformer/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 to 6.73 |
+| `perf.scenes.platformer.frame_ms` | 0.59 | `frost bench --draw --json fixtures/platformer/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 to 6.73 |
 | `perf.scenes.platformer.load` | 6.27 to 6.73 | `frost bench --draw --json fixtures/platformer/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 to 6.73 |
 | `perf.scenes.platformer.step_ms` | 0.0877 ms | `frost bench --draw --json fixtures/platformer/game.toml`, the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 960x540; 1-minute load 6.27 to 6.73 |
 | `perf.scenes.pyramid-1080.frame_ms` | 0.541 ms | `frost bench --draw --json demos/pyramid/game.toml` (a copy whose `[window] size` is 1920 by 1080), the median of 3 runs' medians; Apple M4 Max, 14 cores, 36 GB; frost 0.5.2 r627, release build; 1920x1080; 1-minute load 6.01 |
@@ -333,35 +401,61 @@ Each `{{facts:...}}` a page shows, its value as shown, and how it is measured: `
 | `protocol_commands` | 137 | `frost protocol`, one line a command |
 | `scrap_riot.run_checksum` | 62f6505fa4385ff7 | Scrap Riot's repository, read only: its scripts and the `replay` of its project file |
 | `scrap_riot.run_steps` | 24,231 | Scrap Riot's repository, read only: its scripts and the `replay` of its project file |
+| `session.0.command` | ven new mygame --template embers | docs/site/facts.json |
+| `session.0.output.0` | made mygame from the template `embers`: 36 files | docs/site/facts.json |
+| `session.1.command` | ven check mygame/game.toml | docs/site/facts.json |
+| `session.1.output.0` | checked 22 files: <span class="ok">no problems</span> | docs/site/facts.json |
+| `session.2.command` | ven test mygame | docs/site/facts.json |
+| `session.2.output.0` | mygame/game.toml: <span class="ok">ok</span>: 2653 steps to run checksum 8837e2296bf76c1f, 4 shots the same | docs/site/facts.json |
+| `session.2.output.1` | mygame/phone.toml: <span class="ok">ok</span>: 300 steps to run checksum 4532821ba3054850, 1 shot the same | docs/site/facts.json |
+| `session.2.output.2` | tested 2 games: all passed | docs/site/facts.json |
 | `template_count` | 9 | `frost new --list` |
-| `templates.arena.test.steps` | 3,732 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.arena.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.ballast.test.steps` | 2,009 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.ballast.web.webgpu.gzip` | 1.9 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.blank.test.steps` | 60 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.blank.web.webgpu.gzip` | 1.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.breaker.test.steps` | 7,236 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.breaker.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.embers.test.checksum` | 8837e2296bf76c1f | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.embers.test.steps` | 2,653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.embers.test.steps` | 2653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.embers.web.webgpu.gzip` | 2.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.flint.test.steps` | 1,380 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.flint.web.webgpu.gzip` | 2.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.platformer.test.checksum` | a1c8d2c55f03d320 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.platformer.test.steps` | 3,509 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.platformer.web.webgpu.gzip` | 1.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.pong.test.steps` | 2,124 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.pong.web.webgl2.gzip` | 2.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.pong.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.shooter.test.steps` | 4,098 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
-| `templates.shooter.web.webgpu.gzip` | 1.6 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with gzip) and `frost bench --json` |
+| `templates.arena.test.steps` | 3,732 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.arena.web.webgpu.brotli` | 1.59 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.arena.web.webgpu.gzip` | 2.08 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.arena.web.webgpu.gzip` | 2.1 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.ballast.test.steps` | 2,009 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.ballast.web.webgpu.brotli` | 2.17 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.ballast.web.webgpu.gzip` | 2.85 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.ballast.web.webgpu.gzip` | 2.9 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.blank.test.steps` | 60 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.blank.web.webgpu.brotli` | 1.52 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.blank.web.webgpu.gzip` | 2.0 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.blank.web.webgpu.gzip` | 2.00 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.breaker.test.steps` | 7,236 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.breaker.web.webgpu.brotli` | 1.61 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.breaker.web.webgpu.gzip` | 2.1 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.breaker.web.webgpu.gzip` | 2.10 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.embers.test.steps` | 2,653 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.embers.web.webgpu.brotli` | 2.1 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.embers.web.webgpu.brotli` | 2.12 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.embers.web.webgpu.gzip` | 2.79 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.embers.web.webgpu.gzip` | 2.8 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.flint.test.steps` | 1,380 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.flint.web.webgpu.brotli` | 2.05 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.flint.web.webgpu.gzip` | 2.7 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.flint.web.webgpu.gzip` | 2.70 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.platformer.test.checksum` | a1c8d2c55f03d320 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.platformer.test.steps` | 3,509 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.platformer.web.webgpu.brotli` | 1.64 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.platformer.web.webgpu.gzip` | 2.1 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.platformer.web.webgpu.gzip` | 2.13 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.pong.desktop_bytes` | 8.1 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.pong.test.steps` | 2,124 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.pong.web.webgpu.brotli` | 1.5 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.pong.web.webgpu.brotli` | 1.54 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.pong.web.webgpu.gzip` | 2.0 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.pong.web.webgpu.gzip` | 2.01 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.shooter.test.steps` | 4,098 | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.shooter.web.webgpu.brotli` | 1.59 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.shooter.web.webgpu.gzip` | 2.08 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
+| `templates.shooter.web.webgpu.gzip` | 2.1 MB | each template made with `frost new`, then `frost test --json`, `frost export web` (the download it prints, with Brotli and with gzip) and `frost bench --json` |
 
 ## Code examples not pulled from a checked file
 
 Each block below is written in a page rather than included from a game or example that `frost check` and `frost test` pass. Move it into a checked file and include it with `::: include PATH` (or `PATH#REGION`).
 
-116 blocks.
+128 blocks.
 
 - `docs/guide/start/first-game.md` (lua): `local TUNING = {`
 - `docs/guide/walk/2d.md` (lua): `function step(dt)`
@@ -407,11 +501,20 @@ Each block below is written in a page rather than included from a game or exampl
 - `docs/guide/guides/3d-rendering.md` (wgsl): `fn fragment(world: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, color: vec4<f32>`
 - `docs/guide/guides/3d-rendering.md` (toml): `[sky]`
 - `docs/guide/guides/3d-rendering.md` (toml): `Sky = { model = "physical", look = "desert", time = 17.75 }`
+- `docs/guide/guides/3d-rendering.md` (toml): `Sky = { look = "clear", time = 17, shadows = true, reach = 60, land_shadow = tru`
 - `docs/guide/guides/3d-rendering.md` (toml): `Sky = { look = "overcast", clouds = "soft", time = 16 }`
 - `docs/guide/guides/3d-rendering.md` (toml): `[sky]`
 - `docs/guide/guides/3d-rendering.md` (toml): `[render]`
+- `docs/guide/guides/3d-rendering.md` (toml): `[render]`
 - `docs/guide/guides/3d-rendering.md` (toml): `[eye]`
 - `docs/guide/guides/3d-rendering.md` (json): `{"name": "floor", "mesh": "box", "material": "shape", "distance": 11.324,`
+- `docs/guide/guides/models-as-text.md` (toml): `detail = 0.004`
+- `docs/guide/guides/models-as-text.md` (toml): `[lantern]`
+- `docs/guide/guides/models-as-text.md` (toml): `roof = { cone = [0.19, 0.04, 0.07], at = [0, 0.285, 0], round = 0.004, material `
+- `docs/guide/guides/models-as-text.md` (toml): `[bone.body]`
+- `docs/guide/guides/models-as-text.md` (toml): `[swing]`
+- `docs/guide/guides/models-as-text.md` (lua): `function step(dt)`
+- `docs/guide/guides/models-as-text.md` (toml): `# art/fox.rig.toml`
 - `docs/guide/guides/animation.md` (toml): `[hero]`
 - `docs/guide/guides/animation.md` (lua): `tween(entity, "Transform", "x", 280, 2.5, { ease = "in_out_quad" })`
 - `docs/guide/guides/animation.md` (toml): `[sparks]`
@@ -448,6 +551,7 @@ Each block below is written in a page rather than included from a game or exampl
 - `docs/guide/guides/csharp.md` (csharp): `static async Job Open(Thing door)`
 - `docs/guide/guides/fusion.md` (csharp): `using System.Runtime.Intrinsics;`
 - `docs/guide/guides/fusion.md` (csharp): `// a part's columns are handed in: a lambda cannot hold them`
+- `docs/guide/guides/fusion.md` (csharp): `int near = foes.Count(f => f.Hp < 10f);`
 - `docs/guide/guides/ship.md` (toml): `title = "Lanterns"`
 - `docs/guide/guides/ship.md` (toml): `[export]`
 - `docs/guide/guides/debugging.md` (json): `{"method":"debug.attach","params":{}}`
@@ -465,6 +569,8 @@ Each block below is written in a page rather than included from a game or exampl
 - `docs/atlases.md` (toml): `[hero]`
 - `docs/film.md` (toml): `# Keys: places at steps, eased between. A key's place carries on until one chang`
 - `docs/film.md` (toml): `[[cut]]`
+- `docs/guide/new.md` (toml): `kinds = [`
+- `docs/guide/new.md` (toml): `[mia]`
 - `docs/agents/recipes/third-person.md` (toml): `[floor]`
 - `docs/agents/recipes/profile-a-frame.md` (json): `{"method":"game.seek","params":{"step":127}}`
 - `docs/agents/recipes/debug-a-script.md` (json): `{"method":"debug.attach","params":{}}`

@@ -43,7 +43,7 @@ script is `using Coldwave;`, one `[State]` struct, a static class with `OnScene`
 | `ScriptableObject`, JSON levels | a TOML file in `data`, read with `Data.Get("levels/one.toml")` |
 | `Random.Range(a, b)` | `World.Random(a, b)` (seeded: the same run every time); `new System.Random()` is refused |
 | `Vector3`, `Quaternion`, `Color`, `Mathf`, `Random`, `Time.deltaTime`, `transform.position`, coroutines | `frost add kit` and `using Coldwave.Kit;`: they compile as written or nearly; `frost reference kit` has each difference and the call sites |
-| `Mathf.Sin`, `Mathf.Atan2`, `Mathf.Pow` | `Maths.Sin`, `Maths.Atan2`, `Maths.Pow` (`System.Math.Sin` is refused) |
+| `Mathf.Sin`, `Mathf.Atan2`, `Mathf.Pow` | `Maths.Sin`, `Maths.Atan2`, `Maths.Pow` (`System.Math`'s become the same, but not in a call given a column directly) |
 | `Mathf.Lerp/Clamp/Sign` | `Maths.Lerp`, `Maths.Clamp`, `Maths.Sign` |
 | Coroutines, `WaitForSeconds` | as written, `static`: `Coroutine.Start(Open(door))`, `yield return Wait.Seconds(2)` (`frost reference csharp-flow`) |
 | `Invoke` | `World.Timer(2, "fire")`, then `Events.Read("fire")` |

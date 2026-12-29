@@ -158,6 +158,7 @@ mod tests {
             left_out: 0,
             extras: Vec::new(),
             seams: Vec::new(),
+            shapes: Vec::new(),
         }
     }
 

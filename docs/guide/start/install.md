@@ -75,7 +75,7 @@ after its checks, each `here` or `not here` with the command or link that gets i
 | --- | --- | --- |
 | `csharp` | Scripts in C#, played, tested and exported | `frost install csharp`; it needs `dotnet` |
 | `dotnet` | The compiler of your C# scripts | The .NET SDK, version 10 or later, from [dot.net](https://dot.net) |
-| `debugger` | Breakpoints in C# scripts with `frost dap` | netcoredbg on your `PATH`, or named by `FROST_NETCOREDBG` |
+| `debugger` | Breakpoints in C# scripts with `frost dap` | netcoredbg on your `PATH`, or named by `FROST_NETCOREDBG` ([not 3.2.0 as downloaded, on a Mac](../guides/debugging.md#breakpoints-in-c)) |
 | `ffmpeg` | `frost film`'s MP4 files (without it, `frost film --frames` writes PNG files) | ffmpeg on your `PATH`, or named by `FROST_FFMPEG` |
 | `ios` | `frost export ios` | Xcode, from the App Store |
 | `android` | `frost export android` | Android Studio, then its SDK Manager's NDK |
@@ -248,7 +248,7 @@ when you ask for the thing that needs it.
 | To | You need | Then you can use |
 | --- | --- | --- |
 | Write scripts in C# | The part `csharp` (`frost install csharp`, or the `-csharp` download), and the .NET SDK, version 10 or later | Scripts ending in `.cs` |
-| Debug C# scripts | netcoredbg on your `PATH` | `frost dap` for a game in C# |
+| Debug C# scripts | netcoredbg on your `PATH` ([on a Mac, not 3.2.0 as it is downloaded](../guides/debugging.md#breakpoints-in-c)) | `frost dap` for a game in C# |
 | Export for iPhone or Android | Xcode for an iPhone, or the Android NDK and SDK (the first Android export fetches GameActivity's Java parts once, with `--fetch`) | `frost export ios`, `frost export android` |
 
 > **Note.** Exporting for the web and the desktop needs nothing more: `frost` copies the
@@ -261,9 +261,9 @@ The downloads are for macOS on Apple silicon. On Linux and Windows, build `frost
 [the source](https://github.com/Coldwave-Engine/coldwave).
 
 > **Limit.** On Linux, the engine's whole test suite has passed on Ubuntu 24.04 on arm64
-> with no graphics card. On Windows, nothing has run there yet. A report of what happened
-> is welcome. [What works today](../status.md) says how far each system is
-> tested.
+> with no graphics card. Windows is early: it has been run by hand, as an experiment, and a
+> build with C# does not link there yet. A report of what happened is welcome.
+> [What works today](../status.md) says how far each system is tested.
 
 ## Working with an AI agent
 

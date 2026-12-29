@@ -20,6 +20,10 @@ differ. Multiplayer by rollback is built in, because every machine reaches the s
 world. An agent can try a change on a copy of the running game and prove it before it
 lands.
 
+> **Note, 29 December 2026.** This post describes 0.5.0. Since then the empty game grew (the
+> `blank` template's size today is on [the templates page](../start/templates.md)), and the
+> engine has been built and run by hand on Windows, as an experiment. No real phone has played a game yet.
+
 ## What you get today
 
 - `frost`, one program that makes, plays, checks, tests, profiles and exports a game,
@@ -41,8 +45,6 @@ Games that run on it, as they are played:
 ![Caravan at dawn: the hired guard walks out over cracked earth towards a mountain, long shadows](../../media/showcase/caravan-dawn.webp)
 
 ![Scrap Riot: a robot brawl on a factory floor](../../media/showcase/scrap-riot-fight.webp)
-
-![Frozen Horizon: a stone ring standing on dark ice at night under an aurora](../../media/showcase/demos/horizon.webp)
 :::
 
 And films, which show what the renderer can draw. Each was drawn by the engine one frame
@@ -53,6 +55,8 @@ each picture which it is.
 ![The armada: a single figure in a red cloak before an immense oval gate, vast dark ships hanging over a bright horizon beyond it](../../media/showcase/new/armada.webp)
 
 ![Sennarow: lantern-lit balconies and rope bridges wound round the trunks of giant trees at night](../../media/showcase/new/sennarow.webp)
+
+![Frozen Horizon: a stone ring standing on dark ice at night under an aurora](../../media/showcase/demos/horizon.webp)
 
 ![Vaura Cut: a lit station and a rover on the grey floor of a crater under a black sky full of stars](../../media/showcase/new/vaura-cut.webp)
 :::

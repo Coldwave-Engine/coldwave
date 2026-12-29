@@ -26,9 +26,10 @@ fn game(wrong: &str) -> Session {
 
 #[test]
 fn a_late_input_that_makes_a_step_wrong_is_told_when_it_is_played_again() {
-    for (wrong, code) in [
-        ("set(find('one'), 'Mesh', 'file', 'lost.glb')", "E0438"),
-        ("set(find('one'), 'Parent', 'joint', 'wing')", "E0574"),
+    for (wrong, stops) in [
+        ("set(find('one'), 'Mesh', 'file', 'lost.glb')", true),
+        // Left out, and told.
+        ("set(find('one'), 'Parent', 'joint', 'wing')", false),
     ] {
         let mut late = game(wrong);
         let mut rollback = Rollback::new(&late, 8).unwrap();
@@ -39,7 +40,12 @@ fn a_late_input_that_makes_a_step_wrong_is_told_when_it_is_played_again() {
             rollback.advance(&mut late).unwrap();
         }
         rollback.give(3, PlayerId(1), &[1.0, 0.0]).unwrap();
-        assert_eq!(rollback.settle(&mut late).unwrap_err().code(), code);
+        match rollback.settle(&mut late) {
+            Err(error) => assert!(stops && error.code() == "E0438", "{error}"),
+            Ok(()) => {
+                assert!(!stops && late.warnings().iter().any(|said| said.starts_with("W0474 joint `wing`")))
+            }
+        }
         assert_eq!(rollback.counters().rollbacks, 1);
     }
 }

@@ -1,7 +1,7 @@
 //! Fixed-work rebuild slices. Budgets are calibrated work counts, never elapsed time.
 //! A displayed environment is immutable until its replacement is complete.
 use super::{
-    clouds, deck, lighting, night,
+    clouds, deck, land, lighting, night,
     params::Params,
     tables::{self, Tables, R},
 };
@@ -21,6 +21,8 @@ pub(super) struct Build {
     /// atlas being built already holds it.
     pub fine: u32,
     filled: bool,
+    /// The sky's picture made [`SMALL`] ([`shrink`]), which its light is read from; without a picture empty.
+    small: Vec<[f64; 3]>,
     pub whole: bool,
 }
 impl std::fmt::Debug for Build {
@@ -43,8 +45,15 @@ impl Build {
             step,
             fine: 0,
             filled: false,
+            small: Vec::new(),
             whole: false,
         }
+    }
+    /// The sky `shown` again, with the land's shade alone worked out anew.
+    pub fn shaded(p: Params, eye: [f32; 3], step: u32, tables: Arc<Tables>, shown: SkyData) -> Self {
+        let mut build = Self::new(p, eye, step, Some(tables), shown);
+        build.stage = 9;
+        build
     }
     // About 0.5 ms of work on the measured native host per slice. Work ceilings stay
     // the same on every backend; clock speed changes duration, never the result.
@@ -76,6 +85,9 @@ impl Build {
                 for row in self.cursor..(self.cursor + 4).min(128) {
                     clouds::row(&mut self.data, p, row);
                 }
+                if let Some(pic) = picture {
+                    shrink(pic, self.cursor as u32 / 4, &mut self.small);
+                }
                 self.cursor += 4;
                 if self.cursor >= 128 {
                     self.next();
@@ -84,23 +96,26 @@ impl Build {
             3 => {
                 let closed = p.deck();
                 let under = if closed > 0.0 { deck::light(p, &self.tables) } else { [0.0; 3] };
-                for i in self.cursor..(self.cursor + 128).min(4096) {
-                    let x = (i % 64) as u32;
-                    let y = (i / 64) as u32;
-                    let d = lighting::view_direction([f64::from(x) / 63.0, f64::from(y) / 63.0]);
+                let side = SKY_RECTS[0][2];
+                let (across, texels) = (f64::from(side - 1), (side * side) as usize);
+                let pictured = self.small.len() == (SMALL[0] * SMALL[1]) as usize;
+                for i in self.cursor..(self.cursor + 128).min(texels) {
+                    let (x, y) = (i as u32 % side, i as u32 / side);
+                    let d = lighting::view_direction([f64::from(x) / across, f64::from(y) / across]);
                     // A ground-bound ray's background must meet the horizon haze;
                     // sampling the solid Earth here made distant ground fade to black.
                     let sky_dir = if d[1] < 0.0 { tables::unit([d[0], 0.001, d[2]]) } else { d };
-                    let rgb = picture.map_or_else(
-                        || self.tables.radiance(at, sky_dir, sun),
-                        |pic| picture_sample(pic, d, p.turn),
-                    );
+                    let rgb = if pictured {
+                        towards(SMALL, d, p.turn, |x, y| self.small[(y * SMALL[0] + x) as usize])
+                    } else {
+                        self.tables.radiance(at, sky_dir, sun)
+                    };
                     let shut = closed * deck::shade(d[1]);
                     let rgb = [0, 1, 2].map(|c| rgb[c] * p.tint[c] * (1.0 - closed) + under[c] * shut);
                     lighting::write(&mut self.data, SKY_RECTS[0], x, y, rgb);
                 }
                 self.cursor += 128;
-                if self.cursor >= 4096 {
+                if self.cursor >= texels {
                     self.next();
                 }
             }
@@ -180,6 +195,10 @@ impl Build {
                     self.next();
                 }
             }
+            9 => {
+                land::write(&mut self.data, p);
+                self.next();
+            }
             _ => return true,
         }
         false
@@ -207,22 +226,47 @@ impl Build {
                 self.data.texels_mut()[i - 128] = value;
             }
         }
+        // The land's shade that was, for the new one to come in softly.
+        let ([x0, y0, across, down], [x1, y1, ..]) = (SkyData::LANDS[0], SkyData::LANDS[1]);
+        for y in 0..down {
+            for x in 0..across {
+                let (i, old) = ((y0 + y) * wide + x0 + x, (y0 + y) * was + x0 + x);
+                let value = previous.map_or(self.data.texels[i as usize], |d| d.texels[old as usize]);
+                self.data.texels_mut()[((y1 + y) * wide + x1 + x) as usize] = value;
+            }
+        }
         self.data.prepare_upload();
     }
 }
-fn picture_sample(picture: &crate::pictures::Picture, d: [f64; 3], turn: f32) -> [f64; 3] {
-    let pi = std::f64::consts::PI;
-    let uv = [
-        (atan2(d[2], d[0]) / (2.0 * pi) + 0.5 + f64::from(turn) / 360.0).rem_euclid(1.0),
-        acos(d[1].clamp(-1.0, 1.0)) / pi,
-    ];
-    let x = (uv[0] * f64::from(picture.width)) as u32 % picture.width;
-    let y = ((uv[1] * f64::from(picture.height)) as u32).min(picture.height - 1);
+/// How wide and tall a sky's picture is made small: each pixel is about as wide as the rays its light is
+/// summed over are apart.
+const SMALL: [u32; 2] = [64, 32];
+/// Adds a `row` of `picture` made small to `out`: each pixel is the mean of those it stands for. So all
+/// of a picture gives light, and what is small and bright in it as much whichever way the sky
+/// is turned: read off single pixels, a dark sky with a moon gave 0.9 to 1.2 of its light.
+fn shrink(picture: &crate::pictures::Picture, row: u32, out: &mut Vec<[f64; 3]>) {
+    // One at least, where the picture is no larger.
+    let part = |n: u32, of: u32, long: u32| n * long / of..((n + 1) * long / of).max(n * long / of + 1);
+    for x in 0..SMALL[0] {
+        let (down, along) = (part(row, SMALL[1], picture.height), part(x, SMALL[0], picture.width));
+        let count = down.len() * along.len();
+        let mut sum = [0.0; 3];
+        for y in down {
+            let [first, end] = [along.start, along.end].map(|x| ((y * picture.width + x) * 4) as usize);
+            for pixel in picture.pixels[first..end].as_chunks::<4>().0 {
+                (0..3).for_each(|c| sum[c] += f64::from(frost_core::linear_of(pixel[c])));
+            }
+        }
+        out.push(sum.map(|c| c / count as f64));
+    }
+}
+/// A pixel's linear colour.
+fn linear(picture: &crate::pictures::Picture, x: u32, y: u32) -> [f64; 3] {
     let i = ((y * picture.width + x) * 4) as usize;
     [0, 1, 2].map(|c| f64::from(frost_core::linear_of(picture.pixels[i + c])))
 }
 /// How many texels a side a pictured sky's own square is by default: what is seen of it.
-/// Its light is worked out from the 64 every sky has, whatever this is.
+/// Its light is worked out from the 63 every sky has, whatever this is.
 pub(crate) const SKY_PICTURE: u32 = 512;
 /// The side of the square a picture is given: `wanted` (0: the default) held between 64
 /// and 1024 ([`frost_gfx::SKY_PICTURE_MOST`]) in whole 32s (a slice fills a thirty-second
@@ -248,21 +292,18 @@ fn picture_key(picture: &crate::pictures::Picture, p: &Params, side: u32) -> u64
     }
     key | 1
 }
-/// The picture's linear colour towards `d`, mixed from the four pixels about it (round
-/// the seam across, held at the poles): for the finer square, which is drawn larger than
-/// its texels.
-fn picture_smooth(picture: &crate::pictures::Picture, d: [f64; 3], turn: f32) -> [f64; 3] {
+/// The linear colour towards `d` of a picture `wide` by `tall` whose pixels are `read`, mixed from the
+/// four about it (round the seam across, held at the poles).
+fn towards([wide, tall]: [u32; 2], d: [f64; 3], turn: f32, read: impl Fn(u32, u32) -> [f64; 3]) -> [f64; 3] {
     let pi = std::f64::consts::PI;
     let u = (atan2(d[2], d[0]) / (2.0 * pi) + 0.5 + f64::from(turn) / 360.0).rem_euclid(1.0);
     let v = acos(d[1].clamp(-1.0, 1.0)) / pi;
-    let (x, y) = (u * f64::from(picture.width) - 0.5, v * f64::from(picture.height) - 0.5);
+    let (x, y) = (u * f64::from(wide) - 0.5, v * f64::from(tall) - 0.5);
     let (left, top) = (x.floor(), y.floor());
     let (fx, fy) = (x - left, y - top);
     let read = |dx: i64, dy: i64| {
-        let x = (left as i64 + dx).rem_euclid(i64::from(picture.width)) as u32;
-        let y = (top as i64 + dy).clamp(0, i64::from(picture.height) - 1) as u32;
-        let i = ((y * picture.width + x) * 4) as usize;
-        [0, 1, 2].map(|c| f64::from(frost_core::linear_of(picture.pixels[i + c])))
+        let x = (left as i64 + dx).rem_euclid(i64::from(wide)) as u32;
+        read(x, (top as i64 + dy).clamp(0, i64::from(tall) - 1) as u32)
     };
     let (a, b, c, e) = (read(0, 0), read(1, 0), read(0, 1), read(1, 1));
     [0, 1, 2].map(|k| (a[k] * (1.0 - fx) + b[k] * fx) * (1.0 - fy) + (c[k] * (1.0 - fx) + e[k] * fx) * fy)
@@ -285,7 +326,8 @@ impl Build {
         for y in first..first + rows {
             for x in 0..side as usize {
                 let uv = [x as f64 / f64::from(side - 1), y as f64 / f64::from(side - 1)];
-                let rgb = picture_smooth(pic, lighting::view_direction(uv), p.turn);
+                let size = [pic.width, pic.height];
+                let rgb = towards(size, lighting::view_direction(uv), p.turn, |x, y| linear(pic, x, y));
                 let rgb = [0, 1, 2].map(|c| (rgb[c] * p.tint[c]) as f32);
                 texels[(top + y) * wide + x] = [rgb[0], rgb[1], rgb[2], 1.0];
             }

@@ -67,11 +67,14 @@ def number(text):
 
 
 def web_sizes(text):
-    """`ven export web` says what each kind of browser downloads, plain and with gzip."""
+    """`ven export web` says what each kind of browser downloads, plain and with gzip, and with
+    `--compressed` what it downloads from a host that serves the Brotli files."""
     out = {}
     for kind, plain, gz in re.findall(r"a browser (with WebGPU|without it \(WebGL2\)) downloads ([\d,]+) bytes, ([\d,]+) with gzip", text):
         key = "webgpu" if "WebGPU" in kind else "webgl2"
         out[key] = {"bytes": number(plain), "gzip": number(gz)}
+    for kind, br in re.findall(r"a browser (with WebGPU|without it \(WebGL2\)) downloads ([\d,]+) bytes from a host that serves the \.br files", text):
+        out["webgpu" if "WebGPU" in kind else "webgl2"]["brotli"] = number(br)
     return out
 
 
@@ -230,7 +233,7 @@ def main():
                                  "runs": len(answer["runs"])}
             except (ValueError, StopIteration, AttributeError, IndexError):
                 entry["test"] = None
-            entry["web"] = web_sizes(run(ven, "export", "web", "--verbose", str(game / "game.toml"), "--out", str(temp / f"{name}-web")))
+            entry["web"] = web_sizes(run(ven, "export", "web", "--verbose", "--compressed", str(game / "game.toml"), "--out", str(temp / f"{name}-web")))
             entry["desktop_bytes"] = desktop_size(run(ven, "export", "desktop", "--verbose", str(game / "game.toml"), "--out", str(temp / f"{name}-desktop")))
             if not args.no_bench:
                 benched = run(ven, "bench", "--json", str(game / "game.toml"), timeout=900)

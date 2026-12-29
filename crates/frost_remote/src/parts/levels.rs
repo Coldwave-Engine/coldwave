@@ -2,9 +2,10 @@
 //! beside `x.glb`, loaded with it (or their cooked `.vmsh` in a player) and the game's files
 //! like it, so an export takes them. A level that is not there is drawn by the nearest that
 //! is. A rigged level must have its model's joints (`E0491`), so a posed thing's joints bend
-//! it as they bend the model; one painted with other materials than the model is said by
-//! `frost check` (`W0462`). A shape file's model has its levels in it, made by its cook, and
-//! is kept under a name for each ([`level_name`]).
+//! it as they bend the model; one with other shape keys is drawn with none (`W0460`), and one
+//! painted with other materials than the model is said by `frost check` (`W0462`). A shape file's
+//! model has its levels in it, made by its cook, and is kept under a name for each
+//! ([`level_name`]).
 
 use std::path::Path;
 
@@ -65,6 +66,39 @@ impl super::Painter {
             }))?;
         }
         self.draw_levels(name);
+        Ok(())
+    }
+
+    /// Whether the model kept as `level` is bent by the joints of the one kept as `model`
+    /// (a level of detail of it): the same skins, joint by joint by name, and the same list
+    /// of joints on the device (`skins.rs`). One with no rig matches a model with none. A level
+    /// has the model's shapes, in the same order, or is drawn far off with no face.
+    fn same_joints(&mut self, model: &str, level: &str) -> Result<(), String> {
+        let rigged = |name: &str| self.rigged.iter().find(|rigged| rigged.name == name);
+        let shapes = |rigged: &super::posing::Rigged| -> Vec<String> {
+            let rig = rigged.rig.as_deref();
+            rig.map_or(Vec::new(), |rig| rig.shapes.iter().map(|shape| shape.name.clone()).collect())
+        };
+        let joints = |rigged: &super::posing::Rigged| -> Vec<Vec<String>> {
+            let Some(rig) = rigged.rig.as_deref() else { return Vec::new() };
+            let named = |at: &usize| rig.nodes.get(*at).map_or(String::new(), |node| node.name.clone());
+            rig.skins.iter().map(|skin| skin.joints.iter().map(named).collect()).collect()
+        };
+        let other = match (rigged(model), rigged(level)) {
+            (None, None) => return Ok(()),
+            (Some(a), Some(b)) if joints(a) == joints(b) && a.plan.joints == b.plan.joints => {
+                let own = shapes(b);
+                !own.is_empty() && own != shapes(a)
+            }
+            _ => {
+                return Err(format!(
+                    "{level} is a level of detail of {model}, and is not bent by the same joints: give it {model}'s skin, joint for joint, or none if {model} has none"
+                ))
+            }
+        };
+        if other {
+            self.leave_shapes(level, format!("its shape keys are not those of {model}, whose level of detail it is, so none is drawn: give it {model}'s, in the same order, or none"));
+        }
         Ok(())
     }
 

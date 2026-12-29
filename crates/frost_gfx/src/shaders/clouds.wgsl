@@ -5,10 +5,13 @@ fn weather_noise(p:vec2<f32>,layer:u32)->f32 {
 fn weather_smooth(a:f32,b:f32,x:f32)->f32 {
     let t=clamp((x-a)/(b-a),0.0,1.0); return t*t*(3.0-2.0*t);
 }
+// The eye's place among the clouds. The wind that moves them is taken off it here, before a ray is
+// added: a compiler may sum three numbers in any order, and no two of them choose the same one.
+fn cloud_eye()->vec2<f32> {return view.weather[4].xz-view.weather[3].xy;}
 fn cloud_amount(at:vec2<f32>,layer:u32)->f32 {
     let w=view.weather[1u+layer];
     if w.x<=0.0 {return 0.0;}
-    var p=(at-view.weather[3].xy)/4800.0;
+    var p=at/4800.0;
     if layer==1u {p=vec2<f32>(p.x*0.3+p.y*0.08,p.y*1.2);}
     let warp=vec2<f32>(weather_noise(p*0.7+vec2<f32>(0.13,0.61),layer),weather_noise(p*0.7+vec2<f32>(0.73,0.29),layer));
     p+=(warp-0.5)*0.08;
@@ -28,7 +31,7 @@ fn volume_density(p:vec2<f32>,height:f32)->f32 {
     let body=column/max(view.weather[1].y,0.0001);
     let top=0.25+body*0.75;
     let shape=weather_smooth(0.0,0.12,height)*(1.0-weather_smooth(top*0.55,top,height));
-    let erosion=weather_noise((p-view.weather[3].xy)/600.0+vec2<f32>(height*0.7,-height*0.9),0u);
+    let erosion=weather_noise(p/600.0+vec2<f32>(height*0.7,-height*0.9),0u);
     return max(body*shape-erosion*0.22*(1.0-body*0.5),0.0)*view.weather[1].y;
 }
 fn cloud_pass(tau:f32)->f32 {
@@ -52,7 +55,7 @@ fn weather_cumulus(dir:vec3<f32>,distance:f32,rgb:vec3<f32>)->vec3<f32> {
     let path=1.0/max(dir.y,0.15);
     var transmitted=1.0;var scatter=vec3<f32>(0.0);
     // Analytic column/slant depth: four heights, two light samples each (12 densities).
-    let p=view.weather[4].xz+dir.xz*distance;
+    let p=cloud_eye()+dir.xz*distance;
     for(var i=0;i<4;i++) {
         let height=(f32(i)+0.5)*0.25;
         let density=volume_density(p,height);
@@ -78,7 +81,7 @@ const SOFT_RISE: f32 = 1.5;
 const SOFT_WISP: f32 = 0.35;
 const SOFT_THICK: f32 = 0.01;
 fn cloud_place(at:vec2<f32>)->vec2<f32> {
-    let p=(at-view.weather[3].xy)/4800.0;
+    let p=at/4800.0;
     let warp=vec2<f32>(weather_noise(p*0.7+vec2<f32>(0.13,0.61),0u),weather_noise(p*0.7+vec2<f32>(0.73,0.29),0u));
     return p+(warp-0.5)*0.08;
 }
@@ -124,10 +127,10 @@ fn weather_soft(dir:vec3<f32>,rgb:vec3<f32>,spread:f32)->vec3<f32> {
     let step=max(length*sqrt(max(1.0-dir.y*dir.y,0.0)),100.0);
     let thick=view.weather[1].y*SOFT_THICK;
     let middle=near+length*f32(SOFT_STEPS/2u);
-    let at=view.weather[4].xz+dir.xz*middle;
+    let at=cloud_eye()+dir.xz*middle;
     let p=cloud_place(at);
     let reach=max(middle*spread/max(dir.y,0.02),1.0);
-    let wisp=weather_noise((at-view.weather[3].xy)/600.0,0u);
+    let wisp=weather_noise(at/600.0,0u);
     let fine=cloud_excess(p,step,reach)-(0.5+(wisp-0.5)*clamp(75.0/reach-1.0,0.0,1.0))*SOFT_WISP;
     let stride=dir.xz*length/4800.0;
     let half=f32(SOFT_STEPS/2u);
@@ -163,14 +166,14 @@ fn weather_clouds(dir:vec3<f32>,base:vec3<f32>,spread:f32)->vec3<f32> {
     if view.weather[0].w<0.5 || dir.y<=0.0 {return rgb;}
     for(var index=0u;index<2u;index++) {
         let layer=1u-index;let w=view.weather[1u+layer];
-        if w.x<=0.0 {continue;}
+        if w.x<=0.0 || w.y<=0.0 {continue;}
         let h=max(w.z-view.weather[4].y,1.0);let b=6360000.0*dir.y;
         let distance=12720000.0*h/(sqrt(b*b+12720000.0*h)+b);
         if layer==0u {
             if view.weather[0].w>1.5 {rgb=weather_soft(dir,rgb,spread);} else {rgb=weather_cumulus(dir,distance,rgb);}
             continue;
         }
-        let p=view.weather[4].xz+dir.xz*distance;
+        let p=cloud_eye()+dir.xz*distance;
         let amount=cloud_amount(p,layer);
         let alpha=(1.0-1.0/(1.0+amount*5.0))*weather_smooth(0.08,0.45,dir.y)*0.25;
         if alpha<=0.0 {continue;}

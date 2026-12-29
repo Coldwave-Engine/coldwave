@@ -229,6 +229,14 @@ impl crate::Renderer {
             balls.get(mesh as usize).and_then(|(own, reach)| if posed { *reach } else { *own })
         };
         self.casting.bounds.keep(&self.draws, ball, &self.moves);
+        // What grows round the eye has a ball a patch (`scatter/grown.rs`).
+        if let Some(growing) = self.solid.as_ref().map(|solid| solid.growing.borrow()) {
+            for (draw, ball) in self.draws.iter().zip(&mut self.casting.bounds.packed) {
+                if draw.skin >= frost_gfx::GROWN {
+                    *ball = growing.ball(draw);
+                }
+            }
+        }
         // Specks must stay in their authored order and are never frustum culled.
         let end = self.draws.len().saturating_sub(self.specks as usize);
         self.casting.bounds.packed[end..].fill([0.0, 0.0, 0.0, -1.0]);

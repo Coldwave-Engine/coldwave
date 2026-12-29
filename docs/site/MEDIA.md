@@ -121,6 +121,25 @@ the last into the first.
 | `docs/site/landing/home/assets/can/four-places-loop-phone.mp4` | 947 kB | the loop, 854x480, 30 fps | front page, on a phone |
 | `docs/site/landing/home/assets/can/four-places.jpg` | 107 kB | the loop's first picture, 1280x720 | front page |
 
+## The last note (24 December 2026)
+
+A puppet film of 33 seconds for Christmas, 1920x1080 and 24 pictures a second with sound, which the
+engine drew frame by frame, not in real time (`frost film`, eight moments a picture). Its scene is
+not in this repository: the maintainers keep it, and the film near-lossless. One script of theirs
+makes the five files below from a cut of the film with ffmpeg and writes their sizes here.
+
+What the pages play by themselves is a loop of twelve seconds without sound, from 13.3 s to 25.3 s
+of the film, which begins at 16 s, the poster's picture, and goes round. When pressed, the whole
+film opens muted, with its sound button.
+
+| File | Size | Shows | Where |
+| --- | --- | --- | --- |
+| `docs/site/landing/home/assets/can/lastnote.mp4` | 2.28 MB | the loop, 1280x720, 24 fps | front page, New in the release and behind the closing install lines; the Showcase |
+| `docs/site/landing/home/assets/can/lastnote-phone.mp4` | 848 kB | the loop, 854x480, 24 fps | front page, New in the release, on a phone |
+| `docs/site/landing/home/assets/can/lastnote-1080p.mp4` | 19.93 MB | the film with sound, 1920x1080, 24 fps | front page, New in the release, when pressed; the Showcase |
+| `docs/site/landing/home/assets/can/lastnote-720p.mp4` | 8.01 MB | the film with sound, 1280x720, 24 fps | the same, when pressed on a phone |
+| `docs/site/landing/home/assets/can/lastnote.jpg` | 93 kB | the loop's first picture, 1280x720 | front page, New in the release; the Showcase |
+
 ## Made on 9 December 2026: the farm
 
 Engine: `frost 0.0.1 r479`, release build, on an Apple silicon Mac. An example made for the
@@ -141,12 +160,13 @@ Engine: `frost 0.0.1 r473` (engine main `07dd5b93`), release build, on an Apple 
 
 | File | Size | Shows | Where | Made by |
 | --- | --- | --- | --- | --- |
-| `docs/site/landing/home/assets/can/marsh.mp4` | 2.28 MB | The marsh before sunrise as a loop of 14 s, 1280x720, 30 fps: its end dissolves into the walk before its first picture | front page, New in the release; the Showcase | `docs/site/films/marsh/loop.py`, by `frost 0.5.2 r639`, a build after 0.5.2 (docs/site/films/marsh/NOTES.md) |
-| `docs/site/landing/home/assets/can/marsh-phone.mp4` | 804 kB | the same loop, 854x480, 30 fps | front page, New in the release, on a phone | `docs/site/films/marsh/loop.py --width 854 --crf 27` |
-| `docs/site/landing/home/assets/can/marsh-1080p.mp4` | 17.06 MB | `docs/site/films/marsh/game.toml` steps 9 to 849 at 1920x1080 from the cameras of `docs/site/films/marsh/cameras.toml` (no recorded input), by `frost 0.5.2 r639`, a build after 0.5.2 | front page, New in the release, when pressed; the Showcase | `scripts/site_films marsh`, here in fourteen runs of 60 pictures (docs/site/films/marsh/NOTES.md) |
-| `docs/site/landing/home/assets/can/marsh.jpg` | 133 kB | the loop's first picture, 1280x720 | front page, New in the release; the Showcase | `docs/site/films/marsh/loop.py --poster` |
+| `docs/site/landing/home/assets/can/marsh.mp4` | 2.28 MB | The marsh before sunrise as a loop of 14 s, 1280x720, 30 fps: its end dissolves into the walk before its first picture | the Showcase | `docs/site/films/marsh/loop.py`, by `frost 0.5.2 r639`, a build after 0.5.2 (docs/site/films/marsh/NOTES.md) |
+| `docs/site/landing/home/assets/can/marsh-phone.mp4` | 804 kB | the same loop, 854x480, 30 fps | not shown since 24 December 2026 | `docs/site/films/marsh/loop.py --width 854 --crf 27` |
+| `docs/site/landing/home/assets/can/marsh-1080p.mp4` | 17.06 MB | `docs/site/films/marsh/game.toml` steps 9 to 849 at 1920x1080 from the cameras of `docs/site/films/marsh/cameras.toml` (no recorded input), by `frost 0.5.2 r639`, a build after 0.5.2 | the Showcase, when pressed | `scripts/site_films marsh`, here in fourteen runs of 60 pictures (docs/site/films/marsh/NOTES.md) |
+| `docs/site/landing/home/assets/can/marsh.jpg` | 133 kB | the loop's first picture, 1280x720 | the Showcase | `docs/site/films/marsh/loop.py --poster` |
 | `docs/site/landing/home/assets/can/hall.mp4` | 1.91 MB | The drowned hall as a loop of 12 s, 1280x720, 30 fps | front page, Made with it; the Showcase | `docs/site/films/hall/loop.py`, by `frost 0.5.2 r639`, a build after 0.5.2 (docs/site/films/hall/NOTES.md) |
 | `docs/site/landing/home/assets/can/hall-phone.mp4` | 725 kB | the same loop, 854x480, 30 fps | front page, Made with it, on a phone | `docs/site/films/hall/loop.py --width 854 --crf 27` |
+| `docs/site/landing/home/assets/can/hall-upright.mp4` | 1.15 MB | twelve seconds of the 1080p film below as a loop, the middle of its picture at full height, 608x1080, 30 fps | front page, behind the headline, on a phone held upright | `docs/site/films/hall/upright.sh OUT` |
 | `docs/site/landing/home/assets/can/hall-1080p.mp4` | 9.68 MB | `docs/site/films/hall/game.toml` steps 10 to 960 at 1920x1080 from the cameras of `docs/site/films/hall/cameras.toml` (no recorded input), by `frost 0.5.2 r639`, a build after 0.5.2 | front page, Made with it, when pressed; the Showcase | `scripts/site_films hall`, here in sixteen runs of 60 pictures (docs/site/films/hall/NOTES.md) |
 | `docs/site/landing/home/assets/can/hall.jpg` | 97 kB | the loop's first picture, 1280x720 | front page, Made with it; the Showcase | `docs/site/films/hall/loop.py --poster` |
 | `docs/site/landing/home/assets/can/halt.mp4` | 2.22 MB | The snow halt as a loop of 12 s, 1280x720, 30 fps: the standing train dissolves into the empty line | front page, Made with it; the Showcase | `docs/site/films/halt/loop.py`, by `frost 0.5.2 r639`, a build after 0.5.2 (docs/site/films/halt/NOTES.md) |
@@ -169,6 +189,7 @@ Engine: `frost 0.0.1 r473` (engine main `07dd5b93`), release build, on an Apple 
 | `docs/site/landing/home/assets/can/play-shooter.jpg` | 86 kB | `fixtures/shooter/game.toml` step 2120 at 1280x720 | the docs' card where it is played in the page (showcase) | `scripts/site_films play-shooter` |
 | `docs/site/landing/home/assets/can/play-ballast.jpg` | 89 kB | `fixtures/ballast/game.toml` step 1160 at 1280x720 | the docs' card where it is played in the page (showcase) | `scripts/site_films play-ballast` |
 | `docs/site/landing/home/assets/can/play-blank.jpg` | 23 kB | `fixtures/blank/game.toml` step 60 at 1280x720 | the docs' card where it is played in the page (showcase) | `scripts/site_films play-blank` |
+| `docs/media/render/grown-meadow.webp` | 161 kB | `fixtures/sward/game.toml`, step 420, 1920x1080, scaled to 1600x900 (engine 0.5.4 r791) | guide: what is new in 0.5.5 | `frost run --headless --steps 420 --size 1920x1080 --shot meadow.png fixtures/sward/game.toml`, `cwebp -q 74 -resize 1600 900` |
 | `docs/media/render/embers-aurora.webp` | 54 kB | `fixtures/embers/game.toml` steps 1 to 720 at 1920x1080 (hidden: panel, count, lives; no recorded input) | guide: 3D rendering | `scripts/site_films can-embers` |
 | `docs/media/render/embers-bloom.webp` | 59 kB | `fixtures/embers/game.toml` steps 1 to 720 at 1920x1080 (hidden: panel, count, lives; no recorded input) | guide: 3D rendering | `scripts/site_films can-embers` |
 | `docs/media/demos/ballast.mp4` | 272 kB | `fixtures/ballast/game.toml` steps 1001 to 1300 at 1280x720 (as the game plays) | guide pages (`@@demo:` in docs/site/demos.toml) | `scripts/site_films ballast` |
@@ -353,3 +374,33 @@ other.
 | `docs/site/landing/home/assets/cinder-was.mp4` | 516 kB | as recorded, 1280x720, 60 frames a second, 5.8 s, no sound | `scripts/site_films change-was` |
 | `docs/site/landing/home/assets/cinder-now.mp4` | 519 kB | the same steps with the new line | `scripts/site_films change-now` |
 | `docs/site/landing/home/assets/cinder-was.jpg` | 60 kB | the films' first frame, step 130 | `scripts/site_films change-was` |
+
+## Models as text (29 December 2026)
+
+The lantern of `docs/guide/guides/models-as-text.md`, all of it from one file,
+`docs/site/films/lantern/art/lantern.shape.toml`. The pictures are stills of `frost run --shot`
+at 2880x2160 with 0.5.4 (r757), made 960x720 by ffmpeg and WebP by cwebp. The edges of
+triangles are read out of the cooked file and drawn by the engine as thin rods. The two drawings
+are worked out, not drawn by eye: the grid by the engine's method on the lantern's own corner
+post, the file's parts by its byte counts.
+
+```sh
+cd docs/site/films/lantern
+FROST_CACHE=/tmp/lantern python3 -I plates.py FROST OUT   # the pictures, and the numbers of the page
+python3 -I drawings.py OUT                                # grid.svg, pack.svg
+cwebp -q 82 -m 6 OUT/text.png -o lantern-text.webp        # 72 for levels, 70 for drawn
+```
+
+| File | Size | Shows | Made by |
+| --- | --- | --- | --- |
+| `docs/media/shapes/lantern-text.webp` | 7 kB | the lantern | `plates.py` |
+| `docs/media/shapes/lantern-parts.webp` | 6 kB | its eight solids, each cooked alone and set apart | `plates.py` |
+| `docs/media/shapes/lantern-joined.webp` | 7 kB | the whole shape without its paint | `plates.py` |
+| `docs/media/shapes/lantern-grid.svg` | 13 kB | drawing: one corner post on the grid of `detail` | `drawings.py` |
+| `docs/media/shapes/lantern-triangles.webp` | 36 kB | the 2,400 triangles of the cooked file | `plates.py` |
+| `docs/media/shapes/lantern-corners.webp` | 16 kB | the way its surface faces, and its paint, with no light | `plates.py` |
+| `docs/media/shapes/lantern-levels.webp` | 43 kB | its three levels: 2,400, 1,200 and 600 triangles | `plates.py` |
+| `docs/media/shapes/lantern-pack.svg` | 3 kB | drawing: the cooked file's 99,536 bytes, to scale | `drawings.py` |
+| `docs/media/shapes/lantern-drawn.webp` | 35 kB | on the set of the film "Made from text" (`docs/site/films/fromtext`, scans in its CREDITS.md), lit by a light at its flame | `plates.py` |
+| `docs/media/shapes/lantern-change.webp` | 11 kB | before and after the page's one changed line | `plates.py` |
+| `docs/media/shapes/lantern-bones.webp` | 13 kB | at rest, and its bone turned 22 degrees | `plates.py` |

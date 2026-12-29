@@ -635,6 +635,7 @@ impl Game {
                             Some(&self.painter.grounds),
                         );
                         frost_core::hands(&mut self.world, self.time.step_seconds());
+                        frost_core::gazes(&mut self.world, step + 1, self.time.step_seconds());
                         // What follows a thing moves once that thing has moved this step.
                         let frame = [f64::from(self.size.0), f64::from(self.size.1)];
                         frost_core::follow(
@@ -669,7 +670,7 @@ impl Game {
                     }
                     // Only the newest step is seen, and checked for them all.
                     if !self.passing {
-                        self.bones.checked(&self.world, std::path::Path::new("the running game"))?;
+                        self.bones.look(&self.world);
                         crate::looked::checked(
                             &self.world,
                             &self.map,
@@ -798,13 +799,14 @@ impl Game {
         self.take_net();
         let asked = self.sounds.ask(self.scripts.take_sounds(), self.time.steps());
         filled.and(asked)?;
-        self.bones.checked(&self.world, Path::new("the running game"))?;
+        self.bones.look(&self.world);
         crate::looked::checked(&self.world, &self.map, &self.sounds.names, Path::new("the running game"))?;
         self.physics.settle(&self.world)?;
         // What follows a thing is put behind it at once, against the walls just made, so
         // the scene's first picture is from there.
         let frame = [f64::from(self.size.0), f64::from(self.size.1)];
         frost_core::hands(&mut self.world, 0.0);
+        frost_core::gazes(&mut self.world, self.time.steps(), 0.0);
         frost_core::follow(&mut self.world, 0.0, self.physics.queries().as_deref(), frame);
         self.interface.settle(&mut self.world, &mut self.painter)?;
         // The scene's own baked light, as the one the game starts in has (`[render.baked]`).
@@ -822,7 +824,7 @@ impl Game {
     /// change in now, so what is read or drawn next has it without a step.
     #[cfg(feature = "protocol")]
     pub(crate) fn settle(&mut self) -> Result<(), RemoteError> {
-        self.bones.checked(&self.world, Path::new("the running game"))?;
+        self.bones.look(&self.world);
         crate::looked::checked(&self.world, &self.map, &self.sounds.names, Path::new("the running game"))?;
         self.animation.check(&self.world)?;
         self.painter.check_images(&self.world, &self.images)?;
@@ -856,14 +858,14 @@ impl Game {
 
     /// [`Game::checksum`] as it is once the script `from` is named `to`
     /// ([`frost_core::World::checksum_renamed`]): what `project.rename` sums a run by.
-    #[cfg(all(feature = "protocol", feature = "script"))]
+    #[cfg(feature = "protocol")]
     pub(crate) fn checksum_renamed(&self, from: &str, to: &str) -> u64 {
         self.with_scene_asked(self.world.checksum_renamed(from, to))
     }
 
     /// [`Game::checksum`] as it is once each text that is one of `texts`' first is its
     /// second ([`frost_core::World::checksum_retexted`]): a renamed picture's run.
-    #[cfg(all(feature = "protocol", feature = "script"))]
+    #[cfg(feature = "protocol")]
     pub(crate) fn checksum_retexted(&self, texts: &[(&str, &str)]) -> u64 {
         self.with_scene_asked(self.world.checksum_retexted(texts))
     }

@@ -116,6 +116,8 @@ impl Stage {
 pub struct MaterialSpec {
     /// Its name, as `Mesh.material` and `Material.of` give it.
     pub name: String,
+    /// The models' own materials, by name, whose parts have it where what draws them names none.
+    pub on: Vec<String>,
     /// `fn vertex(world: vec3<f32>, p: array<vec4<f32>, 2>) -> vec3<f32>`.
     pub vertex: Option<Stage>,
     /// `fn fragment(world: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, color: vec4<f32>,
@@ -129,12 +131,10 @@ pub struct MaterialSpec {
     /// way and `reach` how much of it gets past what casts shadows, 0 to 1; all linear.
     pub light: Option<Stage>,
     /// Its own pictures, at most [`PICTURES`], as the project names them: `picture_0` and
-    /// `picture_1` in its functions, read through `picture_sampler` (which repeats). Empty:
-    /// none, and its pipelines are as a material's with no pictures.
+    /// `picture_1` in its functions, read through `picture_sampler` (which repeats).
     pub pictures: Vec<String>,
-    /// How far its `vertex` moves a point at most, in the world's units: what it is drawn
-    /// on is then left out of a view its ball, grown by this, is out of. 0: not said, and
-    /// what a `vertex` is drawn on is in every view.
+    /// How far its `vertex` moves a point at most, in the world's units: what it is drawn on
+    /// is left out of a view its ball, so grown, is out of. 0: not said, and in every view.
     pub reach: f32,
 }
 
@@ -159,16 +159,15 @@ pub(crate) type OwnPictures = [[u32; PICTURES]; OWNERS];
 /// are with its pipeline.
 const PAINTED_ROW: usize = OWNERS;
 
-/// The group an effect binds its own pictures as: right after its targets and numbers
-/// (group 0), so its layout leaves no group empty, which every backend takes.
+/// The group an effect binds its own pictures as: right after its targets and numbers' (0).
 pub(crate) const EFFECT_GROUP: u32 = 1;
 
 /// How many rows the frame's table of own pictures has: one for each material, then one
 /// for each of the game's own effects (`View3::pictures`).
 pub const OWNERS: usize = MATERIALS + GAME_EFFECTS;
 
-/// The declarations of a material's or an effect's own pictures, after its functions in
-/// its module: two pictures (white past those it names) and their sampler, as `group`.
+/// The declarations of a material's or an effect's own pictures, after its functions: two
+/// (white past those it names) and their sampler, as `group`.
 fn own_pictures(group: u32) -> String {
     let picture = |at| format!("@group({group}) @binding({at}) var picture_{at}: texture_2d<f32>;\n");
     picture(0) + &picture(1) + &format!("@group({group}) @binding(2) var picture_sampler: sampler;\n")
@@ -417,10 +416,14 @@ pub(crate) fn once(wgsl: &str, line: &str, text: &str) -> String {
 /// (`lights.wgsl`); an outline's hull has `outline.wgsl` after it, far places
 /// `impostor.wgsl` with its corners in place of a model's, a game that can have more
 /// lights than the strongest `many.wgsl` with its tail last in the view and its loop after the
-/// strongest's, and a game whose lamps light its fog `fog_light.wgsl` (`fog_light.rs`).
-/// Every other module is the text as it was, so an unposed mesh under no physical sky in a
-/// game with no more than the strongest lights is the same compiled code it was before any.
+/// strongest's, a game whose lamps light its fog `fog_light.wgsl` (`fog_light.rs`), and one
+/// that grows cover `grown.wgsl` (`cover.rs`). Every other module is the text as it was, so an
+/// unposed mesh under no physical sky with few lights is the compiled code it was before any.
 pub(crate) fn specialize(mut wgsl: String, mode: crate::raster::Mode) -> String {
+    #[cfg(feature = "3d")]
+    {
+        wgsl = crate::cover::hooked(wgsl, mode);
+    }
     if mode.outline {
         wgsl += OUTLINE;
     }
@@ -463,7 +466,7 @@ pub(crate) fn specialize(mut wgsl: String, mode: crate::raster::Mode) -> String 
     };
     let set3 = set(set(set(wgsl, "COVERAGE", mode.coverage), "SKIN", mode.skin), "DITHER", mode.dither);
     let set6 = set(set(set(set3, "PHYSICAL", mode.physical), "MASK", mode.mask), "AFTER", mode.after);
-    let set6 = set(set6, "CLOCKED", mode.clocked);
+    let set6 = set(set(set6, "CLOCKED", mode.clocked), "FILLS", mode.fills);
     #[cfg(feature = "baked")]
     let set6 = set(set6, "BAKED", mode.baked);
     set6
@@ -573,7 +576,7 @@ pub(crate) fn open_sky(mut wgsl: String) -> String {
 /// light (there once; grass takes the sun's light too, but at its own corner): what reads the
 /// light that is everywhere is hooked in before it, and none of that reads the sun's.
 #[cfg(any(feature = "baked", feature = "mirror"))]
-pub(crate) const SUN: &str = "if PHYSICAL && view.atmosphere.x > 0.5 { sun *= cloud_shadow(world); }";
+pub(crate) const SUN: &str = "if PHYSICAL && view.atmosphere.x > 0.5 { sun *= sky_sunlit(world); }";
 
 /// `wgsl`, as written or as carried, lit by baked light: where the light that is everywhere
 /// is first summed, what the grid says takes its place (`baked_light`: what the scene gives

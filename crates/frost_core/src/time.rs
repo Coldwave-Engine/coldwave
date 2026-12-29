@@ -139,3 +139,14 @@ impl crate::bytes::Bytes for Rng {
         Ok(Rng { state: r.take()? })
     }
 }
+
+/// A number from 0 up to but not 1 of a seed, what is counted (a speck, a step) and which of
+/// its numbers it is, the same everywhere: chance that has nothing to keep, for what is only
+/// shown and must leave the world's [`Rng`] to the rules.
+pub(crate) fn hashed(seed: u64, n: u64, salt: u64) -> f64 {
+    let mut z = seed ^ n.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ salt.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    (z >> 11) as f64 / (1u64 << 53) as f64
+}

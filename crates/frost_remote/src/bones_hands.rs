@@ -39,21 +39,20 @@ pub(super) fn hands(rig: &Rig, world: &World, hands: &[Entity]) -> Vec<Hand> {
             _ => 0.0,
         };
         let word = |field| super::super::text(world, e, frost_core::HAND, field);
+        // One that is wrong is left out: `check_hands` tells what of it.
         let weight = if number("ease") > 0.0 { number("held") } else { number("weight") }.clamp(0.0, 1.0);
-        let to = word("to");
+        let (to, on) = (word("to"), word("on"));
         let thing = world.named(&to);
-        if weight.is_nan() || weight <= 0.0 || (thing.is_none() && !to.is_empty()) {
+        if weight.is_nan() || weight <= 0.0 || (thing.is_none() && !(to.is_empty() && on.is_empty())) {
             return None;
         }
-        let limb = Limb::of(rig, &word("joint"))?;
-        let mark = word("mark");
-        let mark = if mark.is_empty() { limb.end } else { super::super::node(rig, &mark).ok()? };
+        let ([top, middle, end], mark) = super::super::limb(rig, &word("joint"), &word("mark")).ok()?;
         let turn = ["qx", "qy", "qz", "qw"].map(number);
         Some(Hand {
-            limb,
+            limb: Limb { top, middle, end },
             mark,
             to: thing,
-            on: word("on"),
+            on,
             point: Place {
                 at: ["x", "y", "z"].map(number),
                 turn: frost_core::quat::unit(turn),

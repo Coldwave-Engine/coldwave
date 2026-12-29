@@ -281,6 +281,8 @@ pub struct Renderer {
     /// what it is drawn on (`visibility.rs`).
     materials: Vec<String>,
     moves: Vec<f32>,
+    /// Which of them each part of a model is drawn with (`meshes/materials.rs`).
+    worn: meshes::Worn,
     /// In a 2D game, each `Material` row the batch's quads are drawn through (`sprites.rs`).
     sprites: sprites::Sprites,
     /// The skins `Skin` draws, bent by their bones (`skin2d.rs`).
@@ -392,6 +394,7 @@ impl Renderer {
         let (quads, layers, meshes) = (&self.quads, &self.layers, &self.draws);
         let (tuned, resting, joints) = (&self.tuned(world), &self.resting(world), &self.posing.joints);
         let specks = self.specks;
+        let growing = self.growing();
         let batch = Batch {
             clear,
             camera: fitted,
@@ -409,6 +412,7 @@ impl Renderer {
             resting,
             view,
             joints,
+            cover: growing.as_ref().map(|growing| growing.cover()).unwrap_or_default(),
             atlas_casts: &[],
             instance_ids: &self.casting.ids,
             visibility: &self.casting.visibility,

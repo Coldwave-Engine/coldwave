@@ -1,7 +1,7 @@
 # Levels of detail (art/make.py): posts and lamps along a road, each drawn at the level its
-# size in the picture asks for (`[lods] sizes`), the two levels of a band both drawn through
-# a screen door, and nothing past `far` (faded out over its last tenth). The eye walks down
-# the road and back (road.luau): a level's band crossed both ways is the same picture.
+# size in the picture asks for (`[lods] sizes`), and nothing past `far`. The eye walks down the
+# road and back (road.luau): in a window each goes from level to level through a screen door,
+# and a shot has each whole, the same whichever way the eye came.
 #
 #   frost run --headless --steps 90 --shot lods.png fixtures/lods/game.toml
 

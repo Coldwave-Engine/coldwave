@@ -1,6 +1,7 @@
 //! Raster behaviour on a real adapter. No screenshots are accepted by these tests.
 use super::*;
-use frost_gfx::{graph::Graph, MeshData, MeshDraw, Paint, Raster, View3};
+use frost_gfx::graph::{Graph, MaterialSpec};
+use frost_gfx::{MeshData, MeshDraw, Paint, Raster, View3};
 
 fn draw(gfx: &mut Gfx, raster: Raster, double: bool, back: bool, mirror: bool, mask: bool) -> Vec<u8> {
     let mut graph = Graph::implicit_3d();
@@ -162,4 +163,36 @@ fn pipelines_are_built_beside_the_caller_and_a_frame_is_drawn_with_every_one() {
     let target = gfx.target(8, 8).unwrap();
     gfx.render(&target, &Batch::new(Color::rgb(0), Camera::pixels(8.0, 8.0), &[]), &[], &[]);
     assert_eq!(gfx.pipelines_ready(), (of, of), "a frame waits for all of them");
+}
+
+/// At a pixel `msaa` smooths, a triangle's colours are asked for at the pixel's middle, which may
+/// lie outside it, where what its corners say goes on past them: a material is told of no colour
+/// a colour cannot be. Its paint is white wherever it was told of one, and black elsewhere.
+#[test]
+fn no_material_is_told_of_a_colour_past_its_corners_at_a_smoothed_edge() {
+    let Some(mut gfx) = gfx("no_material_is_told_of_a_colour_past_its_corners_at_a_smoothed_edge") else {
+        return;
+    };
+    let tells = "fn past(c: vec4<f32>) -> f32 {\n    return f32(any(c > vec4<f32>(1.00001)) || any(c < vec4<f32>(-0.00001)));\n}\nfn fragment(world: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, color: vec4<f32>, p: array<vec4<f32>, 2>) -> vec4<f32> {\n    return vec4<f32>(past(color), past(corner_color), 0.0, 1.0);\n}";
+    let mut graph = Graph::implicit_3d();
+    graph.raster.samples = 4;
+    graph.materials = vec![MaterialSpec { vertex: None, ..super::graphs::material("", Some(tells)) }];
+    gfx.use_graph(&graph).unwrap();
+    // One corner white, two black: a few pixels across, so its colour runs steeply.
+    let data = MeshData {
+        positions: vec![[-0.83, -0.77, 0.5], [0.76, -0.67, 0.5], [-0.33, 0.84, 0.5]],
+        normals: vec![[0., 0., 1.]; 3],
+        colors: vec![[255; 4], [0, 0, 0, 255], [0, 0, 0, 255]],
+        indices: vec![0, 1, 2],
+        ..MeshData::default()
+    };
+    let meshes = [gfx.mesh(&data, &Paint::default()).unwrap()];
+    let target = gfx.target(16, 16).unwrap();
+    let view = View3 { ambient: [1.; 3], ..View3::default() };
+    let draws = [MeshDraw { material: 1, ..super::graphs::placed(0, 0., 0., 0.) }];
+    let batch = Batch { meshes: &draws, view, ..Batch::new(Color::rgb(0), Camera::pixels(16., 16.), &[]) };
+    gfx.render(&target, &batch, &[], &meshes);
+    let rgba = gfx.read(&target).unwrap();
+    let past: Vec<_> = pixels(&rgba).iter().filter(|at| at[0] > 0 || at[1] > 0).collect();
+    assert!(past.is_empty(), "{} pixels told of a colour past its corners: {past:?}", past.len());
 }

@@ -635,13 +635,12 @@ fn a_tinted_material_is_the_same_natively_and_in_both_web_builds_within_the_lit_
     lit_pictures_three_ways("tints", 70, (640, 360), &["game/scene.toml", "game/art/figure.gltf.vmsh"]);
 }
 
-/// `fixtures/lods`: posts and lamps drawn at their levels of detail, two levels of a band
-/// through complementary screen doors and the far ones faded out, as the eye walks: the
-/// door is the same pixels in both web builds, held to the lit bound.
+/// `fixtures/lods`: posts and lamps drawn each at the level of detail its size asks for and
+/// the far ones not at all, as the eye walks: the same levels in both web builds, held to the
+/// lit bound.
 #[test]
-fn levels_of_detail_through_a_screen_door_are_the_same_natively_and_in_both_web_builds_within_the_lit_bound()
-{
-    if !web_allowed("levels_of_detail_through_a_screen_door_are_the_same_natively_and_in_both_web_builds_within_the_lit_bound") {
+fn levels_of_detail_are_the_same_natively_and_in_both_web_builds_within_the_lit_bound() {
+    if !web_allowed("levels_of_detail_are_the_same_natively_and_in_both_web_builds_within_the_lit_bound") {
         return;
     }
     lit_pictures_three_ways(

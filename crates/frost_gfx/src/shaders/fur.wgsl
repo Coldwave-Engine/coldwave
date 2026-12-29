@@ -267,6 +267,10 @@ fn fur_hairs(at: vec2<f32>, wide: f32, r: vec4<f32>, thick: f32, wet: f32, count
     var cover = 0.0;
     var bright = 1.0;
     var along = at.y;
+    // Thinner than it is made (`thick` under 1), a hair finer than a pixel would cover too
+    // little of one to be drawn: it stays a pixel wide, and as many fewer are drawn.
+    let drawn = max(thick, min(count * wide, 1.0));
+    let kept = thick / drawn;
     for (var i = 0; i < 8 && f32(i) < count; i++) {
         let k = f32(i);
         let own = fract(r * (vec4<f32>(7.13, 11.71, 5.37, 13.93) * (k + 1.0)));
@@ -278,9 +282,10 @@ fn fur_hairs(at: vec2<f32>, wide: f32, r: vec4<f32>, thick: f32, wet: f32, count
         // covers as much less of one.
         let part = at.y / mix(0.45, 1.0, max(own.z, whole));
         let left = clamp(1.0 - part, 0.0, 1.0);
-        let half_wide = 0.5 / count * thick * mix(sqrt(left), left, whole) * mix(1.0, 1.8, wet);
+        let half_wide = 0.5 / count * drawn * mix(sqrt(left), left, whole) * mix(1.0, 1.8, wet);
         let edge = clamp((half_wide + 0.5 * wide - abs(at.x - middle)) / wide, 0.0, 1.0);
-        let one = edge * min(2.0 * half_wide / wide, 1.0) * clamp(count - k, 0.0, 1.0);
+        let stays = clamp((1.2 * kept - own.x) / 0.2, 0.0, 1.0);
+        let one = edge * min(2.0 * half_wide / wide, 1.0) * clamp(count - k, 0.0, 1.0) * stays;
         bright = mix(bright, mix(0.62, 0.45, wet) + mix(0.76, 1.0, wet) * own.y, one);
         along = mix(along, min(part, 1.0), one);
         cover += one * (1.0 - cover);

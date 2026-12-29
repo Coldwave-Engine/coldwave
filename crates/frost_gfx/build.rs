@@ -66,5 +66,8 @@ fn main() {
     } else {
         // wgpu reaches the canvas through Emscripten's EGL, as WebGL2 and nothing older.
         println!("cargo:web_link_args=-sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2");
+        println!("cargo:rerun-if-changed=src/clip.js");
+        let here = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets it");
+        println!("cargo:web_js_library={here}/src/clip.js");
     }
 }

@@ -44,7 +44,6 @@ Each of these is optional, and the editor says so in plain words when one is mis
 | For | You need |
 | --- | --- |
 | A game with C# scripts | An engine built with C#, and the .NET SDK, version 10 or later |
-| Breakpoints in C# scripts | netcoredbg on your computer |
 | Working with an agent | A coding agent's command-line tool, installed and signed in by you |
 
 Without an agent the start screen says **No coding agent is set up** and offers **Set one

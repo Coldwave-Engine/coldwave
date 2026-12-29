@@ -97,7 +97,7 @@ impl Components {
         picture_of: &dyn Fn(&str) -> Option<u32>,
         place_of: &dyn Fn(Entity) -> Option<Place>,
         materials: &[String],
-    ) -> (View3, Place) {
+    ) -> (View3, Place, f64) {
         let _span = frost_profile::span("render.lighting");
         let world = eyes.world();
         let number = |field| world.column_f32(self.camera, field).expect(DECLARED);
@@ -123,9 +123,6 @@ impl Components {
         };
         let at = place.at.map(|n| n as f32);
         let mut view = View3 { clip: Mat4::seen(&place, lens).0, eye: at, ..View3::default() };
-        if let Some(shift) = eye.map(|eye| eye.shift).filter(|shift| *shift != [0.0; 2]) {
-            frost_gfx::steady::moved(&mut view.clip, shift);
-        }
         // Its lens has a focus, which an eye looked from has not.
         if let Some(row) = camera.filter(|_| eye.is_none()) {
             let on = world.column_str(self.camera, "focus_on").expect(DECLARED)[row].as_str();
@@ -291,7 +288,7 @@ impl Components {
         }
         let wind = crate::sky::wind(eyes);
         view.wind = [wind.x, wind.z, wind.gusts];
-        (view, place)
+        (view, place, near)
     }
 
     /// The row of the `Sky` that `eyes` see, when there is one.

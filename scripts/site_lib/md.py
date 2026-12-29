@@ -285,6 +285,11 @@ class Renderer:
                     out.append(f'<details class="more{" fold" if first else ""}"><summary>{summary}</summary>\n'
                                + self.blocks(inner[1:] if first else inner) + "\n</details>")
                     self.collapse = keep
+                elif name == "whole":
+                    # A sample its page is about: open, however long it is.
+                    keep, self.collapse = self.collapse, False
+                    out.append('<div class="whole">\n' + self.blocks(inner) + "\n</div>")
+                    self.collapse = keep
                 elif name == "ways":
                     out.append(self.ways(inner))
                 elif name == "assumes":

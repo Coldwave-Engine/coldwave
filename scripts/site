@@ -45,7 +45,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from site_lib.build import Site, digest  # noqa: E402
-from site_lib import install  # noqa: E402
+from site_lib import demos, install  # noqa: E402
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("--check", action="store_true")
@@ -165,6 +165,7 @@ with tempfile.TemporaryDirectory() as temp:
     first = build(Path(temp) / "a")
     second = build(Path(temp) / "b")
     problems = list(first.problems)
+    problems += demos.check(first, Path(temp) / "a")
     if digest(Path(temp) / "a") != digest(Path(temp) / "b"):
         problems.append("two builds of the same sources differ: the build is not deterministic")
     found, games = examples(first)

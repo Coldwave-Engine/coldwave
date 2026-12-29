@@ -169,6 +169,7 @@ lunge = { seconds = 0.9, loop = false, root = "Hips" }
 # `speed` times that ratio, so longer legs take longer strides and feet do not slide.
 # `frost cook FILE.glb` prints the roles of both. E0609 for a rig file that is wrong; W0464
 # (`frost check`) for roles the library moves and the model has no joint for.
+# A face is a clip too, `face.NAME`: `frost reference skeletons`.
 ```
 
 ```toml
@@ -194,9 +195,9 @@ states.fall = { clip = "run", speed = 0.5, go = [{ to = "move", when = "Hero.gro
 
 | Component | Field | Type | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `Parent` | `joint` | text | `""` | Local to this model node of `of`; empty keeps ordinary parenting. E0574 for a missing or ambiguous joint. Uses the current pose, including Bone overrides |
+| `Parent` | `joint` | text | `""` | Local to this model node of `of`; empty keeps ordinary parenting. E0574 for a missing or ambiguous joint as a project loads; later it hangs from `of` itself (`W0474`). Uses the current pose, including Bone overrides |
 | `Bone` | `of` | text | `""` | Skinned thing's name. One override entity per joint; give it Parent.of too to despawn it with that thing |
-| `Bone` | `joint` | text | `""` | Unique model node name, including unweighted sockets; duplicates or matrix-only nodes are refused (E0574) |
+| `Bone` | `joint` | text | `""` | Unique model node name, including unweighted sockets; duplicates or matrix-only nodes are refused (E0574) as a project loads. While a game runs, a part that names a thing or joint not there never stops it: it is left out until it is, and `game.info` warns (`W0474`) |
 | `Bone` | `qx` | number | 0 | Absolute local quaternion x; finite components, nonzero quaternion, normalised when sampled |
 | `Bone` | `qy` | number | 0 | Quaternion y |
 | `Bone` | `qz` | number | 0 | Quaternion z |
@@ -217,6 +218,7 @@ states.fall = { clip = "run", speed = 0.5, go = [{ to = "move", when = "Hero.gro
 | `Pose` | `from_time` | number | 0 | Written by the engine: that clip's time, going on under the fade |
 | `Pose` | `blend` | number | 1 | Written by the engine: how far the fade has gone, 1 done |
 | `Pose` | `was` | text | `""` | Written by the engine: the clip it played last step, which a change is seen against |
+| `Pose` | `under` | text | `""` | Written by the engine: what a fade that another cut short still shows, under the clip `from`: a line a clip, the oldest first, of how much the next covers it, its time past `from_time`, and its name. Empty where a fade is let end |
 | `Pose` | `then` | number | 0 | Written by the engine: the time it ended the last step at, which a fade starts from |
 | `Pose` | `x` | number | 0 | Where in the blend its `clip` names it is: what the blend's `by` names, copied each step, or a script's |
 | `Pose` | `y` | number | 0 | And the second number, for a blend by two |

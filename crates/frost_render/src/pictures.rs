@@ -69,6 +69,9 @@ impl Renderer {
         // The same file may also be a sprite or sky: those CPU readers still need
         // its pixels after upload. A picture already used only by models stays so.
         let cpu = self.named.get(name).is_some_and(|at| !self.pictures[*at as usize].model);
+        if let Some(smallest) = levels.last() {
+            self.keep_average(name, smallest);
+        }
         let whole = levels.remove(0);
         self.set_image(name, width, height, whole)?;
         if let Some(&at) = self.named.get(name) {

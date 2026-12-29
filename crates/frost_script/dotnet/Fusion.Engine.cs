@@ -16,8 +16,7 @@
 // code, or a string the step made (`"torch_" + k`): that one is worked out where it is
 // written, among what else the call is given, and the module copies it into the call's
 // buffer (`src/fusion/emit/engine.rs`), stopping the step where .NET's library throws for
-// none. A call that gives text back is refused. `switch` statements are here too. See
-// `Fusion.Walk.cs`.
+// none. `switch` statements are here too. See `Fusion.Walk.cs`.
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -41,8 +40,12 @@ public sealed partial class Fusion
             Placed = 26, Print = 27, QuatTurn = 28, QuatLook = 29, QuatMul = 30, QuatSlerp = 31, QuatRotate = 32, Place = 33, PhysicsRay = 35, GroundAt = 51, Emit = 52, Bone = 58, ScreenProject = 59, ScreenRay = 60,
             Events = 8, Event = 9, UiFocus = 34, PhysicsPause = 44, InputKeys = 64,
             StreamLoaded = 61, StreamHold = 62, InputCapture = 65, InputCaptured = 66, InputPressed = 67,
-            InputReleased = 68, Timer = 69, Play = 70, FrameSafe = 73, FrameBackground = 74, DataGet = 50, SoundMono = 91, HapticPlay = 93, HapticOn = 94, InputPerson = 95, NetWindow = 96,
-            SaveGet = 46, SaveSet = 47, SaveDelete = 48, SaveSlots = 49;
+            InputReleased = 68, Timer = 69, Play = 70, FrameSafe = 73, FrameBackground = 74, DataGet = 50, SoundLoop = 77, SoundLoopSet = 78, SoundLoopStop = 79, SoundMono = 91, HapticPlay = 93, HapticOn = 94, InputPerson = 95, NetWindow = 96,
+            SaveGet = 46, SaveSet = 47, SaveDelete = 48, SaveSlots = 49,
+            PhysicsCast = 36, PhysicsOverlap = 37, PhysicsListed = 38, PhysicsGround = 39, PhysicsMass = 40, PhysicsWheel = 41, PhysicsImpulse = 42, PhysicsForce = 43, PhysicsPaused = 45, PhysicsJoint = 92,
+            UiMeasure = 63, Tagged = 71, Checksum = 75, NavRequest = 81, NavPath = 82, NavCancel = 83, NetCancel = 55, NetPlayer = 57, FrameFps = 86, FrameScale = 87, FrameTier = 90, MeshMake = 88, MeshRewrite = 89,
+            // No call of .NET's: hands a list of numbers over for the call after it (`crate::fusion::ENGINE_RUN`).
+            Run = 0x7F01;
     }
 
     // The file a call is written in, as a module says it: its name alone, as the game names
@@ -53,7 +56,7 @@ public sealed partial class Fusion
     static readonly string[] Carried = { "Sin", "Cos", "Tan", "Asin", "Acos", "Atan", "Atan2", "Sinh", "Cosh", "Tanh", "Exp", "Log", "Log2", "Log10", "Pow", "Cbrt" };
 
     static bool IsLibrary(IMethodSymbol method) => method.ContainingType.ContainingNamespace?.Name == "Coldwave"
-        && method.ContainingType.Name is "World" or "Input" or "Tuning" or "Sound" or "Haptic" or "Music" or "Scene" or "Frame" or "Screen" or "Physics" or "Ground" or "Quat" or "Events" or "Ui" or "Data" or "Save"
+        && method.ContainingType.Name is "World" or "Input" or "Tuning" or "Sound" or "SoundLoop" or "Haptic" or "Music" or "Scene" or "Frame" or "Screen" or "Physics" or "Ground" or "Quat" or "Events" or "Ui" or "Data" or "Save" or "Nav" or "Net" or "Mesh"
         && Owned.Engines(method);
 
     // A text a call hands the engine: written in the code, or made by the step and kept in a local.
@@ -78,6 +81,31 @@ public sealed partial class Fusion
 
     static string Double(double value) => Literal(value, "f64");
 
+    // What `Nav.Path` answered (`lib/Nav.cs`): none while the path is not found, else its points,
+    // which come a few a call, three of three numbers in 3D and five of two elsewhere.
+    string? Path(IInvocationOperation call, string id, List<string> read)
+    {
+        if (call.Type is not INamedTypeSymbol { TypeArguments: { Length: 1 } of } || Value(call.Type) is not string route || Value(of[0]) is not string way
+            || of[0].GetMembers("Points").OfType<IPropertySymbol>().First().Type is not IArrayTypeSymbol row || Value(row) is not string rows || Value(row.ElementType) is not string point) return null;
+        string found = Temp("found"), partial = Temp("partial"), points = Temp("points"), z = Temp("z"), many = Temp("many"), next = Temp("next"), deep = Temp("deep");
+        string more = $"(bin lt i32 (local {next}) (local {many}))";
+        string Single(int at) => $"(conv f64 f32 (out {at}))";
+        string Each(int count, int sides) => string.Concat(Enumerable.Range(0, count).Select(i => 3 + i * sides).Select(at => $" (if {line} {more} ("
+            + $"(set {line} (index (local {points}) (local {next})) (new {point} (Item1 {Single(at)}) (Item2 {Single(at + 1)})))"
+            + (sides == 3 ? $" (set {line} (index (local {z}) (local {next})) {Single(at + 2)})" : "")
+            + $" (set {line} (local {next}) (bin add i32 (local {next}) (i32 1)))) ())"));
+        read.Add($"(let {line} {found} bool (bin ne f64 (out 0) {Double(0)}))");
+        read.Add($"(let {line} {partial} bool (bin ne f64 (out 1) {Double(0)}))");
+        read.Add($"(let {line} {many} i32 (if i32 (local {found}) (conv f64 i32 (out 2)) (i32 0)))");
+        read.Add($"(let {line} {deep} bool (bin ne f64 (out 13) {Double(0)}))");
+        read.Add($"(let {line} {points} {rows} (newarray {point} (local {many})))");
+        read.Add($"(let {line} {z} f32[] (newarray f32 (if i32 (local {deep}) (local {many}) (i32 0))))");
+        read.Add($"(let {line} {next} i32 (i32 0))");
+        // The first few came with the answer.
+        read.Add($"(while {line} {more} (if {line} (bin gt i32 (local {next}) (i32 0)) ((do {line} (engine {Ops.NavPath} {line} ((0 {id}) (1 (conv i32 f64 (local {next})))) ()))) ()) (if {line} (local {deep}) ({Each(3, 3)}) ({Each(5, 2)})))");
+        return $"(if {route} (local {found}) (new {route} (Has (bool 1)) (Value (new {way} (Points (local {points})) (Partial (local {partial})) (Z (local {z}))))) {Zero(call.Type)})";
+    }
+
     // A call of the engine's library, as its form; none for anything else.
     string? Engine(IInvocationOperation call)
     {
@@ -85,9 +113,16 @@ public sealed partial class Fusion
         // Each of the engine's maths left takes one number (`lib/Maths.cs`).
         if (IsEngine(method) && method.ContainingType.Name == "Maths" && System.Array.IndexOf(Carried, method.Name) is int which && which >= 0)
             return $"(math {which}{string.Concat(call.Arguments.Select(a => " " + Expression(a.Value)))})";
-        if (!IsLibrary(method) || call.Instance != null) return null;
+        // The one thing the library hands back that has calls of its own is a loop of sound.
+        if (!IsLibrary(method) || call.Instance != null && method.ContainingType.Name != "SoundLoop") return null;
         string name = method.ContainingType.Name + "." + method.Name;
         var ask = new Asking();
+        if (call.Instance is IOperation loop && Value(loop.Type) is string handle)
+        {
+            string asked = Temp("asked");
+            ask.Before.Add($"(let {line} {asked} {handle} {Expression(loop)})");
+            ask.Numbers[0] = $"(field (local {asked}) Id)";
+        }
         // The line the call says it is asked from, and the file, when the script gives them.
         int? own = null;
         string? file = null;
@@ -160,6 +195,15 @@ public sealed partial class Fusion
             ask.Numbers[at] = $"(if f64 (field (local {local}) Has) {Double(1)} {Double(0)})";
             ask.Numbers[at + 1] = $"(if f64 (field (local {local}) Has) (field (local {local}) Value) {Double(0)})";
         }
+        // One that may be none, as its value or nothing; and what of `flags` has a value, as a sum.
+        string Or0(string given)
+        {
+            string local = ask.Values[given].Local, number = Number(((INamedTypeSymbol)Bind(ask.Values[given].Type)!).TypeArguments[0])!;
+            string some = $"(field (local {local}) Value)";
+            return $"(if f64 (field (local {local}) Has) {(number == "f64" ? some : $"(conv {number} f64 {some})")} {Double(0)})";
+        }
+        string Which(double from, params (string Given, double Flag)[] flags)
+            => flags.Aggregate(Double(from), (sum, one) => $"(bin add f64 {sum} (if f64 (field (local {ask.Values[one.Given].Local}) Has) {Double(one.Flag)} {Double(0)}))");
         void Put(int at, params string[] given)
         {
             foreach (string one in given) ask.Numbers[at++] = N(one);
@@ -202,6 +246,26 @@ public sealed partial class Fusion
             string[] items = { Out(at), Out(at + 1), Out(at + 2), Out(at + 3), Out(at + 4), Out(at + 5), Out(at + 6), angle ? Out(at + 7) : Double(0) };
             string[] names = { "X", "Y", "Z", "Qx", "Qy", "Qz", "Qw", "Angle" };
             return $"(new {Value(call.Type)}{string.Concat(names.Select((field, n) => $" ({field} {items[n]})"))})";
+        }
+        // An answer that may be none: its first number says which, and none is nothing at all.
+        string? Some(string whether, string value) => Value(call.Type) is string maybe ? $"(if {maybe} {whether} (new {maybe} (Has (bool 1)) (Value {value})) {Zero(call.Type!)})" : null;
+        // What a line or a moved shape met first. Nothing met is no hit.
+        string? Met()
+        {
+            string met = Truth(0), thing = AThing(1);
+            string hit = $"(new Hit (Thing {thing}) (X {Out(3)}) (Y {Out(4)}) (Z {Out(5)}) (Nx {Out(6)}) (Ny {Out(7)}) (Nz {Out(8)}) (Fraction {Out(9)}))";
+            return Value(call.Type) is string maybe ? $"(new {maybe} (Has {met}) (Value {hit}))" : null;
+        }
+        // The things of an answer that says how many: an array of them, each asked for by its place.
+        string? Listed()
+        {
+            if (Value(call.Type) is not string things) return null;
+            string many = Temp("many"), found = Temp("found"), at = Temp("at");
+            read.Add($"(let {line} {many} i32 (conv f64 i32 (out 0)))");
+            read.Add($"(let {line} {found} {things} (newarray {Value(thingOf(call))} (local {many})))");
+            read.Add($"(let {line} {at} i32 (i32 0))");
+            read.Add($"(while {line} (bin lt i32 (local {at}) (local {many})) (do {line} (engine {Ops.PhysicsListed} 0 ((0 (conv i32 f64 (local {at})))) ())) (set {line} (index (local {found}) (local {at})) (new {Value(thingOf(call))} (Place (conv f64 i32 (out 0))) (Uses (conv f64 i32 (out 1))))) (set {line} (local {at}) (bin add i32 (local {at}) (i32 1))))");
+            return $"(local {found})";
         }
         int op, said = 0;
         string? gives = null;
@@ -320,12 +384,27 @@ public sealed partial class Fusion
             case "Input.Captured": op = Ops.InputCaptured; Put(0, "player"); gives = Truth(0); break;
             case "Input.Person": op = Ops.InputPerson; Put(0, "player"); gives = Truth(0); break;
             case "Net.Window": op = Ops.NetWindow; gives = Whole(0); break;
+            case "Net.Player": op = Ops.NetPlayer; gives = Whole(0); break;
+            case "Net.Cancel": op = Ops.NetCancel; break;
             case "Tuning.Get": op = Ops.Tuning; Say(T("name")); gives = Out(0); break;
             case "Sound.Play":
                 op = Ops.SoundPlay;
                 Put(0, "volume", "pitch", "vary"); Thing(3, "at"); Maybe(5, "x"); Maybe(7, "near"); Maybe(9, "far"); Whose(11);
                 Say(T("name"));
                 break;
+            case "Sound.Loop":
+                op = Ops.SoundLoop;
+                Put(0, "volume", "pitch"); ask.Numbers[2] = Or0("pan"); Thing(3, "at"); ask.Numbers[5] = Or0("times"); ask.Numbers[6] = Or0("cutoff");
+                ask.Numbers[7] = Which(3, ("pan", 4), ("times", 8), ("cutoff", 16)); Whose(8);
+                Say(T("name"));
+                gives = $"(new {Value(call.Type)} (Id {Out(0)}))";
+                break;
+            case "SoundLoop.Set":
+                op = Ops.SoundLoopSet;
+                ask.Numbers[1] = Or0("volume"); ask.Numbers[2] = Or0("pitch"); ask.Numbers[3] = Or0("pan"); Thing(4, "at"); ask.Numbers[6] = Or0("cutoff");
+                ask.Numbers[7] = Which(0, ("volume", 1), ("pitch", 2), ("pan", 4), ("cutoff", 16));
+                break;
+            case "SoundLoop.Stop": op = Ops.SoundLoopStop; break;
             case "Sound.Volume": op = Ops.SoundVolume; Put(0, "level"); break;
             case "Sound.Effects": op = Ops.SoundEffects; Put(0, "level"); break;
             case "Sound.Mono": op = Ops.SoundMono; Put(0, "on"); break;
@@ -353,12 +432,107 @@ public sealed partial class Fusion
                 if (flat) Put(1, "x1", "y1", "x2", "y2");
                 else Put(1, "x1", "y1", "z1", "x2", "y2", "z2");
                 Put(7, "mask"); Thing(8, "ignore");
-                // Nothing met is no hit: the first number says which.
-                string met = Truth(0), thing = AThing(1);
-                string hit = $"(new Hit (Thing {thing}) (X {Out(3)}) (Y {Out(4)}) (Z {Out(5)}) (Nx {Out(6)}) (Ny {Out(7)}) (Nz {Out(8)}) (Fraction {Out(9)}))";
-                if (Value(call.Type) is not string maybe) return Refuse(call, $"calling `{name}`");
-                gives = $"(new {maybe} (Has {met}) (Value {hit}))";
+                if ((gives = Met()) == null) return Refuse(call, $"calling `{name}`");
                 break;
+            // A line as long as the distance, along a direction of any length: the library's own sums.
+            case "Physics.Raycast":
+                op = Ops.PhysicsRay;
+                string[] axes = count == 7 ? new[] { "x", "y" } : new[] { "x", "y", "z" };
+                string squares = axes.Select(axis => $"(bin mul f64 {N("d" + axis)} {N("d" + axis)})").Aggregate((sum, one) => $"(bin add f64 {sum} {one})");
+                string along = Temp("along");
+                ask.Before.Add($"(let {line} {along} f64 (bin div f64 {N("distance")} (sqrt f64 {squares})))");
+                ask.Numbers[0] = Double(axes.Length);
+                Put(1, axes);
+                for (int axis = 0; axis < axes.Length; axis++) ask.Numbers[1 + axes.Length + axis] = $"(bin add f64 {N(axes[axis])} (bin mul f64 {N("d" + axes[axis])} (local {along})))";
+                Put(7, "mask"); Thing(8, "ignore");
+                if ((gives = Met()) == null) return Refuse(call, $"calling `{name}`");
+                break;
+            // A box, a ball or a capsule moved: its size, then the move; in 3D its shape last.
+            case "Physics.Cast" or "Physics.CastSphere" or "Physics.CastCapsule":
+                op = Ops.PhysicsCast;
+                bool box = method.Name == "Cast", moved2 = box && count == 8;
+                ask.Numbers[0] = Double(moved2 ? 2 : 3);
+                if (moved2) Put(1, "x", "y", "w", "h", "dx", "dy");
+                else Put(1, "x", "y", "z", "w", method.Name == "CastSphere" ? "w" : "h", box ? "d" : "w", "dx", "dy", "dz");
+                Put(10, "mask"); Thing(11, "ignore");
+                if (!moved2) ask.Numbers[13] = Double(box ? 0 : method.Name == "CastSphere" ? 1 : 2);
+                if ((gives = Met()) == null) return Refuse(call, $"calling `{name}`");
+                break;
+            case "Physics.Overlap" or "Physics.OverlapSphere" or "Physics.OverlapCapsule":
+                op = Ops.PhysicsOverlap;
+                bool boxed = method.Name == "Overlap", level = boxed && count == 6;
+                ask.Numbers[0] = Double(level ? 2 : 3);
+                if (level) Put(1, "x", "y", "w", "h");
+                else Put(1, "x", "y", "z", "w", method.Name == "OverlapSphere" ? "w" : "h", boxed ? "d" : "w");
+                Put(7, "mask"); Thing(8, "ignore");
+                if (!level) ask.Numbers[10] = Double(boxed ? 0 : method.Name == "OverlapSphere" ? 1 : 2);
+                gives = Listed();
+                break;
+            case "World.Tagged": op = Ops.Tagged; Say(T("tag")); gives = Listed(); break;
+            case "Physics.Ground": op = Ops.PhysicsGround; Thing(0, "mover"); gives = AThing(0); break;
+            case "Physics.Paused": op = Ops.PhysicsPaused; gives = Truth(0); break;
+            case "Physics.Mass":
+                op = Ops.PhysicsMass; Thing(0, "thing");
+                gives = Some(Truth(0), Out(1));
+                break;
+            case "Physics.Joint":
+                op = Ops.PhysicsJoint; Thing(0, "thing");
+                gives = Some(Truth(0), $"(new JointState (At {Out(1)}) (Rate {Out(2)}) (Effort {Out(3)}) (Limit {Whole(4)}) (Fx {Out(5)}) (Fy {Out(6)}) (Fz {Out(7)}))");
+                break;
+            // Four wheels, each asked for alone; none of them when the first is of no car.
+            case "Physics.Wheels":
+                op = Ops.PhysicsWheel;
+                if (Value(call.Type) is not string wheels) return Refuse(call, $"calling `{name}`");
+                string all = Temp("wheels"), each = Temp("wheel"), car = ask.Values["car"].Local;
+                gives = $"(if {wheels} (bin lt i32 (local {each}) (i32 4)) (null {wheels}) (local {all}))";
+                ask.Before.Add($"(let {line} {all} {wheels} (newarray Wheel (i32 4)))");
+                ask.Before.Add($"(let {line} {each} i32 (i32 0))");
+                Thing(0, "car"); ask.Numbers[2] = $"(conv i32 f64 (local {each}))";
+                string Wheel() => $"(set {line} (index (local {all}) (local {each})) (new Wheel{string.Concat(new[] { "X", "Y", "Z", "Qx", "Qy", "Qz", "Qw" }.Select((field, n) => $" ({field} (out {n + 1}))"))} (Touching (bin ne f64 (out 8) {Double(0)}))))";
+                // Asked here, once for each wheel: the call itself asks nothing more.
+                ask.Before.Add($"(while {line} (bin lt i32 (local {each}) (i32 4)) (do {line} (engine {op} 0 ({string.Join(" ", ask.Numbers.Select(n => $"({n.Key} {n.Value})"))}) ())) (if {line} (bin eq f64 (out 0) {Double(0)}) ((break {line})) ()) {Wheel()} (set {line} (local {each}) (bin add i32 (local {each}) (i32 1))))");
+                return $"(seq {wheels} ({string.Join(" ", ask.Before)}) {gives})";
+            case "Physics.Impulse" or "Physics.Force":
+                op = method.Name == "Impulse" ? Ops.PhysicsImpulse : Ops.PhysicsForce; said = line;
+                string[] pushed = ask.Values["push"].Type.Name == "Vec2" ? new[] { "X", "Y" } : new[] { "X", "Y", "Z" };
+                ask.Numbers[0] = Double(pushed.Length); Thing(1, "thing");
+                int place = 3;
+                foreach (string axis in pushed) ask.Numbers[place++] = $"(field (local {ask.Values["push"].Local}) {axis})";
+                ask.Numbers[place++] = Double(Has1("at") ? 1 : 0);
+                if (Has1("at")) foreach (string axis in pushed) ask.Numbers[place++] = $"(field (local {ask.Values["at"].Local}) {axis})";
+                gives = Truth(0);
+                break;
+            // The lists handed over one after another, none for one that is none, then the call with
+            // how many of each: what the library writes down as one record (`lib/Writes.cs`).
+            case "Mesh.Make" or "Mesh.Rewrite":
+                op = method.Name == "Make" ? Ops.MeshMake : Ops.MeshRewrite; said = line; Say(T("name"));
+                foreach (var (list, slot) in new[] { ("points", 0), ("triangles", 1), ("normals", 2), ("uvs", 3), ("colors", 4) })
+                {
+                    if (!Has1(list)) continue;
+                    string mesh = ask.Values[list].Local;
+                    ask.Before.Add($"(if {line} {(slot < 2 ? "(bool 0)" : $"(isnull (local {mesh}))")} () ((do {line} (engine {Ops.Run} 0 () ((local {mesh}))))))");
+                    ask.Numbers[slot] = $"(if f64 (isnull (local {mesh})) {Double(0)} (conv i32 f64 (length (local {mesh}))))";
+                }
+                break;
+            case "Ui.Measure": op = Ops.UiMeasure; Say(T("text"), T("style")); gives = Tuple(Single(0), Single(1)); break;
+            case "World.Checksum": op = Ops.Checksum; answer = Temp("text"); gives = $"(local {answer})"; break;
+            case "Frame.Fps": op = Ops.FrameFps; if (count > 0) { said = line; Put(0, "fps"); ask.Numbers[1] = Double(1); } gives = Whole(0); break;
+            case "Frame.Scale": op = Ops.FrameScale; if (count > 0) { said = line; Put(0, "scale"); ask.Numbers[1] = Double(1); } gives = Single(0); break;
+            // No tier is no text, not an empty one.
+            case "Frame.Tier" when count == 0: op = Ops.FrameTier; answer = Temp("text"); gives = $"(if str (bin eq i32 (length (local {answer})) (i32 0)) (null str) (local {answer}))"; break;
+            case "Frame.Tier": op = Ops.FrameTier; said = line; ask.Numbers[0] = Double(1); Say(T("tier")); answer = Temp("text"); gives = $"(local {answer})"; break;
+            case "Nav.Request":
+                op = Ops.NavRequest; said = line;
+                if (method.Parameters.Any(p => p.Name == "z1")) Put(0, "x1", "y1", "z1", "x2", "y2", "z2");
+                else Put(0, "x1", "y1", "x2", "y2");
+                ask.Numbers[6] = Double(method.Parameters.Any(p => p.Name == "z1") ? 1 : 0);
+                gives = Whole(0);
+                break;
+            case "Nav.Path":
+                op = Ops.NavPath; said = line; Put(0, "id"); ask.Numbers[1] = Double(0);
+                if ((gives = Path(call, N("id"), read)) == null) return Refuse(call, $"calling `{name}`");
+                break;
+            case "Nav.Cancel": op = Ops.NavCancel; said = line; Put(0, "id"); gives = Truth(0); break;
             // A turn handed in is its four numbers; one given back is the answer's first four.
             case "Quat.Turn": op = Ops.QuatTurn; Put(0, "yaw", "pitch", "roll"); gives = Tuple(Out(0), Out(1), Out(2), Out(3)); break;
             case "Quat.Look": op = Ops.QuatLook; Put(0, "x", "y", "z"); gives = Tuple(Out(0), Out(1), Out(2), Out(3)); break;
@@ -380,7 +554,7 @@ public sealed partial class Fusion
                 gives = $"(if {ground} (bin ne i32 (field (local {where}) Place) (i32 0)) (new {ground} (Has (bool 1)) (Value (new {Value(found)} ({has[0].Name} (local {where})) ({has[1].Name} {height}) ({has[2].Name} {normal}) ({has[3].Name} (local {layers}))))) {Zero(call.Type!)})";
                 break;
             default:
-                return Refuse(call, $"calling `{name}` (of the engine's calls a `[FusionCompile]` class has those that take numbers, truths, things and texts and give numbers, truths and things, and `World.GetString`, `Input.Keys`, `Events.At`, `Scene.Name`, `Data.Get`, `Save.Get` and `Save.Slots`, which give text; this one gives a list back, or is not Fusion's yet)");
+                return Refuse(call, $"calling `{name}` (of the engine's calls Fusion has not yet `Net.Host`, `Net.Join`, `Net.State`, `World.GetText` and the names calls had before they were renamed)");
         }
         if (ask.Said.Count > MostTexts || ask.Said.Sum(text => text.Written.Length) > MostUnits)
             return Refuse(call, $"`{name}` with more than {MostTexts} texts or {MostUnits} characters of text in one call");
@@ -409,8 +583,7 @@ public sealed partial class Fusion
     // leave the `switch` from inside something: the sections are then one pass of a loop.
     bool Switch(ISwitchOperation chosen)
     {
-        string? of = Number(chosen.Value.Type) ?? (IsText(chosen.Value.Type) ? "str" : null);
-        if (of == null) return false;
+        if (Value(chosen.Value.Type) is not string of) return false;
         bool leaves(IOperation op) => op is IBranchOperation { BranchKind: BranchKind.Break } left && SymbolEqualityComparer.Default.Equals(left.Target, chosen.ExitLabel);
         // The statements of a section without the `break` that ends it.
         List<IOperation> body(IEnumerable<IOperation> all)
@@ -442,8 +615,15 @@ public sealed partial class Fusion
                     case ISingleValueCaseClauseOperation single when of == "str":
                         one = Absent(single.Value) ? $"(isnull (local {value}))" : $"(call frost.text.same (local {value}) {Expression(single.Value)})";
                         break;
-                    case ISingleValueCaseClauseOperation single:
+                    case ISingleValueCaseClauseOperation single when Number(chosen.Value.Type) != null:
                         one = Same(of, $"(local {value})", single.Value, chosen.Value.Type!);
+                        break;
+                    // `case null:` and `case 3:` of what may be none.
+                    case ISingleValueCaseClauseOperation single when Absent(single.Value):
+                        one = Nullable(chosen.Value.Type) ? $"(not bool (field (local {value}) Has))" : $"(isnull (local {value}))";
+                        break;
+                    case ISingleValueCaseClauseOperation { Value: var some } when Nullable(chosen.Value.Type) && ((INamedTypeSymbol)Bind(chosen.Value.Type)!).TypeArguments[0] is var under && Number(under) is string number:
+                        one = $"(andalso (field (local {value}) Has) {Same(number, $"(field (local {value}) Value)", some is IConversionOperation { Operand: var bare } ? bare : some, under)})";
                         break;
                     case IPatternCaseClauseOperation matched:
                         one = Pattern(matched.Pattern, $"(local {value})", chosen.Value.Type!);

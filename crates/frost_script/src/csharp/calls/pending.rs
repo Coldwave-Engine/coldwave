@@ -26,6 +26,13 @@ pub(crate) struct Pending {
     records: Vec<Record>,
     #[cfg(feature = "fusion")]
     texts: Vec<u16>,
+    /// The lists of numbers the step handed over for its next `Mesh.Make` or `Mesh.Rewrite`,
+    /// one after another, each number its 32 bits in two units, low first; and whether the
+    /// call being read is one that hands a list over (`sites.rs`, `RUN`).
+    #[cfg(feature = "fusion")]
+    pub(super) run: Vec<u16>,
+    #[cfg(feature = "fusion")]
+    pub(super) running: bool,
     /// The line of the change a read was refused for, until the next call: the line a
     /// step that stops on that refusal names, as .NET's names the change's.
     #[cfg(feature = "fusion")]
@@ -283,6 +290,8 @@ impl Calls {
     pub(crate) fn begin_pending(&mut self) {
         self.pending.records.clear();
         self.pending.texts.clear();
+        #[cfg(feature = "fusion")]
+        self.pending.run.clear();
         (self.pending.on, self.pending.refused, self.pending.next) = (true, None, 0);
         self.pending.steps += 1;
     }
@@ -326,6 +335,10 @@ impl Calls {
         if op == super::sites::READ {
             let read = self.read(world, [numbers[0], numbers[1], numbers[2]]);
             numbers[..2].copy_from_slice(&[read.unwrap_or(0.0), f64::from(u8::from(read.is_some()))]);
+            return Some(Ok(Answer::Numbers));
+        }
+        // A list of numbers for the call after it, kept as it was read (`sites.rs`).
+        if op == super::sites::RUN {
             return Some(Ok(Answer::Numbers));
         }
         if !self.pending.on {
@@ -397,6 +410,16 @@ impl Calls {
                 }
             }
             7 | 21 | 34 => {}
+            // A mesh: its lists after its name, as `Writes.Mesh` lays the record out (`mesh.rs`).
+            88 | 89 => {
+                record.text = self.written_texts(texts);
+                record.handle = self.pending.texts.len() as u32;
+                (record.a, record.b, record.c, record.d, record.e) = (n[0], n[1], n[2], n[3], n[4]);
+                let Pending { texts, run, .. } = &mut self.pending;
+                texts.append(run);
+                self.pending.records.push(record);
+                return Some(Ok(()));
+            }
             // A timer needs the game to have `Tween`, a time and a name; a burst a count
             // from 1 to 4096; a place a game in 3D. Otherwise it is asked at once.
             69 if world.component("Tween").is_none()
@@ -502,6 +525,45 @@ mod tests {
         ring[..4].copy_from_slice(&1u32.to_le_bytes());
         ring[24] = 5;
         assert!(calls.crossing(&mut ring).is_err());
+    }
+
+    /// The lists a step hands over one after another are the next mesh's, laid out after its
+    /// name as .NET's library lays them out, whichever way the call comes (a desktop's reads the
+    /// memory's bytes, a page's the units); none is left for a later one.
+    #[cfg(feature = "fusion")]
+    #[test]
+    fn lists_handed_over_are_the_next_mesh_s() {
+        use super::super::sites::RUN;
+        let world = World::new();
+        let mut calls = Calls::default();
+        calls.begin_pending();
+        let floats = [1.5f32, -2.0, 3.0].map(f32::to_bits);
+        let units = |words: &[u32]| -> Vec<u16> {
+            words.iter().flat_map(|word| [*word as u16, (*word >> 16) as u16]).collect()
+        };
+        let hand = |calls: &mut Calls, words: &[u32], page: bool| {
+            let op = calls.sited(RUN);
+            let (units, length) = (units(words), 2 * words.len() as i32);
+            let given = if page {
+                calls.given_at(op, &units, &[length]).unwrap()
+            } else {
+                let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+                calls.texts(&length.to_le_bytes(), &bytes).unwrap()
+            };
+            assert!(given.is_empty());
+            assert!(calls.answer(&world, None, op, &mut [0.0; 16], &given, 0).is_ok());
+        };
+        hand(&mut calls, &floats, false);
+        hand(&mut calls, &[0, 1, 2], true);
+        let mut numbers = [0.0; 16];
+        (numbers[0], numbers[1]) = (3.0, 3.0);
+        calls.sited(88);
+        assert!(calls.answer(&world, None, 88, &mut numbers, &["road".to_owned()], 9).is_ok());
+        let record = calls.pending.records[0];
+        let lists = calls.pending.texts[record.handle as usize..].to_vec();
+        assert_eq!((record.op, record.a, record.b, record.c, record.line), (88, 3.0, 3.0, 0.0, 9));
+        assert_eq!(lists, units(&[floats[0], floats[1], floats[2], 0, 1, 2]));
+        assert!(calls.pending.run.is_empty());
     }
 
     #[test]

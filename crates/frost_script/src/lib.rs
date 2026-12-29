@@ -105,7 +105,7 @@ mod lent;
 mod library;
 #[cfg(feature = "fusion")]
 #[doc(hidden)]
-pub use fusion_again::first_heap;
+pub use fusion_again::{first_heap, most_room};
 #[cfg(feature = "fusion")]
 pub use fusion_host::FusionHost;
 #[cfg(feature = "fusion-native")]

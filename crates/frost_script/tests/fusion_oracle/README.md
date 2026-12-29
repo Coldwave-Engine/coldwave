@@ -212,6 +212,11 @@ the bundle. It is `bundle.cs`'s two parts and its hash after each step; `refs.mj
 `bundle.mjs` with the columns above the step's arena, since this step makes objects.
 `refs.ir` is held to the walk byte for byte.
 
+`linq.cs` and `RunLinq.cs` are queries (`System.Linq`), each the one loop it means
+(`Fusion.Linq.cs`): 10,916 calls, 41 of which stop, under .NET and as the module, with every
+pass and with none. How often and in which order a lambda is asked is part of the number.
+`linq.ir` is held to the walk byte for byte.
+
 `small.cs` and `RunSmall.cs` are three small things a game's loaders asked for, against
 .NET: `LastIndexOf` of a `char`, `FindLastIndex` of a list and a list made of a list or
 of an array. `small.ir` is held to the walk byte for byte.

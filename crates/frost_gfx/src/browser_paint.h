@@ -182,7 +182,7 @@ static void bind_material(WGPURenderPassEncoder pass, const uint32_t *slots, uin
 // rows of `skin`; 0 rows for a mesh no joint bends). Returns the bind group's number, or
 // UINT32_MAX when it could not be made.
 uint32_t frost_webgpu_paint(const uint32_t *pictures_of, const float *factors, const uint32_t *sampling,
-                          const void *skin, uint32_t skin_rows) {
+                          const void *skin, uint32_t skin_wide, uint32_t skin_rows) {
     if (!open_meshes()) return UINT32_MAX;
     const uint32_t none[5] = {paint_white, paint_flat, paint_white, paint_white, paint_white};
     // The occlusion picture, the fifth given, is binding 6, after the sampler and factors.
@@ -228,7 +228,7 @@ uint32_t frost_webgpu_paint(const uint32_t *pictures_of, const float *factors, c
     bound[5].binding = 5;
     bound[5].buffer = numbers;
     bound[5].size = 80;
-    WGPUTexture corners = skin_rows ? float_picture(skin_rows, skin) : NULL;
+    WGPUTexture corners = skin_rows ? float_picture(skin_wide, skin_rows, skin) : NULL;
     WGPUTextureView corners_view = corners ? wgpuTextureCreateView(corners, NULL) : NULL;
     bound[11] = (WGPUBindGroupEntry)WGPU_BIND_GROUP_ENTRY_INIT;
     bound[11].binding = 11;

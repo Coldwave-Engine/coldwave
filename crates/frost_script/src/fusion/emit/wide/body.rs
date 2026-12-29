@@ -385,6 +385,7 @@ impl Writer<'_> {
         let fits = ends && self.wide_block(counter, part, body)?;
         let mut steps = std::mem::take(&mut self.steps);
         if fits {
+            super::alone::alone(&mut steps, &self.sums);
             self.looked_first(part, &mut steps)?;
         }
         self.wide.clear();

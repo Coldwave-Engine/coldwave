@@ -172,7 +172,7 @@ fn a_rig_file_that_is_wrong_is_refused_by_its_code_with_what_to_write() {
     let said = refused("clips = \"mover.gltf\"\nlegs = 2\n");
     assert!(
         said.starts_with("E0609: ")
-            && said.contains("the rig file tall.rig.toml has `legs`, which a rig file does not: clips, rig, family, hands, or a role (root, hips, head, spine, neck, tail, left_shoulder, "),
+            && said.contains("the rig file tall.rig.toml has `legs`, which a rig file does not: clips, rig, family, hands, faces, or a role (root, hips, head, spine, neck, tail, left_shoulder, "),
         "{said}"
     );
 }

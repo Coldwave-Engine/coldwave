@@ -3,14 +3,16 @@
 //! with the transforms that place them, each mesh's primitives as triangle lists with
 //! positions, normals, tangents and the first texture coordinates, and the materials'
 //! factors and the pictures they name, and each vertex's joints and weights for a skin
-//! (which `rig.rs` reads, with the nodes and their animations). Everything a primitive has
-//! that this does not read (a second UV set, morph targets) is left out, and said by
-//! `omissions.rs`.
+//! (which `rig.rs` reads, with the nodes and their animations) and its morph targets
+//! (`targets.rs`). Everything a primitive has that this does not read (a second UV set) is left
+//! out, and said by `omissions.rs`.
 //!
 //! The format is the Khronos specification's; numbers in buffers are little-endian. A
 //! file is never trusted about its sizes: every accessor is checked against its buffer.
 
 use serde_json::Value;
+
+use crate::targets::Target;
 
 /// One mesh primitive, as triangles.
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -21,7 +23,8 @@ pub struct Primitive {
     pub uvs: Vec<[f32; 2]>,
     /// Further numbers each vertex carries, kept as they are: `COLOR_0` (four numbers,
     /// alpha 1 when the file gives three; not clamped), `JOINTS_0` and `WEIGHTS_0` (four
-    /// each: which joints of its node's skin move it, and by how much) and every attribute whose name
+    /// each: which joints of its node's skin move it, and by how much; `JOINTS_1` and
+    /// `WEIGHTS_1` where a corner has more, `held.rs`) and every attribute whose name
     /// starts with `_` (an application's own), each by name, with its numbers a vertex.
     pub extras: Vec<(String, usize, Vec<f32>)>,
     /// Three a triangle; made 0, 1, 2, … for a primitive without indices.
@@ -31,6 +34,8 @@ pub struct Primitive {
     /// first: where each ends in `indices`, and how far its surface is from the whole
     /// one's. Empty for one level, as every glTF file has (a shape has more, `shape.rs`).
     pub levels: Vec<(usize, f32)>,
+    /// Its morph targets (`targets.rs`).
+    pub targets: Vec<Target>,
 }
 
 impl Primitive {
@@ -108,6 +113,10 @@ pub struct Gltf {
     pub images: Vec<Image>,
     /// Each texture's image index, by texture index.
     pub textures: Vec<usize>,
+    /// The faces the file says itself (its VRM expressions).
+    pub(crate) faces: Vec<crate::rig::faces::Face>,
+    /// What each of its shapes weighs at rest, which its corners are given already.
+    pub(crate) rest: Vec<f32>,
     /// Per texture: wrap S, wrap T, magnification, minification (glTF enums).
     pub samplers: Vec<[u32; 4]>,
 }
@@ -141,7 +150,9 @@ pub fn read_as(
             if primitive["mode"].as_u64().unwrap_or(4) != 4 {
                 continue;
             }
-            primitives.push(read_primitive(&root, &buffers, primitive, &name)?);
+            let mut read = read_primitive(&root, &buffers, primitive, &name)?;
+            read.targets = crate::targets::read(&root, &buffers, primitive, read.positions.len()).0;
+            primitives.push(read);
         }
         gltf.meshes.push(Mesh { name, primitives });
     }
@@ -238,6 +249,9 @@ pub fn read_as(
         }
     }
     gltf.placed = placed(&root, &gltf.meshes)?;
+    let names = crate::targets::names(&root);
+    crate::targets::settle(&mut gltf, &names);
+    gltf.faces = crate::rig::faces::vrm(&root, &names);
     Ok(gltf)
 }
 
@@ -538,7 +552,8 @@ fn view_bytes<'a>(root: &Value, buffers: &'a [Vec<u8>], view: usize) -> Result<&
 }
 
 /// An accessor's elements as `f32`s, `width` of them each, normalised integers made
-/// fractions as the specification says.
+/// fractions as the specification says. A sparse one's (a morph target that moves a few
+/// corners) are those of its view, or nought, with the ones it says itself over them.
 pub(crate) fn floats(
     root: &Value,
     buffers: &[Vec<u8>],
@@ -546,32 +561,54 @@ pub(crate) fn floats(
     width: usize,
 ) -> Result<Vec<f32>, String> {
     let accessor = &root["accessors"][accessor];
-    if accessor.get("sparse").is_some() {
-        return Err("it has a sparse accessor, which this does not read; save it again without".to_owned());
-    }
     let count = accessor["count"].as_u64().ok_or("an accessor has no count")? as usize;
     let kind = accessor["componentType"].as_u64().ok_or("an accessor has no componentType")?;
-    let normalized = accessor["normalized"].as_bool().unwrap_or(false);
-    let size = match kind {
+    let kind = (kind, accessor["normalized"].as_bool().unwrap_or(false));
+    let mut out = match accessor["bufferView"].is_null() {
+        true => vec![0.0; count * width],
+        false => numbers(root, buffers, accessor, kind, (count, width))?,
+    };
+    let sparse = &accessor["sparse"];
+    if let Some(said) = sparse["count"].as_u64() {
+        let (at, values) = (&sparse["indices"], &sparse["values"]);
+        let whole = at["componentType"].as_u64().unwrap_or(0);
+        let at = numbers(root, buffers, at, (whole, false), (said as usize, 1))?;
+        let values = numbers(root, buffers, values, kind, (said as usize, width))?;
+        for (at, value) in at.into_iter().zip(values.chunks_exact(width)) {
+            let from = at as usize * width;
+            let over = out.get_mut(from..from + width);
+            over.ok_or("a sparse accessor names an element it does not have")?.copy_from_slice(value);
+        }
+    }
+    Ok(out)
+}
+
+/// `count` elements of `width` numbers of the kind given (a componentType, normalised or
+/// not), from the bufferView and the byteOffset `at` names.
+fn numbers(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    at: &Value,
+    kind: (u64, bool),
+    (count, width): (usize, usize),
+) -> Result<Vec<f32>, String> {
+    let size = match kind.0 {
         5120 | 5121 => 1,
         5122 | 5123 => 2,
         5125 | 5126 => 4,
         other => return Err(format!("an accessor of componentType {other}, which glTF does not have")),
     };
-    let Some(view) = accessor["bufferView"].as_u64() else {
-        return Ok(vec![0.0; count * width]);
-    };
-    let bytes = view_bytes(root, buffers, view as usize)?;
-    let stride = root["bufferViews"][view as usize]["byteStride"]
-        .as_u64()
-        .map_or(size * width, |stride| stride as usize);
-    let offset = accessor["byteOffset"].as_u64().unwrap_or(0) as usize;
+    let view = at["bufferView"].as_u64().ok_or("an accessor names no bufferView")? as usize;
+    let bytes = view_bytes(root, buffers, view)?;
+    let stride = root["bufferViews"][view]["byteStride"].as_u64();
+    let stride = stride.map_or(size * width, |stride| stride as usize);
+    let offset = at["byteOffset"].as_u64().unwrap_or(0) as usize;
     let mut out = Vec::with_capacity(count * width);
     for element in 0..count {
         for part in 0..width {
             let at = offset + element * stride + part * size;
             let raw = bytes.get(at..at + size).ok_or("an accessor reaches past the end of its bufferView")?;
-            let value = match (kind, normalized) {
+            let value = match kind {
                 (5126, _) => f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]),
                 (5120, true) => (f32::from(raw[0] as i8) / 127.0).max(-1.0),
                 (5121, true) => f32::from(raw[0]) / 255.0,
@@ -666,9 +703,6 @@ fn read_primitive(
                     .flat_map(|c| [c[0], c[1], c[2], if width == 4 { c[3] } else { 1.0 }]);
                 extras.push((name.clone(), 4, colours.collect()));
             }
-            "JOINTS_0" | "WEIGHTS_0" if width == 4 => {
-                extras.push((name.clone(), 4, floats(root, buffers, at, 4)?));
-            }
             // The second uvs, which a material reads as `uv2` (a light map laid over a
             // whole model whose first uvs tile).
             "TEXCOORD_1" if width == 2 => {
@@ -680,6 +714,8 @@ fn read_primitive(
             _ => {}
         }
     }
+    let held = crate::held::held(root, buffers, attributes, positions.len());
+    extras.extend(held.map_err(|reason| format!("{mesh}: {reason}"))?.0);
     extras.sort_by(|a, b| a.0.cmp(&b.0));
     if extras.iter().any(|(_, width, values)| values.len() != positions.len() * width) {
         return Err(format!("{mesh}: a primitive's attributes do not all have one value a vertex"));
@@ -693,6 +729,7 @@ fn read_primitive(
         indices,
         material: primitive["material"].as_u64().map(|at| at as usize),
         levels: Vec::new(),
+        targets: Vec::new(),
     })
 }
 

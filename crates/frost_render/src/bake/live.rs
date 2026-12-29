@@ -27,7 +27,7 @@ use frost_gfx::{level_side, Baked, Probe};
 
 use super::card::{self, Card, Instance};
 use super::reflect;
-use super::trace::{convolved, facing, fill_closed, shares, spiral, Built, Moving, Tracer};
+use super::trace::{convolved, fill_closed, shares, spiral, Built, Moving, Tracer};
 use super::{Scene, Surface};
 
 /// How far a probe moves towards what it traced each time: half way.
@@ -75,7 +75,7 @@ pub struct Moved {
 
 /// The starts of live light in this program, so the device's grid is never taken for
 /// another game's or another start's: drawing alone, no checksum sees it.
-static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub(super) static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// A scene's light kept live: its still meshes and their tree, the grid it relights and
 /// where it is in its order.
@@ -166,15 +166,8 @@ impl Live {
             glows: self.pace.rays.max(1),
         };
         let before = std::sync::Arc::clone(&self.baked);
-        let traced = traced(&tracer, &before, &taken, threads);
-        // The light that is everywhere and the sky's seen from nowhere, each way: what a
-        // probe's shares are of.
-        let mut whole = [0.0f64; 6];
-        for d in &tracer.directions {
-            let dir = d.map(|v| v as f32);
-            let bright = f64::from(tracer.away(dir));
-            whole.iter_mut().zip(facing(dir)).for_each(|(s, f)| *s += bright * f);
-        }
+        let traced = traced(&tracer, &before, &places(&before, &taken), threads);
+        let whole = tracer.whole();
         let mut changed: Vec<(usize, usize, Probe)> = taken
             .iter()
             .zip(traced)
@@ -193,10 +186,10 @@ impl Live {
             if grid.probes.iter().all(|p| p.open) || !changed.iter().any(|(at, ..)| *at == g) {
                 continue;
             }
-            let mut probes = grid.probes.clone();
+            let mut probes = Vec::clone(&grid.probes);
             changed.iter().filter(|(at, ..)| *at == g).for_each(|(_, i, p)| probes[*i] = *p);
             fill_closed(&mut probes, grid.counts);
-            for (i, (now, was)) in probes.iter().zip(&grid.probes).enumerate() {
+            for (i, (now, was)) in probes.iter().zip(grid.probes.iter()).enumerate() {
                 if !was.open && now != was {
                     changed.push((g, i, *now));
                 }
@@ -271,7 +264,7 @@ impl Live {
             .into_iter()
             .filter_map(|(at, reflection)| self.baked.reflection_slice(at, &reflection))
             .collect();
-        let frame = card.frame(&tracer, &lighting, &self.first, things);
+        let frame = card.frame(&tracer, &lighting, (&self.first, &[]), things);
         let scene = std::sync::Arc::clone(&card.scene);
         let steps = taken.iter().map(|taken| card::step(&self.first, taken)).collect();
         let first = std::sync::Arc::clone(&self.first);
@@ -323,23 +316,29 @@ fn mirror_rows(
     Some((index, done))
 }
 
-/// `taken`'s probes traced through `tracer`, lit by `before`, on `threads` threads, in order.
-fn traced(
-    tracer: &Tracer<'_>,
-    before: &Baked,
-    taken: &[(usize, usize)],
-    threads: usize,
-) -> Vec<super::trace::Gathered> {
-    let at = |&(g, i): &(usize, usize)| {
+/// `taken`'s probes of `before`, each by its place in the bake's one list of every grid's
+/// probes (its glow's points are its own by it) and where it is in the world.
+fn places(before: &Baked, taken: &[(usize, usize)]) -> Vec<(usize, [f32; 3])> {
+    let first: Vec<usize> =
+        before.grids.iter().scan(0, |n, grid| Some(std::mem::replace(n, *n + grid.probes.len()))).collect();
+    let place = |&(g, i): &(usize, usize)| {
         let grid = &before.grids[g];
         let [cx, cy, _] = grid.counts.map(|c| c as usize);
         let cell = [i % cx, i / cx % cy, i / (cx * cy)];
-        [0, 1, 2].map(|k| grid.origin[k] + cell[k] as f32 * grid.spacing)
+        (first[g] + i, [0, 1, 2].map(|k| grid.origin[k] + cell[k] as f32 * grid.spacing))
     };
-    // Each probe's place in the bake's one list of every grid's probes: its glow's points.
-    let first: Vec<usize> =
-        before.grids.iter().scan(0, |n, grid| Some(std::mem::replace(n, *n + grid.probes.len()))).collect();
-    let one = |&(g, i): &(usize, usize)| tracer.probe(first[g] + i, at(&(g, i)), Some(before));
+    taken.iter().map(place).collect()
+}
+
+/// `taken`'s probes, each its number and where it is, traced through `tracer`, lit by `before`,
+/// on `threads` threads, in order.
+pub(super) fn traced(
+    tracer: &Tracer<'_>,
+    before: &Baked,
+    taken: &[(usize, [f32; 3])],
+    threads: usize,
+) -> Vec<super::trace::Gathered> {
+    let one = |&(number, at): &(usize, [f32; 3])| tracer.probe(number, at, Some(before));
     let threads = threads.clamp(1, taken.len().max(1));
     if threads == 1 {
         return taken.iter().map(one).collect();
@@ -558,7 +557,7 @@ mod tests {
         baked
             .grids
             .iter()
-            .flat_map(|g| &g.probes)
+            .flat_map(|g| g.probes.iter())
             .flat_map(|p| p.sh.iter().flatten().chain(&p.sky).copied())
             .collect()
     }

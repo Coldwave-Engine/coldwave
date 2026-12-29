@@ -153,7 +153,9 @@ Fifteen crates exist:
   too: 4081 is 4 km a metre a sample), drawn by `frost_render`'s `grounds.rs` in tiles of
   64 cells at three levels and, over 1024 a side, in wider squares of 2 by 2 tiles and up
   (`Wide`; `grounds/seen.rs` chooses from the widest down by one half-pixel rule; skirts
-  close every border), and read whole by `ground.at` and Jolt's height field. It is painted (`src/ground/painted.rs`, `VGRD` 3: up to
+  close every border; `[lods] ground` says how many pixels, `[lods] shadows` lets the sun's
+  maps choose by their own texels), what stands behind its hills left out of the picture by a
+  walk outward from the eye over the lowest heights of 8 m blocks (`grounds/hills.rs`), and read whole by `ground.at` and Jolt's height field. It is painted (`src/ground/painted.rs`, `VGRD` 3: up to
   16 layers, each with a colour, normal and surface picture, a painted `mask`, `triplanar`,
   the file's `blend`, `variation` and `wide`: its layers read that many times as wide from
   afar, the count's word's second byte, the draw's fourth number over 32, each layer read
@@ -250,6 +252,11 @@ Fifteen crates exist:
   `visibility.rs`): its mesh's, grown by how far the material's `vertex` moves a point
   (`[render.materials] reach`, `MaterialSpec::reach`; nothing for a material with no
   `vertex`); only one whose `vertex` does not say is in every view, as all were.
+  A material is on parts too (`MaterialSpec::on`, the models' own materials by name): each mesh
+  on the device has its number (`Worn` in `frost_render`'s `meshes/materials.rs`, worked out when
+  the models or the materials change), and a thing, a scatter's place and a grown patch take it for
+  each part where they name none (`Materials::of`); a model whose parts have several has no far
+  pictures unless its kind asks for them (`whole`, `far.rs`). `W0472` is a name no model has. `tests/worn.rs`.
   `stress/woods`' trees lean by a material that says 1 m: the card's frame is 28.6 ms with
   it and 42.8 without (`meshes` 5.6 and 11.8, `taa_seen` 3.1 and 8.7, `shadow.sun` 1.1 and 3.5).
   `fixtures/meadow` scatters 4,986; `frost reference ground`. A kind's `material` and `p`
@@ -259,6 +266,32 @@ Fifteen crates exist:
   A kind's `drift` (metres) is cook-time alone: a place is kept only where a smooth noise
   of the kind's own (`ground::painted::noise`) is high, counted in `dropped[3]` otherwise,
   and no byte of the table says it.
+  A kind with `grown = true` keeps its rules and no place (`scatter/grown.rs`: `Grown`, with
+  `by`, `band`, `near`, `thin`, `blend` and the file's `budget`; a tail of `VSCT` written only
+  when a kind is grown), and is grown round the eye (`frost_render`'s `scatter/grown.rs`).
+  The ground it grows on is one the world loads (`parts/scatters.rs`, `E0590`), cut into pages of
+  17 by 17 samples (height, normal, the ground's average colour, a byte a kind of how much
+  stands: `Grown::share`, `Ground::smooth_normal`, `Ground::tone`), coarser the farther a kind is
+  seen; a page is worked out once, all that lack at once after a leap and three a frame ahead of a
+  walk, and lies in the frame's float picture after its joints (`frost_gfx`'s `cover.rs`: the
+  last 512 rows from the end, only rows whose stamp changed written). A patch of a page is a draw:
+  a mesh of the kind's model many times over (`MODEL#copies`, with a half, a quarter and an eighth
+  of them, a quarter alone for a level another follows; a patch holds what the second level fits,
+  so a heavy flower near the eye is no more draws), placed by the posed variant of the pipelines (`grown.wgsl`, in a graph
+  made with `Graph::grown`, whose lit corners are `@invariant`; a game that grows nothing has the
+  shaders it had), each copy from a
+  hash, its rank against its share and distance, so a thinner or farther patch takes a mesh of
+  fewer. In a band between two of the model's levels each copy is wholly one or the other, by its
+  own hash, never through a screen door. `thin` holds the kinds to `budget` where the ground is
+  thickest (its 8 by 8 pieces, 32 by 32 looks each). The processor goes through patches, culled by a ball each (`casting.rs`); a patch
+  that casts is in a moving square each frame. `fixtures/sward`.
+  Past the kinds' `far` a painted ground of 12 layers or fewer shows them itself
+  (`scatter/grown/afar.rs`): a picture over the ground, made on the threads when what grows is, of
+  each place's kinds' colours (their corners', their pictures' averages; a picture in blocks has
+  none, and counts as the ground's) by how much of the ground each hides, laid where the thirteenth
+  to sixteenth layers' weights would be (the glow slot) and mixed in with grain by `painted.wgsl`
+  from the first kind's `far` to the last's. A kind with a `near` is no part of it and takes its
+  colour.
   Grass (`frost_render`'s `grounds/grass.rs`, `Grass`) grows on a painted ground near the
   eye with no cook: a 4-metre patch model of blades in rank order (a jittered grid, ranks
   shuffled, the first half a second part for far patches) made per ground as the meshes
@@ -384,9 +417,28 @@ Fifteen crates exist:
   thing it holds is placed by `World::place_under`, off the pose in work where it hangs from the
   same body (such hands go last), and with `Fitted::Feet` where from another, so two bodies that
   hold each other end. `Rig::place_down` and `place_again` place a limb again, not the body.
-  Every joint a `Parent`, `Layer`, `Foot`, `Hand`, `Swing` or `Bone` names is asked for after each step
-  (`frost_remote`'s `bones.rs`, `Watch`), and none by a pose: `Skeleton::named` and `turned` say what
-  is wrong, a `Layer`'s, a `Hand`'s and a `Swing`'s only once a value of theirs, a `Mesh.file` or a name changed.
+  A model's shapes (glTF morph targets) are cooked as the corners each moves (`frost_assets`'
+  `targets.rs`, `moves.rs`: 16 bits a place over the shape's largest, trimmed), and are part of a
+  pose: `Rig.shapes` lie after the nodes in a pose's list of `Local`s, a weight each (a shape is a name and a weight at rest: nodes that rest the same share one), so a fade, a
+  `Layer`, a mask and a clip's `weights` channel need nothing of their own; `Rig::posed` gives nodes
+  and weights. The device moves a corner before its joints bend it (`frost_gfx`'s `shapes.rs`,
+  `skin.wgsl`'s `shaped`): what a shape does lies in the picture of the corners' joints, a body's 12
+  weights in the places of the two joints before its first (past 12, `shapes_shown` has the least go
+  out before another takes its place), so no picture is bound for them, the frame before's weights are
+  there as its joints are, and a level with no shapes counts the same joints. A corner no shape moves pays a compare. A
+  face is a clip `face.NAME` the cook makes (`rig/faces.rs`), from the rig file, the VRM file, the
+  names of face capture, or a shape alone. A head looks by `Gaze` (`frost_core`'s `gaze.rs`: the
+  angles, each step, and the blink from `World::rng`; `bones_gaze.rs`: the neck, head, eyes and lids,
+  with every pose, before the limbs). Not built: a coat of `Fur` moved by shapes (its tufts stand as at rest;
+  a texel a corner a shape is too much for one), eyes that meet on a near thing, a VRM file's
+  `isBinary` and overrides (said by `W0460`), its springs and constraints, shapes of a 2D model.
+  Every joint a `Bone`, `Layer`, `Foot`, `Swing`, `Hand`, `Gaze` or `Parent` names is asked for after each step
+  (`frost_remote`'s `bones.rs`, `Watch`), and none by a pose: `Skeleton::named` and `turned` say what is
+  wrong. One list of checks (`CHECKS`), a function a component, each asked again only where a value it reads, a
+  `Mesh.file`, a name or a skeleton changed. As a project loads (`bones::checked`) the first wrong thing is
+  `E0574`; a client's edit is refused for what was not wrong before it (`Watch::changed`); while the game runs
+  (`Watch::look`) what is wrong is left out, a `Parent.joint` hangs from the thing itself, and
+  `Session::warnings` says what is wrong now (`W0474`), so one put right is gone from it.
   A joint a script reads is read off a pose that is kept with the model (`bones_kept.rs`, `Poses`) before
   its limbs are bent, by the versions of the rows it comes from (`World::row_version`); the limbs are
   bent for a joint only where one of them moves it, and the picture's pose is always worked out whole.
@@ -400,11 +452,14 @@ Fifteen crates exist:
   off, or a `Pose`'s clip changes, its own or one it hangs from. A thing something hangs
   from by a joint is posed before the scripts, so a clip a script sets begins a step later:
   every picture, and the swing, reads it begun (`Animation::begun`, `Game::pictured`,
-  `World::drawn_begun`, put back to the bit), so a fade starts from the clip before. A
+  `World::drawn_begun`, put back to the bit), so a fade starts from the clip before (and one
+  that cuts another short from the mix that one showed: `Pose.under`, `frost_core`'s `fades.rs`). A
   snapshot and a keyframe keep how it hangs beside the world (`Kept::swinging`), the net's
   moments do not. Under 64 pixels one small step, under 24 or unseen none (the window
   alone). Declared only in a 3D game whose texts have the word. `fixtures/swing`, `parts/swing_tests.rs`. What a hung thing feels is the
-  joint as the clips have it: one on a joint that itself swings does not feel that swing.
+  joint as the clips have it: one on a joint that itself swings does not feel that swing. A joint `hold`
+  names and its model has not is its wearer's (`Painter::worn`): the first body up its `Parent`s that has
+  it, posed as its clips and hands have it, gives the solver a rod beside the thing's own (`SwingRod`).
 - `frost_scene`: TOML scenes, load and save. A scene is cut into runs of things (`cut.rs`), and each run
   is read by the scene reader (`read.rs`: the few forms scenes are written in, straight from the bytes, no
   tree), which gives up on anything it is not sure of before it makes anything, and the general `toml` parser
@@ -518,7 +573,12 @@ Fifteen crates exist:
   twins, `tests/sky_weather.rs` holds the fragments to the twin, `fixtures/sky/physical/soft.toml`
   the three builds to one picture; measured at 1080p with the sky filling the frame, 4.2 ms
   of the card where the slab takes 2.9, and at its steepest rim 0.205 of what is behind hidden
-  from one fragment to the next where the slab hides 0.377; a sky whose target the next pass
+  from one fragment to the next where the slab hides 0.377; `Sky.land_shadow` is the land's shade past the sun's shadow map (`atmosphere/land.rs`): the
+  world's unturned grounds put together at 180 places a side, how high the shade stands at each
+  worked out in one sweep from the sun's side into `SkyData::LANDS` (as it is and as it was,
+  faded by `blend`), the last slice of a rebuild and all of one for a ground that comes, goes
+  or moves; every place the sun is dimmed by clouds dims it by this too (`SkyData::sunlit`,
+  `sky_sunlit`); a sky whose target the next pass
   of meshes with depth draws into is drawn by that pass (`Step::within`, `run/sky.rs`), after
   the runs that hide what is behind them and before the first that shows it, where depth is
   still the farthest, so a covered fragment costs none (a
@@ -585,7 +645,8 @@ Fifteen crates exist:
   outline's, an effect's or the game's own) draws, with one sample, into the meshes' own depth
   with the prepass's bias (`Graph::shared_depth`, asked where the graph compiles; `Mode::fills`,
   `adds` 12 in the WebGPU C), so the lit pass tests it, lights only what shows and makes no
-  depth prepass; with four, into a depth of its own.
+  depth prepass (a masked part is cut a 64th inside its cutoff there, `FILLS`, so no pixel is
+  hidden behind a leaf the lit pass then leaves out); with four, into a depth of its own.
   Temporal anti-aliasing (`[render] taa`, `Graph::steadied`; `src/steady.rs`,
   `src/run/steady.rs`, `effects/taa.wgsl`, `effects/taa_keep.wgsl`): a graph with a `taa`
   pass draws its meshes each frame a part of a pixel aside (eight places, Halton 2 and 3,
@@ -805,8 +866,8 @@ Fifteen crates exist:
   it, the same bytes everywhere, and never asked of the game's files.
   How a speck faces (`Emitter.face`, `src/specks/facing.rs`): the eye; along its flight,
   from where it was `stretch` seconds before (`Speck.from`, worked out in the same closed
-  form); or lying on the ground. A lying square is drawn a quarter of the way from the eye,
-  over the same pixels, before every speck, and `speck_fragment`'s `lying` moves its uv by
+  form); or lying on the ground. A lying square is drawn a quarter of the way from the eye
+  (more where that is before the lens's near plane), over the same pixels, before every speck, and `speck_fragment`'s `lying` moves its uv by
   where the surface behind each pixel is (the `distance` pass, which `face = "ground"` asks
   for as `depth_fade` does) and leaves out what is far above or below its plane: a decal
   with no decal pass. With an orthographic camera it does not lie right.
@@ -952,6 +1013,15 @@ Fifteen crates exist:
   A ray towards a lamp stops where the lamp's drawn shadow begins (`PointLight::shadow_from`,
   a hundredth of its range; `bake`'s `short_of`), so a bulb round it shuts in none of its
   bounced light, on both tracers (`a_lamp_inside_its_bulb_keeps_its_bounced_light`).
+  Light round the eye (`bake/round.rs`, a world with a `Ground` or a `Scatter` and no box
+  written; `frost_remote`'s `parts/outdoors.rs`): four grids of 32 by 16 by 32 probes that go
+  with the eye, 1, 4, 16 and 64 times `spacing` apart, on a lattice of the world, so a probe keeps
+  its light as the eye goes; one that begins borrows the next wider grid's (`Mode::Borrow`) and is
+  traced first. The ground is a field of heights with its layers' colours (`bake/land.rs`), a tree
+  its leaves over the field's cells, any other model at most 384 triangles in one tree of places
+  (`bake/stands.rs`); `relight_land.wgsl` is their twin on the card. `frost export` writes the
+  models as light meets them beside the scene. `fixtures/sward` measured with it: 0.31 ms of the
+  card in the middle, 0.72 at the 99th percentile. Not run: a browser, an export.
   `fixtures/relight` (a room with a door that opens and a lamp that circles it) is its game.
   On a device with compute (`Gfx::relights`: wgpu but WebGL2, and the WebGPU C) the probes
   are traced on the card instead (`Renderer::solid_on` asks before the frame and hands the

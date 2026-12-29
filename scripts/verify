@@ -518,6 +518,15 @@ targets() {
     fi
 }
 
+# The tests of a build no other stage makes, each crate built alone (in $beside): how many
+# landings' texts are kept (`party-test`), a player's own network options (`net-test`), and what
+# frost_remote says of a sound when it has none, asked of it with the protocol and the card
+# alone, so that it goes on building with no more. `scripts/gate_features.py` finds such tests.
+apart() {
+    cargo test -q --target-dir "$beside" -p frost_cli --features party-test --test diff &&
+        cargo test -q --target-dir "$beside" -p frost_player --features net-test net::tests &&
+        cargo test -q --target-dir "$beside" -p frost_remote --no-default-features --features protocol,wgpu --lib parts::silent
+}
 # The stress games in stress/: each still comes to its checksum. Then what budgets.toml
 # holds by instructions retired (`perf.ROW_instructions`, the rows of scripts/scoreboard
 # named in PERF_ROWS, each the median of three counts): a busy machine moves a count by a
@@ -642,7 +651,7 @@ sizes() {
 # The tests are built once and run in lanes at once, each running test binaries of that one
 # build: a lane for each binary that takes a minute or more (the two that play every
 # fixture, the two that export a player with C# compiled ahead of time, Fusion's oracle),
-# and one for the rest; a last lane builds and runs Fusion native's, of other features and
+# and three for the rest; a last lane builds and runs Fusion native's, of other features and
 # no `frost`. The binaries of a lane run one after another: with three lanes the rest's
 # took 199 s and the two that export 163 s, at loads of 90 to 205, where alone each binary
 # took 111 s at most. A lane runs the binaries the build listed, from their package's
@@ -700,6 +709,8 @@ csharp() {
     lane_args=(--skip "$csharp_dap_test")
     csharp_lane csharp csharp_library csharp_kit csharp_names csharp_api csharp_one_nan dap frost_script
     lane_args=()
+    csharp_lane csharp_handles csharp_interface csharp_wide csharp_writes haptic loops stream
+    csharp_lane bones csharp_mode kept_load script_checksum party frost
     if [ -n "${packages:-}" ]; then
         lane_env=(FROST_WEB_TESTS=1 FROST_CSHARP_AOT_TESTS=1 FROST_CSHARP_WEB_REQUIRED=1 "FROST_CSHARP_WEB_PACKAGES=$packages")
         lane_args=(--test-threads=1)
@@ -743,11 +754,11 @@ csharp() {
 
 # The csharp stage's one build: its test binaries with C#, in a folder of their own
 # ($beside), as cargo lists them (json) in $log/csharp.built; and the programs of the
-# targets named (a package's library by its name), a line each: the package's folder, a
+# targets named (a package's library or program by its name), a line each: the package's folder, a
 # tab, the program, which runs from that folder as `cargo test` runs it.
 csharp_cache="$PWD/target/csharp-cache"
 csharp_build() {
-    FROST_CACHE="$csharp_cache" cargo test -q --no-run --target-dir "$beside" -p frost_script -p frost_cli --features frost_script/dotnet,frost_cli/dotnet --test csharp --test csharp_library --test csharp_kit --test csharp_names --test csharp_api --test csharp_one_nan --test csharp_aot --test dap --test fusion --test fusion_native --test fusion_many --test web_csharp --test test --test restore --lib --message-format=json-render-diagnostics >"$log/csharp.built"
+    FROST_CACHE="$csharp_cache" cargo test -q --no-run --target-dir "$beside" -p frost_script -p frost_remote -p frost_cli --features frost_script/dotnet,frost_remote/dotnet,frost_cli/dotnet --test csharp --test csharp_library --test csharp_kit --test csharp_names --test csharp_api --test csharp_one_nan --test csharp_aot --test dap --test fusion --test fusion_native --test fusion_many --test web_csharp --test test --test restore --test csharp_handles --test csharp_interface --test csharp_wide --test csharp_writes --test haptic --test loops --test stream --test bones --test csharp_mode --test kept_load --test script_checksum --test party --lib --bin frost --message-format=json-render-diagnostics >"$log/csharp.built"
 }
 csharp_programs() {
     python3 -I -c 'import json, os, sys
@@ -846,9 +857,18 @@ docs() {
 # nothing changed (docs/fusion-native.md, "What an export keeps"): here each such record
 # taken is held to a real load beside it (FROST_CSHARP_RECALL_CHECK), which fails the stage
 # on any difference, so a wrong record cannot pass the gate.
+# Then the games in C# again, each Fusion compiles whole as its machine code, the other way
+# they ship: a pass in which none was (no wasm2c on this machine) is said, and held nothing.
 exported() {
     if command -v dotnet >/dev/null && [ -n "$(dotnet --list-sdks 2>/dev/null)" ]; then
-        FROST_CACHE="$PWD/target/csharp-cache" FROST_CSHARP_RECALL_CHECK=1 "${run_frost[@]}" --features dotnet -- test --exported fixtures demos
+        local said
+        FROST_CACHE="$PWD/target/csharp-cache" FROST_CSHARP_RECALL_CHECK=1 "${run_frost[@]}" --features dotnet -- test --exported fixtures demos || return 1
+        said="$(git ls-files -z 'fixtures/*.toml' 'demos/*.toml' | xargs -0 grep -l '^scripts = .*\.cs"' | tr '\n' '\0' |
+            FROST_FUSION_NATIVE=1 FROST_CACHE="$PWD/target/csharp-cache" FROST_CSHARP_RECALL_CHECK=1 xargs -0 "${run_frost[@]}" --features dotnet -- test --exported)"
+        local status=$?
+        echo "$said"
+        grep -q " as Fusion's machine code, " <<<"$said" || echo "NOT RUN: the exported games as Fusion's machine code (why is said above)"
+        return $status
     else
         "${run_frost[@]}" -- test --exported fixtures demos
     fi
@@ -973,7 +993,7 @@ if [ -n "$wide" ]; then
 fi
 # The tests and what follows them: not after a failure above (each was told), and never
 # in `land`.
-long="tests, doctests, same-tests, csharp, csharp-dap, exported, games, perf, perf-times, web, budgets and site"
+long="tests, doctests, same-tests, csharp, csharp-dap, apart, exported, games, perf, perf-times, web, budgets and site"
 stopped=
 if [ "$mode" = land ] || [ "$mode" = preflight ]; then
     stopped=$mode
@@ -1015,6 +1035,7 @@ if [ "$mode" = full ] && [ -z "$stopped" ]; then
         fi
         needs csharp-dap csharp && check csharp-dap csharp_dap
     fi
+    needs apart && check apart apart
     needs exported && check exported exported
     needs games && check games "${run_frost[@]}" -- test fixtures demos stress
     # The sizes need a web build, so without the Emscripten SDK they go unmeasured, and
@@ -1137,7 +1158,7 @@ elif [ "$stopped" = land ]; then
     echo "passed, the checks before a push: NO TEST SUITE WAS RUN (of the tests only those that read the shipped text, the reference and the help, in texts). THE PUSH STILL RUNS $long, where the change reaches them"
     [ ${#left_out[@]} = 0 ] || echo "${#left_out[@]} stages LEFT OUT (no file changed since $(git rev-parse --short "$base") reaches them): ${left_out[*]}"
 elif [ -n "$quick" ]; then
-    echo "passed, the quick loop: THE PUSH STILL RUNS the tests that export a player and the stages licences, csharp-lint, docs, reference, limits, texts, headless, player, targets, android, csharp, exported, games, perf, budgets and site, where the change reaches them"
+    echo "passed, the quick loop: THE PUSH STILL RUNS the tests that export a player and the stages licences, csharp-lint, docs, reference, limits, texts, headless, player, targets, android, csharp, apart, exported, games, perf, budgets and site, where the change reaches them"
 elif [ ${#left_out[@]} -gt 0 ]; then
     echo "passed, with ${#left_out[@]} stages LEFT OUT (no file changed since $(git rev-parse --short "$base") reaches them): ${left_out[*]}"
 else

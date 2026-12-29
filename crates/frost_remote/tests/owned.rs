@@ -25,9 +25,12 @@ fn declaring(space: &str, name: &str) -> Option<String> {
 #[test]
 fn a_game_declaring_a_component_the_engine_owns_is_told_which_since_when_and_to_rename_it() {
     // Pose's revision is on main for good; Tags' moves as entries land below it.
-    for (space, name, since) in
-        [("3d", "Pose", Some("(taken in r211:")), ("2d", "Tags", Some("(taken in r")), ("3d", "Tint", None)]
-    {
+    for (space, name, since) in [
+        ("3d", "Pose", Some("(taken in r211:")),
+        ("2d", "Tags", Some("(taken in r")),
+        ("3d", "Gaze", Some("(taken in r")),
+        ("3d", "Tint", None),
+    ] {
         let said = declaring(space, name).unwrap_or_else(|| panic!("{name} loads"));
         assert!(said.contains("E0528"), "{said}");
         assert!(said.contains(&format!("`{name}`")) && said.contains("line 5"), "{said}");
@@ -38,6 +41,7 @@ fn a_game_declaring_a_component_the_engine_owns_is_told_which_since_when_and_to_
     }
     // A name the engine owns in 3D only is a 2D game's to take.
     assert_eq!(declaring("2d", "Pose"), None);
+    assert_eq!(declaring("2d", "Gaze"), None);
 }
 
 /// The components every `space` game has before its own: the engine's.
