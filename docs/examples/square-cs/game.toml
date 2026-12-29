@@ -1,0 +1,31 @@
+# The `blank` template with its script in C#, as "Gameplay in C#" makes it. Played by `frost`
+# with C# (`frost install csharp`).
+#
+#   frost dev game.toml
+#   frost test game.toml
+title = "Square"
+id = "com.example.square"
+scene = "scene.toml"
+scripts = ["main.cs"]
+replay = { steps = 60, checksum = "bb388c60594c9562", engine = "0.5.5 r792" }
+# The run's checksum on the way there, written by `frost test --write`: a test that
+# fails says between which two of these steps the game first went another way.
+checkpoints = []
+
+[window]
+size = [960, 540]
+background = 0x0d1117
+
+[render]
+bloom = { threshold = 0.5, strength = 1 }
+
+[components]
+Player = { speed = 300.0 }
+
+[input]
+actions = ["move_x", "move_y"]
+recording = [{ steps = 60, move_x = 1 }]
+
+[input.keys]
+move_x = [{ negative = "Left", positive = "Right" }, { negative = "A", positive = "D" }, "PadLeftX"]
+move_y = [{ negative = "Down", positive = "Up" }, { negative = "S", positive = "W" }, "PadLeftY"]

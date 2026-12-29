@@ -1,11 +1,7 @@
 # Install `frost`
 
-Install `frost`, the one program you need, then check it works: it makes a game and
-replays that game's recorded run to the expected result. It takes about five minutes.
-
-`frost` makes, plays, checks, tests, measures, debugs and exports your games. The editor
-and AI agents work through it too. It is a download: you unpack it and put it on your
-`PATH`. Nothing else is needed to make a game and export it for the web and the desktop.
+`frost` makes, plays, tests and exports your games. It is a download: you unpack it and put
+it on your `PATH`. That is enough to make a game and export it for the web and the desktop.
 What a game may need beyond it is a [part](#parts), added when you need it.
 
 ::: ways
@@ -33,8 +29,8 @@ the second line. To update later, run `frost update` ([update](#update)).
 
 ::: lang-cs
 For scripts in C#, run `frost install csharp` and install the .NET SDK, version 10 or
-later; `frost` compiles a `.cs` script with it. The templates are written in Luau;
-[gameplay in C#](../guides/csharp.md) starts a game in C#.
+later; `frost` compiles a `.cs` script with it. The templates are written in Luau, and
+[Gameplay in C#](../guides/csharp.md) shows how to start in C# from the empty one.
 :::
 :::
 <!--source-->
@@ -133,8 +129,8 @@ They are for macOS on Apple silicon, in two kinds:
 | Luau | Luau | `coldwave-VERSION-macos-arm64.tar.gz` |
 | C# | Luau and C# | `coldwave-VERSION-macos-arm64-csharp.tar.gz` |
 
-1. Download the kind you want. It unpacks to one folder named after its version, such as
-   `coldwave-0.5.0-rNNN-macos-arm64`.
+1. Download the kind you want. It unpacks to one folder named after its version:
+   `coldwave-VERSION-macos-arm64`.
 2. Unpack it where you keep tools, give the folder a name that stays the same, and take
    macOS's download mark off it, once:
 
@@ -236,24 +232,9 @@ frost dev hello/game.toml
 | `frost dev hello/game.toml` | A window: W and S, Up and Down |
 
 `frost test` replays the template's recorded match and compares the result with the one
-written in its project file. If it passes, your `frost` plays games exactly as the engine's
-own machines do.
+written in its project file.
 
 Next: [make your first game](../../first-game.md).
-
-::: details Optional parts: C#, debugging C#, phones
-Install these only when you want what they give you. If one is missing, `frost` names it
-when you ask for the thing that needs it.
-
-| To | You need | Then you can use |
-| --- | --- | --- |
-| Write scripts in C# | The part `csharp` (`frost install csharp`, or the `-csharp` download), and the .NET SDK, version 10 or later | Scripts ending in `.cs` |
-| Debug C# scripts | netcoredbg on your `PATH` ([on a Mac, not 3.2.0 as it is downloaded](../guides/debugging.md#breakpoints-in-c)) | `frost dap` for a game in C# |
-| Export for iPhone or Android | Xcode for an iPhone, or the Android NDK and SDK (the first Android export fetches GameActivity's Java parts once, with `--fetch`) | `frost export ios`, `frost export android` |
-
-> **Note.** Exporting for the web and the desktop needs nothing more: `frost` copies the
-> players that came in the download and compiles nothing.
-:::
 
 ## On other systems
 

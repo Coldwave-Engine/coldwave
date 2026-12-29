@@ -1,7 +1,7 @@
 # Gameplay in Luau
 
-You write your game's rules as Luau scripts: a small, fast language, sandboxed by the
-engine, with no JIT. The project file lists them under `scripts`, and they run in that order every step.
+You write your game's rules as scripts in [Luau](https://luau.org), Roblox's typed language
+derived from Lua. The engine sandboxes it and uses no JIT. The project file lists them under `scripts`, and they run in that order every step.
 [The scripts reference](../../reference/scripts.md) is the whole API; this page is how to
 write a game with it.
 

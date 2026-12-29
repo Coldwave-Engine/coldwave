@@ -50,7 +50,7 @@ reference](../reference/skeletons.md) says the rest.
   the end become one loop, with nothing made on the way.
 - Property patterns, such as `foe is { Health: > 0 }`.
 - Nearly every call of the engine. Rays, joints, paths and a car's wheels are new. Five calls are
-  still missing, and [the list](fusion.md) names them.
+  still missing: [the guide](guides/fusion.md#what-fusion-compiles) names them.
 
 **What you gain:** fewer games kept on .NET by one line. Of the 35 recorded C# games the engine
 is tested with, 34 play as Fusion's machine code, each to the result .NET recorded (counted on

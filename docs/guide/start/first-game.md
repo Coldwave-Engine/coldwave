@@ -1,8 +1,7 @@
 # Your first game
 
 In ten minutes you will make a game, play it, change it while it runs, and watch the
-engine tell you exactly what your change did. You start from a finished small game, so
-there is something to play from the first minute.
+engine tell you what your change did. You start from a finished small game.
 
 ::: assumes
 You need `frost` on your `PATH` ([Install](install.md)) and a terminal. You need no engine
@@ -30,8 +29,7 @@ frost dev mygame/game.toml
 frost test mygame
 ```
 
-The first line makes a finished game to start from. The second plays it, and a change you
-save shows at once. The third replays its recorded match. The steps below go through it.
+The steps below go through these three lines.
 :::
 :::
 
@@ -49,7 +47,7 @@ made mygame from the template `pong`: ... files
 ```
 
 Run every command on this page from the folder you ran `frost new` in. Your game is the
-`mygame/` folder inside it, as `frost new`'s own hints write it.
+`mygame/` folder inside it.
 
 A template is a finished small game, copied into a new folder. `pong` is the smallest:
 two paddles, a ball and one script. Everything in the folder is text you can read:
@@ -136,9 +134,8 @@ frost test mygame
 mygame/game.toml: ok: 2124 steps to run checksum ..., 2 shots the same
 ```
 
-From now on `frost test` holds the game to this match, and any later change that moves
-it is named the same way. That is how you, and an agent working with you, know what a
-change did before you keep it.
+From now on `frost test` holds the game to this match, and names any later change that
+moves it.
 
 ## 6. Put it on the web
 

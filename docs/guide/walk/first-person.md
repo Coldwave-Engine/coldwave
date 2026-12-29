@@ -4,8 +4,7 @@
 
 In about fifteen minutes you will make Flint, the engine's first-person template, play it,
 and make the three changes most people want first: how the pistol fires, a wave of your
-own, and new cover in the yard. Each change shows the moment you save it, and the
-template's recorded run tells you exactly what your change did to the game.
+own, and new cover in the yard. Each change shows when you save it.
 
 ::: assumes
 You have done [Your first game](../start/first-game.md): `frost` is on your `PATH`. A mouse,
@@ -15,9 +14,7 @@ or a gamepad, to play with.
 ![Flint: the first shot of the round, the muzzle's flash, a bullseye and the crosshair turned orange](../../../fixtures/flint/shots/first-shot.png)
 
 Flint is a target range in a walled yard. Three waves of targets rise from the floor and
-the walkway; you hit them all with one pistol before the clock runs out. Every file of it
-is the engine's own `flint` template, which its tests play to the end each time the engine
-changes.
+the walkway; you hit them all with one pistol before the clock runs out.
 
 ## 1. Make the game
 
@@ -96,6 +93,18 @@ Save. The game starts again from its title with the new numbers.
 most, and each shot throws the view up about twice as far, the crosshair opening with it
 before it settles.
 
+`frost test game.toml`, in a second terminal in the same folder, now says the recorded round
+went another way. The template has a bot that plays the three waves and records a new round.
+It needs Python 3.11 or later, which is newer than the one macOS has:
+
+```sh
+python3 tools/bot.py
+frost test --write game.toml
+```
+
+Look at the new pictures in `shots/`, then keep them with
+`frost test --write --accept-shots game.toml`.
+
 ## 5. A wave of your own
 
 The waves are the `wave` of each target in `yard.toml`, and `main.luau` says how many
@@ -157,16 +166,14 @@ the plain rendered stone of `yard.wgsl`.
 Walk into it and it stops you, chest-high, so you can shoot over it; a shot at it raises
 dust.
 
-> **Note.** Each of these changes moves the game, so `frost test` now says the recorded
-> run went another way, and at which step. Play a round again for the record with
-> `python3 tools/bot.py` (the template's own player, over `frost serve`), then `frost test
-> --write` keeps the new run as the test.
+> **Note.** The wave and the wall move the game again, and the recorded round was aimed at the
+> old yard: played now, it no longer clears it. The bot has a route for three waves and stops
+> at a fourth, so record a round of your own [in the editor](../../editor/play.md).
 
 ## What next
 
-- `fp.luau` is short and yours to change: how the mouse and the stick turn the view, how
-  you speed up and steer in the air, how a shot strays. Its functions say why they work
-  as they do.
+- `fp.luau` holds how the mouse and the stick turn the view, how you speed up and steer in
+  the air, and how a shot strays.
 - The pistol is drawn at half size and half as far from the eye, which looks the same and
   keeps it from ever reaching into a wall. The engine also has a pass for a held thing,
   `ViewModel = { fov = 55 }` (`frost reference 3d`); the template was written before it

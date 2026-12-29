@@ -14,8 +14,9 @@ relay = "wss://relay.example.com"
 relay_key = "…"                    # what `frost relay --public-key` prints
 ```
 
-The relay is `frost relay`, in every downloaded `frost` since 0.5.4. Playing through one needs
-nothing: every `frost` and every exported game that names a relay can.
+The relay is `frost relay`, in every downloaded `frost` since 0.5.4. The download is for macOS:
+for a Linux server, [build it from source](../start/install.md#or-build-it-from-source).
+Playing through a relay needs nothing: every `frost` and every exported game that names one can.
 
 Every packet between a player and the relay is encrypted and authenticated, after
 Glenn Fiedler's netcode standard (1.02): a key exchange with the relay's public key, which
@@ -56,8 +57,9 @@ logs and in `--print-config`.
 
 ## 2. Write the settings file
 
-Copy `tools/relay/relay.env.example` to `relay.env` (git ignores that name) and set the
-key file. The same file is read by `frost relay --config relay.env`, by systemd's
+Write `relay.env` as above, with your key file and address (the engine's source has a
+commented one, `tools/relay/relay.env.example`), and do not commit it. The same file is read
+by `frost relay --config relay.env`, by systemd's
 `EnvironmentFile=` and by Docker's `--env-file`, as it is: `NAME=value` lines, `#`
 comments, no quotes. A variable in the environment wins over the file.
 

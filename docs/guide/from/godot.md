@@ -17,7 +17,7 @@ time, proving each with a recorded run.
 | `_ready()` | `on_scene(name)`, called when a scene has started |
 | `_process` and `_physics_process` | One `step(dt)`, called 60 times a second at a fixed step |
 | Signals | Events: `send("hit", thing, 1)` in one script, `events("hit")` in another |
-| `@export` variables | `[tuning]` numbers in `game.toml`, which you can change while the game runs |
+| `@export` variables | Your own component's fields, or `[tuning]` numbers for the whole game, which you can change while it runs |
 | Input Map actions | `[input] actions` and `[input.keys]` in `game.toml`, read with `input.get` |
 | Groups | A component per kind of thing (`Moth = {}`), found with `each("Moth")` |
 | `change_scene_to_file()` | `scene.load("level2.toml")` |
@@ -83,7 +83,7 @@ rewritten, not converted. A game that builds its world in code converts almost n
 
 - **Text you can diff.** You already review scene changes in git. Here that covers the
   whole project.
-- **A small, dynamic language.** Luau adds optional types; `frost reference --types game.toml`
+- **A small language with optional types**, as GDScript is. `frost reference --types game.toml`
   writes them for your game.
 - **Your art.** PNG pictures, glTF models with their animation clips, WAV sounds and OGG
   music. JPEG pictures are read as they are.

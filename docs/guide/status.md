@@ -2,16 +2,16 @@
 
 This page describes `frost` {{facts:engine.version}} {{facts:engine.revision}}, its {{facts:template_count}} templates and its {{facts:protocol_commands}} protocol commands.
 
-Coldwave is before 1.0. This page says plainly what works and what is not built yet, so
-you can decide whether it fits your game and plan around the gaps. When something here
-ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
+Coldwave is before 1.0. This page lists what works and what is not built yet, so you can
+decide whether it fits your game. When something here ships, it leaves the page and gets a
+line in the [changelog](../../CHANGES.md).
 
 ## Where your game runs
 
 | Where | How well it works today |
 | --- | --- |
 | macOS on Apple silicon | Fully tested: this is where the engine is built and checked |
-| The web (Chrome) | Tested: WebGPU and WebGL2 builds, playing a recorded run to the same checksums as the desktop |
+| The web (Chrome) | Tested: WebGPU and WebGL2 builds, playing a recorded run to the same checksums as the desktop. Safari was only looked at in the iPhone simulator, where a page's shadow maps come out as plain shade; a real iPhone, Edge and Firefox were not tried |
 | iPhone | Tested in the simulator; no real iPhone yet; `--device --play` signs the app and starts it on your own iPhone; builds the `.ipa` for the App Store ([details](#iphone)) |
 | Android | Tested in the emulator; no real phone yet; builds what Google Play takes ([details](#android)) |
 | Linux | Tests passed on an earlier version, on Ubuntu 24.04 on arm64 with no graphics card; no download, built from source ([details](#linux)) |
@@ -56,11 +56,10 @@ ships, it leaves the page and gets a line in the [changelog](../../CHANGES.md).
 - Built from a fresh clone and tested on Ubuntu 24.04 on arm64, in a virtual machine with
   no graphics card.
 - The counts here are an earlier run's, not taken again for {{facts:engine.version}}.
-  With no graphics adapter all 2,666 tests pass, the fixtures' and templates' recorded runs
-  to their checksums among them (268 skip what they draw, 139 what needs a browser).
+  With no graphics adapter all 2,666 tests passed, though 268 skip what they draw and 139 what
+  needs a browser.
 - With Mesa's software Vulkan (llvmpipe) the drawing tests run too, and 2,658 of 2,664
-  passed: the 6 that fail compare pictures, kept on Apple's GPUs, that a software
-  rasteriser draws a few pixels apart (71 of 138 games hold every picture).
+  passed: the 6 that failed compare pictures a software rasteriser draws a few pixels apart.
 - The assets cook to the same bytes as on macOS, and an exported desktop player runs.
 - x86-64: every fixture's recorded run holds its checksum, run under Rosetta, and a moment
   saved on one of arm64 and x86-64 plays on to the same checksums on the other.
@@ -92,59 +91,24 @@ Being built now, and not in `frost` yet:
   most light first; more are left out, fading as they near the best left out. Of them at
   most two points and two spots cast shadows, beside the sun: one spot with a map of its
   own, the others in a shared atlas. A light cannot yet be baked only.
-- On WebGL2 a lit pipeline binds at most sixteen pictures; with baked light the engine's
-  own and a material's two (or a flat mirror's) take all sixteen, so screen-space
-  reflections do not reach a material with pictures of its own yet
-  (`crates/frost_gfx/src/gfx/slots.rs`). Reflection probes live in the baked grid's own
-  texture and need no slot.
-- Screen-space reflections (`[render] ssr`, beside `taa`): a smooth surface reflects what
-  the picture `taa` kept shows along its reflection, in place of the sky's, softer as it is
-  rougher, none past roughness 0.6. What is off screen or hidden is read from the
+- On WebGL2 a lit pipeline binds at most sixteen pictures. With baked light the engine's own
+  and a material's two take all sixteen, so screen-space reflections do not reach a material
+  with pictures of its own there.
+- Screen-space reflections (`[render] ssr`, beside `taa`) show what is on the screen, down to
+  roughness 0.6. What is off screen or hidden is read from the
   [reflection probes](guides/3d-rendering.md#reflection-probes) where the game bakes them,
-  else the sky stays there. On the wet street (`stress/street/ssr.toml`,
-  4 samples, so no depth fill) it adds about 0.75 ms to the lit pass at 1920 by 1080 (frame
-  6.3 to 7.0 ms on the card's timers, M4 Max, release build, a busy machine; medians of
-  five pairs, taken in December 2026 before the release, not again with its download) and about 1.9 ms at 3840 by 2160 (24.3 to 26.4). A material with pictures of
-  its own traces none, so a scene whose every mesh is such a material is
-  unchanged.
-- Temporal anti-aliasing (`[render] taa`) steadies small lights and thin lines. It cuts
-  the flicker of a moving camera by a fifth to nine tenths, not all of it: the share of
-  pixels that blink (`scripts/blink`) falls from 1.0% to 0.76% on `stress/street/taa.toml`,
-  and in four flights over film scenes from 3.1% to 1.9% (Otheryn), 2.7% to 0.8% (a river city),
-  0.10% to 0.01% (Vaura) and 4.7% to 3.7% (Sennarow). The films' eight pictures a frame,
-  with their motion blur, blink 1.9%, 0.7%, 0.03% and 2.2% over the same flights: TAA
-  matches them on three and falls short on Sennarow, where what blinks is the near rock
-  face sweeping past, which the films' motion blur smooths. Where mist or falling water
-  covers a pixel it takes more of the new frame, which brings it nearer the film there
-  (the river's waterfall 5.8 to 5.3 levels apart) for a little more blink (0.72% to
-  0.76%). What it costs, by the card's own timers on
-  an M4 Max in a release build (20 Dec 2026, a busy machine): `taa` itself 0.5 to 0.6 ms at
-  1920 by 1080 and 2.0 to 2.4 ms at 3840 by 2160. Where the game has `ao` it shares its
-  distance pass, and that is all (the river, the street: under 0.6 ms at 1080p). Where it
-  has none, its own distance pass (3.2 ms in Otheryn at 1080p) fills the meshes' depth,
-  so what it hides is never lit: Otheryn's lit pass falls from 12.1 to 8.2 ms, and the
-  frame with TAA takes no longer than without (12.3 against 13.1 ms; 4K 25.9 against 24.8). It follows the
-  camera and what a material's `vertex` moves by the clock (each surface's motion, drawn
-  with its distance), and a first-person view model as it moves with the eye (drawn in
-  the distance pass too: 0.1 ms more there at 1080p in `fixtures/viewmodel`), and since
-  23 Dec 2026 a thing that moves by itself: a script's, a walker's joints, a swinging one, fur
-  (`fixtures/swing/ghosts.toml`); a see-through part is followed as what is behind it. It softens a moving picture a little (the history is read through a
-  Catmull-Rom curve); a sharpen after it was tried and measured to bring the flicker back
-  (Sennarow 3.7% to 4.8%), so there is none. WebGPU in a browser and WebGL2 draw it as natively (a web test
-  holds both to the native picture); no phone has drawn it yet.
-- Light that bounces is [baked before play](guides/3d-rendering.md#baked-light), from what
+  else from the sky. A material with pictures of its own traces none.
+- Temporal anti-aliasing (`[render] taa`) steadies small lights and thin lines; it does not
+  remove all their flicker, and it softens a moving picture a little. A see-through part is
+  followed as what is behind it. It is tested in Chrome, on WebGPU and WebGL2, and not yet
+  on a phone. What it costs on an M4 Max: 0.5 to 0.6 ms at 1920 by 1080 and 2.0 to 2.4 ms at
+  3840 by 2160 (20 December 2026, on a busy machine), and a distance pass where the game has
+  no `ao`.
+- Light that bounces is [baked before play](guides/3d-rendering.md#baked-light) from what
   stands still, and with `live` [kept up while playing](guides/3d-rendering.md#live-light):
-  a few probes a step traced again, so a lamp moved or a door opened
-  changes the room over a few rounds; the same frames on every backend, WebGL2 included.
-  On `fixtures/relight` at 1920 by 1080 on an M4 Max (release build, a machine at a load
-  of about 60): the bake's probes and reflection probes cost the card about 0.3 to 0.6 ms
-  a frame together. Live light is traced on the card where the device has compute (the
-  desktop and WebGPU): about 0.35 ms of the card a frame and 0.2 ms of the processor at
-  64 to 256 probes a step; WebGL2 traces on the processor, 0.8 to 1.9 ms
-  ([the changelog](../../CHANGES.md) has the entry). Not measured on a quiet machine or
-  a phone. Box-projected [reflection
-  probes](guides/3d-rendering.md#reflection-probes) give metal and smooth floors what the
-  screen does not show; one flat floor can mirror what stands on it.
+  a lamp moved or a door opened changes the room over a few rounds, not at once. It is traced
+  on the graphics card on the desktop and WebGPU, and on the processor on WebGL2. It is not
+  measured on a phone yet.
 - Light baked round the eye in open land sees one ground, the largest, of a world laid in
   several.
 - No water. A scatter (`Scatter`) places rocks, bushes and trees over a ground at

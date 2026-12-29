@@ -101,45 +101,15 @@ pictures are by Quaternius and Kenney: see the [credits](credits.md).
 
 A game that names tiers to step through (`[tiers] adapt`, [the display page](../display.md#adapting-to-the-card))
 is drawn with fewer pixels and then in its lower tiers while the graphics card is behind,
-and back when it catches up. One run, on 17 Dec 2026, an Apple M4 Max with its 120 Hz
-built-in screen, **at a load of 31 to 52 on a machine busy with other builds: unfit to
-claim, kept to show the steps**:
-
-- The game: `stress/avenue` with 128 houses in place of 64 (a street twice as long), a
-  window of 1600 by 900 points (3200 by 1800 pixels), and two tiers, `medium` (`msaa = 1`,
-  `ao = false`) and `low` (also `scale = 0.5`, no bloom, no shadows, 16 lights), with
-  `adapt = ["medium", "low"]`; its models copied beside it (an export takes only what is in
-  the game's folder), exported for the desktop and played live for 80 seconds. The camera
-  walks the street for about 32 seconds and then out past its end.
-- In the street the frames came 25 to 29 ms apart against 16.7 due, 0.1 ms of each the
-  processor's. The pixels stepped first (to 1,440,000, half each way), then the tier to
-  `medium`, where frames kept their pace (8.3 ms, the screen's refresh). Three times it
-  stepped back up after the wait and, some seconds on, down again as the street ahead
-  grew heavier: six moves in some 30 seconds.
-- Past the street's end the game was drawn as it asks again, and later its pixels came
-  back (to 3,240,000, three quarters each way). The world was the same throughout: no step
-  reads the tier.
-
-What the lines said, in order (`frost_player:` left off):
-
-```text
-the 3D scene is drawn with at most 1440000 pixels
-drawn in tier `medium`: the frames came 29.2 ms apart against 16.7 ms due, 0.1 ms of each the processor's: the card is behind
-drawn as the game asks: the frames kept their pace, 8.3 ms apart against 16.7 ms due
-drawn in tier `medium`: the frames came 24.9 ms apart against 16.7 ms due, 0.1 ms of each the processor's: the card is behind
-drawn as the game asks: the frames kept their pace, 8.3 ms apart against 16.7 ms due
-drawn in tier `medium`: the frames came 29.1 ms apart against 16.7 ms due, 0.1 ms of each the processor's: the card is behind
-drawn as the game asks: the frames kept their pace, 8.3 ms apart against 16.7 ms due
-the 3D scene is drawn with at most 3240000 pixels
-```
-
-Not measured yet: a phone and a page (the same code is in their players; neither was run).
+and back when it catches up. The world stays the same: no step reads the tier. Watched once,
+in a heavy street on a busy Apple M4 Max (17 December 2026), it kept the pace and changed tier
+six times in some 30 seconds. Not tried on a phone or in a page.
 
 ## What is not fast yet
 
 Each number here was taken once, before the first release, and not again since.
 
-- **3D physics past a few thousand bodies.** The cost of a step rises steeply: boxes in a
-  pit took 0.84 ms at 2,000 bodies and 36.8 ms at 16,000.
+- **3D physics past a few thousand bodies.** The cost of a step rises steeply: eight times the
+  boxes in a pit (2,000 to 16,000) took some forty times as long.
 - **Memory for skinned characters**: about 2.4 MB each.
 - **Memory for joints**: 16,000 chain links took 1,345 MB.

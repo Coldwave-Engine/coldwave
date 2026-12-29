@@ -133,7 +133,10 @@ Cinder, the platformer template, played in this page as the engine exports it fo
 
 ## Before you start
 
-Coldwave is before 1.0. [What works today](status.md) says plainly what is not built
-yet, and the [changelog](../../CHANGES.md) what changed lately. Every page is also plain
+Coldwave stands on [Luau](https://luau.org), [Box2D](https://box2d.org),
+[Jolt](https://jrouwe.github.io/JoltPhysics/), Recast and [wgpu](https://wgpu.rs); the
+download's `licences/` folder has the licence of everything in it.
+
+Coldwave is before 1.0. [What works today](status.md) says what is not built yet, and the [changelog](../../CHANGES.md) what changed lately. Every page is also plain
 Markdown at the same address with `.md`, for you and your agent; the front page's and the
 Fusion page's are shorter than the pages.

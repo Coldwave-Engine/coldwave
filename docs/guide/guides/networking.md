@@ -9,8 +9,8 @@ every machine's game the same.
 You know [steps and recorded runs](../concepts/runs.md) and how a game reads [input](input.md).
 :::
 
-It works by rollback. A Coldwave game [plays the same on every
-machine](../concepts/runs.md) for the same input, so:
+It works by rollback. A Coldwave game [plays the same on every platform we
+test](../concepts/runs.md) for the same input, so:
 
 1. Players send each other their inputs and nothing else, and every machine plays the
    whole game.
@@ -53,7 +53,7 @@ The `[net]` table, every key:
 | `wait_ms` | 1000 to 60000 | 10000 | How long the game waits for a silent player before dropping it |
 | `late_ms` | 20 to 10000 | 100 | With a relay: how long after the others' a player's input may come before it counts as what they held last ([below](#play-by-a-link)) |
 | `start` | a scene | none | The scene every player starts in, from your own menu ([below](#host-and-join-from-your-own-menu)) |
-| `address` | `HOST:PORT` | none | Where `net.host()` and `net.join()` go when given no address |
+| `address` | `IP:PORT` | none | Where `net.host()` and `net.join()` go when given no address |
 | `relay` | `wss://HOST` | none | The relay whose rooms the game is played in ([below](#play-by-a-link)) |
 | `relay_key` | 64 hex digits | none | That relay's public key |
 | `begin_with` | a number of players | none | A game your menu hosts begins with that many, the other seats open ([below](#join-a-game-already-under-way)) |
@@ -79,13 +79,16 @@ of it 2D physics, with a version of the same court for four players.
 
 ## Play it
 
-One player hosts, the others join the address the host prints. Each line's right side is
-what it prints:
+Two windows on one machine, to try it:
 
 ```text
 frost dev game.toml --host               hosting at 127.0.0.1:52371: ...
 frost dev game.toml --join 127.0.0.1:52371
 ```
+
+With no address a host opens 127.0.0.1, which other machines cannot reach. On a home
+network, host at your machine's own address: `--host 192.168.1.7:7170`, and the others
+`--join 192.168.1.7:7170`. Everybody on that network can then reach the game.
 
 Bind keys, pointer and touch for player 0 alone and every player online has them at their
 own machine. A player the project binds something to (`player = 1`, for two at one
@@ -227,12 +230,12 @@ The two keys a menu needs:
 ```toml
 [net]
 start = "court.toml"        # the scene every player starts in
-address = "127.0.0.1:7170"  # where net.host() and net.join() go when given no address
+address = "192.168.1.7:7170"  # the host's own; 127.0.0.1 is this machine alone
 ```
 
 | Call | Does |
 | --- | --- |
-| `net.host(address?)` | Asks to host, on `address`, `[net] address` or a free port of this machine |
+| `net.host(address?)` | Asks to host, on `address`, else `[net] address`, else 127.0.0.1, which other machines cannot reach |
 | `net.join(address?)` | Asks to join the host at `address` or `[net] address`; it asks again every 100 ms for up to 60 s |
 | `net.cancel()` | Stops hosting or joining |
 | `net.state()` | `{phase, player, players, joined, address, words, refused}` ([below](#what-netstate-answers)) |
@@ -393,7 +396,8 @@ end
 ```
 
 The room begins when `begin_with` players are in it (`[input] players` when left out), at the
-scene `[net] start` names. Browsers, desktops and phones play in one room.
+scene `[net] start` names. Browsers and desktops play in one room; a phone's program can join
+it too, but no real phone has yet.
 `fixtures/duel/link.toml` is a whole game that does this.
 
 **Open it and play.** With `begin_with = 1` the game begins at once, and its own bots play the

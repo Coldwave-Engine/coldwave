@@ -6,13 +6,9 @@ play session is a test, and you or your coding agent can change a game and see e
 what the change did.
 
 Coldwave {{facts:engine.version}} is the current version, source available under
-[the Coldwave License](../../LICENSE): free for any game, commercial included; no fees, no
-revenue share, no account, no telemetry. Its download is the command line, `frost`; the
+[the Coldwave License](../../LICENSE): free for any game, commercial included, with no revenue
+share. It needs no account and sends no telemetry. Its download is the command line, `frost`; the
 editor is not in it ([the editor today](start/editor.md)).
-
-The front page's picture is Frozen Horizon, a scene made and drawn by the engine: a stone
-ring standing on dark ice at night under an aurora, the moon drifting inside the ring, and
-the whole scene mirrored in the ice below.
 
 ## Start here
 
@@ -76,17 +72,15 @@ walks through it.
 ## Ask for a change, watch it land, see the proof
 
 An agent changes a running game while it plays, then replays the recording with the
-change. The engine checks the two runs against each other: the same world up to the step
-the change first acts on, and the first difference named. The agent uses the same
-controls a person does: pause, step, read any value, take a picture, try a change from a
-saved moment. [An agent's change, from the request to the proof](../agents/recipes/prove-a-change.md)
+change. The engine compares the two runs and names the first difference. The agent uses the
+same controls a person does: pause, step, read any value, take a picture, try a change from
+a saved moment. [An agent's change, from the request to the proof](../agents/recipes/prove-a-change.md)
 walks through one, on Cinder.
 
 ## Faster, and the same game
 
-An agent can make your game faster and prove it changed nothing else: it measures where the
-time goes, changes one thing in a copy of the game, and keeps the change only when both
-play the same world at every step and the copy is faster
+An agent measures where the time goes and changes one thing in a copy of the game. It keeps
+the change only when both play the same world at every step and the copy is faster
 ([agentic optimization](guides/profiling.md#agentic-optimization)).
 
 ## What it can do

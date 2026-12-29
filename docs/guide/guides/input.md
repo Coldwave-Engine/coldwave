@@ -37,8 +37,8 @@ a ring that follows the pointer, and a hint that names the jump key:
 
 Keys are named by what a US keyboard prints on them: `"A"` to `"Z"`, `"0"` to `"9"`,
 `"Space"`, `"Enter"`, `"Tab"`, `"Escape"`, `"Left"`, `"Right"`, `"Up"`, `"Down"`, and the
-pointer's buttons `"MouseLeft"`, `"MouseRight"`, `"MouseMiddle"`. There are no names for
-Shift, Ctrl or Alt yet.
+pointer's buttons `"MouseLeft"`, `"MouseRight"`, `"MouseMiddle"`. The modifiers are
+`"ShiftLeft"`, `"ControlLeft"`, `"AltLeft"` and their `Right` twins.
 
 ## Gamepads
 

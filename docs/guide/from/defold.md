@@ -1,8 +1,7 @@
 # Coming from Defold
 
-Defold is the closest starting point: small games, Lua scripts and messages between
-objects. Coldwave's scripts are Luau, a descendant of Lua, so most of your code reads the
-same. The calls into the engine change, state moves out of `self`, and every run replays
+Defold is the closest starting point: Lua scripts and messages between objects. Coldwave's
+scripts are Luau, a descendant of Lua, so most of your code reads the same. The calls into the engine change, state moves out of `self`, and every run replays
 exactly. `frost skills --port`, run in your Defold project, gives your AI agent
 the skills that port it: your collections, input and physics are converted, and much of
 your Lua carries over line by line, each script proven with a recorded run.
@@ -21,7 +20,7 @@ your Lua carries over line by line, each script proven with a recorded run.
 | `self` | Components on the thing, or the script's `state` table |
 | `go.get_position()`, `go.set_position()` | `get(thing, "Transform", "x")`, `set(thing, "Transform", "x", value)` |
 | Factory | `spawn(...)` with the components the new thing starts with |
-| Collection proxy | `scene.load("level2.toml")` |
+| Collection proxy | `scene.load("level2.toml")`: one scene at a time, in place of the last |
 
 ## Movement
 

@@ -19,8 +19,8 @@ browser's players, WebGPU and WebGL2 (`frost test --exported web`).
 | `flint` | A first-person target range in 3D: three waves of targets, one pistol, a walkway up a ramp | First person: mouse look, hitscan, a held pistol, tuning | {{facts:templates.flint.test.steps|n}} steps | {{facts:templates.flint.web.webgpu.gzip|mb}} (WebGPU) |
 | `blank` | One square that moves | A project file with every key written out | {{facts:templates.blank.test.steps|n}} steps | {{facts:templates.blank.web.webgpu.gzip|mb}} (WebGPU) |
 
-Every template comes with a recorded run, so `frost test` tells you at once whether a
-change altered how it plays. Each exports to iPhone and Android with one command,
+Every template has a recorded run for `frost test`. Each exports to iPhone and Android with one
+command,
 `frost export ios` or `frost export android` (with Xcode or the Android SDK). Runs and sizes:
 `frost` {{facts:engine.version}} {{facts:engine.revision}}, {{facts:measured}}.
 
@@ -31,7 +31,7 @@ ones ([credits](../credits.md)).
 
 ## What a browser downloads
 
-How a host compresses decides the size. Pong, on WebGPU, whole (page, player and game):
+The size depends on how the host compresses. Pong, on WebGPU, whole (page, player and game):
 
 | How it is sent | Size |
 | --- | --- |

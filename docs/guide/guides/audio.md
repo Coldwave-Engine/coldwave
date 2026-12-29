@@ -44,16 +44,17 @@ plays a sound once.
 - `player = 1` is heard by that player alone, in a game for several.
 - At most 4 plays of one sound and 32 in all are heard; one more eases out the quietest.
 
-A playing sound has no handle: it cannot be stopped, looped or moved once asked for, and
-there is no positioning beyond the pan and the distance fade.
+A sound played once cannot be stopped or moved. For one that can, `sound.loop` returns a
+handle: `h:set{volume, pitch, pan}` changes it and `h:stop()` ends it (`times = 1` plays it
+once). There is no positioning beyond the pan and the distance fade.
 
 ## Music
 
 `music.play("sounds/hum.wav", { volume = 0.4 })` loops one track, in place of the one
 before: there is one music track at a time. `music.stop(1)` fades it out over a second,
 `music.pause()` and `music.resume()` hold it and let it go on, and `music.volume(0.2, 2)`
-moves its own volume over two seconds. To cross from one track to the next, stop the
-first with a fade and play the second when it is done.
+moves its own volume over two seconds. `music.play("next.ogg", { crossfade = 1 })` fades from
+one track to the next.
 
 ## Volumes
 

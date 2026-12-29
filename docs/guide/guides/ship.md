@@ -1,9 +1,8 @@
 # Ship your game
 
-This page takes a finished game to every place it goes: a desktop, the web, an iPhone, an
-Android phone and the two stores. The game is not changed on the way: the same input
-plays to the same checksum on every platform Coldwave tests ([see Status](../status.md)),
-so what you tested is what ships.
+How to export a finished game for a desktop, the web, an iPhone, an Android phone and the
+two stores. The same input plays to the same checksum on every platform Coldwave tests
+([see Status](../status.md)).
 
 ::: assumes
 A game that plays in `frost dev` and passes `frost test` ([Your first game](../start/first-game.md)).
@@ -39,10 +38,10 @@ frost export desktop game.toml --out desktop
 ```
 
 This writes a folder for the system you are on: the player, named after the game, with
-the game's files beside it. A double click starts it. The folder is the game: zip it and
-send it. There is no installer and the player is not signed: on another Mac, macOS
-refuses to start a downloaded copy until its download mark is taken off
-(`xattr -dr com.apple.quarantine FOLDER`), so say so to whoever you send it to. Saves go in the system's folder for a person's data.
+the game's files beside it. A double click starts it. To send it, zip the folder. There is no
+installer and the player is not signed: on another Mac, macOS refuses to start a downloaded copy until its download mark is taken off
+(`xattr -dr com.apple.quarantine FOLDER`), so say so to whoever you send it to. Saves go in
+the system's folder for a person's data.
 
 macOS on Apple silicon is fully tested. Linux is tested on Ubuntu 24.04 on arm64 with no
 graphics card: the tests pass there and an exported desktop player runs, but a real GPU, a

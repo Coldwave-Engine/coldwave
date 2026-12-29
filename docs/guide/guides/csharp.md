@@ -1,10 +1,9 @@
 # Gameplay in C#
 
 You can write your game's scripts in C# instead of Luau, or beside it. A script whose
-name ends in `.cs` gets the same engine calls a Luau script has, live reload while you
-work, and a desktop export your players can run without installing .NET. This page is
-how to write a game with it; the [C# reference](../../reference/csharp.md) has every
-call, side by side with Luau's.
+name ends in `.cs` gets the same engine calls as a Luau script and live reload, and its
+desktop export needs no .NET on the player's machine. The
+[C# reference](../../reference/csharp.md) has every call, side by side with Luau's.
 
 ::: assumes
 You can read C#, and have made a game with `frost new` ([Your first game](../start/first-game.md)).
@@ -29,38 +28,27 @@ in Luau, from the game's seed:
 ## What you need
 
 - The .NET SDK, version 10 or later.
-- `frost` with C#: the download whose name ends in `-csharp`.
+- C# for `frost`: `frost install csharp`, or the download whose name ends in `-csharp`.
 
-Without it, a game with a `.cs` script is refused (`E0482`).
+Without the second, a game with a `.cs` script is refused (`E0482`).
 
 ## A script
 
-```csharp
-using Coldwave;
+`frost new` has no template in C#, so start from the empty one:
 
-[State]                                  // the one struct the script keeps between steps
-public struct Game
-{
-    public int Score;
-    public Thing Hero;                   // a thing of the game, or Thing.None
-}
-
-public static class Main
-{
-    public static void OnScene(string scene, ref Game game)
-    {
-        game.Hero = World.Spawn("Transform", "Sprite", name: "hero");
-        World.Set(game.Hero, "Sprite", "image", "art/hero.png");
-    }
-
-    public static void Step(float dt, TransformColumns transform, ref Game game)
-    {
-        int row = transform.Row(game.Hero);
-        if (row >= 0) transform.X[row] += Input.Get("move_x") * 90 * dt;
-        if (Input.Held("fire")) Sound.Play("sounds/pew.wav", vary: 0.1);
-    }
-}
+```sh
+frost new square --template blank
+cd square
 ```
+
+In `game.toml`, write `scripts = ["main.cs"]` in place of `["main.luau"]`, and make
+`main.cs`:
+
+::: include examples/square-cs/main.cs#script
+
+`frost dev game.toml` plays it: the arrow keys move the square. The blank game's recorded run
+was made by its Luau script, so write a new one with
+`frost test --write --accept-shots game.toml`. `main.luau` is no longer used: delete it.
 
 `Step` runs once a step, sixty times a second, as Luau's `step(dt)` does, and `OnScene`
 when a scene has started.
@@ -78,10 +66,10 @@ when a scene has started.
 
 The struct you mark `[State]` is your script's memory between steps, as Luau's `state`
 is. It is saved with the game, covered by the checksum and put back by a seek, a test or
-a rollback. It holds `bool`, `int`, `uint`, `float`, `double` and `Thing` fields; keep
-anything else in components.
+a rollback. It holds `bool`, `int`, `uint`, `float`, `double`, `Thing` and `SoundLoop`
+fields, lists of the first five, and structs of those five. Keep anything else in components.
 
-A `static` field is not saved, exactly as a Luau `local` is not. Use one only for a
+A `static` field is not saved, as a Luau `local` is not. Use one only for a
 cache you can build again, and empty it in `OnRestore()`. `frost test --restore` finds a
 static that changes how the game plays.
 
@@ -208,25 +196,15 @@ reads like the `async` code you know, and waiting for another job is `await othe
   line and the name you may have meant) and the old code runs on. The game then goes on
   exactly as a run that started with the new code swapped in at that step
   (`frost run --reload`), world for world.
-- How fast: only the saved script is compiled, through the .NET SDK's compiler server,
-  which `frost dev` warms once the game is on screen. Measured before the first release, and not again since, on an Apple silicon Mac
-  shared with other builds (load 8 to 10), from the save to the screen: 125 to 165 ms for
-  C# Vigil (one script of 600 lines), 140 to 180 ms for a game of 24 scripts and six
-  libraries, of which the compile is 100 to 140 ms; a refused save takes as long. On a
-  busier machine (load 16 to 23) the same saves took 130 to 300 ms. The first save after
-  the compiler's server started cold takes 350 to 700 ms, and a save after a long pause
-  somewhat more than one right after another. The reload line says the
-  compile's own time (`compiled in N ms`), as `script.reloads` does (`ms_compile`). A
-  game's scripts are compiled at once when it starts: the 24-script game in 4.1 s from
-  cold where one after another took 9.6 s.
+- Only the saved script is compiled, by the .NET SDK's compiler server. The first save after
+  that server starts takes longest. The reload line says the time from the save to the screen
+  and how much of it was the compile, as `script.reloads` does (`ms_compile`).
 - A `[State]` struct saved with other fields keeps each field that is still there by its
   name, a number converted to the field's new kind as C# casts it; a field that went from
   a value to a list (or back) starts as your code writes it, and a field the struct no
-  longer has is let go. The reload line and `script.reloads` (`state`) name each one; no
-  field is dropped or started again unsaid.
+  longer has is let go. The reload line and `script.reloads` (`state`) name each one.
 - Under `frost dev --web` a saved script reaches the open tab as it plays: it is compiled
-  for the page's .NET and loaded beside the game's, the world and `[State]` kept, in 130
-  to 150 ms from the save. That page runs every class on .NET, `[FusionCompile]` ones
+  for the page's .NET and loaded beside the game's, the world and `[State]` kept. That page runs every class on .NET, `[FusionCompile]` ones
   too, and keeps all of .NET (it is a development build, and says so in the console);
   `frost export web` compiles the marked classes with Fusion, and the parity tests hold
   the two to one result.
@@ -267,15 +245,13 @@ Android shared library) that the player opens. The phone's .NET runtime package 
 fetched once with `--fetch` (`E0311` names it).
 
 On the web, `frost export web` puts .NET's runtime for the browser beside the player, and
-any C# runs. Fusion is an opt-in preview: when every script of the game is marked
+any C# runs. Without .NET's web tools the scripts run interpreted, and the export says so:
+`--fetch` gets the tools once from nuget.org (about 390 MB), and the scripts are then compiled
+ahead of time. Fusion is an opt-in preview: when every script of the game is marked
 `[FusionCompile]`, the web export ships one [Fusion](fusion.md) module instead, with no
 .NET, and `[csharp] fusion = "native"` asks for it on the desktop and phones too.
-Fusion is described here only by what is measured, in instructions and not in timed
-speed: Vigil's step as played takes 180,400 instructions as Fusion's machine code and
-200,100 under .NET ahead of time (21 Dec 2026). On the benchmark's loops, timed on 9 Dec
-2026 on a busy machine and not since, it was ahead of both .NET routes on six of nine.
-A read by a key made at run time costs more than .NET's
-(`World.Get` by key, 290 instructions against 123: [what a call costs](../../reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion)).
+A read by a key made at run time costs more in Fusion than under .NET
+([what a call costs](../../reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion)).
 How the compiler works and where it is behind: [Fusion, the C# compiler](../fusion.md).
 
 ## Whole games to read

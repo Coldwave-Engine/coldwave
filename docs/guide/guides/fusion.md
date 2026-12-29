@@ -30,12 +30,10 @@ speed: Vigil's step as played takes 180,400 instructions as Fusion's machine cod
 A read by a key made at run time costs more than .NET's
 (`World.Get` by key, 290 instructions against 123: [what a call costs](../../reference/optimize.md#what-a-call-of-the-engine-costs-in-fusion)).
 
-For agents: `[FusionCompile]` works like Unity's `[BurstCompile]`.
-
 ## What Fusion compiles
 
-A class marked `[FusionCompile]` is compiled whole, or the export says which line it
-cannot compile (`CW100`) and why. It can:
+A class marked `[FusionCompile]` compiles whole, or the game does not load: the error names the
+line and why (`CW100`), on the desktop too. It can:
 
 - Read and write the columns its `Step` takes (`TransformColumns`, your own components'
   columns), the entity indices it is lent, and fields it keeps between steps.
@@ -52,8 +50,8 @@ A checked index or an arithmetic failure stops the game with the script's name a
 line, as .NET would.
 
 > **Not yet.** Of the engine's calls, Fusion has not yet `Events.Read`, `Net.Host`, `Net.Join`,
-> `Net.State` and `World.GetText`. An exported game that calls one runs on .NET, and the export
-> names the line.
+> `Net.State` and `World.GetText`. A script that calls one runs on .NET if it is not marked, and
+> is refused if it is; `frost check` names the line.
 
 Of C# itself, Fusion does not compile yet: LINQ that sorts, groups or joins, record
 classes and `with`, `==` between record structs, primary constructors, setting a property in
@@ -382,14 +380,4 @@ differ from one system to another. Put the value in a local first.
 
 ## Measured
 
-The engine's own measurements at 100,000 bunnies, the median a step, one run each:
-
-| Run | A step |
-| --- | ---: |
-| The Fusion module alone, under Node | 0.257 ms |
-| The Luau scalar step | 90.6 ms |
-| C# on .NET, unoptimised IL (not Native AOT) | 39.8 ms |
-
-> **Warning.** The machine was doing other work, so take them as rough. They time
-> different things (the Node column has no world, scheduler or Luau boundary), so do not
-> divide them into an end-to-end speed-up. Browser timing is not measured yet.
+Fusion's speed in a browser is not measured yet.

@@ -119,7 +119,8 @@ fn fragment(world: vec3<f32>, normal: vec3<f32>, uv: vec2<f32>, color: vec4<f32>
 - Each frame lights every point and spot that reaches the view, up to 144 (`[render] lights`
   caps it, a tier too), the most light first. Past the 16 strongest each pixel adds only the
   lights whose reach meets its part of the view, so a street of lamps costs a pixel the few
-  near it. Only the 16 strongest cast shadows. With more than the cap, the last ones lit dim
+  near it. Of the 16 strongest, two points and two spots at most cast [shadows](#shadows). With
+more than the cap, the last ones lit dim
   toward the best left out, so none pops in or out.
 - A point or spot with `night = true` shines only once the Sky's sun is down, smoothly
   over dusk.
@@ -156,8 +157,8 @@ out to the same `2 × reach` ahead (no further than the camera's `far`).
   a whole pixel, so a shadow's edge does not crawl or shimmer as the camera moves.
 - It costs a few more draws (a thing is drawn into each cascade it is in) and more looks
   into the map a pixel: nine texels in each of the two cascades a point reads, each read
-  at its middle and mixed by the shader itself, so the browsers draw the same shadows as
-  the desktop.
+  at its middle and mixed by the shader itself, so Chrome draws the same shadows as the
+  desktop.
 
 A sky whose sun casts shadows in four cascades:
 
@@ -340,10 +341,10 @@ they reflect ([Reflection probes](#reflection-probes)).
    scene.toml in 0.3 s: 2592 probes`). The grid is kept in the cook's cache under a key
    of everything the bake read (the triangles, surfaces, lights, sky and settings, and the
    bake's own code), so the next load takes it from there and an unchanged scene bakes
-   nothing. The same scene bakes to the same bytes on every machine.
+   nothing. The same scene bakes to the same bytes on any number of threads.
 3. Export as always: `frost export` bakes every scene and writes each grid beside its
-   scene (`scene.toml.baked`), and the player reads it, on the desktop, in both browsers
-   and on a phone. A scene a script loads is lit by its own bake. `frost cook` bakes every
+   scene (`scene.toml.baked`), and the player reads it, on the desktop and in both browser
+   builds. A scene a script loads is lit by its own bake. `frost cook` bakes every
    scene into the cache ahead of time.
 
 What a probe holds: the light the scene gives it (the sun's, every point and spot light's
@@ -668,14 +669,19 @@ the same of a 2D frame from the command line; [debugging](debugging.md) has more
 
 ## Every backend, one picture
 
-Native, WebGPU and WebGL2 draw the same picture, with two known exceptions:
+Native, WebGPU and WebGL2 draw the same picture to the eye. Measured in Chrome on a Mac:
 
-- A smoothed edge's pixel may be one level off in WebGL2.
+- In WebGL2 a smoothed edge's pixel may be one level of 255 off: with `Fur` or grown grass
+  up to one pixel in a hundred.
+- KTX2 pictures: up to 4 pixels in a hundred, by at most 3 levels, in WebGPU too.
 - Two surfaces at exactly one depth (a pillar standing exactly on a floor) may tie
   differently, so sink a thing a hundredth of a unit into what it stands on.
 
-> **Limit.** Model pictures over 2048 on a side are halved for the web (`W0455` says
-> which). See [status and limits](../status.md) for what 3D does not do yet.
+> **Limit.** Tested in Chrome. In Safari in Xcode's iPhone simulator, shadows from shadow maps
+> come out as plain shade, because WebKit gives a page no comparing sampler on that simulated
+> card; an exported app draws them there. A real iPhone, Edge and Firefox were not tried. Model
+> pictures over 2048 on a side are halved for the web (`W0455` says which). See
+> [status and limits](../status.md) for what 3D does not do yet.
 
 For a whole lit 3D game to start from, [A first-person game, from its
 template](../walk/first-person.md) makes Flint: a walled yard under an afternoon sun, with

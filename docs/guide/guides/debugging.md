@@ -48,7 +48,7 @@ hero.Transform.x is 145.0 at step 100
 A writer is a line of a scene, a line of a script (and the two functions that called it,
 so a write through a helper names who used the helper), one of the engine's systems
 (physics, the interface, animation), a protocol client, or the default. Keeping writers
-changes nothing in the game and costs about a tenth of a step. Over the protocol it is
+changes nothing in the game and costs a little of each step. Over the protocol it is
 `blame.on`, then `blame.value`, `blame.entity` and `blame.gone` (who despawned a thing).
 A key or a press that did nothing: `blame.input` says where each input of a step went (an action, the interface's node, a captured pointer, a key bound to nothing, a paused clock).
 

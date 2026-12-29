@@ -1,7 +1,8 @@
 # Physics
 
-This page gets the things in your game to stand, fall, push, walk and notice each other.
-Every field is in the [physics reference](../../reference/physics.md); the measured
+This page gets the things in your game to stand, fall, push, walk and notice each other. In
+2D the physics is [Box2D](https://box2d.org), in 3D [Jolt](https://jrouwe.github.io/JoltPhysics/),
+both built into the engine. Every field is in the [physics reference](../../reference/physics.md); the measured
 numbers and the recipes are in [Physics in depth](../../physics.md).
 
 ::: assumes
@@ -9,8 +10,8 @@ A game made with `frost new` ([Your first game](../start/first-game.md)) and
 [things and components](../concepts/things.md).
 :::
 
-The code is the engine's own Lanterns (2D) and Tumble (3D), which its tests play to the
-end each time the engine changes.
+The code is from the walkthroughs' games, [Lanterns](../walk/2d.md) (2D) and
+[Tumble](../walk/3d.md) (3D).
 
 ## What moves a thing
 

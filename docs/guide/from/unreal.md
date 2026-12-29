@@ -4,7 +4,8 @@ Coldwave is a much smaller engine, made for games one person or a small team can
 their head. Moving a game over is a rebuild: the design and the models carry across, the
 code and Blueprints do not. `frost skills --port`, run in your Unreal project, gives your AI agent the
 skills that help: your levels come across as glTF and your input mappings are converted, and
-the agent rewrites your C++ and Blueprints in C#, one proven piece at a time. Check
+the agent rewrites your C++ and Blueprints in C# (it needs `frost install csharp` and the .NET
+SDK) or Luau, one proven piece at a time. Check
 [what works today](../status.md) before you start: bounced light is baked before play
 and can be kept up as a lamp moves, reflections come from probes and from the screen,
 each off unless the game asks, and of the points and spots that light a view (up to 144)

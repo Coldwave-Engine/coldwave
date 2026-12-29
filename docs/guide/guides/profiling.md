@@ -120,7 +120,7 @@ run to run. A step played again by a seek is told as it last ran.
   GAME.toml` prints the same. With no graphics adapter, as in an agent's sandbox, it plays the
   steps without drawing, names what the scripts cost and says that drawing was not measured.
 
-It costs about 10 µs a frame, always on (0.06 % of a frame at 60 a second), and an
+It costs about 10 µs a frame on an Apple M4 Max, always on (0.06 % at 60 a second), and an
 exported game pays nothing.
 
 ## The editor's profiler
@@ -156,11 +156,11 @@ two medians, so they can run it again.
 
 ## On a phone
 
-What your game's frames take on a real iPhone and a real Android phone: shown on the screen
-while you play, and measured on the game's recorded run, so two runs differ only by the
-phone. The numbers come back to the Mac, and one script measures every phone plugged in
-and writes one report. You need the phone set up for development, as
-[Ship your game](ship.md) says.
+What your game's frames take on a phone: shown on the screen while you play, and measured on
+the game's recorded run. We have not measured a real phone yet: every number below is the
+iPhone simulator's. `scripts/phone-bench`, which measures every phone plugged in and
+writes one report, is in the engine's source, not in the download. You need the phone set up
+for development, as [Ship your game](ship.md) says.
 
 > **Note.** A simulator or an emulator draws with the Mac's graphics card, or with a
 > rasterizer in software, under its own clock. Its numbers say nothing about a phone. Use

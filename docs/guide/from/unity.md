@@ -1,11 +1,11 @@
 # Coming from Unity
 
-You can keep writing C#. What changes is where the game lives: in text files you can read
-and diff, run at a fixed step so every run replays exactly. `frost skills --port`, run in your
-Unity project, gives your AI agent the skills that port it: your scenes, prefabs, input and
+You can keep writing C#, with `frost install csharp` and the .NET SDK 10. What changes: the
+game runs at a fixed step, so every run replays exactly. `frost skills --port`, run in your
+Unity project, gives your AI agent the skills that port it: scenes, prefabs, input and
 physics are converted from their text files, and the agent ports your scripts one at a time,
 proving each with a recorded run. Scrap Riot, a game first made in Unity, was ported to
-Coldwave, and its recorded play-throughs replay exactly.
+Coldwave with its scripts rewritten in Luau, and its recorded play-throughs replay exactly.
 
 ## What maps to what
 
@@ -27,7 +27,7 @@ Coldwave, and its recorded play-throughs replay exactly.
 
 ## Movement
 
-A hero that walks left and right. In Unity:
+A hero that walks left and right. In Unity, with its older Input Manager:
 
 ```csharp
 public class Hero : MonoBehaviour
@@ -105,8 +105,8 @@ rewritten, not converted. A game that builds its world in code converts almost n
 
 - **C#.** Scripts ending in `.cs` get the same engine calls as Luau and reload while the
   game runs ([gameplay in C#](../guides/csharp.md)).
-- **Your art.** PNG pictures, glTF models with their clips, WAV sounds and OGG music. JPEG
-  pictures are read as they are.
+- **Your art.** PNG and JPEG pictures, glTF models with their clips, WAV sounds and OGG music.
+  FBX is not read: export glTF, or the port skill converts it where Blender is installed.
 - **Thinking in components.** A thing is what its components make it.
 
 ## What changes
